@@ -464,8 +464,8 @@
       return '注释'
     }
     function materialsHeadTip(tab) {
-      if (tab === 'ai') return 'AI 对话：问这一节（带当前章正文 / 规划 / 选中文字 / 挂接笔记与文献）或问我的笔记（带来源）'
-      if (tab === 'plan') return '当前范围的大纲：规划正文 + 行内笔记 / 批注 / 对话链接；点链接在右栏打开，关闭回到大纲'
+      if (tab === 'ai') return 'AI 对话：带当前章节与笔记上下文。'
+      if (tab === 'plan') return '当前范围的大纲：规划正文与行内链接；点链接在右栏打开。'
       if (tab === 'refs') return '当前范围的可引文献'
       return '当前范围的注释'
     }

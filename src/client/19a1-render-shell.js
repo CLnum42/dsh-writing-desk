@@ -55,7 +55,7 @@
       const rhythm = h('button', {
         class: 'wd-proj-rhythm', type: 'button',
         dataset: { projectRhythm: p.id, region: 'project-rhythm' },
-        title: '查看本项目的写作节奏与统计：近 30 天柱状图、章节字数分布、写作时段偏好',
+        title: '查看写作节奏与统计',
         onClick: e => {
           e.stopPropagation()
           openWritingStatsModal(p.id, p.name)
@@ -67,7 +67,7 @@
         h('span', { class: 'wd-proj-rhythm-go' }, '统计 ›'))
       const moreBtn = h('button', {
         class: 'wd-iconbtn wd-proj-more', type: 'button',
-        title: '项目操作（标记重要 / 归档 / 移到回收站）', 'aria-label': '项目操作',
+        title: '项目操作：标记重要 / 归档 / 移除', 'aria-label': '项目操作',
         dataset: { projectMenu: p.id },
         onClick: e => {
           e.stopPropagation()
@@ -133,7 +133,7 @@
         ic('archive', 15),
         h('div', { class: 'wd-archive-banner-main' },
           h('b', null, '此项目已归档，当前为只读'),
-          h('span', null, `归档于 ${fmtTime(S.data.project.archivedAt) || '—'}；可阅读、导出，取消归档后才能修改内容。`),
+          h('span', null, `归档于 ${fmtTime(S.data.project.archivedAt) || '—'}；只读，取消归档后可修改。`),
         ),
         btn,
       )
@@ -187,7 +187,7 @@
               h('div', { class: 'wd-home-health-s' }, bh.messages.slice(0, 2).join('；')),
             ),
             h('button', { class: 'wd-btn wd-btn-sm', type: 'button', onClick: () => openDataPanel() }, tr('查看备份')),
-            h('button', { class: 'wd-iconbtn wd-home-health-x', type: 'button', title: '本次忽略提醒（可在设置 → 数据 → 备份与同步 重新开启）', 'aria-label': tr('忽略本次提醒'), onClick: (e) => { if (e && e.stopPropagation) e.stopPropagation(); S.transient.backupHealthDismissed = true; render() } }, ic('close', 12)),
+            h('button', { class: 'wd-iconbtn wd-home-health-x', type: 'button', title: '本次忽略（可在 备份与同步 重新开启）', 'aria-label': tr('忽略本次提醒'), onClick: (e) => { if (e && e.stopPropagation) e.stopPropagation(); S.transient.backupHealthDismissed = true; render() } }, ic('close', 12)),
           ) : null,
           h('div', { class: 'wd-wc-home-slot', dataset: { writingCalendarHome: '1' } }, renderHomeWritingCalendar()),
           !(S.transient.homeWcPending) && homeWritingActivityStale() ? (() => { void loadHomeWritingActivity(false); return null })() : null,
@@ -198,7 +198,7 @@
                 : h('div', { class: 'wd-home-empty' }, emptyState({
                     icon: 'folder',
                     title: '还没有写作项目',
-                    hint: '点击「新建写作项目」开始：可以绑定 Zotero 的「写作项目」集合（文献、笔记、大纲和草稿都在项目里管理），也可以暂不绑定 Zotero、只创建本地写作项目。',
+                    hint: '点击「新建写作项目」开始；可绑定 Zotero 集合，也可暂不绑定、只建本地项目。',
                     block: true,
                     action: newBtn('wd-btn wd-btn-primary wd-btn-sm'),
                   }))),

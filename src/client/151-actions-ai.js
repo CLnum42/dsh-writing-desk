@@ -70,7 +70,7 @@
         `检查范围：本章正文 ${r.wordCount || 0} 字` + (r.targetWords ? `（目标 ${r.targetWords} 字）` : '')
         + ` · 参考挂接笔记 ${(r.context && r.context.notesCount) || 0} 条 · 模型 ${r.modelLabel || r.model || aiModelLabel()}`,
       )
-      const hint = h('div', { class: 'wd-form-hint' }, '只读检查，不会改动正文。点「定位」跳到原句；点「生成修改建议」会把该选段送入修订预览，确认后才会写入。')
+      const hint = h('div', { class: 'wd-form-hint' }, '只读检查，不改正文；点「定位」跳到原句，修改建议先预览再写入。')
       if (!issues.length) {
         S.transient.auditBodyEl.replaceChildren(meta, hint, h('div', { class: 'wd-empty' }, '没有发现需要处理的问题。AI 检查仅供参考，仍建议通读一遍。'))
         return

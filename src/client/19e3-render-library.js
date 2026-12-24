@@ -12,7 +12,7 @@
       }, ic('select', 13), '筛选', filterBadge, ic('down', 11))
       const syncBtn = h('button', {
         class: 'wd-btn wd-btn-sm wd-ref-sync-btn', type: 'button', dataset: { refSyncZotero: '1' },
-        title: '从 Zotero 集合同步文献，并刷新集合目录与文献归属（只同步书目，不改你写的内容）',
+        title: '同步 Zotero 书目与集合目录（不改正文）',
         'aria-label': '同步 Zotero 文献',
         onClick: () => runRefSyncFromZotero(syncBtn),
       }, ic('refresh', 13), '同步')
@@ -240,7 +240,7 @@
       const ctx = refContext()
       if (!list.length) {
         if (S.data.refs.length && (refHasPrimaryFilter() || S.ui.refFilter.trim())) {
-          return emptyState({ icon: 'search', title: '当前筛选下还没有文献', hint: '可以在左栏取消筛选，或点上方「清除筛选」。' })
+          return emptyState({ icon: 'search', title: '当前筛选下还没有文献', hint: '取消左栏筛选，或点上方「清除筛选」。' })
         }
         if (S.data.refs.length) return emptyState({ icon: 'search', title: '没有匹配的文献。' })
         return S.data.project && S.data.project.zotero?.collectionKey
@@ -267,8 +267,8 @@
           h('div', { class: 's' },
             h('span', null, `${workers.slice(0, 2).join(', ') || '佚名'} · ${fmtRefDate(r.date)}`),
             h('span', { class: 'wd-badge', title: r.itemType || '' }, refTypeLabel(r.itemType)),
-            r.status === 'leftProject' ? h('span', { class: 'wd-badge wd-badge-warn', title: '仍在你 Zotero 的文献库里，只是不在本项目绑定的集合中；记录保留、引用不受影响；移回集合后下次同步自动恢复' }, '已移出项目集合') : null,
-            r.status === 'missing' ? h('span', { class: 'wd-badge wd-badge-err', title: 'Zotero 里已查不到这条文献（可能已移入回收站或删除）；记录与引用都保留，恢复条目后下次同步自动回到正常' }, '已不在 Zotero') : null,
+            r.status === 'leftProject' ? h('span', { class: 'wd-badge wd-badge-warn', title: '仍在 Zotero 文献库，只是不在本项目集合中；移回后同步恢复' }, '已移出项目集合') : null,
+            r.status === 'missing' ? h('span', { class: 'wd-badge wd-badge-err', title: 'Zotero 里已查不到；记录与引用保留，恢复条目后同步恢复' }, '已不在 Zotero') : null,
             r.attachmentChangedAt ? h('span', { class: 'wd-badge wd-badge-warn', title: ({ replaced: 'PDF 附件已更换：旧批注的打开链接会改为打开文献条目，不再跳旧 PDF', removed: '有附件被移除：旧批注的打开链接可能改为打开文献条目，请核对', modified: '附件大小或类型有变，可能已重新识别或增删页：已导入的批注页码可能偏移，请核对', added: '新增了附件；已导入的批注与截图不受影响' })[r.attachmentChangeKind] || '附件有变化，请核对附件与批注位置' }, r.attachmentChangeKind === 'modified' ? '附件可能有变' : '附件已变更') : null,
             ctx.cited.has(r.key) ? h('span', { class: 'wd-badge wd-badge-ok', title: `所选章节「${chapterTitle}」正文已引用这条文献` }, '已引用') : null,
             ctx.chapterKeys.has(r.key) ? h('span', { class: 'wd-badge wd-badge-accent', title: `已加入所选章节「${chapterTitle}」的可引范围` }, '章节可引') : null,

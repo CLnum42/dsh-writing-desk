@@ -21,7 +21,7 @@
       const archived = projectIsArchived()
       const btn = h('button', {
         class: 'wd-btn wd-btn-sm wd-btn-primary wd-ai-trigger' + (extraClass ? ' ' + extraClass : ''), type: 'button', disabled: archived,
-        title: archived ? '项目已归档，当前为只读；取消归档后才能使用 AI 起草' : 'AI 起草：带入本节提纲、补充要求与篇幅，先预览再写入；选中正文可用「AI 改写」润色、压缩、扩写或按要求修订',
+        title: archived ? '项目已归档，当前为只读；取消归档后才能使用 AI 起草' : 'AI 起草 / 改写（先预览再写入）',
         dataset: { aiBtn: '1' }, 'aria-haspopup': 'dialog',
         onClick: e => {
           if (archived) return
@@ -212,7 +212,7 @@
       const citeCk = h('input', { type: 'checkbox', dataset: { dcCite: '1' } })
       citeCk.checked = true
       const citeLabel = h('label', {
-        class: 'wd-dc-cite', title: '开启：允许按项目文献池插入 [[cite:键]] 引用；关闭：不插入任何引用标记，适合纯论述段',
+        class: 'wd-dc-cite', title: '允许插入 [[cite:键]] 文献引用；关闭则不插引用',
       }, citeCk, h('span', null, '只用项目文献池的引用'))
 
       const run = mode => {

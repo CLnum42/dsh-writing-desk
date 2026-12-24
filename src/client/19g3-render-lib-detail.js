@@ -59,7 +59,7 @@
             style: { borderLeftColor: color || 'var(--wd-border)' },
           }, quote || '（这条批注没有文字内容）'),
           h('div', { class: 'wd-form-hint wd-anno-detail-hint' },
-            '这是 Zotero 里的原始阅读痕迹，不是你的写作笔记。转为笔记后，这段原文会作为引文带入，你可以接着写下自己的判断。'),
+            'Zotero 原始阅读痕迹，不是写作笔记；转为笔记时原文会作引文带入。'),
           prom ? h('div', { class: 'wd-anno-promoted-hint' },
             h('span', null, '已提炼为笔记：'),
             h('button', {
@@ -72,7 +72,7 @@
           // 与笔记 / 文献卡片统一：主动作在左，「在 Zotero 中打开」这类外部打开固定在右侧
           convertBtn,
           h('span', { class: 'grow' }),
-          zoteroOpenBtn({ kind: 'note', id: note.id, label: '在 Zotero 中打开', title: '在 Zotero 中打开这条批注（跳到原文所在位置）', className: 'wd-zlink-lg wd-anno-open-btn' }),
+          zoteroOpenBtn({ kind: 'note', id: note.id, label: '在 Zotero 中打开', title: '在 Zotero 中打开这条批注', className: 'wd-zlink-lg wd-anno-open-btn' }),
         ),
       )
     }
@@ -99,10 +99,10 @@
       return h('div', { class: 'wd-lib-detail', 'data-detail-kind': 'ref' },
         headRow,
         h('div', { class: 'wd-lib-detail-body wd-refdetail' },
-          ref.status === 'leftProject' ? h('div', { class: 'wd-form-hint', title: '文献仍在 Zotero，只是不在本项目绑定的集合中' }, '已移出项目集合：仍在你的 Zotero 文献库里，记录保留、引用不受影响；移回集合后下次同步自动恢复。') : null,
-          ref.status === 'missing' ? h('div', { class: 'wd-form-hint', style: { color: 'var(--wd-error)' } }, '已不在 Zotero：Zotero 里已查不到这条文献（可能已移入回收站或删除）。记录与引用都保留，引用检查会提示；恢复条目后下次同步自动恢复。') : null,
-          ovFields.length ? h('div', { class: 'wd-form-hint' }, '本地已修正：' + ovFields.map(f => REF_OVERRIDE_LABELS[f] || f).join('、') + '。引用与导出以修正值为准，Zotero 原值保留，可在「修正引用字段」里留空恢复。') : null,
-          ref.attachmentChangedAt ? h('div', { class: 'wd-form-hint' }, '附件已变更：' + (({ replaced: 'PDF 附件已更换。旧批注的「在 Zotero 中打开」会改为打开文献条目并提示；建议在笔记同步面板核验已导入的批注。', removed: '有附件被移除。旧批注的打开链接可能改为打开文献条目，请核对。', modified: '附件大小或类型有变，可能已重新识别或增删页；已导入的批注页码可能偏移，请核对（截图照旧保留）。', added: '新增了附件；已导入的批注与截图不受影响。' })[ref.attachmentChangeKind] || '附件有变化，请核对批注与附件位置。')) : null,
+          ref.status === 'leftProject' ? h('div', { class: 'wd-form-hint', title: '文献仍在 Zotero，只是不在本项目绑定的集合中' }, '已移出项目集合；记录与引用保留，移回后下次同步自动恢复。') : null,
+          ref.status === 'missing' ? h('div', { class: 'wd-form-hint', style: { color: 'var(--wd-error)' } }, 'Zotero 里已查不到；记录与引用保留，恢复条目后下次同步自动恢复。') : null,
+          ovFields.length ? h('div', { class: 'wd-form-hint' }, '本地已修正：' + ovFields.map(f => REF_OVERRIDE_LABELS[f] || f).join('、') + '；引用与导出以修正值为准，清空可恢复。') : null,
+          ref.attachmentChangedAt ? h('div', { class: 'wd-form-hint' }, '附件已变更：' + (({ replaced: 'PDF 附件已更换；旧批注打开定位可能失效，建议核验已导入批注。', removed: '附件已移除；旧批注的打开链接可能失效，请核对。', modified: '附件有变，已导入批注的页码可能偏移，请核对。', added: '新增了附件；已导入的批注与截图不受影响。' })[ref.attachmentChangeKind] || '附件有变化，请核对批注位置。')) : null,
           row('标题：', ref.title),
           row('作者：', authors),
           row('年份：', fmtRefDate(ref.date)),

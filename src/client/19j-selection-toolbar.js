@@ -280,7 +280,7 @@
         h('span', { class: 'wd-selbar-sep', 'aria-hidden': 'true' }),
         h('button', { class: 'wd-btn wd-btn-sm', type: 'button', title: 'AI 润色选段：只改表达、不改原意（生成后先预览再应用）', onClick: () => runRevise('polish') }, ic('spark', 13), '润色'),
         h('button', {
-          class: 'wd-btn wd-btn-sm wd-btn-primary', type: 'button', title: 'AI 改写选段：更学术 / 压缩 / 扩写 / 加强论证 / 改善衔接 / 按要求修订（生成后先预览再应用）',
+          class: 'wd-btn wd-btn-sm wd-btn-primary', type: 'button', title: 'AI 改写选段（生成后先预览再应用）',
           'aria-haspopup': 'menu', 'aria-label': 'AI 改写',
           onClick: e => {
             const menu = [

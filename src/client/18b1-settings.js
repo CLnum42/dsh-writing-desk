@@ -58,7 +58,7 @@
         const densityCur = appPref('uiDensity', 'comfortable') === 'compact' ? 'compact' : 'comfortable'
         frag.appendChild(sec('界面', [
           h('div', { class: 'wd-density-opts', role: 'radiogroup', 'aria-label': '界面密度' },
-            [['comfortable', '舒适', '默认间距与控件高度'], ['compact', '紧凑', '收紧界面间距，同屏信息更多（不改纸面排版与导出）']].map(([k, label, hint]) => h('button', {
+            [['comfortable', '舒适', '默认间距与控件高度'], ['compact', '紧凑', '收紧间距，同屏显示更多']].map(([k, label, hint]) => h('button', {
               class: 'wd-density-opt' + (densityCur === k ? ' is-active' : ''), type: 'button', role: 'radio',
               'aria-checked': String(densityCur === k), dataset: { lookDensity: k },
               onClick: () => { setUiDensity(k); renderPanel() },
@@ -128,14 +128,14 @@
           row('新建章节默认目标字数', '', targetIn, 'writing.defaultChapterTarget'),
         ]))
 
-        const hideInboxCk = sw(appPref('writingHideInbox', false) === true, { appWritingHideInboxCk: '1' }, '未整理不进正文候选（收件箱笔记不进入 ② 大纲笔记池与规划稿笔记候选）')
+        const hideInboxCk = sw(appPref('writingHideInbox', false) === true, { appWritingHideInboxCk: '1' }, '未整理不进正文候选')
         hideInboxCk.addEventListener('change', () => {
           saveAppPrefs({ writingHideInbox: !!hideInboxCk.checked })
           if (S.ui.mode === 'library' && S.ui.noteView === 'board') { try { refreshRegion('lib') } catch { /* ignore */ } }
           noteSaved(hideInboxCk.checked ? '已开启：未整理笔记不进正文候选' : '已关闭：写作侧恢复显示全部笔记')
         })
         frag.appendChild(sec('写作与素材', [
-          row('未整理不进正文候选', '只影响 ② 大纲笔记池与规划稿里的笔记候选；① 素材仍显示全部', hideInboxCk, 'writing.hideInbox'),
+          row('未整理不进正文候选', '只影响 ② 大纲的笔记候选；① 素材仍显示全部', hideInboxCk, 'writing.hideInbox'),
         ]))
 
         const twCk = sw(appPref('focusTypewriter', false) === true, { appFocusTypewriterCk: '1' }, '默认开启居中滚动（打字机）')
@@ -188,7 +188,7 @@
           ruleCks[key] = cb
           return row(label, tip || '', cb, 'checks.lintRule.' + key)
         }
-        const ignoreIn = h('textarea', { class: 'wd-input wd-form-textarea', rows: 3, dataset: { appLintIgnoreWords: '1' }, placeholder: '每行一个忽略词；命中问题标题 / 说明 / 命中文本的条目不再报出。例如：研究研究' })
+        const ignoreIn = h('textarea', { class: 'wd-input wd-form-textarea', rows: 3, dataset: { appLintIgnoreWords: '1' }, placeholder: '每行一个忽略词，例如：研究研究' })
         ignoreIn.value = (Array.isArray(appPref('lintIgnoreWords', [])) ? appPref('lintIgnoreWords', []) : []).join('\n')
         wireText(ignoreIn, v => {
           const words = String(v || '').split(/\n|[,，;；]/).map(x => x.trim()).filter(Boolean).slice(0, 200)
@@ -289,7 +289,7 @@
         const assistantV2Ck = sw(appPref('assistantWorkspaceV2', true) !== false, { appAiWorkspaceV2: '1' }, '项目级助手工作区')
         autoReadCk.addEventListener('change', () => {
           saveAppPrefs({ assistantAutoRead: !!autoReadCk.checked })
-          noteSaved(autoReadCk.checked ? '已开启自动读取：助手可在单轮内自动读取一次项目内材料（只读、有字数上限）' : '已关闭自动读取：助手需要读材料时会先弹「阅读申请」等你确认')
+          noteSaved(autoReadCk.checked ? '已开启自动读取（只读、有字数上限）' : '已关闭自动读取：读材料前会先确认')
         })
         appRetainCk.addEventListener('change', () => {
           saveAppPrefs({ aiRetainChats: !!appRetainCk.checked })
@@ -302,7 +302,7 @@
         })
 
         frag.appendChild(sec('上下文与隐私', [
-          row('助手自动读取项目内材料', '只读、限本项目、单轮最多续读 1 次；关掉后每次读取前先问你', autoReadCk, 'assistant.autoRead'),
+          row('助手自动读取项目内材料', '只读、限本项目；关闭后每次读取前先确认', autoReadCk, 'assistant.autoRead'),
           row('AI 对话历史随项目保存', '', appRetainCk, 'assistant.retainChats'),
           row('项目级助手工作区', '', assistantV2Ck, 'assistant.workspaceV2'),
         ]))

@@ -515,7 +515,7 @@
           })
         }
         return emptyState({
-          icon: 'spark', title: '还没有对话', hint: '在助手面板里提问后，对话会自动保存在这里；也可以马上新建一段对话。',
+          icon: 'spark', title: '还没有对话', hint: '在助手面板提问后，对话会保存在这里。',
           action: h('button', { class: 'wd-btn wd-btn-sm wd-btn-primary', type: 'button', dataset: { chatNewEmpty: '1' }, onClick: () => { libChatsStartNew() } }, ic('plus', 13), '新建对话'),
         })
       }

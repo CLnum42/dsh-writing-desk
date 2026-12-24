@@ -381,7 +381,7 @@ const ASSISTANT_MEMORY_KIND_OPTIONS = [
         },
       }, '保存为约定')
       const content = h('div', { class: 'wd-aw-memory-dialog' },
-        h('div', { class: 'wd-data-sub' }, '这里只放作者明确确认的约定：研究问题、中心论点、概念 / 术语、反例和写作要求。它们会随每次提问带入，但不是证据，不会被用来伪造 [R#] 引用。'),
+        h('div', { class: 'wd-data-sub' }, '只放作者确认的约定（研究问题、论点、术语、反例、写作要求）；随提问带入，但不作证据。'),
         h('div', { class: 'wd-aw-memory-list' }, ...(rows.length ? rows : [h('div', { class: 'wd-aw-muted' }, '还没有项目约定。')])),
         h('div', { class: 'wd-aw-memory-form' },
           kindSel, textIn, sourceIn, h('div', { class: 'wd-aw-item-actions' }, saveBtn),
@@ -399,7 +399,7 @@ const ASSISTANT_MEMORY_KIND_OPTIONS = [
       return h('button', {
         class: 'wd-aw-memory-chip' + (items.length ? '' : ' is-empty'), type: 'button',
         dataset: { awMemoryStrip: '1', awMemoryOpen: '1' },
-        title: items.length ? `项目约定（${items.length} 条已确认）：遵守它们，但不是证据来源` : '还没有项目约定：点击添加作者确认的约定',
+        title: items.length ? `项目约定（${items.length} 条）：随提问带入，但不作证据` : '添加项目约定',
         'aria-label': items.length ? `项目约定 ${items.length} 条，点开管理` : '添加项目约定',
         onClick: () => assistantV2OpenMemoryDialog(),
       }, items.length ? `约定 ${items.length}` : '约定 +')
@@ -437,7 +437,7 @@ const ASSISTANT_MEMORY_KIND_OPTIONS = [
         },
       }, '拆成任务')
       const content = h('div', { class: 'wd-aw-memory-dialog' },
-        h('div', { class: 'wd-data-sub' }, '先拆成可逐条处理的任务；再由模型起草一份待作者修改的回应稿。模型不得编造已完成的修改，也不会改正文。'),
+        h('div', { class: 'wd-data-sub' }, '先拆成任务，再起草回应稿；模型不得编造修改，也不会改正文。'),
         area,
         h('div', { class: 'wd-aw-item-actions' }, btn),
       )
@@ -462,7 +462,7 @@ const ASSISTANT_MEMORY_KIND_OPTIONS = [
         })
         st.workspace = patched.workspace
         st.expandedArtifactId = art.id
-        st.notice = '回应稿草稿已保存到成果。请逐句核对真实修改与承诺，再决定是否拿出去。'
+        st.notice = '回应稿已保存；请核对真实修改与承诺。'
       } catch (e) {
         st.error = (e && e.message) || String(e)
         toast('生成回应稿失败：' + st.error, 'err')
@@ -485,7 +485,7 @@ const ASSISTANT_MEMORY_KIND_OPTIONS = [
       try {
         const r = await patchAssistantArtifactRequest(S.data.project.id, art.id, { payload: { ...art.payload, tasks: nextTasks }, baseRevision: st.workspace.revision })
         st.workspace = r.workspace
-        st.notice = nextStatus === 'done' ? '已把这条审稿任务标为「已完成」；只是任务状态，不改正文，也不代表修改已实际完成。'
+        st.notice = nextStatus === 'done' ? '已标为已完成（仅任务状态，不代表已改正文）。'
           : '已把这条审稿任务恢复为「待处理」。'
       } catch (e) {
         st.error = (e && e.message) || String(e)
@@ -548,7 +548,7 @@ const ASSISTANT_MEMORY_KIND_OPTIONS = [
       const modal = showModal({
         title: '外部网页检索', width: 660,
         content: h('div', { class: 'wd-aw-memory-dialog' },
-          h('div', { class: 'wd-data-sub' }, '这是作者显式发起的单独动作：只把关键词发送给 Bing 搜索，不发送正文、笔记或项目数据。返回的网页线索需作者核对；不会自动当证据，也不会自动入库或改正文。'),
+          h('div', { class: 'wd-data-sub' }, '只发送关键词给 Bing，不发送正文、笔记或项目数据；返回线索不会自动作证据或入库。'),
           h('div', { class: 'wd-set-inline' }, qIn, searchBtn),
           resultBox,
         ),

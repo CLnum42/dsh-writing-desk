@@ -96,46 +96,46 @@
     function quickJumpCommands() {
       const cmds = []
       const add = (id, title, sub, icon, hay, run, suggest) => cmds.push({ kind: 'cmd', id, icon, kindLabel: '命令', title, sub: sub || '', hay: (title + ' ' + (sub || '') + ' ' + hay).toLowerCase(), run, suggest: !!suggest })
-      add('new-note', '新建笔记', '在 ① 素材里新建一条空白笔记，直接开始写', 'plus', '新建 笔记 空白 记录 写 note new', () => { openNoteModal(null) }, true)
-      add('new-chapter', '新建章节', '在大纲末尾加一章并切到 ② 大纲', 'plus', '新建 章节 加一章 chapter new', () => {
+      add('new-note', '新建笔记', '在 ① 素材新建空白笔记', 'plus', '新建 笔记 空白 记录 写 note new', () => { openNoteModal(null) }, true)
+      add('new-chapter', '新建章节', '在大纲末尾新增一章', 'plus', '新建 章节 加一章 chapter new', () => {
         addChapter(null)
         if (currentSeg() !== 'organize') setSeg('organize')
         else refreshChapterView()
       }, true)
-      add('export-docx', '导出 Word（DOCX）…', '导出弹窗：范围 / 引用样式 / 预览', 'download', '导出 word docx 文档 投稿 排版', () => { openExportModal({}) }, true)
-      add('export-md', '导出 Markdown', '按当前范围直接导出 .md（⌘E）', 'download', '导出 markdown md 文本', () => { exportProject('md') })
-      add('import-manuscript', '导入完整稿件（Word / Markdown）…', '标题层级 / 正文 / 脚注 → 章节、草稿与注释', 'upload', '导入 稿件 全文 章节 正文 word docx markdown md 迁移', () => { openImportManuscriptModal() })
-      add('lint', '本机文字体检（术语 / 标点 / 用字）…', '只读、不调用 AI；可管理统一用词', 'check', '体检 检查 术语 标点 错字 lint 校对 text', () => { openTextLintModal() })
-      add('terminology', '统一用词…', '统一术语 / 常见异体与误写', 'book', '统一用词 统一 术语 译名 glossary terminology', () => { openTerminologyModal() })
-      add('look', '外观设置（纸色 / 首行缩进 / 纸纹）…', '设置 → 外观', 'eye', '外观 主题 纸面 纸色 宣纸 暖纸 象牙白 竹青 藕荷 古卷 灯下墨 夜读蓝 字体 深色 浅色 首行缩进 纸纹 settings theme', () => { openSettingsPanel('appearance') }, true)
-      add('ai-settings', 'AI 设置（默认模型 / 语气 / 术语偏好）…', '设置 → 助手', 'spark', 'ai 设置 模型 语气 术语 人名 偏好', () => { openSettingsPanel('assistant') })
-      add('focus', '专注模式', '隐藏顶栏与两侧栏；打字机滚动 / 段落聚焦 / 全屏 / 环境声（⌘\\）', 'focus', '专注 focus 沉浸 全屏 打字机 段落 环境声 白噪音', () => { togglePane('focus') }, true)
-      add('writing-stats', '写作统计…', '今日字数 / 连续天数 / 近 30 天节奏 / 章节分布 / 时段偏好', 'refresh', '写作 统计 节奏 字数 连续 打卡 时长 streak stats', () => { openWritingStatsModal() }, true)
-      add('ai-chat', 'AI 助手（全局抽屉）', '按当前视图带上上下文：素材 / 大纲 / 章节 / 全稿（⌥⌘A）', 'spark', 'ai 对话 问 助手 聊天 提问 笔记 大纲 全文 chat assistant', () => {
+      add('export-docx', '导出 Word（DOCX）…', '范围、样式与预览', 'download', '导出 word docx 文档 投稿 排版', () => { openExportModal({}) }, true)
+      add('export-md', '导出 Markdown', '按当前范围导出 .md', 'download', '导出 markdown md 文本', () => { exportProject('md') })
+      add('import-manuscript', '导入完整稿件（Word / Markdown）…', '标题、正文与脚注转为章节', 'upload', '导入 稿件 全文 章节 正文 word docx markdown md 迁移', () => { openImportManuscriptModal() })
+      add('lint', '本机文字体检…', '术语、标点与用字；不调用 AI', 'check', '体检 检查 术语 标点 错字 lint 校对 text', () => { openTextLintModal() })
+      add('terminology', '统一用词…', '统一术语与常见误写', 'book', '统一用词 统一 术语 译名 glossary terminology', () => { openTerminologyModal() })
+      add('look', '外观设置（纸色 / 首行缩进 / 纸纹）…', '主题、纸色与字体', 'eye', '外观 主题 纸面 纸色 宣纸 暖纸 象牙白 竹青 藕荷 古卷 灯下墨 夜读蓝 字体 深色 浅色 首行缩进 纸纹 settings theme', () => { openSettingsPanel('appearance') }, true)
+      add('ai-settings', 'AI 设置（默认模型 / 语气 / 术语偏好）…', '模型、语气与术语偏好', 'spark', 'ai 设置 模型 语气 术语 人名 偏好', () => { openSettingsPanel('assistant') })
+      add('focus', '专注模式', '只留写作正文（⌘\\）', 'focus', '专注 focus 沉浸 全屏 打字机 段落 环境声 白噪音', () => { togglePane('focus') }, true)
+      add('writing-stats', '写作统计…', '字数、节奏与时段统计', 'refresh', '写作 统计 节奏 字数 连续 打卡 时长 streak stats', () => { openWritingStatsModal() }, true)
+      add('ai-chat', 'AI 助手（全局抽屉）', '按当前视图带上上下文（⌥⌘A）', 'spark', 'ai 对话 问 助手 聊天 提问 笔记 大纲 全文 chat assistant', () => {
         if (!S.data.project) return
         openAssistantV2OrDrawer()
       }, true)
-      add('commit', '版本提交…', '整书改动摘要 + 提交说明', 'save', '版本 提交 commit 快照 存档 保存', () => { openCommitDialog() }, true)
-      add('ai-tasks', 'AI 任务记录…', '每次模型调用的类型 / 模型 / 耗时 / 提示词 / 回复快照', 'spark', 'ai 任务 记录 历史 提示词 回复 模型 耗时 audit log tasks', () => { openAiTasksModal() }, true)
-      add('shortcuts', '快捷键速查', '⌥⌘/ 打开（⌘/ 被宿主占用时）', 'bulb', '快捷键 帮助 键位 shortcut help', () => { openShortcutsModal() })
-      add('audit-manuscript', 'AI 审读（全稿只读检查）', '结构 / 引用 / 衔接 / 术语', 'spark', '审读 统稿 检查 全文 audit ai', () => { runManuscriptAudit() })
+      add('commit', '版本提交…', '提交整书版本', 'save', '版本 提交 commit 快照 存档 保存', () => { openCommitDialog() }, true)
+      add('ai-tasks', 'AI 任务记录…', '最近 200 次模型调用', 'spark', 'ai 任务 记录 历史 提示词 回复 模型 耗时 audit log tasks', () => { openAiTasksModal() }, true)
+      add('shortcuts', '快捷键速查', '⌥⌘/ 打开', 'bulb', '快捷键 帮助 键位 shortcut help', () => { openShortcutsModal() })
+      add('audit-manuscript', 'AI 审读（全稿只读检查）', '结构、引用、衔接与术语', 'spark', '审读 统稿 检查 全文 audit ai', () => { runManuscriptAudit() })
       add('audit-section', '检查本节（AI 只读审稿）', '当前选中章节', 'spark', '检查 本节 审稿 审读 audit ai', () => { if (S.ui.selectedChapterId) runSectionAudit(S.ui.selectedChapterId) })
-      add('data', '备份与恢复…', '本机备份 / 备份包 / Git 状态', 'settings', '数据 备份 backup 恢复 git 状态', () => { openDataPanel() })
+      add('data', '备份与恢复…', '本机备份、回收站与 Git', 'settings', '数据 备份 backup 恢复 git 状态', () => { openDataPanel() })
       add('trash', '回收站…', '恢复误删的项目 / 章节 / 笔记', 'trash', '回收站 恢复 删除 trash', () => { openTrashModal() })
-      add('project-settings', '项目设置…', '题目 / 引用样式 / Zotero', 'settings', '项目 设置 project zotero 引用样式', () => { openProjectSettings() })
+      add('project-settings', '项目设置…', '题目、引用样式与 Zotero', 'settings', '项目 设置 project zotero 引用样式', () => { openProjectSettings() })
       // 3.4：引用 / 文献 / Zotero 三条命令，命令面板搜「引用」「Zotero」能直接命中动作
-      add('cite-here', '在当前节插入引用', '在光标所在的一节正文插入文献引用（⇧⌘K；或正文里打 [[）', 'book', '引用 文献 插入 交叉引用 cite reference insert [[', () => {
+      add('cite-here', '在当前节插入引用', '在光标处插入文献引用（⇧⌘K）', 'book', '引用 文献 插入 交叉引用 cite reference insert [[', () => {
         const cur = (typeof activeRichBodyEntry === 'function') ? activeRichBodyEntry() : null
         if (cur && cur.handle) { try { openRichReferencePicker(rootEl && rootEl.querySelector('.wd-body-rich-toolbar') || document.body, cur.handle, cur.chapter) } catch { /* ignore */ } return }
         openCitePickerAtCaret()
       }, true)
-      add('open-refs', '打开文献池', '① 素材 → 文献：浏览、筛选、管理项目文献', 'book', '文献池 文献 资料 参考 refs library zotero 打开', () => {
+      add('open-refs', '打开文献池', '浏览与管理项目文献', 'book', '文献池 文献 资料 参考 refs library zotero 打开', () => {
         if (currentSeg() !== 'inbox') setSeg('inbox')
         S.ui.libTab = 'refs'
         S.ui.refCollectionKey = ''
         render()
       }, true)
-      add('zotero-sync', '同步 Zotero 集合', '从 Zotero 集合同步文献书目与集合目录（只同步书目，不改你写的内容）', 'refresh', 'zotero 同步 文献 集合 sync collection refs', () => { void syncRefsFromZotero() }, true)
+      add('zotero-sync', '同步 Zotero 集合', '同步 Zotero 书目（不改正文）', 'refresh', 'zotero 同步 文献 集合 sync collection refs', () => { void syncRefsFromZotero() }, true)
       add('home', '返回写作台首页', '项目列表', 'folder', '首页 返回 项目列表 home', () => { backHome() })
       for (const [k, label, kw] of [
         ['xuan', '宣纸', 'xuan 宣纸 素白 衬线 宋体 白天'],
@@ -388,16 +388,15 @@
       const state = { items: [], idx: 0, rows: [] }
       const input = h('input', {
         class: 'wd-qj-input', type: 'text', spellcheck: 'false', autocomplete: 'off',
-        placeholder: '跳转或执行命令：章节 / 笔记 / 文献 / 正文 / 导出 / 主题 / 专注…',
+        placeholder: '搜索章节、笔记、文献或命令…',
         'aria-label': '快速跳转与命令：搜索章节、笔记、文献、正文，或输入命令',
       })
       if (initialQuery) input.value = String(initialQuery)
       const listEl = h('div', { class: 'wd-qj-list', role: 'listbox', 'aria-label': '跳转与命令结果' })
       const hint = h('div', { class: 'wd-qj-hint' },
         h('span', null, h('kbd', null, '↑↓'), ' 选择'),
-        h('span', null, h('kbd', null, 'Enter'), ' 跳转 / 执行'),
+        h('span', null, h('kbd', null, 'Enter'), ' 打开'),
         h('span', null, h('kbd', null, 'Esc'), ' 关闭'),
-        h('span', null, h('kbd', null, '⌥⌘/'), ' 快捷键速查'),
       )
       const paintSel = () => {
         state.rows.forEach((r, i) => { if (r && r.classList) r.classList.toggle('on', i === state.idx) })

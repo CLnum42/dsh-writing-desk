@@ -90,7 +90,7 @@
       const tasks = aiDrawerQuickTasks(info)
       const taskNodes = tasks.map(q => h('button', {
         class: 'wd-ai-quick wd-ai-quick-task' + (q.action ? ' is-action' : ''), type: 'button', dataset: { aiTask: q.label },
-        title: q.action ? '打开结构化流程（结果仍需确认）' : '预填到输入框，不自动发送',
+        title: q.action ? '打开结构化流程（结果仍需确认）' : '预填到输入框',
         onClick: () => {
           if (typeof q.action === 'function') { q.action(); return }
           thread.draftText = q.prompt
@@ -111,14 +111,14 @@
       const list = h('div', { class: 'wd-ai-list' + (surfaceMode === 'drawer' ? ' wd-ai-drawer-list' : ''), dataset: { aiList: '1' } })
       if (!thread.messages.length) {
         const emptyText = info.mode === 'library'
-          ? '基于当前素材与笔记回答；引用笔记时用 [1][2] 标出处，点编号可打开原笔记。'
+          ? '基于当前素材与笔记回答；[1][2] 可点开原笔记。'
           : info.mode === 'outline'
-            ? '基于全书大纲、当前章节规划与挂接笔记，给出结构、子节与论证缺口的建议。'
+            ? '结合大纲、章节规划与挂接笔记，给结构与论证建议。'
             : info.mode === 'notes'
-              ? '只在你的笔记与批注里检索，回答会标出 [1][2] 来源，点编号或来源可以打开原笔记。'
+              ? '只在笔记与批注里检索；回答标 [1][2] 来源。'
               : info.mode === 'chapter'
-                ? 'AI 会带上当前章节的正文 / 规划 / 你勾选的参考（含相邻小节）。回答里的「建议改法」可以一键送进修订预览——先预览、留快照、可撤销，不会直接改正文。'
-                : '通读全稿，从结构、衔接、重复、术语一致性给出修改清单；只读建议，不自动改写。'
+                ? '带上章节正文、规划与参考；「建议改法」先预览再应用。'
+                : '通读全稿，检查结构、衔接、重复与术语；只读建议，不改正文。'
         const emptyTitle = info.mode === 'chapter' ? (surfaceMode === 'dock' ? '就这一节提问' : info.label) : info.mode === 'notes' ? '问我的笔记' : info.label
         list.appendChild(h('div', { class: 'wd-ai-empty' },
           h('div', { class: 'wd-ai-empty-t' }, ic('spark', 14), emptyTitle),
@@ -300,7 +300,7 @@
       )
       const canAttach = (info.mode === 'chapter' || info.mode === 'outline') && info.chapterId
       const attachCb = canAttach
-        ? h('label', { class: 'wd-ai-attach', title: '保存 AI 对话笔记时同时挂到当前章节（只改章节的笔记关联，不改正文）' },
+        ? h('label', { class: 'wd-ai-attach', title: '保存为笔记并挂到当前章节（不改正文）' },
             h('input', { type: 'checkbox', checked: !!S.transient.aiDrawer.attachChapter, dataset: { aiAttachChapter: '1' }, onChange: e => { S.transient.aiDrawer.attachChapter = !!e.target.checked } }),
             ` 同时关联到「${info.chapterNode ? (info.chapterNode.title || '未命名章节') : '本章'}」`)
         : null

@@ -368,7 +368,7 @@
       return h('section', { class: 'wd-org-board gate', 'aria-label': '大纲规划' },
         h('div', { class: 'wd-org-gate' },
           h('div', { class: 'wd-org-gate-t' }, '先在大纲里搭出章节，再写规划、挂笔记'),
-          h('div', { class: 'wd-org-gate-s' }, '大纲页按节点写规划：左栏搭大纲，中栏是一张连续的规划稿，右栏是全部笔记。现在还没有章节，右栏可以先浏览。'),
+          h('div', { class: 'wd-org-gate-s' }, '左栏搭大纲，中栏写规划，右栏拖笔记。'),
           h('button', { class: 'wd-btn wd-btn-primary', type: 'button', onClick: orgGoEditOutline }, ic('pen', 13), '去编辑大纲'),
         ))
     }
@@ -377,7 +377,7 @@
       return h('section', { class: 'wd-org-board gate', 'aria-label': '大纲规划' },
         h('div', { class: 'wd-org-gate' },
           h('div', { class: 'wd-org-gate-t' }, '先在左侧选择一个节点'),
-          h('div', { class: 'wd-org-gate-s' }, '点左栏的大纲节点，中间就显示这个节点（连同下级）的一张规划稿：直接写正文，从右栏拖笔记挂到对应小节下。大纲页与章节页共用同一个选中项：这里选了哪一节，回去就接着写哪一节。新建或导入的笔记不会自动挂到任何章节——看中哪条笔记，再拖进来或点它右侧的 ＋。'),
+          h('div', { class: 'wd-org-gate-s' }, '点左栏节点，中栏显示其规划稿；可直接写正文，也能从右栏拖笔记挂到本节。'),
         ))
     }
 
@@ -513,13 +513,13 @@
       const field = (label, control, cls) => h('label', { class: 'wd-plan-field' + (cls ? ' ' + cls : '') }, h('span', null, label), control)
       const hasChildren = Array.isArray(node.children) && node.children.length > 0
       return h('details', { class: 'wd-plan-meta' },
-        h('summary', { class: 'wd-plan-meta-sum', title: '写作设定：本节写作要求与目标字数（可选，供 AI 起草与进度参考，不进入正文）' },
+        h('summary', { class: 'wd-plan-meta-sum', title: '本节写作要求与目标字数（可选，供 AI 起草参考）' },
           h('span', { class: 'wd-plan-meta-label' }, metaLabel)),
         h('div', { class: 'wd-plan-meta-grid' },
           field('写作要求', reqArea, 'wide'),
           field('目标字数', targetInput, 'narrow'),
           targetHint,
-          hasChildren ? h('div', { class: 'wd-plan-meta-hint' }, '有子节时，目标字数建议只填在子节或只填在本节，避免进度重复累计。') : null,
+          hasChildren ? h('div', { class: 'wd-plan-meta-hint' }, '有子节时，建议只在本节或子节填目标字数。') : null,
         ),
       )
     }

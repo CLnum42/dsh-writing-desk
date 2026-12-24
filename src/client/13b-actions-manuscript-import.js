@@ -23,7 +23,7 @@
       let mode = S.data.outline.length ? 'append' : 'replace'
       const refreshMode = () => {
         modeSeg.replaceChildren()
-        ;[['append', '追加到现有大纲末尾'], ['replace', '替换现有大纲（导入前自动备份）']].forEach(([k, label]) => {
+        ;[['append', '追加到现有大纲末尾'], ['replace', '替换现有大纲（自动备份）']].forEach(([k, label]) => {
           modeSeg.appendChild(h('button', {
             class: 'wd-seg-btn' + (mode === k ? ' on' : ''), type: 'button', 'aria-pressed': mode === k ? 'true' : 'false',
             disabled: k === 'append' && !S.data.outline.length,
@@ -38,7 +38,7 @@
       okBtn.addEventListener('click', async () => {
         const hasText = String(ta.value || '').trim().length > 0
         if (!pickedFile && !hasText) {
-          status.textContent = '请选择 Word / Markdown 文件，或把 Markdown 稿件内容粘贴到下面的文本框'
+          status.textContent = '请选择文件，或粘贴 Markdown 稿件'
           status.className = 'wd-err-text'
           return
         }
@@ -87,7 +87,7 @@
         guard: true,
         content: h('div', null,
           h('div', { class: 'wd-form-row' }, h('label', null, '稿件文件'), h('div', { style: { display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '6px' } }, pickBtn, fileLabel, fileInput),
-            h('div', { class: 'wd-form-hint' }, '支持 .docx（段落应用了「标题 1/2/3」等样式）与 .md / .markdown。标题层级会变成章节树，每章正文写进草稿；脚注 / 尾注会转成该章注释（正文标记自动重新编号）。行内 [[cite:key]] 等结构化标记保持为引用节点；图片不随稿导入（保留图题文字）。')),
+            h('div', { class: 'wd-form-hint' }, '支持 .docx（标题 1/2/3 样式）与 .md。标题转为章节，正文写入草稿，脚注 / 尾注转为注释；图片仅保留图题。')),
           h('div', { class: 'wd-form-row' }, h('label', null, '或直接粘贴 Markdown 稿件'), ta),
           h('div', { class: 'wd-form-row' }, h('label', null, '导入方式'), modeSeg),
           status,

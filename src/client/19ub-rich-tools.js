@@ -75,13 +75,13 @@ function openZoteroShotPicker(target) {
     width: 720,
     content: body,
     footer: [
-      h('span', { class: 'wd-form-hint' }, '点选一张时才固化到项目文件库（并进「资料」里可复用）'),
+      h('span', { class: 'wd-form-hint' }, '点选后才固化到项目文件库'),
       h('span', { class: 'grow' }),
       h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '关闭'),
     ],
   })
   if (!notes.length) {
-    body.appendChild(h('div', { class: 'wd-empty' }, '本章还没有挂 Zotero 笔记。先把带截图的笔记挂到本章，或在笔记详情的大图弹窗里点「插入到正文」。'))
+    body.appendChild(h('div', { class: 'wd-empty' }, '本章还没挂 Zotero 笔记；挂上带截图的笔记后可在此插入。'))
     return
   }
   body.appendChild(h('div', { class: 'wd-form-hint' }, '正在读取本章笔记里的 Zotero 截图…'))
@@ -95,10 +95,10 @@ function openZoteroShotPicker(target) {
     body.innerHTML = ''
     const total = groups.reduce((sum, g) => sum + g.images.length, 0)
     if (!total) {
-      body.appendChild(h('div', { class: 'wd-empty' }, '本章的 Zotero 笔记里没找到可用的截图（可能本机 Zotero 数据目录里没有原图，或 Zotero 当前离线）。'))
+      body.appendChild(h('div', { class: 'wd-empty' }, '本章挂接的 Zotero 笔记里没有可用截图。'))
       return
     }
-    body.appendChild(h('div', { class: 'wd-form-hint' }, `本章笔记里有 ${total} 张 Zotero 截图，点一张插入当前光标处：`))
+    body.appendChild(h('div', { class: 'wd-form-hint' }, `共 ${total} 张 Zotero 截图，点一张插入光标处：`))
     const grid = h('div', { class: 'wd-zshot-grid' })
     for (const g of groups) {
       for (const im of g.images) {
@@ -318,12 +318,12 @@ function openChapterHistoryModal(chapterId) {
   return openRevisionHistoryModal({
     id: chapterId,
     title: '章节修订历史',
-    subtitle: '每次修改前自动留一份旧版本（同一章节 5 分钟内只留一次首版，内容相同不重复存）；每章节最多 30 份、30 天，压缩存储。',
-    emptyHint: '还没有本地修订历史：章节在下一次修改前会自动留一份旧版本。',
+    subtitle: '每次修改前自动留旧版；每章节最多 30 份、保留 30 天。',
+    emptyHint: '还没有修订历史：下次修改前会自动留旧版。',
     emptyText: '（空章节）',
     loadFailText: '读取章节修订历史失败',
     confirmTitle: '恢复章节到这个版本',
-    confirmMessage: entry => `将把本章恢复到 ${fmtTime(entry.savedAt)} 的内容。\n恢复前会自动把当前章节再留一份修订；如果当前有未保存的输入，会先落盘。`,
+    confirmMessage: entry => `恢复本章到 ${fmtTime(entry.savedAt)} 的内容？\n恢复前会自动保留当前内容。`,
     beforeOpen: () => flushSave(),
     beforeRestore: () => flushSave(),
     fetchList: fetchChapterHistoryListRequest,

@@ -142,7 +142,7 @@
 
     function boardPoolItems(list, key, canDrop) {
       const poolHasNotes = (authorNotes().length) > 0
-      if (!poolHasNotes) return emptyState({ icon: 'note', title: '还没有笔记', hint: '点右上角 ⋯ 里的「新建笔记」从零写一条，或「导入笔记」从 Zotero / 本机导入；也可以先去 ① 素材的「批注」把有用的批注转为笔记。' })
+      if (!poolHasNotes) return emptyState({ icon: 'note', title: '还没有笔记', hint: '点右上角 ⋯ 新建笔记，或从 ① 素材导入 / 把批注转为笔记。' })
       if (!list.length) {
         const hiddenInbox = writingHideInboxEnabled() ? authorNotes().filter(noteInInbox).length : 0
         const hint = hiddenInbox
@@ -309,7 +309,7 @@
         class: 'wd-org-row wd-anno-pool-row' + (active ? ' active' : ''),
         dataset: { annoId: n.id },
         draggable: canDropNow ? 'true' : null,
-        title: canDropNow ? '单击打开；拖到中间规划稿的落点 = 在该处插入带文献出处的批注引用链接（点击可打开这条批注）' : '单击打开',
+        title: canDropNow ? '单击打开；拖到规划稿即插入批注引用' : '单击打开',
       },
         canDropNow ? h('span', { class: 'wd-drag-handle', 'aria-hidden': 'true' }, ic('grip', 14)) : null,
         h('div', { class: 'wd-li-main' + (color ? ' wd-anno-pool-main' : ''), style: color ? { borderLeftColor: color } : null },
@@ -351,7 +351,7 @@
 
     function boardAnnoItems(list, key, canDrop) {
       const all = annotationNotes()
-      if (!all.length) return emptyState({ icon: 'comment', title: '还没有批注', hint: '到 ① 素材的「批注」页签从 Zotero 导入批注后，就能在这里拖进大纲。' })
+      if (!all.length) return emptyState({ icon: 'comment', title: '还没有批注', hint: '到 ① 素材的「批注」页导入 Zotero 批注后，可拖进大纲。' })
       if (!list.length) return emptyState({ icon: 'search', title: '当前筛选下没有批注。' })
       return list.map(n => boardAnnoRow(n, key, canDrop))
     }
@@ -404,7 +404,7 @@
         class: 'wd-org-row wd-chat-pool-row' + (active ? ' active' : ''),
         dataset: { chatId: s.id },
         draggable: canDropNow ? 'true' : null,
-        title: canDropNow ? '单击查看；拖到中间规划稿的落点 = 在该处插入对话链接（点击可打开这段对话）' : '单击查看',
+        title: canDropNow ? '单击查看；拖到规划稿即插入对话链接' : '单击查看',
       },
         canDropNow ? h('span', { class: 'wd-drag-handle', 'aria-hidden': 'true' }, ic('grip', 14)) : null,
         h('div', { class: 'wd-li-main' },
@@ -436,13 +436,13 @@
 
     function boardChatItems(list, key, canDrop) {
       const enabled = libChatsEnabled()
-      if (!enabled) return emptyState({ icon: 'spark', title: '未开启对话保留', hint: '在设置里开启助手对话记录后，对话会出现在这里。' })
+      if (!enabled) return emptyState({ icon: 'spark', title: '未开启对话保留', hint: '在设置 → 助手里开启对话记录后显示。' })
       const ws = libChatsWorkspace()
       const loading = typeof S.transient.libChatsState === 'object' && S.transient.libChatsState && S.transient.libChatsState.loading
       if (!ws && loading) return h('div', { class: 'wd-org-empty' }, '正在读取对话…')
-      if (!ws) return emptyState({ icon: 'spark', title: '还没有对话', hint: '在右侧助手面板发起对话后，会出现在这里，可拖进大纲。' })
+      if (!ws) return emptyState({ icon: 'spark', title: '还没有对话', hint: '在助手面板发起对话后显示，可拖进大纲。' })
       const all = libChatsSessions(ws)
-      if (!all.length) return emptyState({ icon: 'spark', title: '还没有对话', hint: '在右侧助手面板发起对话后，会出现在这里，可拖进大纲。' })
+      if (!all.length) return emptyState({ icon: 'spark', title: '还没有对话', hint: '在助手面板发起对话后显示，可拖进大纲。' })
       if (!list.length) return emptyState({ icon: 'search', title: '没有匹配的对话。' })
       return list.map(s => boardChatRow(s, key, canDrop))
     }

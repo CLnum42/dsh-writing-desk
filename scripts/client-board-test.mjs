@@ -2086,7 +2086,7 @@ function selectChapter(key) {
   check('新笔记是普通笔记（非批注），进入笔记清单与计数', !!promoted && promoted.kind === 'markdown' && !!libRegion().querySelector(`.wd-listitem[data-note-id="${promoted.id}"]`) && textOf(libRegion().querySelector('.wd-lib-cats .wd-lib-cat-notes')).includes('5'), promoted && promoted.kind)
   rebuild(); await sleep(20)
   const detail2 = libRegion().querySelector('.wd-lib-detail[data-detail-kind="note"]')
-  check('提炼后的笔记在右栏可编辑，并说明「由批注提炼」', !!detail2 && textOf(detail2).includes('这条笔记由一条 Zotero 批注提炼而来') && promoted.content.includes('我的判断：') && promoted.content.includes('> 第一段高亮：翻译要保留声音。'), detail2 && textOf(detail2).slice(0, 180))
+  check('提炼后的笔记在右栏可编辑，并说明「由批注提炼」', !!detail2 && textOf(detail2).includes('由 Zotero 批注提炼，原文已作引文。') && promoted.content.includes('我的判断：') && promoted.content.includes('> 第一段高亮：翻译要保留声音。'), detail2 && textOf(detail2).slice(0, 180))
 
   // 回批注页：显示「已提炼」，按钮变为打开已提炼的笔记
   await client.switchLibTab('annos')

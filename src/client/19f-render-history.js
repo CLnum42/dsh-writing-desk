@@ -117,7 +117,7 @@
                 ),
                 h('div', { class: 'x' }, `${v.writtenCount ?? '—'}/${v.chapterCount ?? '—'} 节有内容 · 点击与当前内容对比 / 恢复`),
               ))
-            : all.length ? emptyState({ icon: 'search', title: '该筛选条件下没有版本。' }) : emptyState({ icon: 'history', title: '还没有提交历史', hint: '写完后在「全稿」或「章节」里点「版本提交」，把整本书存为一个版本，随时对比或恢复。' }),
+            : all.length ? emptyState({ icon: 'search', title: '该筛选条件下没有版本。' }) : emptyState({ icon: 'history', title: '还没有提交历史', hint: '写完后点「版本提交」保存整书版本，可随时对比或恢复。' }),
         ),
       )
     }

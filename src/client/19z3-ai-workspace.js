@@ -111,7 +111,7 @@
               : (art.type === 'research_gap' || art.type === 'framework_compare')
                 ? '来源：题目任务 + 本轮检索回执 → 模型结构化分析，需作者核对 · P3'
                 : art.type === 'web_search'
-                  ? '来源：作者发起的外部网页检索（Bing RSS） · 只发送查询词 · 线索需作者核对'
+                  ? '来源：外部网页检索（只发关键词，线索需核对）'
                 : art.type === 'revision_proposal'
                   ? `来源：可审阅的写回提案 · ${art.payload && art.payload.kind === 'plan_append' ? '追加章节规划' : '替换正文选段'} · 写前建快照 · R5`
                   : art.type === 'review_report'
@@ -432,7 +432,7 @@
       const wrap = h('div', { class: 'wd-aw-taskmenu-wrap' },
         h('button', {
           class: 'wd-aw-tasktoggle' + (open ? ' is-open' : ''), type: 'button', dataset: { awTaskToggle: '1' },
-          'aria-haspopup': 'menu', 'aria-expanded': open ? 'true' : 'false', title: '本步骤的助手任务（检查本节 / 大纲 / 审读 / 规划 / 审稿回应 / 研究缺口 / 外部检索）',
+          'aria-haspopup': 'menu', 'aria-expanded': open ? 'true' : 'false', title: '本步骤的助手任务',
           onClick: () => { assistantV2State.taskMenuOpen = !assistantV2State.taskMenuOpen; render() },
         }, ic('spark', 12), h('span', null, '任务'), h('span', { class: 'wd-aw-caret', 'aria-hidden': 'true' }, '▾')),
       )

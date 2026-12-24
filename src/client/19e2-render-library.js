@@ -121,9 +121,9 @@
 
     function buildAnnoItems(list, activeFilter) {
       if (!list.length) {
-        if (activeFilter) return emptyState({ icon: 'search', title: '当前筛选下没有批注', hint: '可以点左栏「全部批注」查看全部，或点「清除筛选」。' })
+        if (activeFilter) return emptyState({ icon: 'search', title: '当前筛选下没有批注', hint: '点左栏「全部批注」或「清除筛选」查看全部。' })
         return emptyState({
-          icon: 'comment', title: '还没有批注', hint: '用左下「导入」从 Zotero 挑选批注与笔记（也可一次全部导入）。',
+          icon: 'comment', title: '还没有批注', hint: '用左下「导入」从 Zotero 挑选批注与笔记。',
           action: h('button', { class: 'wd-btn wd-btn-sm wd-btn-primary', type: 'button', 'aria-haspopup': 'dialog', dataset: { annoImportEmpty: '1' }, onClick: () => openImportCenter('zotero') }, ic('download', 13), '从 Zotero 导入…'),
         })
       }

@@ -29,7 +29,7 @@
         const ws = libChatsWorkspace()
         if (retryBtn) retryBtn.style.display = 'none'
         if (!libChatsEnabled()) {
-          appendChildren(listEl, [emptyState({ icon: 'spark', title: '对话历史保存已关闭', hint: '在「设置 → 助手」里打开「保留对话历史」后，对话会自动保存在这里。' })])
+          appendChildren(listEl, [emptyState({ icon: 'spark', title: '对话历史保存已关闭', hint: '在「设置 → 助手」开启对话保留后显示。' })])
           scopeTitle.textContent = '对话'
           scopeCount.textContent = ''
           clearBtn.style.display = 'none'

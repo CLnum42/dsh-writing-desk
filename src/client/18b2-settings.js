@@ -146,7 +146,7 @@
                 mkAiMeta('abstract', '只生成摘要'),
               )),
             absIn,
-            h('div', { class: 'wd-set-row-d' }, '摘要与关键词会用于导出前置部分与规范检查；AI 生成只给草稿，采用前可逐字修改。'),
+            h('div', { class: 'wd-set-row-d' }, '用于导出前置部分与规范检查；AI 只给草稿，采用前可修改。'),
           ),
           h('div', { class: 'wd-set-field' },
             h('label', { class: 'wd-meta-field-label' }, h('span', null, '关键词 / 主题词'),
@@ -236,7 +236,7 @@
             },
           })
         } }, ic('book', 13), `管理统一用词（${termCount()} 条）…`)
-        frag.appendChild(h('div', { class: 'wd-data-sub' }, '只检查你指定的固定写法：例如统一写「用户研究」，不要写成「使用者研究」。④ 全稿的「检查」会提示不一致，AI 写作时也会沿用；不会自动改稿，没有要统一的写法就留空。'))
+        frag.appendChild(h('div', { class: 'wd-data-sub' }, '只检查指定写法：④ 全稿「检查」会提示不一致，AI 写作时沿用；不会自动改稿。'))
         frag.appendChild(sec('统一用词', [
           countEl,
           h('div', { class: 'wd-set-inline' }, openBtn),
@@ -292,11 +292,11 @@
 
         const toneIn = h('textarea', { class: 'wd-input wd-form-textarea', rows: 3, maxlength: '500', dataset: { aiToneInput: '1' } })
         toneIn.value = proj.aiTone || ''
-        toneIn.placeholder = appTone ? `留空则继承应用默认：${appTone.slice(0, 40)}…` : '例如：严谨、克制的中文学术书面语；结论明确，避免空泛形容词与口水话。'
+        toneIn.placeholder = appTone ? `留空则继承应用默认：${appTone.slice(0, 40)}…` : '例如：严谨、克制的中文学术书面语。'
         wireText(toneIn, v => patchAiField({ aiTone: String(v || '') }, 'AI 偏好已保存'))
         const termIn = h('textarea', { class: 'wd-input wd-form-textarea', rows: 4, maxlength: '1000', dataset: { aiTerminologyInput: '1' } })
         termIn.value = proj.aiTerminology || ''
-        termIn.placeholder = appTerms ? `留空则继承应用默认：${appTerms.slice(0, 40)}…` : '例如：统一使用「异化 / 归化」；人名译名以译本版权页为准；引用格式只写作者与页码。'
+        termIn.placeholder = appTerms ? `留空则继承应用默认：${appTerms.slice(0, 40)}…` : '例如：统一使用「异化 / 归化」；人名译名以版权页为准。'
         wireText(termIn, v => patchAiField({ aiTerminology: String(v || '') }, 'AI 偏好已保存'))
 
         frag.appendChild(sec('当前项目覆盖', [
@@ -362,7 +362,7 @@
               h('label', null, '自动备份保留最近 ', keepRecent, ' 份'),
               h('label', null, '普通项目每日保留 ', keepDays, ' 天'),
               h('label', null, '重要项目每日保留 ', impDays, ' 天'),
-              h('label', null, '回收站超期提示 ', trashDays, ' 天（0 = 不提示，仅提示、不自动删除）'),
+              h('label', null, '回收站超期提示 ', trashDays, ' 天（0 = 不提示，不自动删除）'),
             ),
           ]
         })()))
@@ -373,10 +373,10 @@
         const st = g.state || {}
         const configured = !!g.configured
         const ghText = !gh.available
-          ? '未检测到 GitHub CLI（gh）。请先在本机安装 gh，或在 GitHub 网页手动创建私有仓库后把地址填到下方。'
+          ? '未检测到 GitHub CLI（gh）。请先安装 gh，或在下方填入已有私有仓库地址。'
           : gh.authenticated
-            ? `已登录 GitHub CLI：${gh.login || '已认证'}（凭证由系统钥匙串 / gh 管理，写作台不保存 Token）`
-            : '检测到 gh，但尚未登录。请先在终端执行 gh auth login，再回到这里创建或连接仓库。'
+            ? `已登录 GitHub CLI：${gh.login || '已认证'}（由系统管理凭证，不保存 Token）`
+            : '未登录 GitHub CLI。请先在终端执行 gh auth login。'
 
         const gitKids = []
         if (gitError) gitKids.push(h('div', { class: 'wd-data-note' }, ic('warn', 14), h('span', null, gitError)))
@@ -391,7 +391,7 @@
                   g.behind ? `远程领先 ${g.behind} 个提交（不会自动合并）` : '',
                   g.dirty != null ? `${g.dirty} 项未提交改动` : '',
                 ].filter(Boolean).join(' · ')
-              : '配置后，有改动时自动 commit + push（最多每 10 分钟一次）；项目「版本提交」默认立即 commit + push。'),
+              : '有改动时自动 commit + push；项目「版本提交」默认立即推送。'),
           ),
           configured ? h('div', { class: 'acts' },
             h('button', {
@@ -429,7 +429,7 @@
           createBtn.disabled = false
         } }, ic('plus', 13), '创建私有仓库并开启备份')
         gitKids.push(h('div', { class: 'wd-set-inline' }, repoInput, createBtn))
-        gitKids.push(h('div', { class: 'wd-data-sub' }, '在已登录的 GitHub 账号下创建同名仓库；如果仓库已存在，只有私有仓库会被重新连接，公开仓库会被拒绝。'))
+        gitKids.push(h('div', { class: 'wd-data-sub' }, '在已登录账号下创建同名私有仓库；同名公开仓库会被拒绝。'))
 
         gitKids.push(h('div', { class: 'wd-data-section-t' }, '方式二：连接已有的 GitHub 私有仓库'))
         const remoteInput = h('input', { class: 'wd-input', placeholder: 'https://github.com/owner/repo.git 或 owner/repo', value: remoteDraft, dataset: { gitRemoteInput: '1' } })
@@ -442,8 +442,8 @@
         includeFilesCk.addEventListener('change', () => { includeFilesDraft = includeFilesCk.checked })
         gitKids.push(h('div', { class: 'wd-set-field' }, h('label', null, '远程仓库地址'), remoteInput))
         gitKids.push(h('div', { class: 'wd-set-field wd-set-branch-row' }, h('label', null, '分支'), branchInput))
-        gitKids.push(h('label', { class: 'wd-set-check' }, autoPushCk, ' 自动推送到 GitHub（版本提交和自动备份默认 commit + push；关闭后只做本地 commit）'))
-        gitKids.push(h('label', { class: 'wd-set-check' }, includeFilesCk, ' 同步项目附件原件（正文插图、图片笔记原图等；单个文件超过 45MB 会自动跳过并提示）'))
+        gitKids.push(h('label', { class: 'wd-set-check' }, autoPushCk, ' 自动推送到 GitHub（关闭后只本地 commit）'))
+        gitKids.push(h('label', { class: 'wd-set-check' }, includeFilesCk, ' 同步项目附件原件（单文件超过 45MB 自动跳过）'))
         const saveRow = h('div', { class: 'wd-set-actions' },
           h('button', { class: 'wd-btn wd-btn-primary', type: 'button', dataset: { gitSaveBtn: '1' }, onClick: async e => {
             const btn = e.currentTarget
@@ -479,7 +479,7 @@
           configured ? h('button', { class: 'wd-btn wd-btn-danger', type: 'button', dataset: { gitDisconnectBtn: '1' }, onClick: async () => {
             const ok = await confirmDialog({
               title: '停止 Git / GitHub 备份？',
-              message: '会停止自动提交和推送并解除远程绑定；不会删除本机的 .git 历史，也不会删除 GitHub 上的私有仓库。之后可随时重新连接。',
+              message: '会停止自动提交和推送并解除远程绑定；保留本机 .git 历史和 GitHub 仓库。',
               confirmText: '停止备份',
               danger: true,
             })
@@ -496,7 +496,7 @@
         )
         gitKids.push(saveRow)
         gitKids.push(h('div', { class: 'wd-data-note' }, ic('warn', 14), h('span', null,
-          '只允许私有仓库：连接公开仓库会被拒绝；凭证通过 gh / 系统钥匙串管理，不写入设置或日志。远程有新提交时只会停止并提示，永不 force push、不会自动合并 JSON 数据。')))
+          '仅支持私有仓库；凭证由 gh / 系统钥匙串管理，不写入设置或日志。远程有新提交时暂停并提示，不 force push。')))
 
         if (Array.isArray(g.log) && g.log.length) {
           gitKids.push(h('details', { class: 'wd-set-adv' },
@@ -507,7 +507,7 @@
 
         const restoreKids = []
         restoreKids.push(h('div', { class: 'wd-data-sub' },
-          '把指定 GitHub 私有仓库的最新提交 clone 到本机并覆盖当前全部写作数据（项目 / 章节 / 笔记 / 版本 / 设置）。覆盖前会把当前数据整目录移到新数据目录的 backups/pre-restore-git/<时间戳>/；需要输入确认文字，恢复后页面会自动重新载入。'))
+          '把指定私有仓库的最新提交 clone 到本机并覆盖当前数据；覆盖前先备份当前数据，需输入确认文字。'))
         {
           const restoreRemoteInput = h('input', { class: 'wd-input', placeholder: 'owner/repo 或 https://github.com/owner/repo.git', value: remoteDraft || '', dataset: { gitRestoreRemote: '1' } })
           const restoreBranchInput = h('input', { class: 'wd-input wd-input-sm wd-set-branch', value: branchDraft || 'main', placeholder: 'main', dataset: { gitRestoreBranch: '1' } })
@@ -517,10 +517,10 @@
             if (!url) { setStatus('请先填写要恢复的 GitHub 私有仓库地址', 'wd-err-text'); toast('请先填写要恢复的仓库地址', 'warn'); return }
             const ok = await confirmTypedDialog({
               title: '从 GitHub 覆盖恢复',
-              message: `将把 ${url}（分支 ${br}）clone 到本机，并覆盖当前全部写作数据。覆盖前当前数据会整目录保留到 backups/pre-restore-git/ 里。请确认这个仓库是你要恢复的那一个。`,
+              message: `将把 ${url}（分支 ${br}）clone 到本机并覆盖当前数据；覆盖前先备份到 backups/pre-restore-git/。`,
               expected: '覆盖恢复',
               confirmText: '覆盖恢复',
-              hint: '请输入「覆盖恢复」确认。恢复完成后页面会重新载入。',
+              hint: '请输入「覆盖恢复」；完成后页面会重新载入。',
             })
             if (!ok) return
             restoreBtn.disabled = true

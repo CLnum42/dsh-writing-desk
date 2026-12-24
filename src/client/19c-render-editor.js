@@ -156,7 +156,7 @@
           ))
         }
         if (staleSel) {
-          body.appendChild(h('div', { class: 'wd-preview-stale', role: 'status' }, '原选段已在正文中发生变化，无法安全替换；主按钮已退为「插入到光标」，也可在「其他应用方式」里另存为新章节或追加到末尾。'))
+          body.appendChild(h('div', { class: 'wd-preview-stale', role: 'status' }, '原选段已变化，不能直接替换；已改为「插入到光标」。'))
         }
       } else if (p.error) {
         if (shownText) {
@@ -186,7 +186,7 @@
         insert: staleSel ? '原选段已变化，改为插到正文光标所在位置（会先保存历史版本）' : '插到正文光标所在位置',
         newChapter: '不动本章，新建一个章节保存这段结果',
       }
-      const footText = staleSel ? '原选段已变化，无法安全替换；已改为「插入到光标」，或用「其他应用方式」另存新章节 / 追加到末尾。'
+      const footText = staleSel ? '原选段已变化，已改为「插入到光标」。'
         : showingPrev ? '当前显示的是上次结果。'
           : p.error ? '生成失败，可调整后「重新生成」。'
             : p.aborted ? (shownText ? '已停止：保留的是停止前生成的部分，可直接应用或「重新生成」。' : '已停止，本次没有产生结果。')
@@ -367,14 +367,14 @@
     /* ── 引用问题：统一说明弹窗 + 就地处理入口（④ 右栏检查、底栏、大纲与「查看全部」弹窗共用） ── */
     function citeIssueReasonText(reason) {
       return reason === 'missing'
-        ? '这条引用键不在项目文献池里：导出时会显示成 [?缺失文献:键]，读者看不到正式引文和文后条目。'
-        : '这篇文献在文献池里，但还没分配给本章：只作提醒，不影响导出；如果你本来就打算在这里引用它，把它加进本节的文献范围即可。'
+        ? '文献池里没有这个引用键，导出时会显示为 [?缺失文献:键]。'
+        : '文献在池中，但尚未分配给本章；仅提醒，不影响导出。'
     }
 
     function citeIssueHowtoText(reason) {
       return reason === 'missing'
-        ? '怎么处理：到「文献」页签搜索并添加这篇文献；如果只是引用键写错了，在正文里把键改成正确的 [[cite:键]]。'
-        : '怎么处理：到「文献」页签点「修改范围…」，把这篇文献勾选进本节可引文献；不需要处理可以忽略这条提醒。'
+        ? '到「文献」页签添加此文献，或把正文里的键改正确。'
+        : '到「文献」页签点「修改范围…」把它加入本节；不需要可忽略。'
     }
 
     /** 跳到对应章节的 ③ 编辑视图并打开右栏「文献」页签，就地补文献 / 改引用键 / 调整本节可引范围。 */
@@ -432,7 +432,7 @@
                   chapterId: i.chapterId || '', chapterTitle: i.chapterTitle || '', key: i.key, reason: i.reason,
                   text: `「${i.chapterTitle}」${i.reason === 'missing' ? '引用了不在文献池中的键' : '引用了未分配给本章的文献'} ${i.key}`,
                 }))),
-                h('div', { class: 'wd-form-hint', style: { marginTop: '8px' } }, '点击任意一条可看原因说明并跳到对应章节处理；「缺失」在导出时会显示为 [?缺失文献:键]，「未分配」仅作提醒。'),
+                h('div', { class: 'wd-form-hint', style: { marginTop: '8px' } }, '点击条目查看原因并去对应章节处理；「缺失」导出时显示为 [?缺失文献:键]。'),
               )
             : h('div', { class: 'wd-dialog-text' }, '没有发现引用问题。'),
           footer: [h('button', { class: 'wd-btn', onClick: () => closeModal() }, '关闭')],

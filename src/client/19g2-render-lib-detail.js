@@ -61,13 +61,13 @@
         },
       }, ic('plus', 12), tagToggleLabel)
 
-      const contentArea = richAvail ? null : h('textarea', { class: 'wd-textarea wd-lib-detail-text', placeholder: '开始写…（摘录原文、写下自己的转述和评论都可以）', 'data-focus-key': 'lib-detail-content' })
+      const contentArea = richAvail ? null : h('textarea', { class: 'wd-textarea wd-lib-detail-text', placeholder: '开始写…（摘录、转述或评论）', 'data-focus-key': 'lib-detail-content' })
       if (contentArea) { contentArea.value = st.content; contentArea.readOnly = archived }
       const sourceHint = h('div', { class: 'wd-form-hint' })
-      sourceHint.textContent = noteSourceHint(note) || (note && note.fromAnnotationId ? '这条笔记由一条 Zotero 批注提炼而来：原文已作为引文带入，下面由你写下自己的判断。' : '')
+      sourceHint.textContent = noteSourceHint(note) || (note && note.fromAnnotationId ? '由 Zotero 批注提炼，原文已作引文。' : '')
       const warn = h('div', { class: 'wd-err-text' })
       if (isNoteTruncated(note)) {
-        warn.textContent = '这条笔记在导入时只拿到一小段内容（可能被截断），内容不完整。可点击「在 Zotero 中打开」查看原文，或重新导入。'
+        warn.textContent = '导入时内容可能被截断；可「在 Zotero 中打开」看原文或重新导入。'
       }
       const stateHint = h('span', { class: 'wd-form-hint wd-note-savehint' })
       const inboxLabel = h('span', null, inInbox() ? '标为已整理' : '移回收件箱')
@@ -249,7 +249,7 @@
       const inboxBtn = h('button', {
         class: 'wd-btn wd-btn-sm' + (inInbox() ? ' wd-btn-primary' : ''),
         disabled: archived,
-        title: archived ? '项目已归档，当前为只读；取消归档后才能修改整理状态' : '整理状态：标为已整理表示这条笔记你已经加工过（与是否挂章节无关）；再点可移回收件箱',
+        title: archived ? '项目已归档，当前为只读；取消归档后才能修改整理状态' : '标为已整理；再点移回收件箱',
         onClick: async () => {
           if (!st.id) return
           const ok = await saveNow()
@@ -268,14 +268,14 @@
       const chapterBtn = h('button', {
         class: 'wd-btn wd-btn-sm',
         disabled: archived,
-        title: archived ? '项目已归档，当前为只读；取消归档后才能修改章节关联' : (chapterTitles.length ? `已挂在：${chapterTitles.join('、')}。点击勾选 / 取消要挂的章节（不写入正文）` : '选择要挂的章节（不写入正文）'),
+        title: archived ? '项目已归档，当前为只读；取消归档后才能修改章节关联' : (chapterTitles.length ? `已挂在：${chapterTitles.join('、')}。点击勾选 / 取消（不改正文）` : '选择要挂的章节（不改正文）'),
         'aria-haspopup': 'menu',
         onClick: e => { if (!st.id) return; openMenu(e.currentTarget, noteChapterMenuItems(st.id), 'right') },
       }, ic(chapterTitles.length ? 'link' : 'plus', 13), chapterTitles.length ? `已挂 ${chapterTitles.length} 章 ▾` : '挂到章节…')
       if (!st.id) chapterBtn.style.display = 'none'
       const insertBtn = st.id && !inOrganizeView() ? h('button', {
         class: 'wd-btn wd-btn-sm',
-        title: '把整条笔记文字插入当前章节正文的光标处（光标不在正文时插到末尾）',
+        title: '把笔记全文插入当前章节（光标处或末尾）',
         onClick: () => insertNoteExcerpt(note || st, undefined),
       }, ic('note', 13), '插入笔记全文') : null
       // P2 发布为 Zotero 子笔记：只对 Zotero 来源笔记开放，显式点击才写回；更新后按钮变为「已发布」
@@ -290,8 +290,8 @@
           class: 'wd-btn wd-btn-sm', type: 'button',
           disabled: !!pub && !pubStale,
           title: !pub
-            ? '把这条笔记显式发布为 Zotero 子笔记（挂在来源条目下）；发布后本地修改不会自动回写，需再次点此更新'
-            : pubStale ? '把最新修改更新到已发布的 Zotero 子笔记（同一个子笔记，不重复新建）' : '内容与已发布的 Zotero 子笔记一致（' + (pub.at || '').slice(0, 16).replace('T', ' ') + '）',
+            ? '发布为 Zotero 子笔记；本地修改需再次点此更新'
+             : pubStale ? '更新已发布的 Zotero 子笔记' : '内容与已发布的 Zotero 子笔记一致（' + (pub.at || '').slice(0, 16).replace('T', ' ') + '）',
           onClick: async () => {
             if (!publishBtn || publishBtn.disabled) return
             const ok = await saveNow()
@@ -322,7 +322,7 @@
       const linkSuggestBtn = st.id && !inOrganizeView() ? h('button', {
         class: 'wd-btn wd-btn-sm wd-note-link-suggest',
         type: 'button', dataset: { aiAction: 'note-link' },
-        title: 'AI 根据这条笔记的内容与大纲，建议更适合挂到的章节（只提出候选；确认后只改关联，不改正文；应用前自动保存快照）',
+        title: 'AI 建议更适合挂到的章节（确认后才改关联）',
         onClick: async () => {
           if (linkSuggestBtn && linkSuggestBtn.disabled) return
           linkSuggestBtn.disabled = true
@@ -338,7 +338,7 @@
       const overflow = [insertBtn, linkSuggestBtn, publishBtn, pubLinkBtn].filter(Boolean)
       const footMoreBtn = h('button', {
         class: 'wd-iconbtn wd-note-foot-more', type: 'button',
-        title: '更多操作（插入笔记全文 / AI 建议挂到 / 发布到 Zotero）', 'aria-label': '更多操作', 'aria-haspopup': 'menu',
+        title: '更多笔记操作', 'aria-label': '更多操作', 'aria-haspopup': 'menu',
         onClick: e => {
           const items = []
           if (insertBtn) items.push({ label: insertBtn.textContent, icon: 'note', onClick: () => insertBtn.click() })
@@ -433,7 +433,7 @@
           || (note && note.kind === 'image-note' ? '图片笔记' : note && note.kind === 'zotero-note' ? 'Zotero 笔记' : note && note.kind === 'zotero-annotation' ? 'Zotero 批注' : note && note.kind === 'ai-chat' ? 'AI 对话' : '本地笔记')
       const provIcon = note && note.source && (note.source.kind === 'zotero-note' || note.source.kind === 'zotero-annotation') ? 'book'
         : note && note.source && note.source.kind === 'image-file' ? 'image' : note && note.kind === 'ai-chat' ? 'spark' : note && note.source ? 'file' : 'note'
-      const provTip = noteSourceHint(note) || (note && note.fromAnnotationId ? '这条笔记由一条 Zotero 批注提炼而来：原文已作为引文带入，下面由你写下自己的判断。' : '')
+      const provTip = noteSourceHint(note) || (note && note.fromAnnotationId ? '由 Zotero 批注提炼，原文已作引文。' : '')
       const kpItems = note ? noteAiKeypoints(note) : []
       const kpStale = note ? noteAiKeypointsStale(note) : false
       const kpBusy = typeof S.transient.noteKeypointsBusy !== 'undefined' && S.transient.noteKeypointsBusy === st.id
@@ -455,7 +455,7 @@
         onSummary: runSummary,
         onKeypoints: runKeypoints,
       })
-      if (archived && aiMenuBtn) { aiMenuBtn.disabled = true; aiMenuBtn.title = '项目已归档，当前为只读；取消归档后才能生成 AI 摘要 / 要点' }
+      if (archived && aiMenuBtn) { aiMenuBtn.disabled = true; aiMenuBtn.title = '项目已归档，取消归档后才能使用 AI' }
       // 摘要与要点合成一条单行信息条（点开才展开全文），无任何内容时不占位
       const aiStrip = buildNoteAIStrip({
         aiText, aiStale, aiBusy,
@@ -468,7 +468,7 @@
       const moreBtn = st.id ? h('button', {
         class: 'wd-iconbtn wd-note-more-btn',
         type: 'button',
-        title: '更多：修订历史 / 删除这条笔记' + (note && note.updatedAt ? ' · 更新于 ' + fmtTime(note.updatedAt) : ''),
+        title: '更多：修订历史 / 删除' + (note && note.updatedAt ? ' · 更新于 ' + fmtTime(note.updatedAt) : ''),
         'aria-label': '更多笔记操作',
         'aria-haspopup': 'menu',
         onClick: e => {
@@ -503,7 +503,7 @@
         h('button', { class: 'wd-iconbtn wd-lib-detail-back', title: '返回' + backLabel, 'aria-label': '返回' + backLabel, onClick: () => backFn() }, ic('left', 14)),
         h('div', { class: 'wd-note-headmeta' },
           provPill,
-          note && note.edited ? h('span', { class: 'wd-note-flag is-warn', title: '你手动修改过这条笔记；再次导入时不会被覆盖' }, '已修改') : null,
+          note && note.edited ? h('span', { class: 'wd-note-flag is-warn', title: '手动修改过；再次导入时不会覆盖' }, '已修改') : null,
           isNoteTruncated(note) ? h('span', { class: 'wd-note-flag is-err', title: '导入时只拿到一小段内容，可能被截断' }, '内容异常') : null,
         ),
         headRefsHost,
@@ -526,13 +526,13 @@
           ),
           tagRow,
           noteAiChatSourceBlock(note),
-          note && note.fromAnnotationId ? h('div', { class: 'wd-note-origin', title: provTip }, ic('comment', 12), '这条笔记由一条 Zotero 批注提炼而来：原文已作为引文带入，下面由你写下自己的判断。') : null,
+          note && note.fromAnnotationId ? h('div', { class: 'wd-note-origin', title: provTip }, ic('comment', 12), '由 Zotero 批注提炼，原文已作引文。') : null,
           aiStrip,
           shotsHost,
           h('div', { class: 'wd-note-editorwrap' + (richAvail ? '' : ' is-plain') },
             isImageNote(note) ? h('label', { class: 'wd-note-fieldlabel' }, '说明（Markdown，可留空）') : null,
             richAvail ? richBox : contentArea),
-          !richAvail && noteLooksHtml(st.content) ? h('div', { class: 'wd-form-hint' }, '这条笔记存的是 Zotero 的 HTML 原文（旧版导入）；重新从 Zotero 导入一次，正文会规范成轻 Markdown。') : null,
+          !richAvail && noteLooksHtml(st.content) ? h('div', { class: 'wd-form-hint' }, '旧版导入的 Zotero HTML 原文；重新导入一次会转为轻 Markdown。') : null,
           warn,
         ),
         h('div', { class: 'wd-lib-detail-foot wd-note-foot' }, footer),

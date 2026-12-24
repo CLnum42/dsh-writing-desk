@@ -117,7 +117,7 @@
       function paint() {
         frag.replaceChildren()
         frag.appendChild(h('div', { class: 'wd-set-note wd-export-format-intro', dataset: { exportFormatIntro: '1' } },
-          '这里只设置 Word 导出的文稿样式（字体、版式、引用和注释），不会改动正文。期刊的投稿要求不在这里配置。'))
+          '只设置 Word 导出样式（字体、版式、引用、注释），不改正文。'))
 
         const set = fn => { fn(); commit() }
         const textIn = (value, dataset, apply) => {
@@ -150,7 +150,7 @@
           paint()
         })
         const presetHint = (STYLE_PRESETS.find(p => p.id === draft.basedOn) || {}).desc || ''
-        frag.appendChild(field('文稿形式', presetSel, presetHint + ' 下面的版式可继续微调，所有更改自动保存。'))
+        frag.appendChild(field('文稿形式', presetSel, presetHint + ' 下方可继续微调，更改自动保存。'))
 
         const styleSel = selIn(draft.citation.style === 'apa' ? 'apa' : 'gb7714', [['gb7714', 'GB/T 7714-2015（顺序编码）'], ['apa', 'APA 7（著者-出版年）']], { styleCitationSel: '1' }, v => {
           draft.citation.style = v
@@ -306,13 +306,13 @@
       'text-lint': '打开文字体检',
     }
     const AC_ACT_HINT = {
-      'project-settings': '处理位置：设置 → 项目信息（摘要、关键词、作者与单位等）。',
-      'style-profile': '处理位置：设置 → 导出格式（版式 / 引文 / 注释规范）。',
-      'refs': '处理位置：④ 全稿右栏「文献」页签（文献池元数据、是否被引用、是否分配）。',
-      'export-preview': '处理位置：导出预览（Word 脚注编号与版面核对）。',
-      'text-lint': '处理位置：本页上方的「本机文字体检」，逐条可跳到正文并选中问题文字。',
-      'checklist': '这是投稿前的人工确认项，系统不会自动判定完成；核对无误后勾选「已核对这一项」即可。',
-      'locate': '这是全稿范围的问题，没有单一可跳转的位置；可先在正文中通读确认。',
+      'project-settings': '去 设置 → 项目信息 修改',
+      'style-profile': '去 设置 → 导出格式 修改',
+      'refs': '去 ④ 全稿右栏「文献」处理',
+      'export-preview': '去 导出预览 核对',
+      'text-lint': '用上方「本机文字体检」逐条定位',
+      'checklist': '核对无误后勾选「已核对这一项」',
+      'locate': '全稿范围问题，请在正文中通读确认',
     }
 
     /** 行尾快捷按钮文案：能直接定位的写「定位」，其余只作说明的不重复按钮（避免和「查看」混淆）。 */
@@ -355,7 +355,7 @@
           (() => {
             const mk = /^structure\.abstract\./.test(it.ruleId) ? 'abstract' : /^structure\.keywords\./.test(it.ruleId) ? 'keywords' : ''
             if (!mk) return null
-            return h('button', { class: 'wd-btn wd-btn-sm wd-meta-ai-btn', type: 'button', dataset: { acAiMeta: mk }, title: 'AI 根据章节与正文生成' + (mk === 'abstract' ? '摘要' : '关键词') + '草稿，预览确认后写回项目信息', onClick: () => { closeAllModals(); openMetaGenerateModal(mk, { reopenSettings: false }) } }, ic('spark', 13), mk === 'abstract' ? 'AI 生成摘要' : 'AI 生成关键词')
+            return h('button', { class: 'wd-btn wd-btn-sm wd-meta-ai-btn', type: 'button', dataset: { acAiMeta: mk }, title: 'AI 生成' + (mk === 'abstract' ? '摘要' : '关键词') + '草稿（预览确认后写回）', onClick: () => { closeAllModals(); openMetaGenerateModal(mk, { reopenSettings: false }) } }, ic('spark', 13), mk === 'abstract' ? 'AI 生成摘要' : 'AI 生成关键词')
           })(),
           actionLabel && runAction
             ? h('button', { class: 'wd-btn wd-btn-primary', type: 'button', dataset: { acDetailGo: '1' }, onClick: () => { closeAllModals(); runAction() } }, actionLabel)
@@ -542,7 +542,7 @@
           h('b', null, `Word 版式近似预览 · ${result.profileName || (result.profile && result.profile.name) || '当前规范'}`),
           ` · ${result.chapterCount || 0} 节 · 参考文献 ${result.referenceCount || 0} 条 · ${issueLine}`,
         ),
-        h('div', { class: 'wd-wp-hint' }, '纸张与字体按同一份 layoutTokens 渲染；分页、表格换行与脚注位置由 Word 排版引擎最终决定。'),
+        h('div', { class: 'wd-wp-hint' }, '近似样张；分页、表格换行和脚注位置以 Word 最终显示为准。'),
       )
       if (warnings.length) {
         head.appendChild(h('ul', { class: 'wd-wp-warnings' }, ...warnings.map(w => h('li', null, w))))
@@ -569,7 +569,7 @@
         width: 900,
         content: renderWordLayoutPreviewContent(result),
         footer: [
-          h('span', { class: 'wd-form-hint', style: { marginRight: 'auto' } }, '确认真实分页与字体请在 Word / Pages 中打开最终 DOCX。'),
+          h('span', { class: 'wd-form-hint', style: { marginRight: 'auto' } }, '请在 Word / Pages 中打开最终 DOCX 确认分页与字体。'),
           h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '关闭'),
         ],
       })

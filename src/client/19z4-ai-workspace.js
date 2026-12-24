@@ -34,7 +34,7 @@
       else if (!session) {
         body.push(h('div', { class: 'wd-aw-state wd-aw-state-empty' },
           h('div', { class: 'wd-aw-empty-t' }, '从当前写作步骤开始'),
-          h('div', { class: 'wd-aw-empty-s' }, '新建会话会把当前位置记作「本次对象」。切到素材、大纲、章节或全稿，会话不变。'),
+          h('div', { class: 'wd-aw-empty-s' }, '新建会话会以当前位置为「本次对象」；切换视图不会换会话。'),
           h('div', { class: 'wd-aw-state-actions' },
             h('button', { class: 'wd-btn wd-btn-primary', type: 'button', dataset: { awNewFirst: '1' }, disabled: !!st.busy, onClick: () => assistantV2NewSession() }, ic('plus', 12), '新建会话'),
             h('button', { class: 'wd-btn wd-btn-sm', type: 'button', onClick: () => { assistantV2State.open = false; render() } }, '先不用助手'),
@@ -75,7 +75,7 @@
         if (!msgs.length) list.appendChild(h('div', { class: 'wd-aw-empty' },
           h('div', { class: 'wd-aw-empty-t' }, '从这个对象开始'),
           h('div', { class: 'wd-aw-suggests' }, ...assistantV2SuggestionButtons()),
-          h('div', { class: 'wd-aw-empty-hint' }, '先检索项目里的笔记、文献与正文，只把采用的片段（最多 6 条）交给模型。'),
+          h('div', { class: 'wd-aw-empty-hint' }, '先检索项目材料，只把采用的片段（最多 6 条）交给模型。'),
         ))
         let turnRefs = []
         for (const m of msgs) {
@@ -98,7 +98,7 @@
         if (assistantV2State.error) body.push(h('div', { class: 'wd-aw-error' }, assistantV2State.error))
         const input = h('textarea', {
           class: 'wd-aw-input', rows: '2', placeholder: '问助手…',
-          title: 'Enter 发送 · Shift+Enter 换行（Ctrl/⌘+Enter 同发送）',
+          title: 'Enter 发送 · Shift+Enter 换行',
           value: assistantV2State.draft || '', dataset: { awInput: '1' }, 'aria-label': '给助手的消息',
           onInput: e => { assistantV2State.draft = e.currentTarget.value; assistantV2AutoGrowInput(e.currentTarget) },
           onKeyDown: e => {
@@ -121,7 +121,7 @@
       const overlayForm = !assistantV2DockedRail()
       const resizeHandle = overlayForm ? h('div', {
         class: 'wd-aw-resize', role: 'separator', 'aria-orientation': 'vertical', 'aria-label': '拖动调整助手面板宽度',
-        title: '拖动调整助手面板宽度（340–920px）；双击恢复默认 420px', tabindex: '0', dataset: { awResize: '1' },
+        title: '拖动调整宽度；双击恢复默认', tabindex: '0', dataset: { awResize: '1' },
         onPointerdown: e => startAiOverlayResize(e),
         onDblclick: () => { applyAiOverlayWidth(resizeHandle, ASSISTANT_PANE_LIMITS.def) },
         onKeydown: e => onAiOverlayHandleKey(e, resizeHandle),
@@ -292,7 +292,7 @@
     function assistantV2PinBox(session) {
       const pins = assistantV2PinList(session)
       const addBtn = h('button', {
-        class: 'wd-aw-mini-btn', type: 'button', dataset: { awPinAdd: '1' }, title: '从章节 / 笔记 / 文献里挑要一直看的参考（每会话最多 20 条）',
+        class: 'wd-aw-mini-btn', type: 'button', dataset: { awPinAdd: '1' }, title: '挑选要长期参考的材料',
         onClick: () => assistantV2OpenPinPicker(),
       }, '＋ 添加参考')
       const box = h('div', { class: 'wd-aw-pinbox', dataset: { awPins: '1' } },
@@ -302,14 +302,14 @@
         ),
       )
       if (!pins.length) {
-        box.appendChild(h('div', { class: 'wd-aw-ref-hint' }, '还没有钉住参考。钉住的是之后每一轮都会优先送入模型（预算内）的少量「必读」材料；也可以在下面已读列表里点「钉住」。'))
+        box.appendChild(h('div', { class: 'wd-aw-ref-hint' }, '还没有钉住参考；钉住的材料每轮都会优先送入模型。'))
         return box
       }
       box.appendChild(h('div', { class: 'wd-aw-pinlist' }, ...pins.map(p => h('div', { class: 'wd-aw-pinrow', dataset: { awPin: `${p.sourceType}|${p.sourceId}|${p.locator || ''}` } },
         h('span', { class: 'wd-aw-ref-kind' }, ASSISTANT_V2_REF_LABELS[p.sourceType] || p.sourceType || '来源'),
         h('span', { class: 'wd-aw-pin-title' }, String(p.title || p.sourceId || '未命名') + (p.locator ? ` · ${p.locator}` : '')),
         h('button', {
-          class: 'wd-aw-ref-locate', type: 'button', dataset: { awPinRemove: `${p.sourceType}|${p.sourceId}|${p.locator || ''}` }, title: '移除后下一轮回执不再含它',
+          class: 'wd-aw-ref-locate', type: 'button', dataset: { awPinRemove: `${p.sourceType}|${p.sourceId}|${p.locator || ''}` }, title: '移除后下一轮起不再优先送入',
           onClick: e => { if (e && e.stopPropagation) e.stopPropagation(); assistantV2RemovePin(session, p) },
         }, '移除'),
       ))))
@@ -388,7 +388,7 @@
       showModal({
         title: '添加钉住参考', width: 640,
         content: h('div', { class: 'wd-aw-memory-dialog' },
-          h('div', { class: 'wd-data-sub' }, `钉住的参考会在之后每一轮优先送入模型（占「采用」名额）；当前已钉住 ${existing.size} 条，还可添加 ${room} 条（每会话最多 ${ASSISTANT_V2_PINS_LIMIT} 条）。`),
+          h('div', { class: 'wd-data-sub' }, `钉住的参考每轮优先送入模型；已钉 ${existing.size} 条，还可添加 ${room} 条。`),
           qIn, listBox),
         footer: [h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '取消'), saveBtn],
       })
@@ -413,7 +413,7 @@
       const row = h('div', { class: 'wd-aw-refrow' + (expanded ? ' is-open' : ''), dataset: { awRefs: '1' } },
         h('button', {
           class: 'wd-aw-refrow-toggle', type: 'button', dataset: { awRefsToggle: '1' }, 'aria-expanded': expanded ? 'true' : 'false',
-          title: '本次送入模型的参考片段：点开查看逐条来源（编号与回答里的 [R#] 一致）',
+          title: '本次模型使用的参考来源',
           onClick: () => { assistantV2State.refsOpen = !assistantV2State.refsOpen; render() },
         },
           h('span', { class: 'wd-aw-refrow-main' }, main),
@@ -427,14 +427,14 @@
         const citeNos = assistantV2RefCiteNumbers(refs)
         panel.appendChild(h('div', { class: 'wd-aw-ref-list' }, ...refs.map((r, i) => assistantV2RefNode(r, citeNos[i]))))
         panel.appendChild(h('div', { class: 'wd-aw-ref-actions' },
-          h('span', { class: 'wd-aw-ref-hint' }, '标「未发送」的候选没有进入模型。'),
+          h('span', { class: 'wd-aw-ref-hint' }, '标「未发送」的候选未进入模型。'),
           included.length ? h('button', {
             class: 'wd-aw-evidence-btn', type: 'button', dataset: { awEvidence: '1' }, disabled: !!assistantV2State.busy,
             onClick: e => { try { e.preventDefault(); e.stopPropagation() } catch { /* ignore */ } assistantV2SaveEvidenceTable() },
           }, '存为证据表') : null,
         ))
       } else {
-        panel.appendChild(h('div', { class: 'wd-aw-ref-hint' }, '本地检索没有命中任何材料；没有调用模型，也不会拿最近条目凑答案。'))
+        panel.appendChild(h('div', { class: 'wd-aw-ref-hint' }, '本地未命中材料，未调用模型，也不会凑答案。'))
       }
       row.appendChild(panel)
       return row

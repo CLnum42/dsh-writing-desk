@@ -202,8 +202,8 @@
           initialValue = control.value
         }
         if (!controls.has(field)) controls.set(field, { el: control, initial: initialValue })
-        const helper = field === 'creators' ? '每行一位作者；外文写「姓, 名」（如 Hawkes, David），中文直接写姓名；下方可按作者逐位选择作者类型（作者 / 编者 / 译者 / 丛书编者等）'
-          : field === 'tags' ? '多个标签用分号（；）分隔，标签内部的逗号会保留'
+        const helper = field === 'creators' ? '每行一位；外文写「姓, 名」，中文写姓名。'
+          : field === 'tags' ? '多个标签用分号（；）分隔。'
             : ''
         box.appendChild(h('div', { class: 'wd-form-row' },
           h('label', { title: label }, label),
@@ -219,7 +219,7 @@
         title: '修正引用字段',
         width: 640,
         content: h('div', null,
-          h('div', { class: 'wd-form-hint', style: { marginBottom: '8px' } }, '本地修正只影响写作台里的引用、参考文献与导出，不会写回 Zotero；Zotero 元信息后续更新仍会自动跟随未被修正的字段。'),
+          h('div', { class: 'wd-form-hint', style: { marginBottom: '8px' } }, '本地修正只影响引用、参考文献与导出，不写回 Zotero。'),
           box,
         ),
         footer: [
@@ -327,7 +327,7 @@
           stat((c.attachments || []).length, '条附件有变化', 'warn'),
           stat(c.unchanged || 0, '条一致'),
         ),
-        h('div', { class: 'wd-form-hint' }, '书目元数据以 Zotero 为准，已自动跟随；正文引用与参考文献会按最新文献信息渲染。'),
+        h('div', { class: 'wd-form-hint' }, '书目元数据以 Zotero 为准，已自动跟随；引用与导出按最新文献渲染。'),
         sec('元信息更新', c.updated, it => {
           const diffs = it.fieldDiffs || null
           const fields = it.fields || []
@@ -359,19 +359,19 @@
             bits.length ? h('div', { class: 'wd-form-hint' }, bits.join('；')) : null,
           )
         }),
-        (c.attachments || []).length ? h('div', { class: 'wd-form-hint' }, '附件更换或移除后，旧批注的「在 Zotero 中打开」可能改为打开文献条目并提示，不再跳失效的旧附件；已导入的批注需在笔记同步面板核验（可能列为「Zotero 里已找不到」）。同 key 附件大小 / 类型变化只作提示，不改批注页码，已有截图照旧保留。') : null,
+        (c.attachments || []).length ? h('div', { class: 'wd-form-hint' }, '附件更换可能让旧批注定位失效；已导入批注请在笔记同步面板核验。') : null,
         (c.leftProject || []).length ? h('div', { class: 'wd-sync-sec' },
           h('div', { class: 'wd-sync-sec-title' }, `已移出项目集合（${c.leftProject.length}）`),
-          h('div', { class: 'wd-form-hint' }, '这些文献仍在你的 Zotero 文献库里，只是不在本项目绑定的集合中。记录保留在文献池并标「已移出项目集合」，引用不受影响；移回集合后下次同步自动恢复。'),
+          h('div', { class: 'wd-form-hint' }, '仍在 Zotero 文献库，只是移出了本项目集合；引用不受影响，移回后同步恢复。'),
           ...c.leftProject.slice(0, 30).map(titleRow)) : null,
         (c.missing || []).length ? h('div', { class: 'wd-sync-sec' },
           h('div', { class: 'wd-sync-sec-title' }, `已不在 Zotero（${c.missing.length}）`),
-          h('div', { class: 'wd-form-hint' }, 'Zotero 里已查不到这些文献（可能已移入回收站或彻底删除）。记录与正文引用都保留，不会自动删除；引用检查会提示，恢复条目后下次同步自动恢复。'),
+          h('div', { class: 'wd-form-hint' }, 'Zotero 里已查不到；记录与引用保留，恢复条目后同步恢复。'),
           ...c.missing.slice(0, 30).map(titleRow)) : null,
         sec('恢复在项目集合中', c.restored, titleRow),
         (c.unverified || []).length ? h('div', { class: 'wd-sync-sec' },
           h('div', { class: 'wd-sync-sec-title' }, `这次没能核验（${c.unverified.length}）`),
-          h('div', { class: 'wd-form-hint' }, 'Zotero 暂时没有返回这些条目的状态，暂按「已移出项目集合」处理，下次同步会再核验。'),
+          h('div', { class: 'wd-form-hint' }, 'Zotero 暂未返回状态，按「已移出项目集合」处理，下次同步再核验。'),
           ...c.unverified.slice(0, 30).map(titleRow)) : null,
       )
       showModal({ title: '文献同步结果', width: 680, content: body, footer: [h('button', { class: 'wd-btn wd-btn-primary', onClick: () => closeModal() }, '知道了')] })

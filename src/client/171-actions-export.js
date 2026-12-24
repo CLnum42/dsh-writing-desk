@@ -79,7 +79,7 @@ function buildSegControl(host, options, current, onPick, opts = {}) {
           h('label', { style: { display: 'inline-flex', alignItems: 'center', gap: '5px', cursor: 'pointer' } }, useProfileCb, '按导出格式排版（推荐）'),
           profileSel,
         ),
-        h('div', { class: 'wd-form-hint', style: { marginTop: '4px' } }, '勾选时字体 / 字号 / 行距 / 页边距 / 三线表 / 行号 / 匿名等全部由同一份导出格式驱动；导出前可先看「预览 Word 版式」。取消勾选可退回下方旧模板。'),
+        h('div', { class: 'wd-form-hint', style: { marginTop: '4px' } }, '字体、行距、页边距等由导出格式统一驱动；取消勾选改用旧模板。'),
       )
       const tplRow = h('div', { class: 'wd-form-row', style: { marginTop: '10px' } }, h('label', null, 'Word 排版模板（旧模板）'), tplSeg, tplDesc)
       const tocCb = h('input', { type: 'checkbox', checked: docxToc, onChange: e => { docxToc = !!e.target.checked } })
@@ -95,7 +95,7 @@ function buildSegControl(host, options, current, onPick, opts = {}) {
         buildSegControl(seg, [['all', '全稿'], ['current', '当前章节'], ['selected', '所选章节']], mode, k => { mode = k; refresh() }, {
           locked: !!versionId,
           disabledOf: k => k === 'current' && !hit,
-          titleOf: () => (versionId ? '按历史版本导出时固定导出该版本的整份快照' : undefined),
+          titleOf: () => (versionId ? '按历史版本导出整份快照' : undefined),
         })
         buildSegControl(styleSeg, [['gb7714', 'GB/T 7714-2015'], ['apa', 'APA 7']], styleKey, k => { styleKey = k; refresh() })
         buildSegControl(noteSeg, [['footnote', '脚注'], ['endnote', '尾注']], noteStyle, k => { noteStyle = k; refresh() })
@@ -104,9 +104,9 @@ function buildSegControl(host, options, current, onPick, opts = {}) {
         tplRow.style.display = docxUseProfile ? 'none' : ''
         buildSegControl(tplSeg, [['standard', '标准文稿'], ['thesis', '学位论文'], ['manuscript', '投稿稿件']], docxTemplate, k => { docxTemplate = k; refresh() })
         tplDesc.textContent = ({
-          standard: 'A4 · 页边距 2.54cm · 1.5 倍行距 · 正文宋体 12pt',
-          thesis: 'A4 · 上下 2.54cm、左 3cm、右 2.5cm · 1.5 倍行距 · 正文小四宋体 + 首行缩进 2 字符 · 黑体标题',
-          manuscript: 'A4 · 页边距 2.54cm · 2 倍行距 · 左对齐 · 正文宋体 / Times New Roman 12pt · 便于审稿批注',
+          standard: 'A4 · 2.54cm 页边距 · 1.5 倍行距 · 宋体 12pt',
+          thesis: 'A4 · 上下 2.54cm、左 3cm、右 2.5cm · 1.5 倍行距 · 小四宋体缩进 2 字',
+          manuscript: 'A4 · 2.54cm 页边距 · 2 倍行距 · 左对齐 · 宋体 / Times New Roman 12pt',
         })[docxTemplate] || ''
         const ids = idsFor()
         const locked = mode !== 'selected'
@@ -192,7 +192,7 @@ function buildSegControl(host, options, current, onPick, opts = {}) {
         if (btnWp) btnWp.disabled = noScope
         if (previewKey !== null && previewKey !== scopeKey()) {
           previewKey = null
-          previewBox.replaceChildren(h('div', { class: 'wd-form-hint' }, '范围或引用样式已变化，上次预览已失效，请重新点击「预览 Markdown」。'))
+          previewBox.replaceChildren(h('div', { class: 'wd-form-hint' }, '范围或样式已变化，请重新预览。'))
         }
       }
 
@@ -206,7 +206,7 @@ function buildSegControl(host, options, current, onPick, opts = {}) {
           const r = await requestExport({ format: 'md', chapterIds: versionId ? null : idsFor(), styleKey, noteStyle, versionId: versionId || undefined })
           if (scopeKey() !== key) {
             // 请求在途时范围 / 样式又变了：这份预览已经不对应现在的导出内容
-            previewBox.replaceChildren(h('div', { class: 'wd-form-hint' }, '范围或引用样式已变化，上次预览已失效，请重新点击「预览 Markdown」。'))
+            previewBox.replaceChildren(h('div', { class: 'wd-form-hint' }, '范围或样式已变化，请重新预览。'))
             return
           }
           previewKey = key
@@ -268,9 +268,9 @@ function buildSegControl(host, options, current, onPick, opts = {}) {
         type: 'file', accept: '.md,.markdown,.docx', style: { display: 'none' }, 'aria-hidden': 'true', tabIndex: '-1',
         onChange: e => { const f = e.target.files && e.target.files[0]; e.target.value = ''; analyzeImportFile(f) },
       })
-      const importBtn = h('button', { class: 'wd-btn', type: 'button', title: '把导出的 Markdown / Word 文件在外部修改后的内容导回来，逐块合并并生成新版本', onClick: () => importInput.click() }, ic('upload', 13), '导入外部修改…')
+      const importBtn = h('button', { class: 'wd-btn', type: 'button', title: '把外部修改后的 Markdown / Word 导回来合并', onClick: () => importInput.click() }, ic('upload', 13), '导入外部修改…')
       const footer = [
-        h('span', { class: 'wd-form-hint', style: { marginRight: 'auto' } }, '引用样式与 Word 导出格式只影响本次导出（项目默认在 设置 → 当前项目 → 导出格式 保存）；外部改过的文件可从这里导回。'),
+        h('span', { class: 'wd-form-hint', style: { marginRight: 'auto' } }, '仅影响本次导出；默认值在 设置 → 当前项目 → 导出格式。'),
         importBtn,
         h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '取消'),
         h('button', { class: 'wd-btn' + (defaultFormat === 'docx' ? ' wd-btn-primary' : ''), type: 'button', dataset: { exportDefaultFormat: defaultFormat }, ref: el => { btnDocx = el }, onClick: () => doExport('docx') }, ic('download', 13), '导出 Word'),
@@ -289,7 +289,7 @@ function buildSegControl(host, options, current, onPick, opts = {}) {
           profileRow,
           tplRow,
           h('div', { class: 'wd-form-checkline', style: { display: 'flex', alignItems: 'center', gap: '14px', marginTop: '6px', fontSize: '12px', color: 'var(--wd-text2)' } },
-            h('label', { style: { display: 'inline-flex', alignItems: 'center', gap: '5px', cursor: 'pointer' } }, tocCb, '自动目录（Word 中右键目录 →「更新域」生成页码）'),
+            h('label', { style: { display: 'inline-flex', alignItems: 'center', gap: '5px', cursor: 'pointer' } }, tocCb, '自动目录（在 Word 中更新域生成页码）'),
             h('label', { style: { display: 'inline-flex', alignItems: 'center', gap: '5px', cursor: 'pointer' } }, pageCb, '页脚页码'),
             h('span', { style: { opacity: .7 } }, '仅影响 Word 导出'),
           ),

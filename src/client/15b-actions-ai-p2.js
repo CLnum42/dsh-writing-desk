@@ -123,7 +123,7 @@
         `未挂章节候选 ${r.unlinkedTotal != null ? r.unlinkedTotal : (r.considered || 0)} 条 · 本次考虑 ${r.considered || 0} 条 · 已匹配 ${r.matched || 0} 条 · 模型 ${aiModelLabel()}`,
       )
       const hint = h('div', { class: 'wd-form-hint' },
-        '以下是 AI 给出的候选归类（只读生成候选，确认前不会写入），默认全部勾选。确认后只把所选笔记挂到对应章节，不改动正文、不解除已有挂接；写入前会自动保存版本快照，可撤销。',
+        '以下是 AI 建议的归类；确认后只挂接所选笔记，不改正文，应用前自动备份。',
       )
       const trunc = r.truncated ? h('div', { class: 'wd-ms-warn' }, `未挂笔记较多，本次只取前 ${r.considered || 0} 条送给模型；确认挂接后可再次生成，处理剩余笔记。`) : null
       const err = st.error ? h('div', { class: 'wd-audit-err' }, '挂接失败：' + st.error) : null
@@ -364,7 +364,7 @@
         `基于 ${r.count || st.annotationIds.length} 条批注 · 模型 ${aiModelLabel()}${st.fetching ? ' · 重新生成中…' : ''}`,
       )
       const hint = h('div', { class: 'wd-form-hint wd-reading-hint' },
-        '仅生成预览，不会修改或删除任何批注；确认后新建一条独立笔记（不会替换批注）。创建前可以先修改标题与正文。',
+        '只生成预览，确认后新建独立笔记，不修改原有批注。',
       )
       const err = st.error ? h('div', { class: 'wd-audit-err' }, '重新生成失败（保留上次结果）：' + st.error) : null
       const titleIn = h('input', {

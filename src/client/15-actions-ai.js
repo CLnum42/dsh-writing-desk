@@ -429,7 +429,7 @@
       const isRevise = p.kind === 'revise'
       const staleSel = previewSelectionStale(p)
       if (isRevise && how === 'replace' && staleSel) {
-        toast('原选段已在正文中发生变化，无法安全替换；请改用「插入到光标」「追加到末尾」或「另存为新章节」', 'warn')
+        toast('原选段已变化，不能直接替换；请改用插入、追加或另存。', 'warn')
         return
       }
       if (isRevise) {

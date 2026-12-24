@@ -221,10 +221,10 @@
           onClick: e => { e.stopPropagation(); S.ui.collapsed[node.id] = !collapsed; outlineRerender() },
         }, ic(collapsed ? 'right' : 'down', 12))
         const rowTip = isOrg
-          ? '单击选中（键盘焦点留在大纲）；双击标题或 F2 重命名，Enter 去 ③ 章节写这一章，⇧Enter 新建同级，⌥↑/⌥↓ 移动，⌘⌫ 删除，Space 折叠；把笔记拖到这里 = 挂到这一章'
+          ? '单击选中；双击 / F2 重命名；Enter 去 ③ 章节；⇧Enter 新建同级；可拖笔记到这一章'
           : isBody
-            ? '单击跳到这一节；双击标题或 F2 重命名，Enter 进入正文，⇧Enter 新建同级，⌥↑/⌥↓ 上下移动，⌘⌫ 删除，Space 折叠'
-            : '单击选中（键盘焦点留在大纲）；双击标题或 F2 重命名，Enter 进入正文，⇧Enter 新建同级，⌥↑/⌥↓ 上下移动，⌘⌫ 删除，Space 折叠'
+            ? '单击跳到这一节；双击 / F2 重命名；Enter 进入正文；⇧Enter 新建同级'
+            : '单击选中；双击 / F2 重命名；Enter 进入正文；⇧Enter 新建同级'
         const titleEl = h('span', { class: 'wd-node-title', title: nodeTitle(node, depth) }, nodeTitle(node, depth))
         const row = h('div', {
           class: 'wd-node-row' + (active ? ' active' : '') + (isOrg ? ' wd-org-ch' : '') + (isBody ? ' wd-body-nav-row' : ''),
@@ -313,7 +313,7 @@
     function buildOutlineTreeRegion(variant = 'write') {
       return S.data.outline.length
         ? renderOutlineTree(S.data.outline, 0, null, { variant })
-        : emptyState({ icon: 'file', title: '还没有章节', hint: '点右上角「＋ 章节」手动添加，或导入 Markdown 大纲 / 完整稿件（Word / Markdown）。' })
+        : emptyState({ icon: 'file', title: '还没有章节', hint: '点右上「＋ 章节」添加，或导入大纲 / 完整稿件。' })
     }
 
     /** 大纲头部（三种视图同一套：标题 + 「＋ 章节」菜单（新建 / 导入都收在这里）+ 更多 + 收起大纲）。 */
@@ -341,7 +341,7 @@
         h('button', {
           class: 'wd-btn wd-btn-sm',
           type: 'button', disabled: archived,
-          title: archived ? '项目已归档，当前为只读；取消归档后才能新建或导入章节' : '新建章节 / 导入大纲 / 导入完整稿件（选中章节时可在菜单里新建同级或子级）',
+          title: archived ? '项目已归档，当前为只读；取消归档后才能新建或导入章节' : '新建或导入章节',
           onClick: e => openMenu(e.currentTarget, items, 'left'),
         }, ic('plus', 13), '章节', ic('down', 11)),
         h('button', {

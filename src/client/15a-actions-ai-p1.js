@@ -186,7 +186,7 @@
       if (st.loading && !st.result) {
         S.transient.manuscriptAuditBodyEl.replaceChildren(
           h('div', { class: 'wd-audit-loading' }, ic('spark', 14), 'AI 正在分章扫描全稿并做跨章一致性检查…'),
-          h('div', { class: 'wd-form-hint' }, '只读检查，不会改动任何正文。已扫描过且未改动的章节会自动复用缓存，只重扫改动过的章节；章节较多时会分批扫描，可稍后继续。'),
+          h('div', { class: 'wd-form-hint' }, '只读检查，不改正文；未改动章节会复用缓存，只扫描有变化的章节。'),
         )
         return
       }
@@ -210,7 +210,7 @@
         + (st.loading ? ' · 正在扫描…' : ''),
       )
       const hint = h('div', { class: 'wd-form-hint' },
-        '只读检查，不会改动正文。结构与引用由确定性规则检查，衔接 / 重复 / 术语 / 规划由 AI 判断并已校验章节与引文；点「定位」跳到原句，点「生成修改建议」送入修订预览，确认后才会写入。',
+        '只读检查，不改正文；点「定位」跳到原句，「生成修改建议」先预览再写入。',
       )
       const deferredN = Number(cov.deferredChapters != null ? cov.deferredChapters : cov.skippedChapters) || 0
       const skipNote = deferredN ? h('div', { class: 'wd-form-hint wd-ms-warn wd-ms-deferred', dataset: { msDeferred: String(deferredN) } },
@@ -429,10 +429,10 @@
         `笔记「${r.noteTitle || noteTitleOf(st.noteId)}」 · 大纲 ${(r.context && r.context.chapters) || flattenOutline(S.data.outline || []).length} 章 · 模型 ${r.modelLabel || r.model || aiModelLabel()}`,
       )
       const current = h('div', { class: 'wd-form-hint' }, linked.length ? `目前挂在：${linked.join('、')}` : '目前还没有挂到任何章节')
-      const hint = h('div', { class: 'wd-form-hint' }, 'AI 只提出候选章节。确认后只把这条笔记挂到勾选的章节（追加关联，不解除已有挂接，不改正文与其它章节）；应用前会自动保存版本快照。')
+      const hint = h('div', { class: 'wd-form-hint' }, 'AI 只提出候选章节；确认后追加关联，不改正文，应用前自动备份。')
       if (!suggestions.length) {
         S.transient.noteLinkBodyEl.replaceChildren(meta, current, hint,
-          h('div', { class: 'wd-empty' }, linked.length ? '没有发现其它明显适合的新章节。' : 'AI 没有找到明显适合的章节：可以检查大纲里的各章规划是否已填写，或手动在章节里挂接。'))
+          h('div', { class: 'wd-empty' }, linked.length ? '没有发现其它明显适合的新章节。' : '没有明显适合的章节；可补充各章规划，或手动挂接。'))
         updateNoteLinkConfirmState()
         return
       }

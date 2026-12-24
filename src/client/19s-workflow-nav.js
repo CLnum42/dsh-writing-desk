@@ -8,10 +8,10 @@
      */
 
     const WORKFLOW_SEGS = [
-      { key: 'inbox', no: '1', label: '素材', hint: '收集与整理笔记、批注与文献：导入、Zotero 同步、分类、挂到章节' },
-      { key: 'organize', no: '2', label: '大纲', hint: '搭好章节结构与每节规划，把笔记挂到对应小节' },
-      { key: 'draft', no: '3', label: '章节', hint: '起草工位：对着本节规划与笔记写正文，可把笔记全文拖进正文' },
-      { key: 'body', no: '4', label: '全稿', hint: '审读检查台：通读各章、检查引用与衔接、提交版本并导出' },
+      { key: 'inbox', no: '1', label: '素材', hint: '收集、整理与导入素材' },
+      { key: 'organize', no: '2', label: '大纲', hint: '搭章节结构与每节规划' },
+      { key: 'draft', no: '3', label: '章节', hint: '对着规划与笔记写正文' },
+      { key: 'body', no: '4', label: '全稿', hint: '检查、提交版本与导出' },
     ]
 
     /** 当前停在第几段（由既有状态派生，所以旧偏好、旧入口都不用迁移）。 */

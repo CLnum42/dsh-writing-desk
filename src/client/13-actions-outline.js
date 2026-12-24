@@ -245,7 +245,7 @@
       const okBtn = h('button', { class: 'wd-btn wd-btn-primary' }, '导入大纲')
       okBtn.addEventListener('click', async () => {
         const body = { mode: modeSel.value }
-        if (!ta.value.trim()) { status.textContent = '请粘贴 Markdown 标题文本（以「# 」开头的行会生成对应层级的章节）'; status.className = 'wd-err-text'; return }
+        if (!ta.value.trim()) { status.textContent = '请粘贴以「# 」开头的 Markdown 标题文本'; status.className = 'wd-err-text'; return }
         body.markdown = ta.value
         okBtn.disabled = true
         try {
@@ -277,7 +277,7 @@
         guard: true,
         content: h('div', null,
           h('div', { class: 'wd-form-row' }, h('label', null, 'Markdown 标题文本'), ta,
-            h('div', { class: 'wd-form-hint' }, '以「# 」开头的行会生成对应层级的章节；粘贴其他文档里的 Markdown 标题即可。')),
+            h('div', { class: 'wd-form-hint' }, '以「# 」开头的行生成对应层级的章节。')),
           h('div', { class: 'wd-form-row' }, h('label', null, '导入方式'), modeSel),
           status,
         ),

@@ -468,7 +468,7 @@
       return h('details', { class: 'wd-note-ai-src', dataset: { aiChatSource: '1' } },
         h('summary', null, ic('spark', 11), ' AI 对话来源与上下文'),
         h('div', { class: 'wd-note-ai-src-body' }, ...rows,
-          h('div', { class: 'wd-note-ai-src-note' }, 'AI 回答不是文献来源；可检索、打标签、归到章节，但不参与 Word 导出与引文检查。'),
+          h('div', { class: 'wd-note-ai-src-note' }, 'AI 回答不是文献来源；不参与导出与引文检查。'),
         ),
       )
     }

@@ -152,7 +152,7 @@
     function emptyCommentsBlock(chapterId) {
       return h('div', { class: 'wd-comments-empty' },
         h('div', { class: 'wd-comments-empty-t' }, '还没有注释'),
-        h('div', { class: 'wd-comments-empty-d' }, '在正文里选中文字后点浮条「注释」，或直接在光标处添加。注释按正文顺序自动编号，导出时可作为脚注或尾注。'),
+        h('div', { class: 'wd-comments-empty-d' }, '选中文字后点浮条「注释」，或直接在光标处添加；导出时可作为脚注或尾注。'),
         chapterId ? h('button', {
           class: 'wd-btn wd-btn-sm wd-comments-empty-act', type: 'button', disabled: projectIsArchived(),
           title: projectIsArchived() ? '项目已归档，当前为只读；取消归档后才能添加注释' : undefined,

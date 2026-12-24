@@ -24,7 +24,6 @@
       const existingSelect = h('select', { class: 'wd-select', style: { width: '100%' } },
         h('option', { value: '' }, '加载 Zotero 集合中…'))
       const existingWrap = h('div', { style: { display: 'none', marginTop: '2px' } },
-        h('div', { class: 'wd-form-hint', style: { marginBottom: '4px' } }, '绑定 Zotero 中已有的集合（不新建集合）'),
         existingSelect,
         zErr,
         h('label', { class: 'wd-radio-row' }, subChk, h('span', null, '包含子集合中的文献')),
@@ -85,7 +84,7 @@
             h('label', null, '题目'),
             nameInput,
             nameErr,
-            h('div', { class: 'wd-form-hint' }, '论文或专著的题名；也用作导出文件名，绑定 Zotero 时还用作集合名，之后可在写作区顶部随时修改。'),
+            h('div', { class: 'wd-form-hint' }, '用作导出文件名；绑定 Zotero 时也用作集合名。'),
           ),
           h('div', { class: 'wd-form-row' },
             h('label', null, '副标题（可选）'),
@@ -97,7 +96,7 @@
             h('label', { class: 'wd-radio-row' }, radioOld, h('span', null, '绑定已有的 Zotero 集合')),
             h('label', { class: 'wd-radio-row' }, radioNone, h('span', null, '暂不绑定 Zotero：仅创建本地写作项目，不连接 Zotero')),
             existingWrap,
-            h('div', { class: 'wd-form-hint' }, '绑定 Zotero 时项目与集合一一对应；不绑定则只保存本地项目，仍可正常写作、导入笔记和导出。'),
+            h('div', { class: 'wd-form-hint' }, '暂不绑定也可正常写作、导入和导出。'),
           ),
           h('div', { class: 'wd-form-row' },
             h('label', null, '默认引用样式（之后可随时切换）'),
@@ -162,7 +161,7 @@
             message: base + '\n\n这是标记为重要的项目，请再确认一次。',
             expected: project.name,
             confirmText: '移到回收站',
-            hint: '项目会进入回收站而不是永久删除，但仍建议确认名称。',
+            hint: '项目会移到回收站，仍建议确认名称。',
           })
         : await confirmDialog({ title: '删除项目', message: base, confirmText: '移到回收站', danger: true })
       if (!ok) return false
@@ -304,7 +303,7 @@
         width: 560,
         guard: true,
         content: h('div', { class: 'wd-title-modal' },
-          h('div', { class: 'wd-form-hint' }, '主标题与顶栏、写作台首页的项目名称是同一个；副标题用于纸面题名区和整书导出。'),
+          h('div', { class: 'wd-form-hint' }, '主标题同步顶栏与首页；副标题用于题名区和整书导出。'),
           fName.row, fSub.row, preview, errBox,
         ),
         footer: [
@@ -324,7 +323,7 @@
       const titleEl = h('button', {
         class: 'wd-proj-title',
         type: 'button',
-        title: archived ? '文章标题（项目已归档，只读）' : '文章标题（点击编辑题名：主标题 / 副标题）',
+        title: archived ? '文章标题（项目已归档，只读）' : '编辑题名（主标题 / 副标题）',
         'aria-label': '文章标题：' + proj.name,
         dataset: { projTitle: '1' },
         onClick: () => openProjectTitleModal(),

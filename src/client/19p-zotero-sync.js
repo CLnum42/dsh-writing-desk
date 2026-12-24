@@ -125,20 +125,20 @@
         const hasAny = d.changed.length || d.edited.length || d.deleted.length
         body.appendChild(h('div', { class: 'wd-sync-stats' },
           d.changed.length ? chip(d.changed.length, '条有改动', 'accent') : null,
-          d.edited.length ? chip(d.edited.length, '条你手动改过（保留你的版本）', 'warn') : null,
+          d.edited.length ? chip(d.edited.length, '条两边都改过', 'warn') : null,
           d.deleted.length ? chip(d.deleted.length, '条在 Zotero 里已找不到', 'err') : null,
           d.unchanged ? chip(d.unchanged, '条一致') : null,
           d.failed ? chip(d.failed, '条所属文献抓取失败') : null,
           d.orphaned ? chip(d.orphaned, '条所属文献不在项目里') : null,
         ))
         if (d.incremental) {
-          body.appendChild(h('div', { class: 'wd-form-hint' }, '增量检查：本机 Zotero 版本比对没有发现相关改动，这次没有逐条重新抓取批注。'))
+          body.appendChild(h('div', { class: 'wd-form-hint' }, '没有发现改动，未重新抓取批注。'))
         }
         if (d.errors && d.errors.length) {
           body.appendChild(h('div', { class: 'wd-form-hint' }, `${d.errors.length} 篇文献这次没抓到：${d.errors.slice(0, 3).map(e => e.title || e.key).join('、')}${d.errors.length > 3 ? ' 等' : ''}（这些文献下的笔记没有参与检查）`))
         }
         if (!d.checked && !d.edited.length && !d.deleted.length) {
-          body.appendChild(h('div', { class: 'wd-empty' }, d.orphaned ? '项目里来自 Zotero 的笔记所属的文献条目都已经不在项目文献列表里了，没法对照。' : '项目里还没有从 Zotero 采纳的笔记。'))
+          body.appendChild(h('div', { class: 'wd-empty' }, d.orphaned ? '所属文献已不在项目文献列表，无法对照。' : '项目里还没有从 Zotero 采纳的笔记。'))
         } else if (!hasAny) {
           body.appendChild(h('div', { class: 'wd-empty' }, `对照了 ${d.checked} 条来自 Zotero 的笔记，和 Zotero 现在的内容一致，没有需要同步的改动。`))
         }
@@ -152,12 +152,12 @@
               paint()
             },
           }, allOn ? '取消全选' : '全选')
-          body.appendChild(sectionHead(`有改动（${d.changed.length}）`, '勾选后点右下「更新所选」；更新后内容、标题、标签、颜色、页码都会对齐 Zotero', toggle))
+          body.appendChild(sectionHead(`有改动（${d.changed.length}）`, '勾选后点「更新所选」，对齐 Zotero 内容。', toggle))
           const list = h('div', { class: 'wd-sync-list' }, d.changed.map(changedRow))
           body.appendChild(list)
         }
         if (d.edited.length) {
-          body.appendChild(sectionHead(`两边都改过（${d.edited.length}）`, '这些笔记你在写作台里改过，Zotero 也有新版本；默认不会覆盖你。请逐条决定：保留我的 / 采用 Zotero（覆盖前自动备份）/ 并存两条（Zotero 新版另存为新笔记，你的版本转为独立笔记）'))
+          body.appendChild(sectionHead(`两边都改过（${d.edited.length}）`, '两边都改过，默认不覆盖；请逐条选择保留我的、采用 Zotero 或并存两条。'))
           body.appendChild(h('div', { class: 'wd-sync-list locked' }, d.edited.map(row => h('div', { class: 'wd-sync-row locked' },
             h('span', { class: 'wd-sync-lock', title: '你手动改过，Zotero 也有新版本' }, ic('pen', 12)),
             h('div', { class: 'wd-sync-main' },
@@ -166,17 +166,17 @@
               h('div', { class: 'wd-sync-actions' },
                 h('button', {
                   class: 'wd-btn wd-btn-sm wd-btn-primary', disabled: st.busy,
-                  title: '保留写作台里的这一版；记下被拒绝的 Zotero 版本，Zotero 再改动前不再提示',
+                  title: '保留本地版；Zotero 再改动前不再提示',
                   onClick: () => noteAction(row.noteId, 'keep-local', '已保留你的版本；Zotero 再改动前不再提示'),
                 }, '保留我的'),
                 h('button', {
                   class: 'wd-btn wd-btn-sm', disabled: st.busy,
-                  title: '用 Zotero 现在的版本覆盖这条笔记；覆盖前自动备份，被覆盖的本地版本留在 localBackup 与 .sync-backups',
+                  title: '用 Zotero 版覆盖（旧版自动备份）',
                   onClick: () => noteAction(row.noteId, 'take-remote', '已采用 Zotero 版本（旧版已备份）'),
                 }, '采用 Zotero'),
                 h('button', {
                   class: 'wd-btn wd-btn-sm', disabled: st.busy,
-                  title: '把 Zotero 新版另存为一条新笔记并挂同一来源；你当前的版本保留为独立笔记',
+                  title: 'Zotero 新版另存为新笔记，本地保留',
                   onClick: () => noteAction(row.noteId, 'fork-both', '已按 Zotero 新版另存为新笔记，你的版本已保留'),
                 }, '并存两条'),
               ),
@@ -184,7 +184,7 @@
           ))))
         }
         if (d.deleted.length) {
-          body.appendChild(sectionHead(`在 Zotero 里已找不到（${d.deleted.length}）`, '批注可能被删了或移出了集合。不会自动删除；想保留可「转为独立笔记」（不再随 Zotero 同步），不需要的话可在素材页勾选它们，点「退回未导入」或删除'))
+          body.appendChild(sectionHead(`在 Zotero 里已找不到（${d.deleted.length}）`, 'Zotero 里已找不到；不会自动删除，可转为独立笔记或回素材页处理。'))
           body.appendChild(h('div', { class: 'wd-sync-list locked' }, d.deleted.map(row => h('div', { class: 'wd-sync-row locked' },
             h('span', { class: 'wd-sync-lock' }, ic('warn', 12)),
             h('div', { class: 'wd-sync-main' },
@@ -193,7 +193,7 @@
               h('div', { class: 'wd-sync-actions' },
                 h('button', {
                   class: 'wd-btn wd-btn-sm', disabled: st.busy,
-                  title: '解除与 Zotero 来源的同步关系，正文、标题、标签与章节关联原样保留；批注会转为普通笔记',
+                  title: '解除同步，保留本地内容。',
                   onClick: () => noteAction(row.noteId, 'detach', '已转为独立笔记，不再随 Zotero 同步'),
                 }, '转为独立笔记'),
               ),

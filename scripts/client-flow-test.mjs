@@ -2306,8 +2306,8 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     const modal2 = doc.body.querySelector('.wd-modal')
     const mtxt2 = modal2 ? textOf(modal2) : ''
     check('切到「本地文件」区：选择文件… / 选择文件夹… 直接转为笔记，整份导入不做挑选段落，不再出现「上传」「资料」',
-      mtxt2.includes('选择文件…') && mtxt2.includes('选择文件夹…') && mtxt2.includes('直接转成笔记') && mtxt2.includes('收件箱')
-        && mtxt2.includes('不做挑选段落') && !mtxt2.includes('上传') && !mtxt2.includes('资料') && !mtxt2.includes('挑选段落…') && !mtxt2.includes('归档'),
+      mtxt2.includes('选择文件…') && mtxt2.includes('选择文件夹…') && mtxt2.includes('整份转为笔记') && mtxt2.includes('收件箱')
+        && mtxt2.includes('松开即转成笔记') && !mtxt2.includes('上传') && !mtxt2.includes('资料') && !mtxt2.includes('挑选段落…') && !mtxt2.includes('归档'),
       mtxt2.slice(0, 240))
     // 放入一条已归档文件：导入中心不再把内部附件当「资料池」列表展示
     S.data.files = [{ id: 'f_doc', name: '讲义.docx', kind: 'docx', size: 2048, createdAt: '2026-12-20T08:00:00Z', hasText: true }]
@@ -2711,7 +2711,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   const scModal = doc.body.querySelector('.wd-modal')
   const scText = scModal ? textOf(scModal) : ''
   check('快捷键速查弹窗 3.3：分「本应用可用 / 被宿主占用」两栏，主键写 ⌥⌘K 与 ⌥⌘/，被占用的 ⌘K / ⌘/ / ⌘1–⌘4 单列',
-    !!scModal && scText.includes('本应用可用') && scText.includes('被宿主占用') && scText.includes('⌥⌘K') && scText.includes('命令面板') && scText.includes('全稿正文') && scText.includes('⌥⌘/') && scText.includes('快捷键速查')
+    !!scModal && scText.includes('本应用可用') && scText.includes('被宿主占用') && scText.includes('⌥⌘K') && scText.includes('命令面板') && scText.includes('④ 全稿') && scText.includes('⌥⌘/') && scText.includes('快捷键速查')
       && scText.includes('⌘K') && scText.includes('⌘/') && scText.includes('⌘1 – ⌘4') && scText.includes('⇧⌘K') && scText.includes('正文里打 [['),
     scText.slice(0, 120))
   check('快捷键速查 3.3：帮助表主键为 ⌥⌘K / ⌥⌘/ / ⌥1 – ⌥4，宿主占用表单列 ⌘K / ⌘/ / ⌘1 – ⌘4',
@@ -3824,7 +3824,7 @@ function cardsBeforeProjects(home) {
     !!emptyHome.querySelector('.wd-home-empty') && !!emptyHome.querySelector('.wd-home-empty .wd-btn-primary')
       && textOf(emptyHome.querySelector('.wd-home-empty')).includes('还没有写作项目'))
   check('首页空态文案与「暂不绑定 Zotero」一致：不再承诺自动建 Zotero 集合',
-    textOf(emptyHome.querySelector('.wd-home-empty')).includes('暂不绑定 Zotero')
+    textOf(emptyHome.querySelector('.wd-home-empty')).includes('暂不绑定')
       && !textOf(emptyHome.querySelector('.wd-home-empty')).includes('会自动在 Zotero'),
     textOf(emptyHome.querySelector('.wd-home-empty')))
   S.data.project = { id: 'p1', name: '闵福德研究' }
@@ -4208,7 +4208,7 @@ function cardsBeforeProjects(home) {
   let p2Foot = host.querySelector('.wd-note-foot')
   let p2PubBtn = p2Foot ? p2Btn(p2Foot, '发布到 Zotero') : null
   check('P2 前端：Zotero 来源笔记页脚出现「发布到 Zotero」且可点击',
-    !!p2PubBtn && !p2PubBtn.disabled && p2PubBtn.title.includes('显式发布为 Zotero 子笔记'), p2Foot ? textOf(p2Foot) : 'no-foot')
+    !!p2PubBtn && !p2PubBtn.disabled && p2PubBtn.title.includes('发布为 Zotero 子笔记'), p2Foot ? textOf(p2Foot) : 'no-foot')
   const p2ZotExt = p2Foot && p2Foot.querySelector('[data-note-foot-ext="zotero"]')
   check('笔记详情页脚：Zotero 来源笔记显示文字按钮「在 Zotero 中打开」',
     !!p2ZotExt && textOf(p2ZotExt) === '在 Zotero 中打开' && /在 Zotero 中打开/.test(p2ZotExt.title || ''),
@@ -4289,7 +4289,7 @@ function cardsBeforeProjects(home) {
       && cCre.tagName === 'TEXTAREA' && cCre.value === '朱振武\n闵福德'
       && cType.tagName === 'SELECT' && cType.value === 'journalArticle' && cType.querySelectorAll('option').some(o => o.value === 'bookSection')
       && cTags.value === '重要参考' && cAbs.tagName === 'TEXTAREA' && cAbs.value === 'Zotero 摘要'
-      && textOf(ovModal).includes('每行一位作者') && textOf(ovModal).includes('多个标签用分号'),
+      && textOf(ovModal).includes('每行一位') && textOf(ovModal).includes('多个标签用分号'),
     { tags: [cCre && cCre.tagName, cType && cType.tagName, cAbs && cAbs.tagName], text: ovModal ? textOf(ovModal).slice(0, 240) : '' })
   if (cTitle) cTitle.value = '本地修正题名'
   if (cCre) {
@@ -4583,7 +4583,7 @@ function cardsBeforeProjects(home) {
   check('P0/P1 数据与备份面板：显示数据目录、占用、回收站、备份状态、Git 入口与备份包列表',
     dataText.includes('数据目录') && dataText.includes('/Users/x/data') && dataText.includes('回收站')
       && dataText.includes('手动备份包') && dataText.includes('删除前快照（pre-purge）')
-      && dataText.includes('Git / GitHub 云端备份') && dataText.includes('尚未配置 GitHub 私有仓库备份')
+      && dataText.includes('Git / GitHub 云端备份') && dataText.includes('尚未配置 GitHub 私有仓库')
       && !dataText.includes('异盘') && !dataText.includes('云盘')
       && dataText.includes('四段导航冒烟_20261220-090000-abcd.wdbackup.zip')
       && !!byText(modalP0, 'button', '打开设置') && !!byText(modalP0, 'button', '打开数据目录') && !!byText(modalP0, 'button', '立即备份全部项目'),
@@ -4683,7 +4683,7 @@ function cardsBeforeProjects(home) {
   const p2Text = modalP2 ? textOf(modalP2) : ''
   check('P2 数据面板：显示本地修订历史占用、回收站超期提示与加密导出选项（备份偏好已移入设置页）',
     p2Text.includes('本地自动修订历史') && p2Text.includes('6 份') && p2Text.includes('8.0 KB')
-      && p2Text.includes('2 项超过提示天数') && p2Text.includes('默认永不自动清理')
+      && p2Text.includes('2 项超过提示天数') && p2Text.includes('永不自动清理')
       && p2Text.includes('手动备份包导出选项') && p2Text.includes('加密本次导出的备份包')
       && !modalP2.querySelector('.wd-data-retention') && !!byText(modalP2, 'button', '备份设置'),
     p2Text.slice(0, 420))
@@ -4861,7 +4861,7 @@ function cardsBeforeProjects(home) {
   await sleep(20)
   const encChoose = [...doc.body.querySelectorAll('.wd-modal')].pop()
   check('P2 数据面板：加密包恢复弹窗提示需要口令解密',
-    !!encChoose && textOf(encChoose).includes('此备份包已加密') && textOf(encChoose).includes('口令错误无法恢复'),
+    !!encChoose && textOf(encChoose).includes('此备份包已加密') && textOf(encChoose).includes('校验和恢复都需同一口令'),
     encChoose ? textOf(encChoose).slice(0, 200) : 'none')
   const encCopyBtn = encChoose && byText(encChoose, 'button', '恢复为副本')
   if (encCopyBtn) fire(encCopyBtn, 'click', { target: encCopyBtn })
@@ -4899,7 +4899,7 @@ function cardsBeforeProjects(home) {
   check('P2 笔记修订历史弹窗：列出修订条目并自动展示首条详情',
     histText.includes('笔记修订历史') && histModal.querySelectorAll('.wd-hist-item').length === 2
       && histText.includes('旧标题') && histText.includes('更早标题')
-      && histText.includes('5 分钟内只留一次首版') && histText.includes('标签：甲')
+      && histText.includes('每次修改前自动留旧版') && histText.includes('每笔记最多 20 份') && histText.includes('标签：甲')
       && textOf(histModal.querySelector('.wd-hist-pre')).includes('旧内容 v1')
       && (histModal.querySelector('.wd-hist-restore-btn') || {}).textContent === '恢复到这个版本',
     histText.slice(0, 260))
@@ -4914,7 +4914,7 @@ function cardsBeforeProjects(home) {
   await sleep(15)
   const histConfirm = [...doc.body.querySelectorAll('.wd-modal')].pop()
   check('P2 笔记修订历史：恢复前弹出二次确认并说明会先自动留档',
-    histConfirm && textOf(histConfirm).includes('恢复笔记到这个版本') && textOf(histConfirm).includes('恢复前会自动把当前内容再留一份修订'),
+    histConfirm && textOf(histConfirm).includes('恢复笔记到这个版本') && textOf(histConfirm).includes('恢复前会自动保留当前内容'),
     histConfirm ? textOf(histConfirm).slice(0, 180) : 'none')
   const histConfirmOk = histConfirm && histConfirm.querySelector('.wd-btn-primary')
   if (histConfirmOk) fire(histConfirmOk, 'click', { target: histConfirmOk })
@@ -4998,7 +4998,7 @@ function cardsBeforeProjects(home) {
     check('设置中心「备份与同步」：Git 区显示 gh 登录状态、创建私有仓库与连接已有仓库入口',
       !!gm && gt.includes('Git / GitHub 云备份') && gt.includes('已登录 GitHub CLI：testuser')
         && gt.includes('创建私有仓库并开启备份') && gt.includes('保存并连接')
-        && gt.includes('只允许私有仓库') && gt.includes('不保存 Token')
+        && gt.includes('仅支持私有仓库') && gt.includes('不保存 Token')
         && !!gm.querySelector('.wd-settings-panel') && !!gm.querySelector('[data-settings-panel="backup"]'),
       gt.slice(0, 320))
     // 一键创建私有仓库
@@ -5558,7 +5558,7 @@ function cardsBeforeProjects(home) {
       const termOpenBtn = setModal && setModal.querySelector('[data-ai-open-terminology]')
       check('P1 设置中心：当前项目「统一用词」面板提供管理入口并说明用途',
         !!navTerm && !!termOpenBtn && textOf(termOpenBtn).includes('管理统一用词') && textOf(setModal).includes('条统一写法')
-          && textOf(setModal).includes('不会自动改稿') && textOf(setModal).includes('只检查你指定'),
+          && textOf(setModal).includes('不会自动改稿') && textOf(setModal).includes('只检查指定写法'),
         termOpenBtn && textOf(termOpenBtn))
       if (termOpenBtn) {
         fire(termOpenBtn, 'click', { target: termOpenBtn })
@@ -5654,7 +5654,7 @@ function cardsBeforeProjects(home) {
         && clsModal.querySelectorAll('.wd-classify-group').length === 2
         && clsRows.every(r => r.querySelector('input').checked === true)
         && !!clsConfirm && textOf(clsConfirm).includes('确认挂接 2 条') && clsConfirm.disabled === false
-        && textOf(clsModal).includes('只读生成候选') && textOf(clsModal).includes('不改动正文'),
+        && textOf(clsModal).includes('确认后只挂接所选笔记') && textOf(clsModal).includes('不改正文'),
       { calls: (server.classifyCalls || []).length, rows: clsRows.length, text: clsModal && textOf(clsModal).slice(0, 300) })
     check('P2 建议归类：生成阶段不改大纲关联、不建版本', calls.filter(c => c.method === 'PUT' && c.path === '/projects/p1/outline').length === putsCls0 && (server.versionCalls || []).length === versCls0)
     if (clsModal) {
@@ -5779,8 +5779,8 @@ function cardsBeforeProjects(home) {
       const rsConfirm = rsModal && rsModal.querySelector('[data-reading-confirm]')
       check('P2 阅读小结：请求 /notes/reading-summary 只读预览（带 2 条批注 ID），弹窗说明不改批注、确认后才新建',
         !!rsCall && JSON.stringify(rsCall.annotationIds) === JSON.stringify(['a1', 'a2']) && rsCall.provider === 'mock' && rsCall.model === 'mock-fast'
-          && rsModal && textOf(rsModal).includes('合并为阅读小结') && textOf(rsModal).includes('不会修改或删除任何批注')
-          && textOf(rsModal).includes('确认后新建一条独立笔记')
+          && rsModal && textOf(rsModal).includes('合并为阅读小结') && textOf(rsModal).includes('只生成预览') && textOf(rsModal).includes('不修改原有批注')
+          && textOf(rsModal).includes('确认后新建独立笔记')
           && !!rsTitle && rsTitle.value === '阅读小结｜两种译本的策略差异'
           && !!rsContent && rsContent.value.includes('可继续追踪的问题')
           && !!rsConfirm && rsConfirm.disabled === false,
@@ -5849,7 +5849,7 @@ function cardsBeforeProjects(home) {
   check('完整稿件导入：弹窗、文件 / 粘贴两种输入、追加 / 替换两种方式与自动备份说明齐全',
     /function openImportManuscriptModal\(/.test(impSrc) && /\/manuscript\/import/.test(impSrc)
       && /导入完整稿件（Word \/ Markdown）/.test(impSrc) && /dataBase64/.test(impSrc) && /\.md,\.markdown,\.docx/.test(impSrc)
-      && /追加到现有大纲末尾/.test(impSrc) && /替换现有大纲（导入前自动备份）/.test(impSrc)
+      && /追加到现有大纲末尾/.test(impSrc) && /替换现有大纲（自动备份）/.test(impSrc)
       && /baseRevision/.test(impSrc) && /textarea/.test(impSrc) && /toast\(/.test(impSrc))
   check('大纲菜单与命令面板接入完整稿件导入', /openImportManuscriptModal/.test(outlineSrc) && /导入完整稿件（Word \/ Markdown）/.test(outlineSrc) && /import-manuscript/.test(quickSrc))
   check('DOCX 排版模板：导出弹窗三套模板、自动目录与页脚页码勾选、layout 透传导出接口',
@@ -5928,7 +5928,7 @@ function cardsBeforeProjects(home) {
       && /openSse/.test(assistantApi) && /extractReviseSuggestions/.test(assistantChatSrc) && /rankNotesForQuery/.test(assistantPromptsSrc)
       && /assistant.*chat/.test(routerSrc) && /createAssistantHandlers/.test(fs.readFileSync(path.join(dir, '..', 'api', 'index.js'), 'utf8'))
       && /wd-ai-chat/.test(css) && /wd-ai-suggest/.test(css) && /wd-ai-source/.test(css))
-  check('第三批命令面板与快捷键表：写作统计 / AI 对话 / 专注 2.0 说明（批次 4：命令面板写作统计入口保留）', /writing-stats/.test(quick3) && /openWritingStatsModal\(\)/.test(quick3) && /ai-chat/.test(quick3) && /专注模式 2\.1/.test(short3) && /Esc/.test(short3))
+  check('第三批命令面板与快捷键表：写作统计 / AI 对话 / 专注 2.0 说明（批次 4：命令面板写作统计入口保留）', /writing-stats/.test(quick3) && /openWritingStatsModal\(\)/.test(quick3) && /ai-chat/.test(quick3) && /进入 \/ 退出专注模式/.test(short3) && /Esc/.test(short3))
   check('第三批测试已接入 npm test', /ai-audit-cache-test\.mjs/.test(pkg.scripts.test) && /writing-stats-test\.mjs/.test(pkg.scripts.test) && /assistant-chat-test\.mjs/.test(pkg.scripts.test))
 }
 
@@ -7640,7 +7640,7 @@ function cardsBeforeProjects(home) {
   mod = doc.body.querySelector('.wd-modal'); mt = mod ? textOf(mod) : ''
   check('批次5：本地文件区提供「选择文件… / 选择文件夹…」（直接转笔记，为大纲 / 完整稿件入口仍在 ② 大纲菜单）',
     mt.includes('选择文件…') && mt.includes('选择文件夹…') && !!mod.querySelector('[data-import-pick-files]') && !!mod.querySelector('[data-import-pick-folder]')
-      && mt.includes('直接转成笔记') && mt.includes('收件箱') && !mt.includes('资料'),
+      && mt.includes('整份转为笔记') && mt.includes('收件箱') && !mt.includes('资料'),
     mt.slice(0, 220))
   { const cb = doc.body.querySelector('.wd-modal .wd-modal-head .wd-iconbtn'); if (cb) fire(cb, 'click', { target: cb }) }
   await sleep(5)
@@ -7910,7 +7910,7 @@ function cardsBeforeProjects(home) {
   const p3Chip = host.querySelector('.wd-aw-memory-chip')
   check('B1-4：项目约定收成对象条右侧一枚芯片（「约定 N」= 可点开管理弹窗）',
     !!p3layer && !!p3Chip && textOf(p3Chip).includes('约定 2') && p3Chip.dataset.awMemoryOpen === '1' && p3Chip.dataset.awMemoryStrip === '1'
-      && String(p3Chip.title || '').includes('2 条已确认'))
+      && String(p3Chip.title || '').includes('2 条') && String(p3Chip.title || '').includes('不作证据'))
   const p3TaskToggle = host.querySelector('[data-aw-task-toggle]')
   if (p3TaskToggle) p3TaskToggle.click()
   await sleep(10)
@@ -7941,7 +7941,7 @@ function cardsBeforeProjects(home) {
   const memModal = doc.body.querySelector('.wd-modal')
   check('P3：项目约定管理列出条目 / 类型 / 来源与删除按钮，并声明不是证据',
     !!memModal && textOf(memModal).includes('中心论点') && textOf(memModal).includes('来源：作者确认：研究提纲')
-      && textOf(memModal).includes('不是证据') && !!memModal.querySelector('[data-aw-memory-delete="mem_thesis"]'))
+      && textOf(memModal).includes('不作证据') && !!memModal.querySelector('[data-aw-memory-delete="mem_thesis"]'))
   const memText = memModal && memModal.querySelector('[data-aw-memory-text]')
   const memSource = memModal && memModal.querySelector('[data-aw-memory-source]')
   const memSave = memModal && memModal.querySelector('[data-aw-memory-save]')
@@ -8054,7 +8054,7 @@ function cardsBeforeProjects(home) {
   const webQ = webModal && webModal.querySelector('[data-aw-web-query]')
   const webSearchBtn = webModal && webModal.querySelector('[data-aw-web-search-btn]')
   check('P4 外部网页检索：弹窗明示只发送关键词、不发送正文 / 笔记',
-    !!webModal && textOf(webModal).includes('只把关键词发送给 Bing 搜索') && !!webQ && !!webSearchBtn)
+    !!webModal && textOf(webModal).includes('只发送关键词给 Bing') && textOf(webModal).includes('不发送正文、笔记') && !!webQ && !!webSearchBtn)
   if (webQ) webQ.value = '翻译研究'
   if (webSearchBtn) fire(webSearchBtn, 'click', { target: webSearchBtn })
   await sleep(30)
@@ -8341,8 +8341,8 @@ function cardsBeforeProjects(home) {
   let pf = doc.body.querySelector('.wd-modal')
   check('第三轮：项目设置改名为「导出格式」；只保留通用排版，不再有投稿要求 / 指南 / 多套格式 / 规则开关',
     !!pf && !!pf.querySelector('.wd-set-nav[data-settings-panel="style-profile"].is-active')
-      && textOf(pf).includes('导出格式') && textOf(pf).includes('这里只设置 Word 导出的文稿样式')
-      && textOf(pf).includes('投稿要求不在这里配置') && textOf(pf).includes('不会改动正文')
+      && textOf(pf).includes('导出格式') && textOf(pf).includes('只设置 Word 导出样式')
+      && textOf(pf).includes('不改正文')
       && !textOf(pf).includes('投稿格式') && !textOf(pf).includes('摘要') && !textOf(pf).includes('关键词')
       && !pf.querySelector('[data-style-guide-text]') && !pf.querySelector('[data-style-profile-library]')
       && !pf.querySelector('[data-style-rule-toggle]') && !pf.querySelector('[data-style-ignore-words-input]')
@@ -8399,7 +8399,7 @@ function cardsBeforeProjects(home) {
   const termNav = termSm && termSm.querySelector('.wd-set-nav[data-settings-panel="terminology"]')
   check('第三轮：设置里的统一用词不再带「（可选）」后缀，仍说明用途',
     !!termSm && !!termNav && textOf(termNav) === '统一用词' && !textOf(termSm).includes('统一用词（可选）')
-      && textOf(termSm).includes('不会自动改稿') && textOf(termSm).includes('没有要统一的写法就留空'))
+      && textOf(termSm).includes('不会自动改稿') && textOf(termSm).includes('只检查指定写法'))
   const termOpen = termSm && termSm.querySelector('[data-ai-open-terminology]')
   if (termOpen) termOpen.click()
   await sleep(10)
@@ -8645,7 +8645,7 @@ function cardsBeforeProjects(home) {
   fire(citeRow, 'click', { target: citeRow }); await sleep(10)
   dlg = doc.body.querySelector('.wd-modal')
   check('点引用问题：弹出说明弹窗（原因 + 怎么处理 + 去这一节处理）',
-    !!dlg && textOf(dlg).includes('GHOSTKEY') && textOf(dlg).includes('怎么处理') && !!findBtn(dlg, '去这一节处理'), dlg && textOf(dlg).slice(0, 240))
+    !!dlg && textOf(dlg).includes('GHOSTKEY') && textOf(dlg).includes('文献池里没有这个引用键') && textOf(dlg).includes('到「文献」页签添加') && !!findBtn(dlg, '去这一节处理'), dlg && textOf(dlg).slice(0, 240))
   const goBtn = findBtn(dlg, '去这一节处理')
   if (goBtn) { fire(goBtn, 'click', { target: goBtn }); await sleep(20) }
   check('点「去这一节处理」：切到 ③ 编辑视图、选中该章并打开右栏「文献」页签',
@@ -8694,14 +8694,14 @@ function cardsBeforeProjects(home) {
 
   // 2) #6 全稿统称：顶栏第四步 / AI 审读 / 导出范围 / 版本提示都为「全稿」，文献全文不受影响
   const navSrc = readClientFile('19s-workflow-nav.js')
-  const exportSrc = readClientFile('17-actions-export.js')
+  const exportSrc = readClientFile('17-actions-export.js') + '\n' + readClientFile('171-actions-export.js')
   const ai1Src = readClientFile('15a-actions-ai-p1.js')
   const histSrc = readClientFile('19f-render-history.js')
   check('#6 顶栏第四步统一为「全稿」：流程名为全稿，AI 审读标题「全稿（只读）」、导出范围「全稿」、空态提示「全稿」',
     navSrc.includes("{ key: 'body', no: '4', label: '全稿'") && navSrc.includes('素材 → 大纲 → 章节 → 全稿')
       && ai1Src.includes("'AI 审读 · 全稿（只读）'") && ai1Src.includes('只读通读全稿')
       && exportSrc.includes("['all', '全稿']") && exportSrc.includes('全稿导出')
-      && histSrc.includes('在「全稿」或「章节」里点「版本提交」')
+      && histSrc.includes('点「版本提交」保存整书版本')
       && readClientFile('20b-shortcuts.js').includes('① 素材 / ② 大纲 / ③ 章节 / ④ 全稿')
       && readClientFile('19ze-library-chats.js').includes("['full', '全稿']"),
     '全稿统称')
@@ -9449,7 +9449,7 @@ function cardsBeforeProjects(home) {
   const dropzoneR8 = centerR8 && centerR8.querySelector('[data-import-dropzone]')
   const dzTextR8 = dropzoneR8 ? textOf(dropzoneR8) : ''
   check('R8-3：导入中心「本地文件」区展示拖拽文档导入区，文案说明仅识别 Word / TXT / Markdown / 图片',
-    !!dropzoneR8 && dzTextR8.includes('拖拽文档到这里导入') && ['Word', 'TXT', 'Markdown', '图片'].every(t => dzTextR8.includes(t)) && dzTextR8.includes('单个或多个'),
+    !!dropzoneR8 && dzTextR8.includes('拖拽文档到这里导入') && ['Word', 'TXT', 'Markdown', '图片'].every(t => dzTextR8.includes(t)) && dzTextR8.includes('松开即转成笔记'),
     dzTextR8.slice(0, 160))
   const dtImgR8 = { types: ['Files'], files: [{ name: '步骤图.png', type: 'image/png' }], effectAllowed: '', setData() {} }
   fire(centerR8, 'dragenter', { target: centerR8, dataTransfer: dtImgR8 })

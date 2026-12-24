@@ -37,7 +37,7 @@ function check(name, cond, extra) {
   check('导出格式页签：通用版式预设 / 字体 / 页边距 / 引用 / 注释 / 自动保存',
     ['stylePresetSel', 'styleBodySize', 'styleBodyLineHeight', 'styleMarginTop', 'styleCitationSel', 'styleNotesSel', 'stylePageSel', 'styleToc', 'styleLineNumbers', '所有更改自动保存'].every(k => mod.includes(k)))
   check('导出格式不再有投稿要求 / 指南提取 / 多套格式 / 手动保存按钮',
-    ['styleGuideText', 'styleGuideExtract', 'styleRuleToggle', 'styleIgnoreWordsInput', 'styleProfilePick', 'styleProfileCopy', 'styleProfileDelete', 'styleProfileSaveBtn'].every(k => !mod.includes(k)) && !mod.includes('对应摘要字数') && mod.includes('投稿要求不在这里配置'))
+    ['styleGuideText', 'styleGuideExtract', 'styleRuleToggle', 'styleIgnoreWordsInput', 'styleProfilePick', 'styleProfileCopy', 'styleProfileDelete', 'styleProfileSaveBtn'].every(k => !mod.includes(k)) && !mod.includes('对应摘要字数') && mod.includes('只设置 Word 导出样式'))
   check('④ 检查栏接入规范检查区块（从论证结构开始，不再有写作节奏块；规范检查位于各节状态之前）',
     body.includes('renderAcademicChecksBlock()') && !body.includes('rhythmBlock') && !body.includes('renderWritingStatsCheckBlock') && body.includes('argBlock,\n          acBlock,') && body.indexOf('          argBlock,') < body.indexOf('          acBlock,') && body.indexOf('          acBlock,') < body.indexOf('wd-side-section wd-side-status'))
   check('规范检查块：分组折叠 / 定位 / 忽略 / 投稿清单勾选（不再提供已移除的规则开关入口）',
@@ -45,7 +45,7 @@ function check(name, cond, extra) {
   check('导出弹窗默认按项目 Profile 排版，传 layout.styleProfile，并支持本次临时换预设 / 回退旧模板',
     exp.includes("appPref('exportUseProfile', true)") && exp.includes('styleProfile: profileForExport()') && exp.includes('exportProfileSel') && exp.includes('exportUseProfile') && exp.includes('template: docxTemplate'))
   check('导出弹窗：预览 Word 版式调用 layout-preview 并打开近似样张弹窗',
-    exp.includes('/export/layout-preview') && exp.includes('openWordLayoutPreviewModal') && mod.includes('wordPreviewTokensCss') && mod.includes('同一份 layoutTokens'))
+    exp.includes('/export/layout-preview') && exp.includes('openWordLayoutPreviewModal') && mod.includes('wordPreviewTokensCss') && mod.includes('近似样张') && mod.includes('Word 最终显示为准'))
   check('样式表补齐规范检查 / Word 预览 / 规范表单样式',
     ['.wd-ac-issue', '.wd-ac-group', '.wd-wp-sheet', '.wd-set-inline', '.wd-style-rule-grid'].every(c => styles.includes(c)))
   check('设置页规则开关：表格规则标签已登记',

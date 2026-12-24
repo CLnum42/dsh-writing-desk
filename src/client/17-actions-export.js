@@ -192,8 +192,8 @@
         const changed = item.status === 'changed'
         const badges = []
         badges.push(h('span', { class: 'wd-badge ' + (changed ? 'wd-badge-accent' : 'wd-badge-ok') }, changed ? '有修改' : '未变化'))
-        if (item.staleSinceExport) badges.push(h('span', { class: 'wd-badge wd-badge-warn', title: '该章节在导出之后又在本地改过；导入会以文件内容为基准覆盖，未修改段落仍保留本地结构化内容' }, '导出后本地有修改'))
-        if (item.structuredRefsAtRisk) badges.push(h('span', { class: 'wd-badge wd-badge-warn', title: '部分修改段落里的文献引用 / 交叉引用没能按导出时的显示文字还原为结构化对象，会保留为普通文字；其余引用与未修改段落保留结构化对象' }, '含结构化引用'))
+        if (item.staleSinceExport) badges.push(h('span', { class: 'wd-badge wd-badge-warn', title: '导出后本地又改过；导入时未改段落仍保留原结构' }, '导出后本地有修改'))
+        if (item.structuredRefsAtRisk) badges.push(h('span', { class: 'wd-badge wd-badge-warn', title: '部分引用无法还原为结构化对象，将保留为普通文字' }, '含结构化引用'))
         const detail = []
         if (item.titleChanged) detail.push(`标题：「${item.title}」→「${item.importedTitle}」`)
         if (item.bodyChanged) detail.push(`改动段落 ${item.blocksChanged} 块 · 字数 ${item.deltaWords >= 0 ? '+' : ''}${item.deltaWords}（${item.oldWords} → ${item.newWords}）`)
@@ -216,7 +216,7 @@
         infoLines.push(`来源：${m.projectName || '未记录项目名'}${when ? ' · 导出时间 ' + when : ''}${m.versionId ? ' · 历史版本 ' + m.versionId : ''}`)
         infoLines.push(`${m.scope === 'selected' ? '所选章节导出' : '全稿导出'} · 引用样式 ${m.styleKey === 'apa' ? 'APA 7' : 'GB/T 7714-2015'} · 注释 ${m.noteStyle === 'endnote' ? '尾注' : '脚注'}`)
       } else {
-        infoLines.push('未找到导出标记（可能是旧版本导出，或文末标记被删除），已按章节标题回退匹配，请核对下方章节。')
+        infoLines.push('未找到导出标记，已按章节标题匹配，请核对下方章节。')
       }
       const warnings = Array.isArray(preview.warnings) ? preview.warnings : []
       const warningBox = warnings.length
@@ -230,11 +230,11 @@
       const staleRow = preview.requiresStaleConfirm
         ? h('label', { class: 'wd-form-hint', style: { display: 'flex', alignItems: 'flex-start', gap: '8px', marginTop: '10px', padding: '8px 10px', borderRadius: '8px', background: 'var(--wd-warn-soft)', color: 'var(--wd-warn)' } },
             h('input', { type: 'checkbox', onChange: e => { staleOk = !!e.target.checked; syncApply() } }),
-            h('span', null, '当前项目在导出后有新的修改。导入会以导出文件内容为基准覆盖这些修改（逐块合并：未修改段落保留当前结构化内容）；应用前仍会自动备份一份快照。我确认继续。'),
+            h('span', null, '导出后本地有新修改；继续会以文件内容为准覆盖，未改段落保留原结构。应用前自动备份。'),
           )
         : null
       const notice = h('div', { class: 'wd-form-hint', style: { marginTop: '8px' } },
-        '导入只更新文件中出现的章节，不会删除本地章节；应用前自动保存「导入外部修改前」快照，应用后生成新的版本提交并同步 Git。')
+        '只更新文件中出现的章节，不删除本地章节；应用前自动备份，应用后生成新版本并同步 Git。')
       applyBtn = h('button', { class: 'wd-btn wd-btn-primary', type: 'button', ref: el => { applyBtn = el }, onClick: async () => {
         if (applyBtn.disabled) return
         applyBtn.disabled = true

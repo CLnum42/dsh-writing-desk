@@ -199,7 +199,7 @@ function paintFilterChips(host, chips, onRemove, opts = {}) {
         stateHost.appendChild(h('div', { class: 'wd-seg wd-note-state-seg', role: 'group', 'aria-label': '整理状态' },
           ...[
             ['all', '全部', pool.length, '全部笔记'],
-            ['inbox', '收件箱', c0.inbox, '收件箱：还没标为已整理的笔记（新建 / 新导入的默认在这里）'],
+            ['inbox', '收件箱', c0.inbox, '收件箱：未整理的笔记（新建 / 导入默认在这里）'],
             ['processed', '已整理', c0.processed, '已标为已整理的笔记'],
           ].map(([val, label, n, tip]) => h('button', {
             class: 'wd-seg-btn' + (sc === val ? ' on' : ''), type: 'button',
@@ -230,7 +230,7 @@ function paintFilterChips(host, chips, onRemove, opts = {}) {
         S.ui.noteChapterFilter === '__none__' && authorNotes().some(n => !usageOf('note', n.id).length && String(n.content || '').trim())
           ? h('button', {
             class: 'wd-btn wd-btn-sm wd-ai-classify-btn', type: 'button', dataset: { aiAction: 'notes-classify' }, disabled: archived,
-            title: archived ? '项目已归档，当前为只读；取消归档后才能修改章节关联' : 'AI 根据全稿大纲与未挂章节笔记，批量建议可挂到的章节（只读生成候选；确认后只改关联，不改正文；应用前自动保存快照）',
+            title: archived ? '项目已归档，当前为只读；取消归档后才能修改章节关联' : 'AI 建议可挂到的章节（确认后才改关联）',
             onClick: () => { runNoteClassifySuggest() },
           }, ic('spark', 13), '建议归类')
           : null,
@@ -331,11 +331,11 @@ function paintFilterChips(host, chips, onRemove, opts = {}) {
 
     function buildNoteItems(list, activeFilter) {
       if (!list.length) {
-        if (activeFilter) return emptyState({ icon: 'search', title: '当前筛选下还没有笔记', hint: '可以点上方「全部」查看全部，或点「清除筛选」。' })
+        if (activeFilter) return emptyState({ icon: 'search', title: '当前筛选下还没有笔记', hint: '点上方「全部」或「清除筛选」查看全部。' })
         const hasNotes = authorNotes().length
         return hasNotes ? emptyState({ icon: 'search', title: '没有匹配的笔记。' })
           : emptyState({
-            icon: 'note', title: '还没有笔记', hint: '点右上「新建笔记」从零写一条，或用左下「导入」从 Zotero 文献 / 本机文件导入。',
+            icon: 'note', title: '还没有笔记', hint: '点右上「新建笔记」，或用左下「导入」。',
             action: [
               h('button', { class: 'wd-btn wd-btn-sm wd-btn-primary', type: 'button', 'aria-haspopup': 'menu', title: '新建笔记：可选空白 / 文献笔记 / 观点卡 / 问题模板', onClick: e => openNoteTemplateMenu(e.currentTarget) }, ic('plus', 13), '新建笔记'),
               h('button', { class: 'wd-btn wd-btn-sm', type: 'button', 'aria-haspopup': 'dialog', onClick: () => openImportCenter('zotero') }, ic('download', 13), '导入…'),
@@ -465,7 +465,7 @@ function paintFilterChips(host, chips, onRemove, opts = {}) {
       }, ic(inInbox ? 'check' : 'undo', 13))
       const flags = []
       if (aiText) flags.push(aiStale
-        ? h('span', { class: 'wd-note-flag is-warn', title: '主行是 AI 摘要；笔记内容在生成摘要后改过，可重新生成摘要' }, '摘要待更新')
+        ? h('span', { class: 'wd-note-flag is-warn', title: '笔记已修改，可重新生成摘要' }, '摘要待更新')
         : h('span', { class: 'wd-note-flag is-ai', title: '主行显示的是 AI 生成的内容摘要' }, 'AI'))
       if (isNoteTruncated(n)) flags.push(h('span', { class: 'wd-note-flag is-err', title: '导入时只拿到一小段内容，可能被截断' }, '内容异常'))
       if (n.edited) flags.push(h('span', { class: 'wd-note-flag is-warn', title: '你手动修改过，重新导入 Zotero 时会保留你的修改' }, '已修改'))

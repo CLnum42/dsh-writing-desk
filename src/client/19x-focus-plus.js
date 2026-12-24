@@ -429,7 +429,7 @@
         try {
           if (!appPref('focusHintSeen', false)) {
             saveAppPrefs({ focusHintSeen: true })
-            setTimeout(() => { try { toast('专注模式：Esc 退出 · 移到左右边缘或按 ⌥⌘[ / ⌥⌘] 呼出两侧面板 · 底部浮条可切换居中滚动 / 弱化其他段') } catch { /* ignore */ } }, 120)
+            setTimeout(() => { try { toast('专注模式：Esc 退出 · 底部浮条切换滚动 / 聚焦 / 全屏') } catch { /* ignore */ } }, 120)
           }
         } catch { /* ignore */ }
       } else {
@@ -447,12 +447,12 @@
         onClick: () => toggleFocusPlus(key),
       }, ic(iconName, 12), h('span', { class: 'wd-focus-chip-label' }, label))
       return h('div', { class: 'wd-focus-dock', role: 'toolbar', 'aria-label': '专注模式设置（Esc 退出专注）' },
-        h('span', { class: 'wd-focus-dock-tip', title: '专注模式：两侧面板已收起；移入窗口左右边缘，或按 ⌥⌘[ / ⌥⌘]，可临时呼出覆盖侧栏，再按 Esc 收起' }, '专注'),
-        chip('typewriter', p.typewriter, '居中滚动', '居中滚动（打字机）：把正在写的这一行尽量保持在视口约 40% 处，视线不用追着屏幕底部跑', 'pen'),
-        chip('dim', p.dim, '弱化其他段', '弱化其他段：把当前段之外的正文调淡（悬停可临时恢复），只看正在写的这一段', 'focus'),
+        h('span', { class: 'wd-focus-dock-tip', title: '两侧栏已收起；移到窗口边缘或按 ⌥⌘[ / ⌥⌘] 临时呼出。' }, '专注'),
+        chip('typewriter', p.typewriter, '居中滚动', '居中滚动：正在写的行保持在视口约 40% 处', 'pen'),
+        chip('dim', p.dim, '弱化其他段', '弱化其他段：调淡当前段之外的正文', 'focus'),
         h('button', {
           class: 'wd-focus-chip' + (p.sound !== 'off' ? ' on' : ''), type: 'button', dataset: { focusPlus: 'sound' },
-          'aria-pressed': String(p.sound !== 'off'), title: '环境声：雨声 / 炉火 / 溪流 / 海浪 / 风声（本地合成）',
+          'aria-pressed': String(p.sound !== 'off'), title: '环境声（本地合成）',
           onClick: e => openFocusSoundMenu(e.currentTarget),
         }, ic('spark', 12), h('span', { class: 'wd-focus-chip-label' }, `声音：${focusSoundLabel(p.sound)}`)),
         chip('fullscreen', !!p.fullscreen || S.transient.focusFullscreenFallback, '全屏', '真正全屏（隐藏宿主与写作台顶栏；Esc 逐层退出：先退出全屏，再退专注）', 'eye'),

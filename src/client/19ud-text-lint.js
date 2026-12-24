@@ -143,7 +143,7 @@
       let st = textLintCurrent()
       if (!st || !st.result || st.error) runTextLint()
       showModal({
-        title: '本机文字体检（只读 · 不调用 AI）',
+        title: '本机文字体检',
         width: 820,
         content: box,
         footer: [
@@ -184,13 +184,13 @@
       } else {
         const list = S.ui.textLintFilter === 'all' ? res.issues : res.issues.filter(x => x.category === S.ui.textLintFilter)
         if (!list.length) {
-          main = h('div', { class: 'wd-lint-empty' }, S.ui.textLintFilter === 'all' ? '全稿没有发现术语不一致、中文标点或重复用字问题。' : '这一类没有问题。')
+          main = h('div', { class: 'wd-lint-empty' }, S.ui.textLintFilter === 'all' ? '全稿未发现术语、标点或重复用字问题。' : '这一类没有问题。')
         } else {
           main = h('div', { class: 'wd-lint-modal-list' }, list.map(it => textLintIssueRow(it, false)))
         }
       }
       box.replaceChildren(h('div', { class: 'wd-lint-modal-inner' },
-        h('div', { class: 'wd-form-hint', style: { marginBottom: '8px' } }, '本机规则只检查确定性写法问题（不判断文风与观点）：术语不一致、中文里的半角标点 / 直引号 / 半角括号 / 省略号、重复标点与常见重复用字。点击任意一条可跳到对应章节并选中问题文字。'),
+        h('div', { class: 'wd-form-hint', style: { marginBottom: '8px' } }, '检查术语不一致、标点与重复用字；点击条目可跳到正文定位。不调用 AI，不自动改稿。'),
         head, main))
     }
 
@@ -205,8 +205,8 @@
         const r = row || { term: '', variants: '', note: '' }
         const inp = (val, ph, key, width) => h('input', { class: 'wd-input', type: 'text', value: val || '', placeholder: ph, style: { minWidth: width || '0' }, dataset: { termField: key } })
         const termIn = inp(r.term, '统一写法，如：翻译研究', 'term', '150px')
-        const varIn = inp(r.variants, '要避免的写法，逗号分隔，如：翻绎研究, 翻译学研究', 'variants')
-        const noteIn = inp(r.note, '备注（可选），如：全稿统一用这个译名', 'note', '160px')
+        const varIn = inp(r.variants, '要避免的写法，逗号分隔', 'variants')
+        const noteIn = inp(r.note, '备注（可选）', 'note', '160px')
         const del = h('button', { class: 'wd-iconbtn', type: 'button', title: '删除这一条', 'aria-label': '删除这一条统一用词', onClick: () => rowEl.remove() }, ic('trash', 12))
         const rowEl = h('div', { class: 'wd-term-row' }, termIn, varIn, noteIn, del)
         rows.appendChild(rowEl)
@@ -252,7 +252,7 @@
         width: 860,
         guard: true,
         content: h('div', null,
-          h('div', { class: 'wd-form-hint', style: { marginBottom: '8px' } }, '只用于检查你指定的固定写法：例如统一写「用户研究」，不要写「使用者研究」。正文体检会提示你写出的「要避免的写法」；这些写法也会作为 AI 写作偏好发送，让它沿用。它不会自动改稿；没有需要统一的写法可以留空。'),
+          h('div', { class: 'wd-form-hint', style: { marginBottom: '8px' } }, '每行一条：统一写法 + 要避免的写法；体检会提示，AI 写作时沿用。不会自动改稿。'),
           rows,
           addBtn,
           status,

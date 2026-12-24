@@ -91,9 +91,9 @@
       const counts = inboxCounts()
       const defs = [
         ['notes', '笔记', notePool.length, 'note', `全部笔记 ${notePool.length} 条（收件箱 ${counts.inbox} · 已整理 ${counts.processed} · 已挂章节 ${counts.linked}）`],
-        ['annos', '批注', annoPool.length, 'comment', `批注：来自 Zotero 的原始阅读痕迹 ${annoPool.length} 条（高亮 / 划线 / 摘录）。只读作依据；转为笔记后再写成自己的判断。`],
-        ['refs', '文献', (S.data.refs || []).length, 'book', '文献：项目文献池——Zotero 同步、所选章节可引范围、引用检查与导出参考文献。只做引用，不做整理。'],
-        ['chats', '对话', (libChatsEnabled() && libChatsWorkspace()) ? (libChatsWorkspace().sessions || []).length : 0, 'spark', '对话：你与 AI 助手的对话记录，默认全部保留在项目里。可查看历史、逐条编辑或删除、继续对话、存为「对话摘录」笔记；对话不是写作证据，不会被检索进回答。'],
+        ['annos', '批注', annoPool.length, 'comment', `批注：Zotero 原始阅读痕迹 ${annoPool.length} 条；转为笔记后写判断。`],
+        ['refs', '文献', (S.data.refs || []).length, 'book', '项目文献池：同步、引用范围、检查与导出。'],
+        ['chats', '对话', (libChatsEnabled() && libChatsWorkspace()) ? (libChatsWorkspace().sessions || []).length : 0, 'spark', '与 AI 的对话记录；可继续对话或存为笔记，不作引用证据。'],
       ]
       return h('div', { class: 'wd-lib-cats', role: 'tablist', 'aria-label': '素材类别：笔记 / 批注 / 文献 / 对话', 'aria-orientation': 'vertical' },
         defs.map(([key, label, count, icon, tip]) => h('button', {

@@ -41,7 +41,7 @@ function boardPoolCol() {
       const chatsCount = wsNow && Array.isArray(wsNow.sessions) ? wsNow.sessions.length : null
       const tabs = h('div', { class: 'wd-mat-tabs wd-board-tabs', role: 'tablist', 'aria-label': '大纲右栏：笔记 / 批注 / 对话' },
         tabBtn('notes', '笔记', notesCount, '笔记：搜索 / 筛选，拖到中栏规划稿的落点插入笔记链接'),
-        tabBtn('annos', '批注', annosCount, '批注：Zotero 阅读摘录 + 文献引用信息，拖到中栏规划稿的落点插入带出处的批注引用链接'),
+        tabBtn('annos', '批注', annosCount, 'Zotero 批注与出处；拖到规划稿即插入引用链接。'),
         tabBtn('chats', '对话', chatsCount, '对话：与助手的对话记录，拖到中栏规划稿的落点插入对话链接'),
       )
       const countEl = h('span', { class: 'wd-mat-count' })

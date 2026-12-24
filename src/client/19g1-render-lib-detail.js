@@ -55,7 +55,7 @@
       const insertBtn = h('button', {
         class: 'wd-btn wd-btn-sm wd-btn-primary wd-shotview-insert',
         type: 'button',
-        title: '把当前这张截图固化到项目文件库，并插入当前章节正文（正文编辑器打开时插在光标处，否则追加到本章末尾）',
+        title: '固化到项目并插入当前章节正文',
         onClick: async () => {
           if (insertBtn.disabled) return
           insertBtn.disabled = true
@@ -97,7 +97,7 @@
             im.page ? h('span', { class: 'wd-shot-page' }, 'p.' + im.page) : null,
           ))
         } else {
-          row.appendChild(h('div', { class: 'wd-shot is-missing', title: '本机 Zotero 数据目录里找不到这张截图；可在 Zotero 中打开查看' },
+          row.appendChild(h('div', { class: 'wd-shot is-missing', title: '本机 Zotero 目录里找不到这张截图' },
             ic('image', 16),
             h('span', null, im && im.page ? 'p.' + im.page + ' 未找到' : '截图未找到'),
           ))
@@ -133,7 +133,7 @@
         title: `被引用于（${refs.length}）`,
         width: 560,
         content: h('div', { class: 'wd-note-refs-modal' },
-          h('div', { class: 'wd-note-refs-lead' }, ic('link', 12), h('span', null, '引用了这条笔记的 Zotero 笔记 · 点击在 Zotero 中打开对应位置')),
+          h('div', { class: 'wd-note-refs-lead' }, ic('link', 12), h('span', null, '引用了这条笔记的 Zotero 笔记')),
           list,
         ),
         footer: [
@@ -183,12 +183,12 @@
       return openRevisionHistoryModal({
         id: noteId,
         title: '笔记修订历史',
-        subtitle: '每次修改前自动留一份旧版本（同一笔记 5 分钟内只留一次首版，内容相同不重复存）；每笔记最多 20 份、30 天，压缩存储。',
-        emptyHint: '还没有本地修订历史：笔记在下一次修改前会自动留一份旧版本。',
+        subtitle: '每次修改前自动留旧版；每笔记最多 20 份、保留 30 天。',
+        emptyHint: '还没有修订历史：下次修改前会自动留旧版。',
         emptyText: '（空笔记）',
         loadFailText: '读取修订历史失败',
         confirmTitle: '恢复笔记到这个版本',
-        confirmMessage: entry => `将把这条笔记恢复到 ${fmtTime(entry.savedAt)} 的内容（${entry.title || '未命名笔记'}）。\n恢复前会自动把当前内容再留一份修订，之后仍可找回。`,
+        confirmMessage: entry => `把这条笔记恢复到 ${fmtTime(entry.savedAt)} 的内容（${entry.title || '未命名笔记'}）？\n恢复前会自动保留当前内容。`,
         fetchList: fetchNoteHistoryListRequest,
         fetchEntry: fetchNoteHistoryEntryRequest,
         restore: restoreNoteHistoryRequest,

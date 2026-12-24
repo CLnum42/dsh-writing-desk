@@ -64,7 +64,7 @@
           frag.appendChild(row)
         }
         paintRows()
-        frag.appendChild(h('div', { class: 'wd-data-note', style: { marginTop: '8px' } }, ic('warn', 14), h('span', null, '实测提示：覆盖壳内 ⌘/、⌘K、⌘N 会被 DSH 宿主优先响应（⌘/ 弹宿主快捷键面板、⌘N 新建会话切走写作台、⌘K 无响应）；改键时优先用带 ⌥ 的组合（默认备用键 ⌥⌘/、⌥⌘K、⌥1–⌥4 仍可用）。⌘W / ⌘Q 是 macOS 关窗 / 退出快捷键，不建议占用。')))
+        frag.appendChild(h('div', { class: 'wd-data-note', style: { marginTop: '8px' } }, ic('warn', 14), h('span', null, '⌘/、⌘K、⌘N 会被 DSH 宿主优先响应；建议改用带 ⌥ 的组合（⌥⌘/、⌥⌘K、⌥1–⌥4）；⌘W / ⌘Q 不建议占用。')))
         frag.appendChild(h('div', { class: 'wd-set-actions' },
           h('button', { class: 'wd-btn', type: 'button', dataset: { appKeysResetAll: '1' }, onClick: () => {
             saveAppPrefs({ shortcutOverrides: {} })
@@ -164,7 +164,7 @@
         ))
 
         frag.appendChild(sec('应用设置导入导出', [
-          h('div', { class: 'wd-data-sub' }, '把本机应用偏好（外观、界面密度、编辑器、规范检查、导出默认、AI 默认、快捷键）与服务端设置（备份与 AI 语气 / 术语）打包成 JSON；换机或重装后可导入恢复。不包含正文、笔记、文献或任何密钥。'),
+          h('div', { class: 'wd-data-sub' }, '打包本机应用偏好与服务端设置；不含正文、笔记、文献或密钥。'),
         ]))
         const importInput = h('input', { type: 'file', accept: '.json,application/json', style: { display: 'none' }, dataset: { appSettingsImportFile: '1' } })
         importInput.addEventListener('change', async () => {
@@ -189,12 +189,12 @@
           } }, ic('download', 12), '导出应用设置 JSON'),
           h('button', { class: 'wd-btn wd-btn-sm', type: 'button', dataset: { appSettingsImportBtn: '1' }, onClick: () => { try { importInput.click() } catch { /* ignore */ } } }, ic('note', 12), '导入应用设置…'),
         ))
-        frag.appendChild(h('div', { class: 'wd-data-sub' }, '导入后：外观主题 / 界面密度 / 窗口壳立即生效；导出默认、智能引号、快捷键、AI 默认与检查规则在对应功能下一次读取时生效。'))
+        frag.appendChild(h('div', { class: 'wd-data-sub' }, '外观、密度与窗口壳立即生效；其余设置在下次使用时生效。'))
 
         frag.appendChild(sec('重置与清理', [
           h('div', { class: 'wd-set-actions' },
             h('button', { class: 'wd-btn wd-btn-sm', type: 'button', dataset: { appAboutResetLayout: '1' }, onClick: async () => {
-              const ok = await confirmDialog({ title: '重置布局偏好？', message: '会把四个视图的侧栏开关与宽度恢复默认（清除 writing-desk:layout）。不会改动任何文稿、笔记或外观主题。', confirmText: '重置布局' })
+              const ok = await confirmDialog({ title: '重置布局偏好？', message: '恢复四个视图的侧栏开关与宽度；不改动文稿、笔记和主题。', confirmText: '重置布局' })
               if (!ok) return
               try { localStorage.removeItem('writing-desk:layout') } catch { /* ignore */ }
               S.transient.panePrefs = { left: true, right: true, outlineWidth: 260, rightWidth: 320 }
@@ -206,7 +206,7 @@
               { try { render() } catch { /* ignore */ } }
             } }, ic('refresh', 12), '重置布局偏好'),
             h('button', { class: 'wd-btn wd-btn-sm', type: 'button', dataset: { appAboutClearCache: '1' }, onClick: async () => {
-              const ok = await confirmDialog({ title: '清理缓存与检索索引？', message: '会清空已缓存的笔记全文、文件文本、模型列表，以及磁盘上的检索索引缓存 derived/index/（旧版 derived/fulltext 残留目录也会顺手清掉）；不影响项目数据与正文，下次检索按需重建索引。', confirmText: '清理缓存' })
+              const ok = await confirmDialog({ title: '清理缓存与检索索引？', message: '清空笔记全文、文件文本、模型列表与检索索引缓存；不影响项目数据，下次检索时重建。', confirmText: '清理缓存' })
               if (!ok) return
               S.cache.noteFull = {}; S.cache.fileText = {}; S.cache.candidateCount = null
               try { if (typeof MODELS_CACHE_KEY !== 'undefined') localStorage.removeItem(MODELS_CACHE_KEY) } catch { /* ignore */ }
@@ -217,7 +217,7 @@
             } }, ic('trash', 12), '清理缓存'),
           ),
         ]))
-        frag.appendChild(h('div', { class: 'wd-data-note' }, ic('warn', 14), h('span', null, '快捷键速查：左下角设置菜单 →「快捷键…」；排障时先复制上面的诊断信息，再描述复现步骤。')))
+        frag.appendChild(h('div', { class: 'wd-data-note' }, ic('warn', 14), h('span', null, '排障时先复制上方诊断信息，再描述复现步骤。')))
         return frag
       }
 

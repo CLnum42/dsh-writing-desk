@@ -151,7 +151,7 @@
           open
             ? h('div', { class: 'wd-aitask-detail' },
                 redacted
-                  ? h('div', { class: 'wd-form-hint' }, '保存对话历史已关闭：这次调用只保留类型、模型、耗时、状态等元数据，不保存提示词、系统提示词、回复或错误文本。')
+                  ? h('div', { class: 'wd-form-hint' }, '对话历史已关闭：仅保留调用元数据，不保存内容。')
                   : [h('div', { class: 'wd-aitask-sec-t' }, '提示词'),
                 h('pre', { class: 'wd-aitask-pre' }, (t.prompt || '（无）') + (t.promptChars > (t.prompt || '').length ? '' : '')),
                 t.system ? [h('div', { class: 'wd-aitask-sec-t' }, '系统提示词'), h('pre', { class: 'wd-aitask-pre' }, t.system)] : null,
@@ -164,7 +164,7 @@
       S.transient.aiTasksBodyEl.replaceChildren(
         h('div', { class: 'wd-aitasks-hero' },
           h('div', { class: 'wd-aitasks-hero-t' }, ic('spark', 15), ' AI 任务记录'),
-          h('div', { class: 'wd-aitasks-hero-s' }, '项目内最近 200 次模型调用的类型、模型与耗时；开启保存对话历史时含提示词与回复快照，关闭后只留无内容元数据。只存在本机项目数据目录（ai-tasks.json），不进版本快照。'),
+          h('div', { class: 'wd-aitasks-hero-s' }, '最近 200 次模型调用的类型、模型、耗时与结果；仅存本机项目数据目录。'),
         ),
         h('div', { class: 'wd-aitasks-tools' },
           h('div', { class: 'wd-seg', role: 'group', 'aria-label': '按状态筛选' },
@@ -173,7 +173,7 @@
           routeSel,
         ),
         !all.length
-          ? h('div', { class: 'wd-aitasks-empty' }, '还没有 AI 任务记录。发起一次生成、修订、检查、摘要或对话后，这里会留下模型、耗时与调用元数据（是否保存内容取决于对话历史开关）。')
+          ? h('div', { class: 'wd-aitasks-empty' }, '还没有 AI 任务记录；发起生成、修订或检查后会出现在这里。')
           : (!list.length
               ? h('div', { class: 'wd-aitasks-empty' }, '没有符合筛选条件的任务记录。')
               : h('div', { class: 'wd-aitasks-list' }, cards)),

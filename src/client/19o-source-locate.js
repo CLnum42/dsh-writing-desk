@@ -135,7 +135,7 @@
           scrollMarkIntoView(r.mark)
         } else {
           banner.className = 'wd-form-hint wd-fileloc-hint wd-fileloc-miss'
-          banner.textContent = '在原文里没有找到这一段（文件可能已被改写过）。可以自己翻看，或用默认应用打开原文件对照。'
+          banner.textContent = '原文里没有找到这一段（文件可能已改写）。可手动翻看，或用默认应用打开对照。'
         }
       }
       const cachedText = S.cache.fileText ? S.cache.fileText[file.id] : undefined

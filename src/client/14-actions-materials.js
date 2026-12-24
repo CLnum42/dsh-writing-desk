@@ -228,15 +228,15 @@
         width: 680,
         content: h('div', null,
           h('div', { class: 'wd-form-hint', style: { marginBottom: '8px' } }, planMode
-            ? '勾选的笔记会作为笔记链接插入大纲规划稿的当前光标位置，也可以继续从右栏拖入；取消勾选会移除对应的笔记链接（笔记本身保留）。'
-            : '关联只影响这一节，不会修改笔记/资料的原始内容；在章节右栏的「规划」里也能继续调整笔记链接。'),
+            ? '勾选笔记作为链接插入规划稿光标处；取消勾选会移除链接（笔记保留）。'
+            : '只影响本节关联，不修改原始内容；之后可在右栏继续调整。'),
           h('div', { class: 'wd-pick-tools' },
             filter,
             h('button', { class: 'wd-btn wd-btn-sm', onClick: () => selectShown(true) }, '全选当前'),
             h('button', { class: 'wd-btn wd-btn-sm', onClick: () => selectShown(false) }, '清空'),
             countEl,
           ),
-          hiddenInbox ? h('div', { class: 'wd-form-hint', style: { marginBottom: '6px' } }, `已隐藏 ${hiddenInbox} 条未整理笔记；在「设置 → 写作习惯」关闭「未整理不进正文候选」可显示。`) : null,
+          hiddenInbox ? h('div', { class: 'wd-form-hint', style: { marginBottom: '6px' } }, `已隐藏 ${hiddenInbox} 条未整理笔记；可在 设置 → 写作习惯 中显示。`) : null,
           listEl,
         ),
         footer: [
@@ -308,7 +308,7 @@
         title: '为本章分配参考文献（来自 Zotero 集合）',
         width: 680,
         content: h('div', null,
-          h('div', { class: 'wd-form-hint', style: { marginBottom: '8px' } }, 'AI 生成本章时只能引用这里勾选的文献（且必须是项目 Zotero 集合内的真实条目）。不勾选任何文献时，可使用项目文献池中的全部文献。'),
+          h('div', { class: 'wd-form-hint', style: { marginBottom: '8px' } }, 'AI 只引用这里勾选的文献；不勾选则可用项目文献池全部文献。'),
           h('div', { class: 'wd-pick-tools' },
             filter,
             h('button', { class: 'wd-btn wd-btn-sm', onClick: () => selectShown(true) }, '全选当前'),
@@ -368,7 +368,7 @@
         title: `把 ${ids.length} 条${isNote ? '笔记' : '资料'}发送到章节`,
         width: 560,
         content: h('div', null,
-          h('div', { class: 'wd-form-hint', style: { marginBottom: '8px' } }, '可多选章节，默认选中当前章节，回车即可确定。只新增关联，不会改动章节已有内容，也不会修改原始材料。'),
+          h('div', { class: 'wd-form-hint', style: { marginBottom: '8px' } }, '只新增关联，不改动章节内容或原始材料。'),
           h('div', { class: 'wd-pick-tools' },
             h('button', { class: 'wd-btn wd-btn-sm', onClick: () => { for (const x of flat) selected.add(x.node.id); renderList() } }, '全选'),
             h('button', { class: 'wd-btn wd-btn-sm', onClick: () => { selected.clear(); renderList() } }, '清空'),

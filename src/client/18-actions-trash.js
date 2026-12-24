@@ -133,11 +133,11 @@
         body.innerHTML = ''
         const total = projects.length + chapters.length + notes.length + files.length
         if (!total) {
-          body.appendChild(emptyState({ icon: 'trash', title: '回收站是空的', hint: '删除的项目、章节、笔记和资料会先保存在这里，可随时恢复。' }))
+          body.appendChild(emptyState({ icon: 'trash', title: '回收站是空的', hint: '删除的内容会先存在这里，可随时恢复。' }))
           return
         }
         body.appendChild(h('div', { class: 'wd-form-hint', style: { marginBottom: '10px' } },
-          `回收站内共 ${total} 项${d.stats ? '，占用 ' + fmtSize(d.stats.bytes || 0) : ''}。删除的内容会先进入这里；「恢复」可还原，「永久删除」不可撤销（删除前会自动写一份 pre-purge 快照）。`))
+          `回收站内共 ${total} 项${d.stats ? '，占用 ' + fmtSize(d.stats.bytes || 0) : ''}。恢复可还原；永久删除前会自动留一份 pre-purge 快照。`))
         body.appendChild(group('项目', projects.length, projects.map(x => itemRow('project', x, 'folder'))))
         body.appendChild(group('章节', chapters.length, chapters.map(x => itemRow('chapter', x, 'book'))))
         body.appendChild(group('笔记', notes.length, notes.map(x => itemRow('note', x, 'note'))))
@@ -161,10 +161,10 @@
             const important = ps.filter(x => x.important).map(x => x.name)
             const ok = await confirmTypedDialog({
               title: '清空回收站',
-              message: `将永久删除回收站内全部 ${total} 项（项目 ${ps.length}、章节 ${cs.length}、笔记 ${ns.length}、资料 ${fs.length}，约 ${fmtSize(d.stats?.bytes || 0)}）。\n清空前会自动生成一份 pre-purge 快照；备份失败会中止清空。` + (important.length ? `\n\n包含重要项目：${important.join('、')}。` : ''),
+              message: `将永久删除回收站内全部 ${total} 项（约 ${fmtSize(d.stats?.bytes || 0)}）。\n清空前自动生成 pre-purge 快照；备份失败会中止。` + (important.length ? `\n\n包含重要项目：${important.join('、')}。` : ''),
               expected: '永久删除',
               confirmText: '清空回收站',
-              hint: '清空后只能通过备份目录里的 pre-purge 快照手动找回。',
+              hint: '清空后只能从备份目录的 pre-purge 快照手动找回。',
             })
             if (!ok) return
             try {
@@ -272,7 +272,7 @@
       function chooseRestore(pkg, pwdInput) {
         const password = pkg.encrypted && pwdInput ? String(pwdInput.value || '').trim() : ''
         if (pkg.encrypted && !password) { setStatus('此备份包已加密，请先在备份包旁输入口令再恢复', 'wd-err-text'); return }
-        const needPwdHint = pkg.encrypted ? h('div', { class: 'wd-data-note' }, ic('warn', 14), h('span', null, '此备份包已加密：校验和恢复都会用刚才输入的口令解密；口令错误无法恢复。')) : null
+        const needPwdHint = pkg.encrypted ? h('div', { class: 'wd-data-note' }, ic('warn', 14), h('span', null, '此备份包已加密：校验和恢复都需同一口令。')) : null
         const name = pkg.projectName || '未命名项目'
         showModal({
           title: '恢复备份包',
@@ -285,9 +285,9 @@
             `项目：${name} · ${pkg.createdAt ? fmtTime(pkg.createdAt) : '未知时间'} · ${fmtSize(pkg.bytes || 0)}`,
             h('br'),
             h('br'),
-            '・恢复为副本（推荐）：不会改动现有项目；原项目还在时生成独立的「恢复副本」。',
+            '・恢复为副本（推荐）：不改动现有项目；原项目存在时生成「恢复副本」。',
             h('br'),
-            '・覆盖原项目（高级）：用备份包替换现有同名项目；替换前会自动保存一份当前项目的 pre-restore 保护包，需要输入项目名确认。',
+            '・覆盖原项目（高级）：替换现有同名项目；覆盖前自动保存 pre-restore 保护包，并需输入项目名确认。',
           ),
           footer: [
             h('button', { class: 'wd-btn', onClick: () => closeModal(true) }, '取消'),
@@ -350,7 +350,7 @@
             (g.state && g.state.lastPushAt ? ` · 最近推送 ${fmtTime(g.state.lastPushAt)}` : ' · 尚未推送') +
             (g.ahead ? ` · ${g.ahead} 个提交待推送` : '') +
             (g.state && g.state.lastError ? ` · 异常：${g.state.lastError}` : '')
-          : (g && g.enabled && g.remoteUrl ? `已配置 ${g.remoteUrl}，但本地仓库尚未初始化；请打开设置完成初始化` : '尚未配置 GitHub 私有仓库备份；可在设置页绑定或创建私有仓库（自动 commit + push）')
+          : (g && g.enabled && g.remoteUrl ? `已配置 ${g.remoteUrl}，但本地仓库尚未初始化；请打开设置完成初始化` : '尚未配置 GitHub 私有仓库；可在设置里绑定或创建。')
         body.appendChild(h('div', { class: 'wd-data-gitbar' },
           h('div', { class: 'v' }, gitSummary),
           h('button', { class: 'wd-btn wd-btn-sm wd-btn-primary', onClick: () => { closeModal(true); openSettingsPanel('backup') } }, ic('settings', 13), '打开设置'),
@@ -359,12 +359,12 @@
         // 本机状态
         body.appendChild(h('div', { class: 'wd-data-section-t' }, '本机数据与保护'))
         body.appendChild(row('数据目录', h('span', { class: 'wd-mono' }, d.dataDir || '—'), `本机占用 ${fmtSize(d.totalBytes || 0)}` + (d.freeBytes != null ? ` · 磁盘可用 ${fmtSize(d.freeBytes)}` : '')))
-        body.appendChild(row('回收站', `${pendingFiles} 项 · ${fmtSize(d.trashBytes || 0)}` + (d.trashExpiredCount ? ` · ${d.trashExpiredCount} 项超过提示天数` : ''), '删除的项目、章节、笔记和资料在回收站里可恢复；' + (Number(settings.trashRetentionDays) > 0 ? `已设超期提示 ${settings.trashRetentionDays} 天，仅提示、不会自动清理` : '默认永不自动清理，可手动清空（清空前自动生成 pre-purge 快照）')))
+        body.appendChild(row('回收站', `${pendingFiles} 项 · ${fmtSize(d.trashBytes || 0)}` + (d.trashExpiredCount ? ` · ${d.trashExpiredCount} 项超过提示天数` : ''), '删除内容可恢复；' + (Number(settings.trashRetentionDays) > 0 ? `超期提示 ${settings.trashRetentionDays} 天（不自动清理）` : '永不自动清理；清空前自动留快照')))
         body.appendChild(row('手动备份包', d.lastBackupAt ? fmtTime(d.lastBackupAt) : '尚未导出过备份包', d.exportCount ? `共 ${d.exportCount} 个 · ${fmtSize(d.exportBytes || 0)}` : '可在本机自动备份之外，额外导出一份完整项目备份包'))
         body.appendChild(row('自动滚动备份', d.lastAutoAt ? fmtTime(d.lastAutoAt) : '尚未生成自动备份', `共 ${d.autoCount || 0} 份 · ${fmtSize(d.autoBytes || 0)}` + (d.autoLastCheckAt ? ` · 最近检查 ${fmtTime(d.autoLastCheckAt)}` : '')))
         body.appendChild(row('删除前快照（pre-purge）', d.prePurgeCount ? `${d.prePurgeCount} 份 · ${fmtSize(d.prePurgeBytes || 0)}` : '暂无', d.lastPrePurgeAt ? '最近：' + fmtTime(d.lastPrePurgeAt) : '永久删除 / 清空回收站前自动生成'))
         body.appendChild(row('覆盖前保护（pre-restore）', d.preRestoreCount ? `${d.preRestoreCount} 份` : '暂无', d.lastPreRestoreAt ? '最近：' + fmtTime(d.lastPreRestoreAt) : '覆盖恢复前自动生成'))
-        body.appendChild(row('本地自动修订历史', d.historyCount ? `${d.historyCount} 份 · ${fmtSize(d.historyBytes || 0)}` : '暂无', `上限 ${fmtSize(d.historyMaxBytes || 50 * 1024 * 1024)} · 每笔记 20 份 / 每章节 30 份 · 保留 30 天 · 内容相同不重复存` + (d.historyTrims ? ` · 已裁剪记录 ${d.historyTrims} 次` : '') + '；不随备份包导出'))
+        body.appendChild(row('本地自动修订历史', d.historyCount ? `${d.historyCount} 份 · ${fmtSize(d.historyBytes || 0)}` : '暂无', `上限 ${fmtSize(d.historyMaxBytes || 50 * 1024 * 1024)} · 每笔记 20 份 / 每章节 30 份 · 保留 30 天` + (d.historyTrims ? ` · 已裁剪记录 ${d.historyTrims} 次` : '') + '；不随备份包导出'))
 
         // 备份包列表
         const pk = d.packages || {}
@@ -373,12 +373,12 @@
         exportPwdWrap.style.display = encryptCk.checked ? '' : 'none'
         body.appendChild(h('div', { class: 'wd-data-section-t' }, '手动备份包导出选项'))
         body.appendChild(h('div', { class: 'wd-data-exportbar' },
-          h('label', { title: '使用 scrypt（N=16384,r=8,p=1）+ AES-256-GCM 加密整个备份包；忘记口令无法找回，请把口令另行妥善保存' }, encryptCk, ' 加密本次导出的备份包（可选口令保护）'),
+          h('label', { title: '使用 scrypt + AES-256-GCM 加密；忘记口令无法找回，请另行保存口令。' }, encryptCk, ' 加密本次导出的备份包（可选口令保护）'),
           exportPwdWrap,
-          h('div', { class: 'wd-data-sub' }, '加密只作用于手动导出：文件名为 .wdbackup.enc；校验、恢复时都需要输入同一口令。自动备份和覆盖前保护不加密码，避免自动恢复链因忘记口令而中断。'),
+          h('div', { class: 'wd-data-sub' }, '仅作用于手动导出（.wdbackup.enc）；校验和恢复都需同一口令。自动备份不加密码。'),
         ))
-        packageSection('手动导出的备份包', pk.exports, '包含 manifest + 逐文件 SHA-256；可校验并恢复为副本。加密包带「加密」标记，需先输入口令。')
-        packageSection('自动滚动备份（本机）', pk.auto, `按项目保留最近 ${settings.autoKeepRecent || 24} 份；普通项目每日保留 ${settings.autoKeepDays || 14} 天，重要项目每日保留 ${settings.importantKeepDays || 30} 天；仅文本数据，用于找回误删章节 / 笔记。`)
+        packageSection('手动导出的备份包', pk.exports, '含 manifest 与逐文件 SHA-256；可校验并恢复；加密包需口令。')
+        packageSection('自动滚动备份（本机）', pk.auto, `最近 ${settings.autoKeepRecent || 24} 份；普通项目每日保留 ${settings.autoKeepDays || 14} 天，重要项目每日保留 ${settings.importantKeepDays || 30} 天。`)
         packageSection('覆盖前保护（pre-restore）', pk.preRestore, '每次覆盖恢复前自动保存的当前项目。')
 
         // 项目占用

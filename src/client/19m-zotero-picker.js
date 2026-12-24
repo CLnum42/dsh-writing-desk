@@ -367,9 +367,9 @@
         const allImported = matching.length > 0 && matching.every(pickerImported)
         const msg = isFile
           ? !st.fileId
-            ? '项目里还没有可切成段落的本地文件（Word / Markdown / 纯文本）。\n本地文件现在直接由导入中心转为笔记；这里只负责从 Zotero 挑选批注与笔记。'
+            ? '本地文件请从导入中心转为笔记；这里从 Zotero 挑选批注与笔记。'
             : !pool.length
-              ? '这份文件没有切出可挑选的段落（标题之外的正文可能是表格、代码块，或文件还没读出文本）。'
+              ? '这份文件没有可挑选的正文段落。'
               : !matching.length
                 ? '没有符合当前筛选条件的段落。'
                 : allImported
@@ -462,7 +462,7 @@
       const c = st.candidates.find(x => x.key === st.focusKey)
       if (!c || (st.hideImported && pickerImported(c))) {
         return h('div', { class: 'wd-picker-preview wd-scroll' },
-          h('div', { class: 'wd-picker-empty' }, `点左侧任意一条查看全文。\n勾选后点右下角「导入所选」把它们导入项目。`),
+          h('div', { class: 'wd-picker-empty' }, `点左侧任意一条查看全文；勾选后点「导入所选」。`),
         )
       }
       const selected = st.sel.has(c.key)
@@ -519,12 +519,12 @@
         h('span', { class: 'grow' }),
         isFile ? null : h('button', {
           class: 'wd-btn wd-btn-sm',
-          title: allImported ? '没有可全部导入的批注：候选都已经在项目里了（或这篇文献在 Zotero 里没有批注）' : '把所选文献的批注全部导入（不做挑选）',
+          title: allImported ? '没有可全部导入的批注：候选已全部导入，或 Zotero 中没有批注。' : '把所选文献的批注全部导入（不做挑选）',
           disabled: st.loading || st.adopting || allImported,
           onClick: async () => {
             const ok = await confirmDialog({
               title: '全部导入？',
-              message: '这会把所选文献的批注全部导入项目，不做挑选。\n读得细的专著往往有上百条批注，建议用上面的勾选只导入有用的。',
+              message: '会导入所选文献的全部批注，不做挑选。\n批注较多时建议用上方勾选。',
               confirmText: '仍然全部导入',
               cancelText: '返回挑选',
             })
