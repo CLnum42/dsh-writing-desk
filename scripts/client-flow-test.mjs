@@ -7770,6 +7770,16 @@ function cardsBeforeProjects(home) {
       && host.querySelector('[data-chat-detail="s_c1"] [data-aw-msg="m_c1"]').className.includes('is-edited'),
     editCall && editCall.body)
 
+  // 5b) 存为笔记时 source.model 必须传字符串模型名（服务端 str() 只认字符串，传 {provider, model} 对象会被丢成空）
+  const beforeModelNote = calls.length
+  const notesBeforeModel = (S.data.notes || []).length
+  await client.libChatsSaveNote('s_c1')
+  const modelNoteCall = calls.slice(beforeModelNote).find(c => c.method === 'POST' && c.path === '/projects/p1/notes')
+  check('B3：整段存为笔记时 source.model 取到最后一条带模型的消息的模型名（字符串）',
+    !!modelNoteCall && !!modelNoteCall.body.source && modelNoteCall.body.source.model === 'mock-fast',
+    modelNoteCall && modelNoteCall.body && modelNoteCall.body.source)
+  if ((S.data.notes || []).length > notesBeforeModel) S.data.notes.length = notesBeforeModel
+
   // 6) 删除单条消息（确认弹窗 → DELETE 消息）
   const delMsgBtns = host.querySelectorAll('[data-chat-detail="s_c1"] [data-aw-msg-delete="m_c2"]')
   const beforeDelMsg = calls.length

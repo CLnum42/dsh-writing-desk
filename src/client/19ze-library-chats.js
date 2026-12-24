@@ -293,7 +293,7 @@
         const r = await createNoteRequest(S.data.project.id, {
           title: `对话摘录 · ${String(s.title || '新对话')} · ${stamp}`.slice(0, 80),
           content: lines, kind: 'ai-chat', tags: ['AI 对话'],
-          source: { kind: 'ai-chat', scope: { mode: 'workspace', range: 'conversation' }, contextRefs: [], model: (msgs.find(m => m.model && m.model.model) || {}).model || '', savedAt: now.toISOString() },
+          source: { kind: 'ai-chat', scope: { mode: 'workspace', range: 'conversation' }, contextRefs: [], model: ((msgs.find(m => m.model && m.model.model) || {}).model || {}).model || '', savedAt: now.toISOString() },
         })
         if (r && r.note) {
           addNoteSummary(r.note)
