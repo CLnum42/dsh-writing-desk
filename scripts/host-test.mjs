@@ -4112,6 +4112,47 @@ console.log('zotero import unit ok')
   console.log('R5 writeback apply / idempotent / undo / stale / review-item ok')
 }
 
+// ── R5b：富文本章节（chapters/<cid>.json）应用 AI 文本写回后仍保留富文本文档 ──
+{
+  const { buildTextAnchor } = await import('../src/assistant-writeback.js')
+  const { draftFingerprint } = await import('../src/outline.js')
+  const pd = (await J('POST', '/projects', { name: 'R5 富文本写回测试' })).project.id
+  await J('PUT', `/projects/${pd}/outline`, { chapters: [{ id: 'cd', title: '富文本写回章', draft: '', children: [] }] })
+  const g0 = await J('GET', `/projects/${pd}/chapters/cd/doc`)
+  const richDoc = { type: 'doc', content: [{ type: 'paragraph', content: [
+    { type: 'text', text: '粗体原句', marks: [{ type: 'strong' }] },
+    { type: 'text', text: '，普通原句。' },
+    { type: 'citation', attrs: { key: 'KEY1' } },
+  ] }] }
+  const savedDoc = await J('PUT', `/projects/${pd}/chapters/cd/doc`, { doc: richDoc, baseHash: g0.hash })
+  if (typeof savedDoc.hash !== 'string') throw new Error('R5b 富文本章节保存失败：' + JSON.stringify(savedDoc))
+  const outD = await J('GET', `/projects/${pd}/outline`)
+  const draftD = outD.chapters[0].draft
+  if (!outD.chapters[0].hasDoc) throw new Error('R5b 保存 doc 后 outline 应标记 hasDoc')
+  const posD = draftD.indexOf('普通原句')
+  if (posD < 0) throw new Error('R5b 派生 Markdown 缺少目标原句：' + draftD)
+  const anchorD = buildTextAnchor(draftD, posD, posD + 4)
+  const wd = await J('GET', `/projects/${pd}/assistant/workspace`)
+  const ssd = await J('POST', `/projects/${pd}/assistant/sessions`, { title: '富文本写回', baseRevision: wd.workspace.revision })
+  const artD = await J('POST', `/projects/${pd}/assistant/artifacts`, {
+    artifactId: 'adrev', sessionId: ssd.session.id, type: 'revision_proposal', title: '改写提案 · 富文本',
+    base: { fingerprint: draftFingerprint(draftD), kind: 'text_revision' },
+    payload: { kind: 'text_revision', chapterId: 'cd' },
+    items: [{ id: 'i1', status: 'pending', before: anchorD.quote, after: '改后原句', target: { documentType: 'chapterDraft', documentId: 'cd', anchor: anchorD } }],
+    baseRevision: ssd.workspace.revision,
+  })
+  const apD = await J('POST', `/projects/${pd}/assistant/artifacts/adrev/apply`, { requestId: 'r5d-apply-1', itemIds: ['i1'], baseRevision: artD.workspace.revision })
+  if (!apD.versionId || apD.artifact.status !== 'applied') throw new Error('R5b 富文本章节写回应用失败：' + JSON.stringify(apD))
+  const outAfter = await J('GET', `/projects/${pd}/outline`)
+  if (!outAfter.chapters[0].hasDoc) throw new Error('R5b AI 写回后富文本 doc 被作废（hasDoc=false）')
+  if (!outAfter.chapters[0].draft.includes('改后原句') || !outAfter.chapters[0].draft.includes('**粗体原句**')) throw new Error('R5b 写回后的派生 Markdown 不符：' + outAfter.chapters[0].draft)
+  const gAfter = await J('GET', `/projects/${pd}/chapters/cd/doc`)
+  const docStr = JSON.stringify(gAfter.doc)
+  if (!gAfter.hasDoc || !docStr.includes('改后原句') || !docStr.includes('"type":"strong"') || !docStr.includes('KEY1')) throw new Error('R5b 写回后富文本文档未同步保留格式 / 引用：' + docStr.slice(0, 400))
+  if (fs.existsSync(path.join(dataDir, 'projects', pd, '.trash', 'chapters'))) throw new Error('R5b AI 写回不应把旧富文本 doc 移进回收站')
+  console.log('R5b rich-text writeback keeps chapter doc ok')
+}
+
 // ── P3：项目记忆 CRUD / 提示词带入；审稿意见 → 回应稿模型路由 ──
 {
   const p6 = (await J('POST', '/projects', { name: 'P3 项目记忆测试' })).project.id

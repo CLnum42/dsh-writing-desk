@@ -30,6 +30,15 @@ export {
   buildBodyAssistantPrompt,
 } from '../assistant-prompts.js'
 
+/** getOutline 只给 hasDoc 标记不带富文本 doc；写回前挂上目标章节 doc，applyValidatedRevision 才能同步重算，避免 saveOutline 把旧 JSON 当过期文档移走。 */
+function attachChapterDocForWriteback(store, id, chapters, chapterId) {
+  try {
+    const target = findChapter(chapters, chapterId)
+    const doc = target && target.node && typeof store.readChapterDoc === 'function' ? store.readChapterDoc(id, target.node.id) : null
+    if (doc && typeof doc === 'object') target.node.doc = doc
+  } catch { /* 读取 doc 失败时沿用 Markdown 写回路径 */ }
+}
+
 export function createAssistantHandlers(shared) {
   const { ctx, store, mustProject, mustWritableProject, getAppAiPrefs } = shared
 
@@ -368,6 +377,7 @@ export function createAssistantHandlers(shared) {
           if (error && typeof error.code === 'string' && error.status) throw workspaceHttpError(error.code, error.message, error.status)
           throw error
         }
+        attachChapterDocForWriteback(store, id, chapters, intent.chapterId)
         const nextChapters = AssistantWriteback.applyValidatedRevision(chapters, intent)
         const now = new Date().toISOString()
         const snap = createSnapshot(store, id, { label: 'AI 写回应用前（自动）', reason: 'before-revise' })
