@@ -139,9 +139,13 @@
     }
 
     async function boardSaveOrder(next) {
-      if (!S.data.project) return
-      const r = await persistNoteOrderRequest(S.data.project.id, next)
+      if (!S.data.project) return false
+      const pid = S.data.project.id
+      const r = await persistNoteOrderRequest(pid, next)
+      // 请求期间切了项目：旧项目的排序响应不能覆盖新项目的 S.data.project
+      if (!S.data.project || S.data.project.id !== pid) return false
       if (r && r.project) S.data.project = r.project
+      return true
     }
 
     /**
@@ -184,14 +188,17 @@
       if (had) boardTransferGapOnRemove(hit.node, noteId)
       hit.node.noteIds = had ? ids.filter(x => x !== noteId) : [...ids, noteId]
       boardPlanSyncAssociation(hit.node, had ? [] : [noteId], had ? [noteId] : [])
+      const pid = S.data.project && S.data.project.id
+      let switched = false
       try {
         const next = boardFullOrder()
         if (!had) {
           // 重新挂上的笔记落在末尾：旧 noteOrder 里可能还留着它被移出前的位置，不能沿用。
           next[key] = [...(next[key] || []).filter(x => x !== noteId), noteId]
         }
-        await boardSaveOrder(next)
+        if ((await boardSaveOrder(next)) === false) switched = true
       } catch { /* 顺序保存失败不阻止挂接本身，后续拖动/保存会修正 */ }
+      if (switched || !S.data.project || S.data.project.id !== pid) return
       scheduleSave()
       refreshChapterView()
       toast(had ? `已从「${boardColTitle(key)}」的材料里移出` : `已挂到「${boardColTitle(key)}」的材料（不写入正文）`)
@@ -243,6 +250,7 @@
       // 从中栏拖到它自己那一章的大纲行：没有落点可言，什么都不做
       if (src === toKey && !targetId) return
 
+      const pid = S.data.project && S.data.project.id
       const elsewhere = usageOf('note', noteId).filter(x => x.node.id !== toKey).length
       let moved = false
       try {
@@ -252,10 +260,12 @@
         const at = targetId ? ids.indexOf(targetId) : -1
         ids.splice(at < 0 ? ids.length : where === 'before' ? at : at + 1, 0, noteId)
         next[toKey] = ids
-        await boardSaveOrder(next)
+        if ((await boardSaveOrder(next)) === false) return
+        if (!S.data.project || S.data.project.id !== pid) return
         if (src && src !== toKey) toast(`已从「${boardColTitle(src)}」改挂到「${boardColTitle(toKey)}」`)
         else if (moved) toast(`已挂到「${boardColTitle(toKey)}」${elsewhere ? `（它在其它 ${elsewhere} 章的关联保留）` : ''}`)
       } catch (e) {
+        if (!S.data.project || S.data.project.id !== pid) return
         toast(moved ? '已改挂章节，但顺序没保存成功：' + boardErr(e) : '移动失败：' + boardErr(e), 'err')
       }
       if (moved && S.ui.mode === 'library') refreshChapterView()
