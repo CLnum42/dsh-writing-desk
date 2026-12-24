@@ -248,19 +248,25 @@
           if (!(await flushSave())) { status.textContent = '当前大纲尚未保存成功，请先处理保存问题'; status.className = 'wd-err-text'; okBtn.disabled = false; return }
           body.baseRevision = S.data.outlineRevision
           const r = await api(`/projects/${S.data.project.id}/outline/import`, { method: 'POST', body })
-          // 层级上限：超过三级的部分拍平到第三层（不丢节点），拍平后的结构要再存一次
-          const clamped = clampOutlineDepth(r.chapters)
-          setOutlineData(clamped.nodes)
+          // 层级上限：超过三级的部分拍平到第三层（不丢节点）。
+          // 服务端落盘的还是拍平前的结构：先按服务端原样建立同步基线，再换成拍平后的本地结构并排队保存，
+          // 否则基线会把拍平结果当成已同步，后续保存检测不到结构差异，刷新后拍平就丢了。
+          const serverChapters = Array.isArray(r.chapters) ? r.chapters : []
+          const clamped = clampOutlineDepth(serverChapters)
+          setOutlineData(serverChapters)
           clearWordCountCache()
           markOutlineSynced()
           if (typeof r.revision === 'number') S.data.outlineRevision = r.revision
           setSaveState('saved')
+          if (clamped.flattened) {
+            setOutlineData(clamped.nodes)
+            scheduleSave()
+          }
           closeModal(true)
           if (!S.ui.selectedChapterId || !findChapter(S.data.outline, S.ui.selectedChapterId)) {
             const flat = flatten(S.data.outline)
             S.ui.selectedChapterId = flat.length ? flat[0].node.id : null
           }
-          if (clamped.flattened) scheduleSave()
           refreshChapterView()
           toast(clamped.flattened
             ? `已导入 ${r.imported} 个章节（标题按 # 层级生成）；其中 ${clamped.flattened} 个超过三级的章节已拍平到第三层`
