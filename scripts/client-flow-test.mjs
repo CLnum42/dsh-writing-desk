@@ -6759,6 +6759,27 @@ function cardsBeforeProjects(home) {
       { key: drawerKey, offAdj, onAdj })
   }
   client.closeAiDrawer(); await sleep(10)
+  // 未配置模型（S.ui.model 为空）时，旧对话里已有的回答仍应能「另存为笔记」，取模型名不能崩
+  {
+    const savedModel = S.ui.model
+    S.ui.model = null
+    client.setSeg('body'); await sleep(20)
+    client.openAiDrawer(); await sleep(20)
+    const dNoModel = host.querySelector('.wd-ai-drawer')
+    const saveNoModel = dNoModel && dNoModel.querySelector('[data-ai-save-thread]')
+    const beforeNoModel = calls.length
+    let thrownNoModel = ''
+    try { if (saveNoModel) saveNoModel.click() } catch (e) { thrownNoModel = String((e && e.message) || e) }
+    await sleep(30)
+    const noModelCall = calls.slice(beforeNoModel).find(c => c.method === 'POST' && c.path === '/projects/p1/notes' && c.body && c.body.kind === 'ai-chat')
+    check('AI 抽屉：未配置模型时另存为笔记不崩，source.model 为空串',
+      !!saveNoModel && !thrownNoModel && !!noModelCall && noModelCall.body.source && noModelCall.body.source.model === '',
+      { thrownNoModel, source: noModelCall && noModelCall.body && noModelCall.body.source })
+    client.closeAiDrawer(); await sleep(10)
+    S.ui.model = savedModel
+    client.setSeg('draft'); await sleep(20)
+  }
+
   // 素材列表类型筛选含「AI 对话」
   const libSrcForAi = readClientFile('19e-render-library.js')
   check('第三批 #16：笔记类型定义与筛选新增 对话摘录（ai-chat，独立于本地笔记；B3 改名）', /\['ai-chat', '对话摘录'\]/.test(libSrcForAi) && /if \(n\.kind === 'ai-chat'\) return 'ai-chat'/.test(libSrcForAi) && /k === 'ai-chat'/.test(libSrcForAi), '')

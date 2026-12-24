@@ -234,13 +234,15 @@
       if (info.note) contextRefs.push({ kind: 'note', id: info.note.id, label: info.note.title || '' })
       if (info.mode === 'body') contextRefs.push({ kind: 'project', id: S.data.project.id, label: '全稿' })
       const pid = S.data.project.id
+      // 另存为笔记不要求当前配置了模型（重启后默认模型可能失效 / 为空），取模型名要先判空，不能直接读 S.ui.model.provider
+      const savedModelName = S.ui.model && S.ui.model.model ? `${S.ui.model.provider || ''}/${S.ui.model.model}` : ''
       const payload = {
         title, content, kind: 'ai-chat', tags: ['AI 对话'],
         source: {
           kind: 'ai-chat', threadId: info.key,
           scope: { mode: info.mode, chapterId: info.chapterId || '', noteId: info.note ? info.note.id : '', range: info.mode },
           contextRefs,
-          model: `${S.ui.model.provider || ''}/${S.ui.model.model || ''}`,
+          model: savedModelName,
           savedAt: now.toISOString(),
         },
       }
