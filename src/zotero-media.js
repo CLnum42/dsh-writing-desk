@@ -119,6 +119,8 @@ export function parseZoteroNoteMedia(html) {
   const seen = new Set()
   const tokenRe = /<img\b[^>]*>|<span\b[^>]*\bdata-(?:annotation|citation)\s*=\s*"[^"]*"[^>]*>/gi
   let firstPdfKey = ''
+  let firstPdfItemKey = ''
+  const sameItem = (a, b) => !a || !b || a === b
   let lastImg = null
   let lastAnn = null
   let m
@@ -130,7 +132,7 @@ export function parseZoteroNoteMedia(html) {
       const annotationKey = ann.annotationKey
       // 只收 Zotero 批注截图（带 data-annotation / 附件 key 的内嵌图）；普通外链图片忽略。
       if (!annotationKey && !attachmentKey) continue
-      if (ann.pdfKey && !firstPdfKey) firstPdfKey = ann.pdfKey
+      if (ann.pdfKey && !firstPdfKey) { firstPdfKey = ann.pdfKey; firstPdfItemKey = ann.itemKey }
       const dedupe = annotationKey || attachmentKey
       if (!seen.has(dedupe)) {
         seen.add(dedupe)
@@ -155,7 +157,7 @@ export function parseZoteroNoteMedia(html) {
       // 高亮 / 下划线 / 笔记等普通批注：记录为「最近一条批注」，供后面的 「引自」引文回跳用
       const ann = parseDataAnnotation(attrOf(tag, 'data-annotation'))
       if (ann.annotationKey) {
-        if (ann.pdfKey && !firstPdfKey) firstPdfKey = ann.pdfKey
+        if (ann.pdfKey && !firstPdfKey) { firstPdfKey = ann.pdfKey; firstPdfItemKey = ann.itemKey }
         lastAnn = ann
       }
       continue
@@ -169,23 +171,23 @@ export function parseZoteroNoteMedia(html) {
     let page = ''
     let annotationKey = ''
     let via = ''
-    // ① 同一段里紧跟在截图后面的引文：直接跳到那张截图的批注位置
-    if (lastImg && lastImg.ann && !/<\/p>/i.test(src.slice(lastImg.end, m.index)) && (m.index - lastImg.end) < 1500) {
+    // ① 同一段里紧跟在截图后面的引文：直接跳到那张截图的批注位置（须是同一篇文献）
+    if (lastImg && lastImg.ann && sameItem(cit.itemKey, lastImg.ann.itemKey) && !/<\/p>/i.test(src.slice(lastImg.end, m.index)) && (m.index - lastImg.end) < 1500) {
       const ann = lastImg.ann
       page = locator || ann.page || ''
       annotationKey = lastImg.annotationKey || ann.annotationKey || ''
       url = zoteroAnnotationUrl(ann.pdfKey, page || ann.page, annotationKey)
       via = 'image'
     }
-    // ② 紧随某条高亮批注的引文（如「📍 引自：…」）：跳到那条高亮的位置
-    if (!url && lastAnn && (!locator || lastAnn.locator === locator || lastAnn.page === locator)) {
+    // ② 紧随某条高亮批注的引文（如「📍 引自：…」）：跳到那条高亮的位置（须是同一篇文献）
+    if (!url && lastAnn && sameItem(cit.itemKey, lastAnn.itemKey) && (!locator || lastAnn.locator === locator || lastAnn.page === locator)) {
       page = locator || lastAnn.page || ''
       annotationKey = lastAnn.annotationKey || ''
       url = zoteroAnnotationUrl(lastAnn.pdfKey, page || lastAnn.page, annotationKey)
       via = 'annotation'
     }
-    // ③ 只知道页码：跳到 PDF 该页
-    if (!url && firstPdfKey && /^\d+$/.test(locator)) {
+    // ③ 只知道页码：跳到 PDF 该页（只有引文就是这份 PDF 的文献时才能确定页码对得上）
+    if (!url && firstPdfKey && /^\d+$/.test(locator) && sameItem(cit.itemKey, firstPdfItemKey)) {
       page = locator
       url = zoteroAnnotationUrl(firstPdfKey, locator, '')
       via = 'page'
@@ -194,7 +196,7 @@ export function parseZoteroNoteMedia(html) {
     if (!url && cit.itemKey) url = `zotero://select/library/items/${encodeURIComponent(cit.itemKey)}`
     if (!url) continue
     if (!page && /^\d+$/.test(locator)) page = locator
-    citations.push({ text, url, page, annotationKey, itemKey: cit.itemKey || '', attachmentKey: firstPdfKey || '', via })
+    citations.push({ text, url, page, annotationKey, itemKey: cit.itemKey || '', attachmentKey: sameItem(cit.itemKey, firstPdfItemKey) ? firstPdfKey : '', via })
   }
   const referred = []
   const refRe = /Referred\s+in\s*<a\b[^>]*\bhref\s*=\s*"([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi

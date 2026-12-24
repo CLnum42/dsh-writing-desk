@@ -2210,11 +2210,15 @@ console.log('zotero import unit ok')
   const r3 = await publishNoteToZotero(st, zot, st.getProject(pid), 'n_pub')
   if (!r3.changed || r3.mode !== 'update' || zot.writes.length !== 2 || zot.writes[1].action !== 'update' || zot.writes[1].noteKey !== 'PNEW1' || 'parentKey' in zot.writes[1]) throw new Error('再次发布应 update 同一子笔记：' + JSON.stringify(zot.writes[1]).slice(0, 200))
   if (!st.getSyncLog(pid).some(e => e.action === 'note-publish' && e.mode === 'update' && e.noteKey === 'PNEW1')) throw new Error('应记录 note-publish 日志')
+  // 3b) 只改标签（正文不变）→ 也要 update，把新标签写回 Zotero
+  nn = st.getNotes(pid); np = nn.find(n => n.id === 'n_pub'); np.tags = ['甲', '乙', '丙']; np.updatedAt = '2026-02-02T12:00:00.000Z'; st.saveNotes(pid, nn)
+  const r3b = await publishNoteToZotero(st, zot, st.getProject(pid), 'n_pub')
+  if (!r3b.changed || r3b.same || r3b.mode !== 'update' || zot.writes.length !== 3 || zot.writes[2].action !== 'update' || zot.writes[2].tags.join(',') !== '甲,乙,丙') throw new Error('只改标签也应更新 Zotero 子笔记：' + JSON.stringify({ r: r3b, w: zot.writes[2] }).slice(0, 300))
   // 4) 子笔记在 Zotero 被删 → 先查后写，重新 create 并标 recreated
   nn = st.getNotes(pid); np = nn.find(n => n.id === 'n_pub'); np.content = '再改一次'; np.updatedAt = '2026-02-03T00:00:00.000Z'; st.saveNotes(pid, nn)
   zot.exists = false
   const r4 = await publishNoteToZotero(st, zot, st.getProject(pid), 'n_pub')
-  if (!r4.changed || r4.recreated !== true || r4.mode !== 'create' || zot.writes.length !== 3 || zot.writes[2].action !== 'create' || zot.writes[2].parentKey !== 'IT1') throw new Error('子笔记已删后应重新 create：' + JSON.stringify({ mode: r4.mode, recreated: r4.recreated, w: zot.writes[2] }).slice(0, 240))
+  if (!r4.changed || r4.recreated !== true || r4.mode !== 'create' || zot.writes.length !== 4 || zot.writes[3].action !== 'create' || zot.writes[3].parentKey !== 'IT1') throw new Error('子笔记已删后应重新 create：' + JSON.stringify({ mode: r4.mode, recreated: r4.recreated, w: zot.writes[3] }).slice(0, 240))
   if (!r4.published.noteKey || r4.published.noteKey === 'PNEW1') throw new Error('重新 create 后应换用新 key')
   // 5) 非 Zotero 笔记 / 不存在
   const r5 = await publishNoteToZotero(st, zot, st.getProject(pid), 'n_local')
@@ -3209,6 +3213,13 @@ console.log('zotero import unit ok')
   const pPage = parseZoteroNoteMedia(html3)
   // 跨段但有 pdfKey：只能拿到 page 时也应带 page 到 PDF 页（没有可用 annotation 时不硬塞上一个批注）
   if (pPage.citations.length !== 1 || !pPage.citations[0].url.startsWith('zotero://open-pdf/library/items/PDFKEY1?')) throw new Error('有附件信息时应构造 open-pdf 链接：' + JSON.stringify(pPage.citations))
+  // 一条笔记引了多篇文献：另一篇文献的同页码引文不能误跳到上一篇的批注 / PDF 页
+  const citOther3 = encJ({ citationItems: [{ uris: ['http://zotero.org/users/1/items/ITEM2'], locator: '3' }] })
+  const html4 = '<div><p><img alt="" data-attachment-key="ATT5" data-annotation="' + annImg + '"></p>'
+    + '<p><span class="highlight" data-annotation="' + annHl + '">“高亮”。</span></p>'
+    + `<p><span class="citation" data-citation="${citOther3}">(<span class="citation-item">另一位作者, 2018, p. 3</span>)</span></p></div>`
+  const pCross = parseZoteroNoteMedia(html4)
+  if (pCross.citations.length !== 1 || pCross.citations[0].url !== 'zotero://select/library/items/ITEM2' || pCross.citations[0].via) throw new Error('另一篇文献的同页码引文不应跳到上一篇文献的批注或 PDF 页：' + JSON.stringify(pCross.citations))
 
   delete process.env.WRITING_DESK_ZOTERO_DATA_DIR
   fs.rmSync(zd, { recursive: true, force: true })

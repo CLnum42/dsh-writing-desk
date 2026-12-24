@@ -35,7 +35,9 @@ export async function publishNoteToZotero(store, zotero, project, noteId) {
   if (!target) return { changed: false, reason: 'not-found' }
   if (!isPublishableNote(target)) return { changed: false, reason: 'not-publishable' }
   if (!zotero || typeof zotero.writeNote !== 'function') return { changed: false, reason: 'unsupported' }
-  const hash = noteBaseHash(target.title, target.content)
+  const tags = Array.isArray(target.tags) ? target.tags.filter(t => typeof t === 'string' && t.trim()).slice(0, 50) : []
+  // 标签也会写回 Zotero 子笔记，必须计入指纹：只改标签时也要能触发 update。
+  const hash = noteBaseHash(target.title, `${String(target.content || '')}\u0000${JSON.stringify(tags)}`)
   const prev = target.zoteroPublished && target.zoteroPublished.noteKey ? target.zoteroPublished : null
   if (prev && prev.contentHash === hash) {
     return { changed: false, same: true, mode: 'same', published: prev, note: target }
@@ -49,7 +51,6 @@ export async function publishNoteToZotero(store, zotero, project, noteId) {
     if (!exists) { mode = 'create'; recreated = true }
   }
   const content = noteToZoteroHtml(target)
-  const tags = Array.isArray(target.tags) ? target.tags.filter(t => typeof t === 'string' && t.trim()).slice(0, 50) : []
   const written = await zotero.writeNote(mode === 'update'
     ? { action: 'update', noteKey: prev.noteKey, content, tags, libraryID }
     : { action: 'create', parentKey: target.source.itemKey, content, tags, libraryID })
