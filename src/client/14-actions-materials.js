@@ -137,6 +137,7 @@
     }
 
     function openLinksModal(kind, nodeId, opts = {}) {
+      if (projectIsArchived()) { toast('项目已归档，当前为只读；取消归档后才能插入材料', 'warn'); return }
       const hit = findChapter(S.data.outline, nodeId || S.ui.selectedChapterId)
       if (!hit) return
       const chapter = hit.node
@@ -332,6 +333,7 @@
 
     /** 素材页批量操作：把选中的笔记 / 资料关联到章节（可多选章节，只增不删）。 */
     function openSendToChapterModal(kind) {
+      if (projectIsArchived()) { toast('项目已归档，当前为只读；取消归档后才能修改章节关联', 'warn'); return }
       if (!S.data.project) return
       const isNote = kind === 'note'
       const ids = [...(isNote ? S.transient.noteSel : S.transient.fileSel)]
@@ -416,6 +418,7 @@
 
     /** 批量「标为已整理 / 移回收件箱」：逐条 PUT processedAt，成功后清空勾选并整体重绘笔记区。 */
     async function batchSetNotesProcessed(notes, processed) {
+      if (projectIsArchived()) { toast('项目已归档，当前为只读；取消归档后才能修改整理状态', 'warn'); return }
       if (!S.data.project || !notes.length) return
       {
         const ok = await flushLibDetailNote()

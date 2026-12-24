@@ -17,7 +17,7 @@ const clientDir = path.join(root, 'src', 'client')
 const read = f => fs.readFileSync(path.join(clientDir, f), 'utf8')
 const readFamily = f => readClientSource(clientDir, f)
 
-const src = 'var rootEl = null;\nconst richChapterFallbackReason = () => \'no rich bundle\'\nconst scheduleRichChapterMount = () => {}\nconst scheduleRichSubtreeMount = () => {}\n' + sharedSources(root).join('\n') + '\n' + read('01-constants.js') + '\n' + read('02-dom.js') + '\n' + readFamily('19h-storyboard.js') + '\n' + readFamily('19l-paper-mirror.js') + '\n' + readFamily('19pa-comments.js') + '\n' + readFamily('19q-paper-flow.js') + '\n' + readFamily('19i-pane-resize.js') + `
+const src = 'var rootEl = null;\nconst richChapterFallbackReason = () => \'no rich bundle\'\nconst scheduleRichChapterMount = () => {}\nconst scheduleRichSubtreeMount = () => {}\nconst projectIsArchived = () => !!(S && S.data && S.data.project && S.data.project.archivedAt)\n' + sharedSources(root).join('\n') + '\n' + read('01-constants.js') + '\n' + read('02-dom.js') + '\n' + readFamily('19h-storyboard.js') + '\n' + readFamily('19l-paper-mirror.js') + '\n' + readFamily('19pa-comments.js') + '\n' + readFamily('19q-paper-flow.js') + '\n' + readFamily('19i-pane-resize.js') + `
   return {
     parseDraftBlocks, renderPaperFlow, buildPaperMirror, paperFloor, solveWidthBudget,
     addStoryboardCard, removeStoryboardCard,

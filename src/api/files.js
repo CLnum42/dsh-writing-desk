@@ -47,6 +47,11 @@ export function createFileHandlers(shared) {
         ...(safe.inline ? {} : { 'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent(rec.name || rec.storedName || 'file')}` }),
       }
       const range = req.headers && req.headers.range
+      const pipeBlob = stream => {
+        // headers 已发出后若真正打开文件失败，结束连接即可；不能让 ReadStream 的 error 变成未捕获异常
+        stream.on('error', () => { if (!res.destroyed) res.destroy() })
+        stream.pipe(res)
+      }
       if (range) {
         const m = /^bytes=(\d*)-(\d*)$/.exec(String(range).trim())
         if (m) {
@@ -66,7 +71,7 @@ export function createFileHandlers(shared) {
               'content-range': `bytes ${start}-${end}/${total}`,
               'content-length': end - start + 1,
             })
-            store.createFileBlobReadStream(id, blobName, { start, end }).pipe(res)
+            pipeBlob(store.createFileBlobReadStream(id, blobName, { start, end }))
             return undefined
           }
           res.writeHead(416, { 'content-range': `bytes */${total}` })
@@ -75,7 +80,7 @@ export function createFileHandlers(shared) {
         }
       }
       res.writeHead(200, { ...headers, 'content-length': total })
-      store.createFileBlobReadStream(id, blobName).pipe(res)
+      pipeBlob(store.createFileBlobReadStream(id, blobName))
       return undefined
     },
 

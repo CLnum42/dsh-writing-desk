@@ -1,7 +1,7 @@
     /* ───────────────────────── actions: projects ───────────────────────── */
 
     function openNewProjectModal() {
-      const nameInput = h('input', { class: 'wd-input', placeholder: '例如：英语抗战小说研究', style: { width: '100%' } })
+      const nameInput = h('input', { class: 'wd-input', placeholder: '例如：英语抗战小说研究', style: { width: '100%' }, dataset: { wdRole: 'project-name' } })
       const subInput = h('input', { class: 'wd-input', placeholder: '可选，例如：霍克思与闵福德的译笔比较', style: { width: '100%' } })
       const styleSel = h('select', { class: 'wd-select', style: { width: '100%' } },
         h('option', { value: 'gb7714' }, 'GB/T 7714-2015（顺序编码制）'),
@@ -18,8 +18,9 @@
         else { input.classList.remove('is-invalid'); input.removeAttribute('aria-invalid') }
       }
       let mode = 'new'
-      const radioNew = h('input', { type: 'radio', name: 'wd-zmode', checked: true })
-      const radioOld = h('input', { type: 'radio', name: 'wd-zmode' })
+      const radioNew = h('input', { type: 'radio', name: 'wd-zmode', checked: true, dataset: { zmode: 'new' } })
+      const radioOld = h('input', { type: 'radio', name: 'wd-zmode', dataset: { zmode: 'existing' } })
+      const radioNone = h('input', { type: 'radio', name: 'wd-zmode', dataset: { zmode: 'none' } })
       const existingSelect = h('select', { class: 'wd-select', style: { width: '100%' } },
         h('option', { value: '' }, '加载 Zotero 集合中…'))
       const existingWrap = h('div', { style: { display: 'none', marginTop: '2px' } },
@@ -30,7 +31,12 @@
       )
       nameInput.addEventListener('input', () => { if (nameErr.textContent) setFieldErr(nameInput, nameErr, '') })
       existingSelect.addEventListener('change', () => { if (zErr.textContent) setFieldErr(existingSelect, zErr, '') })
-      radioNew.addEventListener('change', () => { if (radioNew.checked) { mode = 'new'; existingWrap.style.display = 'none' } })
+      radioNew.addEventListener('change', () => {
+        if (radioNew.checked) { mode = 'new'; existingWrap.style.display = 'none'; if (zErr.textContent) setFieldErr(existingSelect, zErr, '') }
+      })
+      radioNone.addEventListener('change', () => {
+        if (radioNone.checked) { mode = 'none'; existingWrap.style.display = 'none'; if (zErr.textContent) setFieldErr(existingSelect, zErr, '') }
+      })
       radioOld.addEventListener('change', () => {
         if (radioOld.checked) {
           mode = 'existing'
@@ -39,20 +45,21 @@
         }
       })
 
-      const createBtn = h('button', { class: 'wd-btn wd-btn-primary' }, '创建项目')
+      const createBtn = h('button', { class: 'wd-btn wd-btn-primary', dataset: { wdRole: 'create-project' } }, '创建项目')
       createBtn.addEventListener('click', async () => {
         const name = nameInput.value.trim()
         setFieldErr(nameInput, nameErr, '')
         setFieldErr(existingSelect, zErr, '')
         errBox.textContent = ''
         if (!name) { setFieldErr(nameInput, nameErr, '请填写题目'); nameInput.focus(); return }
-        const zBody = { mode, includeSubcollections: subChk.checked }
-        if (mode === 'existing') {
+        const requestedMode = mode
+        const zBody = { mode: requestedMode, includeSubcollections: requestedMode !== 'none' && subChk.checked }
+        if (requestedMode === 'existing') {
           if (!existingSelect.value) { setFieldErr(existingSelect, zErr, '请选择一个 Zotero 集合'); existingSelect.focus(); return }
           zBody.collectionKey = existingSelect.value
         }
         createBtn.disabled = true
-        createBtn.textContent = mode === 'new' ? '正在创建 Zotero 集合并同步文献…' : '正在创建项目并同步文献…'
+        createBtn.textContent = requestedMode === 'new' ? '正在创建 Zotero 集合并同步文献…' : (requestedMode === 'none' ? '正在创建项目…' : '正在创建项目并同步文献…')
         errBox.textContent = ''
         try {
           const r = await api('/projects', { method: 'POST', body: { name, subtitle: subInput.value.trim(), citationStyle: styleSel.value, zotero: zBody, model: S.ui.model } })
@@ -60,6 +67,7 @@
           S.data.projects = (await api('/projects')).projects || []
           await selectProject(r.project.id, { initialMode: 'library' })
           if (r.warning) toast(r.warning, 'warn')
+          else if (requestedMode === 'none') toast('已创建本地项目（未绑定 Zotero）')
           else toast(`已创建项目，并同步 ${r.refs?.length || 0} 条文献`)
         } catch (e) {
           errBox.textContent = e.message
@@ -77,7 +85,7 @@
             h('label', null, '题目'),
             nameInput,
             nameErr,
-            h('div', { class: 'wd-form-hint' }, '论文或专著的题名；也用作导出文件名和 Zotero 集合名，之后可在写作区顶部随时修改。'),
+            h('div', { class: 'wd-form-hint' }, '论文或专著的题名；也用作导出文件名，绑定 Zotero 时还用作集合名，之后可在写作区顶部随时修改。'),
           ),
           h('div', { class: 'wd-form-row' },
             h('label', null, '副标题（可选）'),
@@ -87,8 +95,9 @@
             h('label', null, 'Zotero 文献集合'),
             h('label', { class: 'wd-radio-row' }, radioNew, h('span', null, '自动新建集合：在 Zotero 的「写作项目」下新建同名文件夹')),
             h('label', { class: 'wd-radio-row' }, radioOld, h('span', null, '绑定已有的 Zotero 集合')),
+            h('label', { class: 'wd-radio-row' }, radioNone, h('span', null, '暂不绑定 Zotero：仅创建本地写作项目，不连接 Zotero')),
             existingWrap,
-            h('div', { class: 'wd-form-hint' }, '项目与 Zotero 集合一一对应；文献池来自该集合，插件不会改动 Zotero 中的文献内容。'),
+            h('div', { class: 'wd-form-hint' }, '绑定 Zotero 时项目与集合一一对应；不绑定则只保存本地项目，仍可正常写作、导入笔记和导出。'),
           ),
           h('div', { class: 'wd-form-row' },
             h('label', null, '默认引用样式（之后可随时切换）'),

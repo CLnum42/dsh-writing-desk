@@ -2,6 +2,7 @@ import http from 'node:http'
 import fs from 'node:fs'
 import path from 'node:path'
 import * as plugin from '../index.js'
+import { createProjectRecord } from '../src/project-service.js'
 
 const dataDir = '/tmp/wd-test-data'
 fs.rmSync(dataDir, { recursive: true, force: true })
@@ -237,6 +238,26 @@ const fakeCtx = {
     },
   },
   inject(services, fn) { fn({ effect: f => f(), webServer: { register: r => { route = r; return () => {} } } }) },
+}
+{
+  // 无 Zotero 模式：创建项目不得触达 Zotero MCP，项目以未绑定状态落盘且不执行文献同步
+  const offDir = '/tmp/wd-test-offline-create'
+  fs.rmSync(offDir, { recursive: true, force: true })
+  const { createStore: createOfflineStore } = await import('../src/store.js')
+  const offStore = createOfflineStore(offDir)
+  let zoteroTouched = false
+  const unavailableZotero = {
+    defaultLibraryID: async () => { zoteroTouched = true; throw new Error('不应连接 Zotero') },
+    getCollections: async () => { zoteroTouched = true; throw new Error('不应连接 Zotero') },
+    createCollection: async () => { zoteroTouched = true; throw new Error('不应连接 Zotero') },
+  }
+  const offlineCreated = await createProjectRecord(offStore, unavailableZotero, { name: '离线写作项目', zotero: { mode: 'none', includeSubcollections: true } })
+  if (zoteroTouched) throw new Error('无 Zotero 模式不应调用 Zotero MCP')
+  if (!offlineCreated.project || offlineCreated.project.zotero.libraryID !== null || offlineCreated.project.zotero.collectionKey !== '' || offlineCreated.project.zotero.rootCollectionKey !== null) throw new Error('无 Zotero 项目应保存为空绑定状态')
+  if (offlineCreated.refs.length !== 0 || offlineCreated.warning) throw new Error('无 Zotero 项目不应返回文献或同步警告')
+  if (offStore.listProjects().length !== 1) throw new Error('无 Zotero 项目未落盘')
+  console.log('offline project create ok')
+  fs.rmSync(offDir, { recursive: true, force: true })
 }
 plugin.apply(fakeCtx, { dataDir, zoteroMcpUrl: 'http://127.0.0.1:23120/mcp' })
 console.log('route', route && route.path, route && route.kind)
@@ -672,6 +693,7 @@ if (!rest.version || rest.version.reason !== 'commit' || !rest.versions[0] || re
   const cpid = cp.project.id
   await J('PUT', `/projects/${cpid}/outline`, { chapters: [{ id: 'x1', title: '第一章', draft: '初稿正文' }] })
   const fc = await J('POST', `/projects/${cpid}/versions`, { reason: 'commit' })
+  if (fc.git && (!fc.git.skipped || !fc.git.ok || fc.git.error)) throw new Error('unconfigured Git should skip sync cleanly after local version commit, got ' + JSON.stringify(fc.git))
   if (!/^未命名提交 \d{2}-\d{2} \d{2}:\d{2}$/.test(fc.version.label)) throw new Error('default commit label should contain time: ' + fc.version.label)
   if (fc.versions[0].id !== fc.version.id) throw new Error('first commit should be head')
   const dupRes = await fetch(`${base}/projects/${cpid}/versions`, {
@@ -683,6 +705,7 @@ if (!rest.version || rest.version.reason !== 'commit' || !rest.versions[0] || re
   if (afterDup.versions.length !== 1) throw new Error('rejected duplicate commit must not add history entry')
   await J('PUT', `/projects/${cpid}/outline`, { chapters: [{ id: 'x1', title: '第一章', draft: '第二稿正文' }] })
   const sc = await J('POST', `/projects/${cpid}/versions`, { reason: 'commit' })
+  if (sc.git && (!sc.git.skipped || !sc.git.ok || sc.git.error)) throw new Error('repeated unconfigured commit should skip Git sync cleanly, got ' + JSON.stringify(sc.git))
   if (sc.versions.length !== 2 || sc.version.id === fc.version.id) throw new Error('changed commit should create second version')
   const rr = await J('POST', `/projects/${cpid}/versions/${fc.version.id}/restore`, {})
   if (rr.restoredUnchanged || rr.versions.length !== 3) throw new Error('restore to different content should append commit')
@@ -865,6 +888,7 @@ console.log('trash project restore ok')
   const sp = (await J('POST', '/projects', { name: '安全测试项目', zotero: { mode: 'existing', collectionKey: 'V5MQ9I5W', includeSubcollections: false } })).project
   const spid = sp.id
   const baseOutline = (await J('PUT', `/projects/${spid}/outline`, { chapters: [{ title: '甲章', children: [{ title: '甲一' }, { title: '甲二' }] }, { title: '乙章', children: [{ title: '乙一' }] }] })).chapters
+  const archiveNote = (await J('POST', `/projects/${spid}/notes`, { title: '归档外部打开测试', content: '归档前内容' })).note
   const A = baseOutline[0], A1 = A.children[0], A2 = A.children[1], B = baseOutline[1]
 
   // 1) 重要 + 归档：PATCH 字段生效，归档后写入 409 PROJECT_ARCHIVED，取消归档恢复可写
@@ -880,6 +904,12 @@ console.log('trash project restore ok')
   if (deniedPatch.status !== 409) throw new Error('archived project content patch should 409')
   const deniedNote = await fetch(`${base}/projects/${spid}/notes`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ title: 'x', content: 'y' }) })
   if (deniedNote.status !== 409) throw new Error('archived project note create should 409')
+  const deniedNoteOpen = await fetch(`${base}/projects/${spid}/open`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ kind: 'note', id: archiveNote.id, app: 'default' }) })
+  const deniedNoteOpenBody = await deniedNoteOpen.json()
+  const notesAfterDeniedOpen = (await J('GET', `/projects/${spid}/notes`)).notes || []
+  if (deniedNoteOpen.status !== 409 || deniedNoteOpenBody.code !== 'PROJECT_ARCHIVED') throw new Error('archived project note open should 409 PROJECT_ARCHIVED: ' + deniedNoteOpen.status + ' ' + JSON.stringify(deniedNoteOpenBody))
+  if (notesAfterDeniedOpen.find(n => n.id === archiveNote.id)?.content !== '归档前内容') throw new Error('archived project note open must not modify note content')
+  if (fs.existsSync(`${dataDir}/projects/${spid}/notes/${archiveNote.id}.md`)) throw new Error('archived project note open must not write notes markdown')
   const unarchived = await J('PATCH', `/projects/${spid}`, { archivedAt: null })
   if (unarchived.project.archivedAt !== null) throw new Error('unarchive failed')
   console.log('P0 archive guard ok')
@@ -3986,6 +4016,46 @@ console.log('zotero import unit ok')
   const wcText = await wc.text()
   if (!wc.ok || !wcText.includes('"type":"done"') || !lastLlmPrompt.includes('【作者已确认的项目约定】') || !lastLlmPrompt.includes('统一使用「接续式合译」')) throw new Error('P3 workspace 提示词未带入已确认项目约定')
   console.log('P3 memory CRUD + reviewer response + memory prompt ok')
+}
+// —— 上传元数据保存失败：不留下未登记的孤儿附件 / 提取文字 ——
+{
+  const pRollback = (await J('POST', '/projects', { name: '上传回滚测试', zotero: { mode: 'none' } })).project.id
+  const projDir = `${dataDir}/projects/${pRollback}`
+  fs.writeFileSync(`${projDir}/files.json`, '{broken')
+  const badUpload = await fetch(`${base}/projects/${pRollback}/files`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ name: '孤儿测试.txt', mime: 'text/plain', dataBase64: Buffer.from('上传失败后不应残留').toString('base64') }),
+  })
+  const badUploadBody = await badUpload.json()
+  const leftoverFiles = fs.existsSync(`${projDir}/files`) ? fs.readdirSync(`${projDir}/files`) : []
+  const leftoverTexts = fs.existsSync(`${projDir}/filesText`) ? fs.readdirSync(`${projDir}/filesText`) : []
+  if (badUpload.status < 500 || !/损坏/.test(String(badUploadBody.error || ''))) throw new Error('损坏 files.json 后上传应报数据损坏：' + badUpload.status + ' ' + JSON.stringify(badUploadBody))
+  if (leftoverFiles.length || leftoverTexts.length) throw new Error('上传失败后不应残留孤儿附件/提取文字：' + JSON.stringify({ leftoverFiles, leftoverTexts }))
+  console.log('upload rollback ok')
+}
+// —— 附件存在但实际打开失败（权限不足）：不得出现未捕获异常，连接应安全结束 ——
+if (typeof process.getuid === 'function' && process.getuid() !== 0) {
+  const pStream = (await J('POST', '/projects', { name: '附件读取测试', zotero: { mode: 'none' } })).project.id
+  const streamFile = (await J('POST', `/projects/${pStream}/files`, { name: '不可读附件.txt', mime: 'text/plain', dataBase64: Buffer.from('权限测试内容').toString('base64') })).file
+  const streamBlobPath = `${dataDir}/projects/${pStream}/files/${streamFile.storedName || streamFile.id}`
+  fs.chmodSync(streamBlobPath, 0o000)
+  let uncaughtStreamError = null
+  const captureUncaught = err => { uncaughtStreamError = err }
+  process.on('uncaughtException', captureUncaught)
+  let rawError = ''
+  try {
+    const res = await fetch(`${base}/projects/${pStream}/files/${streamFile.id}/raw`, { signal: AbortSignal.timeout(5000) })
+    await res.arrayBuffer()
+    rawError = `HTTP ${res.status}`
+  } catch (error) {
+    rawError = String(error && error.message || error)
+  }
+  await new Promise(r => setTimeout(r, 50))
+  process.removeListener('uncaughtException', captureUncaught)
+  fs.chmodSync(streamBlobPath, 0o600)
+  if (uncaughtStreamError) throw new Error('附件打开失败不应产生未捕获异常：' + uncaughtStreamError.message)
+  if (/^HTTP 200/.test(rawError)) throw new Error('权限不足的附件不应被成功返回：' + rawError)
+  console.log('raw stream error handled ok')
 }
 server.close()
 console.log('ALL OK')

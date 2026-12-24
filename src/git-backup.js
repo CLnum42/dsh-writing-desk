@@ -311,6 +311,12 @@ export function createGitBackupService(store) {
 
   /** 提交并推送（队列串行，避免并发 git 锁）；opts: {kind, message, push}；永不 force push */
   function sync(opts = {}) {
+    let cfg = null
+    try { cfg = readSettings() } catch { cfg = null }
+    // 未启用 / 未配置远程：静默跳过（版本提交、恢复、外部导入等内部调用不应因此报“同步失败”）
+    if (!cfg || !cfg.enabled || !cfg.remoteUrl) {
+      return Promise.resolve({ ok: true, skipped: true, skippedReason: 'not-configured', committed: false, pushed: false, commit: null })
+    }
     const next = syncQueue.then(() => doSync(opts), () => doSync(opts))
     syncQueue = next.catch(() => null)
     return next

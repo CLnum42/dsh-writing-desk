@@ -212,11 +212,12 @@ function paintFilterChips(host, chips, onRemove, opts = {}) {
           }, label, h('span', { class: 'wd-seg-n' }, String(n))))))
       }
       // 列表栏头右端的操作簇：列表模式动作（选择 / 条件出现的建议归类）+ 唯一的类别主操作（新建笔记）
+      const archived = projectIsArchived()
       const noteActions = h('div', { class: 'wd-note-actions' },
         h('button', {
           class: 'wd-btn wd-btn-sm wd-note-select-btn',
-          type: 'button',
-          title: S.transient.noteSelectMode ? '退出选择模式（并清空已选）' : '选择：显示复选框，批量整理 / 打标签 / 挂章节',
+          type: 'button', disabled: archived,
+          title: archived ? '项目已归档，当前为只读；取消归档后才能批量整理笔记' : (S.transient.noteSelectMode ? '退出选择模式（并清空已选）' : '选择：显示复选框，批量整理 / 打标签 / 挂章节'),
           'aria-label': '选择',
           'aria-pressed': String(!!S.transient.noteSelectMode),
           onClick: () => {
@@ -228,8 +229,8 @@ function paintFilterChips(host, chips, onRemove, opts = {}) {
         }, ic('select', 13), '选择'),
         S.ui.noteChapterFilter === '__none__' && authorNotes().some(n => !usageOf('note', n.id).length && String(n.content || '').trim())
           ? h('button', {
-            class: 'wd-btn wd-btn-sm wd-ai-classify-btn', type: 'button', dataset: { aiAction: 'notes-classify' },
-            title: 'AI 根据全稿大纲与未挂章节笔记，批量建议可挂到的章节（只读生成候选；确认后只改关联，不改正文；应用前自动保存快照）',
+            class: 'wd-btn wd-btn-sm wd-ai-classify-btn', type: 'button', dataset: { aiAction: 'notes-classify' }, disabled: archived,
+            title: archived ? '项目已归档，当前为只读；取消归档后才能修改章节关联' : 'AI 根据全稿大纲与未挂章节笔记，批量建议可挂到的章节（只读生成候选；确认后只改关联，不改正文；应用前自动保存快照）',
             onClick: () => { runNoteClassifySuggest() },
           }, ic('spark', 13), '建议归类')
           : null,
@@ -396,6 +397,7 @@ function paintFilterChips(host, chips, onRemove, opts = {}) {
 
     /** ① 卡片 / 详情的整理动作前移：单击 ✓ 就地切换「已整理 / 收件箱」，不打开详情、不清勾选。 */
     async function quickToggleNoteProcessed(n, btn) {
+      if (projectIsArchived()) { toast('项目已归档，当前为只读；取消归档后才能修改整理状态', 'warn'); return }
       if (!n || !S.data.project) return
       const wasInbox = noteInInbox(n)
       try {
@@ -429,10 +431,11 @@ function paintFilterChips(host, chips, onRemove, opts = {}) {
       let rowEl = null
       const active = isActiveLibDetail('note', n.id)
       const linkTitles = linkedChapterTitles(n.id)
+      const archived = projectIsArchived()
       const linkBtn = h('button', {
         class: 'wd-iconbtn wd-li-link' + (linkTitles.length ? ' linked' : ''),
-        type: 'button',
-        title: linkTitles.length ? `已挂在：${linkTitles.join('、')}。点击勾选 / 取消要挂的章节（不写入正文）` : '挂到章节…（不写入正文）',
+        type: 'button', disabled: archived,
+        title: archived ? '项目已归档，当前为只读；取消归档后才能修改章节关联' : (linkTitles.length ? `已挂在：${linkTitles.join('、')}。点击勾选 / 取消要挂的章节（不写入正文）` : '挂到章节…（不写入正文）'),
         'aria-label': linkTitles.length ? '管理挂接章节' : '挂到章节…',
         'aria-haspopup': 'menu',
         onClick: e => { e.stopPropagation(); openMenu(e.currentTarget, noteChapterMenuItems(n.id), 'right') },
@@ -454,8 +457,8 @@ function paintFilterChips(host, chips, onRemove, opts = {}) {
       const when = fmtDayShort(n.updatedAt)
       const doneBtn = h('button', {
         class: 'wd-iconbtn wd-li-done',
-        type: 'button',
-        title: inInbox ? '标为已整理（离开收件箱）' : '已整理：点击移回收件箱',
+        type: 'button', disabled: archived,
+        title: archived ? '项目已归档，当前为只读；取消归档后才能修改整理状态' : (inInbox ? '标为已整理（离开收件箱）' : '已整理：点击移回收件箱'),
         'aria-label': inInbox ? '标为已整理' : '移回收件箱',
         'aria-pressed': String(!inInbox),
         onClick: e => { e.stopPropagation(); quickToggleNoteProcessed(n, doneBtn) },

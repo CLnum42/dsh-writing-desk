@@ -177,6 +177,7 @@
 
     /** 整理页里的「挂到本章 / 移出本章」开关（右栏行尾的 ＋ / ✓，也是键盘可达路径）；同时把顺序记到 noteOrder。 */
     async function boardToggleChapter(noteId, key) {
+      if (projectIsArchived()) { toast('项目已归档，当前为只读；取消归档后才能修改章节关联', 'warn'); return }
       const hit = findChapter(S.data.outline || [], key)
       if (!hit) return
       const ids = hit.node.noteIds || []
@@ -275,6 +276,7 @@
 
     /** 中栏 ⋯ → 重命名章节（就地改大纲里的标题，随自动保存落盘）。 */
     async function boardRenameChapter(node) {
+      if (projectIsArchived()) { toast('项目已归档，当前为只读；取消归档后才能修改章节标题', 'warn'); return }
       if (!node) return
       const name = await promptDialog({ title: '重命名章节', label: '章节标题', defaultValue: node.title || '', multiline: false, confirmText: '保存', maxLength: CHAPTER_TITLE_MAX })
       if (name === null) return
@@ -308,6 +310,8 @@
       S.ui.libTab = 'notes'
       S.ui.noteView = 'board'
       S.ui.leftOpen = true
+      S.ui.noteNavOpen = true
+      S.ui.refNavOpen = true
       S.transient.panePrefs.left = true
       saveUiPrefs()
       render()
@@ -441,6 +445,7 @@
       const clearErr = () => { input.classList.remove('is-invalid'); input.removeAttribute('aria-invalid'); if (hintEl) hintEl.textContent = '' }
       let last = Math.max(0, Math.round(Number(getVal()) || 0))
       input.addEventListener('input', () => {
+        if (projectIsArchived()) return
         const raw = String(input.value || '').trim()
         if (raw === '') return
         if (!/^\d+$/.test(raw)) { input.classList.add('is-invalid'); input.setAttribute('aria-invalid', 'true'); return }
@@ -449,6 +454,7 @@
         if (v !== last) { last = v; setVal(v) }
       })
       input.addEventListener('blur', () => {
+        if (projectIsArchived()) { clearErr(); return }
         const raw = String(input.value || '').trim()
         if (raw === '') { if (last !== 0) { last = 0; setVal(0) } clearErr(); return }
         if (!/^\d+$/.test(raw)) {
@@ -466,6 +472,7 @@
 
     /** 每节规划正文下方折叠的「写作设定」：该节点的写作要求 / 目标字数（② 中栏与 ③ 右栏「规划」页共用；供 AI 起草与进度参考）。 */
     function boardPlanMetaDetails(node, key) {
+      const archived = projectIsArchived()
       const hit = findChapter(S.data.outline || [], key)
       const lvl = levelName(hit ? hit.depth : 0)
       const nodeNow = () => {
@@ -475,7 +482,7 @@
       const targetHint = h('div', { class: 'wd-field-err wd-plan-target-hint', dataset: { targetHint: '1' }, role: 'alert' })
       const targetInput = h('input', {
         class: 'wd-input', type: 'text', inputmode: 'numeric', pattern: '[0-9]*', autocomplete: 'off',
-        placeholder: '如 3000', 'aria-label': '目标字数',
+        placeholder: '如 3000', 'aria-label': '目标字数', disabled: archived,
         value: node.targetWords ? String(node.targetWords) : '',
       })
       bindTargetWordsInput(targetInput, targetHint, () => { const n = nodeNow(); return n ? n.targetWords : 0 }, v => {
@@ -491,7 +498,9 @@
         'aria-label': '写作要求',
       })
       reqArea.value = node.requirement || ''
+      if (archived) reqArea.readOnly = true
       reqArea.addEventListener('input', () => {
+        if (archived) return
         const n = nodeNow()
         if (!n) return
         n.requirement = reqArea.value.slice(0, 5000)

@@ -108,10 +108,12 @@
 
     /** 左栏底部固定：全素材唯一的导入入口（导入产物都是笔记 → 自动落到「笔记 · 收件箱」）。 */
     function libImportFoot() {
+      const archived = projectIsArchived()
       return h('div', { class: 'wd-lib-import-foot' },
         h('button', {
           class: 'wd-btn wd-btn-sm wd-btn-primary wd-lib-import-btn', type: 'button', dataset: { importCenter: '1' },
-          title: '打开导入中心：从 Zotero 或本地文件导入（本地文件直接转为笔记）',
+          disabled: archived,
+          title: archived ? '项目已归档，当前为只读；取消归档后才能导入' : '打开导入中心：从 Zotero 或本地文件导入（本地文件直接转为笔记）',
           'aria-haspopup': 'dialog',
           onClick: () => openImportCenter('zotero'),
         }, ic('plus', 13), '导入'),
@@ -211,7 +213,7 @@
           },
         }, ic(icon, 15))
       })
-      const importBtn = h('button', { class: 'wd-rail-cat wd-rail-import', type: 'button', dataset: { importCenter: '1' }, title: '导入：从 Zotero 或本地文件导入（转为笔记）', 'aria-label': '导入', onClick: () => openImportCenter('zotero') }, ic('plus', 15))
+      const importBtn = h('button', { class: 'wd-rail-cat wd-rail-import', type: 'button', dataset: { importCenter: '1' }, disabled: projectIsArchived(), title: projectIsArchived() ? '项目已归档，当前为只读；取消归档后才能导入' : '导入：从 Zotero 或本地文件导入（转为笔记）', 'aria-label': '导入', onClick: () => openImportCenter('zotero') }, ic('plus', 15))
       // 复用全站统一的竖轨组件 renderRail：顶部箭头 + 竖排「素材」+ 四类快捷图标
       return renderRail('left', '素材', {
         className: 'wd-lib-cat-rail', name: '素材导航',

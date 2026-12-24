@@ -176,9 +176,11 @@ function buildRichNoteToolbar(st, opts = {}) {
       type: 'button',
       class: 'wd-rich-tool' + (iconName ? ' wd-rich-tool-ico' : ''),
       'data-rich-cmd': cmd,
-      title,
+      disabled: opts.readOnly === true,
+      title: opts.readOnly ? '项目已归档，当前为只读；取消归档后才能编辑' : title,
       'aria-label': title,
       onClick: async () => {
+        if (opts.readOnly === true) return
         const handle = st && st._richEditor
         if (!handle) return
         if (cmd === 'link') {

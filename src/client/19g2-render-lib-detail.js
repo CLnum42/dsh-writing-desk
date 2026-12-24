@@ -2,6 +2,7 @@
       const st = S.transient.libDetailState
       const backFn = typeof onBack === 'function' ? onBack : closeLibDetail
       const note = st.id ? S.data.notes.find(n => n.id === st.id) : null
+      const archived = !!(S.data.project && S.data.project.archivedAt)
       const richAvail = richEditorAvailable()
       if (!st.doc) st.doc = legacyContentToRichDoc(st.content)
       const zoteroSourced = note && note.source && (note.source.kind === 'zotero-annotation' || note.source.kind === 'zotero-note')
@@ -26,7 +27,7 @@
         'aria-label': '笔记标题',
         'data-focus-key': 'lib-detail-title',
       })
-      titleInput.value = st.title
+      titleInput.value = st.title; if (archived) titleInput.readOnly = true
       const autosizeTitle = () => {
         try {
           titleInput.style.height = 'auto'
@@ -39,7 +40,7 @@
       const getTags = () => st.tags.split(/[,，]/).map(x => x.trim()).filter(Boolean)
       const setTags = tags => { st.tags = tags.join(', ') }
       const chipsHost = h('div', { class: 'wd-note-tagchips' })
-      const tagsInput = h('input', { class: 'wd-input wd-chip-input wd-note-tags-input', placeholder: '＋ 标签', title: '添加标签：输入后回车或逗号确认；退格删除最后一个', 'aria-label': '添加标签', 'data-focus-key': 'lib-detail-tags' })
+      const tagsInput = h('input', { class: 'wd-input wd-chip-input wd-note-tags-input', placeholder: '＋ 标签', title: archived ? '项目已归档，当前为只读' : '添加标签：输入后回车或逗号确认；退格删除最后一个', disabled: archived, 'aria-label': '添加标签', 'data-focus-key': 'lib-detail-tags' })
       // 标签行折叠：折叠态最多 3 枚 chip + 「+N」；编辑态才露出输入框（S.transient.noteTagEditing 记当前在编辑哪条笔记）
       const tagKey = () => st.id || '__new__'
       const isTagEditing = () => S.transient.noteTagEditing === tagKey()
@@ -48,9 +49,11 @@
       const tagToggle = h('button', {
         class: 'wd-note-tag-toggle',
         type: 'button',
+        disabled: archived,
         'aria-label': '添加 / 编辑标签',
         'aria-expanded': 'false',
         onClick: () => {
+          if (archived) return
           if (isTagEditing()) { commitTagInput(); S.transient.noteTagEditing = ''; paintChips(); return }
           S.transient.noteTagEditing = tagKey()
           paintChips()
@@ -59,7 +62,7 @@
       }, ic('plus', 12), tagToggleLabel)
 
       const contentArea = richAvail ? null : h('textarea', { class: 'wd-textarea wd-lib-detail-text', placeholder: '开始写…（摘录原文、写下自己的转述和评论都可以）', 'data-focus-key': 'lib-detail-content' })
-      if (contentArea) contentArea.value = st.content
+      if (contentArea) { contentArea.value = st.content; contentArea.readOnly = archived }
       const sourceHint = h('div', { class: 'wd-form-hint' })
       sourceHint.textContent = noteSourceHint(note) || (note && note.fromAnnotationId ? '这条笔记由一条 Zotero 批注提炼而来：原文已作为引文带入，下面由你写下自己的判断。' : '')
       const warn = h('div', { class: 'wd-err-text' })
@@ -90,6 +93,7 @@
       }
 
       const markDirty = () => {
+        if (archived) return
         st.templateUntouched = false
         st.title = titleInput.value
         if (contentArea) { st.content = contentArea.value; st.doc = markdownToRichDoc(st.content) }
@@ -105,12 +109,12 @@
       const paintChips = () => {
         chipsHost.innerHTML = ''
         const tags = getTags()
-        const editing = isTagEditing()
+        const editing = !archived && isTagEditing()
         const shown = editing ? tags : tags.slice(0, 3)
         for (const t of shown) {
           chipsHost.appendChild(h('span', { class: 'wd-note-tagchip' },
             h('span', null, '#' + t),
-            h('button', {
+            archived ? null : h('button', {
               type: 'button',
               class: 'wd-note-tagchip-x',
               title: `移除标签 #${t}`,
@@ -127,7 +131,8 @@
           ))
         }
         if (!editing && tags.length > shown.length) {
-          chipsHost.appendChild(h('button', {
+          if (archived) chipsHost.appendChild(h('span', { class: 'wd-note-tagchip wd-note-tagmore', title: `还有 ${tags.length - shown.length} 个标签` }, `+${tags.length - shown.length}`))
+          else chipsHost.appendChild(h('button', {
             type: 'button',
             class: 'wd-note-tagchip wd-note-tagmore',
             title: `还有 ${tags.length - shown.length} 个标签，点击展开编辑`,
@@ -147,6 +152,7 @@
         tagToggleLabel.textContent = editing ? '完成' : (tags.length ? '标签' : '添加标签')
       }
       const commitTagInput = () => {
+        if (archived) return
         const parts = tagsInput.value.split(/[,，]/).map(x => x.trim()).filter(Boolean)
         if (!parts.length) return
         const cur = getTags()
@@ -242,7 +248,8 @@
       // 页脚只放「处理这条笔记」的高频动作：标为已整理 / 挂章节 / 插入正文；删除、打开来源、AI 摘要移到头部与正文上方
       const inboxBtn = h('button', {
         class: 'wd-btn wd-btn-sm' + (inInbox() ? ' wd-btn-primary' : ''),
-        title: '整理状态：标为已整理表示这条笔记你已经加工过（与是否挂章节无关）；再点可移回收件箱',
+        disabled: archived,
+        title: archived ? '项目已归档，当前为只读；取消归档后才能修改整理状态' : '整理状态：标为已整理表示这条笔记你已经加工过（与是否挂章节无关）；再点可移回收件箱',
         onClick: async () => {
           if (!st.id) return
           const ok = await saveNow()
@@ -260,7 +267,8 @@
       const chapterTitles = linkedChapterTitles(st.id)
       const chapterBtn = h('button', {
         class: 'wd-btn wd-btn-sm',
-        title: chapterTitles.length ? `已挂在：${chapterTitles.join('、')}。点击勾选 / 取消要挂的章节（不写入正文）` : '选择要挂的章节（不写入正文）',
+        disabled: archived,
+        title: archived ? '项目已归档，当前为只读；取消归档后才能修改章节关联' : (chapterTitles.length ? `已挂在：${chapterTitles.join('、')}。点击勾选 / 取消要挂的章节（不写入正文）` : '选择要挂的章节（不写入正文）'),
         'aria-haspopup': 'menu',
         onClick: e => { if (!st.id) return; openMenu(e.currentTarget, noteChapterMenuItems(st.id), 'right') },
       }, ic(chapterTitles.length ? 'link' : 'plus', 13), chapterTitles.length ? `已挂 ${chapterTitles.length} 章 ▾` : '挂到章节…')
@@ -342,10 +350,12 @@
         },
       }, ic('more', 15))
       if (!overflow.length) footMoreBtn.style.display = 'none'
+      if (archived && overflow.length) { footMoreBtn.disabled = true; footMoreBtn.title = '项目已归档，当前为只读；取消归档后才能插入、挂接或发布笔记' }
       const detailExtBtn = st.id && note ? h('button', {
         class: 'wd-btn wd-btn-sm wd-note-foot-ext', type: 'button',
+        disabled: archived,
         dataset: { noteFootExt: zoteroSourced ? 'zotero' : 'default' },
-        title: zoteroSourced ? '在 Zotero 中打开这条笔记' : '用系统默认应用打开（在大视窗阅读 / 编辑这条笔记）',
+        title: archived ? '项目已归档，当前为只读；取消归档后才能用默认应用打开' : (zoteroSourced ? '在 Zotero 中打开这条笔记' : '用系统默认应用打开（在大视窗阅读 / 编辑这条笔记）'),
         onClick: async () => {
           const ok = await flushLibDetailNote()
           if (!ok) return
@@ -365,7 +375,7 @@
       st._postCreateBtns = footer.filter(b => b && (b.textContent === '标为已整理' || b.textContent === '移回收件箱' || /挂到章节|已挂/.test(b.textContent || '')))
 
       const editorMount = richAvail ? h('div', { class: 'wd-rich-editor wd-lib-detail-editor' }) : null
-      const richTools = richAvail ? buildRichNoteToolbar(st, {}) : null
+      const richTools = richAvail ? buildRichNoteToolbar(st, { readOnly: archived }) : null
       const richBox = richAvail ? h('div', { class: 'wd-rich-box wd-note-richbox' }, richTools.el, editorMount) : null
       if (richTools) richTools.paint()
 
@@ -377,6 +387,7 @@
           const handle = mountRichEditor(editorMount, {
             doc: st.doc,
             placeholder: '在这里写笔记…',
+            readOnly: archived,
             onChange: nextDoc => {
               st.doc = nextDoc
               st.content = richDocToMarkdown(nextDoc)
@@ -401,6 +412,7 @@
             // 极端情况（打包缺失 / 挂载失败）：退回纯文本编辑，保证笔记仍可修改。
             const ta = h('textarea', { class: 'wd-textarea wd-lib-detail-text', placeholder: '开始写…', 'data-focus-key': 'lib-detail-content' })
             ta.value = st.content
+            ta.readOnly = archived
             ta.addEventListener('input', () => { st.content = ta.value; st.doc = markdownToRichDoc(ta.value); markDirty() })
             ta.addEventListener('keydown', onKey)
             ta.addEventListener('blur', () => { if (st.dirty && !st.saving) saveNow() })
@@ -443,6 +455,7 @@
         onSummary: runSummary,
         onKeypoints: runKeypoints,
       })
+      if (archived && aiMenuBtn) { aiMenuBtn.disabled = true; aiMenuBtn.title = '项目已归档，当前为只读；取消归档后才能生成 AI 摘要 / 要点' }
       // 摘要与要点合成一条单行信息条（点开才展开全文），无任何内容时不占位
       const aiStrip = buildNoteAIStrip({
         aiText, aiStale, aiBusy,
@@ -466,7 +479,7 @@
           if (cur && cur.source && cur.source.kind === 'file-block') items.push({ label: '回到原文', icon: 'file', onClick: () => openSourceLocateModal(cur) })
           else if (cur && cur.source && cur.source.kind === 'image-file') items.push({ label: '打开原图', icon: 'external', onClick: () => openExternal('file', cur.source.fileId) })
           items.push({ label: '修订历史…', icon: 'history', onClick: () => openNoteHistoryModal(st.id) })
-          items.push({ divider: true }, { label: '删除这条笔记', icon: 'trash', onClick: deleteNoteFromDetail })
+          items.push({ divider: true }, { label: '删除这条笔记', icon: 'trash', disabled: archived, onClick: deleteNoteFromDetail })
           openMenu(e.currentTarget, items, 'right')
         },
       }, ic('more', 15)) : null

@@ -127,14 +127,14 @@
         h('div', { class: 'wd-comment-foot' },
           h('span', { class: 'grow' }),
           orphan
-            ? h('button', { class: 'wd-linkbtn', type: 'button', title: '在当前光标处（或本章末尾）重新插入注释标记', onClick: e => { e.stopPropagation(); reinsertCommentMarker(chapter, comment.id) } }, '插回正文')
+            ? h('button', { class: 'wd-linkbtn', type: 'button', disabled: projectIsArchived(), title: projectIsArchived() ? '项目已归档，当前为只读；取消归档后才能修改注释' : '在当前光标处（或本章末尾）重新插入注释标记', onClick: e => { e.stopPropagation(); reinsertCommentMarker(chapter, comment.id) } }, '插回正文')
             : null,
           h('button', {
-            class: 'wd-linkbtn wd-comment-editbtn', type: 'button', title: '编辑注释内容（可插入结构化文献引用）', 'aria-label': `编辑注释 [${badge}]`,
+            class: 'wd-linkbtn wd-comment-editbtn', type: 'button', disabled: projectIsArchived(), title: projectIsArchived() ? '项目已归档，当前为只读；取消归档后才能编辑注释' : '编辑注释内容（可插入结构化文献引用）', 'aria-label': `编辑注释 [${badge}]`,
             onClick: e => { e.stopPropagation(); openEditor(e.currentTarget) },
           }, '编辑'),
           h('button', {
-            class: 'wd-iconbtn wd-danger', type: 'button', title: '删除注释（同时移除正文标记）', 'aria-label': '删除注释',
+            class: 'wd-iconbtn wd-danger', type: 'button', disabled: projectIsArchived(), title: projectIsArchived() ? '项目已归档，当前为只读；取消归档后才能删除注释' : '删除注释（同时移除正文标记）', 'aria-label': '删除注释',
             onClick: e => { e.stopPropagation(); deleteComment(chapter.id, comment.id) },
           }, ic('trash', 12)),
         ),
@@ -154,7 +154,8 @@
         h('div', { class: 'wd-comments-empty-t' }, '还没有注释'),
         h('div', { class: 'wd-comments-empty-d' }, '在正文里选中文字后点浮条「注释」，或直接在光标处添加。注释按正文顺序自动编号，导出时可作为脚注或尾注。'),
         chapterId ? h('button', {
-          class: 'wd-btn wd-btn-sm wd-comments-empty-act', type: 'button',
+          class: 'wd-btn wd-btn-sm wd-comments-empty-act', type: 'button', disabled: projectIsArchived(),
+          title: projectIsArchived() ? '项目已归档，当前为只读；取消归档后才能添加注释' : undefined,
           onClick: () => createCommentAtCurrentPosition(chapterId),
         }, ic('plus', 12), '在光标处添加注释') : null,
       )
@@ -169,7 +170,7 @@
         h('div', { class: 'wd-comments-summary wd-comments-actionrow' },
           h('span', null, `共 ${info.list.length} 条`, info.orphans.length ? h('span', { class: 'wd-comments-orphan-n' }, ` · ${info.orphans.length} 条标记已丢失`) : null),
           h('span', { class: 'grow' }),
-          h('button', { class: 'wd-linkbtn wd-mat-action', type: 'button', title: '在正文当前光标处插入注释标记', onClick: () => createCommentAtCurrentPosition(chapter.id) }, '+ 添加注释'),
+          h('button', { class: 'wd-linkbtn wd-mat-action', type: 'button', disabled: projectIsArchived(), title: projectIsArchived() ? '项目已归档，当前为只读；取消归档后才能添加注释' : '在正文当前光标处插入注释标记', onClick: () => createCommentAtCurrentPosition(chapter.id) }, '+ 添加注释'),
         ),
         h('div', { class: 'wd-comments-list' }, commentListItems(chapter, info)),
       ]

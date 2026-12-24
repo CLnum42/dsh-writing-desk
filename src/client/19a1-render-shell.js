@@ -198,7 +198,7 @@
                 : h('div', { class: 'wd-home-empty' }, emptyState({
                     icon: 'folder',
                     title: '还没有写作项目',
-                    hint: '点击「新建写作项目」开始：项目会自动在 Zotero 的「写作项目」文件夹下建立对应集合，文献、笔记、大纲和草稿都在项目里管理。',
+                    hint: '点击「新建写作项目」开始：可以绑定 Zotero 的「写作项目」集合（文献、笔记、大纲和草稿都在项目里管理），也可以暂不绑定 Zotero、只创建本地写作项目。',
                     block: true,
                     action: newBtn('wd-btn wd-btn-primary wd-btn-sm'),
                   }))),

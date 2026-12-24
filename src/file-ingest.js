@@ -66,15 +66,22 @@ export function createFileIngestService({ store, mustWritableProject }) {
       }
       record.hasText = Boolean(text)
       store.writeFileBlob(id, storedName, buf)
-      return store.withProject(id, async () => {
-        mustWritableProject(id)
-        if (text) store.saveFileText(id, fid, text)
-        const files = store.getFiles(id)
-        files.push(record)
-        store.saveFiles(id, files)
-        store.touchProject(id)
-        return { file: { ...record, text, hasText: Boolean(text) } }
-      })
+      try {
+        return await store.withProject(id, async () => {
+          mustWritableProject(id)
+          if (text) store.saveFileText(id, fid, text)
+          const files = store.getFiles(id)
+          files.push(record)
+          store.saveFiles(id, files)
+          store.touchProject(id)
+          return { file: { ...record, text, hasText: Boolean(text) } }
+        })
+      } catch (error) {
+        // 元数据保存失败时回滚本次已落盘的附件与提取文字，避免留下界面不可见的孤儿文件
+        try { store.removeFileBlob(id, storedName) } catch { /* ignore */ }
+        try { store.deleteFileText(id, fid) } catch { /* ignore */ }
+        throw error
+      }
     },
 
     async uploadFileRaw(req, res, id) {

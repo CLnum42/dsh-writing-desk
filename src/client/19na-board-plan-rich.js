@@ -255,6 +255,7 @@ function boardPlanEnsureDoc(node) {
 
 /** 编辑器内容变动：写回 planDoc、派生 plan（不含笔记链接文字）、同步 noteIds。 */
 function boardPlanCommitDoc(nodeId, rawDoc) {
+  if (projectIsArchived()) return null
   const hit = findChapter(S.data.outline || [], nodeId)
   if (!hit) return null
   let doc = normalizeRichDoc(rawDoc)
@@ -339,6 +340,7 @@ function boardPlanCloseSettingsPopover() {
 }
 
 function toggleBoardPlanSettingsPopover(anchor) {
+  if (projectIsArchived()) { toast('项目已归档，当前为只读；取消归档后才能修改写作设定', 'warn'); return }
   if (S.transient.boardPlanSetPop) { boardPlanCloseSettingsPopover(); return }
   try { closeAiPopover() } catch { /* ignore */ }
   try { closeMenus() } catch { /* ignore */ }
@@ -349,8 +351,9 @@ function toggleBoardPlanSettingsPopover(anchor) {
   const node = hit.node
   const lvl = levelName(hit.depth)
   const title = nodeTitle(node, hit.depth)
+  const archived = projectIsArchived()
   const reqArea = h('textarea', {
-    class: 'wd-textarea wd-plan-req', rows: 3,
+    class: 'wd-textarea wd-plan-req', rows: 3, readOnly: archived,
     placeholder: `本${lvl}要回应什么问题、侧重什么、哪些不展开（可选，供 AI 起草参考）`,
     'aria-label': '写作要求',
   })
@@ -358,10 +361,11 @@ function toggleBoardPlanSettingsPopover(anchor) {
   const targetHint = h('div', { class: 'wd-field-err wd-plan-target-hint', dataset: { targetHint: '1' }, role: 'alert' })
   const targetInput = h('input', {
     class: 'wd-input', type: 'text', inputmode: 'numeric', pattern: '[0-9]*', autocomplete: 'off',
-    placeholder: '如 3000', 'aria-label': '目标字数',
+    placeholder: '如 3000', 'aria-label': '目标字数', disabled: archived,
     value: node.targetWords ? String(node.targetWords) : '',
   })
   const saveReq = () => {
+    if (archived) return
     const h2 = findChapter(S.data.outline || [], node.id)
     if (!h2) return
     h2.node.requirement = String(reqArea.value || '').slice(0, 5000)
@@ -371,6 +375,7 @@ function toggleBoardPlanSettingsPopover(anchor) {
   reqArea.addEventListener('input', saveReq)
   // 4.3：目标字数走统一的数字校验（非法输入失焦清空并说明，不静默写 0）
   bindTargetWordsInput(targetInput, targetHint, () => { const h2 = findChapter(S.data.outline || [], node.id); return h2 ? h2.node.targetWords : 0 }, v => {
+    if (archived) return
     const h2 = findChapter(S.data.outline || [], node.id)
     if (!h2) return
     h2.node.targetWords = v

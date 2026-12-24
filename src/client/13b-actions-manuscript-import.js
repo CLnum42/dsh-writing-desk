@@ -6,6 +6,7 @@
      * 图片不随稿导入（保留图题文字并告知数量）；替换模式导入前服务端会自动留一份 before-import 快照。
      */
     function openImportManuscriptModal() {
+      if (projectIsArchived()) { toast('项目已归档，当前为只读；取消归档后才能导入稿件', 'warn'); return }
       if (!S.data.project) return
       let pickedFile = null
       const fileInput = h('input', { type: 'file', accept: '.md,.markdown,.docx', style: { display: 'none' }, 'aria-hidden': 'true', tabIndex: '-1' })

@@ -40,14 +40,16 @@
     }
     /** 笔记卡片行尾的「用默认应用打开」小钮：写成本地 Markdown 后交给系统默认应用，供长笔记大视窗阅读 / 编辑。 */
     function noteOpenDefaultBtn(n, className) {
+      const archived = projectIsArchived()
       return h('button', {
-        type: 'button',
+        type: 'button', disabled: archived,
         class: 'wd-iconbtn wd-note-open' + (className ? ' ' + className : ''),
-        title: '用默认应用打开（在更大视窗阅读 / 编辑这条笔记）',
+        title: archived ? '项目已归档，当前为只读；取消归档后才能用默认应用打开' : '用默认应用打开（在更大视窗阅读 / 编辑这条笔记）',
         'aria-label': '用默认应用打开这条笔记',
         dataset: { noteOpenDefault: '1' },
         onClick: e => {
           if (e && e.stopPropagation) e.stopPropagation()
+          if (archived) return
           openExternal('note', n && n.id, { defaultApp: true })
         },
       }, ic('external', 13))

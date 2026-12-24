@@ -168,6 +168,8 @@
     /** 章节相关的变化（选中、增删、移动、定稿、导入、恢复、挂接材料）会波及的分区。 */
     function refreshChapterView() {
       refreshRegions(['outline', 'center', 'materials', 'dock', 'lib'])
+      // 章节增删 / 移动 / 空章变化也会改变顶部步骤条的待写、未归类与未提交计数；这里只更新既有节点，不整页重绘
+      try { refreshFlowNavBadges() } catch { /* ignore */ }
     }
 
     /** 3.1 skip link「跳到正文」：把焦点交给当前章节正文（富文本优先，旧 textarea 兜底）。 */

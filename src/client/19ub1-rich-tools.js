@@ -13,8 +13,8 @@ function buildRichCommandToolbar(target, paintRef, extraClass, ariaLabel, opts) 
       const active = cur && cur.handle ? richEditorActiveState(cur.handle) : {}
       const inTable = !!(cur && cur.handle && richEditorInTable(cur.handle))
       const map = { bold: 'strong', italic: 'em', h2: 'h2', h3: 'h3', quote: 'quote', bullet: 'bullet', ordered: 'ordered' }
-      const disabled = !cur
-      // ②③④ 同一口径：未激活编辑器时整条工具条退到空闲态（按钮禁用、颜色退到 text3），聚焦或点进正文后恢复
+      const disabled = !cur || projectIsArchived()
+      // ②③④ 同一口径：未激活编辑器时整条工具条退到空闲态（按钮禁用、颜色退到 text3），聚焦或点进正文后恢复；归档只读时始终禁用
       if (barEl) barEl.classList.toggle('is-idle', disabled)
       for (const btn of bar.querySelectorAll('.wd-rich-tool')) {
         btn.disabled = disabled
@@ -52,7 +52,7 @@ function buildRichCommandToolbar(target, paintRef, extraClass, ariaLabel, opts) 
   paintRef.paint = paint
   const withTarget = (fn, opts = {}) => () => {
     const cur = target()
-    if (!cur || !cur.handle) return
+    if (!cur || !cur.handle || projectIsArchived()) return
     fn(cur)
     if (opts.focus !== false) { try { cur.handle.focus() } catch { /* ignore */ } }
     paint()

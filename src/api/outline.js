@@ -192,7 +192,8 @@ export function createOutlineHandlers(shared) {
         const parsed = parseManuscriptUpload(body, { docTitle: project.name || '', projectName: project.name || '' })
         const mode = body && body.mode === 'replace' ? 'replace' : 'append'
         if (mode === 'replace') {
-          try { createSnapshot(store, id, { label: '导入完整稿件前自动备份', reason: 'before-import' }) } catch { /* 快照失败不阻塞导入 */ }
+          // 覆盖导入前必须先成功留存快照；快照或版本索引损坏时中止，原大纲保持不变
+          createSnapshot(store, id, { label: '导入完整稿件前自动备份', reason: 'before-import' })
         }
         const existing = mode === 'append' ? store.getOutline(id) : []
         const built = assembleManuscriptOutline({ existing, parsed, mode })

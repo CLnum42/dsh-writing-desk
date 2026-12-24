@@ -132,6 +132,19 @@ export function createGitBackupOps(env) {
         oldDir = ''
         throw error
       }
+      // 先接上 Git 设置：写入失败时 oldDir 仍在同级目录，catch 可把新数据换出并完整恢复旧数据。
+      // 设置写入成功即视为恢复已提交；旧数据归档、日志与状态读取失败不再回滚已恢复的数据。
+      const nextSettings = { ...cur, enabled: true, remoteUrl: parsed.url, remotePrivateVerified: !!parsed.github || cur.remotePrivateVerified, branch }
+      if (parsed.github) nextSettings.githubSlug = parsed.github.slug
+      nextSettings.state = { ...cur.state, lastError: null, lastAttemptAt: nowIso(), lastSyncAt: nowIso() }
+      nextSettings.state.lastCommit = null
+      nextSettings.state.lastCommitAt = null
+      nextSettings.state.lastMessage = null
+      nextSettings.state.lastPushAt = null
+      nextSettings.state.lastPushOk = null
+      nextSettings.state.lastSyncKind = 'restore-clone'
+      nextSettings.state.lastWarning = null
+      writeSettings(nextSettings)
       // 旧数据留在新数据目录的 backups/pre-restore-git/<stamp>/（backups/ 被 Git 忽略，也不进备份包）。
       let preRestorePath = ''
       try {
@@ -144,18 +157,6 @@ export function createGitBackupOps(env) {
         preRestorePath = oldDir // 跨盘等情况：保留在同级目录，路径照实返回
         oldDir = ''
       }
-      // 恢复后把 Git 设置接上这个仓库：继续自动备份，下次写入时提交到同一分支。
-      const nextSettings = { ...cur, enabled: true, remoteUrl: parsed.url, remotePrivateVerified: !!parsed.github || cur.remotePrivateVerified, branch }
-      if (parsed.github) nextSettings.githubSlug = parsed.github.slug
-      nextSettings.state = { ...cur.state, lastError: null, lastAttemptAt: nowIso(), lastSyncAt: nowIso() }
-      nextSettings.state.lastCommit = null
-      nextSettings.state.lastCommitAt = null
-      nextSettings.state.lastMessage = null
-      nextSettings.state.lastPushAt = null
-      nextSettings.state.lastPushOk = null
-      nextSettings.state.lastSyncKind = 'restore-clone'
-      nextSettings.state.lastWarning = null
-      writeSettings(nextSettings)
       // 清理可能排队中的延迟自动同步，让恢复后的首次同步由用户 / 自动写入自然触发。
       clearWriteTimer()
       appendLog({ kind: 'restore-clone', ok: true, branch, projects: projectDirs.length })
@@ -168,7 +169,7 @@ export function createGitBackupOps(env) {
         projects: projectSummaries,
         previousHead: oldHead.ok ? oldHead.stdout.trim() : null,
         preRestorePath,
-        settings: await status(),
+        settings: await status().catch(() => null),
       }
     } catch (error) {
       if (swapped) {

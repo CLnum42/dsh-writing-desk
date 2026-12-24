@@ -176,7 +176,7 @@
     }
 
     function gitSyncSuffix(g) {
-      if (!g) return ''
+      if (!g || g.skipped) return ''
       if (g.ok && g.pushed) return '，已同步推送到 GitHub'
       if (g.ok && g.committed && !g.pushed) return '（本地 Git 已提交，未推送到 GitHub）'
       if (g.ok) return '（GitHub 已是最新）'

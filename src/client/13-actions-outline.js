@@ -5,6 +5,7 @@
 
     function addChapter(parentId = null) {
       if (!S.data.project) return null
+      if (projectIsArchived()) { toast('项目已归档，当前为只读；取消归档后才能修改章节结构', 'warn'); return null }
       let depth = 0
       let parentHit = null
       if (parentId) {
@@ -55,6 +56,7 @@
     }
 
     function deleteChapter(chapterId) {
+      if (projectIsArchived()) { toast('项目已归档，当前为只读；取消归档后才能修改章节结构', 'warn'); return }
       const hit = findChapter(S.data.outline, chapterId)
       if (!hit) return
       confirmDialog({ title: '删除章节', message: `确定删除章节「${hit.node.title}」${hit.node.children?.length ? `及其 ${hit.node.children.length} 个子章节` : ''}吗？\n（该操作会随自动保存生效；需要找回时可从历史版本恢复）`, confirmText: '删除', danger: true }).then(ok => {
@@ -74,6 +76,7 @@
     }
 
     function moveChapter(chapterId, dir) {
+      if (projectIsArchived()) { toast('项目已归档，当前为只读；取消归档后才能修改章节结构', 'warn'); return }
       const hit = findChapter(S.data.outline, chapterId)
       if (!hit) return
       const j = hit.index + dir
@@ -96,6 +99,7 @@
     /** 拖拽落点：before / after 放到目标同级，inside 放进目标成为最后一个子章节。 */
     function moveChapterTo(id, targetId, position) {
       if (!S.data.project || !id || !targetId || id === targetId) return false
+      if (projectIsArchived()) { toast('项目已归档，当前为只读；取消归档后才能修改章节结构', 'warn'); return false }
       if (isDescendantOrSelf(id, targetId)) { toast('不能把章节移到它自己的子章节里', 'warn'); return false }
       const src = findChapter(S.data.outline, id)
       const tgt = findChapter(S.data.outline, targetId)
@@ -126,6 +130,7 @@
 
     function addSiblingChapter(chapterId) {
       if (!S.data.project) return null
+      if (projectIsArchived()) { toast('项目已归档，当前为只读；取消归档后才能修改章节结构', 'warn'); return null }
       const hit = findChapter(S.data.outline, chapterId)
       if (!hit) return null
       const node = newChapter(`新${levelName(hit.depth)}`)
@@ -220,6 +225,7 @@
 
     /** 重命名章节：空白标题忽略（保留原名），超过 60 字拒绝，否则写回并按章节级刷新。 */
     function renameChapter(chapterId, rawTitle) {
+      if (projectIsArchived()) { toast('项目已归档，当前为只读；取消归档后才能修改章节标题', 'warn'); return false }
       const hit = findChapter(S.data.outline, chapterId)
       if (!hit) return false
       const next = String(rawTitle || '').replace(/\s+/g, ' ').trim()
@@ -232,6 +238,7 @@
     }
 
     function openImportOutlineModal() {
+      if (projectIsArchived()) { toast('项目已归档，当前为只读；取消归档后才能导入大纲', 'warn'); return }
       const ta = h('textarea', { class: 'wd-textarea', rows: 10, placeholder: '# 一级标题\n## 1.1 二级标题\n# 下一章…', style: { width: '100%' } })
       const modeSel = h('select', { class: 'wd-select' }, h('option', { value: 'replace' }, '替换现有大纲'), h('option', { value: 'append' }, '追加到现有大纲末尾'))
       const status = h('div', { class: 'wd-form-hint' })

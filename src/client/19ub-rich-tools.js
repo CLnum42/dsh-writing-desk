@@ -375,7 +375,9 @@ function buildRichHistoryBar(target) {
     return btn
   }
   const saveTitle = '立即保存全部修改（⌘S）'
-  const saveBtn = makeBtn('save', saveTitle, 'save')
+  const archived = projectIsArchived()
+  const saveBtn = makeBtn('save', archived ? '项目已归档，当前为只读；取消归档后才能保存修改' : saveTitle, 'save')
+  if (archived) saveBtn.disabled = true
   const undoBtn = makeBtn('undo', '撤销键入（⌘Z）', 'undo')
   const redoBtn = makeBtn('redo', '重做键入（⇧⌘Z）', 'redo')
   // 「本章修订历史」低频，移入工具条的 ⋯ 菜单（见 buildRichCommandToolbar / buildRichPlanToolbar），顶行只留保存 / 撤销 / 重做
@@ -405,7 +407,7 @@ function buildRichHistoryBar(target) {
       const hasProject = !!(typeof S !== 'undefined' && S && S.data && S.data.project)
       const canUndo = !!(handle && richEditorCanUndo(handle))
       const canRedo = !!(handle && richEditorCanRedo(handle))
-      saveBtn.disabled = !hasProject || saving
+      saveBtn.disabled = !hasProject || saving || archived
       undoBtn.disabled = !handle || !canUndo
       redoBtn.disabled = !handle || !canRedo
     } catch { /* ignore */ }
@@ -424,7 +426,7 @@ function buildRichHistoryBar(target) {
   undoBtn.addEventListener('click', runCmd('undo'))
   redoBtn.addEventListener('click', runCmd('redo'))
   saveBtn.addEventListener('click', () => {
-    if (saving) return
+    if (saving || archived) return
     const hasProject = !!(typeof S !== 'undefined' && S && S.data && S.data.project)
     if (!hasProject) return
     clearSavedFlash()

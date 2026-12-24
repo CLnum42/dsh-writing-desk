@@ -129,7 +129,8 @@
           let msg = `已提交版本「${versionLabel}」`
           let kind = ''
           if (g) {
-            if (g.ok && g.pushed) msg += '，已同步推送到 GitHub'
+            if (g.skipped) { /* 未配置 Git 云端备份：本地版本已提交，不提示云端失败 */ }
+            else if (g.ok && g.pushed) msg += '，已同步推送到 GitHub'
             else if (g.ok && g.committed && !g.pushed) msg += '（本地 Git 已提交，未推送到 GitHub）'
             else if (g.ok) msg += '（GitHub 已是最新）'
             else if (g.pushError) { msg += '；但 GitHub 推送失败，稍后会自动重试：' + g.pushError; kind = 'warn' }

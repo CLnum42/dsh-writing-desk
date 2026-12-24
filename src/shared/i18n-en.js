@@ -95,7 +95,7 @@ export const I18N_EN = {
   '忽略本次提醒': 'Dismiss this reminder',
   '没有进行中的项目；已归档的项目在下方，可随时取消归档。': 'No active projects; archived projects are listed below and can be unarchived anytime.',
   '还没有写作项目': 'No writing projects yet',
-  '点击「新建写作项目」开始：项目会自动在 Zotero 的「写作项目」文件夹下建立对应集合，文献、笔记、大纲和草稿都在项目里管理。': 'Click “New writing project” to begin: a matching collection is created under “写作项目” in Zotero, and references, notes, outline and drafts live in the project.',
+  '点击「新建写作项目」开始：可以绑定 Zotero 的「写作项目」集合（文献、笔记、大纲和草稿都在项目里管理），也可以暂不绑定 Zotero、只创建本地写作项目。': 'Click “New writing project” to begin: bind a “写作项目” collection in Zotero (references, notes, outline and drafts live in the project), or skip Zotero and create a local-only writing project.',
   '项目操作（标记重要 / 归档 / 移到回收站）': 'Project actions (pin / archive / move to trash)',
   '项目操作': 'Project actions',
   '取消重要标记': 'Unmark important',

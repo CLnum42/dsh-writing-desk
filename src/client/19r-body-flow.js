@@ -329,8 +329,8 @@
             h('span', { class: 'grow' }),
             h('button', {
               class: 'wd-linkbtn wd-mat-action', type: 'button',
-              title: '在当前节光标处插入注释标记（也可在正文选中文字后用浮条「注释」）',
-              disabled: !activeId,
+              title: projectIsArchived() ? '项目已归档，当前为只读；取消归档后才能添加注释' : '在当前节光标处插入注释标记（也可在正文选中文字后用浮条「注释」）',
+              disabled: !activeId || projectIsArchived(),
               onClick: () => { if (activeId) createCommentAtCurrentPosition(activeId) },
             }, '+ 添加注释'),
           ),

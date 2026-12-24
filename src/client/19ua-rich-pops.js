@@ -105,6 +105,7 @@ function closeCommentCitationPicker() {
 }
 
 function openRichCommentPopover(anchorEl, handle = null, chapter, comment, opts = {}) {
+  if (projectIsArchived()) { toast('项目已归档，当前为只读；取消归档后才能编辑注释', 'warn'); return }
   if (!chapter || !comment) return
   closeRichCommentPopover()
   closeRichCitePicker()

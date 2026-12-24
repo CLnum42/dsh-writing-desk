@@ -116,7 +116,7 @@ async function J(method, p, body) {
   return { status: res.status, json }
 }
 try {
-  const created = await J('POST', '/projects', { name: '稿件导入接口测试' })
+  const created = await J('POST', '/projects', { name: '稿件导入接口测试', zotero: { mode: 'none' } })
   check('接口：创建测试项目', created.status === 200 && created.json && created.json.project, JSON.stringify(created.json).slice(0, 200))
   const pid = created.json.project.id
   const saved = await J('PUT', `/projects/${pid}/outline`, { chapters: [{ id: 'ch_old', title: '原有一章', draft: '原有正文。', children: [] }] })
@@ -131,6 +131,14 @@ try {
   check('接口：baseRevision 过期返回 409 OUTLINE_CONFLICT', conflict.status === 409 && conflict.json && conflict.json.code === 'OUTLINE_CONFLICT', JSON.stringify(conflict.json))
 
   const cur = await J('GET', `/projects/${pid}/outline`)
+  fs.writeFileSync(`${dataDir}/projects/${pid}/versions.json`, '{broken')
+  const failedSnapshot = await J('POST', `/projects/${pid}/manuscript/import`, { mode: 'replace', baseRevision: cur.json.revision, markdown: '# 快照失败不应覆盖\n\n新正文。', filename: '不应导入.md', format: 'md' })
+  const afterFailed = await J('GET', `/projects/${pid}/outline`)
+  check('接口：替换导入前快照失败（版本索引损坏）→ 中止导入，原大纲与修订号不变',
+    failedSnapshot.status >= 500 && /损坏/.test(String(failedSnapshot.json && failedSnapshot.json.error || ''))
+      && afterFailed.json.revision === cur.json.revision && afterFailed.json.chapters.length === cur.json.chapters.length
+      && afterFailed.json.chapters.some(c => c.title === '导入第一章') && !afterFailed.json.chapters.some(c => c.title === '快照失败不应覆盖'),
+    JSON.stringify({ status: failedSnapshot.status, error: failedSnapshot.json && failedSnapshot.json.error, revision: afterFailed.json && afterFailed.json.revision, expectedRevision: cur.json.revision, titles: afterFailed.json && afterFailed.json.chapters && afterFailed.json.chapters.map(c => c.title) }))
   const impDocx = await J('POST', `/projects/${pid}/manuscript/import`, { mode: 'replace', baseRevision: cur.json.revision, dataBase64: docxBuf.toString('base64'), filename: '外部稿件.docx', format: 'docx' })
   check('接口：替换导入 DOCX → 旧章节被替换、脚注进注释', impDocx.status === 200 && impDocx.json.imported === 2 && impDocx.json.chapters.length === 2 && !impDocx.json.chapters.some(c => c.id === 'ch_old') && impDocx.json.chapters[0].comments.length === 1 && impDocx.json.format === 'docx', JSON.stringify({ status: impDocx.status, err: impDocx.json && impDocx.json.error, imported: impDocx.json && impDocx.json.imported }))
   const vers = await J('GET', `/projects/${pid}/versions`)

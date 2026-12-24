@@ -20,6 +20,7 @@
 
     function openImportCenter(section) {
       if (!S.data.project) return
+      if (projectIsArchived()) { toast('项目已归档，当前为只读；取消归档后才能导入', 'warn'); return }
       const key = IMPORT_LEGACY_SECTION[section] || (IMPORT_CENTER_SECTIONS.some(x => x[0] === section) ? section : 'zotero')
       S.transient.importCenterSection = key
       S.transient.importPanelTabKey = key

@@ -18,7 +18,8 @@ function boardPlanRichSection(sec, opts) {
       // ③ 右栏规划：笔记总数已显示在页签「规划 5」上，小节头不再重复「N 条笔记」
       inMat ? null : h('span', { class: 'wd-plan-sec-note-n' }, noteCount ? `${noteCount} 条笔记` : ''),
       h('button', {
-        class: 'wd-iconbtn wd-plan-addbtn', type: 'button', title: '给这一节插入笔记链接', 'aria-label': '给这一节插入笔记链接',
+        class: 'wd-iconbtn wd-plan-addbtn', type: 'button', disabled: projectIsArchived(),
+        title: projectIsArchived() ? '项目已归档，当前为只读；取消归档后才能插入笔记链接' : '给这一节插入笔记链接', 'aria-label': '给这一节插入笔记链接',
         onClick: e => { e.stopPropagation(); openLinksModal('note', nodeKey, { planMode: true, onApplied: res => boardPlanApplyPickerResult(nodeKey, res) }) },
       }, ic('plus', 12)),
     ),

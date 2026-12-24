@@ -212,6 +212,7 @@
 
     /** 当前光标 / 选区处新建注释，随后打开右栏注释页并聚焦内容输入框。 */
     function createCommentAtCurrentPosition(chapterId) {
+      if (projectIsArchived()) { toast('项目已归档，当前为只读；取消归档后才能添加注释', 'warn'); return }
       const hit = findChapter(S.data.outline || [], chapterId)
       if (!hit) return null
       const node = hit.node
@@ -480,6 +481,7 @@
     }
 
     async function deleteComment(chapterId, commentId) {
+      if (projectIsArchived()) { toast('项目已归档，当前为只读；取消归档后才能删除注释', 'warn'); return false }
       const hit = findChapter(S.data.outline || [], chapterId)
       if (!hit) return
       const chapter = hit.node
@@ -517,6 +519,7 @@
 
     /** 孤立注释（标记丢了）重新插回正文：优先插在当前光标处，否则插到该章末尾。 */
     function reinsertCommentMarker(chapter, commentId) {
+      if (projectIsArchived()) { toast('项目已归档，当前为只读；取消归档后才能修改注释', 'warn'); return }
       if (!chapter) return
       const list = commentsOf(chapter)
       const comment = list.find(c => c.id === commentId)

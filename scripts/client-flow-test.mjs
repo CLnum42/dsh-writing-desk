@@ -674,8 +674,16 @@ function makeFetch() {
       if (k !== 'abstract') { out.keywords = ['翻译研究', '《鹿鼎记》', '语料库']; out.meta.keywords = out.keywords.join('；') }
       return json(out)
     }
+    if (method === 'POST' && p === '/projects') {
+      server.createProjectCalls = server.createProjectCalls || []
+      server.createProjectCalls.push(JSON.parse(JSON.stringify(body || {})))
+      return json({ project: { id: 'p_new', name: body && body.name || '新项目', archivedAt: null, createdAt: '2026-12-24T00:00:00.000Z', updatedAt: '2026-12-24T00:00:00.000Z' }, refs: [], warning: '' })
+    }
     if (method === 'DELETE' && p === '/projects/p1') { server.projects = (server.projects || []).filter(x => x.id !== 'p1'); return json({ ok: true, backupId: 'p1-123', projectId: 'p1', name: server.project.name }) }
-    if (method === 'GET' && p === '/projects') return json({ projects: JSON.parse(JSON.stringify(server.projects || [server.project])), dataDir: '/Users/x/data' })
+    if (method === 'GET' && p === '/projects') {
+      if (server.failProjectListOnce) { server.failProjectListOnce = false; return json({ error: '模拟列表刷新失败' }, 500) }
+      return json({ projects: JSON.parse(JSON.stringify(server.projects || [server.project])), dataDir: '/Users/x/data' })
+    }
     const stHit = p.match(/^\/projects\/([\w-]+)\/stats$/)
     if (method === 'GET' && stHit) {
       server.statsCalls = server.statsCalls || []
@@ -1481,7 +1489,7 @@ const factorySrc = `
     buildArgumentStructure, argumentTopicSentence, openArgumentDiagnosis, renderArgumentStructureBlock, renderBodyRightTabs, bodyRightTabKey,
     boardRightTabKey, boardAnnoList, boardChatList, boardPlanApplyMaterialDrop, annotationCitationFor, annotationQuoteText, chatSessionInsertText,
     isZoteroSourcedNote, noteHasShotPlaceholder, newZoteroFigureId, materializeZoteroShotFile, buildNoteInsertBlocks, insertNoteFullIntoChapter, insertZoteroShotIntoChapter, insertZoteroShotAtHandle, noteDropWithZoteroShots, openZoteroShotPicker,
-    loadProjects, quickJumpCommands, SHORTCUT_HOST_TAKEN, homeWritingActivityStale, homeWcAtLabel, focusBodyForSkipLink,
+    loadProjects, openNewProjectModal, quickJumpCommands, SHORTCUT_HOST_TAKEN, homeWritingActivityStale, homeWcAtLabel, focusBodyForSkipLink,
     currentPaneLayoutKey, applyPaneLayout, savePaneLayoutSnapshot, readPaneLayouts, syncPaneLayoutForView, saveUiPrefs,
   }
 `
@@ -1574,6 +1582,15 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   check('计数全部派生：未归类 2 / 已挂 1 / 待写 1 / 未提交 2 / 引用问题 0',
     c.unclassified === 2 && c.linked === 1 && c.todo === 1 && c.uncommitted === 2 && c.issues === 0, c)
   check('待写只数叶子：父节点自己为空不算', !S.data.outline[0].children[0].draft && S.data.outline[0].draft === '')
+  // 回归：新建空章只触发 refreshChapterView（不整页重绘），顶部步骤条的“节还没写”也必须即时更新
+  S.data.outline.push(ch('c_new_empty', '新增空章', ''))
+  client.refreshChapterView()
+  await sleep(10)
+  check('新建空章后顶部“节还没写”即时更新（无需整页重绘）', String(segBtn(2).title).includes('2 节还没写'), segBtn(2).title)
+  S.data.outline.pop()
+  client.refreshChapterView()
+  await sleep(10)
+  check('删除空章后顶部“节还没写”即时恢复为 1', String(segBtn(2).title).includes('1 节还没写'), segBtn(2).title)
   // 回归：带子章节的父节点也可以自己写正文；提交范围包含所有节点，未提交计数不能只数叶子
   S.data.outline[0].draft = '父章也有自己的正文。'
   check('父节点有正文时也计入未提交（不能只数叶子）', client.segCounts().uncommitted === 3, client.segCounts())
@@ -2100,6 +2117,30 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     check('③ 顶行为单行结构（纸签｜历史｜格式工具条槽位｜AI+提交），左栏底部不再孤立「…」', !!host.querySelector('.wd-chapter-head .wd-doc-toolbar-tools') && !host.querySelector('.wd-outline-foot') && !!host.querySelector('.wd-outline .wd-iconbtn[aria-label="更多"]'))
     check('③ 章节标题在编辑框内部，位于正文之前（可编辑）', !!chapterTitle && chapterTitle.value.length > 0 && !!host.querySelector('.wd-paper .wd-pf-write .wd-chapter-title-editor'))
     check('③ 章节标题与正文同在 .wd-pf-write 编辑容器内', !!host.querySelector('.wd-paper .wd-pf-write .wd-chapter-title-editor') && !!host.querySelector('.wd-paper .wd-pf-write .wd-draft-wrap'))
+    {
+      const keepArch = S.data.project.archivedAt
+      const curId = S.ui.selectedChapterId
+      const findCur = () => {
+        const flat = []
+        const walk = ns => { for (const n of ns || []) { flat.push(n); walk(n.children) } }
+        walk(S.data.outline)
+        return flat.find(n => n.id === curId)
+      }
+      const beforeTitle = findCur().title
+      S.data.project.archivedAt = '2026-12-24T01:00:00Z'
+      client.refreshChapterView()
+      await sleep(10)
+      const roTitle = host.querySelector('.wd-chapter-title-editor')
+      check('归档只读：③ 章节标题输入框为只读', !!roTitle && roTitle.readOnly === true, roTitle && { ro: roTitle.readOnly })
+      if (roTitle) { roTitle.value = '归档项目里不该保存的标题'; fire(roTitle, 'input', { target: roTitle }) }
+      check('归档只读：改章节标题不写回本地大纲', findCur().title === beforeTitle, findCur().title)
+      const aiBtn = host.querySelector('.wd-ai-trigger')
+      const saveBtn = host.querySelector('.wd-history-btn[data-rich-action="save"]')
+      check('归档只读：③ 章节页「AI 起草」与「立即保存」按钮禁用', !!aiBtn && aiBtn.disabled === true && !!saveBtn && saveBtn.disabled === true, { ai: aiBtn && aiBtn.disabled, save: saveBtn && saveBtn.disabled })
+      S.data.project.archivedAt = keepArch
+      client.refreshChapterView()
+      await sleep(10)
+    }
     // 批次 2 #5：章节纸面滚动容器移到纸张外（与 ④ 全稿一致，滚动条在纸张最右外侧）
     const paperScroller = host.querySelector('.wd-editor-main .wd-paper-scroll')
     const paperCard = host.querySelector('.wd-paper-scroll .wd-paper')
@@ -3782,6 +3823,10 @@ function cardsBeforeProjects(home) {
   check('P11 首页空态：虚线空态块内带主按钮「新建写作项目」',
     !!emptyHome.querySelector('.wd-home-empty') && !!emptyHome.querySelector('.wd-home-empty .wd-btn-primary')
       && textOf(emptyHome.querySelector('.wd-home-empty')).includes('还没有写作项目'))
+  check('首页空态文案与「暂不绑定 Zotero」一致：不再承诺自动建 Zotero 集合',
+    textOf(emptyHome.querySelector('.wd-home-empty')).includes('暂不绑定 Zotero')
+      && !textOf(emptyHome.querySelector('.wd-home-empty')).includes('会自动在 Zotero'),
+    textOf(emptyHome.querySelector('.wd-home-empty')))
   S.data.project = { id: 'p1', name: '闵福德研究' }
   const tb = client.renderTopbar()
   check('P11 顶栏：项目内品牌「写作台」变成返回首页按钮，首页本身不再是按钮',
@@ -5102,6 +5147,27 @@ function cardsBeforeProjects(home) {
         && textOf(doc.body).includes('GitHub 推送失败')
         && textOf(doc.body).includes('不会强制覆盖'),
       textOf(doc.body).slice(-220))
+    // 未配置 Git 云端备份：服务端返回 skipped，本地提交成功即可，不应出现“Git 同步失败 / GitHub 已是最新”
+    client.closeModal(true)
+    S.data.outline = [{ id: 'vc3', title: '再一章节', draft: '第三段内容', children: [] }]
+    S.data.versions = []
+    delete server.versionCalls
+    server.versionGit = { ok: true, skipped: true, skippedReason: 'not-configured', committed: false, pushed: false, commit: null }
+    await client.openCommitDialog()
+    await sleep(20)
+    const commitModal3 = doc.body.querySelector('.wd-modal')
+    const commitBtn3 = commitModal3 && byText(commitModal3, 'button', '版本提交')
+    if (commitBtn3) fire(commitBtn3, 'click', { target: commitBtn3 })
+    await sleep(60)
+    const toastEls3 = doc.body.querySelectorAll('.wd-toast')
+    const toastText3 = toastEls3.length ? textOf(toastEls3[toastEls3.length - 1]) : ''
+    check('版本提交：未配置 Git 云端备份时只提示本地已提交，不出现同步失败或 GitHub 已是最新',
+      (server.versionCalls || []).length === 1 && S.data.versions.length === 1
+        && toastText3.includes('已提交版本「未命名提交」')
+        && !toastText3.includes('Git 同步失败')
+        && !toastText3.includes('GitHub 已是最新')
+        && !toastText3.includes('已同步推送到 GitHub'),
+      toastText3)
     delete server.versionGit
     if (spPrj) S.data.project = spPrj
     if (spOut) S.data.outline = spOut
@@ -9302,6 +9368,37 @@ function cardsBeforeProjects(home) {
   S.data.notes = oldNotes11
   S.data.files = oldFiles11
   server.zoteroMedia = oldZMedia11
+}
+
+/* ── P0 新建项目可选「暂不绑定 Zotero」 ── */
+{
+  const oldProjectsOffline = S.data.projects
+  const oldHealthOffline = S.data.health
+  S.data.projects = []
+  S.data.health = { zotero: false }
+  server.createProjectCalls = []
+  server.failProjectListOnce = true
+  client.openNewProjectModal()
+  const modal = doc.body.querySelector('.wd-modal')
+  const radioNone = modal && modal.querySelector('input[data-zmode="none"]')
+  const radioDefault = modal && modal.querySelector('input[data-zmode="new"]')
+  check('P0 新建项目弹窗提供「暂不绑定 Zotero」选项，默认仍为新建集合',
+    !!modal && textOf(modal).includes('暂不绑定 Zotero') && !!radioNone && !!radioDefault && radioDefault.checked === true && radioNone.checked === false,
+    modal ? textOf(modal).slice(0, 260) : 'no modal')
+  const nameInput = modal && modal.querySelector('[data-wd-role="project-name"]')
+  if (nameInput) nameInput.value = '离线写作项目'
+  if (radioNone) { radioNone.checked = true; fire(radioNone, 'change', { target: radioNone }) }
+  const createBtn = modal && modal.querySelector('[data-wd-role="create-project"]')
+  if (createBtn) createBtn.click()
+  await sleep(30)
+  const submitted = (server.createProjectCalls || [])[0]
+  check('P0 选择暂不绑定后，创建请求发送 zotero.mode=none 且不包含子集合开关',
+    !!submitted && submitted.name === '离线写作项目' && !!submitted.zotero && submitted.zotero.mode === 'none' && submitted.zotero.includeSubcollections === false && !('collectionKey' in submitted.zotero),
+    submitted && submitted.zotero)
+  client.closeModal(true)
+  server.failProjectListOnce = false
+  S.data.projects = oldProjectsOffline
+  S.data.health = oldHealthOffline
 }
 
 /* ── R8：新建项目默认素材页 / 导入本地笔记后刷新 / 导入中心拖拽文档 ── */

@@ -7,6 +7,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { createGitBackupService } from '../src/git-backup.js'
+import { createGitBackupOps } from '../src/git-backup-ops.js'
 
 let passed = 0
 function check(name, cond, extra) {
@@ -81,5 +82,35 @@ const s2 = await svc.sync({ kind: 'manual', message: '恢复后继续同步' })
 check('恢复后还能继续 commit + push', s2.ok && s2.committed && s2.pushed, s2 && { ok: s2.ok, committed: s2.committed, pushed: s2.pushed, err: s2.pushError })
 const remoteLog = git(['log', '--oneline', '-1'], remote)
 check('远程已收到恢复后的新提交', remoteLog.includes('恢复后继续同步'), remoteLog)
+
+// 4) 数据目录已换入、但写 Git 设置失败：必须完整回滚原数据，不能报失败却留下云端数据
+{
+  const failData = path.join(root, 'fail-data')
+  writeData(failData, '本机待回滚', { notes: [{ id: 'n_keep', title: '回滚后仍应存在' }] })
+  const failOps = createGitBackupOps({
+    dataDir: failData,
+    readSettings: () => ({ enabled: false, remoteUrl: '', githubSlug: '', remotePrivateVerified: false, branch: 'main', autoPush: true, includeFiles: true, state: {} }),
+    writeSettings: () => { throw new Error('模拟设置文件写入失败') },
+    saveSettings: async s => s,
+    settingsPublic: async s => s,
+    appendLog: () => {},
+    status: async () => ({}),
+    ghInfo: async () => ({ available: false, authenticated: false, login: null }),
+    runGh: async () => ({ ok: false, stdout: '', stderr: '' }),
+    verifyGithubPrivate: async () => ({}),
+    runGit: async () => ({ ok: false, stdout: '', stderr: '' }),
+    sync: async () => ({}),
+    getRestoring: () => false,
+    setRestoring: () => {},
+    clearWriteTimer: () => {},
+  })
+  let failErr = ''
+  try { await failOps.restoreFromRemote({ remoteUrl: remote, branch: 'main' }) } catch (e) { failErr = e.message || String(e) }
+  const restoredName = JSON.parse(fs.readFileSync(path.join(failData, 'projects/p1/project.json'), 'utf8')).name
+  const restoredNotes = JSON.parse(fs.readFileSync(path.join(failData, 'projects/p1/notes.json'), 'utf8')).notes
+  check('写 Git 设置失败时整目录回滚原数据，不留下云端版本', /从 GitHub 恢复失败|设置文件写入失败/.test(failErr) && restoredName === '本机待回滚' && restoredNotes[0]?.id === 'n_keep' && fs.existsSync(path.join(failData, 'root.txt')) && fs.readFileSync(path.join(failData, 'root.txt'), 'utf8') === '本机待回滚', { failErr, restoredName, restoredNotes })
+  const leftovers = fs.readdirSync(root).filter(n => n.startsWith('fail-data.restore-failed-') || n.startsWith('.wd-restore-clone-'))
+  check('回滚后不遗留 restore-failed / 临时 clone 目录', leftovers.length === 0, leftovers)
+}
 
 console.log(`\ngit-restore ok（${passed} 项）`)

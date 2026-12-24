@@ -14,6 +14,7 @@
      */
     function makeChapterTitleInput(chapter, opts = {}) {
       if (!chapter) return null
+      const archived = projectIsArchived()
       const input = h('input', {
         class: 'wd-chapter-title-editor' + (opts.variant === 'body' ? ' wd-body-title-input' : ''),
         type: 'text',
@@ -25,6 +26,7 @@
         spellcheck: 'false',
         maxlength: String(CHAPTER_TITLE_MAX),
       })
+      if (archived) { input.readOnly = true; input.title = '项目已归档，当前为只读；取消归档后才能修改章节标题' }
       const syncDom = () => {
         const value = String(chapter.title || '')
         const label = value || '未命名章节'
@@ -46,6 +48,7 @@
         }
       }
       input.addEventListener('input', () => {
+        if (archived) { input.value = String(chapter.title || ''); return }
         // 4.5：标题上限 60 字（粘贴 / 程序赋值超限时截断并提示；手输由 maxlength 拦截）
         if (chapterTitleLen(input.value) > CHAPTER_TITLE_MAX) {
           input.value = Array.from(String(input.value).replace(/\s+/g, ' ').trim()).slice(0, CHAPTER_TITLE_MAX).join('')
@@ -58,6 +61,7 @@
         if (typeof opts.onInput === 'function') opts.onInput(input.value)
       })
       input.addEventListener('blur', () => {
+        if (archived) return
         if (!String(chapter.title || '').trim()) {
           chapter.title = '未命名章节'
           input.value = chapter.title

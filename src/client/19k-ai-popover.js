@@ -18,11 +18,13 @@
 
     /** 章节与全文共用的「✦ AI 起草」入口：点开起草卡时再解析目标章节。 */
     function buildAiTriggerButton(getChapter, extraClass) {
+      const archived = projectIsArchived()
       const btn = h('button', {
-        class: 'wd-btn wd-btn-sm wd-btn-primary wd-ai-trigger' + (extraClass ? ' ' + extraClass : ''), type: 'button',
-        title: 'AI 起草：带入本节提纲、补充要求与篇幅，先预览再写入；选中正文可用「AI 改写」润色、压缩、扩写或按要求修订',
+        class: 'wd-btn wd-btn-sm wd-btn-primary wd-ai-trigger' + (extraClass ? ' ' + extraClass : ''), type: 'button', disabled: archived,
+        title: archived ? '项目已归档，当前为只读；取消归档后才能使用 AI 起草' : 'AI 起草：带入本节提纲、补充要求与篇幅，先预览再写入；选中正文可用「AI 改写」润色、压缩、扩写或按要求修订',
         dataset: { aiBtn: '1' }, 'aria-haspopup': 'dialog',
         onClick: e => {
+          if (archived) return
           const chapter = typeof getChapter === 'function' ? getChapter() : null
           if (!chapter) return
           toggleAiPopover(e.currentTarget, chapter)

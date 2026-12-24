@@ -281,6 +281,8 @@ export function createNoteHandlers(shared) {
         return { ok: true, mode: 'zotero', target: url }
       }
       if (kind === 'note') {
+        // 打开笔记会写下 notes/<id>.md，并可能把外部修改导回 notes.json；归档只读项目一律拒绝
+        mustWritableProject(id)
         const localOnly = !!(body && body.app === 'default')
         const result = await store.withProject(id, async () => prepareLocalNote(store, id, targetId, { localOnly }))
         if (result.url) {

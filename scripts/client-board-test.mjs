@@ -279,6 +279,7 @@ const factorySrc = `
     closeMenus, switchLibTab, openImportPanel, setSeg,
     buildMaterialsBody, inheritedMaterials, renderMaterialsPane, openPlanNoteInDock, unpinNoteDock,
     boardPlanEnsureDoc, boardPlanMigrateDoc, boardPlanCommitDoc, boardPlanSyncAssociation, boardPlanApplyPickerResult, boardPlanDocForNode,
+    buildRichCommandToolbar,
     boardRightTabKey, annotationCitationFor, annotationQuoteText, chatSessionInsertText,
     libChatsReset, libChatsEnsureLoaded, libChatsWorkspace, libChatsSessions, libChatsEnabled, saveAppPrefs,
     get libListRefresh() { return S.transient.libListRefresh },
@@ -606,6 +607,68 @@ function selectChapter(key) {
   rebuild(); await sleep(20)
 }
 
+/* ── 1d) 归档只读：大纲章标题 / 写作设定 / 行内重命名不可编辑 ── */
+{
+  const c1 = chapterNode('c1')
+  const beforeTitle = c1.title
+  const beforeReq = c1.requirement
+  S.data.project.archivedAt = '2026-12-24T01:00:00Z'
+  rebuild(); await sleep(20)
+  const inp = middleEl().querySelector('.wd-board-title-input')
+  check('归档只读：大纲中栏章标题输入框只读', !!inp && inp.readOnly === true, inp && { ro: inp.readOnly })
+  if (inp) { inp.value = '只读项目里不该保存的章标题'; fire(inp, 'input', { target: inp }) }
+  check('归档只读：改章标题不写回本地大纲', chapterNode('c1').title === beforeTitle, chapterNode('c1').title)
+  const chapterHeadBtn = [...libRegion().querySelectorAll('.wd-org-head .wd-btn')].find(b => textOf(b).includes('章节'))
+  check('归档只读：左栏「章节」新建/导入按钮禁用', !!chapterHeadBtn && chapterHeadBtn.disabled === true, chapterHeadBtn && chapterHeadBtn.disabled)
+  const rowMenuBtn = outlineRow('c1').querySelector('.wd-node-more')
+  fire(rowMenuBtn, 'click', { target: rowMenuBtn, currentTarget: rowMenuBtn })
+  await sleep(10)
+  const rowMenu = doc.body.querySelector('.wd-menu')
+  const renameItem = rowMenu ? [...rowMenu.querySelectorAll('.wd-menu-item')].find(x => textOf(x).includes('重命名')) : null
+  const openItem = rowMenu ? [...rowMenu.querySelectorAll('.wd-menu-item')].find(x => textOf(x).includes('去 ③ 章节')) : null
+  check('归档只读：章节行菜单「重命名」禁用，只读导航「去 ③ 章节」保留', !!renameItem && renameItem.disabled === true && !!openItem && openItem.disabled !== true, rowMenu ? [...rowMenu.querySelectorAll('.wd-menu-item')].map(x => ({ t: textOf(x), d: x.disabled })) : null)
+  client.closeMenus()
+  const rowDrag = outlineRow('c1')
+  check('归档只读：左栏章节行不可拖拽排序', rowDrag && rowDrag.getAttribute('draggable') === 'false', rowDrag && rowDrag.getAttribute('draggable'))
+  const keepView = S.ui.noteView
+  const keepLeft = S.ui.leftOpen
+  S.ui.noteView = 'list'
+  S.ui.leftOpen = true; S.ui.noteNavOpen = true; S.ui.refNavOpen = true
+  rebuild(); await sleep(20)
+  const libHead = libRegion()
+  const selBtn = libHead.querySelector('.wd-note-select-btn')
+  const impBtn = libHead.querySelector('.wd-lib-import-btn')
+  const doneRowBtn = libHead.querySelector('.wd-li-done')
+  const linkRowBtn = libHead.querySelector('.wd-li-link')
+  const openDefBtn = libHead.querySelector('.wd-note-open')
+  check('归档只读：素材页「导入」「选择」与行内整理/挂章节/默认应用按钮禁用',
+    !!selBtn && selBtn.disabled === true && !!impBtn && impBtn.disabled === true
+      && !!doneRowBtn && doneRowBtn.disabled === true && !!linkRowBtn && linkRowBtn.disabled === true
+      && !!openDefBtn && openDefBtn.disabled === true,
+    { sel: selBtn && selBtn.disabled, imp: impBtn && impBtn.disabled, done: doneRowBtn && doneRowBtn.disabled, link: linkRowBtn && linkRowBtn.disabled, open: openDefBtn && openDefBtn.disabled })
+  S.ui.noteView = keepView
+  S.ui.leftOpen = keepLeft
+  rebuild(); await sleep(20)
+  const setBtn = middleEl().querySelector('.wd-plan-setting-btn')
+  fire(setBtn, 'click', { target: setBtn, currentTarget: setBtn })
+  await sleep(10)
+  const toastText = doc.body.querySelectorAll('.wd-toast-msg').map(textOf).join(' | ')
+  check('归档只读：点写作设定被拦截并提示取消归档', !doc.body.querySelector('.wd-plan-setpop') && toastText.includes('项目已归档') && toastText.includes('取消归档后才能修改写作设定'), toastText)
+  const rowA = outlineRow('c1')
+  fire(rowA, 'keydown', { key: 'F2', target: rowA })
+  await sleep(10)
+  const rowAfter = outlineRow('c1')
+  check('归档只读：左栏 F2 不进入行内重命名', rowAfter && rowAfter.dataset.editing !== '1' && !rowAfter.querySelector('.wd-node-edit'), rowAfter && rowAfter.dataset.editing)
+  check('归档只读：写作要求保持原值', chapterNode('c1').requirement === beforeReq)
+  const fakeHandle = { view: { dom: doc.createElement('div'), state: {} } }
+  const tbApi = client.buildRichCommandToolbar(() => ({ handle: fakeHandle, chapter: { id: 'c1' } }), {}, '', '测试格式工具', {})
+  tbApi.paint()
+  const tbBtns = [...tbApi.el.querySelectorAll('.wd-rich-tool')]
+  check('归档只读：格式工具条即使有激活目标也全部禁用', tbBtns.length > 0 && tbBtns.every(b => b.disabled === true), tbBtns.map(b => ({ t: textOf(b), d: b.disabled })))
+  S.data.project.archivedAt = null
+  rebuild(); await sleep(20)
+}
+
 /* ── 2) 换章节：中栏换成该节点的规划稿（选中项与写作页共用） ── */
 {
   selectChapter('c2')
@@ -889,9 +952,14 @@ function selectChapter(key) {
   check('没有大纲时左栏没有章节行，也没有「新建章节」（只引导去大纲里搭）', libRegion().querySelectorAll('.wd-org-ch').length === 0 && !libRegion().querySelector('.wd-org-foot'))
   check('没有大纲时右栏仍列出全部笔记', poolRows().length === 4, poolRows())
   check('没有大纲时右栏行不可拖动（没有投放目标）', poolRow('n3').getAttribute('draggable') === null && !poolRow('n3').querySelector('.wd-li-link'))
+  // 复现：用户此前收起过左栏时，旧开关 noteNavOpen / refNavOpen 为 false；「去编辑大纲」必须真正把左栏展开
+  S.ui.leftOpen = false; S.ui.noteNavOpen = false; S.ui.refNavOpen = false
   const go = findByText(libRegion(), '.wd-org-gate .wd-btn', '去编辑大纲')
   try { fire(go, 'click', { target: go }) } catch { /* 假 DOM 里写作页整树重绘可能缺浏览器 API：这里只验证入口把状态切对 */ }
   check('「去编辑大纲」留在大纲视图并展开左侧大纲栏（不跳到章节页）', S.ui.mode === 'library' && S.ui.noteView === 'board' && S.ui.libTab === 'notes' && S.ui.leftOpen === true, { mode: S.ui.mode, noteView: S.ui.noteView, left: S.ui.leftOpen })
+  check('左栏此前被收起时，点「去编辑大纲」后旧开关同步为展开且真实渲染出的左栏大纲可见',
+    S.ui.noteNavOpen === true && S.ui.refNavOpen === true && !!libRegion().querySelector('.wd-org-outline'),
+    { noteNavOpen: S.ui.noteNavOpen, refNavOpen: S.ui.refNavOpen, hasOutlinePane: !!libRegion().querySelector('.wd-org-outline') })
   S.ui.mode = 'library'
   S.data.outline = keep
   rebuild()
@@ -1592,6 +1660,55 @@ function selectChapter(key) {
   check('已有笔记打开就是就地编辑（不再有只读 / 编辑两态）', !!detail && detail.getAttribute('data-mode') === 'edit' && !!imgTitle && imgTitle.value === 'IMG_1234' && !!imgDesc, detail && { mode: detail.getAttribute('data-mode'), title: imgTitle && imgTitle.value })
   check('图片笔记编辑区显示图片预览与「说明（Markdown，可留空）」标签', !!detail.querySelector('.wd-note-image-edit') && textOf(detail).includes('说明（Markdown，可留空）'), detail && textOf(detail).slice(0, 200))
   check('旧「编辑」「完成」两态按钮不再出现', !findByText(detail, '.wd-btn', '编辑') && !findByText(detail, '.wd-btn', '完成'))
+
+  // 归档只读项目：新建笔记入口被拦截；已有笔记详情字段 / 工具条 / 写操作禁用且不产生保存
+  {
+    const beforeCount = S.data.notes.length
+    const beforeTitle = S.data.notes.find(n => n.id === created.id).title
+    S.data.project.archivedAt = '2026-12-24T01:00:00Z'
+    S.ui.libDetail = null
+    rebuild()
+    const newBtnA = findByText(libRegion(), '.wd-note-list-head .wd-note-actions .wd-btn', '新建笔记')
+    fire(newBtnA, 'click', { target: newBtnA })
+    await sleep(10)
+    const menuA = doc.body.querySelector('.wd-menu')
+    const blankA = menuA ? [...menuA.querySelectorAll('.wd-menu-item')].find(el => textOf(el).includes('空白笔记')) : null
+    if (blankA) fire(blankA, 'click', { target: blankA })
+    await sleep(30)
+    const toastText = doc.body.querySelectorAll('.wd-toast-msg').map(textOf).join(' | ')
+    check('归档只读：点「新建笔记 → 空白笔记」被拦截并提示取消归档', S.ui.libDetail === null && S.data.notes.length === beforeCount && toastText.includes('项目已归档') && toastText.includes('取消归档后才能新建笔记'), { detail: S.ui.libDetail, count: S.data.notes.length, toastText })
+
+    await client.openLibDetail('note', created.id)
+    await sleep(30)
+    rebuild()
+    const aDetail = libRegion().querySelector('.wd-lib-detail')
+    const aTitle = libRegion().querySelector('[data-focus-key="lib-detail-title"]')
+    const aTags = libRegion().querySelector('[data-focus-key="lib-detail-tags"]')
+    const aTagToggle = libRegion().querySelector('.wd-note-tag-toggle')
+    const aFoot = libRegion().querySelector('.wd-lib-detail-foot')
+    const footBtns = aFoot ? [...aFoot.querySelectorAll('button')] : []
+    const footBtn = re => footBtns.find(b => re.test(textOf(b)))
+    const toolBtns = [...libRegion().querySelectorAll('.wd-rich-tool')]
+    check('归档只读：已有笔记详情打开，标题只读、标签输入与添加按钮禁用', !!aDetail && aTitle && aTitle.readOnly === true && !!aTags && aTags.disabled === true && !!aTagToggle && aTagToggle.disabled === true, aDetail && { titleRO: aTitle && aTitle.readOnly, tagsDis: aTags && aTags.disabled, toggleDis: aTagToggle && aTagToggle.disabled })
+    const inboxA = footBtn(/标为已整理|移回收件箱/)
+    const chapterA = footBtn(/挂到章节|已挂/)
+    const moreA = aFoot ? aFoot.querySelector('.wd-note-foot-more') : null
+    const extA = aFoot ? aFoot.querySelector('.wd-note-foot-ext') : null
+    check('归档只读：详情页脚「整理状态」「选章节」「更多」「默认应用」等写操作禁用',
+      !!inboxA && inboxA.disabled === true
+        && !!chapterA && chapterA.disabled === true
+        && !!moreA && moreA.disabled === true
+        && !!extA && extA.disabled === true,
+      { inbox: inboxA && inboxA.disabled, chapter: chapterA && chapterA.disabled, more: moreA && moreA.disabled, ext: extA && extA.disabled, text: aFoot ? textOf(aFoot) : '' })
+    check('归档只读：富文本工具条按钮（若存在）全部禁用', toolBtns.every(b => b.disabled === true), toolBtns.map(b => ({ t: textOf(b), d: b.disabled })))
+    if (aTitle) { aTitle.value = '只读项目里不该保存的标题'; fire(aTitle, 'input', { target: aTitle }) }
+    await sleep(750)
+    const serverNote = server.notes.find(n => n.id === created.id)
+    check('归档只读：改标题不会标脏或写回服务端，也不弹保存错误', serverNote.title === beforeTitle && S.transient.libDetailState.dirty === false && !S.transient.libDetailState.error, { serverTitle: serverNote.title, dirty: S.transient.libDetailState.dirty, err: S.transient.libDetailState.error })
+    S.data.project.archivedAt = null
+    S.ui.libDetail = null
+    rebuild()
+  }
   S.ui.libDetail = null
 }
 

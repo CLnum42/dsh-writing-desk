@@ -12,16 +12,18 @@
       const chrome = boardPlanBuildChrome(hit, sections)
 
       // 中栏标题：只显示作者写的节点标题（不带自动派生编号），可直接编辑并实时同步到左侧大纲与自动保存
+      const archived = projectIsArchived()
       const titleInput = h('input', {
         class: 'wd-board-title-input',
         type: 'text',
         value: nodeTitle(rootNode, hit.depth),
         placeholder: `未命名${lvl}`,
         'aria-label': `${lvl}标题`,
-        title: '可直接修改标题，自动同步到左侧大纲',
+        title: archived ? '项目已归档，当前为只读；取消归档后才能修改章节标题' : '可直接修改标题，自动同步到左侧大纲',
         spellcheck: 'false',
         maxlength: '200',
       })
+      if (archived) titleInput.readOnly = true
       const syncOutlineTitle = text => {
         try {
           if (!rootEl || typeof rootEl.querySelectorAll !== 'function') return
@@ -38,6 +40,7 @@
         titleBeforeEdit = h2 ? String(h2.node.title || '') : titleBeforeEdit
       })
       titleInput.addEventListener('input', () => {
+        if (archived) { titleInput.value = String(rootNode.title || ''); return }
         const h2 = findChapter(S.data.outline || [], key)
         if (!h2) return
         const clean = String(titleInput.value || '').replace(/\s+/g, ' ').trim()
@@ -58,6 +61,7 @@
         }
       })
       titleInput.addEventListener('blur', () => {
+        if (archived) return
         const h2 = findChapter(S.data.outline || [], key)
         if (!h2) return
         const clean = String(titleInput.value || '').replace(/\s+/g, ' ').trim()
@@ -84,7 +88,7 @@
             'aria-label': '章节操作',
             onClick: e => openMenu(e.currentTarget, [
               { label: `打开这一${lvl}`, icon: 'pen', onClick: () => boardOpenChapter(hit.node) },
-              { label: '重命名', hint: '双击标题', icon: 'note', onClick: () => { if (!(startOutlineRename(hit.node.id))) boardRenameChapter(hit.node) } },
+              { label: '重命名', hint: '双击标题', icon: 'note', disabled: archived, onClick: () => { if (!(startOutlineRename(hit.node.id))) boardRenameChapter(hit.node) } },
             ], 'right'),
           }, ic('more', 13)),
         ),
@@ -159,6 +163,8 @@
     /** 右栏的一行：可拖到中栏对应小节（= 挂到该节点），行尾 ＋ / ✓ 是键盘可达的同一动作（挂到当前选中节点）。 */
     function boardPoolRow(n, key, canDrop, opts) {
       const o = opts || {}
+      const archived = projectIsArchived()
+      const canDropNow = canDrop && !archived
       const color = noteColorOf(n)
       const inChapter = !!key && boardChapterNoteIds(key).includes(n.id)
       const inScope = !!key && boardScopeNodeIds(key).some(k => boardChapterNoteIds(k).includes(n.id))
@@ -168,11 +174,11 @@
       const preview = noteCardPreview(n, 110)
       const row = h('div', {
         class: 'wd-org-row' + (isActiveLibDetail('note', n.id) ? ' active' : '') + (inScope ? ' in-chapter' : ''),
-        draggable: canDrop ? 'true' : null,
+        draggable: canDropNow ? 'true' : null,
         dataset: { noteId: n.id },
-        title: canDrop ? `单击打开；拖到中间规划稿的落点 = 在该处插入笔记链接（当前选的是「${boardColTitle(key)}」）` : '单击打开',
+        title: canDropNow ? `单击打开；拖到中间规划稿的落点 = 在该处插入笔记链接（当前选的是「${boardColTitle(key)}」）` : '单击打开',
       },
-        canDrop ? h('span', { class: 'wd-drag-handle', 'aria-hidden': 'true' }, ic('grip', 14)) : null,
+        canDropNow ? h('span', { class: 'wd-drag-handle', 'aria-hidden': 'true' }, ic('grip', 14)) : null,
         h('div', { class: 'wd-li-main' },
           h('div', { class: 't' }, lead),
           preview ? h('div', { class: 'x wd-note-preview' }, preview) : null,
@@ -197,16 +203,16 @@
         ),
         key ? h('button', {
           class: 'wd-iconbtn wd-li-link' + (inChapter ? ' linked' : ''),
-          type: 'button',
-          title: inChapter ? `已挂在「${boardColTitle(key)}」，点击移出` : `挂到「${boardColTitle(key)}」（不写入正文）`,
+          type: 'button', disabled: archived,
+          title: archived ? '项目已归档，当前为只读；取消归档后才能修改章节关联' : (inChapter ? `已挂在「${boardColTitle(key)}」，点击移出` : `挂到「${boardColTitle(key)}」（不写入正文）`),
           'aria-label': inChapter ? '从本章材料移出' : '挂到本章材料',
           onClick: e => { e.stopPropagation(); boardToggleChapter(n.id, key) },
         }, ic(inChapter ? 'check' : 'plus', 13)) : (boardColumns().length ? (() => {
           const titles = linkedChapterTitles(n.id)
           return h('button', {
             class: 'wd-iconbtn wd-li-link' + (titles.length ? ' linked' : ''),
-            type: 'button',
-            title: titles.length ? `已挂在：${titles.join('、')}。点击选择要挂的章节` : '挂到章节…（不写入正文）',
+            type: 'button', disabled: archived,
+            title: archived ? '项目已归档，当前为只读；取消归档后才能修改章节关联' : (titles.length ? `已挂在：${titles.join('、')}。点击选择要挂的章节` : '挂到章节…（不写入正文）'),
             'aria-label': '挂到章节…',
             'aria-haspopup': 'menu',
             onClick: e => { e.stopPropagation(); openMenu(e.currentTarget, noteChapterMenuItems(n.id), 'right') },
@@ -221,7 +227,7 @@
       })
       // 悬停即开始预取 Zotero 截图 / 回链，点开右栏详情时首帧直接显示
       row.addEventListener('mouseenter', () => { { try { prefetchNoteZoteroMedia(n, { high: true }) } catch { /* ignore */ } } })
-      if (canDrop) {
+      if (canDropNow) {
         const orgScope = () => (row.closest ? (row.closest('.wd-org') || rootEl) : rootEl)
         row.addEventListener('dragstart', e => {
           // 拖到左栏章节行仍可挂接（S.transient.boardDrag）；拖到规划稿落点则按材料拖放插入全文（startMaterialDrag）
@@ -289,6 +295,8 @@
     }
 
     function boardAnnoRow(n, key, canDrop) {
+      const archived = projectIsArchived()
+      const canDropNow = canDrop && !archived
       const active = isActiveLibDetail('note', n.id)
       const color = noteColorOf(n)
       const plain = annoPlainText(n)
@@ -300,10 +308,10 @@
       const row = h('div', {
         class: 'wd-org-row wd-anno-pool-row' + (active ? ' active' : ''),
         dataset: { annoId: n.id },
-        draggable: canDrop ? 'true' : null,
-        title: canDrop ? '单击打开；拖到中间规划稿的落点 = 在该处插入带文献出处的批注引用链接（点击可打开这条批注）' : '单击打开',
+        draggable: canDropNow ? 'true' : null,
+        title: canDropNow ? '单击打开；拖到中间规划稿的落点 = 在该处插入带文献出处的批注引用链接（点击可打开这条批注）' : '单击打开',
       },
-        canDrop ? h('span', { class: 'wd-drag-handle', 'aria-hidden': 'true' }, ic('grip', 14)) : null,
+        canDropNow ? h('span', { class: 'wd-drag-handle', 'aria-hidden': 'true' }, ic('grip', 14)) : null,
         h('div', { class: 'wd-li-main' + (color ? ' wd-anno-pool-main' : ''), style: color ? { borderLeftColor: color } : null },
           h('div', { class: 't wd-anno-pool-quote' }, quote),
           h('div', { class: 'wd-anno-pool-src' },
@@ -325,7 +333,7 @@
         if (t && t.closest && t.closest('.wd-anno-zopen')) return
         openLibDetail('note', n.id)
       })
-      if (canDrop) {
+      if (canDropNow) {
         const orgScope = () => (row.closest ? (row.closest('.wd-org') || rootEl) : rootEl)
         row.addEventListener('dragstart', e => {
           row.classList.add('dragging')
@@ -389,14 +397,16 @@
       const count = Array.isArray(s.messages) ? s.messages.length : 0
       const objLabel = libChatsObjectLabel(s)
       const time = libChatsTimeLabel(s.updatedAt)
+      const archived = projectIsArchived()
+      const canDropNow = canDrop && !archived
       const preview = boardChatPreview(s)
       const row = h('div', {
         class: 'wd-org-row wd-chat-pool-row' + (active ? ' active' : ''),
         dataset: { chatId: s.id },
-        draggable: canDrop ? 'true' : null,
-        title: canDrop ? '单击查看；拖到中间规划稿的落点 = 在该处插入对话链接（点击可打开这段对话）' : '单击查看',
+        draggable: canDropNow ? 'true' : null,
+        title: canDropNow ? '单击查看；拖到中间规划稿的落点 = 在该处插入对话链接（点击可打开这段对话）' : '单击查看',
       },
-        canDrop ? h('span', { class: 'wd-drag-handle', 'aria-hidden': 'true' }, ic('grip', 14)) : null,
+        canDropNow ? h('span', { class: 'wd-drag-handle', 'aria-hidden': 'true' }, ic('grip', 14)) : null,
         h('div', { class: 'wd-li-main' },
           h('div', { class: 't' }, (s.pinned === true ? '★ ' : '') + (String(s.title || '').trim() || '新对话')),
           preview ? h('div', { class: 'x wd-chat-pool-preview' }, preview) : null,
@@ -408,7 +418,7 @@
         ),
       )
       row.addEventListener('click', () => { libChatsOpen(s.id) })
-      if (canDrop) {
+      if (canDropNow) {
         const orgScope = () => (row.closest ? (row.closest('.wd-org') || rootEl) : rootEl)
         row.addEventListener('dragstart', e => {
           row.classList.add('dragging')

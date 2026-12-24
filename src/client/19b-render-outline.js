@@ -76,6 +76,7 @@
 
     /** 行内就地重命名：把标题临时换成输入框，Enter / 失焦提交，Esc 取消。 */
     function beginOutlineRename(row, titleEl, node) {
+      if (projectIsArchived()) { toast('项目已归档，当前为只读；取消归档后才能修改章节标题', 'warn'); return false }
       if (!row || !titleEl || !node || row.dataset.editing === '1') return false
       row.dataset.editing = '1'
       try { row.draggable = false } catch { /* ignore */ }
@@ -173,6 +174,7 @@
 
     /** 章节行菜单：去 ③ 起草（仅 ② / ④）、新建（同级 / 子级）、重命名、移动、删除（行内 ⋯ 与右键共用）。 */
     function outlineNodeMenuItems(row, titleEl, node, canAddChild, flatIdx, flatAll, variant = 'write') {
+      const archived = projectIsArchived()
       const openDraft = variant !== 'write'
         ? [
             { icon: 'pen', label: '去 ③ 章节写这一节', hint: '起草工位', onClick: () => { boardOpenChapter(node) } },
@@ -181,14 +183,14 @@
         : []
       return [
         ...openDraft,
-        { icon: 'plus', label: '新建同级章节', hint: '⇧Enter', onClick: () => addSiblingChapter(node.id) },
-        { icon: 'plus', label: canAddChild ? '新建子章节' : '新建子章节（已是第三级）', disabled: !canAddChild, onClick: () => addChapter(node.id) },
-        { icon: 'pen', label: '重命名', hint: '双击标题', onClick: () => beginOutlineRename(row, titleEl, node) },
+        { icon: 'plus', label: '新建同级章节', hint: '⇧Enter', disabled: archived, onClick: () => addSiblingChapter(node.id) },
+        { icon: 'plus', label: canAddChild ? '新建子章节' : '新建子章节（已是第三级）', disabled: archived || !canAddChild, onClick: () => addChapter(node.id) },
+        { icon: 'pen', label: '重命名', hint: '双击标题', disabled: archived, onClick: () => beginOutlineRename(row, titleEl, node) },
         { divider: true },
-        { icon: 'up', label: '上移', hint: '⌥↑', disabled: flatIdx <= 0, onClick: () => moveChapter(node.id, -1) },
-        { icon: 'down', label: '下移', hint: '⌥↓', disabled: flatIdx < 0 || flatIdx >= flatAll.length - 1, onClick: () => moveChapter(node.id, 1) },
+        { icon: 'up', label: '上移', hint: '⌥↑', disabled: archived || flatIdx <= 0, onClick: () => moveChapter(node.id, -1) },
+        { icon: 'down', label: '下移', hint: '⌥↓', disabled: archived || flatIdx < 0 || flatIdx >= flatAll.length - 1, onClick: () => moveChapter(node.id, 1) },
         { divider: true },
-        { icon: 'trash', label: '删除章节', hint: '⌘⌫', onClick: () => deleteChapter(node.id) },
+        { icon: 'trash', label: '删除章节', hint: '⌘⌫', disabled: archived, onClick: () => deleteChapter(node.id) },
       ]
     }
 
@@ -230,7 +232,7 @@
           tabindex: '0',
           role: 'treeitem',
           'aria-selected': String(active),
-          draggable: 'true',
+          draggable: projectIsArchived() ? 'false' : 'true',
           dataset: { chapterId: node.id },
           title: rowTip,
           // 单击只选中、不抢焦点：想用 ↑↓ 切换章节不必先点两次。
@@ -317,6 +319,7 @@
     /** 大纲头部（三种视图同一套：标题 + 「＋ 章节」菜单（新建 / 导入都收在这里）+ 更多 + 收起大纲）。 */
     function renderOutlineHead(variant = 'write') {
       const isOrg = variant === 'organize'
+      const archived = projectIsArchived()
       const selId = S.ui.mode === 'library'
         ? (orgChapterId())
         : S.ui.selectedChapterId
@@ -337,8 +340,8 @@
         h('span', { class: 'grow' }),
         h('button', {
           class: 'wd-btn wd-btn-sm',
-          type: 'button',
-          title: '新建章节 / 导入大纲 / 导入完整稿件（选中章节时可在菜单里新建同级或子级）',
+          type: 'button', disabled: archived,
+          title: archived ? '项目已归档，当前为只读；取消归档后才能新建或导入章节' : '新建章节 / 导入大纲 / 导入完整稿件（选中章节时可在菜单里新建同级或子级）',
           onClick: e => openMenu(e.currentTarget, items, 'left'),
         }, ic('plus', 13), '章节', ic('down', 11)),
         h('button', {
@@ -395,6 +398,7 @@
     /* —— 拖拽排序 —— */
 
     function startChapterDrag(e, chapterId) {
+      if (projectIsArchived()) return
       S.transient.dragChapterId = chapterId
       if (e.dataTransfer) {
         e.dataTransfer.effectAllowed = 'move'

@@ -313,6 +313,9 @@
       },
     }
 
+    /** 当前项目是否已归档（只读）：编辑入口统一用它拦截写入。 */
+    function projectIsArchived() { return !!(S.data.project && S.data.project.archivedAt) }
+
     /* 大纲 / 笔记摘要的唯一写入口：其余模块只读，避免跨文件直写 S.data.outline / S.data.notes。 */
     function setOutlineData(chapters) {
       S.data.outline = Array.isArray(chapters) ? chapters : []

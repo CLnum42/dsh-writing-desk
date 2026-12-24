@@ -56,7 +56,7 @@
         label: t.label,
         hint: t.hint,
         icon: i === 0 ? 'plus' : 'note',
-        onClick: () => { closeMenus(); openLibDetail('note', null, { template: t.key }) },
+        onClick: () => { closeMenus(); if (S.data.project && S.data.project.archivedAt) { toast('项目已归档，当前为只读；取消归档后才能新建笔记', 'warn'); return } openLibDetail('note', null, { template: t.key }) },
       }))
     }
 
@@ -212,6 +212,7 @@
 
     async function openLibDetail(kind, id, opts = {}) {
       if (!S.data.project) return
+      if (kind === 'note' && !id && S.data.project.archivedAt) { toast('项目已归档，当前为只读；取消归档后才能新建笔记', 'warn'); return }
       const targetId = kind === 'note' ? (id || null) : id
       const cur = S.ui.libDetail
       const retemplate = !!(kind === 'note' && !targetId && opts.template && cur && cur.kind === 'note' && cur.id === null && S.transient.libDetailState && S.transient.libDetailState.isNew)

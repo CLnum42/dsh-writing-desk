@@ -9,37 +9,40 @@ import { normalizeStyleProfile, normalizeStyleProfileLibrary } from './shared/st
 
 const ROOT_COLLECTION_NAME = '写作项目'
 
-/** 创建项目：按需在 Zotero 建集合并同步文献；同步失败只返回 warning，不回滚项目。 */
+/** 创建项目：可选择不绑定 Zotero；绑定时建集合或绑定已有集合并同步文献，同步失败只返回 warning，不回滚项目。 */
 export async function createProjectRecord(store, zotero, body) {
   const projectName = str(body.name).trim()
   if (!projectName) throw new HttpError(400, '请填写项目名称')
   const zBody = body.zotero || {}
-  const mode = zBody.mode === 'existing' ? 'existing' : 'new'
-  const libraryID = await zotero.defaultLibraryID()
-  const tree = await zotero.getCollections(libraryID)
+  const mode = zBody.mode === 'existing' ? 'existing' : (zBody.mode === 'none' ? 'none' : 'new')
+  let libraryID = null
   let collectionKey = ''
   let rootCollectionKey = null
-  if (mode === 'existing') {
-    if (!zBody.collectionKey) throw new HttpError(400, '请选择要绑定的 Zotero 集合')
-    const node = findCollection(tree, zBody.collectionKey)
-    if (!node) throw new HttpError(400, '所选 Zotero 集合不存在')
-    collectionKey = node.key
-  } else {
-    const roots = (tree || []).filter(Boolean)
-    const existingRoot = roots.find(c => (c.name || '').trim() === ROOT_COLLECTION_NAME)
-    if (existingRoot) {
-      rootCollectionKey = existingRoot.key
+  if (mode !== 'none') {
+    libraryID = await zotero.defaultLibraryID()
+    const tree = await zotero.getCollections(libraryID)
+    if (mode === 'existing') {
+      if (!zBody.collectionKey) throw new HttpError(400, '请选择要绑定的 Zotero 集合')
+      const node = findCollection(tree, zBody.collectionKey)
+      if (!node) throw new HttpError(400, '所选 Zotero 集合不存在')
+      collectionKey = node.key
     } else {
-      const created = await zotero.createCollection(ROOT_COLLECTION_NAME, { libraryID })
-      if (!created.key) throw new Error('在 Zotero 中创建「写作项目」文件夹失败（未返回集合键）')
-      rootCollectionKey = created.key
+      const roots = (tree || []).filter(Boolean)
+      const existingRoot = roots.find(c => (c.name || '').trim() === ROOT_COLLECTION_NAME)
+      if (existingRoot) {
+        rootCollectionKey = existingRoot.key
+      } else {
+        const created = await zotero.createCollection(ROOT_COLLECTION_NAME, { libraryID })
+        if (!created.key) throw new Error('在 Zotero 中创建「写作项目」文件夹失败（未返回集合键）')
+        rootCollectionKey = created.key
+      }
+      const created = await zotero.createCollection(projectName, {
+        libraryID,
+        parentCollection: rootCollectionKey,
+      })
+      if (!created.key) throw new Error('在 Zotero 中创建项目集合失败（未返回集合键）')
+      collectionKey = created.key
     }
-    const created = await zotero.createCollection(projectName, {
-      libraryID,
-      parentCollection: rootCollectionKey,
-    })
-    if (!created.key) throw new Error('在 Zotero 中创建项目集合失败（未返回集合键）')
-    collectionKey = created.key
   }
   const now = new Date().toISOString()
   const project = {
@@ -80,11 +83,13 @@ export async function createProjectRecord(store, zotero, body) {
   store.createProject(project)
   let warning = ''
   let refs = []
-  try {
-    const synced = await syncRefs(store, zotero, project)
-    refs = synced.refs || []
-  } catch (error) {
-    warning = `项目已创建，但同步文献失败：${error.message}`
+  if (mode !== 'none') {
+    try {
+      const synced = await syncRefs(store, zotero, project)
+      refs = synced.refs || []
+    } catch (error) {
+      warning = `项目已创建，但同步文献失败：${error.message}`
+    }
   }
   return { project: store.getProject(project.id), refs, warning }
 }
