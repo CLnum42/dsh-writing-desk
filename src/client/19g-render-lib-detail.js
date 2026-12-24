@@ -112,124 +112,29 @@
       if (S.transient.libNavRefresh) { try { S.transient.libNavRefresh() } catch { /* ignore */ } }
     }
 
-    async function saveLibDetailNote({ silent = false } = {}) {
-      const st = S.transient.libDetailState
-      if (!st || st.kind !== 'note' || !S.data.project) return true
-      if (!st.dirty && !st.isNew) return true
-      if (libDetailNoteIsBlank(st)) return true
-      if (st.saving) return true
-      const created = st.isNew
-      const payload = {
-        title: st.title.trim() || '未命名笔记',
-        content: st.content,
-        ...(st.doc ? { doc: st.doc } : {}),
-        tags: st.tags.split(/[,，]/).map(s => s.trim()).filter(Boolean),
-        ...(!created && st.baseUpdatedAt ? { baseUpdatedAt: st.baseUpdatedAt } : {}),
-      }
-      st.saving = true
-      st.error = ''
-      st.conflict = false
-      let didCreate = false
-      try {
-        let note
-        if (created) {
-          const r = await createNoteRequest(S.data.project.id, payload)
-          note = r.note
-          prependNoteSummary(note)
-          st.id = note.id
-          st.isNew = false
-          S.ui.libDetail = { kind: 'note', id: note.id }
-          didCreate = true
-        } else {
-          const r = await saveNoteFromDetailRequest(S.data.project.id, st.id, payload)
-          note = r.note
-          replaceNoteSummary(st.id, r.note)
-          if (S.cache.noteFull && S.cache.noteFull[st.id]) S.cache.noteFull[st.id] = r.note
-        }
-        st.baseUpdatedAt = note && note.updatedAt ? note.updatedAt : st.baseUpdatedAt
-        S.cache.noteFull = S.cache.noteFull || {}
-        S.cache.noteFull[st.id] = note
-        st.title = note.title || ''
-        st.tags = (note.tags || []).join(', ')
-        st.content = note.content !== undefined ? note.content : st.content
-        st.doc = note.doc ? normalizeRichDoc(note.doc) : (st.doc || legacyContentToRichDoc(st.content))
-        st.dirty = false
-        st.templateUntouched = false
-        if (!silent) toast(created ? '笔记已创建' : '笔记已保存')
-        return true
-      } catch (e) {
-        st.error = e && e.name === 'AbortError' ? '保存超时，请重试' : e && e.message ? e.message : String(e)
-        if (e && e.code === 'NOTE_CONFLICT') {
-          st.conflict = true
-          toast(st.error, 'err')
-        }
-        return false
-      } finally {
-        st.saving = false
-        if (didCreate) {
-          if (Array.isArray(S.transient.libDetailState._postCreateBtns)) for (const b of S.transient.libDetailState._postCreateBtns) b.style.display = ''
-          refreshDetailAfterCreate()
-        }
-      }
-    }
-
-    /** 冲突后「放弃我的修改、载入最新版本」：重新拉取这条笔记并重置编辑态。 */
-    async function reloadLibDetailNoteFromServer() {
-      const st = S.transient.libDetailState
-      if (!st || st.kind !== 'note' || !st.id || !S.data.project) return false
-      try {
-        const r = await fetchNoteDetailRequest(S.data.project.id, st.id)
-        if (!r || !r.note) return false
-        const note = r.note
-        const i = S.data.notes.findIndex(n => n.id === note.id)
-        updateNoteSummary(st.id, note)
-        S.cache.noteFull = S.cache.noteFull || {}
-        S.cache.noteFull[note.id] = note
-        if (S.transient.libDetailState !== st) return true
-        st.title = note.title || ''
-        st.tags = (note.tags || []).join(', ')
-        st.content = note.content !== undefined ? note.content : ''
-        st.doc = note.doc ? normalizeRichDoc(note.doc) : legacyContentToRichDoc(st.content)
-        st.baseUpdatedAt = note.updatedAt || ''
-        st.conflict = false
-        st.error = ''
-        st.dirty = false
-        if (st._richEditor) { try { st._richEditor.setDoc(st.doc) } catch { /* ignore */ } }
-        refreshRegion('lib')
-        return true
-      } catch (e) { toast('载入最新笔记失败：' + (e.message || e), 'err'); return false }
-    }
-
-    /** 切换 / 关闭 / 切页签之前：把未保存的笔记草稿存掉；空白新笔记直接丢弃。 */
-    async function flushLibDetailNote() {
-      if (!S.transient.libDetailState || S.transient.libDetailState.kind !== 'note') return true
-      if (!S.transient.libDetailState.dirty && !S.transient.libDetailState.isNew) return true
-      if (libDetailNoteIsBlank(S.transient.libDetailState)) return true
-      const ok = await saveLibDetailNote({ silent: true })
-      if (!ok) toast('当前笔记保存失败，仍停留在这一条：' + (S.transient.libDetailState.error || ''), 'err')
-      return ok
-    }
-
     async function openLibDetail(kind, id, opts = {}) {
-      if (!S.data.project) return
-      if (kind === 'note' && !id && S.data.project.archivedAt) { toast('项目已归档，当前为只读；取消归档后才能新建笔记', 'warn'); return }
+      if (!S.data.project) return false
+      if (kind === 'note' && !id && S.data.project.archivedAt) { toast('项目已归档，当前为只读；取消归档后才能新建笔记', 'warn'); return false }
       const targetId = kind === 'note' ? (id || null) : id
       const cur = S.ui.libDetail
       const retemplate = !!(kind === 'note' && !targetId && opts.template && cur && cur.kind === 'note' && cur.id === null && S.transient.libDetailState && S.transient.libDetailState.isNew)
       if (cur && cur.kind === kind && cur.id === targetId && !retemplate) {
         // 已选中的同一条：若详情正被停靠的助手挡住，再点一次也要把它让出来
         if (assistantV2YieldDockForPane()) refreshRegion('lib')
-        return
+        return true
       }
-      if (!(await flushLibDetailNote())) return
-      if (!S.data.project) return
+      if (!(await flushLibDetailNote())) return false
+      if (!S.data.project) return false
       const pid = S.data.project.id
       const seq = ++S.transient.libDetailReqSeq
       if (kind === 'note' && targetId) {
         const n = await ensureNoteFull(targetId)
-        if (!n || seq !== S.transient.libDetailReqSeq || !S.data.project || S.data.project.id !== pid) return
+        if (!n || seq !== S.transient.libDetailReqSeq || !S.data.project || S.data.project.id !== pid) return false
+        // 等待全文期间当前详情仍可编辑：又输了字就再落盘一次，保存失败则留在原处，不能直接换掉状态丢字
+        if (!(await flushLibDetailNote())) return false
+        if (seq !== S.transient.libDetailReqSeq || !S.data.project || S.data.project.id !== pid) return false
       } else if (kind === 'ref') {
-        if (!S.data.refs.find(r => r.key === targetId)) return
+        if (!S.data.refs.find(r => r.key === targetId)) return false
       }
       closeNoteNavDrawer()
       // 助手停靠右轨时让位，否则详情会被助手栏挡住（看起来像点了没反应）
@@ -265,6 +170,7 @@
       }
       refreshRegion('lib')
       if (kind === 'note' && S.transient.libDetailState && S.transient.libDetailState.isNew) focusLibDetailNote(true)
+      return true
     }
 
     async function closeLibDetail() {
@@ -480,6 +386,8 @@
       if (!cur) return
       const ok = await confirmDialog({ title: '删除笔记', message: `确定删除笔记「${cur.title}」吗？关联它的章节将自动解除关联。`, confirmText: '删除', danger: true })
       if (!ok) return
+      // 删除会返回服务端解除关联后的新大纲；先把本地未保存的大纲编辑落盘，避免被返回值覆盖掉
+      if (!(await flushSave())) { toast('当前大纲尚未保存成功，请先处理保存问题', 'err'); return }
       try {
         const r = await deleteNoteRequest(S.data.project.id, st.id)
         removeNoteSummary(st.id)
@@ -595,5 +503,3 @@
         })
       }
     }
-
-    /** 列表渲染后把可见的前 N 条 Zotero 笔记排队预取（每屏最多 24 条，串行限流 2）。 */

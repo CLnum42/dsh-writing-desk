@@ -208,7 +208,10 @@ export function createNoteHandlers(shared) {
         return undefined
       }
       res.writeHead(200, baseHeaders)
-      streamZoteroImage(hit).pipe(res)
+      const imageStream = streamZoteroImage(hit)
+      // headers 已发出后读取失败：只断开当前响应，不能让 ReadStream 的 error 变成未捕获异常
+      imageStream.on('error', () => { if (!res.destroyed) res.destroy() })
+      imageStream.pipe(res)
       return undefined
     },
 
@@ -268,8 +271,9 @@ export function createNoteHandlers(shared) {
       const kind = str(body.kind)
       const targetId = str(body.id || body.key)
       if (kind === 'url') {
-        // 只放行 Zotero 自己的 zotero:// 链接（如 "Referred in" 回链 zotero://note/u/<key>/…）
-        if (!/^zotero:\/\//i.test(targetId)) throw new HttpError(400, '只允许打开 Zotero 链接')
+        // 只放行 Zotero 自己的 zotero:// 链接（如 "Referred in" 回链 zotero://note/u/<key>/…）；
+        // 字符白名单收窄，避免引号 / 空白 / 控制字符进入打开命令
+        if (!/^zotero:\/\/(?:note|select|open-pdf)\/[A-Za-z0-9/_.?=&%-]+$/i.test(targetId)) throw new HttpError(400, '只允许打开 Zotero 链接')
         await runOpenCommand(targetId)
         return { ok: true, mode: 'zotero', target: targetId }
       }

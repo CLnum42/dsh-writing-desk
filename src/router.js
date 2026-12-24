@@ -194,10 +194,14 @@ export async function dispatch(app, req, res, timingLog) {
     }
   } catch (error) {
     const status = error instanceof HttpError ? error.status : 500
-    const message = error?.message || String(error)
+    const rawMessage = error?.message || String(error)
+    // 5xx 默认只回固定文案：内部异常 message 可能含绝对路径、远程地址等，完整细节只进宿主日志。
+    // DATA_CORRUPT 的消息是面向用户的数据损坏提示（只含文件名），保留以便排查。
+    const exposeMessage = status < 500 || (error && error.code === 'DATA_CORRUPT')
+    const message = exposeMessage ? rawMessage : '服务器内部错误，请查看宿主日志'
     if (!res.headersSent) {
       const payload = { error: message }
-      if (error && typeof error.code === 'string' && error.code) payload.code = error.code
+      if (exposeMessage && error && typeof error.code === 'string' && error.code) payload.code = error.code
       if (error && typeof error.currentRevision === 'number') payload.currentRevision = error.currentRevision
       if (error && typeof error.currentUpdatedAt === 'string' && error.currentUpdatedAt) payload.currentUpdatedAt = error.currentUpdatedAt
       sendJson(res, status, payload)

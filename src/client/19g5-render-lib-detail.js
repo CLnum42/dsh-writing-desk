@@ -1,0 +1,122 @@
+/* ───────────────────────── 笔记详情：自动保存 / 冲突重载 / 离开前落盘（19g-render-lib-detail 拆分） ───────────────────────── */
+
+    async function saveLibDetailNote({ silent = false } = {}) {
+      const st = S.transient.libDetailState
+      if (!st || st.kind !== 'note' || !S.data.project) return true
+      if (st.saving) {
+        // 已有保存在途：等它落地；期间用户继续输入了，就不能当作已保存，必须接着再存一轮
+        try { await st._savePromise } catch { /* 等首次保存把错误写进 st.error */ }
+        if (S.transient.libDetailState !== st) return true
+        if (!st.dirty && !st.isNew) return true
+        if (libDetailNoteIsBlank(st)) return true
+        return saveLibDetailNote({ silent })
+      }
+      if (!st.dirty && !st.isNew) return true
+      if (libDetailNoteIsBlank(st)) return true
+      const created = st.isNew
+      const payload = {
+        title: st.title.trim() || '未命名笔记',
+        content: st.content,
+        ...(st.doc ? { doc: st.doc } : {}),
+        tags: st.tags.split(/[,，]/).map(s => s.trim()).filter(Boolean),
+        ...(!created && st.baseUpdatedAt ? { baseUpdatedAt: st.baseUpdatedAt } : {}),
+      }
+      // 请求发出时的本地快照：响应回来时若用户又改了内容，不能用服务端回显覆盖本地草稿
+      const sent = { title: st.title, content: st.content, tags: st.tags, doc: st.doc }
+      st.saving = true
+      st.error = ''
+      st.conflict = false
+      let didCreate = false
+      const run = (async () => {
+        try {
+          let note
+          if (created) {
+            const r = await createNoteRequest(S.data.project.id, payload)
+            note = r.note
+            prependNoteSummary(note)
+            st.id = note.id
+            st.isNew = false
+            S.ui.libDetail = { kind: 'note', id: note.id }
+            didCreate = true
+          } else {
+            const r = await saveNoteFromDetailRequest(S.data.project.id, st.id, payload)
+            note = r.note
+            replaceNoteSummary(st.id, r.note)
+            if (S.cache.noteFull && S.cache.noteFull[st.id]) S.cache.noteFull[st.id] = r.note
+          }
+          st.baseUpdatedAt = note && note.updatedAt ? note.updatedAt : st.baseUpdatedAt
+          S.cache.noteFull = S.cache.noteFull || {}
+          S.cache.noteFull[st.id] = note
+          const localChanged = st.title !== sent.title || st.content !== sent.content
+            || st.tags !== sent.tags || st.doc !== sent.doc
+          if (localChanged) {
+            // 保存期间又有输入：保留本地新草稿并保持 dirty，交给调用方（自动保存定时器 / flush）再存一次
+            st.dirty = true
+            return true
+          }
+          st.title = note.title || ''
+          st.tags = (note.tags || []).join(', ')
+          st.content = note.content !== undefined ? note.content : st.content
+          st.doc = note.doc ? normalizeRichDoc(note.doc) : (st.doc || legacyContentToRichDoc(st.content))
+          st.dirty = false
+          st.templateUntouched = false
+          if (!silent) toast(created ? '笔记已创建' : '笔记已保存')
+          return true
+        } catch (e) {
+          st.error = e && e.name === 'AbortError' ? '保存超时，请重试' : e && e.message ? e.message : String(e)
+          if (e && e.code === 'NOTE_CONFLICT') {
+            st.conflict = true
+            toast(st.error, 'err')
+          }
+          return false
+        }
+      })()
+      st._savePromise = run
+      try {
+        return await run
+      } finally {
+        if (st._savePromise === run) st._savePromise = null
+        st.saving = false
+        if (didCreate) {
+          if (Array.isArray(S.transient.libDetailState._postCreateBtns)) for (const b of S.transient.libDetailState._postCreateBtns) b.style.display = ''
+          refreshDetailAfterCreate()
+        }
+      }
+    }
+
+    /** 冲突后「放弃我的修改、载入最新版本」：重新拉取这条笔记并重置编辑态。 */
+    async function reloadLibDetailNoteFromServer() {
+      const st = S.transient.libDetailState
+      if (!st || st.kind !== 'note' || !st.id || !S.data.project) return false
+      try {
+        const r = await fetchNoteDetailRequest(S.data.project.id, st.id)
+        if (!r || !r.note) return false
+        const note = r.note
+        const i = S.data.notes.findIndex(n => n.id === note.id)
+        updateNoteSummary(st.id, note)
+        S.cache.noteFull = S.cache.noteFull || {}
+        S.cache.noteFull[note.id] = note
+        if (S.transient.libDetailState !== st) return true
+        st.title = note.title || ''
+        st.tags = (note.tags || []).join(', ')
+        st.content = note.content !== undefined ? note.content : ''
+        st.doc = note.doc ? normalizeRichDoc(note.doc) : legacyContentToRichDoc(st.content)
+        st.baseUpdatedAt = note.updatedAt || ''
+        st.conflict = false
+        st.error = ''
+        st.dirty = false
+        if (st._richEditor) { try { st._richEditor.setDoc(st.doc) } catch { /* ignore */ } }
+        refreshRegion('lib')
+        return true
+      } catch (e) { toast('载入最新笔记失败：' + (e.message || e), 'err'); return false }
+    }
+
+    /** 切换 / 关闭 / 切页签之前：把未保存的笔记草稿存掉；空白新笔记直接丢弃。 */
+    async function flushLibDetailNote() {
+      if (!S.transient.libDetailState || S.transient.libDetailState.kind !== 'note') return true
+      if (!S.transient.libDetailState.dirty && !S.transient.libDetailState.isNew) return true
+      if (libDetailNoteIsBlank(S.transient.libDetailState)) return true
+      const ok = await saveLibDetailNote({ silent: true })
+      if (!ok) toast('当前笔记保存失败，仍停留在这一条：' + (S.transient.libDetailState.error || ''), 'err')
+      return ok
+    }

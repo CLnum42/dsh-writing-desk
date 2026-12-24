@@ -898,7 +898,7 @@ function richBlockToHtml(block) {
     case 'horizontal_rule': return '<hr>'
     case 'figure': {
       const id = String(block.attrs && block.attrs.id || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
-      const caption = String(block.attrs && block.attrs.caption || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      const caption = String(block.attrs && block.attrs.caption || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
       const fileId = String(block.attrs && block.attrs.fileId || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
       const img = fileId ? `<img class="wd-rd-figure-img" data-file-id="${fileId}" alt="${caption}">` : ''
       const capHtml = caption ? `　${caption}` : ''
@@ -1197,21 +1197,15 @@ export function markdownToRichDoc(input) {
       while (i < lines.length && /^\s*[-*+]\s+/.test(lines[i])) {
         const itemText = lines[i].replace(/^\s*[-*+]\s+/, '')
         i++
-        // 续行：缩进两格以上不算新列表项
+        // 续行：缩进两格以上不算新列表项；归属到当前项（与有序列表同口径，不能提前塞进 items）
+        let extra = ''
         while (i < lines.length && /^\s{2,}\S/.test(lines[i]) && !/^\s*[-*+]\s+/.test(lines[i]) && !/^\s*\d+[.)]\s+/.test(lines[i])) {
-          items[items.length] = items.length // no-op guard
-          items.push({ continue: true, text: lines[i].trim() })
+          extra += (extra ? '\n' : '') + lines[i].trim()
           i++
         }
-        items.push({ continue: false, text: itemText })
+        items.push(extra ? itemText + '\n' + extra : itemText)
       }
-      // 合并续行到前一项
-      const merged = []
-      for (const it of items) {
-        if (it.continue && merged.length) merged[merged.length - 1] += '\n' + it.text
-        else if (!it.continue) merged.push(it.text)
-      }
-      blocks.push({ type: 'bullet_list', content: merged.map(t => ({ type: 'list_item', content: [{ type: 'paragraph', ...(richParseInlineMd(t).length ? { content: richParseInlineMd(t) } : {}) }] })) })
+      blocks.push({ type: 'bullet_list', content: items.map(t => ({ type: 'list_item', content: [{ type: 'paragraph', ...(richParseInlineMd(t).length ? { content: richParseInlineMd(t) } : {}) }] })) })
       continue
     }
     if (/^\s*\d+[.)]\s+/.test(line)) {

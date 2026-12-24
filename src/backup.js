@@ -9,6 +9,7 @@ import {
   encryptZipBuffer, decryptEnvelopeBuffer, collectProjectFiles, fingerprintProject, safeEntryName,
 } from './backup-codec.js'
 import { readJsonQuarantined, writeJsonAtomic } from './json-file.js'
+import { readJsonAllowCorrupt } from './util.js'
 import { createBackupSettings } from './backup-settings.js'
 import { createBackupViews } from './backup-views.js'
 
@@ -35,10 +36,7 @@ export function createBackupService(store) {
     try { return fn() } finally { busy-- }
   }
 
-  function readLog() {
-    const raw = store.readDataJson('backups/backup-log.json', [])
-    return Array.isArray(raw) ? raw : []
-  }
+  function readLog() { const got = readJsonAllowCorrupt(() => store.readDataJson('backups/backup-log.json', []), []); return Array.isArray(got.value) ? got.value : [] } // 日志损坏时原文件已隔离为 .corrupt-*，本次按空日志继续
 
   function appendLog(entry) {
     return withBusy(() => {
@@ -288,7 +286,9 @@ export function createBackupService(store) {
         }
         const projRel = `${tmpRel}/project.json`
         if (!store.dataExists(projRel)) throw new HttpError(400, '备份包缺少 project.json，无法恢复')
-        const project = store.readDataJson(projRel, null)
+        const gotProject = readJsonAllowCorrupt(() => store.readDataJson(projRel, null))
+        if (gotProject.corrupt) { const err = new HttpError(400, '备份包里的 project.json 已损坏，已中止恢复'); err.code = 'BACKUP_INVALID'; throw err }
+        const project = gotProject.value
         if (!project || project.id !== manifest.projectId) throw new HttpError(400, '备份里的 project.json 与清单项目 ID 不一致')
         const existing = store.getProject(manifest.projectId)
         let targetId = manifest.projectId
@@ -447,6 +447,8 @@ export function createBackupService(store) {
 
   function onStoreWrite() { scheduleAutoCheck() }
 
+  function dispose() { if (hookTimer) { try { clearTimeout(hookTimer) } catch { /* ignore */ } hookTimer = null } }
+
   /* ── pre-purge 快照 ── */
 
   function prePurge(items, meta = {}) {
@@ -489,7 +491,7 @@ export function createBackupService(store) {
 
   return {
     prePurge, quickBackupProject, createPackage, verifyPackage, restorePackage, resolvePackagePath,
-    runAutoBackup, onStoreWrite, recordVerify, health,
+    runAutoBackup, onStoreWrite, dispose, recordVerify, health,
     saveSettings, readSettings, settingsPublic, listPackages, status,
     readLog, backupsRoot, exportsRoot, autoRoot, preRestoreRoot, prePurgeRoot,
   }

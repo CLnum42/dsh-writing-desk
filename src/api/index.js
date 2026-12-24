@@ -44,5 +44,12 @@ export function createHandlers(ctx, store, zotero) {
     // 关闭「AI 对话历史随项目保存」时，任务记录仅保存无内容元数据；由 router 传给 runInAiTask。
     aiRetainContent: () => backup.settingsPublic().aiRetainChats !== false,
   }
-  return { handlers, runtime }
+  /** 插件卸载 / 重载清理：摘掉写入钩子并停掉自动备份、Git 自动同步的防抖与重试定时器。 */
+  const dispose = () => {
+    store.removeAfterWrite(backup.onStoreWrite)
+    store.removeAfterWrite(git.onStoreWrite)
+    backup.dispose()
+    git.dispose()
+  }
+  return { handlers, runtime, dispose }
 }

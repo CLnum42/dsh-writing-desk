@@ -174,7 +174,11 @@
         })
         if (!ok) return
         try {
-          if (typeof spec.beforeRestore === 'function') await spec.beforeRestore()
+          // 恢复前必须把本地未落盘的草稿先存掉；返回 false 表示保存失败，必须中止恢复
+          if (typeof spec.beforeRestore === 'function') {
+            const ready = await spec.beforeRestore()
+            if (ready === false) throw new Error('当前内容尚未保存成功，已中止恢复；请先处理保存问题')
+          }
           const r = await spec.restore(pid, targetId, entry.entryId)
           if (typeof spec.onRestored === 'function') spec.onRestored(r, entry, pid)
           toast(r && r.previousSaved ? '已恢复到该版本；恢复前的内容已自动留档' : '当前内容与该版本一致')

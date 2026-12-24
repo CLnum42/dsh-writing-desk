@@ -1,3 +1,4 @@
+    /** 列表渲染后把可见的前 N 条 Zotero 笔记排队预取（每屏最多 24 条，串行限流 2）。 */
     function prefetchNoteZoteroMediaList(notes, limit = 24) {
       if (!Array.isArray(notes) || !S.data.project) return
       let queued = 0
@@ -189,6 +190,9 @@
         loadFailText: '读取修订历史失败',
         confirmTitle: '恢复笔记到这个版本',
         confirmMessage: entry => `把这条笔记恢复到 ${fmtTime(entry.savedAt)} 的内容（${entry.title || '未命名笔记'}）？\n恢复前会自动保留当前内容。`,
+        // 详情里有防抖窗口内未落盘的草稿：打开前 / 恢复前都先保存，失败则中止恢复，避免草稿被旧版本静默覆盖
+        beforeOpen: () => flushLibDetailNote(),
+        beforeRestore: () => flushLibDetailNote(),
         fetchList: fetchNoteHistoryListRequest,
         fetchEntry: fetchNoteHistoryEntryRequest,
         restore: restoreNoteHistoryRequest,

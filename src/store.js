@@ -87,6 +87,7 @@ export function createStore(dataDir) {
 
   /** 写入后钩子：所有 JSON 写入都会触发一次防抖检查（本机自动备份、Git 自动同步各一个监听）。 */
   function addAfterWrite(fn) { if (typeof fn === 'function') afterWriteHandlers.push(fn) }
+  function removeAfterWrite(fn) { afterWriteHandlers = afterWriteHandlers.filter(h => h !== fn) }
 
   const outlineStore = createOutlineStore({ fileOf, readJson, writeJson, writeJsonText })
   const {
@@ -208,6 +209,7 @@ export function createStore(dataDir) {
   return {
     dataDir,
     addAfterWrite,
+    removeAfterWrite,
     withProject,
     listProjects,
     getProject,

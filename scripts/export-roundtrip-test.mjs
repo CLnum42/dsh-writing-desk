@@ -29,6 +29,7 @@ const fakeCtx = {
     listProviders: () => [{ id: 'mock', name: 'Mock' }],
     listModels: () => [{ id: 'mock-fast', name: 'Mock Fast' }],
   },
+  effect(fn) { return fn() },
   inject(services, fn) { fn({ effect: f => f(), webServer: { register: r => { route = r; return () => {} } } }) },
 }
 plugin.apply(fakeCtx, { dataDir, zoteroMcpUrl: 'http://127.0.0.1:23120/mcp' })

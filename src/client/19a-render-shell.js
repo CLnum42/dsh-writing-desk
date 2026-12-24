@@ -365,16 +365,16 @@
           : (i - 1 + all.length) % all.length
         all[next].focus()
       }
-      setTimeout(() => {
+      setTimeout(() => { // 菜单可能已被关掉 / 重开：closeMenus 已移除过监听，这里不能再把监听挂回去
+        if (menu.isConnected === false || S.transient.menuCloser !== closer) return
         document.addEventListener('mousedown', off)
         document.addEventListener('keydown', key, true)
       }, 0)
-      S.transient.menuCloser = () => {
-        document.removeEventListener('mousedown', off)
-        document.removeEventListener('keydown', key, true)
-        menu.remove()
-        anchor.setAttribute('aria-expanded', 'false')
+      const closer = () => {
+        document.removeEventListener('mousedown', off); document.removeEventListener('keydown', key, true)
+        menu.remove(); anchor.setAttribute('aria-expanded', 'false')
       }
+      S.transient.menuCloser = closer
       const first = menu.querySelector('.wd-menu-item:not(:disabled)')
       if (first) first.focus()
     }

@@ -31,6 +31,9 @@ export async function readBody(req, limit = MAX_BODY_BYTES) {
 export async function readJsonBody(req) {
   const buf = await readBody(req)
   if (!buf.length) return {}
+  const contentType = String((req.headers && req.headers['content-type']) || '').split(';')[0].trim().toLowerCase()
+  // 只接受 application/json：跨站表单可用的 text/plain 等简单请求不能触发写操作
+  if (contentType !== 'application/json') throw new HttpError(415, '请求体必须是 application/json')
   try {
     return JSON.parse(buf.toString('utf8'))
   } catch {

@@ -60,8 +60,8 @@ const MODULE_LET_WHITELIST = {
     names: ['rootEl', 'disposed', 'saveTimer', 'saveDirty', 'toastTimer'],
   },
   '21-mount.js': {
-    reason: '挂载生命周期句柄：主题与布局观察器 / resize 与时段主题定时器 / 宿主侧栏状态',
-    names: ['accentObserver', 'themeObserver', 'timeThemeTimer', 'hostLayout', 'autoCollapsedHostSidebar', 'hostSidebarObserver', 'resizeTimer', 'resizeObserver', 'bodyScrollActiveEl', 'bodyScrollCleanupTimer'],
+    reason: '挂载生命周期句柄：主题与布局观察器 / resize 与时段主题定时器 / 媒体查询监听 / 宿主侧栏状态',
+    names: ['accentObserver', 'themeObserver', 'timeThemeTimer', 'onTimeThemeVisibility', 'hostThemeMediaQuery', 'onHostThemeMediaChange', 'accentMediaQuery', 'onAccentMediaChange', 'hostLayout', 'autoCollapsedHostSidebar', 'hostSidebarObserver', 'resizeTimer', 'resizeObserver', 'bodyScrollActiveEl', 'bodyScrollCleanupTimer'],
   },
   'src/editor/caption-edit.js': {
     reason: '编辑器浮层挂载句柄：当前打开的 caption 编辑浮层',
@@ -151,6 +151,27 @@ function topLevelLets(src) {
     }
   }
   check('S.transient 回调 / 方法字段不再用 typeof … === \'function\' 探测', offenders.length === 0, offenders.slice(0, 8).join('\n     '))
+}
+
+/* ───────── 5) 21-mount 卸载清理：定时器 / 捕获监听 / 媒体查询监听都要摘掉 ───────── */
+{
+  const src = fs.readFileSync(path.join(clientDir, '21-mount.js'), 'utf8')
+  const at = src.indexOf('dispose() {')
+  const disposeSrc = at >= 0 ? src.slice(at) : ''
+  check('卸载清理：清时段主题定时器与 visibilitychange / scroll 捕获 / 媒体查询监听',
+    disposeSrc.includes('disposeTimeThemeWatch()')
+      && disposeSrc.includes("document.removeEventListener('scroll', onBodyScrollCapture, true)")
+      && disposeSrc.includes("hostThemeMediaQuery.removeEventListener('change', onHostThemeMediaChange)")
+      && disposeSrc.includes("accentMediaQuery.removeEventListener('change', onAccentMediaChange)")
+      && disposeSrc.includes('clearTimeout(bodyScrollCleanupTimer)')
+      && src.includes("document.addEventListener('scroll', onBodyScrollCapture, true)")
+      && src.includes("document.addEventListener('visibilitychange', onTimeThemeVisibility)"),
+    disposeSrc.slice(0, 200))
+  check('卸载清理：清章节会话计时器与全稿重算防抖',
+    /writingSession[\s\S]{0,120}clearInterval|clearInterval\(S\.transient\.writingSession\.timer\)/.test(disposeSrc)
+      && disposeSrc.includes('S.transient.writingSession = {')
+      && disposeSrc.includes('clearTimeout(S.transient.heavyMetaTimer)'),
+    disposeSrc.slice(0, 300))
 }
 
 if (fails > 0) {

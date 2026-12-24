@@ -197,14 +197,16 @@ export function createAssistantHandlers(shared) {
       mustWritableProject(id)
       const b = body && typeof body === 'object' ? body : {}
       try {
-        const doc = AssistantWorkspace.normalizeAssistantWorkspace(store.getAiWorkspace(id))
-        checkWorkspaceRevision(doc, b)
-        const patch = {}
-        if (Object.prototype.hasOwnProperty.call(b, 'readState')) patch.readState = b.readState
-        if (Object.prototype.hasOwnProperty.call(b, 'content')) patch.content = b.content
-        const result = AssistantWorkspace.updateAssistantMessage(doc, sid, mid, patch)
-        store.saveAiWorkspace(id, result.workspace)
-        return { workspace: result.workspace, message: result.message }
+        return await store.withProject(id, async () => {
+          const doc = AssistantWorkspace.normalizeAssistantWorkspace(store.getAiWorkspace(id))
+          checkWorkspaceRevision(doc, b)
+          const patch = {}
+          if (Object.prototype.hasOwnProperty.call(b, 'readState')) patch.readState = b.readState
+          if (Object.prototype.hasOwnProperty.call(b, 'content')) patch.content = b.content
+          const result = AssistantWorkspace.updateAssistantMessage(doc, sid, mid, patch)
+          store.saveAiWorkspace(id, result.workspace)
+          return { workspace: result.workspace, message: result.message }
+        })
       } catch (error) {
         if (error instanceof AssistantWorkspace.AssistantWorkspaceError) throw workspaceHttpError(error.code, error.message, error.status)
         throw error

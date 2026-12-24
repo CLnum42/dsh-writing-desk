@@ -219,6 +219,7 @@
         S.ui.noteSort = 'updated'
         S.ui.noteGroupBy = 'source'
         S.ui.noteColorFilter = ''
+        S.ui.annoTypeFilter = ''
         S.ui.noteCollapsed = {}
         S.transient.noteSel = new Set()
         S.transient.noteSelectMode = false

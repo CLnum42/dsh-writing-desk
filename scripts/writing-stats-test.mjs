@@ -107,6 +107,7 @@ check('日历格：空数据不报错（全部 lv0）', calendarCells(null, { to
 let route = null
 const fakeCtx = {
   llm: { listProviders: () => [{ id: 'mock', name: 'Mock' }], listModels: () => [{ id: 'mock-fast', name: 'Mock Fast' }] },
+  effect(fn) { return fn() },
   inject(services, fn) { fn({ effect: f => f(), webServer: { register: r => { route = r; return () => {} } } }) },
 }
 const dataDir = '/tmp/wd-writing-stats-data'

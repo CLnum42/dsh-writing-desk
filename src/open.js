@@ -13,12 +13,10 @@ export function runOpenCommand(target) {
       cmd = 'open'
       args = [target]
     } else if (process.platform === 'win32') {
-      // cmd 的 start 会把第一个带引号的参数当成窗口标题，所以先给一个空标题；
-      // 目标路径自己加引号并原样交给 cmd（windowsVerbatimArguments），
-      // 否则路径里的 & | ( ) ^ 会被 cmd 当成命令分隔符（Node 只给含空格的参数加引号）。
-      cmd = 'cmd.exe'
-      args = ['/c', 'start', '""', `"${target}"`]
-      options = { timeout: 15000, windowsVerbatimArguments: true }
+      // 不走 cmd /c start：windowsVerbatimArguments 下 target 里的 " 能闭合引号、& | 会被当成命令分隔符。
+      // rundll32 直接按 execFile 数组传参，不经过 shell 解析。
+      cmd = 'rundll32.exe'
+      args = ['url.dll,FileProtocolHandler', target]
     } else {
       cmd = 'xdg-open'
       args = [target]

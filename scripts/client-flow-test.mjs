@@ -985,6 +985,7 @@ function makeFetch() {
     }
     const noteUpdateHit = p.match(/^\/projects\/p1\/notes\/([\w-]+)$/)
     if (method === 'PUT' && noteUpdateHit) {
+      if (server.failNotePut) return json({ error: '模拟保存失败' }, 500)
       const n = server.notes.find(x => x.id === noteUpdateHit[1])
       if (!n) return json({ error: '笔记不存在' })
       if (typeof body.title === 'string') n.title = body.title
@@ -1136,6 +1137,12 @@ function makeFetch() {
     }
     const noteFullHit = p.match(/^\/projects\/p1\/notes\/([\w-]+)$/)
     if (method === 'GET' && noteFullHit) {
+      // 可控 gate：让指定笔记的全文请求挂起，测试窗口内等待期间继续输入 / 二次落盘的时序
+      const gate = server.noteFullGate
+      if (gate && gate.id === noteFullHit[1]) {
+        gate.entered = (gate.entered || 0) + 1
+        await gate.promise
+      }
       const n = server.notes.find(x => x.id === noteFullHit[1])
       return n ? json({ note: JSON.parse(JSON.stringify(n)) }) : json({ error: '笔记不存在' })
     }
@@ -1472,6 +1479,7 @@ const factorySrc = `
     assistantV2SaveEvidenceTable, assistantV2LocateReference,
     assistantV2RecheckReview, assistantV2SetReviewItem, assistantV2MakeRevisionProposal, assistantV2MakePlanProposal,
     assistantV2ApplyArtifact, assistantV2UndoArtifact, assistantV2ReviewStale, assistantV2ProposalStale,
+    releaseLiveRichChapterEditors,
     assistantV2ResearchPrompt, assistantV2GenerateResponseLetter, assistantV2RemoveMemory,
     setShellOverlay, appPref, saveAppPrefs, focusEscHandler, migrateR6AssistantDefaultOn,
     ASSISTANT_PANE_LIMITS, ASSISTANT_OVERLAY_LIMITS, aiWidthPref, setAiWidth, aiPaneWidthPx, aiOverlayWidthPx, aiOverlayEditable,
@@ -4933,6 +4941,58 @@ function cardsBeforeProjects(home) {
       && !!noteRestoredDetail && noteRestoredDetail.id === 'n1' && noteRestoredDetail.content === '旧内容 v1'
       && noteRestoredDocText.includes('旧内容 v1') && !noteRestoredDocText.includes('恢复前残留正文'),
     { hasDoc: !!(n1Now && n1Now.doc), content: n1Now && n1Now.content, doc: noteRestoredDocText.slice(0, 160) })
+  // 修订恢复前：详情里防抖窗口内未落盘的草稿先 PUT 保存，再 POST restore
+  {
+    server.noteHistoryRestores = []
+    S.transient.libDetailState = {
+      kind: 'note', id: 'n1', isNew: false, title: '带草稿的标题', tags: '', content: '新草稿未落盘',
+      doc: null, mode: 'edit', dirty: true, saving: false, error: '', conflict: false, baseUpdatedAt: n1Now && n1Now.updatedAt, _richEditor: null,
+    }
+    const beforeDirty = calls.length
+    await client.openNoteHistoryModal('n1')
+    await sleep(50)
+    const histModal2 = doc.body.querySelector('.wd-modal')
+    const restoreBtn2 = histModal2 && histModal2.querySelector('.wd-hist-restore-btn')
+    if (restoreBtn2) fire(restoreBtn2, 'click', { target: restoreBtn2 })
+    await sleep(15)
+    const confirm2 = [...doc.body.querySelectorAll('.wd-modal')].pop()
+    const okBtn2 = confirm2 && confirm2.querySelector('.wd-btn-primary')
+    if (okBtn2) fire(okBtn2, 'click', { target: okBtn2 })
+    await sleep(60)
+    const seq = calls.slice(beforeDirty)
+    const putIdx = seq.findIndex(c => c.method === 'PUT' && c.path === '/projects/p1/notes/n1' && c.body && c.body.content === '新草稿未落盘')
+    const restoreIdx = seq.findIndex(c => c.method === 'POST' && c.path === '/projects/p1/history/notes/n1/restore')
+    const restored2 = (server.noteHistoryRestores || []).slice(-1)[0]
+    check('修订恢复前先落盘本地未保存的笔记草稿（PUT 先于 restore），再恢复旧版本',
+      putIdx >= 0 && restoreIdx > putIdx && !!restored2 && restored2.noteId === 'n1'
+        && (S.data.notes || []).find(n => n.id === 'n1').content === '旧内容 v1',
+      { putIdx, restoreIdx, seq: seq.map(c => c.method + ' ' + c.path), note: (S.data.notes || []).find(n => n.id === 'n1') && (S.data.notes || []).find(n => n.id === 'n1').content })
+  }
+  // 保存失败时中止恢复：不把本地未落盘草稿交给旧版本覆盖
+  {
+    server.noteHistoryRestores = []
+    server.failNotePut = true
+    S.transient.libDetailState = {
+      kind: 'note', id: 'n1', isNew: false, title: '失败草稿标题', tags: '', content: '失败草稿内容',
+      doc: null, mode: 'edit', dirty: true, saving: false, error: '', conflict: false, baseUpdatedAt: (S.data.notes || []).find(n => n.id === 'n1').updatedAt, _richEditor: null,
+    }
+    await client.openNoteHistoryModal('n1')
+    await sleep(50)
+    const histModal3 = doc.body.querySelector('.wd-modal')
+    const restoreBtn3 = histModal3 && histModal3.querySelector('.wd-hist-restore-btn')
+    if (restoreBtn3) fire(restoreBtn3, 'click', { target: restoreBtn3 })
+    await sleep(15)
+    const confirm3 = [...doc.body.querySelectorAll('.wd-modal')].pop()
+    const okBtn3 = confirm3 && confirm3.querySelector('.wd-btn-primary')
+    if (okBtn3) fire(okBtn3, 'click', { target: okBtn3 })
+    await sleep(60)
+    check('笔记修订恢复：当前草稿保存失败时中止恢复（不 POST restore，提示已中止）',
+      (server.noteHistoryRestores || []).length === 0 && textOf(doc.body).includes('中止恢复'),
+      { restores: server.noteHistoryRestores, tail: textOf(doc.body).slice(-160) })
+    server.failNotePut = false
+    client.closeModal(true)
+    S.transient.libDetailState = null
+  }
   S.ui.libDetail = prevLibDetailP2
   server.noteHistory = undefined
   server.noteHistoryData = undefined
@@ -5742,6 +5802,146 @@ function cardsBeforeProjects(home) {
       !!kpStaleEl && kpStaleEl.classList.contains('is-stale') && textOf(kpStaleEl).includes('待更新')
         && (server.keypointsCalls || []).length === 1 && client.noteAiKeypointsStale(longAfter) === true,
       kpStaleEl && { cls: kpStaleEl.className, text: textOf(kpStaleEl).slice(0, 160) })
+
+    // ── 笔记 AI 摘要：菜单刷新前先落盘本地未保存修改，摘要基于最新正文 ──
+    {
+      const nlSum = S.data.notes.find(n => n.id === 'nlong')
+      if (nlSum) nlSum.content = '本地长正文用于摘要阈值。'.repeat(30)
+      const snSum = server.notes && server.notes.find(n => n.id === 'nlong')
+      if (snSum && nlSum) snSum.content = nlSum.content
+      client.refreshRegion('lib'); await sleep(30)
+      const sumTitleInput = rootP2.querySelector('.wd-note-title-input')
+      if (sumTitleInput) {
+        sumTitleInput.value = '尚未落盘的标题'
+        fire(sumTitleInput, 'input', { target: sumTitleInput })
+        await sleep(10)
+      }
+      const sumMenuBtn = rootP2.querySelector('.wd-note-ai-menu-btn')
+      let sumItem = null
+      if (sumMenuBtn) {
+        fire(sumMenuBtn, 'click', { target: sumMenuBtn, currentTarget: sumMenuBtn })
+        const sumMenuEl = doc.body.querySelector('.wd-menu')
+        sumItem = sumMenuEl && [...sumMenuEl.querySelectorAll('.wd-menu-item')].find(x => textOf(x).includes('AI 摘要'))
+      }
+      const beforeSumCalls = calls.length
+      if (sumItem) { fire(sumItem, 'click', { target: sumItem }); await sleep(130) }
+      const sumSeq = calls.slice(beforeSumCalls)
+      const sumPutIdx = sumSeq.findIndex(c => c.method === 'PUT' && c.path === '/projects/p1/notes/nlong' && c.body && c.body.title === '尚未落盘的标题')
+      const sumReqIdx = sumSeq.findIndex(c => c.method === 'POST' && c.path === '/projects/p1/notes/nlong/summary')
+      check('P2 笔记 AI 摘要：刷新前先 PUT 落盘本地未保存草稿，再请求摘要（不基于旧正文）',
+        !!sumItem && sumPutIdx >= 0 && sumReqIdx > sumPutIdx,
+        { sumItem: !!sumItem, sumPutIdx, sumReqIdx, seq: sumSeq.map(c => c.method + ' ' + c.path) })
+    }
+
+    // ── 详情切换等待全文期间继续输入：gate 卡住 GET，释放后二次 flush 落盘（不丢字、不换错状态） ──
+    {
+      const n1Gate = S.data.notes.find(n => n.id === 'n1')
+      const n2Gate = S.data.notes.find(n => n.id === 'n2')
+      n1Gate.title = '门控源笔记'
+      n2Gate.title = '门控目标笔记'
+      // 目标笔记以「无全文的摘要」进入列表，确保切过去时必须 GET 全文（才会被 gate 卡住）
+      delete n2Gate.content
+      n2Gate.preview = '摘要预览'
+      if (S.cache.noteFull) delete S.cache.noteFull.n2
+      server.notes = clone(S.data.notes)
+      // 服务端保留 n2 的完整笔记体供 GET 返回
+      const n2GateFull = server.notes.find(n => n.id === 'n2')
+      n2GateFull.content = '门控目标正文。'
+      Object.assign(S.ui, { mode: 'library', libTab: 'notes', noteView: 'list', libDetail: null })
+      S.transient.libDetailState = null
+      await client.openLibDetail('note', 'n1')
+      await sleep(30)
+
+      // ① 先输入草稿 A（openLibDetail 的首次 flush 立即落盘）
+      let gateTitle = rootP2.querySelector('.wd-note-title-input')
+      if (gateTitle) {
+        gateTitle.value = '草稿A-立即落盘'
+        fire(gateTitle, 'input', { target: gateTitle })
+        await sleep(5)
+      }
+      // ② 切到 n2：GET 全文被 gate 挂起；挂起期间在旧详情继续输入草稿 B
+      let releaseFull
+      server.noteFullGate = { id: 'n2', promise: new Promise(r => { releaseFull = r }), entered: 0 }
+      const gateSeqStart = calls.length
+      const pSwitch = client.openLibDetail('note', 'n2')
+      for (let i = 0; i < 60 && !(server.noteFullGate && server.noteFullGate.entered); i++) await sleep(5)
+      const gateEntered = !!(server.noteFullGate && server.noteFullGate.entered)
+      gateTitle = rootP2.querySelector('.wd-note-title-input')
+      if (gateTitle) {
+        gateTitle.value = '草稿B-等待期间输入'
+        fire(gateTitle, 'input', { target: gateTitle })
+      }
+      await sleep(10)
+      releaseFull()
+      const gateSwitched = await pSwitch
+      await sleep(20)
+      server.noteFullGate = null
+      const gateSeq = calls.slice(gateSeqStart)
+      const gatePutA = gateSeq.findIndex(c => c.method === 'PUT' && c.path === '/projects/p1/notes/n1' && c.body && c.body.title === '草稿A-立即落盘')
+      const gateGet = gateSeq.findIndex(c => c.method === 'GET' && c.path === '/projects/p1/notes/n2')
+      const gatePutB = gateSeq.findIndex(c => c.method === 'PUT' && c.path === '/projects/p1/notes/n1' && c.body && c.body.title === '草稿B-等待期间输入')
+      const gateN1Srv = server.notes.find(n => n.id === 'n1')
+      const gateN1Cli = S.data.notes.find(n => n.id === 'n1')
+      check('P1 详情切换 gate：等待全文期间的新输入在切换前二次落盘（PUT B 在 GET 之后、状态切到 n2）',
+        gateEntered && gateSwitched === true
+          && gatePutA >= 0 && gateGet > gatePutA && gatePutB > gateGet
+          && gateN1Srv && gateN1Srv.title === '草稿B-等待期间输入'
+          && gateN1Cli && gateN1Cli.title === '草稿B-等待期间输入'
+          && S.ui.libDetail && S.ui.libDetail.kind === 'note' && S.ui.libDetail.id === 'n2'
+          && S.transient.libDetailState && S.transient.libDetailState.id === 'n2'
+          && S.transient.libDetailState.title === '门控目标笔记',
+        {
+          gateEntered, gateSwitched, gatePutA, gateGet, gatePutB,
+          n1Srv: gateN1Srv && gateN1Srv.title, n1Cli: gateN1Cli && gateN1Cli.title,
+          detail: S.ui.libDetail, st: S.transient.libDetailState && { id: S.transient.libDetailState.id, title: S.transient.libDetailState.title, dirty: S.transient.libDetailState.dirty },
+          seq: gateSeq.map(c => c.method + ' ' + c.path + (c.body && c.body.title ? ' [' + c.body.title + ']' : '')),
+        })
+
+      // ③ 失败路径：等待期间继续输入，但二次 flush 保存失败 → 不切换，草稿留在原笔记状态
+      const n2FailSum = S.data.notes.find(n => n.id === 'n2')
+      delete n2FailSum.content
+      n2FailSum.preview = '摘要预览'
+      if (S.cache.noteFull) delete S.cache.noteFull.n2
+      server.notes = clone(S.data.notes)
+      const n2FailFull = server.notes.find(n => n.id === 'n2')
+      n2FailFull.content = '门控目标正文。'
+      Object.assign(S.ui, { mode: 'library', libTab: 'notes', noteView: 'list', libDetail: null })
+      S.transient.libDetailState = null
+      await client.openLibDetail('note', 'n1')
+      await sleep(30)
+      let failTitle = rootP2.querySelector('.wd-note-title-input')
+      if (failTitle) {
+        failTitle.value = '失败前草稿'
+        fire(failTitle, 'input', { target: failTitle })
+        await sleep(5)
+      }
+      let releaseFail
+      server.noteFullGate = { id: 'n2', promise: new Promise(r => { releaseFail = r }), entered: 0 }
+      const pFail = client.openLibDetail('note', 'n2')
+      for (let i = 0; i < 60 && !(server.noteFullGate && server.noteFullGate.entered); i++) await sleep(5)
+      const failEntered = !!(server.noteFullGate && server.noteFullGate.entered)
+      failTitle = rootP2.querySelector('.wd-note-title-input')
+      if (failTitle) {
+        failTitle.value = '等待期间输入-二次保存失败'
+        fire(failTitle, 'input', { target: failTitle })
+      }
+      server.failNotePut = true
+      await sleep(5)
+      releaseFail()
+      const failSwitched = await pFail
+      await sleep(20)
+      server.failNotePut = false
+      server.noteFullGate = null
+      const failSt = S.transient.libDetailState
+      check('P1 详情切换 gate：二次落盘失败时留在原笔记，不切换且保留等待期间的新草稿',
+        failEntered && failSwitched === false
+          && S.ui.libDetail && S.ui.libDetail.kind === 'note' && S.ui.libDetail.id === 'n1'
+          && failSt && failSt.id === 'n1' && failSt.title === '等待期间输入-二次保存失败' && failSt.dirty === true,
+        { failEntered, failSwitched, detail: S.ui.libDetail, st: failSt && { id: failSt.id, title: failSt.title, dirty: failSt.dirty, error: failSt.error } })
+      // 收尾：清掉留在原地的草稿，避免影响后续断言
+      try { await client.closeLibDetail() } catch { /* ignore */ }
+      await sleep(15)
+    }
 
     // ── 批注多选「合并为阅读小结」：只读预览 → 可编辑 → 确认新建笔记，原批注不改 ──
     Object.assign(S.ui, { mode: 'library', libTab: 'annos', noteView: 'list', noteFilter: '', libDetail: null })
@@ -7832,6 +8032,39 @@ function cardsBeforeProjects(home) {
     findR5(client.S.data.outline, 'c2').plan.startsWith(beforePlanR5)
       && findR5(client.S.data.outline, 'c2').plan.includes('本节规划')
       && planApplied.status === 'applied')
+
+  // 写回前先落盘本地未保存草稿；替换大纲前释放正在挂载的富文本编辑实例（否则输入写进旧节点丢失）
+  {
+    const c2Live = findR5(client.S.data.outline, 'c2')
+    const baseDraft = c2Live.draft
+    let releasedLive = false
+    if (!client.S.transient.richChapterEditors || typeof client.S.transient.richChapterEditors.set !== 'function') {
+      client.S.transient.richChapterEditors = new Map()
+    }
+    client.S.transient.richChapterEditors.set('c2', {
+      mode: 'chapter',
+      handle: { view: { dom: doc.createElement('div') }, destroy() { releasedLive = true }, _wdOnRelease: () => { client.S.transient.richChapterEditors.delete('c2') } },
+      host: doc.createElement('div'),
+    })
+    c2Live.draft = baseDraft + '（本地未保存）'
+    client.S.transient.lastSaveOk = false
+    const callStart = calls.length
+    const revFresh = client.assistantV2State.workspace.artifacts.find(a => a.id === revProp.id)
+    const reApply = client.assistantV2ApplyArtifact(revFresh, [revFresh.items[0].id])
+    await sleep(10)
+    const reModal = doc.body.querySelector('.wd-modal')
+    const reOk = reModal && [...reModal.querySelectorAll('button')].find(b => textOf(b).includes('写入正文'))
+    if (reOk) reOk.click()
+    await sleep(30); await reApply; await sleep(5)
+    const newCalls = calls.slice(callStart)
+    const putIdx = newCalls.findIndex(c => c.method === 'PUT' && c.path === '/projects/p1/chapters/c2/draft')
+    const applyIdx = newCalls.findIndex(c => c.method === 'POST' && /\/assistant\/artifacts\/[\w-]+\/apply$/.test(c.path))
+    check('写回前先落盘本地未保存草稿，并释放旧富文本编辑实例',
+      putIdx >= 0 && applyIdx > putIdx
+        && ((newCalls[putIdx].body || {}).draft || '').includes('（本地未保存）')
+        && releasedLive && !client.S.transient.richChapterEditors.has('c2'),
+      { putIdx, applyIdx, releasedLive, draft: (newCalls[putIdx] || {}).body && newCalls[putIdx].body.draft })
+  }
 
   client.saveAppPrefs({ assistantWorkspaceV2: oldPref === true, aiRetainChats: oldRetain !== false })
   client.assistantV2PrefChanged(oldPref === true); await sleep(260)

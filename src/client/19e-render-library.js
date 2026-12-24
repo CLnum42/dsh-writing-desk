@@ -139,12 +139,25 @@
       closeLibFilterPop()
     }
 
+    /** Esc 关闭筛选浮层（注释与无障碍提示都承诺 Esc 可关；它与菜单监听分开，浮层单独打开时也能关）。 */
+    function libFilterPopKey(e) {
+      if (!e || e.key !== 'Escape') return
+      if (!S.transient.libFilterPopEl) return
+      if (e.preventDefault) e.preventDefault()
+      const anchor = S.transient.libFilterPopAnchor
+      closeLibFilterPop()
+      if (anchor && typeof anchor.focus === 'function') { try { anchor.focus({ preventScroll: true }) } catch { /* ignore */ } }
+    }
+
     function closeLibFilterPop() {
       if (S.transient.libFilterPopEl) { try { S.transient.libFilterPopEl.remove() } catch { /* ignore */ } }
       S.transient.libFilterPopEl = null
       if (S.transient.libFilterPopAnchor) { try { S.transient.libFilterPopAnchor.setAttribute('aria-expanded', 'false') } catch { /* ignore */ } }
       S.transient.libFilterPopAnchor = null
-      if (typeof document !== 'undefined') document.removeEventListener('mousedown', libFilterPopOutside, true)
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('mousedown', libFilterPopOutside, true)
+        document.removeEventListener('keydown', libFilterPopKey, true)
+      }
     }
 
     function openLibFilterPop(anchor, renderBody) {
@@ -185,6 +198,7 @@
         pop.style.top = top + 'px'
       } catch { /* ignore */ }
       document.addEventListener('mousedown', libFilterPopOutside, true)
+      document.addEventListener('keydown', libFilterPopKey, true)
       return true
     }
 
@@ -259,16 +273,6 @@
         h('span', { class: 'grow' }),
         h('button', { class: 'wd-btn wd-btn-sm wd-batch-ico', type: 'button', title: kind === 'note' ? '取消选择并退出选择模式' : '取消选择', 'aria-label': '取消选择', onClick: () => { sel.clear(); if (kind === 'note') S.transient.noteSelectMode = false; rebuild() } }, ic('close', 12)),
       )
-    }
-
-    function usageBadges(kind, id) {
-      const usage = usageOf(kind, id)
-      if (!usage.length) return null
-      const inCurrent = usage.some(x => x.node.id === S.ui.selectedChapterId)
-      return [
-        inCurrent ? h('span', { class: 'wd-badge wd-badge-ok', title: '已关联到当前章节' }, '本章') : null,
-        h('span', { class: 'wd-badge', title: '已关联：' + usage.map(x => x.node.title || '未命名章节').join('、') }, `已用于 ${usage.length} 章`),
-      ]
     }
 
     /* —— 笔记 —— */

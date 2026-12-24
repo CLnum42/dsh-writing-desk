@@ -438,12 +438,14 @@
       const kpStale = note ? noteAiKeypointsStale(note) : false
       const kpBusy = typeof S.transient.noteKeypointsBusy !== 'undefined' && S.transient.noteKeypointsBusy === st.id
       const canAiKeypoints = !!(st.id && note && (plainLen >= 120 || kpItems.length))
-      const runSummary = () => generateNoteSummary(st.id)
+      const runSummary = async () => {
+        if (archived) return toast('项目已归档，当前为只读；取消归档后才能使用 AI', 'warn')
+        if (await flushLibDetailNote()) generateNoteSummary(st.id)
+      }
       const runKeypoints = async () => {
+        if (archived) return toast('项目已归档，当前为只读；取消归档后才能使用 AI', 'warn')
         if (kpBusy) return
-        const ok = await flushLibDetailNote()
-        if (!ok) return
-        generateNoteKeypoints(st.id)
+        if (await flushLibDetailNote()) generateNoteKeypoints(st.id)
       }
       // 头部只留一枚「✦ AI ▾」菜单（生成 / 刷新摘要与要点），不再并排两枚 ✦ 按钮
       const aiMenuBtn = noteAiMenuButton({
@@ -550,13 +552,9 @@
     async function convertAnnotationToNote(annoId) {
       if (!S.data.project || !annoId) return false
       const existing = promotedNoteOfAnnotation(annoId)
-      if (existing) {
-        await openLibDetail('note', existing.id)
-        return true
-      }
+      if (existing) return openLibDetail('note', existing.id)
       const full = (await ensureNoteFull(annoId)) || (S.data.notes || []).find(n => n.id === annoId)
       if (!full) return false
-      const src = full.source || {}
       const work = annoWorkLabel(full)
       const page = annoPageOf(full)
       const quote = noteReadableText(noteText(full)).trim()

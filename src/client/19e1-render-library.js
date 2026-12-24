@@ -547,6 +547,7 @@ function paintFilterChips(host, chips, onRemove, opts = {}) {
     function annoPassesFilter(n, q) {
       if (S.ui.annoSourceFilter && annoSourceKeyOf(n) !== S.ui.annoSourceFilter) return false
       if (S.ui.annoColorFilter && annoColorKeyOf(n) !== S.ui.annoColorFilter) return false
+      if (S.ui.annoTypeFilter && annoTypeOf(n) !== S.ui.annoTypeFilter) return false
       if (!q) return true
       const hits = S.transient.noteSearchHits
       if (hits && hits.q === q) return hits.ids.includes(n.id)
@@ -554,12 +555,13 @@ function paintFilterChips(host, chips, onRemove, opts = {}) {
     }
 
     function annoHasFilter() {
-      return !!(S.ui.annoSourceFilter || S.ui.annoColorFilter || S.ui.noteFilter.trim())
+      return !!(S.ui.annoSourceFilter || S.ui.annoColorFilter || S.ui.annoTypeFilter || S.ui.noteFilter.trim())
     }
 
     function resetAnnoFilters() {
       S.ui.annoSourceFilter = ''
       S.ui.annoColorFilter = ''
+      S.ui.annoTypeFilter = ''
       S.ui.noteFilter = ''
     }
 

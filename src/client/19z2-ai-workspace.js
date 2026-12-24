@@ -161,12 +161,26 @@ async function runArtifactMutation({ busy, confirm, requestId, artifactId, call,
   const st = assistantV2State
   const ok = await confirmDialog(confirm)
   if (!ok) return
+  // 应用 / 撤销会整份替换大纲：先把待保存的本地修改落盘，保存失败就中止，避免覆盖未保存内容
+  let saved = true
+  try { saved = await flushSave() } catch { saved = false }
+  if (!saved) {
+    st.error = '当前修改尚未保存成功，已取消操作'
+    toast(st.error, 'err')
+    render()
+    return
+  }
   st.busy = busy; st.error = ''; st.notice = ''
   render()
   try {
     const r = await call(requestId)
     st.workspace = r.workspace
-    if (Array.isArray(r.chapters)) setOutlineData(r.chapters)
+    if (Array.isArray(r.chapters)) {
+      // 服务端返回的大纲会替换本地节点对象：先释放正在编辑的富文本实例，重绘后按新节点重新挂载，
+      // 否则界面仍显示旧正文，之后输入会写进旧节点对象而被当成「无改动」丢弃
+      releaseLiveRichChapterEditors()
+      setOutlineData(r.chapters)
+    }
     if (typeof r.outlineRevision === 'number') S.data.outlineRevision = r.outlineRevision
     markOutlineSynced()
     refreshChapterView()

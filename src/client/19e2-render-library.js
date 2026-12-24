@@ -38,8 +38,8 @@
           onClick: () => onPick('source', key),
         }))))
       }
-      // 颜色筛选移到清单栏头下一排色点（.wd-colorbar，见 renderAnnotationsTab），左栏只留「按文献」主目录
-      // 按类型：目前多为高亮；下划线 / 文本等多类型出现时自动显示
+      // 颜色筛选移到清单栏头下一排色点（.wd-colorbar，见 renderAnnotationsTab），左栏保留「按文献」与多类型时的「按类型」
+      // 按类型：目前多为高亮；下划线 / 文本等多类型出现时自动显示，点选按类型筛选
       const types = new Map()
       for (const n of annos) {
         const t = annoTypeOf(n)
@@ -49,9 +49,9 @@
         out.push(sec('按类型', [...types].sort((a, b) => b[1] - a[1]).map(([type, c]) => navBtn({
           label: annoTypeLabelOf(type),
           n: c,
-          on: false,
-          title: `${annoTypeLabelOf(type)}：${c} 条`,
-          onClick: () => { onPick('type-info') },
+          on: S.ui.annoTypeFilter === type,
+          title: `${annoTypeLabelOf(type)}：${c} 条（点击只看这个类型，可与文献 / 颜色叠加）`,
+          onClick: () => onPick('type', type),
         }))))
       }
       return out
@@ -157,7 +157,7 @@
       boardResetHosts()
       const pid = S.data.project && S.data.project.id
       if (S.ui.annoPid !== pid) {
-        S.ui.annoPid = pid; S.ui.annoSourceFilter = ''; S.ui.annoColorFilter = ''; S.ui.annoCollapsed = {}
+        S.ui.annoPid = pid; S.ui.annoSourceFilter = ''; S.ui.annoColorFilter = ''; S.ui.annoTypeFilter = ''; S.ui.annoCollapsed = {}
         S.transient.annoSelectMode = false
         annoSelSet().clear()
       }
@@ -229,7 +229,13 @@
             onClick: () => { S.ui.annoSourceFilter = ''; paintNav(); renderList(); closeNoteNavDrawer() },
           }, '文献：' + (sample ? annoWorkLabel(sample) : '所选文献'), h('span', { class: 'wd-note-chip-x', 'aria-hidden': 'true' }, ' ×')))
         }
+        if (S.ui.annoTypeFilter) {
+          chipsHost.appendChild(h('button', {
+            class: 'wd-chip wd-note-chip', type: 'button', title: '类型筛选 · 点击移除',
+            onClick: () => { S.ui.annoTypeFilter = ''; paintNav(); renderList(); closeNoteNavDrawer() },
+          }, '类型：' + annoTypeLabelOf(S.ui.annoTypeFilter), h('span', { class: 'wd-note-chip-x', 'aria-hidden': 'true' }, ' ×')))
         }
+      }
       const renderList = () => {
         const top = listEl.scrollTop
         listEl.innerHTML = ''
@@ -241,7 +247,7 @@
         listEl.scrollTop = top
         const srcKey = S.ui.annoSourceFilter
         const sample = srcKey ? annotationNotes().find(n => annoSourceKeyOf(n) === srcKey) : null
-        scopeTitle.textContent = sample ? annoWorkLabel(sample) : (S.ui.annoColorFilter ? '颜色 · ' + colorLabel(S.ui.annoColorFilter === 'none' ? '' : S.ui.annoColorFilter) : '全部批注')
+        scopeTitle.textContent = sample ? annoWorkLabel(sample) : (S.ui.annoColorFilter ? '颜色 · ' + colorLabel(S.ui.annoColorFilter === 'none' ? '' : S.ui.annoColorFilter) : (S.ui.annoTypeFilter ? '类型 · ' + annoTypeLabelOf(S.ui.annoTypeFilter) : '全部批注'))
         scopeCount.textContent = annoHasFilter() ? `共 ${visible.length} 条` : ''
         clearBtn.style.display = annoHasFilter() ? 'inline-flex' : 'none'
         paintColors()
@@ -290,10 +296,10 @@
       }
       const paintNav = () => {
         setLibNavContent(navEl, buildAnnoNav((kind, value) => {
-          if (kind === 'all') { S.ui.annoSourceFilter = ''; S.ui.annoColorFilter = '' }
+          if (kind === 'all') { S.ui.annoSourceFilter = ''; S.ui.annoColorFilter = ''; S.ui.annoTypeFilter = '' }
           else if (kind === 'source') S.ui.annoSourceFilter = S.ui.annoSourceFilter === value ? '' : value
           else if (kind === 'color') S.ui.annoColorFilter = S.ui.annoColorFilter === value ? '' : value
-          else if (kind === 'type-info') return
+          else if (kind === 'type') S.ui.annoTypeFilter = S.ui.annoTypeFilter === value ? '' : value
           paintNav(); renderList(); closeNoteNavDrawer()
         }))
       }

@@ -77,7 +77,28 @@ export function createStorage(rootDir) {
       }
     },
     readJson(rel, fallback) {
-      try { return JSON.parse(fs.readFileSync(abs(rel), 'utf8')) } catch { return fallback }
+      const full = abs(rel)
+      let raw
+      try {
+        raw = fs.readFileSync(full, 'utf8')
+      } catch (error) {
+        // 只有文件不存在才按 fallback 处理；权限不足 / 路径是目录等必须报错，不能当成"空"
+        if (error && error.code === 'ENOENT') return fallback
+        throw error
+      }
+      try {
+        return JSON.parse(raw)
+      } catch (error) {
+        // 与 store.readJson / json-file 一致：损坏文件先隔离再报错，避免后续写回把原数据覆盖掉
+        const stamp = `${Date.now()}-${randomBytes(2).toString('hex')}`
+        const backupPath = `${full}.corrupt-${stamp}`
+        let moved = false
+        try { fs.renameSync(full, backupPath); moved = true } catch { /* 隔离失败仍要报错 */ }
+        const err = new Error(`数据文件损坏（${path.basename(full)}）${moved ? `，原文件已备份为 ${path.basename(backupPath)}` : ''}：${error.message}`)
+        err.code = 'DATA_CORRUPT'
+        if (moved) err.backupPath = backupPath
+        throw err
+      }
     },
     write(rel, data) { atomicWrite(abs(rel), data) },
     writeJson(rel, value, space = 1) { atomicWrite(abs(rel), JSON.stringify(value, null, space)) },

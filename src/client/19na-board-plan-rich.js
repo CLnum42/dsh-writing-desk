@@ -430,7 +430,7 @@ function toggleBoardPlanSettingsPopover(anchor) {
     boardPlanCloseSettingsPopover()
   }
   try { document.addEventListener('keydown', onEsc) } catch { /* ignore */ }
-  try { setTimeout(() => { try { document.addEventListener('mousedown', onDown) } catch { /* ignore */ } }, 0) } catch { /* ignore */ }
+  try { setTimeout(() => { try { if (S.transient.boardPlanSetPop !== pop) return; document.addEventListener('mousedown', onDown) } catch { /* ignore */ } }, 0) } catch { /* ignore */ }
   S.transient.boardPlanSetPopOff = () => {
     try { document.removeEventListener('keydown', onEsc) } catch { /* ignore */ }
     try { document.removeEventListener('mousedown', onDown) } catch { /* ignore */ }

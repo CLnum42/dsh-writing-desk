@@ -45,7 +45,13 @@ exit 1
 let route = null
 let lastLlmPrompt = ''
 let lastLlmSystem = ''
+const runtimeCleanups = []
 const fakeCtx = {
+  effect(fn) {
+    const d = fn()
+    if (typeof d === 'function') runtimeCleanups.push(d)
+    return d
+  },
   llm: {
     listProviders: () => [{ id: 'mock', name: 'Mock' }],
     listModels: () => [{ id: 'mock-fast', name: 'Mock Fast' }],
@@ -212,6 +218,13 @@ const fakeCtx = {
         for (let i = n; i >= 1; i--) order.push({ i, reason: '理由' + i })
         const ranked = JSON.stringify({ order })
         for (const ch of ranked.match(/[\s\S]{1,16}/g) || []) { await new Promise(r => setTimeout(r, 1)); yield { type: 'text-delta', text: ch } }
+        yield { type: 'finish', finish: { reason: { kind: 'stop' } } }
+        return
+      }
+      // 规范提取：__proto__ 投毒测试——模型输出带原型键的 JSON 路径，服务端不得写到 Object.prototype
+      if (userText.includes('__proto__ 投毒测试')) {
+        const text = JSON.stringify({ '__proto__.pollutedByModel': 'yes', 'constructor.prototype.pollutedCtor': 'yes', 'citation.style': 'apa' })
+        for (const ch of text.match(/[\s\S]{1,16}/g) || []) { await new Promise(r => setTimeout(r, 1)); yield { type: 'text-delta', text: ch } }
         yield { type: 'finish', finish: { reason: { kind: 'stop' } } }
         return
       }
@@ -3337,6 +3350,9 @@ console.log('zotero import unit ok')
   // 带 mock 模型：让 mock 返回带围栏的 JSON（通用 fallback 是普通文本 → 应回退到 rules）
   const extModel = await J('POST', `/projects/${p4}/style-profile/extract`, { text: guideText, provider: 'mock', model: 'mock-fast' })
   if (extModel.method !== 'ai' || extModel.profile.name !== '模型提取档案' || extModel.profile.citation.style !== 'apa' || extModel.profile.structure.abstract.chars.max !== 260) throw new Error('带模型提取结果不符：' + JSON.stringify(extModel))
+  // 模型输出里的原型键路径不得污染 Object.prototype
+  const extPoison = await J('POST', `/projects/${p4}/style-profile/extract`, { text: '作者指南原文 __proto__ 投毒测试', provider: 'mock', model: 'mock-fast' })
+  if (({}).pollutedByModel !== undefined || ({}).pollutedCtor !== undefined || extPoison.method !== 'ai' || extPoison.profile.citation.style !== 'apa') throw new Error('规范提取原型的路径防护失效：' + JSON.stringify({ p: ({}).pollutedByModel, c: ({}).pollutedCtor, m: extPoison.method }))
 
   // Word 版式预览：返回 tokens / blocks / warnings / issues
   const lp = await J('POST', `/projects/${p4}/export/layout-preview`, { styleProfile: patched.project.styleProfile, styleKey: 'gb7714', noteStyle: 'footnote' })
@@ -4056,6 +4072,148 @@ if (typeof process.getuid === 'function' && process.getuid() !== 0) {
   if (uncaughtStreamError) throw new Error('附件打开失败不应产生未捕获异常：' + uncaughtStreamError.message)
   if (/^HTTP 200/.test(rawError)) throw new Error('权限不足的附件不应被成功返回：' + rawError)
   console.log('raw stream error handled ok')
+}
+// —— 回收站条目元数据损坏：保留可见并隔离原文件，不静默消失 ——
+{
+  const cp = (await J('POST', '/projects', { name: '回收站损坏测试', zotero: { mode: 'none' } })).project.id
+  await J('DELETE', `/projects/${cp}`)
+  const before = await J('GET', '/trash')
+  const entry = before.projects.find(x => x.id === cp)
+  if (!entry) throw new Error('deleted project should be listed in trash')
+  const trashProjectFile = `${dataDir}/trash/projects/${entry.backupId}/project.json`
+  fs.writeFileSync(trashProjectFile, '{broken json')
+  const after = await J('GET', '/trash')
+  const corruptEntry = after.projects.find(x => x.backupId === entry.backupId)
+  if (!corruptEntry || corruptEntry.corrupt !== true) throw new Error('corrupt trash project should remain listed with corrupt flag: ' + JSON.stringify(after.projects))
+  const quarantined = fs.readdirSync(`${dataDir}/trash/projects/${entry.backupId}`).filter(n => n.startsWith('project.json.corrupt-'))
+  if (!quarantined.length) throw new Error('corrupt trash project.json should be quarantined')
+  const afterSecond = await J('GET', '/trash')
+  if (!afterSecond.projects.some(x => x.backupId === entry.backupId && x.corrupt === true)) throw new Error('corrupt trash entry should stay visible after quarantine')
+  let restoreStatus = 0
+  try { await J('POST', '/trash/restore', { type: 'project', backupId: entry.backupId }) } catch (e) { restoreStatus = /400/.test(String(e.message)) ? 400 : 500 }
+  if (restoreStatus !== 400) throw new Error('corrupt trash project restore should 400, got ' + restoreStatus)
+  await J('DELETE', '/trash')
+  console.log('trash corrupt entry visible + quarantined ok')
+}
+// —— 非 application/json 的请求体在鉴权后也不得触发写操作（CSRF 简单请求） ——
+{
+  const beforeCount = (await J('GET', '/projects')).projects.length
+  const res = await fetch(`${base}/projects`, { method: 'POST', headers: { 'content-type': 'text/plain' }, body: JSON.stringify({ name: 'csrf', zotero: { mode: 'none' } }) })
+  if (res.status !== 415) throw new Error('text/plain POST should be rejected 415, got ' + res.status)
+  const afterCount = (await J('GET', '/projects')).projects.length
+  if (afterCount !== beforeCount) throw new Error('non-json POST must not create a project')
+  console.log('json content-type guard ok')
+}
+// —— 5xx 错误不回内部路径；DATA_CORRUPT 保留可诊断消息 ——
+{
+  const { dispatch } = await import('../src/router.js')
+  await (async () => {
+    const chunks = []
+    const res = { writableEnded: false, headersSent: false, writeHead(code) { this.statusCode = code; this.headersSent = true }, end(b) { this.writableEnded = true; chunks.push(String(b || '')) } }
+    await dispatch({ handlers: { health: async () => { throw new Error('ENOENT: /Users/secret/file') } }, runtime: {} }, { method: 'GET', url: '/api/writing-desk/health', headers: {} }, res)
+    const payload = JSON.parse(chunks.join('') || '{}')
+    if (res.statusCode !== 500 || String(payload.error).includes('/Users/secret') || String(payload.error).includes('ENOENT')) throw new Error('5xx should mask internal error detail: ' + chunks.join(''))
+  })()
+  await (async () => {
+    const { HttpError } = await import('../src/http.js')
+    const { dispatch } = await import('../src/router.js')
+    const chunks = []
+    const res = { writableEnded: false, headersSent: false, writeHead(code) { this.statusCode = code; this.headersSent = true }, end(b) { this.writableEnded = true; chunks.push(String(b || '')) } }
+    await dispatch({ handlers: { health: async () => { const e = new Error('数据文件损坏（notes.json）'); e.code = 'DATA_CORRUPT'; throw e } }, runtime: {} }, { method: 'GET', url: '/api/writing-desk/health', headers: {} }, res)
+    const payload = JSON.parse(chunks.join('') || '{}')
+    if (res.statusCode !== 500 || !String(payload.error).includes('损坏')) throw new Error('DATA_CORRUPT message should stay diagnosable: ' + chunks.join(''))
+  })()
+  console.log('5xx error masking ok')
+}
+// —— 卸载清理：afterWrite 钩子可摘除、backup.dispose 清定时器、插件 effect 注册清理 ——
+{
+  const { createStore } = await import('../src/store.js')
+  const { createBackupService } = await import('../src/backup.js')
+  const dir = '/tmp/wd-test-dispose'
+  fs.rmSync(dir, { recursive: true, force: true })
+  fs.rmSync(`${dir}.backup-settings.json`, { force: true })
+  const s = createStore(dir)
+  let n = 0
+  const hook = () => { n++ }
+  s.addAfterWrite(hook)
+  s.saveProject({ id: 'p_dispose', name: 'x', schemaVersion: 1, outlineRevision: 0 })
+  if (!n) throw new Error('afterWrite hook should fire on write')
+  const before = n
+  s.removeAfterWrite(hook)
+  s.saveProject({ id: 'p_dispose', name: 'y', schemaVersion: 1, outlineRevision: 0 })
+  if (n !== before) throw new Error('removeAfterWrite should detach hook')
+  const origSetTimeout = globalThis.setTimeout
+  const origClearTimeout = globalThis.clearTimeout
+  let timer = null
+  let cleared = false
+  globalThis.setTimeout = (fn, ms) => { const t = { fn, ms }; if (ms === 8000) timer = t; return t }
+  globalThis.clearTimeout = (t) => { if (t === timer) cleared = true }
+  try {
+    const b = createBackupService(s)
+    b.onStoreWrite()
+    if (!timer) throw new Error('backup hook should schedule 8s timer')
+    b.dispose()
+    if (!cleared) throw new Error('backup.dispose should clear hookTimer')
+  } finally {
+    globalThis.setTimeout = origSetTimeout
+    globalThis.clearTimeout = origClearTimeout
+  }
+  fs.rmSync(dir, { recursive: true, force: true })
+  fs.rmSync(`${dir}.backup-settings.json`, { force: true })
+
+  // 插件 apply 必须注册卸载清理，并在清理时调用路由注销
+  const cleanups = []
+  let unregistered = 0
+  const ctx2 = {
+    effect(fn) { const d = fn(); if (typeof d === 'function') cleanups.push(d); return d },
+    inject(services, fn) {
+      fn({
+        effect(f) { const d = f(); if (typeof d === 'function') cleanups.push(d); return d },
+        webServer: { register: () => () => { unregistered++ } },
+      })
+    },
+  }
+  const unloadDir = '/tmp/wd-test-unload'
+  fs.rmSync(unloadDir, { recursive: true, force: true })
+  fs.rmSync(`${unloadDir}.backup-settings.json`, { force: true })
+  fs.rmSync(`${unloadDir}.git-settings.json`, { force: true })
+  plugin.apply(ctx2, { dataDir: unloadDir, zoteroMcpUrl: 'http://127.0.0.1:1' })
+  if (!cleanups.length) throw new Error('plugin.apply should register unload cleanup')
+  for (const d of cleanups) d()
+  if (unregistered < 1) throw new Error('unload cleanup should unregister route')
+  fs.rmSync(unloadDir, { recursive: true, force: true })
+  fs.rmSync(`${unloadDir}.backup-settings.json`, { force: true })
+  fs.rmSync(`${unloadDir}.git-settings.json`, { force: true })
+  console.log('unload cleanup ok')
+}
+// —— 模型流挂住必须超时（不能永久占死请求） ——
+{
+  const { streamText } = await import('../src/llm.js')
+  const hangCtx = { get: () => ({ stream: () => ({ [Symbol.asyncIterator]: () => ({ next: () => new Promise(() => {}) }) }) }) }
+  let status = 0
+  try { await streamText(hangCtx, { provider: 'p', model: 'm', prompt: 'x', timeoutMs: 30 }) } catch (e) { status = e.status || 0 }
+  if (status !== 504) throw new Error('hanging model stream should reject 504, got ' + status)
+  const okCtx = { get: () => ({ async *stream() { yield { type: 'text-delta', text: 'ok' }; yield { type: 'finish', reason: { kind: 'stop' } } } }) }
+  const out = await streamText(okCtx, { provider: 'p', model: 'm', prompt: 'x', timeoutMs: 500 })
+  if (out !== 'ok') throw new Error('normal llm stream should return text')
+  console.log('llm stream timeout ok')
+}
+// —— 覆盖导入大纲前自动留快照：误点「替换现有大纲」后可从版本历史找回 ——
+{
+  const made = await J('POST', '/projects', { name: '大纲覆盖导入快照', zotero: { mode: 'none' } })
+  const ipid = made.project.id
+  await J('POST', `/projects/${ipid}/outline/import`, { markdown: '# 甲章\n\n甲正文\n\n## 甲节\n\n# 乙章', mode: 'append' })
+  const beforeReplace = await J('GET', `/projects/${ipid}/outline`)
+  if (beforeReplace.chapters.length !== 2 || beforeReplace.chapters[0].title !== '甲章') throw new Error('append outline import mismatch: ' + JSON.stringify(beforeReplace.chapters.map(c => c.title)))
+  const replaced = await J('POST', `/projects/${ipid}/outline/import`, { markdown: '# 替换后的唯一章', mode: 'replace' })
+  if (replaced.chapters.length !== 1 || replaced.chapters[0].title !== '替换后的唯一章') throw new Error('replace outline import should replace outline: ' + JSON.stringify(replaced.chapters.map(c => c.title)))
+  const vlist = await J('GET', `/projects/${ipid}/versions`)
+  const snap = vlist.versions.find(v => v && v.reason === 'before-import')
+  if (!snap) throw new Error('replace outline import should create before-import snapshot: ' + JSON.stringify(vlist.versions.map(v => v.reason)))
+  const full = await J('GET', `/projects/${ipid}/versions/${snap.id}`)
+  const kept = Array.isArray(full.version && full.version.chapters) ? full.version.chapters : []
+  if (kept.length !== 2 || kept[0].title !== '甲章' || !kept[0].children || kept[0].children[0].title !== '甲节') throw new Error('before-import snapshot should keep previous outline: ' + JSON.stringify(kept.map(c => c.title)))
+  console.log('outline replace snapshot ok')
 }
 server.close()
 console.log('ALL OK')

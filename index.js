@@ -34,6 +34,11 @@ export function apply(ctx, config = {}) {
   const timingLog = appConfig.debugTiming ? path.join(dataDir, 'timings.log') : null
   const handler = (req, res) => dispatch(app, req, res, timingLog)
 
+  // 插件卸载 / 重载：摘掉写入钩子、停掉自动备份与 Git 自动同步的定时器，避免卸载后仍写数据或起子进程。
+  ctx.effect(() => () => {
+    try { app.dispose?.() } catch { /* 清理失败不能阻断宿主卸载 */ }
+  }, 'writing-desk: runtime')
+
   ctx.inject(['webServer'], scoped => {
     scoped.effect(
       () =>

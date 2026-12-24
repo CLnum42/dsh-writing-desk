@@ -392,5 +392,22 @@ check('循环结构不抛异常（深度保护）', survived)
   check('智能引号：非直引号原样返回（中文弯引号 / 普通字符不受影响）', smartQuoteChar('a', 'x') === 'a' && smartQuoteChar('“', '') === '“' && smartQuoteChar('。', '他说') === '。')
 }
 
+// 列表续行与图题属性转义（审查修复回归）
+{
+  const listDoc = markdownToRichDoc('- 第一条\n  续行A\n  续行B\n- 第二条')
+  const items = listDoc.content[0] && listDoc.content[0].content
+  const firstText = items && items[0] ? richDocToPlainText({ type: 'doc', content: items[0].content }).replace(/\s+/g, '') : ''
+  check('Markdown 无序列表续行归入当前项，不产生 undefined 伪条目',
+    listDoc.content[0].type === 'bullet_list' && items.length === 2
+      && firstText === '第一条续行A续行B'
+      && richDocToPlainText({ type: 'doc', content: items[1].content }).trim() === '第二条',
+    JSON.stringify(listDoc.content[0]))
+  const figDoc = { type: 'doc', content: [{ type: 'figure', attrs: { id: 'f1', label: '', caption: 'x" onerror="alert(1)', fileId: 'abc' } }] }
+  const figHtml = richDocToDisplayHtml(figDoc)
+  check('图题引号转义，不能从 alt 属性逃逸注入事件属性',
+    !/\sonerror="/.test(figHtml) && figHtml.includes('alt="x&quot; onerror=&quot;alert(1)"'),
+    figHtml)
+}
+
 if (fails) { console.error(`\n${fails} / ${total} 项失败`); process.exit(1) }
 console.log(`\nrich text ok（${total} 项）`)

@@ -170,6 +170,10 @@ export function createOutlineHandlers(shared) {
           throw new HttpError(400, '没有找到标题行：Markdown 大纲需要以「# 」开头的标题，Word 需要应用了「标题 1/2/3」样式的段落')
         }
         const existing = body.mode === 'append' ? store.getOutline(id) : []
+        if (body.mode !== 'append') {
+          // 覆盖导入前先成功留存快照，快照失败即中止（与 importManuscript 同口径，避免误点替换丢掉整份大纲）
+          createSnapshot(store, id, { label: '导入大纲前自动备份', reason: 'before-import' })
+        }
         const chapters = normalizeOutline([...existing, ...parsed])
         store.saveOutline(id, chapters)
         project.outlineRevision = currentRevision + 1

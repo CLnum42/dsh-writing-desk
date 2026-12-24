@@ -64,8 +64,14 @@ export function createHistoryService(store) {
 
   function trimLogFile() { return '.history/trim-log.json' }
   function readTrimLog(pid) {
-    const raw = store.readProjectJson(pid, trimLogFile(), [])
-    return Array.isArray(raw) ? raw : []
+    try {
+      const raw = store.readProjectJson(pid, trimLogFile(), [])
+      return Array.isArray(raw) ? raw : []
+    } catch (error) {
+      // 裁剪日志损坏：原文件已被隔离为 .corrupt-*，本次按空日志继续，不再覆盖损坏文件
+      if (error && error.code === 'DATA_CORRUPT') return []
+      throw error
+    }
   }
   function appendTrimLog(pid, entry) {
     const list = readTrimLog(pid)

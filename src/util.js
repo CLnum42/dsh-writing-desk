@@ -134,6 +134,19 @@ export function sanitizeAiText(v, max) {
   return String(v == null ? '' : v).replace(/\r\n/g, '\n').trim().slice(0, max)
 }
 
+/**
+ * 读 JSON 时把 DATA_CORRUPT（损坏文件已隔离为 .corrupt-*）交给调用方按 fallback 处理；
+ * 其它错误（权限、目录等）照常抛出。返回 { value, corrupt }。
+ */
+export function readJsonAllowCorrupt(read, fallback = null) {
+  try {
+    return { value: read(), corrupt: false }
+  } catch (error) {
+    if (error && error.code === 'DATA_CORRUPT') return { value: fallback, corrupt: true }
+    throw error
+  }
+}
+
 export function decodeEntities(text) {
   return String(text)
     .replace(/&nbsp;/gi, ' ')

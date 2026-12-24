@@ -1,5 +1,6 @@
 import { HttpError } from './http.js'
-import { str, notePreviewText } from './util.js'
+import { str, readJsonAllowCorrupt as readCorruptible } from './util.js'
+import { createTrashViews } from './trash-views.js'
 
 const SAFE_NAME = /^[\w.-]+$/
 
@@ -59,48 +60,6 @@ export function createTrashService(store, backup = null) {
     return backupId
   }
 
-  function timestampFromName(name) {
-    const m = /-(\d{10,})$/.exec(String(name || ''))
-    if (!m) return null
-    const n = Number(m[1])
-    if (!Number.isFinite(n)) return null
-    try { return new Date(n).toISOString() } catch { return null }
-  }
-
-  function listProjects() {
-    const entries = store.listDataDir('trash/projects').filter(d => d.isDir).map(d => d.name)
-    const out = []
-    for (const backupId of entries) {
-      const rel = `trash/projects/${backupId}`
-      const project = store.readDataJson(`${rel}/project.json`, null)
-      if (!project || !project.id) continue
-      let deletedAt = timestampFromName(backupId)
-      if (!deletedAt) {
-        const st = store.dataStat(rel)
-        deletedAt = st && st.mtime ? st.mtime.toISOString() : null
-      }
-      const countOf = name => {
-        const arr = store.readDataJson(`${rel}/${name}`, [])
-        return Array.isArray(arr) ? arr.length : 0
-      }
-      out.push({
-        backupId,
-        id: project.id,
-        name: project.name || '未命名项目',
-        important: project.important === true,
-        archivedAt: project.archivedAt || null,
-        deletedAt,
-        updatedAt: project.updatedAt || null,
-        noteCount: countOf('notes.json'),
-        fileCount: countOf('files.json'),
-        refCount: countOf('refs.json'),
-        bytes: store.dataDirSize(rel),
-      })
-    }
-    out.sort((a, b) => String(b.deletedAt).localeCompare(String(a.deletedAt)))
-    return out
-  }
-
   function eachActiveProject(fn) {
     for (const id of store.listProjectIds()) {
       if (!SAFE_NAME.test(id)) continue
@@ -111,125 +70,14 @@ export function createTrashService(store, backup = null) {
     }
   }
 
-  function listNotes() {
-    const out = []
-    eachActiveProject((projectId, project) => {
-      const dirRel = noteTrashRel(projectId)
-      for (const entry of store.listProjectDir(projectId, dirRel)) {
-        if (!entry.isFile || !entry.name.endsWith('.json')) continue
-        const backupId = entry.name
-        const rel = `${dirRel}/${backupId}`
-        const data = store.readProjectJson(projectId, rel, null)
-        if (!data || !data.note || !data.note.id) continue
-        const note = data.note
-        const st = store.projectFileStat(projectId, rel)
-        out.push({
-          backupId,
-          projectId,
-          projectName: project.name || '未命名项目',
-          id: note.id,
-          title: note.title || '未命名笔记',
-          kind: note.kind || 'markdown',
-          preview: notePreviewText(note.content, 80),
-          deletedAt: data.deletedAt || timestampFromName(backupId) || null,
-          bytes: st ? st.size : 0,
-        })
-      }
-    })
-    out.sort((a, b) => String(b.deletedAt).localeCompare(String(a.deletedAt)))
-    return out
-  }
-
-  function listFiles() {
-    const out = []
-    eachActiveProject((projectId, project) => {
-      const rootRel = fileTrashRel(projectId)
-      for (const dirEntry of store.listProjectDir(projectId, rootRel)) {
-        if (!dirEntry.isDir) continue
-        const backupId = dirEntry.name
-        const dirRel = `${rootRel}/${backupId}`
-        const meta = store.readProjectJson(projectId, `${dirRel}/meta.json`, null)
-        if (!meta || !meta.file || !meta.file.id) continue
-        const rec = meta.file
-        out.push({
-          backupId,
-          projectId,
-          projectName: project.name || '未命名项目',
-          id: rec.id,
-          name: rec.name || '未命名资料',
-          kind: rec.kind || 'other',
-          mime: rec.mime || '',
-          size: typeof rec.size === 'number' ? rec.size : 0,
-          relPath: rec.relPath || rec.name || '',
-          hasText: Boolean(rec.hasText),
-          deletedAt: meta.deletedAt || timestampFromName(backupId) || null,
-          bytes: store.projectDirSize(projectId, dirRel),
-        })
-      }
-    })
-    out.sort((a, b) => String(b.deletedAt).localeCompare(String(a.deletedAt)))
-    return out
-  }
-
-  /** 章节子树删除记录（.trash/chapters/deleted/<backupId>.json）→ 统一回收站的「章节」组。 */
-  function listChapters() {
-    const out = []
-    eachActiveProject((projectId, project) => {
-      const dirRel = chapterDeletedRel(projectId)
-      for (const entry of store.listProjectDir(projectId, dirRel)) {
-        if (!entry.isFile || !entry.name.endsWith('.json')) continue
-        const backupId = entry.name
-        const rel = `${dirRel}/${backupId}`
-        const data = store.readProjectJson(projectId, rel, null)
-        if (!data || !data.rootId || !data.node) continue
-        const directChildren = Array.isArray(data.node.children) ? data.node.children.length : 0
-        const st = store.projectFileStat(projectId, rel)
-        out.push({
-          backupId,
-          projectId,
-          projectName: project.name || '未命名项目',
-          id: data.rootId,
-          chapterId: data.rootId,
-          title: data.node.title || '未命名章节',
-          parentId: data.parentId || null,
-          index: typeof data.index === 'number' ? data.index : 0,
-          childCount: directChildren,
-          nodeCount: typeof data.nodeCount === 'number' ? data.nodeCount : 1,
-          wordCount: typeof data.wordCount === 'number' ? data.wordCount : 0,
-          deletedAt: data.deletedAt || null,
-          bytes: st ? st.size : 0,
-        })
-      }
-    })
-    out.sort((a, b) => String(b.deletedAt).localeCompare(String(a.deletedAt)))
-    return out
-  }
-
-  function statsOf(lists) {
-    const counts = {
-      projects: lists.projects.length,
-      notes: lists.notes.length,
-      files: lists.files.length,
-      chapters: lists.chapters.length,
-    }
-    counts.total = counts.projects + counts.notes + counts.files + counts.chapters
-    let bytes = store.dataDirSize('trash')
-    eachActiveProject(projectId => { bytes += store.projectDirSize(projectId, '.trash') })
-    return { counts, bytes, total: counts.total }
-  }
-
-  function list() {
-    const projects = listProjects()
-    const notes = listNotes()
-    const files = listFiles()
-    const chapters = listChapters()
-    return { projects, notes, files, chapters, stats: statsOf({ projects, notes, files, chapters }) }
-  }
+  const views = createTrashViews({ store, eachActiveProject })
 
   function restoreProject(backupId) {
     const rel = `trash/projects/${backupId}`
     if (!store.dataExists(rel)) throw new HttpError(404, '回收站项目不存在')
-    const project = store.readDataJson(`${rel}/project.json`, null)
+    const got = readCorruptible(() => store.readDataJson(`${rel}/project.json`, null))
+    const project = got.value
+    if (got.corrupt) throw new HttpError(400, '备份项目信息损坏，原文件已备份为 .corrupt-*，无法直接恢复')
     if (!project || !project.id || !SAFE_NAME.test(project.id)) throw new HttpError(400, '备份项目信息损坏')
     if (store.projectDirExists(project.id)) throw new HttpError(409, '同 ID 的项目已存在，无法恢复')
     store.moveDataFile(rel, `projects/${project.id}`)
@@ -244,7 +92,9 @@ export function createTrashService(store, backup = null) {
       const project = assertProjectWritable(projectId)
       const backupRel = `${noteTrashRel(projectId)}/${backupId}`
       if (!store.projectFileExists(projectId, backupRel)) throw new HttpError(404, '回收站笔记不存在')
-      const data = store.readProjectJson(projectId, backupRel, null)
+      const got = readCorruptible(() => store.readProjectJson(projectId, backupRel, null))
+      if (got.corrupt) throw new HttpError(400, '笔记备份损坏，原文件已备份为 .corrupt-*，无法恢复')
+      const data = got.value
       const note = data && data.note
       if (!note || !note.id) throw new HttpError(400, '笔记备份损坏')
       const notes = store.getNotes(projectId)
@@ -264,7 +114,10 @@ export function createTrashService(store, backup = null) {
     return store.withProject(projectId, async () => {
       assertProjectWritable(projectId)
       const backupDirRel = `${fileTrashRel(projectId)}/${backupId}`
-      const meta = store.projectFileExists(projectId, `${backupDirRel}/meta.json`) ? store.readProjectJson(projectId, `${backupDirRel}/meta.json`, null) : null
+      const hasMeta = store.projectFileExists(projectId, `${backupDirRel}/meta.json`)
+      const got = hasMeta ? readCorruptible(() => store.readProjectJson(projectId, `${backupDirRel}/meta.json`, null)) : { value: null, corrupt: false }
+      if (got.corrupt) throw new HttpError(400, '资料备份元数据损坏，无法恢复')
+      const meta = got.value
       const rec = meta && meta.file
       if (!rec || !rec.id) throw new HttpError(404, '回收站资料不存在或备份损坏')
       const files = store.getFiles(projectId)
@@ -324,7 +177,9 @@ export function createTrashService(store, backup = null) {
       const project = assertProjectWritable(projectId)
       const fileRel = `${chapterDeletedRel(projectId)}/${backupId}`
       if (!store.projectFileExists(projectId, fileRel)) throw new HttpError(404, '回收站章节不存在')
-      const data = store.readProjectJson(projectId, fileRel, null)
+      const got = readCorruptible(() => store.readProjectJson(projectId, fileRel, null))
+      if (got.corrupt) throw new HttpError(400, '章节备份损坏，原文件已备份为 .corrupt-*，无法恢复')
+      const data = got.value
       if (!data || !data.node || !data.rootId) throw new HttpError(400, '章节备份损坏')
       const current = store.getOutline(projectId)
       const existing = allNodeIds(current)
@@ -443,7 +298,7 @@ export function createTrashService(store, backup = null) {
     if (!items.length) {
       return { ok: true, removed: { projects: 0, notes: 0, files: 0, chapters: 0, total: 0 }, prePurge: null }
     }
-    const before = list()
+    const before = views.list()
     const snap = safePrePurge(items, { kind: 'empty', summary: '清空回收站' })
     try {
       store.removeDataFile('trash', { recursive: true })
@@ -457,5 +312,5 @@ export function createTrashService(store, backup = null) {
     return { ok: true, removed: counts, prePurge: snap }
   }
 
-  return { backupNote, backupFile, list, restore, purge, empty }
+  return { backupNote, backupFile, list: views.list, restore, purge, empty }
 }

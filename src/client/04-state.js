@@ -100,6 +100,7 @@
         annoNavOpen: true,
         annoSourceFilter: '',
         annoColorFilter: '',
+        annoTypeFilter: '',
         annoCollapsed: {},
         annoPid: '',
         textLintFilter: 'all',

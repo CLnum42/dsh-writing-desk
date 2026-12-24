@@ -118,6 +118,19 @@ function destroyRichEditors(container) {
   }
 }
 
+/**
+ * 服务端返回的整棵大纲替换本地状态前调用：释放正在挂载的章节富文本编辑器。
+ * refreshRegion 默认会把中栏里的编辑器 DOM 原样搬进新宿主（保留撤销栈），但实例绑的是旧章节对象；
+ * 不先释放，界面仍显示旧正文，之后输入会写进已脱离 S.data.outline 的旧节点而被当作「无改动」丢弃。
+ */
+function releaseLiveRichChapterEditors() {
+  try {
+    const eds = S.transient.richChapterEditors
+    if (!eds || typeof eds.forEach !== 'function') return
+    for (const en of Array.from(eds.values())) { if (en && en.handle) releaseRichEditorHandle(en.handle) }
+  } catch { /* ignore */ }
+}
+
 function execRichEditorCommand(handle, name, arg) {
   return callRichEditor(handle, 'execRichCommand', [name, arg], false)
 }

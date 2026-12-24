@@ -56,6 +56,7 @@
     }
 
     let timeThemeTimer = null
+    let onTimeThemeVisibility = null
     /** 时段自动主题：每分钟对一次表（到了 6:00 / 18:00 自动切换），其它主题下不做事。 */
     function ensureTimeThemeWatch() {
       if (timeThemeTimer) return
@@ -67,14 +68,24 @@
         }, 60 * 1000)
         if (timeThemeTimer && typeof timeThemeTimer.unref === 'function') timeThemeTimer.unref()
         if (typeof document !== 'undefined' && document.addEventListener) {
-          document.addEventListener('visibilitychange', () => {
+          onTimeThemeVisibility = () => {
             if (document.visibilityState !== 'visible') return
             if (!S || !S.ui || S.ui.paperTheme !== 'auto-time') return
             try { applyHostTheme() } catch { /* ignore */ }
             try { applyAppearance() } catch { /* ignore */ }
-          })
+          }
+          document.addEventListener('visibilitychange', onTimeThemeVisibility)
         }
-      } catch { timeThemeTimer = null }
+      } catch { timeThemeTimer = null; onTimeThemeVisibility = null }
+    }
+
+    /** 清理时段自动主题的定时器与监听器（卸载时调用，详见 dispose）。 */
+    function disposeTimeThemeWatch() {
+      if (timeThemeTimer) { try { clearInterval(timeThemeTimer) } catch { /* ignore */ } timeThemeTimer = null }
+      if (onTimeThemeVisibility && typeof document !== 'undefined') {
+        try { document.removeEventListener('visibilitychange', onTimeThemeVisibility) } catch { /* ignore */ }
+      }
+      onTimeThemeVisibility = null
     }
 
     function applyHostTheme() {
@@ -89,6 +100,8 @@
       } catch { /* 保持 CSS 兜底 */ }
     }
 
+    let hostThemeMediaQuery = null
+    let onHostThemeMediaChange = null
     function watchHostTheme() {
       ensureTimeThemeWatch()
       if (themeObserver) return
@@ -97,7 +110,11 @@
         themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'style', 'data-theme'] })
       } catch { themeObserver = null }
       const mq = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)')
-      if (mq && mq.addEventListener) mq.addEventListener('change', () => applyHostTheme())
+      if (mq && mq.addEventListener) {
+        hostThemeMediaQuery = mq
+        onHostThemeMediaChange = () => applyHostTheme()
+        mq.addEventListener('change', onHostThemeMediaChange)
+      }
     }
 
     /* —— 宿主左侧栏协作：进入写作台时自动收起 DSH 侧栏（退出写作台时若侧栏是自己收起的，再还回去） —— */
@@ -216,6 +233,8 @@
       } catch { /* 保持默认白字 */ }
     }
 
+    let accentMediaQuery = null
+    let onAccentMediaChange = null
     function watchAccentContrast() {
       if (accentObserver) return
       try {
@@ -225,7 +244,11 @@
         if (document.body) accentObserver.observe(document.body, opts)
       } catch { accentObserver = null }
       const mq = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)')
-      if (mq && mq.addEventListener) mq.addEventListener('change', () => syncAccentContrast())
+      if (mq && mq.addEventListener) {
+        accentMediaQuery = mq
+        onAccentMediaChange = () => syncAccentContrast()
+        mq.addEventListener('change', onAccentMediaChange)
+      }
     }
 
     /* ───────────────────────── narrow layout ───────────────────────── */
@@ -347,15 +370,42 @@
           clearWordCountCache()
           if (accentObserver) { try { accentObserver.disconnect() } catch { /* ignore */ } accentObserver = null }
           if (themeObserver) { try { themeObserver.disconnect() } catch { /* ignore */ } themeObserver = null }
+          disposeTimeThemeWatch()
+          if (hostThemeMediaQuery && onHostThemeMediaChange) {
+            try { hostThemeMediaQuery.removeEventListener('change', onHostThemeMediaChange) } catch { /* ignore */ }
+          }
+          hostThemeMediaQuery = null
+          onHostThemeMediaChange = null
+          if (accentMediaQuery && onAccentMediaChange) {
+            try { accentMediaQuery.removeEventListener('change', onAccentMediaChange) } catch { /* ignore */ }
+          }
+          accentMediaQuery = null
+          onAccentMediaChange = null
           unbindShortcuts()
           window.removeEventListener('resize', onWindowResize)
           window.removeEventListener('beforeunload', emergencyBackupPending)
           window.removeEventListener('pagehide', emergencyBackupPending)
           document.removeEventListener('visibilitychange', onVisibilityHide)
+          document.removeEventListener('scroll', onBodyScrollCapture, true)
           document.removeEventListener('click', onRichCiteClick)
           if (resizeObserver) { try { resizeObserver.disconnect() } catch { /* ignore */ } resizeObserver = null }
           releaseHostSidebarIfNeeded()
+          clearTimeout(bodyScrollCleanupTimer)
+          bodyScrollCleanupTimer = 0
+          if (bodyScrollActiveEl) { try { bodyScrollActiveEl.classList.remove('is-scroll-active') } catch { /* ignore */ } bodyScrollActiveEl = null }
           clearTimeout(resizeTimer)
+          // 章节会话计时器 / 重算防抖：卸载后不能继续常驻轮询
+          try {
+            if (S.transient.writingSession && S.transient.writingSession.timer) clearInterval(S.transient.writingSession.timer)
+            S.transient.writingSession = { projectId: '', chapterId: '', dayKey: '', startedAt: 0, timer: null }
+          } catch { /* ignore */ }
+          try { if (S.transient.heavyMetaTimer) clearTimeout(S.transient.heavyMetaTimer); S.transient.heavyMetaTimer = null } catch { /* ignore */ }
+          // Zotero 媒体预取排队定时器：卸载后不能继续发请求
+          try {
+            if (S.transient.zoteroPrefetchTimer) clearTimeout(S.transient.zoteroPrefetchTimer)
+            S.transient.zoteroPrefetchTimer = 0
+            S.transient.zoteroPrefetchPending.length = 0
+          } catch { /* ignore */ }
           if (S.transient.historyEsc) { document.removeEventListener('keydown', S.transient.historyEsc, true); S.transient.historyEsc = null }
           clearTimeout(saveTimer)
           saveTimer = null

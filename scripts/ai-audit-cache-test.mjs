@@ -43,6 +43,7 @@ const fakeCtx = {
       yield { type: 'finish', finish: { reason: { kind: 'stop' } } }
     },
   },
+  effect(fn) { return fn() },
   inject(services, fn) { fn({ effect: f => f(), webServer: { register: r => { route = r; return () => {} } } }) },
 }
 let route = null

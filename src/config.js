@@ -40,4 +40,6 @@ export const config = Object.freeze({
   get gitRetryDelayMs() { const n = Number(process.env.WRITING_DESK_GIT_RETRY_MS); return Number.isFinite(n) && n > 0 ? n : 60 * 1000 },
   /** 每个项目的修订历史体积上限（超过后裁剪最旧条目） */
   historyMaxBytes: 50 * 1024 * 1024,
+  /** 单次模型调用总时限（毫秒）；默认 3 分钟，防止模型流挂住占死请求 */
+  get aiTimeoutMs() { const n = Number(process.env.WRITING_DESK_AI_TIMEOUT_MS); return Number.isFinite(n) && n > 0 ? n : 180 * 1000 },
 })

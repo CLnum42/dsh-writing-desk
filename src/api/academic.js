@@ -24,11 +24,14 @@ function parseJsonObject(text) {
 /** 把点号路径对象（{"citation.style":"apa"}）展开成嵌套对象，便于 merge 进 Profile。 */
 function expandDotted(obj, base) {
   const out = JSON.parse(JSON.stringify(base || {}))
+  // 路径来自模型输出：拒绝原型键，避免 "__proto__.x" 之类的路径写到 Object.prototype
+  const safeSeg = s => !!s && s !== '__proto__' && s !== 'constructor' && s !== 'prototype'
   const assign = (path, value) => {
-    const keys = path.split('.')
+    const keys = String(path).split('.')
+    if (!keys.length || keys.some(k => !safeSeg(k))) return
     let cur = out
     for (let i = 0; i < keys.length - 1; i++) {
-      if (!cur[keys[i]] || typeof cur[keys[i]] !== 'object') cur[keys[i]] = {}
+      if (!Object.prototype.hasOwnProperty.call(cur, keys[i]) || !cur[keys[i]] || typeof cur[keys[i]] !== 'object' || Array.isArray(cur[keys[i]])) cur[keys[i]] = {}
       cur = cur[keys[i]]
     }
     cur[keys[keys.length - 1]] = value

@@ -384,8 +384,10 @@ check('CRLF 换行也能切出 2 块', crlf.length === 2 && crlf[0].text === 'a\
   // 2026-12-23 真机复核：撤销 AI 应用后界面仍是修改后的文字（局部重绘保留旧 ProseMirror 实例）；
   // 新建章节立刻挂富文本时 GET /doc 404 被误判为编辑器失败、掉落纯文本回退（AI 写入后 ⌘Z 失效）。
   check('真机复核 1.2：撤销 AI 应用前先释放已挂载的富文本实例，重绘后按恢复内容重新挂载',
-    /const liveEds = S\.transient\.richChapterEditors/.test(read('15-actions-ai.js'))
-      && /for \(const en of Array\.from\(liveEds\.values\(\)\)\) \{ if \(en && en\.handle\) releaseRichEditorHandle\(en\.handle\) \}/.test(read('15-actions-ai.js')))
+    /function releaseLiveRichChapterEditors\(/.test(read('19t-rich-editor.js'))
+      && /for \(const en of Array\.from\(eds\.values\(\)\)\) \{ if \(en && en\.handle\) releaseRichEditorHandle\(en\.handle\) \}/.test(read('19t-rich-editor.js'))
+      && /releaseLiveRichChapterEditors\(\)/.test(read('15-actions-ai.js'))
+      && /releaseLiveRichChapterEditors\(\)/.test(read('19z2-ai-workspace.js')))
   check('真机复核 1.2：新建章节首挂富文本遇到 GET /doc 404 时按内存草稿惰性建 doc 继续挂载，不掉进纯文本回退',
     /if \(e && e\.status === 404\)/.test(read('19u1-rich-chapter.js'))
       && /chapter\.doc = normalizeRichDoc\(markdownToRichDoc\(String\(chapter\.draft \|\| ''\)\)\)/.test(read('19u1-rich-chapter.js')))
@@ -520,6 +522,56 @@ check('CRLF 换行也能切出 2 块', crlf.length === 2 && crlf[0].text === 'a\
       && /① 素材的「文献」里点「同步 Zotero 集合」/.test(read('19ua1-rich-pops.js')) && /① 素材的「文献」里点「同步 Zotero 集合」/.test(read('14-actions-materials.js'))
       && /title: '项目文献池还是空的', hint: '先在 ① 素材的「文献」里点「同步 Zotero 集合」拉取书目。'/.test(read('19d-render-materials.js'))
       && /title: '项目文献池还是空的', hint: '先在 ① 素材的「文献」里点「同步 Zotero 集合」拉取书目。'/.test(read('19r-body-flow.js')))
+}
+
+{
+  // 详情删除笔记会返回服务端解除关联后的大纲；删除前必须先 flushSave，否则覆盖本地未落盘编辑
+  const a = read('19g-render-lib-detail.js')
+  const fn = (a.match(/async function deleteNoteFromDetail\(\)[\s\S]*?\n    \}/) || [''])[0]
+  check('详情删除笔记前先 flushSave，失败则中止（不覆盖本地大纲未保存修改）',
+    /flushSave\(\)/.test(fn) && fn.indexOf('flushSave()') < fn.indexOf('deleteNoteRequest'),
+    fn.slice(0, 400))
+  // 弹出菜单延时注册监听前必须确认菜单仍处于打开态，避免关闭后把监听器挂回泄漏
+  const shell = read('19a-render-shell.js')
+  check('openMenu 延时注册全局监听前校验菜单仍打开（关闭/重开不泄漏监听）',
+    /if \(menu\.isConnected === false \|\| S\.transient\.menuCloser !== closer\) return/.test(shell)
+      && /const closer = \(\) => \{/.test(shell),
+    shell.slice(shell.indexOf('setTimeout(() => {\n        // 延时注册'), shell.indexOf('setTimeout(() => {\n        // 延时注册') + 220))
+}
+
+{
+  // 修订历史恢复前先落盘本地草稿；保存失败返回 false 时 modal 必须中止恢复
+  const modal = read('05-modal.js')
+  const g1 = read('19g1-render-lib-detail.js')
+  check('修订历史恢复前先 flush 本地草稿，保存失败则中止恢复（笔记历史 + 章节历史共用）',
+    /const ready = await spec\.beforeRestore\(\)/.test(modal)
+      && /if \(ready === false\) throw new Error\(/.test(modal)
+      && /beforeOpen: \(\) => flushLibDetailNote\(\)/.test(g1)
+      && /beforeRestore: \(\) => flushLibDetailNote\(\)/.test(g1),
+    { modal: modal.slice(modal.indexOf('const ready'), modal.indexOf('const ready') + 260), g1: g1.slice(g1.indexOf('confirmTitle'), g1.indexOf('confirmTitle') + 320) })
+  // 文献筛选浮层支持 Esc 关闭，且监听与 mousedown 成对注册 / 移除
+  const lib = read('19e-render-library.js')
+  check('文献筛选浮层：Esc 关闭并成对注册 / 移除 keydown 监听',
+    /function libFilterPopKey\(e\)/.test(lib)
+      && /document\.addEventListener\('keydown', libFilterPopKey, true\)/.test(lib)
+      && /document\.removeEventListener\('keydown', libFilterPopKey, true\)/.test(lib)
+      && !/function usageBadges\(/.test(lib))
+
+  // 详情切换 / 摘要刷新前必须把当前草稿再落盘；卸载时清 Zotero 预取排队定时器
+  const gMain = read('19g-render-lib-detail.js')
+  const g2 = read('19g2-render-lib-detail.js')
+  const openFn = (gMain.match(/async function openLibDetail[\s\S]*?\n    \}\n/) || [''])[0]
+  const sumFn = (g2.match(/const runSummary = async[\s\S]*?\n      \}/) || [''])[0]
+  check('详情切换等待全文后再落盘一次（期间新输入不丢）；AI 摘要刷新前先落盘且归档时不调用',
+    (openFn.match(/await flushLibDetailNote\(\)/g) || []).length >= 2
+      && /await flushLibDetailNote\(\)/.test(sumFn)
+      && /if \(archived\)/.test(sumFn),
+    { flushCount: (openFn.match(/await flushLibDetailNote\(\)/g) || []).length, sumFn })
+  const mountSrc = read('21-mount.js')
+  check('卸载清理 Zotero 媒体预取排队定时器与待取队列',
+    /clearTimeout\(S\.transient\.zoteroPrefetchTimer\)/.test(mountSrc)
+      && /S\.transient\.zoteroPrefetchPending\.length = 0/.test(mountSrc),
+    mountSrc.slice(mountSrc.indexOf('zoteroPrefetchTimer') - 80, mountSrc.indexOf('zoteroPrefetchTimer') + 160))
 }
 
 if (fails) {

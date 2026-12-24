@@ -218,7 +218,13 @@ function makeFetch() {
       if (Array.isArray(body.tags)) target.tags = body.tags.slice()
       if (Object.prototype.hasOwnProperty.call(body, 'processedAt')) target.processedAt = body.processedAt
       target.updatedAt = '2026-12-19T12:00:00.000Z'
-      return json({ note: JSON.parse(JSON.stringify(target)) })
+      const reply = json({ note: JSON.parse(JSON.stringify(target)) })
+      // 模拟慢响应：请求已处理，但响应挂起，客户端在这期间可能继续输入
+      if (server.notePutGate && typeof server.notePutGate === 'function' && server.notePutGate(target.id)) {
+        const gate = server.notePutGate.wait
+        await gate
+      }
+      return reply
     }
     if (method === 'POST' && p === '/projects/p1/notes/rank') {
       const reply = server.rankReply || { order: [], reasons: {} }
@@ -1661,6 +1667,39 @@ function selectChapter(key) {
   check('图片笔记编辑区显示图片预览与「说明（Markdown，可留空）」标签', !!detail.querySelector('.wd-note-image-edit') && textOf(detail).includes('说明（Markdown，可留空）'), detail && textOf(detail).slice(0, 200))
   check('旧「编辑」「完成」两态按钮不再出现', !findByText(detail, '.wd-btn', '编辑') && !findByText(detail, '.wd-btn', '完成'))
 
+  // 保存竞态：保存请求在途时继续输入，旧响应不能覆盖本地新草稿（否则新内容既不显示在状态里也不会再保存）
+  {
+    const raceNote = { id: 'n_save_race', title: '保存竞态', content: '初始内容', kind: 'markdown', tags: [], processedAt: null, source: null, createdAt: '2026-12-18T12:00:00.000Z', updatedAt: '2026-12-18T12:00:00.000Z' }
+    S.data.notes.push(raceNote)
+    server.notes.push(JSON.parse(JSON.stringify(raceNote)))
+    await client.openLibDetail('note', 'n_save_race')
+    await sleep(20)
+    rebuild()
+    const area = libRegion().querySelector('[data-focus-key="lib-detail-content"]')
+    let release = null
+    const gate = new Promise(r => { release = r })
+    server.notePutGate = targetId => targetId === 'n_save_race'
+    server.notePutGate.wait = gate
+    area.value = '第一版正在保存'
+    fire(area, 'input', { target: area })
+    await sleep(620)
+    area.value = '第二版在保存期间输入'
+    fire(area, 'input', { target: area })
+    release()
+    await sleep(60)
+    const midState = S.transient.libDetailState
+    check('保存响应回来时本地又有输入：保留新草稿并保持 dirty，不被旧回显覆盖',
+      !!midState && midState.content === '第二版在保存期间输入' && midState.dirty === true,
+      { content: midState && midState.content, dirty: midState && midState.dirty })
+    await sleep(750)
+    const finalNote = server.notes.find(n => n.id === 'n_save_race')
+    check('保存期间的新输入会在下一轮自动保存落盘', !!finalNote && finalNote.content === '第二版在保存期间输入' && midState.dirty === false,
+      { server: finalNote && finalNote.content, dirty: midState && midState.dirty })
+    server.notePutGate = null
+    S.data.notes = S.data.notes.filter(n => n.id !== 'n_save_race')
+    server.notes = server.notes.filter(n => n.id !== 'n_save_race')
+  }
+
   // 归档只读项目：新建笔记入口被拦截；已有笔记详情字段 / 工具条 / 写操作禁用且不产生保存
   {
     const beforeCount = S.data.notes.length
@@ -2026,6 +2065,34 @@ function selectChapter(key) {
   const clearBtn = libRegion().querySelector('.wd-note-list-col .wd-linkbtn')
   fire(clearBtn, 'click', { target: clearBtn })
   check('清除筛选后恢复全部 3 条', libRegion().querySelectorAll('.wd-anno-row').length === 3)
+
+  // 按类型筛选：多类型出现时左栏列出类型，点选只看该类型、再点取消
+  {
+    S.data.notes.push(
+      { id: 'a4', title: '访谈闵福德 · p.9 · 批注', content: '第二段下划线：语气也参与意义。', kind: 'zotero-annotation', tags: [], source: { kind: 'zotero-annotation', itemKey: 'ITEM1', annotationType: 'underline', page: 9, color: '#ffd400' }, updatedAt: '2026-12-07T10:00:00Z' },
+      { id: 'a5', title: '访谈闵福德 · p.10 · 批注', content: '文字批注：译文需要保留语气。', kind: 'zotero-annotation', tags: [], source: { kind: 'zotero-annotation', itemKey: 'ITEM1', annotationType: 'text', page: 10, color: '#ffd400' }, updatedAt: '2026-12-07T10:00:00Z' },
+    )
+    S.ui.annoSourceFilter = ''
+    S.ui.annoColorFilter = ''
+    S.ui.annoTypeFilter = ''
+    rebuild(); await sleep(20)
+    const typeBtn = [...libRegion().querySelectorAll('.wd-anno-nav .wd-note-nav-item')].find(b => textOf(b).includes('下划线'))
+    if (typeBtn) fire(typeBtn, 'click', { target: typeBtn })
+    const filtered = libRegion().querySelectorAll('.wd-anno-row').map(r => r.getAttribute('data-anno-id'))
+    check('批注左栏按类型筛选：点「下划线」只剩该类批注，清单头与筹码标明类型',
+      !!typeBtn && filtered.length === 1 && filtered[0] === 'a4'
+        && textOf(libRegion().querySelector('.wd-anno-list-col .wd-note-scope-title')).includes('下划线')
+        && textOf(libRegion().querySelector('.wd-anno-list-col .wd-note-chips')).includes('类型：下划线'),
+      { typeBtn: !!typeBtn, filtered, head: textOf(libRegion().querySelector('.wd-anno-list-col .wd-note-list-head')) })
+    const typeChip = libRegion().querySelector('.wd-anno-list-col .wd-note-chips .wd-chip')
+    if (typeChip) fire(typeChip, 'click', { target: typeChip })
+    check('点类型筹码移除类型筛选后恢复全部批注（含新加的两条类型样本）',
+      libRegion().querySelectorAll('.wd-anno-row').length === 5 && !S.ui.annoTypeFilter,
+      libRegion().querySelectorAll('.wd-anno-row').map(r => r.getAttribute('data-anno-id')))
+    S.data.notes = S.data.notes.filter(n => n.id !== 'a4' && n.id !== 'a5')
+    server.notes = (server.notes || []).filter(n => n.id !== 'a4' && n.id !== 'a5')
+    rebuild(); await sleep(20)
+  }
 
   // P8：批注清单行尾 + 文献组头的 Zotero 跳转小钮（书 + ↗），不用进右栏就能跳回 Zotero
   const zRow = libRegion().querySelector('.wd-anno-row[data-anno-id="a1"] .wd-anno-zopen')
