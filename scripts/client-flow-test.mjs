@@ -1440,7 +1440,7 @@ const factorySrc = `
   return {
     S, h, ic, appendChildren, promptDialog,
     setRoot(el) { rootEl = el }, refreshChapterView, selectProject,
-    render, currentSeg, setSeg, segCounts, inboxCounts, renderSegNav, noteInInbox,
+    render, currentSeg, setSeg, segCounts, inboxCounts, renderSegNav, refreshFlowNavBadges, noteInInbox,
     buildLibraryInner, refreshRegion, notePassesFilter, noteFilterCount, noteFilterChips, resetNoteFilters, usageOf, WORKFLOW_SEGS,
     commitHasChanges, chapterHash, commitChangeSummary,
     createCommentAtCurrentPosition, chapterCommentInfo, locateComment, updateReviseBtn, closeSelToolbar,
@@ -10226,6 +10226,32 @@ function cardsBeforeProjects(home) {
     count66 === 1 && !!chip66 && afterChip66 === 'all' && afterReset66 === 'all',
     { count66, chip: !!chip66, afterChip66, afterReset66 })
   Object.assign(S.ui, saved66)
+}
+
+/* ── 第 73 轮：英文界面下刷新流程导航仍保留引用问题数（不再从本地化标题反解数字） ── */
+{
+  client.setRoot(host)
+  const saved73 = {
+    mode: S.ui.mode, view: S.ui.view, selected: S.ui.selectedChapterId, locale: client.getLocale(),
+    outline: S.data.outline, refs: S.data.refs, project: S.data.project,
+  }
+  S.data.project = { id: 'p1', name: '英文刷新测试' }
+  S.data.refs = [{ key: 'OK73', title: '存在文献' }]
+  S.data.outline = [{ id: 'c73', title: 'Ch', requirement: '', targetWords: 0, draft: '引用不存在的键 [[cite:MISSING73]]', noteIds: [], fileIds: [], refKeys: [], storyboard: [], children: [] }]
+  S.ui.view = 'project'; S.ui.mode = 'body'; S.ui.selectedChapterId = 'c73'
+  client.setLocale('en')
+  client.render(); await sleep(10)
+  const btn73 = host.querySelectorAll('.wd-flowseg-btn')[3]
+  const before73 = String(btn73 && btn73.title || '')
+  client.refreshFlowNavBadges()
+  const after73 = String(btn73 && btn73.title || '')
+  check('第 73 轮：英文界面下刷新流程导航仍保留引用问题数（不再把英文标题解析成 0）',
+    before73.includes('1 citation issues') && after73.includes('1 citation issues') && !after73.includes('0 citation issues'),
+    { before73, after73 })
+  client.setLocale(saved73.locale === 'en' ? 'en' : 'zh-CN')
+  S.ui.mode = saved73.mode; S.ui.view = saved73.view; S.ui.selectedChapterId = saved73.selected
+  S.data.outline = saved73.outline; S.data.refs = saved73.refs; S.data.project = saved73.project
+  client.render(); await sleep(5)
 }
 
 console.log(fails ? `\n${fails} 项失败 / 共 ${total} 项` : `\nclient flow ok（${total} 项）`)

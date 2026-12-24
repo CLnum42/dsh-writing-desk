@@ -144,10 +144,7 @@
       patch(0, tr('收件箱 {inbox} 条（未整理）· 已整理 {processed} 条 · 已挂章节 {linked} 条', { inbox: ic.inbox, processed: ic.processed, linked: ic.linked }), ic.inbox > 0)
       patch(1, tr('未归类 {unclassified} 条笔记还没挂到任何节点（在 ① 素材里处理）', { unclassified: ic.unclassified }), ic.unclassified > 0)
       patch(2, tr('{todo} 节还没写', { todo }), todo > 0)
-      const bodyBtn = btns[3]
-      const oldTitle = bodyBtn ? String(bodyBtn.title || '') : ''
-      const m = oldTitle.match(/(?:引用问题|citation issues) (\d+)/)
-      const issues = m ? Number(m[1]) : 0
+      const issues = clientIssues().total
       patch(3, tr('{tip} · 引用问题 {issues}', { tip: un.tip, issues }), un.count > 0 || issues > 0)
       // 连接线：前一步没有待办 = 已走过段（强调色 30%），否则保持中性。
       rootEl.querySelectorAll('.wd-flowseg-link').forEach((link, i) => {
