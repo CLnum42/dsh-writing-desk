@@ -26,6 +26,8 @@ const dAt = (y, m, d, h = 10) => new Date(y, m - 1, d, h, 0, 0, 0)
 check('日期键：本地 YYYY-MM-DD 与跨月加减', localDateKey(dAt(2026, 12, 21)) === '2026-12-21' && shiftDateKey('2026-12-01', -1) === '2026-11-30' && shiftDateKey('2026-02-28', 1) === '2026-03-01' && shiftDateKey('2024-02-28', 1) === '2024-02-29')
 const keys30 = recentDateKeys(dAt(2026, 12, 21), 30)
 check('最近 30 天日期键：升序、末尾是今天、共 30 天', keys30.length === 30 && keys30[29] === '2026-12-21' && keys30[0] === '2026-11-22' && new Set(keys30).size === 30, keys30[0] + '..' + keys30[29])
+const keys730 = recentDateKeys(dAt(2026, 12, 21), 730)
+check('最近 730 天日期键：与写作活动接口上限一致', keys730.length === 730 && keys730[729] === '2026-12-21' && keys730[0] === '2024-12-22' && new Set(keys730).size === 730, keys730[0] + '..' + keys730[729])
 
 let st = normalizeWritingStats(null)
 st = recordWritingDelta(st, { delta: 120, at: dAt(2026, 12, 19, 9) })
@@ -86,6 +88,13 @@ check('跨项目聚合：项目明细按 added 降序、归档标记、totals �
   agg.projects.map(p => p.id).join(',') === 'a,b,c,d' && agg.projects[1].archived === true && agg.projects[0].added === 370 &&
   agg.projects[0].activeDays === 2 && agg.projects[1].added === 300 && agg.totals.added === 720 && agg.totals.activeDays === 3 && agg.totals.projects === 3,
   JSON.stringify({ projects: agg.projects, totals: agg.totals }))
+const agg730 = aggregateWritingActivity([
+  { id: 'x', name: '两年项目', stats: { days: { '2024-12-22': { added: 7, saves: 1 }, '2024-12-21': { added: 9, saves: 1 } } } },
+], { days: 730, today: dAt(2026, 12, 21, 12) })
+check('跨项目聚合：days=730 覆盖完整 730 天（旧实现被 recentDateKeys 截成 366 天）',
+  agg730.range.days === 730 && agg730.range.from === '2024-12-22' && Object.keys(agg730.activity).length === 730 &&
+  agg730.activity['2024-12-22'].added === 7 && agg730.activity['2024-12-21'] === undefined && agg730.totals.added === 7,
+  JSON.stringify({ range: agg730.range, n: Object.keys(agg730.activity).length, old: agg730.activity['2024-12-22'] }))
 // 旧版 writing-stats.json 规范化后自动兼容（没有 removed/hours 字段）
 check('旧数据回填：normalizeWritingStats 对旧 day 记录补 removed/saves/hours/lastAt',
   (() => { const n = normalizeWritingStats({ days: { '2026-12-01': { added: 88 } } }); const d = n.days['2026-12-01']; return d.added === 88 && d.removed === 0 && d.saves === 0 && Array.isArray(d.hours) && d.hours.length === 24 })())

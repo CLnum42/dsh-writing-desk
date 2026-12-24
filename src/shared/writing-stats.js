@@ -86,7 +86,7 @@ export function recordWritingDelta(raw, { delta, at } = {}) {
 export function recentDateKeys(now = new Date(), count = 30) {
   const key = localDateKey(now)
   const out = []
-  const n = Math.max(1, Math.min(366, Math.round(Number(count) || 30)))
+  const n = Math.max(1, Math.min(730, Math.round(Number(count) || 30)))
   for (let i = n - 1; i >= 0; i--) out.push(shiftDateKey(key, -i))
   return out
 }
