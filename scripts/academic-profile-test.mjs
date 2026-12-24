@@ -56,6 +56,10 @@ const exEn = extractStyleProfileHeuristics(enGuide, en)
 check('英文指南：双倍行距 / APA / 关键词', exEn.profile.layout.body.lineHeight === 2 && exEn.profile.citation.style === 'apa' && exEn.profile.layout.lineNumbers === true && exEn.profile.structure.keywords.max === 6, JSON.stringify(exEn.found))
 const exNone = extractStyleProfileHeuristics('   ', zh)
 check('空文本不报错不命中', exNone.found.length === 0 && exNone.profile.basedOn === 'zh-journal-gb7714')
+const exCap = extractStyleProfileHeuristics('投稿要求：摘要不超过300字，正文不超过10000字。', zh)
+check('规则提取：摘要上限不会被误当作全文字数上限', exCap.profile.structure.abstract.chars.max === 300 && exCap.profile.structure.wordRange.max === 10000 && exCap.profile.structure.wordRange.min === 0, JSON.stringify({ abstract: exCap.profile.structure.abstract.chars, wordRange: exCap.profile.structure.wordRange }))
+const exAbsOnly = extractStyleProfileHeuristics('投稿要求：摘要不超过300字。', zh)
+check('规则提取：只写摘要上限时不产生全文字数范围', exAbsOnly.profile.structure.wordRange.max === 0 && !exAbsOnly.found.includes('正文字数'), JSON.stringify({ wordRange: exAbsOnly.profile.structure.wordRange, found: exAbsOnly.found }))
 
 /* 4. 学术检查引擎 */
 const project = {

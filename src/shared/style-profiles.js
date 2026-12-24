@@ -500,7 +500,8 @@ export function extractStyleProfileHeuristics(text, baseInput) {
   set('三线表', () => { if (/三线表/.test(raw)) { out.tables.style = 'three-line'; return true } return false })
   set('自动目录', () => { if (/自动目录|目录/.test(raw)) { out.layout.toc = true; return true } return false })
   set('正文字数', () => {
-    const m = raw.match(/(?:全文字数|正文|总字数)[^。\n]{0,16}?(\d{3,6})\s*[-–—~至到]\s*(\d{3,6})\s*字/) || raw.match(/(?:不超过|不多于|限)\s*(\d{3,6})\s*字/)
+    const m = raw.match(/(?:全文字数|正文|总字数)[^。\n]{0,16}?(\d{3,6})\s*[-–—~至到]\s*(\d{3,6})\s*字/)
+      || raw.match(/(?:全文字数|正文|总字数)[^。\n]{0,16}?(?:不超过|不多于|限|最多)\s*(\d{3,6})\s*字/)
     if (!m) return false
     if (m[2]) out.structure.wordRange = { min: Number(m[1]), max: Number(m[2]) }
     else out.structure.wordRange = { min: 0, max: Number(m[1]) }
