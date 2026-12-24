@@ -23,6 +23,7 @@ check('escapeMdHtml：& < > " 转义', escapeMdHtml('a & b <c> "d"') === 'a &amp
 check('行内：粗体 / 斜体 / 行内代码', mdLiteInline(escapeMdHtml('**粗** *斜* `x<y`'), true) === '<strong>粗</strong> <em>斜</em> <code>x&lt;y</code>')
 check('行内：__粗__ 也识别', mdLiteInline('__重点__', true) === '<strong>重点</strong>')
 check('行内：http 链接带 noopener', mdLiteInline('[示例](https://example.com/a?b=1)', true) === '<a href="https://example.com/a?b=1" target="_blank" rel="noopener noreferrer">示例</a>')
+check('行内：链接地址里的 __ 与 * 不被强调规则改写', mdLiteInline('[文档](https://example.com/a__b__c) 与 [*x*](https://example.com/*p*)', true) === '<a href="https://example.com/a__b__c" target="_blank" rel="noopener noreferrer">文档</a> 与 <a href="https://example.com/*p*" target="_blank" rel="noopener noreferrer"><em>x</em></a>', mdLiteInline('[文档](https://example.com/a__b__c) 与 [*x*](https://example.com/*p*)', true))
 check('行内：删除线只在 chat 模式', mdLiteInline('~~旧~~', true) === '<del>旧</del>' && mdLiteInline('~~旧~~', false) === '~~旧~~')
 check('行内：引用标记只在 chat 模式且不在代码里', mdLiteInline('[R1]与[M12] `[R2]`', true) === '<span data-cite="R1"></span>与<span data-cite="M12"></span> <code>[R2]</code>' && mdLiteInline('[R1]', false) === '[R1]')
 check('行内：引用标记前加粗不影响', chat('**见 [R3]**') === '<p><strong>见 <span data-cite="R3"></span></strong></p>', chat('**见 [R3]**'))

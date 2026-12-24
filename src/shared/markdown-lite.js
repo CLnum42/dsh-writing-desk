@@ -13,16 +13,26 @@ export function escapeMdHtml(s) {
 /** 行内规则（输入已转义）：先摘出行内代码 → 链接 → 粗体 → 删除线（chat）→ 斜体 → 引用占位（chat）。 */
 export function mdLiteInline(escaped, chat) {
   const codes = []
+  const links = []
+  const emphasis = str => {
+    let s = String(str)
+    s = s.replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>')
+    s = s.replace(/__([^_\n]+)__/g, '<strong>$1</strong>')
+    if (chat) s = s.replace(/~~([^~\n]+)~~/g, '<del>$1</del>')
+    s = s.replace(/(^|[^*\w])\*([^*\n]+)\*(?!\*)/g, '$1<em>$2</em>')
+    if (chat) s = s.replace(/\[([RM])(\d{1,2})\]/g, (m, k, n) => `<span data-cite="${k}${n}"></span>`)
+    return s
+  }
   let s = String(escaped == null ? '' : escaped).replace(/`([^`\n]+)`/g, (m, c) => {
     codes.push(c)
     return `\u0000M${codes.length - 1}\u0000`
   })
-  s = s.replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g, (m, t, u) => `<a href="${u}" target="_blank" rel="noopener noreferrer">${t}</a>`)
-  s = s.replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>')
-  s = s.replace(/__([^_\n]+)__/g, '<strong>$1</strong>')
-  if (chat) s = s.replace(/~~([^~\n]+)~~/g, '<del>$1</del>')
-  s = s.replace(/(^|[^*\w])\*([^*\n]+)\*(?!\*)/g, '$1<em>$2</em>')
-  if (chat) s = s.replace(/\[([RM])(\d{1,2})\]/g, (m, k, n) => `<span data-cite="${k}${n}"></span>`)
+  s = s.replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g, (m, t, u) => {
+    links.push(`<a href="${u}" target="_blank" rel="noopener noreferrer">${emphasis(t)}</a>`)
+    return `\u0000L${links.length - 1}\u0000`
+  })
+  s = emphasis(s)
+  s = s.replace(/\u0000L(\d+)\u0000/g, (m, i) => links[Number(i)])
   s = s.replace(/\u0000M(\d+)\u0000/g, (m, i) => `<code>${codes[Number(i)]}</code>`)
   return s
 }
