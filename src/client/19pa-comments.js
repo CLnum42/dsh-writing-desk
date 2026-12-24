@@ -88,7 +88,6 @@
       const result = { changed: false, draftChanged: false, commentsChanged: false, removed: 0 }
       if (!chapter) return result
       const list = commentsOf(chapter)
-      if (!list.length) return result
       const text = String(chapter.draft || '')
       const positions = commentMarkerPositions(text)
       const byMarker = new Map()

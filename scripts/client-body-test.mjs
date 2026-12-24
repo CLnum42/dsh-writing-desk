@@ -623,6 +623,15 @@ const checksEl = () => host.querySelector('[data-region="body-checks"]')
   const legacyPrune = client.pruneOrphanCommentsInOutline()
   check('打开项目会清理历史遗留的孤注', legacyPrune.dropped === 1 && !legacyChapter.comments, legacyPrune)
 
+  // 删除最后一条注释（无富文本 handle 路径）后 comments 为空，正文残留的标记也要清掉
+  const residual = { id: 'c-residual', title: '残留标记', draft: '前文[^7]后文。', comments: [] }
+  const residualRes = client.renumberChapterComments(residual)
+  check('没有注释记录时，正文残留的注释标记也会被清理',
+    residualRes.draftChanged && residualRes.changed && residualRes.removed === 0 && residual.draft === '前文后文。', { res: residualRes, draft: residual.draft })
+  const cleanNoComment = { id: 'c-clean', title: '无标记', draft: '正常正文。', comments: [] }
+  const cleanRes = client.renumberChapterComments(cleanNoComment)
+  check('没有注释也没有标记时重排不改动正文', !cleanRes.changed && cleanNoComment.draft === '正常正文。', cleanRes)
+
   // 定位：从另一节跳到这一节的注释（本节在正文流中已挂载）
   client.locateComment('c1b', cm2.id)
   check('locateComment 切到对应章节与注释页签并高亮卡片',
