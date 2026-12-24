@@ -393,12 +393,19 @@
         let last = read()
         let busy = false
         let again = false
-        const commit = async () => {
+        let normalizePending = false
+        const commit = async (normalize) => {
           clearTimeout(timer); timer = 0
+          if (normalize) normalizePending = true
           if (busy) { again = true; return }
           const v = read()
           const raw = String(input.value)
-          if (v === last) return
+          if (v === last) {
+            // 夹紧后的值没变（例如原本就在下限/上限）也要在 change / blur 时把越界显示改回实际生效值
+            if (normalizePending && raw !== String(v)) input.value = String(v)
+            normalizePending = false
+            return
+          }
           busy = true
           try {
             const ok = await saver(v)
@@ -411,11 +418,12 @@
             setStatus((e && e.message) || '保存失败', 'wd-err-text')
           }
           busy = false
-          if (again) { again = false; commit() }
+          if (again) { again = false; commit(false) }
+          else normalizePending = false
         }
-        input.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(commit, 400) })
-        input.addEventListener('change', commit)
-        input.addEventListener('blur', commit)
+        input.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => commit(false), 400) })
+        input.addEventListener('change', () => commit(true))
+        input.addEventListener('blur', () => commit(true))
         return input
       }
 

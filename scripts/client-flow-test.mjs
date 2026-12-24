@@ -4122,6 +4122,26 @@ function cardsBeforeProjects(home) {
     resetKeys.length >= 20 && resetKeys.every(k => idxPart.includes("'" + k + "'")), { n: resetKeys.length, missing: resetKeys.filter(k => !idxPart.includes("'" + k + "'")) })
 }
 
+/* ── 第 64 轮：数字设置越界输入失焦后回写真实生效值 ── */
+{
+  const oldTarget64 = client.appPref('defaultChapterTarget', 0)
+  client.saveAppPrefs({ defaultChapterTarget: 0 })
+  await client.openSettingsPanel('writing'); await sleep(20)
+  const mm64 = doc.body.querySelector('.wd-modal')
+  const target64 = mm64 && mm64.querySelector('[data-app-default-chapter-target]')
+  if (target64) {
+    target64.value = '-50'
+    fire(target64, 'input', { target: target64 })
+    fire(target64, 'change', { target: target64 })
+  }
+  await sleep(20)
+  check('第 64 轮：数字设置越界输入在 change / blur 后回写实际生效值（不把越界值留在输入框）',
+    !!target64 && target64.value === '0' && client.appPref('defaultChapterTarget', 0) === 0,
+    target64 ? { shown: target64.value, pref: client.appPref('defaultChapterTarget', 0) } : 'no input')
+  client.saveAppPrefs({ defaultChapterTarget: oldTarget64 })
+  client.closeModal(true)
+}
+
 /* ── P12 品牌标统一：首页 / 顶栏 / DSH 侧栏入口共用 ICONS.logo ── */
 {
   const constantsSrc = readClientFile('01-constants.js')
