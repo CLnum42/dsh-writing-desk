@@ -282,13 +282,13 @@ export function documentXml({ title, docTitle, titleEn, chapters, formatted, ref
         embedded.push({ rid: relId, data: img.data, ext: img.ext || 'png', mime: img.mime || '', name: img.name || caption || `figure${seq}` })
         return `@@WD_FIGURE:${embedded.length - 1}:${seq}:${Buffer.from(caption).toString('base64')}@@`
       }
-      return `**图 ${seq}**　${caption}`
+      return caption ? `**图 ${seq}**　${caption}` : `**图 ${seq}**`
     }
     const md = transformAcademicMarkdown(raw, node, ctx, { noteStyle: ns, markerFor, figureMarker, formattedComments }).text.trim()
     if (!md) continue
     let tableIdx = 0
     for (const block of parseBlocks(md)) {
-      const figM = /^@@WD_FIGURE:(\d+):(\d+):([A-Za-z0-9+/=]+)@@$/.exec(String(block.text || '').trim())
+      const figM = /^@@WD_FIGURE:(\d+):(\d+):([A-Za-z0-9+/=]*)@@$/.exec(String(block.text || '').trim())
       if (figM) {
         const item = embedded[Number(figM[1])]
         const caption = Buffer.from(figM[3] || '', 'base64').toString('utf8')
@@ -300,7 +300,7 @@ export function documentXml({ title, docTitle, titleEn, chapters, formatted, ref
           const cy = Math.min(Math.round(maxW * ratio), Math.round(maxW * 1.25))
           body.push(drawingXml({ rid: item.rid, docId: embedded.indexOf(item) + 1, cx, cy, name: item.name }))
         }
-        body.push(pXml(runsXml(`图 ${figM[2]}　${caption}`, {}, linkCtx), { style: 'Normal', align: 'center' }))
+        body.push(pXml(runsXml(caption ? `图 ${figM[2]}　${caption}` : `图 ${figM[2]}`, {}, linkCtx), { style: 'Normal', align: 'center' }))
         continue
       }
       if (block.type === 'table') {

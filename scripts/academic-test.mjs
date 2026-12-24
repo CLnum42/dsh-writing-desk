@@ -54,6 +54,11 @@ const zipImg = docxImg.toString('utf8')
 check('DOCX 图片图题：写入 media、关系与 drawing', zipImg.includes('word/media/image1.png') && zipImg.includes('rIdImg1') && zipImg.includes('<w:drawing>') && zipImg.includes('图 1　研究框架'))
 const mdMissing = buildMarkdown({ docTitle: '测试书', chapters: imgChapters, formatted: imgFormatted, references: [], noteStyle: 'footnote', images: new Map() })
 check('图片缺失时退化导出图题', mdMissing.includes('**图 1**　研究框架'))
+const imgEmptyCapFmt = new Map([['c1', '[[figure:fig_pic|||f_pic]]']])
+const docxEmptyCap = buildDocx({ title: '测试书', docTitle: '测试书', chapters: imgChapters, formatted: imgEmptyCapFmt, references: [], noteStyle: 'footnote', images }).toString('utf8')
+check('DOCX 空图题图片：内嵌图片、自动编号且不残留占位标记', docxEmptyCap.includes('word/media/image1.png') && docxEmptyCap.includes('<w:drawing>') && docxEmptyCap.includes('图 1') && !docxEmptyCap.includes('@@WD_FIGURE'), docxEmptyCap.slice(0, 200))
+const mdEmptyDocx = buildDocx({ title: '测试书', docTitle: '测试书', chapters: imgChapters, formatted: imgEmptyCapFmt, references: [], noteStyle: 'footnote', images: new Map() }).toString('utf8')
+check('DOCX 空图题缺图：退化为自动编号图题且不残留标记', !mdEmptyDocx.includes('@@WD_FIGURE') && mdEmptyDocx.includes('图 1') && !mdEmptyDocx.includes('**图 1**'))
 
 
 // 表格导出
