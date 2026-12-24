@@ -409,6 +409,16 @@ const baseDoc = () => richSchema.nodeFromJSON({ type: 'doc', content: [{ type: '
     check('键盘删整表：表格 NodeSelection 按 Delete 连表题 / 表注一起删掉', handled && JSON.stringify(childNames(v.state.doc)) === JSON.stringify(['paragraph', 'paragraph']), childNames(v.state.doc))
   }
 
+  // 3b) 插件注册顺序：整表删除插件必须排在 keymap(baseKeymap) 之前，否则真实按键会被 deleteSelection 抢先处理
+  {
+    const idxSrcDel = fs.readFileSync(new URL('../src/editor/index.js', import.meta.url), 'utf8')
+    const pluginsLine = idxSrcDel.split('\n').find(l => l.includes('const plugins = [')) || ''
+    const blockPos = pluginsLine.indexOf('tableBlockDeletePlugin()')
+    const keysPos = pluginsLine.indexOf('keymap(keys)')
+    const basePos = pluginsLine.indexOf('keymap(baseKeymap)')
+    check('整表删除插件排在基础按键映射之前，Backspace/Delete 不会被 deleteSelection 抢先处理', blockPos >= 0 && keysPos >= 0 && basePos >= 0 && blockPos < keysPos && keysPos < basePos, { blockPos, keysPos, basePos })
+  }
+
   // 4) 只选中表内部分文字时不抢默认行为（表与题注都还在）
   {
     const { v, cellP } = viewWithPlugins()

@@ -134,7 +134,9 @@ function buildPlugins(opts) {
   }
   if (opts.onSave) keys['Mod-s'] = () => { opts.onSave(); return true }
   if (opts.onEscape) keys['Escape'] = () => { opts.onEscape(); return true }
-  const plugins = [history(), inputRules({ rules }), columnResizing({ handleWidth: 5, cellMinWidth: 48, defaultCellMinWidth: 90 }), keymap(keys), keymap(baseKeymap), searchPlugin()]
+  // tableBlockDeletePlugin 必须排在 keymap(baseKeymap) 之前：NodeSelection 选中整表 / 拖选覆盖整表时，
+  // baseKeymap 的 deleteSelection 会先吃掉 Backspace/Delete 并只删表格节点，把自定义整表删除插件挡在后面。
+  const plugins = [history(), inputRules({ rules }), columnResizing({ handleWidth: 5, cellMinWidth: 48, defaultCellMinWidth: 90 }), tableBlockDeletePlugin(), keymap(keys), keymap(baseKeymap), searchPlugin()]
   const cp = clipboardPlugin(opts)
   if (cp) plugins.push(cp)
   plugins.push(createPastePlugin({
@@ -146,7 +148,6 @@ function buildPlugins(opts) {
   if (opts.noteZotero && opts.noteZHolder) plugins.push(noteZoteroPlugin(opts.noteZHolder, opts.noteZotero))
   plugins.push(smartQuotesPlugin(opts.smartQuotes))
   plugins.push(tableEditing())
-  plugins.push(tableBlockDeletePlugin())
   return plugins
 }
 
