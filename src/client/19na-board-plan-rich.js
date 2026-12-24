@@ -419,7 +419,7 @@ function toggleBoardPlanSettingsPopover(anchor) {
   } catch { /* ignore */ }
   try { anchor.setAttribute('aria-expanded', 'true') } catch { /* ignore */ }
   const onEsc = e => {
-    if (e.key !== 'Escape') return
+    if (e.key !== 'Escape' || e.isComposing) return
     e.preventDefault()
     boardPlanCloseSettingsPopover()
     try { anchor.focus() } catch { /* ignore */ }

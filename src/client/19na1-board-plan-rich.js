@@ -409,7 +409,7 @@ function boardPlanInstallHostEvents(entry) {
     onDrop: (dm, pos) => boardPlanApplyMaterialDrop(entry, entry.nodeId, entry.context, dm, pos),
   })
   host.addEventListener('keydown', e => {
-    if (e.key === 'Escape') { try { handle.view.dom.blur() } catch { /* ignore */ } }
+    if (e.key === 'Escape' && !e.isComposing) { try { handle.view.dom.blur() } catch { /* ignore */ } }
   })
 }
 

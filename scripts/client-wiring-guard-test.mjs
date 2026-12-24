@@ -145,6 +145,11 @@ function check(name, cond, extra) {
       aboutSrc.includes('function buildShortcuts()') && aboutSrc.includes('document.body.contains(row)')
         && /document\.body\.contains\(row\)[^\n]*\{ finish\(\); return \}/.test(aboutSrc)
         && aboutSrc.indexOf('document.body.contains(row)') < aboutSrc.indexOf('ev.preventDefault()', aboutSrc.indexOf('const onKey = ev =>')))
+    const planSrc = read('19na-board-plan-rich.js')
+    const plan1Src = read('19na1-board-plan-rich.js')
+    check('规划稿：写作设定浮层 Esc 与规划编辑器 Esc 失焦都带 isComposing 守卫（中文输入法取消候选词不误关）',
+      planSrc.includes("if (e.key !== 'Escape' || e.isComposing) return")
+        && plan1Src.includes("if (e.key === 'Escape' && !e.isComposing) { try { handle.view.dom.blur()"))
   }
 }
 
