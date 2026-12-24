@@ -78,7 +78,7 @@
       const entry = { overlay, onClose, guard, dirty: false, keyHandler: null, prevFocus: document.activeElement }
       entry.keyHandler = e => {
         if (topModal() !== entry) return
-        if (e.key === 'Escape') {
+        if (e.key === 'Escape' && !e.isComposing) {
           e.stopPropagation()
           e.preventDefault()
           closeModal()

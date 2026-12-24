@@ -106,7 +106,7 @@
       anchor.setAttribute('aria-expanded', 'true')
       const off = e => { if (!pop.contains(e.target) && !anchor.contains(e.target)) closeAiPopover() }
       const onEsc = e => {
-        if (e.key !== 'Escape') return
+        if (e.key !== 'Escape' || e.isComposing) return
         e.preventDefault()
         closeAiPopover()
         try { anchor.focus() } catch { /* ignore */ }

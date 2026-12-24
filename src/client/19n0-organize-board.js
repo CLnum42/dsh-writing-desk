@@ -51,7 +51,7 @@
       titleInput.addEventListener('keydown', e => {
         e.stopPropagation()
         if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); titleInput.blur() }
-        else if (e.key === 'Escape') {
+        else if (e.key === 'Escape' && !e.isComposing) {
           e.preventDefault()
           const h2 = findChapter(S.data.outline || [], key)
           if (h2 && h2.node.title !== titleBeforeEdit) { h2.node.title = titleBeforeEdit; scheduleSave() }

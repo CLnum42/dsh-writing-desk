@@ -2950,6 +2950,11 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   const detail2 = host.querySelector('.wd-org-pool.detail .wd-lib-detail[data-detail-kind="note"]')
   const title2 = detail2 && detail2.querySelector('.wd-note-title-input')
   check('再次点笔记仍切到 ② 大纲右栏打开统一笔记详情卡', !!detail2 && S.ui.mode === 'library' && S.ui.libDetail && S.ui.libDetail.id === 'n1')
+  if (title2) fire(title2, 'keydown', { target: title2, key: 'Escape', isComposing: true })
+  await sleep(80)
+  check('笔记详情：中文输入法组合态按 Esc（取消候选词）不关闭详情',
+    !!S.ui.libDetail && S.ui.libDetail.id === 'n1' && !!host.querySelector('.wd-org-pool.detail .wd-lib-detail[data-detail-kind="note"]'),
+    S.ui.libDetail)
   if (title2) fire(title2, 'keydown', { target: title2, key: 'Escape' })
   await sleep(80)
   check('在笔记详情里按 Esc 也回到 ② 大纲右栏列表', !S.ui.libDetail && !host.querySelector('.wd-org-pool.detail') && !!host.querySelector('.wd-org-pool .wd-org-list'))
@@ -6614,6 +6619,13 @@ function cardsBeforeProjects(home) {
       && (() => { const b = host.querySelector('.wd-ws .wd-pane-edge.is-left'); return !!b && b.getAttribute('aria-expanded') === 'true' && b.classList.contains('on-edge') && b.parentElement.classList.contains('wd-ws') })(),
     { focus: S.ui.focusMode, pane: S.ui.focusPane })
   const escEvt = () => client.focusEscHandler({ key: 'Escape', defaultPrevented: false, preventDefault() {} })
+  {
+    let prevented = false
+    client.focusEscHandler({ key: 'Escape', isComposing: true, defaultPrevented: false, preventDefault() { prevented = true } })
+    await sleep(10)
+    check('中文输入法组合态按 Esc：不触发专注模式分层退出（覆盖侧栏 / 全屏 / 专注都保持）',
+      S.ui.focusMode === true && S.ui.focusPane === 'left' && !prevented, { focus: S.ui.focusMode, pane: S.ui.focusPane, prevented })
+  }
   escEvt(); await sleep(20)
   check('第二批 #17：Esc 第一层只关覆盖侧栏，仍停留在专注模式',
     S.ui.focusMode === true && S.ui.focusPane === '' && !host.querySelector('.wd-focus-overlay'),

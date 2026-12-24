@@ -378,7 +378,7 @@ function openCommentCitationEditor(anchorEl, commentEditor, comment, chapter, ed
   })
   locatorIn.addEventListener('keydown', e => {
     if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); confirm() }
-    else if (e.key === 'Escape') { e.preventDefault(); close(); commentEditor.focus() }
+    else if (e.key === 'Escape' && !e.isComposing) { e.preventDefault(); close(); commentEditor.focus() }
   })
   confirmBtn.addEventListener('click', confirm)
   if (delBtn) delBtn.addEventListener('click', () => {

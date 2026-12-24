@@ -239,7 +239,7 @@
     })
     /** #17 Esc 分层退出：弹窗 / 菜单 / 查找条先由各自处理器关闭；然后依次关专注覆盖侧栏、退出全屏、最后退出专注模式。 */
     function focusEscHandler(e) {
-      if (e.key !== 'Escape' || e.defaultPrevented) return
+      if (e.key !== 'Escape' || e.isComposing || e.defaultPrevented) return
       if (assistantV2IsOpen()) {
         e.preventDefault()
         closeAssistantV2()

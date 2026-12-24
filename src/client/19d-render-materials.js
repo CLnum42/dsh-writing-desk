@@ -481,7 +481,7 @@
       })
       searchInput.addEventListener('input', () => { S.transient.matQuery = searchInput.value; refreshRegion('materials') })
       searchInput.addEventListener('keydown', e => {
-        if (e.key === 'Escape') {
+        if (e.key === 'Escape' && !e.isComposing) {
           e.stopPropagation()
           if (searchInput.value) { searchInput.value = ''; S.transient.matQuery = ''; refreshRegion('materials') } else searchInput.blur()
         } else if (e.key === 'Enter' && !e.isComposing) {

@@ -192,6 +192,7 @@
       }
 
       const onKey = e => {
+        if (e.isComposing) return   // 组合态 Esc 是取消候选词，不当成「返回 / 关闭详情」
         const mod = e.metaKey || e.ctrlKey
         const key = String(e.key || '').toLowerCase()
         if (mod && !e.altKey && !e.shiftKey && key === 's') {

@@ -150,7 +150,7 @@
       input.addEventListener('keydown', e => {
         e.stopPropagation()
         if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); if (paintCount()) return; close(true) }
-        else if (e.key === 'Escape') { e.preventDefault(); close(false) }
+        else if (e.key === 'Escape' && !e.isComposing) { e.preventDefault(); close(false) }
       })
       input.addEventListener('blur', () => close(true))
       offOutside = bindOutsidePointer(input, () => close(true))
