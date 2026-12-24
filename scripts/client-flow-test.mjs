@@ -750,6 +750,7 @@ function makeFetch() {
     if (method === 'POST' && p === '/data/open') return json({ ok: true, path: '/Users/x/data' })
     if (method === 'POST' && p === '/data/open-backups') return json({ ok: true, path: '/Users/x/data/backups' })
     if (method === 'PATCH' && p === '/data/settings') {
+      if (server.failNextDataSettingsPatch) { server.failNextDataSettingsPatch = false; return json({ error: '临时失败' }, 500) }
       server.backupSettings = Object.assign({ autoBackup: true, includeFiles: true, healthReminder: true, encryptBackups: false, autoKeepRecent: 24, autoKeepDays: 14, importantKeepDays: 30, trashRetentionDays: 0 }, server.backupSettings || {}, body)
       return json({ ok: true, settings: server.backupSettings })
     }
@@ -6623,6 +6624,23 @@ function cardsBeforeProjects(home) {
     check('P1 自动保存：助手应用默认语气改了就写 appPref 并 PATCH /data/settings',
       client.appPref('aiTone', '') === '温和而克制的学术书面语' && !!toneCall,
       { tone: client.appPref('aiTone', ''), called: !!toneCall })
+    // 服务端同步失败一次后，不改文字再失焦（change / blur）应重发 PATCH，不能把失败当已同步
+    {
+      const beforeRetry = calls.length
+      server.failNextDataSettingsPatch = true
+      appToneIn.value = '重试后的学术语气'
+      fire(appToneIn, 'change', { target: appToneIn })
+      await sleep(60)
+      const failedPatch = calls.slice(beforeRetry).filter(c => c.method === 'PATCH' && c.path === '/data/settings' && c.body && c.body.aiTone === '重试后的学术语气')
+      const statusAfterFail = doc.body.querySelector('.wd-set-status') ? textOf(doc.body.querySelector('.wd-set-status')) : ''
+      fire(appToneIn, 'change', { target: appToneIn })
+      await sleep(60)
+      const retried = calls.slice(beforeRetry).filter(c => c.method === 'PATCH' && c.path === '/data/settings' && c.body && c.body.aiTone === '重试后的学术语气')
+      check('P1 自动保存：服务端同步失败后再次失焦会重试 PATCH（失败不当已同步）',
+        failedPatch.length === 1 && retried.length === 2 && statusAfterFail.includes('同步服务端失败')
+          && client.appPref('aiTone', '') === '重试后的学术语气',
+        { failed: failedPatch.length, retried: retried.length, statusAfterFail })
+    }
     client.closeModal(true)
     client.saveAppPrefs({
       defaultStylePreset: oldDefaultStylePreset, lintRules: JSON.parse(oldLintRules), lintIgnoreWords: JSON.parse(oldIgnoreWords),

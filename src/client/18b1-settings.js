@@ -257,19 +257,30 @@
         let aiLastTone = appTone
         let aiLastTerms = appTerms
         let aiSyncTimer = 0
+        let aiSyncing = false
+        let aiSyncAgain = false
         async function syncAppAiText() {
+          if (aiSyncing) { aiSyncAgain = true; return }
           const tone = String(appToneIn.value || '').slice(0, 500)
           const terms = String(appTermIn.value || '').slice(0, 1000)
           if (tone === aiLastTone && terms === aiLastTerms) return
+          const prevTone = aiLastTone
+          const prevTerms = aiLastTerms
           aiLastTone = tone; aiLastTerms = terms
           saveAppPrefs({ aiTone: tone, aiTerminology: terms })
+          aiSyncing = true
           try {
             await api('/data/settings', { method: 'PATCH', body: { aiTone: tone, aiTerminology: terms } })
             try { data = await api('/data/status') } catch { /* ignore */ }
             noteSaved('应用级 AI 默认设置已保存（跨项目生效，服务端已同步）')
           } catch (err) {
+            // 服务端同步失败：回退已同步基线，下次失焦 / 修改会重发，不把失败当成已同步
+            aiLastTone = prevTone
+            aiLastTerms = prevTerms
             setStatus('本机偏好已保存，但同步服务端失败：' + ((err && err.message) || '未知错误'), 'wd-warn-text')
           }
+          aiSyncing = false
+          if (aiSyncAgain) { aiSyncAgain = false; syncAppAiText() }
         }
         const focusFlush = () => { clearTimeout(aiSyncTimer); syncAppAiText() }
         for (const ta of [appToneIn, appTermIn]) {
