@@ -6,7 +6,7 @@ import { incrementalOf, refKeySets, withIncremental } from './zotero-refs.js'
 import { zoteroLocalBase, fetchLocalVersion, fetchLocalChangedSince, localItemTouchesRefs, localItemTouchesNotes } from './zotero-local.js'
 import {
   applyDraftToExisting, baseOfDraft, collectAnnotationDrafts, diffDraftAgainstNote,
-  isNoteLocallyDirty, isZoteroSource, mergedMemberDiffs, noteBaseHash, sourceKeyOf, writeDrafts,
+  isNoteLocallyDirty, isZoteroSource, mergedMemberDiffs, mergeNoteTags, noteBaseHash, sourceKeyOf, writeDrafts,
 } from './zotero-notes.js'
 
 export async function importZoteroNotes(store, zotero, project, body, hooks = {}) {
@@ -221,19 +221,8 @@ export async function applyZoteroSync(store, zotero, project, body = {}) {
     return { updated, skipped }
   })
   res.errors = errors.map(e => ({ key: e.key, title: e.title || '', message: e.message }))
-  // 应用成功且没有跳过项时推进批注增量游标；有任何跳过 / 错误都保留旧游标，下次检查仍能看见未解决差异。
-  if (!res.errors.length && res.skipped === 0) {
-    try {
-      const v = await fetchLocalVersion(zoteroLocalBase())
-      if (v.ok) {
-        await store.withProject(project.id, async () => {
-          const fresh = store.getProject(project.id) || project
-          withIncremental(fresh, { notesVersion: v.version })
-          store.saveProject(fresh)
-        })
-      }
-    } catch { /* ignore */ }
-  }
+  // 不在这里推进批注增量游标：本次可能只勾选了部分笔记，或还有未处理的冲突 / 已删除笔记；
+  // 交给下一次 checkZoteroSync 全量核对后，在确认全部一致时再推进，免得未勾选的改动被快路径跳过。
   return res
 }
 
@@ -328,7 +317,7 @@ export async function resolveZoteroConflict(store, zotero, project, noteId, acti
   if (isMergedNote(target)) {
     const ids = annotationIdsOf(target)
     const parts = ids.map(id => drafts.find(x => x.source.itemKey === src.itemKey && x.source.annotationId === id))
-    if (parts.length && parts.every(Boolean)) d = buildMergedFields(parts, target.title || '')
+    if (parts.length && parts.every(Boolean)) d = buildMergedFields(parts, new Date().toISOString())
   } else {
     d = drafts.find(x => x.source.itemKey === src.itemKey && x.source.annotationId === src.annotationId) || null
   }
@@ -341,8 +330,21 @@ export async function resolveZoteroConflict(store, zotero, project, noteId, acti
     if (!note) return { action, changed: false, reason: 'not-found' }
     if (action === 'take-remote') {
       const prev = { title: note.title || '', content: String(note.content || ''), at: now }
-      if (isMergedNote(note)) { note.title = d.title; note.content = d.content; note.truncated = d.truncated; note.source = { ...(note.source || {}), ...(d.source || {}) }; note.sourceBase = baseOfDraft(d, now); note.localBackup = prev; note.updatedAt = now }
-      else applyDraftToExisting(note, d, now)
+      if (isMergedNote(note)) {
+        const mergedTags = mergeNoteTags(note, d.tags)
+        const contentChanged = note.content !== d.content
+        note.title = d.title
+        note.content = d.content
+        note.kind = d.kind
+        note.tags = mergedTags.tags
+        note.sourceTags = mergedTags.sourceTags
+        note.truncated = d.truncated
+        note.source = { ...(note.source || {}), ...(d.source || {}) }
+        note.sourceBase = baseOfDraft(d, now)
+        if (contentChanged && note.doc) { delete note.doc; delete note.docVersion }
+        note.localBackup = prev
+        note.updatedAt = now
+      } else applyDraftToExisting(note, d, now)
       note.localBackup = prev
       delete note.edited
       delete note.editedAt

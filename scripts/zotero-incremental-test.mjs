@@ -8,7 +8,7 @@
  */
 import http from 'node:http'
 import { fetchLocalVersion, fetchLocalChangedSince, zoteroLocalBase } from '../src/zotero-local.js'
-import { syncRefs, checkZoteroSync } from '../src/zotero-sync.js'
+import { syncRefs, checkZoteroSync, applyZoteroSync } from '../src/zotero-sync.js'
 
 let passed = 0
 function check(name, cond, extra) {
@@ -66,7 +66,8 @@ function makeStore() {
     async withProject(_id, fn) { return fn() },
     getProject() { return st.project }, saveProject(p) { st.project = p },
     getRefs() { return st.refs }, saveRefs(_id, refs) { st.refs = refs },
-    getNotes() { return st.notes },
+    getNotes() { return st.notes }, saveNotes(_id, notes) { st.notes = notes },
+    touchProject() {},
     appendSyncLog(_id, e) { st.logs.push(e) },
   }
   return st
@@ -129,6 +130,27 @@ const store = makeStore()
   const c2 = await checkZoteroSync(store, zotero, store.project)
   check('批注有改动：走全量检查（调用 get_annotations）', !c2.incremental && mcpCalls.annotations === beforeAnn2 + 1, { inc: c2.incremental, before: beforeAnn2, after: mcpCalls.annotations })
   check('旧批注在 Zotero 已找不到 → deleted 有 1 条，且不推进游标', c2.deleted.length === 1 && store.project.zoteroSync.incremental.notesVersion === 103, { del: c2.deleted.length, ver: store.project.zoteroSync.incremental.notesVersion })
+}
+
+// ── 只勾选部分笔记更新后，未勾选的差异不能被增量游标跳过 ────────────────────
+{
+  local.version = 105
+  local.events.push({ version: 105, item: { key: 'ANN3', version: 105, data: { itemType: 'annotation', parentItem: 'ATT1', annotationText: '另一条高亮' } } })
+  store.notes = [
+    { id: 'nA', title: '新标题 · p.3 · 批注', content: '旧的 A', tags: [], sourceTags: [], source: { kind: 'zotero-annotation', itemKey: 'A', annotationId: 'A1', annotationType: 'highlight', page: 3, color: '#ffd400' } },
+    { id: 'nB', title: '新标题 · p.3 · 批注', content: '旧的 B', tags: [], sourceTags: [], source: { kind: 'zotero-annotation', itemKey: 'A', annotationId: 'A2', annotationType: 'highlight', page: 3, color: '#ffd400' } },
+  ]
+  zotero.getAnnotations = async () => [
+    { id: 'A1', type: 'highlight', content: '新的 A', page: 3, color: '#ffd400' },
+    { id: 'A2', type: 'highlight', content: '新的 B', page: 3, color: '#ffd400' },
+  ]
+  const before = await checkZoteroSync(store, zotero, store.project)
+  check('两条笔记都有待更新改动', before.changed.map(r => r.noteId).sort().join(',') === 'nA,nB', before.changed.map(r => r.noteId))
+  const ap = await applyZoteroSync(store, zotero, store.project, { noteIds: ['nA'] })
+  check('只更新勾选的一条', ap.updated === 1 && ap.skipped === 0, ap)
+  check('部分更新后不推进批注增量游标', store.project.zoteroSync.incremental.notesVersion === 103, store.project.zoteroSync.incremental)
+  const after = await checkZoteroSync(store, zotero, store.project)
+  check('未勾选的 nB 仍出现在改动列表（不被增量快路径隐藏）', !after.incremental && after.changed.length === 1 && after.changed[0].noteId === 'nB', { inc: after.incremental, changed: after.changed.map(r => r.noteId) })
 }
 
 server.close()

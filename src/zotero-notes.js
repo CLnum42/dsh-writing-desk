@@ -170,7 +170,7 @@ export function isNoteLocallyDirty(note) {
 }
 
 /** 把 Zotero 标签镜像与写作台自己的标签合并成一份展示 / 写入用的 tags：写作台标签优先保留，Zotero 标签跟随源头。 */
-function mergeNoteTags(existing, draftTags) {
+export function mergeNoteTags(existing, draftTags) {
   const hidden = new Set(Array.isArray(existing.hiddenSourceTags) ? existing.hiddenSourceTags : [])
   const oldMirror = Array.isArray(existing.sourceTags) ? existing.sourceTags : []
   const userTags = (Array.isArray(existing.tags) ? existing.tags : []).filter(t => typeof t === 'string' && t && !oldMirror.includes(t))
@@ -195,7 +195,8 @@ export function applyDraftToExisting(existing, draft, now) {
   const pageChanged = (src.page ?? null) !== (nextSrc.page ?? null)
   const merged = mergeNoteTags(existing, draft.tags)
   const tagsChanged = JSON.stringify(existing.tags || []) !== JSON.stringify(merged.tags)
-  if (existing.content !== draft.content || existing.title !== draft.title || tagsChanged || sourceChanged || colorChanged || pageChanged || existing.truncated !== draft.truncated) {
+  const contentChanged = existing.content !== draft.content
+  if (contentChanged || existing.title !== draft.title || tagsChanged || sourceChanged || colorChanged || pageChanged || existing.truncated !== draft.truncated) {
     existing.content = draft.content
     existing.title = draft.title
     existing.tags = merged.tags
@@ -204,6 +205,10 @@ export function applyDraftToExisting(existing, draft, now) {
     existing.truncated = draft.truncated
     existing.source = { ...prevSrc, ...nextSrc }
     existing.sourceBase = baseOfDraft(draft, now)
+    if (contentChanged && existing.doc) { // 富文本缓存已过期，清掉后由客户端按新正文重建
+      delete existing.doc
+      delete existing.docVersion
+    }
     delete existing.edited
     delete existing.editedAt
     delete existing.remoteDismissedHash

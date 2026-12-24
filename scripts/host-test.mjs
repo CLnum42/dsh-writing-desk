@@ -2059,7 +2059,7 @@ console.log('zotero import unit ok')
     st.saveNotes(np, [
       mk('n_ws', 'A1', '约为44万，霍译和杨译'),
       mk('n_keep', 'A2', '我的版本（保留我的）', '旧原文'),
-      mk('n_take', 'A3', '我的版本（采用 Zotero）', '旧原文'),
+      { ...mk('n_take', 'A3', '我的版本（采用 Zotero）', '旧原文'), doc: { type: 'doc', content: [{ type: 'paragraph' }] }, docVersion: 1 },
       mk('n_fork', 'A4', '我的版本（并存两条）', '旧原文'),
     ])
     let remote = {
@@ -2093,6 +2093,7 @@ console.log('zotero import unit ok')
     let nTake = nn.find(n => n.id === 'n_take')
     if (!rt.changed || nTake.content !== 'Zotero 新版 v2' || !nTake.localBackup || nTake.localBackup.content !== '我的版本（采用 Zotero）') throw new Error('take-remote 应覆盖并保留 localBackup：' + JSON.stringify(nTake).slice(0, 300))
     if (nTake.sourceBase.hash !== noteBaseHash(nTake.title, 'Zotero 新版 v2') || k_hasEdited(nTake)) throw new Error('take-remote 后应刷新基线并清手动标记')
+    if (nTake.doc !== undefined || nTake.docVersion !== undefined) throw new Error('take-remote 改了正文后应清掉过期富文本 doc 缓存：' + JSON.stringify(nTake.doc))
     const bfiles = fs.readdirSync(path.join(dir, 'projects', np, '.sync-backups')).filter(f => f.startsWith('notes-'))
     if (!bfiles.length) throw new Error('take-remote 覆盖前应写笔记备份文件')
     if (!st.getSyncLog(np).some(e => e.action === 'note-take-remote' && e.noteId === 'n_take')) throw new Error('应记录 note-take-remote 日志')
@@ -2110,6 +2111,47 @@ console.log('zotero import unit ok')
     const c2 = await checkZoteroSync(st, nz, st.getProject(np))
     if (c2.edited.some(r => r.noteId === 'n_fork') || c2.changed.some(r => ['n_fork', copyF.id].includes(r.noteId))) throw new Error('并存后本地与副本都不应再出现在冲突 / 改动列表：' + JSON.stringify({ changed: c2.changed.map(r => r.noteId), edited: c2.edited.map(r => r.noteId) }))
     if (c2.deleted.some(r => r.noteId === 'n_fork')) throw new Error('解除来源的本地笔记不应列为 deleted')
+
+    // — 合并笔记：采用 Zotero 同步标签镜像与富文本缓存；并存副本的 mergedAt 是时间而非标题 —
+    {
+      const mp = 'p_p1_merged'
+      st.createProject({ id: mp, name: 'P1 合并笔记', createdAt: t0, updatedAt: t0 })
+      st.saveRefs(mp, [{ key: 'IT2', title: '条目二' }])
+      const snap = (id, content) => ({ annotationId: id, title: '条目二 · p.2 · 批注', content, tags: ['旧源标签'], color: '#ffd400', page: 2, annotationType: 'highlight', attachmentKey: '' })
+      const mergedSrc = id => ({
+        kind: 'zotero-annotation', itemKey: 'IT2', attachmentKey: '', annotationId: id, annotationIds: [id, id + 'b'],
+        annotationType: 'highlight', page: 2, color: '#ffd400', merged: true,
+        memberSnapshots: [snap(id, '旧 M1'), snap(id + 'b', '旧 M2')],
+      })
+      const mergedNote = (nid, id) => ({
+        id: nid, title: '条目二 · p.2 · 合并批注（2 条）', content: '旧 M1\n\n旧 M2', kind: 'zotero-annotation',
+        tags: ['本地标签', '旧源标签'], sourceTags: ['旧源标签'], edited: true,
+        source: mergedSrc(id), doc: { type: 'doc', content: [{ type: 'paragraph' }] }, docVersion: 1,
+        createdAt: t0, updatedAt: t0,
+      })
+      st.saveNotes(mp, [mergedNote('n_m_take', 'M1'), mergedNote('n_m_fork', 'M2')])
+      const zmock = {
+        async getAnnotations() {
+          return [
+            { id: 'M1', type: 'highlight', content: '新 M1', page: 2, color: '#ffd400', tags: ['新源标签'] },
+            { id: 'M1b', type: 'highlight', content: '新 M2', page: 2, color: '#ffd400', tags: ['新源标签'] },
+            { id: 'M2', type: 'highlight', content: '新 M1', page: 2, color: '#ffd400', tags: ['新源标签'] },
+            { id: 'M2b', type: 'highlight', content: '新 M2', page: 2, color: '#ffd400', tags: ['新源标签'] },
+          ]
+        },
+      }
+      const mck = await checkZoteroSync(st, zmock, st.getProject(mp))
+      if (!mck.edited.some(r => r.noteId === 'n_m_take') || !mck.edited.some(r => r.noteId === 'n_m_fork')) throw new Error('合并笔记两边都改过应进冲突组：' + JSON.stringify(mck.edited.map(r => r.noteId)))
+      const rmt = await resolveZoteroConflict(st, zmock, st.getProject(mp), 'n_m_take', 'take-remote')
+      const mTake = st.getNotes(mp).find(n => n.id === 'n_m_take')
+      if (!rmt.changed || mTake.content !== '新 M1\n\n新 M2') throw new Error('合并笔记采用 Zotero 后正文应为合并后的新内容：' + JSON.stringify(mTake).slice(0, 300))
+      if (mTake.tags.join(',') !== '本地标签,新源标签' || mTake.sourceTags.join(',') !== '新源标签') throw new Error('合并笔记采用 Zotero 后应同步标签镜像并保留本地标签：' + JSON.stringify({ tags: mTake.tags, sourceTags: mTake.sourceTags }))
+      if (mTake.doc !== undefined || mTake.docVersion !== undefined) throw new Error('合并笔记采用 Zotero 改了正文后应清掉过期富文本 doc 缓存')
+      const mck2 = await checkZoteroSync(st, zmock, st.getProject(mp))
+      if (mck2.changed.some(r => r.noteId === 'n_m_take') || mck2.edited.some(r => r.noteId === 'n_m_take')) throw new Error('合并笔记采用 Zotero 后不应再提示同一版本有改动：' + JSON.stringify({ changed: mck2.changed.map(r => r.noteId), edited: mck2.edited.map(r => r.noteId) }))
+      const rmf = await resolveZoteroConflict(st, zmock, st.getProject(mp), 'n_m_fork', 'fork-both')
+      if (!rmf.newNote || !/^\d{4}-\d{2}-\d{2}T/.test(String(rmf.newNote.mergedAt || ''))) throw new Error('并存副本的 mergedAt 应是时间戳：' + JSON.stringify(rmf.newNote && rmf.newNote.mergedAt))
+    }
 
     // 异常口：非 Zotero 笔记 / 来源已被 Zotero 删除
     const rBad = await resolveZoteroConflict(st, nz, st.getProject(np), 'n_missing_zzz', 'keep-local')
