@@ -69,7 +69,9 @@
         bodyJumpTo(node.id)
         return
       }
-      setTimeout(focusSelectedChapter, 20)
+      // 键盘 Tab 聚焦到某一行时未必先点选过：Enter 必须先选中这一行，不能只聚焦旧的选中章节
+      if (S.ui.selectedChapterId !== node.id) selectChapter(node.id)
+      else setTimeout(focusSelectedChapter, 20)
     }
 
     /** 上一次点在章节标题上的时间：用于手动识别「双击标题」（首击可能触发重绘换掉 DOM，浏览器原生 dblclick 会丢）。 */

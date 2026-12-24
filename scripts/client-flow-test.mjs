@@ -10170,5 +10170,22 @@ function cardsBeforeProjects(home) {
   S.transient.picker = savedPicker
 }
 
+/* ── 第 65 轮：大纲行键盘 Tab 聚焦后按 Enter 打开当前行对应章节 ── */
+{
+  client.setRoot(host)
+  const oldMode65 = S.ui.mode, oldView65 = S.ui.view, oldSel65 = S.ui.selectedChapterId
+  if (!S.data.project) S.data.project = { id: 'p1', name: '测试项目' }
+  S.ui.view = 'project'; S.ui.mode = 'write'; S.ui.selectedChapterId = 'c2'; client.render(); await sleep(10)
+  const rows65 = [...host.querySelectorAll('.wd-node-row[data-chapter-id]')]
+  const row65 = rows65.find(r => r.dataset.chapterId !== 'c2')
+  const targetId65 = row65 && row65.dataset.chapterId
+  if (row65) fire(row65, 'keydown', { target: row65, key: 'Enter', preventDefault() {}, stopPropagation() {} })
+  await sleep(40)
+  check('第 65 轮：大纲行 Tab 聚焦后按 Enter 选中并进入该行对应章节（不依赖旧选中）',
+    !!row65 && S.ui.selectedChapterId === targetId65,
+    { selected: S.ui.selectedChapterId, target: targetId65, rows: rows65.length })
+  S.ui.mode = oldMode65; S.ui.view = oldView65; S.ui.selectedChapterId = oldSel65; client.render(); await sleep(5)
+}
+
 console.log(fails ? `\n${fails} 项失败 / 共 ${total} 项` : `\nclient flow ok（${total} 项）`)
 process.exit(fails ? 1 : 0)
