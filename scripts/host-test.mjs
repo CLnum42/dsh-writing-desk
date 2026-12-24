@@ -3368,6 +3368,18 @@ console.log('zotero import unit ok')
   if (!lp.issues || typeof lp.issues.total !== 'number') throw new Error('layout-preview 应附导出前检查计数')
   const lpEn = await J('POST', `/projects/${p4}/export/layout-preview`, { styleProfile: enProf })
   if (!lpEn.warnings.some(w => w.includes('匿名')) || !lpEn.tokens.lineNumbers) throw new Error('英文期刊预览缺少匿名 / 行号提示')
+  // 按历史版本预览 Word 版式：选历史版本时应预览快照内容，而不是当前最新稿
+  const verRes = await J('POST', `/projects/${p4}/versions`, { label: 'v-before-change', reason: 'manual' })
+  const verId = verRes.version && verRes.version.id
+  if (!verId) throw new Error('创建版本失败：' + JSON.stringify(verRes).slice(0, 200))
+  await J('PUT', `/projects/${p4}/outline`, { chapters: [
+    { id: 'p4c1', title: '引言', draft: '改版后的最新正文，旧版本快照里不应出现这一句。' },
+    { id: 'p4c2', title: '结论', draft: '' },
+  ] })
+  const lpVer = await J('POST', `/projects/${p4}/export/layout-preview`, { versionId: verId, styleProfile: patched.project.styleProfile })
+  if (!String(lpVer.markdown).includes('这是引言正文') || String(lpVer.markdown).includes('改版后的最新正文')) throw new Error('按历史版本预览应使用快照内容：' + String(lpVer.markdown).slice(0, 200))
+  const lpVerBad = await fetch(`${base}/projects/${p4}/export/layout-preview`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ versionId: 'no-such-ver' }) })
+  if (lpVerBad.status !== 404) throw new Error('不存在的版本预览应 404：' + lpVerBad.status)
 
   // 导出 DOCX 带 styleProfile：行号 + 匿名 + 三线表路径生效（响应头模板为 profile）
   const exRes = await fetch(`${base}/projects/${p4}/export`, {

@@ -95,9 +95,18 @@ export function createVersionHandlers(shared) {
     /** #12 Word 版式预览：与 DOCX 导出共用 Style Profile → layoutTokens → Markdown 块，返回近似样张数据。 */
     async previewExportLayout(id, body) {
       const project = mustProject(id)
-      const chaptersAll = store.getOutline(id)
-      const refs = store.getEffectiveRefs(id)
-      const scope = selectChapters(chaptersAll, body && body.chapterIds)
+      let chaptersAll = store.getOutline(id)
+      let refs = store.getEffectiveRefs(id)
+      const vid = body && body.versionId ? String(body.versionId) : ''
+      // 按历史版本预览：与 buildProjectExport 同口径，章节与文献表都取该版本快照
+      if (vid) {
+        if (!/^[\w-]+$/.test(vid)) throw new HttpError(400, '无效的版本 ID')
+        const snap = store.getVersionSnapshot(id, vid)
+        if (!snap) throw new HttpError(404, '版本不存在')
+        chaptersAll = normalizeOutline(snap.chapters)
+        if (Array.isArray(snap.refs)) refs = snap.refs
+      }
+      const scope = vid ? null : selectChapters(chaptersAll, body && body.chapterIds)
       const chapters = scope && scope.length ? scope : chaptersAll
       const single = scope && scope.length === 1 ? scope[0] : null
       const profile = normalizeStyleProfile((body && body.styleProfile) || resolveStyleProfile(project))

@@ -233,7 +233,7 @@ function buildSegControl(host, options, current, onPick, opts = {}) {
           const r = await api(`/projects/${S.data.project.id}/export/layout-preview`, {
             method: 'POST',
             body: {
-              chapterIds: versionId ? null : idsFor(), styleKey, noteStyle,
+              chapterIds: versionId ? null : idsFor(), styleKey, noteStyle, versionId: versionId || undefined,
               styleProfile: docxUseProfile ? profileForExport() : projectProfile,
             },
           })
