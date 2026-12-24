@@ -154,6 +154,32 @@ const baseDoc = () => richSchema.nodeFromJSON({ type: 'doc', content: [{ type: '
   check('replaceRichDocTr：内容相同时不产生变更步骤', replaceRichDocTr(same.state, { type: 'doc', content: [{ type: 'paragraph' }] }).docChanged === false)
 }
 
+// 4c) 「清除格式」：标题 / 带格式段落的块类型转换与去 mark 必须在一个事务里完成（不抛 mismatched transaction）
+{
+  const headingDoc = richSchema.nodeFromJSON({ type: 'doc', content: [
+    { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: '标题文字', marks: [{ type: 'strong' }, { type: 'em' }] }] },
+  ] })
+  const vh = fakeView(EditorState.create({ doc: headingDoc, schema: richSchema, selection: TextSelection.create(headingDoc, 1, 5), plugins: [history()] }))
+  let ok = false, err = null
+  try { ok = execRichCommand(vh, 'clear') } catch (e) { err = e }
+  const cleared = vh.state.doc.toJSON()
+  const clearedText = cleared.content && cleared.content[0]
+  check('clear：标题上的清除格式不抛错，标题转段落且选区 marks 清空',
+    ok && !err && clearedText && clearedText.type === 'paragraph' && clearedText.content.length === 1 && !clearedText.content[0].marks,
+    { ok, err: err && err.message, cleared })
+  check('clear：标题清除格式可一步撤销，标题与 marks 一起恢复',
+    execRichCommand(vh, 'undo') && vh.state.doc.firstChild.type.name === 'heading' && JSON.stringify(vh.state.doc.toJSON()).includes('"strong"') && JSON.stringify(vh.state.doc.toJSON()).includes('"em"'), vh.state.doc.toJSON())
+
+  const paraDoc = richSchema.nodeFromJSON({ type: 'doc', content: [
+    { type: 'paragraph', content: [{ type: 'text', text: '正文格式', marks: [{ type: 'strong' }] }] },
+  ] })
+  const vp = fakeView(EditorState.create({ doc: paraDoc, schema: richSchema, selection: TextSelection.create(paraDoc, 1, 5) }))
+  check('clear：段落上的清除格式清掉 marks', execRichCommand(vp, 'clear') && !JSON.stringify(vp.state.doc.toJSON()).includes('"strong"') && vp.state.doc.textContent === '正文格式', vp.state.doc.toJSON())
+  const plainDoc = richSchema.nodeFromJSON({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: '无格式' }] }] })
+  const vplain = fakeView(EditorState.create({ doc: plainDoc, schema: richSchema, selection: TextSelection.create(plainDoc, 1, 2) }))
+  check('clear：无可清除格式时返回 false 且不产生多余事务', execRichCommand(vplain, 'clear') === false, vplain.state.doc.toJSON())
+}
+
 // 5) 注释定位：focusRichMarker 找到 comment_ref 并把光标放到标记后；引用 locator 属性可更新
 {
   const doc = richSchema.nodeFromJSON({ type: 'doc', content: [{ type: 'paragraph', content: [

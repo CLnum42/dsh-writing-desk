@@ -478,9 +478,15 @@ export function execRichCommand(view, name, arg) {
       return run(toggleMark(schema.marks.link, { href }))
     }
     case 'clear': {
-      const tr = state.tr.removeMark(state.selection.from, state.selection.to)
+      // 块类型转换与去 mark 必须在同一个事务里完成：先后对旧 state 分别 dispatch 会触发
+      // “Applying a mismatched transaction”，且第二个事务会覆盖第一个事务的结果。
+      let tr = state.tr
+      let blockConverted = false
+      setBlockType(schema.nodes.paragraph)(state, nextTr => { tr = nextTr; blockConverted = true })
+      tr.removeMark(state.selection.from, state.selection.to)
+      if (!tr.docChanged) return false
       dispatch(tr)
-      return run(setBlockType(schema.nodes.paragraph))
+      return blockConverted || tr.docChanged
     }
     case 'table_add_row': return run(addRowAfter)
     case 'table_add_row_before': return run(addRowBefore)
