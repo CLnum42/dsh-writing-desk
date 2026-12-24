@@ -96,7 +96,7 @@ export async function createProjectRecord(store, zotero, body) {
 
 /** 更新项目设置：校验归档只读、字段白名单与整理顺序，直接修改 project 对象（调用方保存）。 */
 export function applyProjectPatch(store, id, project, body) {
-  const contentFields = ['name', 'docTitle', 'subtitle', 'titleEn', 'citationStyle', 'includeSubcollections', 'model', 'noteOrder', 'noteRank', 'aiTone', 'aiTerminology', 'terminology', 'styleProfile', 'styleProfiles', 'meta']
+  const contentFields = ['name', 'docTitle', 'subtitle', 'titleEn', 'citationStyle', 'includeSubcollections', 'model', 'noteOrder', 'noteRank', 'aiTone', 'aiTerminology', 'terminology', 'styleProfile', 'styleProfilePreset', 'styleProfiles', 'meta']
   const touchesContent = contentFields.some(k => Object.prototype.hasOwnProperty.call(body, k))
   const unarchiving = Object.prototype.hasOwnProperty.call(body, 'archivedAt') && body.archivedAt === null
   if (project.archivedAt && touchesContent && !unarchiving) {
