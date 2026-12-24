@@ -93,6 +93,9 @@ export function prepareLocalNote(store, projectId, noteId, opts = {}) {
         const parsed = parseNoteMarkdown(fileContent, note.title)
         note.title = (parsed.title || note.title || '未命名笔记').trim() || '未命名笔记'
         note.content = parsed.content
+        // 外部 Markdown 已是新的正文来源：旧富文本 doc 作废，避免富文本编辑器继续显示并回写旧内容
+        delete note.doc
+        delete note.docVersion
         if (note.source && (note.source.kind === 'zotero-annotation' || note.source.kind === 'zotero-note')) note.edited = true
         note.updatedAt = new Date().toISOString()
         note.markdownHash = hashText(renderNoteMarkdown(note))
