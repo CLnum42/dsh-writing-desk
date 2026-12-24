@@ -6,7 +6,7 @@
  */
 import fs from 'node:fs'
 import path from 'node:path'
-import { buildZip, parseZip, safeEntryName, sha256 } from '../src/backup-codec.js'
+import { buildZip, parseZip, safeEntryName, sha256, encryptZipBuffer, decryptEnvelopeBuffer, isEncryptedBackupBuffer } from '../src/backup-codec.js'
 import { createStore } from '../src/store.js'
 import { createBackupService } from '../src/backup.js'
 import { HttpError } from '../src/http.js'
@@ -61,6 +61,16 @@ const pkgFile = (name, zipBuf) => { const f = path.join(backupDir, name); fs.wri
   const cd = methodMut.indexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02]))
   methodMut.writeUInt16LE(8, cd + 10)
   checkThrows('parseZip 拒绝非 store 压缩方式', () => parseZip(methodMut), /不支持的 ZIP 压缩方式/)
+}
+
+// 2.5) 加密信封嗅探：大包（> 64KB）改名后仍应被识别为加密包；普通 ZIP 不误判
+{
+  const bigZip = buildZip([{ name: 'blob.bin', data: Buffer.alloc(100 * 1024, 7) }])
+  const enc = encryptZipBuffer(bigZip, 'pass1234', { kind: 'manual', projectId: 'p_codec' })
+  check('isEncryptedBackupBuffer 识别 > 64KB 的加密包', enc.length > 64 * 1024 && isEncryptedBackupBuffer(enc) === true, enc.length)
+  check('isEncryptedBackupBuffer 不把普通 ZIP 误判为加密包', isEncryptedBackupBuffer(bigZip) === false)
+  const dec = decryptEnvelopeBuffer(enc, 'pass1234')
+  check('大包加密往返一致', Buffer.compare(dec, bigZip) === 0)
 }
 
 // 3) 正常最小备份包：校验通过（正向基线）

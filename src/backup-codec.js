@@ -190,7 +190,8 @@ export function isEncryptedFileName(name) { return String(name || '').endsWith(E
 
 export function isEncryptedBackupBuffer(buf) {
   try {
-    if (!buf || buf.length > 64 * 1024) return false
+    // 只看开头几十个字节判断是不是「{」起头的 JSON 信封；不能限制整个包大小，否则大项目加密包改名后认不出来
+    if (!buf || !buf.length) return false
     const text = buf.subarray(0, Math.min(buf.length, 64)).toString('utf8')
     return text.trimStart().startsWith('{')
   } catch { return false }
