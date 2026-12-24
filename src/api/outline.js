@@ -33,6 +33,8 @@ export function createOutlineHandlers(shared) {
       try { history.captureChapter(id, cid, { reason: 'before-edit', nextState: prepared.nextState }) } catch { /* 历史留档失败不阻塞保存 */ }
     }
     spec.save(id, cid, prepared.value)
+    // 单章正文 / 注释保存也要刷新项目 updatedAt：首页项目列表按它排序与显示最近编辑时间
+    store.saveProject(project)
     return { chapterId: cid, ...prepared.response, revision }
   })
   return {

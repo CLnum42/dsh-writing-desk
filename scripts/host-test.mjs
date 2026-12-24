@@ -3065,8 +3065,12 @@ console.log('zotero import unit ok')
   ] }
   const bad = await fetch(`${base}/projects/${cp}/chapters/c_doc/doc`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ doc: newDoc, baseHash: 'stale' }) })
   if (bad.status !== 409) throw new Error('stale doc baseHash should return 409: ' + bad.status)
+  // 单章保存也要刷新 project.updatedAt（首页项目列表按它排序 / 显示最近编辑）
+  const pjFile = `${dataDir}/projects/${cp}/project.json`
+  const pjOld = JSON.parse(fs.readFileSync(pjFile, 'utf8')); pjOld.updatedAt = '2000-01-01T00:00:00.000Z'; fs.writeFileSync(pjFile, JSON.stringify(pjOld, null, 1))
   const saved = await J('PUT', `/projects/${cp}/chapters/c_doc/doc`, { doc: newDoc, baseHash: g0.hash })
   if (typeof saved.hash !== 'string' || typeof saved.docHash !== 'string' || saved.wordCount < 3) throw new Error('put chapter doc should return hashes and word count: ' + JSON.stringify(saved))
+  if (JSON.parse(fs.readFileSync(pjFile, 'utf8')).updatedAt === '2000-01-01T00:00:00.000Z') throw new Error('单章富文本保存应刷新 project.updatedAt')
   const o1 = (await J('GET', `/projects/${cp}/outline`)).chapters[0]
   if (!o1.hasDoc || 'doc' in o1) throw new Error('outline list should flag hasDoc without embedding doc')
   if (o1.draft !== '**粗体**[^2][[cite:KEY1]]\n\n## 小节') throw new Error('derived markdown mismatch: ' + o1.draft)
