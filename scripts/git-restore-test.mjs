@@ -65,7 +65,10 @@ let branchErr = ''
 try { await svc.restoreFromRemote({ remoteUrl: remote, branch: 'a..b' }) } catch (e) { branchErr = e.message || String(e) }
 check('无效分支名被拒绝', /分支名无效/.test(branchErr), branchErr)
 
-// 2) 正常恢复
+// 2) 正常恢复（先写入一份带旧自动重试计划的设置，恢复后应清掉）
+const preSettings = svc.readSettings()
+preSettings.state = { ...preSettings.state, lastError: '旧推送失败', lastPushOk: false, nextRetryAt: new Date(Date.now() + 60000).toISOString(), retryCount: 3 }
+fs.writeFileSync(svc.settingsFile, JSON.stringify(preSettings))
 const r = await svc.restoreFromRemote({ remoteUrl: remote, branch: 'main' })
 check('返回恢复结果：1 个项目、云端版本', r.ok && r.projectCount === 1 && r.projects[0].name === '云端版本', r && r.projects)
 check('数据目录已换成云端快照', JSON.parse(fs.readFileSync(path.join(dataDir, 'projects/p1/project.json'), 'utf8')).name === '云端版本')
@@ -73,6 +76,7 @@ check('旧数据整目录保存在 backups/pre-restore-git/<时间戳>/', r.preR
 check('旧数据留在新数据目录的 backups/pre-restore-git 下', String(r.preRestorePath).startsWith(path.join(dataDir, 'backups', 'pre-restore-git')))
 check('旧数据里的 .history / 等本地内容也一起搬走（整目录）', fs.existsSync(path.join(r.preRestorePath, 'root.txt')))
 check('恢复后 .git 存在，Git 设置接着这个仓库并启用', fs.existsSync(path.join(dataDir, '.git')) && svc.readSettings().enabled === true && svc.readSettings().remoteUrl === remote && svc.readSettings().branch === 'main')
+check('恢复后清掉旧的自动重试计划', svc.readSettings().state.nextRetryAt === null && svc.readSettings().state.retryCount === 0 && r.settings && r.settings.state && r.settings.state.nextRetryAt === null, svc.readSettings().state)
 const st = await svc.status()
 check('恢复后 status.configured 为 true', st.configured === true && st.repoInitialized === true, { configured: st.configured, repo: st.repoInitialized, branch: st.currentBranch })
 

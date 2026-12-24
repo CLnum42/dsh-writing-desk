@@ -10,7 +10,7 @@ import {
 export function createGitBackupOps(env) {
   const {
     dataDir, readSettings, writeSettings, saveSettings, settingsPublic, appendLog, status,
-    ghInfo, runGh, verifyGithubPrivate, runGit, sync, getRestoring, setRestoring, clearWriteTimer,
+    ghInfo, runGh, verifyGithubPrivate, runGit, sync, getRestoring, setRestoring, clearWriteTimer, clearRetry,
   } = env
 
   async function createPrivateRepo(body = {}) {
@@ -144,6 +144,8 @@ export function createGitBackupOps(env) {
       nextSettings.state.lastPushOk = null
       nextSettings.state.lastSyncKind = 'restore-clone'
       nextSettings.state.lastWarning = null
+      nextSettings.state.nextRetryAt = null
+      nextSettings.state.retryCount = 0
       writeSettings(nextSettings)
       // 旧数据留在新数据目录的 backups/pre-restore-git/<stamp>/（backups/ 被 Git 忽略，也不进备份包）。
       let preRestorePath = ''
@@ -157,8 +159,9 @@ export function createGitBackupOps(env) {
         preRestorePath = oldDir // 跨盘等情况：保留在同级目录，路径照实返回
         oldDir = ''
       }
-      // 清理可能排队中的延迟自动同步，让恢复后的首次同步由用户 / 自动写入自然触发。
+      // 清理可能排队中的延迟自动同步与旧重试计划，让恢复后的首次同步由用户 / 自动写入自然触发。
       clearWriteTimer()
+      if (typeof clearRetry === 'function') clearRetry()
       appendLog({ kind: 'restore-clone', ok: true, branch, projects: projectDirs.length })
       return {
         ok: true,

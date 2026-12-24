@@ -477,6 +477,7 @@ export function createGitBackupService(store) {
     ghInfo, runGh, verifyGithubPrivate, runGit, sync,
     getRestoring: () => restoring, setRestoring: v => { restoring = v },
     clearWriteTimer: () => { if (writeTimer) { try { clearTimeout(writeTimer) } catch { /* ignore */ } writeTimer = null } },
+    clearRetry: () => retryCtl.clear(),
   })
 
   return {
