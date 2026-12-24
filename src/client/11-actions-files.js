@@ -71,6 +71,8 @@
      */
     async function importFileList(fileList, fromFolder = false, opts = {}) {
       if (!S.data.project || S.transient._importingFiles) return
+      const projectId = S.data.project.id
+      const sameProject = () => !!(S.data.project && S.data.project.id === projectId)
       const allowedKinds = Array.isArray(opts && opts.allowKinds) && opts.allowKinds.length ? new Set(opts.allowKinds) : null
       const supportHint = (opts && opts.supportHint) || 'Word / Markdown / 文本 / PDF / 图片'
       const items = []
@@ -118,20 +120,24 @@
           const ac = new AbortController()
           controllers.add(ac)
           try {
-            const up = await uploadFileRaw(it.file, it.relPath, ac.signal)
+            const up = await uploadFileRaw(it.file, it.relPath, ac.signal, projectId)
             const rec = (up && up.file) || up
             if (!rec || !rec.id) throw new Error('服务端没有返回文件记录')
-            if (!Array.isArray(S.data.files)) S.data.files = []
-            if (!S.data.files.some(f => f.id === rec.id)) S.data.files.push(rec)
+            if (sameProject()) {
+              if (!Array.isArray(S.data.files)) S.data.files = []
+              if (!S.data.files.some(f => f.id === rec.id)) S.data.files.push(rec)
+            }
             if (it.kind === 'pdf' && !rec.hasText) throw new Error('无法直接提取文字（可能是扫描版），请粘贴摘录')
             const endpoint = it.kind === 'image' ? 'from-image' : 'from-file'
-            const r = await api(`/projects/${S.data.project.id}/notes/${endpoint}`, { method: 'POST', body: { fileId: rec.id } })
+            const r = await api(`/projects/${projectId}/notes/${endpoint}`, { method: 'POST', body: { fileId: rec.id } })
             if (!r || !r.note || !r.note.id) throw new Error('服务端没有返回笔记')
-            if (typeof S.cache !== 'undefined') {
-              S.cache.noteFull = S.cache.noteFull || {}
-              S.cache.noteFull[r.note.id] = r.note
+            if (sameProject()) {
+              if (typeof S.cache !== 'undefined') {
+                S.cache.noteFull = S.cache.noteFull || {}
+                S.cache.noteFull[r.note.id] = r.note
+              }
+              lastNoteId = r.note.id
             }
-            lastNoteId = r.note.id
             ok++
           } catch (e) {
             if (cancelled || (e && e.name === 'AbortError')) return
@@ -146,18 +152,26 @@
       try {
         await Promise.all(Array.from({ length: Math.min(LOCAL_IMPORT_CONCURRENCY, items.length) }, () => worker()))
         if (cancelled) await new Promise(r => setTimeout(r, 300))
-        const [nr, fr] = await Promise.all([
-          api(`/projects/${S.data.project.id}/notes?summary=1`),
-          api(`/projects/${S.data.project.id}/files`),
-        ])
-        setNotesData((nr && nr.notes) || S.data.notes || [])
-        S.data.files = (fr && fr.files) || S.data.files || []
+        if (sameProject()) {
+          const [nr, fr] = await Promise.all([
+            api(`/projects/${projectId}/notes?summary=1`),
+            api(`/projects/${projectId}/files`),
+          ])
+          if (sameProject()) {
+            setNotesData((nr && nr.notes) || S.data.notes || [])
+            S.data.files = (fr && fr.files) || S.data.files || []
+          }
+        }
       } catch (e) {
-        failures.push('刷新笔记列表失败：' + ((e && e.message) || String(e)))
+        if (sameProject()) failures.push('刷新笔记列表失败：' + ((e && e.message) || String(e)))
       } finally {
         S.transient._importingFiles = false
         S.transient.importProgress = null
         note.dismiss()
+      }
+      if (!sameProject()) {
+        if (ok) toast(`已在原项目导入 ${ok} 条笔记`)
+        return
       }
       const newNotes = (S.data.notes || []).filter(n => n && !beforeNoteIds.has(n.id))
       const landed = Math.max(ok, newNotes.length)
@@ -190,10 +204,11 @@
       toast(msg, failures.length ? 'warn' : '', { action })
     }
 
-    async function uploadFileRaw(file, relPath, signal) {
-      if (!S.data.project) return
+    async function uploadFileRaw(file, relPath, signal, projectId) {
+      const pid = projectId || (S.data.project && S.data.project.id)
+      if (!pid) return
       const qs = new URLSearchParams({ name: file.name, relPath: relPath || file.name, mime: file.type || '' })
-      const url = `${BASE}/projects/${S.data.project.id}/files/raw-upload?${qs.toString()}`
+      const url = `${BASE}/projects/${pid}/files/raw-upload?${qs.toString()}`
       let res
       try {
         res = await fetch(url, { method: 'POST', body: file, credentials: 'same-origin', signal })
