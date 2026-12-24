@@ -112,11 +112,13 @@
         try { anchor.focus() } catch { /* ignore */ }
       }
       document.addEventListener('keydown', onEsc)
-      setTimeout(() => {
+      // 延到下一轮再挂 mousedown（避免开浮层那一下点击立刻把它关掉）；关浮层时连这个计时器一起撤，否则关掉后仍会补挂一个永远不摘的监听
+      const attachTimer = setTimeout(() => {
         document.addEventListener('mousedown', off)
         if (focusEl) { try { focusEl.focus() } catch { /* ignore */ } }
       }, 0)
       S.transient.aiPopOff = () => {
+        clearTimeout(attachTimer)
         document.removeEventListener('mousedown', off)
         document.removeEventListener('keydown', onEsc)
         try { anchor.removeAttribute('aria-expanded') } catch { /* ignore */ }

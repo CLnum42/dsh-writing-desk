@@ -1466,6 +1466,7 @@ const factorySrc = `
     applyPreview, runSectionAudit, diffDisplayTokens, citationDeltaStats, previewSelectionStale,
     activeRichBodyEntry, syncRichToolbarForChapter, paintUnifiedBodyRichToolbar,
     previewContextInfo, aiChapterContextInfo, previewCountLabel, citationKeyCounts, closeMenus, buildRichSelBar,
+    mountAiPopover, closeAiPopover,
     runManuscriptAudit, executeManuscriptAudit, filterManuscriptIssues,
     buildManuscriptTriggerButton, runNoteLinkSuggest, executeNoteLinkSuggest, applyNoteLinkSuggestions,
     runNoteClassifySuggest, executeNoteClassifySuggest, applyClassifySuggestions,
@@ -9983,6 +9984,33 @@ function cardsBeforeProjects(home) {
     S.transient.panePrefs = savedPrefs
     S.transient.activePaneLayoutKey = savedUi.activeKey
     client.render(); await sleep(15)
+  }
+}
+
+/* ── AI 浮层：挂载同一轮就被关掉时，不再补挂 document mousedown 监听（否则关掉后仍留下永不摘除的外部点击监听，点新浮层里面也会被它关掉） ── */
+{
+  const added = []
+  const origAdd = doc.addEventListener
+  const origRemove = doc.removeEventListener
+  doc.addEventListener = (t) => { added.push(t) }
+  doc.removeEventListener = () => {}
+  try {
+    const anchor = new El('button')
+    doc.body.appendChild(anchor)
+    const pop = new El('div')
+    client.mountAiPopover(anchor, pop)
+    client.closeAiPopover()
+    await sleep(20)
+    check('AI 浮层挂载后立刻关闭：不再补挂 mousedown 监听', !added.includes('mousedown'), added)
+    added.length = 0
+    const pop2 = new El('div')
+    client.mountAiPopover(anchor, pop2)
+    await sleep(20)
+    client.closeAiPopover()
+    check('AI 浮层正常打开：下一轮会挂 mousedown，关闭后状态清空', added.includes('mousedown') && !S.transient.aiPopOff && !S.transient.aiPopEl, { added, aiPopEl: !!S.transient.aiPopEl })
+  } finally {
+    doc.addEventListener = origAdd
+    doc.removeEventListener = origRemove
   }
 }
 
