@@ -16,18 +16,13 @@
         'aria-label': '同步 Zotero 文献',
         onClick: () => runRefSyncFromZotero(syncBtn),
       }, ic('refresh', 13), '同步')
-      // 栏头右端操作簇：列表模式动作「筛选」+ 类别主操作「同步」（唯一入口；左下「＋ 导入」是全局导入中心）
+      // 栏头右端操作簇：列表模式动作「筛选」+ 类别主操作「同步」（导入中心在笔记清单栏头「导入」）
       const refActions = h('div', { class: 'wd-note-actions' }, filterBtn, syncBtn)
       const listEl = h('div', { class: 'wd-left-list wd-scroll', 'data-scroll-key': 'list-refs' })
       const scopeTitle = h('span', { class: 'wd-note-scope-title' })
       const scopeCount = h('span', { class: 'wd-note-scope-count' })
       const clearBtn = h('button', { class: 'wd-linkbtn', title: '回到全部文献并清除所有筛选', onClick: () => { resetRefFilters(); paintNav(); renderList(); closeNoteNavDrawer() } }, '清除筛选')
-      const navToggle = h('button', {
-        class: 'wd-iconbtn wd-note-nav-toggle', type: 'button',
-        title: '展开 / 收起文献导航', 'aria-label': '展开或收起文献导航',
-        'aria-expanded': String(S.ui.leftOpen !== false),
-        onClick: e => toggleLibNavControl(e.currentTarget),
-      }, ic('rows', 14))
+      const navToggle = libLeftPaneToggle()
 
       // 筛选浮层内容（每次选择后重绘自身，浮层保持打开以便连续多选）
       const renderFilterPop = (box, refresh, foot) => {
@@ -220,6 +215,7 @@
             h('div', { class: 'wd-note-list-head-main' }, scopeTitle, scopeCount),
             clearBtn,
             refActions,
+            libRightPaneToggle(),
           ),
           h('div', { class: 'wd-left-tools wd-note-tools-row' }, search, sortSel),
           syncLbl,

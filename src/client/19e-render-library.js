@@ -34,7 +34,7 @@
       if (board) {
         bodyChildren = [tabContent]
       } else {
-        // #9 统一三栏壳：分类目录（左）｜清单（中）｜详情（右），栏头 / 竖轨 / 分隔条 / 收起行为与 ②③④ 同构
+        // #9 统一三栏壳：分类目录（左）｜清单（中）｜详情（右）；左右栏收起后不留竖轨，由清单栏头两端的开关控制开合
         const cols = Array.isArray(tabContent) ? tabContent : [tabContent]
         const navEl = cols[0]
         const backdrop = cols[1]
@@ -54,7 +54,6 @@
                   onTitleClick: S.ui.libDetail ? () => { void closeLibDetail() } : null,
                   titleTitle: S.ui.libDetail ? ('返回' + rightLabel + '列表') : rightLabel,
                   actions: detailHeadHost,
-                  onClose: () => togglePane('right'), closeTitle: '收起右栏面板', side: 'right', closeKey: 'lib-right',
                 }),
                 detail || detailEmpty,
               )
@@ -62,28 +61,24 @@
         bodyChildren = [
           navEl,
           backdrop,
-          renderLibCategoryRail(),
           navCollapsed ? null : renderPaneSplitter('left'),
           listCol,
           ...extraCols,
           awDock ? renderPaneSplitter('ai') : (rightOpen ? renderPaneSplitter('right') : null),
-          rightPane || renderRail('right', rightLabel),
+          rightPane,
         ]
       }
-      // 顶部不再有水平页签行：四类导航在左栏顶部（.wd-lib-cats），导入在左栏底部（.wd-lib-import-foot），① 与 ②③④ 第一行对齐
+      // 顶部不再有水平页签行：四类导航在左栏顶部（.wd-lib-cats），笔记导入在笔记清单栏头，① 与 ②③④ 第一行对齐
       return h('div', { class: 'wd-lib-body' + ((awDock || (rightOpen && (detail || detailEmpty))) ? ' has-detail' : '') + (board ? ' board' : '') + ((notesList || onRefs || onChats) ? ' notes3' : '') + (navCollapsed ? ' nav-collapsed' : '') + (!rightOpen ? ' right-collapsed' : '') },
         bodyChildren,
       )
     }
 
-    /* ── 素材页左栏公共骨架：四类导航（取代顶部水平页签）+ 可滚动筛选区 + 底部唯一「＋ 导入」 ── */
+    /* ── 素材页左栏公共骨架：四类导航（取代顶部水平页签）+ 可滚动筛选区 ── */
 
-    /** 左栏栏头（与 ②③④ 同款）：标题「素材」+ 收起按钮。 */
+    /** 左栏栏头（与 ②③④ 同款）：标题「素材」；左栏开关移到中间清单栏头左端。 */
     function libNavHead() {
-      return renderPaneHeader({
-        title: '素材', className: 'wd-note-nav-head-u', side: 'left',
-        onClose: () => closeOrCollapseLibNav(), closeTitle: '收起素材导航', closeClass: 'wd-note-nav-close', closeKey: 'lib-left',
-      })
+      return renderPaneHeader({ title: '素材', className: 'wd-note-nav-head-u' })
     }
 
     /** 左栏四类导航：笔记 / 批注 / 文献 / 对话（图标 + 名称 + 计数）。 */
@@ -108,27 +103,13 @@
       )
     }
 
-    /** 左栏底部固定：全素材唯一的导入入口（导入产物都是笔记 → 自动落到「笔记 · 收件箱」）。 */
-    function libImportFoot() {
-      const archived = projectIsArchived()
-      return h('div', { class: 'wd-lib-import-foot' },
-        h('button', {
-          class: 'wd-btn wd-btn-sm wd-btn-primary wd-lib-import-btn', type: 'button', dataset: { importCenter: '1' },
-          disabled: archived,
-          title: archived ? '项目已归档，当前为只读；取消归档后才能导入' : '打开导入中心：从 Zotero 或本地文件导入（本地文件直接转为笔记）',
-          'aria-haspopup': 'dialog',
-          onClick: () => openImportCenter('zotero'),
-        }, ic('plus', 13), '导入'),
-      )
-    }
-
-    /** 把「栏头 + 四类导航 + 筛选区 + 底部导入」装进左栏，并保留筛选区滚动位置。 */
+    /** 把「栏头 + 四类导航 + 筛选区」装进左栏，并保留筛选区滚动位置。 */
     function setLibNavContent(navEl, sections) {
       const prev = navEl.querySelector ? navEl.querySelector('.wd-note-nav-scroll') : null
       const top = prev ? prev.scrollTop : 0
       navEl.innerHTML = ''
       const scroller = h('div', { class: 'wd-note-nav-scroll wd-scroll' }, sections)
-      appendChildren(navEl, [libNavHead(), libCategoryNav(), scroller, libImportFoot()])
+      appendChildren(navEl, [libNavHead(), libCategoryNav(), scroller])
       scroller.scrollTop = top
     }
 
@@ -202,39 +183,6 @@
       document.addEventListener('mousedown', libFilterPopOutside, true)
       document.addEventListener('keydown', libFilterPopKey, true)
       return true
-    }
-
-    /** 左栏收起时的「类别轨」：四个类别图标（当前类别高亮）+ 底部 ＋（导入）。点非当前类别直接切换；点当前类别展开左栏。 */
-    function renderLibCategoryRail() {
-      const notePool = authorNotes()
-      const annoPool = annotationNotes()
-      const defs = [
-        ['notes', '笔记', notePool.length, 'note'],
-        ['annos', '批注', annoPool.length, 'comment'],
-        ['refs', '文献', (S.data.refs || []).length, 'book'],
-        ['chats', '对话', (libChatsEnabled() && libChatsWorkspace()) ? (libChatsWorkspace().sessions || []).length : 0, 'spark'],
-      ]
-      const catBtns = defs.map(([key, label, count, icon]) => {
-        const on = S.ui.libTab === key
-        return h('button', {
-          class: 'wd-rail-cat' + (on ? ' active' : ''), type: 'button',
-          dataset: { libCatRail: key },
-          title: on ? `${label} ${count} · 点击展开素材导航` : `${label} ${count} · 切换并展开`,
-          'aria-label': `${label} ${count}`, 'aria-current': on ? 'page' : null,
-          onClick: () => {
-            if (S.ui.libTab === key) { togglePane('left'); return }
-            switchLibTab(key)
-            // 批次 12：收起状态下点其它类别，直接切换并展开，避免「只剩图标点不开」的死路
-            if (S.ui.leftOpen === false) togglePane('left')
-          },
-        }, ic(icon, 15))
-      })
-      const importBtn = h('button', { class: 'wd-rail-cat wd-rail-import', type: 'button', dataset: { importCenter: '1' }, disabled: projectIsArchived(), title: projectIsArchived() ? '项目已归档，当前为只读；取消归档后才能导入' : '导入：从 Zotero 或本地文件导入（转为笔记）', 'aria-label': '导入', onClick: () => openImportCenter('zotero') }, ic('plus', 15))
-      // 复用全站统一的竖轨组件 renderRail：顶部箭头 + 竖排「素材」+ 四类快捷图标
-      return renderRail('left', '素材', {
-        className: 'wd-lib-cat-rail', name: '素材导航',
-        icons: h('div', { class: 'wd-rail-cats' }, ...catBtns, h('span', { class: 'grow' }), importBtn),
-      })
     }
 
     function libSelect(options, value, title, onChange) {
@@ -440,11 +388,15 @@
       for (const b of opens) {
         b.classList.remove('nav-drawer-open')
         const btn = b.querySelector('.wd-note-nav-toggle')
-        if (btn) btn.setAttribute('aria-expanded', 'false')
+        if (btn) {
+          btn.setAttribute('aria-expanded', 'false')
+          btn.setAttribute('aria-pressed', 'false')
+          btn.classList.remove('on')
+        }
       }
     }
 
-    /** 批次 12：素材清单栏头按钮（窄窗开关抽屉、宽屏走 togglePane）——四个页签共用这一套逻辑。 */
+    /** 素材清单栏头按钮（窄窗开关抽屉、宽屏走 togglePane）——四个页签共用这一套逻辑。 */
     function toggleLibNavControl(btn) {
       const bodyEl = btn && btn.closest ? btn.closest('.wd-lib-body') : null
       const root = btn && btn.closest ? btn.closest('.wd-root') : rootEl
@@ -452,17 +404,29 @@
       if (narrow) {
         const open = !!(bodyEl && !bodyEl.classList.contains('nav-drawer-open'))
         if (bodyEl) bodyEl.classList.toggle('nav-drawer-open', open)
-        if (btn) btn.setAttribute('aria-expanded', String(open))
+        if (btn) {
+          btn.setAttribute('aria-expanded', String(open))
+          btn.setAttribute('aria-pressed', String(open))
+          btn.classList.toggle('on', open)
+        }
         return
       }
       togglePane('left')
     }
 
-    /** #9 统一左栏统一关闭：窄窗关抽屉，宽屏收栏（走 togglePane 写布局偏好）。 */
-    function closeOrCollapseLibNav() {
-      const narrow = !!(rootEl && rootEl.getAttribute('data-narrow'))
-      if (narrow) closeNoteNavDrawer()
-      else togglePane('left')
+    /** ① 素材清单栏头左端开关：宽屏走 togglePane；窄窗开合左栏抽屉，按钮状态跟着抽屉走。 */
+    function libLeftPaneToggle() {
+      const narrow = !!(rootEl && rootEl.getAttribute && rootEl.getAttribute('data-narrow'))
+      return renderPaneToggle('left', {
+        open: narrow ? false : S.ui.leftOpen !== false,
+        name: '素材导航', className: 'wd-note-nav-toggle',
+        onClick: e => toggleLibNavControl(e.currentTarget),
+      })
+    }
+
+    /** ① 素材清单栏头右端开关：与 ②③④ 一致，开合右栏（详情 / 空态）。 */
+    function libRightPaneToggle() {
+      return renderPaneToggle('right', { open: S.ui.rightOpen !== false })
     }
 
     function sortedNotes(list) {

@@ -123,7 +123,7 @@
       if (!list.length) {
         if (activeFilter) return emptyState({ icon: 'search', title: '当前筛选下没有批注', hint: '点左栏「全部批注」或「清除筛选」查看全部。' })
         return emptyState({
-          icon: 'comment', title: '还没有批注', hint: '用左下「导入」从 Zotero 挑选批注与笔记。',
+          icon: 'comment', title: '还没有批注', hint: '去笔记清单点「导入」，从 Zotero 挑选批注与笔记。',
           action: h('button', { class: 'wd-btn wd-btn-sm wd-btn-primary', type: 'button', 'aria-haspopup': 'dialog', dataset: { annoImportEmpty: '1' }, onClick: () => openImportCenter('zotero') }, ic('download', 13), '从 Zotero 导入…'),
         })
       }
@@ -207,18 +207,13 @@
           }, colorSwatch(key === 'none' ? '' : key, 11), h('span', { class: 'wd-colorpick-n' }, String(n)))),
         ))
       }
-      // 批注类别没有「新建」：唯一入口是左下「导入」（导入中心 Zotero 区），栏头右端只保留列表模式动作「选择」
+      // 批注类别没有「新建」：导入入口在笔记清单栏头（导入中心的 Zotero 区），栏头右端只保留列表模式动作「选择」
       const annoActions = h('div', { class: 'wd-note-actions' }, annoSelectBtn)
       const listEl = h('div', { class: 'wd-left-list wd-scroll', 'data-scroll-key': 'list-annos' })
       const scopeTitle = h('span', { class: 'wd-note-scope-title' })
       const scopeCount = h('span', { class: 'wd-note-scope-count' })
       const clearBtn = h('button', { class: 'wd-linkbtn', title: '回到全部批注并清除所有筛选', onClick: () => { resetAnnoFilters(); paintNav(); renderList(); closeNoteNavDrawer() } }, '清除筛选')
-      const navToggle = h('button', {
-        class: 'wd-iconbtn wd-note-nav-toggle', type: 'button',
-        title: '展开 / 收起批注导航', 'aria-label': '展开或收起批注导航',
-        'aria-expanded': String(S.ui.leftOpen !== false),
-        onClick: e => toggleLibNavControl(e.currentTarget),
-      }, ic('rows', 14))
+      const navToggle = libLeftPaneToggle()
       const shown = () => sortedNotes(annotationNotes().filter(n => annoPassesFilter(n, S.ui.noteFilter.trim().toLowerCase())))
       const paintChips = () => {
         chipsHost.innerHTML = ''
@@ -319,6 +314,7 @@
             h('div', { class: 'wd-note-list-head-main' }, scopeTitle, scopeCount),
             clearBtn,
             annoActions,
+            libRightPaneToggle(),
           ),
           h('div', { class: 'wd-left-tools wd-note-tools-row' }, search, sortSel),
           colorHost,

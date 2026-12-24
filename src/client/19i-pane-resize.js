@@ -73,8 +73,8 @@
     }
     /** 正文行宽下限（px）：16px 正文约 30 字/行。预算按「正文能拿到多宽的行」求解，而不是只算纸面列宽。 */
     const PAPER_MIN = 480
-    /** 侧栏收起后的竖轨宽度（.wd-rail）。收起来的栏仍占一条竖轨，预算也要算进去。 */
-    const RAIL_W = 30
+    /** 侧栏收起后不占宽度（不再留竖轨）；保留常量名给预算公式读作 0。 */
+    const RAIL_W = 0
     /** 滚动容器 .wd-paper-scroll 的左右内边距兜底值（--wd-s-u14 × 2）；能量到 DOM 时以实测为准。 */
     const SCROLL_PAD_FALLBACK = 28
     /** 纸面左右内边距（--wd-paper-px）的兜底档位，与 CSS 一致：常规 56、data-narrow=1（≤940）28、data-narrow=2（≤760）18。 */
@@ -167,7 +167,7 @@
 
     /** 四视图卡片外壳（.wd-ws.write / .wd-ws.body）的横向占用：画布左右留白 + 栏间距。
      *  与 01d 样式同源：常规留白 12 / 栏距 10，窄窗（data-narrow）留白 8 / 栏距 8；
-     *  每开一栏多一个分隔条，因此会多一个栏间距（开栏 2 项、收栏 1 项）。 */
+     *  每开一栏多出「栏 + 分隔条」两项（多 2 个栏间距）；收起后不留竖轨、不占间距。 */
     const SHELL_PAD_X = 12
     const SHELL_PAD_NARROW_X = 8
     const SHELL_GAP_X = 10
@@ -177,8 +177,8 @@
       const narrow = w > 0 && w < 940
       const pad = narrow ? SHELL_PAD_NARROW_X : SHELL_PAD_X
       const gap = narrow ? SHELL_GAP_NARROW_X : SHELL_GAP_X
-      const leftItems = leftOpen ? 2 : 1
-      const rightItems = rightOpen ? 2 : 1
+      const leftItems = leftOpen ? 2 : 0
+      const rightItems = rightOpen ? 2 : 0
       return 2 * pad + (leftItems + rightItems) * gap
     }
 
@@ -191,7 +191,7 @@
 
     /**
      * 求这一屏的布局：从「损失最小」的形态开始试，第一个放得下正文行宽下限的就是答案。
-     * 形态顺序：原样（必要时压窄两侧栏）→ 收右栏（留竖轨）→ 收左栏。
+     * 形态顺序：原样（必要时压窄两侧栏）→ 收右栏 → 收左栏（收起后都不留竖轨、不占宽度）。
      * 返回 { left, right, fitL, fitR }；fitL / fitR 为 0 表示用偏好宽度。
      */
     function solveWidthBudget(W, wantLeft, wantRight, rightDesc) {
@@ -209,7 +209,7 @@
       for (const sh of shapes) {
         let lw = sh.left ? prefL : railL
         let rw = sh.right ? prefR : railR
-        // 超出的宽度：先从右栏（或助手栏）减（下限 fit），再减大纲栏；收起栏的竖轨宽度与外壳留白不能减
+        // 超出的宽度：先从右栏（或助手栏）减（下限 fit），再减大纲栏；外壳留白不能减
         let over = lw + rw + shellChromeX(W, sh.left, sh.right) + floor - W
         if (over <= 0) return { left: sh.left, right: sh.right, fitL: 0, fitR: 0 }
         if (sh.right) { const cut = Math.min(over, rw - rd.fit); rw -= cut; over -= cut }
@@ -310,7 +310,7 @@
       const lim = side === 'ai' ? ASSISTANT_PANE_LIMITS : PANE_LIMITS[side]
       const rect = ws.getBoundingClientRect()
       const other = side === 'left' ? (S.ui.rightOpen ? paneWidthPx('right') : RAIL_W) : (S.ui.leftOpen ? paneWidthPx('left') : RAIL_W)
-      // 拖动中不让纸面被挤到正文行宽下限以下：上限同时受「面板上限」与「纸面预算」约束（收起的另一栏仍占一条竖轨）
+      // 拖动中不让纸面被挤到正文行宽下限以下：上限同时受「面板上限」与「纸面预算」约束（收起的另一栏不占宽度）
       const chrome = shellChromeX(rect.width, side === 'left' ? true : S.ui.leftOpen, side === 'right' || side === 'ai' ? true : S.ui.rightOpen)
       const maxByBudget = Math.round(rect.width - other - chrome - paperFloor(rect.width))
       const max = Math.max(lim.min, Math.min(lim.max, maxByBudget))

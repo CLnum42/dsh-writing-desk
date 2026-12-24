@@ -215,14 +215,6 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
 .wd-menu-hint { color: var(--wd-text3); font-size: var(--wd-fs-pane); }
 .wd-menu-sep { height: 1px; margin: var(--wd-s-1) var(--wd-s-u2); background: var(--wd-border-soft); }
 
-/* collapsed pane rail（批次 12：统一为「箭头 + 竖排名称」，左右栏共用 renderRail；文字组垂直居中，整条竖轨都可点击展开） */
-.wd-rail { flex: none; width: 30px; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--wd-s-u2); padding: var(--wd-s-u6) 0; border: 0; border-right: 1px solid var(--wd-border-soft); background: transparent; color: var(--wd-text2); font-weight: 500; cursor: pointer; transition: var(--wd-t); }
-.wd-rail-expand { flex: none; width: 24px; display: inline-flex; flex-direction: column; align-items: center; gap: var(--wd-s-u5); padding: var(--wd-s-u4) 0; border: 0; border-radius: var(--wd-r-sm); background: transparent; color: var(--wd-text2); font: inherit; font-size: var(--wd-fs-pane); font-weight: 500; cursor: pointer; transition: var(--wd-t); }
-.wd-rail-expand:hover, .wd-rail-expand:focus-visible { color: var(--wd-accent); background: var(--wd-accent-soft); }
-.wd-rail-expand .wd-ic { display: inline-flex; color: currentColor; }
-.wd-rail-t { writing-mode: vertical-rl; text-orientation: upright; letter-spacing: .16em; line-height: 1.2; }
-.wd-ws > .wd-rail:last-of-type { border-right: 0; border-left: 1px solid var(--wd-border-soft); }
-
 /* chapter materials (right pane) */
 .wd-materials { flex: none; width: 320px; min-height: 0; display: flex; flex-direction: column; border-left: 1px solid var(--wd-border-soft); background: var(--wd-bg1); }
 .wd-mat-head { flex: none; display: flex; align-items: center; gap: var(--wd-s-u6); padding: var(--wd-s-3) var(--wd-s-4) var(--wd-s-2); }

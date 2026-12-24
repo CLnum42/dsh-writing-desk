@@ -6,12 +6,7 @@
       const scopeCount = h('span', { class: 'wd-note-scope-count' })
       const clearBtn = h('button', { class: 'wd-linkbtn', title: '回到全部对话并清除搜索', dataset: { chatClear: '1' }, onClick: () => { S.ui.chatFilter = ''; S.ui.chatScope = 'all'; search.value = ''; paintNav(); renderList() } }, '清除筛选')
       // 对话对象筛选（按对象）已上移到左栏 section；栏头右端只留类别主操作「新建对话」+ 出错时的「重新读取」
-      const navToggle = h('button', {
-        class: 'wd-iconbtn wd-note-nav-toggle', type: 'button',
-        title: '展开 / 收起对话导航', 'aria-label': '展开或收起对话导航',
-        'aria-expanded': String(S.ui.leftOpen !== false),
-        onClick: e => { toggleLibNavControl(e.currentTarget) },
-      }, ic('rows', 14))
+      const navToggle = libLeftPaneToggle()
 
       const banner = h('div', { class: 'wd-chats-banner', dataset: { chatBanner: '1' }, style: { display: 'none' } })
       const retryBtn = h('button', { class: 'wd-btn wd-btn-sm', type: 'button', dataset: { chatReload: '1' }, title: '重新读取对话', style: { display: 'none' }, onClick: () => { S.transient.libChatsState.workspace = null; S.transient.libChatsState.pid = ''; libChatsEnsureLoaded(); refreshRegion('lib') } }, '重新读取')
@@ -114,6 +109,7 @@
             h('div', { class: 'wd-note-list-head-main' }, scopeTitle, scopeCount),
             clearBtn,
             chatActions,
+            libRightPaneToggle(),
           ),
           h('div', { class: 'wd-left-tools wd-note-tools-row' }, search),
           banner,

@@ -49,7 +49,6 @@
 .wd-lib-body.notes3.nav-collapsed > .wd-note-nav { display: none; }
 .wd-note-nav-head { flex: none; display: flex; align-items: center; padding: var(--wd-s-u2) var(--wd-s-2) var(--wd-s-u6); }
 .wd-note-nav-heading { font-size: var(--wd-fs-micro); font-weight: 600; letter-spacing: .04em; color: var(--wd-text3); }
-.wd-note-nav-close { display: none; margin-left: auto; }
 .wd-note-nav-backdrop { display: none; }
 .wd-note-nav-sec { flex: none; margin-bottom: var(--wd-s-3); }
 .wd-note-nav-sec + .wd-note-nav-sec { padding-top: var(--wd-s-u6); border-top: 1px solid var(--wd-border-soft); }
@@ -164,10 +163,6 @@
 .wd-root[data-narrow="2"] .wd-lib-body.notes3.nav-drawer-open > .wd-note-nav { display: flex; }
 .wd-root[data-narrow="1"] .wd-lib-body.notes3.nav-drawer-open > .wd-note-nav-backdrop,
 .wd-root[data-narrow="2"] .wd-lib-body.notes3.nav-drawer-open > .wd-note-nav-backdrop { display: block; position: absolute; inset: 0; z-index: 19; border-radius: var(--wd-r-md); background: var(--wd-scrim-soft); }
-.wd-root[data-narrow="1"] .wd-note-nav-close,
-.wd-root[data-narrow="2"] .wd-note-nav-close { display: inline-flex; }
-/* 宽屏：左栏有关闭按钮、收起后有竖轨，清单一侧的折叠图标重复；只留给窄屏抽屉用 */
-.wd-root:not([data-narrow]) .wd-note-nav-toggle { display: none; }
 .wd-root[data-narrow="1"] .wd-lib-body.notes3 > .wd-left-col { flex: 1 1 280px; min-width: 240px; max-width: none; }
 .wd-root[data-narrow="1"] .wd-lib-body.notes3 .wd-lib-detail-empty { display: none; }
 .wd-root[data-narrow="1"] .wd-lib-body.notes3:not(.has-detail) > .wd-left-col { flex: 1 1 auto; }
@@ -186,7 +181,7 @@
 /* 宿主侧栏收起时面板贴到窗口左缘：左上角是宿主的红绿灯与侧栏/新建会话按钮，顶栏整体下移让位 */
 
 /* 可访问性：键盘焦点可见、减少动效 */
-.wd-btn:focus-visible, .wd-iconbtn:focus-visible, .wd-seg-btn:focus-visible, .wd-tab:focus-visible, .wd-menu-item:focus-visible, .wd-toast-btn:focus-visible, .wd-toast-close:focus-visible, .wd-rail:focus-visible, .wd-modal .wd-iconbtn:focus-visible, .wd-sb-railrow:focus-visible, .wd-gutter-dot:focus-visible, .wd-preview-minbar:focus-visible, .wd-preview-grip:focus-visible, .wd-mat-addrow:focus-visible, .wd-node-caret:focus-visible, .wd-linkbtn:focus-visible, .wd-rail-cat:focus-visible { outline: 2px solid var(--wd-accent); outline-offset: 1px; }
+.wd-btn:focus-visible, .wd-iconbtn:focus-visible, .wd-seg-btn:focus-visible, .wd-tab:focus-visible, .wd-menu-item:focus-visible, .wd-toast-btn:focus-visible, .wd-toast-close:focus-visible, .wd-modal .wd-iconbtn:focus-visible, .wd-sb-railrow:focus-visible, .wd-gutter-dot:focus-visible, .wd-preview-minbar:focus-visible, .wd-preview-grip:focus-visible, .wd-mat-addrow:focus-visible, .wd-node-caret:focus-visible, .wd-linkbtn:focus-visible { outline: 2px solid var(--wd-accent); outline-offset: 1px; }
 @media (prefers-reduced-motion: reduce) {
   .wd-dots::after { animation: none; content: '…'; }
   .wd-toast-bar > i { transition: none; }
@@ -252,7 +247,6 @@
 .wd-lib-viewseg { margin: 0 0 var(--wd-s-u6) var(--wd-s-u10); }
 .wd-lib-body.board { max-width: none; flex-direction: row; align-items: stretch; padding: var(--wd-s-3); }
 .wd-org { flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; align-items: stretch; gap: var(--wd-s-u10); overflow-x: auto; }
-.wd-org > .wd-rail-u { align-self: stretch; border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-md); background: var(--wd-bg1); }
 .wd-org-head { flex: none; padding: var(--wd-s-u9) var(--wd-s-u10) var(--wd-s-u6); }
 .wd-org-head-t { flex: none; white-space: nowrap; }
 .wd-org-head .wd-mat-count { flex: none; }
@@ -269,8 +263,9 @@
 .wd-org-bar { flex: none; display: flex; align-items: center; gap: var(--wd-s-u10); flex-wrap: wrap; padding: 0 var(--wd-s-u10) var(--wd-s-u6); font-size: var(--wd-fs-pane); }
 .wd-org-bar .wd-faint { min-width: 0; }
 .wd-org-board .wd-batch-host { flex: none; padding: 0 var(--wd-s-2) var(--wd-s-u6); }
-.wd-org-board.gate { align-items: center; justify-content: center; }
-.wd-org-gate { max-width: 420px; padding: var(--wd-s-6) var(--wd-s-5); text-align: center; }
+.wd-org-board.gate { align-items: stretch; justify-content: flex-start; }
+.wd-org-gate-bar { flex: none; display: flex; align-items: center; gap: var(--wd-s-2); padding: var(--wd-s-3) var(--wd-s-3) 0; }
+.wd-org-gate { max-width: 420px; margin: auto; padding: var(--wd-s-6) var(--wd-s-5); text-align: center; }
 .wd-org-gate-t { font-size: var(--wd-fs-title); font-weight: 600; color: var(--wd-text); }
 .wd-org-gate-s { margin: var(--wd-s-2) 0 var(--wd-s-u14); font-size: var(--wd-fs-ui); line-height: 1.7; color: var(--wd-text2); }
 /* 右栏：全部笔记清单（或正在阅读 / 编辑的那一条） */

@@ -15,7 +15,7 @@ function boardPoolCol() {
         return h('section', { class: 'wd-org-pool detail wd-pane-right', 'aria-label': '阅读 / 编辑', style: { width: paneWidthPx('right') + 'px', flexBasis: paneWidthPx('right') + 'px' } },
           renderPaneHeader({
             title: backLabel, titleTitle: '返回' + backLabel + '列表', onTitleClick: backToList,
-            actions: detailActs, onClose: () => togglePane('right'), closeTitle: '收起右栏面板', side: 'right', closeKey: 'board-pool',
+            actions: detailActs
           }),
           renderLibDetail({ backLabel, headHost: detailActs, onBack: backToList }),
         )
@@ -81,7 +81,6 @@ function boardPoolCol() {
             title: '批注', titleClass: 'wd-org-head-t', className: 'wd-org-head',
             scope: '摘录 + 引用', scopeTitle: '范围：全部 Zotero 批注（拖进大纲时自动生成文献引用）',
             meta: countEl,
-            onClose: () => togglePane('right'), closeTitle: '收起右栏面板', side: 'right', closeKey: 'board-pool',
           }),
           tabs,
           h('div', { class: 'wd-left-tools' }, search, srcSel, colorSel),
@@ -105,7 +104,6 @@ function boardPoolCol() {
             title: '对话', titleClass: 'wd-org-head-t', className: 'wd-org-head',
             scope: '助手工作区', scopeTitle: '范围：项目的助手对话记录（可拖进大纲）',
             meta: countEl,
-            onClose: () => togglePane('right'), closeTitle: '收起右栏面板', side: 'right', closeKey: 'board-pool',
           }),
           tabs,
           h('div', { class: 'wd-left-tools' }, search, scopeSel),
@@ -149,8 +147,7 @@ function boardPoolCol() {
           scope: '全部章节', scopeTitle: '范围：全部章节（所有章节可用的笔记）',
           meta: countEl,
           actions: [h('label', { class: 'wd-picker-check' }, hideUsed, '只看未归类'), moreBtn],
-          onClose: () => togglePane('right'), closeTitle: '收起右栏面板', side: 'right', closeKey: 'board-pool',
-        }),
+                 }),
         tabs,
         h('div', { class: 'wd-left-tools' },
           search,
@@ -168,14 +165,14 @@ function boardPoolCol() {
 
     function buildNoteOrganize() {
       boardResetHosts()
-      // 左栏与 ③ / ④ 同一套大纲：可以收起（收起后留一条竖轨），专注模式下同样收起
+      // 左栏与 ③ / ④ 同一套大纲：可以收起（收起后不留竖轨，开关在中栏顶栏两端），专注模式下同样收起
       const showLeft = S.ui.leftOpen && !S.ui.focusMode
       const showRight = S.ui.rightOpen && !S.ui.focusMode
       const awDock = assistantV2DockedRail()
       const org = h('div', { class: 'wd-org' },
-        showLeft ? [boardOutlineCol(), renderPaneSplitter('left')] : renderRail('left', '大纲'),
+        showLeft ? [boardOutlineCol(), renderPaneSplitter('left')] : null,
         boardMiddleCol(),
-        awDock ? [renderPaneSplitter('ai'), renderAssistantV2DockPane()] : (showRight ? [renderPaneSplitter('right'), boardPoolCol()] : renderRail('right', '笔记')),
+        awDock ? [renderPaneSplitter('ai'), renderAssistantV2DockPane()] : (showRight ? [renderPaneSplitter('right'), boardPoolCol()] : null),
       )
       // 右栏不做批量勾选：选中只来自中栏卡片，「全选当前」不出现
       S.transient.noteShownIds = []

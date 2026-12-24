@@ -3,11 +3,11 @@
 // 体验审查第一批 2.2 起：预算按「正文能拿到多宽的行」求解，而不是只算纸面列宽——
 //   - 正文行宽下限恒为 480（16px 正文约 30 字/行）；纸面列宽下限 = 480 + 2×纸面内边距（--wd-paper-px）+ 滚动区内边距（28）。
 //   - 纸面内边距与 CSS 的三档同源：常规 56、data-narrow=1（≤940）28、data-narrow=2（≤760）18。
-//   - 收起的侧栏仍渲染 30px 竖轨（.wd-rail），预算把它算进去。
+//   - 收起的侧栏不再渲染竖轨、不占宽度，预算不再为收起栏留 30px。
 //   - 空间不够时按「损失最小」的顺序让位：
 //       ① 临时压窄两侧栏（先材料栏再大纲栏，只压到自动下限 fit，不写偏好）
-//       ② 收材料栏（留竖轨）
-//       ③ 收大纲栏（留竖轨）
+//       ② 收材料栏（不占宽度）
+//       ③ 收大纲栏（不占宽度）
 // 这里直接调用真实的 solveWidthBudget / applyWidthBudget，覆盖常见窗口宽度与自动恢复。
 //
 // 运行：node scripts/client-budget-test.mjs
@@ -100,7 +100,7 @@ function check(name, cond, detail) {
   console.error('FAIL ' + name + (detail !== undefined ? '\n     got: ' + JSON.stringify(detail) : ''))
 }
 
-const RAIL = 30        // 收起的侧栏竖轨宽度
+const RAIL = 0         // 收起的侧栏不再留竖轨，不占宽度
 const SCROLL_PAD = 28  // .wd-paper-scroll 左右内边距
 const padOf = W => (W < 760 ? 18 : W < 940 ? 28 : 56)
 const FLOOR = W => 480 + 2 * padOf(W) + SCROLL_PAD // 纸面列宽下限 = 行宽 480 + 两侧纸面内边距 + 滚动区内边距
@@ -108,7 +108,7 @@ const SHELL = (W, left, right) => { // 卡片外壳横向占用：画布左右�
   const narrow = W < 940
   const pad = narrow ? 8 : 12
   const gap = narrow ? 8 : 10
-  return 2 * pad + ((left ? 2 : 1) + (right ? 2 : 1)) * gap
+  return 2 * pad + ((left ? 2 : 0) + (right ? 2 : 0)) * gap
 }
 
 const ch1 = { id: 'c1', title: '一、引言', draft: '这是已经写好的正文。\n\n第二段。', storyboard: [] }
@@ -157,9 +157,9 @@ function at(W, { chapterId = 'c1' } = {}) {
     [client.paperFloor(1400), client.paperFloor(930), client.paperFloor(700)])
   check('纸面内边距兜底档位与 CSS 一致（常规 56 / ≤940 28 / ≤760 18），滚动区内边距兜底 28',
     client.paperPadPx(1400) === 56 && client.paperPadPx(930) === 28 && client.paperPadPx(700) === 18 && client.scrollPadPx() === 28)
-  check('卡片外壳横向占用与 CSS 同源：三栏全开 64 / 收右栏 54 / 两侧全收 32（窄窗降为 8px 节奏）',
-    client.shellChromeX(1400, true, true) === 64 && client.shellChromeX(1155, true, false) === 54 && client.shellChromeX(700, false, false) === 32
-      && client.shellChromeX(930, true, false) === 40 && client.shellChromeX(700, false, false) === SHELL(700, false, false),
+  check('卡片外壳横向占用与 CSS 同源：三栏全开 64 / 收右栏 44 / 两侧全收 24（窄窗 8px 节奏：收右栏 32 / 两侧全收 16）',
+    client.shellChromeX(1400, true, true) === 64 && client.shellChromeX(1155, true, false) === 44 && client.shellChromeX(700, false, false) === 16
+      && client.shellChromeX(930, true, false) === 32 && client.shellChromeX(700, false, false) === SHELL(700, false, false),
     [client.shellChromeX(1400, true, true), client.shellChromeX(930, true, false), client.shellChromeX(700, false, false)])
 }
 
@@ -182,11 +182,11 @@ function at(W, { chapterId = 'c1' } = {}) {
   check('1200：三栏全开，只压右栏到 256，行宽 480', r0.left && r0.right && r0.lw === 260 && r0.rw === 256 && r0.fitR === 256 && r0.line === 480, r0)
 }
 
-/* ── 3) 外壳留白计入后：压到下限仍放不下 → 收材料栏（留 30px 竖轨）、保留大纲栏 ── */
+/* ── 3) 外壳留白计入后：压到下限仍放不下 → 收材料栏（不留竖轨）、保留大纲栏 ── */
 {
   const r = at(1050)
   check('1050：右栏自动收起，大纲栏保持 260', r.left && !r.right && r.lw === 260 && r.fitL === 0 && r.fitR === 0, r)
-  check('1050：正文行宽 566 ≥ 480，纸面列宽 678（收材料栏后有余量，不再硬压两侧）', r.line === 566 && r.paper === 678, r)
+  check('1050：正文行宽 606 ≥ 480，纸面列宽 718（收起右栏不再留竖轨，空间更宽裕）', r.line === 606 && r.paper === 718, r)
   check('1050：压缩不写偏好（S.ui 宽度不变）', S.ui.outlineWidth === 260 && S.ui.rightWidth === 320, [S.ui.outlineWidth, S.ui.rightWidth])
   check('1050：auto 让位不标记为「自动收起」大纲栏，只标记材料栏', !r.leftAuto && r.rightAuto, [r.leftAuto, r.rightAuto])
 }
@@ -194,8 +194,8 @@ function at(W, { chapterId = 'c1' } = {}) {
 /* ── 4) 960：材料栏收起后，大纲栏临时压窄守住 480 ── */
 {
   const r = at(960)
-  check('960：收材料栏，大纲栏临时压窄到 256', r.left && !r.right && r.lw === 256 && r.rw === 320, r)
-  check('960：正文行宽 480（960 − 256 − 竖轨 30 − 外壳 54 − 滚动 28 − 纸面内边距 112）', r.line === 480 && r.paper === 592, r)
+  check('960：收材料栏后大纲栏保持 260，无需再压窄', r.left && !r.right && r.lw === 260 && r.rw === 320, r)
+  check('960：正文行宽 516（960 − 260 − 外壳 44 − 滚动 28 − 纸面内边距 112）', r.line === 516 && r.paper === 628, r)
   check('960：材料栏记为自动收起（宽度回来时要恢复）', r.rightAuto === true, r.rightAuto)
 }
 
@@ -203,24 +203,24 @@ function at(W, { chapterId = 'c1' } = {}) {
 {
   const r = at(930)
   check('930：右栏收成竖轨、大纲栏保留，正文 ≥ 26 字/行（实测约 32 字/行）', !r.right && r.left && r.chars >= 26 && r.line >= 480, r)
-  check('930：纸面内边距按窄窗档 28（不是 56），外壳也切到窄窗 8px 档', r.pad === 28 && r.chrome === 40 && r.line === 930 - 260 - RAIL - 40 - SCROLL_PAD - 56, r)
+  check('930：纸面内边距按窄窗档 28（不是 56），外壳也切到窄窗 8px 档', r.pad === 28 && r.chrome === 32 && r.line === 930 - 260 - RAIL - 32 - SCROLL_PAD - 56, r)
   const r2 = at(900)
-  check('900：右栏收成竖轨、大纲栏保留，行宽 486 ≥ 480', !r2.right && r2.left && r2.lw === 260 && r2.line === 486, r2)
+  check('900：右栏收起不留竖轨、大纲栏保留，行宽 524 ≥ 480', !r2.right && r2.left && r2.lw === 260 && r2.line === 524, r2)
 }
 
-/* ── 6) 850 / 800：850 临时压窄大纲栏，800 连大纲栏也收成竖轨 ── */
+/* ── 6) 850 / 800：右栏收起后仍临时压窄大纲栏守正文 480 ── */
 {
   const r = at(850)
-  check('850：大纲栏压到 216、右栏收成竖轨，行宽 480', r.left && !r.right && r.lw === 216 && r.fitL === 216 && r.line === 480, r)
+  check('850：大纲栏压到 254、右栏收起不留竖轨，行宽 480', r.left && !r.right && r.lw === 254 && r.fitL === 254 && r.line === 480, r)
   const r2 = at(800)
-  check('800：大纲栏也收成竖轨，正文 ≥ 22 字/行（实测约 39 字/行）', !r2.left && !r2.right && r2.chars >= 22 && r2.line >= 480, r2)
-  check('800：两侧都记为自动收起', r2.leftAuto && r2.rightAuto, [r2.leftAuto, r2.rightAuto])
+  check('800：大纲栏压到 204 仍能守住 480（不再留竖轨后无需收左栏）', r2.left && !r2.right && r2.lw === 204 && r2.line === 480, r2)
+  check('800：只有右栏记为自动收起', !r2.leftAuto && r2.rightAuto, [r2.leftAuto, r2.rightAuto])
 }
 
-/* ── 7) 760 / 700：两侧栏都收成竖轨，行宽仍 ≥ 22 字/行 ── */
+/* ── 7) 760 / 700：两侧栏都自动收起（不留竖轨），行宽仍 ≥ 22 字/行 ── */
 {
   const r = at(760)
-  check('760：左右栏自动收成竖轨', !r.left && !r.right, r)
+  check('760：左右栏都自动收起（不留竖轨）', !r.left && !r.right, r)
   check('760：正文 ≥ 22 字/行（实测约 36 字/行）', r.chars >= 22 && r.line === 760 - 2 * RAIL - SHELL(760, false, false) - SCROLL_PAD - 2 * 28, r)
   const r2 = at(700)
   check('700：两侧栏都收、行宽 ≥ 22 字/行（实测约 34 字/行），纸面内边距降到 18', !r2.left && !r2.right && r2.chars >= 22 && r2.pad === 18 && r2.line === 700 - 2 * RAIL - SHELL(700, false, false) - SCROLL_PAD - 36, r2)

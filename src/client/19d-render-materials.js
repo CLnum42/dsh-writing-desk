@@ -472,7 +472,6 @@
         scope: scopeLabel, scopeTitle: scopeTip,
         // 右栏所有页签都不再重复章节名：当前节在中间编辑区标题、左侧大纲高亮和正文小节标题里已经看得见。
         className: 'wd-side-head',
-        onClose: () => togglePane('right'), closeTitle: '收起右栏面板', side: 'right', closeKey: 'materials-right',
       })
       // 搜索即添加：只在「文献」页签出现（规划页有自己的「＋」挂笔记，不占搜索条）
       const searchInput = h('input', {

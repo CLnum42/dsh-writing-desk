@@ -254,6 +254,13 @@ ${WD_DARK_SCOPE} {${WD_DARK_TOKENS}}
 .wd-iconbtn { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: var(--wd-r-sm); border: none; background: transparent; color: var(--wd-text3); cursor: pointer; transition: var(--wd-t); }
 .wd-iconbtn:hover { background: var(--wd-hover); color: var(--wd-text); }
 .wd-iconbtn.wd-danger:hover { color: var(--wd-error); background: var(--wd-error-soft); }
+
+/* 中栏两端的左右栏开关：面板图标；开启态给浅底 + 强调色（按下态），关闭态低对比 */
+.wd-pane-toggle { width: 26px; height: 26px; color: var(--wd-text2); }
+.wd-pane-toggle:hover { color: var(--wd-text); }
+.wd-pane-toggle.on { color: var(--wd-accent); background: var(--wd-accent-soft); box-shadow: inset 0 0 0 1px var(--wd-border-soft); }
+.wd-pane-toggle.on:hover { background: var(--wd-accent-ring); color: var(--wd-accent); }
+.wd-pane-toggle .wd-ic { display: inline-flex; }
 .wd-input, .wd-select, .wd-textarea { border: 1px solid var(--wd-border); border-radius: var(--wd-r-sm); background: var(--wd-bg); color: var(--wd-text); padding: var(--wd-s-u5) var(--wd-s-2); font: inherit; outline: none; transition: var(--wd-t); }
 .wd-input:focus, .wd-select:focus, .wd-textarea:focus { border-color: var(--wd-accent); box-shadow: 0 0 0 3px var(--wd-accent-soft); }
 .wd-input { height: var(--wd-ctl-h); padding: 0 var(--wd-s-2); }
@@ -775,9 +782,6 @@ body.wd-col-resizing iframe, body.wd-col-resizing textarea { pointer-events: non
 
 /* —— A12 专注模式增强：顶栏退场（不再留下整条空位），侧栏轨道淡出；底部浮条占位不压正文 —— */
 .wd-app.is-focus .wd-topbar { display: none; }
-.wd-app.is-focus .wd-ws > .wd-rail { opacity: 0; transition: opacity 220ms var(--wd-ease); }
-.wd-app.is-focus .wd-ws > .wd-rail:hover,
-.wd-app.is-focus .wd-ws > .wd-rail:focus-visible { opacity: 1; }
 .wd-app.is-focus .wd-center { padding-top: calc(var(--dsh-frame-top-clearance, 0px) + var(--wd-s-2)); padding-bottom: var(--wd-s-12); }
 
 /* —— P4 外观 · 纸色（批次 8）：8 种纸色，每种同时定义 纸面 / 侧栏浅底 / 画布 三级底色 + 正文字体。

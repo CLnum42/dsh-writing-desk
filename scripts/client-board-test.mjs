@@ -508,34 +508,39 @@ function selectChapter(key) {
     libRegion().querySelectorAll('.wd-org-pool .wd-picker-check input').length === 1)
 }
 
-/* ── 1a) 批次 12：② 大纲左栏收起后点竖轨可展开（leftOpen / noteNavOpen / refNavOpen 三字段同步） ── */
+/* ── 1a) ② 大纲：左右栏收起后不留竖轨，中栏顶栏两端的面板开关负责开合（leftOpen / noteNavOpen / refNavOpen 同步） ── */
 {
   S.ui.leftOpen = false; S.ui.noteNavOpen = false; S.ui.refNavOpen = false
   rebuild(); await sleep(20)
-  check('② 大纲左栏收起后显示竖轨（大纲）', !!libRegion().querySelector('.wd-rail-expand') && !libRegion().querySelector('.wd-org-outline'))
-  const railBtn = libRegion().querySelector('.wd-rail-expand')
-  fire(railBtn, 'click', { target: railBtn, currentTarget: railBtn })
+  const leftToggle = libRegion().querySelector('.wd-plan-toolbar .wd-pane-toggle[data-pane-toggle="left"]')
+  check('② 大纲左栏收起后不留竖轨，中栏顶栏左端有左栏开关',
+    !libRegion().querySelector('.wd-rail') && !libRegion().querySelector('.wd-org-outline') && !!leftToggle && leftToggle.getAttribute('aria-pressed') === 'false',
+    leftToggle && leftToggle.getAttribute('class'))
+  fire(leftToggle, 'click', { target: leftToggle, currentTarget: leftToggle })
   await sleep(20); rebuild(); await sleep(20)
-  check('点竖轨展开：S.ui.leftOpen/noteNavOpen/refNavOpen 同步为 true 且左栏大纲重新出现',
-    S.ui.leftOpen === true && S.ui.noteNavOpen === true && S.ui.refNavOpen === true && !!libRegion().querySelector('.wd-org-outline'), { l: S.ui.leftOpen, n: S.ui.noteNavOpen, r: S.ui.refNavOpen })
-  rebuild(); await sleep(20)
+  check('点左栏开关展开：S.ui.leftOpen/noteNavOpen/refNavOpen 同步为 true、左栏大纲重新出现、开关变按下态',
+    S.ui.leftOpen === true && S.ui.noteNavOpen === true && S.ui.refNavOpen === true && !!libRegion().querySelector('.wd-org-outline')
+      && (() => { const b = libRegion().querySelector('.wd-plan-toolbar .wd-pane-toggle[data-pane-toggle="left"]'); return !!b && b.getAttribute('aria-pressed') === 'true' && b.classList.contains('on') })(),
+    { l: S.ui.leftOpen, n: S.ui.noteNavOpen, r: S.ui.refNavOpen })
 
-  // 整条竖条都可点击展开（不必精准点中小箭头按钮）
-  S.ui.leftOpen = false; S.ui.noteNavOpen = false; S.ui.refNavOpen = false
-  rebuild(); await sleep(20)
-  const railEl = libRegion().querySelector('.wd-rail[data-pane-rail="left"]')
-  fire(railEl, 'click', { target: railEl, currentTarget: railEl })
+  const leftToggleOn = libRegion().querySelector('.wd-plan-toolbar .wd-pane-toggle[data-pane-toggle="left"]')
+  fire(leftToggleOn, 'click', { target: leftToggleOn, currentTarget: leftToggleOn })
   await sleep(20); rebuild(); await sleep(20)
-  check('点竖轨整条空白处也能展开左栏（不必点中顶部小按钮）',
-    S.ui.leftOpen === true && !!libRegion().querySelector('.wd-org-outline'), { l: S.ui.leftOpen })
+  check('再点左栏开关收起：左栏隐藏且不再渲染任何竖轨', S.ui.leftOpen === false && !libRegion().querySelector('.wd-org-outline') && !libRegion().querySelector('.wd-rail'), S.ui.leftOpen)
+  const leftToggleOff = libRegion().querySelector('.wd-plan-toolbar .wd-pane-toggle[data-pane-toggle="left"]')
+  fire(leftToggleOff, 'click', { target: leftToggleOff, currentTarget: leftToggleOff })
+  await sleep(20); rebuild(); await sleep(20)
+  check('再点左栏开关展开回来（开关可反复开合）', S.ui.leftOpen === true && !!libRegion().querySelector('.wd-org-outline') && S.transient.panePrefs.left === true)
 
-  S.ui.rightOpen = false
+  S.ui.rightOpen = false; S.transient.panePrefs.right = false
   rebuild(); await sleep(20)
-  const rightRail = libRegion().querySelector('.wd-rail[data-pane-rail="right"]')
-  check('② 右栏收起后显示竖轨（笔记）', !!rightRail && textOf(rightRail).includes('笔记'))
-  fire(rightRail, 'click', { target: rightRail, currentTarget: rightRail })
+  const rightToggle = libRegion().querySelector('.wd-plan-toolbar .wd-pane-toggle[data-pane-toggle="right"]')
+  check('② 右栏收起后不留竖轨，中栏顶栏右端有右栏开关', !!rightToggle && !libRegion().querySelector('.wd-org-pool') && !libRegion().querySelector('.wd-rail'))
+  fire(rightToggle, 'click', { target: rightToggle, currentTarget: rightToggle })
   await sleep(20); rebuild(); await sleep(20)
-  check('点右栏竖轨整条也能展开右栏', S.ui.rightOpen === true && !!libRegion().querySelector('.wd-org-pool'), { r: S.ui.rightOpen })
+  check('点右栏开关展开右栏', S.ui.rightOpen === true && !!libRegion().querySelector('.wd-org-pool'), { r: S.ui.rightOpen })
+  S.ui.leftOpen = true; S.ui.noteNavOpen = true; S.ui.refNavOpen = true
+  S.transient.panePrefs.left = true; S.transient.panePrefs.right = true
   rebuild(); await sleep(20)
 }
 
@@ -643,7 +648,7 @@ function selectChapter(key) {
   rebuild(); await sleep(20)
   const libHead = libRegion()
   const selBtn = libHead.querySelector('.wd-note-select-btn')
-  const impBtn = libHead.querySelector('.wd-lib-import-btn')
+  const impBtn = libHead.querySelector('.wd-note-import-btn')
   const doneRowBtn = libHead.querySelector('.wd-li-done')
   const linkRowBtn = libHead.querySelector('.wd-li-link')
   const openDefBtn = libHead.querySelector('.wd-note-open')
@@ -1013,19 +1018,25 @@ function selectChapter(key) {
       && !Array.from(cats).some(t => textOf(t).includes('资料') || textOf(t).includes('引用')), Array.from(cats).map(textOf))
   check('「文献」计数是文献池条数，且素材页不再出现资料计数/资料页签', cats[2].dataset.libCat === 'refs' && textOf(cats[2]).includes(String(S.data.refs.length)) && !libRegion().querySelector('.wd-lib-tab-file'), Array.from(cats).map(textOf))
   check('「批注」单独计数，且笔记计数不含批注', textOf(cats[0]).includes('4') && !textOf(cats[0]).includes(String(S.data.notes.length)) && textOf(cats[1]).includes('1'), Array.from(cats).map(textOf))
-  check('左栏底部固定唯一「导入」主入口', (() => { const b = libRegion().querySelector('.wd-lib-import-foot [data-import-center]'); return !!b && textOf(b).includes('导入') && b.classList.contains('wd-btn-primary') })())
+  check('笔记清单栏头常驻「导入」（次要按钮，位于「新建笔记」左侧）；左栏底部不再有导入', (() => {
+    const b = libRegion().querySelector('.wd-note-list-head .wd-note-import-btn')
+    const nb = libRegion().querySelector('.wd-note-list-head .wd-note-new-btn')
+    const btns = nb ? [...nb.parentElement.querySelectorAll('.wd-btn')] : []
+    return !!b && textOf(b).includes('导入') && !b.classList.contains('wd-btn-primary') && !!nb && btns.indexOf(b) + 1 === btns.indexOf(nb) && !libRegion().querySelector('.wd-lib-import-foot')
+  })())
   check('笔记页保留笔记计数，且不再有「清单｜整理」切换（改由顶栏四段驱动；栏头分段只有整理状态 全部 / 收件箱 / 已整理）', ![...libRegion().querySelectorAll('.wd-seg-btn')].filter(b => !b.closest('.wd-note-state-seg')).some(b => textOf(b).includes('整理')) && [...libRegion().querySelectorAll('.wd-note-state-seg .wd-seg-btn')].map(textOf).join('|').includes('已整理'))
 
   // 旧的「资料」页上那两个上传按钮不再作为主按钮出现在笔记工具条里
   check('笔记工具条里不再有「上传文件」「导入文件夹」主按钮（收进「更多」）', !findByText(libRegion(), '.wd-left-tools .wd-btn', '上传文件') && !findByText(libRegion(), '.wd-left-tools .wd-btn', '导入文件夹'))
 
-  // 清单栏头右端操作簇：选择 + 新建笔记（primary）；导入只在左栏底部
+  // 清单栏头右端操作簇：选择 + 导入(次要) + 新建笔记(primary)；左栏底部不再有导入
   const listTools = libRegion().querySelector('.wd-note-list-head .wd-note-actions')
   const newBtn = findByText(listTools, '.wd-btn', '新建笔记')
-  const importBtn = libRegion().querySelector('.wd-lib-import-foot [data-import-center]')
+  const importBtn = libRegion().querySelector('.wd-note-import-btn[data-import-center]')
   const selectBtn = findByText(listTools, '.wd-btn', '选择')
-  check('笔记操作入口收敛：清单栏头右端「选择 + 新建笔记(primary)」，旧整行操作条 / 挑选批注 / 更多操作已移除',
-    !!newBtn && !!selectBtn && !!importBtn && listTools.querySelectorAll('.wd-btn').length === 2 && newBtn.classList.contains('wd-btn-primary')
+  check('笔记操作入口收敛：清单栏头右端「选择 + 导入(次要) + 新建笔记(primary)」且导入紧挨新建左侧，旧整行操作条 / 挑选批注 / 更多操作已移除',
+    (() => { const btns = listTools ? [...listTools.querySelectorAll('.wd-btn')] : []; return !!newBtn && !!selectBtn && !!importBtn && btns.length === 3
+      && newBtn.classList.contains('wd-btn-primary') && !importBtn.classList.contains('wd-btn-primary') && btns.indexOf(importBtn) + 1 === btns.indexOf(newBtn) })()
       && !libRegion().querySelector('.wd-note-actions-row') && !libRegion().querySelector('.wd-note-list-col [data-open-import]')
       && !listTools.querySelector('.wd-iconbtn[aria-label="更多操作"]') && !findByText(listTools, '.wd-btn', '挑选批注…'),
     listTools ? textOf(listTools) : '')
@@ -2042,10 +2053,10 @@ function selectChapter(key) {
   check('P5 批注行不带补全时间戳（updatedAt 交给右栏）',
     !!p5RowN5 && !/10:00|2026-12-05/.test(textOf(p5RowN5)), p5RowN5 && textOf(p5RowN5))
   const annoActions = libRegion().querySelector('.wd-anno-list-col .wd-note-list-head .wd-note-actions')
-  check('批注清单栏头右端只有「选择」；没有「新建」和「挑选批注…」（导入收进左下「导入」）',
+  check('批注清单栏头右端只有「选择」；没有「新建」「挑选批注…」和「导入」（导入只在笔记清单栏头）',
     !!annoActions && !findByText(annoActions, '.wd-btn', '新建') && !findByText(libRegion().querySelector('.wd-anno-list-col'), '.wd-btn', '挑选批注…')
       && [...annoActions.querySelectorAll('.wd-btn')].map(textOf).join(',') === '选择'
-      && !!libRegion().querySelector('.wd-lib-import-foot [data-import-center]'),
+      && !libRegion().querySelector('.wd-anno-list-col [data-import-center]') && !libRegion().querySelector('.wd-lib-import-foot'),
     annoActions && textOf(annoActions))
   check('批注右栏空态：「从中间选一条批注」', textOf(libRegion().querySelector('.wd-lib-detail-empty')).includes('从中间选一条批注'))
 

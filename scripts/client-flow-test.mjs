@@ -2194,20 +2194,24 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     check('③ 章节头部改为「版本提交」，不再有「标记定稿」和修改状态提示', !!actions && !actions.querySelector('.wd-commit-state') && txt.includes('版本提交') && !txt.includes('提交版本') && !txt.includes('标记定稿'), txt)
     const left = actions ? actions.querySelector('.wd-chapter-actions-left') : null
     const chCommit = actions ? actions.querySelector('.wd-commit-btn') : null
-    check('③ 章节顶行：纯图标保存 / 撤销 / 重做 + 分隔线后专注模式在最左（无状态条）；AI 起草是主按钮、版本提交降为描边，在最右',
+    check('③ 章节顶行：左端左栏开关 + 纯图标保存 / 撤销 / 重做 + 分隔线后专注模式；右端 AI 起草是主按钮、版本提交降为描边 + 右栏开关',
       !!hist && !!left && !!chCommit
         && actions.classList.contains('wd-doc-toolbar')
         && hist.querySelectorAll('.wd-history-btn').length === 3
         && textOf(hist) === ''
-        && left.children[0] === hist
+        && left.children[0] === actions.querySelector('.wd-pane-toggle.is-left')
         && left.children[1].classList.contains('wd-doc-sep')
-        && left.children[2] === actions.querySelector('[data-focus-btn]')
-        && left.children.length === 3
+        && left.children[2] === hist
+        && left.children[3].classList.contains('wd-doc-sep')
+        && left.children[4] === actions.querySelector('[data-focus-btn]')
+        && left.children.length === 5
         && !actions.querySelector('.wd-commit-state')
         && !chCommit.classList.contains('wd-btn-primary') && !!chCommit.querySelector('.wd-ic')
         && actions.querySelector('.wd-ai-trigger').classList.contains('wd-btn-primary')
-        && actions.children[actions.children.length - 2] === actions.querySelector('.wd-ai-trigger')
-        && actions.children[actions.children.length - 1] === chCommit
+        && actions.children[actions.children.length - 4] === actions.querySelector('.wd-ai-trigger')
+        && actions.children[actions.children.length - 3] === chCommit
+        && actions.children[actions.children.length - 2].classList.contains('wd-doc-sep')
+        && actions.children[actions.children.length - 1] === actions.querySelector('.wd-pane-toggle.is-right')
         && actions.querySelector('[data-focus-btn]').getAttribute('aria-label') === '专注模式',
       actions && Array.from(actions.children).map(x => x.className))
     const chFoot = host.querySelector('.wd-editor-foot')
@@ -2227,13 +2231,15 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     const bodyHist = bodyLeft ? bodyLeft.querySelector('.wd-history-bar') : null
     const bodyAi = bar ? bar.querySelector('.wd-body-ai-trigger.wd-ai-trigger') : null
     const bodyCommit = bar ? bar.querySelector('.wd-commit-btn') : null
-    check('④ 全文顶行与章节共用同一模块：历史按钮 + 专注在左，AI 审读（主按钮）与描边版本提交在最右，顶栏不再重复全书字数',
+    check('④ 全文顶行与章节共用同一模块：左端左栏开关 + 历史按钮 + 专注，右端 AI 审读（主按钮）与描边版本提交 + 右栏开关，顶栏不再重复全书字数',
       !!bodyHist && !!bodyLeft && !!bodyAi && !!bodyCommit
         && bar.classList.contains('wd-doc-toolbar')
-        && bodyLeft.children[0] === bodyHist
+        && bodyLeft.children[0] === bar.querySelector('.wd-pane-toggle.is-left')
         && bodyLeft.children[1].classList.contains('wd-doc-sep')
-        && bodyLeft.children[2] === bar.querySelector('[data-focus-btn]')
-        && bodyLeft.children.length === 3
+        && bodyLeft.children[2] === bodyHist
+        && bodyLeft.children[3].classList.contains('wd-doc-sep')
+        && bodyLeft.children[4] === bar.querySelector('[data-focus-btn]')
+        && bodyLeft.children.length === 5
         && bodyHist.querySelectorAll('.wd-history-btn').length === 3
         && bodyHist.querySelector('[data-rich-action="save"]').disabled === false
         && bodyHist.querySelector('[data-rich-action="undo"]').disabled === true
@@ -2241,8 +2247,10 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
         && !bodyCommit.classList.contains('wd-btn-primary') && !!bodyCommit.querySelector('.wd-ic')
         && bodyAi.classList.contains('wd-btn-primary')
         && textOf(bodyAi).includes('AI 审读') && bodyAi.dataset.aiAction === 'manuscript-audit'
-        && bar.children[bar.children.length - 2] === bodyAi
-        && bar.children[bar.children.length - 1] === bodyCommit
+        && bar.children[bar.children.length - 4] === bodyAi
+        && bar.children[bar.children.length - 3] === bodyCommit
+        && bar.children[bar.children.length - 2].classList.contains('wd-doc-sep')
+        && bar.children[bar.children.length - 1] === bar.querySelector('.wd-pane-toggle.is-right')
         && !bar.querySelector('.wd-body-total')
         && !bar.querySelector('.wd-commit-state'),
       bar && Array.from(bar.children).map(x => x.className))
@@ -2266,14 +2274,15 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
 {
   const bodyEl = host.querySelector('.wd-lib-body')
   check('笔记清单是左中右三栏外壳（notes3）', !!bodyEl && bodyEl.classList.contains('notes3') && Array.from(bodyEl.children).filter(c => !c.classList.contains('wd-note-nav-backdrop') && !c.classList.contains('wd-rail') && !c.classList.contains('wd-split')).length === 3 && !!bodyEl.querySelector('.wd-lib-right'), bodyEl && bodyEl.children.map(c => c.className))
-  check('三栏依次是分类目录 / 笔记清单 / 右侧阅读空状态', !!bodyEl && !!bodyEl.querySelector('.wd-note-nav') && !!bodyEl.querySelector('.wd-note-list-col') && !!bodyEl.querySelector('.wd-lib-detail-empty') && !!bodyEl.querySelector('.wd-note-nav-backdrop') && !!bodyEl.querySelector('.wd-note-nav-close'), bodyEl && bodyEl.children.map(c => c.className))
+  check('三栏依次是分类目录 / 笔记清单 / 右侧阅读空状态；列表栏头两端有左右栏开关，不再有栏头折叠按钮', !!bodyEl && !!bodyEl.querySelector('.wd-note-nav') && !!bodyEl.querySelector('.wd-note-list-col') && !!bodyEl.querySelector('.wd-lib-detail-empty') && !!bodyEl.querySelector('.wd-note-nav-backdrop')
+    && !!bodyEl.querySelector('.wd-note-list-head .wd-pane-toggle[data-pane-toggle="left"]') && !!bodyEl.querySelector('.wd-note-list-head .wd-pane-toggle[data-pane-toggle="right"]') && !bodyEl.querySelector('.wd-pane-close'), bodyEl && bodyEl.children.map(c => c.className))
   check('顶部不再有旧的三态分段', !host.querySelector('.wd-triad'))
   check('右栏空状态提示从中间选一条笔记', textOf(bodyEl.querySelector('.wd-lib-detail-empty')).includes('从中间选一条笔记'), bodyEl.querySelector('.wd-lib-detail-empty') && textOf(bodyEl.querySelector('.wd-lib-detail-empty')))
   check('右栏笔记空态只留一句短标题 + 新建按钮（不再有解释性 hint）', !bodyEl.querySelector('.wd-lib-detail-empty .wd-empty-s') && !!bodyEl.querySelector('.wd-lib-detail-empty .wd-empty-a button'))
   const nav = bodyEl.querySelector('.wd-note-nav')
   const navText = textOf(nav)
-  check('左栏统一骨架：栏头「素材」+ 四类导航 + 筛选区 + 底部唯一「导入」，不再有水平页签与「视图」组',
-    navText.includes('素材') && !!nav.querySelector('.wd-lib-cats') && !!nav.querySelector('.wd-note-nav-scroll') && !!nav.querySelector('.wd-lib-import-foot')
+  check('左栏统一骨架：栏头「素材」+ 四类导航 + 筛选区（底部不再有导入），不再有水平页签与「视图」组',
+    navText.includes('素材') && !!nav.querySelector('.wd-lib-cats') && !!nav.querySelector('.wd-note-nav-scroll') && !nav.querySelector('.wd-lib-import-foot')
       && nav.querySelectorAll('.wd-lib-cats .wd-note-nav-item').length === 4 && !navText.includes('视图') && !host.querySelector('.wd-lib-nav')
       && ['主题标签', '筛选', '章节归属', '来源'].every(t => navText.includes(t)), navText)
   check('四类导航：笔记 / 批注 / 文献 / 对话，当前高亮「笔记」并带计数',
@@ -2288,15 +2297,16 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   check('来源筛选只列有内容的来源（本夹具 3 条均为本地笔记，其余 0 条不占位），批注不进来源筛选', navText.includes('本地笔记') && !navText.includes('Zotero 笔记') && !navText.includes('图片笔记') && navText.includes('来源') && !navText.includes('Zotero 批注'), navText)
   const headActions = bodyEl.querySelector('.wd-note-list-head .wd-note-actions')
   const toolBtns = headActions ? headActions.querySelectorAll('.wd-btn') : []
-  check('清单栏头右端操作簇：选择 + 新建笔记（primary）；旧的整行操作条已删除，笔记页不再有「导入」按钮',
-    toolBtns.length === 2 && textOf(toolBtns[0]) === '选择' && textOf(toolBtns[1]) === '新建笔记' && toolBtns[1].classList.contains('wd-btn-primary')
-      && !bodyEl.querySelector('.wd-note-actions-row') && !headActions.querySelector('[data-open-import]'), headActions && textOf(headActions))
-  const impBtn = host.querySelector('.wd-lib-import-foot [data-import-center]')
-  check('左栏底部固定唯一的「导入」主入口', !!impBtn && textOf(impBtn).includes('导入') && impBtn.classList.contains('wd-btn-primary'), impBtn && textOf(impBtn))
+  check('清单栏头右端操作簇：选择 + 导入（次要）+ 新建笔记（primary）；旧的整行操作条已删除，导入紧挨新建左侧',
+    toolBtns.length === 3 && textOf(toolBtns[0]) === '选择' && textOf(toolBtns[1]) === '导入' && textOf(toolBtns[2]) === '新建笔记' && toolBtns[2].classList.contains('wd-btn-primary')
+      && !toolBtns[1].classList.contains('wd-btn-primary') && toolBtns[1].classList.contains('wd-note-import-btn')
+      && !bodyEl.querySelector('.wd-note-actions-row') && !headActions.querySelector('[data-open-import]') && !bodyEl.querySelector('.wd-lib-import-foot'), headActions && textOf(headActions))
+  const impBtn = host.querySelector('.wd-note-list-head .wd-note-import-btn[data-import-center]')
+  check('笔记清单栏头常驻「导入」入口（次要按钮，不再是左栏底部主按钮）', !!impBtn && textOf(impBtn).includes('导入') && !impBtn.classList.contains('wd-btn-primary'), impBtn && textOf(impBtn))
   check('默认清单列出全部 3 条并显示视图名；未叠加筛选时清单头不重复显示条数（分段开关自带计数）', listRows().length === 3 && textOf(bodyEl.querySelector('.wd-note-scope-title')) === '全部笔记' && textOf(bodyEl.querySelector('.wd-note-scope-count')) === '', bodyEl.querySelector('.wd-note-list-head') && textOf(bodyEl.querySelector('.wd-note-list-head')))
   check('当前默认「全部」段高亮', segBtn('all').classList.contains('on') && segBtn('all').getAttribute('aria-pressed') === 'true')
 
-  // 统一导入面板（从左栏底部唯一入口打开）
+  // 统一导入面板（从笔记清单栏头「导入」入口打开）
   fire(impBtn, 'click', { target: impBtn })
   await sleep(15)
   {
@@ -2401,18 +2411,17 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   await sleep(5)
   check('再点一次展开分类目录', S.ui.leftOpen === true && S.ui.noteNavOpen === true && !host.querySelector('.wd-lib-body').classList.contains('nav-collapsed'))
 
-  // 窄窗抽屉：打开后必须能通过关闭按钮或遮罩收起（旧版浮层遮住开关，看似卡住）
+  // 窄窗抽屉：清单栏头的同一个左栏开关开合抽屉；点遮罩也能收起（不再有栏头关闭按钮）
   const wdRoot = host
   wdRoot.classList.add('wd-root')
   wdRoot.setAttribute('data-narrow', '1')
   toggle = host.querySelector('.wd-note-nav-toggle')
   fire(toggle, 'click', { target: toggle })
   await sleep(5)
-  check('窄窗点开关打开分类抽屉', host.querySelector('.wd-lib-body').classList.contains('nav-drawer-open') && toggle.getAttribute('aria-expanded') === 'true')
-  const navClose = host.querySelector('.wd-note-nav-close')
-  fire(navClose, 'click', { target: navClose })
+  check('窄窗点开关打开分类抽屉（同一按钮变按下态）', host.querySelector('.wd-lib-body').classList.contains('nav-drawer-open') && toggle.getAttribute('aria-expanded') === 'true' && toggle.getAttribute('aria-pressed') === 'true' && toggle.classList.contains('on') && !host.querySelector('.wd-note-nav-close'))
+  fire(toggle, 'click', { target: toggle })
   await sleep(5)
-  check('窄窗点抽屉关闭按钮可收起', !host.querySelector('.wd-lib-body').classList.contains('nav-drawer-open') && toggle.getAttribute('aria-expanded') === 'false')
+  check('窄窗再点同一个开关收起抽屉', !host.querySelector('.wd-lib-body').classList.contains('nav-drawer-open') && toggle.getAttribute('aria-expanded') === 'false' && toggle.getAttribute('aria-pressed') === 'false')
   fire(toggle, 'click', { target: toggle })
   await sleep(5)
   const backdrop = host.querySelector('.wd-note-nav-backdrop')
@@ -2468,7 +2477,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
       check('打完标签清空选择、关闭弹窗并刷新清单', S.transient.noteSel.size === 0 && !doc.body.querySelector('.wd-modal') && textOf(host.querySelector('.wd-note-nav')).includes('#新标签'), textOf(host.querySelector('.wd-note-nav')))
     }
   }
-  check('导入入口已收敛：① 笔记页只有左栏底部一个导入入口，不再有「更多」菜单 / 候选池导航 / 旧的整行操作条', !textOf(host.querySelector('.wd-note-nav')).includes('候选池') && !host.querySelector('.wd-note-actions-row') && !host.querySelector('.wd-note-list-col [data-open-import]') && !!host.querySelector('.wd-lib-import-foot [data-import-center]'))
+  check('导入入口已收敛：① 笔记页只在清单栏头常驻「导入」（左栏底部不再有导入），不再有「更多」菜单 / 候选池导航 / 旧的整行操作条', !textOf(host.querySelector('.wd-note-nav')).includes('候选池') && !host.querySelector('.wd-note-actions-row') && !host.querySelector('.wd-note-list-col [data-open-import]') && !!host.querySelector('.wd-note-list-head .wd-note-import-btn[data-import-center]') && !host.querySelector('.wd-lib-import-foot'))
 
   // 清理标签改动，避免影响后文断言
   delete server.notes.find(n => n.id === 'n2').tags
@@ -2622,7 +2631,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   const selCol0 = host.querySelector('.wd-note-list-col')
   check('P6 清单栏头右端有「选择」按钮（操作簇：选择 + 新建笔记），默认非选择模式',
     !!selBtn0 && selBtn0.getAttribute('aria-pressed') === 'false' && !!selCol0 && !selCol0.classList.contains('is-selecting')
-      && host.querySelector('.wd-note-list-head .wd-note-actions').querySelectorAll('.wd-btn').length === 2
+      && host.querySelector('.wd-note-list-head .wd-note-actions').querySelectorAll('.wd-btn').length === 3
       && !host.querySelector('.wd-batchbar'), selBtn0 && textOf(selBtn0))
   fire(selBtn0, 'click', { target: selBtn0, currentTarget: selBtn0 })
   await sleep(10)
@@ -2958,7 +2967,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   const peekGone = readClientFile('14b-note-insert.js')
   const cssAll = ['01a-styles.js', '01b-styles-panels.js', '01c-styles-notes-board.js', '01d-styles-paper-rich.js'].map(readClientFile).join('\n')
   check('③ 章节右栏不再渲染停靠阅读 / 速读抽屉（壳层只保留 renderMaterialsPane，无 dockNote / peek 分支）',
-    /renderMaterialsPane\(\)\] : renderRail\('right'\)/.test(shellSrc) && !/renderDockPane|renderNotePeekDrawer|dockNote/.test(shellSrc)
+    /renderMaterialsPane\(\)\] : null\)/.test(shellSrc) && !/renderRail/.test(shellSrc) && !/renderDockPane|renderNotePeekDrawer|dockNote/.test(shellSrc)
       && !/dockOpenNote|dockOpenChat|renderDockPane|renderNotePeekDrawer|peekStep|dockNote/.test(peekGone))
   check('右栏详情卡统一为「栏头标题即返回」：无 wd-lib-detail-back 按钮及其样式，wd-pane-back 样式齐全',
     !/wd-lib-detail-back/.test(cssAll) && !/wd-lib-detail-back/.test(readClientFile('19g2-render-lib-detail.js')) + readClientFile('19g3-render-lib-detail.js') + readClientFile('19g4-render-lib-detail.js')
@@ -6569,7 +6578,7 @@ function cardsBeforeProjects(home) {
   client.togglePane('focus'); await sleep(30)
   client.togglePane('left'); await sleep(20)
   check('第二批 #17：专注模式可呼出左栏覆盖面板（focusPane=left，不退出专注）',
-    S.ui.focusMode === true && S.ui.focusPane === 'left' && !!host.querySelector('.wd-focus-overlay.is-left') && !!host.querySelector('.wd-focus-edge.is-left'),
+    S.ui.focusMode === true && S.ui.focusPane === 'left' && !!host.querySelector('.wd-focus-overlay.is-left') && !!host.querySelector('.wd-ws > .wd-pane-toggle.is-left'),
     { focus: S.ui.focusMode, pane: S.ui.focusPane })
   const escEvt = () => client.focusEscHandler({ key: 'Escape', defaultPrevented: false, preventDefault() {} })
   escEvt(); await sleep(20)
@@ -7816,24 +7825,24 @@ function cardsBeforeProjects(home) {
   S.ui.mode = 'library'; S.ui.noteView = 'list'; S.ui.libDetail = null; S.ui.leftOpen = true; S.ui.rightOpen = true
   const topBtnPerTab = () => {
     const out = {}
-    for (const t of ['notes', 'annos', 'refs', 'files']) {
+    for (const t of ['notes', 'annos', 'refs', 'chats', 'files']) {
       S.ui.libTab = t; client.render()
-      const b = host.querySelector('[data-import-center]')
-      out[t] = b ? textOf(b) : ''
+      const b = host.querySelector('.wd-note-list-head [data-import-center]')
+      out[t] = t === 'files' ? (S.ui.libTab === 'notes' && b ? textOf(b) : '') : (b ? textOf(b) : '')
     }
     return out
   }
   const perTab = topBtnPerTab()
-  check('批次3-12：四类素材页左栏底部都常驻唯一「导入」主按钮（同一位置 / 同一入口），页签行不再另设',
-    Object.values(perTab).every(t => t.includes('导入')) && host.querySelectorAll('.wd-lib-import-foot [data-import-center]').length === 1, perTab)
-  check('批次5：旧「资料」页签已移除（libTab=files 回落笔记页，界面不再出现「资料」页签）；批注页不再有「挑选批注…」按钮，操作入口收敛到左下「导入」',
+  check('批次3-12：导入只常驻笔记清单栏头（次要按钮，紧挨新建笔记左侧）；批注 / 文献 / 对话清单不常驻，左栏底部不再有导入',
+    perTab.notes.includes('导入') && perTab.files.includes('导入') && !perTab.annos && !perTab.refs && !perTab.chats && host.querySelectorAll('.wd-note-list-head [data-import-center]').length === 1 && !host.querySelector('.wd-lib-import-foot'), perTab)
+  check('批次5：旧「资料」页签已移除（libTab=files 回落笔记页，界面不再出现「资料」页签）；批注页不再有「挑选批注…」按钮，导入入口在笔记清单栏头',
     (() => { S.ui.libTab = 'files'; client.render(); return S.ui.libTab === 'notes' && !host.querySelector('.wd-lib-tab-file') && !host.querySelector('.wd-file-nav') })()
       && (() => {
         S.ui.libTab = 'annos'; client.render()
         const col = host.querySelector('.wd-anno-list-col')
         return !!col && ![...col.querySelectorAll('button')].some(b => textOf(b).includes('挑选批注')) && !col.querySelector('.wd-note-actions-row')
           && [...col.querySelectorAll('.wd-note-actions .wd-btn')].map(textOf).join(',') === '选择'
-          && textOf(host.querySelector('.wd-lib-import-foot')).includes('导入')
+          && !host.querySelector('.wd-lib-import-foot') && !col.querySelector('[data-import-center]')
       })())
   check('批次3-12：文献页同步按钮写明「同步」（title 说明从 Zotero 集合同步文献），上次同步时间降为细字',
     (() => { S.ui.libTab = 'refs'; client.render(); const b = host.querySelector('[data-ref-sync-zotero]'); return !!b && textOf(b) === '同步' && String(b.title || '').includes('Zotero') && !!host.querySelector('.wd-ref-sync-lbl') })())

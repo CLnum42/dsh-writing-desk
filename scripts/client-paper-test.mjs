@@ -234,9 +234,7 @@ check('CRLF 换行也能切出 2 块', crlf.length === 2 && crlf[0].text === 'a\
     /\.wd-ws\.write, \.wd-ws\.body \{ gap: var\(--wd-s-u10\); padding: var\(--wd-s-3\); \}/.test(css1d)
       && /\.wd-ws\.write > \.wd-outline, \.wd-ws\.body > \.wd-outline \{[^}]*border-radius: var\(--wd-r-md\);[^}]*overflow: hidden; \}/.test(css1d)
       && /\.wd-ws\.write > \.wd-materials, \.wd-ws\.write > \.wd-body-checks, \.wd-ws\.body > \.wd-materials, \.wd-ws\.body > \.wd-body-checks \{[^}]*border-radius: var\(--wd-r-md\);[^}]*overflow: hidden; \}/.test(css1d)
-      && /\.wd-ws\.write > \.wd-center, \.wd-ws\.body > \.wd-body-center \{[^}]*border-radius: var\(--wd-r-lg\);[^}]*box-shadow: var\(--wd-shadow-paper\);[^}]*overflow: hidden; \}/.test(css1d)
-      && /\.wd-ws\.write > \.wd-rail-u, \.wd-ws\.body > \.wd-rail-u \{[^}]*border: 1px solid var\(--wd-border-soft\);[^}]*border-radius: var\(--wd-r-md\);[^}]*background: var\(--wd-bg1\); \}/.test(css1d)
-      && /\.wd-org > \.wd-rail-u \{[^}]*border-radius: var\(--wd-r-md\);/.test(css1c))
+      && /\.wd-ws\.write > \.wd-center, \.wd-ws\.body > \.wd-body-center \{[^}]*border-radius: var\(--wd-r-lg\);[^}]*box-shadow: var\(--wd-shadow-paper\);[^}]*overflow: hidden; \}/.test(css1d))
   check('③④ 外壳标记与专注模式回归：③ 根节点带 write 类，④ 带 body 类；专注模式清空留白并把稿纸卡片边框 / 圆角 / 投影清零',
     /class: 'wd-ws write' \+/.test(shellSrc) && /class: 'wd-ws body' \+/.test(bodySrc)
       && /\.wd-app \.wd-ws\.write\.focus, \.wd-app \.wd-ws\.body\.focus \{ gap: 0; padding: 0; \}/.test(css1d)
@@ -426,12 +424,19 @@ check('CRLF 换行也能切出 2 块', crlf.length === 2 && crlf[0].text === 'a\
       && /\.wd-doc-toolbar-tools \.wd-rich-cmd-toolbar\.is-idle \.wd-rich-tool:disabled \{ opacity: 1; color: var\(--wd-text3\)/.test(read('01d-styles-paper-rich.js'))
       && !/\.wd-rich-cmd-toolbar\.is-idle \.wd-rich-group/.test(read('01d-styles-paper-rich.js'))
       && /'cite-here', '在当前节插入引用'/.test(read('20c-quick-jump.js')) && /'open-refs', '打开文献池'/.test(read('20c-quick-jump.js')) && /'zotero-sync', '同步 Zotero 集合'/.test(read('20c-quick-jump.js')))
-  check('折叠竖轨（批次 12）：文字组垂直居中 + 整条竖轨任意位置可点展开（素材类别图标不误触）+ 悬停整条有反馈',
-    /\.wd-rail \{[^}]*justify-content: center;[^}]*cursor: pointer;/.test(read('01b-styles-panels.js'))
-      && /t\.closest\('\.wd-rail-cat'\)\) return/.test(read('19a-render-shell.js'))
-      && /onClick: e => \{ if \(e && e\.stopPropagation\) e\.stopPropagation\(\); expand\(\) \}/.test(read('19a-render-shell.js'))
-      && /\.wd-lib-cat-rail \.wd-rail-expand \{ position: absolute; top: 50%; left: 50%; transform: translate\(-50%, -50%\); \}/.test(read('01d-styles-paper-rich.js'))
-      && /\.wd-org > \.wd-rail-u:hover,\s*\.wd-lib-body\.notes3 > \.wd-rail-u:hover/.test(read('01d-styles-paper-rich.js')))
+  check('左右栏开关：无竖轨、栏头无折叠箭头；中栏两端统一面板图标开关（按下态 / aria-pressed / tooltip / 快捷键）',
+    !/wd-rail|wd-rail-u|wd-rail-expand|wd-lib-cat-rail|wd-pane-collapse/.test(read('01b-styles-panels.js') + read('01c-styles-notes-board.js') + read('01d-styles-paper-rich.js'))
+      && !/renderRail|renderPaneCollapseBtn/.test(read('19a-render-shell.js') + read('19b-render-outline.js'))
+      && /function renderPaneToggle\(side, opts = \{\}\)/.test(read('18d-render-actions.js'))
+      && /ic\(isLeft \? 'panelLeft' : 'panelRight', 15\)/.test(read('18d-render-actions.js'))
+      && /'aria-pressed': String\(open\)/.test(read('18d-render-actions.js'))
+      && /⌥⌘\$\{key\}/.test(read('18d-render-actions.js'))
+      && /\.wd-pane-toggle\.on \{[^}]*color: var\(--wd-accent\);[^}]*background: var\(--wd-accent-soft\)/.test(read('01a-styles.js'))
+      && /renderPaneToggle\('left'\)/.test(read('19q-editor-chrome.js')) && /renderPaneToggle\('right'\)/.test(read('19q-editor-chrome.js'))
+      && /renderPaneToggle\('left'\)/.test(read('19na-board-plan-rich.js')) && /renderPaneToggle\('right'\)/.test(read('19na-board-plan-rich.js'))
+      && /libLeftPaneToggle\(\)/.test(read('19e1-render-library.js')) && /libRightPaneToggle\(\)/.test(read('19e1-render-library.js'))
+      && /ic\('panelLeft', 15\)/.test(read('19a1-render-shell.js')) && /ic\('panelRight', 15\)/.test(read('19a1-render-shell.js'))
+      && !/wd-rail/.test(read('19a1-render-shell.js') + read('19n1-organize-board.js') + read('19r1-body-flow.js') + read('19e-render-library.js')))
   // 第四批 · 表单与空态把话说清楚
   check('第四批 4.1：新建项目弹窗字段错误就近挂载（nameErr / zErr）+ 输入即清除 + 红框 aria-invalid',
     /dataset: \{ fieldErr: 'name' \}/.test(read('08-actions-projects.js')) && /dataset: \{ fieldErr: 'zotero' \}/.test(read('08-actions-projects.js'))

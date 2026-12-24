@@ -316,7 +316,7 @@
         : emptyState({ icon: 'file', title: '还没有章节', hint: '点右上「＋ 章节」添加，或导入大纲 / 完整稿件。' })
     }
 
-    /** 大纲头部（三种视图同一套：标题 + 「＋ 章节」菜单（新建 / 导入都收在这里）+ 更多 + 收起大纲）。 */
+    /** 大纲头部（三种视图同一套：标题 + 「＋ 章节」菜单（新建 / 导入都收在这里）+ 更多；收起走中栏两端的栏开关）。 */
     function renderOutlineHead(variant = 'write') {
       const isOrg = variant === 'organize'
       const archived = projectIsArchived()
@@ -354,7 +354,6 @@
             { icon: 'warn', label: issues.total ? `引用检查（${issues.total} 处待处理）` : '引用检查', onClick: checkIssuesDialog },
           ], 'right'),
         }, ic('more', 14)),
-        renderPaneCollapseBtn('left', { label: '收起大纲', className: 'wd-outline-collapse', closeKey: 'outline-left' }),
       )
     }
 

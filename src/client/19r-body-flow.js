@@ -311,7 +311,6 @@
       const header = renderPaneHeader({
         scope: '整书', scopeTitle: '范围：整书（当前项目全部章节与文献池）',
         className: 'wd-side-head',
-        onClose: () => togglePane('right'), closeTitle: '收起右栏面板', side: 'right', closeKey: 'body-right',
       })
       const tabs = renderBodyRightTabs()
       let content

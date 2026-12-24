@@ -520,30 +520,10 @@
       applyAppearance()
     }
 
-    /** 批次 12：所有左右栏共用的收起/展开按钮（方向箭头：左栏 ‹ 收起、右栏 › 收起；展开时箭头反向）。 */
-    function renderPaneCollapseBtn(side, opts = {}) {
-      const isLeft = side === 'left'
-      const key = isLeft ? '[' : ']'
-      const label = opts.label || (isLeft ? '收起左栏' : '收起右栏')
-      const title = opts.expand ? `展开${label.replace(/^收起/, '').replace(/^展开/, '') || (isLeft ? '左栏' : '右栏')}（⌥⌘${key}）` : `${label}（⌥⌘${key}）`
-      const icon = opts.expand ? (isLeft ? 'right' : 'left') : (isLeft ? 'left' : 'right')
-      const ds = {}
-      if (opts.closeKey) ds.paneClose = opts.closeKey
-      if (opts.expand) ds.paneExpand = side
-      return h('button', {
-        class: 'wd-iconbtn wd-pane-close wd-pane-collapse' + (opts.expand ? ' wd-pane-expand' : '') + (opts.className ? ' ' + opts.className : ''),
-        type: 'button', title, 'aria-label': opts.expand ? `展开${isLeft ? '左栏' : '右栏'}` : (label || (isLeft ? '收起左栏' : '收起右栏')),
-        dataset: ds,
-        onClick: e => { if (e && e.stopPropagation) e.stopPropagation(); if (typeof opts.onClick === 'function') opts.onClick(e); else togglePane(side) },
-      }, ic(icon, 14))
-    }
-
-    /** 统一栏头（#9 / 批次 12）：标题 + 范围芯片 + 操作 + 方向箭头收起按钮（所有栏共用同一组件）。 */
+    /** 统一栏头（#9）：标题 + 范围芯片 + 操作；收起/展开左右栏统一由中栏两端的开关负责，栏头不再放折叠箭头。 */
     function renderPaneHeader(opts = {}) {
       const title = opts.title != null ? String(opts.title) : ''
       const scope = opts.scope ? String(opts.scope) : ''
-      const side = opts.side || (opts.closeKey === 'lib-left' ? 'left' : (opts.closeKey === 'lib-right' ? 'right' : null))
-      const hasClose = !!(opts.onClose || side)
       const titleNode = !title
         ? null
         : (typeof opts.onTitleClick === 'function'
@@ -555,44 +535,6 @@
         opts.meta || null,
         h('span', { class: 'grow' }),
         opts.actions || null,
-        hasClose
-          ? (side ? renderPaneCollapseBtn(side, {
-              label: opts.closeTitle || (side === 'left' ? '收起左栏' : '收起右栏'),
-              closeKey: opts.closeKey, className: opts.closeClass, onClick: opts.onClose,
-            }) : h('button', {
-              class: 'wd-iconbtn wd-pane-close' + (opts.closeClass ? ' ' + opts.closeClass : ''), type: 'button',
-              title: opts.closeTitle || '收起面板', 'aria-label': opts.closeTitle || '收起面板',
-              dataset: { paneClose: opts.closeKey || '1' },
-              onClick: opts.onClose,
-            }, ic('close', 13)))
-          : null,
-      )
-    }
-
-    /** 批次 12：统一竖轨（收起后的展开条）——顶部箭头 + 竖排名称，点击展开；素材页可在后面追加类别图标。
-     *  整条竖轨任意位置都可点击展开（类别图标自己处理点击，不触发展开）。 */
-    function renderRail(side, label, opts = {}) {
-      const txt = label || (side === 'left' ? tr('大纲') : tr('材料'))
-      const name = opts.name || (side === 'left'
-        ? (txt === '分类' ? '分类目录' : txt === '素材' ? '素材导航' : '章节大纲')
-        : (txt === '检查' ? '全稿检查' : txt === '大纲' ? '章节大纲' : txt === '笔记' ? '笔记详情' : txt === '文献' ? '文献详情' : txt === '批注' ? '批注详情' : txt === '对话' ? '对话详情' : '本节资料板'))
-      const expand = () => togglePane(side)
-      return h('div', {
-        class: 'wd-rail wd-rail-u' + (opts.className ? ' ' + opts.className : ''), dataset: { paneRail: side },
-        role: 'navigation', 'aria-label': name,
-        onClick: e => {
-          const t = e && e.target
-          if (t && t.closest && t.closest('.wd-rail-cat')) return
-          expand()
-        },
-      },
-        h('button', {
-          class: 'wd-rail-expand', type: 'button',
-          title: '展开' + name + '（⌥⌘' + (side === 'left' ? '[' : ']') + '）',
-          'aria-label': '展开' + name,
-          onClick: e => { if (e && e.stopPropagation) e.stopPropagation(); expand() },
-        }, ic(side === 'left' ? 'right' : 'left', 13), h('span', { class: 'wd-rail-t' }, txt)),
-        opts.icons || null,
       )
     }
 

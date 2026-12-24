@@ -211,7 +211,7 @@ function paintFilterChips(host, chips, onRemove, opts = {}) {
             },
           }, label, h('span', { class: 'wd-seg-n' }, String(n))))))
       }
-      // 列表栏头右端的操作簇：列表模式动作（选择 / 条件出现的建议归类）+ 唯一的类别主操作（新建笔记）
+      // 列表栏头右端的操作簇：列表模式动作（选择 / 条件出现的建议归类）+ 导入 + 唯一的类别主操作（新建笔记）；导入只在笔记清单常驻
       const archived = projectIsArchived()
       const noteActions = h('div', { class: 'wd-note-actions' },
         h('button', {
@@ -235,18 +235,20 @@ function paintFilterChips(host, chips, onRemove, opts = {}) {
           }, ic('spark', 13), '建议归类')
           : null,
         h('button', {
+          class: 'wd-btn wd-btn-sm wd-note-import-btn', type: 'button', dataset: { importCenter: '1' },
+          disabled: archived,
+          title: archived ? '项目已归档，当前为只读；取消归档后才能导入' : '导入：从 Zotero 或本地文件导入（转为笔记）',
+          'aria-haspopup': 'dialog',
+          onClick: () => openImportCenter('zotero'),
+        }, ic('download', 13), '导入'),
+        h('button', {
           class: 'wd-btn wd-btn-sm wd-btn-primary wd-note-new-btn', type: 'button', dataset: { noteNew: '1' },
           title: '新建笔记：可选空白 / 文献笔记 / 观点卡 / 问题模板',
           'aria-haspopup': 'menu',
           onClick: e => openNoteTemplateMenu(e.currentTarget),
         }, ic('plus', 13), '新建笔记'),
       )
-      const navToggle = h('button', {
-        class: 'wd-iconbtn wd-note-nav-toggle', type: 'button',
-        title: '展开 / 收起素材导航', 'aria-label': '展开或收起素材导航',
-        'aria-expanded': String(S.ui.leftOpen !== false),
-        onClick: e => toggleLibNavControl(e.currentTarget),
-      }, ic('rows', 14))
+      const navToggle = libLeftPaneToggle()
       const shown = () => sortedNotes((authorNotes()).filter(n => notePassesFilter(n, S.ui.noteFilter.trim().toLowerCase())))
       const paintChips = () => paintFilterChips(chipsHost, noteFilterChips(), () => { paintNav(); renderList(); closeNoteNavDrawer() }, { noteChip: true })
       const renderList = () => {
@@ -319,6 +321,7 @@ function paintFilterChips(host, chips, onRemove, opts = {}) {
             h('div', { class: 'wd-note-list-head-main' }, scopeTitle, scopeCount),
             clearBtn,
             noteActions,
+            libRightPaneToggle(),
           ),
           stateHost,
           h('div', { class: 'wd-left-tools wd-note-tools-row' }, search, sortSel),
@@ -335,7 +338,7 @@ function paintFilterChips(host, chips, onRemove, opts = {}) {
         const hasNotes = authorNotes().length
         return hasNotes ? emptyState({ icon: 'search', title: '没有匹配的笔记。' })
           : emptyState({
-            icon: 'note', title: '还没有笔记', hint: '点右上「新建笔记」，或用左下「导入」。',
+            icon: 'note', title: '还没有笔记', hint: '点「新建笔记」或「导入」开始；导入可来自 Zotero 或本地文件。',
             action: [
               h('button', { class: 'wd-btn wd-btn-sm wd-btn-primary', type: 'button', 'aria-haspopup': 'menu', title: '新建笔记：可选空白 / 文献笔记 / 观点卡 / 问题模板', onClick: e => openNoteTemplateMenu(e.currentTarget) }, ic('plus', 13), '新建笔记'),
               h('button', { class: 'wd-btn wd-btn-sm', type: 'button', 'aria-haspopup': 'dialog', onClick: () => openImportCenter('zotero') }, ic('download', 13), '导入…'),

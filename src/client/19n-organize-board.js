@@ -363,8 +363,18 @@
 
     /* —— 中栏：选中章节的资料板 —— */
 
+    /** 门禁页顶条：中栏没有规划稿工具栏时也要保留左右栏开关（否则收起栏后无处展开）。 */
+    function boardGateBar() {
+      return h('div', { class: 'wd-org-gate-bar' },
+        renderPaneToggle('left'),
+        h('span', { class: 'grow' }),
+        renderPaneToggle('right'),
+      )
+    }
+
     function boardGate() {
       return h('section', { class: 'wd-org-board gate', 'aria-label': '大纲规划' },
+        boardGateBar(),
         h('div', { class: 'wd-org-gate' },
           h('div', { class: 'wd-org-gate-t' }, '先在大纲里搭出章节，再写规划、挂笔记'),
           h('div', { class: 'wd-org-gate-s' }, '左栏搭大纲，中栏写规划，右栏拖笔记。'),
@@ -374,6 +384,7 @@
 
     function boardPickGate() {
       return h('section', { class: 'wd-org-board gate', 'aria-label': '大纲规划' },
+        boardGateBar(),
         h('div', { class: 'wd-org-gate' },
           h('div', { class: 'wd-org-gate-t' }, '先在左侧选择一个节点'),
           h('div', { class: 'wd-org-gate-s' }, '点左栏节点，中栏显示其规划稿；可直接写正文，也能从右栏拖笔记挂到本节。'),

@@ -10,8 +10,8 @@
     function renderFocusEdges() {
       if (!S.ui.focusMode) return null
       return [
-        h('button', { class: 'wd-focus-edge is-left' + (S.ui.focusPane === 'left' ? ' on' : ''), type: 'button', title: '调出大纲（⌥⌘[）', 'aria-label': '调出大纲', onClick: () => togglePane('left') }, '大纲'),
-        h('button', { class: 'wd-focus-edge is-right' + (S.ui.focusPane === 'right' ? ' on' : ''), type: 'button', title: '调出右栏（⌥⌘]）', 'aria-label': '调出右栏', onClick: () => togglePane('right') }, '右栏'),
+        h('button', { class: 'wd-pane-toggle is-left' + (S.ui.focusPane === 'left' ? ' on' : ''), type: 'button', title: '调出左栏（⌥⌘[）', 'aria-label': '调出左栏', 'aria-pressed': String(S.ui.focusPane === 'left'), dataset: { paneToggle: 'left' }, onClick: () => togglePane('left') }, ic('panelLeft', 15)),
+        h('button', { class: 'wd-pane-toggle is-right' + (S.ui.focusPane === 'right' ? ' on' : ''), type: 'button', title: '调出右栏（⌥⌘]）', 'aria-label': '调出右栏', 'aria-pressed': String(S.ui.focusPane === 'right'), dataset: { paneToggle: 'right' }, onClick: () => togglePane('right') }, ic('panelRight', 15)),
       ]
     }
 
@@ -30,9 +30,9 @@
       // 宽屏：助手接管右栏的同一个位置（不再在右栏右边再开一栏）
       const awDock = assistantV2DockedRail()
       return h('div', { class: 'wd-ws write' + (S.ui.focusMode ? ' focus' : '') },
-        showLeft ? [renderOutlinePane(), renderPaneSplitter('left')] : renderRail('left'),
+        showLeft ? [renderOutlinePane(), renderPaneSplitter('left')] : null,
         h('div', { class: 'wd-center', 'data-region': 'center' }, renderEditorPane()),
-        awDock ? [renderPaneSplitter('ai'), renderAssistantV2DockPane()] : (showRight ? [renderPaneSplitter('right'), renderMaterialsPane()] : renderRail('right')),
+        awDock ? [renderPaneSplitter('ai'), renderAssistantV2DockPane()] : (showRight ? [renderPaneSplitter('right'), renderMaterialsPane()] : null),
         S.ui.focusMode ? renderFocusEdges() : null,
         S.ui.focusMode ? renderFocusOverlay('left', renderOutlinePane()) : null,
         S.ui.focusMode ? renderFocusOverlay('right', renderMaterialsPane()) : null,

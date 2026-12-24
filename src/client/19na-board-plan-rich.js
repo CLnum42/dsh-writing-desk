@@ -459,6 +459,8 @@ function boardPlanBuildChrome(hit, sections) {
   // 批次 3（#13）：大纲是人的思考现场，不再常驻「AI 规划 / 检查大纲」按钮——需要时去助手的「任务 ▾」里对话（检查大纲 / AI 规划）
   const topbar = h('div', { class: 'wd-doc-toolbar wd-chapter-actions wd-plan-toolbar' },
     h('div', { class: 'wd-doc-toolbar-left wd-chapter-actions-left' },
+      renderPaneToggle('left'),
+      h('span', { class: 'wd-doc-sep', 'aria-hidden': 'true' }),
       historyBar,
       h('span', { class: 'wd-doc-sep', 'aria-hidden': 'true' }),
       buildFocusToolbarBtn(),
@@ -467,6 +469,8 @@ function boardPlanBuildChrome(hit, sections) {
     h('span', { class: 'grow' }),
     metaBtn,
     primaryBtn,
+    h('span', { class: 'wd-doc-sep wd-doc-sep-end', 'aria-hidden': 'true' }),
+    renderPaneToggle('right'),
   )
   const wordEl = h('span', { class: 'wd-draft-words' }, '0 字')
   const noteEl = h('span', { class: 'wd-plan-foot-note' }, '0 条笔记')

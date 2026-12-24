@@ -250,3 +250,25 @@ function assistantWorkspaceCallRequest(pid, path, method, body) {
         onClick: e => { if (e && e.stopPropagation) e.stopPropagation(); if (typeof onClick === 'function') onClick(e) },
       }, ic('left', 14), h('span', { class: 'wd-pane-back-t' }, text))
     }
+
+    /** 中栏两端的左/右栏开关：统一面板图标 + 按下态（该栏正开着时高亮）；左开关贴中栏左端，右开关贴中栏右端。
+     *  助手停靠占据右栏时，右开关即「收起助手」（点击关助手，不再出现点了没反应的空开关）。 */
+    function renderPaneToggle(side, opts = {}) {
+      const isLeft = side === 'left'
+      const key = isLeft ? '[' : ']'
+      const awDock = !isLeft && opts.assist !== false && assistantV2DockedRail()
+      const name = opts.name || (awDock ? '助手' : (isLeft ? '左栏' : '右栏'))
+      const open = awDock ? true : (opts.open != null ? !!opts.open : (isLeft ? S.ui.leftOpen !== false : (S.ui.rightOpen !== false && (S.ui.mode !== 'body' || S.ui.bodyPane !== false))))
+      const tip = `${open ? '收起' : '展开'}${name}（⌥⌘${key}）`
+      return h('button', {
+        class: 'wd-iconbtn wd-pane-toggle is-' + side + (open ? ' on' : '') + (opts.className ? ' ' + opts.className : ''),
+        type: 'button', title: tip, 'aria-label': `${open ? '收起' : '展开'}${name}`,
+        'aria-pressed': String(open), dataset: { paneToggle: side },
+        onClick: e => {
+          if (e && e.stopPropagation) e.stopPropagation()
+          if (typeof opts.onClick === 'function') opts.onClick(e)
+          else if (awDock) closeAssistantV2()
+          else togglePane(side)
+        },
+      }, ic(isLeft ? 'panelLeft' : 'panelRight', 15))
+    }
