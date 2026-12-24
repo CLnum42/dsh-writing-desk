@@ -3329,9 +3329,9 @@ button.wd-side-issue-btn:focus-visible { outline: 2px solid var(--wd-accent-ring
 .wd-pane-head-u .grow { flex: 1; min-width: 4px; }
 .wd-pane-head-u .wd-pane-close { flex: none; }
 /* 右栏详情卡：栏头标题（列表名：笔记 / 批注 / 文献 / 对话 / 大纲）本身就是返回列表的按钮，不再另设返回箭头 */
-.wd-pane-back { flex: 0 1 auto; min-width: 0; display: inline-flex; align-items: center; gap: var(--wd-s-u4); margin: calc(-1 * var(--wd-s-u2)) 0 calc(-1 * var(--wd-s-u2)) calc(-1 * var(--wd-s-u5)); padding: var(--wd-s-u2) var(--wd-s-u5) var(--wd-s-u2) var(--wd-s-u3); border: 0; border-radius: var(--wd-r-sm); background: transparent; font-family: inherit; color: var(--wd-text); text-align: left; cursor: pointer; transition: var(--wd-t); }
+.wd-pane-back { flex: none; display: inline-flex; align-items: center; gap: var(--wd-s-u4); margin: calc(-1 * var(--wd-s-u2)) 0 calc(-1 * var(--wd-s-u2)) calc(-1 * var(--wd-s-u5)); padding: var(--wd-s-u2) var(--wd-s-u5) var(--wd-s-u2) var(--wd-s-u3); border: 0; border-radius: var(--wd-r-sm); background: transparent; font-family: inherit; color: var(--wd-text); text-align: left; cursor: pointer; transition: var(--wd-t); }
 .wd-pane-back .wd-ic { flex: none; color: var(--wd-text3); transition: var(--wd-t); }
-.wd-pane-back .wd-pane-back-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wd-pane-back .wd-pane-back-t { white-space: nowrap; }
 .wd-pane-back:hover { background: var(--wd-hover); color: var(--wd-accent); }
 .wd-pane-back:hover .wd-ic { color: var(--wd-accent); }
 .wd-pane-back:focus-visible { outline: 2px solid var(--wd-accent); outline-offset: 1px; }

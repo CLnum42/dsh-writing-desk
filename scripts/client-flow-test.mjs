@@ -2962,7 +2962,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
       && !/dockOpenNote|dockOpenChat|renderDockPane|renderNotePeekDrawer|peekStep|dockNote/.test(peekGone))
   check('右栏详情卡统一为「栏头标题即返回」：无 wd-lib-detail-back 按钮及其样式，wd-pane-back 样式齐全',
     !/wd-lib-detail-back/.test(cssAll) && !/wd-lib-detail-back/.test(readClientFile('19g2-render-lib-detail.js')) + readClientFile('19g3-render-lib-detail.js') + readClientFile('19g4-render-lib-detail.js')
-      && /\.wd-pane-back\s*\{/.test(cssAll) && /\.wd-pane-back:hover\s*\{/.test(cssAll) && /\.wd-pane-back:focus-visible\s*\{/.test(cssAll)
+      && /\.wd-pane-back\s*\{[^}]*flex: none;/.test(cssAll) && /\.wd-pane-back:hover\s*\{/.test(cssAll) && /\.wd-pane-back:focus-visible\s*\{/.test(cssAll)
       && /\.wd-peek-dock\s*\{/.test(cssAll) === false && /\.wd-peek\s*\{/.test(cssAll) === false)
 
   S.data.outline = prevOutline
