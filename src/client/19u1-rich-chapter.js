@@ -203,7 +203,7 @@ async function mountRichChapterEditor(chapter, host, opts = {}) {
       try {
         plain = materialInsertText('note', note)
       } catch { plain = '' }
-      return String(plain || '').replace(/^>\s?/gm, '').replace(/\n{3,}/g, '\n\n').trim()
+      return String(plain || '').replace(/^>\s/gm, '').replace(/\n{3,}/g, '\n\n').trim()
     }
     const noteDropHint = dm => {
       if (!dm || dm.kind !== 'note') return ''

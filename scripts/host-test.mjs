@@ -3024,6 +3024,12 @@ console.log('zotero import unit ok')
   if (o2.hasDoc) throw new Error('legacy draft save should invalidate rich doc')
   const g3 = await J('GET', `/projects/${cp}/chapters/c_doc/doc`)
   if (g3.hasDoc !== false || !JSON.stringify(g3.doc).includes('旧接口改后的正文')) throw new Error('invalidated doc should be re-derived from new draft')
+  // 整树 PUT 带 draft 不带 doc（旧文本调用）：正文以提交的 draft 为准，不能被旧 JSON 文档重算覆盖
+  await J('PUT', `/projects/${cp}/chapters/c_doc/doc`, { doc: newDoc, baseHash: g3.baseHash })
+  await J('PUT', `/projects/${cp}/outline`, { chapters: [{ id: 'c_doc', title: '旧文本整树提交', draft: '整树提交的新正文' }] })
+  const o4 = (await J('GET', `/projects/${cp}/outline`)).chapters[0]
+  if (o4.draft !== '整树提交的新正文') throw new Error('PUT /outline with draft only should keep submitted draft: ' + o4.draft)
+  if (o4.hasDoc) throw new Error('PUT /outline with changed draft should invalidate old doc')
   console.log('chapter rich doc save / lazy migrate / structure preserve / legacy invalidate ok')
 }
 

@@ -585,7 +585,7 @@ export function insertRichBlock(view, type, attrs) {
 export function insertRichPlainText(view, text, rawPos) {
   if (!view || !view.state) return false
   const clean = normalizePasteText(String(text == null ? '' : text))
-  const lines = clean.replace(/\r\n?/g, '\n').split(/\n+/).map(line => line.replace(/^>\s?/, '').trim()).filter(Boolean)
+  const lines = clean.replace(/\r\n?/g, '\n').split(/\n+/).map(line => line.replace(/^>\s/, '').trim()).filter(Boolean)
   if (!lines.length) return false
   const nodes = lines.map(line => richSchema.nodes.paragraph.create(null, [richSchema.text(line)]))
   try {
@@ -611,7 +611,7 @@ export function insertRichPlainText(view, text, rawPos) {
 export function insertRichTextWithCitation(view, text, citationAttrs, rawPos) {
   if (!view || !view.state) return false
   const clean = normalizePasteText(String(text == null ? '' : text))
-  const lines = clean.replace(/\r\n?/g, '\n').split(/\n+/).map(line => line.replace(/^>\s?/, '').trim()).filter(Boolean)
+  const lines = clean.replace(/\r\n?/g, '\n').split(/\n+/).map(line => line.replace(/^>\s/, '').trim()).filter(Boolean)
   if (!lines.length) return false
   const citeType = richSchema.nodes.citation
   const key = String((citationAttrs && citationAttrs.key) || '').trim()

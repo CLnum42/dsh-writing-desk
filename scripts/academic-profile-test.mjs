@@ -168,4 +168,14 @@ check('中文期刊 Profile：宋体正文 / 黑体标题 / 1.5 倍行距 / 首�
   const p2 = parseProjectMetaResult('{"abstract":"甲乙丙丁戊己庚辛壬癸甲乙丙丁戊己庚辛壬癸","keywords":[]}', { kind: 'abstract', maxAbstract: 10 })
   check('解析：只生成摘要时忽略关键词并按上限截断', p2.keywords.length === 0 && p2.abstract.length <= 80, p2)
 }
+/* 8. DOI 检查字段名（Zotero 投影是 DOI 大写） */
+{
+  const doiProf = normalizeStyleProfile({ genre: 'paper', citation: { requireDoi: true } })
+  const baseRef = { key: 'k1', itemType: 'journalArticle', title: 'T', creators: [{ lastName: 'A', creatorType: 'author' }], publication: 'J', date: '2020' }
+  const ch = [{ id: 'c1', title: 'C1', draft: '正文[[cite:k1]]', refKeys: ['k1'], children: [] }]
+  const withDoi = runAcademicChecks({ project: { name: 'x' }, chapters: ch, notes: [], refs: [{ ...baseRef, DOI: '10.1/x' }], profile: doiProf })
+  const noDoi = runAcademicChecks({ project: { name: 'x' }, chapters: ch, notes: [], refs: [baseRef], profile: doiProf })
+  check('DOI 检查认 Zotero 的大写 DOI 字段，缺 DOI 才报', !withDoi.issues.some(i => i.ruleId === 'citation.ref.doi') && noDoi.issues.some(i => i.ruleId === 'citation.ref.doi'))
+}
+
 console.log(`\n${passed} checks passed`)

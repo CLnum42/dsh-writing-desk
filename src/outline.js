@@ -174,7 +174,8 @@ export function mergeOutlinePayload(input, existingChapters) {
     const next = { ...n, children: walk(n.children) }
     if (prev) {
       if (!hasOwn(n, 'draft') && !hasOwn(n, 'doc')) next.draft = typeof prev.draft === 'string' ? prev.draft : ''
-      if (!hasOwn(n, 'doc') && prev.doc && typeof prev.doc === 'object') next.doc = prev.doc
+      // 提交带 draft 但不带 doc（旧文本调用）时不能把旧 doc 带进来：makeChapter 会以 doc 为准重算 draft，覆盖提交的新正文
+      if (!hasOwn(n, 'doc') && !hasOwn(n, 'draft') && prev.doc && typeof prev.doc === 'object') next.doc = prev.doc
       if (!hasOwn(n, 'planDoc') && prev.planDoc && typeof prev.planDoc === 'object') next.planDoc = prev.planDoc
       if (!hasOwn(n, 'comments') && Array.isArray(prev.comments)) next.comments = prev.comments
     }

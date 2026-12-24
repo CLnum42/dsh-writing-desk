@@ -23,7 +23,7 @@
         try { body = noteReadableText(raw) } catch { body = notePlainText(raw) }
         body = String(body || '')
       }
-      return String(body || '').replace(/^>\s?/gm, '').replace(/\n{3,}/g, '\n\n').trim()
+      return String(body || '').replace(/^>\s/gm, '').replace(/\n{3,}/g, '\n\n').trim()
     }
 
     /** 在正文光标处插入纯文字；正文没有焦点 / 没有记录光标时插到本章末尾。 */

@@ -285,7 +285,7 @@ function boardPlanTextBlocks(text) {
 
 /** 批注摘录 + 自动引用 → 规划稿块（最后一段末尾挂 citation 节点）。 */
 function boardPlanAnnotationBlocks(plan) {
-  const lines = String(plan.text || '').replace(/\r\n?/g, '\n').split(/\n+/).map(s => s.replace(/^>\s?/, '').trim()).filter(Boolean)
+  const lines = String(plan.text || '').replace(/\r\n?/g, '\n').split(/\n+/).map(s => s.replace(/^>\s/, '').trim()).filter(Boolean)
   if (!lines.length) return []
   const blocks = lines.map(line => ({ type: 'paragraph', content: [{ type: 'text', text: line }] }))
   const last = blocks[blocks.length - 1]

@@ -242,8 +242,8 @@ export function runAcademicChecks(input = {}) {
         chapterId: '', action: 'refs',
       })
     }
-    if (req.requireDoi && !String(r.doi || '').trim()) {
-      push('citations', 'info', 'citation.ref.doi', `文献缺少 DOI：${String(r.title || r.key).slice(0, 40)}`, '当前规范要求 DOI，请在文献条目中补全。', { action: 'refs' })
+    if ((p.citation && p.citation.requireDoi) || req.requireDoi) {
+      if (!String(r.DOI || r.doi || '').trim()) push('citations', 'info', 'citation.ref.doi', `文献缺少 DOI：${String(r.title || r.key).slice(0, 40)}`, '当前规范要求 DOI，请在文献条目中补全。', { action: 'refs' })
     }
   }
 

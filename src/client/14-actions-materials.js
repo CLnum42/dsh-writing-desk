@@ -17,7 +17,7 @@
       const raw = noteText(n)
       let plain = ''
       try { plain = noteReadableText(raw)} catch { plain = notePlainText(raw) }
-      return String(plain || '').replace(/^>\s?/gm, '').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim()
+      return String(plain || '').replace(/^>\s/gm, '').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim()
     }
 
     /** 批注对应的文献引用：key = Zotero 条目 key（文献未收录时为空串），locator = 页码；preview 为展示用引文串。 */
@@ -65,7 +65,7 @@
         const raw = noteText(it)
         let plain = ''
         try { plain = noteReadableText(raw) } catch { plain = notePlainText(raw) }
-        return String(plain || '').replace(/^>\s?/gm, '').replace(/\n{3,}/g, '\n\n').trim()
+        return String(plain || '').replace(/^>\s/gm, '').replace(/\n{3,}/g, '\n\n').trim()
       }
       if (kind === 'annotation') {
         const quote = annotationQuoteText(it)

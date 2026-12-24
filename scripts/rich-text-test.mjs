@@ -409,5 +409,13 @@ check('循环结构不抛异常（深度保护）', survived)
     figHtml)
 }
 
+// 段首比较式不能被当成 Markdown 引用前缀剥掉（审查修复）
+{
+  const cmp = normalizeRichDoc({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: '>= 5 时结论成立' }] }] })
+  check('段首「>=」等比较式不被当作引用前缀剥离', richDocToPlainText(cmp) === '>= 5 时结论成立', richDocToPlainText(cmp))
+  const q = normalizeRichDoc({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: '> 引用文字' }] }] })
+  check('段首「> 」引用前缀仍按旧规则剥离', richDocToPlainText(q) === '引用文字', richDocToPlainText(q))
+}
+
 if (fails) { console.error(`\n${fails} / ${total} 项失败`); process.exit(1) }
 console.log(`\nrich text ok（${total} 项）`)

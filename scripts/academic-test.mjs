@@ -3,6 +3,7 @@ import { createAcademicContext, transformAcademicMarkdown } from '../src/academi
 import { formatDocument } from '../src/citations.js'
 import { readZip } from '../src/files.js'
 import { buildCanonicalBaseline, canonicalizeImportedBody } from '../src/export-roundtrip.js'
+import { parseBlocks } from '../src/docx-markdown.js'
 
 let fails = 0
 function check(name, cond, extra) { if (!cond) { fails++; console.error('FAIL:', name, extra ?? '') } else console.log('ok:', name) }
@@ -144,6 +145,29 @@ check('DOCX 尾注正文内引用按样式格式化', nDocx.includes('参见 [1]
   const fTpl = buildDocx({ title: '测试', docTitle: '测试', chapters: fCh, formatted: fMd, references: [], noteStyle: 'footnote', layout: { styleProfile: { basedOn: 'zh-journal-gb7714', tables: { style: 'three-line' } } }, tableFills: fFills })
   const fTplXml = readZip(fTpl).read('word/document.xml').toString('utf8')
   check('三线表下自定义底色仍保留', fTplXml.includes('w:fill="FFD966"') && fTplXml.includes('w:fill="E7F3E7"') && !fTplXml.includes('w:fill="F2F2F2"'), (fTplXml.match(/<w:shd[^>]*>/g) || []).join(' '))
+}
+
+// 并发导出的引用格式化不能因共享 /g 正则 lastIndex 串位（审查修复）
+{
+  const refs2 = [
+    { key: 'k1', title: 'A', creators: [{ lastName: '张三' }], date: '2020' },
+    { key: 'k2', title: 'B', creators: [{ lastName: '李四' }], date: '2021' },
+  ]
+  const delayed = { getCitation: async ({ itemKeys }) => { await new Promise(r => setTimeout(r, 5)); return { content: `(${itemKeys.join(',')})` } } }
+  const ch2 = [{ id: 'c1', title: 'C', draft: '甲[[cite:k1]]乙[[cite:k2]]丙', children: [] }]
+  const [a, b] = await Promise.all([
+    formatDocument({ chapters: ch2, refs: refs2, styleKey: 'apa', zotero: delayed }),
+    formatDocument({ chapters: ch2, refs: refs2, styleKey: 'apa', zotero: delayed }),
+  ])
+  check('并发 formatDocument 不重复 / 不漏渲染引用', a.formatted.get('c1') === '甲(k1)乙(k2)丙' && b.formatted.get('c1') === '甲(k1)乙(k2)丙', JSON.stringify([a.formatted.get('c1'), b.formatted.get('c1')]))
+}
+
+// 表格后的普通段落再出现「注：」，不能误判成紧跟表格的表注（审查修复）
+{
+  const pb1 = parseBlocks('| A | B |\n| --- | --- |\n| 1 | 2 |\n\n注：表注紧跟表格')
+  check('紧跟表格的「注：」仍是表注', pb1.map(b => b.type).join(',') === 'table,tablenote', pb1.map(b => b.type).join(','))
+  const pb2 = parseBlocks('| A | B |\n| --- | --- |\n| 1 | 2 |\n\n普通段落\n\n注：跟在普通段落后面')
+  check('普通段落之后的「注：」不再被当成表注', pb2.map(b => b.type).join(',') === 'table,p,p', pb2.map(b => b.type).join(','))
 }
 
 if (fails) { console.error(`academic test failed: ${fails}`); process.exit(1) }

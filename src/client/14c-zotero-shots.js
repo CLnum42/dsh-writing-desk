@@ -135,7 +135,7 @@ async function buildNoteInsertBlocks(note, text) {
   const blocks = []
   let shots = 0
   for (const rawLine of lines) {
-    const line = String(rawLine || '').replace(/^>\s?/, '').trim()
+    const line = String(rawLine || '').replace(/^>\s/, '').trim()
     if (!line) continue
     const m = ZOTERO_SHOT_PLACEHOLDER_LINE_RE.exec(line)
     if (!m) { blocks.push({ type: 'paragraph', text: line }); continue }

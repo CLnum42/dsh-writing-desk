@@ -2,6 +2,8 @@ import { flattenOutline } from './outline.js'
 import { citationMarkerParts, formatCommentCitationMarkers, formatCitationLocator, commentCitationKeysOf, resolveAllCommentCitations } from './shared/citations-format.js'
 
 export const MARKER_RE = /\[\[cite:([^\]]+)\]\]/g
+/** 每次取一枚新的全局正则：模块级 /g 正则带 lastIndex，异步循环里 await 期间会被并发导出重置而漏扫或串位。 */
+const freshMarkerRe = () => /\[\[cite:([^\]]+)\]\]/g
 
 export const STYLE_IDS = {
   gb7714: 'china-national-standard-gb-t-7714-2015-numeric',
@@ -55,9 +57,9 @@ export function collectIssues(chapters, refs) {
   const issues = []
   for (const { node } of flattenOutline(chapters || [])) {
     const draft = String(node.draft || '')
+    const re = freshMarkerRe()
     let m
-    MARKER_RE.lastIndex = 0
-    while ((m = MARKER_RE.exec(draft))) {
+    while ((m = re.exec(draft))) {
       for (const key of parseMarkerKeys(m[1])) {
         if (!pool.has(key)) {
           issues.push({ chapterId: node.id, chapterTitle: node.title, key, reason: 'missing' })
@@ -86,9 +88,9 @@ export async function formatDocument({ chapters, refs, styleKey, zotero }) {
   const orderedKeys = []
   const seen = new Set()
   const scanKeys = text => {
+    const re = freshMarkerRe()
     let m
-    MARKER_RE.lastIndex = 0
-    while ((m = MARKER_RE.exec(String(text || '')))) {
+    while ((m = re.exec(String(text || '')))) {
       for (const key of parseMarkerKeys(m[1])) {
         if (refsByKey.has(key) && !seen.has(key)) {
           seen.add(key)
@@ -142,9 +144,9 @@ export async function formatDocument({ chapters, refs, styleKey, zotero }) {
     const text = String(draft || '')
     const parts = []
     let last = 0
+    const re = freshMarkerRe()
     let m
-    MARKER_RE.lastIndex = 0
-    while ((m = MARKER_RE.exec(text))) {
+    while ((m = re.exec(text))) {
       parts.push(text.slice(last, m.index))
       const meta = citationMarkerParts(m[1])
       const keys = meta.keys

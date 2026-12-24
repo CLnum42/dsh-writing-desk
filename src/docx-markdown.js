@@ -148,9 +148,10 @@ export function parseBlocks(markdown) {
       continue
     }
     // 表注：紧跟在表格后的「注：…」段落单独成块，DOCX 里用小字号左对齐
+    // 先把已缓存的段落落块再判断（否则「表格 → 普通段落 → 注：…」会把普通段落后的「注：」误当表注）
+    flush()
     const prevBlk = blocks[blocks.length - 1]
     if (prevBlk && prevBlk.type === 'table' && /^\s*注[：:]\s*\S/.test(line)) {
-      flush()
       blocks.push({ type: 'tablenote', text: line.trim() })
       i++
       continue

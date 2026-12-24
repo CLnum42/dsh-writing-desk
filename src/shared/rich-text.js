@@ -210,9 +210,10 @@ function richNormalizeBlock(raw, depth, budget) {
   if (type === 'paragraph') {
     let content = richNormalizeInline(raw.content, budget)
     // 旧版从右栏拖入笔记时把 Markdown 引用前缀「> 」与「【摘录 · …】」标题写成了普通文字；规范化时还原为纯文字
-    if (content.length === 1 && content[0].type === 'text' && /^>\s?【摘录 · [\s\S]*】\s*$/.test(content[0].text.trim())) return null
-    if (content.length && content[0].type === 'text' && /^>\s?/.test(content[0].text)) {
-      const rest = content[0].text.replace(/^>\s?/, '')
+    // 只剥「> 」这种 Markdown 引用前缀（> 后必须有空白）；「>= 5」「>0」之类比较式是正文，不能被吃掉
+    if (content.length === 1 && content[0].type === 'text' && /^>\s+【摘录 · [\s\S]*】\s*$/.test(content[0].text.trim())) return null
+    if (content.length && content[0].type === 'text' && /^>\s/.test(content[0].text)) {
+      const rest = content[0].text.replace(/^>\s/, '')
       content = rest ? [{ ...content[0], text: rest }, ...content.slice(1)] : content.slice(1)
     }
     return { type: 'paragraph', ...(content.length ? { content } : {}) }
