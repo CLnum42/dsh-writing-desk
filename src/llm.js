@@ -162,6 +162,12 @@ export async function streamText(ctx, { provider, model, system, prompt, signal,
     throw error
   } finally {
     if (timer) { try { clearTimeout(timer) } catch { /* ignore */ } timer = null }
-    if (iterator && typeof iterator.return === 'function') { try { await iterator.return() } catch { /* ignore */ } }
+    if (iterator && typeof iterator.return === 'function') {
+      // 不 await：挂死的异步生成器可能把 return() 排在未结算的 next() 后面，等它会绕过超时把请求拖死
+      try {
+        const closing = iterator.return()
+        if (closing && typeof closing.then === 'function') closing.then(() => {}, () => {})
+      } catch { /* ignore */ }
+    }
   }
 }

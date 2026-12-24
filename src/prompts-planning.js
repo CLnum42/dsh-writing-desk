@@ -42,7 +42,8 @@ export function buildPlanPrompt({ project, chapters, chapterId, notes, allowedRe
     titleOnlyNotice: '【未送入正文的笔记（仅标题，不要臆造内容）】',
     scopeLineOf: (total, sent, titled) => `（本节及下级共 ${total} 条笔记；已送入 ${sent} 条笔记${titled ? `，另有 ${titled} 条仅列标题` : ''}）`,
   })
-  const refs = allowedRefs || []
+  // 已从 Zotero 移出的文献（status:'missing'）不作为可用文献给出，避免规划里写进查不到的引用键
+  const refs = (Array.isArray(allowedRefs) ? allowedRefs : []).filter(r => r && typeof r === 'object' && r.status !== 'missing')
   const refBlock = refs.length ? refs.slice(0, 40).map(r => briefRef(r)).join('\n') : '（无可用文献）'
   const reqLine = eff.requirement
     ? `【写作要求】${eff.inheritedFrom ? `（继承自「${eff.inheritedFrom.title || '未命名章节'}」，本节可覆盖）` : ''}${String(eff.requirement).trim()}`
@@ -65,7 +66,7 @@ export function buildPlanPrompt({ project, chapters, chapterId, notes, allowedRe
       inheritedRequirement: !!eff.inheritedFrom,
       planIncluded: !!planInfo,
       requirementIncluded: !!eff.requirement,
-      refsTotal: refs.filter(r => r && r.status !== 'missing').length,
+      refsTotal: refs.length,
       targetWords: Number(chapter.targetWords) || 0,
       existingPlanChars: planInfo ? String(planInfo.text || '').length : 0,
     },

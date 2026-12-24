@@ -7,6 +7,7 @@ import { streamText, listModelChoices } from '../src/llm.js'
 import { runAiText } from '../src/ai-run.js'
 import { HttpError } from '../src/http.js'
 import { AI_TASK_LABELS, runInAiTask } from '../src/ai-tasks.js'
+import { buildChapterPrompt, buildPlanPrompt } from '../src/prompts.js'
 
 let passed = 0
 function ok(name, cond, extra) {
@@ -226,6 +227,28 @@ async function expectThrows(fn) {
   ok('runAiText：未传 signal 时传给模型的 signal 为 undefined，模型选项不含 onDelta', out3 === 'x' && captured.signal === undefined && !('onDelta' in captured))
   const err400 = await expectThrows(() => runAiText({ ctx: ctxWith(llmOf(async function* () {})), project: {}, system: 'S', prompt: 'P', body: { provider: 'p' }, getAppAiPrefs: () => null }))
   ok('runAiText：缺 model 仍由 streamText 抛 400 HttpError', err400 instanceof HttpError && err400.status === 400)
+}
+
+/* 8. 超时不被挂死的异步生成器 return() 拖住；提示词不把 missing 文献当可用文献 */
+{
+  const hangGenCtx = { get: () => ({ stream: () => (async function* () { await new Promise(() => {}); yield { type: 'text-delta', text: 'never' } })() }) }
+  let raceTimer = null
+  const hung = new Promise(resolve => { raceTimer = setTimeout(() => resolve('hung'), 700) })
+  const result = await Promise.race([
+    streamText(hangGenCtx, { provider: 'p', model: 'm', prompt: 'x', timeoutMs: 30 }).then(() => null, e => e),
+    hung,
+  ])
+  clearTimeout(raceTimer)
+  ok('异步生成器 next() 挂住时，超时按 504 返回而不是等 iterator.return() 卡死', result && result.status === 504, result && result.message)
+
+  const chapters = [{ id: 'c1', title: '第一章', draft: '', children: [] }, { id: 'c2', title: '第二章', draft: '', children: [] }]
+  const refs = [{ key: 'OK1', title: '可用的书', itemType: 'book', creators: [{ lastName: '王' }], date: '2020' }, { key: 'GONE1', title: '已移出的书', status: 'missing' }]
+  const cp = buildChapterPrompt({ project: { name: 'P' }, chapters, chapterId: 'c1', notes: [], allowedRefs: refs, instruction: '' })
+  ok('章节生成提示词只列可用文献、不含 missing 文献', cp.prompt.includes('[[cite:OK1]]') && !cp.prompt.includes('GONE1') && cp.stats.refsTotal === 1, { stats: cp.stats })
+  const pp = buildPlanPrompt({ project: { name: 'P' }, chapters, chapterId: 'c1', notes: [], allowedRefs: refs, instruction: '' })
+  ok('章节规划提示词只列可用文献、不含 missing 文献', pp.prompt.includes('[[cite:OK1]]') && !pp.prompt.includes('GONE1') && pp.stats.refsTotal === 1, { stats: pp.stats })
+  const cpNone = buildChapterPrompt({ project: { name: 'P' }, chapters, chapterId: 'c1', notes: [], allowedRefs: [refs[1]], instruction: '' })
+  ok('全部文献 missing 时章节提示词声明无可用文献', cpNone.prompt.includes('无可用文献') && !cpNone.prompt.includes('GONE1') && cpNone.stats.refsTotal === 0)
 }
 
 console.log(`\nllm ok（${passed} 项）`)

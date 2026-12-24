@@ -134,9 +134,11 @@ export function buildChapterPrompt({ project, chapters, chapterId, notes, files,
     scopeLineOf: (total, sent, titled) => `（本节及下级小节共 ${total} 条笔记；受篇幅预算限制，已送入 ${sent} 条笔记${titled ? `，另有 ${titled} 条仅列标题` : ''}）`,
   })
 
-  const refs = allowedRefs || []
-  const refBlock = refs.length
-    ? refs.map(r => briefRef(r)).join('\n')
+  const refs = (Array.isArray(allowedRefs) ? allowedRefs : []).filter(r => r && typeof r === 'object')
+  // 已从 Zotero 移出的文献（status:'missing'）不能再当作可用文献写进提示词，否则模型会引用查不到的键
+  const usableRefs = refs.filter(r => r.status !== 'missing')
+  const refBlock = usableRefs.length
+    ? usableRefs.map(r => briefRef(r)).join('\n')
     : '（无可用文献：本章不得出现任何 [[cite:...]] 引用标记）'
 
   const isContinue = mode === 'continue'
@@ -182,7 +184,7 @@ export function buildChapterPrompt({ project, chapters, chapterId, notes, files,
     .filter(Boolean)
     .join('\n\n')
 
-  const availableRefs = refs.filter(r => r && r.status !== 'missing')
+  const availableRefs = usableRefs
   return {
     system: isContinue ? CHAPTER_CONTINUE_SYSTEM : CHAPTER_SYSTEM,
     prompt,
