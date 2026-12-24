@@ -1449,7 +1449,7 @@ const factorySrc = `
     installEditorFindBar, openCurrentEditorFindBar, richEditorFindBarOpen,
     noteCardLead, noteCardPreview, noteSourceLabel, noteHasUserTitle, noteAiSummaryText, noteAiSummaryStale,
     generateNoteSummary,
-    openQuickJump, quickJumpEntries, showModal, closeModal, openShortcutsModal, SHORTCUT_HELP,
+    openQuickJump, quickJumpEntries, showModal, closeModal, openShortcutsModal, SHORTCUT_HELP, handleShortcut, shortcutInScope,
     richInlineCiteMatches, detectInlineCiteToken, isNightHour, effectivePaperTheme,
     selectAdjacentChapterUnit, adjacentChapterUnitId, emptyState, fmtDayShort,
     renderHome, renderTopbar, homeProjectCard, loadHomeWritingActivity, setUiLanguage, setLocale, getLocale, tr, tn, translateText, applyI18nDom, normalizeLocale,
@@ -10044,6 +10044,21 @@ function cardsBeforeProjects(home) {
     doc.addEventListener = origAdd
     doc.removeEventListener = origRemove
   }
+}
+
+/* ── 快捷键：⌘A 不能被「开关 AI 助手」劫持（那个组合是 ⌥⌘A），否则编辑器和输入框里的全选全部失效 ── */
+{
+  const savedReady = S.transient.ready, savedView = S.ui.view, savedProject = S.data.project
+  S.transient.ready = true
+  S.ui.view = 'project'
+  if (!S.data.project) S.data.project = { id: 'p1', name: '测试项目' }
+  let preventedPlain = false
+  const plain = { target: host, code: 'KeyA', key: 'a', metaKey: true, altKey: false, shiftKey: false, defaultPrevented: false, preventDefault() { preventedPlain = true } }
+  const inScope = client.shortcutInScope(plain)
+  await client.handleShortcut(plain)
+  check('快捷键：⌘A（全选）不被 AI 助手快捷键劫持——不拦截、不改助手开关',
+    inScope && !preventedPlain, { inScope, preventedPlain })
+  S.transient.ready = savedReady; S.ui.view = savedView; S.data.project = savedProject
 }
 
 console.log(fails ? `\n${fails} 项失败 / 共 ${total} 项` : `\nclient flow ok（${total} 项）`)

@@ -106,8 +106,8 @@
         togglePane('focus')
         return
       }
-      // ⌥⌘/（备用 ⌘/）快捷键速查（与「更多 → 快捷键速查」同一弹窗）；DSH 宿主把 ⌘/ 用作「快捷键速查」，所以放行 alt 组合
-      if (mod && !e.shiftKey && (e.code === 'KeyA' || String(e.key).toLowerCase() === 'a')) {
+      // ⌥⌘A 开关全局 AI 助手（默认组合见 shortcut-utils：Mod+Alt+KeyA）。必须带 Alt：不然会吃掉正文 / 输入框里的 ⌘A 全选
+      if (mod && e.altKey && !e.shiftKey && (e.code === 'KeyA' || String(e.key).toLowerCase() === 'a')) {
         e.preventDefault()
         if (shortcutMoved('aiDrawer')) return
         if (S.data.project) {
