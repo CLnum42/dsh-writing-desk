@@ -4764,6 +4764,18 @@ function cardsBeforeProjects(home) {
   const exportPwdInput = modalP2 && modalP2.querySelector('.wd-data-pwd')
   if (exportCk) { exportCk.checked = true; fire(exportCk, 'change', { target: exportCk }) }
   if (exportPwdInput) exportPwdInput.value = 'abc'
+  // 刷新状态（如点击「立即检查自动备份」或导出后刷新面板）不能把本次加密勾选重置回项目默认值
+  const autoCheckBtn = modalP2 && byText(modalP2, 'button', '立即检查自动备份')
+  if (autoCheckBtn) fire(autoCheckBtn, 'click', { target: autoCheckBtn })
+  await sleep(40)
+  modalP2 = doc.body.querySelector('.wd-modal')
+  const exportCkAfterRefresh = modalP2 ? Array.from(modalP2.querySelectorAll('.wd-data-exportbar input')).find(i => i.type === 'checkbox') : null
+  const exportPwdWrapAfterRefresh = modalP2 && modalP2.querySelector('.wd-data-pwdwrap')
+  check('P2 数据面板：刷新状态后仍保留本次加密勾选与已输入口令',
+    !!exportCkAfterRefresh && exportCkAfterRefresh.checked === true
+      && !!exportPwdWrapAfterRefresh && exportPwdWrapAfterRefresh.style.display !== 'none'
+      && modalP2.querySelector('.wd-data-pwd') && modalP2.querySelector('.wd-data-pwd').value === 'abc',
+    { checked: exportCkAfterRefresh && exportCkAfterRefresh.checked, pwd: modalP2 && modalP2.querySelector('.wd-data-pwd') && modalP2.querySelector('.wd-data-pwd').value })
   const quickEncBtn = modalP2 && byText(modalP2, 'button', '立即备份全部项目')
   if (quickEncBtn) fire(quickEncBtn, 'click', { target: quickEncBtn })
   await sleep(20)

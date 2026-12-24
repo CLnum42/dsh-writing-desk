@@ -198,6 +198,7 @@
       const status = h('div', { class: 'wd-form-hint' })
       // P2：加密导出选项（body 重绘时复用同一组控件，保留用户已输入的口令与勾选）
       const encryptCk = h('input', { type: 'checkbox' })
+      let encryptInit = false
       const exportPwd = h('input', { class: 'wd-input wd-data-pwd', type: 'password', placeholder: '加密口令（至少 4 个字符；请牢记，忘记口令无法恢复）', autocomplete: 'new-password' })
       const exportPwdWrap = h('div', { class: 'wd-data-pwdwrap' }, exportPwd)
       encryptCk.addEventListener('change', () => { exportPwdWrap.style.display = encryptCk.checked ? '' : 'none' })
@@ -369,7 +370,11 @@
         // 备份包列表
         const pk = d.packages || {}
         // P2：手动导出加密选项
-        encryptCk.checked = settings.encryptBackups === true
+        // 只在首次绘制时用项目偏好初始化；后续刷新状态时不能重置用户本次已勾选/取消的选项与正在输入的口令
+        if (!encryptInit) {
+          encryptCk.checked = settings.encryptBackups === true
+          encryptInit = true
+        }
         exportPwdWrap.style.display = encryptCk.checked ? '' : 'none'
         body.appendChild(h('div', { class: 'wd-data-section-t' }, '手动备份包导出选项'))
         body.appendChild(h('div', { class: 'wd-data-exportbar' },
