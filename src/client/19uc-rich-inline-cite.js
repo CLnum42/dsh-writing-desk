@@ -203,7 +203,7 @@
             renderRichInlineCite()
             return
           }
-          if (e.key === 'Enter' || e.key === 'Tab') {
+          if ((e.key === 'Enter' || e.key === 'Tab') && !e.isComposing) {
             if (!n) return
             e.preventDefault(); e.stopPropagation()
             if (typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation()

@@ -87,7 +87,7 @@
           'aria-label': (archived ? '打开已归档项目（只读）：' : '打开项目：') + p.name,
           onClick: () => selectProject(p.id),
           onKeydown: e => {
-            if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selectProject(p.id) }
+            if ((e.key === 'Enter' || e.key === ' ') && !e.isComposing) { e.preventDefault(); selectProject(p.id) }
           },
         },
           h('div', { class: 'wd-proj-titleline' },

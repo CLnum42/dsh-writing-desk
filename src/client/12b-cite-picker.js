@@ -143,7 +143,7 @@
       const n = p.items.length
       if (e.key === 'ArrowDown') { e.preventDefault(); if (n) { p.index = (p.index + 1) % n; drawCitePicker(ta) } return true }
       if (e.key === 'ArrowUp') { e.preventDefault(); if (n) { p.index = (p.index - 1 + n) % n; drawCitePicker(ta) } return true }
-      if (e.key === 'Enter' || e.key === 'Tab') {
+      if ((e.key === 'Enter' || e.key === 'Tab') && !e.isComposing) {
         if (!n) return false
         e.preventDefault()
         pickCite(ta, p.items[Math.min(p.index, n - 1)])

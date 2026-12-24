@@ -50,7 +50,7 @@
       })
       titleInput.addEventListener('keydown', e => {
         e.stopPropagation()
-        if (e.key === 'Enter') { e.preventDefault(); titleInput.blur() }
+        if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); titleInput.blur() }
         else if (e.key === 'Escape') {
           e.preventDefault()
           const h2 = findChapter(S.data.outline || [], key)

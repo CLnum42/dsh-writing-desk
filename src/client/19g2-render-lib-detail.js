@@ -206,7 +206,7 @@
       }
       titleInput.addEventListener('input', () => { autosizeTitle(); markDirty() })
       titleInput.addEventListener('keydown', e => {
-        if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); titleInput.blur(); return }
+        if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); titleInput.blur(); return }
         onKey(e)
       })
       setTimeout(autosizeTitle, 0)
@@ -217,7 +217,7 @@
         contentArea.addEventListener('blur', () => { if (st.dirty && !st.saving) saveNow() })
       }
       tagsInput.addEventListener('keydown', e => {
-        if (e.key === 'Enter' || e.key === ',' || e.key === '，') { e.preventDefault(); commitTagInput(); return }
+        if (!e.isComposing && (e.key === 'Enter' || e.key === ',' || e.key === '，')) { e.preventDefault(); commitTagInput(); return }
         if (e.key === 'Backspace' && !tagsInput.value) {
           const cur = getTags()
           if (cur.length) {

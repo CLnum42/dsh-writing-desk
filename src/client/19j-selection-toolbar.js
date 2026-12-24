@@ -237,7 +237,7 @@
         reviseSelection('revise', { sel: snapshot, instruction: v })
       }
       input.addEventListener('keydown', e => {
-        if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); submit() }
+        if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); e.stopPropagation(); submit() }
         else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); hideRichSelectionBar() }
       })
       document.body.appendChild(bar)

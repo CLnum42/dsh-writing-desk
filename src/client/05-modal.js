@@ -278,7 +278,7 @@ function confirmTypedDialog({ title, message, expected, confirmText = tr('确认
       finish(true)
     } }, confirmText)
     input.addEventListener('input', () => { okBtn.disabled = input.value.trim() !== expected })
-    input.addEventListener('keydown', e => { if (e.key === 'Enter' && !okBtn.disabled) { e.preventDefault(); finish(true) } })
+    input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing && !okBtn.disabled) { e.preventDefault(); finish(true) } })
     showModal({
       title,
       width: 460,

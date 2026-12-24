@@ -381,7 +381,7 @@
       titleInput.addEventListener('blur', () => { void commitTitle() })
       titleInput.addEventListener('keydown', e => {
         if (!e) return
-        if (e.key === 'Enter') { e.preventDefault(); if (e.currentTarget && typeof e.currentTarget.blur === 'function') e.currentTarget.blur(); else void commitTitle() }
+        if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); if (e.currentTarget && typeof e.currentTarget.blur === 'function') e.currentTarget.blur(); else void commitTitle() }
         else if (e.key === 'Escape') { titleInput.value = origTitle; if (titleInput.blur) titleInput.blur() }
       })
       const msgWrap = h('div', { class: 'wd-chats-msgs wd-scroll', dataset: { chatMsgs: sid } })

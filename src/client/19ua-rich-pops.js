@@ -463,7 +463,7 @@ function buildRefMultiPicker(parent, refs, opts = {}) {
   })
   search.addEventListener('input', renderList)
   search.addEventListener('keydown', e => {
-    if (e.key === 'Enter' && picked.length && opts.onEnter) { e.preventDefault(); opts.onEnter() }
+    if (e.key === 'Enter' && !e.isComposing && picked.length && opts.onEnter) { e.preventDefault(); opts.onEnter() }
     if (e.key === 'Escape' && opts.onEscape) { e.preventDefault(); opts.onEscape() }
   })
   const list = h('div', { class: 'wd-rich-cite-list', role: 'listbox', 'aria-multiselectable': opts.single ? 'false' : 'true', 'aria-label': opts.single ? '外部文献' : '外部文献（可多选）' })

@@ -70,7 +70,7 @@
         }
       })
       input.addEventListener('keydown', e => {
-        if (e.key === 'Enter') { e.preventDefault(); input.blur() }
+        if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); input.blur() }
       })
       if (typeof opts.onFocus === 'function') input.addEventListener('focus', () => opts.onFocus())
       return input

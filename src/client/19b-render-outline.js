@@ -149,7 +149,7 @@
       input.addEventListener('dblclick', e => e.stopPropagation())
       input.addEventListener('keydown', e => {
         e.stopPropagation()
-        if (e.key === 'Enter') { e.preventDefault(); if (paintCount()) return; close(true) }
+        if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); if (paintCount()) return; close(true) }
         else if (e.key === 'Escape') { e.preventDefault(); close(false) }
       })
       input.addEventListener('blur', () => close(true))

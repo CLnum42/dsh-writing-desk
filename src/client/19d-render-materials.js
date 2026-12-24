@@ -484,7 +484,7 @@
         if (e.key === 'Escape') {
           e.stopPropagation()
           if (searchInput.value) { searchInput.value = ''; S.transient.matQuery = ''; refreshRegion('materials') } else searchInput.blur()
-        } else if (e.key === 'Enter') {
+        } else if (e.key === 'Enter' && !e.isComposing) {
           const first = rootEl && rootEl.querySelector('.wd-mat-addrow')
           if (first) { e.preventDefault(); first.click() }
         }

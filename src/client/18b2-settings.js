@@ -85,7 +85,7 @@
         }
         kwIn.addEventListener('keydown', e => {
           if (!e) return
-          if (e.key === 'Enter' || e.key === ',' || e.key === '，' || e.key === ';' || e.key === '；') { e.preventDefault(); addKwFromInput() }
+          if (!e.isComposing && (e.key === 'Enter' || e.key === ',' || e.key === '，' || e.key === ';' || e.key === '；')) { e.preventDefault(); addKwFromInput() }
           else if (e.key === 'Backspace' && !String(kwIn.value || '').trim() && kwList.length) { kwList = kwList.slice(0, -1); paintKwChips(); void commitKw() }
         })
         kwIn.addEventListener('blur', () => { if (String(kwIn.value || '').trim()) addKwFromInput() })
