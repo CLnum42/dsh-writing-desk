@@ -246,7 +246,7 @@
       }, ic('refresh', 13), '重写全节…') : null
 
       const onPopKey = e => {
-        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeAiPopover(); try { anchor.focus() } catch { /* ignore */ } }
+        if (e.key === 'Escape' && !e.isComposing) { e.preventDefault(); e.stopPropagation(); closeAiPopover(); try { anchor.focus() } catch { /* ignore */ } }
         else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); e.stopPropagation(); if (!busy && S.ui.model) run(primaryMode) }
       }
       outline.addEventListener('keydown', onPopKey)

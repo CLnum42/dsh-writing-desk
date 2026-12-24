@@ -139,7 +139,7 @@
     function citePickerKey(e, ta) {
       const p = S.transient.picker
       if (!p) return false
-      if (e.key === 'Escape') { e.preventDefault(); closeCitePicker(); return true }
+      if (e.key === 'Escape' && !e.isComposing) { e.preventDefault(); closeCitePicker(); return true }
       const n = p.items.length
       if (e.key === 'ArrowDown') { e.preventDefault(); if (n) { p.index = (p.index + 1) % n; drawCitePicker(ta) } return true }
       if (e.key === 'ArrowUp') { e.preventDefault(); if (n) { p.index = (p.index - 1 + n) % n; drawCitePicker(ta) } return true }

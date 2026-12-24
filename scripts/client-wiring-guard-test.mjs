@@ -150,6 +150,13 @@ function check(name, cond, extra) {
     check('规划稿：写作设定浮层 Esc 与规划编辑器 Esc 失焦都带 isComposing 守卫（中文输入法取消候选词不误关）',
       planSrc.includes("if (e.key !== 'Escape' || e.isComposing) return")
         && plan1Src.includes("if (e.key === 'Escape' && !e.isComposing) { try { handle.view.dom.blur()"))
+    check('其余输入类浮层 Esc 带 isComposing 守卫：AI 起草浮层 / 选区改写浮条 / 富文本引用编辑 / 外部文献搜索',
+      read('19k-ai-popover.js').includes("if (e.key === 'Escape' && !e.isComposing) { e.preventDefault(); e.stopPropagation(); closeAiPopover()")
+        && read('19j-selection-toolbar.js').includes("if (e.key !== 'Escape' || e.isComposing) return")
+        && read('19j-selection-toolbar.js').includes("else if (e.key === 'Escape' && !e.isComposing) { e.preventDefault(); e.stopPropagation(); hideRichSelectionBar() }")
+        && read('19ua1-rich-pops.js').includes("if (e.key === 'Escape' && !e.isComposing) { e.preventDefault(); close() }")
+        && read('19ua-rich-pops.js').includes("if (e.key === 'Escape' && !e.isComposing && opts.onEscape)")
+        && read('12b-cite-picker.js').includes("if (e.key === 'Escape' && !e.isComposing) { e.preventDefault(); closeCitePicker(); return true }"))
   }
 }
 

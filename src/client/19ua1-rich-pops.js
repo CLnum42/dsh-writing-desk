@@ -20,7 +20,7 @@ function openRichReferencePicker(anchorEl, handle, chapter, edit = null) {
     try { if (anchorEl && anchorEl.setAttribute) anchorEl.setAttribute('aria-expanded', 'false') } catch { /* ignore */ }
   }
   dismiss = installRichPopoverDismiss(pop, close, { anchorEl })
-  const onKey = e => { if (e.key === 'Escape') { e.preventDefault(); close() } }
+  const onKey = e => { if (e.key === 'Escape' && !e.isComposing) { e.preventDefault(); close() } }
   S.transient.activeRichCiteCloser = close
   pop.appendChild(h('div', { class: 'wd-rich-cite-head' }, editing ? '编辑引用' : '插入引用'))
 

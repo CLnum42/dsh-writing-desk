@@ -1467,7 +1467,7 @@ const factorySrc = `
     applyPreview, runSectionAudit, diffDisplayTokens, citationDeltaStats, previewSelectionStale,
     activeRichBodyEntry, syncRichToolbarForChapter, paintUnifiedBodyRichToolbar,
     previewContextInfo, aiChapterContextInfo, previewCountLabel, citationKeyCounts, closeMenus, buildRichSelBar,
-    mountAiPopover, closeAiPopover,
+    mountAiPopover, closeAiPopover, citePickerKey,
     runManuscriptAudit, executeManuscriptAudit, filterManuscriptIssues,
     buildManuscriptTriggerButton, runNoteLinkSuggest, executeNoteLinkSuggest, applyNoteLinkSuggestions,
     runNoteClassifySuggest, executeNoteClassifySuggest, applyClassifySuggestions,
@@ -10121,6 +10121,21 @@ function cardsBeforeProjects(home) {
   check('快捷键：⌘A（全选）不被 AI 助手快捷键劫持——不拦截、不改助手开关',
     inScope && !preventedPlain, { inScope, preventedPlain })
   S.transient.ready = savedReady; S.ui.view = savedView; S.data.project = savedProject
+}
+
+/* ── 中文输入法组合态按 Esc（取消候选词）：不能被引用选择器 / 选区浮条等内容输入框当成界面关闭 ── */
+{
+  const savedPicker = S.transient.picker
+  S.transient.picker = { query: '张', items: [], index: 0 }
+  let preventedCompose = false
+  const consumedCompose = client.citePickerKey({ key: 'Escape', isComposing: true, preventDefault() { preventedCompose = true } }, {})
+  const stillOpen = !!S.transient.picker
+  let preventedPlainEsc = false
+  const consumedPlain = client.citePickerKey({ key: 'Escape', isComposing: false, preventDefault() { preventedPlainEsc = true } }, {})
+  check('引用选择器：组合态 Esc 不关闭选择器，非组合态 Esc 才关闭',
+    consumedCompose === false && !preventedCompose && stillOpen && consumedPlain === true && preventedPlainEsc && !S.transient.picker,
+    { consumedCompose, preventedCompose, stillOpen, consumedPlain })
+  S.transient.picker = savedPicker
 }
 
 console.log(fails ? `\n${fails} 项失败 / 共 ${total} 项` : `\nclient flow ok（${total} 项）`)

@@ -85,7 +85,7 @@
       const outside = e => { if (!bar.contains(e.target) && e.target !== ta) closeSelToolbar() }
       // Esc 收起工具条，并把焦点与选区还给正文。
       const onEsc = e => {
-        if (e.key !== 'Escape') return
+        if (e.key !== 'Escape' || e.isComposing) return
         e.preventDefault()
         S.transient.selBarDismissed = selKeyOf(sel)
         closeSelToolbar()
@@ -238,7 +238,7 @@
       }
       input.addEventListener('keydown', e => {
         if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); e.stopPropagation(); submit() }
-        else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); hideRichSelectionBar() }
+        else if (e.key === 'Escape' && !e.isComposing) { e.preventDefault(); e.stopPropagation(); hideRichSelectionBar() }
       })
       document.body.appendChild(bar)
       S.transient.richSelBarEl = bar
