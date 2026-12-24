@@ -207,17 +207,24 @@
         if (st.applying || !st.sel.size) return
         st.applying = true
         paintFoot()
+        const sameProject = () => !!(S.data.project && S.data.project.id === pid)
         try {
           const r = await applyZoteroSyncRequest(pid, [...st.sel])
-          try { setNotesData((await fetchNotesSummaryRequest(pid)).notes || S.data.notes) } catch { /* ignore */ }
+          if (!sameProject()) return
+          let fresh = null
+          try { fresh = (await fetchNotesSummaryRequest(pid)).notes } catch { /* ignore */ }
+          if (!sameProject()) return
+          if (Array.isArray(fresh)) setNotesData(fresh)
           S.cache.noteFull = {}
           refreshChapterView()
-          closeModal(true)
+          const top = typeof topModal === 'function' ? topModal() : null
+          if (top && top.overlay === modalOverlay) closeModal(true)
           const parts = [`已更新 ${r.updated} 条笔记`]
           if (r.skipped) parts.push(`跳过 ${r.skipped} 条（你手动改过，或 Zotero 里已找不到）`)
           if (r.errors && r.errors.length) parts.push(`${r.errors.length} 篇文献抓取失败`)
           toast(parts.join('，'))
         } catch (e) {
+          if (!sameProject()) return
           st.applying = false
           st.error = '更新失败：' + (e && e.message ? e.message : String(e))
           paint()
@@ -247,14 +254,20 @@
         if (st.busy || !noteId) return
         st.busy = true
         paint()
+        const sameProject = () => !!(S.data.project && S.data.project.id === pid)
         try {
           const r = await resolveZoteroSyncNoteRequest(pid, noteId, action)
-          try { setNotesData((await fetchNotesSummaryRequest(pid)).notes || S.data.notes) } catch { /* ignore */ }
+          if (!sameProject()) return
+          let fresh = null
+          try { fresh = (await fetchNotesSummaryRequest(pid)).notes } catch { /* ignore */ }
+          if (!sameProject()) return
+          if (Array.isArray(fresh)) setNotesData(fresh)
           S.cache.noteFull = {}
           refreshChapterView()
           toast(okMsg, r && r.changed === false ? 'warn' : undefined)
           await runCheck()
         } catch (e) {
+          if (!sameProject()) return
           toast('操作失败：' + (e && e.message ? e.message : String(e)), 'err')
         } finally {
           st.busy = false
@@ -262,6 +275,6 @@
         }
       }
 
-      showModal({ title: '同步 Zotero 改动', width: 820, content: body, footer: foot })
+      const modalOverlay = showModal({ title: '同步 Zotero 改动', width: 820, content: body, footer: foot })
       runCheck()
     }
