@@ -616,6 +616,12 @@ button.wd-side-issue-btn:focus-visible { outline: 2px solid var(--wd-accent-ring
 
 /* 编辑器内查找 / 替换条 */
 .wd-findbar { position: sticky; top: 0; z-index: 20; display: flex; flex-wrap: wrap; align-items: center; gap: var(--wd-s-1); margin: 0 0 var(--wd-s-2); padding: var(--wd-s-u5) var(--wd-s-u6); background: var(--wd-panel); border: 1px solid var(--wd-border); border-radius: var(--wd-r-sm); box-shadow: var(--wd-shadow-2); }
+/* 查找条浮层：挂在当前编辑器滚动视口（.wd-paper-scroll / .wd-body-scroll / .wd-plan-scroll / .wd-mat-body）的最前面，
+ * sticky 贴在工具栏正下方；高度 0 不撑开正文，子查找条自身铺满列宽、浮在内容之上。 */
+.wd-findbar-layer { position: sticky; top: 0; z-index: 30; height: 0; width: 100%; max-width: var(--wd-paper-max); margin: 0 auto; display: flex; justify-content: center; align-items: flex-start; overflow: visible; pointer-events: none; box-sizing: border-box; }
+.wd-findbar-layer > .wd-findbar { position: static; pointer-events: auto; width: 100%; box-sizing: border-box; margin: var(--wd-s-u2) 0 0; }
+.wd-materials .wd-findbar-layer { max-width: none; padding: 0 var(--wd-s-2); }
+.wd-materials .wd-findbar-layer > .wd-findbar { margin-top: 0; border-radius: var(--wd-r-sm); }
 .wd-find-input { flex: 0 1 138px; min-width: 90px; height: 24px; padding: 0 var(--wd-s-u7); border: 1px solid var(--wd-border); border-radius: var(--wd-r-sm); background: var(--wd-bg); color: var(--wd-text); font-size: var(--wd-fs-pane); outline: none; }
 .wd-find-input:focus { border-color: var(--wd-accent); box-shadow: 0 0 0 2px var(--wd-accent-soft); }
 .wd-find-count { min-width: 42px; text-align: center; font-size: var(--wd-fs-micro); color: var(--wd-text3); font-variant-numeric: tabular-nums; white-space: nowrap; }

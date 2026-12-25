@@ -1546,7 +1546,7 @@ const factorySrc = `
     formatCitationPreviewText, previewFullDraft,
     buildRichCommandToolbar, buildRichChapterToolbar, boardPlanToolbarEntry, boardPlanKey, buildRichHistoryBar, paintRichHistoryBars, closeRichToolbarMenus, openRichReferencePicker, openTerminologyModal, aiDrawerSaveNote,
     richEditorCanUndo, richEditorCanRedo, richEditorTableInfo, richEditorActiveState, insertRichEditorPlainText, installRichPopoverDismiss,
-    installEditorFindBar, openCurrentEditorFindBar, richEditorFindBarOpen,
+    installEditorFindBar, openCurrentEditorFindBar, richEditorFindBarOpen, closeStaleEditorFindBars,
     noteCardLead, noteCardPreview, noteSourceLabel, noteHasUserTitle, noteAiSummaryText, noteAiSummaryStale,
     generateNoteSummary,
     openQuickJump, quickJumpEntries, showModal, closeModal, openShortcutsModal, SHORTCUT_HELP, handleShortcut, shortcutInScope,
@@ -3338,6 +3338,72 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   check('重新打开查找条可用（快捷键路径保持不变）', findBarEl.style.display === '' && client.richEditorFindBarOpen(findHandle))
   findApi.close()
   findWrap.remove()
+
+  // 查找条统一停靠：不管在 ③ 章节 / ④ 全稿 / ② 大纲规划 / ③ 右栏规划，都贴在工具栏下方的滚动视口顶部，不跟正文流走
+  {
+    const makeFindDockCase = hostClass => {
+      const shell = new El('div')
+      shell.className = hostClass === 'wd-mat-body' ? 'wd-materials' : 'wd-center'
+      const scroll = new El('div')
+      scroll.className = hostClass + (hostClass === 'wd-mat-body' ? ' wd-scroll' : '')
+      const content = new El('div')
+      content.className = 'wd-paper'
+      const wrap = new El('div')
+      const mount = new El('div')
+      wrap.appendChild(mount)
+      content.appendChild(wrap)
+      scroll.appendChild(content)
+      shell.appendChild(scroll)
+      doc.body.appendChild(shell)
+      const handle = { view: { dom: mount }, focused: false, focus() { this.focused = true } }
+      const api = client.installEditorFindBar(wrap, mount, () => handle)
+      const bar = wrap.querySelector('.wd-findbar')
+      return { shell, scroll, content, wrap, mount, handle, api, bar }
+    }
+    const dockChecks = []
+    for (const [label, hostClass] of [['③ 章节', 'wd-paper-scroll'], ['④ 全稿', 'wd-body-scroll'], ['② 大纲规划', 'wd-plan-scroll'], ['③ 右栏规划', 'wd-mat-body']]) {
+      const c = makeFindDockCase(hostClass)
+      const closedInWrap = !!c.bar && c.bar.parentElement === c.wrap && c.bar.style.display === 'none'
+      c.api.open()
+      const layer0 = c.scroll.children[0]
+      const openDockOk = !!layer0 && layer0.classList.contains('wd-findbar-layer') && layer0.children.includes(c.bar)
+        && c.scroll.children[1] === c.content && !c.wrap.children.includes(c.bar)
+        && c.bar.style.display === '' && client.richEditorFindBarOpen(c.handle)
+      c.api.close()
+      const closedBack = !c.scroll.children.some(x => x.classList && x.classList.contains('wd-findbar-layer'))
+        && c.bar.parentElement === c.wrap && c.bar.style.display === 'none' && !client.richEditorFindBarOpen(c.handle)
+      dockChecks.push({ label, ok: closedInWrap && openDockOk && closedBack, closedInWrap, openDockOk, closedBack })
+      c.shell.remove()
+    }
+    check('查找条在 ③ 章节 / ④ 全稿 / ② 大纲规划 / ③ 右栏规划都停靠在滚动视口最前（工具栏下方），关闭后收回编辑器内不残留浮层',
+      dockChecks.every(x => x.ok), dockChecks)
+
+    // 同一滚动视口里多节编辑器：后打开的查找条顶替前一条，只保留一个浮层；宿主被替换后孤儿查找条自动收起
+    const dock = makeFindDockCase('wd-body-scroll')
+    const wrap2 = new El('div'); const mount2 = new El('div'); wrap2.appendChild(mount2); dock.content.appendChild(wrap2)
+    const handle2 = { view: { dom: mount2 }, focus() {} }
+    const api2 = client.installEditorFindBar(wrap2, mount2, () => handle2)
+    const bar2 = wrap2.querySelector('.wd-findbar')
+    dock.api.open()
+    api2.open()
+    const layers = dock.scroll.children.filter(x => x.classList && x.classList.contains('wd-findbar-layer'))
+    check('同一滚动视口（全稿多节）只保留当前打开的查找条浮层，前一条自动收回',
+      layers.length === 1 && layers[0].children.includes(bar2) && !client.richEditorFindBarOpen(dock.handle) && client.richEditorFindBarOpen(handle2)
+        && dock.bar.parentElement === dock.wrap && dock.bar.style.display === 'none',
+      { layers: layers.length, firstOpen: client.richEditorFindBarOpen(dock.handle), secondOpen: client.richEditorFindBarOpen(handle2) })
+    wrap2.remove()
+    wrap2.isConnected = false
+    client.closeStaleEditorFindBars()
+    check('编辑器宿主被局部重绘替换后，打开的查找条浮层自动收起，不留孤儿输入框',
+      !dock.scroll.children.some(x => x.classList && x.classList.contains('wd-findbar-layer')) && !client.richEditorFindBarOpen(handle2),
+      { layers: dock.scroll.children.length })
+    api2.close(); dock.shell.remove()
+
+    const findCssSrc = readClientFile('01d-styles-paper-rich.js')
+    check('查找条浮层样式：sticky 贴顶、零高度不撑开正文、列宽对齐纸面',
+      /\.wd-findbar-layer\s*\{[^}]*position:\s*sticky[^}]*top:\s*0[^}]*height:\s*0[^}]*max-width:\s*var\(--wd-paper-max\)/.test(findCssSrc)
+        && /\.wd-findbar-layer\s*>\s*\.wd-findbar\s*\{[^}]*position:\s*static/.test(findCssSrc))
+  }
 
   const richCss = readClientFile('01d-styles-paper-rich.js')
   const toolsSrc = readClientFile('19ub-rich-tools.js')

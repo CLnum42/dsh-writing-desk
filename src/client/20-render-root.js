@@ -95,6 +95,8 @@
         } catch { preservedRich = [] }
       }
       if (!preservedRich.length) destroyRichEditors(host)
+      // 中心区域重绘前先收起查找条：防止 sticky 浮层被随宿主清除后留下孤儿状态（按住 ⌘F 可随时再开）
+      try { host.querySelectorAll('.wd-findbar').forEach(fb => { if (fb && typeof fb._close === 'function') fb._close() }) } catch { /* ignore */ }
       let built = null
       try {
         host.innerHTML = ''
@@ -145,6 +147,8 @@
       if (preservedRich.length) {
         try { if (typeof paintUnifiedBodyRichToolbar === 'function') paintUnifiedBodyRichToolbar() } catch { /* ignore */ }
       }
+      // 全稿章节局部重绘时，查找条浮层挂在滚动视口里、宿主在章节内部：旧正文一旦被换掉就关闭孤儿查找条
+      try { closeStaleEditorFindBars() } catch { /* ignore */ }
       for (const el of host.querySelectorAll('[data-scroll-key]')) {
         const v = scroll[el.dataset.scrollKey]
         if (!v) continue
