@@ -85,7 +85,7 @@
       'writing.smartQuotes': 'smartQuotes',
       'writing.defaultChapterTarget': 'defaultChapterTarget',
       'writing.focusTypewriter': 'focusTypewriter',
-      'writing.focusDim': 'focusDim',
+      'writing.focusParagraph': 'focusParagraph',
       'writing.hideInbox': 'writingHideInbox',
       'checks.defaultStylePreset': 'defaultStylePreset',
       'checks.lintRule.terminology': 'lintRules',
@@ -119,7 +119,7 @@
       { panel: 'writing', label: '智能引号', text: '引号 标点 弯引号', key: 'writing.smartQuotes' },
       { panel: 'writing', label: '新建章节默认目标字数', text: '目标字数 章节 字数', key: 'writing.defaultChapterTarget' },
       { panel: 'writing', label: '居中滚动（打字机）', text: '专注 打字机 居中 滚动', key: 'writing.focusTypewriter' },
-      { panel: 'writing', label: '弱化其他段落', text: '专注 弱化 段落 降噪', key: 'writing.focusDim' },
+      { panel: 'writing', label: '段落聚焦', text: '专注 段落 聚焦 高亮 降噪', key: 'writing.focusParagraph' },
       { panel: 'writing', label: '未整理不进正文候选', text: '未整理 收件箱 候选 写作 笔记池 规划稿 正文候选', key: 'writing.hideInbox' },
       { panel: 'checks', label: '默认导出格式预设', text: '导出 格式 预设 默认 Style Profile 模板', key: 'checks.defaultStylePreset' },
       { panel: 'checks', label: '术语不一致', text: '文字体检 术语 规则', key: 'checks.lintRule.terminology' },
@@ -299,7 +299,7 @@
           applyDensityDom()
         } else if (key === 'shellOverlay') {
           setShellOverlay(val !== false)
-        } else if (key === 'focusTypewriter' || key === 'focusDim') {
+        } else if (key === 'focusTypewriter' || key === 'focusParagraph') {
           focusInvalidatePrefsCache()
           { try { syncFocusDock() } catch { /* ignore */ } }
         } else if (key === 'writingHideInbox') {

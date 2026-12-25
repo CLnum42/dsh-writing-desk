@@ -139,17 +139,17 @@
         ]))
 
         const twCk = sw(appPref('focusTypewriter', false) === true, { appFocusTypewriterCk: '1' }, '默认开启居中滚动（打字机）')
-        const dimCk = sw(appPref('focusDim', true) !== false, { appFocusDimCk: '1' }, '默认开启弱化其他段')
+        const paragraphCk = sw(appPref('focusParagraph', true) !== false, { appFocusParagraphCk: '1' }, '默认开启段落聚焦')
         const afterFocus = () => {
           focusInvalidatePrefsCache()
           { try { syncFocusDock() } catch { /* ignore */ } }
           noteSaved('专注模式默认已保存')
         }
         twCk.addEventListener('change', () => { saveAppPrefs({ focusTypewriter: !!twCk.checked }); afterFocus() })
-        dimCk.addEventListener('change', () => { saveAppPrefs({ focusDim: !!dimCk.checked }); afterFocus() })
+        paragraphCk.addEventListener('change', () => { saveAppPrefs({ focusParagraph: !!paragraphCk.checked }); afterFocus() })
         frag.appendChild(sec('专注模式默认', [
           row('居中滚动（打字机）', '', twCk, 'writing.focusTypewriter'),
-          row('弱化其他段落', '', dimCk, 'writing.focusDim'),
+          row('段落聚焦', '', paragraphCk, 'writing.focusParagraph'),
         ]))
         return frag
       }

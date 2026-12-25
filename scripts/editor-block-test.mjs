@@ -11,7 +11,7 @@ import { normalizeRichDoc, markdownToRichDoc, richDocToMarkdown, richDocToDispla
 import { planZoteroNoteInline } from '../src/shared/zotero-note-inline.js'
 import { noteZoteroPlugin, WD_NOTE_ZOTERO_KEY } from '../src/editor/note-zotero.js'
 import { lintMarksPlugin, WD_LINT_MARKS_KEY, setLintMarks, getLintIssueAt, focusLintIssue } from '../src/editor/lint-marks.js'
-import { focusSentencePlugin, WD_FOCUS_SENTENCE_KEY, setFocusSentence, focusSentenceRange } from '../src/editor/focus-sentence.js'
+import { focusScopePlugin, WD_FOCUS_SCOPE_KEY, setFocusScope, focusSentenceRange } from '../src/editor/focus-scope.js'
 
 let fails = 0
 let total = 0
@@ -568,7 +568,8 @@ const baseDoc = () => richSchema.nodeFromJSON({ type: 'doc', content: [{ type: '
 }
 
 
-// P0-6 句式聚焦插件：当前句浅色高亮、同段其他句与其他块略弱；只做 Decoration，不改文档
+
+// P0-6 段落聚焦 / 句式聚焦插件：同一套文本块单位装饰；只做 Decoration，不改文档
 {
   const r1 = focusSentenceRange('第一句。第二句！”第三句', 5)
   const r2 = focusSentenceRange('第一句。第二句！”第三句', 10)
@@ -586,24 +587,24 @@ const baseDoc = () => richSchema.nodeFromJSON({ type: 'doc', content: [{ type: '
     { type: 'paragraph', content: [{ type: 'text', text: '第一句。第二句！' }] },
     { type: 'paragraph', content: [{ type: 'text', text: '另一段文字。' }] },
   ] }
-  const st = EditorState.create({ schema: richSchema, doc: richSchema.nodeFromJSON(docJson), plugins: [focusSentencePlugin()], selection: TextSelection.create(richSchema.nodeFromJSON(docJson), 6) })
+  const st = EditorState.create({ schema: richSchema, doc: richSchema.nodeFromJSON(docJson), plugins: [focusScopePlugin()], selection: TextSelection.create(richSchema.nodeFromJSON(docJson), 6) })
   const view = { state: st, dispatch(tr) { this.state = this.state.apply(tr) }, focus() {} }
   const clsOf = state => {
-    const set = WD_FOCUS_SENTENCE_KEY.getState(state)
+    const set = WD_FOCUS_SCOPE_KEY.getState(state)
     const out = []
     if (set && set.decorations) set.decorations.find(0, state.doc.content.size).forEach(d => out.push({ cls: d.type && d.type.attrs && d.type.attrs.class, from: d.from, to: d.to }))
     return out
   }
   const beforeDoc = view.state.doc.toJSON()
-  setFocusSentence(view, { enabled: true })
-  const s1 = WD_FOCUS_SENTENCE_KEY.getState(view.state)
+  setFocusScope(view, { sentence: true })
+  const s1 = WD_FOCUS_SCOPE_KEY.getState(view.state)
   const d1 = clsOf(view.state)
   check('句式聚焦：开启后当前句为 wd-focus-sentence，同段其他句为 wd-focus-other，其他文本块为 wd-focus-other-block',
-    s1.enabled && d1.some(d => d.cls === 'wd-focus-sentence' && d.from === 5 && d.to === 9)
+    s1.sentence && !s1.paragraph && d1.some(d => d.cls === 'wd-focus-sentence' && d.from === 5 && d.to === 9)
       && d1.some(d => d.cls === 'wd-focus-other' && d.from === 1 && d.to === 5)
       && d1.some(d => d.cls === 'wd-focus-other-block' && d.from === 10 && d.to === 18),
     d1)
-  check('句式聚焦：只加 Decoration，不改文档内容也不产生多余历史', JSON.stringify(view.state.doc.toJSON()) === JSON.stringify(beforeDoc) && d1.length === 3)
+  check('句式聚焦：只加 Decoration，不改文档内容', JSON.stringify(view.state.doc.toJSON()) === JSON.stringify(beforeDoc) && d1.length === 3)
   view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, 12)))
   const d2 = clsOf(view.state)
   check('句式聚焦：光标移到下一段后，当前句与弱化范围随之切换（无残留）',
@@ -614,12 +615,40 @@ const baseDoc = () => richSchema.nodeFromJSON({ type: 'doc', content: [{ type: '
   view.dispatch(view.state.tr.insertText('新增', 1))
   const d3 = clsOf(view.state)
   check('句式聚焦：正文插入文字后装饰位置按新文档重算，不漂移', d3.some(d => d.cls === 'wd-focus-sentence') && d3.every(d => d.from <= view.state.doc.content.size && d.to <= view.state.doc.content.size), d3)
-  setFocusSentence(view, { enabled: false })
-  const s3 = WD_FOCUS_SENTENCE_KEY.getState(view.state)
-  check('句式聚焦：关闭后装饰全部清空', !s3.enabled && clsOf(view.state).length === 0, { enabled: s3.enabled, decos: clsOf(view.state) })
+
+  // 段落聚焦：单位换成整段（文本块），逻辑同句式聚焦
+  const st2 = EditorState.create({ schema: richSchema, doc: richSchema.nodeFromJSON(docJson), plugins: [focusScopePlugin()], selection: TextSelection.create(richSchema.nodeFromJSON(docJson), 6) })
+  const view2 = { state: st2, dispatch(tr) { this.state = this.state.apply(tr) }, focus() {} }
+  const beforeDoc2 = view2.state.doc.toJSON()
+  setFocusScope(view2, { paragraph: true })
+  const sp = WD_FOCUS_SCOPE_KEY.getState(view2.state)
+  const dp = clsOf(view2.state)
+  check('段落聚焦：开启后当前段为 wd-focus-paragraph，其他段为 wd-focus-other-block，不产生句内装饰',
+    sp.paragraph && !sp.sentence && dp.some(d => d.cls === 'wd-focus-paragraph' && d.from === 0 && d.to === 10)
+      && dp.some(d => d.cls === 'wd-focus-other-block' && d.from === 10 && d.to === 18)
+      && !dp.some(d => d.cls === 'wd-focus-sentence' || d.cls === 'wd-focus-other'),
+    dp)
+  view2.dispatch(view2.state.tr.setSelection(TextSelection.create(view2.state.doc, 12)))
+  const dp2 = clsOf(view2.state)
+  check('段落聚焦：光标移到下一段后，高亮段与弱化段随之切换',
+    dp2.some(d => d.cls === 'wd-focus-paragraph' && d.from === 10 && d.to === 18)
+      && dp2.some(d => d.cls === 'wd-focus-other-block' && d.from === 0 && d.to === 10),
+    dp2)
+  check('段落聚焦：只改 Decoration，不改文档', JSON.stringify(view2.state.doc.toJSON()) === JSON.stringify(beforeDoc2) && dp.length === 2)
+  setFocusScope(view2, { paragraph: true, sentence: true })
+  const both = clsOf(view2.state)
+  check('段落聚焦 + 句式聚焦可同时开启：当前段高亮 + 当前句高亮 + 其他段弱化',
+    both.some(d => d.cls === 'wd-focus-paragraph' && d.from === 10 && d.to === 18)
+      && both.some(d => d.cls === 'wd-focus-sentence')
+      && both.some(d => d.cls === 'wd-focus-other-block' && d.from === 0 && d.to === 10),
+    both)
+  setFocusScope(view2, { paragraph: false, sentence: false })
+  const s3 = WD_FOCUS_SCOPE_KEY.getState(view2.state)
+  check('段落 / 句式聚焦全部关闭后装饰清空', !s3.sentence && !s3.paragraph && clsOf(view2.state).length === 0, { s3, decos: clsOf(view2.state) })
+
   const idxSrc = fs.readFileSync(new URL('../src/editor/index.js', import.meta.url), 'utf8')
-  check('编辑器入口已挂载句式聚焦插件与句柄方法',
-    /focusSentencePlugin\(\)/.test(idxSrc) && /setFocusSentence/.test(idxSrc) && /getFocusSentenceEnabled/.test(idxSrc) && /focusAtDocPos/.test(idxSrc) && /focusAtPlainOffset/.test(idxSrc))
+  check('编辑器入口已挂载聚焦范围插件与句柄方法',
+    /focusScopePlugin\(\)/.test(idxSrc) && /setFocusScope/.test(idxSrc) && /getFocusScope/.test(idxSrc) && /focusAtDocPos/.test(idxSrc) && /focusAtPlainOffset/.test(idxSrc))
 }
 
 if (fails) { console.error(`\n${fails} / ${total} 项失败`); process.exit(1) }

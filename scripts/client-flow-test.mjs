@@ -1617,7 +1617,7 @@ const factorySrc = `
     runNoteClassifySuggest, executeNoteClassifySuggest, applyClassifySuggestions,
     generateNoteKeypoints, noteAiKeypoints, noteAiKeypointsStale,
     runAnnoReadingSummary, executeReadingSummary, confirmReadingSummary, isAiVersion,
-    togglePane, openWritingStatsModal, closeModal, focusPlusGet, toggleFocusPlus, focusApplyParagraphDim, focusApplySentenceFocus, focusTypewriterScroll, focusPlusOnModeChange, focusSprintLabel,
+    togglePane, openWritingStatsModal, closeModal, focusPlusGet, toggleFocusPlus, focusTypewriterScroll, focusPlusOnModeChange,
     writingPlanRhythm, writingSessionLabel, beginResumeWriting, rememberWritingCaret,
     buildAiChatBody, aiChatThreads, openAiDrawer, closeAiDrawer, aiDrawerScopeInfo, aiDrawerThreads, aiNotesScope,
     assistantV2State, assistantV2Enabled, assistantV2HydrateProject, assistantV2RunReport, assistantV2Send,
@@ -6963,16 +6963,16 @@ function cardsBeforeProjects(home) {
       && /todayWords/.test(shellSrc) && /wd-proj-rhythm/.test(shellSrc) && /projectRhythm/.test(shellSrc) && /openWritingStatsModal\(p\.id, p\.name\)/.test(shellSrc)
       && !/renderWritingStatsCheckBlock/.test(readSrc('19r-body-flow.js')) && !/writing-rhythm/.test(readSrc('19r-body-flow.js')) && !/wd-side-rhythm/.test(css)
       && /wd-session-timer/.test(chromeSrc) && /writingSessionLabel/.test(chromeSrc))
-  check('#7 专注模式 2.0：浮条四项（打字机 / 段落聚焦 / 声音 / 全屏）、偏好持久化、进入退出开关、CSS 降噪与全屏',
-    /renderFocusDock/.test(focusClient) && /focusTypewriterScroll/.test(focusClient) && /focusApplyParagraphDim/.test(focusClient)
-      && /requestFullscreen/.test(focusClient) && /AudioContext/.test(focusClient) && /FOCUS_SOUNDS/.test(focusClient)
-      && /writing-desk:focus2/.test(focusClient) && /focusPlusOnModeChange/.test(focusClient)
+  check('#7 专注模式 3.0：浮条（打字机 / 段落聚焦 / 句式聚焦 / 全屏）、偏好持久化、进入退出开关、CSS 聚焦与全屏；已移除冲刺与环境声',
+    /renderFocusDock/.test(focusClient) && /focusTypewriterScroll/.test(focusClient) && /focusApplyScope/.test(focusClient)
+      && /requestFullscreen/.test(focusClient) && /writing-desk:focus2/.test(focusClient) && /focusPlusOnModeChange/.test(focusClient)
+      && !/focusSprint/.test(focusClient) && !/FOCUS_SOUNDS/.test(focusClient) && !/AudioContext/.test(focusClient)
       && /renderFocusDock\(\)/.test(shellSrc) && /focusPlusOnModeChange/.test(shellSrc) && /focusTypewriterScroll\(handle\)/.test(readSrc('19u-rich-chapter.js'))
-      && /wd-focus-dock/.test(css) && /wd-focus-dim/.test(css) && /is-focus-full/.test(css))
-  check('2026-12-22：停靠态「已读 N 段」贴顶细行保持不透明底色（sticky 不叠字）；③/④ 正文段落两端对齐；环境声已调轻',
+      && /focusApplyScope\(handle\)/.test(readSrc('19u1-rich-chapter.js'))
+      && /wd-focus-dock/.test(css) && /wd-focus-paragraph/.test(css) && /is-focus-full/.test(css) && !/wd-focus-dim/.test(css))
+  check('2026-12-22：停靠态「已读 N 段」贴顶细行保持不透明底色（sticky 不叠字）；③/④ 正文段落两端对齐',
     /\.wd-aw-layer\.is-pane \.wd-aw-refrow \{ background: var\(--wd-bg1\); \}/.test(css)
-      && /\.wd-rich-chapter-mount \.wd-rich-pm > p,\s*\.wd-rich-body-editor \.wd-rich-pm > p \{ text-align: justify; text-justify: inter-character; \}/.test(readSrc('01a-styles.js'))
-      && /target = 0\.008/.test(focusClient) && /target = 0\.03/.test(focusClient))
+      && /\.wd-rich-chapter-mount \.wd-rich-pm > p,\s*\.wd-rich-body-editor \.wd-rich-pm > p \{ text-align: justify; text-justify: inter-character; \}/.test(readSrc('01a-styles.js')))
   check('#3 AI 对话抽屉：右栏 AI 页签、问这一节 / 问我的笔记、本次参考勾选、流式渲染、建议改法送修订预览、来源可点',
     /matTabNow/.test(matSrc) && /'ai'/.test(matSrc) && /buildAiChatBody/.test(matSrc) && /tabBtn\('ai', 'AI'/.test(matSrc)
       && /aiChatModeNow/.test(matSrc) && /'ai'/.test(shellSrc)
@@ -7126,59 +7126,65 @@ function cardsBeforeProjects(home) {
     { mode: S.ui.mode, detail: S.ui.libDetail, calls: calls.slice(beforeOpen).map(c => c.method + ' ' + c.path) })
   client.closeModal(true)
 
-  // 恢复 ③ 写作视图，测专注模式 2.0
+  // 恢复 ③ 写作视图，测专注模式 3.0（段落聚焦 / 句式聚焦 / 无冲刺、无环境声）
   S.ui.mode = 'write'; S.ui.matTab = 'ai'; S.ui.selectedChapterId = 'c2'; S.ui.focusMode = false; S.transient.preview = null
   client.render()
   await sleep(30)
+  const edsFocus = S.transient.richChapterEditors
+  if (!edsFocus || typeof edsFocus.set !== 'function') S.transient.richChapterEditors = new Map()
+  const oldFocusEntry = S.transient.richChapterEditors.get('c2')
+  const focusScope = { sentence: false, paragraph: false }
+  const focusHandle = {
+    getFocusScope() { return { ...focusScope } },
+    setFocusScope(cfg) { focusScope.sentence = !!(cfg && cfg.sentence); focusScope.paragraph = !!(cfg && cfg.paragraph) },
+  }
+  S.transient.richChapterEditors.set('c2', { handle: focusHandle, chapter: S.data.outline[1], mode: 'chapter' })
   client.togglePane('focus')
-  await sleep(50)
+  await sleep(110)
   const app = host.querySelector('.wd-app')
-  check('专注模式 3.0：进入专注后底部出现浮条（居中滚动 / 弱化其他段 / 句式聚焦 / 声音：关 / 25 分钟冲刺 / 全屏 / 退出专注），应用根带 is-focus-plus 等类',
-    S.ui.focusMode === true && !!host.querySelector('.wd-focus-dock') && host.querySelectorAll('.wd-focus-chip').length === 7
+  check('专注模式 3.0：进入专注后底部出现 5 项浮条（居中滚动 / 段落聚焦 / 句式聚焦 / 全屏 / 退出专注），无冲刺与环境声',
+    S.ui.focusMode === true && !!host.querySelector('.wd-focus-dock') && host.querySelectorAll('.wd-focus-chip').length === 5
+      && !host.querySelector('[data-focus-plus="sprint"]') && !host.querySelector('[data-focus-plus="sound"]')
       && !!host.querySelector('[data-focus-exit-btn]') && textOf(host.querySelector('[data-focus-exit-btn]')).includes('退出专注')
-      && textOf(host.querySelector('[data-focus-plus="typewriter"]')).includes('居中滚动') && textOf(host.querySelector('[data-focus-plus="dim"]')).includes('弱化其他段')
-      && textOf(host.querySelector('[data-focus-plus="sentence"]')).includes('句式聚焦') && textOf(host.querySelector('[data-focus-plus="sprint"]')).includes('25 分钟冲刺')
-      && textOf(host.querySelector('[data-focus-plus="sound"]')).includes('声音：关')
-      && !!app && app.classList.contains('is-focus') && app.classList.contains('is-focus-plus') && app.classList.contains('is-focus-typewriter') && app.classList.contains('is-focus-dim'),
-    { focus: S.ui.focusMode, dock: !!host.querySelector('.wd-focus-dock'), cls: app && app.className })
-  const dimBtn = host.querySelector('[data-focus-plus="dim"]')
-  dimBtn.click()
-  const dimOff = !app.classList.contains('is-focus-dim') && client.focusPlusGet().dim === false && dimBtn.getAttribute('aria-pressed') === 'false'
-  dimBtn.click()
-  const dimOn = app.classList.contains('is-focus-dim') && client.focusPlusGet().dim === true && dimBtn.getAttribute('aria-pressed') === 'true'
-  check('浮条「段落聚焦」可开关并即时同步类名 / aria-pressed / 偏好', dimOff && dimOn)
+      && textOf(host.querySelector('[data-focus-plus="typewriter"]')).includes('居中滚动') && textOf(host.querySelector('[data-focus-plus="paragraph"]')).includes('段落聚焦')
+      && textOf(host.querySelector('[data-focus-plus="sentence"]')).includes('句式聚焦') && textOf(host.querySelector('[data-focus-plus="fullscreen"]')).includes('全屏')
+      && !!app && app.classList.contains('is-focus') && app.classList.contains('is-focus-plus') && app.classList.contains('is-focus-typewriter') && app.classList.contains('is-focus-paragraph') && !app.classList.contains('is-focus-sentence'),
+    { focus: S.ui.focusMode, dock: !!host.querySelector('.wd-focus-dock'), chips: host.querySelectorAll('.wd-focus-chip').length, cls: app && app.className })
+  check('专注 3.0 默认：段落聚焦开启并落到当前富文本句柄（paragraph=true、sentence=false）', focusScope.paragraph === true && focusScope.sentence === false, focusScope)
+  const paragraphBtn = host.querySelector('[data-focus-plus="paragraph"]')
+  paragraphBtn.click(); await sleep(20)
+  const paragraphOff = !app.classList.contains('is-focus-paragraph') && client.focusPlusGet().paragraph === false && paragraphBtn.getAttribute('aria-pressed') === 'false' && focusScope.paragraph === false
+  paragraphBtn.click(); await sleep(20)
+  const paragraphOn = app.classList.contains('is-focus-paragraph') && client.focusPlusGet().paragraph === true && paragraphBtn.getAttribute('aria-pressed') === 'true' && focusScope.paragraph === true
+  check('浮条「段落聚焦」可开关并即时同步句柄范围 / 类名 / aria-pressed', paragraphOff && paragraphOn, { paragraphOff, paragraphOn, focusScope })
+  const sentenceBtn = host.querySelector('[data-focus-plus="sentence"]')
+  sentenceBtn.click(); await sleep(20)
+  const sentenceOn = app.classList.contains('is-focus-sentence') && client.focusPlusGet().sentence === true && sentenceBtn.getAttribute('aria-pressed') === 'true' && focusScope.sentence === true && focusScope.paragraph === true
+  sentenceBtn.click(); await sleep(20)
+  const sentenceOff = !app.classList.contains('is-focus-sentence') && client.focusPlusGet().sentence === false && sentenceBtn.getAttribute('aria-pressed') === 'false' && focusScope.sentence === false
+  check('浮条「句式聚焦」可开关并与段落聚焦独立共存', sentenceOn && sentenceOff, { sentenceOn, sentenceOff, focusScope })
   let saved = null
   try { saved = JSON.parse(localStorage.getItem('writing-desk:focus2') || 'null') } catch { saved = null }
-  check('专注 2.1 偏好写入 localStorage（writing-desk:focus2）', !!saved && saved.dim === true && saved.typewriter === true && saved.sound === 'off', saved)
+  check('专注偏好写入 localStorage（writing-desk:focus2：paragraph / typewriter / sentence / fullscreen，不再写 dim / sound / sprint）',
+    !!saved && saved.paragraph === true && saved.typewriter === true && saved.sentence === false && !('dim' in saved) && !('sound' in saved) && !('sprint' in saved), saved)
   const fsBtn = host.querySelector('[data-focus-plus="fullscreen"]')
   fsBtn.click()
   const fsOn = app.classList.contains('is-focus-full') && client.focusPlusGet().fullscreen === true && fsBtn.getAttribute('aria-pressed') === 'true'
   fsBtn.click()
   const fsOff = !app.classList.contains('is-focus-full') && client.focusPlusGet().fullscreen === false && fsBtn.getAttribute('aria-pressed') === 'false'
   check('浮条「全屏」：宿主不支持 Fullscreen API 时退回沉浸样式（is-focus-full），再点退出', fsOn && fsOff)
-  const sndBtn = host.querySelector('[data-focus-plus="sound"]')
-  sndBtn.click()
-  await sleep(5)
-  const sndMenu = doc.body.querySelector('.wd-menu')
-  check('浮条「声音」：点开自然声菜单（关 / 雨声 / 炉火 / 溪流 / 海浪 / 风声 / 白噪音 / 棕色噪声）',
-    !!sndMenu && ['关', '雨声', '炉火', '溪流', '海浪', '风声', '白噪音', '棕色噪声'].every(t => textOf(sndMenu).includes(t)),
-    sndMenu && textOf(sndMenu).slice(0, 200))
-  const sndRain = sndMenu && [...sndMenu.querySelectorAll('.wd-menu-item')].find(b => textOf(b).includes('雨声'))
-  if (sndRain) sndRain.click()
-  await sleep(5)
-  check('浮条「声音」：无 Web Audio 环境下提示不支持并保持关闭（不崩溃）', client.focusPlusGet().sound === 'off' && host.querySelector('[data-focus-plus="sound"]').getAttribute('aria-pressed') === 'false' && textOf(doc.body).includes('不支持环境声'), { sound: client.focusPlusGet().sound, toast: textOf(doc.body).slice(-120) })
   client.togglePane('focus')
-  await sleep(40)
+  await sleep(60)
   const appAfter = host.querySelector('.wd-app')
-  check('退出专注：浮条消失，专注相关类名清除，偏好保留', S.ui.focusMode === false && !host.querySelector('.wd-focus-dock')
-    && !!appAfter && !appAfter.classList.contains('is-focus') && !appAfter.classList.contains('is-focus-plus') && !appAfter.classList.contains('is-focus-full')
-    && client.focusPlusGet().dim === true, appAfter && appAfter.className)
+  check('退出专注：浮条消失，专注相关类名清除，句柄聚焦关闭，偏好保留',
+    S.ui.focusMode === false && !host.querySelector('.wd-focus-dock')
+      && !!appAfter && !appAfter.classList.contains('is-focus') && !appAfter.classList.contains('is-focus-plus') && !appAfter.classList.contains('is-focus-full')
+      && focusScope.paragraph === false && focusScope.sentence === false && client.focusPlusGet().paragraph === true,
+    { cls: appAfter && appAfter.className, focusScope })
 
-  // 段落聚焦 + 打字机滚动（假 ProseMirror view）
+  // 打字机滚动（假 ProseMirror view）
   S.ui.focusMode = true
   const dom = doc.createElement('div'); dom.className = 'wd-rich-pm'
-  const p1 = doc.createElement('p'); const p2 = doc.createElement('p'); const p3 = doc.createElement('p')
-  dom.appendChild(p1); dom.appendChild(p2); dom.appendChild(p3)
   const scroller = doc.createElement('div')
   scroller.appendChild(dom)
   scroller.scrollHeight = 2000; scroller.clientHeight = 600; scroller.scrollTop = 0
@@ -7186,27 +7192,18 @@ function cardsBeforeProjects(home) {
   const view = {
     dom,
     state: { selection: { head: 5 } },
-    domAtPos: () => ({ node: p2, offset: 0 }),
+    domAtPos: () => ({ node: dom, offset: 0 }),
     coordsAtPos: () => ({ top: 500, left: 50 }),
   }
-  client.focusApplyParagraphDim(view)
-  const dimmed = p1.classList.contains('wd-focus-dim') && !p2.classList.contains('wd-focus-dim') && p3.classList.contains('wd-focus-dim')
   const oldStyle = win.getComputedStyle
   win.getComputedStyle = el => (el === scroller ? { overflowY: 'auto' } : { color: 'rgb(0,0,0)' })
   client.focusTypewriterScroll({ view })
   win.getComputedStyle = oldStyle
-  check('段落聚焦：当前段之外的正文加 wd-focus-dim，当前段不降噪', dimmed, [p1.className, p2.className, p3.className])
   check('打字机滚动：把光标所在行（top=500）挪到滚动视口 40% 处（100+600×0.4=340），scrollTop 滚动 +160', scroller.scrollTop === 160, scroller.scrollTop)
   S.ui.focusMode = false
-  client.focusApplyParagraphDim(view)
   client.focusPlusOnModeChange(false)
-  check('关闭专注 / 关闭段落聚焦后降噪类名全部清除', !p1.classList.contains('wd-focus-dim') && !p3.classList.contains('wd-focus-dim'))
-  client.togglePane('focus')
-  await sleep(30)
-  client.togglePane('focus')
-  await sleep(30)
-  client.togglePane('focus')
-  await sleep(30)
+  if (oldFocusEntry) S.transient.richChapterEditors.set('c2', oldFocusEntry)
+  else S.transient.richChapterEditors.delete('c2')
 }
 
 
@@ -7249,7 +7246,7 @@ function cardsBeforeProjects(home) {
       && !!sm.querySelector('.wd-set-nav[data-settings-panel="writing"].is-active')
       && !!sm.querySelector('[data-app-startup-sel]') && !!sm.querySelector('[data-app-auto-save-sel]')
       && !!sm.querySelector('[data-app-shell-overlay-ck]') && !!sm.querySelector('[data-app-focus-typewriter-ck]')
-      && !!sm.querySelector('[data-app-focus-dim-ck]')
+      && !!sm.querySelector('[data-app-focus-paragraph-ck]')
       && !sm.querySelector('[data-settings-domain]') && !sm.querySelector('.wd-settings-tabs'),
     sm && textOf(sm).slice(0, 220))
   const hideInboxCk0 = sm && sm.querySelector('[data-app-writing-hide-inbox-ck]')
@@ -9261,13 +9258,9 @@ function cardsBeforeProjects(home) {
       && /buildFocusToolbarBtn\(\)/.test(readNew('19na-board-plan-rich.js'))
       && !/focusBtn/.test(readNew('19a-render-shell.js'))
       && !/wd-corner-settings/.test(readNew('19a-render-shell.js')))
-  check('新一轮：自然声清单含雨声 / 炉火 / 溪流 / 海浪 / 风声 与白 / 棕噪声',
-    /key: 'rain', label: '雨声'/.test(readNew('19x-focus-plus.js'))
-      && /key: 'fire', label: '炉火'/.test(readNew('19x-focus-plus.js'))
-      && /key: 'stream', label: '溪流'/.test(readNew('19x-focus-plus.js'))
-      && /key: 'waves', label: '海浪'/.test(readNew('19x-focus-plus.js'))
-      && /key: 'wind', label: '风声'/.test(readNew('19x-focus-plus.js'))
-      && /focusCrackleBuffer/.test(readNew('19x-focus-plus.js')))
+  check('新一轮：专注浮条已移除环境声与白噪音（只保留写作聚焦相关开关）',
+    !/FOCUS_SOUNDS/.test(readNew('19x-focus-plus.js')) && !/focusCrackleBuffer/.test(readNew('19x-focus-plus.js'))
+      && !/AudioContext/.test(readNew('19x-focus-plus.js')) && !/focusSprint/.test(readNew('19x-focus-plus.js')))
 
   S.ui.view = 'project'; S.ui.focusMode = false; S.ui.mode = 'write'; S.ui.selectedChapterId = 'c2'
   S.ui.leftOpen = true; S.ui.rightOpen = true
@@ -10389,7 +10382,7 @@ function cardsBeforeProjects(home) {
 
   check('批次 9 占位加固：编辑器空态同步插件在任何 state 更新后重算 is-empty；规划稿纯空白归一为单空段落',
     /const emptySyncPlugin = new Plugin\(\{[\s\S]*?key: new PluginKey\('wd-empty-sync'\)[\s\S]*?if \(v\.state\.doc !== prev\.doc\) syncEmpty\(\)/.test(editorSrcB9)
-      && /const pluginsNow = \(\) => \[\.\.\.buildPlugins\(pluginOpts\), lintMarksPlugin\(\), focusSentencePlugin\(\), emptySyncPlugin\]/.test(editorSrcB9)
+      && /const pluginsNow = \(\) => \[\.\.\.buildPlugins\(pluginOpts\), lintMarksPlugin\(\), focusScopePlugin\(\), emptySyncPlugin\]/.test(editorSrcB9)
       && (editorSrcB9.match(/plugins: pluginsNow\(\)/g) || []).length >= 2
       && /if \(tr\.docChanged\) \{\s*syncEmpty\(\)/.test(editorSrcB9)
       && /!richDocToPlainText\(doc\)\.trim\(\) && !boardPlanHasInlineRef\(doc\)\) doc = normalizeRichDoc\(\{ type: 'doc', content: \[\{ type: 'paragraph' \}\] \}\)/.test(planSrcB9))
@@ -12369,7 +12362,6 @@ function cardsBeforeProjects(home) {
     S.data.stats = { words: 20, chapterCount: 2 }
     server.outline = cloneP6(outP6)
     S.ui.view = 'project'; S.ui.mode = 'write'; S.ui.selectedChapterId = 'r2'; S.ui.focusMode = false
-    S.transient.focusSprint = { endAt: 0, timer: null, done: false }
     S.transient.ready = true
     localStorage.removeItem('writing-desk:ui:p1')
     localStorage.removeItem('writing-desk:focus2')
@@ -12475,73 +12467,79 @@ function cardsBeforeProjects(home) {
     client.closeModal(true)
     delete server.statsOverride
 
-    // 5) 专注 3.0：句式聚焦 + 25 分钟冲刺（只显示，不通知不弹窗）
+    // 5) 专注 3.0：段落聚焦 + 句式聚焦（无冲刺、无环境声）
     S.ui.mode = 'write'; S.ui.selectedChapterId = 'r2'; S.ui.focusMode = false
     client.render(); await sleep(30)
+    const edsP6 = S.transient.richChapterEditors
+    if (!edsP6 || typeof edsP6.set !== 'function') S.transient.richChapterEditors = new Map()
+    const activeScope = { sentence: false, paragraph: false }
+    const idleScope = { sentence: true, paragraph: true }
+    const idleHandle = {
+      getFocusScope() { return { ...idleScope } },
+      setFocusScope(cfg) { idleScope.sentence = !!(cfg && cfg.sentence); idleScope.paragraph = !!(cfg && cfg.paragraph) },
+    }
+    const activeHandle = {
+      getFocusScope() { return { ...activeScope } },
+      setFocusScope(cfg) { activeScope.sentence = !!(cfg && cfg.sentence); activeScope.paragraph = !!(cfg && cfg.paragraph) },
+    }
+    const oldR1 = S.transient.richChapterEditors.get('r1')
+    const oldR2 = S.transient.richChapterEditors.get('r2')
+    S.transient.richChapterEditors.set('r1', { handle: idleHandle, chapter: { id: 'r1' }, mode: 'chapter' })
+    S.transient.richChapterEditors.set('r2', { handle: activeHandle, chapter: { id: 'r2' }, mode: 'chapter' })
     client.togglePane('focus')
-    await sleep(70)
+    await sleep(130)
     const appP6 = host.querySelector('.wd-app')
     const sentBtn = host.querySelector('[data-focus-plus="sentence"]')
-    const sprintBtn = host.querySelector('[data-focus-plus="sprint"]')
-    check('P0-6 专注 3.0 浮条：出现「句式聚焦」与「25 分钟冲刺」按钮，默认关闭',
-      !!sentBtn && textOf(sentBtn).includes('句式聚焦') && sentBtn.getAttribute('aria-pressed') === 'false'
-        && !!sprintBtn && textOf(sprintBtn).includes('25 分钟冲刺') && sprintBtn.getAttribute('aria-pressed') === 'false'
-        && !!appP6 && !appP6.classList.contains('is-focus-sentence'),
-      { sentence: sentBtn && sentBtn.getAttribute('aria-pressed'), sprint: sprintBtn && textOf(sprintBtn) })
-    // 句式聚焦开关与偏好
-    const fakeHandle = {
-      _on: false,
-      getFocusSentenceEnabled() { return this._on },
-      setFocusSentence(cfg) { this._on = !!(cfg && cfg.enabled) },
-      view: { dom: doc.createElement('div'), state: { selection: { head: 0 } } },
-    }
-    S.transient.richChapterEditors.set('r2', { handle: fakeHandle, chapter: { id: 'r2' }, mode: 'chapter' })
+    const paraBtn = host.querySelector('[data-focus-plus="paragraph"]')
+    check('P0-6 专注 3.0 浮条：仅 5 项（居中滚动 / 段落聚焦 / 句式聚焦 / 全屏 / 退出专注），无 25 分钟冲刺与环境声',
+      !!host.querySelector('.wd-focus-dock') && host.querySelectorAll('.wd-focus-chip').length === 5
+        && !host.querySelector('[data-focus-plus="sprint"]') && !host.querySelector('[data-focus-plus="sound"]')
+        && !!paraBtn && textOf(paraBtn).includes('段落聚焦') && paraBtn.getAttribute('aria-pressed') === 'true'
+        && !!sentBtn && textOf(sentBtn).includes('句式聚焦') && sentBtn.getAttribute('aria-pressed') === 'false',
+      { chips: host.querySelectorAll('.wd-focus-chip').length, paragraph: paraBtn && textOf(paraBtn), sentence: sentBtn && textOf(sentBtn) })
+    check('P0-6 段落聚焦：进入专注默认开启当前段（当前编辑面 paragraph=true，非当前编辑面关闭），与句式聚焦同一套范围机制',
+      !!appP6 && appP6.classList.contains('is-focus-paragraph') && !appP6.classList.contains('is-focus-sentence')
+        && activeScope.paragraph === true && activeScope.sentence === false
+        && idleScope.paragraph === false && idleScope.sentence === false,
+      { cls: appP6 && appP6.className, activeScope, idleScope })
     if (sentBtn) fire(sentBtn, 'click', { target: sentBtn })
     await sleep(30)
     let savedFocus3 = null
     try { savedFocus3 = JSON.parse(localStorage.getItem('writing-desk:focus2') || 'null') } catch { savedFocus3 = null }
-    check('P0-6 句式聚焦：开启后应用根带 is-focus-sentence、按钮 aria-pressed=true、写入偏好并只对当前编辑面开启',
-      !!appP6 && appP6.classList.contains('is-focus-sentence') && client.focusPlusGet().sentence === true
-        && sentBtn.getAttribute('aria-pressed') === 'true' && !!savedFocus3 && savedFocus3.sentence === true
-        && fakeHandle._on === true,
-      { cls: appP6 && appP6.className, pref: savedFocus3, handleOn: fakeHandle._on })
+    check('P0-6 句式聚焦：开启后应用根带 is-focus-sentence，与段落聚焦叠加；偏好只写 paragraph / sentence / typewriter / fullscreen',
+      !!appP6 && appP6.classList.contains('is-focus-sentence') && appP6.classList.contains('is-focus-paragraph')
+        && client.focusPlusGet().sentence === true && sentBtn.getAttribute('aria-pressed') === 'true'
+        && activeScope.sentence === true && activeScope.paragraph === true
+        && !!savedFocus3 && savedFocus3.sentence === true && savedFocus3.paragraph === true
+        && !('sprint' in savedFocus3) && !('sound' in savedFocus3) && !('dim' in savedFocus3),
+      { cls: appP6 && appP6.className, pref: savedFocus3, activeScope })
     if (sentBtn) fire(sentBtn, 'click', { target: sentBtn })
     await sleep(20)
-    check('P0-6 句式聚焦：关闭后类名 / 偏好 / 编辑面装饰一并清除',
-      !!appP6 && !appP6.classList.contains('is-focus-sentence') && client.focusPlusGet().sentence === false
-        && sentBtn.getAttribute('aria-pressed') === 'false' && fakeHandle._on === false)
-    S.transient.richChapterEditors.delete('r2')
-    // 冲刺计时：显示 mm:ss；再点停止；不弹 toast / 不弹窗
-    const toastsBeforeSprint = doc.body.querySelectorAll('.wd-toast').length
-    if (sprintBtn) fire(sprintBtn, 'click', { target: sprintBtn })
+    check('P0-6 句式聚焦：关闭后仅清除当前句装饰，段落聚焦保持开启',
+      !!appP6 && !appP6.classList.contains('is-focus-sentence') && appP6.classList.contains('is-focus-paragraph')
+        && client.focusPlusGet().sentence === false && sentBtn.getAttribute('aria-pressed') === 'false'
+        && activeScope.sentence === false && activeScope.paragraph === true)
+    if (paraBtn) fire(paraBtn, 'click', { target: paraBtn })
     await sleep(20)
-    const sprintLabel1 = client.focusSprintLabel()
-    const sprintActive = !!(S.transient.focusSprint && S.transient.focusSprint.endAt > Date.now())
-    const toastsAfterSprint = doc.body.querySelectorAll('.wd-toast').length
-    check('P0-6 25 分钟冲刺：点击开始后只安静显示倒计时（冲刺 25:00 / 24:59），不弹提示、不发通知',
-      sprintActive && /^冲刺 (25:00|24:59)$/.test(sprintLabel1) && toastsAfterSprint === toastsBeforeSprint
-        && !doc.body.querySelector('.wd-modal'),
-      { sprintLabel1, active: sprintActive, toastsBeforeSprint, toastsAfterSprint })
-    if (sprintBtn) fire(sprintBtn, 'click', { target: sprintBtn })
-    await sleep(15)
-    check('P0-6 25 分钟冲刺：再点一下停止并回到「25 分钟冲刺」，计时器已清理',
-      !S.transient.focusSprint.endAt && !S.transient.focusSprint.timer && client.focusSprintLabel() === '25 分钟冲刺'
-        && sprintBtn.getAttribute('aria-pressed') === 'false')
-    // 退出专注：冲刺状态清理
-    if (sprintBtn) fire(sprintBtn, 'click', { target: sprintBtn })
-    await sleep(10)
+    check('P0-6 段落聚焦：关闭后类名 / 偏好 / 当前编辑面装饰一并清除',
+      !!appP6 && !appP6.classList.contains('is-focus-paragraph') && client.focusPlusGet().paragraph === false
+        && paraBtn.getAttribute('aria-pressed') === 'false' && activeScope.paragraph === false && activeScope.sentence === false)
+    if (paraBtn) fire(paraBtn, 'click', { target: paraBtn })
+    await sleep(20)
     client.togglePane('focus')
-    await sleep(40)
-    check('P0-6 退出专注：冲刺计时与专注浮条状态一并清理，不影响正文',
-      S.ui.focusMode === false && !S.transient.focusSprint.endAt && !S.transient.focusSprint.timer
-        && !!host.querySelector('.wd-draft') && !host.querySelector('.wd-focus-dock'))
+    await sleep(50)
+    check('P0-6 退出专注：段落 / 句式聚焦范围一并关闭，浮条消失，不影响正文；偏好保留',
+      S.ui.focusMode === false && !host.querySelector('.wd-focus-dock')
+        && activeScope.paragraph === false && activeScope.sentence === false
+        && client.focusPlusGet().paragraph === true
+        && !!host.querySelector('.wd-draft'))
+    if (oldR1) S.transient.richChapterEditors.set('r1', oldR1); else S.transient.richChapterEditors.delete('r1')
+    if (oldR2) S.transient.richChapterEditors.set('r2', oldR2); else S.transient.richChapterEditors.delete('r2')
   } finally {
     client.closeModal(true)
     if (savedStatsOverride !== undefined) server.statsOverride = savedStatsOverride; else delete server.statsOverride
     S.transient.writingSession = { projectId: '', chapterId: '', dayKey: '', startedAt: 0, baselineWords: 0, timer: null }
     if (S.transient.writingSession.timer) { try { clearInterval(S.transient.writingSession.timer) } catch { /* ignore */ } }
-    if (S.transient.focusSprint && S.transient.focusSprint.timer) { try { clearInterval(S.transient.focusSprint.timer) } catch { /* ignore */ } }
-    S.transient.focusSprint = { endAt: 0, timer: null, done: false }
     if (saved.prefs === null) localStorage.removeItem('writing-desk:ui:p1'); else localStorage.setItem('writing-desk:ui:p1', saved.prefs)
     if (saved.focusPrefs === null) localStorage.removeItem('writing-desk:focus2'); else localStorage.setItem('writing-desk:focus2', saved.focusPrefs)
     S.data.project = saved.project; S.data.outline = saved.outline; S.data.projects = saved.projects; S.data.stats = saved.stats

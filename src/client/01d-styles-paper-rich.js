@@ -884,7 +884,7 @@ button.wd-side-issue-btn:focus-visible { outline: 2px solid var(--wd-accent-ring
 .wd-ws-empty { margin: var(--wd-s-3) 0; padding: var(--wd-s-u10) var(--wd-s-3); border: 1px dashed var(--wd-border-soft); border-radius: var(--wd-r-md); font-size: var(--wd-fs-pane); color: var(--wd-text2); }
 .wd-ws-empty-inline { font-size: var(--wd-fs-pane); color: var(--wd-text3); }
 
-/* ── 第三批 #7：专注模式 2.0（浮条 / 段落聚焦 / 真正全屏） ── */
+/* ── 第三批 #7：专注模式 3.0（浮条 / 段落聚焦 / 句式聚焦 / 真正全屏） ── */
 .wd-focus-dock { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 45; display: flex; align-items: center; justify-content: center; flex-wrap: wrap; row-gap: var(--wd-s-u4); gap: var(--wd-s-1); padding: var(--wd-s-u5) var(--wd-s-u6); border-radius: var(--wd-r-lg); background: var(--wd-bg-elev, var(--wd-bg)); border: 1px solid var(--wd-border-soft); box-shadow: var(--wd-shadow-3); opacity: .62; transition: opacity .18s ease; max-width: calc(100vw - 32px); }
 .wd-focus-dock:hover, .wd-focus-dock:focus-within { opacity: 1; }
 .wd-focus-chip { display: inline-flex; align-items: center; gap: var(--wd-s-u5); height: 26px; padding: 0 var(--wd-s-u10); border: 1px solid transparent; border-radius: 999px; background: transparent; color: var(--wd-text2); font: inherit; font-size: var(--wd-fs-sm); cursor: pointer; white-space: nowrap; }
@@ -892,8 +892,7 @@ button.wd-side-issue-btn:focus-visible { outline: 2px solid var(--wd-accent-ring
 .wd-focus-chip.on { color: var(--wd-accent, var(--wd-text)); background: var(--wd-accent-ring, var(--wd-bg-soft)); border-color: var(--wd-border-soft); }
 .wd-focus-chip .wd-ic { opacity: .7; flex: 0 0 auto; }
 .wd-focus-chip.on .wd-ic { opacity: 1; }
-.wd-rich-pm > .wd-focus-dim { opacity: .3; transition: opacity .18s ease; }
-.wd-rich-pm > .wd-focus-dim:hover { opacity: .78; }
+.wd-rich-pm .wd-focus-paragraph { background: color-mix(in srgb, var(--wd-accent) 6%, transparent); border-radius: var(--wd-r-xs); transition: background .18s ease; }
 .wd-rich-pm .wd-focus-sentence { background: var(--wd-accent-soft); border-radius: var(--wd-r-xs); box-decoration-break: clone; -webkit-box-decoration-break: clone; transition: background .18s ease; }
 .wd-rich-pm .wd-focus-other { opacity: .42; transition: opacity .18s ease; }
 .wd-rich-pm .wd-focus-other-block { opacity: .42; transition: opacity .18s ease; }
@@ -903,7 +902,7 @@ button.wd-side-issue-btn:focus-visible { outline: 2px solid var(--wd-accent-ring
 .wd-app.is-focus .wd-session-timer { opacity: .5; }
 .wd-app:fullscreen { background: var(--wd-bg, #fbf8f2); }
 .wd-app:fullscreen .wd-topbar { display: none; }
-@media (prefers-reduced-motion: reduce) { .wd-focus-dock, .wd-rich-pm > .wd-focus-dim, .wd-rich-pm .wd-focus-sentence, .wd-rich-pm .wd-focus-other, .wd-rich-pm .wd-focus-other-block, .wd-focus-chip { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .wd-focus-dock, .wd-rich-pm .wd-focus-paragraph, .wd-rich-pm .wd-focus-sentence, .wd-rich-pm .wd-focus-other, .wd-rich-pm .wd-focus-other-block, .wd-focus-chip { transition: none; } }
 
 /* ── 第三批 #3：右栏 AI 对话抽屉 ── */
 .wd-mat-body.is-ai { padding: 0; overflow: hidden; display: flex; flex-direction: column; }

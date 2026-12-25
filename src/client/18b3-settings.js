@@ -258,7 +258,7 @@
         const patch = {}
         const take = keys => { for (const k of keys) { const v = DEFAULT_APP_PREFS[k]; patch[k] = v && typeof v === 'object' ? JSON.parse(JSON.stringify(v)) : v } }
         if (groups.appearance) take(['paperTheme', 'firstLineIndent', 'paperGrain', 'uiDensity'])
-        if (groups.writing) take(['startup', 'autoSaveDelay', 'shellOverlay', 'focusTypewriter', 'focusDim', 'smartQuotes', 'defaultChapterTarget', 'writingHideInbox'])
+        if (groups.writing) take(['startup', 'autoSaveDelay', 'shellOverlay', 'focusTypewriter', 'focusParagraph', 'smartQuotes', 'defaultChapterTarget', 'writingHideInbox'])
         if (groups.checks) take(['defaultStylePreset', 'lintRules', 'lintIgnoreWords'])
         if (groups.assistant) take(['aiDefaultModel', 'aiTone', 'aiTerminology', 'assistantAutoRead', 'aiRetainChats', 'assistantWorkspaceV2'])
         if (groups.export) take(['exportFormat', 'exportScope', 'exportUseProfile', 'exportTemplate', 'exportToc', 'exportPageNumbers', 'exportOpenAfter'])

@@ -140,8 +140,7 @@ async function mountRichChapterEditor(chapter, host, opts = {}) {
         if (entry) { try { syncRichChapterDerived(current, handle, entry) } catch { /* ignore */ } }
         // 行内触发：正文里打 `[[` 或 `@` 弹出文献候选（筛选、↑↓、Enter 插入）
         { try { syncRichInlineCite(handle, current) } catch { /* ignore */ } }
-        if (handle && handle.view) { try { focusApplyParagraphDim(handle.view) } catch { /* ignore */ } }
-        { try { focusApplySentenceFocus(handle) } catch { /* ignore */ } }
+        { try { focusApplyScope(handle) } catch { /* ignore */ } }
       },
       onSelectionChange() {
         paintRef.paint()
@@ -155,9 +154,9 @@ async function mountRichChapterEditor(chapter, host, opts = {}) {
             rememberWritingCaret(cid, { offset: plainOff, pos: head, via: 'rich' })
           } catch { /* ignore */ }
         }
-        // 专注模式 2.0：打字机滚动 + 当前段之外降噪
+        // 专注模式 3.0：打字机滚动 + 段落 / 句式聚焦
         { try { focusTypewriterScroll(handle) } catch { /* ignore */ } }
-        { try { focusApplySentenceFocus(handle) } catch { /* ignore */ } }
+        { try { focusApplyScope(handle) } catch { /* ignore */ } }
         // 章节正文与全文视图里选中文字都弹出选区浮条（注释 / 引用 / 润色 / AI 改写）
         { try { syncRichSelectionBar() } catch { /* ignore */ } }
         { try { syncRichInlineCite(handle, current) } catch { /* ignore */ } }
@@ -369,7 +368,7 @@ async function mountRichChapterEditor(chapter, host, opts = {}) {
     }
     S.transient.richChapterEditors.set(cid, entry)
     { try { scheduleInlineLintRefreshForChapter(cid, 0) } catch { /* ignore */ } }
-    { try { focusApplySentenceFocus(handle) } catch { /* ignore */ } }
+    { try { focusApplyScope(handle) } catch { /* ignore */ } }
     { try { maybeApplyResumeWriting(cid, handle) } catch { /* ignore */ } }
     // 点击正文末尾下方 / 宿主空白区：聚焦到当前文档末尾（不新建段落）
     if (host && typeof host.addEventListener === 'function' && !host._wdBlankClickBound) {

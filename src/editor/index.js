@@ -21,7 +21,7 @@ import { noteZoteroPlugin, WD_NOTE_ZOTERO_KEY } from './note-zotero.js'
 import { caretAfterBlock, insertRichTable, richTableInfo, richInTable, insertRichTableCaption, insertRichTableNote, openRichCaptionEditor, deleteRichTable, tableBlockDeletePlugin } from './tables.js'
 import { createCommentEditor } from './comment-editor.js'
 import { lintMarksPlugin, setLintMarks as applyEditorLintMarks, getLintIssueAt, focusLintIssue as focusEditorLintIssue } from './lint-marks.js'
-import { focusSentencePlugin, setFocusSentence as applyEditorFocusSentence, WD_FOCUS_SENTENCE_KEY } from './focus-sentence.js'
+import { focusScopePlugin, setFocusScope as applyEditorFocusScope, WD_FOCUS_SCOPE_KEY } from './focus-scope.js'
 
 export { findRichMatches, highlightRichSearch, selectRichRange, replaceRichRange, replaceAllRichText } from './find.js'
 export { caretAfterBlock, insertRichTable, richTableInfo, richInTable, insertRichTableCaption, insertRichTableNote, openRichCaptionEditor } from './tables.js'
@@ -206,7 +206,7 @@ export function createRichEditor({ mount, doc, readOnly = false, ariaLabel = '�
       },
     }),
   })
-  const pluginsNow = () => [...buildPlugins(pluginOpts), lintMarksPlugin(), focusSentencePlugin(), emptySyncPlugin]
+  const pluginsNow = () => [...buildPlugins(pluginOpts), lintMarksPlugin(), focusScopePlugin(), emptySyncPlugin]
   const state = EditorState.create({
     doc: initial,
     schema: richSchema,
@@ -402,11 +402,11 @@ export function createRichEditor({ mount, doc, readOnly = false, ariaLabel = '�
     getLintIssue(idx) { return getLintIssueAt(view, idx) },
     focusLintIssue(idx) { return focusEditorLintIssue(view, idx) },
     /** P0-6 专注 3.0：句式聚焦（当前句轻高亮，其余略弱），只加装饰不改文档。 */
-    setFocusSentence(config) {
-      try { applyEditorFocusSentence(view, config) } catch { /* ignore */ }
+    setFocusScope(config) {
+      try { applyEditorFocusScope(view, config) } catch { /* ignore */ }
     },
-    getFocusSentenceEnabled() {
-      try { const st = WD_FOCUS_SENTENCE_KEY.getState(view.state); return !!(st && st.enabled) } catch { return false }
+    getFocusScope() {
+      try { const st = WD_FOCUS_SCOPE_KEY.getState(view.state); return { sentence: !!(st && st.sentence), paragraph: !!(st && st.paragraph) } } catch { return { sentence: false, paragraph: false } }
     },
     /** 「继续上次」：把光标放回上次保存的文档位置（越界时就近落点），并聚焦编辑器。 */
     focusAtDocPos(rawPos) {
