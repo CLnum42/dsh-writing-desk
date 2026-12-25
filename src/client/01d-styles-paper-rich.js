@@ -1286,8 +1286,8 @@ button.wd-ac-issue-main:focus-visible { outline: 2px solid var(--wd-accent-ring)
 .wd-aw-ref.is-omitted { opacity: .66; }
 .wd-aw-ref-line { display: flex; align-items: center; gap: var(--wd-s-u5); min-width: 0; }
 .wd-aw-ref-title { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
-.wd-aw-ref-foot { display: flex; align-items: center; flex-wrap: wrap; gap: var(--wd-s-u5); margin-top: var(--wd-s-u5); }
-.wd-aw-ref-foot .wd-aw-ref-meta { flex: 1 1 auto; min-width: 0; }
+.wd-aw-ref-foot { display: flex; align-items: center; flex-wrap: nowrap; gap: var(--wd-s-u5); margin-top: var(--wd-s-u5); }
+.wd-aw-ref-foot .wd-aw-ref-meta { flex: 1 1 0; min-width: 0; }
 .wd-aw-ref-kind { flex: none; padding: 0 var(--wd-s-u5); border-radius: 999px; background: var(--wd-bg); color: var(--wd-text2); }
 .wd-aw-ref-title { font-weight: 600; color: var(--wd-text); }
 .wd-aw-ref-title.is-link { padding: 0; border: 0; background: transparent; font: inherit; font-weight: 600; color: var(--wd-text); text-align: left; cursor: pointer; }
