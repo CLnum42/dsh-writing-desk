@@ -1,6 +1,6 @@
 {
   "name": "dsh-writing-desk",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "写作台：面向学术写作的 DSH 插件——Zotero 项目化文献管理、章节大纲、AI 初稿与修订、版本快照、Markdown/DOCX 导出",
   "license": "MIT",
   "type": "module",
