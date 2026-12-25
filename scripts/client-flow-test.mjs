@@ -10730,5 +10730,56 @@ function cardsBeforeProjects(home) {
   client.render(); await sleep(5)
 }
 
+/* ── 第 86 轮：AI 生成章节规划在途切项目，旧项目返回的工作区不得覆盖新项目 ── */
+{
+  const saved86 = {
+    project: S.data.project, outline: S.data.outline, model: S.ui.model, object: client.assistantV2State.object,
+    awPid: client.assistantV2State.projectId, awWs: client.assistantV2State.workspace,
+    awBusy: client.assistantV2State.busy, awNotice: client.assistantV2State.notice, awError: client.assistantV2State.error,
+    awExpanded: client.assistantV2State.expandedArtifactId, serverAw: server.aiWorkspace ? JSON.parse(JSON.stringify(server.aiWorkspace)) : undefined,
+  }
+  const sess86 = { id: 's86', title: '规划会话', messages: [], pins: [] }
+  const ws86 = { revision: 7, activeSessionId: 's86', sessions: [sess86], artifacts: [] }
+  S.data.project = { id: 'p1', name: '旧项目章节规划测试' }
+  S.data.outline = [{ id: 'c86', title: '规划章', requirement: '', targetWords: 0, draft: '', plan: '', noteIds: [], fileIds: [], refKeys: [], storyboard: [], children: [] }]
+  S.ui.model = { provider: 'mock', model: 'mock-model' }
+  client.assistantV2State.object = { kind: 'chapter', targetId: 'c86', targetIds: [], title: '规划章', pathAtTime: '规划章', baseFingerprint: '' }
+  client.assistantV2State.projectId = 'p1'
+  client.assistantV2State.workspace = ws86
+  client.assistantV2State.busy = ''
+  server.aiWorkspace = { schema: 1, revision: 7, updatedAt: '', sessions: [JSON.parse(JSON.stringify(sess86))], artifacts: [], memories: [] }
+  let release86 = null
+  server.assistantArtifactGate = new Promise(res => { release86 = res })
+  const p86 = client.assistantV2RunPlan()
+  await sleep(20)
+  S.data.project = { id: 'p2', name: '新项目章节规划测试' }
+  client.assistantV2State.projectId = 'p2'
+  const newWs86 = { revision: 1, sessions: [], artifacts: [] }
+  client.assistantV2State.workspace = newWs86
+  client.assistantV2State.busy = 'revise'
+  client.assistantV2State.expandedArtifactId = 'art_new_keep86'
+  if (release86) release86()
+  server.assistantArtifactGate = null
+  await p86
+  await sleep(15)
+  check('第 86 轮：AI 生成章节规划在途切项目，旧项目工作区与展开成果不再覆盖新项目，也不清新项目忙状态',
+    !!S.data.project && S.data.project.id === 'p2' && client.assistantV2State.workspace === newWs86
+      && client.assistantV2State.expandedArtifactId === 'art_new_keep86' && client.assistantV2State.busy === 'revise',
+    { ws: client.assistantV2State.workspace, expanded: client.assistantV2State.expandedArtifactId, busy: client.assistantV2State.busy })
+  S.data.project = saved86.project
+  S.data.outline = saved86.outline
+  S.ui.model = saved86.model
+  client.assistantV2State.object = saved86.object
+  client.assistantV2State.projectId = saved86.awPid
+  client.assistantV2State.workspace = saved86.awWs
+  client.assistantV2State.busy = saved86.awBusy
+  client.assistantV2State.notice = saved86.awNotice
+  client.assistantV2State.error = saved86.awError
+  client.assistantV2State.expandedArtifactId = saved86.awExpanded
+  if (saved86.serverAw === undefined) delete server.aiWorkspace
+  else server.aiWorkspace = saved86.serverAw
+  client.render(); await sleep(5)
+}
+
 console.log(fails ? `\n${fails} 项失败 / 共 ${total} 项` : `\nclient flow ok（${total} 项）`)
 process.exit(fails ? 1 : 0)

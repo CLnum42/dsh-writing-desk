@@ -283,31 +283,39 @@ async function runArtifactMutation({ busy, confirm, requestId, artifactId, call,
       if (!chapterId) { toast('先选择一节，再生成章节规划', 'warn'); return }
       const hit = assistantV2ChapterHit(chapterId)
       const pid = S.data.project.id
+      const baseRevision = st.workspace.revision
+      const sameProject = () => !!(S.data.project && S.data.project.id === pid && assistantV2State.projectId === pid)
       const model = S.ui.model || {}
       st.busy = 'plan'; st.error = ''; st.notice = ''
       render()
       try {
         let session = assistantV2ActiveSession()
         if (!session) session = await assistantV2EnsureServerSession()
+        if (!sameProject()) return false
         if (!session) throw new Error('没有可用的助手会话')
         const r = await planChapterRequest(pid, chapterId, { provider: model.provider, model: model.model })
+        if (!sameProject()) return false
         const text = String(r && r.text || '')
         if (!text.trim()) throw new Error('模型没有返回可用的规划文本')
         const title = `章节规划 · ${hit ? (hit.node.title || '未命名章节') : '章节'}`
         const created = await createAssistantArtifactRequest(pid, {
             sessionId: session.id, type: 'structure_proposal', title,
             payload: { kind: 'chapter_plan', chapterId, chapterTitle: hit ? (hit.node.title || '') : '', text: text.slice(0, 100000), wordCount: r.wordCount || 0, context: r.context || {}, model: r.model || '', generatedAt: r.generatedAt || '' },
-            baseRevision: st.workspace.revision,
+            baseRevision,
         })
+        if (!sameProject()) return false
         st.workspace = created.workspace
         st.expandedArtifactId = created.artifact && created.artifact.id || ''
         st.notice = `已生成「${title}」规划成果。仅供作者审阅，未写入章节规划；应用 / 逐项采纳留待写回批次。`
       } catch (e) {
+        if (!sameProject()) return false
         st.error = (e && e.message) || String(e)
         toast('AI 规划生成失败：' + st.error, 'err')
       } finally {
-        st.busy = ''
-        render()
+        if (sameProject() && st.busy === 'plan') {
+          st.busy = ''
+          render()
+        }
       }
     }
 
