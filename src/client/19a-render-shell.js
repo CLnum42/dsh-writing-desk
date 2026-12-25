@@ -28,6 +28,7 @@
           orgPicked: S.ui.orgPicked === true,
           matTab: ['refs', 'comments', 'ai'].includes(S.ui.matTab) ? S.ui.matTab : 'plan',
           bodyRightTab: S.ui.bodyRightTab === 'comments' ? 'comments' : S.ui.bodyRightTab === 'refs' ? 'refs' : S.ui.bodyRightTab === 'checks' ? 'checks' : 'comments',
+          inlineLint: S.ui.inlineLint === true,
         }))
       } catch { /* ignore */ }
     }
@@ -62,6 +63,7 @@
       S.ui.orgPicked = false
       S.ui.matTab = 'plan'
       S.ui.bodyRightTab = 'comments'
+      S.ui.inlineLint = false
       S.transient.activeCommentId = null
       if (S.data.project) {
         try {
@@ -87,6 +89,7 @@
             if (p.matTab === 'refs' || p.matTab === 'comments' || p.matTab === 'ai') S.ui.matTab = p.matTab
             else if (p.matTab === 'plan' || p.matTab === 'notes') S.ui.matTab = 'plan'
             if (p.bodyRightTab === 'comments' || p.bodyRightTab === 'refs' || p.bodyRightTab === 'checks') S.ui.bodyRightTab = p.bodyRightTab
+            if (p.inlineLint === true) S.ui.inlineLint = true
             // 旧偏好里的整理页选中项（boardChapterId）并入共享选中项：节点还在就沿用，并视为已显式点选过
             if (typeof p.boardChapterId === 'string' && p.boardChapterId && findChapter(S.data.outline || [], p.boardChapterId)) {
               S.ui.selectedChapterId = p.boardChapterId

@@ -309,6 +309,33 @@ console.log('project', pid, 'refs', created.refs.length, 'warning', created.warn
 const o = await J('PUT', `/projects/${pid}/outline`, { chapters: [{ title: '引言', requirement: '说明研究背景', targetWords: 500, children: [{ title: '1.1 背景' }] }, { title: '第二章' }] })
 console.log('outline nodes', o.chapters.length, o.chapters[0].children.length)
 const cid = o.chapters[0].id
+
+{
+  // P0-3 修订清单：项目返回 / 读写 / 状态流转 / 非法请求
+  const { revisionFingerprint } = await import('../src/shared/review-checklist.js')
+  const empty = await J('GET', `/projects/${pid}/review-list`)
+  if (!empty.reviewList || empty.reviewList.schema !== 1 || Object.keys(empty.reviewList.items).length !== 0) throw new Error('review-list 初始应为空：' + JSON.stringify(empty))
+  const proj0 = await J('GET', `/projects/${pid}`)
+  if (!proj0.reviewList || proj0.reviewList.schema !== 1) throw new Error('项目 GET 应返回 reviewList')
+  const fp = revisionFingerprint({ ruleId: 'lint.punctuation.half-width-comma', chapterId: cid, quote: '中文,标点' })
+  const meta = { source: 'lint', ruleId: 'lint.punctuation.half-width-comma', chapterId: cid, sourceLabel: '文字体检', category: 'lint.punctuation', categoryLabel: '标点', severity: 'warn', title: '中文里的半角逗号', detail: '建议改为全角逗号', quote: '中文,标点', snippet: '中文,标点' }
+  const badSt = await fetch(`${base}/projects/${pid}/review-list/${fp}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ status: 'bogus', ...meta }) })
+  if (badSt.status !== 400) throw new Error('非法修订状态应返回 400：' + badSt.status)
+  const badFp = await fetch(`${base}/projects/${pid}/review-list/not-a-fp`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ status: 'ignored', ...meta }) })
+  if (badFp.status !== 404) throw new Error('非法指纹路径应返回 404：' + badFp.status)
+  const ig = await J('PATCH', `/projects/${pid}/review-list/${fp}`, { status: 'ignored', ...meta })
+  const saved = ig.reviewList && ig.reviewList.items && ig.reviewList.items[fp]
+  if (!saved || saved.status !== 'ignored' || saved.ruleId !== meta.ruleId || saved.chapterId !== cid || typeof saved.updatedAt !== 'string') throw new Error('忽略状态未正确保存：' + JSON.stringify(ig))
+  const proj1 = await J('GET', `/projects/${pid}`)
+  if (!proj1.reviewList.items[fp] || proj1.reviewList.items[fp].status !== 'ignored') throw new Error('项目 GET 未带出已保存的修订状态')
+  const rs = await J('PATCH', `/projects/${pid}/review-list/${fp}`, { status: 'resolved', ...meta })
+  if (!rs.reviewList.items[fp] || rs.reviewList.items[fp].status !== 'resolved') throw new Error('已解决状态未保存：' + JSON.stringify(rs))
+  const back = await J('PATCH', `/projects/${pid}/review-list/${fp}`, { status: 'pending', ...meta })
+  if (back.reviewList.items[fp]) throw new Error('恢复未处理后应从 review-list.json 移除记录：' + JSON.stringify(back))
+  const list2 = await J('GET', `/projects/${pid}/review-list`)
+  if (Object.keys(list2.reviewList.items).length !== 0) throw new Error('恢复未处理后 review-list 应为空')
+  console.log('P0-3 review-list persistence ok', fp)
+}
 const n1 = await J('POST', `/projects/${pid}/notes`, { title: '测试笔记', content: '这是笔记内容 [[cite:67VZPMAM]]', tags: ['t'] })
 console.log('note created', n1.note.id)
 const genRes = await fetch(`${base}/projects/${pid}/chapters/${cid}/generate`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ provider: 'mock', model: 'mock-fast' }) })

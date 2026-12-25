@@ -247,7 +247,7 @@
 
     function acIssueKey(it) { return `${it.ruleId}|${it.title}|${it.location || ''}` }
 
-    function runClientAcademicChecks(profileOverride) {
+    function runClientAcademicChecks(profileOverride, opts = {}) {
       if (!S.data.project) return null
       try {
         const profile = profileOverride || styleProfileActive()
@@ -258,9 +258,12 @@
           refs: S.data.refs || [],
           profile,
         })
+        for (const it of res.issues) it.revisionStatus = revisionStatusOfAcademic(it)
         const st = academicStateForProject()
-        const visible = res.issues.filter(it => !st.ignored[acIssueKey(it)])
-        const groups = res.groups.map(g => ({ ...g, items: g.items.filter(it => !st.ignored[acIssueKey(it)]) })).filter(g => g.items.length)
+        const hidden = it => !!st.ignored[acIssueKey(it)] || revisionIsHandledStatus(it.revisionStatus)
+        const visible = res.issues.filter(it => !hidden(it))
+        if (opts && opts.includeHandled) return { ...res, allIssues: res.issues, hiddenCount: res.issues.length - visible.length }
+        const groups = res.groups.map(g => ({ ...g, items: g.items.filter(it => !hidden(it)) })).filter(g => g.items.length)
         const counts = { block: 0, warn: 0, info: 0, total: visible.length }
         for (const it of visible) counts[it.severity] = (counts[it.severity] || 0) + 1
         return { ...res, issues: visible, groups, counts, hiddenCount: res.issues.length - visible.length }
@@ -390,7 +393,20 @@
           isCheck ? h('label', { class: 'wd-ac-checkmark', title: '人工确认项' }, h('input', { type: 'checkbox', checked, onChange: e => { st.checked[it.ruleId] = e.target.checked } }), ' 已确认') : null,
           canLocate ? h('button', { class: 'wd-linkbtn', type: 'button', dataset: { acAct: 'locate' }, onClick: action }, '定位') : null,
           !canLocate && !isCheck ? h('button', { class: 'wd-linkbtn', type: 'button', dataset: { acAct: 'detail' }, title: '查看说明与处理方式', onClick: openDetail }, '查看') : null,
-          !opts.noIgnore ? h('button', { class: 'wd-linkbtn', type: 'button', title: '忽略这一条（仅本次会话）', onClick: () => { st.ignored[acIssueKey(it)] = true; if (opts.rerender) opts.rerender() } }, '忽略') : null,
+          !opts.noIgnore ? h('button', {
+            class: 'wd-linkbtn', type: 'button', dataset: { acAct: 'ignore' },
+            title: '忽略这一条（写入项目修订清单，不再重复报警；可在修订清单恢复）',
+            onClick: e => {
+              if (e && e.stopPropagation) e.stopPropagation()
+              revisionSetAcademicStatus(it, 'ignored', {
+                onChanged: () => {
+                  if (opts.rerender) opts.rerender()
+                  if (rootEl && rootEl.querySelector('[data-region="body-checks"]')) refreshRegion('body-checks')
+                  try { refreshInlineLintMarksForEditors() } catch { /* ignore */ }
+                },
+              })
+            },
+          }, '忽略') : null,
         ),
       )
     }

@@ -244,6 +244,7 @@
       }
       // 写入后显式把本章登记为激活正文编辑器并重绘工具条（③ 单节 / ③ 子树 / ④ 全稿同一路径）
       try { syncRichToolbarForChapter(node.id) } catch { /* ignore */ }
+      try { scheduleInlineLintRefreshForChapter(node.id, 0) } catch { /* ignore */ }
     }
 
     /** Keep the finished result so a regeneration can be compared against it. */

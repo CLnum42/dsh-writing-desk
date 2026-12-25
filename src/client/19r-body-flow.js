@@ -375,6 +375,7 @@
         const lintBlock = renderTextHealthBlock()
         const acBlock = renderAcademicChecksBlock()
         const argBlock = renderArgumentStructureBlock(activeId)
+        const revBlock = renderRevisionChecklistBlock()
         content = [
           h('div', { class: 'wd-side-summary' },
             h('div', { class: 'wd-side-summary-top' },
@@ -384,6 +385,7 @@
             ),
             target ? h('div', { class: 'wd-draft-progress wd-side-progress' }, h('i', { style: { width: Math.min(100, Math.round(total / target * 100)) + '%' } })) : null,
           ),
+          revBlock,
           argBlock,
           acBlock,
           lintBlock,

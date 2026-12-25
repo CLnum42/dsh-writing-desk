@@ -15,6 +15,25 @@
       return pid && S.cache.textLintState && S.cache.textLintState.projectId === pid ? S.cache.textLintState : null
     }
 
+    /** 未过滤修订状态的原始体检结果（应用规则 / 忽略词后）；修订清单用它统计全部条目。 */
+    function textLintRawResult() {
+      const st = textLintCurrent()
+      return st ? (st.rawResult || st.result || null) : null
+    }
+
+    /** 供界面计数 / 列表使用：把已忽略 / 已解决条目从体检结果里去掉，不重复报警。 */
+    function textLintVisibleResult() {
+      const raw = textLintRawResult()
+      if (!raw) return null
+      const all = Array.isArray(raw.issues) ? raw.issues : []
+      const issues = all.filter(it => !revisionIsHandledStatus(revisionStatusOfLint(it)))
+      const hidden = all.length - issues.length
+      if (!hidden) return raw
+      const counts = { terminology: 0, punctuation: 0, typo: 0 }
+      for (const it of issues) if (it && it.category && counts[it.category] != null) counts[it.category]++
+      return { ...raw, issues, counts, total: issues.length, hiddenCount: hidden }
+    }
+
     /** #8 应用设置：按体检规则开关与忽略词过滤结果，并重算 counts / total。 */
     function textLintApplyPrefs(res) {
       if (!res || typeof res !== 'object') return res
@@ -45,7 +64,7 @@
       if (!S.data.project || S.ui.view !== 'project') return Promise.resolve(null)
       const pid = S.data.project.id
       const prev = textLintCurrent()
-      S.cache.textLintState = { projectId: pid, loading: true, result: prev ? prev.result : null, error: '' }
+      S.cache.textLintState = { projectId: pid, loading: true, result: prev ? prev.result : null, rawResult: prev ? (prev.rawResult || prev.result || null) : null, error: '' }
       const paint = () => {
         try { if (S.transient.textLintModalBody) paintTextLintModal() } catch { /* ignore */ }
         try { if (S.ui.mode === 'body' && S.ui.view === 'project') refreshRegion('body-checks') } catch { /* ignore */ }
@@ -54,12 +73,12 @@
       return runTextLintRequest(pid).then(r => {
         if (!S.data.project || S.data.project.id !== pid) return null
         const filtered = textLintApplyPrefs(r || null)
-        S.cache.textLintState = { projectId: pid, loading: false, result: filtered, error: '' }
+        S.cache.textLintState = { projectId: pid, loading: false, result: filtered, rawResult: filtered, error: '' }
         paint()
         return filtered
       }).catch(e => {
         if (!S.data.project || S.data.project.id !== pid) return null
-        S.cache.textLintState = { projectId: pid, loading: false, result: prev ? prev.result : null, error: (e && e.message) || String(e) }
+        S.cache.textLintState = { projectId: pid, loading: false, result: prev ? prev.result : null, rawResult: prev ? (prev.rawResult || prev.result || null) : null, error: (e && e.message) || String(e) }
         paint()
         return null
       })
@@ -104,7 +123,7 @@
       if (!S.data.project) return null
       ensureTextLintLoaded()
       const st = textLintCurrent()
-      const res = st && st.result
+      const res = textLintVisibleResult()
       const loading = !!(st && st.loading)
       const termsCount = res && typeof res.termsCount === 'number' ? res.termsCount : textLintTermsOfProject().length
       const head = h('div', { class: 'wd-side-section-h wd-lint-head' },
@@ -161,7 +180,7 @@
       const box = S.transient.textLintModalBody
       if (!box) return
       const st = textLintCurrent()
-      const res = st && st.result
+      const res = textLintVisibleResult()
       const loading = !!(st && st.loading)
       const seg = h('div', { class: 'wd-seg', role: 'group', 'aria-label': '按类别筛选体检问题' })
       const counts = (res && res.counts) || {}

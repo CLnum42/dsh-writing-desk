@@ -10,6 +10,7 @@ import { tableBlockDeletePlugin, expandTableDeleteRange } from '../src/editor/ta
 import { normalizeRichDoc, markdownToRichDoc, richDocToMarkdown, richDocToDisplayHtml } from '../src/shared/rich-text.js'
 import { planZoteroNoteInline } from '../src/shared/zotero-note-inline.js'
 import { noteZoteroPlugin, WD_NOTE_ZOTERO_KEY } from '../src/editor/note-zotero.js'
+import { lintMarksPlugin, WD_LINT_MARKS_KEY, setLintMarks, getLintIssueAt, focusLintIssue } from '../src/editor/lint-marks.js'
 
 let fails = 0
 let total = 0
@@ -538,6 +539,31 @@ const baseDoc = () => richSchema.nodeFromJSON({ type: 'doc', content: [{ type: '
   const idxSrc = fs.readFileSync(new URL('../src/editor/index.js', import.meta.url), 'utf8')
   check('Zotero 插件 key 导出并在编辑器入口导入（防止 setNoteZotero 静默 ReferenceError）',
     /export const WD_NOTE_ZOTERO_KEY/.test(noteZsrc) && /import\s*\{[^}]*WD_NOTE_ZOTERO_KEY[^}]*\}\s*from\s*'\.\/note-zotero\.js'/.test(idxSrc))
+}
+
+
+// P0-3 行内体检插件：Decoration 只画细下划线，文档变化时随 mapping 平移，关闭即清空
+{
+  const docJson = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: '中文,后面正常。' }] }] }
+  const st = EditorState.create({ schema: richSchema, doc: richSchema.nodeFromJSON(docJson), plugins: [lintMarksPlugin()] })
+  const view = { state: st, dispatch(tr) { this.state = this.state.apply(tr) }, focus() {} }
+  const issue = { category: 'punctuation', match: ',', start: 2, end: 3, problem: '中文里用了半角逗号', suggestion: '改为全角逗号' }
+  setLintMarks(view, { enabled: true, issues: [issue], draft: '中文,后面正常。' })
+  const s1 = WD_LINT_MARKS_KEY.getState(view.state)
+  const decos1 = s1 && s1.decorations ? s1.decorations.find(0, view.state.doc.content.size) : []
+  check('行内体检：开启后按问题生成 wd-lint-mark 装饰且不改文档', s1.enabled && s1.ranges.length === 1 && s1.ranges[0].from === 3 && s1.ranges[0].to === 4 && decos1.length === 1 && decos1[0].type.attrs.class === 'wd-lint-mark' && view.state.doc.textContent === '中文,后面正常。', JSON.stringify({ ranges: s1.ranges, decos: decos1.map(d => d.type && d.type.attrs) }))
+  check('行内体检：按 idx 可回查问题内容', getLintIssueAt(view, 0) && getLintIssueAt(view, 0).problem === issue.problem && getLintIssueAt(view, 99) === null)
+  view.dispatch(view.state.tr.insertText('新增', 1))
+  const s2 = WD_LINT_MARKS_KEY.getState(view.state)
+  check('行内体检：正文插入文字后装饰区间随 mapping 平移', s2.ranges.length === 1 && s2.ranges[0].from === 5 && s2.ranges[0].to === 6, JSON.stringify(s2.ranges))
+  const focused = focusLintIssue(view, 0)
+  check('行内体检：定位问题会选中对应文本区间', focused && view.state.selection.from === 5 && view.state.selection.to === 6, { from: view.state.selection.from, to: view.state.selection.to })
+  setLintMarks(view, { enabled: false })
+  const s3 = WD_LINT_MARKS_KEY.getState(view.state)
+  const decos3 = s3.decorations ? s3.decorations.find(0, view.state.doc.content.size) : []
+  check('行内体检：关闭后问题与装饰全部清空', !s3.enabled && s3.ranges.length === 0 && s3.issues.length === 0 && decos3.length === 0, JSON.stringify({ ranges: s3.ranges, decos: decos3.length }))
+  const idxSrc = fs.readFileSync(new URL('../src/editor/index.js', import.meta.url), 'utf8')
+  check('编辑器入口已挂载行内体检插件与句柄方法', /lintMarksPlugin\(\)/.test(idxSrc) && /setLintMarks/.test(idxSrc) && /focusLintIssue/.test(idxSrc))
 }
 
 if (fails) { console.error(`\n${fails} / ${total} 项失败`); process.exit(1) }

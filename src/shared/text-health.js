@@ -244,3 +244,94 @@ export function lintChapters(flat, terms) {
   for (const it of issues) counts[it.category] = (counts[it.category] || 0) + 1
   return { issues, total: issues.length, counts, termsCount: entries.length, chapterCount: list.length }
 }
+/* ── 行内体检标记（P0-3）：把按 Markdown 草稿生成的体检问题映射到 ProseMirror 文档位置 ── */
+function pmNodeSizeOf(node) {
+  if (!node || typeof node !== 'object') return 0
+  if (node.type === 'text') return String(node.text || '').length
+  if (Array.isArray(node.content)) return 2 + node.content.reduce((n, c) => n + pmNodeSizeOf(c), 0)
+  return 1
+}
+function normalizeForCompare(s) {
+  return String(s || '').replace(/[\s*_`>#\-]/g, '')
+}
+function collectDocText(doc) {
+  const chars = []
+  const positions = []
+  const walk = (node, pos, isRoot) => {
+    if (!node || typeof node !== 'object') return
+    if (node.type === 'text') {
+      const s = String(node.text || '')
+      for (let i = 0; i < s.length; i++) { chars.push(s[i]); positions.push(pos + i) }
+      return
+    }
+    if (!Array.isArray(node.content)) return
+    let childPos = isRoot ? 0 : pos + 1
+    for (const child of node.content) {
+      walk(child, childPos, false)
+      childPos += pmNodeSizeOf(child)
+    }
+  }
+  const root = doc && doc.type === 'doc'
+    ? doc
+    : { type: 'doc', content: Array.isArray(doc && doc.content) ? doc.content : [] }
+  walk(root, 0, true)
+  return { text: chars.join(''), positions }
+}
+
+/**
+ * 将 lintChapterText 的问题映射为 ProseMirror 文档位置区间。
+ * 以「问题在草稿中的第 k 次出现」对齐到编辑器纯文本，避免标点这类高频词被标到别处；
+ * 找不到可靠落点时跳过（宁可不标，不误标）。
+ * @param {object} doc ProseMirror 文档 JSON
+ * @param {string} draft 体检使用的 Markdown 草稿
+ * @param {Array} issues 体检问题列表（带 match / start / end）
+ * @returns {Array<{idx:number, from:number, to:number}>}
+ */
+export function mapLintIssuesToDoc(doc, draft, issues) {
+  const { text, positions } = collectDocText(doc)
+  const src = String(draft || '')
+  const list = Array.isArray(issues) ? issues : []
+  const allOccurrences = (hay, needle) => {
+    const out = []
+    if (!needle) return out
+    let i = 0
+    while ((i = hay.indexOf(needle, i)) >= 0) { out.push(i); i += needle.length }
+    return out
+  }
+  const mapped = []
+  for (let idx = 0; idx < list.length; idx++) {
+    const issue = list[idx] || {}
+    let match = String(issue.match || '')
+    const start = Number(issue.start)
+    if (!match && Number.isFinite(start)) match = src.slice(start, Number(issue.end) || start + 1)
+    if (!match) continue
+    let ordinal = -1
+    if (Number.isFinite(start) && start >= 0 && src.slice(start, start + match.length) === match) {
+      ordinal = allOccurrences(src.slice(0, start), match).length
+    }
+    const docOcc = allOccurrences(text, match)
+    let hit = -1
+    if (ordinal >= 0 && docOcc[ordinal] != null) hit = docOcc[ordinal]
+    else if (docOcc.length === 1) hit = docOcc[0]
+    else if (Number.isFinite(start) && docOcc.length) {
+      // 草稿前缀因 markdown 标记 / 链接地址与纯文本不一致时的兜底：用上下文片段挑最吻合的一次出现
+      const before = normalizeForCompare(src.slice(Math.max(0, start - 14), start)).slice(-6)
+      const after = normalizeForCompare(src.slice(start + match.length, start + match.length + 14)).slice(0, 6)
+      let best = -1
+      for (const at of docOcc) {
+        const b = normalizeForCompare(text.slice(Math.max(0, at - 16), at))
+        const a = normalizeForCompare(text.slice(at + match.length, at + match.length + 16))
+        const score = (before && b.endsWith(before) ? 2 : 0) + (after && a.startsWith(after) ? 2 : 0)
+        if (score > best) { best = score; hit = at }
+      }
+      if (best <= 0) hit = -1
+    }
+    if (hit < 0) continue
+    const fromPos = positions[hit]
+    const endPos = positions[hit + match.length - 1]
+    if (fromPos == null || endPos == null) continue
+    if (endPos - fromPos !== match.length - 1) continue
+    mapped.push({ idx, from: fromPos, to: endPos + 1 })
+  }
+  return mapped
+}

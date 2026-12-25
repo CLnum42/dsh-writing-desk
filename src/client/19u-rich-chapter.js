@@ -54,6 +54,7 @@ function syncRichChapterText(chapter) {
     chapter.doc = normalizeRichDoc(markdownToRichDoc(String(chapter.draft || '')))
     entry.handle.setDoc(chapter.doc)
     entry.paint()
+    { try { scheduleInlineLintRefreshForChapter(chapter.id, 0) } catch { /* ignore */ } }
     return true
   } catch { return false }
 }
@@ -119,6 +120,7 @@ function renumberRichChapter(chapter, handle) {
   chapter.doc = normalizeRichDoc(doc)
   chapter.draft = richDocToMarkdown(chapter.doc)
   scheduleSave()
+  { try { scheduleInlineLintRefreshForChapter(chapter.id, 0) } catch { /* ignore */ } }
   refreshDraftMeta()
   { try { refreshChapterCommitButton(chapter) } catch { /* ignore */ } }
 }

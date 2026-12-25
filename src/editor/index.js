@@ -20,6 +20,7 @@ import { clipboardPlugin } from './clipboard.js'
 import { noteZoteroPlugin, WD_NOTE_ZOTERO_KEY } from './note-zotero.js'
 import { caretAfterBlock, insertRichTable, richTableInfo, richInTable, insertRichTableCaption, insertRichTableNote, openRichCaptionEditor, deleteRichTable, tableBlockDeletePlugin } from './tables.js'
 import { createCommentEditor } from './comment-editor.js'
+import { lintMarksPlugin, setLintMarks as applyEditorLintMarks, getLintIssueAt, focusLintIssue as focusEditorLintIssue } from './lint-marks.js'
 
 export { findRichMatches, highlightRichSearch, selectRichRange, replaceRichRange, replaceAllRichText } from './find.js'
 export { caretAfterBlock, insertRichTable, richTableInfo, richInTable, insertRichTableCaption, insertRichTableNote, openRichCaptionEditor } from './tables.js'
@@ -204,7 +205,7 @@ export function createRichEditor({ mount, doc, readOnly = false, ariaLabel = '�
       },
     }),
   })
-  const pluginsNow = () => [...buildPlugins(pluginOpts), emptySyncPlugin]
+  const pluginsNow = () => [...buildPlugins(pluginOpts), lintMarksPlugin(), emptySyncPlugin]
   const state = EditorState.create({
     doc: initial,
     schema: richSchema,
@@ -393,6 +394,12 @@ export function createRichEditor({ mount, doc, readOnly = false, ariaLabel = '�
       noteZHolder.data = data || null
       try { view.dispatch(view.state.tr.setMeta(WD_NOTE_ZOTERO_KEY, { data: noteZHolder.data })) } catch (e) { console.error('[writing-desk] setNoteZotero failed', e) }
     },
+    /** P0-3 行内体检：按当前章节草稿与 lint 问题清单刷新细下划线标记；不写入文档，不进入撤销栈。 */
+    setLintMarks(config) {
+      try { applyEditorLintMarks(view, config) } catch { /* ignore */ }
+    },
+    getLintIssue(idx) { return getLintIssueAt(view, idx) },
+    focusLintIssue(idx) { return focusEditorLintIssue(view, idx) },
     focus() { try { view.focus() } catch { /* ignore */ } },
     destroy() {
       closeCaptionEditor(false, view)

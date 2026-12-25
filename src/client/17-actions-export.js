@@ -1,7 +1,7 @@
     /* ───────────────────────── actions: export ───────────────────────── */
 
-    /** 引用检查：不传 chapters 时检查整书。 */
-    function clientIssues(chapters) {
+    /** 引用检查：不传 chapters 时检查整书；opts.includeHandled 时连已忽略 / 已解决条目也返回（修订清单用）。 */
+    function clientIssues(chapters, opts = {}) {
       const pool = new Set(S.data.refs.filter(r => r && r.status !== 'missing').map(r => r.key))
       let missing = 0, unassigned = 0
       const items = []
@@ -23,10 +23,12 @@
             const text = reason === 'missing'
               ? `「${node.title}」引用了不在文献池中的键 ${key}`
               : `「${node.title}」引用了未分配给本章的文献 ${key}`
+            // items 带上章节与文献键，右栏「检查」与引用检查弹窗里每一条都能点开说明并跳到对应章节处理
+            const item = { chapterId: node.id, chapterTitle: node.title || '', key, reason, text }
+            if (!(opts && opts.includeHandled) && revisionIsHandledStatus(revisionStatusOfCitation(item))) continue
             if (reason === 'missing') missing++
             else unassigned++
-            // items 带上章节与文献键，右栏「检查」与引用检查弹窗里每一条都能点开说明并跳到对应章节处理
-            items.push({ chapterId: node.id, chapterTitle: node.title || '', key, reason, text })
+            items.push(item)
           }
         }
       }

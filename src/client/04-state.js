@@ -30,6 +30,7 @@
         versions: [],
         outline: [],
         outlineRevision: 0,
+        reviewList: { schema: 1, items: {} },  // P0-3 修订清单：项目级 review-list.json 的本地副本（只含已忽略 / 已解决）
       },
       ui: {
         model: null,
@@ -102,6 +103,7 @@
         annoCollapsed: {},
         annoPid: '',
         textLintFilter: 'all',
+        inlineLint: false,        // P0-3 行内体检标记：默认关闭；开启后 ③ 正文用细下划线标出术语 / 标点 / 用字问题
         aiChatMode: 'chapter',
       },
       transient: {
@@ -278,6 +280,7 @@
           memoryLoaded: false,
         },
         acUiState: { projectId: '', ignored: {}, collapsed: {}, checked: {}, profileName: '' },
+        inlineLintPop: null,      // P0-3 行内体检悬停卡片：{ el, timer, handle }
         modalSeq: 0,
         lastSaveOk: true,
         synced: null,

@@ -26,13 +26,14 @@ function check(name, cond, detail) {
 
 /* ── 导出：范围内引用检查 / 范围选择 ── */
 {
-  const src = shared() + '\n' + read('02-dom.js') + '\n' + read('17-actions-export.js') + `
+  const src = shared() + '\n' + read('02-dom.js') + '\n' + read('04b-revision-core.js') + '\n' + read('17-actions-export.js') + `
     return { clientIssues, scopeChapters, subtreeIds, cloneNodes }
   `
   const S = {
     data: {
       project: { id: 'p_test', name: '测试项目', citationStyle: 'gb7714' },
       refs: [{ key: 'A' }, { key: 'B' }],
+      reviewList: { schema: 1, items: {} },
       outline: [
         ch('a', { draft: '引 [[cite:A]] 与 [[cite:B, C]]，缺 [[cite:X]] 又缺 [[cite:X]]' }),
         ch('b', { draft: '[[cite:B]]', refKeys: ['A'] }),

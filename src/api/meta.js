@@ -14,6 +14,7 @@ import { createProjectRecord, applyProjectPatch } from '../project-service.js'
 import { buildProjectMetaPrompt, parseProjectMetaResult } from '../prompts.js'
 import { runAiText } from '../ai-run.js'
 import { normalizeAiThreads } from '../ai-threads.js'
+import { normalizeReviewList } from '../shared/review-checklist.js'
 
 export function createMetaHandlers(shared) {
   const { ctx, store, zotero, backup, mustProject, mustWritableProject, projectStats, getAppAiPrefs } = shared
@@ -138,7 +139,7 @@ export function createMetaHandlers(shared) {
       return store.withProject(id, async () => {
         const project = mustProject(id)
         migrateLegacyTopics(store, project)
-        return { project, stats: projectStats(project), assistantThreads: normalizeAiThreads(store.getAiThreads(id)) }
+        return { project, stats: projectStats(project), assistantThreads: normalizeAiThreads(store.getAiThreads(id)), reviewList: normalizeReviewList(store.getReviewList(id)) }
       })
     },
 

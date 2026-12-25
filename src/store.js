@@ -8,6 +8,7 @@ import { createStorePersistence } from './store-persistence.js'
 import { createNotesStore } from './store-notes.js'
 import { createFilesStore, writeJsonText } from './store-files.js'
 import { createAiStore } from './store-ai.js'
+import { createReviewStore } from './store-review.js'
 
 export const CURRENT_SCHEMA_VERSION = 1
 
@@ -99,6 +100,8 @@ export function createStore(dataDir) {
     getVersionIndex, saveVersionIndex, saveVersionSnapshot, getVersionSnapshot, deleteVersionSnapshot, gcVersionBlobs,
   } = versionStore
   const persistence = createStorePersistence(storage, notifyAfterWrite)
+  const reviewStore = createReviewStore({ fileOf, readJson, writeJson })
+  const { getReviewList, saveReviewList } = reviewStore
   const {
     projectDirExists, projectPath, projectFileExists, projectFileStat, readProjectFile, readProjectFileText,
     readProjectJson, writeProjectFile, writeProjectJson, removeProjectFile, moveProjectFile, listProjectDir,
@@ -260,6 +263,8 @@ export function createStore(dataDir) {
     saveAssistantMemory,
     getAiTasks,
     saveAiTasks,
+    getReviewList,
+    saveReviewList,
     getWritingStats,
     listProjectIds,
     /* 持久化边界（批次 3）：项目内文件 / 资料原件 / 数据目录级文件 */

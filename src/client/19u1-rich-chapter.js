@@ -134,6 +134,7 @@ async function mountRichChapterEditor(chapter, host, opts = {}) {
           refreshDraftMeta()
           { try { refreshChapterCommitButton(current) } catch { /* ignore */ } }
         }
+        { try { scheduleInlineLintRefreshForChapter(current.id) } catch { /* ignore */ } }
         paintRef.paint()
         if (entry) { try { syncRichChapterDerived(current, handle, entry) } catch { /* ignore */ } }
         // 行内触发：正文里打 `[[` 或 `@` 弹出文献候选（筛选、↑↓、Enter 插入）
@@ -317,6 +318,7 @@ async function mountRichChapterEditor(chapter, host, opts = {}) {
       lastCiteSig: richDraftCiteSig(current.draft),
     }
     S.transient.richChapterEditors.set(cid, entry)
+    { try { scheduleInlineLintRefreshForChapter(cid, 0) } catch { /* ignore */ } }
     // 点击正文末尾下方 / 宿主空白区：聚焦到当前文档末尾（不新建段落）
     if (host && typeof host.addEventListener === 'function' && !host._wdBlankClickBound) {
       host._wdBlankClickBound = true

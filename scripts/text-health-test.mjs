@@ -3,7 +3,7 @@
  * 覆盖：术语表规范化（数组 / 文本 / 去重 / 变体清洗）、术语不一致（统一术语本身与互相包含的变体不误报）、
  * 中文标点（半角标点 / 半角括号 / 直引号 / 省略号 / 重复标点）、重复用字、代码块与引用标记不误报、下标与上下文。
  */
-import { normalizeTerminology, terminologyPromptLines, lintChapterText, lintChapters, TEXT_HEALTH_CATEGORY_LABELS } from '../src/shared/text-health.js'
+import { normalizeTerminology, terminologyPromptLines, lintChapterText, lintChapters, mapLintIssuesToDoc, TEXT_HEALTH_CATEGORY_LABELS } from '../src/shared/text-health.js'
 
 let passed = 0
 function check(name, cond, extra) {
@@ -62,5 +62,20 @@ const chapters = [
 const all = lintChapters(chapters, terms)
 check('全书体检：逐章汇总、空章跳过、计数正确', all.total === all.issues.length && all.counts.punctuation === 1 && all.counts.terminology === 1 && all.chapterCount === 3 && all.termsCount === 1 && all.issues.find(x => x.category === 'terminology').chapterTitle === '第三章', JSON.stringify({ total: all.total, counts: all.counts }))
 check('类别标签完整', TEXT_HEALTH_CATEGORY_LABELS.terminology === '术语' && TEXT_HEALTH_CATEGORY_LABELS.punctuation === '标点' && TEXT_HEALTH_CATEGORY_LABELS.typo === '用字')
+
+
+/* 7. 编辑器位置映射：同一符号多处出现按出现次序对齐，找不到的跳过 */
+const pmDoc = { type: 'doc', content: [
+  { type: 'paragraph', content: [{ type: 'text', text: '中文,后面正常。' }] },
+  { type: 'paragraph', content: [{ type: 'text', text: '再一个中文,结束。' }] },
+] }
+const mapDraft = '中文,后面正常。\n\n再一个中文,结束。'
+const mapIssues = lintChapterText(mapDraft).filter(x => x.category === 'punctuation')
+const mapped = mapLintIssuesToDoc(pmDoc, mapDraft, mapIssues)
+const mCommas = mapped.filter(m => mapIssues[m.idx] && mapIssues[m.idx].match === ',')
+check('位置映射：两段里的半角逗号分别落到正确 ProseMirror 位置', mCommas.length === 2 && mCommas[0].from === 3 && mCommas[0].to === 4 && mCommas[1].from === 16 && mCommas[1].to === 17, JSON.stringify({ mCommas, mapIssues, mapped }))
+const unmapped = mapLintIssuesToDoc(pmDoc, mapDraft, [{ match: '不存在的词', start: 0, end: 5 }])
+check('位置映射：正文里找不到的条目不乱标', unmapped.length === 0, JSON.stringify(unmapped))
+check('位置映射：同一条目重复映射时保留 idx 供调用方回查', mapped.every(m => Number.isInteger(m.idx) && m.to > m.from), JSON.stringify(mapped))
 
 console.log(`\ntext health ok（${passed} 项）`)

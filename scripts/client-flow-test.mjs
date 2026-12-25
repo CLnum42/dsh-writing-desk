@@ -16,6 +16,7 @@ import { readEditorSource } from './editor-source.mjs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { sharedSources } from './shared-source.mjs'
+import { lintChapterText } from '../src/shared/text-health.js'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const dir = path.join(root, 'src/client')
@@ -700,7 +701,30 @@ function makeFetch() {
       const days30 = Array.from({ length: 30 }, (_, i) => ({ date: '2026-12-' + String(i + 1).padStart(2, '0'), words: i === 29 ? 25 : 0, isToday: i === 29 }))
       return json({ projectId: stHit[1], generatedAt: '2026-12-22T10:00:00.000Z', todayKey: '2026-12-22', todayWords: 25, streakDays: 3, days30, totalWords30: 25, activeDays30: 1, hours: [], slotTotals: {}, preferredSlot: '', preferredHour: -1, bestHourWords: 0, totalDays: 1, totalWords: 3703, targetWords: 0, chapters: [{ id: 'c1', title: '第一章', depth: 0, words: 3703, targetWords: 0 }] })
     }
-    if (method === 'GET' && p === '/projects/p1') return json({ project: JSON.parse(JSON.stringify(server.project)), stats: { chapterCount: 3, wordCount: 3703, noteCount: 3, fileCount: 0, refCount: 1 }, assistantThreads: { schema: 1, threads: JSON.parse(JSON.stringify(server.aiThreads || [])) } })
+    if (method === 'GET' && p === '/projects/p1') return json({ project: JSON.parse(JSON.stringify(server.project)), stats: { chapterCount: 3, wordCount: 3703, noteCount: 3, fileCount: 0, refCount: 1 }, assistantThreads: { schema: 1, threads: JSON.parse(JSON.stringify(server.aiThreads || [])) }, reviewList: JSON.parse(JSON.stringify(server.reviewList || { schema: 1, items: {} })) })
+    if (method === 'GET' && p === '/projects/p1/review-list') return json({ reviewList: JSON.parse(JSON.stringify(server.reviewList || { schema: 1, items: {} })) })
+    const rvHit = p.match(/^\/projects\/p1\/review-list\/(rv[a-f0-9]{16})$/)
+    if (method === 'PATCH' && rvHit) {
+      server.reviewList = server.reviewList || { schema: 1, items: {} }
+      const fp = rvHit[1]
+      if (body && body.status === 'pending') delete server.reviewList.items[fp]
+      else if (body && (body.status === 'ignored' || body.status === 'resolved')) server.reviewList.items[fp] = { ...JSON.parse(JSON.stringify(body)), fingerprint: fp, updatedAt: '2026-12-25T00:00:00.000Z' }
+      else return json({ error: 'invalid status' }, 400)
+      return json({ reviewList: JSON.parse(JSON.stringify(server.reviewList)) })
+    }
+    if (method === 'POST' && p === '/projects/p1/lint') {
+      const flat = []
+      const walkL = nodes => { for (const n of (nodes || [])) { flat.push(n); walkL(n.children) } }
+      walkL(server.outline || [])
+      const issues = []
+      for (const c of flat) {
+        if (!c || !c.draft) continue
+        issues.push(...lintChapterText(c.draft, { chapterId: c.id, chapterTitle: c.title || '', terms: (server.project && server.project.terminology) || [] }))
+      }
+      const counts = { terminology: 0, punctuation: 0, typo: 0 }
+      for (const it of issues) if (counts[it.category] != null) counts[it.category]++
+      return json({ issues, counts, total: issues.length, chapterCount: flat.length, wordCount: 0, termsCount: 0 })
+    }
     if (method === 'GET' && p === '/models') return json({ models: server.models || [{ provider: 'mock', model: 'mock-fast', name: 'Mock Fast' }, { provider: 'mock2', model: 'mock-second', name: 'Mock Second' }] })
     if (method === 'GET' && p === '/projects/p1/outline') return json({ chapters: JSON.parse(JSON.stringify(server.outline || [])), revision })
     if (method === 'GET' && p === '/trash') return json(JSON.parse(JSON.stringify(server.trashData || { projects: [], notes: [], files: [], chapters: [], stats: { counts: { total: 0 }, bytes: 0 } })))
@@ -1515,6 +1539,8 @@ const factorySrc = `
     isZoteroSourcedNote, noteHasShotPlaceholder, newZoteroFigureId, materializeZoteroShotFile, buildNoteInsertBlocks, insertNoteFullIntoChapter, insertZoteroShotIntoChapter, insertZoteroShotAtHandle, noteDropWithZoteroShots, openZoteroShotPicker,
     loadProjects, openNewProjectModal, quickJumpCommands, SHORTCUT_HOST_TAKEN, homeWritingActivityStale, homeWcAtLabel, focusBodyForSkipLink, insertRichImageFigure,
     currentPaneLayoutKey, applyPaneLayout, savePaneLayoutSnapshot, readPaneLayouts, syncPaneLayoutForView, saveUiPrefs,
+    revisionChecklistBuild, renderRevisionChecklistBlock, openRevisionChecklistModal, revisionItemLocate, revisionSetItemStatus, revisionRecordOfLint, revisionSetLintStatus,
+    runClientAcademicChecks, runTextLint, textLintRawResult, textLintVisibleResult, toggleInlineLintMarks, inlineLintChapterIssues, inlineLintApplyToEntry, refreshInlineLintMarksForEditors,
   }
 `
 const client = new Function('require', 'window', 'document', 'localStorage', 'fetch', 'console', factorySrc)(
@@ -3168,8 +3194,9 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     textOf(ins))
   const iconButtons = tools.querySelectorAll('.wd-rich-icon')
   const moreBtnEl = tools.querySelector('[data-rich-action="more"]')
-  check('编辑工具组只留 1 个「⋯」按钮：查找 / 清除格式 / 链接 / 修订历史都收进菜单，不再排一串小图标',
-    textOf(tools) === ''
+  check('编辑工具组只留 1 个「⋯」按钮 + P0-3 体检标记开关：查找 / 清除格式 / 链接 / 修订历史都收进菜单，不再排一串小图标',
+    textOf(tools) === '体检标记'
+      && !!tools.querySelector('[data-rich-action="inline-lint"]') && tools.querySelector('[data-rich-action="inline-lint"]').getAttribute('aria-pressed') === 'false'
       && iconButtons.length === 1
       && !!moreBtnEl && iconButtons[0] === moreBtnEl
       && !tools.querySelector('[data-rich-action="find"]')
@@ -9662,7 +9689,7 @@ function cardsBeforeProjects(home) {
 
   check('批次 9 占位加固：编辑器空态同步插件在任何 state 更新后重算 is-empty；规划稿纯空白归一为单空段落',
     /const emptySyncPlugin = new Plugin\(\{[\s\S]*?key: new PluginKey\('wd-empty-sync'\)[\s\S]*?if \(v\.state\.doc !== prev\.doc\) syncEmpty\(\)/.test(editorSrcB9)
-      && /const pluginsNow = \(\) => \[\.\.\.buildPlugins\(pluginOpts\), emptySyncPlugin\]/.test(editorSrcB9)
+      && /const pluginsNow = \(\) => \[\.\.\.buildPlugins\(pluginOpts\), lintMarksPlugin\(\), emptySyncPlugin\]/.test(editorSrcB9)
       && (editorSrcB9.match(/plugins: pluginsNow\(\)/g) || []).length >= 2
       && /if \(tr\.docChanged\) \{\s*syncEmpty\(\)/.test(editorSrcB9)
       && /!richDocToPlainText\(doc\)\.trim\(\) && !boardPlanRefIdsFromDoc\(doc\)\.length\) doc = normalizeRichDoc\(\{ type: 'doc', content: \[\{ type: 'paragraph' \}\] \}\)/.test(planSrcB9))
@@ -11172,6 +11199,129 @@ function cardsBeforeProjects(home) {
     S.data.refs = saved90.refs
     S.data.notes = saved90.notes
     S.data.outline = saved90.outline
+  }
+}
+
+
+/* ── P0-3：修订清单持久化 + 行内体检 ── */
+{
+  const saved = {
+    project: S.data.project, outline: S.data.outline, refs: S.data.refs, notes: S.data.notes, reviewList: S.data.reviewList,
+    mode: S.ui.mode, view: S.ui.view, selected: S.ui.selectedChapterId, inlineLint: S.ui.inlineLint, bodyRightTab: S.ui.bodyRightTab,
+    textLint: S.cache.textLintState, richEds: S.transient.richChapterEditors, activeRich: S.transient.activeRichBodyId,
+    serverOutline: server.outline, serverProject: server.project, serverRL: server.reviewList,
+  }
+  try {
+    const ch1 = { id: 'c1', title: '第一章', requirement: '测试', targetWords: 0, draft: '中文,测试。[[cite:NOPE]]', noteIds: [], fileIds: [], refKeys: [], storyboard: [], children: [] }
+    S.data.project = { id: 'p1', name: 'P0-3 修订清单测试', archivedAt: null, terminology: [] }
+    S.data.outline = [ch1]; S.data.refs = []; S.data.notes = []
+    S.data.reviewList = { schema: 1, items: {} }
+    S.ui.view = 'project'; S.ui.mode = 'write'; S.ui.selectedChapterId = 'c1'; S.ui.bodyRightTab = 'checks'; S.ui.inlineLint = false
+    server.outline = [JSON.parse(JSON.stringify(ch1))]
+    server.project = { id: 'p1', name: 'P0-3 修订清单测试', archivedAt: null, terminology: [] }
+    server.reviewList = { schema: 1, items: {} }
+    S.cache.textLintState = null
+    const lintRes = await client.runTextLint(); await sleep(25)
+    check('P0-3 体检结果进入修订清单原料', !!lintRes && lintRes.issues.length === 1 && lintRes.issues[0].category === 'punctuation', lintRes && lintRes.issues)
+
+    S.ui.mode = 'body'
+    const built1 = client.revisionChecklistBuild()
+    const lintItems = built1.items.filter(x => x.source === 'text-lint')
+    const citeItems = built1.items.filter(x => x.source === 'citation')
+    check('P0-3 修订清单汇总体检与引用问题，未处理项计入剩余', lintItems.length === 1 && citeItems.length >= 1 && built1.counts.pending === built1.items.length && built1.counts.remaining === built1.counts.pending && built1.items.some(x => x.source === 'academic'), { counts: built1.counts, sources: built1.items.map(x => x.source) })
+
+    const block1 = client.renderRevisionChecklistBlock()
+    const blockText1 = textOf(block1)
+    const blockRows1 = block1.querySelectorAll('.wd-rev-row')
+    check('P0-3 检查页顶部渲染【修订清单 N】视图、摘要与待处理行', blockText1.includes('修订清单') && blockText1.includes('未处理 0') === false && blockText1.includes('未处理 ' + built1.counts.pending) && blockRows1.length === Math.min(4, built1.counts.remaining) && block1.querySelectorAll('.wd-rev-status-sel').length === blockRows1.length, { text: blockText1, rows: blockRows1.length })
+
+    const allBtn = [...block1.querySelectorAll('.wd-linkbtn')].find(b => textOf(b).includes('查看全部'))
+    allBtn.click(); await sleep(5)
+    const modal = doc.body.querySelector('.wd-rev-modal')
+    const filterSels = modal ? modal.querySelectorAll('.wd-rev-filter-sel') : []
+    check('P0-3 查看全部弹窗：筛选器（章节 / 类别 / 严重度 / 状态）+ 只看未处理 + 状态列',
+      !!modal && filterSels.length === 4 && !!modal.querySelector('[data-rev-only-pending]') && modal.querySelectorAll('.wd-rev-row').length >= 2, { modal: !!modal, filters: filterSels.length })
+    const onlyChk = modal.querySelector('[data-rev-only-pending]')
+    onlyChk.checked = true; fire(onlyChk, 'change')
+    const modal2 = doc.body.querySelector('.wd-rev-modal')
+    check('P0-3 弹窗筛选「只看未处理」保持列表只显示未处理 / 待复核', !!modal2 && modal2.querySelectorAll('.wd-rev-row').length === built1.counts.remaining, modal2 && modal2.querySelectorAll('.wd-rev-row').length)
+    client.closeModal()
+
+    // 忽略一条 → 持久化 → 各检查视图不再重复报警
+    const lintItem = lintItems[0]
+    const visBefore = client.textLintVisibleResult().total
+    await client.revisionSetItemStatus(lintItem, 'ignored', { silent: true }); await sleep(25)
+    const visAfter = client.textLintVisibleResult().total
+    const built2 = client.revisionChecklistBuild()
+    const row2 = built2.items.find(x => x.fingerprint === lintItem.fingerprint)
+    check('P0-3 忽略后写入项目 reviewList，体检可见数减少且清单不再列为未处理',
+      !!server.reviewList.items[lintItem.fingerprint] && server.reviewList.items[lintItem.fingerprint].status === 'ignored'
+        && visAfter === visBefore - 1 && !!row2 && row2.status === 'ignored'
+        && !built2.items.filter(x => x.stale || x.status === 'pending').some(x => x.fingerprint === lintItem.fingerprint),
+      { server: server.reviewList.items[lintItem.fingerprint], visBefore, visAfter, status: row2 && row2.status })
+
+    // 已存记录与当前 live 指纹对不上 → 原文已变，待复核；不计入已忽略，计入剩余，可移出清单
+    const staleFp = 'rv0000000000000001'
+    S.data.reviewList.items[staleFp] = { fingerprint: staleFp, source: 'text-lint', ruleId: 'text-lint:punctuation:旧规则', chapterId: 'c1', quote: '已不存在的旧引文', title: '旧句子里的半角逗号', detail: '', chapterTitle: '第一章', category: 'lint.punctuation', categoryLabel: '标点', severity: 'info', status: 'ignored', updatedAt: '2026-12-01T00:00:00.000Z' }
+    const built3 = client.revisionChecklistBuild()
+    const staleItem = built3.items.find(x => x.fingerprint === staleFp)
+    check('P0-3 正文变化导致定位失效：旧记录显示「原文已变，待复核」并计入剩余', !!staleItem && staleItem.stale === true && built3.counts.stale === 1 && built3.counts.remaining === built3.counts.pending + 1, { stale: staleItem, counts: built3.counts })
+    const block3 = client.renderRevisionChecklistBlock()
+    check('P0-3 检查页顶部展示待复核标签与移出清单入口', textOf(block3).includes('原文已变，待复核') && !!block3.querySelector('.wd-rev-remove'), textOf(block3))
+    const rmBtn = block3.querySelector('.wd-rev-remove')
+    rmBtn.click(); await sleep(25)
+    check('P0-3 移出清单后旧记录从 reviewList 删除，待复核清零', !S.data.reviewList.items[staleFp] && !server.reviewList.items[staleFp] && client.revisionChecklistBuild().counts.stale === 0, S.data.reviewList.items)
+
+    // 行内体检：默认关；开启后本地重算并画标记；悬停卡片忽略后清标记并写持久化
+    S.data.reviewList = { schema: 1, items: {} }; server.reviewList = { schema: 1, items: {} }
+    const dom = new El('div'); const mark = new El('span')
+    mark.setAttribute('class', 'wd-lint-mark'); mark.setAttribute('data-wd-lint-idx', '0'); dom.appendChild(mark)
+    let lastMarks = null, curIssues = []
+    const handle = {
+      view: { dom },
+      setLintMarks(cfg) { lastMarks = cfg; curIssues = cfg && Array.isArray(cfg.issues) ? cfg.issues : [] },
+      getLintIssue(idx) { return curIssues[idx] || null },
+      focusLintIssue() { return true },
+    }
+    const entry = { chapter: ch1, handle, mode: 'chapter', toolbar: { paint() {} } }
+    S.transient.richChapterEditors = new Map([['c1', entry]])
+    S.transient.activeRichBodyId = 'c1'
+    S.ui.inlineLint = false
+    client.inlineLintApplyToEntry(entry)
+    check('P0-3 体检标记默认关：不计算问题、不挂标记', !!lastMarks && lastMarks.enabled === false && lastMarks.issues === undefined)
+    check('P0-3 行内体检本地重算结果不含已忽略项', client.inlineLintChapterIssues(ch1).length === 1)
+    const callsBeforeToggle = calls.length
+    const toggledOn = client.toggleInlineLintMarks()
+    check('P0-3 工具栏开关开启：按当前章节草稿传问题给编辑器标记（不调用 AI / 不改稿）',
+      toggledOn === true && S.ui.inlineLint === true && !!lastMarks && lastMarks.enabled === true && lastMarks.issues.length === 1 && lastMarks.draft === ch1.draft
+        && calls.length === callsBeforeToggle, { lastMarks: { enabled: lastMarks && lastMarks.enabled, n: lastMarks && lastMarks.issues && lastMarks.issues.length }, newCalls: calls.slice(callsBeforeToggle) })
+    const popIssue = curIssues[0]
+    const popFp = popIssue ? client.revisionRecordOfLint(popIssue).fingerprint : ''
+    fire(dom, 'mouseover', { target: mark }); await sleep(5)
+    const pop = doc.body.querySelector('.wd-lint-pop')
+    const popBtns = pop ? pop.querySelectorAll('.wd-lint-pop-btn') : []
+    check('P0-3 悬停标记弹卡片：显示规则原因、建议与 定位 / 忽略 / 已解决',
+      !!pop && !!popIssue && textOf(pop).includes(popIssue.problem) && textOf(pop).includes('建议：')
+        && popBtns.map(textOf).join('|').includes('定位') && popBtns.map(textOf).join('|').includes('忽略') && popBtns.map(textOf).join('|').includes('已解决'),
+      pop ? textOf(pop) : null)
+    const ignorePopupBtn = popBtns.find(b => textOf(b) === '忽略')
+    ignorePopupBtn.click(); await sleep(35)
+    check('P0-3 卡片点「忽略」：关闭卡片、清除行内标记、写入修订清单',
+      doc.body.querySelector('.wd-lint-pop') === null && curIssues.length === 0 && lastMarks.enabled === true
+        && server.reviewList.items[popFp] && server.reviewList.items[popFp].status === 'ignored',
+      { pop: !!doc.body.querySelector('.wd-lint-pop'), left: curIssues.length, fp: popFp, server: server.reviewList.items })
+    const toggledOff = client.toggleInlineLintMarks()
+    check('P0-3 再次点击开关关闭体检标记', toggledOff === false && S.ui.inlineLint === false && lastMarks && lastMarks.enabled === false, { toggledOff, marks: lastMarks })
+    check('P0-3 打开项目加载 reviewList、工具栏开关在 19ub1 接线', /S\.data\.reviewList = normalizeReviewList\(pr\.reviewList\)/.test(readClientFile('07-bootstrap.js')) && /data-rich-action', 'inline-lint'/.test(readClientFile('19ub1-rich-tools.js')))
+  } finally {
+    try { client.closeModal() } catch { /* ignore */ }
+    const popStop = doc.body.querySelector('.wd-lint-pop'); if (popStop) popStop.remove()
+    S.ui.inlineLint = false
+    S.data.project = saved.project; S.data.outline = saved.outline; S.data.refs = saved.refs; S.data.notes = saved.notes; S.data.reviewList = saved.reviewList
+    S.ui.mode = saved.mode; S.ui.view = saved.view; S.ui.selectedChapterId = saved.selected; S.ui.bodyRightTab = saved.bodyRightTab
+    S.cache.textLintState = saved.textLint
+    S.transient.richChapterEditors = saved.richEds; S.transient.activeRichBodyId = saved.activeRich
+    server.outline = saved.serverOutline; server.project = saved.serverProject; server.reviewList = saved.serverRL
   }
 }
 

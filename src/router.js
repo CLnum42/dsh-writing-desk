@@ -69,6 +69,8 @@ const ROUTES = [
   ['POST', /^\/projects\/([\w-]+)\/manuscript\/import$/, 'importManuscript'],
   ['POST', /^\/projects\/([\w-]+)\/lint$/, 'runLint'],
   ['POST', /^\/projects\/([\w-]+)\/academic-checks$/, 'checkAcademic'],
+  ['GET', /^\/projects\/([\w-]+)\/review-list$/, 'getReviewList'],
+  ['PATCH', /^\/projects\/([\w-]+)\/review-list\/(rv[a-f0-9]{16})$/, 'updateReviewItem'],
   ['POST', /^\/projects\/([\w-]+)\/style-profile\/extract$/, 'extractStyleProfile'],
   ['POST', /^\/projects\/([\w-]+)\/chapters\/([\w-]+)\/insights$/, 'chapterInsights'],
   ['POST', /^\/projects\/([\w-]+)\/chapters\/([\w-]+)\/audit$/, 'chapterAudit'],
