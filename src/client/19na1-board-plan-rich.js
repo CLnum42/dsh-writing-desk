@@ -482,7 +482,7 @@ function boardPlanMountHost(host, context) {
     boardPlanInstallStaticDrop(host, ctx, nodeId)
     return null
   }
-  // ③ 右栏「大纲」已有小节标题与写作设定，空规划再显示占位文案既重复又与其他文字的字号 / 行距不协调；只在 ② 大纲整页保留占位提示
+  // ③ 右栏「本节规划」已有小节标题与写作设定，空规划再显示占位文案既重复又与其他文字的字号 / 行距不协调；只在 ② 大纲整页保留占位提示
   const placeholderText = ctx === 'material' ? '' : `写本${levelName(hit.depth)}主旨与思路：先写什么、分几步、每步用哪些材料…`
   const mountEl = h('div', { class: 'wd-plan-rich-mount' })
   host.appendChild(mountEl)

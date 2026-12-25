@@ -113,7 +113,7 @@
         onChanged: () => {
           inlineLintHidePopoverNow()
           refreshInlineLintMarksForEditors()
-          if (rootEl && rootEl.querySelector('[data-region="body-checks"]')) refreshRegion('body-checks')
+          refreshChecksSurface()
         },
       })
       el = h('div', { class: 'wd-lint-pop', role: 'dialog', 'aria-label': '行内体检提示' },

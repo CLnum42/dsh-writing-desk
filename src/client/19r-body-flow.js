@@ -267,23 +267,23 @@
       return [totalBar, h('div', { class: 'wd-body-main' }, scroller, renderPreview()), foot]
     }
 
-    /* —— 右栏：全稿检查 —— */
+    /* —— 右栏：注释 / 引用 / 对话 —— */
 
-    /** 正文右栏页签：注释（首次默认，之后记忆上次）/ 文献 / 检查；badge 只显示真正需要处理的数量，0 不占视觉。 */
+    /** 正文右栏页签：注释（首次默认，之后记忆上次）/ 引用（正文实际引用清单）/ 对话；旧偏好 refs / checks 统一归到「引用」。 */
     function bodyRightTabKey() {
       if (S.ui.bodyRightTab === 'chats') return 'chats'
-      return S.ui.bodyRightTab === 'comments' ? 'comments' : S.ui.bodyRightTab === 'refs' ? 'refs' : S.ui.bodyRightTab === 'checks' ? 'checks' : 'comments'
+      if (S.ui.bodyRightTab === 'cites' || S.ui.bodyRightTab === 'refs' || S.ui.bodyRightTab === 'checks') return 'cites'
+      return 'comments'
     }
 
     function renderBodyRightTabs() {
       const tab = bodyRightTabKey()
       const cN = bookCommentsCount()
       const iN = clientIssues().total
-      // 文献页签与章节右栏同口径：显示文献池总数；检查只在有需处理项时显示数量（0 不占视觉）
-      const refN = Array.isArray(S.data.refs) ? S.data.refs.length : 0
       const btn = (key, label, n, showZero) => h('button', {
         class: 'wd-mat-tab' + (tab === key ? ' on' : ''),
         type: 'button', role: 'tab', 'aria-selected': String(tab === key),
+        dataset: { bodyRightTab: key },
         onClick: () => {
           if (tab === key) return
           S.ui.bodyRightTab = key
@@ -291,11 +291,10 @@
           if (rootEl && rootEl.querySelector('[data-region="body-checks"]')) refreshRegion('body-checks')
           else render()
         },
-      }, h('span', null, label), (showZero || n > 0) ? h('span', { class: 'wd-mat-tab-n' + (key === 'checks' ? ' is-warn' : '') }, String(n)) : null)
-      return h('div', { class: 'wd-mat-tabs wd-body-tabs', role: 'tablist', 'aria-label': '右栏：注释 / 文献 / 规范检查 / 对话' },
+      }, h('span', null, label), (showZero || n > 0) ? h('span', { class: 'wd-mat-tab-n' + (key === 'cites' ? ' is-warn' : '') }, String(n)) : null)
+      return h('div', { class: 'wd-mat-tabs wd-body-tabs', role: 'tablist', 'aria-label': '右栏：注释 / 引用 / 对话' },
         btn('comments', '注释', cN, true),
-        btn('refs', '文献', refN, true),
-        btn('checks', '规范检查', iN, false),
+        btn('cites', '引用', iN, false),
         btn('chats', '对话', (typeof writingChatsCount === 'function') ? writingChatsCount() : 0, false),
       )
     }
@@ -303,17 +302,7 @@
     /** 右栏内容：稳定头部 + 页签 + 当前页签正文；切换页签不再改变标题和按钮位置。 */
     function renderBodyChecksInner() {
       const flat = bodyFlat()
-      const nums = bodyNums()
-      const total = flat.reduce((s, x) => s + chapterWords(x.node), 0)
-      // 与正文页眉/底栏同口径：只有所有章节都设了目标才把目标之和当「全稿目标」，否则只显示实际字数
-      const allTargeted = flat.length > 0 && flat.every(x => (Number(x.node.targetWords) || 0) > 0)
-      const target = allTargeted ? flat.reduce((s, x) => s + (Number(x.node.targetWords) || 0), 0) : 0
-      const iss = clientIssues()
-      // 空白节数与下方「各节状态」列表同口径：按全部节点统计，避免摘要说 2 节空白、列表却有 5 行空白
-      const blank = flat.filter(x => !String(x.node.draft || '').trim()).length
       const tab = bodyRightTabKey()
-      const activeId = bodyActiveId() || (flat.length ? flat[0].node.id : null)
-      // 5.3：页签已经说明当前是哪一页，面板头不再重复页签名；只留对象芯片「整书」（= 当前项目全书）
       const header = renderPaneHeader({
         scope: '整书', scopeTitle: '范围：整书（当前项目全部章节与文献池）',
         className: 'wd-side-head',
@@ -324,15 +313,10 @@
       if (chatTab && typeof writingChatsKickLoad === 'function') { try { setTimeout(() => writingChatsKickLoad(), 0) } catch { /* ignore */ } }
       if (chatTab) {
         content = buildWritingChatsBody()
-      } else if (tab === 'refs') {
-        const pool = Array.isArray(S.data.refs) ? S.data.refs.filter(r => r && r.status !== 'missing') : []
-        const citedSet = new Set()
-        for (const x of flat) for (const k of citedKeysOf(x.node)) citedSet.add(k)
-        content = pool.length
-          ? h('div', { class: 'wd-side-reflist' }, buildRefSidebarSections(pool, citedSet, () => ({ readOnly: true })))
-          : emptyState({ compact: true, title: '项目文献池还是空的', hint: '先在 ① 素材的「文献」里点「同步 Zotero 集合」拉取书目。' })
-      } else if (tab === 'comments') {
-        const cN = bookCommentsCount()
+      } else if (tab === 'cites') {
+        content = buildBodyCitationsBody()
+      } else {
+        const activeId = bodyActiveId() || (flat.length ? flat[0].node.id : null)
         content = [
           h('div', { class: 'wd-side-actionrow' },
             h('span', { class: 'grow' }),
@@ -345,69 +329,86 @@
           ),
           buildBookCommentsInner(),
         ]
-      } else {
-        const rows = flat.map(x => {
-          const st = chapterStatus(x.node)
-          const words = chapterWords(x.node)
-          return h('button', {
-            class: 'wd-body-stat-row' + (x.node.id === activeId ? ' on' : ''), type: 'button',
-            dataset: { chapterId: x.node.id },
-            style: { paddingLeft: (7 + x.depth * 12) + 'px' },
-            title: `跳到「${nodeTitle(x.node, x.depth)}」`,
-            onClick: () => bodyJumpTo(x.node.id),
-          },
-            h('span', { class: 'wd-body-stat-top' },
-              h('span', { class: 'wd-node-num' }, nums.get(x.node.id)?.number || ''),
-              h('span', { class: 'wd-body-nav-t' }, nodeTitle(x.node, x.depth)),
-            ),
-            h('span', { class: 'wd-body-stat-meta' },
-              statusDot(x.node),
-              h('span', { class: 'wd-body-stat-s' }, st.key === 'dirty' ? '改动' : st.label),
-              words ? h('span', { class: 'wd-body-stat-w' }, `${words} 字`) : null,
-            ),
-          )
-        })
-        const issueBlock = iss.total
-          ? h('div', { class: 'wd-side-section wd-side-issues' },
-              h('div', { class: 'wd-side-section-h is-warn' },
-                ic('warn', 12),
-                h('span', null, `引用需处理`),
-                h('span', { class: 'wd-side-count' }, String(iss.total)),
-                h('span', { class: 'grow' }),
-                iss.details.length > 4 ? h('button', { class: 'wd-linkbtn', type: 'button', onClick: () => checkIssuesDialog() }, `查看全部 ${iss.details.length} 处`) : null,
-              ),
-              h('div', { class: 'wd-side-issues-list' }, (Array.isArray(iss.items) ? iss.items : []).slice(0, 4).map(it => citeIssueRow(it))),
-            )
-          : h('div', { class: 'wd-side-ok' }, ic('check', 12), h('span', null, '引用检查正常，没有需要处理的文献问题'))
-        const lintBlock = renderTextHealthBlock()
-        const acBlock = renderAcademicChecksBlock()
-        const argBlock = renderArgumentStructureBlock(activeId)
-        const revBlock = renderRevisionChecklistBlock()
-        content = [
-          h('div', { class: 'wd-side-summary' },
-            h('div', { class: 'wd-side-summary-top' },
-              h('span', { class: 'wd-side-stat', title: target ? '全稿字数 / 全稿目标字数' : '全稿字数（未给所有章节设目标时不显示目标）' }, h('b', null, String(total)), target ? ' / ' + target + ' 字' : ' 字'),
-              h('span', { class: 'grow' }),
-              h('span', { class: 'wd-side-stat-muted', title: '按大纲全部节点统计，与下方列表「空白」一致' }, `${flat.length} 节${blank ? ' · ' + blank + ' 节空白' : ' · 都有正文'}`),
-            ),
-            target ? h('div', { class: 'wd-draft-progress wd-side-progress' }, h('i', { style: { width: Math.min(100, Math.round(total / target * 100)) + '%' } })) : null,
-          ),
-          revBlock,
-          argBlock,
-          acBlock,
-          lintBlock,
-          issueBlock,
-          h('div', { class: 'wd-side-section wd-side-status' },
-            h('div', { class: 'wd-side-section-h' }, h('span', null, '各节状态')),
-            h('div', { class: 'wd-side-list' }, rows.length ? rows : emptyState({ compact: true, title: '还没有章节' })),
-          ),
-        ]
       }
       return [
         header,
         tabs,
-        h('div', { class: 'wd-pane-body wd-scroll wd-side-body', 'data-scroll-key': tab === 'comments' ? 'body-comments' : tab === 'refs' ? 'body-refs' : tab === 'chats' ? 'body-chats' : 'body-checks' }, content),
+        h('div', { class: 'wd-pane-body wd-scroll wd-side-body', 'data-scroll-key': 'body-' + tab }, content),
       ]
+    }
+
+    /* —— 规范检查（项目总览「规范检查」页签内容）：修订清单 / 论证结构 / 规范检查 / 文字体检 / 引用需处理 / 各节状态 —— */
+
+    /** 规范检查各区块；overview 模式按双列纸面排布，供项目总览弹层使用。 */
+    function checksPanelNodes(mode) {
+      const flat = bodyFlat()
+      const nums = bodyNums()
+      const total = flat.reduce((s, x) => s + chapterWords(x.node), 0)
+      // 与正文页眉/底栏同口径：只有所有章节都设了目标才把目标之和当「全稿目标」，否则只显示实际字数
+      const allTargeted = flat.length > 0 && flat.every(x => (Number(x.node.targetWords) || 0) > 0)
+      const target = allTargeted ? flat.reduce((s, x) => s + (Number(x.node.targetWords) || 0), 0) : 0
+      const iss = clientIssues()
+      const blank = flat.filter(x => !String(x.node.draft || '').trim()).length
+      const activeId = bodyActiveId() || (flat.length ? flat[0].node.id : null)
+      const rows = flat.map(x => {
+        const st = chapterStatus(x.node)
+        const words = chapterWords(x.node)
+        return h('button', {
+          class: 'wd-body-stat-row' + (x.node.id === activeId ? ' on' : ''), type: 'button',
+          dataset: { chapterId: x.node.id },
+          style: { paddingLeft: (7 + x.depth * 12) + 'px' },
+          title: `跳到「${nodeTitle(x.node, x.depth)}」`,
+          onClick: () => { checksOpenChapter(x.node.id) },
+        },
+          h('span', { class: 'wd-body-stat-top' },
+            h('span', { class: 'wd-node-num' }, nums.get(x.node.id)?.number || ''),
+            h('span', { class: 'wd-body-nav-t' }, nodeTitle(x.node, x.depth)),
+          ),
+          h('span', { class: 'wd-body-stat-meta' },
+            statusDot(x.node),
+            h('span', { class: 'wd-body-stat-s' }, st.key === 'dirty' ? '改动' : st.label),
+            words ? h('span', { class: 'wd-body-stat-w' }, `${words} 字`) : null,
+          ),
+        )
+      })
+      const issueBlock = iss.total
+        ? h('div', { class: 'wd-side-section wd-side-issues' },
+            h('div', { class: 'wd-side-section-h is-warn' },
+              ic('warn', 12),
+              h('span', null, `引用需处理`),
+              h('span', { class: 'wd-side-count' }, String(iss.total)),
+              h('span', { class: 'grow' }),
+              iss.details.length > 4 ? h('button', { class: 'wd-linkbtn', type: 'button', onClick: () => checkIssuesDialog() }, `查看全部 ${iss.details.length} 处`) : null,
+            ),
+            h('div', { class: 'wd-side-issues-list' }, (Array.isArray(iss.items) ? iss.items : []).slice(0, 4).map(it => citeIssueRow(it))),
+          )
+        : h('div', { class: 'wd-side-ok' }, ic('check', 12), h('span', null, '引用检查正常，没有需要处理的文献问题'))
+      const summary = h('div', { class: 'wd-side-summary' },
+        h('div', { class: 'wd-side-summary-top' },
+          h('span', { class: 'wd-side-stat', title: target ? '全稿字数 / 全稿目标字数' : '全稿字数（未给所有章节设目标时不显示目标）' }, h('b', null, String(total)), target ? ' / ' + target + ' 字' : ' 字'),
+          h('span', { class: 'grow' }),
+          h('span', { class: 'wd-side-stat-muted', title: '按大纲全部节点统计，与下方列表「空白」一致' }, `${flat.length} 节${blank ? ' · ' + blank + ' 节空白' : ' · 都有正文'}`),
+        ),
+        target ? h('div', { class: 'wd-draft-progress wd-side-progress' }, h('i', { style: { width: Math.min(100, Math.round(total / target * 100)) + '%' } })) : null,
+      )
+      const revBlock = renderRevisionChecklistBlock()
+      const argBlock = renderArgumentStructureBlock(activeId)
+      const acBlock = renderAcademicChecksBlock()
+      const lintBlock = renderTextHealthBlock()
+      const statusBlock = h('div', { class: 'wd-side-section wd-side-status' },
+        h('div', { class: 'wd-side-section-h' }, h('span', null, '各节状态')),
+        h('div', { class: 'wd-side-list' }, rows.length ? rows : emptyState({ compact: true, title: '还没有章节' })),
+      )
+      if (mode === 'overview') {
+        return [
+          summary,
+          h('div', { class: 'wd-ov-checks-grid' },
+            h('div', { class: 'wd-ov-checks-col' }, revBlock, argBlock, statusBlock),
+            h('div', { class: 'wd-ov-checks-col' }, acBlock, lintBlock, issueBlock),
+          ),
+        ]
+      }
+      return [summary, revBlock, argBlock, acBlock, lintBlock, issueBlock, statusBlock]
     }
 
     /* —— 检查页 · 论证结构：第一层确定性提炼（本地、即时、不调用 AI）；第二层 AI 诊断按需 —— */
@@ -477,6 +478,7 @@
 
     /** 按需 AI 论证诊断：只把提示词预填进助手输入框，用户确认发送前不产生任何模型调用。 */
     function openArgumentDiagnosis(chapterId) {
+      { try { dismissChecksUi() } catch { /* ignore */ } }
       const hit = chapterId ? findChapter(S.data.outline || [], chapterId) : null
       const title = hit ? (nodeTitle(hit.node, hit.depth) || '所选章节') : '全稿'
       const prompt = `请只读诊断「${title}」的论证结构：论点是否清楚、论据是否充分、有没有未回应的反例或竞争解释、章节之间是否递进。只给分析与定位建议，不要改写正文。`
@@ -516,7 +518,7 @@
               type: 'button', dataset: { argChapter: r.id },
               style: { paddingLeft: (7 + r.depth * 12) + 'px' },
               title: r.topic ? `跳到「${r.title}」\n首句：${r.topic}` : `跳到「${r.title}」`,
-              onClick: () => { bodyJumpTo(r.id) },
+              onClick: () => { checksOpenChapter(r.id) },
             },
               h('span', { class: 'wd-arg-top' },
                 h('span', { class: 'wd-node-num' }, r.number),
@@ -556,6 +558,7 @@
 
     function renderBodyRegion(name) {
       if (name === 'body-checks') return renderBodyChecksInner()
+      if (name === 'overview-checks') return checksPanelNodes('overview')
       if (name.startsWith('body:')) return renderBodySectionInner(name.slice(5))
       return null
     }

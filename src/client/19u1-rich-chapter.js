@@ -536,7 +536,7 @@ function scheduleRichBodyMount(chapter, host) {
   }, 0)
 }
 
-/* 注释等非编辑器区域的文献引用：点击同样跳到右栏文献并高亮条目（编辑器内由 ProseMirror 容器监听处理）。
+/* 注释等非编辑器区域的文献引用：点击交给 activateCitationReference 定位（③ 打开文献池/引用浮层，④ 切到右栏「引用」并高亮条目；编辑器内由 ProseMirror 容器监听处理）。
    监听器随 mountApp 挂载 / 卸载，不再挂在模块加载期或 window 上。 */
 function onRichCiteClick(e) {
   const t = e.target

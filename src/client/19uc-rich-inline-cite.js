@@ -20,11 +20,16 @@
       try { if (st.onScroll) { window.removeEventListener('scroll', st.onScroll, true); window.removeEventListener('resize', st.onScroll) } } catch { /* ignore */ }
     }
 
-    /** 匹配文献池（标题 / 作者 / 年份 / 期刊 / key / 摘要），标题命中优先。最多 8 条。 */
-    function richInlineCiteMatches(query) {
+    /** 匹配文献池（标题 / 作者 / 年份 / 期刊 / key / 摘要），标题命中优先；本章已引优先、本节限定内生效。最多 8 条。 */
+    function richInlineCiteMatches(query, scope) {
       const q = String(query || '').trim().toLowerCase()
-      const refs = Array.isArray(S.data.refs) ? S.data.refs.filter(r => r && r.status !== 'missing') : []
-      if (!q) return refs.slice(0, 8)
+      const info = scope || citePickerScopeInfo('')
+      const limit = info.limited ? new Set(info.limitedKeys) : null
+      const refs = Array.isArray(S.data.refs) ? S.data.refs.filter(r => r && r.status !== 'missing' && (!limit || limit.has(r.key))) : []
+      const ordered = query === undefined || query === null ? refs : refs
+      if (!q) {
+        return [...ordered].sort((a, b) => (info.cited.has(a.key) ? 0 : 1) - (info.cited.has(b.key) ? 0 : 1)).slice(0, 8)
+      }
       const scored = []
       for (const r of refs) {
         const authors = (r.creators || []).map(c => `${c.lastName || ''} ${c.firstName || ''} ${c.name || ''}`).join(' ')
@@ -34,9 +39,10 @@
         const all = `${title} ${r.shortTitle || ''} ${authors} ${r.date || ''} ${r.publication || ''} ${r.abstract || ''} ${r.key || ''}`.toLowerCase()
         if (!all.includes(q)) continue
         const sc = titleLow.startsWith(q) ? 0 : titleLow.includes(q) ? 1 : authorLow.includes(q) ? 2 : 3
-        scored.push({ r, sc })
+        const citedPenalty = info.cited.has(r.key) ? 0 : 1
+        scored.push({ r, sc, citedPenalty })
       }
-      scored.sort((a, b) => a.sc - b.sc)
+      scored.sort((a, b) => a.citedPenalty - b.citedPenalty || a.sc - b.sc)
       return scored.slice(0, 8).map(x => x.r)
     }
 
@@ -105,6 +111,7 @@
       const st = S.transient.inlineCiteState
       if (!st || !st.pop) return
       const items = st.items || []
+      const info = st.scope || (st.scope = citePickerScopeInfo(st.chapterId))
       if (st.index >= items.length) st.index = Math.max(0, items.length - 1)
       st.pop.innerHTML = ''
       const head = st.token.query
@@ -114,9 +121,30 @@
         h('span', null, head),
         st.token.existing.length ? h('span', { class: 'wd-faint' }, ` · 追加到已有 ${st.token.existing.length} 篇`) : null,
       ))
+      st.pop.appendChild(h('div', { class: 'wd-rich-cite-scope wd-cp-scope' },
+        h('span', { class: 'wd-cp-scope-t' },
+          info.limited
+            ? `本节限定 ${info.limitedKeys.length} 篇文献`
+            : `本节未限定 · 可用文献池全部 ${(S.data.refs || []).filter(r => r && r.status !== 'missing').length} 篇`,
+          info.cited.size ? ` · 本章已引 ${info.cited.size} 篇` : ''),
+        h('span', { class: 'grow' }),
+        h('button', {
+          class: 'wd-linkbtn wd-cp-scope-btn', type: 'button',
+          title: '指定只让 AI 和引用选择器使用本节勾选的那几篇文献；不勾选则可用整个文献池',
+          onMousedown: e => {
+            e.preventDefault(); e.stopPropagation()
+            const cid = st.chapterId
+            closeRichInlineCitePop(st.handle)
+            try { openRefPickerModal(cid) } catch { /* ignore */ }
+          },
+        }, info.limited ? '调整本节限定…' : '限定本节文献…'),
+      ))
       if (!items.length) {
         const emptyRefs = !Array.isArray(S.data.refs) || !S.data.refs.length
-        st.pop.appendChild(h('div', { class: 'wd-rich-cite-empty' }, emptyRefs ? '项目文献池为空：先到「引用」里同步 Zotero' : '没有匹配的文献'))
+        const emptyText = emptyRefs
+          ? '项目文献池为空：先到 ① 素材的「文献」里同步 Zotero'
+          : (info.limited ? `本节限定的 ${info.limitedKeys.length} 篇里没有匹配的文献；可点上方「调整本节限定」` : '没有匹配的文献')
+        st.pop.appendChild(h('div', { class: 'wd-rich-cite-empty' }, emptyText))
       } else {
         const list = h('div', { class: 'wd-inline-cite-list', role: 'listbox', 'aria-label': '文献候选' })
         items.forEach((r, i) => {
@@ -129,7 +157,8 @@
             onMousedown: e => { e.preventDefault(); commitRichInlineCite(r) },
             onMouseenter: () => { if (st.index !== i) { st.index = i; renderRichInlineCite() } },
           },
-            h('span', { class: 't' }, r.title || r.key || '未命名文献'),
+            h('span', { class: 't' }, r.title || r.key || '未命名文献',
+              info.cited.has(r.key) ? h('span', { class: 'wd-cp-tag is-cited', title: '本章正文已经引用了这篇文献' }, '已引') : null),
             h('span', { class: 's' }, sub),
           ))
         })
@@ -227,9 +256,10 @@
       st.token = token
       st.sig = sig
       st.chapterId = chapter && chapter.id || st.chapterId
+      st.scope = citePickerScopeInfo(st.chapterId)
       const prevQuery = st.lastQuery
       st.lastQuery = token.query
-      st.items = richInlineCiteMatches(token.query)
+      st.items = richInlineCiteMatches(token.query, st.scope)
       if (prevQuery !== token.query) st.index = 0
       renderRichInlineCite()
     }

@@ -23,7 +23,7 @@
             const text = reason === 'missing'
               ? `「${node.title}」引用了不在文献池中的键 ${key}`
               : `「${node.title}」引用了未分配给本章的文献 ${key}`
-            // items 带上章节与文献键，右栏「检查」与引用检查弹窗里每一条都能点开说明并跳到对应章节处理
+            // items 带上章节与文献键，总览「规范检查」页签与引用检查弹窗里每一条都能点开说明并跳到对应章节处理
             const item = { chapterId: node.id, chapterTitle: node.title || '', key, reason, text }
             if (!(opts && opts.includeHandled) && revisionIsHandledStatus(revisionStatusOfCitation(item))) continue
             if (reason === 'missing') missing++

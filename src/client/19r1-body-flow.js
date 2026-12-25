@@ -51,6 +51,32 @@
       }
     }
 
+    /** 规范检查动作里离开弹层：若总览的「规范检查」开着，连它上面的嵌套弹窗一起关掉；否则只关最上层。 */
+    function dismissChecksUi() {
+      try {
+        if (typeof document !== 'undefined' && document.querySelector && document.querySelector('[data-region="overview-checks"]')) closeAllModals()
+        else closeModal(true)
+      } catch { /* ignore */ }
+    }
+
+    /** 重新绘制规范检查界面：总览打开时刷新总览页，否则刷新 ④ 右栏。 */
+    function refreshChecksSurface() {
+      try {
+        if (typeof document !== 'undefined' && document.querySelector && document.querySelector('[data-region="overview-checks"]')) { refreshRegion('overview-checks'); return }
+        if (rootEl && rootEl.querySelector('[data-region="body-checks"]')) refreshRegion('body-checks')
+      } catch { /* ignore */ }
+    }
+
+    /** 规范检查里点击章节 / 条目：关掉弹层，在全稿模式下定位到该节；在 ③ / ① 则进入该章编辑。 */
+    function checksOpenChapter(id) {
+      if (!id) return false
+      dismissChecksUi()
+      if (S.ui.mode === 'body') { try { bodyJumpTo(id) } catch { /* ignore */ } return true }
+      if (S.ui.mode !== 'write') { try { setSeg('draft') } catch { S.ui.mode = 'write'; render() } }
+      if (S.ui.selectedChapterId !== id) { try { selectChapter(id) } catch { /* ignore */ } }
+      return true
+    }
+
     function bodyJumpTo(id) {
       if (!rootEl || !id) return
       if (!S.transient.bodyMounted.has(id)) { S.transient.bodyMounted.add(id); bodyRemountSection(id) }
@@ -171,14 +197,14 @@
       return true
     }
 
-    /** ④ 全稿右栏切到「文献」页签；右栏收起时一并打开，并高亮对应文献条目（如果有）。 */
+    /** ④ 全稿右栏切到「引用」页签；右栏收起时一并打开，并高亮对应引用条目（如果有）。 */
     function bodyShowCitationRefsPane(key) {
       const structural = !S.ui.rightOpen || S.ui.focusMode || S.ui.bodyPane === false
       S.ui.rightOpen = true
       if (S.transient.panePrefs && typeof S.transient.panePrefs === 'object') S.transient.panePrefs.right = true
       S.ui.focusMode = false
       S.ui.bodyPane = true
-      S.ui.bodyRightTab = 'refs'
+      S.ui.bodyRightTab = 'cites'
       saveUiPrefs()
       if (structural) render()
       else if (rootEl && rootEl.querySelector('[data-region="body-checks"]')) refreshRegion('body-checks')
@@ -186,7 +212,7 @@
       if (!key) return
       setTimeout(() => {
         try {
-          const targets = rootEl ? Array.from(rootEl.querySelectorAll('.wd-mat-item')).filter(el => el.getAttribute('data-mat-key') === key) : []
+          const targets = rootEl ? Array.from(rootEl.querySelectorAll('.wd-cite-row')).filter(el => el.getAttribute('data-cite-key') === key) : []
           for (const el of targets) {
             if (typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'center', behavior: 'smooth' })
             el.classList.add('is-cite-target')
@@ -235,7 +261,7 @@
       return false
     }
 
-    /** ④ 全稿视图内定位引用问题：保持在全稿，打开右栏「文献」页签，并滚动高亮对应引用处。 */
+    /** ④ 全稿视图内定位引用问题：保持在全稿，切到右栏「引用」页签，并滚动高亮对应引用处。 */
     function bodyJumpToCiteIssue(item) {
       if (!rootEl || !item || !item.chapterId) return false
       const id = item.chapterId

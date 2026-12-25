@@ -1,7 +1,7 @@
     /* ───────────────────────── 本机文字体检 + 统一用词（#5 第二批） ─────────────────────────
      *
      * 只读、不调用 AI：POST /projects/:id/lint 逐章扫描「术语不一致 / 中文标点 / 常见重复用字」。
-     * ④ 全文右栏「检查」页签顶部显示体检摘要与 Top 问题，点击可跳到 ③ 章节并选中对应文字；
+     * 项目总览「规范检查」页签右列显示体检摘要与 Top 问题，点击可定位（④ 留全稿 / ③ 跳章节并选中对应文字）；
      * 统一用词（project.terminology）在弹窗里维护，保存后立刻重跑体检，也会作为 AI 术语偏好注入提示词。
      */
 
@@ -56,7 +56,7 @@
     /** 设置里的体检规则 / 忽略词变更后调用：让下一次进入检查页重新体检。 */
     function textLintReset() {
       S.cache.textLintState = null
-      try { if (S.ui.mode === 'body') refreshRegion('body-checks') } catch { /* ignore */ }
+      try { refreshChecksSurface() } catch { /* ignore */ }
     }
 
     /** 运行本机体检（force 时即使已有结果也重跑）。完成后刷新 ④ 检查页与已打开的弹窗。 */
@@ -67,7 +67,7 @@
       S.cache.textLintState = { projectId: pid, loading: true, result: prev ? prev.result : null, rawResult: prev ? (prev.rawResult || prev.result || null) : null, error: '' }
       const paint = () => {
         try { if (S.transient.textLintModalBody) paintTextLintModal() } catch { /* ignore */ }
-        try { if (S.ui.mode === 'body' && S.ui.view === 'project') refreshRegion('body-checks') } catch { /* ignore */ }
+        try { if (S.ui.view === 'project') refreshChecksSurface() } catch { /* ignore */ }
       }
       setTimeout(paint, 0)
       return runTextLintRequest(pid).then(r => {
@@ -94,7 +94,7 @@
     /** 跳到某条体检问题所在的章节并选中问题文字（复用命令面板的正文定位）。 */
     function jumpToTextLintIssue(issue) {
       if (!issue || !issue.chapterId) return
-      { try { closeModal(true) } catch { /* ignore */ } }
+      { try { dismissChecksUi() } catch { /* ignore */ } }
       // 在 ④ 全稿里点体检条目：留在全稿视图，定位到该节并选中具体命中文字；只有 ③ 章节视图才切到章节编辑器
       if (S.ui.mode === 'body' && bodyJumpToLintIssue(issue)) return
       const needle = issue.match || issue.quote || ''
@@ -120,7 +120,7 @@
       )
     }
 
-    /** ④ 全文 · 右栏「检查」页签顶部的本机体检块。 */
+    /** 项目总览「规范检查」页签右列的本机体检块。 */
     function renderTextHealthBlock() {
       if (!S.data.project) return null
       ensureTextLintLoaded()

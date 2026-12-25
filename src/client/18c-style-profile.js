@@ -1,7 +1,7 @@
     /* ───────────────────────── #11 / #12 导出格式（Style Profile）与学术检查 ─────────────────────────
      * 规则引擎与预设来自 src/shared/academic-checks.js / style-profiles.js（构建时拼入同一闭包）。
      * 项目设置 → 规范与引用：编辑 / 预设 / 导入导出 / 粘贴指南提取。
-     * ④ 全文右栏「检查」：规范检查分组列表（只读历史能力），可定位、忽略。
+     * 项目总览「规范检查」页签：规范检查分组列表（只读历史能力），可定位、忽略。
      * 导出弹窗：默认使用项目 Profile；Word 版式近似预览与 docx.js 共用 layoutTokens。 */
 
     const AC_RULE_LABELS = {
@@ -70,7 +70,7 @@
       const cur = styleProfileActive()
       if (cur) S.transient.acUiState.profileName = cur.name || ''
       if (okMsg) toast(okMsg)
-      try { if (rootEl && rootEl.querySelector('[data-region="body-checks"]')) refreshRegion('body-checks') } catch { /* ignore */ }
+      try { refreshChecksSurface() } catch { /* ignore */ }
       return S.data.project
     }
 
@@ -282,19 +282,14 @@
       if (it.action === 'style-profile') return () => { closeModal(true); openSettingsPanel('style-profile') }
       if (it.action === 'refs') return () => {
         if (opts.onModalClose) opts.onModalClose()
-        if (S.ui.mode === 'body') { S.ui.bodyRightTab = 'refs'; if (rootEl && rootEl.querySelector('[data-region="body-checks"]')) refreshRegion('body-checks'); else render() }
-        else openSettingsPanel('project-info')
+        openMaterialRefsView()
       }
       if (it.action === 'export-preview') return () => { closeModal(true); openExportModal({ scope: 'all' }) }
       if (it.action === 'text-lint') return () => { openTextLintModal() }
       if (it.action === 'checklist' || it.sectionKey) return null
       if (it.action === 'locate' && it.chapterId) return () => {
         if (opts.onModalClose) opts.onModalClose()
-        if (S.ui.mode === 'body') {
-          bodyJumpTo(it.chapterId)
-        } else {
-          try { selectChapter(it.chapterId) } catch { /* ignore */ }
-        }
+        checksOpenChapter(it.chapterId)
       }
       if (it.action === 'locate') return () => { if (opts.onModalClose) opts.onModalClose(); if (S.ui.mode === 'body') toast('问题位于全稿范围，请滚动全稿或按章节查看') }
       return null
@@ -311,7 +306,7 @@
     const AC_ACT_HINT = {
       'project-settings': '去 设置 → 项目信息 修改',
       'style-profile': '去 设置 → 导出格式 修改',
-      'refs': '去 ④ 全稿右栏「文献」处理',
+      'refs': '去 ① 素材的「文献」页签处理',
       'export-preview': '去 导出预览 核对',
       'text-lint': '用上方「本机文字体检」逐条定位',
       'checklist': '核对无误后勾选「已核对这一项」',
@@ -401,7 +396,7 @@
               revisionSetAcademicStatus(it, 'ignored', {
                 onChanged: () => {
                   if (opts.rerender) opts.rerender()
-                  if (rootEl && rootEl.querySelector('[data-region="body-checks"]')) refreshRegion('body-checks')
+                  refreshChecksSurface()
                   try { refreshInlineLintMarksForEditors() } catch { /* ignore */ }
                 },
               })
@@ -446,7 +441,7 @@
         footer: [
           h('button', { class: 'wd-btn wd-btn-sm', type: 'button', onClick: () => { closeModal(true); openSettingsPanel('style-profile') } }, ic('settings', 12), '编辑导出格式…'),
           h('span', { class: 'grow' }),
-          h('button', { class: 'wd-btn', type: 'button', onClick: () => { paint(); if (rootEl && rootEl.querySelector('[data-region="body-checks"]')) refreshRegion('body-checks') } }, ic('refresh', 13), '重新检查'),
+          h('button', { class: 'wd-btn', type: 'button', onClick: () => { paint(); refreshChecksSurface() } }, ic('refresh', 13), '重新检查'),
           h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '关闭'),
         ],
       })
@@ -482,14 +477,14 @@
           const showAll = !!st.collapsed['__all_' + g.key]
           const items = showAll ? g.items : g.items.slice(0, 3)
           kids.push(h('div', { class: 'wd-ac-group' + (collapsed ? ' is-collapsed' : ''), dataset: { acGroup: g.key } },
-            h('button', { class: 'wd-ac-group-h', type: 'button', 'aria-expanded': String(!collapsed), onClick: () => { st.collapsed[g.key] = !collapsed; refreshRegion('body-checks') } },
+            h('button', { class: 'wd-ac-group-h', type: 'button', 'aria-expanded': String(!collapsed), onClick: () => { st.collapsed[g.key] = !collapsed; refreshChecksSurface() } },
               ic(collapsed ? 'right' : 'down', 10),
               h('span', null, g.label),
               h('span', { class: 'wd-side-count' + (g.items.some(x => x.severity === 'block') ? ' is-warn' : '') }, String(g.items.length)),
             ),
             collapsed ? null : h('div', { class: 'wd-ac-group-list' },
-              items.map(it => acIssueRow(it, { compact: true, onModalClose: () => closeModal(true), rerender: () => refreshRegion('body-checks') })),
-              g.items.length > 3 ? h('button', { class: 'wd-linkbtn wd-ac-more', type: 'button', onClick: () => { st.collapsed['__all_' + g.key] = !showAll; refreshRegion('body-checks') } }, showAll ? '收起' : `展开本组全部 ${g.items.length} 条`) : null,
+              items.map(it => acIssueRow(it, { compact: true, onModalClose: () => closeModal(true), rerender: () => refreshChecksSurface() })),
+              g.items.length > 3 ? h('button', { class: 'wd-linkbtn wd-ac-more', type: 'button', onClick: () => { st.collapsed['__all_' + g.key] = !showAll; refreshChecksSurface() } }, showAll ? '收起' : `展开本组全部 ${g.items.length} 条`) : null,
             ),
           ))
         }

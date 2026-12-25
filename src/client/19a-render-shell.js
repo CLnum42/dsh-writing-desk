@@ -30,8 +30,8 @@
           boardHideUsed: S.ui.boardHideUsed === true,
           boardRightTab: S.ui.boardRightTab === 'annos' ? 'annos' : S.ui.boardRightTab === 'chats' ? 'chats' : 'notes',
           orgPicked: S.ui.orgPicked === true,
-          matTab: ['refs', 'comments', 'ai', 'chats'].includes(S.ui.matTab) ? S.ui.matTab : 'plan',
-          bodyRightTab: ['comments', 'refs', 'checks', 'chats'].includes(S.ui.bodyRightTab) ? S.ui.bodyRightTab : 'comments',
+          matTab: ['plan', 'comments', 'ai', 'chats'].includes(S.ui.matTab) ? S.ui.matTab : 'plan',
+          bodyRightTab: ['comments', 'cites', 'chats'].includes(S.ui.bodyRightTab) ? S.ui.bodyRightTab : 'comments',
           inlineLint: S.ui.inlineLint === true,
         }))
       } catch { /* ignore */ }
@@ -92,10 +92,12 @@
             if (p.boardHideUsed === true) S.ui.boardHideUsed = true
             if (p.boardRightTab === 'notes' || p.boardRightTab === 'annos' || p.boardRightTab === 'chats') S.ui.boardRightTab = p.boardRightTab
             if (p.orgPicked === true) S.ui.orgPicked = true
-            // 旧偏好里的 notes 页签已并入「规划」页
-            if (p.matTab === 'refs' || p.matTab === 'comments' || p.matTab === 'ai' || p.matTab === 'chats') S.ui.matTab = p.matTab
-            else if (p.matTab === 'plan' || p.matTab === 'notes') S.ui.matTab = 'plan'
-            if (p.bodyRightTab === 'comments' || p.bodyRightTab === 'refs' || p.bodyRightTab === 'checks' || p.bodyRightTab === 'chats') S.ui.bodyRightTab = p.bodyRightTab
+            // 旧偏好里的 notes / refs 页签已并入「本节规划」页（文献改由 ① 素材「文献」与编辑器引用选择器管理）
+            if (p.matTab === 'comments' || p.matTab === 'ai' || p.matTab === 'chats') S.ui.matTab = p.matTab
+            else if (p.matTab === 'plan' || p.matTab === 'notes' || p.matTab === 'refs') S.ui.matTab = 'plan'
+            // ④ 右栏旧 refs / checks 页签合并为「引用」；其余照旧
+            if (p.bodyRightTab === 'comments' || p.bodyRightTab === 'cites' || p.bodyRightTab === 'chats') S.ui.bodyRightTab = p.bodyRightTab
+            else if (p.bodyRightTab === 'refs' || p.bodyRightTab === 'checks') S.ui.bodyRightTab = 'cites'
             if (p.inlineLint === true) S.ui.inlineLint = true
             // P0-6：恢复上次所在章节与光标（只存 localStorage 项目 UI 偏好，不写入项目数据）
             { try { applyWritingPrefsFromSaved(p) } catch { /* ignore */ } }

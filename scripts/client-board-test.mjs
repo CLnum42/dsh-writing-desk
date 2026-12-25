@@ -1953,8 +1953,10 @@ function selectChapter(key) {
 
   const pane = client.renderMaterialsPane()
   const tabs = pane.querySelectorAll('.wd-mat-tabs .wd-mat-tab')
-  check('章节右栏页签改为「大纲 / 文献 / 注释 / 对话 / AI」', tabs.length === 5 && textOf(tabs[0]).startsWith('大纲') && textOf(tabs[1]).startsWith('文献') && textOf(tabs[2]).startsWith('注释') && textOf(tabs[3]).startsWith('对话') && textOf(tabs[4]).startsWith('AI') && tabs[0].classList.contains('on'), tabs.map(textOf))
-  check('大纲页默认不显示搜索框（搜索只留给文献页）', !pane.querySelector('.wd-mat-searchrow'))
+  check('章节右栏页签改为「本节规划 / 注释 / 对话」（旧 AI 页签仅在旧助手模式出现），不再有独立文献页签',
+    tabs.length >= 3 && tabs.length <= 4 && textOf(tabs[0]).startsWith('本节规划') && textOf(tabs[1]).startsWith('注释') && textOf(tabs[2]).startsWith('对话')
+      && !tabs.some(t => textOf(t).includes('文献')) && tabs[0].classList.contains('on'), tabs.map(textOf))
+  check('本节规划页默认不显示笔记搜索框（搜索已随文献页签下线）', !pane.querySelector('.wd-mat-searchrow'))
   check('父节点时右栏范围标为「含 1 个小节」', textOf(pane.querySelector('.wd-scope-chip')) === '含 1 个小节', textOf(pane.querySelector('.wd-scope-chip')))
   check('③ 右栏规划头不重复章节名（小节头与中间编辑区已有），小节头也不重复「N 条笔记」（页签已带计数）',
     !pane.querySelector('.wd-side-context') && !!secs[0].querySelector('.wd-plan-sec-head-acts')

@@ -1634,7 +1634,7 @@ const factorySrc = `
     selectAdjacentChapterUnit, adjacentChapterUnitId, emptyState, fmtDayShort,
     renderHome, renderTopbar, homeProjectCard, loadHomeWritingActivity, setUiLanguage, setLocale, getLocale, tr, tn, translateText, applyI18nDom, normalizeLocale,
     setHostLayout, hostSidebarCollapsed, collapseHostSidebarForDesk, releaseHostSidebarIfNeeded,
-    buildRefSidebarSections, matItem, buildMaterialsSearch, localFileImportKind, importFileList, pickFiles,
+    matItem, pickerMatches, citePickerScopeInfo, buildBodyCitationsModel, buildBodyCitationsBody, checksPanelNodes, openMaterialRefsView, localFileImportKind, importFileList, pickFiles,
     openZoteroSyncModal, openRefSyncResultModal, refSyncChangeTotal,
     openRefOverrideModal, renderRefDetail, openLibDetail, closeLibDetail, openDetailInBoard, renderPaneTitleBack,
     assistantV2RefNode,
@@ -3083,14 +3083,15 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   client.render()
   await sleep(10)
   const tabs = host.querySelectorAll('.wd-mat-tabs .wd-mat-tab')
-  check('章节右栏有五个页签（大纲 / 文献 / 注释 / 对话 / AI）',
-    tabs.length === 5 && textOf(tabs[0]).includes('大纲') && textOf(tabs[1]).includes('文献') && textOf(tabs[2]).includes('注释') && textOf(tabs[3]).includes('对话') && textOf(tabs[4]).includes('AI'),
+  check('章节右栏三个常用页签（本节规划 / 注释 / 对话；旧 AI 页签仅在旧助手模式出现），不再有独立文献页签',
+    tabs.length >= 3 && tabs.length <= 4 && textOf(tabs[0]).includes('本节规划') && textOf(tabs[1]).includes('注释') && textOf(tabs[2]).includes('对话')
+      && !tabs.some(t => textOf(t).includes('文献')),
     tabs.map(textOf))
-  check('「大纲」是默认页签，右栏显示当前章节的大纲稿', tabs[0].classList.contains('on') && !!host.querySelector('.wd-materials .wd-plan-paper.wd-mat-planpaper') && !!host.querySelector('.wd-materials .wd-plan-sec[data-chapter-id="c2"]'))
+  check('「本节规划」是默认页签，右栏显示当前章节的规划稿', tabs[0].classList.contains('on') && !!host.querySelector('.wd-materials .wd-plan-paper.wd-mat-planpaper') && !!host.querySelector('.wd-materials .wd-plan-sec[data-chapter-id="c2"]'))
   const centerBeforeTab = host.querySelector('.wd-center')
-  fire(tabs[2], 'click', { target: tabs[2] })
+  fire(tabs[1], 'click', { target: tabs[1] })
   await sleep(10)
-  check('点「注释」页签切过去并显示空态', S.ui.matTab === 'comments' && !!host.querySelector('.wd-comments-empty') && host.querySelectorAll('.wd-mat-tabs .wd-mat-tab')[2].classList.contains('on'))
+  check('点「注释」页签切过去并显示空态', S.ui.matTab === 'comments' && !!host.querySelector('.wd-comments-empty') && host.querySelectorAll('.wd-mat-tabs .wd-mat-tab')[1].classList.contains('on'))
   check('切换章节右栏页签只重绘右栏，不重建中栏编辑器（不再闪动）', !!centerBeforeTab && host.querySelector('.wd-center') === centerBeforeTab)
   check('注释页签下不显示笔记搜索框，空态提供添加按钮', !host.querySelector('.wd-mat-searchrow') && !!host.querySelector('.wd-comments-empty') && textOf(host.querySelector('.wd-comments-empty')).includes('添加注释'))
 
@@ -4756,47 +4757,51 @@ function cardsBeforeProjects(home) {
       && /ic\('logo', 22\)/.test(shellSrc) && !/ic\('logo', 40\)/.test(shellSrc))
 }
 
-/* ── P13 章节 / 全文右栏优化 ── */
+/* ── P13 章节 / 全文右栏优化（右栏整改：文献页签下线 → ④「引用」页签；③「本节规划」） ── */
 {
-  const cssPanels = readClientFile('01b-styles-panels.js')
-  check('P13 文献行：引用按钮不再压住标题（三元类 padding-right 压过 .wd-mat-row 简写）',
-    cssPanels.includes('.wd-mat-item .wd-mat-row.wd-mat-refrow { padding-right: var(--wd-s-u38); }'))
-  check('P13 文献行按钮：纯图标 24×24（不再是文字「引用」）',
-    cssPanels.includes('.wd-mat-citebtn { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0;'))
+  const matSrc = readClientFile('19d-render-materials.js')
+  const bodySrc = readClientFile('19r-body-flow.js')
+  check('P13 章节右栏页签：只保留 本节规划 / 注释 / 对话，不再有独立「文献」页签',
+    /tabBtn\('plan', '本节规划'/.test(matSrc) && /tabBtn\('comments', '注释'/.test(matSrc) && /tabBtn\('chats', '对话'/.test(matSrc)
+      && !/tabBtn\('refs'/.test(matSrc) && !matSrc.includes('matTab === \'refs\''))
+  check('P13 全稿右栏页签：只保留 注释 / 引用 / 对话，规范检查与文献页签已迁出',
+    /btn\('comments', '注释'/.test(bodySrc) && /btn\('cites', '引用'/.test(bodySrc) && /btn\('chats', '对话'/.test(bodySrc)
+      && !/btn\('refs'/.test(bodySrc) && !/btn\('checks'/.test(bodySrc))
   const refs = [
     { key: 'R1', title: '访谈闵福德', creators: [{ lastName: '朱振武' }], date: '2017' },
     { key: 'R2', title: 'Speech in the English Novel', creators: [{ lastName: 'Page' }], date: '1988' },
   ]
   const mkBox = nodes => { const b = doc.createElement('div'); const add = n => { if (Array.isArray(n)) n.forEach(add); else if (n) b.appendChild(n) }; add(nodes); return b }
-  const wrapBox = mkBox(client.buildRefSidebarSections(refs, new Set(['R1']), () => ({ readOnly: true })))
-  check('P13 文献分组：部分已引时两组都在；分组内不重复贴「已引」；按钮无文字',
-    textOf(wrapBox).includes('还没引用') && textOf(wrapBox).includes('已引用')
-      && wrapBox.querySelectorAll('.wd-mat-item').length === 2
-      && wrapBox.querySelectorAll('.wd-mat-tag').length === 0
-      && textOf(wrapBox.querySelector('.wd-mat-citebtn')) === ''
-      && wrapBox.querySelector('.wd-mat-citebtn').getAttribute('aria-label') === '在正文光标处插入引用',
-    textOf(wrapBox))
-  const allCitedBox = mkBox(client.buildRefSidebarSections(refs, new Set(['R1', 'R2']), () => ({ readOnly: true })))
-  check('P13 文献分组：全部已引时空组不占位（无「还没引用 0 / 都已经引用过了」）',
-    !textOf(allCitedBox).includes('还没引用') && !textOf(allCitedBox).includes('都已经引用过了') && allCitedBox.querySelectorAll('.wd-mat-item').length === 2)
-  // 搜索只作用在文献页签：不再吐出笔记候选
-  const savedRefs = S.data.refs
+  const savedOutline = S.data.outline, savedRefs = S.data.refs
+  S.data.outline = [
+    { id: 'cA', title: '第一章', draft: '先说 [[cite:R2]]，再引 [[cite:R1,R2]]。', refKeys: ['R2'], children: [] },
+    { id: 'cB', title: '第二章', draft: '又引 [[cite:R1]] 与 [[cite:RX]]。', refKeys: ['R2'], children: [] },
+  ]
   S.data.refs = refs
-  const noteOnly = client.buildMaterialsSearch(
-    { noteIds: [], refKeys: [], draft: '' },
-    { notes: [{ id: 'n1', title: '未归类 A', content: '未归类' }], refs: [], refLimited: false },
-    '未归类',
-  )
-  const noteBox = mkBox(noteOnly)
-  check('P13 章节文献搜索：只搜文献、不再返回笔记候选，空结果提示「没有匹配的文献」',
-    !textOf(noteBox).includes('未归类') && textOf(noteBox).includes('没有匹配的文献'), textOf(noteBox))
-  const hitBox = mkBox(client.buildMaterialsSearch(
-    { noteIds: [], refKeys: [], draft: '' },
-    { notes: [], refs: [], refLimited: false },
-    '闵福德',
-  ))
-  check('P13 章节文献搜索：未限定范围时命中池内文献，且不再先显示一条「没有匹配」标题',
-    textOf(hitBox).includes('访谈闵福德') && !textOf(hitBox).includes('没有匹配') && hitBox.querySelectorAll('.wd-mat-item').length === 1, textOf(hitBox))
+  const model = client.buildBodyCitationsModel()
+  check('引用页签模型：按首次出现顺序统计篇数/处数，缺失与未分配置顶，章节与次数正确',
+    model.totalRefs === 3 && model.totalOccurrences === 5 && model.issueCount === 3
+      && model.entries[0].key === 'RX' && model.entries[0].missing
+      && model.entries[1].key === 'R1' && model.entries[1].unassignedChapters.length === 2
+      && model.entries.some(e => e.key === 'R2' && e.occurrences === 2 && e.chapters.length === 1),
+    JSON.stringify(model.entries.map(e => ({ k: e.key, m: e.missing, u: e.unassignedChapters.length, o: e.occurrences }))))
+  const citeBox = mkBox(client.buildBodyCitationsBody())
+  const citeRows = Array.from(citeBox.querySelectorAll('.wd-cite-row'))
+  check('引用页签渲染：顶部统计 + 置顶缺失/未分配徽标 + 点击行可定位',
+    textOf(citeBox).includes('全稿共引 3 篇 · 5 处引用 · 3 处需处理')
+      && citeBox.querySelector('.wd-cite-badge.is-missing') && citeBox.querySelector('.wd-cite-badge.is-unassigned')
+      && citeRows.length === 3 && citeRows[0].getAttribute('data-cite-key') === 'RX' && citeRows[0].querySelector('.wd-cite-badge.is-missing'))
+  const scopeLimited = client.citePickerScopeInfo('cA')
+  check('引用选择器范围：本章限定 / 已引 能从 chapter.refKeys 与正文引用派生',
+    scopeLimited.limited && scopeLimited.limitedKeys.length === 1 && scopeLimited.limitedKeys[0] === 'R2' && scopeLimited.cited.has('R1') && scopeLimited.cited.has('R2'))
+  const pickLimited = client.pickerMatches('', scopeLimited)
+  const pickAll = client.pickerMatches('', { limited: false, limitedKeys: [], cited: new Set(['R1']) })
+  check('引用选择器：限定时只列限定内文献；未限定时列全部，并把本章已引的排前面',
+    pickLimited.length === 1 && pickLimited[0].key === 'R2' && pickAll.length === 2 && pickAll[0].key === 'R1',
+    { limited: pickLimited.map(r => r.key), all: pickAll.map(r => r.key) })
+  const richLimited = client.richInlineCiteMatches('', scopeLimited)
+  check('富文本引用选择器：同样遵守本节限定与已引排序', richLimited.length === 1 && richLimited[0].key === 'R2')
+  S.data.outline = savedOutline
   S.data.refs = savedRefs
   const editorSrc = readClientFile('19c-render-editor.js')
   const flowSrc = readClientFile('19q-paper-flow.js')
@@ -10109,12 +10114,12 @@ function cardsBeforeProjects(home) {
     citeRow.tagName === 'BUTTON' && citeRow.classList.contains('wd-side-issue-btn') && textOf(citeRow).includes('GHOSTKEY') && !!citeRow.querySelector('.wd-ic'))
   fire(citeRow, 'click', { target: citeRow }); await sleep(10)
   dlg = doc.body.querySelector('.wd-modal')
-  check('点引用问题：弹出说明弹窗（原因 + 怎么处理 + 去这一节处理）',
-    !!dlg && textOf(dlg).includes('GHOSTKEY') && textOf(dlg).includes('文献池里没有这个引用键') && textOf(dlg).includes('到「文献」页签添加') && !!findBtn(dlg, '去这一节处理'), dlg && textOf(dlg).slice(0, 240))
-  const goBtn = findBtn(dlg, '去这一节处理')
-  if (goBtn) { fire(goBtn, 'click', { target: goBtn }); await sleep(20) }
-  check('点「去这一节处理」：切到 ③ 编辑视图、选中该章并打开右栏「文献」页签',
-    S.ui.mode === 'write' && S.ui.selectedChapterId === 'c_ui_1' && S.ui.matTab === 'refs',
+  check('点引用问题：弹出说明弹窗（原因 + 怎么处理 + 去这一节定位）',
+    !!dlg && textOf(dlg).includes('GHOSTKEY') && textOf(dlg).includes('文献池里没有这个引用键') && textOf(dlg).includes('到 ① 素材的「文献」页签补上') && !!findBtn(dlg, '去这一节定位'), dlg && textOf(dlg).slice(0, 260))
+  const goBtn = findBtn(dlg, '去这一节定位')
+  if (goBtn) { fire(goBtn, 'click', { target: goBtn }); await sleep(140) }
+  check('点「去这一节定位」：切到 ③ 编辑视图并选中该章（右栏不再有独立文献页签）',
+    S.ui.mode === 'write' && S.ui.selectedChapterId === 'c_ui_1' && S.ui.matTab !== 'refs',
     { mode: S.ui.mode, sel: S.ui.selectedChapterId, matTab: S.ui.matTab })
   client.closeModal(true); await sleep(5)
 
@@ -10256,13 +10261,13 @@ function cardsBeforeProjects(home) {
   S.ui.bodyRightTab = 'checks'; const tabChecks = client.bodyRightTabKey()
   S.ui.bodyRightTab = 'refs'; const tabRefs = client.bodyRightTabKey()
   S.ui.bodyRightTab = oldTabB2
-  check('#7 页签键：未设置回落 comments，checks / refs 可记忆', tabDefault === 'comments' && tabChecks === 'checks' && tabRefs === 'refs', { tabDefault, tabChecks, tabRefs })
+  check('#7 页签键：未设置回落 comments；旧 checks / refs 偏好迁移到 cites', tabDefault === 'comments' && tabChecks === 'cites' && tabRefs === 'cites', { tabDefault, tabChecks, tabRefs })
   S.ui.bodyRightTab = 'comments'
   const bodyTabsEl = client.renderBodyRightTabs()
   const bodyTabBtns = [...bodyTabsEl.querySelectorAll('.wd-mat-tab')]
-  check('#7 全稿右栏页签顺序为 注释 / 文献 / 规范检查 / 对话（不再叫「引用」），默认高亮注释',
-    bodyTabBtns.length === 4 && textOf(bodyTabBtns[0]).startsWith('注释') && textOf(bodyTabBtns[1]).startsWith('文献') && textOf(bodyTabBtns[2]).startsWith('规范检查') && textOf(bodyTabBtns[3]).startsWith('对话')
-      && bodyTabBtns[0].classList.contains('on') && bodyTabsEl.getAttribute('aria-label') === '右栏：注释 / 文献 / 规范检查 / 对话',
+  check('#7 全稿右栏页签顺序为 注释 / 引用 / 对话，默认高亮注释（规范检查已迁入项目总览）',
+    bodyTabBtns.length === 3 && textOf(bodyTabBtns[0]).startsWith('注释') && textOf(bodyTabBtns[1]).startsWith('引用') && textOf(bodyTabBtns[2]).startsWith('对话')
+      && bodyTabBtns[0].classList.contains('on') && bodyTabsEl.getAttribute('aria-label') === '右栏：注释 / 引用 / 对话',
     bodyTabBtns.map(textOf))
   S.ui.bodyRightTab = oldTabB2
 
@@ -12428,16 +12433,16 @@ function cardsBeforeProjects(home) {
       !!dlg && !!go && !findBtnIn(dlg, '去这一节处理'), dlg ? textOf(dlg).slice(0, 200) : null)
     if (go) { go.click(); await sleep(80) }
     const start = draft.indexOf('[[cite:MISSINGKEY]]')
-    check('④ 全稿点「在全稿定位并处理」：留在 ④ 全稿、右栏切到「文献」并在正文文本框选中该引用标记',
-      S.ui.mode === 'body' && S.ui.bodyRightTab === 'refs' && !!taSel && taSel.start === start && taSel.end === start + '[[cite:MISSINGKEY]]'.length
+    check('④ 全稿点「在全稿定位并处理」：留在 ④ 全稿、右栏切到「引用」并在正文文本框选中该引用标记',
+      S.ui.mode === 'body' && S.ui.bodyRightTab === 'cites' && !!taSel && taSel.start === start && taSel.end === start + '[[cite:MISSINGKEY]]'.length
         && secScrolled && taScrolled && S.transient.sel && S.transient.sel.chapterId === 'c1',
       { mode: S.ui.mode, tab: S.ui.bodyRightTab, taSel, secScrolled, taScrolled, sel: S.transient.sel })
 
     // 修订清单里的引用条目同样走全稿内定位
     S.ui.bodyRightTab = 'checks'; taSel = null; secScrolled = false; taScrolled = false
     client.revisionItemLocate({ source: 'citation', chapterId: 'c1', issue: item, fingerprint: 'rv0000000000000000' }); await sleep(80)
-    check('④ 全稿修订清单点引用条目：同样留在全稿、切到右栏文献并选中引用标记',
-      S.ui.mode === 'body' && S.ui.bodyRightTab === 'refs' && !!taSel && taSel.start === start && secScrolled && taScrolled,
+    check('④ 全稿修订清单点引用条目：同样留在全稿、切到右栏「引用」并选中引用标记',
+      S.ui.mode === 'body' && S.ui.bodyRightTab === 'cites' && !!taSel && taSel.start === start && secScrolled && taScrolled,
       { mode: S.ui.mode, tab: S.ui.bodyRightTab, taSel, secScrolled, taScrolled })
   } finally {
     client.closeModal(true)
@@ -12918,6 +12923,30 @@ function cardsBeforeProjects(home) {
     S.data.outline = savedOutline
     S.transient.richChapterEditors = savedEds
     client.setRoot(doc.body)
+  }
+}
+
+/* ── 右栏整改：文献池入口与检查动作的去处 ── */
+{
+  const savedUi = {
+    mode: S.ui.mode, libTab: S.ui.libTab, noteView: S.ui.noteView, libDetail: S.ui.libDetail,
+    matTab: S.ui.matTab, bodyRightTab: S.ui.bodyRightTab, selectedChapterId: S.ui.selectedChapterId,
+    rightOpen: S.ui.rightOpen, bodyPane: S.ui.bodyPane, focusMode: S.ui.focusMode,
+  }
+  const srcMat = readClientFile('14-actions-materials.js')
+  const srcProfile = readClientFile('18c-style-profile.js')
+  check('「去文献池」动作接到 ① 素材「文献」页签（openMaterialRefsView），不再切 ④ 右栏旧文献页',
+    srcProfile.includes("if (it.action === 'refs')") && srcProfile.includes('openMaterialRefsView()') && !srcProfile.includes("bodyRightTab = 'refs'")
+      && srcMat.includes('function openRefPickerModal(chapterId)') && srcMat.includes("openRefPickerModal(p.chapterId)") === false)
+  try {
+    client.closeModal(true)
+    client.openMaterialRefsView()
+    check('openMaterialRefsView：关闭弹层并进入 ① 素材 · 文献页签',
+      S.ui.mode === 'library' && S.ui.libTab === 'refs' && S.ui.noteView === 'list' && doc.body.querySelectorAll('.wd-modal').length === 0,
+      { mode: S.ui.mode, libTab: S.ui.libTab, noteView: S.ui.noteView })
+  } finally {
+    Object.assign(S.ui, savedUi)
+    try { client.render() } catch { /* ignore */ }
   }
 }
 

@@ -43,7 +43,7 @@
         rightOpen: true,
         focusMode: false,
         historyOpen: false,
-        matTab: 'plan',            // ③ 章节右栏页签：plan（规划，默认：复用大纲规划稿 + 笔记链接）| refs（文献）| comments（注释）
+        matTab: 'plan',            // ③ 章节右栏页签：plan（本节规划，默认：复用大纲规划稿 + 笔记链接）| comments（注释）| chats（对话）
         nextStepDismissed: false,
         selectedChapterId: null,
         collapsed: {},            // 大纲折叠状态：chapterId -> true
@@ -92,7 +92,7 @@
         paperGrain: true,         // P4 外观 · 纸纹微噪点
         noteNavTagOpen: undefined, // A9：① 左栏主题标签组是否展开（undefined = 默认：有生效筛选时展开）
         bodyPane: true,            // ④ 全文视图右栏是否展开（按项目记住）
-        bodyRightTab: 'comments',  // ④ 全稿右栏页签：comments（注释，首次默认，之后记忆上次）| refs（文献）| checks（检查）
+        bodyRightTab: 'comments',  // ④ 全稿右栏页签：comments（注释，首次默认，之后记忆上次）| cites（正文实际引用）| chats（对话）
         shellOverlay: true,        // 自动收起 DSH 侧栏；可在「设置 → 写作习惯」关闭
         focusPane: '',             // #17 专注模式覆盖面板：'' | 'left' | 'right'
         lastSettingsPanel: '',

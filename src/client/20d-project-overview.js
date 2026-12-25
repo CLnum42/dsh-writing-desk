@@ -1,7 +1,7 @@
 /* ───────────────────────── 项目总览（只读派生弹层） ─────────────────────────
      * 独立于 ①–④ 四段流程：顶栏右侧入口，打开一张居中的纸面总览。
-     * 不新增接口 / 持久化 / 状态字段；每次打开即时从 S.data 派生项目抬头、四段摘要与章节卡。
-     * 只读：不修改 S.data，不跑 AI / 全稿检查 / 文本体检。
+     * 两个页签：「概览」= 项目抬头 / 四段摘要 / 章节卡；「规范检查」= 修订清单、论证结构、导出规范检查、文字体检、引用需处理与各节状态。
+     * 不新增接口 / 持久化 / 状态字段；不修改 S.data，不改写正文；AI 仍只在用户显式触发时调用。
      */
     function overviewNum(n) {
       const v = Number(n)
@@ -196,15 +196,9 @@
       return top[0] && top[0].id || null
     }
 
-    function openProjectOverview() {
-      if (!S.data.project) return null
-      const c = segCounts()
-      const top = Array.isArray(S.data.outline) ? S.data.outline : []
-      const totalWords = overviewProjectTotalWords(top)
-      const nums = numberingOf(top)
-      const archived = projectIsArchived()
-      const content = h('div', { class: 'wd-ov', dataset: { projectOverview: '1' } },
-        overviewProjectHeader(top, totalWords),
+    /** 「概览」页：四段摘要 + 章节卡网格（原总览主体，保持只读派生）。 */
+    function overviewOverviewContent(top, totalWords, c, nums, archived) {
+      return h('div', { class: 'wd-ov-overview' },
         overviewStageSummary(c),
         h('div', { class: 'wd-ov-sec-head' },
           h('span', { class: 'wd-ov-sec-title' }, tr('章节')),
@@ -218,6 +212,46 @@
               title: tr('还没有章节'),
               hint: archived ? tr('项目已归档，取消归档后可添加章节') : tr('先在大纲里创建章节，再回来总览'),
             }))
+    }
+
+    /** 「规范检查」页：把原 ④ 右栏的规范检查、修订清单、论证结构、文字体检与引用需处理迁到总览宽弹层里。 */
+    function overviewChecksContent() {
+      return h('div', { class: 'wd-ov-checks', dataset: { region: 'overview-checks' } }, checksPanelNodes('overview'))
+    }
+
+    function openProjectOverview() {
+      if (!S.data.project) return null
+      const c = segCounts()
+      const top = Array.isArray(S.data.outline) ? S.data.outline : []
+      const totalWords = overviewProjectTotalWords(top)
+      const nums = numberingOf(top)
+      const archived = projectIsArchived()
+      let tab = 'overview'
+      const tabs = h('div', { class: 'wd-ov-tabs', role: 'tablist', 'aria-label': tr('项目总览页签') })
+      const body = h('div', { class: 'wd-ov-tabbody' })
+      const footHint = h('span', { class: 'wd-ov-foot-hint' })
+      const paintTab = () => {
+        for (const b of tabs.querySelectorAll('.wd-ov-tab')) {
+          const on = b.dataset.overviewTab === tab
+          b.classList.toggle('on', on)
+          b.setAttribute('aria-selected', String(on))
+        }
+        body.innerHTML = ''
+        if (tab === 'checks') body.appendChild(overviewChecksContent())
+        else body.appendChild(overviewOverviewContent(top, totalWords, c, nums, archived))
+        footHint.textContent = tab === 'checks' ? tr('Esc 关闭 · 点条目定位正文') : tr('Esc 关闭 · 点击章节进入写作')
+      }
+      const tabBtn = (key, label, tip) => h('button', {
+        class: 'wd-ov-tab' + (tab === key ? ' on' : ''), type: 'button', role: 'tab',
+        dataset: { overviewTab: key }, title: tip, 'aria-selected': String(tab === key),
+        onClick: () => { if (tab === key) return; tab = key; paintTab() },
+      }, label)
+      tabs.appendChild(tabBtn('overview', tr('概览'), tr('项目抬头、四段摘要与章节卡')))
+      tabs.appendChild(tabBtn('checks', tr('规范检查'), tr('修订清单、论证结构、导出规范、文字体检与引用核查')))
+      const content = h('div', { class: 'wd-ov', dataset: { projectOverview: '1' } },
+        overviewProjectHeader(top, totalWords),
+        tabs,
+        body)
       const continueBtn = top.length
         ? h('button', {
             class: 'wd-btn wd-btn-primary', type: 'button', dataset: { overviewContinue: '1' },
@@ -232,7 +266,7 @@
             onClick: () => { if (!archived) overviewGoStage('organize') },
           }, tr('去大纲创建第一章'))
       const footer = [
-        h('span', { class: 'wd-ov-foot-hint' }, tr('Esc 关闭 · 点击章节进入写作')),
+        footHint,
         h('button', { class: 'wd-btn', type: 'button', dataset: { overviewClose: '1' }, onClick: () => closeModal() }, tr('关闭')),
         continueBtn,
       ]
@@ -240,6 +274,7 @@
       try {
         const modal = overlay && overlay.querySelector('.wd-modal')
         if (modal && modal.classList) modal.classList.add('wd-ov-modal')
+        paintTab()
         const cur = overlay && overlay.querySelector('.wd-ov-card.on')
         if (cur && typeof cur.scrollIntoView === 'function') cur.scrollIntoView({ block: 'nearest' })
       } catch { /* ignore */ }

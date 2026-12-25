@@ -146,22 +146,6 @@
       toast(kind === 'note' ? `已插入笔记全文（${text.length} 字）· ⌘Z 可撤销` : '已插入资料名称')
     }
 
-    /** 搜索即添加：把素材页里的笔记 / 资料（或已限定范围内的文献）挂到本章，不经过弹窗。 */
-    function linkMaterial(kind, id) {
-      const hit = findChapter(S.data.outline, S.ui.selectedChapterId)
-      if (!hit) return
-      const node = hit.node
-      if (kind === 'ref') {
-        if (!(node.refKeys || []).includes(id)) node.refKeys = [...(node.refKeys || []), id]
-      } else {
-        const key = kind === 'note' ? 'noteIds' : 'fileIds'
-        if (!(node[key] || []).includes(id)) node[key] = [...(node[key] || []), id]
-      }
-      scheduleSave()
-      refreshRegion('materials')
-      toast(kind === 'note' ? '已关联到本章' : kind === 'file' ? '已关联到本章' : '已加入本章可引文献')
-    }
-
     function openLinksModal(kind, nodeId, opts = {}) {
       if (projectIsArchived()) { toast('项目已归档，当前为只读；取消归档后才能插入材料', 'warn'); return }
       const hit = findChapter(S.data.outline, nodeId || S.ui.selectedChapterId)
@@ -287,8 +271,9 @@
       setTimeout(() => filter.focus(), 30)
     }
 
-    function openRefPickerModal() {
-      const hit = findChapter(S.data.outline, S.ui.selectedChapterId)
+    /** 「本节限定」文献范围管理：从引用选择器的「本节限定」入口打开；选定后只影响这一节可引范围。 */
+    function openRefPickerModal(chapterId) {
+      const hit = findChapter(S.data.outline, chapterId || S.ui.selectedChapterId)
       if (!hit) return
       const chapter = hit.node
       const selected = new Set(chapter.refKeys || [])
@@ -349,7 +334,8 @@
             chapter.refKeys = [...selected]
             scheduleSave()
             closeModal(true)
-            refreshChapterView()
+            if (S.ui.mode === 'body') { try { refreshMaterialPane() } catch { try { render() } catch { /* ignore */ } } }
+            else { try { refreshChapterView() } catch { try { render() } catch { /* ignore */ } } }
           } }, '确定'),
         ],
       })

@@ -374,21 +374,75 @@
 
     function citeIssueHowtoText(reason) {
       return reason === 'missing'
-        ? '到「文献」页签添加此文献，或把正文里的键改正确。'
-        : '到「文献」页签点「修改范围…」把它加入本节；不需要可忽略。'
+        ? '到 ① 素材的「文献」页签补上此文献，或把正文里的引用键改正确。'
+        : '点正文里的引用或重新插入引用（引用选择器里可调整「本节限定」）；不需要可忽略。'
     }
 
-    /** 处理引用问题：③ 章节视图跳到对应章节并打开右栏「文献」页签；④ 全稿视图留在全稿，定位引用处并切到右栏「文献」。 */
+    /** 在 ③ 章节编辑器里高亮某篇文献的引用标记（富文本优先，旧 textarea 兜底）。 */
+    function locateCitationKeyInChapterView(chapterId, key) {
+      if (!rootEl || !key) return false
+      const matchKey = el => splitCiteKeys(el.getAttribute('data-cite-key') || '').includes(key)
+      try {
+        const entry = S.transient.richChapterEditors && S.transient.richChapterEditors.get ? S.transient.richChapterEditors.get(chapterId) : null
+        const dom = entry && entry.handle && entry.handle.view && entry.handle.view.dom
+        if (dom && dom.querySelectorAll) {
+          const hit = Array.from(dom.querySelectorAll('.wd-rd-cite[data-cite-key]')).find(matchKey)
+          if (hit) {
+            if (typeof hit.scrollIntoView === 'function') hit.scrollIntoView({ block: 'center' })
+            hit.classList.remove('is-cite-target')
+            try { void hit.offsetWidth } catch { /* ignore */ }
+            hit.classList.add('is-cite-target')
+            setTimeout(() => { try { hit.classList.remove('is-cite-target') } catch { /* ignore */ } }, 1900)
+            return true
+          }
+        }
+      } catch { /* fall through */ }
+      try {
+        const all = Array.from(rootEl.querySelectorAll('.wd-rd-cite[data-cite-key]')).filter(matchKey)
+        if (all.length) {
+          if (typeof all[0].scrollIntoView === 'function') all[0].scrollIntoView({ block: 'center' })
+          all[0].classList.add('is-cite-target')
+          setTimeout(() => { try { all[0].classList.remove('is-cite-target') } catch { /* ignore */ } }, 1900)
+          return true
+        }
+      } catch { /* ignore */ }
+      const ta = draftTextareaOf(chapterId)
+      if (!ta || typeof ta.value !== 'string') return false
+      const draft = String(ta.value || '')
+      const re = /\[\[cite:([^\]]+)\]\]/g
+      let m
+      while ((m = re.exec(draft))) {
+        if (splitCiteKeys(m[1]).indexOf(key) < 0) continue
+        const start = m.index
+        const end = start + m[0].length
+        try { ta.focus() } catch { /* ignore */ }
+        try { if (typeof ta.setSelectionRange === 'function') ta.setSelectionRange(start, end) } catch { /* ignore */ }
+        const hit = findChapter(S.data.outline || [], chapterId)
+        S.transient.sel = { chapterId, start, end, text: m[0], draft: String(hit && hit.node ? hit.node.draft || draft : draft) }
+        try { if (typeof ta.scrollIntoView === 'function') ta.scrollIntoView({ block: 'center' }) } catch { /* ignore */ }
+        return true
+      }
+      return false
+    }
+
+    /** 处理引用问题：④ 全稿视图留在全稿定位引用处并切到右栏「引用」；③ 章节视图跳到对应章节并高亮正文里的引用标记。 */
     function gotoCiteIssueFix(item) {
       if (!item || !item.chapterId) return
+      try { dismissChecksUi() } catch { /* ignore */ }
       if (S.ui.mode === 'body') {
         try { bodyJumpToCiteIssue(item) } catch { /* ignore */ }
         return
       }
-      S.ui.selectedChapterId = item.chapterId
-      S.ui.matTab = 'refs'
-      if (S.ui.mode === 'write') { refreshChapterView() }
-      else setMode('write')
+      const wasWrite = S.ui.mode === 'write'
+      const sameChapter = S.ui.selectedChapterId === item.chapterId
+      if (!wasWrite) { try { setSeg('draft') } catch { S.ui.mode = 'write'; render() } }
+      if (S.ui.selectedChapterId !== item.chapterId) { try { selectChapter(item.chapterId) } catch { /* ignore */ } }
+      const changed = !wasWrite || !sameChapter
+      const tryLocate = n => {
+        if (locateCitationKeyInChapterView(item.chapterId, item.key)) return
+        if (n > 0) setTimeout(() => tryLocate(n - 1), 60)
+      }
+      setTimeout(() => tryLocate(10), changed ? 80 : 0)
     }
 
     function openCiteIssueDetail(item) {
@@ -405,7 +459,7 @@
         footer: [
           h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '关闭'),
           item.chapterId
-            ? h('button', { class: 'wd-btn wd-btn-primary', type: 'button', onClick: () => { closeAllModals(); gotoCiteIssueFix(item) } }, S.ui.mode === 'body' ? '在全稿定位并处理' : '去这一节处理')
+            ? h('button', { class: 'wd-btn wd-btn-primary', type: 'button', onClick: () => { closeAllModals(); gotoCiteIssueFix(item) } }, S.ui.mode === 'body' ? '在全稿定位并处理' : '去这一节定位')
             : null,
         ],
       })

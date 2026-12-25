@@ -110,34 +110,30 @@
 
     function revisionJumpChapter(cid) {
       if (!cid) return false
-      if (S.ui.mode === 'body') { try { bodyJumpTo(cid) } catch { /* ignore */ } }
-      else { try { selectChapter(cid) } catch { /* ignore */ } }
+      checksOpenChapter(cid)
       return true
     }
 
     function revisionItemLocate(it) {
       if (!it) return
       if (it.stale) {
-        try { closeModal(true) } catch { /* ignore */ }
-        if (!revisionJumpChapter(it.chapterId)) toast('这条记录的章节已不存在，可直接移出清单')
+        if (!revisionJumpChapter(it.chapterId)) { dismissChecksUi(); toast('这条记录的章节已不存在，可直接移出清单') }
         return
       }
       if (it.source === 'text-lint' && it.issue) { try { jumpToTextLintIssue(it.issue) } catch { /* ignore */ } return }
       if (it.source === 'citation' && it.issue) {
-        try { closeModal(true) } catch { /* ignore */ }
         try { gotoCiteIssueFix(it.issue) } catch { /* ignore */ }
         return
       }
       if (it.source === 'academic' && it.issue) {
         const issue = it.issue
         if (issue.action === 'locate' && issue.chapterId) {
-          try { closeModal(true) } catch { /* ignore */ }
           revisionJumpChapter(issue.chapterId)
           return
         }
         try {
-          const act = acIssueAction(issue, { onModalClose: () => { try { closeModal(true) } catch { /* ignore */ } } })
-          if (act) { closeModal(true); act(); return }
+          const act = acIssueAction(issue, { onModalClose: () => { try { dismissChecksUi() } catch { /* ignore */ } } })
+          if (act) { dismissChecksUi(); act(); return }
           openAcademicIssueDetail(issue)
         } catch { /* ignore */ }
         return
@@ -164,7 +160,7 @@
         revisionSetItemStatus(it, next, {
           onChanged: () => {
             if (opts.onChanged) opts.onChanged()
-            if (rootEl && rootEl.querySelector('[data-region="body-checks"]')) refreshRegion('body-checks')
+            refreshChecksSurface()
             try { refreshInlineLintMarksForEditors() } catch { /* ignore */ }
           },
         }).then(ok => { if (!ok) { sel.disabled = false; sel.value = cur } })
@@ -181,7 +177,7 @@
           revisionSetItemStatus(it, 'pending', {
             onChanged: () => {
               if (opts.onChanged) opts.onChanged()
-              if (rootEl && rootEl.querySelector('[data-region="body-checks"]')) refreshRegion('body-checks')
+              refreshChecksSurface()
             },
           }).then(ok => { if (!ok) b.disabled = false })
         },
@@ -329,7 +325,7 @@
           bodyEl = h('div', { class: 'wd-side-ok wd-rev-empty' }, ic('check', 12), h('span', null, '当前筛选下没有条目'))
         } else {
           bodyEl = h('div', { class: 'wd-rev-modal-list' },
-            pageItems.map(it => revisionChecklistRow(it, { onChanged: () => { paint(); if (rootEl && rootEl.querySelector('[data-region="body-checks"]')) refreshRegion('body-checks'); try { refreshInlineLintMarksForEditors() } catch { /* ignore */ } } })))
+            pageItems.map(it => revisionChecklistRow(it, { onChanged: () => { paint(); refreshChecksSurface(); try { refreshInlineLintMarksForEditors() } catch { /* ignore */ } } })))
         }
         const pager = list.length > REVISION_PAGE_SIZE
           ? h('div', { class: 'wd-rev-pager' },
@@ -350,7 +346,7 @@
         footer: [
           h('button', { class: 'wd-btn', type: 'button', onClick: () => { openTerminologyModal(); } }, '管理统一用词…'),
           h('span', { class: 'grow' }),
-          h('button', { class: 'wd-btn', type: 'button', onClick: () => { runTextLint(); paint(); if (rootEl && rootEl.querySelector('[data-region="body-checks"]')) refreshRegion('body-checks'); try { refreshInlineLintMarksForEditors() } catch { /* ignore */ } } }, ic('refresh', 13), '重新体检'),
+          h('button', { class: 'wd-btn', type: 'button', onClick: () => { runTextLint(); paint(); refreshChecksSurface(); try { refreshInlineLintMarksForEditors() } catch { /* ignore */ } } }, ic('refresh', 13), '重新体检'),
           h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '关闭'),
         ],
       })

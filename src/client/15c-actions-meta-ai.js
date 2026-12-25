@@ -102,7 +102,7 @@
           if (opts.reopenSettings !== false) {
             try { openSettingsPanel('project-info') } catch { /* ignore */ }
           } else if (rootEl && rootEl.querySelector('[data-region="body-checks"]')) {
-            try { refreshRegion('body-checks') } catch { /* ignore */ }
+            try { refreshChecksSurface() } catch { /* ignore */ }
           }
         } catch (e) {
           applying = false

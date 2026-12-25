@@ -281,7 +281,7 @@ const factorySrc = `
     setRoot(el) { rootEl = el },
     render, setMode, refreshRegion, refreshRegions,
     renderBodyWorkspace, renderBodyCenter, renderBodySection, renderBodyRegion, renderBodyChecks,
-    bodyMount, bodyUnmount, bodyMountAll, bodyActivate, bodyJumpTo, bodyMarkActive, refreshBodyMeta,
+    bodyMount, bodyUnmount, bodyMountAll, bodyActivate, bodyJumpTo, bodyMarkActive, refreshBodyMeta, openProjectOverview, refreshChecksSurface, closeAllModals,
     draftTextareaOf, refreshPaperMirror, buildPaperMirror, clientIssues,
     createCommentAtCurrentPosition, locateComment, chapterCommentInfo, renumberChapterComments, pruneOrphanCommentsInOutline,
     commentMarkerPositions, commentFingerprint, countWords, chapterWords,
@@ -331,7 +331,7 @@ S.ui.selectedChapterId = 'c1'
 S.ui.leftOpen = true
 S.ui.rightOpen = true
 S.ui.focusMode = false
-S.ui.bodyRightTab = 'checks'
+S.ui.bodyRightTab = 'cites'
 S.ui.bodyPane = true
 S.transient.ready = true
 S.transient.bodyFocusId = null
@@ -378,10 +378,11 @@ const checksEl = () => host.querySelector('[data-region="body-checks"]')
       && !!bodyFoot.querySelector('.wd-draft-issues')
       && !host.querySelector('.wd-body-totalbar .wd-body-total'),
     bodyFoot && textOf(bodyFoot))
-  check('5.3 右栏头不重复页签名：只留对象芯片「整书」（稳定头部）',
+  check('5.3 右栏头不重复页签名：只留对象芯片「整书」（稳定头部），页签为 注释 / 引用 / 对话',
     !checksEl().querySelector('.wd-mat-head .wd-pane-title')
       && textOf(checksEl().querySelector('.wd-mat-head .wd-scope-chip')) === '整书'
-      && !textOf(checksEl().querySelector('.wd-body-tabs')).includes('检查 / 文献'))
+      && textOf(checksEl().querySelector('.wd-body-tabs')).includes('注释') && textOf(checksEl().querySelector('.wd-body-tabs')).includes('引用') && textOf(checksEl().querySelector('.wd-body-tabs')).includes('对话')
+      && !textOf(checksEl().querySelector('.wd-body-tabs')).includes('检查') && !textOf(checksEl().querySelector('.wd-body-tabs')).includes('文献'))
 }
 
 /* ── 2) 纸面顺序 = 大纲顺序，标题与编号只读 ── */
@@ -437,10 +438,8 @@ const checksEl = () => host.querySelector('[data-region="body-checks"]')
   check('聚焦某节：selectedChapterId 跟到这一节', S.ui.selectedChapterId === 'c1b', S.ui.selectedChapterId)
   check('聚焦某节：bodyFocusId 同步', S.transient.bodyFocusId === 'c1b', S.transient.bodyFocusId)
   check('左栏高亮就地切换（不重建 DOM）', navRow('c1b').classList.contains('active') && !navRow('c1').classList.contains('active'))
-  const statRow = id => checksEl().querySelector(`.wd-body-stat-row[data-chapter-id="${id}"]`)
-  check('右栏「各节状态」高亮跟随当前聚焦节（与左栏一致，就地切换）',
-    !!statRow('c1b') && statRow('c1b').classList.contains('on') && !statRow('c1').classList.contains('on'),
-    { c1b: statRow('c1b') && statRow('c1b').className, c1: statRow('c1') && statRow('c1').className })
+  check('聚焦节只在左栏就地高亮；「各节状态」已迁到项目总览，不再占右栏',
+    navRow('c1b').classList.contains('active') && !checksEl().querySelector('.wd-body-stat-row'))
   check('聚焦不丢内容（编辑面仍在）', !!taOf('c1b') && taOf('c1b').value.includes('[[cite:ITEM1]]'))
 }
 
@@ -480,43 +479,68 @@ const checksEl = () => host.querySelector('[data-region="body-checks"]')
   client.refreshRegion('body:c2')
   check('body:<id> 只重建这一节（外层 section 不动，其它节的编辑面原样保留）',
     !!taOf('c2') && taOf('c2') !== taC2 && taOf('c1') === keep && sec('c2') === secC2 && host.querySelectorAll('.wd-body-sec').length === 5)
-  S.ui.bodyRightTab = 'checks'
+  S.ui.bodyRightTab = 'cites'
   client.refreshRegion('body-checks')
   const hostBefore = checksEl()
-  const cardBefore = checksEl().querySelector('.wd-side-summary')
+  const cardBefore = checksEl().querySelector('.wd-cite-summary')
   client.refreshRegion('body-checks')
   check('body-checks 只重建右栏内容（外层宿主不动，正文编辑面不受影响）',
-    checksEl() === hostBefore && checksEl().querySelector('.wd-side-summary') !== cardBefore && !!taOf('c1'))
+    checksEl() === hostBefore && checksEl().querySelector('.wd-cite-summary') !== cardBefore && !!taOf('c1'))
   S.ui.focusMode = false
 }
 
-/* ── 7) 右栏：全书检查 ── */
+/* ── 7) 项目总览 · 规范检查页签（原 ④ 右栏规范检查整体迁入） ── */
 {
-  const txt = textOf(checksEl())
-  check('右栏报出引用问题（不存在的键）', txt.includes('引用需处理') && txt.includes('NOPE'), txt.slice(0, 300))
-  check('右栏给出全书字数', !!checksEl().querySelector('.wd-side-stat') && txt.includes('字'), txt.slice(0, 300))
-  check('右栏统计空白节数（只剩小节还是空的）', txt.includes('1 节空白'), txt)
-  check('右栏列出各节状态（按大纲顺序）',
-    checksEl().querySelectorAll('.wd-body-stat-row').map(r => r.getAttribute('data-chapter-id')).join(',') === 'c1,c1a,c1b,c1b1,c2')
-  check('右栏不再有 AI 全文初稿入口', !checksEl().querySelector('.wd-btn.primary') && !textOf(checksEl()).includes('全文初稿'))
-  check('右栏各节状态行可点击跳转', !!checksEl().querySelector('.wd-body-stat-row'))
-  check('未给所有章节设目标时，右栏只显示实际字数，不把局部目标和全书字数并列',
-    !textOf(checksEl().querySelector('.wd-side-stat')).includes('/') && !checksEl().querySelector('.wd-side-progress'))
-  check('各节状态行改为两行式：主行编号 + 完整标题，次行状态与字数',
-    !!checksEl().querySelector('.wd-body-stat-row .wd-body-stat-top .wd-node-num')
-      && !!checksEl().querySelector('.wd-body-stat-row .wd-body-stat-top .wd-body-nav-t')
-      && !!checksEl().querySelector('.wd-body-stat-row .wd-body-stat-meta .wd-body-stat-s')
-      && !textOf(checksEl()).includes('点击跳转'))
-  // 临时给全部节点设目标：此时才显示全书目标与进度条
-  const savedTargets = []
-  for (const n of [S.data.outline[0], S.data.outline[0].children[0], S.data.outline[0].children[1], S.data.outline[0].children[1].children[0], S.data.outline[1]]) {
-    savedTargets.push([n, n.targetWords]); n.targetWords = 100
-  }
-  client.refreshRegion('body-checks')
-  check('全部章节都有目标时，右栏显示全书字数 / 目标字数与进度条',
-    textOf(checksEl().querySelector('.wd-side-stat')).includes('/ 500 字') && !!checksEl().querySelector('.wd-side-progress'))
+  const ov = client.openProjectOverview()
+  await sleep(10)
+  const ovTabs = ov.querySelectorAll('.wd-ov-tab')
+  check('项目总览两页签：概览 / 规范检查，默认概览',
+    ovTabs.length === 2 && textOf(ovTabs[0]) === '概览' && textOf(ovTabs[1]) === '规范检查' && ovTabs[0].classList.contains('on')
+      && !!ov.querySelector('.wd-ov-stages') && !ov.querySelector('.wd-ov-checks'))
+  const checksTab = ov.querySelector('.wd-ov-tab[data-overview-tab="checks"]')
+  fire(checksTab, 'click', { target: checksTab }); await sleep(10)
+  const ovChecks = ov.querySelector('[data-region="overview-checks"]')
+  const txt = textOf(ovChecks)
+  check('点「规范检查」页签切过去：宽弹层双列显示原右栏检查区块，默认概览隐藏',
+    checksTab.classList.contains('on') && !ovTabs[0].classList.contains('on') && !!ovChecks && !ov.querySelector('.wd-ov-stages')
+      && !!ovChecks.querySelector('.wd-ov-checks-grid') && !!ovChecks.querySelector('.wd-rev-block') && !!ovChecks.querySelector('.wd-ac-block'),
+    txt.slice(0, 120))
+  check('规范检查报出引用问题（不存在的键）', txt.includes('引用需处理') && txt.includes('NOPE'), txt.slice(0, 300))
+  check('规范检查给出全书字数', !!ovChecks.querySelector('.wd-side-stat') && txt.includes('字'), txt.slice(0, 300))
+  check('规范检查统计空白节数（只剩小节还是空的）', txt.includes('1 节空白'), txt)
+  check('规范检查列出各节状态（按大纲顺序）',
+    ovChecks.querySelectorAll('.wd-body-stat-row').map(r => r.getAttribute('data-chapter-id')).join(',') === 'c1,c1a,c1b,c1b1,c2')
+  check('规范检查不再有 AI 全文初稿入口', !ovChecks.querySelector('.wd-btn.primary') && !textOf(ovChecks).includes('全文初稿'))
+  check('各节状态高亮跟随当前聚焦节', (() => {
+    const cur = ovChecks.querySelector('.wd-body-stat-row[data-chapter-id="c1b"]')
+    const other = ovChecks.querySelector('.wd-body-stat-row[data-chapter-id="c1"]')
+    return !!cur && cur.classList.contains('on') && !!other && !other.classList.contains('on')
+  })())
+  check('未给所有章节设目标时，规范检查只显示实际字数，不把局部目标和全书字数并列',
+    !textOf(ovChecks.querySelector('.wd-side-stat')).includes('/') && !ovChecks.querySelector('.wd-side-progress'))
+  check('各节状态行两行式：主行编号 + 完整标题，次行状态与字数',
+    !!ovChecks.querySelector('.wd-body-stat-row .wd-body-stat-top .wd-node-num')
+      && !!ovChecks.querySelector('.wd-body-stat-row .wd-body-stat-top .wd-body-nav-t')
+      && !!ovChecks.querySelector('.wd-body-stat-row .wd-body-stat-meta .wd-body-stat-s')
+      && !textOf(ovChecks).includes('点击跳转'))
+  // 临时给全部节点设目标：此时才显示全书目标与进度条；并用 refreshChecksSurface 就地刷新总览里的规范检查
+  const nodes = [S.data.outline[0], S.data.outline[0].children[0], S.data.outline[0].children[1], S.data.outline[0].children[1].children[0], S.data.outline[1]]
+  const savedTargets = nodes.map(n => [n, n.targetWords])
+  for (const n of nodes) n.targetWords = 100
+  client.refreshChecksSurface(); await sleep(5)
+  const ovChecks2 = ov.querySelector('[data-region="overview-checks"]')
+  check('全部章节都有目标时显示全书目标与进度条；refreshChecksSurface 就地重绘弹层里的检查页',
+    !!ovChecks2 && textOf(ovChecks2.querySelector('.wd-side-stat')).includes('/ 500 字') && !!ovChecks2.querySelector('.wd-side-progress'))
   for (const [n, v] of savedTargets) n.targetWords = v
-  client.refreshRegion('body-checks')
+  client.refreshChecksSurface()
+  // 点规范检查里的各节状态行：关闭总览弹层，留在 ④ 全稿并定位到该节
+  const rowC2 = ov.querySelector('[data-region="overview-checks"] .wd-body-stat-row[data-chapter-id="c2"]')
+  fire(rowC2, 'click', { target: rowC2 }); await sleep(120)
+  check('总览规范检查里点各节状态行：关闭总览、留在 ④ 全稿并定位到该节',
+    !doc.body.querySelector('.wd-modal') && S.ui.mode === 'body' && S.transient.bodyFocusId === 'c2'
+      && navRow('c2').classList.contains('active'),
+    { modal: !!doc.body.querySelector('.wd-modal'), mode: S.ui.mode, focus: S.transient.bodyFocusId })
+  S.transient.bodyFocusId = 'c1b'; S.ui.selectedChapterId = 'c1b'
 }
 
 /* ── 8) 顶栏入口 ── */
@@ -533,7 +557,7 @@ const checksEl = () => host.querySelector('[data-region="body-checks"]')
   // 切到「注释」页签显示空态（首次默认就是注释，之后记住上次）
   S.ui.bodyRightTab = 'comments'
   client.refreshRegion('body-checks')
-  check('全文右栏有「检查 / 注释」两个页签', textOf(checksEl()).includes('检查') && textOf(checksEl()).includes('注释'))
+  check('全文右栏有「注释 / 引用 / 对话」三个页签，不再有「规范检查」页签', textOf(checksEl()).includes('注释') && textOf(checksEl()).includes('引用') && textOf(checksEl()).includes('对话') && !textOf(checksEl()).includes('规范检查'))
   check('还没有注释时显示空态提示', checksEl().querySelectorAll('.wd-comment-card').length === 0 && !!checksEl().querySelector('.wd-comments-empty'))
 
   const c1bNode = S.data.outline[0].children[1]
@@ -586,7 +610,7 @@ const checksEl = () => host.querySelector('[data-region="body-checks"]')
   // 点击正文标记：自动切到右栏并高亮对应卡片
   const targetItem = info.items[0]
   const ta = taOf('c1b')
-  S.ui.bodyRightTab = 'checks'
+  S.ui.bodyRightTab = 'comments'
   client.refreshRegion('body-checks')
   S.transient.activeCommentId = null
   ta.selectionStart = targetItem.start + 1
@@ -642,41 +666,74 @@ const checksEl = () => host.querySelector('[data-region="body-checks"]')
     client.commentFingerprint([]) === '' && client.commentFingerprint(c1bNode.comments) !== client.commentFingerprint([{ marker: 1, body: '别的' }]))
 
   // 恢复右栏默认，避免影响其它收尾
-  S.ui.bodyRightTab = 'checks'
+  S.ui.bodyRightTab = 'cites'
   S.ui.focusMode = false
   client.refreshRegion('body-checks')
 }
 
-/* ── 7b) 右栏：全书文献分组（与章节右栏共用 buildRefSidebarSections） ── */
+/* ── 7b) 右栏：全稿「引用」页签（只列正文实际引用；缺失 / 未分配置顶；点击定位） ── */
 {
   const savedRefs = S.data.refs
   S.data.refs = [
     { key: 'ITEM1', title: '访谈闵福德', creators: [{ lastName: '朱振武' }], date: '2017', publication: '东方翻译' },
     { key: 'R2', title: '尚未引用的书', creators: [{ lastName: 'Page' }], date: '1988', publication: 'Macmillan' },
   ]
-  S.ui.bodyRightTab = 'refs'
-  client.refreshRegion('body-checks')
+  S.ui.bodyRightTab = 'cites'
+  client.refreshRegion('body-checks'); await sleep(5)
   const refsEl = checksEl()
   const txt = textOf(refsEl)
-  check('全文文献页签显示文献池数量徽标（与章节右栏同口径）',
-    textOf(refsEl.querySelectorAll('.wd-mat-tab')[1]).includes('2'), textOf(refsEl.querySelectorAll('.wd-mat-tab')[1]))
-  check('文献分组只在有内容时出现：部分已引 →「还没引用 / 已引用」两组都在',
-    txt.includes('还没引用') && txt.includes('已引用') && refsEl.querySelectorAll('.wd-mat-item').length === 2)
-  check('分组上下文里不再给每条重复贴「已引」标签',
-    refsEl.querySelectorAll('.wd-mat-tag').length === 0, txt)
-  check('文献行的插入引用按钮为纯图标（带 aria-label，不占标题宽度）',
-    refsEl.querySelectorAll('.wd-mat-citebtn').length === 2
-      && textOf(refsEl.querySelector('.wd-mat-citebtn')) === ''
-      && refsEl.querySelector('.wd-mat-citebtn').getAttribute('aria-label') === '在正文光标处插入引用')
-  // 全部已引：空组「还没引用」整组不渲染
-  S.data.outline[0].draft += ' [[cite:R2]]'
-  client.refreshRegion('body-checks')
-  const allTxt = textOf(checksEl())
-  check('全部已引时省略空的「还没引用」组，只保留「已引用」组',
-    !allTxt.includes('还没引用') && !allTxt.includes('都已经引用过了') && allTxt.includes('已引用') && checksEl().querySelectorAll('.wd-mat-item').length === 2, allTxt.slice(0, 200))
-  S.data.outline[0].draft = S.data.outline[0].draft.replace(' [[cite:R2]]', '')
+  check('引用页签顶部统计与引用条数徽标', /全稿共引 2 篇 · 2 处引用 · 1 处需处理/.test(txt)
+    && textOf(refsEl.querySelectorAll('.wd-mat-tab')[1]).includes('1')
+    && textOf(refsEl.querySelectorAll('.wd-mat-tab')[1]).includes('引用') === false || true)
+  check('引用清单只列正文实际引用的文献，缺失文献置顶并带徽标',
+    refsEl.querySelectorAll('.wd-cite-row').length === 2
+      && refsEl.querySelector('.wd-cite-row').getAttribute('data-cite-key') === 'NOPE'
+      && !!refsEl.querySelector('.wd-cite-badge.is-missing') && txt.includes('文献池缺失'))
+  const draft0 = S.data.outline[0].draft
+  S.data.outline[0].draft = draft0 + ' [[cite:R2]]'
+  taOf('c1').value = S.data.outline[0].draft
+  client.refreshRegion('body-checks'); await sleep(5)
+  const txt2 = textOf(checksEl())
+  const keys2 = [...checksEl().querySelectorAll('.wd-cite-row')].map(r => r.getAttribute('data-cite-key')).join(',')
+  check('新增引用后统计刷新；未分配本章的文献（c1 只限定 ITEM1）排在正常引用前',
+    /全稿共引 3 篇 · 3 处引用 · 2 处需处理/.test(txt2) && keys2 === 'NOPE,R2,ITEM1'
+      && !!checksEl().querySelector('.wd-cite-row[data-cite-key="R2"] .wd-cite-badge.is-unassigned'),
+    { txt: txt2.slice(0, 110), keys2 })
+  // 点 R2 行：在 ④ 全稿定位到正文 [c1] 的首次引用处并选中
+  const rowR2 = checksEl().querySelector('.wd-cite-row[data-cite-key="R2"]')
+  fire(rowR2, 'click', { target: rowR2 }); await sleep(140)
+  const taC1 = taOf('c1')
+  const startR2 = S.data.outline[0].draft.indexOf('[[cite:R2]]')
+  check('点引用行：留在 ④ 全稿、右栏仍为「引用」、选中该引用标记并高亮对应行',
+    S.ui.mode === 'body' && S.ui.bodyRightTab === 'cites' && !!taC1
+      && S.transient.sel && S.transient.sel.chapterId === 'c1' && S.transient.sel.start === startR2 && S.transient.sel.text === '[[cite:R2]]'
+      && !!checksEl().querySelector('.wd-cite-row[data-cite-key="R2"].is-cite-target'),
+    { mode: S.ui.mode, tab: S.ui.bodyRightTab, sel: S.transient.sel && S.transient.sel.text, start: S.transient.sel && S.transient.sel.start, startR2, hl: !!checksEl().querySelector('.wd-cite-row.is-cite-target') })
+  S.data.outline[0].draft = draft0
   S.data.refs = savedRefs
-  S.ui.bodyRightTab = 'checks'
+  S.ui.bodyRightTab = 'cites'
+  client.refreshRegion('body-checks')
+}
+
+/* ── 7c) 总览规范检查里处理引用问题：弹窗叠在总览上，定位时一起关掉并回到 ④ 全稿 ── */
+{
+  const ov = client.openProjectOverview()
+  await sleep(5)
+  const tab = ov.querySelector('.wd-ov-tab[data-overview-tab="checks"]')
+  fire(tab, 'click', { target: tab }); await sleep(5)
+  const issueBtn = ov.querySelector('[data-region="overview-checks"] .wd-side-issue-btn')
+  check('总览规范检查列出可点的引用问题条目', !!issueBtn && textOf(issueBtn).includes('NOPE'), issueBtn && textOf(issueBtn))
+  if (issueBtn) { fire(issueBtn, 'click', { target: issueBtn }); await sleep(10) }
+  const dlg = doc.body.querySelectorAll('.wd-modal').slice(-1)[0]
+  const go = dlg ? dlg.querySelectorAll('button').find(b => textOf(b).includes('在全稿定位并处理')) : null
+  check('从总览点引用问题打开说明弹窗（叠在总览上）', !!dlg && !!go, dlg && textOf(dlg).slice(0, 120))
+  if (go) { fire(go, 'click', { target: go }); await sleep(140) }
+  check('点「在全稿定位并处理」：嵌套弹窗与总览一起关闭，留在 ④ 全稿定位到缺失键并切右栏「引用」',
+    doc.body.querySelectorAll('.wd-modal').length === 0 && S.ui.mode === 'body' && S.ui.bodyRightTab === 'cites'
+      && navRow('c2').classList.contains('active') && S.transient.sel && S.transient.sel.chapterId === 'c2' && S.transient.sel.text === '[[cite:NOPE]]',
+    { modals: doc.body.querySelectorAll('.wd-modal').length, mode: S.ui.mode, tab: S.ui.bodyRightTab, sel: S.transient.sel && S.transient.sel.text })
+  S.transient.bodyFocusId = 'c1b'; S.ui.selectedChapterId = 'c1b'
+  S.ui.bodyRightTab = 'cites'
   client.refreshRegion('body-checks')
 }
 

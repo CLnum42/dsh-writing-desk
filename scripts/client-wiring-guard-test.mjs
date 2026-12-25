@@ -38,8 +38,9 @@ function check(name, cond, extra) {
     ['stylePresetSel', 'styleBodySize', 'styleBodyLineHeight', 'styleMarginTop', 'styleCitationSel', 'styleNotesSel', 'stylePageSel', 'styleToc', 'styleLineNumbers', '所有更改自动保存'].every(k => mod.includes(k)))
   check('导出格式不再有投稿要求 / 指南提取 / 多套格式 / 手动保存按钮',
     ['styleGuideText', 'styleGuideExtract', 'styleRuleToggle', 'styleIgnoreWordsInput', 'styleProfilePick', 'styleProfileCopy', 'styleProfileDelete', 'styleProfileSaveBtn'].every(k => !mod.includes(k)) && !mod.includes('对应摘要字数') && mod.includes('只设置 Word 导出样式'))
-  check('④ 检查栏接入规范检查区块（从论证结构开始，不再有写作节奏块；规范检查位于各节状态之前）',
-    body.includes('renderAcademicChecksBlock()') && !body.includes('rhythmBlock') && !body.includes('renderWritingStatsCheckBlock') && body.includes('argBlock,\n          acBlock,') && body.indexOf('          argBlock,') < body.indexOf('          acBlock,') && body.indexOf('          acBlock,') < body.indexOf('wd-side-section wd-side-status'))
+  check('规范检查接入项目总览「规范检查」页签（论证结构、规范检查区块、文字体检都在；不再有写作节奏块）',
+    body.includes('renderAcademicChecksBlock()') && body.includes('renderArgumentStructureBlock(activeId)') && body.includes('renderTextHealthBlock()')
+      && body.includes('checksPanelNodes') && body.includes('wd-ov-checks-grid') && !body.includes('rhythmBlock') && !body.includes('renderWritingStatsCheckBlock'))
   check('规范检查块：分组折叠 / 定位 / 忽略 / 投稿清单勾选（不再提供已移除的规则开关入口）',
     ['openAcademicChecksModal', 'acIssueRow', 'acIssueAction', '已确认', '忽略'].every(k => mod.includes(k)) && !mod.includes("'忽略本规则'") && !mod.includes('规则开关 / 粘贴指南提取'))
   check('导出弹窗默认按项目 Profile 排版，传 layout.styleProfile，并支持本次临时换预设 / 回退旧模板',

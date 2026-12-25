@@ -51,9 +51,10 @@
       history: () => renderVersionsTab(),
     }
 
-    /** 正文视图里的动态分区：body:<节点 id>（单节）与 body-checks（右栏全稿检查）。 */
+    /** 正文视图里的动态分区：body:<节点 id>（单节）、body-checks（右栏）与 overview-checks（项目总览弹层里的规范检查）。 */
     function regionBuilder(name) {
       if (REGION_BUILDERS[name]) return REGION_BUILDERS[name]
+      if (name === 'overview-checks') return () => checksPanelNodes('overview')
       if (typeof name === 'string' && name.startsWith('body')) return () => renderBodyRegion(name)
       return null
     }
@@ -69,7 +70,14 @@
      */
     function refreshRegion(name, focusState) {
       if (!rootEl || disposed) return
-      const host = rootEl.querySelector(`[data-region="${name}"]`)
+      let host = rootEl.querySelector(`[data-region="${name}"]`)
+      // 弹层里的分区（如项目总览的「规范检查」）挂在 document.body 上，不在 rootEl 内：按文档顺序找最后一个可见宿主
+      if (!host && typeof document !== 'undefined') {
+        try {
+          const list = document.querySelectorAll(`[data-region="${name}"]`)
+          if (list.length) host = list[list.length - 1]
+        } catch { /* ignore */ }
+      }
       const build = regionBuilder(name)
       if (!host || !build) { render(); return }
       closeMenus()

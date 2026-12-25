@@ -359,10 +359,10 @@ check('CRLF 换行也能切出 2 块', crlf.length === 2 && crlf[0].text === 'a\
   check('保存状态圆点在四段流程统一放顶栏，底栏不再重复渲染',
     /const savedot = S\.data\.project \? renderSaveDot\(\{ compact: true \}\) : null/.test(readFamily('19a-render-shell.js'))
       && !/renderSaveDot\(\)/.test(read('19q-editor-chrome.js')) && !/renderSaveDot\(\)/.test(readFamily('19na-board-plan-rich.js')))
-  check('右栏文案统一为「大纲 / 文献 / 注释 / AI 助手」与「笔记」标题 + 范围芯片，全文右栏用「全稿」',
-    /materialsHeadTitle/.test(read('19d-render-materials.js')) && /'大纲'/.test(read('19d-render-materials.js'))
+  check('右栏文案统一为「本节规划 / 注释 / 对话」与「笔记」标题 + 范围芯片，全文右栏用「全稿」',
+    /materialsHeadTitle/.test(read('19d-render-materials.js')) && /'本节规划'/.test(read('19d-render-materials.js'))
       && !/素材笔记/.test(readFamily('19n-organize-board.js')) && /'笔记'/.test(readFamily('19n-organize-board.js'))
-      && /全部章节/.test(readFamily('19n-organize-board.js')) && /'全稿'/.test(readFamily('19r-body-flow.js'))
+      && /全部章节/.test(readFamily('19n-organize-board.js')) && /'全稿'/.test(read('19r-body-flow.js'))
       && !/作用域：全书/.test(allClient) && !/资料 · 全书/.test(allClient) && !/全书检查/.test(readFamily('19a-render-shell.js')))
 
   check('标签重命名按钮默认隐藏，标签行悬停 / 聚焦显示，触屏常显',
@@ -526,9 +526,10 @@ check('CRLF 换行也能切出 2 块', crlf.length === 2 && crlf[0].text === 'a\
       && /\.wd-mat-tab\.on \{[^}]*background: var\(--wd-sel-bg\);/.test(read('01b-styles-panels.js'))
       && !/icon \? ic\(icon, 12\)/.test(read('19d-render-materials.js'))
       && !/icon \? ic\(icon, 12\)/.test(read('19r-body-flow.js')))
-  check('第五批 5.3：④ 右栏面板头不重复页签名、只留对象芯片「整书」，检查页签改叫「规范检查」',
+  check('第五批 5.3：④ 右栏面板头不重复页签名、只留对象芯片「整书」，页签为 注释 / 引用 / 对话（规范检查迁入总览）',
     /scope: '整书'/.test(read('19r-body-flow.js')) && !/title: tabTitle/.test(read('19r-body-flow.js'))
-      && /btn\('checks', '规范检查', iN, false\)/.test(read('19r-body-flow.js')) && /右栏：注释 \/ 文献 \/ 规范检查/.test(read('19r-body-flow.js')))
+      && /btn\('cites', '引用', iN, false\)/.test(read('19r-body-flow.js')) && /右栏：注释 \/ 引用 \/ 对话/.test(read('19r-body-flow.js'))
+      && /tabBtn\('checks', tr\('规范检查'\)/.test(read('20d-project-overview.js')))
   check('第五批 5.4：审读成果卡状态是无边框灰字，动作按钮加描边（border: var(--wd-border)）',
     /\.wd-aw-item-state \{ flex: none; padding: 0; border-radius: 0; background: transparent; color: var\(--wd-text3\);/.test(read('01d-styles-paper-rich.js'))
       && /\.wd-aw-mini-btn \{ [^}]*border: 1px solid var\(--wd-border\);/.test(read('01d-styles-paper-rich.js'))
@@ -568,12 +569,11 @@ check('CRLF 换行也能切出 2 块', crlf.length === 2 && crlf[0].text === 'a\
   check('真机核查修复：助手工作区无会话但任务在跑时显示进行中状态（data-aw-busy-first），不显示「从当前写作步骤开始」',
     /else if \(!session && st\.busy\) \{/.test(read('19z4-ai-workspace.js')) && /awBusyFirst: '1'/.test(read('19z4-ai-workspace.js'))
       && /assistantV2BusyText\(\) \|\| '助手正在处理…'/.test(read('19z4-ai-workspace.js')))
-  check('真机核查修复：文献池为空的 5 处文案统一指向 ① 素材 › 文献 ›「同步 Zotero 集合」，不再写不存在的「笔记视图的引用」',
-    !/笔记」视图的「引用」/.test(read('12b-cite-picker.js') + read('14-actions-materials.js') + read('19ua-rich-pops.js') + read('19ua1-rich-pops.js') + read('19d-render-materials.js') + read('19r-body-flow.js'))
+  check('文献池为空 / 无引用的文案统一指向 ① 素材 › 文献 ›「同步 Zotero 集合」，不再写不存在的「笔记视图的引用」',
+    !/笔记」视图的「引用」/.test(read('12b-cite-picker.js') + read('14-actions-materials.js') + read('19ua-rich-pops.js') + read('19ua1-rich-pops.js') + read('19d-render-materials.js') + read('19r-body-flow.js') + read('19r2-body-cites.js'))
       && /① 素材的「文献」里点「同步 Zotero 集合」/.test(read('12b-cite-picker.js')) && /① 素材的「文献」里点「同步 Zotero 集合」/.test(read('19ua-rich-pops.js'))
       && /① 素材的「文献」里点「同步 Zotero 集合」/.test(read('19ua1-rich-pops.js')) && /① 素材的「文献」里点「同步 Zotero 集合」/.test(read('14-actions-materials.js'))
-      && /title: '项目文献池还是空的', hint: '先在 ① 素材的「文献」里点「同步 Zotero 集合」拉取书目。'/.test(read('19d-render-materials.js'))
-      && /title: '项目文献池还是空的', hint: '先在 ① 素材的「文献」里点「同步 Zotero 集合」拉取书目。'/.test(read('19r-body-flow.js')))
+      && /title: '全稿还没有引用文献'/.test(read('19r2-body-cites.js')))
 }
 
 {
