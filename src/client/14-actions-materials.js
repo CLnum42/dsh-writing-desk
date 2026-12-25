@@ -76,6 +76,30 @@
       return String(it.name || '').trim()
     }
 
+    const MATERIAL_DRAG_META = {
+      ref: { typeLabel: '文献', icon: 'book' },
+      note: { typeLabel: '笔记', icon: 'note' },
+      annotation: { typeLabel: '批注', icon: 'comment' },
+      chat: { typeLabel: '对话', icon: 'spark' },
+      file: { typeLabel: '资料', icon: 'file' },
+    }
+
+    /** 右栏卡片拖拽时的统一纸签文案：类型 + 当前项短标题（最多 18 字）。 */
+    function materialDragSpec(kind, it) {
+      const meta = MATERIAL_DRAG_META[kind] || { typeLabel: '材料', icon: 'link' }
+      let label = ''
+      if (kind === 'note') label = noteLinkLabel(it, 18)
+      else if (kind === 'annotation') {
+        let quote = ''
+        try { quote = annotationQuoteText(it) || '' } catch { quote = '' }
+        label = clipNoteText(quote || (it && it.title) || '批注', 18)
+      } else if (kind === 'chat') label = clipNoteText((it && it.title) || '新对话', 18)
+      else if (kind === 'ref') label = clipNoteText((it && (it.title || it.key)) || '文献', 18)
+      else if (kind === 'file') label = clipNoteText((it && it.name) || '资料', 18)
+      else label = clipNoteText((it && (it.title || it.name)) || '', 18)
+      return { kind, label, icon: meta.icon, typeLabel: meta.typeLabel }
+    }
+
     /** Drag a material into the draft: refs insert a citation, notes insert the full plain text, files insert the file name.
      * opts.effectAllowed：③ 右栏规划里的笔记链接既要能拖进正文（copy），又要在规划内调序（move），传 'copyMove'。 */
     function startMaterialDrag(e, kind, it, opts = {}) {
@@ -85,11 +109,13 @@
       e.dataTransfer.setData('text/plain', text)
       const id = kind === 'ref' ? it.key : it.id
       try { e.dataTransfer.setData('application/x-wd-material', JSON.stringify({ kind, id })) } catch { /* ignore */ }
+      try { setWDDragGhost(e, materialDragSpec(kind, it)) } catch { /* ignore */ }
       try {
         S.transient.dragMaterial = { kind, id }
         if (e.currentTarget && e.currentTarget.addEventListener) {
           e.currentTarget.addEventListener('dragend', () => {
             S.transient.dragMaterial = null
+            clearWDDragGhost()
             hideMaterialDropCaret()
           }, { once: true })
         }

@@ -2,7 +2,7 @@
 
     /* 令牌作用域：凡是挂在 document.body 上的浮层（菜单 / 引用选择器 / 选中工具条 / AI 浮层 / 弹层 / 提示条）
        都必须列在这里，否则 var(--wd-*) 解析失败 → 背景透明、边框消失、字号回退（浮层会「透字」）。 */
-    const WD_TOKEN_SCOPE = '.wd-root, .wd-app, .wd-overlay, .wd-toasts, .wd-menu, .wd-citepicker, .wd-selbar, .wd-aipop, .wd-rich-cite-pop, .wd-inline-cite, .wd-comment-cite-pop, .wd-comment-pop, .wd-table-menu, .wd-rich-tool-menu, .wd-drop-caret, .wd-caption-editor, .wd-filter-pop, .wd-lint-pop, .wd-ref-peek'
+    const WD_TOKEN_SCOPE = '.wd-root, .wd-app, .wd-overlay, .wd-toasts, .wd-menu, .wd-citepicker, .wd-selbar, .wd-aipop, .wd-rich-cite-pop, .wd-inline-cite, .wd-comment-cite-pop, .wd-comment-pop, .wd-table-menu, .wd-rich-tool-menu, .wd-drop-caret, .wd-drop-hint, .wd-drag-ghost, .wd-caption-editor, .wd-filter-pop, .wd-lint-pop, .wd-ref-peek'
     const WD_SCOPE_LIST = WD_TOKEN_SCOPE.split(',').map(s => s.trim()).filter(Boolean)
     /* 深色「灯下墨」：只覆盖基础令牌；soft / ring / fill 等派生色用 color-mix() 自动跟随。
        两处引用同一份令牌：宿主判定为深色时走 [data-wd-theme="dark"]，宿主未提供 --dsw-alias-* 时退回系统偏好。 */
@@ -467,7 +467,7 @@ button.wd-card:focus-visible { outline: none; border-color: var(--wd-accent); bo
 .wd-lib-grouphead:hover { background: linear-gradient(var(--wd-hover), var(--wd-hover)), var(--wd-bg1); }
 .wd-lib-grouptitle { flex: 1; min-width: 0; font-size: var(--wd-fs-pane); font-weight: 600; color: var(--wd-text2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
 .wd-dropzone.over { outline: 2px dashed var(--wd-accent); outline-offset: -4px; }
-.wd-drop-hint { display: none; position: absolute; inset: 0; align-items: center; justify-content: center; background: var(--wd-accent-soft); color: var(--wd-accent); font-size: var(--wd-fs-ui); font-weight: 600; pointer-events: none; }
+.wd-dropzone .wd-drop-hint { display: none; position: absolute; inset: 0; align-items: center; justify-content: center; background: var(--wd-accent-soft); color: var(--wd-accent); font-size: var(--wd-fs-ui); font-weight: 600; pointer-events: none; }
 .wd-dropzone.over .wd-drop-hint { display: flex; }
 
 /* center */

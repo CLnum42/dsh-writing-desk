@@ -162,12 +162,14 @@ function boardPlanInstallNoteRefDrag(host, context) {
         e.dataTransfer.setData('text/plain', id)
         e.dataTransfer.setData('application/x-wd-material', JSON.stringify({ kind: 'note', id }))
       } catch { /* ignore */ }
+      try { setWDDragGhost(e, { kind: 'note', label: noteLinkLabel(n, 18), icon: 'note', typeLabel: '笔记' }) } catch { /* ignore */ }
     }
     el.classList.add('is-dragging')
   })
   host.addEventListener('dragend', e => {
     const el = e.target && e.target.closest ? e.target.closest('.wd-rd-note') : null
     if (el) el.classList.remove('is-dragging')
+    clearWDDragGhost()
   })
 }
 

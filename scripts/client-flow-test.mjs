@@ -1548,6 +1548,7 @@ const factorySrc = `
     richEditorCanUndo, richEditorCanRedo, richEditorTableInfo, richEditorActiveState, insertRichEditorPlainText, installRichPopoverDismiss,
     installEditorFindBar, openCurrentEditorFindBar, richEditorFindBarOpen, closeStaleEditorFindBars,
     noteCardLead, noteCardPreview, noteSourceLabel, noteHasUserTitle, noteAiSummaryText, noteAiSummaryStale, noteLinkLabel,
+    materialDragSpec, startMaterialDrag, setWDDragGhost, clearWDDragGhost, showMaterialDropCaretAt, hideMaterialDropCaret,
     boardPlanNoteAttrs, boardPlanChatAttrs, boardPlanDocForNode, boardPlanDropHint,
     generateNoteSummary,
     openQuickJump, quickJumpEntries, showModal, closeModal, openShortcutsModal, SHORTCUT_HELP, handleShortcut, shortcutInScope,
@@ -3363,12 +3364,72 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   check('列表只有 120 字预览时，拖入正文先 ensureNoteFull 取回整条笔记再插入',
     /ensureNoteFull\(id\)/.test(uSrc) && /note\.content !== undefined/.test(uSrc) && /finishNoteInsert/.test(uSrc)
       && /insertRichEditorPlainText\(handle, plain, pos\)/.test(uSrc))
-  check('拖入正文有落点光标 + 「插入笔记全文 · N 字」提示 + 插入后 toast / 高亮',
-    /installMaterialDropTarget\(host, handle, \{[\s\S]*?payloadOf: materialDropPayload[\s\S]*?hintOf: noteDropHint/.test(uSrc)
+  check('拖入正文有落点光标 + 「插入笔记全文 · N 字」等提示 + 插入后 toast / 高亮',
+    /installMaterialDropTarget\(host, handle, \{[\s\S]*?payloadOf: materialDropPayload[\s\S]*?hintOf: materialDropHint/.test(uSrc)
       && /插入笔记全文 · \$\{len\} 字/.test(uSrc)
-      && /已插入笔记全文（\$\{plain\.length\} 字）· ⌘Z 可撤销/.test(uSrc))
-  check('编辑框拖拽落点样式与提示气泡样式齐全',
-    /\.wd-drop-hint\s*\{/.test(css) && /\.wd-rich-pm\.is-material-drop\s*\{/.test(css) && /is-material-just-dropped/.test(css))
+      && /插入批注摘录 · \$\{len\} 字/.test(uSrc)
+      && /插入对话记录 · \$\{len\} 字/.test(uSrc)
+      && /已插入笔记全文（\$\{plain\.length\} 字）· ⌘Z 可撤销/.test(uSrc)
+      && /已插入批注摘录 · ⌘Z 可撤销/.test(uSrc)
+      && /已插入对话记录 · ⌘Z 可撤销/.test(uSrc))
+  check('编辑框拖拽落点样式与提示气泡样式齐全（含常驻呼吸落点线），提示气泡不再继承旧全屏 dropzone 的 inset:0',
+    /\.wd-drop-hint\s*\{[^}]*display:\s*none[^}]*inset:\s*auto/.test(css)
+      && /\.wd-drop-caret::before\s*\{/.test(css) && /wd-drop-breathe/.test(css)
+      && /\.wd-rich-pm\.is-material-drop\s*\{/.test(css) && /is-material-just-dropped/.test(css))
+  check('旧 dropzone 提示规则限定在 .wd-dropzone 内，避免污染富文本拖放气泡',
+    /\.wd-dropzone \.wd-drop-hint\s*\{/.test(readClientFile('01a-styles.js')) && /\.wd-dropzone\.over \.wd-drop-hint\s*\{/.test(readClientFile('01a-styles.js')))
+  check('挂在 body 上的落点气泡 / 纸签虚影都纳入 --wd-* 令牌作用域、字体作用域与减少动效',
+    /wd-drop-hint, \.wd-drag-ghost/.test(readClientFile('01a-styles.js'))
+      && /wd-drop-hint, \.wd-drag-ghost/.test(readClientFile('01b-styles-panels.js'))
+      && /\.wd-drop-caret \{[^}]*animation: none/.test(readClientFile('01c-styles-notes-board.js')))
+  check('所有同类拖拽统一使用小号纸签虚影（右栏材料卡片 / 规划内行内笔记链接 / 章节行拖拽）',
+    /setWDDragGhost\(e, materialDragSpec\(kind, it\)\)/.test(matSrc)
+      && /setWDDragGhost\(e, \{ kind: 'note'/.test(planRichSrc) && /clearWDDragGhost\(\)/.test(planRichSrc)
+      && /setWDDragGhost\(e, \{ kind: 'chapter'/.test(readClientFile('19b-render-outline.js'))
+      && /clearWDDragGhost\(\)/.test(readClientFile('19b-render-outline.js'))
+      && /boardPlanInstallNoteRefDrag/.test(readClientFile('19na1-board-plan-rich.js'))
+      && /clearWDDragGhost\(\)/.test(readClientFile('19na1-board-plan-rich.js'))
+      && /\.wd-drag-ghost\s*\{[^}]*max-width:\s*188px[^}]*height:\s*28px/.test(css))
+  // 运行时：右栏批注 / 对话 / 笔记拖拽都生成小号纸签，并避开光标
+  {
+    const shots = []
+    const dt = {
+      types: [], data: {},
+      setData(k, v) { this.data[k] = v; if (!this.types.includes(k)) this.types.push(k) },
+      setDragImage(el, x, y) { shots.push({ el, x, y }) }
+    }
+    const ev = { clientX: 600, clientY: 300, dataTransfer: dt }
+    client.startMaterialDrag(ev, 'annotation', { id: 'ann1', content: '翻译要保留原文的声音。', source: { page: 2 } })
+    const gA = shots[0] && shots[0].el
+    const tA = gA ? textOf(gA) : ''
+    check('右栏批注拖动：纸签虚影含图标 +「批注」+ 摘录，位置在光标上方右侧（不盖落点）',
+      !!gA && gA.classList.contains('wd-drag-ghost') && gA.getAttribute('data-drag-kind') === 'annotation'
+        && /批注/.test(tA) && /翻译要保留/.test(tA) && shots[0].x <= 0 && shots[0].y > 0,
+      { text: tA, x: shots[0] && shots[0].x, y: shots[0] && shots[0].y })
+    client.clearWDDragGhost()
+    client.startMaterialDrag(ev, 'chat', { id: 'c1', title: '关于翻译腔的讨论', messages: [{ role: 'user', content: '你好' }, { role: 'assistant', content: '你好呀' }] })
+    const gC = shots[1] && shots[1].el
+    const tC = gC ? textOf(gC) : ''
+    check('右栏对话拖动：纸签虚影含「对话」+ 对话标题', !!gC && /对话/.test(tC) && /关于翻译腔/.test(tC), { text: tC })
+    client.clearWDDragGhost()
+    client.startMaterialDrag(ev, 'note', { id: 'n1', title: '我的阅读笔记', content: '这是一段正文。' })
+    const gN = shots[2] && shots[2].el
+    const tN = gN ? textOf(gN) : ''
+    check('右栏笔记拖动：纸签虚影含「笔记」+ 笔记标题', !!gN && /笔记/.test(tN) && /我的阅读笔记/.test(tN), { text: tN })
+    client.clearWDDragGhost()
+    check('拖拽结束后纸签虚影从 body 清理', !doc.body.querySelector('.wd-drag-ghost'))
+    client.showMaterialDropCaretAt(1200, 860, 20, '插入笔记全文 · 12 字')
+    const hint = doc.body.querySelector('.wd-drop-hint')
+    const caret = doc.body.querySelector('.wd-drop-caret')
+    check('落点提示气泡放在插入行下方（底部不够翻到上方），并水平夹紧在视口内',
+      !!hint && hint.style.display === 'block' && parseInt(hint.style.top, 10) < 860
+        && parseInt(hint.style.left, 10) <= 1440 - 120 && parseInt(hint.style.left, 10) >= 8,
+      { left: hint && hint.style.left, top: hint && hint.style.top })
+    check('落点线在插入行位置，高度至少 16 且不再被清空移除',
+      !!caret && caret.style.top === '860px' && parseInt(caret.style.height, 10) >= 20)
+    client.hideMaterialDropCaret()
+    check('隐藏落点后光标与气泡一起移除', !doc.body.querySelector('.wd-drop-hint') && !doc.body.querySelector('.wd-drop-caret'))
+  }
   check('笔记插入正文统一为「笔记全文」：阅读区按钮 / 详情按钮不再叫「插入摘录」，且不截断 200 字',
     !/插入摘录/.test(peekSrc) && /插入笔记全文/.test(peekSrc) && /插入笔记全文/.test(readClientFile('19g-render-lib-detail.js'))
       && !/\.slice\(0, 200\)/.test(peekSrc))

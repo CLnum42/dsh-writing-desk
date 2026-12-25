@@ -478,12 +478,68 @@ function buildRefMultiPicker(parent, refs, opts = {}) {
 }
 
 
-/** 隐藏拖放定位光标、落点说明气泡、编辑框高亮与夹注落点高亮。 */
+/** 清掉页面上的统一拖拽虚影（快速落点 / 取消拖拽都调用；正常也会在下一拍自动移除）。 */
+function clearWDDragGhost() {
+  try {
+    if (typeof document === 'undefined') return
+    const ghosts = document.querySelectorAll ? document.querySelectorAll('.wd-drag-ghost') : []
+    for (const el of Array.from(ghosts || [])) {
+      try { if (typeof el.remove === 'function') el.remove(); else if (el.parentNode) el.parentNode.removeChild(el) } catch { /* ignore */ }
+    }
+  } catch { /* ignore */ }
+}
+
+/**
+ * 统一拖拽虚影：把整张右栏卡片换成小号纸签「图标 + 类型 + 短标题」。
+ * 通过 setDragImage 的偏移把虚影放到鼠标上方（顶部不够时放下方）、右侧（靠右时放左侧），
+ * 让落点光标和提示气泡始终露在外面，不被卡片虚影遮住。
+ */
+function setWDDragGhost(e, opts = {}) {
+  if (typeof document === 'undefined' || !document.body || !e || !e.dataTransfer) return null
+  let ghost = null
+  try {
+    const o = opts || {}
+    const label = String(o.label || '').replace(/\s+/g, ' ').trim()
+    ghost = document.createElement('div')
+    ghost.className = 'wd-drag-ghost'
+    ghost.setAttribute('data-drag-kind', String(o.kind || ''))
+    ghost.setAttribute('aria-hidden', 'true')
+    if (o.icon) ghost.appendChild(h('span', { class: 'wd-drag-ghost-ic' }, ic(o.icon, 13)))
+    if (o.typeLabel) ghost.appendChild(h('span', { class: 'wd-drag-ghost-type' }, o.typeLabel))
+    if (label) ghost.appendChild(h('span', { class: 'wd-drag-ghost-label' }, label))
+    document.body.appendChild(ghost)
+    let gw = 148
+    let gh = 28
+    try {
+      const rect = ghost.getBoundingClientRect ? ghost.getBoundingClientRect() : null
+      if (rect && rect.width > 0 && rect.height > 0) { gw = Math.min(200, rect.width); gh = rect.height }
+    } catch { /* ignore */ }
+    const vw = (typeof window !== 'undefined' && Number(window.innerWidth)) || 1200
+    const cx = Number(e.clientX) || 0
+    const cy = Number(e.clientY) || 0
+    // 光标在视口顶部附近（放不下上方）时改放下方；右侧空间不够时放左侧。
+    const above = cy >= gh + 24
+    const rightSide = cx + gw + 24 <= vw
+    const offsetX = rightSide ? -14 : Math.round(gw + 14)
+    const offsetY = above ? Math.round(gh + 14) : -14
+    try {
+      if (typeof e.dataTransfer.setDragImage === 'function') e.dataTransfer.setDragImage(ghost, offsetX, offsetY)
+    } catch { /* ignore */ }
+    setTimeout(clearWDDragGhost, 0)
+    return ghost
+  } catch {
+    try { if (ghost) { if (typeof ghost.remove === 'function') ghost.remove(); else if (ghost.parentNode) ghost.parentNode.removeChild(ghost) } } catch { /* ignore */ }
+    return null
+  }
+}
+
+/** 隐藏拖放定位光标、落点说明气泡、拖拽虚影、编辑框高亮与夹注落点高亮。 */
 function hideMaterialDropCaret() {
-  try { if (S.transient.wdDropCaretEl && S.transient.wdDropCaretEl.parentNode) S.transient.wdDropCaretEl.parentNode.removeChild(S.transient.wdDropCaretEl) } catch { /* ignore */ }
+  try { const el = S.transient.wdDropCaretEl; if (el) { if (typeof el.remove === 'function') el.remove(); else if (el.parentNode) el.parentNode.removeChild(el) } } catch { /* ignore */ }
   S.transient.wdDropCaretEl = null
-  try { if (S.transient.wdDropHintEl && S.transient.wdDropHintEl.parentNode) S.transient.wdDropHintEl.parentNode.removeChild(S.transient.wdDropHintEl) } catch { /* ignore */ }
+  try { const el = S.transient.wdDropHintEl; if (el) { if (typeof el.remove === 'function') el.remove(); else if (el.parentNode) el.parentNode.removeChild(el) } } catch { /* ignore */ }
   S.transient.wdDropHintEl = null
+  clearWDDragGhost()
   try {
     if (typeof document !== 'undefined') {
       document.querySelectorAll('.wd-rd-cite.is-cite-drop').forEach(el => el.classList.remove('is-cite-drop'))
@@ -492,7 +548,7 @@ function hideMaterialDropCaret() {
   } catch { /* ignore */ }
 }
 
-/** 在拖放落点画一根闪烁的竖直光标（和文字插入光标一致的定位提示）；hint 非空时在旁边显示「插入笔记全文 · N 字」气泡。 */
+/** 在拖放落点画一根带端点的竖直落点线；提示气泡放在插入行下方（底部不够时翻到上方），不盖住正文和光标。 */
 function showMaterialDropCaretAt(x, top, height, hint) {
   if (typeof document === 'undefined') return
   try {
@@ -502,7 +558,7 @@ function showMaterialDropCaretAt(x, top, height, hint) {
       S.transient.wdDropCaretEl.setAttribute('aria-hidden', 'true')
       document.body.appendChild(S.transient.wdDropCaretEl)
     }
-    const h = Math.max(14, Math.round(height || 18))
+    const h = Math.max(16, Math.round(height || 18))
     S.transient.wdDropCaretEl.style.left = Math.round(x) + 'px'
     S.transient.wdDropCaretEl.style.top = Math.round(top) + 'px'
     S.transient.wdDropCaretEl.style.height = h + 'px'
@@ -515,10 +571,25 @@ function showMaterialDropCaretAt(x, top, height, hint) {
         S.transient.wdDropHintEl.setAttribute('aria-hidden', 'true')
         document.body.appendChild(S.transient.wdDropHintEl)
       }
-      S.transient.wdDropHintEl.textContent = text
-      S.transient.wdDropHintEl.style.left = Math.round(x + 10) + 'px'
-      S.transient.wdDropHintEl.style.top = Math.max(4, Math.round(top - 2)) + 'px'
-      S.transient.wdDropHintEl.style.display = 'block'
+      const hintEl = S.transient.wdDropHintEl
+      hintEl.textContent = text
+      hintEl.style.display = 'block'
+      hintEl.style.visibility = 'hidden'
+      hintEl.style.left = '0px'
+      hintEl.style.top = '0px'
+      let hw = 0
+      let hh = 0
+      try { hw = Number(hintEl.offsetWidth) || 0; hh = Number(hintEl.offsetHeight) || 0 } catch { hw = 0; hh = 0 }
+      if (!hw) hw = Math.min(260, Math.max(80, text.length * 9 + 28))
+      if (!hh) hh = 24
+      const vw = (typeof window !== 'undefined' && Number(window.innerWidth)) || 1200
+      const vh = (typeof window !== 'undefined' && Number(window.innerHeight)) || 800
+      const hx = Math.max(8, Math.min(Math.round(x - 2), Math.round(vw - hw - 8)))
+      let hy = Math.round(top + h + 6)
+      if (hy + hh > vh - 6) hy = Math.max(6, Math.round(top - hh - 6))
+      hintEl.style.left = hx + 'px'
+      hintEl.style.top = hy + 'px'
+      hintEl.style.visibility = ''
     } else if (S.transient.wdDropHintEl) {
       S.transient.wdDropHintEl.style.display = 'none'
     }

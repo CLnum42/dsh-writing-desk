@@ -193,7 +193,7 @@ async function mountRichChapterEditor(chapter, host, opts = {}) {
         if (!payload.id && dm && dm.id) payload = { ...payload, id: dm.id }
         return payload
       }
-      if (dm && (dm.kind === 'ref' || dm.kind === 'note' || dm.kind === 'file')) return dm
+      if (dm && ['ref', 'note', 'annotation', 'chat', 'file'].includes(dm.kind)) return dm
       try {
         if (dt && Array.from(dt.types || []).includes('application/x-wd-material')) return { kind: 'ref', id: '' }
       } catch { /* ignore */ }
@@ -207,8 +207,29 @@ async function mountRichChapterEditor(chapter, host, opts = {}) {
       } catch { plain = '' }
       return String(plain || '').replace(/^>\s/gm, '').replace(/\n{3,}/g, '\n\n').trim()
     }
-    const noteDropHint = dm => {
-      if (!dm || dm.kind !== 'note') return ''
+    const findDropChat = id => {
+      const pid = S.data.project && S.data.project.id
+      const lc = S.transient.libChatsState
+      let ws = lc && lc.pid === pid ? lc.workspace : null
+      const aw = S.transient.assistantV2State
+      if (aw && aw.projectId === pid && aw.workspace && (!ws || (Number(aw.workspace.revision) || 0) >= (Number(ws.revision) || 0))) ws = aw.workspace
+      return ws && Array.isArray(ws.sessions) ? (ws.sessions.find(x => x && x.id === String(id || '')) || null) : null
+    }
+    const materialDropHint = dm => {
+      if (!dm) return ''
+      if (dm.kind === 'ref') return '插入文献引用'
+      if (dm.kind === 'file') return '插入文件名'
+      if (dm.kind === 'annotation') {
+        const note = (S.data.notes || []).find(n => n.id === String(dm.id || ''))
+        const len = note ? materialInsertText('annotation', note).length : 0
+        return len ? `插入批注摘录 · ${len} 字` : '插入批注摘录'
+      }
+      if (dm.kind === 'chat') {
+        const session = findDropChat(dm.id)
+        const len = session ? chatSessionInsertText(session).length : 0
+        return len ? `插入对话记录 · ${len} 字` : '插入对话记录'
+      }
+      if (dm.kind !== 'note') return ''
       const note = (S.data.notes || []).find(n => n.id === String(dm.id || ''))
       if (!note) return '插入笔记全文'
       const len = note.content !== undefined
@@ -218,7 +239,7 @@ async function mountRichChapterEditor(chapter, host, opts = {}) {
     }
     installMaterialDropTarget(host, handle, {
       payloadOf: materialDropPayload,
-      hintOf: noteDropHint,
+      hintOf: materialDropHint,
       clearDropOnNoPayload: true,
       onDragOverExtra: (e, dm) => {
         { try { boardClearMark() } catch { /* ignore */ } }
@@ -302,6 +323,22 @@ async function mountRichChapterEditor(chapter, host, opts = {}) {
               if (!full || full.content === undefined) { toast('读取笔记全文失败', 'err'); return }
               finishNoteInsert(full)
             }).catch(() => { toast('读取笔记全文失败', 'err') })
+          }
+        } else if (kind === 'annotation') {
+          const note = (S.data.notes || []).find(n => n.id === id)
+          const text = note ? materialInsertText('annotation', note) : ''
+          if (text && insertRichEditorPlainText(handle, text, pos)) {
+            scheduleSave()
+            try { handle.focus() } catch { /* ignore */ }
+            toast('已插入批注摘录 · ⌘Z 可撤销')
+          }
+        } else if (kind === 'chat') {
+          const session = findDropChat(id)
+          const text = session ? materialInsertText('chat', session) : ''
+          if (text && insertRichEditorPlainText(handle, text, pos)) {
+            scheduleSave()
+            try { handle.focus() } catch { /* ignore */ }
+            toast('已插入对话记录 · ⌘Z 可撤销')
           }
         } else if (kind === 'file') {
           const file = (S.data.files || []).find(f => f.id === id)

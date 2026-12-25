@@ -405,6 +405,9 @@
         e.dataTransfer.effectAllowed = 'move'
         try { e.dataTransfer.setData('text/plain', chapterId) } catch { /* ignore */ }
       }
+      const hit = findChapter(S.data.outline || [], chapterId)
+      const title = hit && hit.node ? String(nodeTitle(hit.node, 0) || hit.node.title || '').trim() : ''
+      try { setWDDragGhost(e, { kind: 'chapter', label: clipNoteText(title || '章节', 18), icon: 'rows', typeLabel: '章节' }) } catch { /* ignore */ }
       const row = e.currentTarget
       if (row && row.classList) row.classList.add('dragging')
     }
@@ -433,6 +436,7 @@
 
     function endChapterDrag() {
       S.transient.dragChapterId = null
+      clearWDDragGhost()
       if (!rootEl) return
       for (const el of rootEl.querySelectorAll('.wd-node-row[data-drop-pos]')) delete el.dataset.dropPos
       for (const el of rootEl.querySelectorAll('.wd-node-row.dragging')) el.classList.remove('dragging')
