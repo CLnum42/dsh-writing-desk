@@ -212,7 +212,7 @@
         top.length
           ? h('div', { class: 'wd-ov-grid' }, ...top.map(node => overviewChapterCard(node, nums.get(node.id) ? nums.get(node.id).number : '')))
           : emptyState({
-              icon: 'board',
+              icon: 'bookOpen',
               block: true,
               className: 'wd-ov-empty',
               title: tr('还没有章节'),

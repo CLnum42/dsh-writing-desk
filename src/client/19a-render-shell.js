@@ -319,7 +319,7 @@
             class: 'wd-ov-trigger', type: 'button', title: tr('项目总览'), 'aria-label': tr('项目总览'),
             'aria-haspopup': 'dialog', dataset: { overviewBtn: '1' },
             onClick: e => { e.preventDefault(); openProjectOverview() },
-          }, ic('board', 14), h('span', { class: 'wd-ov-trigger-t' }, tr('总览')))
+          }, ic('bookOpen', 14), h('span', { class: 'wd-ov-trigger-t' }, tr('总览')))
         : null
 
       const historyBtn = S.data.project
