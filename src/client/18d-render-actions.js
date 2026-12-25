@@ -80,10 +80,6 @@ function fetchFileTextRequest(pid, fileId) {
   return api(`/projects/${pid}/files/${fileId}/text`)
 }
 
-function fetchFileCandidatesRequest(pid, fileId) {
-  return api(`/projects/${pid}/notes/file-candidates`, { method: 'POST', body: { fileId } })
-}
-
 function applyZoteroSyncRequest(pid, noteIds) {
   return api(`/projects/${pid}/notes/zotero-sync/apply`, { method: 'POST', body: { noteIds } })
 }

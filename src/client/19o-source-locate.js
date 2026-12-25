@@ -7,8 +7,7 @@
      * 定位是纯客户端做的：把原文与块正文都做同一套归一化（去掉空白、Markdown 记号与括号类标点），
      * 在归一化后的原文里找块正文（先整段，找不到就退到前缀），再用索引映射还原回原文区间。
      * 不依赖服务端存偏移量，因此文件被改写过也不会错位——找不到就老实说找不到。
-     * 块正文取「服务端现切出来的原文段落」优先（笔记正文被用户改过时仍能定位到原文位置），
-     * 备选才是笔记自己的正文（文件可能在导入后改过）。
+     * 块正文取笔记自己的正文（文件段落候选接口已随资料池摘除）。
      */
 
     /** 归一化时跳过的字符：空白、Markdown 记号、列表符号、括号类标点。两端同一套规则，所以不会错位。 */
@@ -127,10 +126,8 @@
           h('button', { class: 'wd-btn', onClick: () => closeModal() }, '关闭'),
         ],
       })
-      const render = (text, origContent) => {
-        const needles = []
-        if (origContent) needles.push(origContent)
-        needles.push(thing.content || '')
+      const render = (text) => {
+        const needles = [thing.content || '']
         const r = paintFilePre(pre, text, needles)
         if (r.found) {
           banner.className = 'wd-form-hint wd-fileloc-hint'
@@ -152,15 +149,8 @@
             }
             return txt
           })
-      // 现切一块原文段落作定位锚：笔记正文被改过时，原始段落仍能把位置找回来
-      const candReq = fetchFileCandidatesRequest(pid, file.id)
-        .then(r => {
-          const c = (r && Array.isArray(r.candidates) ? r.candidates : []).find(x => x.blockId === s.blockId)
-          return c && c.content ? c.content : ''
-        })
-        .catch(() => '')
-      Promise.all([textReq, candReq])
-        .then(([text, orig]) => { if (alive()) render(text, orig) })
+      textReq
+        .then(text => { if (alive()) render(text) })
         .catch(e => {
           if (!alive()) return
           banner.className = 'wd-err-text'

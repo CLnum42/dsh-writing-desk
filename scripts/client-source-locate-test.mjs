@@ -201,6 +201,8 @@ check('构建产物 client.js 含回源实现', built.includes('wd-filemark') &&
 const clientSources = fs.readdirSync(path.join(root, 'src/client')).filter(n => n.endsWith('.js')).map(n => fs.readFileSync(path.join(root, 'src/client', n), 'utf8')).join('\n')
 // 停靠 / 速读复用统一笔记详情卡后，原只读卡片页脚的「回到原文」并入同一张卡的 ⋯ 菜单，不再单独多一处
 check('各入口（素材行 / 统一详情卡 ⋯ 菜单 / Zotero 批量挑选）都接上了回到原文', built.includes('回到原文') && built.includes('定位原文') && (clientSources.match(/openSourceLocateModal\(/g) || []).length >= 4)
+// 资料池摘除后 POST /notes/file-candidates 已 404：回到原文只读 GET /files/:id/text，不得再请求已摘除接口
+check('回到原文只读原文文本，不再调用已摘除的 notes/file-candidates 接口', !clientSources.includes('file-candidates') && !clientSources.includes('fetchFileCandidatesRequest'))
 
 console.log(fails ? `✗ ${fails}/${total} 失败` : `✓ ${total}/${total} 通过`)
 process.exit(fails ? 1 : 0)
