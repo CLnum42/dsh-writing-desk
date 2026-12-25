@@ -164,6 +164,8 @@
     async function assistantV2SaveEvidenceTable() {
       const st = assistantV2State
       if (st.busy || !st.workspace || !S.data.project) return
+      const pid = S.data.project.id
+      const sameProject = () => !!(S.data.project && S.data.project.id === pid && assistantV2State.projectId === pid)
       const session = assistantV2ActiveSession()
       const msg = assistantV2RefMessage(session)
       const refs = msg ? msg.refs : []
@@ -178,8 +180,7 @@
         message: `将把本次检索的 ${included.length} 条已采用片段保存为证据表。另有 ${refs.length - included.length} 条省略片段只记数量，不写成证据。\n\n「关系」先标为「待作者判断」；只新增成果卡，不会修改正文、大纲或材料。`,
         confirmText: '保存证据表',
       })
-      if (!ok) return
-      const pid = S.data.project.id
+      if (!ok || !sameProject()) return
       const receipt = st.lastReceipt && st.lastReceipt.query === question ? st.lastReceipt : null
       const rows = included.map((r, i) => ({
         id: `ev_${i + 1}`, claim: question, material: r.excerpt || '',
@@ -204,15 +205,19 @@
             },
             baseRevision: st.workspace.revision,
         })
+        if (!sameProject()) return false
         st.workspace = created.workspace
         st.expandedArtifactId = created.artifact && created.artifact.id || ''
         st.notice = `已保存证据表「${created.artifact && created.artifact.title || question.slice(0, 24)}」：${rows.length} 条采用；未写回正文或材料。`
       } catch (e) {
+        if (!sameProject()) return false
         st.error = (e && e.message) || String(e)
         toast('保存证据表失败：' + st.error, 'err')
       } finally {
-        st.busy = ''
-        render()
+        if (sameProject() && st.busy === 'evidence') {
+          st.busy = ''
+          render()
+        }
       }
     }
 

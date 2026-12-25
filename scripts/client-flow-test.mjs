@@ -300,6 +300,7 @@ function makeFetch() {
       return awReply(doc, { message: msg })
     }
     if (method === 'POST' && p === '/projects/p1/assistant/artifacts') {
+      if (server.assistantArtifactGate) await server.assistantArtifactGate
       const doc = awDoc()
       if (body.baseRevision != null && Number(body.baseRevision) !== doc.revision) return json({ error: '工作区冲突', code: 'ASSISTANT_WORKSPACE_CONFLICT', currentRevision: doc.revision }, 409)
       const at = awStamp()
@@ -10494,6 +10495,61 @@ function cardsBeforeProjects(home) {
   client.assistantV2State.projectId = saved80.awPid
   client.assistantV2State.workspace = saved80.awWs
   Object.assign(S.transient.libChatsState, saved80.lcState)
+  client.render(); await sleep(5)
+}
+
+/* ── 第 81 轮：保存证据表在途切项目，旧项目返回的成果与工作区不得覆盖新项目 ── */
+{
+  client.closeModal(true); await sleep(5)
+  const saved81 = {
+    project: S.data.project, awPid: client.assistantV2State.projectId, awWs: client.assistantV2State.workspace,
+    awBusy: client.assistantV2State.busy, awExpanded: client.assistantV2State.expandedArtifactId, awNotice: client.assistantV2State.notice,
+    awError: client.assistantV2State.error, lcState: Object.assign({}, S.transient.libChatsState),
+    serverAw: server.aiWorkspace ? JSON.parse(JSON.stringify(server.aiWorkspace)) : undefined,
+  }
+  const ref81 = { sourceType: 'chapter', sourceId: 'c81', title: '旧章', locator: '字符 0–4', excerpt: '旧项目证据片段', chars: 8, included: true }
+  const sess81 = { id: 's81', title: '旧项目证据会话', messages: [{ role: 'user', content: '旧项目问题', refs: [ref81] }], pins: [] }
+  const ws81 = { revision: 3, sessions: [sess81], artifacts: [] }
+  S.data.project = { id: 'p1', name: '旧项目证据表测试' }
+  client.assistantV2State.projectId = 'p1'
+  client.assistantV2State.workspace = ws81
+  client.assistantV2State.busy = ''
+  S.transient.libChatsState.pid = 'p1'
+  S.transient.libChatsState.workspace = ws81
+  server.aiWorkspace = { schema: 1, revision: 3, updatedAt: '', sessions: [JSON.parse(JSON.stringify(sess81))], artifacts: [], memories: [] }
+  let release81 = null
+  server.assistantArtifactGate = new Promise(res => { release81 = res })
+  const p81 = client.assistantV2SaveEvidenceTable()
+  await sleep(10)
+  const modal81 = doc.body.querySelector('.wd-modal')
+  const btn81 = modal81 && [...modal81.querySelectorAll('button')].find(b => textOf(b).includes('保存证据表'))
+  if (btn81) btn81.click()
+  await sleep(10)
+  S.data.project = { id: 'p2', name: '新项目证据表测试' }
+  client.assistantV2State.projectId = 'p2'
+  const newWs81 = { revision: 1, sessions: [], artifacts: [] }
+  client.assistantV2State.workspace = newWs81
+  client.assistantV2State.busy = 'plan'
+  client.assistantV2State.expandedArtifactId = 'art_new_keep'
+  if (release81) release81()
+  server.assistantArtifactGate = null
+  await p81
+  await sleep(15)
+  check('第 81 轮：保存证据表在途切项目，旧项目返回的工作区与成果卡不再覆盖新项目，也不清新项目忙状态',
+    !!S.data.project && S.data.project.id === 'p2' && client.assistantV2State.workspace === newWs81
+      && client.assistantV2State.expandedArtifactId === 'art_new_keep' && client.assistantV2State.busy === 'plan',
+    { ws: client.assistantV2State.workspace, expanded: client.assistantV2State.expandedArtifactId, busy: client.assistantV2State.busy })
+  S.data.project = saved81.project
+  client.assistantV2State.projectId = saved81.awPid
+  client.assistantV2State.workspace = saved81.awWs
+  client.assistantV2State.busy = saved81.awBusy
+  client.assistantV2State.expandedArtifactId = saved81.awExpanded
+  client.assistantV2State.notice = saved81.awNotice
+  client.assistantV2State.error = saved81.awError
+  Object.assign(S.transient.libChatsState, saved81.lcState)
+  if (saved81.serverAw === undefined) delete server.aiWorkspace
+  else server.aiWorkspace = saved81.serverAw
+  client.closeModal(true); await sleep(5)
   client.render(); await sleep(5)
 }
 
