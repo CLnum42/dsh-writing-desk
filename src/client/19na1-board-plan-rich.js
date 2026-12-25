@@ -286,26 +286,6 @@ function boardPlanMaterialToast(plan) {
   return ''
 }
 
-/** 纯文本 / 对话 → 规划稿块（保留单换行硬断行、空行分段）。 */
-function boardPlanTextBlocks(text) {
-  return boardPlanTextToBlocks(text)
-}
-
-/** 批注摘录 + 自动引用 → 规划稿块（最后一段末尾挂 citation 节点）。 */
-function boardPlanAnnotationBlocks(plan) {
-  const lines = String(plan.text || '').replace(/\r\n?/g, '\n').split(/\n+/).map(s => s.replace(/^>\s/, '').trim()).filter(Boolean)
-  if (!lines.length) return []
-  const blocks = lines.map(line => ({ type: 'paragraph', content: [{ type: 'text', text: line }] }))
-  const last = blocks[blocks.length - 1]
-  if (plan.cite && plan.cite.key) {
-    last.content.push({ type: 'text', text: ' ' })
-    last.content.push({ type: 'citation', attrs: { key: plan.cite.key, prefix: '', suffix: '', locator: String(plan.cite.locator || '') } })
-  } else if (plan.fallback) {
-    last.content.push({ type: 'text', text: `（${plan.fallback}）` })
-  }
-  return blocks
-}
-
 /** 把块追加到规划稿数据（没有挂载编辑器的静态回退 / 测试环境用）：笔记 / 对话 / 批注都追加为行内链接节点。 */
 function boardPlanAppendMaterialBlocks(nodeId, plan) {
   const hit = findChapter(S.data.outline || [], nodeId)

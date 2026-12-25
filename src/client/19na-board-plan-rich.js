@@ -115,11 +115,6 @@ function boardPlanTextToBlocks(text) {
   return blocks
 }
 
-function boardPlanRefIds(node) {
-  const doc = node && node.planDoc && typeof node.planDoc === 'object' ? node.planDoc : null
-  return doc ? boardPlanRefIdsFromDoc(doc) : []
-}
-
 function boardPlanRefIdsFromDoc(doc) {
   const out = []
   const seen = new Set()
