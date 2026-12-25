@@ -85,18 +85,22 @@
       }
       if (!requireModel()) return
       const pid = S.data.project.id
+      const baseRevision = st.workspace.revision
+      const sameProject = () => !!(S.data.project && S.data.project.id === pid && assistantV2State.projectId === pid)
       const model = S.ui.model || {}
       st.busy = 'revise'; st.error = ''; st.notice = ''
       render()
       try {
         let session = assistantV2ActiveSession()
         if (!session) session = await assistantV2EnsureServerSession()
+        if (!sameProject()) return false
         if (!session) throw new Error('没有可用的助手会话')
         const r = await reviseRequest(pid, {
             selection: issue.quote, instruction: issue.suggestion || issue.problem || '请在不改变原意的前提下改写这一句',
             chapterTitle: hit.node.title || '', contextBefore: draft.slice(Math.max(0, issue.start - 60), issue.start),
             contextAfter: draft.slice(issue.end, issue.end + 60), provider: model.provider, model: model.model, stream: false,
         })
+        if (!sameProject()) return false
         const after = String(r && r.text || '').trim()
         if (!after) throw new Error('模型没有返回改写文本')
         const anchor = assistantV2TextAnchor(draft, issue.start, issue.end)
@@ -109,17 +113,21 @@
               id: 'rw_1', status: 'pending', before: issue.quote, after: after.slice(0, 12000),
               reason: issue.suggestion || issue.problem || '', target: { documentType: 'chapterDraft', documentId: chapterId, anchor },
             }],
-            baseRevision: st.workspace.revision,
+            baseRevision,
         })
+        if (!sameProject()) return false
         st.workspace = created.workspace
         st.expandedArtifactId = created.artifact && created.artifact.id || ''
         st.notice = '已生成改写提案；尚未写入正文。核对原句与改后文字后再自己点「应用」。'
       } catch (e) {
+        if (!sameProject()) return false
         st.error = (e && e.message) || String(e)
         toast('生成改写提案失败：' + st.error, 'err')
       } finally {
-        st.busy = ''
-        render()
+        if (sameProject() && st.busy === 'revise') {
+          st.busy = ''
+          render()
+        }
       }
     }
 
