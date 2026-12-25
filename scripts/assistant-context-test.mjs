@@ -195,8 +195,8 @@ const index = buildRetrievalIndex({ chapters, notes, refs })
 
 /* ── 批次 6：全文 / 资料 / 向量检索彻底摘除后的边界 ── */
 {
-  check('批次6 读取上限表只有五种 kind，没有 refFulltext / fileChunk',
-    Object.keys(READ_MATERIAL_CHARS).sort().join(',') === 'annotation,chapter,note,plan,ref'
+  check('批次6 读取上限表为章节 / 规划 / 笔记 / 批注 / 文献 / 历史对话六种 kind，没有 refFulltext / fileChunk',
+    Object.keys(READ_MATERIAL_CHARS).sort().join(',') === 'annotation,chapter,chat,note,plan,ref'
       && READ_MATERIAL_CHARS.refFulltext === undefined && READ_MATERIAL_CHARS.fileChunk === undefined)
   const mapP2 = buildAssistantProjectMap({ project, chapters, notes, refs, files: [{ id: 'f1', name: '旧资料.txt', text: '旧文字' }], fulltexts: [{ attachmentKey: 'ATT_P2', segments: [{ page: 1, text: '旧全文' }] }], fulltextSummary: { needsOcr: 2, todo: 3, converted: 1 } })
   check('批次6 项目地图：只列笔记 / 批注 / 文献，忽略调用方残留的 files / fulltexts / fulltextSummary',

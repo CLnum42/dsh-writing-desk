@@ -7,7 +7,7 @@
  */
 const RETRIEVAL_SCOPE_LIMIT = 60
 const RETRIEVAL_SCOPE_READ_CHUNKS = 2
-const RETRIEVAL_SOURCE_ORDER = Object.freeze(['chapter', 'plan', 'outline', 'note', 'annotation', 'ref'])
+const RETRIEVAL_SOURCE_ORDER = Object.freeze(['chapter', 'plan', 'outline', 'note', 'annotation', 'ref', 'chat'])
 
 /** 范围（scope）归一化：sourceType 与检索来源白名单一致；bounded 为 true 且有条目时生效。 */
 export function normalizeReceiptScope(raw) {

@@ -117,6 +117,7 @@
           historyOpen: false,     // 账本「此前对话」是否展开
           conventionOpen: false,  // 账本「项目约定」是否展开
           focusComposer: false,   // 下一次渲染后把焦点交给中栏输入框（打开 / 新建 / 切换会话时）
+          digestType: 'keypoints', // P2 素材整理类型（keypoints / group / argument / duplicate / outline）
         },
       },
       transient: {

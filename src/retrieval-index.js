@@ -55,10 +55,14 @@ function writePersistedIndex(cacheFile, index) {
 }
 
 /** 装配一个项目的检索索引；尽量命中 <dataDir>/derived/index/<pid>.json。 */
-export function buildProjectRetrievalIndex(store, pid, { useCache = true } = {}) {
+export function buildProjectRetrievalIndex(store, pid, { useCache = true, includeChats = false } = {}) {
   const refs = store.getEffectiveRefs(pid)
+  let sessions = []
+  if (includeChats && typeof store.getAiWorkspace === 'function') {
+    try { sessions = (store.getAiWorkspace(pid) && store.getAiWorkspace(pid).sessions) || [] } catch { sessions = [] }
+  }
   const raw = AssistantRetrieval.buildRetrievalIndex({
-    chapters: store.getOutline(pid), notes: store.getNotes(pid), refs,
+    chapters: store.getOutline(pid), notes: store.getNotes(pid), refs, sessions,
   })
   const cacheFile = path.join(indexCacheDir(store.dataDir), `${pid}.json`)
   if (useCache) {

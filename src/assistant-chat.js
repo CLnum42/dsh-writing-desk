@@ -6,6 +6,7 @@ import * as AssistantWorkspace from './assistant-workspace.js'
 import * as AssistantRetrieval from './assistant-retrieval.js'
 import * as AssistantContext from './assistant-context.js'
 import * as AssistantMemory from './assistant-memory.js'
+import { verifyAnswerAgainstSources } from './assistant-verify.js'
 import {
   buildChapterAssistantPrompt,
   buildNotesAssistantPrompt,
@@ -121,6 +122,9 @@ export function finalizeAssistantChatDone(store, id, plan, raw, meta = {}) {
     if (invalidCitations.length) {
       displayText += `\n\n> 未在来源中核实：回答里有 ${invalidCitations.length} 处引用编号不在本轮参考中，不能当作依据，请对照来源核对。`
     }
+    // P2 深层核验：引文逐字核对 / 数字与页码核对 / 无来源的事实句；只检查「依据素材」段
+    const verification = verifyAnswerAgainstSources(displayText, plan.sources)
+    if (!verification.ok) displayText += verification.note
     return {
       text: raw,
       displayText,
@@ -129,6 +133,7 @@ export function finalizeAssistantChatDone(store, id, plan, raw, meta = {}) {
       sources: plan.sources,
       invalidCitations,
       citationRetried: meta.retried === true,
+      verification,
     }
   }
   return { text: raw, displayText: raw, sources: plan.sources }

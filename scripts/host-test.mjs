@@ -3940,7 +3940,7 @@ console.log('zotero import unit ok')
 
   const rr = await J('POST', `/projects/${r4pid}/assistant/retrieve`, { query: '紫藤花架 园林叙事', object: { kind: 'project' } })
   const rec = rr.receipt
-  if (!rec || rec.version !== 'r7-scope-cite' || !String(rec.indexVersion || '').startsWith('r4idx_')) throw new Error('R4 retrieve 回执版本 / 索引版本不符：' + JSON.stringify(rr).slice(0, 400))
+  if (!rec || rec.version !== 'r8-chat-fulltext' || !String(rec.indexVersion || '').startsWith('r4idx_')) throw new Error('R4 retrieve 回执版本 / 索引版本不符：' + JSON.stringify(rr).slice(0, 400))
   if (!rec.included.length || rec.included.length > 6 || rec.candidates.length > 12 || rec.budget.usedChars !== rec.included.reduce((n, r) => n + r.chars, 0)) throw new Error('R4 retrieve 预算字段不符：' + JSON.stringify(rec.budget))
   if (!rec.candidates.every(r => r.sourceType && r.sourceId && r.chunkId && r.locator && r.excerpt && String(r.excerptHash || '').length === 64)) throw new Error('R4 retrieve 回执缺定位字段：' + JSON.stringify(rec.candidates[0]))
   if (!rec.included.some(r => r.sourceType === 'note') || !rec.included.some(r => r.sourceType === 'annotation')

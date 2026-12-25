@@ -147,6 +147,40 @@ export function validateRevisionProposal(artifact, chapters, { itemIds = null } 
   throw fail('ASSISTANT_PROPOSAL_KIND_UNSUPPORTED', '未知的写回提案类型', 400)
 }
 
+/**
+ * P2：整节初稿（work_draft）的应用校验。条目 after 为初稿正文；mode = append（已有正文时续写）| replace（整节替换）。
+ * 正文基线（base.fingerprint）与章节当前 draft 不一致时视为过期，要求重新生成。
+ */
+export function validateWorkDraft(artifact, chapters, { itemIds = null } = {}) {
+  if (!artifact || artifact.type !== 'work_draft') throw fail('ASSISTANT_PROPOSAL_NOT_DRAFT', '这只能是工作稿成果，不能把它当整节写回', 400)
+  const payload = artifact.payload && typeof artifact.payload === 'object' ? artifact.payload : {}
+  const all = Array.isArray(artifact.items) ? artifact.items : []
+  if (!all.length) throw fail('ASSISTANT_NO_PROPOSAL_ITEMS', '工作稿没有可应用的正文', 400)
+  const allowed = new Set(['pending', 'accepted'])
+  const requested = Array.isArray(itemIds)
+    ? [...new Set(itemIds.map(String).filter(Boolean))]
+    : all.filter(i => allowed.has(i.status)).map(i => i.id)
+  if (!requested.length) throw fail('ASSISTANT_NO_ITEMS_SELECTED', '没有可应用的正文（已拒绝 / 已应用的不会重放）', 400)
+  const selected = requested.map(id => all.find(i => i.id === id)).filter(Boolean)
+  if (selected.length !== requested.length) throw fail('ASSISTANT_ITEM_NOT_FOUND', '工作稿条目不存在', 404)
+  for (const item of selected) {
+    if (item.status === 'applied') throw fail('ASSISTANT_ITEM_ALREADY_APPLIED', '这份初稿已经应用过', 409)
+    if (item.status === 'rejected') throw fail('ASSISTANT_ITEM_REJECTED', '被拒绝的初稿不能再应用', 409)
+    if (item.status === 'stale') throw fail('ASSISTANT_ANCHOR_STALE', '这份初稿已过期，请重新生成')
+    if (!String(item.after || '').trim()) throw fail('ASSISTANT_ITEM_EMPTY_AFTER', '初稿正文为空，不能应用', 400)
+  }
+  const chapterId = String(payload.chapterId || '')
+  const hit = findChapter(chapters, chapterId)
+  if (!hit) throw fail('ASSISTANT_TARGET_NOT_FOUND', '目标章节已不存在', 404)
+  const draft = String(hit.node.draft || '')
+  const baseHash = draftFingerprint(draft)
+  const base = artifact.base && typeof artifact.base === 'object' ? artifact.base.fingerprint : ''
+  if (base && String(base) !== baseHash) throw fail('ASSISTANT_ANCHOR_STALE', '正文在生成初稿后已改变，请重新生成再应用')
+  const mode = payload.mode === 'replace' ? 'replace' : 'append'
+  const text = selected.map(i => String(i.after || '').trim()).filter(Boolean).join('\n\n')
+  return { kind: 'work_draft', chapterId, chapterTitle: hit.node.title || '', itemIds: requested, selected, mode, text }
+}
+
 /** 已通过 validateRevisionProposal 的 intent 才能进这里；按偏移逆序写正文 / 按顺序追加规划。 */
 export function applyValidatedRevision(chapters, intent) {
   const next = JSON.parse(JSON.stringify(chapters || []))
@@ -178,6 +212,13 @@ export function applyValidatedRevision(chapters, intent) {
     for (const item of intent.selected) content = [...content, ...(normalizeRichDoc(markdownToRichDoc(String(item.after || ''))).content || [])]
     node.planDoc = normalizeRichDoc({ ...baseDoc, content })
     node.plan = richDocToPlainText(node.planDoc).slice(0, 50000)
+    return next
+  }
+  if (intent.kind === 'work_draft') {
+    const old = String(node.draft || '')
+    const nextDraft = intent.mode === 'append' && old.trim() ? `${old.replace(/\s+$/, '')}\n\n${intent.text}` : intent.text
+    node.draft = nextDraft
+    try { node.doc = normalizeRichDoc(markdownToRichDoc(nextDraft)) } catch { delete node.doc }
     return next
   }
   throw fail('ASSISTANT_PROPOSAL_KIND_UNSUPPORTED', '未知的写回提案类型', 400)

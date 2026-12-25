@@ -56,9 +56,10 @@
         list.appendChild(h('div', { class: 'wd-aw-section-title' }, '成果', h('span', null, `${arts.length} 个`)))
         for (const a of arts) list.appendChild(assistantV2ArtifactCard(a))
       }
-      if (st.busy === 'send' || st.busy === 'read') {
+      if (st.busy === 'send' || st.busy === 'read' || st.busy === 'digest' || st.busy === 'draft' || st.busy === 'relation') {
+        const liveTitle = st.busy === 'digest' ? '正在整理素材' : st.busy === 'draft' ? '正在起草' : st.busy === 'relation' ? '正在做关联分析' : '正在生成回答'
         list.appendChild(h('div', { class: 'wd-aw-msg is-assistant is-live', dataset: { awLiveMsg: '1' } },
-          h('div', { class: 'wd-aw-text wd-aw-md wd-aw-live-text', title: '正在生成回答' }, st.streamingText || '正在整理回答…'),
+          h('div', { class: 'wd-aw-text wd-aw-md wd-aw-live-text', title: liveTitle }, st.streamingText || '正在整理回答…'),
         ))
       }
       return list
@@ -91,6 +92,7 @@
       return h('div', { class: 'wd-aw-composer-foot wd-aw-st-composer-foot' },
         assistantV2TaskMenuButton(session, object),
         scopeBtn,
+        assistantP2ComposerTools(session),
         h('span', { class: 'grow' }),
         action,
       )

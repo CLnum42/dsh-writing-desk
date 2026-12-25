@@ -61,6 +61,10 @@
       if (art.type === 'response_plan') return assistantV2ResponsePlanDetail(art, payload)
       if (art.type === 'review_report' && typeof payload.kind === 'string' && payload.kind.endsWith('_audit')) return assistantV2ReviewReportDetail(art, payload)
       if (art.type === 'revision_proposal') return assistantV2RevisionProposalDetail(art, payload)
+      if (art.type === 'material_digest') return assistantP2DigestDetail(art, payload)
+      if (art.type === 'relation_map') return assistantP2RelationDetail(art, payload)
+      if (art.type === 'structure_proposal' && payload.kind === 'chapter_structure') return assistantP2StructureDetail(art, payload)
+      if (art.type === 'work_draft') return assistantP2WorkDraftDetail(art, payload)
       if (payload.kind === 'chapter_plan') return assistantV2ChapterPlanDetail(art, payload)
       if (payload.kind === 'research_gap' || payload.kind === 'framework_compare') return assistantV2ResearchArtifactDetail(payload)
       if (payload.kind === 'web_search') return assistantV2WebSearchDetail(payload)
@@ -112,6 +116,14 @@
                 ? '来源：题目任务 + 本轮检索回执 → 模型结构化分析，需作者核对 · P3'
                 : art.type === 'web_search'
                   ? '来源：外部网页检索（只发关键词，线索需核对）'
+                : art.type === 'material_digest'
+                  ? '来源：范围素材分批整理（条目卡片 + 分组摘要）· 模型整理，需作者核对 · 不改原文'
+                : art.type === 'relation_map'
+                  ? '来源：关联分析 · 摘录已逐字核对 · 不改正文'
+                : art.type === 'structure_proposal' && art.payload && art.payload.kind === 'chapter_structure'
+                  ? '来源：规划 + 规划链接材料 + 检索片段 → 结构提案 · 不改正文'
+                : art.type === 'work_draft'
+                  ? '来源：已确认结构 → 整节初稿 · 应用时写前快照 · 可撤销'
                 : art.type === 'revision_proposal'
                   ? `来源：可审阅的写回提案 · ${art.payload && art.payload.kind === 'plan_append' ? '追加章节规划' : '替换正文选段'} · 写前建快照 · R5`
                   : art.type === 'review_report'

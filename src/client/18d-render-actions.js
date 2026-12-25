@@ -124,6 +124,18 @@ function streamAssistantChatRequest(pid, payload, signal, onEvent) {
   return postSse(`/projects/${pid}/assistant/chat`, payload, signal, onEvent)
 }
 
+function streamAssistantDigestRequest(pid, payload, signal, onEvent) {
+  return postSse(`/projects/${pid}/assistant/digest`, payload, signal, onEvent)
+}
+
+function runAssistantDraftRequest(pid, payload) {
+  return api(`/projects/${pid}/assistant/draft`, { method: 'POST', body: payload })
+}
+
+function runAssistantRelationRequest(pid, payload) {
+  return api(`/projects/${pid}/assistant/relation`, { method: 'POST', body: payload })
+}
+
 function fetchWritingStatsRequest(pid) {
   return api(`/projects/${pid}/stats`)
 }

@@ -17,12 +17,12 @@ import { notePreviewText } from './util.js'
 export const PROJECT_MAP_MAX_CHARS = 2000
 export const ASSISTANT_PINS_LIMIT = 20
 export const ASSISTANT_READ_MAX_REQUESTS = 3
-export const READABLE_KINDS = Object.freeze(['chapter', 'plan', 'note', 'annotation', 'ref'])
+export const READABLE_KINDS = Object.freeze(['chapter', 'plan', 'note', 'annotation', 'ref', 'chat'])
 export const READ_MATERIAL_CHARS = Object.freeze({
-  chapter: 2400, plan: 1200, note: 1200, annotation: 1200, ref: 800,
+  chapter: 2400, plan: 1200, note: 1200, annotation: 1200, ref: 800, chat: 1200,
 })
 export const READABLE_KIND_LABELS = Object.freeze({
-  chapter: '章节正文', plan: '章节规划', note: '笔记', annotation: '批注', ref: '文献',
+  chapter: '章节正文', plan: '章节规划', note: '笔记', annotation: '批注', ref: '文献', chat: '历史对话',
 })
 const MAP_NOTES_TITLE_LIMIT = 20
 const MAP_TOP_CHAPTERS_LIMIT = 15
@@ -45,12 +45,16 @@ function notePlainText(note) {
 const CHAPTER_KIND_LABELS = { chapter: '章节', subtree: '子树', chapters: '多节', selection: '选区', note: '笔记', 'note-group': '笔记组', full: '全文', project: '整个项目' }
 
 /** 从 store 装配上下文数据（地图 / 钉住 / 延伸阅读共用；只读）。 */
-export function collectAssistantContextData(store, pid) {
+export function collectAssistantContextData(store, pid, { includeChats = false } = {}) {
   const project = (store.getProject && store.getProject(pid)) || {}
   const chapters = (store.getOutline && store.getOutline(pid)) || []
   const notes = (store.getNotes && store.getNotes(pid)) || []
   const refs = (typeof store.getEffectiveRefs === 'function' ? store.getEffectiveRefs(pid) : (store.getRefs ? store.getRefs(pid) : [])) || []
-  return { project, chapters, notes, refs }
+  let sessions = []
+  if (includeChats && typeof store.getAiWorkspace === 'function') {
+    try { sessions = (store.getAiWorkspace(pid) && store.getAiWorkspace(pid).sessions) || [] } catch { sessions = [] }
+  }
+  return { project, chapters, notes, refs, sessions }
 }
 
 /**
@@ -252,7 +256,7 @@ export function expandQueries(question, object = null, lastUser = '') {
  */
 export function resolvePinRefs(pins, data = {}, { maxChars = RETRIEVAL_CHUNK_CHARS } = {}) {
   const list = (Array.isArray(pins) ? pins : []).slice(0, ASSISTANT_PINS_LIMIT)
-  const { chapters = [], notes = [], refs = [] } = data || {}
+  const { chapters = [], notes = [], refs = [], sessions = [] } = data || {}
   const flat = flattenOutline(chapters || [])
   const out = []
   let dropped = 0
@@ -293,6 +297,14 @@ export function resolvePinRefs(pins, data = {}, { maxChars = RETRIEVAL_CHUNK_CHA
       title = prof.title
       text = prof.text
       locator = locator || '题录 / 摘要'
+    } else if (kind === 'chat') {
+      const session = (Array.isArray(sessions) ? sessions : []).find(x => x && String(x.id) === id)
+      if (!session) { dropped += 1; continue }
+      title = `对话 · ${cleanLabel(session.title || '新对话', 80)}`
+      text = (Array.isArray(session.messages) ? session.messages : [])
+        .filter(m => m && (m.role === 'user' || m.role === 'assistant') && String(m.content || '').trim())
+        .map(m => `${m.role === 'user' ? '作者' : '助手'}：${String(m.content).trim()}`).join('\n')
+      locator = locator || '对话'
     }
     if (!text.trim()) { dropped += 1; continue }
     seen.add(key)

@@ -12,8 +12,14 @@ import * as ProjectRetrievalIndex from '../retrieval-index.js'
 import * as AssistantWriteback from '../assistant-writeback.js'
 import { createSnapshot } from '../versions.js'
 import { createAssistantAuxHandlers } from './assistant-aux.js'
+import { createAssistantApplyHandlers } from './assistant-apply.js'
 import { workspaceHttpError } from './assistant-common.js'
 import { findInvalidCitations } from '../assistant-scope.js'
+import { validateRelationRows } from '../assistant-verify.js'
+import * as AssistantDigest from '../assistant-digest.js'
+import * as AssistantDraft from '../assistant-draft.js'
+import * as AssistantRelation from '../assistant-relation.js'
+import { draftFingerprint } from '../outline.js'
 
 /* 第三批 #3：写作台里的 AI 对话（右栏「AI」页签）。
  * 两个模式：
@@ -64,7 +70,8 @@ function parseRetrieveScope(raw) {
 }
 
 export function createAssistantHandlers(shared) {
-  const { ctx, store, mustProject, mustWritableProject, getAppAiPrefs } = shared
+  const { ctx, store, mustProject, mustWritableProject, getAppAiPrefs, backup } = shared
+  const aiRetainChats = () => { try { return !backup || backup.settingsPublic().aiRetainChats !== false } catch { return true } }
 
 
   function assertWorkspaceObject(id, object) {
@@ -112,8 +119,11 @@ export function createAssistantHandlers(shared) {
     })
   }
 
+  const applyHandlers = createAssistantApplyHandlers({ store, mustWritableProject, mutateWorkspace, checkWorkspaceRevision, attachChapterDocForWriteback })
+
   return {
     ...createAssistantAuxHandlers(shared),
+    ...applyHandlers,
 
     async assistantChat(req, res, id, body) {
       const project = mustProject(id)
@@ -196,7 +206,7 @@ export function createAssistantHandlers(shared) {
       const b = body && typeof body === 'object' ? body : {}
       const requests = (Array.isArray(b.requests) ? b.requests : []).slice(0, AssistantContext.ASSISTANT_READ_MAX_REQUESTS)
       if (!requests.length) throw new HttpError(400, '没有要读取的材料')
-      const ctxData = AssistantContext.collectAssistantContextData(store, id)
+      const ctxData = AssistantContext.collectAssistantContextData(store, id, { includeChats: aiRetainChats() })
       const read = AssistantContext.readAssistantMaterials(requests, ctxData)
       if (!read.refs.length) throw new HttpError(400, '申请读取的材料已不存在或不可读')
       const refs = read.refs.map((r, i) => AssistantWorkspace.normalizeContextRef({
@@ -276,14 +286,15 @@ export function createAssistantHandlers(shared) {
       const rawPins = Array.isArray(b.pins) ? b.pins : []
       const pins = rawPins.map(AssistantWorkspace.normalizePinRef).filter(Boolean).slice(0, AssistantWorkspace.WORKSPACE_PINS_LIMIT)
       const scope = parseRetrieveScope(b.scope)
-      const budgetMode = b.budgetMode === 'read' ? 'read' : 'qa'
+      const budgetMode = ['read', 'draft', 'digest'].includes(b.budgetMode) ? b.budgetMode : 'qa'
+      const withChats = aiRetainChats()
       const queries = AssistantContext.expandQueries(query, object, typeof b.lastUser === 'string' ? b.lastUser : '')
       let ctxData = null
       let resolvedPins = []
       let droppedPins = 0
       let mapVersion = ''
       try {
-        ctxData = AssistantContext.collectAssistantContextData(store, id)
+        ctxData = AssistantContext.collectAssistantContextData(store, id, { includeChats: withChats })
         const resolved = AssistantContext.resolvePinRefs(pins, ctxData)
         resolvedPins = resolved.refs
         droppedPins = resolved.dropped
@@ -291,7 +302,7 @@ export function createAssistantHandlers(shared) {
       } catch { ctxData = null }
       // 索引与分词表走 <dataDir>/derived/index/<pid>.json 持久缓存（见 src/retrieval-index.js）；
       // 检索来源只含章节 / 规划 / 大纲 / 笔记 / 批注 / 文献题录与摘要（批次 6 起不含全文与资料片段）。
-      const index = ProjectRetrievalIndex.buildProjectRetrievalIndex(store, id)
+      const index = ProjectRetrievalIndex.buildProjectRetrievalIndex(store, id, { includeChats: withChats })
       const receipt = AssistantRetrieval.buildRetrievalReceipt(index, {
         query, queries, object, pins: resolvedPins, budgetMode, scope,
         ...(b.maxCandidates != null ? { maxCandidates: b.maxCandidates } : {}),
@@ -344,12 +355,86 @@ export function createAssistantHandlers(shared) {
       return mutateWorkspace(id, b, doc => AssistantWorkspace.appendAssistantMessage(doc, sid, b))
     },
 
+    /** P2：素材整理（SSE：分批进度 → 每批条目卡片 → 汇总）；是否保存为 material_digest 成果由客户端决定。 */
+    async assistantDigest(req, res, id, body) {
+      mustProject(id)
+      const reqBody = AssistantDigest.normalizeDigestRequest(body)
+      const data = AssistantContext.collectAssistantContextData(store, id, { includeChats: aiRetainChats() })
+      const collected = AssistantDigest.collectDigestItems(reqBody.items, data)
+      if (!collected.items.length) throw new HttpError(400, '选中的材料已不存在或没有可整理的文字')
+      const batches = AssistantDigest.planDigestBatches(collected.items)
+      const sse = openSse(req, res)
+      try {
+        await AssistantDigest.runDigestTask({
+          ctx, type: reqBody.type, instruction: reqBody.instruction, items: collected.items, batches,
+          provider: body.provider, model: body.model, signal: sse.signal,
+          emit: obj => sse.send(obj), skipped: collected.skipped,
+        })
+      } catch (error) {
+        if (sse.signal.aborted) sse.send({ type: 'aborted' })
+        else sse.send({ type: 'error', message: error?.message || String(error) })
+      }
+      sse.close()
+    },
+
+    /** P2：起草本节两步（structure：结构提案；draft：按已确认结构生成初稿）；不写盘、不改正文。 */
+    async assistantDraft(id, body) {
+      const project = mustProject(id)
+      const req = AssistantDraft.normalizeDraftRequest(body)
+      if (req.stage === 'draft' && !(req.structure && Array.isArray(req.structure.sections) && req.structure.sections.length)) {
+        throw new HttpError(400, '请先确认结构提案，再生成初稿')
+      }
+      const data = AssistantContext.collectAssistantContextData(store, id, { includeChats: aiRetainChats() })
+      const mats = AssistantDraft.collectDraftMaterials(store, data, req.chapterId)
+      if (!mats) throw new HttpError(404, '目标章节已不存在')
+      const index = ProjectRetrievalIndex.buildProjectRetrievalIndex(store, id, { includeChats: true })
+      const receipt = AssistantRetrieval.buildRetrievalReceipt(index, { query: AssistantDraft.draftQueryOf(mats), budgetMode: 'draft' })
+      const included = (receipt.included || []).slice(0, 12)
+      const refs = included.map(r => AssistantWorkspace.normalizeContextRef({ ...r, mode: 'fixed', included: true, origin: 'retrieval' })).filter(Boolean)
+      const built = req.stage === 'structure'
+        ? AssistantDraft.buildStructurePrompt({ projectTitle: project.title || project.name || '', mats, refs, instruction: req.instruction || '' })
+        : AssistantDraft.buildWorkDraftPrompt({ projectTitle: project.title || project.name || '', mats, refs, structure: req.structure, mode: req.mode, instruction: req.instruction || '' })
+      const raw = String(await streamText(ctx, { provider: body.provider, model: body.model, system: built.system, prompt: built.prompt }) || '').trim()
+      const parsed = req.stage === 'structure' ? AssistantDraft.parseStructureProposal(raw, refs.length) : AssistantDraft.parseWorkDraft(raw, refs.length)
+      return {
+        stage: req.stage, chapterId: req.chapterId, chapterTitle: mats.chapterTitle, mode: req.mode,
+        ...parsed, refs, linkedCount: mats.linked.length, missingLinked: mats.missingLinked,
+        upcomingDraftChars: mats.currentDraft.length, baseFingerprint: draftFingerprint(mats.currentDraft), model: String(body.model || ''),
+      }
+    },
+
+    /** P2：关联分析——范围检索 → 模型给关系表 → 服务端逐行核对摘录（不合格的行丢弃，不保存假摘录）。 */
+    async assistantRelation(id, body) {
+      const project = mustProject(id)
+      const req = AssistantRelation.normalizeRelationRequest(body)
+      const scope = parseRetrieveScope(body && body.scope)
+      const index = ProjectRetrievalIndex.buildProjectRetrievalIndex(store, id, { includeChats: aiRetainChats() })
+      const receipt = AssistantRetrieval.buildRetrievalReceipt(index, { query: req.question, budgetMode: 'read', scope })
+      const included = (receipt.included || []).slice(0, 12)
+      const refs = included.map(r => AssistantWorkspace.normalizeContextRef({ ...r, mode: 'fixed', included: true, origin: 'retrieval' })).filter(Boolean)
+      if (!refs.length) {
+        return { rows: [], dropped: 0, droppedReasons: [], parsed: true, needsReview: false, refs: [], receipt, model: '', note: '所选范围内没有检索到与问题相关的素材，未调用模型。' }
+      }
+      const built = AssistantRelation.buildRelationPrompt({ question: req.question, refs, projectTitle: project.title || project.name || '' })
+      const raw = String(await streamText(ctx, { provider: body.provider, model: body.model, system: built.system, prompt: built.prompt }) || '').trim()
+      const parsed = AssistantRelation.parseRelationRows(raw, refs)
+      return { ...parsed, refs, receipt, model: String(body.model || ''), note: parsed.parsed ? '' : '模型没有按约定输出关系表，请重试。' }
+    },
+
     async createAssistantArtifact(id, body) {
       const b = body && typeof body === 'object' ? body : {}
-      return mutateWorkspace(id, b, doc => AssistantWorkspace.createAssistantArtifact(doc, {
-        ...b,
-        id: b.artifactId || b.id,
-      }))
+      return mutateWorkspace(id, b, doc => {
+        const result = AssistantWorkspace.createAssistantArtifact(doc, { ...b, id: b.artifactId || b.id })
+        // P2：关系表摘录必须能在所引来源片段里逐字找到（没有依据必须写「未找到直接依据」）
+        const art = result.artifact
+        if (art && art.type === 'relation_map') {
+          const payload = art.payload && typeof art.payload === 'object' ? art.payload : {}
+          const check = validateRelationRows(payload.rows, art.refs || [])
+          if (!check.ok) throw workspaceHttpError('ASSISTANT_EXCERPT_INVALID', check.errors[0] || '关系表摘录未通过逐字校验', 400)
+          art.payload = { ...payload, rows: check.rows, verifiedAt: new Date().toISOString() }
+        }
+        return result
+      })
     },
 
     async patchAssistantArtifact(id, aid, body) {
@@ -362,134 +447,6 @@ export function createAssistantHandlers(shared) {
         workspace: AssistantWorkspace.deleteAssistantArtifact(doc, aid),
         deletedArtifactId: aid,
       }))
-    },
-
-    async reviewAssistantArtifactItem(id, aid, body) {
-      mustWritableProject(id)
-      const b = body && typeof body === 'object' ? body : {}
-      return store.withProject(id, async () => {
-        const doc = AssistantWorkspace.normalizeAssistantWorkspace(store.getAiWorkspace(id))
-        checkWorkspaceRevision(doc, b)
-        const art = doc.artifacts.find(a => a.id === aid)
-        if (!art) throw workspaceHttpError('ASSISTANT_ARTIFACT_NOT_FOUND', '成果不存在', 404)
-        if (art.type !== 'review_report') throw workspaceHttpError('ASSISTANT_NOT_REVIEW', '只有审阅报告能逐项接受 / 忽略', 400)
-        if (art.status === 'stale') throw workspaceHttpError('ASSISTANT_REVIEW_STALE', '这份报告已过期，请重查后再处理', 409)
-        const payload = art.payload && typeof art.payload === 'object' ? art.payload : {}
-        if (typeof payload.kind === 'string' && payload.kind.endsWith('_audit') && art.base && art.base.fingerprint) {
-          const nowFp = AssistantWriteback.reviewBaseFingerprint(payload.kind, store.getOutline(id), payload.chapterId || '')
-          if (nowFp && nowFp !== art.base.fingerprint) {
-            const stale = AssistantWorkspace.updateAssistantArtifact(doc, aid, { status: 'stale' }, { now: new Date().toISOString() })
-            store.saveAiWorkspace(id, stale.workspace)
-            throw workspaceHttpError('ASSISTANT_REVIEW_STALE', '这份报告已过期，请重查后再处理', 409)
-          }
-        }
-        const itemId = String(b.itemId || '').trim()
-        const status = String(b.status || '').trim()
-        if (!['pending', 'accepted', 'rejected'].includes(status)) throw workspaceHttpError('ASSISTANT_REVIEW_STATUS_INVALID', '审阅条目状态只能是待处理 / 接受 / 忽略', 400)
-        if (!Array.isArray(art.items) || !art.items.some(i => i.id === itemId)) throw workspaceHttpError('ASSISTANT_REVIEW_ITEM_NOT_FOUND', '审阅条目不存在', 404)
-        const now = new Date().toISOString()
-        const items = art.items.map(i => i.id === itemId ? { ...i, status } : i)
-        const up = AssistantWorkspace.updateAssistantArtifact(doc, aid, { items }, { now })
-        store.saveAiWorkspace(id, up.workspace)
-        return { workspace: up.workspace, artifact: up.artifact, item: up.artifact.items.find(i => i.id === itemId) }
-      })
-    },
-
-    async applyAssistantArtifact(id, aid, body) {
-      mustWritableProject(id)
-      const b = body && typeof body === 'object' ? body : {}
-      const requestId = String(b.requestId || '').trim()
-      if (!requestId) throw workspaceHttpError('ASSISTANT_REQUEST_ID_REQUIRED', '应用操作需要 requestId 防重复提交', 400)
-      return store.withProject(id, async () => {
-        const doc = AssistantWorkspace.normalizeAssistantWorkspace(store.getAiWorkspace(id))
-        const art = doc.artifacts.find(a => a.id === aid)
-        if (!art) throw workspaceHttpError('ASSISTANT_ARTIFACT_NOT_FOUND', '成果不存在', 404)
-        const priorLogs = art.payload && Array.isArray(art.payload.appliedRequests) ? art.payload.appliedRequests : []
-        const prior = priorLogs.find(x => x && x.requestId === requestId)
-        if (prior) {
-          return {
-            workspace: doc, artifact: art, chapters: store.getOutline(id),
-            versionId: prior.versionId || '', appliedItemIds: prior.itemIds || [], idempotent: true,
-            outlineRevision: (store.getProject(id) || {}).outlineRevision || 0,
-          }
-        }
-        checkWorkspaceRevision(doc, b)
-        const chapters = store.getOutline(id)
-        let intent
-        try { intent = AssistantWriteback.validateRevisionProposal(art, chapters, { itemIds: b.itemIds }) } catch (error) {
-          if (error && typeof error.code === 'string' && error.status) throw workspaceHttpError(error.code, error.message, error.status)
-          throw error
-        }
-        attachChapterDocForWriteback(store, id, chapters, intent.chapterId)
-        const nextChapters = AssistantWriteback.applyValidatedRevision(chapters, intent)
-        const now = new Date().toISOString()
-        const snap = createSnapshot(store, id, { label: 'AI 写回应用前（自动）', reason: 'before-revise' })
-        const payload = art.payload && typeof art.payload === 'object' ? art.payload : {}
-        const newItems = AssistantWriteback.itemStatusAfterApply(art.items, intent.itemIds)
-        store.saveOutline(id, nextChapters)
-        const savedChapters = store.getOutline(id)
-        const newPayload = {
-          ...payload,
-          undo: {
-            versionId: snap.id, requestId, itemIds: intent.itemIds, at: now,
-            afterOutlineHash: AssistantWriteback.chaptersFingerprint(savedChapters), undoneAt: '', undoneRequestId: '',
-          },
-          appliedRequests: [
-            ...(Array.isArray(payload.appliedRequests) ? payload.appliedRequests.slice(-19) : []),
-            { requestId, itemIds: intent.itemIds, at: now, versionId: snap.id },
-          ],
-        }
-        const up = AssistantWorkspace.updateAssistantArtifact(doc, aid, { items: newItems, payload: newPayload }, { now })
-        const project = store.getProject(id)
-        project.outlineRevision = (project.outlineRevision || 0) + 1
-        store.saveProject(project)
-        store.saveAiWorkspace(id, up.workspace)
-        return {
-          workspace: up.workspace, artifact: up.artifact, chapters: savedChapters,
-          versionId: snap.id, appliedItemIds: intent.itemIds, idempotent: false,
-          outlineRevision: project.outlineRevision,
-        }
-      })
-    },
-
-    async undoAssistantArtifact(id, aid, body) {
-      mustWritableProject(id)
-      const b = body && typeof body === 'object' ? body : {}
-      const requestId = String(b.requestId || '').trim()
-      if (!requestId) throw workspaceHttpError('ASSISTANT_REQUEST_ID_REQUIRED', '撤销操作需要 requestId 防重复提交', 400)
-      return store.withProject(id, async () => {
-        const doc = AssistantWorkspace.normalizeAssistantWorkspace(store.getAiWorkspace(id))
-        const art = doc.artifacts.find(a => a.id === aid)
-        if (!art) throw workspaceHttpError('ASSISTANT_ARTIFACT_NOT_FOUND', '成果不存在', 404)
-        const undo = art.payload && typeof art.payload === 'object' ? art.payload.undo : null
-        if (!undo || !undo.versionId) throw workspaceHttpError('ASSISTANT_UNDO_UNAVAILABLE', '这份成果没有可撤销的应用记录', 409)
-        if (undo.undoneAt) {
-          if (undo.undoneRequestId === requestId) {
-            return { workspace: doc, artifact: art, chapters: store.getOutline(id), idempotent: true, restored: true, versionId: undo.versionId, outlineRevision: (store.getProject(id) || {}).outlineRevision || 0 }
-          }
-          throw workspaceHttpError('ASSISTANT_UNDO_ALREADY_DONE', '这份应用已经撤销过', 409)
-        }
-        checkWorkspaceRevision(doc, b)
-        const currentHash = AssistantWriteback.chaptersFingerprint(store.getOutline(id))
-        if (undo.afterOutlineHash && currentHash !== undo.afterOutlineHash) {
-          throw workspaceHttpError('ASSISTANT_UNDO_CONFLICT', '应用之后又改过文稿，未自动覆盖；请在版本历史里手动恢复', 409)
-        }
-        const snap = store.getVersionSnapshot(id, undo.versionId)
-        if (!snap) throw workspaceHttpError('ASSISTANT_UNDO_SNAPSHOT_MISSING', '应用前的版本快照已不存在，无法撤销', 409)
-        const now = new Date().toISOString()
-        createSnapshot(store, id, { label: '撤销 AI 写回前（自动）', reason: 'before-restore' })
-        const chapters = normalizeOutline(snap.chapters)
-        store.saveOutline(id, chapters)
-        const project = store.getProject(id)
-        project.outlineRevision = (project.outlineRevision || 0) + 1
-        store.saveProject(project)
-        const appliedIds = new Set(Array.isArray(undo.itemIds) ? undo.itemIds : [])
-        const newItems = art.items.map(item => appliedIds.has(item.id) && item.status === 'applied' ? { ...item, status: 'pending' } : item)
-        const newPayload = { ...art.payload, undo: { ...undo, undoneAt: now, undoneRequestId: requestId } }
-        const up = AssistantWorkspace.updateAssistantArtifact(doc, aid, { items: newItems, payload: newPayload }, { now })
-        store.saveAiWorkspace(id, up.workspace)
-        return { workspace: up.workspace, artifact: up.artifact, chapters, idempotent: false, restored: true, versionId: undo.versionId, outlineRevision: project.outlineRevision }
-      })
     },
 
   }

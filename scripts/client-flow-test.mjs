@@ -371,6 +371,7 @@ function makeFetch() {
       const at = awStamp()
       const art = { id: body.artifactId || ('art_mock_' + (++server._awArtId || (server._awArtId = 1))), sessionId: body.sessionId, type: body.type, title: body.title || '成果', schemaVersion: 1, version: 1, status: 'ready', createdAt: at, updatedAt: at, base: JSON.parse(JSON.stringify(body.base || {})), payload: JSON.parse(JSON.stringify(body.payload || {})) }
       if (Array.isArray(body.items)) art.items = JSON.parse(JSON.stringify(body.items))
+      if (Array.isArray(body.refs)) art.refs = JSON.parse(JSON.stringify(body.refs))
       doc.artifacts.push(art); doc.revision++; doc.updatedAt = at
       return awReply(doc, { artifact: art })
     }
@@ -452,6 +453,10 @@ function makeFetch() {
         }
       } else if (art.payload && art.payload.kind === 'plan_append') {
         for (const item of selected) node.plan = (node.plan ? node.plan + '\n\n' : '') + item.after
+      } else if (art.type === 'work_draft') {
+        for (const item of selected) {
+          node.draft = art.payload.mode === 'replace' ? item.after : ((node.draft ? node.draft + '\n\n' : '') + item.after)
+        }
       } else return json({ error: '未知提案类型' }, 400)
       const versionId = 'v_r5_mock_' + (++server._r5Version || (server._r5Version = 1))
       server._r5Undo = server._r5Undo || {}
@@ -634,6 +639,36 @@ function makeFetch() {
     if (method === 'POST' && p === '/projects/p1/assistant/reviewer-response') {
       if (server.assistantReviewerResponseGate) await server.assistantReviewerResponseGate
       return json({ text: '回应稿草稿：\n1. 已核对审稿意见。\n2. 后续补强将按任务推进。', model: (body && body.model) || 'mock-fast', generatedAt: '2026-12-21T23:30:00.000Z' })
+    }
+    if (method === 'POST' && p === '/projects/p1/assistant/digest') {
+      server.digestCalls = server.digestCalls || []
+      server.digestCalls.push(JSON.parse(JSON.stringify(body || {})))
+      const cards = [{ id: 'b1c1', sourceId: 'n_p1', kind: 'note', title: '霍克思翻译观', points: ['偏好归化'], quotes: ['霍克思偏好归化'], themes: ['归化'], note: '角色：论点' }]
+      return sseResponse([
+        { type: 'start', totalItems: (body.items || []).length, totalBatches: 1, digestType: body.type || 'keypoints', skipped: [] },
+        { type: 'batch-start', index: 1, total: 1, itemCount: (body.items || []).length, chars: 120 },
+        { type: 'batch', index: 1, total: 1, cards, failures: [] },
+        { type: 'summary-start' },
+        { type: 'delta', text: '{"overview":' },
+        { type: 'done', payload: { kind: 'material_digest', digestType: body.type || 'keypoints', digestLabel: '提炼要点', overview: '两条材料都涉及翻译取舍。', groups: [{ title: '翻译策略', summary: '归化与读者接受。', cards: ['b1c1'] }], cards, skipped: [], aborted: false, droppedQuotes: 1 } },
+      ])
+    }
+    if (method === 'POST' && p === '/projects/p1/assistant/draft') {
+      server.draftCalls = server.draftCalls || []
+      server.draftCalls.push(JSON.parse(JSON.stringify(body || {})))
+      const mockRef = { sourceType: 'note', sourceId: 'n1', title: '霍克思翻译观', locator: '全文', excerpt: '霍克思偏好归化', included: true, citeIndex: 1, mode: 'fixed', origin: 'retrieval' }
+      if (body.stage === 'draft') {
+        return json({ stage: 'draft', chapterId: body.chapterId, chapterTitle: '第二章', mode: body.mode || 'append', sections: [], notes: '', missing: [{ paragraph: 2, note: '缺方法材料' }], paragraphs: [{ text: '这是按结构写出的初稿第一段。', evidence: ['R1'] }, { text: '这是第二段。', evidence: [] }], text: '这是按结构写出的初稿第一段。\n\n这是第二段。', needsReview: false, refs: [mockRef], linkedCount: 2, missingLinked: [], upcomingDraftChars: 12, baseFingerprint: 'fp_mock', model: body.model || 'mock-fast' })
+      }
+      return json({ stage: 'structure', chapterId: body.chapterId, chapterTitle: '第二章', sections: [{ order: 1, heading: '研究背景', points: ['说明缺口'], materials: ['M1', 'R1'], citations: [], missing: false }, { order: 2, heading: '方法', points: ['交代方法'], materials: [], citations: [], missing: true, missingNote: '缺方法材料' }], notes: '先背景后方法', missingCount: 1, needsReview: false, refs: [mockRef], linkedCount: 1, missingLinked: [], upcomingDraftChars: 12, baseFingerprint: 'fp_mock', model: body.model || 'mock-fast' })
+    }
+    if (method === 'POST' && p === '/projects/p1/assistant/relation') {
+      server.relationCalls = server.relationCalls || []
+      server.relationCalls.push(JSON.parse(JSON.stringify(body || {})))
+      if (!String((body && body.question) || '').trim()) return json({ error: '请先写下想让助手比较的两方或问题' }, 400)
+      if (String(body.question).includes('无命中')) return json({ rows: [], dropped: 0, droppedReasons: [], parsed: true, needsReview: false, refs: [], receipt: { included: [] }, model: '', note: '所选范围内没有检索到与问题相关的素材，未调用模型。' })
+      const relRef = { sourceType: 'note', sourceId: 'n1', title: '霍克思翻译观', locator: '全文', excerpt: '霍克思偏好归化', included: true, citeIndex: 1, mode: 'fixed', origin: 'retrieval' }
+      return json({ rows: [{ a: '归化', b: '读者接受', relation: '互补', quote: '霍克思偏好归化', refCite: 1, verified: true, unsupported: false }, { a: '归化', b: '异化', relation: '未找到直接依据', quote: '', refCite: 0, note: '', verified: false, unsupported: true }], dropped: 1, droppedReasons: ['第 2 行摘录不是 R1 片段里的原文（逐字核对未通过）'], parsed: true, needsReview: false, refs: [relRef], receipt: { included: [relRef] }, model: body.model || 'mock-fast', note: '' })
     }
     if (method === 'POST' && p === '/projects/p1/assistant/chat') {
       const q = String((body.messages || []).slice(-1)[0]?.content || '')
@@ -8166,6 +8201,160 @@ function cardsBeforeProjects(home) {
     /function toggleAssistantV2\(\)/.test(readClientFile('19z-ai-workspace.js')) && /toggleAssistantV2OrDrawer\(\)/.test(src19a))
   server.aiWorkspace = oldWsP1
   client.saveAppPrefs({ assistantWorkspaceV2: oldPrefP1 })
+}
+
+/* ── P2：素材整理 / 关联分析 / 起草本节（全屏中栏工具条 → 成果卡 → 写回） ── */
+{
+  const oldPrefP2 = client.appPref('assistantWorkspaceV2', false)
+  const oldWsP2 = server.aiWorkspace
+  const oldOutlineP2 = JSON.parse(JSON.stringify(server.outline || []))
+  const oldNotesP2 = JSON.parse(JSON.stringify(server.notes || []))
+  const savedModelP2 = client.S.ui.model
+  server.outline = JSON.parse(JSON.stringify(outline))
+  client.S.ui.model = { provider: 'mock', model: 'mock-fast' }
+  client.saveAppPrefs({ assistantWorkspaceV2: true })
+  server.aiWorkspace = {
+    schema: 1, revision: 5, activeSessionId: 's_p2', updatedAt: '2026-12-25T11:00:00.000Z',
+    sessions: [{
+      id: 's_p2', title: 'P2 整理对话', createdAt: '2026-12-25T10:30:00.000Z', updatedAt: '2026-12-25T10:40:00.000Z',
+      scope: { v: 1, bounded: true, items: [{ kind: 'chapter', id: 'c2', role: 'read' }, { kind: 'note', id: 'n1', role: 'read' }] },
+      messages: [{ id: 'm_p2_u', role: 'user', at: '2026-12-25T10:31:00.000Z', content: '请帮我整理这两条素材', status: 'done' }],
+    }],
+    artifacts: [],
+  }
+  await client.selectProject('p1'); await sleep(50)
+  client.S.ui.mode = 'write'; client.S.ui.selectedChapterId = 'c2'
+  client.render(); await sleep(20)
+  const p2Top = host.querySelector('[data-ai-global-btn]')
+  if (p2Top) fire(p2Top, 'click', {})
+  await sleep(60)
+  const confirmBtnOf = async label => {
+    const btn = Array.from(doc.body.querySelectorAll('.wd-modal .wd-btn')).find(b => textOf(b) === label)
+    if (btn) fire(btn, 'click', {})
+    await sleep(90)
+    return !!btn
+  }
+  const tools = host.querySelector('[data-aw-p2-tools]')
+  check('P2：全屏中栏输入框下出现「整理素材（按范围条目数） / 类型 / 关联分析 / 起草本节」工具条',
+    !!tools && !!tools.querySelector('[data-aw-digest-run]') && textOf(tools.querySelector('[data-aw-digest-run]')).includes('整理素材（2）')
+      && !!tools.querySelector('[data-aw-digest-type]') && tools.querySelectorAll('[data-aw-digest-type] option').length === 5
+      && !!tools.querySelector('[data-aw-relation-run]') && !!tools.querySelector('[data-aw-draft-run]'))
+  const dSel = tools.querySelector('[data-aw-digest-type]')
+  dSel.value = 'argument'
+  fire(dSel, 'change', { target: dSel, currentTarget: dSel })
+  check('P2：整理类型下拉写回 S.ui.awStudio.digestType', client.S.ui.awStudio.digestType === 'argument', client.S.ui.awStudio.digestType)
+  // 素材整理：确认 → SSE → material_digest 成果（不自动写笔记）
+  const dBefore = (server.digestCalls || []).length
+  fire(host.querySelector('[data-aw-digest-run]'), 'click', {})
+  await sleep(30)
+  const modal1 = doc.body.querySelector('.wd-modal')
+  check('P2：点「整理素材」先弹确认框（说明分批上限、不改任何原文）', !!modal1 && textOf(modal1).includes('不改任何原文') && textOf(modal1).includes('12 项'))
+  await confirmBtnOf('开始整理'); await sleep(120)
+  const dc = (server.digestCalls || []).slice(dBefore)
+  const p2Arts = () => client.assistantV2State.workspace.artifacts
+  check('P2：确认后 POST /assistant/digest（带 type 与范围 items），完成后存为 material_digest 成果并展开卡片',
+    dc.length === 1 && dc[0].type === 'argument' && dc[0].items.length === 2 && dc[0].items[0].kind === 'chapter' && dc[0].items[0].id === 'c2'
+      && p2Arts().some(a => a.type === 'material_digest' && a.payload.kind === 'material_digest' && a.payload.cards.length === 1)
+      && !!host.querySelector('[data-aw-material-digest]') && !!host.querySelector('[data-aw-digest-card="b1c1"]')
+      && textOf(host.querySelector('[data-aw-material-digest]')).includes('两条材料都涉及翻译取舍') && textOf(host.querySelector('[data-aw-material-digest]')).includes('原句已逐字核对'))
+  const notesBefore = (server.notes || []).length
+  fire(host.querySelector('[data-aw-digest-save-note]'), 'click', {})
+  await sleep(30)
+  const modal2 = doc.body.querySelector('.wd-modal')
+  check('P2：点「存为整理笔记」先确认（说明只新建一条笔记、标签 AI 整理、不改原文）', !!modal2 && textOf(modal2).includes('不改原文') && textOf(modal2).includes('AI 整理'))
+  await confirmBtnOf('存为笔记'); await sleep(90)
+  const noteNew = (server.notes || [])[(server.notes || []).length - 1]
+  check('P2：确认后新建整理笔记（kind=markdown、标签 AI 整理+素材整理、含分组与条目引文）',
+    (server.notes || []).length === notesBefore + 1 && noteNew.kind === 'markdown' && noteNew.tags.includes('AI 整理') && noteNew.tags.includes('素材整理')
+      && String(noteNew.content).includes('# 素材整理') && String(noteNew.content).includes('## 翻译策略') && String(noteNew.content).includes('「霍克思偏好归化」'))
+  // 关联分析：输入框为空时不发请求；有输入则先确认再分析并保存 relation_map 成果
+  client.assistantV2State.draft = ''
+  const rBefore = (server.relationCalls || []).length
+  fire(host.querySelector('[data-aw-relation-run]'), 'click', {})
+  await sleep(30)
+  check('P2：输入框为空时点「关联分析」不发请求、不弹确认框', !doc.body.querySelector('.wd-modal') && (server.relationCalls || []).length === rBefore)
+  client.assistantV2State.draft = '归化与读者接受有什么关系'
+  fire(host.querySelector('[data-aw-relation-run]'), 'click', {})
+  await sleep(30)
+  const modal3 = doc.body.querySelector('.wd-modal')
+  check('P2：点「关联分析」先确认（说明只依据范围素材、摘录逐字核对、不改正文）', !!modal3 && textOf(modal3).includes('逐字核对') && textOf(modal3).includes('不改任何正文'))
+  await confirmBtnOf('开始分析'); await sleep(120)
+  const rc = (server.relationCalls || []).slice(rBefore)
+  check('P2：确认后 POST /assistant/relation（带输入框问题与范围），返回行存为 relation_map 成果（带 refs）；卡片标出「未找到直接依据」',
+    rc.length === 1 && rc[0].question === '归化与读者接受有什么关系' && rc[0].scope && rc[0].scope.items.length === 2
+      && p2Arts().some(a => a.type === 'relation_map' && a.payload.rows.length === 2 && a.payload.dropped === 1 && Array.isArray(a.refs) && a.refs.length === 1)
+      && !!host.querySelector('[data-aw-relation-map]') && host.querySelectorAll('[data-aw-relation-row]').length === 2
+      && !!host.querySelector('[data-aw-relation-row].is-unsupported')
+      && textOf(host.querySelector('[data-aw-relation-map]')).includes('互补') && textOf(host.querySelector('[data-aw-relation-map]')).includes('未找到直接依据'))
+  // 范围添加弹窗：历史对话（未关闭保留历史时）可作为范围来源
+  fire(host.querySelector('[data-aw-scope-add]'), 'click', {})
+  await sleep(30)
+  const scopeDlg = doc.body.querySelector('.wd-modal')
+  check('P2：范围添加弹窗列出「历史对话」（可把之前讲过的内容指定给助手看）',
+    !!scopeDlg && !!scopeDlg.querySelector('[data-aw-scope-pick="chat|s_p2"]') && textOf(scopeDlg).includes('历史对话'))
+  client.closeModal(true); await sleep(20)
+  // 起草本节第一步：结构提案（不改正文）
+  const draftBefore = (server.draftCalls || []).length
+  fire(host.querySelector('[data-aw-draft-run]'), 'click', {})
+  await sleep(30)
+  const modal4 = doc.body.querySelector('.wd-modal')
+  check('P2：点「起草本节」先确认（第一步只出结构提案、不改正文；本节已有正文会再问续写 / 整节重写）',
+    !!modal4 && textOf(modal4).includes('结构提案') && textOf(modal4).includes('不会改正文') && textOf(modal4).includes('续写 / 整节重写'))
+  await confirmBtnOf('生成结构提案'); await sleep(120)
+  const dc2 = (server.draftCalls || []).slice(draftBefore)
+  const structArt = p2Arts().filter(a => a.type === 'structure_proposal' && a.payload.kind === 'chapter_structure').pop()
+  check('P2：结构提案成果（读 c2，payload=chapter_structure；卡片显示 2 段 / 缺材料标记 / 精读与检索片段数，带续写与整节重写按钮）',
+    dc2.length === 1 && dc2[0].stage === 'structure' && dc2[0].chapterId === 'c2'
+      && !!structArt && structArt.payload.sections.length === 2 && structArt.payload.missingCount === 1 && structArt.payload.linkedCount === 1
+      && !!host.querySelector('[data-aw-structure-proposal]') && host.querySelectorAll('[data-aw-structure-sec]').length === 2
+      && !!host.querySelector('[data-aw-structure-missing]') && !!host.querySelector('[data-aw-draft-append]') && !!host.querySelector('[data-aw-draft-replace]')
+      && textOf(host.querySelector('[data-aw-structure-proposal]')).includes('缺材料'))
+  // 第二步：整节重写初稿 → work_draft 成果卡
+  fire(host.querySelector('[data-aw-draft-replace]'), 'click', {})
+  await sleep(30)
+  const modal5 = doc.body.querySelector('.wd-modal')
+  check('P2：点「整节重写初稿」先确认（说明初稿先成成果卡、应用时才写入并自动建快照）', !!modal5 && textOf(modal5).includes('整节重写') && textOf(modal5).includes('快照'))
+  await confirmBtnOf('生成整节重写初稿'); await sleep(120)
+  const dc3 = (server.draftCalls || []).slice(draftBefore)
+  const wdArt = p2Arts().filter(a => a.type === 'work_draft').pop()
+  check('P2：第二步 POST /assistant/draft stage=draft（mode=replace，带已确认的 2 段结构），保存 work_draft（item.after=整段初稿、base.fingerprint）',
+    dc3.length === 2 && dc3[1].stage === 'draft' && dc3[1].chapterId === 'c2' && dc3[1].mode === 'replace' && dc3[1].structure.sections.length === 2
+      && !!wdArt && wdArt.items.length === 1 && wdArt.items[0].after.includes('初稿第一段') && wdArt.base.fingerprint === 'fp_mock'
+      && !!host.querySelector('[data-aw-work-draft]') && host.querySelectorAll('[data-aw-work-para]').length === 2 && !!host.querySelector('[data-aw-apply-work-draft]')
+      && textOf(host.querySelector('[data-aw-work-draft]')).includes('尚未写入正文'))
+  // 应用写回：先确认 → apply → 正文被整节替换，pending 按钮消失并出现「撤销应用」
+  const applyBefore = calls.filter(c => c.method === 'POST' && /\/assistant\/artifacts\/[\w-]+\/apply$/.test(c.path)).length
+  fire(host.querySelector('[data-aw-apply-work-draft]'), 'click', {})
+  await sleep(30)
+  const modal6 = doc.body.querySelector('.wd-modal')
+  check('P2：点「整节替换到本章节」先确认（说明写入前自动建版本快照、可撤销）', !!modal6 && textOf(modal6).includes('写入前会创建自动版本快照'))
+  await confirmBtnOf('写入正文'); await sleep(120)
+  const applyCalls = calls.filter(c => c.method === 'POST' && /\/assistant\/artifacts\/[\w-]+\/apply$/.test(c.path)).slice(applyBefore)
+  const findC2 = () => client.S.data.outline.map(n => [n, ...(n.children || [])]).flat().find(n => n.id === 'c2')
+  check('P2：确认后调 apply（itemIds=[wd_1]）→ 正文被整节替换；成果卡出现「撤销应用」',
+    applyCalls.length === 1 && applyCalls[0].body.itemIds.length === 1 && applyCalls[0].body.itemIds[0] === 'wd_1'
+      && !!findC2() && String(findC2().draft).includes('初稿第一段') && !String(findC2().draft).includes('已经写了一段')
+      && !host.querySelector('[data-aw-apply-work-draft]') && !!host.querySelector('[data-aw-undo]'),
+    { calls: applyCalls.length, draft: findC2() && findC2().draft, undo: !!host.querySelector('[data-aw-undo]') })
+  // 撤销应用：恢复到应用前正文
+  fire(host.querySelector('[data-aw-undo]'), 'click', {})
+  await sleep(30)
+  const modal7 = doc.body.querySelector('.wd-modal')
+  check('P2：点「撤销应用」先确认（说明恢复到应用前快照）', !!modal7 && textOf(modal7).includes('恢复到应用前快照'))
+  await confirmBtnOf('撤销应用'); await sleep(120)
+  check('P2：撤销后正文恢复为应用前的「已经写了一段。」，成果卡回到可再次应用', String(findC2().draft).includes('已经写了一段') && !!host.querySelector('[data-aw-apply-work-draft]'), findC2() && findC2().draft)
+  // 静态接线
+  const src19zj = readClientFile('19zj-p2-flow.js')
+  check('P2 静态：19zj 渲染层不直连 api / postSse（请求走 18d 的 streamAssistantDigestRequest / runAssistantDraftRequest / runAssistantRelationRequest）',
+    !/[^A-Za-z]api\(/.test(src19zj) && !/postSse\(/.test(src19zj)
+      && /streamAssistantDigestRequest\(/.test(src19zj) && /runAssistantDraftRequest\(/.test(src19zj) && /runAssistantRelationRequest\(/.test(src19zj))
+  server.outline = oldOutlineP2
+  server.notes = oldNotesP2
+  server.aiWorkspace = oldWsP2
+  client.saveAppPrefs({ assistantWorkspaceV2: oldPrefP2 })
+  client.S.ui.model = savedModelP2
+  client.S.ui.awStudio.digestType = 'keypoints'
+  client.render()
 }
 
 /* ── R4：关键词检索回执 → 真实采用 / 省略 → 证据表成果（先确认） ── */

@@ -7,6 +7,8 @@
     const ASSISTANT_V2_ARTIFACT_LABELS = {
       answer: '回答分析',
       evidence_table: '证据表',
+      material_digest: '素材整理',
+      relation_map: '关联分析',
       structure_proposal: '结构提案',
       work_draft: '工作稿',
       review_report: '审阅报告',

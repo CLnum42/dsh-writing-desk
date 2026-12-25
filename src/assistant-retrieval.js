@@ -7,176 +7,35 @@
  * 可用 src/retrieval-index.js 的持久缓存（<dataDir>/derived/index/，可再生产物，不进备份与 Git）避免重复分词。
  */
 import { createHash } from 'node:crypto'
-import { flattenOutline, numberingOf } from './outline.js'
-import { notePreviewText } from './util.js'
-import { creatorNames, refYear } from './citations.js'
-import { planningPlainText } from './shared/rich-text.js'
 import { ASSISTANT_MEMORY_LABELS } from './assistant-memory.js'
 import { normalizeReceiptScope, scopeReceipt, scopeReadChunks } from './assistant-scope.js'
+import {
+  RETRIEVAL_VERSION, RETRIEVAL_CHUNK_CHARS, RETRIEVAL_OVERLAP_CHARS, RETRIEVAL_SOURCE_ORDER, RETRIEVAL_SOURCE_LABELS,
+  RETRIEVAL_MAX_PER_SOURCE, RETRIEVAL_MAX_PER_SOURCE_FULLTEXT,
+  cleanText, cleanLabel, retrievalTokens, chunkRetrievalText, planPlainOf, refProfileOf,
+} from './assistant-retrieval-index.js'
 
-export const RETRIEVAL_VERSION = 'r7-scope-cite'
+export {
+  RETRIEVAL_VERSION, RETRIEVAL_CHUNK_CHARS, RETRIEVAL_OVERLAP_CHARS, RETRIEVAL_SOURCE_ORDER, RETRIEVAL_SOURCE_LABELS,
+  cleanText, cleanLabel, retrievalTokens, chunkRetrievalText, planPlainOf, refProfileOf, buildRetrievalIndex,
+} from './assistant-retrieval-index.js'
+
 export const RETRIEVAL_MAX_CANDIDATES = 12
 export const RETRIEVAL_MAX_INCLUDED = 6
 export const RETRIEVAL_MAX_INCLUDED_READ = 12
-export const RETRIEVAL_CHUNK_CHARS = 600
 export const RETRIEVAL_TOTAL_CHARS = 8000
-export const RETRIEVAL_OVERLAP_CHARS = 80
-/** B2：每来源（同 sourceType + sourceId）最多 2 条候选，避免任一长来源把其它来源挤掉。 */
-export const RETRIEVAL_MAX_PER_SOURCE = 2
+const RETRIEVAL_MAX_TOTAL_CHARS = 16000
+/** P2：任务预算档位（服务端钳制上限；客户端只展示回执数字）。qa / read 与 P1 一致，新增 draft / digest。 */
+const RETRIEVAL_BUDGET_MODES = Object.freeze({
+  qa: { maxCandidates: 12, maxIncluded: 6, maxTotalChars: 8000 },
+  read: { maxCandidates: 12, maxIncluded: 12, maxTotalChars: 8000 },
+  draft: { maxCandidates: 12, maxIncluded: 12, maxTotalChars: 16000 },
+  digest: { maxCandidates: 12, maxIncluded: 12, maxTotalChars: 12000 },
+})
 /** 同一对象 / 钉住来源的候选分数加权（不排除范围外候选）。 */
 export const RETRIEVAL_SCOPE_BOOST = 1.2
 
-export const RETRIEVAL_SOURCE_ORDER = Object.freeze(['chapter', 'plan', 'outline', 'note', 'annotation', 'ref'])
-export const RETRIEVAL_SOURCE_LABELS = Object.freeze({
-  chapter: '章节正文', plan: '章节规划', outline: '大纲', note: '作者笔记',
-  annotation: '批注', ref: '文献',
-})
-
-const STOP_WORDS = new Set(['the', 'and', 'for', 'with', 'from', 'that', 'this', 'into', 'are', 'was', 'were', 'not', 'but'])
 const sha256 = text => createHash('sha256').update(String(text == null ? '' : text)).digest('hex')
-export const cleanText = value => String(value == null ? '' : value).replace(/\r\n?/g, '\n').replace(/\u0000/g, '')
-export const cleanLabel = (value, max = 400) => cleanText(value).replace(/\s+/g, ' ').trim().slice(0, max)
-
-/** 英文单词 + 中文二元切片；只用于 v1 关键词评分，绝不把它称为语义检索。 */
-export function retrievalTokens(text) {
-  const freq = new Map()
-  const s = cleanText(text).normalize('NFKC').toLowerCase()
-  const add = token => {
-    if (!token || token.length < 2 || STOP_WORDS.has(token)) return
-    freq.set(token, (freq.get(token) || 0) + 1)
-  }
-  for (const m of s.matchAll(/[a-z0-9][a-z0-9_'-]*/g)) {
-    const w = m[0]
-    add(w)
-    if (w.length > 5) add(w.slice(0, 5))
-  }
-  for (const run of s.match(/[\u3400-\u9fff]+/g) || []) {
-    if (run.length === 1) add(run)
-    for (let i = 0; i < run.length - 1; i++) add(run.slice(i, i + 2))
-  }
-  return freq
-}
-
-/** 按段落 / 句末边界切 600 字以内片段；start/end 是相对该来源纯文本的字符偏移。 */
-export function chunkRetrievalText(text, { maxChars = RETRIEVAL_CHUNK_CHARS, overlap = RETRIEVAL_OVERLAP_CHARS } = {}) {
-  const s = cleanText(text)
-  if (!s.trim()) return []
-  const max = Math.max(80, Math.min(600, Math.round(Number(maxChars) || RETRIEVAL_CHUNK_CHARS)))
-  const ov = Math.max(0, Math.min(Math.round(Number(overlap) || 0), Math.floor(max * 0.35)))
-  const out = []
-  let pos = 0
-  while (pos < s.length) {
-    let end = Math.min(s.length, pos + max)
-    if (end < s.length) {
-      const floor = pos + Math.max(40, Math.floor(max * 0.55))
-      for (let i = end; i > floor; i--) {
-        if ('\n。！？；.!?;'.includes(s[i - 1])) { end = i; break }
-      }
-    }
-    let a = pos
-    let b = end
-    while (a < b && /\s/.test(s[a])) a++
-    while (b > a && /\s/.test(s[b - 1])) b--
-    if (b > a) {
-      const t = s.slice(a, b)
-      out.push({ text: t, start: a, end: b, hash: sha256(t) })
-    }
-    if (end >= s.length) break
-    pos = Math.max(pos + 1, end - ov)
-  }
-  return out
-}
-
-export function planPlainOf(node) {
-  return planningPlainText(node, cleanText)
-}
-
-/**
- * 文献题录摘要文本（上下文「参考文献」与检索索引共用）。
- * collapse=true 时压缩空白（上下文引文的 display 口径）；titleMax / whereMax > 0 时按上限截断。
- */
-export function refProfileOf(ref, { titleMax = 0, whereMax = 0, collapse = false } = {}) {
-  const authors = creatorNames(ref).join(', ')
-  const label = (value, max) => {
-    const text = cleanText(value)
-    const cleaned = collapse ? text.replace(/\s+/g, ' ').trim() : text.trim()
-    return max > 0 ? cleaned.slice(0, max) : cleaned
-  }
-  const title = label(ref.title, titleMax) || '未命名文献'
-  const year = refYear(ref)
-  const where = label(ref.publicationTitle || ref.publisher || ref.university || '', whereMax)
-  const abstract = cleanText(ref.abstractNote).trim()
-  return {
-    title,
-    text: [
-      title,
-      [authors, year, where].filter(Boolean).join(' · '),
-      abstract ? `摘要：${abstract}` : '',
-    ].filter(Boolean).join('\n'),
-  }
-}
-
-
-/**
- * 建立确定性索引：章节正文 / 规划 / 大纲、作者笔记、Zotero 批注、文献题录与摘要。
- * 旧的 files / fulltexts 形参即使被调用方传入也会被忽略。
- */
-export function buildRetrievalIndex({ chapters = [], notes = [], refs = [] } = {}) {
-  const chunks = []
-  const seen = new Set()
-  const stats = { chapter: 0, plan: 0, outline: 0, note: 0, annotation: 0, ref: 0, sources: 0 }
-  const push = (sourceType, sourceId, title, text, locatorBase) => {
-    if (!sourceId) return
-    let order = 0
-    for (const part of chunkRetrievalText(text)) {
-      const chunkId = `${sourceType}_${sha256(sourceId).slice(0, 12)}_${order}_${part.hash.slice(0, 8)}`
-      if (seen.has(chunkId)) continue
-      seen.add(chunkId)
-      chunks.push({
-        chunkId, sourceType, sourceId: String(sourceId), title: cleanLabel(title || '未命名来源'),
-        locator: `${locatorBase || '字符'} ${part.start}–${part.end}`,
-        text: part.text, hash: part.hash, start: part.start, end: part.end,
-      })
-      stats[sourceType] = (stats[sourceType] || 0) + 1
-      order += 1
-    }
-    stats.sources += 1
-  }
-
-  for (const note of Array.isArray(notes) ? notes : []) {
-    if (!note || !note.id) continue
-    const kind = note.kind === 'zotero-annotation' ? 'annotation' : 'note'
-    const text = notePreviewText(note.content, Infinity)
-    push(kind, note.id, note.title || '未命名笔记', text, '字符')
-  }
-  for (const ref of Array.isArray(refs) ? refs : []) {
-    if (!ref || ref.status === 'missing') continue
-    const id = String(ref.key || ref.id || '').trim()
-    if (!id) continue
-    const built = refProfileOf(ref)
-    push('ref', id, built.title, built.text, ref.abstractNote ? '摘要 / 字符' : '题录 / 字符')
-  }
-  const flat = flattenOutline(chapters)
-  const nums = numberingOf(chapters)
-  for (const { node } of flat) {
-    if (!node || !node.id) continue
-    const num = nums.get(node.id)
-    const name = `${num ? num.number + ' ' : ''}${node.title || '未命名章节'}`
-    if (String(node.draft || '').trim()) push('chapter', node.id, name, node.draft, '字符')
-    const planText = planPlainOf(node)
-    if (planText) push('plan', node.id, `规划 · ${name}`, planText, '字符')
-    const outlineText = [`章节：${name}`, node.requirement ? `写作要求：${node.requirement}` : '', node.targetWords ? `目标字数：${node.targetWords}` : ''].filter(Boolean).join('\n')
-    if (outlineText) push('outline', node.id, `大纲 · ${name}`, outlineText, '整节')
-  }
-
-  const avgLen = chunks.length ? chunks.reduce((n, c) => n + c.text.length, 0) / chunks.length : 1
-  const fingerprint = sha256(`version=${RETRIEVAL_VERSION}\n` + chunks.map(c => `${c.chunkId}|${c.hash}|${c.start}|${c.end}`).sort().join('\n'))
-  return {
-    version: RETRIEVAL_VERSION,
-    indexVersion: `r4idx_${fingerprint.slice(0, 20)}`,
-    chunks, avgLen, stats: { ...stats, chunks: chunks.length },
-  }
-}
 
 /** 每块的分词表只算一次：持久索引缓存会预先挂上不可枚举的 _tfMap / _titleTfMap。 */
 function cachedTokens(chunk, prop, text) {
@@ -280,6 +139,10 @@ function candidateFromChunk(chunk, baseMode, rank, score, origin) {
     ...(chunk.truncated || fullText.length > excerpt.length
       ? { truncated: true, sourceChars: Number(chunk.sourceChars) || fullText.length }
       : { truncated: false }),
+    ...(chunk.fulltext ? { fulltext: true } : {}),
+    ...(chunk.page != null ? { page: chunk.page } : {}),
+    ...(chunk.section ? { section: chunk.section } : {}),
+    ...(chunk.pageLabel && chunk.fulltext ? { locator: `p.${chunk.page != null ? chunk.page : '?'}${chunk.section ? ` · § ${chunk.section}` : ''} · ${chunk.locator}` } : {}),
   }
 }
 
@@ -292,10 +155,11 @@ function candidateFromChunk(chunk, baseMode, rank, score, origin) {
 export function buildRetrievalReceipt(index, {
   query = '', queries = null, object = null, pins = null, budgetMode = 'qa', scope = null,
   maxCandidates = RETRIEVAL_MAX_CANDIDATES, maxIncluded = null, maxChars = RETRIEVAL_CHUNK_CHARS,
-  maxTotalChars = RETRIEVAL_TOTAL_CHARS,
+  maxTotalChars = null,
 } = {}) {
   const sc = normalizeReceiptScope(scope)
-  const mode = budgetMode === 'read' ? 'read' : 'qa'
+  const mode = Object.prototype.hasOwnProperty.call(RETRIEVAL_BUDGET_MODES, budgetMode) ? budgetMode : 'qa'
+  const modeCfg = RETRIEVAL_BUDGET_MODES[mode]
   const q = cleanText(query).trim().slice(0, 2000)
   const qList = []
   for (const raw of (Array.isArray(queries) && queries.length ? queries : [q])) {
@@ -304,10 +168,10 @@ export function buildRetrievalReceipt(index, {
     if (qList.length >= 3) break
   }
   const capCand = Math.max(1, Math.min(50, Math.round(Number(maxCandidates) || RETRIEVAL_MAX_CANDIDATES)))
-  const defaultInc = mode === 'read' ? RETRIEVAL_MAX_INCLUDED_READ : RETRIEVAL_MAX_INCLUDED
+  const defaultInc = modeCfg.maxIncluded
   const capInc = Math.max(1, Math.min(capCand, Math.round(Number(maxIncluded == null ? defaultInc : maxIncluded) || defaultInc)))
   const capChar = Math.max(100, Math.min(RETRIEVAL_CHUNK_CHARS, Math.round(Number(maxChars) || RETRIEVAL_CHUNK_CHARS)))
-  const capTotal = Math.max(600, Math.min(RETRIEVAL_TOTAL_CHARS, Math.round(Number(maxTotalChars) || RETRIEVAL_TOTAL_CHARS)))
+  const capTotal = Math.max(600, Math.min(RETRIEVAL_MAX_TOTAL_CHARS, Math.round(Number(maxTotalChars == null ? modeCfg.maxTotalChars : maxTotalChars) || modeCfg.maxTotalChars)))
   const queryTokens = [...retrievalTokens(q).keys()]
   if (!q) {
     return {
@@ -377,7 +241,9 @@ export function buildRetrievalReceipt(index, {
   for (const c of rankedRaw) {
     const k = `${c.sourceType}|${c.sourceId}`
     const n = perSource.get(k) || 0
-    if (n >= RETRIEVAL_MAX_PER_SOURCE) continue
+    // P2：全文笔记每来源最多 4 条（其余仍 2 条），总预算不变
+    const maxPer = c.fulltext ? RETRIEVAL_MAX_PER_SOURCE_FULLTEXT : RETRIEVAL_MAX_PER_SOURCE
+    if (n >= maxPer) continue
     perSource.set(k, n + 1)
     ranked.push(c)
   }

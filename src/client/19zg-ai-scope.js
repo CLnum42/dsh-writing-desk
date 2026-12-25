@@ -7,7 +7,7 @@
      * 右栏账本四段：范围 / 本轮实际送入 / 此前对话 / 项目约定。 */
 
     const ASSISTANT_SCOPE_KIND_LABELS = {
-      chapter: '正文', plan: '规划', note: '笔记', annotation: '批注', ref: '文献',
+      chapter: '正文', plan: '规划', note: '笔记', annotation: '批注', ref: '文献', chat: '历史对话',
     }
     const ASSISTANT_SCOPE_LIMIT = 60
     const ASSISTANT_SCOPE_READ_LIMIT = 12
@@ -87,6 +87,11 @@
       if (kind === 'ref') {
         const r = (S.data.refs || []).find(x => x && (x.key === id || x.id === id))
         return (r && String(r.title || '').trim()) || title || '已删除的文献'
+      }
+      if (kind === 'chat') {
+        const list = (assistantV2State.workspace && Array.isArray(assistantV2State.workspace.sessions)) ? assistantV2State.workspace.sessions : []
+        const sess = list.find(x => x && x.id === id)
+        return (sess && String(sess.title || '').trim()) || title || '已删除的对话'
       }
       return title || String(id || '未命名')
     }
@@ -182,10 +187,18 @@
     /** 范围添加弹窗：列表来自已加载的项目数据（与「钉住参考」同一份候选）。 */
     function assistantScopeOpenPicker(session) {
       if (!session || !S.data.project) return
-      const all = assistantV2PinCandidates()
+      const all = assistantV2PinCandidates().slice()
+      // P2：历史对话也可加入范围（仅当作者没有关闭「保留对话历史」时列出）
+      if (appPref('aiRetainChats', true) !== false) {
+        const chats = (assistantV2State.workspace && Array.isArray(assistantV2State.workspace.sessions)) ? assistantV2State.workspace.sessions : []
+        for (const sess of chats) {
+          if (!sess || !sess.id) continue
+          all.push({ sourceType: 'chat', sourceId: String(sess.id), title: String(sess.title || '新对话'), locator: '', hint: '历史对话' })
+        }
+      }
       const have = new Set(assistantScopeOfSession(session).items.map(it => `${it.kind}|${it.id}`))
       const kindOf = x => x.sourceType
-      const qIn = h('input', { class: 'wd-input', type: 'search', placeholder: '搜索要加入范围的正文 / 规划 / 笔记 / 批注 / 文献…', dataset: { awScopeSearch: '1' }, 'aria-label': '搜索范围候选' })
+      const qIn = h('input', { class: 'wd-input', type: 'search', placeholder: '搜索要加入范围的正文 / 规划 / 笔记 / 批注 / 文献 / 历史对话…', dataset: { awScopeSearch: '1' }, 'aria-label': '搜索范围候选' })
       const seg = h('div', { class: 'wd-aw-scope-seg', role: 'radiogroup', 'aria-label': '加入后的读法' })
       let role = S.ui.awStudio.scopeRole === 'read' ? 'read' : 'search'
       const paintSeg = () => {
@@ -270,7 +283,7 @@
         h('div', { class: 'wd-aw-led-row' },
           toggle,
           h('button', {
-            class: 'wd-aw-mini-btn', type: 'button', dataset: { awScopeAdd: '1' }, title: '把正文 / 规划 / 笔记 / 批注 / 文献加入会话范围',
+            class: 'wd-aw-mini-btn', type: 'button', dataset: { awScopeAdd: '1' }, title: '把正文 / 规划 / 笔记 / 批注 / 文献 / 历史对话加入会话范围',
             onClick: () => assistantScopeOpenPicker(session),
           }, '＋ 添加范围'),
         ),

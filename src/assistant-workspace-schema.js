@@ -19,7 +19,7 @@ export const WORKSPACE_TOTAL_CHARS_LIMIT = 8000000   // B3-2：300 万 → 800 �
 export const WORKSPACE_OBJECT_KINDS = Object.freeze([
   'chapter', 'subtree', 'chapters', 'selection', 'note', 'note-group', 'full', 'project',
 ])
-export const WORKSPACE_REF_TYPES = Object.freeze(['chapter', 'plan', 'outline', 'note', 'annotation', 'ref', 'refFulltext', 'fileChunk'])
+export const WORKSPACE_REF_TYPES = Object.freeze(['chapter', 'plan', 'outline', 'note', 'annotation', 'ref', 'chat', 'refFulltext', 'fileChunk'])
 export const WORKSPACE_REF_MODES = Object.freeze(['fixed', 'retrieved', 'omitted'])
 export const WORKSPACE_REF_ORIGINS = Object.freeze(['object', 'pin', 'retrieval', 'read', 'scope'])
 export const WORKSPACE_PINS_LIMIT = 20
@@ -27,11 +27,11 @@ export const WORKSPACE_READ_REQUESTS_LIMIT = 3
 export const WORKSPACE_SCOPE_LIMIT = 60
 export const WORKSPACE_SCOPE_READ_LIMIT = 12
 // 批次 5 #10/#11：文献全文与「资料」下线后，助手不再能申请读取这两类材料（旧会话里的 refFulltext 引用仍保留为历史参考，只做题录预览）。
-export const WORKSPACE_READABLE_KINDS = Object.freeze(['chapter', 'plan', 'note', 'annotation', 'ref'])
+export const WORKSPACE_READABLE_KINDS = Object.freeze(['chapter', 'plan', 'note', 'annotation', 'ref', 'chat'])
 export const WORKSPACE_OMIT_REASONS = Object.freeze(['off', 'budget', 'duplicate', 'notRelevant', 'other'])
 export const WORKSPACE_ARTIFACT_TYPES = Object.freeze([
   'answer', 'evidence_table', 'structure_proposal', 'work_draft', 'review_report', 'revision_proposal',
-  'response_plan', 'research_gap', 'framework_compare', 'web_search', 'paper_card',
+  'response_plan', 'research_gap', 'framework_compare', 'web_search', 'paper_card', 'material_digest', 'relation_map',
 ])
 export const WORKSPACE_ARTIFACT_STATUSES = Object.freeze(['ready', 'applied', 'partially_applied', 'rejected', 'stale'])
 export const WORKSPACE_ITEM_STATUSES = Object.freeze(['pending', 'accepted', 'rejected', 'applied', 'stale'])
@@ -48,6 +48,8 @@ export const WORKSPACE_ARTIFACT_LABELS = {
   framework_compare: '理论框架比较',
   web_search: '外部检索',
   paper_card: '文献摘要卡',
+  material_digest: '素材整理',
+  relation_map: '关联分析',
 }
 const ARTIFACT_TYPE_LABELS = WORKSPACE_ARTIFACT_LABELS
 
@@ -340,11 +342,11 @@ export function normalizeMessage(raw, now) {
   return out
 }
 
-export function normalizeArtifactItem(raw) {
+export function normalizeArtifactItem(raw, { afterMax = 12000 } = {}) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
   const status = WORKSPACE_ITEM_STATUSES.includes(raw.status) ? raw.status : 'pending'
   const before = cleanText(raw.before, 12000)
-  const after = cleanText(raw.after, 12000)
+  const after = cleanText(raw.after, afterMax)
   const target = raw.target && typeof raw.target === 'object' && !Array.isArray(raw.target) ? safeObject(raw.target) : {}
   if (!Object.keys(target).length && !before && !after) return null
   const out = { id: cleanId(raw.id, 160) || idFor('item'), status, target, before, after }
@@ -389,7 +391,7 @@ export function normalizeArtifact(raw, now) {
     const seen = new Set()
     const items = []
     for (const item of raw.items) {
-      const it = normalizeArtifactItem(item)
+      const it = normalizeArtifactItem(item, { afterMax: type === 'work_draft' ? 60000 : 12000 })
       if (!it || seen.has(it.id)) continue
       seen.add(it.id)
       items.push(it)

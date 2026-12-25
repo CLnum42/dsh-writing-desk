@@ -132,7 +132,7 @@ const DEAD_EXPORT_BASELINE = {
   'src/ai-threads.js': ['AI_MESSAGE_CHARS_LIMIT', 'AI_THREADS_SCHEMA', 'AI_THREAD_TOTAL_CHARS_LIMIT', 'normalizeAiThreadScopeKey'],
   'src/assistant-context.js': ['READABLE_KIND_LABELS'],
   'src/assistant-memory.js': ['ASSISTANT_MEMORY_SCHEMA', 'ASSISTANT_MEMORY_TEXT_LIMIT', 'ASSISTANT_MEMORY_TYPES', 'emptyAssistantMemory'],
-  'src/assistant-retrieval.js': ['RETRIEVAL_MAX_PER_SOURCE', 'RETRIEVAL_OVERLAP_CHARS', 'RETRIEVAL_SCOPE_BOOST', 'RETRIEVAL_SOURCE_LABELS', 'retrievalObjectLabel'],
+  'src/assistant-retrieval.js': ['RETRIEVAL_SCOPE_BOOST', 'retrievalObjectLabel'],
   'src/assistant-workspace-schema.js': ['WORKSPACE_ARTIFACT_LABELS', 'WORKSPACE_ARTIFACT_TYPES', 'WORKSPACE_EXCERPT_CHARS_LIMIT', 'WORKSPACE_ITEM_STATUSES', 'WORKSPACE_OBJECT_KINDS', 'WORKSPACE_OMIT_REASONS', 'WORKSPACE_PAYLOAD_CHARS_LIMIT', 'WORKSPACE_READABLE_KINDS', 'WORKSPACE_READ_REQUESTS_LIMIT', 'WORKSPACE_REF_MODES', 'WORKSPACE_REF_ORIGINS', 'WORKSPACE_REF_TYPES', 'WORKSPACE_TOTAL_CHARS_LIMIT', 'emptyAssistantWorkspace', 'normalizeTurnSnapshot'],
   'src/assistant-writeback.js': ['WRITEBACK_CONTEXT_CHARS'],
   'src/citations.js': ['STYLE_IDS', 'shortAuthor'],

@@ -2222,6 +2222,21 @@ html[lang="en"] .wd-modal textarea { font-family: -apple-system, BlinkMacSystemF
 .wd-wchat-msg.is-assistant { background: var(--wd-bg); border: 1px solid var(--wd-border-soft); }
 .wd-wchat-acts { display: flex; align-items: center; flex-wrap: wrap; gap: var(--wd-s-u6); }
 @media (prefers-reduced-motion: reduce) { .wd-aw-st-back, .wd-aw-st-sess, .wd-aw-st-composer, .wd-aw-scope-chip { transition: none; } }
+/* P2：素材整理 / 关联分析 / 起草本节 */
+.wd-aw-p2-tools { display: flex; align-items: center; flex-wrap: wrap; gap: var(--wd-s-u5); }
+.wd-aw-p2-digesttype { flex: none; max-width: 9em; font-size: var(--wd-fs-micro); }
+.wd-aw-p2-digest, .wd-aw-p2-structure, .wd-aw-p2-workdraft, .wd-aw-p2-relations { display: flex; flex-direction: column; gap: var(--wd-s-u6); }
+.wd-aw-p2-overview { padding: var(--wd-s-u6) var(--wd-s-2); border-left: 2px solid var(--wd-border-soft); color: var(--wd-text2); }
+.wd-aw-p2-cards, .wd-aw-p2-groups, .wd-aw-p2-relations { display: flex; flex-direction: column; gap: var(--wd-s-u5); }
+.wd-aw-p2-card, .wd-aw-p2-sec, .wd-aw-p2-relrow, .wd-aw-p2-para { display: flex; flex-direction: column; gap: var(--wd-s-u3); padding: var(--wd-s-u6) var(--wd-s-2); border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-sm); background: var(--wd-bg1); }
+.wd-aw-p2-sec.is-missing { border-color: var(--wd-warn); }
+.wd-aw-p2-relrow.is-unsupported { background: var(--wd-bg2); }
+.wd-aw-p2-para .wd-aw-plan-text { white-space: pre-wrap; }
+.wd-aw-p2-points { margin: 0; padding-left: 1.2em; display: flex; flex-direction: column; gap: var(--wd-s-u2); font-size: var(--wd-fs-pane); line-height: 1.6; color: var(--wd-text2); }
+.wd-aw-p2-quotes { display: flex; flex-direction: column; gap: var(--wd-s-u3); }
+.wd-aw-p2-missing { display: flex; flex-direction: column; gap: var(--wd-s-u3); }
+.wd-aw-art-tag.is-muted { color: var(--wd-text3); }
+.wd-aw-art-tag.is-warn { color: var(--wd-warn); border-color: var(--wd-warn); }
 `
 
     /* 样式表按区域拆成 4 个源文件（01a–01d），按上面的顺序直接拼接；顺序即 CSS 级联顺序。 */

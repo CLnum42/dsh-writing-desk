@@ -193,7 +193,7 @@ let locatable = 0
 
 // ── P1：会话范围 scope 过滤 + 引用编号核验 + 三段式提示词 ──
 {
-  check('P1：RETRIEVAL_VERSION = r7-scope-cite', RETRIEVAL_VERSION === 'r7-scope-cite')
+  check('P2：RETRIEVAL_VERSION = r8-chat-fulltext', RETRIEVAL_VERSION === 'r8-chat-fulltext')
   const scope = { v: 1, bounded: true, items: [{ kind: 'chapter', id: 'c1', role: 'read' }, { kind: 'note', id: 'n_hedge', role: 'search' }] }
   // 查询只命中范围外的笔记（人物对白 → n_report），范围里只有 c1 精读 + n_hedge 可检索
   const r = buildRetrievalReceipt(index, { query: '人物对白 报道动词 笑道', object: null, scope })
@@ -243,4 +243,66 @@ let locatable = 0
     pr.prompt.includes('（范围内精读）') && pr.prompt.includes('R1') && pr.prompt.includes(String(r.included.length)),
     pr.prompt.slice(0, 240))
 }
+// ── P2：历史对话来源 / 全文笔记 / 预算档位 ──
+{
+  const sessions = [
+    { id: 's1', title: '大观园访谈', updatedAt: '2026-12-25T10:00:00Z', messages: [
+      { role: 'user', content: '大观园诗社怎么翻更自然？' },
+      { role: 'assistant', content: '大观园诗社在园林叙事里兼具节令与人物性格的提示作用，直译后补简短说明更稳。' },
+    ] },
+    { id: 's2', title: '空会话', updatedAt: '2026-12-24T10:00:00Z', messages: [] },
+  ]
+  const chatIndex = buildRetrievalIndex({ chapters, notes: allNotes, refs, sessions })
+  const chatChunks = chatIndex.chunks.filter(c => c.sourceType === 'chat')
+  check('P2 对话来源：sessions 入索引，标题「对话 · 会话名 · 日期」、locator 带消息序号',
+    chatChunks.length >= 2 && chatChunks[0].sourceId === 's1' && chatChunks[0].title.includes('对话 · 大观园访谈') && chatChunks[0].title.includes('2026-12-25') && /对话 第\d+条/.test(chatChunks[0].locator),
+    chatChunks.slice(0, 2).map(c => [c.title, c.locator]))
+  check('P2 对话来源：RETRIEVAL_SOURCE_ORDER 末尾是 chat，标签为「历史对话」', RETRIEVAL_SOURCE_ORDER[RETRIEVAL_SOURCE_ORDER.length - 1] === 'chat' && chatIndex.stats.chat === chatChunks.length)
+  const rcChat = buildRetrievalReceipt(chatIndex, { query: '大观园诗社 园林叙事', object: null })
+  const chatHit = [...(rcChat.included || []), ...(rcChat.candidates || [])].find(c => c.sourceType === 'chat')
+  check('P2 对话来源：关键词可命中历史对话（sourceType=chat）', !!chatHit && chatHit.title.includes('大观园访谈'), (rcChat.included || []).map(c => c.sourceType))
+  const noChat = buildRetrievalIndex({ chapters, notes: allNotes, refs, sessions: [] })
+  check('P2 对话来源：不传 sessions（aiRetainChats=false 等）就不索引对话', noChat.chunks.every(c => c.sourceType !== 'chat') && noChat.stats.chat === 0)
+
+  const padFt = '译者指纹的描写依赖句长分布、词汇密度与报道动词等可计量特征。'
+  const ftPara = (label, term, n = 12) => label + '：' + (term + padFt).repeat(n)
+  const ftBody = [
+    '[p.1] 引言', ftPara('引言', '研究背景与文体计量'),
+    ftPara('研究设计', '句长分布与词汇密度'), ftPara('研究设计补充', '副文本与文化专名'),
+    '## 研究发现', '[p.2] ' + ftPara('研究发现一', '句长分布与译者指纹').replace('研究发现一：', ''),
+    ftPara('研究发现二', '词汇密度与译者指纹'), ftPara('研究发现三', '报道动词与译者指纹'),
+    ftPara('研究发现四', '副文本与译者指纹'), ftPara('研究发现五', '文化专名与译者指纹'),
+  ].join('\n\n')
+  const ftIndex = buildRetrievalIndex({
+    chapters: [],
+    notes: [
+      { id: 'n_ft', title: '风格计量 · 笔记', tags: ['全文'], content: ftBody },
+      { id: 'n_plain', title: '普通笔记', content: ftBody.replace(/\[p\.\d+\]|## 研究发现/g, '') },
+      { id: 'n_ai', title: '整理笔记', tags: ['AI 整理', '素材整理'], content: '研究发现 译者指纹 独一无二整理词 整理结论。' },
+    ],
+    refs: [],
+  })
+  const ftChunks = ftIndex.chunks.filter(c => c.sourceId === 'n_ft')
+  const ftChunk = ftChunks.find(c => c.pageLabel && c.pageLabel.includes('§ 研究发现'))
+  check('P2 全文笔记：标签「全文」的笔记片段带 fulltext 与页 / 小节 locator',
+    ftChunks.length >= 4 && ftChunks.every(c => c.fulltext === true && typeof c.pageLabel === 'string' && c.pageLabel.includes('p.')) && !!ftChunk && ftChunk.page === 2 && ftChunk.pageLabel.includes('§ 研究发现'),
+    ftChunks.map(c => ({ locator: c.locator, pageLabel: c.pageLabel, page: c.page })))
+  const rFt = buildRetrievalReceipt(ftIndex, { query: '研究发现 译者指纹 句长分布 词汇密度 副文本', object: null })
+  const ftIncluded = (rFt.included || []).filter(c => c.sourceType === 'note' && c.sourceId === 'n_ft')
+  const plainIncluded = (rFt.included || []).filter(c => c.sourceType === 'note' && c.sourceId === 'n_plain')
+  check('P2 全文笔记：每来源上限放宽到 4 条（普通笔记仍 ≤2）', ftIncluded.length >= 3 && ftIncluded.length <= 4 && plainIncluded.length <= 2, { ft: ftIncluded.length, plain: plainIncluded.length })
+  check('P2 全文笔记：送入的片段保留 fulltext 与 locator（含 p. / §）', ftIncluded.every(c => c.fulltext === true && typeof c.locator === 'string' && c.locator.includes('p.')))
+  check('P2 AI 整理笔记：标签「AI 整理」的笔记不入索引（不作为原始证据）', ftIndex.chunks.every(c => c.sourceId !== 'n_ai'), ftIndex.chunks.filter(c => c.sourceId === 'n_ai').length)
+
+  const rDraft = buildRetrievalReceipt(index, { query: '人物对白 报道动词 译者风格 翻译策略', object: null, budgetMode: 'draft' })
+  const rDigest = buildRetrievalReceipt(index, { query: '人物对白 报道动词 译者风格 翻译策略', object: null, budgetMode: 'digest' })
+  const rQa = buildRetrievalReceipt(index, { query: '人物对白 报道动词 译者风格 翻译策略', object: null })
+  check('P2 预算档位：qa 仍 6 条 / 8000 字；draft 12 条 / 16000 字；digest 12 条 / 12000 字',
+    rQa.budget.maxIncluded === 6 && rQa.budget.maxTotalChars === 8000 && rQa.budget.budgetMode === 'qa'
+      && rDraft.budget.maxIncluded === 12 && rDraft.budget.maxTotalChars === 16000 && rDraft.budget.budgetMode === 'draft'
+      && rDigest.budget.maxIncluded === 12 && rDigest.budget.maxTotalChars === 12000 && rDigest.budget.budgetMode === 'digest')
+  const rUnknown = buildRetrievalReceipt(index, { query: '人物对白', object: null, budgetMode: 'anything' })
+  check('P2 预算档位：未知档位回退 qa（不接受客户端自定义超限）', rUnknown.budget.budgetMode === 'qa' && rUnknown.budget.maxTotalChars === 8000)
+}
+
 console.log(`\nassistant retrieval ok（${passed} 项；有答案 Top-1 ${top1Hits}/${evalQueries.length}）`)
