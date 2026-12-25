@@ -216,7 +216,10 @@
       if (!draft.length) addRow(null)
       const addBtn = h('button', { class: 'wd-btn wd-btn-sm', type: 'button', style: { marginTop: '6px' }, onClick: () => { const el = addRow(null); try { el.focus() } catch { /* ignore */ } } }, ic('plus', 12), '添加一条')
       const saveBtn = h('button', { class: 'wd-btn wd-btn-primary', type: 'button' }, '保存统一用词')
+      let modalOverlay = null
       saveBtn.addEventListener('click', async () => {
+        const pid = S.data.project && S.data.project.id
+        if (!pid) return
         const payload = []
         for (const rowEl of rows.querySelectorAll('.wd-term-row')) {
           const term = String((rowEl.querySelector('[data-term-field="term"]') || {}).value || '').trim()
@@ -229,11 +232,16 @@
         status.className = 'wd-form-hint'
         status.textContent = '正在保存…'
         try {
-          const r = await saveTerminologyRequest(S.data.project.id, payload)
+          const r = await saveTerminologyRequest(pid, payload)
+          const top = topModal()
+          if (!S.data.project || S.data.project.id !== pid) {
+            if (modalOverlay && top && top.overlay === modalOverlay) closeModal(true)
+            return
+          }
           if (r && r.project) S.data.project = r.project
           else if (S.data.project) S.data.project.terminology = normalizeTerminology(payload)
           if (r && r.stats) S.data.stats = r.stats
-          closeModal(true)
+          if (modalOverlay && top && top.overlay === modalOverlay) closeModal(true)
           S.cache.textLintState = null
           runTextLint()
           if (onSaved) {
@@ -242,12 +250,17 @@
           }
           toast(`统一用词已保存（${payload.length} 条），已重新体检`)
         } catch (e) {
+          const top = topModal()
+          if (!S.data.project || S.data.project.id !== pid) {
+            if (modalOverlay && top && top.overlay === modalOverlay) closeModal(true)
+            return
+          }
           status.className = 'wd-err-text'
           status.textContent = '保存失败：' + ((e && e.message) || String(e))
           saveBtn.disabled = false
         }
       })
-      showModal({
+      modalOverlay = showModal({
         title: '统一用词',
         width: 860,
         guard: true,

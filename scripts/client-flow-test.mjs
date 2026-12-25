@@ -651,6 +651,7 @@ function makeFetch() {
     }
     const noteIds = server.notes.map(n => n.id)
     if (method === 'PATCH' && p === '/projects/p1') {
+      if (server.patchProjectGate) await server.patchProjectGate
       if (body.noteOrder) server.project.noteOrder = sanitizeOrder(body.noteOrder, noteIds)
       if (body.noteRank && typeof body.noteRank === 'object') server.project.noteRank = sanitizeRank(body.noteRank, noteIds)
       if (typeof body.important === 'boolean') server.project.important = body.important
@@ -663,6 +664,7 @@ function makeFetch() {
       if (typeof body.aiTerminology === 'string') server.project.aiTerminology = body.aiTerminology
       if (body.styleProfile && typeof body.styleProfile === 'object') server.project.styleProfile = JSON.parse(JSON.stringify(body.styleProfile))
       if (Array.isArray(body.styleProfiles)) server.project.styleProfiles = JSON.parse(JSON.stringify(body.styleProfiles))
+      if (Array.isArray(body.terminology)) server.project.terminology = JSON.parse(JSON.stringify(body.terminology))
       if (body.meta && typeof body.meta === 'object') server.project.meta = { ...(server.project.meta || {}), ...JSON.parse(JSON.stringify(body.meta)) }
       server.projects = (server.projects || []).map(x => x.id === 'p1' ? { ...x, ...JSON.parse(JSON.stringify(server.project)) } : x)
       return json({ project: JSON.parse(JSON.stringify(server.project)), stats: {} })
@@ -1445,7 +1447,7 @@ const factorySrc = `
     commitHasChanges, chapterHash, commitChangeSummary,
     createCommentAtCurrentPosition, chapterCommentInfo, locateComment, updateReviseBtn, closeSelToolbar,
     formatCitationPreviewText, previewFullDraft,
-    buildRichCommandToolbar, buildRichChapterToolbar, boardPlanToolbarEntry, boardPlanKey, buildRichHistoryBar, paintRichHistoryBars, closeRichToolbarMenus, openRichReferencePicker,
+    buildRichCommandToolbar, buildRichChapterToolbar, boardPlanToolbarEntry, boardPlanKey, buildRichHistoryBar, paintRichHistoryBars, closeRichToolbarMenus, openRichReferencePicker, openTerminologyModal,
     richEditorCanUndo, richEditorCanRedo, richEditorTableInfo, richEditorActiveState, insertRichEditorPlainText, installRichPopoverDismiss,
     installEditorFindBar, openCurrentEditorFindBar, richEditorFindBarOpen,
     noteCardLead, noteCardPreview, noteSourceLabel, noteHasUserTitle, noteAiSummaryText, noteAiSummaryStale,
@@ -10268,6 +10270,34 @@ function cardsBeforeProjects(home) {
   if (pop74) pop74.remove()
   anchor74.remove()
   S.data.project = saved74.project; S.data.refs = saved74.refs; S.data.outline = saved74.outline
+}
+
+/* ── 第 75 轮：保存统一用词在途切项目，旧项目响应不得覆盖新项目 ── */
+{
+  client.closeModal(true); await sleep(5)
+  const saved75 = { project: S.data.project, serverProject: JSON.parse(JSON.stringify(server.project)) }
+  S.data.project = { id: 'p1', name: '旧项目术语测试', terminology: [] }
+  client.openTerminologyModal()
+  await sleep(5)
+  const modals75 = doc.body.querySelectorAll('.wd-modal')
+  const modal75 = modals75[modals75.length - 1]
+  const termInput75 = modal75 && modal75.querySelector('[data-term-field="term"]')
+  const saveBtn75 = modal75 && Array.from(modal75.querySelectorAll('button')).find(b => textOf(b) === '保存统一用词')
+  let release75 = null
+  server.patchProjectGate = new Promise(res => { release75 = res })
+  if (termInput75) termInput75.value = '翻译研究'
+  if (saveBtn75) saveBtn75.click()
+  await sleep(5)
+  S.data.project = { id: 'p2', name: '新项目术语测试', terminology: [] }
+  if (release75) release75()
+  server.patchProjectGate = null
+  await sleep(20)
+  check('第 75 轮：保存统一用词在途切项目，不再用旧项目响应覆盖新项目',
+    !!S.data.project && S.data.project.id === 'p2' && S.data.project.name === '新项目术语测试', JSON.stringify(S.data.project))
+  client.closeModal(true); await sleep(5)
+  S.data.project = saved75.project
+  server.project = saved75.serverProject
+  client.render(); await sleep(5)
 }
 
 console.log(fails ? `\n${fails} 项失败 / 共 ${total} 项` : `\nclient flow ok（${total} 项）`)
