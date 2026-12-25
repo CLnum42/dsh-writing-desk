@@ -8173,12 +8173,16 @@ function cardsBeforeProjects(home) {
     textOf(matPane || host).slice(0, 160))
   {
     const rowMain = matPane.querySelector('.wd-wchat-rowmain')
+    check('B1：对话卡片把「标题 / 时间与条数 / 最近一句」分层显示，预览不再挤在元信息行里',
+      !!rowMain && !!rowMain.querySelector('.wd-wchat-pre') && !rowMain.querySelector('.wd-wchat-meta .wd-wchat-pre'))
     fire(rowMain, 'click', {})
     await sleep(30)
-    const picked = host.querySelector('.wd-materials .wd-wchat-picked')
-    check('B1：点开一段对话 → 展开最近消息 + 「继续这段对话」「插入引用」',
-      !!picked && textOf(picked).includes('继续这段对话') && textOf(picked).includes('插入引用')
-        && textOf(picked).includes('按范围总结这一章'))
+    const picked = host.querySelector('.wd-materials .wd-wchat-row.is-on .wd-wchat-picked')
+    check('B1：点开一段对话 → 只在选中的卡片内展开一次最近消息（带「我 / 助手」角色）+ 「继续这段对话」「插入引用」',
+      !!picked && matPane.querySelectorAll('.wd-wchat-picked').length === 1
+        && textOf(picked).includes('继续这段对话') && textOf(picked).includes('插入引用')
+        && textOf(picked).includes('按范围总结这一章')
+        && textOf(picked).includes('我') && textOf(picked).includes('助手'))
     // 找相关：输入后回车 → POST /assistant/retrieve；结果区渲染命中（mock 服务端按 retrieve 回执返回）
     const fIn = host.querySelector('.wd-waterials, .wd-wchat-findinput') || host.querySelector('.wd-wchat-findinput')
     fIn.value = '论据'

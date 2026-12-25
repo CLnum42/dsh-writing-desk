@@ -203,27 +203,38 @@ function writingInsertChatRef(sessionId) {
 function writingChatBubble(m) {
   const role = m && m.role === 'user' ? 'user' : 'assistant'
   const text = String((m && m.content) || '').replace(/\s+/g, ' ').trim().slice(0, 220)
-  return h('div', { class: 'wd-wchat-msg is-' + role }, text)
+  return h('div', { class: 'wd-wchat-msg is-' + role },
+    h('span', { class: 'wd-wchat-msg-role' }, role === 'user' ? '我' : '助手'),
+    h('span', { class: 'wd-wchat-msg-text' }, text))
 }
 
 function writingChatRow(s) {
   const on = S.transient.writingChatPick === s.id
-  const meta = [typeof assistantStudioDateLabel === 'function' ? assistantStudioDateLabel(s.updatedAt) : '', (Array.isArray(s.messages) ? s.messages.length : 0) + ' 条'].filter(Boolean).join(' · ')
+  const dateLabel = typeof assistantStudioDateLabel === 'function' ? assistantStudioDateLabel(s.updatedAt) : ''
+  const count = Array.isArray(s.messages) ? s.messages.length : 0
+  const preview = writingChatsPreview(s)
   return h('div', { class: 'wd-wchat-row' + (on ? ' is-on' : '') },
     h('button', {
-      class: 'wd-wchat-rowmain', type: 'button', title: '点开看最近几条；再点「继续这段对话」进全屏助手',
+      class: 'wd-wchat-rowmain', type: 'button', 'aria-expanded': on ? 'true' : 'false',
+      title: on ? '再点收起；展开后可继续这段对话或插入引用' : '点开看最近几条；再点「继续这段对话」进全屏助手',
       onClick: () => { S.transient.writingChatPick = on ? '' : s.id; try { refreshWritingChatsPanes() } catch { /* ignore */ } },
     },
       h('span', { class: 'wd-wchat-title' }, String(s.title || '未命名对话')),
-      h('span', { class: 'wd-wchat-meta' }, h('span', null, meta), h('span', { class: 'wd-wchat-pre' }, writingChatsPreview(s))),
+      h('span', { class: 'wd-wchat-meta' },
+        dateLabel ? h('span', null, dateLabel) : null,
+        dateLabel ? h('span', { class: 'wd-wchat-meta-dot' }, '·') : null,
+        h('span', null, count + ' 条')),
+      preview ? h('span', { class: 'wd-wchat-pre' }, preview) : null,
     ),
     on ? writingChatPicked(s) : null,
   )
 }
 
 function writingChatPicked(s) {
-  const msgs = Array.isArray(s.messages) ? s.messages.slice(-4) : []
+  const all = Array.isArray(s.messages) ? s.messages : []
+  const msgs = all.slice(-4)
   return h('div', { class: 'wd-wchat-picked' },
+    all.length > msgs.length ? h('div', { class: 'wd-wchat-picked-cap' }, `显示最近 ${msgs.length} 条 · 共 ${all.length} 条`) : null,
     msgs.length ? h('div', { class: 'wd-wchat-msgs' }, msgs.map(writingChatBubble)) : h('div', { class: 'wd-aw-muted' }, '这段对话还没有消息'),
     h('div', { class: 'wd-wchat-acts' },
       h('button', { class: 'wd-aw-mini-btn', type: 'button', title: '打开全屏助手继续这段对话', onClick: () => { assistantStudioOpen(s.id) } }, '继续这段对话'),
@@ -297,7 +308,7 @@ function writingFindBlock() {
     h('div', { class: 'wd-wchat-findrow' }, input,
       h('button', { class: 'wd-aw-mini-btn wd-wchat-findbtn', type: 'button', disabled: !!f.busy, onClick: () => { S.transient.writingFind.query = input.value; writingFindRun() } }, f.busy ? '查找中…' : '找相关'),
     ),
-    h('div', { class: 'wd-wchat-findhint' }, '搜全项目的正文、大纲、笔记、批注、文献题录与历史对话；找到可直接插入当前章正文。'),
+    h('div', { class: 'wd-wchat-findhint' }, '搜全项目的正文、素材与历史对话，结果可直接插入当前章。'),
     out,
   )
 }
@@ -315,8 +326,6 @@ function buildWritingChatsBody() {
     ]
   }
   const sessions = writingChatsSessions()
-  const pick = String(S.transient.writingChatPick || '')
-  const picked = pick ? sessions.find(s => s && s.id === pick) : null
   return [
     writingFindBlock(),
     h('div', { class: 'wd-wchat-sec' },
@@ -325,7 +334,6 @@ function buildWritingChatsBody() {
         h('span', { class: 'grow' }),
         h('button', { class: 'wd-linkbtn', type: 'button', title: '打开全屏写作助手', onClick: () => { assistantStudioOpen() } }, '打开助手'),
       ),
-      picked ? writingChatPicked(picked) : null,
       sessions.length
         ? h('div', { class: 'wd-wchat-list' }, sessions.slice(0, 40).map(writingChatRow))
         : emptyState({ compact: true, title: '还没有对话', hint: '在写作助手里提问后会自动保存，这里能回看并引用进正文。' }),
