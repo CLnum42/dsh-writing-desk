@@ -110,7 +110,7 @@
       add('terminology', '统一用词…', '统一术语与常见误写', 'book', '统一用词 统一 术语 译名 glossary terminology', () => { openTerminologyModal() })
       add('look', '外观设置（纸色 / 首行缩进 / 纸纹）…', '主题、纸色与字体', 'eye', '外观 主题 纸面 纸色 宣纸 暖纸 象牙白 竹青 藕荷 古卷 灯下墨 夜读蓝 字体 深色 浅色 首行缩进 纸纹 settings theme', () => { openSettingsPanel('appearance') }, true)
       add('ai-settings', 'AI 设置（默认模型 / 语气 / 术语偏好）…', '模型、语气与术语偏好', 'spark', 'ai 设置 模型 语气 术语 人名 偏好', () => { openSettingsPanel('assistant') })
-      add('focus', '专注模式', '只留写作正文（⌘\\）', 'focus', '专注 focus 沉浸 全屏 打字机 段落 聚焦 句式', () => { togglePane('focus') }, true)
+      add('focus', '专注模式', '只留写作正文（⌘\\）', 'focus', '专注 focus 沉浸 全屏 段落 聚焦 句式', () => { togglePane('focus') }, true)
       add('writing-stats', '写作统计…', '字数、节奏与时段统计', 'refresh', '写作 统计 节奏 字数 连续 打卡 时长 streak stats', () => { openWritingStatsModal() }, true)
       add('ai-chat', 'AI 助手（全局抽屉）', '按当前视图带上上下文（⌥⌘A）', 'spark', 'ai 对话 问 助手 聊天 提问 笔记 大纲 全文 chat assistant', () => {
         if (!S.data.project) return

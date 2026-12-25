@@ -1032,7 +1032,7 @@ button.wd-side-issue-btn:focus-visible { outline: 2px solid var(--wd-accent-ring
 .wd-focus-overlay.is-left { justify-content: flex-start; }
 .wd-focus-overlay.is-right { justify-content: flex-end; }
 .wd-focus-overlay-backdrop { position: absolute; inset: 0; padding: 0; border: 0; background: var(--wd-scrim-soft, rgba(30, 24, 16, .16)); cursor: pointer; }
-.wd-focus-pane { position: relative; z-index: 1; width: min(320px, 86%); height: 100%; min-height: 0; display: flex; flex-direction: column; background: var(--wd-bg); overflow: hidden; box-shadow: var(--wd-shadow-3); }
+.wd-focus-pane { position: relative; z-index: 1; width: min(320px, 86%); height: 100%; min-height: 0; display: flex; flex-direction: column; padding-top: calc(var(--dsh-frame-top-clearance, 0px) + var(--wd-s-2)); background: var(--wd-bg); overflow: hidden; box-shadow: var(--wd-shadow-3); }
 .wd-focus-overlay.is-left .wd-focus-pane { border-right: 1px solid var(--wd-border); }
 .wd-focus-overlay.is-right .wd-focus-pane { border-left: 1px solid var(--wd-border); }
 .wd-focus-pane > .wd-left, .wd-focus-pane > .wd-outline, .wd-focus-pane > .wd-materials, .wd-focus-pane > .wd-body-checks { width: 100% !important; max-width: none !important; flex: 1 1 auto !important; min-height: 0; border: 0; }

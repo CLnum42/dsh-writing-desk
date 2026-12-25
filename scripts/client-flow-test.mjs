@@ -1617,7 +1617,7 @@ const factorySrc = `
     runNoteClassifySuggest, executeNoteClassifySuggest, applyClassifySuggestions,
     generateNoteKeypoints, noteAiKeypoints, noteAiKeypointsStale,
     runAnnoReadingSummary, executeReadingSummary, confirmReadingSummary, isAiVersion,
-    togglePane, openWritingStatsModal, closeModal, focusPlusGet, toggleFocusPlus, focusTypewriterScroll, focusPlusOnModeChange,
+    togglePane, openWritingStatsModal, closeModal, focusPlusGet, toggleFocusPlus, focusHandleEscape, focusPlusOnModeChange,
     writingPlanRhythm, writingSessionLabel, beginResumeWriting, rememberWritingCaret,
     buildAiChatBody, aiChatThreads, openAiDrawer, closeAiDrawer, aiDrawerScopeInfo, aiDrawerThreads, aiNotesScope,
     assistantV2State, assistantV2Enabled, assistantV2HydrateProject, assistantV2RunReport, assistantV2Send,
@@ -6963,12 +6963,16 @@ function cardsBeforeProjects(home) {
       && /todayWords/.test(shellSrc) && /wd-proj-rhythm/.test(shellSrc) && /projectRhythm/.test(shellSrc) && /openWritingStatsModal\(p\.id, p\.name\)/.test(shellSrc)
       && !/renderWritingStatsCheckBlock/.test(readSrc('19r-body-flow.js')) && !/writing-rhythm/.test(readSrc('19r-body-flow.js')) && !/wd-side-rhythm/.test(css)
       && /wd-session-timer/.test(chromeSrc) && /writingSessionLabel/.test(chromeSrc))
-  check('#7 专注模式 3.0：浮条（打字机 / 段落聚焦 / 句式聚焦 / 全屏）、偏好持久化、进入退出开关、CSS 聚焦与全屏；已移除冲刺与环境声',
-    /renderFocusDock/.test(focusClient) && /focusTypewriterScroll/.test(focusClient) && /focusApplyScope/.test(focusClient)
+  check('#7 专注模式 3.0：浮条（段落聚焦 / 句式聚焦 / 全屏）、偏好持久化、进入退出开关、CSS 聚焦与全屏；已移除冲刺、环境声与居中滚动',
+    /renderFocusDock/.test(focusClient) && /focusApplyScope/.test(focusClient)
       && /requestFullscreen/.test(focusClient) && /writing-desk:focus2/.test(focusClient) && /focusPlusOnModeChange/.test(focusClient)
       && !/focusSprint/.test(focusClient) && !/FOCUS_SOUNDS/.test(focusClient) && !/AudioContext/.test(focusClient)
-      && /renderFocusDock\(\)/.test(shellSrc) && /focusPlusOnModeChange/.test(shellSrc) && /focusTypewriterScroll\(handle\)/.test(readSrc('19u-rich-chapter.js'))
+      && !/focusTypewriterScroll|focusTypewriter|is-focus-typewriter/.test(focusClient)
+      && !/focusTypewriterScroll/.test(readSrc('19u1-rich-chapter.js')) && !/focusTypewriter/.test(readSrc('04-state.js') + readSrc('18b1-settings.js') + readSrc('18b-settings.js'))
+      && /renderFocusDock\(\)/.test(shellSrc) && /focusPlusOnModeChange/.test(shellSrc)
       && /focusApplyScope\(handle\)/.test(readSrc('19u1-rich-chapter.js'))
+      && /focusHandleEscape/.test(readSrc('19t-rich-editor.js')) && /onEscape:/.test(readSrc('19t-rich-editor.js'))
+      && /\.wd-focus-pane \{[^}]*padding-top: calc\(var\(--dsh-frame-top-clearance, 0px\) \+ var\(--wd-s-2\)\)/.test(css)
       && /wd-focus-dock/.test(css) && /wd-focus-paragraph/.test(css) && /is-focus-full/.test(css) && !/wd-focus-dim/.test(css))
   check('2026-12-22：停靠态「已读 N 段」贴顶细行保持不透明底色（sticky 不叠字）；③/④ 正文段落两端对齐',
     /\.wd-aw-layer\.is-pane \.wd-aw-refrow \{ background: var\(--wd-bg1\); \}/.test(css)
@@ -7142,13 +7146,13 @@ function cardsBeforeProjects(home) {
   client.togglePane('focus')
   await sleep(110)
   const app = host.querySelector('.wd-app')
-  check('专注模式 3.0：进入专注后底部出现 5 项浮条（居中滚动 / 段落聚焦 / 句式聚焦 / 全屏 / 退出专注），无冲刺与环境声',
-    S.ui.focusMode === true && !!host.querySelector('.wd-focus-dock') && host.querySelectorAll('.wd-focus-chip').length === 5
-      && !host.querySelector('[data-focus-plus="sprint"]') && !host.querySelector('[data-focus-plus="sound"]')
+  check('专注模式 3.0：进入专注后底部出现 4 项浮条（段落聚焦 / 句式聚焦 / 全屏 / 退出专注），无居中滚动、冲刺与环境声',
+    S.ui.focusMode === true && !!host.querySelector('.wd-focus-dock') && host.querySelectorAll('.wd-focus-chip').length === 4
+      && !host.querySelector('[data-focus-plus="sprint"]') && !host.querySelector('[data-focus-plus="sound"]') && !host.querySelector('[data-focus-plus="typewriter"]')
       && !!host.querySelector('[data-focus-exit-btn]') && textOf(host.querySelector('[data-focus-exit-btn]')).includes('退出专注')
-      && textOf(host.querySelector('[data-focus-plus="typewriter"]')).includes('居中滚动') && textOf(host.querySelector('[data-focus-plus="paragraph"]')).includes('段落聚焦')
+      && textOf(host.querySelector('[data-focus-plus="paragraph"]')).includes('段落聚焦')
       && textOf(host.querySelector('[data-focus-plus="sentence"]')).includes('句式聚焦') && textOf(host.querySelector('[data-focus-plus="fullscreen"]')).includes('全屏')
-      && !!app && app.classList.contains('is-focus') && app.classList.contains('is-focus-plus') && app.classList.contains('is-focus-typewriter') && app.classList.contains('is-focus-paragraph') && !app.classList.contains('is-focus-sentence'),
+      && !!app && app.classList.contains('is-focus') && app.classList.contains('is-focus-plus') && app.classList.contains('is-focus-paragraph') && !app.classList.contains('is-focus-sentence') && !app.classList.contains('is-focus-typewriter'),
     { focus: S.ui.focusMode, dock: !!host.querySelector('.wd-focus-dock'), chips: host.querySelectorAll('.wd-focus-chip').length, cls: app && app.className })
   check('专注 3.0 默认：段落聚焦开启并落到当前富文本句柄（paragraph=true、sentence=false）', focusScope.paragraph === true && focusScope.sentence === false, focusScope)
   const paragraphBtn = host.querySelector('[data-focus-plus="paragraph"]')
@@ -7165,8 +7169,8 @@ function cardsBeforeProjects(home) {
   check('浮条「句式聚焦」可开关并与段落聚焦独立共存', sentenceOn && sentenceOff, { sentenceOn, sentenceOff, focusScope })
   let saved = null
   try { saved = JSON.parse(localStorage.getItem('writing-desk:focus2') || 'null') } catch { saved = null }
-  check('专注偏好写入 localStorage（writing-desk:focus2：paragraph / typewriter / sentence / fullscreen，不再写 dim / sound / sprint）',
-    !!saved && saved.paragraph === true && saved.typewriter === true && saved.sentence === false && !('dim' in saved) && !('sound' in saved) && !('sprint' in saved), saved)
+  check('专注偏好写入 localStorage（writing-desk:focus2：paragraph / sentence / fullscreen，不再写 typewriter / dim / sound / sprint）',
+    !!saved && saved.paragraph === true && saved.sentence === false && !('typewriter' in saved) && !('dim' in saved) && !('sound' in saved) && !('sprint' in saved), saved)
   const fsBtn = host.querySelector('[data-focus-plus="fullscreen"]')
   fsBtn.click()
   const fsOn = app.classList.contains('is-focus-full') && client.focusPlusGet().fullscreen === true && fsBtn.getAttribute('aria-pressed') === 'true'
@@ -7182,24 +7186,6 @@ function cardsBeforeProjects(home) {
       && focusScope.paragraph === false && focusScope.sentence === false && client.focusPlusGet().paragraph === true,
     { cls: appAfter && appAfter.className, focusScope })
 
-  // 打字机滚动（假 ProseMirror view）
-  S.ui.focusMode = true
-  const dom = doc.createElement('div'); dom.className = 'wd-rich-pm'
-  const scroller = doc.createElement('div')
-  scroller.appendChild(dom)
-  scroller.scrollHeight = 2000; scroller.clientHeight = 600; scroller.scrollTop = 0
-  scroller.getBoundingClientRect = () => ({ top: 100, left: 0, bottom: 700, right: 600, width: 600, height: 600 })
-  const view = {
-    dom,
-    state: { selection: { head: 5 } },
-    domAtPos: () => ({ node: dom, offset: 0 }),
-    coordsAtPos: () => ({ top: 500, left: 50 }),
-  }
-  const oldStyle = win.getComputedStyle
-  win.getComputedStyle = el => (el === scroller ? { overflowY: 'auto' } : { color: 'rgb(0,0,0)' })
-  client.focusTypewriterScroll({ view })
-  win.getComputedStyle = oldStyle
-  check('打字机滚动：把光标所在行（top=500）挪到滚动视口 40% 处（100+600×0.4=340），scrollTop 滚动 +160', scroller.scrollTop === 160, scroller.scrollTop)
   S.ui.focusMode = false
   client.focusPlusOnModeChange(false)
   if (oldFocusEntry) S.transient.richChapterEditors.set('c2', oldFocusEntry)
@@ -7245,7 +7231,7 @@ function cardsBeforeProjects(home) {
     !!sm && sm.querySelectorAll('.wd-set-nav').length === 12
       && !!sm.querySelector('.wd-set-nav[data-settings-panel="writing"].is-active')
       && !!sm.querySelector('[data-app-startup-sel]') && !!sm.querySelector('[data-app-auto-save-sel]')
-      && !!sm.querySelector('[data-app-shell-overlay-ck]') && !!sm.querySelector('[data-app-focus-typewriter-ck]')
+      && !!sm.querySelector('[data-app-shell-overlay-ck]') && !sm.querySelector('[data-app-focus-typewriter-ck]')
       && !!sm.querySelector('[data-app-focus-paragraph-ck]')
       && !sm.querySelector('[data-settings-domain]') && !sm.querySelector('.wd-settings-tabs'),
     sm && textOf(sm).slice(0, 220))
@@ -7462,8 +7448,22 @@ function cardsBeforeProjects(home) {
   check('第二批 #17：Esc 第一层只关覆盖侧栏，仍停留在专注模式',
     S.ui.focusMode === true && S.ui.focusPane === '' && !host.querySelector('.wd-focus-overlay'),
     { focus: S.ui.focusMode, pane: S.ui.focusPane })
+  // 富文本编辑器内 Esc：ProseMirror 会 preventDefault，由 onEscape 直接调用 focusHandleEscape（不再依赖 document 冒泡）
+  client.togglePane('left'); await sleep(20)
+  {
+    let prevented = false
+    client.focusHandleEscape({ preventDefault() { prevented = true } })
+    await sleep(20)
+    check('Esc 编辑器内路径：focusHandleEscape 第一层只关覆盖侧栏并 preventDefault，仍停留在专注模式',
+      S.ui.focusMode === true && S.ui.focusPane === '' && !host.querySelector('.wd-focus-overlay') && prevented,
+      { focus: S.ui.focusMode, pane: S.ui.focusPane, prevented })
+    client.focusHandleEscape({ preventDefault() {} })
+    await sleep(20)
+    check('Esc 编辑器内路径：再调用一次退出专注模式并收起浮条（ProseMirror Escape 键位已默认接入）',
+      S.ui.focusMode === false && !host.querySelector('.wd-focus-dock'), S.ui.focusMode)
+  }
   escEvt(); await sleep(20)
-  check('第二批 #17：再按 Esc 退出专注模式并收起浮条', S.ui.focusMode === false && !host.querySelector('.wd-focus-dock'), S.ui.focusMode)
+  check('第二批 #17：document 冒泡 Esc 在已退出时保持退出态，不误触', S.ui.focusMode === false && !host.querySelector('.wd-focus-dock'), S.ui.focusMode)
   client.togglePane('focus'); await sleep(30)
   const exitBtn = host.querySelector('[data-focus-exit-btn]')
   if (exitBtn) exitBtn.click()
@@ -12491,9 +12491,9 @@ function cardsBeforeProjects(home) {
     const appP6 = host.querySelector('.wd-app')
     const sentBtn = host.querySelector('[data-focus-plus="sentence"]')
     const paraBtn = host.querySelector('[data-focus-plus="paragraph"]')
-    check('P0-6 专注 3.0 浮条：仅 5 项（居中滚动 / 段落聚焦 / 句式聚焦 / 全屏 / 退出专注），无 25 分钟冲刺与环境声',
-      !!host.querySelector('.wd-focus-dock') && host.querySelectorAll('.wd-focus-chip').length === 5
-        && !host.querySelector('[data-focus-plus="sprint"]') && !host.querySelector('[data-focus-plus="sound"]')
+    check('P0-6 专注 3.0 浮条：仅 4 项（段落聚焦 / 句式聚焦 / 全屏 / 退出专注），无居中滚动、25 分钟冲刺与环境声',
+      !!host.querySelector('.wd-focus-dock') && host.querySelectorAll('.wd-focus-chip').length === 4
+        && !host.querySelector('[data-focus-plus="sprint"]') && !host.querySelector('[data-focus-plus="sound"]') && !host.querySelector('[data-focus-plus="typewriter"]')
         && !!paraBtn && textOf(paraBtn).includes('段落聚焦') && paraBtn.getAttribute('aria-pressed') === 'true'
         && !!sentBtn && textOf(sentBtn).includes('句式聚焦') && sentBtn.getAttribute('aria-pressed') === 'false',
       { chips: host.querySelectorAll('.wd-focus-chip').length, paragraph: paraBtn && textOf(paraBtn), sentence: sentBtn && textOf(sentBtn) })
@@ -12506,12 +12506,12 @@ function cardsBeforeProjects(home) {
     await sleep(30)
     let savedFocus3 = null
     try { savedFocus3 = JSON.parse(localStorage.getItem('writing-desk:focus2') || 'null') } catch { savedFocus3 = null }
-    check('P0-6 句式聚焦：开启后应用根带 is-focus-sentence，与段落聚焦叠加；偏好只写 paragraph / sentence / typewriter / fullscreen',
+    check('P0-6 句式聚焦：开启后应用根带 is-focus-sentence，与段落聚焦叠加；偏好只写 paragraph / sentence / fullscreen',
       !!appP6 && appP6.classList.contains('is-focus-sentence') && appP6.classList.contains('is-focus-paragraph')
         && client.focusPlusGet().sentence === true && sentBtn.getAttribute('aria-pressed') === 'true'
         && activeScope.sentence === true && activeScope.paragraph === true
         && !!savedFocus3 && savedFocus3.sentence === true && savedFocus3.paragraph === true
-        && !('sprint' in savedFocus3) && !('sound' in savedFocus3) && !('dim' in savedFocus3),
+        && !('typewriter' in savedFocus3) && !('sprint' in savedFocus3) && !('sound' in savedFocus3) && !('dim' in savedFocus3),
       { cls: appP6 && appP6.className, pref: savedFocus3, activeScope })
     if (sentBtn) fire(sentBtn, 'click', { target: sentBtn })
     await sleep(20)

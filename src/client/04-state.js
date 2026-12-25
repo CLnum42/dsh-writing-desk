@@ -394,7 +394,6 @@
       autoSaveDelay: 700,       // 700 | 1500 | 3000
       shellOverlay: true,
       lastProjectId: '',
-      focusTypewriter: true,    // 专注模式：默认居中滚动（打字机）
       focusParagraph: true,     // 专注模式：默认段落聚焦（当前段浅色高亮，其余段略弱）
       focusHintSeen: false,     // 首次进入专注是否已提示
       // #16 AI 应用级默认（跨项目；项目设置的模型 / 语气 / 术语会覆盖）
@@ -443,7 +442,6 @@
         if ([700, 1500, 3000].includes(Number(raw.autoSaveDelay))) out.autoSaveDelay = Number(raw.autoSaveDelay)
         if (typeof raw.shellOverlay === 'boolean') out.shellOverlay = raw.shellOverlay
         if (typeof raw.lastProjectId === 'string') out.lastProjectId = raw.lastProjectId
-        if (typeof raw.focusTypewriter === 'boolean') out.focusTypewriter = raw.focusTypewriter
         if (typeof raw.focusParagraph === 'boolean') out.focusParagraph = raw.focusParagraph
         else if (typeof raw.focusDim === 'boolean') out.focusParagraph = raw.focusDim
         if (typeof raw.focusHintSeen === 'boolean') out.focusHintSeen = raw.focusHintSeen

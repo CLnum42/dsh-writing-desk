@@ -138,17 +138,14 @@
           row('未整理不进正文候选', '只影响 ② 大纲的笔记候选；① 素材仍显示全部', hideInboxCk, 'writing.hideInbox'),
         ]))
 
-        const twCk = sw(appPref('focusTypewriter', false) === true, { appFocusTypewriterCk: '1' }, '默认开启居中滚动（打字机）')
         const paragraphCk = sw(appPref('focusParagraph', true) !== false, { appFocusParagraphCk: '1' }, '默认开启段落聚焦')
         const afterFocus = () => {
           focusInvalidatePrefsCache()
           { try { syncFocusDock() } catch { /* ignore */ } }
           noteSaved('专注模式默认已保存')
         }
-        twCk.addEventListener('change', () => { saveAppPrefs({ focusTypewriter: !!twCk.checked }); afterFocus() })
         paragraphCk.addEventListener('change', () => { saveAppPrefs({ focusParagraph: !!paragraphCk.checked }); afterFocus() })
         frag.appendChild(sec('专注模式默认', [
-          row('居中滚动（打字机）', '', twCk, 'writing.focusTypewriter'),
           row('段落聚焦', '', paragraphCk, 'writing.focusParagraph'),
         ]))
         return frag

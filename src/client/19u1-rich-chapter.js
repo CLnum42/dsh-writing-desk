@@ -154,8 +154,7 @@ async function mountRichChapterEditor(chapter, host, opts = {}) {
             rememberWritingCaret(cid, { offset: plainOff, pos: head, via: 'rich' })
           } catch { /* ignore */ }
         }
-        // 专注模式 3.0：打字机滚动 + 段落 / 句式聚焦
-        { try { focusTypewriterScroll(handle) } catch { /* ignore */ } }
+        // 专注模式：段落 / 句式聚焦
         { try { focusApplyScope(handle) } catch { /* ignore */ } }
         // 章节正文与全文视图里选中文字都弹出选区浮条（注释 / 引用 / 润色 / AI 改写）
         { try { syncRichSelectionBar() } catch { /* ignore */ } }

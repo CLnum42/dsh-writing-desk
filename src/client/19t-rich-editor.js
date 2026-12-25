@@ -73,6 +73,8 @@ function mountRichEditor(mount, opts) {
         if (typeof opts.onChange === 'function') return opts.onChange(...args)
       },
       onMathEdit: opts.onMathEdit || ((node, pos) => editRichMathAt(handle, node, pos)),
+      // 富文本内按 Esc：ProseMirror 会 preventDefault（document 冒泡监听会跳过），因此由键位直接交给专注模式分层退出
+      onEscape: typeof editorOpts.onEscape === 'function' ? editorOpts.onEscape : (() => { try { focusHandleEscape({}) } catch { /* ignore */ } }),
     })
     if (handle) {
       if (typeof onRelease === 'function') handle._wdOnRelease = onRelease

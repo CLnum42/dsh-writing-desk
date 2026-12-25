@@ -1,6 +1,6 @@
     /* ───────────────────────── 专注模式 3.0（P0-6：段落聚焦 + 句式聚焦 + 会话字数） ─────────────────────────
      * 在 2.x 基础上升级：Esc 分层退出（浮层弹窗 → 覆盖侧栏 → 全屏 → 专注），浮条显式「退出专注（Esc）」按钮。
-     * 保留「居中滚动（打字机）」「全屏」，并把原「弱化其他段」改为「段落聚焦」——与「句式聚焦」同一套
+     * 保留「全屏」，并把原「弱化其他段」改为「段落聚焦」——与「句式聚焦」同一套
      * ProseMirror Decoration 逻辑（当前段 / 当前句浅色高亮，其余略弱；只改显示，不改稿、不进撤销栈）。
      * 专注浮条：底部居中小控制条，可逐项开关；偏好保存在 localStorage（设备级）。
      */
@@ -10,7 +10,6 @@
     function focusPlusGet() {
       if (S.cache.focusPlusPrefs) return S.cache.focusPlusPrefs
       const def = {
-        typewriter: appPref('focusTypewriter', false) === true,
         paragraph: appPref('focusParagraph', true) !== false,
         sentence: false,
         fullscreen: false,
@@ -18,7 +17,6 @@
       try {
         const raw = JSON.parse(localStorage.getItem(FOCUS_PLUS_KEY) || 'null')
         if (raw && typeof raw === 'object') {
-          if (typeof raw.typewriter === 'boolean') def.typewriter = raw.typewriter
           if (typeof raw.paragraph === 'boolean') def.paragraph = raw.paragraph
           else if (typeof raw.dim === 'boolean') def.paragraph = raw.dim
           if (typeof raw.sentence === 'boolean') def.sentence = raw.sentence
@@ -32,7 +30,7 @@
       const p = focusPlusGet()
       try { localStorage.setItem(FOCUS_PLUS_KEY, JSON.stringify(p)) } catch { /* ignore */ }
       // 同步到应用设置（通用页签的专注默认行为），两边保持一致
-      { try { saveAppPrefs({ focusTypewriter: !!p.typewriter, focusParagraph: !!p.paragraph }) } catch { /* ignore */ } }
+      { try { saveAppPrefs({ focusParagraph: !!p.paragraph }) } catch { /* ignore */ } }
       // 应用设置里改了默认值后，下次进入/刷新时重新读取（这里不缓存失效，改由 focusSyncPrefsFromApp 调用）
     }
     /** #8 通用设置改了专注默认值后，丢弃内存缓存，让浮条读取新默认值。 */
@@ -83,56 +81,51 @@
         syncFocusDock()
       }
     })
-    /** #17 Esc 分层退出：弹窗 / 菜单 / 查找条先由各自处理器关闭；然后依次关专注覆盖侧栏、退出全屏、最后退出专注模式。 */
-    function focusEscHandler(e) {
-      if (e.key !== 'Escape' || e.isComposing || e.defaultPrevented) return
+    /** #17 Esc 分层退出（也可由富文本编辑器的 Escape 键位调用：ProseMirror 会 preventDefault，不能只靠 document 冒泡监听）。 */
+    function focusHandleEscape(e) {
+      const ev = e || {}
+      const prevent = () => { if (typeof ev.preventDefault === 'function') { try { ev.preventDefault() } catch { /* ignore */ } } }
       if (assistantV2IsOpen()) {
-        e.preventDefault()
+        prevent()
         closeAssistantV2()
-        return
+        return true
       }
       if (typeof S.transient.aiDrawer !== 'undefined' && S.transient.aiDrawer.open) {
-        e.preventDefault()
+        prevent()
         closeAiDrawer()
-        return
+        return true
       }
-      if (document.querySelector && document.querySelector('.wd-overlay, .wd-menu')) return
+      if (document.querySelector && document.querySelector('.wd-overlay, .wd-menu')) return false
       if (typeof rootEl !== 'undefined' && rootEl) {
         const fb = rootEl.querySelector('.wd-findbar')
-        if (fb && fb.getClientRects && fb.getClientRects().length) return
+        if (fb && fb.getClientRects && fb.getClientRects().length) return false
       }
       const inFocus = !!(S.ui && S.ui.focusMode)
-      if (!inFocus && !document.fullscreenElement && !(S.cache.focusPlusPrefs && S.cache.focusPlusPrefs.fullscreen)) return
+      if (!inFocus && !document.fullscreenElement && !(S.cache.focusPlusPrefs && S.cache.focusPlusPrefs.fullscreen)) return false
       if (inFocus && S.ui.focusPane) {
-        e.preventDefault()
+        prevent()
         togglePane(S.ui.focusPane)
-        return
+        return true
       }
       if (document.fullscreenElement || (S.cache.focusPlusPrefs && S.cache.focusPlusPrefs.fullscreen) || S.transient.focusFullscreenFallback) {
-        e.preventDefault()
+        prevent()
         focusExitFullscreen()
-        return
+        return true
       }
       if (inFocus) {
-        e.preventDefault()
+        prevent()
         togglePane('focus')
+        return true
       }
+      return false
+    }
+    function focusEscHandler(e) {
+      if (e.key !== 'Escape' || e.isComposing || e.defaultPrevented) return
+      focusHandleEscape(e)
     }
     document.addEventListener('keydown', focusEscHandler)
 
-    /* ── 打字机滚动 + 段落聚焦 ── */
-    function focusScrollParent(el) {
-      let cur = el && el.parentElement
-      while (cur && cur !== document.body && cur !== document.documentElement) {
-        try {
-          const cs = window.getComputedStyle(cur)
-          const oy = cs.overflowY
-          if ((oy === 'auto' || oy === 'scroll' || oy === 'overlay') && cur.scrollHeight > cur.clientHeight + 8) return cur
-        } catch { /* ignore */ }
-        cur = cur.parentElement
-      }
-      return document.scrollingElement || document.documentElement
-    }
+    /* ── 段落 / 句式聚焦 ── */
     /** 段落 / 句式聚焦：只在专注模式 + 对应开关开启时生效；当前编辑面开启，其余编辑面关闭。 */
     function focusApplyScope(activeHandle) {
       try {
@@ -156,30 +149,6 @@
         }
       } catch { /* ignore */ }
     }
-    /** 打字机滚动：把光标所在行挪到滚动视口约 40% 处（只在专注模式 + 开启打字机时生效）。 */
-    function focusTypewriterScroll(handle) {
-      const p = focusPlusGet()
-      if (!S.ui.focusMode || !p.typewriter) return
-      const view = handle && handle.view
-      if (!view || !view.state || !view.coordsAtPos) return
-      try {
-        const sel = view.state.selection
-        const coords = view.coordsAtPos(sel.head)
-        if (!coords) return
-        const scroller = focusScrollParent(view.dom)
-        if (!scroller) return
-        if (scroller === document.scrollingElement || scroller === document.documentElement) {
-          const targetY = (window.innerHeight || 800) * 0.4
-          const delta = coords.top - targetY
-          if (Math.abs(delta) > 12) window.scrollBy(0, delta)
-          return
-        }
-        const rect = scroller.getBoundingClientRect()
-        const targetY = rect.top + Math.max(100, rect.height * 0.4)
-        const delta = coords.top - targetY
-        if (Math.abs(delta) > 10) scroller.scrollTop += delta
-      } catch { /* ignore */ }
-    }
     /** 切换章节 / 关闭专注模式后，把当前可见的富文本编辑面按专注设置处理一遍。 */
     function focusSyncCurrentEditor() {
       if (!S.ui.focusMode) {
@@ -192,12 +161,8 @@
         if (!hit || !map) { focusApplyScope(null); return }
         const entry = map.get(hit.node.id)
         const handle = entry && entry.handle
-        if (handle) {
-          focusApplyScope(handle)
-          if (handle.view) focusTypewriterScroll(handle)
-        } else {
-          focusApplyScope(null)
-        }
+        if (handle) focusApplyScope(handle)
+        else focusApplyScope(null)
       } catch { /* ignore */ }
     }
 
@@ -208,7 +173,6 @@
       if (!app || !app.classList) return
       const on = !!S.ui.focusMode
       app.classList.toggle('is-focus-plus', on)
-      app.classList.toggle('is-focus-typewriter', on && p.typewriter)
       app.classList.toggle('is-focus-paragraph', on && p.paragraph)
       app.classList.toggle('is-focus-sentence', on && p.sentence)
       app.classList.toggle('is-focus-full', on && (p.fullscreen || S.transient.focusFullscreenFallback))
@@ -223,7 +187,7 @@
         if (S.ui.focusMode) togglePane('focus')
         return
       }
-      if (key === 'typewriter' || key === 'paragraph' || key === 'sentence') {
+      if (key === 'paragraph' || key === 'sentence') {
         p[key] = !p[key]
         saveFocusPlusPrefs()
       } else if (key === 'fullscreen') {
@@ -232,7 +196,7 @@
       }
       focusApplyDom()
       syncFocusDock()
-      if (S.ui.focusMode && (key === 'typewriter' || key === 'paragraph' || key === 'sentence')) focusSyncCurrentEditor()
+      if (S.ui.focusMode && (key === 'paragraph' || key === 'sentence')) focusSyncCurrentEditor()
     }
 
     /** 进入 / 退出专注模式时的总开关（由 togglePane('focus') 调用）。 */
@@ -245,7 +209,7 @@
         try {
           if (!appPref('focusHintSeen', false)) {
             saveAppPrefs({ focusHintSeen: true })
-            setTimeout(() => { try { toast('专注模式：Esc 退出 · 底部浮条切换滚动 / 段落 / 句式 / 全屏') } catch { /* ignore */ } }, 120)
+            setTimeout(() => { try { toast('专注模式：Esc 退出 · 底部浮条切换段落 / 句式 / 全屏') } catch { /* ignore */ } }, 120)
           }
         } catch { /* ignore */ }
       } else {
@@ -263,7 +227,6 @@
       }, ic(iconName, 12), h('span', { class: 'wd-focus-chip-label' }, label))
       return h('div', { class: 'wd-focus-dock', role: 'toolbar', 'aria-label': '专注模式设置（Esc 退出专注）' },
         h('span', { class: 'wd-focus-dock-tip', title: '两侧栏已收起；移到窗口边缘或按 ⌥⌘[ / ⌥⌘] 临时呼出。' }, '专注'),
-        chip('typewriter', p.typewriter, '居中滚动', '居中滚动：正在写的行保持在视口约 40% 处', 'pen'),
         chip('paragraph', p.paragraph, '段落聚焦', '段落聚焦：只轻高亮当前段，其余段落略弱（只改显示，不改正文）', 'focus'),
         chip('sentence', p.sentence, '句式聚焦', '句式聚焦：只轻高亮当前句，其余文字略弱（只改显示，不改正文）', 'rows'),
         chip('fullscreen', !!p.fullscreen || S.transient.focusFullscreenFallback, '全屏', '真正全屏（隐藏宿主与写作台顶栏；Esc 逐层退出：先退出全屏，再退专注）', 'eye'),
@@ -282,7 +245,6 @@
       if (!dock) return
       const p = focusPlusGet()
       const state = {
-        typewriter: !!p.typewriter,
         paragraph: !!p.paragraph,
         sentence: !!p.sentence,
         fullscreen: !!p.fullscreen || S.transient.focusFullscreenFallback,
