@@ -96,7 +96,7 @@ export function createStore(dataDir) {
   } = outlineStore
   const versionStore = createVersionStore({ fileOf, dirOf, readJson, writeJson, writeJsonText })
   const {
-    getVersionIndex, saveVersionIndex, saveVersionSnapshot, getVersionSnapshot, deleteVersionSnapshot,
+    getVersionIndex, saveVersionIndex, saveVersionSnapshot, getVersionSnapshot, deleteVersionSnapshot, gcVersionBlobs,
   } = versionStore
   const persistence = createStorePersistence(storage, notifyAfterWrite)
   const {
@@ -249,6 +249,7 @@ export function createStore(dataDir) {
     saveVersionSnapshot,
     getVersionSnapshot,
     deleteVersionSnapshot,
+    gcVersionBlobs,
     getAuditCache,
     saveAuditCache,
     getAiThreads,

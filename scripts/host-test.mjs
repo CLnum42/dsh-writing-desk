@@ -2650,6 +2650,21 @@ console.log('zotero import unit ok')
   if (manuals.length !== 1) throw new Error('手动快照不应被裁剪')
   const snapFiles = fs.readdirSync(`${archDir}/projects/${archPid}/versions`)
   if (snapFiles.length !== archIndex.length) throw new Error(`快照文件数（${snapFiles.length}）应与索引条数（${archIndex.length}）一致`)
+  // 自动快照裁剪后，被裁快照独占的正文 blob 应一起回收：versionBlobs/ 剩下的必须正好是剩余快照引用的那些
+  const archBlobDir = `${archDir}/projects/${archPid}/versionBlobs`
+  const archBlobs = fs.readdirSync(archBlobDir).sort()
+  const archRefs = new Set()
+  for (const f of snapFiles) {
+    const snap = JSON.parse(fs.readFileSync(`${archDir}/projects/${archPid}/versions/${f}`, 'utf8'))
+    const walkRefs = nodes => { for (const n of (Array.isArray(nodes) ? nodes : [])) { if (n && n.draftRef) archRefs.add(n.draftRef); if (n) walkRefs(n.children) } }
+    walkRefs(snap.chapters)
+  }
+  if (archBlobs.join(',') !== [...archRefs].sort().join(',')) throw new Error(`versionBlobs 应与剩余快照引用一致：blob=${archBlobs.length} refs=${archRefs.size}`)
+  // 快照损坏读不出来时整体放弃回收，不删任何 blob
+  fs.writeFileSync(`${archDir}/projects/${archPid}/versions/v_corrupt.json`, '{bad json')
+  const gcRes = archStore.gcVersionBlobs(archPid)
+  if (!gcRes.skipped || fs.readdirSync(archBlobDir).length !== archBlobs.length) throw new Error('快照损坏时 gcVersionBlobs 应跳过而非删 blob')
+  fs.rmSync(`${archDir}/projects/${archPid}/versions/v_corrupt.json`)
   if (!archStore.getVersionSnapshot(archPid, archIndex[0].id).contentHash) throw new Error('快照应带 contentHash')
   fs.rmSync(archDir, { recursive: true, force: true })
   console.log('shared fns / snapshot dedupe / retention ok', autos.length, manuals.length)

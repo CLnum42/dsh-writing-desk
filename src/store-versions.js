@@ -68,5 +68,38 @@ export function createVersionStore({ fileOf, dirOf, readJson, writeJson, writeJs
     return true
   }
 
-  return { getVersionIndex, saveVersionIndex, saveVersionSnapshot, getVersionSnapshot, deleteVersionSnapshot }
+  /**
+   * 清理没有任何快照引用的正文 blob（自动快照裁剪后调用）。
+   * 安全性：只要有一个快照文件读不出来 / 解析失败就整体放弃（skipped: true），绝不在引用不全时删数据。
+   */
+  const gcVersionBlobs = id => {
+    const blobs = versionBlobsDir(id)
+    let names = []
+    try { names = fs.readdirSync(blobs) } catch { return { removed: 0, skipped: false } }
+    if (!names.length) return { removed: 0, skipped: false }
+    let snapFiles = []
+    try { snapFiles = fs.readdirSync(versionsDir(id)).filter(f => f.endsWith('.json')) } catch { return { removed: 0, skipped: true } }
+    const referenced = new Set()
+    const collect = nodes => {
+      if (!Array.isArray(nodes)) return
+      for (const n of nodes) {
+        if (!n || typeof n !== 'object') continue
+        if (typeof n.draftRef === 'string' && n.draftRef) referenced.add(n.draftRef)
+        collect(n.children)
+      }
+    }
+    for (const f of snapFiles) {
+      let raw
+      try { raw = JSON.parse(fs.readFileSync(path.join(versionsDir(id), f), 'utf8')) } catch { return { removed: 0, skipped: true } }
+      collect(raw && raw.chapters)
+    }
+    let removed = 0
+    for (const name of names) {
+      if (referenced.has(name)) continue
+      try { fs.rmSync(path.join(blobs, name)); removed++ } catch { /* ignore */ }
+    }
+    return { removed, skipped: false }
+  }
+
+  return { getVersionIndex, saveVersionIndex, saveVersionSnapshot, getVersionSnapshot, deleteVersionSnapshot, gcVersionBlobs }
 }

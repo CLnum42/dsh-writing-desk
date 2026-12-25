@@ -89,16 +89,21 @@ export function createSnapshot(store, id, { label, reason } = {}) {
 /** 自动快照只留最近 AUTO_SNAPSHOT_KEEP 个，更早的连同快照文件一起删；手动快照不动。 */
 function pruneAutoSnapshots(store, id, index) {
   let auto = 0
+  let removedAny = false
   const keep = []
   for (const v of index) {
     if (isAutoSnapshot(v)) {
       auto++
       if (auto > AUTO_SNAPSHOT_KEEP) {
-        store.deleteVersionSnapshot(id, v.id)
+        if (store.deleteVersionSnapshot(id, v.id)) removedAny = true
         continue
       }
     }
     keep.push(v)
+  }
+  // 被裁掉的快照引用过的正文 blob 已无人引用：顺手回收，避免 versionBlobs/ 只增不减
+  if (removedAny && typeof store.gcVersionBlobs === 'function') {
+    try { store.gcVersionBlobs(id) } catch { /* 回收失败不影响快照裁剪 */ }
   }
   return keep
 }
