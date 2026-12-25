@@ -137,6 +137,8 @@
     /** 「存为笔记」：把这一条回答（和它前面的问题）存成一条「AI 对话」笔记，收件箱里可再整理。 */
     async function assistantV2SaveMessageAsNote(msg, sessionArg) {
       if (!S.data.project || !msg || !String(msg.content || '').trim()) return
+      const pid = S.data.project.id
+      const sameProject = () => !!(S.data.project && S.data.project.id === pid && assistantV2State.projectId === pid)
       const session = sessionArg || assistantV2ActiveSession()
       const msgs = session && Array.isArray(session.messages) ? session.messages : []
       const at = msgs.indexOf(msg)
@@ -151,15 +153,16 @@
       const title = `助手回答 · ${assistantV2ObjectLabel(obj)} · ${stamp}`.slice(0, 80)
       const content = (q ? `【问】\n${q}\n\n` : '') + `【答】\n${msg.content}`
       try {
-        const r = await createNoteRequest(S.data.project.id, {
+        const r = await createNoteRequest(pid, {
           title, content, kind: 'ai-chat', tags: ['AI 对话'],
           source: { kind: 'ai-chat', scope: { mode: 'workspace', range: obj.kind }, contextRefs: [], model: (msg.model && msg.model.model) || (S.ui.model && S.ui.model.model) || '', savedAt: now.toISOString() },
         })
+        if (!sameProject()) return
         if (r && r.note) {
           addNoteSummary(r.note)
           toast('已存为笔记（收件箱）')
         }
-      } catch (e) { toast('存为笔记失败：' + ((e && e.message) || String(e)), 'err') }
+      } catch (e) { if (sameProject()) toast('存为笔记失败：' + ((e && e.message) || String(e)), 'err') }
     }
 
     function assistantV2RenderMessage(msg, turnRefs, opts = {}) {

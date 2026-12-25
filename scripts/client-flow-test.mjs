@@ -1487,7 +1487,7 @@ const factorySrc = `
     assistantV2RecheckReview, assistantV2SetReviewItem, assistantV2MakeRevisionProposal, assistantV2MakePlanProposal,
     assistantV2ApplyArtifact, assistantV2UndoArtifact, assistantV2ReviewStale, assistantV2ProposalStale,
     releaseLiveRichChapterEditors,
-    assistantV2ResearchPrompt, assistantV2GenerateResponseLetter, assistantV2RemoveMemory,
+    assistantV2ResearchPrompt, assistantV2GenerateResponseLetter, assistantV2RemoveMemory, assistantV2SaveMessageAsNote,
     setShellOverlay, appPref, saveAppPrefs, focusEscHandler, migrateR6AssistantDefaultOn,
     ASSISTANT_PANE_LIMITS, ASSISTANT_OVERLAY_LIMITS, aiWidthPref, setAiWidth, aiPaneWidthPx, aiOverlayWidthPx, aiOverlayEditable,
     nudgeAiWidth, applyAiWidthChange, renderPaneSplitter, startAiOverlayResize, applyAiOverlayWidth, onAiOverlayHandleKey,
@@ -10423,6 +10423,39 @@ function cardsBeforeProjects(home) {
   else server.aiWorkspace = saved78.serverAw
   S.transient.lastSaveOk = saved78.lastSaveOk
   client.closeModal(true); await sleep(5)
+  client.render(); await sleep(5)
+}
+
+/* ── 第 79 轮：助手回答「存笔记」在途切项目，旧项目返回的笔记不得写进新项目列表 ── */
+{
+  const saved79 = {
+    project: S.data.project, notes: S.data.notes, serverNotes: JSON.parse(JSON.stringify(server.notes)),
+    awPid: client.assistantV2State.projectId,
+  }
+  S.data.project = { id: 'p1', name: '旧项目助手存笔记测试' }
+  client.assistantV2State.projectId = 'p1'
+  S.data.notes = []
+  let release79 = null
+  server.createNoteGate = new Promise(res => { release79 = res })
+  const msg79 = { role: 'assistant', content: '旧项目的助手回答' }
+  const sess79 = { id: 's79', messages: [{ role: 'user', content: '问题' }, msg79] }
+  const p79 = client.assistantV2SaveMessageAsNote(msg79, sess79)
+  await sleep(5)
+  S.data.project = { id: 'p2', name: '新项目助手存笔记测试' }
+  client.assistantV2State.projectId = 'p2'
+  const p2Notes79 = [{ id: 'n_p2_keep79', title: '新项目已有笔记' }]
+  S.data.notes = p2Notes79
+  if (release79) release79()
+  server.createNoteGate = null
+  await p79
+  await sleep(20)
+  check('第 79 轮：助手回答存笔记在途切项目，不再把旧项目笔记塞进新项目 notes 列表',
+    !!S.data.project && S.data.project.id === 'p2' && S.data.notes === p2Notes79 && S.data.notes.length === 1 && S.data.notes[0].id === 'n_p2_keep79',
+    JSON.stringify(S.data.notes))
+  S.data.project = saved79.project
+  S.data.notes = saved79.notes
+  server.notes = saved79.serverNotes
+  client.assistantV2State.projectId = saved79.awPid
   client.render(); await sleep(5)
 }
 
