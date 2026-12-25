@@ -10459,5 +10459,43 @@ function cardsBeforeProjects(home) {
   client.render(); await sleep(5)
 }
 
+/* ── 第 80 轮：素材「对话」整段存为笔记在途切项目，旧项目笔记不得写进新项目列表 ── */
+{
+  const saved80 = {
+    project: S.data.project, notes: S.data.notes, serverNotes: JSON.parse(JSON.stringify(server.notes)),
+    awPid: client.assistantV2State.projectId, awWs: client.assistantV2State.workspace,
+    lcState: Object.assign({}, S.transient.libChatsState),
+  }
+  S.data.project = { id: 'p1', name: '旧项目对话摘录测试' }
+  client.assistantV2State.projectId = 'p1'
+  const ws80 = { revision: 1, sessions: [{ id: 's80', title: '旧对话标题', messages: [{ role: 'user', content: '问80' }, { role: 'assistant', content: '答80' }] }], artifacts: [] }
+  client.assistantV2State.workspace = ws80
+  S.transient.libChatsState.pid = 'p1'
+  S.transient.libChatsState.workspace = ws80
+  S.data.notes = []
+  let release80 = null
+  server.createNoteGate = new Promise(res => { release80 = res })
+  const p80 = client.libChatsSaveNote('s80')
+  await sleep(5)
+  S.data.project = { id: 'p2', name: '新项目对话摘录测试' }
+  client.assistantV2State.projectId = 'p2'
+  const p2Notes80 = [{ id: 'n_p2_keep80', title: '新项目已有笔记' }]
+  S.data.notes = p2Notes80
+  if (release80) release80()
+  server.createNoteGate = null
+  const ok80 = await p80
+  await sleep(20)
+  check('第 80 轮：对话摘录存笔记在途切项目，不再把旧项目笔记塞进新项目 notes 列表',
+    ok80 === false && !!S.data.project && S.data.project.id === 'p2' && S.data.notes === p2Notes80 && S.data.notes.length === 1 && S.data.notes[0].id === 'n_p2_keep80',
+    { ok80, notes: S.data.notes })
+  S.data.project = saved80.project
+  S.data.notes = saved80.notes
+  server.notes = saved80.serverNotes
+  client.assistantV2State.projectId = saved80.awPid
+  client.assistantV2State.workspace = saved80.awWs
+  Object.assign(S.transient.libChatsState, saved80.lcState)
+  client.render(); await sleep(5)
+}
+
 console.log(fails ? `\n${fails} 项失败 / 共 ${total} 项` : `\nclient flow ok（${total} 项）`)
 process.exit(fails ? 1 : 0)

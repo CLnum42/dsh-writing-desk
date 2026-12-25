@@ -283,6 +283,8 @@
       const ws = libChatsWorkspace()
       const s = ws && (ws.sessions || []).find(x => x.id === sid)
       if (!s || !S.data.project) return false
+      const pid = S.data.project.id
+      const sameProject = () => !!(S.data.project && S.data.project.id === pid && assistantV2State.projectId === pid)
       const msgs = Array.isArray(s.messages) ? s.messages : []
       if (!msgs.length) { toast('这段对话还没有消息', 'warn'); return false }
       const now = new Date()
@@ -290,18 +292,19 @@
       const stamp = `${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`
       const lines = msgs.map(m => (m.role === 'user' ? '【问】' : '【答】') + '\n' + String(m.content || '')).join('\n\n')
       try {
-        const r = await createNoteRequest(S.data.project.id, {
+        const r = await createNoteRequest(pid, {
           title: `对话摘录 · ${String(s.title || '新对话')} · ${stamp}`.slice(0, 80),
           content: lines, kind: 'ai-chat', tags: ['AI 对话'],
           source: { kind: 'ai-chat', scope: { mode: 'workspace', range: 'conversation' }, contextRefs: [], model: ((msgs.find(m => m.model && m.model.model) || {}).model || {}).model || '', savedAt: now.toISOString() },
         })
+        if (!sameProject()) return false
         if (r && r.note) {
           addNoteSummary(r.note)
           toast('已把整段对话存为笔记（收件箱）')
           return true
         }
         return false
-      } catch (e) { toast('存为笔记失败：' + ((e && e.message) || String(e)), 'err'); return false }
+      } catch (e) { if (sameProject()) toast('存为笔记失败：' + ((e && e.message) || String(e)), 'err'); return false }
     }
 
     /** 继续这段对话：切到该会话 → 恢复它的 object → 打开助手（宽屏停靠 / 窄屏覆盖层）。 */
