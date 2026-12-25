@@ -237,8 +237,10 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
 .wd-mat-tabs { flex: none; display: flex; gap: var(--wd-s-u2); margin: 0 var(--wd-s-3) var(--wd-s-u6); padding: 0; border-radius: 0; border-bottom: 1px solid var(--wd-border-soft); background: transparent; }
 .wd-mat-tab { position: relative; flex: 1 1 0; min-width: 0; display: inline-flex; align-items: center; justify-content: center; gap: var(--wd-s-u3); height: 34px; padding: 0 var(--wd-s-1); border: 0; border-radius: 0; background: transparent; color: var(--wd-text2); font: inherit; font-size: var(--wd-fs-pane); font-weight: 500; white-space: nowrap; cursor: pointer; transition: var(--wd-t);; }
 .wd-mat-tab:hover { color: var(--wd-text); }
+.wd-mat-tab:focus-visible { outline: none; border-radius: var(--wd-r-sm) var(--wd-r-sm) 0 0; box-shadow: inset 0 0 0 2px var(--wd-accent-ring); }
 /* 5.1 页签选中与行 / 步骤条同一符号：浅蓝底 + 2px 墨蓝描边（不再用底线） */
 .wd-mat-tab.on { background: var(--wd-sel-bg); color: var(--wd-accent); font-weight: 600; border-radius: var(--wd-r-sm) var(--wd-r-sm) 0 0; box-shadow: inset 0 0 0 2px var(--wd-sel-ring); }
+.wd-mat-tab.on:focus-visible { box-shadow: inset 0 0 0 2px var(--wd-sel-ring); }
 .wd-mat-tab.on::after { content: none; }
 .wd-mat-tab svg { flex: none; opacity: .7; }
 .wd-mat-tab.on svg { opacity: 1; color: var(--wd-accent); }

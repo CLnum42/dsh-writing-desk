@@ -328,6 +328,13 @@ check('CRLF 换行也能切出 2 块', crlf.length === 2 && crlf[0].text === 'a\
   check('占位文案由独立节点渲染，编辑器文档变动时实时刷新空态',
     /className = 'wd-rich-placeholder'/.test(editorSrc) && /if \(tr\.docChanged\) \{\s*syncEmpty\(\)/.test(editorSrc)
       && /mount\.classList\.toggle\('is-empty', empty\)/.test(editorSrc))
+  check('规划稿空态占位随栏宽折行时撑开挂载区、非空时清掉临时高度，不会盖住下一节标题',
+    /classList\.contains\('wd-plan-rich-mount'\)/.test(editorSrc) && /placeholderEl\.offsetHeight/.test(editorSrc)
+      && /mount\.style\.minHeight = `\$\{Math\.ceil\(domT \+ pt \+ phH\)\}px`/.test(editorSrc)
+      && /!empty && mount && mount\.style[^\n]*wd-plan-rich-mount'\)\) mount\.style\.minHeight = ''/.test(editorSrc))
+  check('右栏页签聚焦只保留内描边，不再叠一层浏览器默认外框（大纲页签单层描边）',
+    /\.wd-mat-tab:focus-visible \{ outline: none;[^}]*box-shadow: inset 0 0 0 2px var\(--wd-accent-ring\); \}/.test(read('01b-styles-panels.js'))
+      && /\.wd-mat-tab\.on:focus-visible \{ box-shadow: inset 0 0 0 2px var\(--wd-sel-ring\); \}/.test(read('01b-styles-panels.js')))
   check('编辑器空白区点击聚焦到文档末尾（不新建段落），方向键仍走 ProseMirror 原语义',
     /richEditorBlankClick/.test(editorSrc) && /focusEditorEnd/.test(editorSrc) && /Selection\.atEnd\(view\.state\.doc\)/.test(editorSrc)
       && /onMountMouseDown/.test(editorSrc) && /host\._wdBlankClickBound/.test(readFamily('19u-rich-chapter.js')))

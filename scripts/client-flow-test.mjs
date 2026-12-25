@@ -8120,8 +8120,8 @@ function cardsBeforeProjects(home) {
   fire(p1Top, 'click', {})
   await sleep(60)
   const studio = host.querySelector('[data-assistant-studio]')
-  check('P1：顶栏「助手」默认打开全屏三栏工作台（左对话列表 / 中对话 / 右范围账本），旧工作区不渲染',
-    !!studio && !!host.querySelector('.wd-aw-st-top')
+  check('P1：顶栏「助手」默认打开全屏三栏工作台（左对话列表 / 中对话 / 右范围账本），顶条只渲染一次，旧工作区不渲染',
+    !!studio && !!host.querySelector('.wd-aw-st-top') && host.querySelectorAll('.wd-aw-st-top').length === 1
       && !!host.querySelector('.wd-aw-st-left') && !!host.querySelector('.wd-aw-st-mid') && !!host.querySelector('.wd-aw-st-right')
       && textOf(host.querySelector('.wd-aw-st-left')).includes('范围测试对话')
       && textOf(host.querySelector('.wd-aw-st-mid')).includes('按范围总结这一章')

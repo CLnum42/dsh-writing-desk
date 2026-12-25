@@ -344,6 +344,11 @@ export function createRichEditor({ mount, doc, readOnly = false, ariaLabel = '�
       placeholderEl.style.top = `${domT + pt}px`
       placeholderEl.style.left = `${domL + pl + indent}px`
       placeholderEl.style.right = `${Math.max(0, mountW - domL - domW + pr)}px`
+      // 规划稿等矮小挂载区：占位文案会随栏宽折成多行，绝对定位不占高度，会把下一节标题盖住；按实际占位高度临时撑开
+      if (mount && mount.classList && mount.classList.contains('wd-plan-rich-mount') && mount.style) {
+        const phH = placeholderEl.offsetHeight || 0
+        if (phH > 0) mount.style.minHeight = `${Math.ceil(domT + pt + phH)}px`
+      }
     } catch { /* ignore */ }
   }
   // 点击挂载容器里 ProseMirror 之外的 padding / 空白区，也聚焦到正文末尾
@@ -361,6 +366,7 @@ export function createRichEditor({ mount, doc, readOnly = false, ariaLabel = '�
   syncEmpty = () => {
     const empty = !readOnly && pmDocIsEmpty(view.state.doc)
     if (mount && mount.classList) mount.classList.toggle('is-empty', empty)
+    if (!empty && mount && mount.style && mount.classList && mount.classList.contains('wd-plan-rich-mount')) mount.style.minHeight = ''
     if (empty) positionPlaceholder()
   }
   // 窗口缩放 / 侧栏折叠 / 面板变宽时占位层要跟着文字起点重新定位（首行缩进依赖字体大小与排版）

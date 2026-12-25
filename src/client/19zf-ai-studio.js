@@ -231,7 +231,12 @@
           render()
         },
       }, ic(icon, 14))
-      return h('header', { class: 'wd-aw-st-top' },
+      return h('header', {
+        class: 'wd-aw-st-top',
+        onKeyDown: e => {
+          if (e && e.key === 'Escape' && !e.isComposing && !e.defaultPrevented && (!modalStack || !modalStack.length)) { e.preventDefault(); assistantStudioClose() }
+        },
+      },
         h('div', { class: 'wd-aw-st-top-l' },
           h('button', { class: 'wd-aw-st-back', type: 'button', title: '返回写作（Esc）', dataset: { awStudioBack: '1' }, onClick: () => assistantStudioClose() },
             ic('left', 14), h('span', null, '返回写作')),
@@ -248,7 +253,7 @@
       )
     }
 
-    /** 全屏工作台主体：顶条 + 三栏（左对话列表 / 中对话 / 右范围账本）。 */
+    /** 全屏工作台主体：三栏（左对话列表 / 中对话 / 右范围账本）。顶条由外层 .wd-app 单独渲染，这里不再重复渲染。 */
     function renderAssistantStudio() {
       const st = assistantV2State
       const ws = st.workspace
@@ -266,7 +271,6 @@
           if (e && e.key === 'Escape' && !e.isComposing && !e.defaultPrevented && (!modalStack || !modalStack.length)) { e.preventDefault(); assistantStudioClose() }
         },
       },
-        renderAssistantStudioTopbar(),
         h('div', { class: 'wd-aw-st-body' },
           (!narrow && leftOn) || (narrow && col === 'left') ? assistantStudioLeft(ws, ws && ws.activeSessionId) : null,
           assistantStudioCenter(session, ws, object),
