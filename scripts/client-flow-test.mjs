@@ -1566,7 +1566,7 @@ const factorySrc = `
     openExportModal, openImportPreview, analyzeImportFile,
     applyPreview, runSectionAudit, diffDisplayTokens, citationDeltaStats, previewSelectionStale,
     activeRichBodyEntry, syncRichToolbarForChapter, paintUnifiedBodyRichToolbar,
-    previewContextInfo, aiChapterContextInfo, previewCountLabel, citationKeyCounts, closeMenus, buildRichSelBar,
+    previewContextInfo, aiChapterContextInfo, previewCountLabel, citationKeyCounts, closeMenus, buildRichSelBar, syncRichSelectionBar,
     mountAiPopover, closeAiPopover, citePickerKey,
     runManuscriptAudit, executeManuscriptAudit, filterManuscriptIssues,
     buildManuscriptTriggerButton, runNoteLinkSuggest, executeNoteLinkSuggest, applyNoteLinkSuggestions,
@@ -1935,6 +1935,71 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   S.transient.aiInstruction = ''
   S.transient.aiInstructionChapterId = ''
   await sleep(5)
+
+  // 查找结果切换：同一段里重复出现相同词时，选区浮窗仍须跟着最新命中移动，不能停在上一次选中的位置
+  {
+    const nodeC2 = c2node
+    const savedDraft = nodeC2.draft
+    const savedEds = S.transient.richChapterEditors
+    const savedMode = S.ui.mode
+    const savedSelected = S.ui.selectedChapterId
+    const savedActive = S.transient.activeRichBodyId
+    const savedPreview = S.transient.preview
+    if (!S.transient.richChapterEditors || typeof S.transient.richChapterEditors.set !== 'function') S.transient.richChapterEditors = new Map()
+    const oldC2Entry = S.transient.richChapterEditors.get('c2')
+    const text = '风格研究很重要，后来研究转向译者。'
+    nodeC2.draft = text
+    S.ui.mode = 'write'
+    S.ui.selectedChapterId = 'c2'
+    S.transient.activeRichBodyId = null
+    S.transient.preview = null
+    let firstTop = 200
+    const secondTop = 600
+    const view = {
+      dom: new El('div'),
+      state: {
+        doc: { textBetween(a, b) { return text.slice(a, b) } },
+        selection: { empty: false, from: 2, to: 4 },
+      },
+      coordsAtPos(pos) {
+        if (pos <= 5) return { top: firstTop, bottom: firstTop + 20, left: 100, right: 140 }
+        return { top: secondTop, bottom: secondTop + 20, left: 300, right: 340 }
+      },
+    }
+    S.transient.richChapterEditors.set('c2', { mode: 'chapter', chapter: nodeC2, handle: { view } })
+    client.syncRichSelectionBar()
+    await sleep(3)
+    const barA = doc.body.querySelector('.wd-rich-selbar')
+    check('选区浮窗：首个“研究”命中正常弹出并定位在选区上方',
+      !!barA && barA.style.top === '156px' && barA.style.left === '10px' && S.transient.richSelBarSel && S.transient.richSelBarSel.start === 2,
+      { top: barA && barA.style.top, left: barA && barA.style.left, start: S.transient.richSelBarSel && S.transient.richSelBarSel.start })
+    firstTop = 320
+    client.syncRichSelectionBar()
+    await sleep(3)
+    const barB = doc.body.querySelector('.wd-rich-selbar')
+    check('同一选区重新同步：浮窗按编辑器当前坐标重算位置，不复用建条时的旧 rect',
+      !!barB && barB === barA && barB.style.top === '276px',
+      { top: barB && barB.style.top, same: barB === barA })
+    view.state.selection = { empty: false, from: 10, to: 12 }
+    client.syncRichSelectionBar()
+    await sleep(3)
+    const barC = doc.body.querySelector('.wd-rich-selbar')
+    check('选区切换到下一处同词命中：浮窗按新 from/to 重建并跟到第二处，draft 偏移也指向第二处',
+      !!barC && !!barA && barC !== barA && barC.dataset.sel !== barA.dataset.sel
+        && barC.style.top === '556px' && barC.style.left === '210px'
+        && S.transient.richSelBarSel && S.transient.richSelBarSel.start === 10 && S.transient.richSelBarSel.end === 12,
+      { top: barC && barC.style.top, left: barC && barC.style.left, key: barC && barC.dataset.sel, start: S.transient.richSelBarSel && S.transient.richSelBarSel.start })
+    client.closeSelToolbar()
+    if (oldC2Entry) S.transient.richChapterEditors.set('c2', oldC2Entry)
+    else S.transient.richChapterEditors.delete('c2')
+    S.transient.richChapterEditors = savedEds
+    nodeC2.draft = savedDraft
+    S.ui.mode = savedMode
+    S.ui.selectedChapterId = savedSelected
+    S.transient.activeRichBodyId = savedActive
+    S.transient.preview = savedPreview
+    await sleep(3)
+  }
 
   // 修订预览：词句差异、模型名、上下文清单、引用增删
   S.ui.selectedChapterId = 'c2'
