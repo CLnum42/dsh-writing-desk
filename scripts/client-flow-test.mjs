@@ -8932,11 +8932,12 @@ function cardsBeforeProjects(home) {
     cleanEx.includes('闵福德：不在乎学术成就') && !/Referred in|朱振武 和 闵福德/.test(cleanEx) && cleanEx.includes('〔图片 p.6〕')
       && cleanCh === '上述结果与一致',
     { cleanEx, cleanCh })
-  const refLayoutNode = client.assistantV2RefNode({ sourceType: 'chapter', sourceId: 'c1', title: '五、讨论', chars: 120, excerpt: '正文[[cite:ABC]]', included: true }, 1)
+  const refLayoutNode = client.assistantV2RefNode({ sourceType: 'chapter', sourceId: 'c1', title: '五、讨论', locator: '摘要 / 字符 0–165', chars: 120, excerpt: '正文[[cite:ABC]]', included: true }, 1)
   check('右栏引用条目分两行：标题行（编号 / 类名 / 标题）+ 信息行（字数 · 钉住 / 定位原文）',
     !!refLayoutNode.querySelector('.wd-aw-ref-line') && !!refLayoutNode.querySelector('.wd-aw-ref-foot')
       && !refLayoutNode.querySelector('.wd-aw-ref-line .wd-aw-ref-meta')
       && !!refLayoutNode.querySelector('.wd-aw-ref-foot .wd-aw-ref-meta')
+      && textOf(refLayoutNode.querySelector('.wd-aw-ref-foot')).includes('摘要 · 120 字 · 已送入')
       && !textOf(refLayoutNode.querySelector('.wd-aw-ref-ex')).includes('[[cite:'))
 
   // 清理回初始态

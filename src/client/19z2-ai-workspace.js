@@ -10,7 +10,6 @@
       )
     }
 
-
     function assistantV2ResearchPoints(text) {
       return String(text || '').split(/\r?\n/).map(s => s.replace(/^\s*(?:[-*·•]|\d+[.)、])\s*/, '').trim()).filter(s => s.length >= 4).slice(0, 40)
     }
@@ -346,7 +345,8 @@ async function runArtifactMutation({ busy, confirm, requestId, artifactId, call,
       const session = assistantV2ActiveSession()
       const pinCandidate = !omitted ? assistantV2PinFromRef(ref) : null
       const pinnedNow = pinnedOrigin || (pinCandidate && assistantV2PinList(session).some(p => assistantV2PinKey(p) === assistantV2PinKey(pinCandidate)))
-      const metaText = `${ref.locator ? `${ref.locator} · ` : ''}${omitted ? `未发送 · ${ASSISTANT_V2_OMIT_LABELS[ref.omitReason] || '省略'}` : `${ref.chars || 0} 字 · 已送入`}${ref.truncated && !omitted ? `（共 ${Number(ref.sourceChars) || '?'} 字，仅送前 ${ref.chars || 0} 字）` : ''}`
+      const locText = assistantRefLocLabel(ref.locator)
+      const metaText = `${locText ? `${locText} · ` : ''}${omitted ? `未发送 · ${ASSISTANT_V2_OMIT_LABELS[ref.omitReason] || '省略'}` : `${ref.chars || 0} 字 · 已送入`}${ref.truncated && !omitted ? `（共 ${Number(ref.sourceChars) || '?'} 字，仅送前 ${ref.chars || 0} 字）` : ''}`
       return h('div', { class: 'wd-aw-ref' + (omitted ? ' is-omitted' : ''), dataset: { awRef: '1' } },
         h('div', { class: 'wd-aw-ref-line' },
           citeNo ? h('span', { class: 'wd-aw-cite wd-aw-ref-cite', dataset: { awRefCite: '1' } }, 'R' + citeNo) : null,

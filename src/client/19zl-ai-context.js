@@ -305,6 +305,13 @@
 
     /** 把预检结果画成可读摘要 + 明细（右栏账本「发送前预检」用）。 */
     /** 引用摘要的展示文本：去掉 Zotero 导出痕迹（Referred in 回链 / 引文括号 / 图片占位）与 wiki 引用标记，只留可读内容。 */
+    /** 引用位置标签：已经单独显示「N 字」时，去掉 locator 末尾重复的「字符 a–b」。 */
+    function assistantRefLocLabel(loc) {
+      const full = loc ? String(loc) : ''
+      const trim = full.replace(/\s*(?:[/·›]\s*)?字符\s*\d+\s*[–-]\s*\d+\s*$/, '').trim()
+      return trim && trim !== full ? trim : full
+    }
+
     function assistantRefExcerptDisplay(ref) {
       let t = String((ref && ref.excerpt) || '')
       const kind = ref && ref.sourceType
