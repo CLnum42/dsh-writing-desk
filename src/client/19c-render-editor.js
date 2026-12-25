@@ -377,9 +377,13 @@
         : '到「文献」页签点「修改范围…」把它加入本节；不需要可忽略。'
     }
 
-    /** 跳到对应章节的 ③ 编辑视图并打开右栏「文献」页签，就地补文献 / 改引用键 / 调整本节可引范围。 */
+    /** 处理引用问题：③ 章节视图跳到对应章节并打开右栏「文献」页签；④ 全稿视图留在全稿，定位引用处并切到右栏「文献」。 */
     function gotoCiteIssueFix(item) {
       if (!item || !item.chapterId) return
+      if (S.ui.mode === 'body') {
+        try { bodyJumpToCiteIssue(item) } catch { /* ignore */ }
+        return
+      }
       S.ui.selectedChapterId = item.chapterId
       S.ui.matTab = 'refs'
       if (S.ui.mode === 'write') { refreshChapterView() }
@@ -400,7 +404,7 @@
         footer: [
           h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '关闭'),
           item.chapterId
-            ? h('button', { class: 'wd-btn wd-btn-primary', type: 'button', onClick: () => { closeAllModals(); gotoCiteIssueFix(item) } }, '去这一节处理')
+            ? h('button', { class: 'wd-btn wd-btn-primary', type: 'button', onClick: () => { closeAllModals(); gotoCiteIssueFix(item) } }, S.ui.mode === 'body' ? '在全稿定位并处理' : '去这一节处理')
             : null,
         ],
       })

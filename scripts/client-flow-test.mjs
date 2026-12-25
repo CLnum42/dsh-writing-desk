@@ -11390,5 +11390,65 @@ function cardsBeforeProjects(home) {
   }
 }
 
+/* ── 全稿内点击引用检查：留在全稿、打开右栏文献页签并选中引用标记 ── */
+{
+  const saved = {
+    project: S.data.project, outline: S.data.outline, refs: S.data.refs, notes: S.data.notes, reviewList: S.data.reviewList,
+    mode: S.ui.mode, view: S.ui.view, selected: S.ui.selectedChapterId, bodyRightTab: S.ui.bodyRightTab,
+    rightOpen: S.ui.rightOpen, bodyPane: S.ui.bodyPane, focusMode: S.ui.focusMode,
+    mounted: S.transient.bodyMounted, focusId: S.transient.bodyFocusId, sel: S.transient.sel, panePrefs: S.transient.panePrefs,
+  }
+  try {
+    const draft = '前文[[cite:MISSINGKEY]]后文。'
+    const ch1 = { id: 'c1', title: '第一章', requirement: '', targetWords: 0, draft, noteIds: [], fileIds: [], refKeys: [], children: [] }
+    S.data.project = { id: 'p1', name: '全稿引用定位测试', archivedAt: null, terminology: [] }
+    S.data.outline = [ch1]; S.data.refs = []; S.data.notes = []
+    if (!S.data.reviewList) S.data.reviewList = { items: {} }
+    S.ui.mode = 'body'; S.ui.view = 'project'; S.ui.selectedChapterId = 'c1'
+    S.ui.bodyRightTab = 'checks'; S.ui.rightOpen = true; S.ui.bodyPane = true; S.ui.focusMode = false
+    S.transient.bodyMounted = new Set(['c1']); S.transient.bodyFocusId = 'c1'; S.transient.sel = null
+    if (S.transient.panePrefs && typeof S.transient.panePrefs === 'object') S.transient.panePrefs.right = true
+
+    const fakeRoot = new El('div')
+    const sec = new El('section'); sec.className = 'wd-body-sec'; sec.setAttribute('data-chapter-id', 'c1')
+    let secScrolled = false; sec.scrollIntoView = () => { secScrolled = true }
+    const ta = new El('textarea'); ta.className = 'wd-draft wd-body-draft'; ta.setAttribute('data-chapter-id', 'c1'); ta.value = draft
+    let taSel = null, taScrolled = false
+    ta.setSelectionRange = (a, b) => { taSel = { start: a, end: b } }
+    ta.scrollIntoView = () => { taScrolled = true }
+    sec.appendChild(ta); fakeRoot.appendChild(sec)
+    const host = new El('div'); host.setAttribute('data-region', 'body-checks'); fakeRoot.appendChild(host)
+    client.setRoot(fakeRoot)
+
+    const findBtnIn = (root, txt) => (root ? root.querySelectorAll('button') : []).find(b => textOf(b).includes(txt))
+    const item = { chapterId: 'c1', chapterTitle: '第一章', key: 'MISSINGKEY', reason: 'missing', text: '「第一章」引用了不在文献池中的键 MISSINGKEY' }
+    client.openCiteIssueDetail(item); await sleep(10)
+    const dlg = doc.body.querySelector('.wd-modal')
+    const go = dlg ? findBtnIn(dlg, '在全稿定位并处理') : null
+    check('④ 全稿打开引用问题弹窗：主按钮文案为「在全稿定位并处理」，不再写「去这一节处理」',
+      !!dlg && !!go && !findBtnIn(dlg, '去这一节处理'), dlg ? textOf(dlg).slice(0, 200) : null)
+    if (go) { go.click(); await sleep(80) }
+    const start = draft.indexOf('[[cite:MISSINGKEY]]')
+    check('④ 全稿点「在全稿定位并处理」：留在 ④ 全稿、右栏切到「文献」并在正文文本框选中该引用标记',
+      S.ui.mode === 'body' && S.ui.bodyRightTab === 'refs' && !!taSel && taSel.start === start && taSel.end === start + '[[cite:MISSINGKEY]]'.length
+        && secScrolled && taScrolled && S.transient.sel && S.transient.sel.chapterId === 'c1',
+      { mode: S.ui.mode, tab: S.ui.bodyRightTab, taSel, secScrolled, taScrolled, sel: S.transient.sel })
+
+    // 修订清单里的引用条目同样走全稿内定位
+    S.ui.bodyRightTab = 'checks'; taSel = null; secScrolled = false; taScrolled = false
+    client.revisionItemLocate({ source: 'citation', chapterId: 'c1', issue: item, fingerprint: 'rv0000000000000000' }); await sleep(80)
+    check('④ 全稿修订清单点引用条目：同样留在全稿、切到右栏文献并选中引用标记',
+      S.ui.mode === 'body' && S.ui.bodyRightTab === 'refs' && !!taSel && taSel.start === start && secScrolled && taScrolled,
+      { mode: S.ui.mode, tab: S.ui.bodyRightTab, taSel, secScrolled, taScrolled })
+  } finally {
+    client.closeModal(true)
+    S.data.project = saved.project; S.data.outline = saved.outline; S.data.refs = saved.refs; S.data.notes = saved.notes; S.data.reviewList = saved.reviewList
+    S.ui.mode = saved.mode; S.ui.view = saved.view; S.ui.selectedChapterId = saved.selected; S.ui.bodyRightTab = saved.bodyRightTab
+    S.ui.rightOpen = saved.rightOpen; S.ui.bodyPane = saved.bodyPane; S.ui.focusMode = saved.focusMode
+    S.transient.bodyMounted = saved.mounted; S.transient.bodyFocusId = saved.focusId; S.transient.sel = saved.sel; S.transient.panePrefs = saved.panePrefs
+    client.setRoot(doc.body)
+  }
+}
+
 console.log(fails ? `\n${fails} 项失败 / 共 ${total} 项` : `\nclient flow ok（${total} 项）`)
 process.exit(fails ? 1 : 0)

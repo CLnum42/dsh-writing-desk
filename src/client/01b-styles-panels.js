@@ -338,6 +338,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
 .wd-mat-citebtn { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-sm); background: var(--wd-bg); color: var(--wd-text2); line-height: 1; cursor: pointer; transition: var(--wd-t); }
 .wd-mat-citebtn:hover { background: var(--wd-accent-soft); border-color: var(--wd-accent); color: var(--wd-accent); }
 .wd-mat-item.is-cite-target { animation: wd-cite-flash 1.7s ease-out; }
+.wd-rich-pm .wd-rd-cite.is-cite-target { animation: wd-cite-flash 1.7s ease-out; border-radius: var(--wd-r-xs); }
 @keyframes wd-cite-flash { 0%, 35% { background: var(--wd-accent-soft); box-shadow: inset 0 0 0 1px var(--wd-accent); } 100% { background: transparent; box-shadow: inset 0 0 0 1px transparent; } }
 .wd-side-reflist { display: flex; flex-direction: column; gap: var(--wd-s-u2); }
 .wd-rich-pm .wd-rd-cite[data-cite-key] { cursor: pointer; }

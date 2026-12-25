@@ -179,6 +179,92 @@
       return true
     }
 
+    /** ④ 全稿右栏切到「文献」页签；右栏收起时一并打开，并高亮对应文献条目（如果有）。 */
+    function bodyShowCitationRefsPane(key) {
+      const structural = !S.ui.rightOpen || S.ui.focusMode || S.ui.bodyPane === false
+      S.ui.rightOpen = true
+      if (S.transient.panePrefs && typeof S.transient.panePrefs === 'object') S.transient.panePrefs.right = true
+      S.ui.focusMode = false
+      S.ui.bodyPane = true
+      S.ui.bodyRightTab = 'refs'
+      saveUiPrefs()
+      if (structural) render()
+      else if (rootEl && rootEl.querySelector('[data-region="body-checks"]')) refreshRegion('body-checks')
+      else render()
+      if (!key) return
+      setTimeout(() => {
+        try {
+          const targets = rootEl ? Array.from(rootEl.querySelectorAll('.wd-mat-item')).filter(el => el.getAttribute('data-mat-key') === key) : []
+          for (const el of targets) {
+            if (typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'center', behavior: 'smooth' })
+            el.classList.add('is-cite-target')
+            setTimeout(() => { try { el.classList.remove('is-cite-target') } catch { /* ignore */ } }, 2200)
+          }
+        } catch { /* ignore */ }
+      }, 60)
+    }
+
+    /** 在全稿某节里定位引用键：富文本找含该键的引用节点并闪烁高亮；文本框兜底选中对应的 `[[cite:…]]` 标记。 */
+    function bodyLocateCitationInBody(chapterId, key) {
+      if (!rootEl || !key) return false
+      const sec = rootEl.querySelector(`.wd-body-sec[data-chapter-id="${chapterId}"]`)
+      if (sec) {
+        let hitEl = null
+        try {
+          for (const el of sec.querySelectorAll('.wd-rd-cite[data-cite-key]')) {
+            if (splitCiteKeys(el.getAttribute('data-cite-key') || '').indexOf(key) >= 0) { hitEl = el; break }
+          }
+        } catch { /* ignore */ }
+        if (hitEl) {
+          if (typeof hitEl.scrollIntoView === 'function') hitEl.scrollIntoView({ block: 'center' })
+          hitEl.classList.remove('is-cite-target')
+          try { void hitEl.offsetWidth } catch { /* ignore */ }
+          hitEl.classList.add('is-cite-target')
+          setTimeout(() => { try { hitEl.classList.remove('is-cite-target') } catch { /* ignore */ } }, 1900)
+          return true
+        }
+      }
+      const ta = draftTextareaOf(chapterId)
+      if (!ta || typeof ta.value !== 'string') return false
+      const draft = String(ta.value || '')
+      const re = /\[\[cite:([^\]]+)\]\]/g
+      let m
+      while ((m = re.exec(draft))) {
+        if (splitCiteKeys(m[1]).indexOf(key) < 0) continue
+        const start = m.index
+        const end = start + m[0].length
+        try { ta.focus() } catch { /* ignore */ }
+        try { if (typeof ta.setSelectionRange === 'function') ta.setSelectionRange(start, end) } catch { /* ignore */ }
+        const h = findChapter(S.data.outline || [], chapterId)
+        S.transient.sel = { chapterId, start, end, text: m[0], draft: String(h && h.node ? h.node.draft || draft : draft) }
+        try { if (typeof ta.scrollIntoView === 'function') ta.scrollIntoView({ block: 'center' }) } catch { /* ignore */ }
+        return true
+      }
+      return false
+    }
+
+    /** ④ 全稿视图内定位引用问题：保持在全稿，打开右栏「文献」页签，并滚动高亮对应引用处。 */
+    function bodyJumpToCiteIssue(item) {
+      if (!rootEl || !item || !item.chapterId) return false
+      const id = item.chapterId
+      const key = String(item.key || '')
+      bodyShowCitationRefsPane(key)
+      if (!S.transient.bodyMounted.has(id)) { S.transient.bodyMounted.add(id); bodyRemountSection(id) }
+      bodyActivate(id)
+      const sec = rootEl.querySelector(`.wd-body-sec[data-chapter-id="${id}"]`)
+      if (sec) {
+        if (typeof sec.scrollIntoView === 'function') sec.scrollIntoView({ block: 'start' })
+        else { const sc = rootEl.querySelector('.wd-body-scroll'); if (sc) sc.scrollTop = sec.offsetTop || 0 }
+      }
+      let tries = 15
+      const attempt = () => {
+        if (bodyLocateCitationInBody(id, key)) return
+        if (--tries > 0) setTimeout(attempt, 40)
+      }
+      attempt()
+      return true
+    }
+
     /* —— 懒挂载 ——
      *
      * 关键约束：外层 <section> 节点必须稳定，只替换内层 [data-region="body:<id>"] 的内容。
