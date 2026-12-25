@@ -160,6 +160,10 @@ function updateAssistantSessionRequest(pid, sessionId, body) {
   return api(`/projects/${pid}/assistant/sessions/${sessionId}`, { method: 'PATCH', body })
 }
 
+function deleteAssistantSessionRequest(pid, sessionId, body) {
+  return api(`/projects/${pid}/assistant/sessions/${sessionId}`, { method: 'DELETE', body: body || {} })
+}
+
 function retrieveAssistantRequest(pid, body) {
   return api(`/projects/${pid}/assistant/retrieve`, { method: 'POST', body })
 }

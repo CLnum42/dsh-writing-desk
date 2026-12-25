@@ -1,8 +1,9 @@
 import {
   AssistantWorkspaceError, WORKSPACE_SESSIONS_LIMIT, WORKSPACE_MESSAGES_LIMIT, WORKSPACE_ARTIFACTS_LIMIT,
   WORKSPACE_MESSAGE_CHARS_LIMIT, WORKSPACE_ARTIFACT_STATUSES, WORKSPACE_PINS_LIMIT,
+  WORKSPACE_SCOPE_LIMIT, WORKSPACE_SCOPE_READ_LIMIT,
   cleanText, trimText, cleanId, cleanIso, nowIso, idFor, safeObject, fitsPayload, recentFirstByUpdatedAt,
-  normalizeAssistantWorkspace, normalizeArtifact, normalizeArtifactItem, normalizeMessage, normalizePinList,
+  normalizeAssistantWorkspace, normalizeArtifact, normalizeArtifactItem, normalizeMessage, normalizePinList, normalizeScope,
 } from './assistant-workspace-schema.js'
 
 export * from './assistant-workspace-schema.js'
@@ -11,13 +12,33 @@ function fail(code, message, status = 400) { throw new AssistantWorkspaceError(c
 function fresh(doc, at) { return { ...doc, revision: doc.revision + 1, updatedAt: at || nowIso() } }
 function sessionIndex(doc, id) { return doc.sessions.findIndex(s => s.id === id) }
 
+/** 校验并归一化会话范围（scope）入参；null 表示清空范围。总量与精读上限超限时明确报错。 */
+export function normalizeScopePatch(raw) {
+  if (raw == null) return null
+  if (typeof raw !== 'object' || Array.isArray(raw)) fail('ASSISTANT_SCOPE_INVALID', '范围格式无效')
+  const rawItems = Array.isArray(raw.items) ? raw.items : []
+  if (rawItems.length > WORKSPACE_SCOPE_LIMIT) fail('ASSISTANT_SCOPE_LIMIT', `每个会话最多选 ${WORKSPACE_SCOPE_LIMIT} 项范围`, 409)
+  const readKeys = new Set()
+  for (const x of rawItems) {
+    if (!x || typeof x !== 'object' || x.role !== 'read') continue
+    const kind = String(x.kind || x.sourceType || '')
+    const id = cleanId(x.id ?? x.sourceId, 200)
+    if (kind && id) readKeys.add(`${kind}|${id}`)
+  }
+  if (readKeys.size > WORKSPACE_SCOPE_READ_LIMIT) fail('ASSISTANT_SCOPE_READ_LIMIT', `精读最多 ${WORKSPACE_SCOPE_READ_LIMIT} 项，其余请设为可检索`, 409)
+  const scope = normalizeScope(raw)
+  if (rawItems.length && !scope) fail('ASSISTANT_SCOPE_INVALID', '范围条目无效（类型或 id 不合法）')
+  return scope
+}
+
 export function createAssistantSession(workspace, opts = {}, { id, now = nowIso() } = {}) {
   const doc = normalizeAssistantWorkspace(workspace, { now })
   if (doc.sessions.length >= WORKSPACE_SESSIONS_LIMIT) fail('ASSISTANT_WORKSPACE_SESSION_LIMIT', `最多保留 ${WORKSPACE_SESSIONS_LIMIT} 个会话`, 409)
   const at = cleanIso(opts.at, now)
   const sid = cleanId(opts.id, 160) || cleanId(id, 160) || idFor('as')
   if (doc.sessions.some(s => s.id === sid)) fail('ASSISTANT_SESSION_EXISTS', '会话已存在', 409)
-  const session = { id: sid, title: trimText(opts.title, 120) || '新对话', createdAt: at, updatedAt: at, messages: [] }
+  const scope = opts.scope != null ? normalizeScopePatch(opts.scope) : null
+  const session = { id: sid, title: trimText(opts.title, 120) || '新对话', createdAt: at, updatedAt: at, messages: [], ...(scope ? { scope } : {}) }
   const next = fresh(doc, at)
   next.sessions = [...doc.sessions, session]
   if (opts.activate !== false) next.activeSessionId = sid
@@ -32,7 +53,8 @@ export function updateAssistantSession(workspace, sid, patch = {}, { now = nowIs
   const hasActive = Object.prototype.hasOwnProperty.call(patch, 'active')
   const hasPins = Object.prototype.hasOwnProperty.call(patch, 'pins')
   const hasPinned = Object.prototype.hasOwnProperty.call(patch, 'pinned')
-  if (!hasTitle && !hasActive && !hasPins && !hasPinned) fail('ASSISTANT_SESSION_PATCH_EMPTY', '没有可更新的会话字段')
+  const hasScope = Object.prototype.hasOwnProperty.call(patch, 'scope')
+  if (!hasTitle && !hasActive && !hasPins && !hasPinned && !hasScope) fail('ASSISTANT_SESSION_PATCH_EMPTY', '没有可更新的会话字段')
   if (hasTitle && !String(patch.title || '').trim()) fail('ASSISTANT_SESSION_TITLE_EMPTY', '会话标题不能为空')
   if (hasPinned && typeof patch.pinned !== 'boolean') fail('ASSISTANT_SESSION_PINNED_INVALID', '星标必须是布尔值')
   let pins = null
@@ -41,12 +63,19 @@ export function updateAssistantSession(workspace, sid, patch = {}, { now = nowIs
     pins = normalizePinList(patch.pins, { limit: WORKSPACE_PINS_LIMIT + 1 })
     if (pins.length > WORKSPACE_PINS_LIMIT) fail('ASSISTANT_PINS_LIMIT', `每个会话最多钉住 ${WORKSPACE_PINS_LIMIT} 条参考`, 409)
   }
+  const scope = hasScope ? normalizeScopePatch(patch.scope) : null
   const at = now
   const next = fresh(doc, at)
   if (hasTitle) next.sessions[i].title = trimText(patch.title, 120)
   if (hasPins) {
     if (pins.length) next.sessions[i].pins = pins
     else delete next.sessions[i].pins
+  }
+  // 范围（scope）是新口径：保存范围时顺手清掉旧版 pins（旧钉住由客户端先并入范围再提交）
+  if (hasScope) {
+    if (scope) next.sessions[i].scope = scope
+    else delete next.sessions[i].scope
+    delete next.sessions[i].pins
   }
   if (hasPinned) {
     if (patch.pinned) next.sessions[i].pinned = true

@@ -22,7 +22,9 @@ import {
   updateAssistantArtifact,
   deleteAssistantArtifact,
   deriveArtifactStatus,
+  normalizeScopePatch,
 } from '../src/assistant-workspace.js'
+import { WORKSPACE_SCOPE_LIMIT, WORKSPACE_SCOPE_READ_LIMIT } from '../src/assistant-workspace-schema.js'
 
 let passed = 0
 function check(name, cond, extra) {
@@ -342,4 +344,57 @@ const t3 = '2026-12-21T12:03:00.000Z'
 }
 function base0(ws) { return { ...ws, revision: (ws.revision || 0) + 1 } }
 
+
+// ── P1：会话范围 scope（归一化 / 上限 / 保存清 pins / 清空） ──
+{
+  check('P1 scope：上限常量 60 项 / 精读 12 项', WORKSPACE_SCOPE_LIMIT === 60 && WORKSPACE_SCOPE_READ_LIMIT === 12)
+  const made = createAssistantSession(normalizeAssistantWorkspace(null), { title: '带范围', scope: { v: 1, bounded: true, items: [
+    { kind: 'chapter', id: 'c1', role: 'search' },
+    { kind: 'chapter', id: 'c1', role: 'read' },   // 重复：精读优先
+    { kind: 'note', id: 'n1', role: 'read' },
+    { kind: 'bogus', id: 'x' },                    // 非法类型丢弃
+    { kind: 'ref', id: '' },                       // 空 id 丢弃
+  ] } }, { now: t0 })
+  const s0 = made.workspace.sessions.find(x => x.id === made.session.id)
+  check('P1 scope：创建会话带范围（按 kind|id 去重、精读优先、非法/空条目丢弃、v=1）',
+    !!s0.scope && s0.scope.v === 1 && s0.scope.bounded === true && s0.scope.items.length === 2
+      && s0.scope.items[0].kind === 'chapter' && s0.scope.items[0].id === 'c1' && s0.scope.items[0].role === 'read'
+      && s0.scope.items[1].kind === 'note' && s0.scope.items[1].id === 'n1' && s0.scope.items[1].role === 'read', s0.scope)
+
+  check('P1 scope：normalizeScopePatch 校验：>60 报 ASSISTANT_SCOPE_LIMIT，精读 >12 报 ASSISTANT_SCOPE_READ_LIMIT，无效条目报 ASSISTANT_SCOPE_INVALID；null 清空；bounded 缺省 true',
+    (() => { try { normalizeScopePatch({ items: Array.from({ length: 61 }, (_, i) => ({ kind: 'note', id: 'x' + i })) }); return false } catch (e) { return e.code === 'ASSISTANT_SCOPE_LIMIT' } })()
+      && (() => { try { normalizeScopePatch({ items: Array.from({ length: 13 }, (_, i) => ({ kind: 'note', id: 'r' + i, role: 'read' })) }); return false } catch (e) { return e.code === 'ASSISTANT_SCOPE_READ_LIMIT' } })()
+      && (() => { try { normalizeScopePatch({ items: [{ kind: 'nope', id: 'x' }] }); return false } catch (e) { return e.code === 'ASSISTANT_SCOPE_INVALID' } })()
+      && normalizeScopePatch(null) === null
+      && normalizeScopePatch({ items: [{ kind: 'chapter', id: 'c1' }] }).bounded === true)
+
+  // 归一化时的兜底（读旧 / 坏数据）：精读超 12 自动降为可检索、按 60 截断
+  const tooManyRead = normalizeAssistantWorkspace({ schema: 1, revision: 1, activeSessionId: 's_r', artifacts: [],
+    sessions: [{ id: 's_r', title: '超精读', createdAt: t0, updatedAt: t0, messages: [],
+      scope: { v: 1, bounded: true, items: Array.from({ length: 14 }, (_, i) => ({ kind: 'note', id: 'r' + i, role: 'read' })) } }] })
+  const rItems = tooManyRead.sessions[0].scope.items
+  check('P1 scope：读入旧/坏数据时精读超 12 项自动降为可检索（不丢条目）',
+    rItems.length === 14 && rItems.filter(x => x.role === 'read').length === 12 && rItems[13].role === 'search', rItems.map(x => x.role))
+  const tooManyItems = normalizeAssistantWorkspace({ schema: 1, revision: 1, activeSessionId: 's_m', artifacts: [],
+    sessions: [{ id: 's_m', title: '超量', createdAt: t0, updatedAt: t0, messages: [],
+      scope: { v: 1, bounded: true, items: Array.from({ length: 70 }, (_, i) => ({ kind: 'note', id: 'm' + i, role: 'search' })) } }] })
+  check('P1 scope：读入超 60 项时截断到 60 项', tooManyItems.sessions[0].scope.items.length === 60)
+  const emptyScope = normalizeAssistantWorkspace({ schema: 1, revision: 1, activeSessionId: 's_e', artifacts: [],
+    sessions: [{ id: 's_e', title: '空范围', createdAt: t0, updatedAt: t0, messages: [], scope: { v: 1, bounded: true, items: [] } }] })
+  check('P1 scope：空条目范围归一化为 null（=不设范围）', emptyScope.sessions[0].scope == null)
+
+  // 兼容读旧 pins；保存 scope 清 pins；scope:null 清空
+  const legacy = normalizeAssistantWorkspace({ schema: 1, revision: 1, activeSessionId: 's_l', artifacts: [],
+    sessions: [{ id: 's_l', title: '旧会话', createdAt: t0, updatedAt: t0, messages: [],
+      pins: [{ sourceType: 'chapter', sourceId: 'c1', title: '第一章', locator: '', excerpt: '摘录', excerptHash: 'h', chunkId: 'k' }] }] })
+  check('P1 scope：旧会话 pins 归一化后仍保留（兼容读，不丢旧数据）',
+    Array.isArray(legacy.sessions[0].pins) && legacy.sessions[0].pins.length === 1 && !legacy.sessions[0].scope)
+  const saved = updateAssistantSession(legacy, 's_l', { scope: { v: 1, bounded: true, items: [{ kind: 'chapter', id: 'c1', role: 'read' }] } }, { now: t1 })
+  check('P1 scope：保存 scope 时旧 pins 被清掉（只保留 scope）',
+    !!saved.sessions[0].scope && saved.sessions[0].scope.items[0].role === 'read' && !('pins' in saved.sessions[0]))
+  const cleared = updateAssistantSession(saved, 's_l', { scope: null }, { now: t2 })
+  check('P1 scope：scope 传 null 清空范围，且不残留 pins', cleared.sessions[0].scope == null && !('pins' in cleared.sessions[0]))
+  check('P1 scope：PATCH 只传 title 不会动已有 scope',
+    (() => { const renamed = updateAssistantSession(saved, 's_l', { title: '改名' }, { now: t3 }); return !!renamed.sessions[0].scope && renamed.sessions[0].scope.items.length === 1 })())
+}
 console.log(`\nassistant workspace ok（${passed} 项）`)

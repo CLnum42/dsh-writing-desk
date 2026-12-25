@@ -9,6 +9,7 @@ import {
   retrievalTokens, chunkRetrievalText, buildRetrievalIndex, rankRetrievalChunks,
   buildRetrievalReceipt, buildWorkspaceAssistantPrompt,
 } from '../src/assistant-retrieval.js'
+import { findInvalidCitations } from '../src/assistant-scope.js'
 
 let passed = 0
 function check(name, cond, extra) {
@@ -189,4 +190,57 @@ let locatable = 0
     }).prompt.includes('作者确认的摘要卡'))
 }
 
+
+// ── P1：会话范围 scope 过滤 + 引用编号核验 + 三段式提示词 ──
+{
+  check('P1：RETRIEVAL_VERSION = r7-scope-cite', RETRIEVAL_VERSION === 'r7-scope-cite')
+  const scope = { v: 1, bounded: true, items: [{ kind: 'chapter', id: 'c1', role: 'read' }, { kind: 'note', id: 'n_hedge', role: 'search' }] }
+  // 查询只命中范围外的笔记（人物对白 → n_report），范围里只有 c1 精读 + n_hedge 可检索
+  const r = buildRetrievalReceipt(index, { query: '人物对白 报道动词 笑道', object: null, scope })
+  check('P1 scope：生效时范围外命中被挡住（不 included），回执 scope 记录 applied / 条目构成 / excluded',
+    r.scope && r.scope.applied === true && r.scope.itemCount === 2 && r.scope.readCount === 1 && r.scope.searchCount === 1
+      && r.scope.byType.chapter === 1 && r.scope.byType.note === 1
+      && !r.included.some(x => x.sourceType === 'note' && x.sourceId === 'n_report')
+      && r.candidates.every(c => (c.sourceType === 'chapter' && c.sourceId === 'c1') || (c.sourceType === 'note' && c.sourceId === 'n_hedge'))
+      && r.scope.excluded >= 1, { scope: r.scope, inc: r.included.map(x => [x.sourceType, x.sourceId]) })
+  const readChunk = r.included.find(x => x.origin === 'scope')
+  check('P1 scope：精读条目（read）不依赖查询词固定送入，origin=scope、排在 pin 之后检索命中之前',
+    !!readChunk && readChunk.sourceType === 'chapter' && readChunk.sourceId === 'c1' && readChunk.included === true
+      && r.included.findIndex(x => x.origin === 'scope') <= r.included.findIndex(x => x.origin !== 'scope' || true),
+    r.included.map(x => [x.sourceType, x.sourceId, x.origin]))
+  // 精读每项最多前 2 段
+  const longCh = [{ id: 'c_long', title: '长章', draft: ('长段落内容用于切块测试。' + '字'.repeat(2000)), requirement: '', children: [] }]
+  const longIdx = buildRetrievalIndex({ chapters: longCh, notes: [], refs: [] })
+  const rLong = buildRetrievalReceipt(longIdx, { query: '切块测试', object: null, scope: { v: 1, bounded: true, items: [{ kind: 'chapter', id: 'c_long', role: 'read' }] } })
+  const longRead = rLong.included.filter(x => x.origin === 'scope' && x.sourceId === 'c_long')
+  check('P1 scope：精读条目固定取索引前 2 段（每段 600 字）', longRead.length >= 1 && longRead.length <= 2, longRead.map(x => x.chunkId))
+
+  const rUnbounded = buildRetrievalReceipt(index, { query: '人物对白 报道动词 笑道', object: null, scope: { ...scope, bounded: false } })
+  check('P1 scope：bounded=false 时不过滤（范围外命中照常 included），回执 applied=false 且 excluded=0',
+    rUnbounded.scope && rUnbounded.scope.applied === false && rUnbounded.scope.excluded === 0
+      && rUnbounded.included.some(x => x.sourceType === 'note' && x.sourceId === 'n_report')
+      && rUnbounded.scope.itemCount === 2,
+    rUnbounded.scope && { applied: rUnbounded.scope.applied, excluded: rUnbounded.scope.excluded })
+  const rNoScope = buildRetrievalReceipt(index, { query: '人物对白 报道动词 笑道', object: null })
+  check('P1 scope：未设范围（scope=null）→ applied=false，全部可检索', rNoScope.scope && rNoScope.scope.applied === false && rNoScope.scope.itemCount === 0)
+  const rEmpty = buildRetrievalReceipt(index, { query: '', object: null, scope })
+  check('P1 scope：空查询早退回执也带 scope 回执', !!rEmpty.scope && rEmpty.scope.applied === true && rEmpty.scope.itemCount === 2 && rEmpty.notFound === true)
+
+  // 引用编号核验纯函数
+  check('P1 引用核验：findInvalidCitations 只认 1..N，越界 / R0 都算非法并去重',
+    findInvalidCitations('依据 [R1] 与 [R2]。', 2).length === 0
+      && JSON.stringify(findInvalidCitations('见 [R3] 和 [R9] 还有 [R3]。', 2)) === JSON.stringify(['R3', 'R9'])
+      && JSON.stringify(findInvalidCitations('[R0] 无编号', 1)) === JSON.stringify(['R0'])
+      && JSON.stringify(findInvalidCitations('[R1]', 0)) === JSON.stringify(['R1'])
+      && findInvalidCitations('没有编号', 3).length === 0)
+
+  // 提示词：三段式 + 精读标注 + 引用编号范围
+  const pr = buildWorkspaceAssistantPrompt({ project: { name: 'p' }, object: null, references: r.included, question: 'c1 怎么写', history: [] })
+  check('P1 提示词：system 要求三段式（**依据素材** / **我的建议** / **素材没提到**）与 [R#] 只能用本轮编号',
+    pr.system.includes('**依据素材**') && pr.system.includes('**我的建议**') && pr.system.includes('**素材没提到**')
+      && pr.system.includes('[R1]') && pr.system.includes('素材没提到'))
+  check('P1 提示词：refs 里 origin=scope 的条目标注「（范围内精读）」，并声明编号范围 R1–R' + r.included.length,
+    pr.prompt.includes('（范围内精读）') && pr.prompt.includes('R1') && pr.prompt.includes(String(r.included.length)),
+    pr.prompt.slice(0, 240))
+}
 console.log(`\nassistant retrieval ok（${passed} 项；有答案 Top-1 ${top1Hits}/${evalQueries.length}）`)

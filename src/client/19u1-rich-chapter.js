@@ -93,6 +93,7 @@ async function mountRichChapterEditor(chapter, host, opts = {}) {
         },
         onPaste(payload, oldMarker) { try { return materializePastedComment(current, cid, payload, oldMarker) } catch { return 0 } },
       },
+      onChatRefClick: (attrs) => { try { writingOpenChatRef(attrs && attrs.chatId) } catch { /* ignore */ } },
       onXrefClick: (attrs) => {
         if (!attrs || !attrs.targetId) return
         try { jumpToXrefTarget(attrs.targetId, attrs.label || '') } catch { /* ignore */ }

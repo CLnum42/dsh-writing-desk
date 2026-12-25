@@ -105,6 +105,19 @@
         textLintFilter: 'all',
         inlineLint: false,        // P0-3 行内体检标记：默认关闭；开启后 ③ 正文用细下划线标出术语 / 标点 / 用字问题
         aiChatMode: 'chapter',
+        assistantFull: false,     // AI 助手全屏工作台：true 时工作区整屏换成三栏工作台（左对话 / 中对话 / 右范围账本）
+        awStudio: {
+          left: true,             // 三栏工作台：左栏（对话列表）是否展开
+          right: true,            // 三栏工作台：右栏（范围账本）是否展开
+          narrow: 'center',       // 窄窗（<980）只显示一栏：'left' | 'center' | 'right'
+          scopeKind: 'all',       // 范围添加弹窗：'all' | 'chapter' | 'note' | 'annotation' | 'ref' | 'plan'
+          scopeQuery: '',         // 范围添加弹窗：搜索词
+          scopeRole: 'search',    // 范围添加弹窗：新选中条目的默认读法：'search' 可检索 | 'read' 精读
+          receiptOpen: true,      // 账本「本轮实际送入」是否展开
+          historyOpen: false,     // 账本「此前对话」是否展开
+          conventionOpen: false,  // 账本「项目约定」是否展开
+          focusComposer: false,   // 下一次渲染后把焦点交给中栏输入框（打开 / 新建 / 切换会话时）
+        },
       },
       transient: {
         ready: false,
@@ -283,6 +296,8 @@
           memoryLoaded: false,
         },
         acUiState: { projectId: '', ignored: {}, collapsed: {}, checked: {}, profileName: '' },
+        writingChatPick: '',      // ③④ 右栏「对话」页签当前点开的会话 id（点 chat_ref 链接也会写这里）
+        writingFind: { query: '', busy: false, results: null, error: '', chapterId: '', at: 0 }, // ③④ 右栏「找相关」最近一次检索：{ query, busy, results, error, chapterId, at }
         inlineLintPop: null,      // P0-3 行内体检悬停卡片：{ el, timer, handle }
         modalSeq: 0,
         lastSaveOk: true,

@@ -317,15 +317,12 @@
       if (!assistantV2State.workspace) return false
       const session = (assistantV2State.workspace.sessions || []).find(s => s.id === sid)
       if (!session) { toast('这段对话已不存在', 'warn'); return false }
-      if (assistantV2State.workspace.activeSessionId !== sid) {
-        await assistantV2SetActiveSession(sid)
-      }
-      if (!assistantV2State.open) assistantV2State.open = true
       const obj = libChatsObjectOf(session)
       if (obj) assistantV2State.object = obj
       else assistantV2EnsureObject(true)
       if (!assistantV2State.draft && S.ui.libDetail && S.ui.libDetail.kind === 'chat') S.ui.libDetail = null
-      render()
+      // P1：继续对话统一进全屏写作助手（原为打开右侧停靠层）
+      await assistantStudioOpen(sid)
       return true
     }
 

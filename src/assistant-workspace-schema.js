@@ -21,9 +21,11 @@ export const WORKSPACE_OBJECT_KINDS = Object.freeze([
 ])
 export const WORKSPACE_REF_TYPES = Object.freeze(['chapter', 'plan', 'outline', 'note', 'annotation', 'ref', 'refFulltext', 'fileChunk'])
 export const WORKSPACE_REF_MODES = Object.freeze(['fixed', 'retrieved', 'omitted'])
-export const WORKSPACE_REF_ORIGINS = Object.freeze(['object', 'pin', 'retrieval', 'read'])
+export const WORKSPACE_REF_ORIGINS = Object.freeze(['object', 'pin', 'retrieval', 'read', 'scope'])
 export const WORKSPACE_PINS_LIMIT = 20
 export const WORKSPACE_READ_REQUESTS_LIMIT = 3
+export const WORKSPACE_SCOPE_LIMIT = 60
+export const WORKSPACE_SCOPE_READ_LIMIT = 12
 // 批次 5 #10/#11：文献全文与「资料」下线后，助手不再能申请读取这两类材料（旧会话里的 refFulltext 引用仍保留为历史参考，只做题录预览）。
 export const WORKSPACE_READABLE_KINDS = Object.freeze(['chapter', 'plan', 'note', 'annotation', 'ref'])
 export const WORKSPACE_OMIT_REASONS = Object.freeze(['off', 'budget', 'duplicate', 'notRelevant', 'other'])
@@ -216,6 +218,58 @@ export function normalizePinList(raw, { limit = WORKSPACE_PINS_LIMIT } = {}) {
   return out
 }
 
+/**
+ * 会话级「范围」条目：只存定位（kind / id）与读法（read=精读、search=可检索）。
+ * 旧版 pins 字段继续按原样可读可写（只读兼容），新界面统一写 scope；保存 scope 时清掉旧 pins。
+ */
+function normalizeScopeItem(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
+  const kind = String(raw.kind || raw.sourceType || '')
+  if (!WORKSPACE_READABLE_KINDS.includes(kind)) return null
+  const id = cleanId(raw.id ?? raw.sourceId, 200)
+  if (!id) return null
+  const role = raw.role === 'read' ? 'read' : 'search'
+  const at = cleanIso(raw.at)
+  const out = { kind, id, role }
+  if (at) out.at = at
+  return out
+}
+
+/** 范围列表：按 kind|id 去重（精读优先）；超过 60 项截断；精读最多 12 项，多出的降级为可检索。 */
+function normalizeScopeList(raw, { limit = WORKSPACE_SCOPE_LIMIT, readLimit = WORKSPACE_SCOPE_READ_LIMIT } = {}) {
+  const byKey = new Map()
+  for (const r of Array.isArray(raw) ? raw : []) {
+    const item = normalizeScopeItem(r)
+    if (!item) continue
+    const key = `${item.kind}|${item.id}`
+    const prev = byKey.get(key)
+    if (prev) {
+      if (item.role === 'read') prev.role = 'read'
+      continue
+    }
+    byKey.set(key, item)
+    if (byKey.size >= limit) break
+  }
+  let readCount = 0
+  const out = []
+  for (const item of byKey.values()) {
+    if (item.role === 'read') {
+      if (readCount >= readLimit) item.role = 'search'
+      else readCount++
+    }
+    out.push(item)
+  }
+  return out
+}
+
+/** 会话范围：{ v: 1, bounded, items }；空范围返回 null（表示不设范围、全项目可检索）。 */
+export function normalizeScope(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
+  const items = normalizeScopeList(raw.items)
+  if (!items.length) return null
+  return { v: 1, bounded: raw.bounded !== false, items }
+}
+
 export function normalizeTurnSnapshot(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
   const object = normalizeWorkspaceObject(raw.object)
@@ -392,6 +446,8 @@ export function normalizeAssistantWorkspace(raw, { now = nowIso() } = {}) {
     }
     const pins = normalizePinList(rs.pins)
     if (pins.length) sessionOut.pins = pins
+    const scope = normalizeScope(rs.scope)
+    if (scope) sessionOut.scope = scope
     if (rs.pinned === true) sessionOut.pinned = true
     sessions.push(sessionOut)
   }

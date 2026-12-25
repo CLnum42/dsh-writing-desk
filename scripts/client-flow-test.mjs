@@ -1622,7 +1622,9 @@ const factorySrc = `
     writingPlanRhythm, writingSessionLabel, beginResumeWriting, rememberWritingCaret,
     buildAiChatBody, aiChatThreads, openAiDrawer, closeAiDrawer, aiDrawerScopeInfo, aiDrawerThreads, aiNotesScope,
     assistantV2State, assistantV2Enabled, assistantV2HydrateProject, assistantV2RunReport, assistantV2Send,
-    toggleAssistantV2, closeAssistantV2, renderAssistantWorkspaceLayer, assistantV2ActiveSession, assistantV2CurrentObject,
+    toggleAssistantV2, toggleAssistantV2OrDrawer, closeAssistantV2, renderAssistantWorkspaceLayer, assistantV2ActiveSession, assistantV2CurrentObject,
+    assistantStudioOpen, assistantStudioClose, assistantStudioActive, assistantStudioNewSession, assistantScopeOfSession, assistantScopeSummary, assistantScopeSetBounded, assistantScopeSetRole,
+    writingOpenChatRef, buildWritingChatsBody, writingFindRun, writingChatsKickLoad, writingChatsCount,
     assistantV2PrefChanged, assistantV2SetActiveSession, assistantV2NewSession, assistantV2RunPlan,
     assistantV2SaveEvidenceTable, assistantV2LocateReference,
     assistantV2RecheckReview, assistantV2SetReviewItem, assistantV2MakeRevisionProposal, assistantV2MakePlanProposal,
@@ -3046,8 +3048,8 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   client.render()
   await sleep(10)
   const tabs = host.querySelectorAll('.wd-mat-tabs .wd-mat-tab')
-  check('章节右栏有四个页签（大纲 / 文献 / 注释 / AI）',
-    tabs.length === 4 && textOf(tabs[0]).includes('大纲') && textOf(tabs[1]).includes('文献') && textOf(tabs[2]).includes('注释') && textOf(tabs[3]).includes('AI'),
+  check('章节右栏有五个页签（大纲 / 文献 / 注释 / 对话 / AI）',
+    tabs.length === 5 && textOf(tabs[0]).includes('大纲') && textOf(tabs[1]).includes('文献') && textOf(tabs[2]).includes('注释') && textOf(tabs[3]).includes('对话') && textOf(tabs[4]).includes('AI'),
     tabs.map(textOf))
   check('「大纲」是默认页签，右栏显示当前章节的大纲稿', tabs[0].classList.contains('on') && !!host.querySelector('.wd-materials .wd-plan-paper.wd-mat-planpaper') && !!host.querySelector('.wd-materials .wd-plan-sec[data-chapter-id="c2"]'))
   const centerBeforeTab = host.querySelector('.wd-center')
@@ -8058,6 +8060,114 @@ function cardsBeforeProjects(home) {
   client.render()
 }
 
+/* ── P1：AI 助手全屏工作台（顶栏「助手」进三栏；范围账本；③④ 右栏「对话」页签与「找相关」） ── */
+{
+  const oldPrefP1 = client.appPref('assistantWorkspaceV2', false)
+  const oldWsP1 = server.aiWorkspace
+  client.saveAppPrefs({ assistantWorkspaceV2: true })
+  server.aiWorkspace = {
+    schema: 1, revision: 3, activeSessionId: 's_p1', updatedAt: '2026-12-25T10:00:00.000Z',
+    sessions: [{
+      id: 's_p1', title: '范围测试对话', createdAt: '2026-12-25T09:00:00.000Z', updatedAt: '2026-12-25T09:30:00.000Z',
+      scope: { v: 1, bounded: true, items: [{ kind: 'chapter', id: 'c2', role: 'read' }, { kind: 'note', id: 'n_p1', role: 'search' }] },
+      messages: [
+        { id: 'm_p1_u', role: 'user', at: '2026-12-25T09:20:00.000Z', content: '按范围总结这一章', status: 'done', turnId: 't_p1', turn: { id: 't_p1', object: { kind: 'chapter', targetId: 'c2', targetIds: [], title: '第二章', pathAtTime: '第二章', baseFingerprint: 'fp_p1' } } },
+        { id: 'm_p1_a', role: 'assistant', at: '2026-12-25T09:30:00.000Z', content: '**依据素材**\n\n- 要点一 [R1]\n\n**我的建议**\n\n继续补论据。\n\n**素材没提到**\n\n无。', status: 'done', turnId: 't_p1' },
+      ],
+    }],
+    artifacts: [],
+  }
+  await client.selectProject('p1'); await sleep(50)
+  client.S.ui.mode = 'write'
+  client.S.ui.selectedChapterId = 'c2'
+  client.render(); await sleep(20)
+  const p1Top = host.querySelector('[data-ai-global-btn]')
+  fire(p1Top, 'click', {})
+  await sleep(60)
+  const studio = host.querySelector('[data-assistant-studio]')
+  check('P1：顶栏「助手」默认打开全屏三栏工作台（左对话列表 / 中对话 / 右范围账本），旧工作区不渲染',
+    !!studio && !!host.querySelector('.wd-aw-st-top')
+      && !!host.querySelector('.wd-aw-st-left') && !!host.querySelector('.wd-aw-st-mid') && !!host.querySelector('.wd-aw-st-right')
+      && textOf(host.querySelector('.wd-aw-st-left')).includes('范围测试对话')
+      && textOf(host.querySelector('.wd-aw-st-mid')).includes('按范围总结这一章')
+      && textOf(host.querySelector('.wd-aw-st-mid')).includes('我的建议')
+      && !!host.querySelector('.wd-aw-st-mid [data-aw-object-select]')
+      && !host.querySelector('.wd-ws') && !host.querySelector('.wd-aw-layer'),
+    { studio: !!studio, ws: !!host.querySelector('.wd-ws') })
+  const p1Right = host.querySelector('.wd-aw-st-right')
+  check('P1：右栏账本是范围账本（范围段列出精读/可检索条目 + 本次参考段），中栏范围 chip 显示「范围 2 项 · 精读 1」',
+    !!p1Right && !!p1Right.querySelector('.wd-aw-led')
+      && textOf(p1Right).includes('范围') && textOf(p1Right).includes('本轮实际送入')
+      && p1Right.querySelectorAll('.wd-aw-scope-row').length === 2
+      && !!p1Right.querySelector('.wd-aw-rolebtn.is-on')
+      && !!p1Right.querySelector('[data-aw-scope-bound]')
+      && textOf(host.querySelector('[data-aw-scope-chip]')).includes('范围 2 项') && textOf(host.querySelector('[data-aw-scope-chip]')).includes('精读 1'),
+    textOf(p1Right || host).slice(0, 160))
+  check('P1：全屏中栏有输入框、发送按钮、返回写作按钮；左栏有新建对话与列开关',
+    !!host.querySelector('.wd-aw-st-composer textarea') && !!host.querySelector('.wd-aw-st-composer [data-aw-send]')
+      && !!host.querySelector('[data-aw-studio-back]') && !!host.querySelector('[data-aw-new]')
+      && !!host.querySelector('[data-aw-col-btn="left"]') && !!host.querySelector('[data-aw-col-btn="right"]'))
+  {
+    // 范围开关：取消「只在范围内找」→ PATCH scope {bounded:false}，成功后本地会话范围 bounded=false
+    const boundCk = host.querySelector('[data-aw-scope-bound]')
+    const beforePatch = calls.filter(c => c.method === 'PATCH' && /\/assistant\/sessions\/s_p1$/.test(c.path)).length
+    fire(boundCk, 'change', { target: { checked: false } })
+    await sleep(60)
+    const patched = calls.filter(c => c.method === 'PATCH' && /\/assistant\/sessions\/s_p1$/.test(c.path)).slice(beforePatch)
+    check('P1：取消范围开关 → PATCH 会话 scope.bounded=false（不再限制检索范围）',
+      patched.length === 1 && patched[0].body && patched[0].body.scope && patched[0].body.scope.bounded === false
+        && patched[0].body.scope.items.length === 2,
+      patched[0] && patched[0].body)
+  }
+  // 返回写作：全屏退出，回到写作台
+  fire(host.querySelector('[data-aw-studio-back]'), 'click', {})
+  await sleep(30)
+  check('P1：「返回写作」退出全屏，回到写作视图', !host.querySelector('[data-assistant-studio]') && !client.S.ui.assistantFull)
+  // ③ 章节右栏「对话」页签 + 找相关
+  client.S.ui.mode = 'write'; client.S.ui.selectedChapterId = 'c2'; client.S.ui.matTab = 'plan'
+  client.render(); await sleep(30)
+  const chatTab = host.querySelector('.wd-materials [data-mat-tab="chats"]')
+  check('B1：③ 章节右栏有「对话」页签', !!chatTab && textOf(chatTab).includes('对话'))
+  fire(chatTab, 'click', {})
+  await sleep(60)
+  const matPane = host.querySelector('.wd-materials')
+  check('B1：③「对话」页签里有找相关输入框 + 全项目对话（点开可看最近消息、继续进全屏、插入引用）',
+    !!matPane && !!matPane.querySelector('.wd-wchat-findinput')
+      && textOf(matPane).includes('范围测试对话')
+      && !!matPane.querySelector('.wd-wchat-rowmain'),
+    textOf(matPane || host).slice(0, 160))
+  {
+    const rowMain = matPane.querySelector('.wd-wchat-rowmain')
+    fire(rowMain, 'click', {})
+    await sleep(30)
+    const picked = host.querySelector('.wd-materials .wd-wchat-picked')
+    check('B1：点开一段对话 → 展开最近消息 + 「继续这段对话」「插入引用」',
+      !!picked && textOf(picked).includes('继续这段对话') && textOf(picked).includes('插入引用')
+        && textOf(picked).includes('按范围总结这一章'))
+    // 找相关：输入后回车 → POST /assistant/retrieve；结果区渲染命中（mock 服务端按 retrieve 回执返回）
+    const fIn = host.querySelector('.wd-waterials, .wd-wchat-findinput') || host.querySelector('.wd-wchat-findinput')
+    fIn.value = '论据'
+    fire(fIn, 'input', {})
+    fire(fIn, 'keydown', { key: 'Enter', isComposing: false })
+    await sleep(120)
+    const retCalls = calls.filter(c => c.method === 'POST' && c.path === '/projects/p1/assistant/retrieve')
+    check('B1：「找相关」回车发起 retrieve（带当前章对象，不带范围）', retCalls.length >= 1)
+  }
+  // ④ 全稿右栏与 chat_ref 点击的静态接线
+  const src19r = readClientFile('19r-body-flow.js')
+  const src19u1 = readClientFile('19u1-rich-chapter.js')
+  const src19a = readClientFile('19a-render-shell.js')
+  check('B1：④ 全稿右栏也有「对话」页签（复用 buildWritingChatsBody），偏好白名单允许 chats',
+    /btn\('chats',\s*'对话'/.test(src19r) && /buildWritingChatsBody\(\)/.test(src19r) && /const chatTab = tab === 'chats'/.test(src19r)
+      && /'chats'/.test(src19a))
+  check('B1：③④ 编辑器点击正文里的对话链接（chat_ref）→ writingOpenChatRef 切到右栏「对话」页签并展开该对话',
+    /onChatRefClick:\s*\(attrs\)\s*=>\s*\{[^}]*writingOpenChatRef/.test(src19u1) && /function writingOpenChatRef/.test(readClientFile('19zi-writing-chats.js')))
+  check('P1：旧停靠层开关保留（测试与回退），用户入口走全屏；退出全屏后右栏可再进停靠层',
+    /function toggleAssistantV2\(\)/.test(readClientFile('19z-ai-workspace.js')) && /toggleAssistantV2OrDrawer\(\)/.test(src19a))
+  server.aiWorkspace = oldWsP1
+  client.saveAppPrefs({ assistantWorkspaceV2: oldPrefP1 })
+}
+
 /* ── R4：关键词检索回执 → 真实采用 / 省略 → 证据表成果（先确认） ── */
 {
   const oldPref = client.appPref('assistantWorkspaceV2', false)
@@ -8667,11 +8777,12 @@ function cardsBeforeProjects(home) {
   const beforeContinue = calls.length
   const continueBtn = host.querySelector('[data-chat-detail="s_c1"] [data-chat-continue]')
   fire(continueBtn, 'click', { target: continueBtn }); await sleep(45)
-  check('B3：点「继续这段对话」→ 打开助手、激活该会话并恢复它的对象（章节 c2）',
-    client.assistantV2State.open === true && client.assistantV2State.workspace.activeSessionId === 's_c1'
+  check('B3：点「继续这段对话」→ 进全屏写作助手、激活该会话并恢复它的对象（章节 c2）',
+    client.S.ui.assistantFull === true && !!host.querySelector('[data-assistant-studio]')
+      && client.assistantV2State.workspace.activeSessionId === 's_c1'
       && client.assistantV2State.object && client.assistantV2State.object.kind === 'chapter' && client.assistantV2State.object.targetId === 'c2',
-    { open: client.assistantV2State.open, active: client.assistantV2State.workspace && client.assistantV2State.workspace.activeSessionId, obj: client.assistantV2State.object })
-  client.closeAssistantV2(); await sleep(20)
+    { full: client.S.ui.assistantFull, active: client.assistantV2State.workspace && client.assistantV2State.workspace.activeSessionId, obj: client.assistantV2State.object })
+  client.assistantStudioClose(); await sleep(20)
 
   // 9) 删除整个会话（确认弹窗 → DELETE 会话；详情回到空状态）
   const beforeDelSess = calls.length
@@ -8698,10 +8809,11 @@ function cardsBeforeProjects(home) {
     client.assistantV2State.open === true && !!host.querySelector('[data-aw-input]') && host.querySelectorAll('[data-chat-row]').length === 2)
   const dockRow = host.querySelector('[data-chat-row="s_c2"]')
   fire(dockRow, 'click', { target: dockRow }); await sleep(45)
-  check('B3：停靠时点另一段会话 → 直接切到助手并激活该会话（右栏仍是助手，不开对话详情）',
-    client.assistantV2State.workspace.activeSessionId === 's_c2' && !host.querySelector('[data-chat-detail]') && !!host.querySelector('[data-aw-input]'),
-    { active: client.assistantV2State.workspace.activeSessionId, detail: !!host.querySelector('[data-chat-detail]') })
-  client.closeAssistantV2(); await sleep(10)
+  check('B3：点另一段会话 → 进全屏助手并激活该会话（不开对话详情；P1 起继续对话统一进全屏）',
+    client.assistantV2State.workspace.activeSessionId === 's_c2' && !host.querySelector('[data-chat-detail]')
+      && client.S.ui.assistantFull === true && !!host.querySelector('[data-aw-input]') && !!host.querySelector('[data-assistant-studio]'),
+    { active: client.assistantV2State.workspace.activeSessionId, full: client.S.ui.assistantFull, detail: !!host.querySelector('[data-chat-detail]') })
+  client.closeAssistantV2(); if (client.S.ui.assistantFull) client.assistantStudioClose(); await sleep(10)
   host.clientWidth = oldLeftWidth
 
   // 11) 接近上限的黄条（会话 > 150）
@@ -9955,9 +10067,9 @@ function cardsBeforeProjects(home) {
   S.ui.bodyRightTab = 'comments'
   const bodyTabsEl = client.renderBodyRightTabs()
   const bodyTabBtns = [...bodyTabsEl.querySelectorAll('.wd-mat-tab')]
-  check('#7 全稿右栏页签顺序为 注释 / 文献 / 规范检查（不再叫「引用」），默认高亮注释',
-    bodyTabBtns.length === 3 && textOf(bodyTabBtns[0]).startsWith('注释') && textOf(bodyTabBtns[1]).startsWith('文献') && textOf(bodyTabBtns[2]).startsWith('规范检查')
-      && bodyTabBtns[0].classList.contains('on') && bodyTabsEl.getAttribute('aria-label') === '右栏：注释 / 文献 / 规范检查',
+  check('#7 全稿右栏页签顺序为 注释 / 文献 / 规范检查 / 对话（不再叫「引用」），默认高亮注释',
+    bodyTabBtns.length === 4 && textOf(bodyTabBtns[0]).startsWith('注释') && textOf(bodyTabBtns[1]).startsWith('文献') && textOf(bodyTabBtns[2]).startsWith('规范检查') && textOf(bodyTabBtns[3]).startsWith('对话')
+      && bodyTabBtns[0].classList.contains('on') && bodyTabsEl.getAttribute('aria-label') === '右栏：注释 / 文献 / 规范检查 / 对话',
     bodyTabBtns.map(textOf))
   S.ui.bodyRightTab = oldTabB2
 

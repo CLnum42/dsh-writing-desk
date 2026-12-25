@@ -271,6 +271,7 @@
 
     /** 正文右栏页签：注释（首次默认，之后记忆上次）/ 文献 / 检查；badge 只显示真正需要处理的数量，0 不占视觉。 */
     function bodyRightTabKey() {
+      if (S.ui.bodyRightTab === 'chats') return 'chats'
       return S.ui.bodyRightTab === 'comments' ? 'comments' : S.ui.bodyRightTab === 'refs' ? 'refs' : S.ui.bodyRightTab === 'checks' ? 'checks' : 'comments'
     }
 
@@ -291,10 +292,11 @@
           else render()
         },
       }, h('span', null, label), (showZero || n > 0) ? h('span', { class: 'wd-mat-tab-n' + (key === 'checks' ? ' is-warn' : '') }, String(n)) : null)
-      return h('div', { class: 'wd-mat-tabs wd-body-tabs', role: 'tablist', 'aria-label': '右栏：注释 / 文献 / 规范检查' },
+      return h('div', { class: 'wd-mat-tabs wd-body-tabs', role: 'tablist', 'aria-label': '右栏：注释 / 文献 / 规范检查 / 对话' },
         btn('comments', '注释', cN, true),
         btn('refs', '文献', refN, true),
         btn('checks', '规范检查', iN, false),
+        btn('chats', '对话', (typeof writingChatsCount === 'function') ? writingChatsCount() : 0, false),
       )
     }
 
@@ -318,7 +320,11 @@
       })
       const tabs = renderBodyRightTabs()
       let content
-      if (tab === 'refs') {
+      const chatTab = tab === 'chats' && typeof buildWritingChatsBody === 'function'
+      if (chatTab && typeof writingChatsKickLoad === 'function') { try { setTimeout(() => writingChatsKickLoad(), 0) } catch { /* ignore */ } }
+      if (chatTab) {
+        content = buildWritingChatsBody()
+      } else if (tab === 'refs') {
         const pool = Array.isArray(S.data.refs) ? S.data.refs.filter(r => r && r.status !== 'missing') : []
         const citedSet = new Set()
         for (const x of flat) for (const k of citedKeysOf(x.node)) citedSet.add(k)
@@ -400,7 +406,7 @@
       return [
         header,
         tabs,
-        h('div', { class: 'wd-pane-body wd-scroll wd-side-body', 'data-scroll-key': tab === 'comments' ? 'body-comments' : tab === 'refs' ? 'body-refs' : 'body-checks' }, content),
+        h('div', { class: 'wd-pane-body wd-scroll wd-side-body', 'data-scroll-key': tab === 'comments' ? 'body-comments' : tab === 'refs' ? 'body-refs' : tab === 'chats' ? 'body-chats' : 'body-checks' }, content),
       ]
     }
 

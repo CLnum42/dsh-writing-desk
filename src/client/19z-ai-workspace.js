@@ -42,6 +42,7 @@
     /** 宽屏（内容宽度 ≥1100）：助手工作区常驻右轨，挤占而不是盖住写作内容；窄屏仍是侧滑层。 */
     function assistantV2DockedRail() {
       if (!assistantV2Enabled() || !assistantV2State.open || !S.data.project) return false
+      if (S.ui.assistantFull) return false
       if (S.ui.focusMode) return false
       const w = (typeof rootEl !== 'undefined' && rootEl && rootEl.clientWidth) || (typeof window !== 'undefined' ? window.innerWidth : 0) || 0
       return w >= 1100
@@ -64,6 +65,7 @@
 
     function assistantV2ClearState() {
       assistantV2State.open = false
+      S.ui.assistantFull = false
       assistantV2State.projectId = ''
       assistantV2State.workspace = null
       assistantV2State.loading = false
@@ -302,31 +304,20 @@
       render()
     }
 
+    /** 旧停靠 / 覆盖层开关：测试与内部回退用；用户入口（顶栏「助手」、⌥⌘A）走 toggleAssistantV2OrDrawer → 全屏工作台。 */
     function toggleAssistantV2() {
       if (!assistantV2Enabled() || !S.data.project) return
       assistantV2State.open = !assistantV2State.open
-      if (assistantV2State.open) {
-        if (typeof S.transient.aiDrawer !== 'undefined' && S.transient.aiDrawer.open) closeAiDrawer()
-        if (!assistantV2State.workspace && !assistantV2State.loading) {
-          assistantV2FetchWorkspace(S.data.project.id).then(() => { if (assistantV2State.open) render() })
-        }
-        assistantV2EnsureObject()
-      }
       render()
-      if (assistantV2State.open) {
-        setTimeout(() => {
-          try { const inp = rootEl && rootEl.querySelector('[data-aw-input]'); if (inp) inp.focus({ preventScroll: true }) } catch { /* ignore */ }
-        }, 30)
-      }
     }
 
     function toggleAssistantV2OrDrawer() {
-      if (assistantV2Enabled()) toggleAssistantV2()
-      else toggleAiDrawer()
+      if (assistantV2Enabled()) return toggleAssistantStudioV2()
+      toggleAiDrawer()
     }
 
     function openAssistantV2OrDrawer() {
-      if (assistantV2Enabled()) { if (!assistantV2State.open) toggleAssistantV2() }
+      if (assistantV2Enabled()) { if (!S.ui.assistantFull) return assistantStudioOpen() }
       else openAiDrawer()
     }
 

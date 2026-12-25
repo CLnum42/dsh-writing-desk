@@ -86,8 +86,23 @@ export function prepareAssistantChat({ store, project, id, body, getAppAiPrefs }
   }
 }
 
-/** 生成 done 事件负载：按模式解析 wd-revise / wd-need 标记。 */
-export function finalizeAssistantChatDone(store, id, plan, raw) {
+/** 引用编号核验不通过时的修正提示：仍只用同一份「本次实际参考」，只允许 1..validCount 的编号。 */
+export function buildCitationCorrectionPrompt(originalPrompt, answer, validCount) {
+  const allowed = validCount > 0 ? `R1–R${validCount}` : '（本轮没有可用来源编号）'
+  return `${originalPrompt}
+
+【上一次回答（含非法引用编号）】
+${String(answer || '').slice(0, 8000)}
+
+【核验修正】
+上一次回答里出现了「本次实际参考」中不存在的来源编号。请按同样的参考重写一遍，遵守：
+1. [R#] 只能使用 ${allowed} 里的编号；没有来源依据的判断不要编号，也不要编造编号。
+2. 仍然只依据「本次实际参考」作答；参考里没有的内容不要写成事实，改写在「素材没提到」里。
+3. 只输出修正后的回答正文，不要解释修正过程。`
+}
+
+/** 生成 done 事件负载：按模式解析 wd-revise / wd-need 标记；工作区模式附带引用核验结果。 */
+export function finalizeAssistantChatDone(store, id, plan, raw, meta = {}) {
   if (plan.mode === 'chapter') {
     const parsed = extractReviseSuggestions(raw)
     return { text: raw, displayText: parsed.displayText, suggestions: parsed.suggestions }
@@ -101,12 +116,19 @@ export function finalizeAssistantChatDone(store, id, plan, raw) {
       validIds = new Set((map.readable || []).map(x => `${x.kind}:${x.id}`))
     } catch { validIds = null }
     const parsed = extractReadRequests(raw, { validIds })
+    const invalidCitations = Array.isArray(meta.invalidCitations) ? meta.invalidCitations.map(String).filter(Boolean).slice(0, 20) : []
+    let displayText = parsed.displayText || raw
+    if (invalidCitations.length) {
+      displayText += `\n\n> 未在来源中核实：回答里有 ${invalidCitations.length} 处引用编号不在本轮参考中，不能当作依据，请对照来源核对。`
+    }
     return {
       text: raw,
-      displayText: parsed.displayText || raw,
+      displayText,
       requests: parsed.requests,
       requestQuestion: parsed.question || '',
       sources: plan.sources,
+      invalidCitations,
+      citationRetried: meta.retried === true,
     }
   }
   return { text: raw, displayText: raw, sources: plan.sources }

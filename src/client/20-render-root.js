@@ -218,24 +218,28 @@
       const scroll = captureScroll()
       els.previewText = null
       els.previewCount = null
+      // P1：AI 助手全屏工作台——在项目内整屏换成三栏工作台（顶条也用工作台自己的），不在四视图之上叠固定层
+      const studioOn = typeof assistantStudioActive === 'function' && assistantStudioActive()
       try {
         destroyRichEditors(rootEl)
         rootEl.innerHTML = ''
-        const app = h('div', { class: 'wd-app' + (S.ui.focusMode && S.ui.mode !== 'library' && S.ui.view === 'project' ? ' is-focus' : ''), tabindex: '-1' },
+        const app = h('div', { class: 'wd-app' + (S.ui.focusMode && S.ui.mode !== 'library' && S.ui.view === 'project' ? ' is-focus' : '') + (studioOn ? ' is-aw-studio' : ''), tabindex: '-1' },
           // 3.1 写作台内第 1 站：首次 Tab 出现「跳到正文」，回车把焦点交给当前章节正文
-          h('a', {
+          studioOn ? null : h('a', {
             class: 'wd-skip-link', href: '#', dataset: { skipLink: '1' },
             onClick: e => { if (e && e.preventDefault) e.preventDefault(); focusBodyForSkipLink() },
           }, tr('跳到正文')),
-          renderTopbar(),
+          studioOn ? renderAssistantStudioTopbar() : renderTopbar(),
           (S.ui.view === 'project' && S.data.project) ? renderArchiveBanner() : null,
           !S.transient.ready
             ? h('div', { class: 'wd-loading' }, '正在加载写作台…')
             : S.transient.initError
               ? h('div', { class: 'wd-loading' }, `初始化失败：${S.transient.initError}`)
-              : S.ui.view === 'project' && S.data.project
-                ? renderWorkspace()
-                : renderHome(),
+              : studioOn
+                ? renderAssistantStudio()
+                : (S.ui.view === 'project' && S.data.project
+                  ? renderWorkspace()
+                  : renderHome()),
           (S.transient.ready && !S.transient.initError && !(assistantV2Enabled())) ? renderAiDrawerLayer() : null,
           (S.transient.ready && !S.transient.initError) ? renderAssistantWorkspaceLayer() : null,
         )
@@ -256,8 +260,11 @@
       }
       restoreFocus(focus)
       // 整树重绘后旧正文节点已不存在：浮动工具条与 AI 浮层都已收起，等下一次真实选区再出现
-      // 窄窗口自动收起/恢复面板：开关有变化时再重绘一次（第二次调用 level 不变，不会递归）
-      if (applyNarrowLayout()) queueMicrotask(render)
-      // 纸面预算：面板组合把正文挤到最小宽度以下时自动让位（重绘后几何签名不变，不会递归）
-      if (applyWidthBudget()) queueMicrotask(render)
+      // 助手全屏工作台有自己的三栏布局，不参与写作区面板的窄窗 / 纸面预算让位（避免改动写作时的面板开关状态）
+      if (!studioOn) {
+        // 窄窗口自动收起/恢复面板：开关有变化时再重绘一次（第二次调用 level 不变，不会递归）
+        if (applyNarrowLayout()) queueMicrotask(render)
+        // 纸面预算：面板组合把正文挤到最小宽度以下时自动让位（重绘后几何签名不变，不会递归）
+        if (applyWidthBudget()) queueMicrotask(render)
+      }
     }

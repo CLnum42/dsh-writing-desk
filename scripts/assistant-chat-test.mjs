@@ -11,7 +11,7 @@ import path from 'node:path'
 import * as plugin from '../index.js'
 import { extractReviseSuggestions, rankNotesForQuery } from '../src/shared/assistant-format.js'
 import { buildChapterAssistantPrompt, buildNotesAssistantPrompt, buildOutlineAssistantPrompt, buildLibraryAssistantPrompt, buildBodyAssistantPrompt, adjacentChapterUnits } from '../src/api/assistant.js'
-import { prepareAssistantChat } from '../src/assistant-chat.js'
+import { prepareAssistantChat, buildCitationCorrectionPrompt, finalizeAssistantChatDone } from '../src/assistant-chat.js'
 import { applyAiPrefs } from '../src/prompts.js'
 import { AI_THREADS_LIMIT, AI_THREAD_MESSAGES_LIMIT, normalizeAiThreads, aiThreadScopeKey } from '../src/ai-threads.js'
 
@@ -385,4 +385,25 @@ try {
   server.close()
 }
 
+
+// ── P1：工作区回答的引用核验（修正提示 + 未核实后缀） ──
+{
+  const fix = buildCitationCorrectionPrompt('原始提示词 [R1]', '回答里有 [R5]', 2)
+  check('P1 引用修正提示：带原提示词 / 上一次回答 / 只允许 R1–R2 / 只输出修正后的正文',
+    fix.includes('原始提示词 [R1]') && fix.includes('回答里有 [R5]') && fix.includes('R1–R2') && fix.includes('只输出修正后的回答正文'))
+  check('P1 引用修正提示：本轮没有来源（validCount=0）时明说没有可用编号',
+    buildCitationCorrectionPrompt('p', 'a [R1]', 0).includes('本轮没有可用来源编号'))
+  const plan = { mode: 'workspace', sources: [], prompt: 'p', system: 's' }
+  const ok = finalizeAssistantChatDone({}, 'p1', plan, '**依据素材**\n\n- 要点 [R1]', { invalidCitations: [], retried: false })
+  check('P1 完成事件：引用全部合法时不加未核实提示',
+    ok.invalidCitations.length === 0 && ok.citationRetried === false && !ok.displayText.includes('未在来源中核实'))
+  const bad = finalizeAssistantChatDone({}, 'p1', plan, '**依据素材**\n\n- 要点 [R5]', { invalidCitations: ['R5'], retried: true })
+  check('P1 完成事件：重试后仍不合法时 displayText 追加「未在来源中核实」（不铺红底、写清处数），并带 invalidCitations / citationRetried',
+    bad.invalidCitations.includes('R5') && bad.citationRetried === true
+      && bad.displayText.includes('未在来源中核实') && bad.displayText.includes('1 处')
+      && bad.text === '**依据素材**\n\n- 要点 [R5]')
+  const untried = finalizeAssistantChatDone({}, 'p1', plan, '没有依据 [R7]', { invalidCitations: ['R7'], retried: false })
+  check('P1 完成事件：没重试（修正轮失败 / 关闭）也标未核实，citationRetried=false 如实记录',
+    untried.citationRetried === false && untried.displayText.includes('未在来源中核实') && untried.invalidCitations.includes('R7'))
+}
 console.log(`\nassistant chat ok（${passed} 项）`)

@@ -30,8 +30,8 @@
           boardHideUsed: S.ui.boardHideUsed === true,
           boardRightTab: S.ui.boardRightTab === 'annos' ? 'annos' : S.ui.boardRightTab === 'chats' ? 'chats' : 'notes',
           orgPicked: S.ui.orgPicked === true,
-          matTab: ['refs', 'comments', 'ai'].includes(S.ui.matTab) ? S.ui.matTab : 'plan',
-          bodyRightTab: S.ui.bodyRightTab === 'comments' ? 'comments' : S.ui.bodyRightTab === 'refs' ? 'refs' : S.ui.bodyRightTab === 'checks' ? 'checks' : 'comments',
+          matTab: ['refs', 'comments', 'ai', 'chats'].includes(S.ui.matTab) ? S.ui.matTab : 'plan',
+          bodyRightTab: ['comments', 'refs', 'checks', 'chats'].includes(S.ui.bodyRightTab) ? S.ui.bodyRightTab : 'comments',
           inlineLint: S.ui.inlineLint === true,
         }))
       } catch { /* ignore */ }
@@ -93,9 +93,9 @@
             if (p.boardRightTab === 'notes' || p.boardRightTab === 'annos' || p.boardRightTab === 'chats') S.ui.boardRightTab = p.boardRightTab
             if (p.orgPicked === true) S.ui.orgPicked = true
             // 旧偏好里的 notes 页签已并入「规划」页
-            if (p.matTab === 'refs' || p.matTab === 'comments' || p.matTab === 'ai') S.ui.matTab = p.matTab
+            if (p.matTab === 'refs' || p.matTab === 'comments' || p.matTab === 'ai' || p.matTab === 'chats') S.ui.matTab = p.matTab
             else if (p.matTab === 'plan' || p.matTab === 'notes') S.ui.matTab = 'plan'
-            if (p.bodyRightTab === 'comments' || p.bodyRightTab === 'refs' || p.bodyRightTab === 'checks') S.ui.bodyRightTab = p.bodyRightTab
+            if (p.bodyRightTab === 'comments' || p.bodyRightTab === 'refs' || p.bodyRightTab === 'checks' || p.bodyRightTab === 'chats') S.ui.bodyRightTab = p.bodyRightTab
             if (p.inlineLint === true) S.ui.inlineLint = true
             // P0-6：恢复上次所在章节与光标（只存 localStorage 项目 UI 偏好，不写入项目数据）
             { try { applyWritingPrefsFromSaved(p) } catch { /* ignore */ } }
@@ -319,7 +319,7 @@
             'aria-label': aiWorkspaceOn ? tr('助手') : tr('AI 助手'), dataset: { aiGlobalBtn: '1' },
             onClick: e => {
               e.preventDefault()
-              if (aiWorkspaceOn) toggleAssistantV2()
+              if (aiWorkspaceOn) toggleAssistantV2OrDrawer()
               else toggleAiDrawer()
             },
           }, ic('spark', 14), h('span', null, aiWorkspaceOn ? tr('助手') : 'AI'))

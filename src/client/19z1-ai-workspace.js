@@ -8,33 +8,6 @@ const ASSISTANT_MEMORY_KIND_OPTIONS = [
   ['constraint', '写作要求'],
 ]
 
-    /** 助手流式回答收集：delta 实时绘制、done 取最终文本与阅读申请、error/aborted 写 st.error。 */
-    async function assistantV2CollectChatStream(pid, payload, st) {
-      let gotDone = false
-      let finalText = ''
-      let needRequests = []
-      let needQuestion = ''
-      const ctl = new AbortController()
-      st.controller = ctl
-      await streamAssistantChatRequest(pid, payload, ctl.signal, evt => {
-        if (!evt || !evt.type) return
-        if (evt.type === 'delta') { st.streamingText += String(evt.text || ''); assistantV2PaintLive() }
-        else if (evt.type === 'done') {
-          gotDone = true
-          finalText = evt.displayText != null ? String(evt.displayText) : String(evt.text || st.streamingText)
-          needRequests = Array.isArray(evt.requests) ? evt.requests : []
-          needQuestion = String(evt.requestQuestion || '')
-        } else if (evt.type === 'error') {
-          st.error = String(evt.message || '模型调用失败')
-        } else if (evt.type === 'aborted') {
-          st.error = '生成已中止'
-        }
-      })
-      if (st.error) throw new Error(st.error)
-      if (!gotDone) { gotDone = true; finalText = st.streamingText || '（没有收到回答）' }
-      return { finalText, needRequests, needQuestion }
-    }
-
     async function assistantV2Send() {
       const st = assistantV2State
       if (!st.workspace || st.busy || !S.data.project) return
@@ -57,10 +30,17 @@ const ASSISTANT_MEMORY_KIND_OPTIONS = [
       let autoReadSession = null
       render()
       try {
-        const pinList = session && Array.isArray(session.pins) ? session.pins : []
+        const scopePayload = assistantScopePayload(session)
+        // 旧版钉住参考只在新会话还没有范围时随请求送出（有范围时由范围全权决定送什么）
+        const pinList = !scopePayload && session && Array.isArray(session.pins) ? session.pins : []
         const prevUsers = session && Array.isArray(session.messages) ? session.messages.filter(m => m && m.role === 'user' && String(m.content || '').trim()) : []
         const lastUser = prevUsers.length ? String(prevUsers[prevUsers.length - 1].content || '').slice(-500) : ''
-        const rr = await retrieveAssistantRequest(pid, { query: text, object, ...(pinList.length ? { pins: pinList } : {}), ...(lastUser ? { lastUser } : {}) })
+        const rr = await retrieveAssistantRequest(pid, {
+          query: text, object,
+          ...(scopePayload ? { scope: scopePayload } : {}),
+          ...(pinList.length ? { pins: pinList } : {}),
+          ...(lastUser ? { lastUser } : {}),
+        })
         if (!sameProject()) return
         const receipt = rr && rr.receipt
         if (!receipt) throw new Error('没有收到检索回执')
@@ -77,7 +57,8 @@ const ASSISTANT_MEMORY_KIND_OPTIONS = [
         st.scrollTop = 1e9
         const turnId = sent.message && (sent.message.turnId || (sent.message.turn && sent.message.turn.id) || '')
         if (!receipt.included || !receipt.included.length) {
-          const noText = `在当前项目材料里没有检索到与「${text.slice(0, 80)}」相关的依据。可以换一个更具体的词，或显式指定要我看的章节 / 笔记。`
+          const scopeNote = scopePayload && scopePayload.bounded !== false ? '当前范围内的材料里' : '当前项目材料里'
+          const noText = `在${scopeNote}没有检索到与「${text.slice(0, 80)}」相关的依据。可以换一个更具体的词，或在右栏「范围」里放宽 / 增补材料，或显式指定要我看的章节 / 笔记。`
           const reply = await postAssistantMessageRequest(pid, session.id, { role: 'assistant', content: noText, turnId, status: 'done', baseRevision: st.workspace.revision })
           if (!sameProject()) return
           st.workspace = reply.workspace
@@ -87,8 +68,22 @@ const ASSISTANT_MEMORY_KIND_OPTIONS = [
         const payload = assistantV2ChatPayload(object, historySession, text, receipt.included)
         st.busy = 'send'
         render()
-        const { finalText, needRequests, needQuestion } = await assistantV2CollectChatStream(pid, payload, st)
+        const { finalText, needRequests, needQuestion, invalidCitations, aborted } = await assistantV2CollectChatStream(pid, payload, st)
         if (!sameProject()) return
+        if (aborted) {
+          // 作者主动停止：把已生成的部分留成回答，明确标注「已停止生成」，不当作错误
+          const reply = await postAssistantMessageRequest(pid, session.id, {
+            role: 'assistant', content: finalText, turnId, status: 'done',
+            ...(usedModel ? { model: usedModel } : {}),
+            baseRevision: st.workspace.revision,
+          })
+          if (!sameProject()) return
+          st.workspace = reply.workspace
+          st.streamingText = ''
+          st.scrollTop = 1e9
+          st.notice = '已停止生成（保留已生成的部分）'
+          return
+        }
         const reply = await postAssistantMessageRequest(pid, session.id, {
             role: 'assistant', content: finalText, turnId, status: 'done',
             ...(usedModel ? { model: usedModel } : {}),
@@ -99,7 +94,12 @@ const ASSISTANT_MEMORY_KIND_OPTIONS = [
         st.workspace = reply.workspace
         st.streamingText = ''
         st.scrollTop = 1e9
-        st.notice = Array.isArray(receipt.notices) ? receipt.notices.filter(Boolean).join(' ') : ''
+        {
+          const notices = Array.isArray(receipt.notices) ? receipt.notices.filter(Boolean) : []
+          if (receipt.scope && receipt.scope.applied && receipt.scope.excluded) notices.push(`已按范围过滤：范围外 ${receipt.scope.excluded} 段未送入`)
+          if (Array.isArray(invalidCitations) && invalidCitations.length) notices.push(`有 ${invalidCitations.length} 处引用编号不在本轮来源中（${invalidCitations.slice(0, 3).join('、')}），已在正文标注「未在来源中核实」`)
+          st.notice = notices.join(' ')
+        }
         if (needRequests.length && reply.message && appPref('assistantAutoRead', true) !== false) {
           autoReadMsg = reply.message
           autoReadSession = session

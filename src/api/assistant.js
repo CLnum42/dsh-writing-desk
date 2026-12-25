@@ -3,7 +3,7 @@ import { openSse } from '../sse.js'
 import { streamText } from '../llm.js'
 import { applyAiPrefs } from '../prompts.js'
 import { findChapter, normalizeOutline } from '../outline.js'
-import { prepareAssistantChat, finalizeAssistantChatDone } from '../assistant-chat.js'
+import { prepareAssistantChat, finalizeAssistantChatDone, buildCitationCorrectionPrompt } from '../assistant-chat.js'
 import { normalizeAiThreads, upsertAiThread, aiThreadScopeKey } from '../ai-threads.js'
 import * as AssistantWorkspace from '../assistant-workspace.js'
 import * as AssistantRetrieval from '../assistant-retrieval.js'
@@ -13,6 +13,7 @@ import * as AssistantWriteback from '../assistant-writeback.js'
 import { createSnapshot } from '../versions.js'
 import { createAssistantAuxHandlers } from './assistant-aux.js'
 import { workspaceHttpError } from './assistant-common.js'
+import { findInvalidCitations } from '../assistant-scope.js'
 
 /* 第三批 #3：写作台里的 AI 对话（右栏「AI」页签）。
  * 两个模式：
@@ -37,6 +38,29 @@ function attachChapterDocForWriteback(store, id, chapters, chapterId) {
     const doc = target && target.node && typeof store.readChapterDoc === 'function' ? store.readChapterDoc(id, target.node.id) : null
     if (doc && typeof doc === 'object') target.node.doc = doc
   } catch { /* 读取 doc 失败时沿用 Markdown 写回路径 */ }
+}
+
+/** 工作区回答里可用的最大引用编号（retrieve 回执里 included 的 1 起始序号）。 */
+function validCitationCount(sources) {
+  let n = 0
+  for (const r of Array.isArray(sources) ? sources : []) {
+    if (!r || r.included !== true) continue
+    n += 1
+    const ci = Math.floor(Number(r.citeIndex))
+    if (Number.isFinite(ci) && ci > n) n = ci
+  }
+  return n
+}
+
+/** 检索请求里的范围（scope）：与保存会话范围同一套校验；非法或超限转成 HTTP 错误。 */
+function parseRetrieveScope(raw) {
+  if (raw == null) return null
+  try {
+    return AssistantWorkspace.normalizeScopePatch(raw)
+  } catch (error) {
+    if (error instanceof AssistantWorkspace.AssistantWorkspaceError) throw workspaceHttpError(error.code, error.message, error.status)
+    throw error
+  }
 }
 
 export function createAssistantHandlers(shared) {
@@ -97,14 +121,31 @@ export function createAssistantHandlers(shared) {
       const sse = openSse(req, res)
       sse.send({ type: 'start', mode: plan.mode, chapterId: plan.chapterId, sources: plan.sources })
       try {
-        const text = await streamText(ctx, {
+        let raw = String(await streamText(ctx, {
           provider: plan.provider, model: plan.model,
           system: plan.system, prompt: plan.prompt,
           signal: sse.signal,
           onDelta: delta => sse.send({ type: 'delta', text: delta }),
-        })
-        const raw = String(text || '').trim()
-        sse.send({ type: 'done', ...finalizeAssistantChatDone(store, id, plan, raw) })
+        }) || '').trim()
+        // 引用编号白名单：出现本轮来源里没有的 [Rn] 时，不直接交付，先让模型按原参考重写一次；仍不合法则标「未在来源中核实」
+        let invalidCitations = []
+        let retried = false
+        if (plan.mode === 'workspace') {
+          const valid = validCitationCount(plan.sources)
+          invalidCitations = findInvalidCitations(raw, valid)
+          if (invalidCitations.length) {
+            retried = true
+            try {
+              const second = await streamText(ctx, {
+                provider: plan.provider, model: plan.model, system: plan.system,
+                prompt: buildCitationCorrectionPrompt(plan.prompt, raw, valid), signal: sse.signal,
+              })
+              const fixed = String(second || '').trim()
+              if (fixed) { raw = fixed; invalidCitations = findInvalidCitations(raw, valid) }
+            } catch { /* 修正轮失败：保留第一次回答，由未核实提示兜底 */ }
+          }
+        }
+        sse.send({ type: 'done', ...finalizeAssistantChatDone(store, id, plan, raw, { invalidCitations, retried }) })
       } catch (error) {
         if (sse.signal.aborted) sse.send({ type: 'aborted' })
         else sse.send({ type: 'error', message: error?.message || String(error) })
@@ -234,6 +275,7 @@ export function createAssistantHandlers(shared) {
       // B2：钉住参考（会话级，作者显式）与多查询扩展；地图版本写进回执便于排查
       const rawPins = Array.isArray(b.pins) ? b.pins : []
       const pins = rawPins.map(AssistantWorkspace.normalizePinRef).filter(Boolean).slice(0, AssistantWorkspace.WORKSPACE_PINS_LIMIT)
+      const scope = parseRetrieveScope(b.scope)
       const budgetMode = b.budgetMode === 'read' ? 'read' : 'qa'
       const queries = AssistantContext.expandQueries(query, object, typeof b.lastUser === 'string' ? b.lastUser : '')
       let ctxData = null
@@ -251,7 +293,7 @@ export function createAssistantHandlers(shared) {
       // 检索来源只含章节 / 规划 / 大纲 / 笔记 / 批注 / 文献题录与摘要（批次 6 起不含全文与资料片段）。
       const index = ProjectRetrievalIndex.buildProjectRetrievalIndex(store, id)
       const receipt = AssistantRetrieval.buildRetrievalReceipt(index, {
-        query, queries, object, pins: resolvedPins, budgetMode,
+        query, queries, object, pins: resolvedPins, budgetMode, scope,
         ...(b.maxCandidates != null ? { maxCandidates: b.maxCandidates } : {}),
         ...(b.maxIncluded != null ? { maxIncluded: b.maxIncluded } : {}),
         ...(b.maxChars != null ? { maxChars: b.maxChars } : {}),
@@ -267,7 +309,7 @@ export function createAssistantHandlers(shared) {
       const b = body && typeof body === 'object' ? body : {}
       return mutateWorkspace(id, b, doc => AssistantWorkspace.createAssistantSession(
         doc,
-        { title: b.title, activate: b.activate, at: b.at, id: b.sessionId || b.id },
+        { title: b.title, activate: b.activate, at: b.at, id: b.sessionId || b.id, ...(Object.prototype.hasOwnProperty.call(b, 'scope') ? { scope: b.scope } : {}) },
       ))
     },
 
@@ -279,6 +321,7 @@ export function createAssistantHandlers(shared) {
           ...(Object.prototype.hasOwnProperty.call(b, 'active') ? { active: !!b.active } : {}),
           ...(Object.prototype.hasOwnProperty.call(b, 'pins') ? { pins: b.pins } : {}),
           ...(Object.prototype.hasOwnProperty.call(b, 'pinned') ? { pinned: b.pinned } : {}),
+          ...(Object.prototype.hasOwnProperty.call(b, 'scope') ? { scope: b.scope } : {}),
         })
         return { workspace, session: workspace.sessions.find(s => s.id === sid) || null }
       })

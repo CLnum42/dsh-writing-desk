@@ -12,8 +12,9 @@ import { notePreviewText } from './util.js'
 import { creatorNames, refYear } from './citations.js'
 import { planningPlainText } from './shared/rich-text.js'
 import { ASSISTANT_MEMORY_LABELS } from './assistant-memory.js'
+import { normalizeReceiptScope, scopeReceipt, scopeReadChunks } from './assistant-scope.js'
 
-export const RETRIEVAL_VERSION = 'r6-notes-refs'
+export const RETRIEVAL_VERSION = 'r7-scope-cite'
 export const RETRIEVAL_MAX_CANDIDATES = 12
 export const RETRIEVAL_MAX_INCLUDED = 6
 export const RETRIEVAL_MAX_INCLUDED_READ = 12
@@ -289,10 +290,11 @@ function candidateFromChunk(chunk, baseMode, rank, score, origin) {
  * 未采用的保留为 omitted / budget；未命中的低分文档不补位。
  */
 export function buildRetrievalReceipt(index, {
-  query = '', queries = null, object = null, pins = null, budgetMode = 'qa',
+  query = '', queries = null, object = null, pins = null, budgetMode = 'qa', scope = null,
   maxCandidates = RETRIEVAL_MAX_CANDIDATES, maxIncluded = null, maxChars = RETRIEVAL_CHUNK_CHARS,
   maxTotalChars = RETRIEVAL_TOTAL_CHARS,
 } = {}) {
+  const sc = normalizeReceiptScope(scope)
   const mode = budgetMode === 'read' ? 'read' : 'qa'
   const q = cleanText(query).trim().slice(0, 2000)
   const qList = []
@@ -312,7 +314,7 @@ export function buildRetrievalReceipt(index, {
       version: RETRIEVAL_VERSION, indexVersion: index.indexVersion, query: '', queries: [], queryTokens: [], mode: 'keyword', budgetMode: mode,
       candidates: [], included: [], omitted: [], groups: [],
       budget: { maxCandidates: capCand, maxIncluded: capInc, maxChars: capChar, maxTotalChars: capTotal, usedChars: 0, includedCount: 0, omittedCount: 0, budgetMode: mode },
-      notFound: true, truncatedCount: 0, pinnedCount: 0,
+      notFound: true, truncatedCount: 0, pinnedCount: 0, scope: scopeReceipt(sc, 0),
     }
   }
   // 钉住参考：作者显式固定，排最前、优先占「采用」预算（条目已由 assistant-context 解析并裁到 ≤600 字）
@@ -320,6 +322,8 @@ export function buildRetrievalReceipt(index, {
   const pinSeen = new Set()
   for (const p of (Array.isArray(pins) ? pins : []).slice(0, 60)) {
     if (!p || !p.sourceType || !p.sourceId) continue
+    // 范围生效时，范围外的钉住参考也不送入（只在本范围里找、只按本范围说）
+    if (sc.applied && !sc.keys.has(`${p.sourceType}|${String(p.sourceId)}`)) continue
     const full = cleanText(p.excerpt).trim()
     if (!full) continue
     const text = full.slice(0, capChar)
@@ -332,13 +336,19 @@ export function buildRetrievalReceipt(index, {
       ...(p.truncated || full.length > text.length ? { truncated: true, sourceChars: Number(p.sourceChars) || full.length } : {}),
     })
   }
-  const fixed = fixedChunksForObject(index, object).filter(c => !pinSeen.has(c.chunkId))
-  const skipIds = new Set([...pinSeen, ...fixed.map(c => c.chunkId)])
-  // 多查询：各自 BM25 取候选，按 chunkId 去重保留最高分
+  const fixed = fixedChunksForObject(index, object)
+    .filter(c => !pinSeen.has(c.chunkId) && (!sc.applied || sc.keys.has(`${c.sourceType}|${String(c.sourceId)}`)))
+  // 范围里标为「精读」的来源：不依赖查询词，固定取前 N 段，排在钉住之后、检索命中之前
+  const scopeRead = scopeReadChunks(index, sc, new Set([...pinSeen, ...fixed.map(c => c.chunkId)]))
+  const skipIds = new Set([...pinSeen, ...fixed.map(c => c.chunkId), ...scopeRead.map(c => c.chunkId)])
+  // 多查询：各自 BM25 取候选，按 chunkId 去重保留最高分；范围生效时范围外命中直接丢弃并计数（不再给范围外机会）
   const bestByChunk = new Map()
+  const excludedChunkIds = new Set()
+  const rankLimit = sc.applied ? Math.max(capCand * 6, 120) : capCand * 3
   for (const qq of qList) {
-    for (const c of rankRetrievalChunks(index, qq, { limit: capCand * 3 })) {
+    for (const c of rankRetrievalChunks(index, qq, { limit: rankLimit })) {
       if (skipIds.has(c.chunkId)) continue
+      if (sc.applied && !sc.keys.has(`${c.sourceType}|${String(c.sourceId)}`)) { excludedChunkIds.add(c.chunkId); continue }
       const prev = bestByChunk.get(c.chunkId)
       if (!prev || c.score > prev.score) bestByChunk.set(c.chunkId, c)
     }
@@ -354,6 +364,7 @@ export function buildRetrievalReceipt(index, {
   const scopeIds = new Set()
   if (object && object.targetId) scopeIds.add(String(object.targetId))
   if (object && Array.isArray(object.targetIds)) for (const x of object.targetIds) scopeIds.add(String(x))
+  if (sc.applied) for (const item of sc.items) scopeIds.add(item.id)
   const pinKeys = new Set(pinChunks.map(c => `${c.sourceType}|${c.sourceId}`))
   const rankedRaw = bm25List.map(c => {
     const inScope = scopeIds.has(String(c.sourceId)) || pinKeys.has(`${c.sourceType}|${c.sourceId}`)
@@ -372,6 +383,7 @@ export function buildRetrievalReceipt(index, {
   }
   const mergedRaw = [
     ...pinChunks.map(c => ({ chunk: c, baseMode: 'fixed', origin: 'pin', score: null })),
+    ...scopeRead.map(c => ({ chunk: c, baseMode: 'fixed', origin: 'scope', score: null })),
     ...fixed.map(c => ({ chunk: c, baseMode: 'fixed', origin: 'object', score: null })),
     ...ranked.map(c => ({ chunk: c, baseMode: 'retrieved', origin: 'retrieval', score: c.score })),
   ].slice(0, capCand)
@@ -417,6 +429,7 @@ export function buildRetrievalReceipt(index, {
     notFound: included.length === 0,
     truncatedCount: candidates.filter(c => c.truncated).length,
     pinnedCount: candidates.filter(c => c.origin === 'pin').length,
+    scope: scopeReceipt(sc, excludedChunkIds.size),
   }
   return receipt
 }
@@ -435,7 +448,7 @@ export function buildWorkspaceAssistantPrompt({ project, object, references, que
   const inc = (Array.isArray(references) ? references : []).filter(r => r && r.included === true && String(r.excerpt || '').trim()).slice(0, RETRIEVAL_MAX_INCLUDED_READ)
   const refs = inc.map((r, i) => {
     const kind = RETRIEVAL_SOURCE_LABELS[r.sourceType] || r.sourceType || '来源'
-    return `[R${i + 1}] ${kind} · ${String(r.title || r.sourceId || '未命名来源').replace(/\s+/g, ' ')}${r.origin === 'pin' ? '（钉住）' : r.origin === 'read' ? '（延伸阅读）' : ''}${r.truncated ? `（共 ${Number(r.sourceChars) || '?'} 字，仅送前 ${r.chars || String(r.excerpt || '').length} 字）` : ''}\n位置：${String(r.locator || '未记录').replace(/\s+/g, ' ')}（${r.chars || String(r.excerpt || '').length} 字，按预算仅为片段）\n${String(r.excerpt || '')}`
+    return `[R${i + 1}] ${kind} · ${String(r.title || r.sourceId || '未命名来源').replace(/\s+/g, ' ')}${r.origin === 'pin' ? '（钉住）' : r.origin === 'scope' ? '（范围内精读）' : r.origin === 'read' ? '（延伸阅读）' : ''}${r.truncated ? `（共 ${Number(r.sourceChars) || '?'} 字，仅送前 ${r.chars || String(r.excerpt || '').length} 字）` : ''}\n位置：${String(r.locator || '未记录').replace(/\s+/g, ' ')}（${r.chars || String(r.excerpt || '').length} 字，按预算仅为片段）\n${String(r.excerpt || '')}`
   }).join('\n\n') || '（本次没有检索到可用的项目参考。不要使用未提供的材料补齐事实。）'
   const hist = (Array.isArray(history) ? history : []).filter(m => m && (m.role === 'user' || m.role === 'assistant') && String(m.content || '').trim()).slice(-8)
     .map(m => `${m.role === 'user' ? '作者' : '助手'}：${String(m.content).replace(/\s+/g, ' ').slice(0, 500)}`).join('\n') || '（无）'
@@ -453,8 +466,12 @@ export function buildWorkspaceAssistantPrompt({ project, object, references, que
 系统会把申请交给作者阅读；在拿到读取结果之前，不要假装已经读过。`
     : mapRule
   const system = `${mapBlock ? mapBlock + '\n\n' : ''}你是写作台里的项目级学术写作助手。只能依据下面「本次实际参考」里的项目材料回答，不能用记忆、猜测或未提供的材料冒充项目证据。${readRule}
-- 关键判断在该句末尾附上对应的 [R1]、[R2] 标记；标记必须来自下面列出的编号，不能编造。
+- 关键判断在该句末尾附上对应的 [R1]、[R2] 标记；标记必须来自上面列出的编号（R1 到 R${inc.length}），不能编造，也不能写超出这个范围的编号。
 - 每条参考是检索采用的片段，不是全文；材料不足或没有覆盖时就直说，不要假装读完了全部。
+- 回答按三段组织，小标题原样使用「**依据素材**」「**我的建议**」「**素材没提到**」：
+  - 依据素材：只写「本次实际参考」里明确写到的内容，关键句带 [R#]；
+  - 我的建议：基于素材的推断、写法或判断，不伪装成来源，不编 [R#]；
+  - 素材没提到：作者的问题里哪些点参考没有覆盖（没有就写「无」），不要用常识补齐。
 - 回答直接、可执行：先给判断，再给理由或改法。不要写空泛鼓励，不要假装已改文件。
 - 不要输出 wd-revise 代码块或 JSON 工具指令；这里只回答作者的问题。
 - 讨论外部事实时明确区分「本次参考里有」与「没有查到」。
@@ -463,13 +480,13 @@ export function buildWorkspaceAssistantPrompt({ project, object, references, que
 【本轮对象】${retrievalObjectLabel(object)}
 【作者已确认的项目约定】（遵守；不是证据来源）
 ${mems}
-【本次实际参考】（最多 ${RETRIEVAL_MAX_INCLUDED} 条；这是实际送入的全部项目摘录）
+【本次实际参考】（最多 ${RETRIEVAL_MAX_INCLUDED} 条；这是实际送入的全部项目摘录；引用编号只能是 R1–R${inc.length}）
 ${refs}
 【此前对话】
 ${hist}
 【作者的问题】
 ${String(question || '').trim()}
 
-请基于以上实际参考作答；每个重要判断给出来源编号。`
+请严格按「依据素材 / 我的建议 / 素材没提到」三段作答；依据素材里的每个重要判断都要有来源编号。`
   return { system, prompt, references: inc }
 }

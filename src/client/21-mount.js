@@ -279,6 +279,8 @@
     function onWindowResize() {
       clearTimeout(resizeTimer)
       resizeTimer = setTimeout(() => {
+        // 助手全屏工作台：窄窗 / 宽窗切换需要重画三栏（不跑写作区面板的窄窗与纸面预算）
+        if (typeof assistantStudioActive === 'function' && assistantStudioActive()) { render(); return }
         applyNarrowLayout()
         if (applyWidthBudget()) render()
         else if (typeof assistantV2State !== 'undefined' && assistantV2State.open) render()

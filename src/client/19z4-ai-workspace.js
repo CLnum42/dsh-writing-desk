@@ -133,7 +133,7 @@
     }
 
     function renderAssistantWorkspaceLayer() {
-      if (!assistantV2Enabled() || !assistantV2State.open || !S.data.project) return null
+      if (!assistantV2Enabled() || S.ui.assistantFull || !assistantV2State.open || !S.data.project) return null
       if (assistantV2State.projectId !== S.data.project.id) return null
       if (assistantV2DockedRail()) return null   // 宽屏时由工作区右栏就地渲染（见 renderAssistantV2DockPane）
       const wrap = h('div', { class: 'wd-aw-layer', dataset: { assistantV2: '1', awDocked: '0' } })

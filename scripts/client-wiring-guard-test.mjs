@@ -160,6 +160,63 @@ function check(name, cond, extra) {
   }
 }
 
+/* ───── P1：AI 助手全屏工作台（新文件 / 入口 / 范围模型 / 样式 / 构建产物） ───── */
+{
+  const studio = read('19zf-ai-studio.js')
+  const scope = read('19zg-ai-scope.js')
+  const center = read('19zh-ai-studio-center.js')
+  const wchats = read('19zi-writing-chats.js')
+  const rootSrc = read('20-render-root.js')
+  const mountSrc = read('21-mount.js')
+  const zSrc = read('19z-ai-workspace.js')
+  const z1 = read('19z1-ai-workspace.js')
+  const z4 = read('19z4-ai-workspace.js')
+  const shell = read('19a-render-shell.js')
+  const mats = read('19d-render-materials.js')
+  const bodyFlow = read('19r-body-flow.js')
+  const ed1 = read('19u1-rich-chapter.js')
+  const libChats = read('19ze-library-chats.js')
+  const css4 = read('01d-styles-paper-rich.js')
+  check('P1：全屏工作台四个新模块已就位且各自职责有唯一拥有者（外壳 / 范围账本 / 中栏 / 写作对话）',
+    /function assistantStudioOpen\(/.test(studio) && /function renderAssistantStudio\(/.test(studio) && /function renderAssistantStudioTopbar\(/.test(studio)
+      && /function assistantScopeOfSession\(/.test(scope) && /function assistantStudioLedger\(/.test(scope) && /function assistantScopePatch\(/.test(scope)
+      && /function assistantStudioCenter\(/.test(center) && /function assistantStudioComposer\(/.test(center) && /function assistantV2CollectChatStream\(/.test(center)
+      && /function buildWritingChatsBody\(/.test(wchats) && /function writingOpenChatRef\(/.test(wchats) && /function writingFindRun\(/.test(wchats))
+  check('P1：用户入口（顶栏「助手」/ ⌥⌘A）走全屏工作台；旧 toggleAssistantV2 保留为停靠层开关',
+    /onClick:[\s\S]{0,160}toggleAssistantV2OrDrawer\(\)/.test(shell)
+      && /function toggleAssistantV2OrDrawer\(\)[\s\S]{0,120}toggleAssistantStudioV2\(\)/.test(zSrc)
+      && /function toggleAssistantV2\(\)[\s\S]{0,160}assistantV2State\.open = !assistantV2State\.open/.test(zSrc)
+      && /function openAssistantV2OrDrawer\(\)[\s\S]{0,160}assistantStudioOpen\(\)/.test(zSrc)
+      && /if \(S\.ui\.assistantFull\) return false/.test(zSrc))
+  check('P1：渲染层短路——全屏时只渲染工作台（顶条 + 三栏），不渲染工作区/首页与旧停靠层；resize 跟着重绘',
+    /assistantStudioActive\(\)/.test(rootSrc) && /renderAssistantStudio\(\)/.test(rootSrc) && /renderAssistantStudioTopbar\(\)/.test(rootSrc)
+      && /is-aw-studio/.test(rootSrc) && /if \(!studioOn\)/.test(rootSrc)
+      && /S\.ui\.assistantFull \|\| !assistantV2State\.open/.test(z4)
+      && /assistantStudioActive\(\)\) \{ render\(\); return \}/.test(mountSrc))
+  check('P1：中栏发送带会话范围 scope（只发显式 scope，不把旧 pins 伪装成 scope）、无命中不调模型、停止生成保留已生成部分',
+    /const scopePayload = assistantScopePayload\(session\)/.test(z1) && /scope: scopePayload/.test(z1)
+      && /aborted: true/.test(center) && /已停止生成（保留已生成的部分）/.test(z1)
+      && /const raw = session && session\.scope/.test(scope)
+      && /有 N 处引用编号不在本轮来源中|处引用编号不在本轮来源中/.test(z1))
+  check('P1：范围模型常量与上限（60 项 / 精读 12 项），范围写入走 18d 的 updateAssistantSessionRequest（渲染层不直连 api）',
+    /ASSISTANT_SCOPE_LIMIT = 60/.test(scope) && /ASSISTANT_SCOPE_READ_LIMIT = 12/.test(scope)
+      && /updateAssistantSessionRequest\(pid, session\.id, \{ scope: next/.test(scope)
+      && !/await api\(|postSse\(/.test(studio) && !/await api\(|postSse\(/.test(scope) && !/await api\(|postSse\(/.test(center) && !/await api\(|postSse\(/.test(wchats))
+  check('P1：全屏工作台样式走 --wd-* 令牌（三栏 / 账本 / 范围行 / 预算条 / 对话页签）',
+    ['.wd-app.is-aw-studio', '.wd-aw-st-top', '.wd-aw-st-body', '.wd-aw-st-left', '.wd-aw-st-mid', '.wd-aw-st-right', '.wd-aw-st.is-narrow .wd-aw-st-body',
+      '.wd-aw-led', '.wd-aw-scope-row', '.wd-aw-rolebtn', '.wd-aw-budget', '.wd-aw-budget-fill', '.wd-wchat-find', '.wd-wchat-row'].every(c => css4.includes(c))
+      && /\.wd-aw-budget\.is-warn \.wd-aw-budget-fill \{ background: var\(--wd-warn\)/.test(css4))
+  check('B1：③ 章节右栏与 ④ 全稿右栏都接上「对话」页签；编辑器接 onChatRefClick；① 素材对话「继续这段对话」进全屏',
+    /tabBtn\('chats', '对话'/.test(mats) && /buildWritingChatsBody\(\)/.test(mats)
+      && /btn\('chats', '对话'/.test(bodyFlow) && /buildWritingChatsBody\(\)/.test(bodyFlow)
+      && /onChatRefClick: \(attrs\) => \{ try \{ writingOpenChatRef\(attrs && attrs\.chatId\) \}/.test(ed1)
+      && /await assistantStudioOpen\(sid\)/.test(libChats) && !/if \(!assistantV2State\.open\) assistantV2State\.open = true/.test(libChats)
+      && /'chats'/.test(shell))
+  const built = fs.readFileSync(path.join(root, 'client.js'), 'utf8')
+  check('P1：构建产物 client.js 含全屏工作台 / 范围模型 / 写作对话页签函数',
+    ['renderAssistantStudio', 'assistantScopeOfSession', 'assistantStudioLedger', 'buildWritingChatsBody', 'writingOpenChatRef'].every(n => built.includes(n)))
+}
+
 if (fails > 0) {
   console.error(`\n${fails} 项失败 / 共 ${total} 项`)
   process.exit(1)

@@ -7,6 +7,7 @@
     function matTabNow() {
       const legacyAi = assistantV2Enabled()
       if (S.ui.matTab === 'ai' && !legacyAi) return 'ai'
+      if (S.ui.matTab === 'chats') return 'chats'
       return S.ui.matTab === 'refs' ? 'refs' : S.ui.matTab === 'comments' ? 'comments' : 'plan'
     }
 
@@ -388,6 +389,7 @@
       if (!chapter) return emptyState({ icon: 'rows', title: '在左侧大纲选择一个章节', hint: '这里会显示这一节的写作规划和可引文献。' })
       const tab = matTabNow()
       if (tab === 'ai') return buildAiChatBody(chapter)
+      if (tab === 'chats' && typeof buildWritingChatsBody === 'function') return buildWritingChatsBody()
       if (tab === 'plan') return buildMaterialsPlanBody(chapter)
       if (tab === 'comments') return buildChapterCommentsBody(chapter)
       const m = chapterMaterials(chapter)
@@ -436,23 +438,27 @@
 
     function materialsHeadTitle(tab) {
       if (tab === 'ai') return 'AI 助手'
+      if (tab === 'chats') return '对话'
       if (tab === 'plan') return '大纲'
       if (tab === 'refs') return '文献'
       return '注释'
     }
     function materialsHeadTip(tab) {
       if (tab === 'ai') return 'AI 对话：带当前章节与笔记上下文。'
+      if (tab === 'chats') return '写作时的对话：回看并引用到正文；顶部「找相关」查全项目章节、素材、笔记与历史对话。'
       if (tab === 'plan') return '当前范围的大纲：规划正文与行内链接；点链接在右栏打开。'
       if (tab === 'refs') return '当前范围的可引文献'
       return '当前范围的注释'
     }
     function materialsScopeLabel(chapter, tab) {
       if (tab === 'ai' && aiChatModeNow() === 'notes') return '全部笔记'
+      if (tab === 'chats') return '全项目'
       const n = chapter && Array.isArray(chapter.children) ? chapter.children.length : 0
       return n ? `含 ${n} 个小节` : '本节'
     }
     function materialsScopeTip(chapter, tab) {
       if (tab === 'ai' && aiChatModeNow() === 'notes') return '范围：全部笔记（跨章节检索）'
+      if (tab === 'chats') return '范围：全项目对话与素材（「找相关」跨章节检索）'
       const n = chapter && Array.isArray(chapter.children) ? chapter.children.length : 0
       return n ? `范围：本节及全部下级（共 ${n} 个小节）` : '范围：本节（当前章节）'
     }
@@ -506,16 +512,18 @@
         const refN = m.refLimited ? m.refs.length : S.data.refs.length
         const tabKey = matTab
         const commentN = commentsOf(chapter).length
+        const chatsN = (typeof writingChatsCount === 'function') ? writingChatsCount() : 0
         const tabBtn = (key, label, n, tip) => h('button', {
           class: 'wd-mat-tab' + (tabKey === key ? ' on' : ''),
           type: 'button', role: 'tab', title: tip || undefined, 'data-mat-tab': key, 'aria-selected': String(tabKey === key),
-          onClick: () => { if (tabKey === key) return; S.ui.matTab = key; S.transient.citePinnedKeys = []; saveUiPrefs(); refreshRegion('materials-pane') },
+          onClick: () => { if (tabKey === key) return; S.ui.matTab = key; S.transient.citePinnedKeys = []; saveUiPrefs(); refreshRegion('materials-pane'); if (key === 'chats' && typeof writingChatsKickLoad === 'function') setTimeout(() => { try { writingChatsKickLoad() } catch { /* ignore */ } }, 0) },
         }, h('span', null, label), (n === '' || n === null || n === undefined) ? null : h('span', { class: 'wd-mat-tab-n' }, String(n)))
         const showLegacyAi = !(assistantV2Enabled())
-        tabs = h('div', { class: 'wd-mat-tabs', role: 'tablist', 'aria-label': '本节参考：大纲 / 文献 / 注释' + (showLegacyAi ? ' / AI' : '') },
+        tabs = h('div', { class: 'wd-mat-tabs', role: 'tablist', 'aria-label': '本节参考：大纲 / 文献 / 注释 / 对话' + (showLegacyAi ? ' / AI' : '') },
           tabBtn('plan', '大纲', planN, '本节写作大纲（当前范围）：正文 + 行内笔记 / 批注 / 对话链接'),
           tabBtn('refs', '文献', refN, '本节可引文献'),
           tabBtn('comments', '注释', commentN, '本节注释'),
+          tabBtn('chats', '对话', chatsN, '写作时的对话：回看、引用进正文、找相关'),
           showLegacyAi ? tabBtn('ai', 'AI', '', 'AI 对话：问这一节 / 问我的笔记') : null,
         )
       }
