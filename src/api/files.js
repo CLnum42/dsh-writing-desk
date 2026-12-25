@@ -54,7 +54,7 @@ export function createFileHandlers(shared) {
       }
       if (range) {
         const m = /^bytes=(\d*)-(\d*)$/.exec(String(range).trim())
-        if (m) {
+        if (m && (m[1] !== '' || m[2] !== '')) {  // 两端都为空的「bytes=-」是非法范围，按 RFC 忽略该头、整份返回 200
           let start
           let end
           if (m[1] === '' && m[2] !== '') {
