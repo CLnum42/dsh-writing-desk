@@ -68,6 +68,7 @@
       const s = ta.selectionStart
       const e = ta.selectionEnd
       S.transient.caret = { chapterId, start: s, end: e }
+      { try { rememberWritingCaret(chapterId, { offset: e, pos: null, via: 'text' }) } catch { /* ignore */ } }
       if (e > s) S.transient.sel = { chapterId, start: s, end: e, text: ta.value.slice(s, e), draft: ta.value }
       else S.transient.sel = null
       updateReviseBtn()

@@ -158,6 +158,7 @@
     function selectChapter(chapterId, keepFocusInOutline = false) {
       if (S.ui.selectedChapterId === chapterId) return
       S.ui.selectedChapterId = chapterId
+      { try { rememberWritingCaret(chapterId) } catch { /* ignore */ } }
       S.transient.sel = null
       S.transient.preview = S.transient.preview && S.transient.preview.streaming ? S.transient.preview : null
       refreshChapterView()
@@ -174,6 +175,7 @@
       if (id === S.ui.selectedChapterId) { if (keepFocusInOutline) focusOutlineRow(); return }
       expandAncestors(id)
       S.ui.selectedChapterId = id
+      { try { rememberWritingCaret(id) } catch { /* ignore */ } }
       S.transient.sel = null
       S.transient.preview = S.transient.preview && S.transient.preview.streaming ? S.transient.preview : null
       refreshChapterView()

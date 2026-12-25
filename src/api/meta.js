@@ -150,8 +150,11 @@ export function createMetaHandlers(shared) {
       const flat = flattenOutline(chapters)
       const summary = summarizeWritingStats(store.getWritingStats(id))
       const outlineStats = store.getOutlineStats(id)
+      const meta = (project && project.meta) || {}
       return {
         projectId: id,
+        dueDate: String(meta.dueDate || '').trim(),
+        projectTargetWords: Math.max(0, Math.round(Number(meta.projectTargetWords) || 0)),
         generatedAt: new Date().toISOString(),
         todayKey: summary.todayKey,
         todayWords: summary.todayWords,

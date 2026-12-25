@@ -11,6 +11,7 @@ import { normalizeRichDoc, markdownToRichDoc, richDocToMarkdown, richDocToDispla
 import { planZoteroNoteInline } from '../src/shared/zotero-note-inline.js'
 import { noteZoteroPlugin, WD_NOTE_ZOTERO_KEY } from '../src/editor/note-zotero.js'
 import { lintMarksPlugin, WD_LINT_MARKS_KEY, setLintMarks, getLintIssueAt, focusLintIssue } from '../src/editor/lint-marks.js'
+import { focusSentencePlugin, WD_FOCUS_SENTENCE_KEY, setFocusSentence, focusSentenceRange } from '../src/editor/focus-sentence.js'
 
 let fails = 0
 let total = 0
@@ -564,6 +565,61 @@ const baseDoc = () => richSchema.nodeFromJSON({ type: 'doc', content: [{ type: '
   check('行内体检：关闭后问题与装饰全部清空', !s3.enabled && s3.ranges.length === 0 && s3.issues.length === 0 && decos3.length === 0, JSON.stringify({ ranges: s3.ranges, decos: decos3.length }))
   const idxSrc = fs.readFileSync(new URL('../src/editor/index.js', import.meta.url), 'utf8')
   check('编辑器入口已挂载行内体检插件与句柄方法', /lintMarksPlugin\(\)/.test(idxSrc) && /setLintMarks/.test(idxSrc) && /focusLintIssue/.test(idxSrc))
+}
+
+
+// P0-6 句式聚焦插件：当前句浅色高亮、同段其他句与其他块略弱；只做 Decoration，不改文档
+{
+  const r1 = focusSentenceRange('第一句。第二句！”第三句', 5)
+  const r2 = focusSentenceRange('第一句。第二句！”第三句', 10)
+  const r3 = focusSentenceRange('第一句。第二句！”第三句', 12)
+  const r4 = focusSentenceRange('Hello world. Next one', 2)
+  const r5 = focusSentenceRange('Hello world. Next one', 13)
+  check('句式聚焦纯函数：中文按句号/叹号/问号/省略号/换行切句，连续闭引号归入前句',
+    r1 && r1.from === 4 && r1.to === 9 && r2 && r2.from === 9 && r2.to === 12 && r3 && r3.from === 9 && r3.to === 12
+      && focusSentenceRange('甲。\n乙。', 4) && focusSentenceRange('甲。\n乙。', 4).from === 3 && focusSentenceRange('甲。\n乙。', 4).to === 5,
+    { r1, r2, r3 })
+  check('句式聚焦纯函数：英文句点后接空白/结尾才算句末，空文本返回 null',
+    r4 && r4.from === 0 && r4.to === 12 && r5 && r5.from === 12 && r5.to === 21 && focusSentenceRange('', 0) === null && focusSentenceRange(null, 0) === null,
+    { r4, r5 })
+  const docJson = { type: 'doc', content: [
+    { type: 'paragraph', content: [{ type: 'text', text: '第一句。第二句！' }] },
+    { type: 'paragraph', content: [{ type: 'text', text: '另一段文字。' }] },
+  ] }
+  const st = EditorState.create({ schema: richSchema, doc: richSchema.nodeFromJSON(docJson), plugins: [focusSentencePlugin()], selection: TextSelection.create(richSchema.nodeFromJSON(docJson), 6) })
+  const view = { state: st, dispatch(tr) { this.state = this.state.apply(tr) }, focus() {} }
+  const clsOf = state => {
+    const set = WD_FOCUS_SENTENCE_KEY.getState(state)
+    const out = []
+    if (set && set.decorations) set.decorations.find(0, state.doc.content.size).forEach(d => out.push({ cls: d.type && d.type.attrs && d.type.attrs.class, from: d.from, to: d.to }))
+    return out
+  }
+  const beforeDoc = view.state.doc.toJSON()
+  setFocusSentence(view, { enabled: true })
+  const s1 = WD_FOCUS_SENTENCE_KEY.getState(view.state)
+  const d1 = clsOf(view.state)
+  check('句式聚焦：开启后当前句为 wd-focus-sentence，同段其他句为 wd-focus-other，其他文本块为 wd-focus-other-block',
+    s1.enabled && d1.some(d => d.cls === 'wd-focus-sentence' && d.from === 5 && d.to === 9)
+      && d1.some(d => d.cls === 'wd-focus-other' && d.from === 1 && d.to === 5)
+      && d1.some(d => d.cls === 'wd-focus-other-block' && d.from === 10 && d.to === 18),
+    d1)
+  check('句式聚焦：只加 Decoration，不改文档内容也不产生多余历史', JSON.stringify(view.state.doc.toJSON()) === JSON.stringify(beforeDoc) && d1.length === 3)
+  view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, 12)))
+  const d2 = clsOf(view.state)
+  check('句式聚焦：光标移到下一段后，当前句与弱化范围随之切换（无残留）',
+    d2.some(d => d.cls === 'wd-focus-sentence' && d.from === 11 && d.to === 17)
+      && d2.some(d => d.cls === 'wd-focus-other-block' && d.from === 0 && d.to === 10)
+      && !d2.some(d => d.cls === 'wd-focus-sentence' && d.to <= 10),
+    d2)
+  view.dispatch(view.state.tr.insertText('新增', 1))
+  const d3 = clsOf(view.state)
+  check('句式聚焦：正文插入文字后装饰位置按新文档重算，不漂移', d3.some(d => d.cls === 'wd-focus-sentence') && d3.every(d => d.from <= view.state.doc.content.size && d.to <= view.state.doc.content.size), d3)
+  setFocusSentence(view, { enabled: false })
+  const s3 = WD_FOCUS_SENTENCE_KEY.getState(view.state)
+  check('句式聚焦：关闭后装饰全部清空', !s3.enabled && clsOf(view.state).length === 0, { enabled: s3.enabled, decos: clsOf(view.state) })
+  const idxSrc = fs.readFileSync(new URL('../src/editor/index.js', import.meta.url), 'utf8')
+  check('编辑器入口已挂载句式聚焦插件与句柄方法',
+    /focusSentencePlugin\(\)/.test(idxSrc) && /setFocusSentence/.test(idxSrc) && /getFocusSentenceEnabled/.test(idxSrc) && /focusAtDocPos/.test(idxSrc) && /focusAtPlainOffset/.test(idxSrc))
 }
 
 if (fails) { console.error(`\n${fails} / ${total} 项失败`); process.exit(1) }

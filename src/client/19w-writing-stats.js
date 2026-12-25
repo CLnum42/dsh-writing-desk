@@ -10,6 +10,37 @@
       return String(Math.max(0, Math.round(Number(n) || 0))).replace(/\B(?=(\d{3})+(?!\d))/g, ',')
     }
 
+    /** P0-6 计划节奏：项目信息里同时填了计划完成日期与全书目标字数时才计算；只给中性提示，不做倒计时焦虑提醒。 */
+    function writingPlanRhythm(dueDate, todayKey, projectTargetWords, totalWords) {
+      const raw = String(dueDate || '').trim()
+      const dm = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw)
+      const today = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(todayKey || '').trim())
+      const target = Math.max(0, Math.round(Number(projectTargetWords) || 0))
+      if (!dm || !today || target <= 0) return null
+      const dueMs = Date.UTC(Number(dm[1]), Number(dm[2]) - 1, Number(dm[3]))
+      const todayMs = Date.UTC(Number(today[1]), Number(today[2]) - 1, Number(today[3]))
+      if (!isFinite(dueMs) || !isFinite(todayMs)) return null
+      const daysLeft = Math.round((dueMs - todayMs) / 86400000)
+      const remaining = Math.max(0, target - Math.max(0, Math.round(Number(totalWords) || 0)))
+      if (remaining <= 0) {
+        return {
+          daysLeft, remaining, perDay: 0,
+          text: daysLeft >= 0
+            ? `距计划完成 ${daysLeft} 天 · 全书目标已达成`
+            : `已过计划完成日 ${-daysLeft} 天 · 全书目标已达成`,
+        }
+      }
+      const writingDays = Math.max(1, Math.ceil(Math.max(1, daysLeft) * 5 / 7))
+      const perDay = Math.ceil(remaining / writingDays)
+      if (daysLeft < 0) {
+        return { daysLeft, remaining, perDay, text: `已过计划完成日 ${-daysLeft} 天 · 剩余约 ${writingStatsFmt(remaining)} 字 · 按每周 5 个写作日约 ${writingStatsFmt(perDay)} 字/天` }
+      }
+      if (daysLeft === 0) {
+        return { daysLeft, remaining, perDay, text: `计划今天完成 · 剩余约 ${writingStatsFmt(remaining)} 字 · 约 ${writingStatsFmt(perDay)} 字/天` }
+      }
+      return { daysLeft, remaining, perDay, text: `距计划完成 ${daysLeft} 天 · 剩余约 ${writingStatsFmt(remaining)} 字 · 按每周 5 个写作日约 ${writingStatsFmt(perDay)} 字/天` }
+    }
+
     /** 静默拉取项目写作统计（按项目缓存 15 秒；失败不影响界面，稍后重试）。
      *  pidOpt 可指定任意项目（首页项目卡不必先进入项目）；不传则取当前项目。 */
     function ensureWritingStatsLoaded(force, pidOpt) {
@@ -94,6 +125,10 @@
           d.streakDays > 0 ? h('span', { class: 'wd-ws-streak' }, ic('spark', 12), `连续 ${d.streakDays} 天`) : h('span', { class: 'wd-ws-streak idle' }, '写下第一段，就开始连续记录'),
         ),
         h('div', { class: 'wd-ws-sub' }, `近 30 天共写 ${writingStatsFmt(d.totalWords30)} 字 · 活跃 ${d.activeDays30 || 0} 天 · 全稿 ${writingStatsFmt(d.totalWords)} 字${d.targetWords ? ` / 目标 ${writingStatsFmt(d.targetWords)} 字` : ''}`),
+        (() => {
+          const plan = writingPlanRhythm(d.dueDate, d.todayKey, d.projectTargetWords, d.totalWords)
+          return plan ? h('div', { class: 'wd-ws-plan', dataset: { wsPlan: '1' } }, ic('bookOpen', 12), h('span', null, plan.text)) : null
+        })(),
       )
       const hasAny = (d.totalWords30 || 0) > 0 || (d.totalDays || 0) > 0
       const bars = h('div', { class: 'wd-ws-bars', role: 'img', 'aria-label': '近 30 天每日写作字数柱状图' },
@@ -159,22 +194,36 @@
     function writingSessionMinutes() {
       return S.transient.writingSession.startedAt ? Math.max(0, Math.floor((Date.now() - S.transient.writingSession.startedAt) / 60000)) : 0
     }
+    function writingSessionCurrentWords() {
+      const id = S.transient.writingSession.chapterId
+      if (!id) return 0
+      const hit = findChapter(S.data.outline || [], id)
+      return hit ? chapterUnitWords(hit.node) : 0
+    }
+    function writingSessionDelta() {
+      if (!S.transient.writingSession.startedAt) return 0
+      return writingSessionCurrentWords() - (Number(S.transient.writingSession.baselineWords) || 0)
+    }
     function writingSessionLabel() {
       const m = writingSessionMinutes()
-      return m >= 60 ? `本节 ${Math.floor(m / 60)} 小时 ${m % 60} 分` : `本节 ${m} 分钟`
+      const d = writingSessionDelta()
+      const deltaTxt = d < 0 ? `−${writingStatsFmt(Math.abs(d))} 字` : `+${writingStatsFmt(d)} 字`
+      const timeTxt = m >= 60 ? `本节 ${Math.floor(m / 60)} 小时 ${m % 60} 分` : `本节 ${m} 分钟`
+      return `${timeTxt} · ${deltaTxt}`
     }
     function refreshEditorFootSession() {
       if (typeof rootEl === 'undefined' || !rootEl) return
       if (!S.data.project || S.transient.writingSession.projectId !== S.data.project.id) {
         if (S.transient.writingSession.timer) { try { clearInterval(S.transient.writingSession.timer) } catch { /* ignore */ } }
-        S.transient.writingSession = { projectId: '', chapterId: '', dayKey: '', startedAt: 0, timer: null }
+        S.transient.writingSession = { projectId: '', chapterId: '', dayKey: '', startedAt: 0, baselineWords: 0, timer: null }
         return
       }
       const el = rootEl.querySelector('.wd-session-timer')
       if (!el) return
       if (!S.transient.writingSession.startedAt) { el.textContent = ''; return }
-      el.textContent = writingSessionLabel()
-      el.title = '本次进入本节后的会话计时（只安静记录，不打扰写作；切到别的章节重新计时）'
+      const txt = writingSessionLabel()
+      if (el.textContent !== txt) el.textContent = txt
+      el.title = '本次进入本节后的会话计时与字数（只安静记录在底栏，不写入项目历史、不打扰写作；切到别的章节重新计时）'
     }
     /** 进入章节时调用（renderEditorBody 每次重绘都会调用，同一章同一天不会重置）。 */
     function noteWritingSession(chapterId) {
@@ -186,6 +235,8 @@
         return
       }
       if (S.transient.writingSession.timer) { try { clearInterval(S.transient.writingSession.timer) } catch { /* ignore */ } }
-      S.transient.writingSession = { projectId: pid, chapterId, dayKey: today, startedAt: Date.now(), timer: setInterval(refreshEditorFootSession, 15000) }
+      const hit = findChapter(S.data.outline || [], chapterId)
+      const baselineWords = hit ? chapterUnitWords(hit.node) : 0
+      S.transient.writingSession = { projectId: pid, chapterId, dayKey: today, startedAt: Date.now(), baselineWords, timer: setInterval(refreshEditorFootSession, 15000) }
       refreshEditorFootSession()
     }

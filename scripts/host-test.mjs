@@ -337,6 +337,23 @@ const cid = o.chapters[0].id
   console.log('P0-3 review-list persistence ok', fp)
 }
 {
+  // P0-6 写作统计返回项目信息中的计划完成日期与全书目标字数（计划节奏用；不影响章节目标之和）
+  const mp = await J('POST', '/projects', { name: '计划节奏接口测试' })
+  const mpid = mp.project.id
+  let mstats = await J('GET', `/projects/${mpid}/stats`)
+  if (mstats.dueDate !== '' || mstats.projectTargetWords !== 0 || mstats.targetWords !== 0) throw new Error('未填计划信息时 stats 应返回空日期与 0：' + JSON.stringify({ dueDate: mstats.dueDate, projectTargetWords: mstats.projectTargetWords, targetWords: mstats.targetWords }))
+  const mset = await J('PATCH', `/projects/${mpid}`, { meta: { dueDate: ' 2027-01-24 ', projectTargetWords: 10000 } })
+  mstats = await J('GET', `/projects/${mpid}/stats`)
+  if (mstats.dueDate !== '2027-01-24' || mstats.projectTargetWords !== 10000 || mstats.targetWords !== 0) throw new Error('计划信息未正确进入 stats：' + JSON.stringify({ dueDate: mstats.dueDate, projectTargetWords: mstats.projectTargetWords, targetWords: mstats.targetWords }))
+  const mgot = await J('GET', `/projects/${mpid}`)
+  if (!mgot.project.meta || mgot.project.meta.dueDate !== '2027-01-24' || mgot.project.meta.projectTargetWords !== 10000) throw new Error('项目信息未持久化：' + JSON.stringify(mgot.project.meta))
+  await J('PATCH', `/projects/${mpid}`, { meta: { dueDate: '', projectTargetWords: 0 } })
+  mstats = await J('GET', `/projects/${mpid}/stats`)
+  if (mstats.dueDate !== '' || mstats.projectTargetWords !== 0) throw new Error('清空计划信息后 stats 应回到空值：' + JSON.stringify({ dueDate: mstats.dueDate, projectTargetWords: mstats.projectTargetWords }))
+  console.log('P0-6 plan rhythm stats fields ok')
+}
+
+{
   // P0-4 全书搜索与替换：多范围搜索 / 分页 / 大小写与全词 / 富文本结构化节点保护 / 预览校验 / 快照与回滚
   const bp = await J('POST', '/projects', { name: '全书搜索替换测试' })
   const bid = bp.project.id

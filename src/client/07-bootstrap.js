@@ -232,6 +232,11 @@
         resetLibDetail()
         S.transient.dragChapterId = null
         loadUiPrefs()
+        // P0-6 首页「继续上次」：上次停在素材页时回到写作视图，其余沿用上次所在视图
+        if (opts && opts.resume && S.ui.mode !== 'write' && S.ui.mode !== 'body') {
+          S.ui.mode = 'write'
+          try { saveUiPrefs() } catch { /* ignore */ }
+        }
         // 新建项目首次打开默认落到「① 素材」；其他入口按既有项目偏好加载。
         if (opts && opts.initialMode === 'library') {
           S.ui.mode = 'library'
@@ -245,6 +250,7 @@
         }
         if (disposed) return
         render()
+        if (opts && opts.resume) { try { beginResumeWriting() } catch { /* ignore */ } }
         // 批次 5 #10：文献全文功能已下线，项目打开后不再后台准备全文 / OCR / 向量检索。
         if (prunedOrphans > 0) { try { scheduleSave() } catch { /* ignore */ } }
         { try { await recoverEmergencyBackups(S.data.project.id) } catch { /* ignore */ } }

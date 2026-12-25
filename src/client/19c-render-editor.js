@@ -20,6 +20,7 @@
       if (!hit) return
       const words = chapterUnitWords(hit.node)
       refreshEditorFootWords(document.querySelector('.wd-editor-foot'), words, chapterUnitTarget(hit.node))
+      { try { refreshEditorFootSession() } catch { /* ignore */ } }
       const row = document.querySelector('.wd-node-row.active')
       if (row) {
         const rw = row.querySelector('.wd-node-words')

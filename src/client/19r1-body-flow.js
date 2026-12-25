@@ -23,6 +23,8 @@
         S.ui.selectedChapterId = id
         expandAncestors(id)
       }
+      { try { rememberWritingCaret(id) } catch { /* ignore */ } }
+      { try { noteWritingSession(id) } catch { /* ignore */ } }
       S.transient.bodyFocusId = id
       bodyMarkActive()
     }
@@ -391,6 +393,7 @@
         const allTargetedNow = flatNow.length > 0 && flatNow.every(x => (Number(x.node.targetWords) || 0) > 0)
         const totalTarget = allTargetedNow ? flatNow.reduce((sum, x) => sum + (Number(x.node.targetWords) || 0), 0) : 0
         refreshEditorFootWords(rootEl.querySelector('.wd-body-foot'), totalW, totalTarget)
+        { try { refreshEditorFootSession() } catch { /* ignore */ } }
         syncCommitButton(rootEl.querySelector('.wd-body-totalbar .wd-commit-btn'), commitHasChanges(flatNow))
       }
       // 引用检查 / 全稿字数要扫全部章节：防抖后刷新底栏检查数与右栏（写注释正文时跳过，避免重建卡片打断输入）

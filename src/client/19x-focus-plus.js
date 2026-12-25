@@ -1,4 +1,4 @@
-    /* ───────────────────────── 专注模式 2.1（第三批 #7 + 第二批 #17） ─────────────────────────
+    /* ───────────────────────── 专注模式 3.0（P0-6：句式聚焦 + 25 分钟冲刺 + 会话字数） ─────────────────────────
      * 2.1 升级：Esc 分层退出（浮层弹窗 → 覆盖侧栏 → 全屏 → 专注），浮条显式「退出专注（Esc）」按钮，
      * 「居中滚动（打字机）」「弱化其他段」改名并补充说明 / 首次提示；默认值读取应用设置。
      * 在原有「隐藏两侧栏 + 顶栏淡出」之上增加：
@@ -28,6 +28,7 @@
       const def = {
         typewriter: appPref('focusTypewriter', false) === true,
         dim: appPref('focusDim', true) !== false,
+        sentence: false,
         sound: 'off', fullscreen: false,
       }
       try {
@@ -35,6 +36,7 @@
         if (raw && typeof raw === 'object') {
           if (typeof raw.typewriter === 'boolean') def.typewriter = raw.typewriter
           if (typeof raw.dim === 'boolean') def.dim = raw.dim
+          if (typeof raw.sentence === 'boolean') def.sentence = raw.sentence
           def.sound = FOCUS_SOUNDS.some(s => s.key === raw.sound) ? raw.sound : 'off'
           def.fullscreen = raw.fullscreen === true
         }
@@ -310,6 +312,58 @@
       if (!cur || cur.parentElement !== dom) return
       for (const el of blocks) if (el !== cur) el.classList.add('wd-focus-dim')
     }
+    /** 句式聚焦：只在专注模式 + 开启「句式聚焦」时生效；当前编辑面开启，其余编辑面关闭。 */
+    function focusApplySentenceFocus(activeHandle) {
+      try {
+        const map = S.transient.richChapterEditors
+        const on = !!(S.ui && S.ui.focusMode) && !!focusPlusGet().sentence
+        if (map && typeof map.values === 'function') {
+          for (const entry of map.values()) {
+            const h = entry && entry.handle
+            if (!h || typeof h.setFocusSentence !== 'function') continue
+            const want = on && !!activeHandle && h === activeHandle
+            try {
+              if (typeof h.getFocusSentenceEnabled === 'function' && h.getFocusSentenceEnabled() === want) continue
+              h.setFocusSentence({ enabled: want })
+            } catch { /* ignore */ }
+          }
+        }
+      } catch { /* ignore */ }
+    }
+    function focusSprintIsSet() {
+      const sp = S.transient.focusSprint
+      return !!(sp && (sp.endAt || sp.done))
+    }
+    function focusSprintLabel() {
+      const sp = S.transient.focusSprint || { endAt: 0, timer: null, done: false }
+      if (sp.done) return '冲刺结束'
+      if (!sp.endAt) return '25 分钟冲刺'
+      const left = Math.max(0, sp.endAt - Date.now())
+      const mm = Math.floor(left / 60000)
+      const ss = Math.floor((left % 60000) / 1000)
+      return `冲刺 ${mm}:${String(ss).padStart(2, '0')}`
+    }
+    function focusSprintStop() {
+      const sp = S.transient.focusSprint
+      if (sp && sp.timer) { try { clearInterval(sp.timer) } catch { /* ignore */ } }
+      S.transient.focusSprint = { endAt: 0, timer: null, done: false }
+      try { syncFocusDock() } catch { /* ignore */ }
+    }
+    function focusSprintStart() {
+      focusSprintStop()
+      const endAt = Date.now() + 25 * 60 * 1000
+      const timer = setInterval(() => {
+        const sp = S.transient.focusSprint
+        if (!sp || !sp.endAt) return
+        if (Date.now() >= sp.endAt) {
+          try { clearInterval(sp.timer) } catch { /* ignore */ }
+          S.transient.focusSprint = { endAt: 0, timer: null, done: true }
+        }
+        try { syncFocusDock() } catch { /* ignore */ }
+      }, 1000)
+      S.transient.focusSprint = { endAt, timer, done: false }
+      try { syncFocusDock() } catch { /* ignore */ }
+    }
     /** 打字机滚动：把光标所在行挪到滚动视口约 40% 处（只在专注模式 + 开启打字机时生效）。 */
     function focusTypewriterScroll(handle) {
       const p = focusPlusGet()
@@ -337,15 +391,23 @@
     }
     /** 切换章节 / 关闭专注模式后，把当前可见的富文本编辑面按专注设置处理一遍。 */
     function focusSyncCurrentEditor() {
-      if (!S.ui.focusMode) return
+      if (!S.ui.focusMode) {
+        focusClearDimming()
+        focusApplySentenceFocus(null)
+        return
+      }
       try {
         const hit = currentDraftRoot()
-        if (!hit || typeof S.transient.richChapterEditors === 'undefined' || !S.transient.richChapterEditors) return
-        const entry = S.transient.richChapterEditors.get(hit.node.id)
+        const map = S.transient.richChapterEditors
+        if (!hit || !map) { focusApplySentenceFocus(null); return }
+        const entry = map.get(hit.node.id)
         const handle = entry && entry.handle
         if (handle && handle.view) {
           focusApplyParagraphDim(handle.view)
+          focusApplySentenceFocus(handle)
           focusTypewriterScroll(handle)
+        } else {
+          focusApplySentenceFocus(null)
         }
       } catch { /* ignore */ }
     }
@@ -359,8 +421,9 @@
       app.classList.toggle('is-focus-plus', on)
       app.classList.toggle('is-focus-typewriter', on && p.typewriter)
       app.classList.toggle('is-focus-dim', on && p.dim)
+      app.classList.toggle('is-focus-sentence', on && p.sentence)
       app.classList.toggle('is-focus-full', on && (p.fullscreen || S.transient.focusFullscreenFallback))
-      if (!on) focusClearDimming()
+      if (!on) { focusClearDimming(); focusApplySentenceFocus(null) }
     }
 
     function setFocusSound(key) {
@@ -398,7 +461,16 @@
         if (S.ui.focusMode) togglePane('focus')
         return
       }
-      if (key === 'typewriter' || key === 'dim') {
+      if (key === 'sentence') {
+        p.sentence = !p.sentence
+        saveFocusPlusPrefs()
+        if (!p.sentence) focusApplySentenceFocus(null)
+        else if (S.ui.focusMode) focusSyncCurrentEditor()
+      } else if (key === 'sprint') {
+        if (focusSprintIsSet()) focusSprintStop()
+        else focusSprintStart()
+        return
+      } else if (key === 'typewriter' || key === 'dim') {
         p[key] = !p[key]
         saveFocusPlusPrefs()
         if (key === 'dim' && !p.dim) focusClearDimming()
@@ -413,13 +485,14 @@
       }
       focusApplyDom()
       syncFocusDock()
-      if (S.ui.focusMode && (key === 'typewriter' || key === 'dim')) focusSyncCurrentEditor()
+      if (S.ui.focusMode && (key === 'typewriter' || key === 'dim' || key === 'sentence')) focusSyncCurrentEditor()
     }
 
     /** 进入 / 退出专注模式时的总开关（由 togglePane('focus') 调用）。 */
     function focusPlusOnModeChange(on) {
       const p = focusPlusGet()
       if (on) {
+        focusSprintStop()
         if (p.fullscreen && !document.fullscreenElement) focusEnterFullscreen()
         focusApplyDom()
         if (p.sound !== 'off') {
@@ -434,8 +507,10 @@
           }
         } catch { /* ignore */ }
       } else {
+        focusSprintStop()
         focusStopSound()
         focusClearDimming()
+        focusApplySentenceFocus(null)
         focusExitFullscreen()
       }
     }
@@ -451,11 +526,18 @@
         h('span', { class: 'wd-focus-dock-tip', title: '两侧栏已收起；移到窗口边缘或按 ⌥⌘[ / ⌥⌘] 临时呼出。' }, '专注'),
         chip('typewriter', p.typewriter, '居中滚动', '居中滚动：正在写的行保持在视口约 40% 处', 'pen'),
         chip('dim', p.dim, '弱化其他段', '弱化其他段：调淡当前段之外的正文', 'focus'),
+        chip('sentence', p.sentence, '句式聚焦', '句式聚焦：只轻高亮当前句，其余文字略弱（只改显示，不改正文）', 'rows'),
         h('button', {
           class: 'wd-focus-chip' + (p.sound !== 'off' ? ' on' : ''), type: 'button', dataset: { focusPlus: 'sound' },
           'aria-pressed': String(p.sound !== 'off'), title: '环境声（本地合成）',
           onClick: e => openFocusSoundMenu(e.currentTarget),
         }, ic('spark', 12), h('span', { class: 'wd-focus-chip-label' }, `声音：${focusSoundLabel(p.sound)}`)),
+        h('button', {
+          class: 'wd-focus-chip' + (focusSprintIsSet() ? ' on' : ''), type: 'button', dataset: { focusPlus: 'sprint' },
+          'aria-pressed': String(!!(S.transient.focusSprint && S.transient.focusSprint.endAt)),
+          title: '25 分钟冲刺计时：只安静显示，不通知、不弹窗、不计数；再点一下停止重来',
+          onClick: () => { try { toggleFocusPlus('sprint') } catch { /* ignore */ } },
+        }, ic('history', 12), h('span', { class: 'wd-focus-chip-label', dataset: { focusSprintLabel: '1' } }, focusSprintLabel())),
         chip('fullscreen', !!p.fullscreen || S.transient.focusFullscreenFallback, '全屏', '真正全屏（隐藏宿主与写作台顶栏；Esc 逐层退出：先退出全屏，再退专注）', 'eye'),
         h('span', { class: 'wd-focus-dock-sep', 'aria-hidden': 'true' }),
         h('button', {
@@ -474,17 +556,25 @@
       const state = {
         typewriter: !!p.typewriter,
         dim: !!p.dim,
+        sentence: !!p.sentence,
         sound: p.sound !== 'off',
         fullscreen: !!p.fullscreen || S.transient.focusFullscreenFallback,
+        sprint: !!focusSprintIsSet(),
       }
       for (const btn of dock.querySelectorAll('[data-focus-plus]')) {
         const key = btn.dataset.focusPlus
         const on = !!state[key]
         btn.classList.toggle('on', on)
-        btn.setAttribute('aria-pressed', String(on))
+        btn.setAttribute('aria-pressed', key === 'sprint'
+          ? String(!!(S.transient.focusSprint && S.transient.focusSprint.endAt))
+          : String(on))
         if (key === 'sound') {
           const label = btn.querySelector('.wd-focus-chip-label')
           if (label) label.textContent = `声音：${focusSoundLabel(p.sound)}`
+        }
+        if (key === 'sprint') {
+          const label = btn.querySelector('[data-focus-sprint-label]')
+          if (label) label.textContent = focusSprintLabel()
         }
       }
     }

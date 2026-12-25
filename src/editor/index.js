@@ -21,6 +21,7 @@ import { noteZoteroPlugin, WD_NOTE_ZOTERO_KEY } from './note-zotero.js'
 import { caretAfterBlock, insertRichTable, richTableInfo, richInTable, insertRichTableCaption, insertRichTableNote, openRichCaptionEditor, deleteRichTable, tableBlockDeletePlugin } from './tables.js'
 import { createCommentEditor } from './comment-editor.js'
 import { lintMarksPlugin, setLintMarks as applyEditorLintMarks, getLintIssueAt, focusLintIssue as focusEditorLintIssue } from './lint-marks.js'
+import { focusSentencePlugin, setFocusSentence as applyEditorFocusSentence, WD_FOCUS_SENTENCE_KEY } from './focus-sentence.js'
 
 export { findRichMatches, highlightRichSearch, selectRichRange, replaceRichRange, replaceAllRichText } from './find.js'
 export { caretAfterBlock, insertRichTable, richTableInfo, richInTable, insertRichTableCaption, insertRichTableNote, openRichCaptionEditor } from './tables.js'
@@ -205,7 +206,7 @@ export function createRichEditor({ mount, doc, readOnly = false, ariaLabel = '�
       },
     }),
   })
-  const pluginsNow = () => [...buildPlugins(pluginOpts), lintMarksPlugin(), emptySyncPlugin]
+  const pluginsNow = () => [...buildPlugins(pluginOpts), lintMarksPlugin(), focusSentencePlugin(), emptySyncPlugin]
   const state = EditorState.create({
     doc: initial,
     schema: richSchema,
@@ -400,6 +401,48 @@ export function createRichEditor({ mount, doc, readOnly = false, ariaLabel = '�
     },
     getLintIssue(idx) { return getLintIssueAt(view, idx) },
     focusLintIssue(idx) { return focusEditorLintIssue(view, idx) },
+    /** P0-6 专注 3.0：句式聚焦（当前句轻高亮，其余略弱），只加装饰不改文档。 */
+    setFocusSentence(config) {
+      try { applyEditorFocusSentence(view, config) } catch { /* ignore */ }
+    },
+    getFocusSentenceEnabled() {
+      try { const st = WD_FOCUS_SENTENCE_KEY.getState(view.state); return !!(st && st.enabled) } catch { return false }
+    },
+    /** 「继续上次」：把光标放回上次保存的文档位置（越界时就近落点），并聚焦编辑器。 */
+    focusAtDocPos(rawPos) {
+      try {
+        const size = view.state.doc.content.size
+        const p = Math.max(0, Math.min(size, Math.round(Number(rawPos) || 0)))
+        const sel = TextSelection.near(view.state.doc.resolve(p))
+        view.dispatch(view.state.tr.setSelection(sel).scrollIntoView())
+        try { view.focus() } catch { /* ignore */ }
+        return true
+      } catch { return false }
+    },
+    /** 「继续上次」的纯文本偏移兜底：按文本块顺序累计文本长度定位，适合旧文本面记下的位置。 */
+    focusAtPlainOffset(rawOffset) {
+      try {
+        const target = Math.max(0, Math.round(Number(rawOffset) || 0))
+        let acc = 0
+        let pos = null
+        view.state.doc.descendants((node, nodePos) => {
+          if (pos != null) return false
+          if (!node.isTextblock) return true
+          const len = node.content.size
+          if (target <= acc + len) {
+            pos = nodePos + 1 + Math.max(0, Math.min(len, target - acc))
+            return false
+          }
+          acc += len + 1
+          return false
+        })
+        if (pos == null) pos = Math.min(view.state.doc.content.size, 1)
+        const sel = TextSelection.near(view.state.doc.resolve(Math.max(0, Math.min(view.state.doc.content.size, pos))))
+        view.dispatch(view.state.tr.setSelection(sel).scrollIntoView())
+        try { view.focus() } catch { /* ignore */ }
+        return true
+      } catch { return false }
+    },
     focus() { try { view.focus() } catch { /* ignore */ } },
     destroy() {
       closeCaptionEditor(false, view)

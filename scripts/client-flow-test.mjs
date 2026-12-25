@@ -127,7 +127,7 @@ class El {
   focus() { doc.activeElement = this }
   blur() {}
   select() {}
-  setSelectionRange() {}
+  setSelectionRange(a, b) { this.selectionStart = a; this.selectionEnd = b === undefined ? a : b }
   getBoundingClientRect() { return { top: 0, left: 0, bottom: 40, right: 220, width: 220, height: 40 } }
   click() { fire(this, 'click', { target: this, currentTarget: this }) }
 }
@@ -762,7 +762,8 @@ function makeFetch() {
       server.statsCalls = server.statsCalls || []
       server.statsCalls.push(stHit[1])
       const days30 = Array.from({ length: 30 }, (_, i) => ({ date: '2026-12-' + String(i + 1).padStart(2, '0'), words: i === 29 ? 25 : 0, isToday: i === 29 }))
-      return json({ projectId: stHit[1], generatedAt: '2026-12-22T10:00:00.000Z', todayKey: '2026-12-22', todayWords: 25, streakDays: 3, days30, totalWords30: 25, activeDays30: 1, hours: [], slotTotals: {}, preferredSlot: '', preferredHour: -1, bestHourWords: 0, totalDays: 1, totalWords: 3703, targetWords: 0, chapters: [{ id: 'c1', title: '第一章', depth: 0, words: 3703, targetWords: 0 }] })
+      const statsBody = { projectId: stHit[1], generatedAt: '2026-12-22T10:00:00.000Z', todayKey: '2026-12-22', todayWords: 25, streakDays: 3, days30, totalWords30: 25, activeDays30: 1, hours: [], slotTotals: {}, preferredSlot: '', preferredHour: -1, bestHourWords: 0, totalDays: 1, totalWords: 3703, targetWords: 0, chapters: [{ id: 'c1', title: '第一章', depth: 0, words: 3703, targetWords: 0 }] }
+      return json(server.statsOverride ? Object.assign(statsBody, JSON.parse(JSON.stringify(server.statsOverride))) : statsBody)
     }
     if (method === 'GET' && p === '/projects/p1') return json({ project: JSON.parse(JSON.stringify(server.project)), stats: { chapterCount: 3, wordCount: 3703, noteCount: 3, fileCount: 0, refCount: 1 }, assistantThreads: { schema: 1, threads: JSON.parse(JSON.stringify(server.aiThreads || [])) }, reviewList: JSON.parse(JSON.stringify(server.reviewList || { schema: 1, items: {} })) })
     if (method === 'GET' && p === '/projects/p1/review-list') return json({ reviewList: JSON.parse(JSON.stringify(server.reviewList || { schema: 1, items: {} })) })
@@ -1616,7 +1617,8 @@ const factorySrc = `
     runNoteClassifySuggest, executeNoteClassifySuggest, applyClassifySuggestions,
     generateNoteKeypoints, noteAiKeypoints, noteAiKeypointsStale,
     runAnnoReadingSummary, executeReadingSummary, confirmReadingSummary, isAiVersion,
-    togglePane, focusPlusGet, toggleFocusPlus, focusApplyParagraphDim, focusTypewriterScroll, focusPlusOnModeChange,
+    togglePane, openWritingStatsModal, closeModal, focusPlusGet, toggleFocusPlus, focusApplyParagraphDim, focusApplySentenceFocus, focusTypewriterScroll, focusPlusOnModeChange, focusSprintLabel,
+    writingPlanRhythm, writingSessionLabel, beginResumeWriting, rememberWritingCaret,
     buildAiChatBody, aiChatThreads, openAiDrawer, closeAiDrawer, aiDrawerScopeInfo, aiDrawerThreads, aiNotesScope,
     assistantV2State, assistantV2Enabled, assistantV2HydrateProject, assistantV2RunReport, assistantV2Send,
     toggleAssistantV2, closeAssistantV2, renderAssistantWorkspaceLayer, assistantV2ActiveSession, assistantV2CurrentObject,
@@ -7005,7 +7007,7 @@ function cardsBeforeProjects(home) {
       && !!host.querySelector('.wd-ai-chat') && host.querySelectorAll('.wd-ai-mode').length === 2
       && textOf(host.querySelectorAll('.wd-ai-mode')[0]).includes('问这一节') && textOf(host.querySelectorAll('.wd-ai-mode')[1]).includes('问我的笔记'), { tab: !!aiTab, title: host.querySelector('.wd-mat-title') && textOf(host.querySelector('.wd-mat-title')) })
   const timerEl = host.querySelector('.wd-session-timer')
-  check('#6 底栏会话计时首屏即有文字（无需等 15 秒 interval）', !!timerEl && /^本节 \d+ (分钟|小时)/.test(textOf(timerEl)), timerEl && textOf(timerEl))
+  check('#6 底栏会话计时首屏即有文字（无需等 15 秒 interval），并带本次会话字数 +0 字', !!timerEl && /^本节 \d+ (分钟|小时) · \+0 字$/.test(textOf(timerEl)), timerEl && textOf(timerEl))
   check('AI 页签「本次参考」六个勾选齐全且带上下文计数（正文 / 规划 / 选中文字 / 笔记 / 文献 / 相邻小节）',
     host.querySelectorAll('.wd-ai-chip').length === 6 && host.querySelectorAll('.wd-ai-chip').every(c => c.classList.contains('on'))
       && textOf(host.querySelector('[data-ai-include="draft"]')).includes('字')
@@ -7131,10 +7133,11 @@ function cardsBeforeProjects(home) {
   client.togglePane('focus')
   await sleep(50)
   const app = host.querySelector('.wd-app')
-  check('专注模式 2.1：进入专注后底部出现浮条（居中滚动 / 弱化其他段 / 声音：关 / 全屏 / 退出专注），应用根带 is-focus-plus 等类',
-    S.ui.focusMode === true && !!host.querySelector('.wd-focus-dock') && host.querySelectorAll('.wd-focus-chip').length === 5
+  check('专注模式 3.0：进入专注后底部出现浮条（居中滚动 / 弱化其他段 / 句式聚焦 / 声音：关 / 25 分钟冲刺 / 全屏 / 退出专注），应用根带 is-focus-plus 等类',
+    S.ui.focusMode === true && !!host.querySelector('.wd-focus-dock') && host.querySelectorAll('.wd-focus-chip').length === 7
       && !!host.querySelector('[data-focus-exit-btn]') && textOf(host.querySelector('[data-focus-exit-btn]')).includes('退出专注')
       && textOf(host.querySelector('[data-focus-plus="typewriter"]')).includes('居中滚动') && textOf(host.querySelector('[data-focus-plus="dim"]')).includes('弱化其他段')
+      && textOf(host.querySelector('[data-focus-plus="sentence"]')).includes('句式聚焦') && textOf(host.querySelector('[data-focus-plus="sprint"]')).includes('25 分钟冲刺')
       && textOf(host.querySelector('[data-focus-plus="sound"]')).includes('声音：关')
       && !!app && app.classList.contains('is-focus') && app.classList.contains('is-focus-plus') && app.classList.contains('is-focus-typewriter') && app.classList.contains('is-focus-dim'),
     { focus: S.ui.focusMode, dock: !!host.querySelector('.wd-focus-dock'), cls: app && app.className })
@@ -10386,7 +10389,7 @@ function cardsBeforeProjects(home) {
 
   check('批次 9 占位加固：编辑器空态同步插件在任何 state 更新后重算 is-empty；规划稿纯空白归一为单空段落',
     /const emptySyncPlugin = new Plugin\(\{[\s\S]*?key: new PluginKey\('wd-empty-sync'\)[\s\S]*?if \(v\.state\.doc !== prev\.doc\) syncEmpty\(\)/.test(editorSrcB9)
-      && /const pluginsNow = \(\) => \[\.\.\.buildPlugins\(pluginOpts\), lintMarksPlugin\(\), emptySyncPlugin\]/.test(editorSrcB9)
+      && /const pluginsNow = \(\) => \[\.\.\.buildPlugins\(pluginOpts\), lintMarksPlugin\(\), focusSentencePlugin\(\), emptySyncPlugin\]/.test(editorSrcB9)
       && (editorSrcB9.match(/plugins: pluginsNow\(\)/g) || []).length >= 2
       && /if \(tr\.docChanged\) \{\s*syncEmpty\(\)/.test(editorSrcB9)
       && /!richDocToPlainText\(doc\)\.trim\(\) && !boardPlanHasInlineRef\(doc\)\) doc = normalizeRichDoc\(\{ type: 'doc', content: \[\{ type: 'paragraph' \}\] \}\)/.test(planSrcB9))
@@ -12340,6 +12343,212 @@ function cardsBeforeProjects(home) {
     S.transient.richChapterEditors = saved.richEds; S.transient.bodyMounted = saved.mounted; S.transient.bodyFocusId = saved.focusId
     S.transient.activeRichBodyId = saved.activeRich; S.transient.sel = saved.sel
     server.outline = savedServerOutline
+  }
+}
+
+
+/* ── P0-6：专注 3.0 / 计划节奏 / 首页继续上次（假 DOM 功能断言） ── */
+{
+  const cloneP6 = x => JSON.parse(JSON.stringify(x))
+  const saved = {
+    project: S.data.project, outline: S.data.outline, projects: S.data.projects, stats: S.data.stats,
+    mode: S.ui.mode, view: S.ui.view, selected: S.ui.selectedChapterId, focus: S.ui.focusMode,
+    prefs: localStorage.getItem('writing-desk:ui:p1'), focusPrefs: localStorage.getItem('writing-desk:focus2'),
+  }
+  const savedServerOutline = server.outline
+  const savedStatsOverride = server.statsOverride
+  try {
+    client.closeModal(true)
+    const outP6 = [
+      { id: 'r1', title: '第一章', draft: '第一章内容', children: [] },
+      { id: 'r2', title: '第二章', draft: '第二章正在写的内容。', children: [] },
+    ]
+    S.data.project = { id: 'p1', name: '继续写测试', archivedAt: null, outlineRevision: 1, wordCount: 20, stats: { words: 20, chapterCount: 2 } }
+    S.data.outline = cloneP6(outP6)
+    S.data.projects = [{ id: 'p1', name: '继续写测试', chapterCount: 2, wordCount: 20, updatedAt: '2026-12-25T10:00:00.000Z' }]
+    S.data.stats = { words: 20, chapterCount: 2 }
+    server.outline = cloneP6(outP6)
+    S.ui.view = 'project'; S.ui.mode = 'write'; S.ui.selectedChapterId = 'r2'; S.ui.focusMode = false
+    S.transient.focusSprint = { endAt: 0, timer: null, done: false }
+    S.transient.ready = true
+    localStorage.removeItem('writing-desk:ui:p1')
+    localStorage.removeItem('writing-desk:focus2')
+    client.setRoot(host)
+    client.render()
+    await sleep(50)
+
+    // 1) 会话字数：底栏「本节 N 分钟 · +M 字」，不写入项目历史
+    const taP6 = host.querySelector('.wd-draft')
+    const timerP6 = host.querySelector('.wd-session-timer')
+    check('P0-6 底栏会话：进入章节首屏显示「本节 N 分钟 · +M 字」',
+      !!taP6 && !!timerP6 && /^本节 \d+ (分钟|小时) · \+0 字$/.test(textOf(timerP6)),
+      timerP6 && textOf(timerP6))
+    const baseWordsP6 = S.transient.writingSession.baselineWords
+    taP6.value = '第二章正在写的内容。新增四字'
+    taP6.selectionStart = 4; taP6.selectionEnd = 4
+    fire(taP6, 'input', { target: taP6 })
+    await sleep(30)
+    const deltaTxtP6 = textOf(host.querySelector('.wd-session-timer'))
+    const deltaNumP6 = client.writingSessionLabel().match(/· \+(\d+) 字/)
+    check('P0-6 底栏会话：写 4 个字后底栏即时变为 +4 字，并注明只安静记录、不写入项目历史',
+      baseWordsP6 > 0 && deltaNumP6 && Number(deltaNumP6[1]) === 4 && deltaTxtP6.includes('+4 字')
+        && String(host.querySelector('.wd-session-timer').title).includes('不写入项目历史'),
+      { baseWordsP6, dt: deltaTxtP6, title: host.querySelector('.wd-session-timer').title })
+
+    // 2) 章节 / 光标记忆：记在项目 UI 偏好 localStorage（不写入项目数据）
+    const taP6b = host.querySelector('.wd-draft')
+    taP6b.selectionStart = 5; taP6b.selectionEnd = 5
+    fire(taP6b, 'keyup', { target: taP6b })
+    await sleep(330)
+    let prefP6 = null
+    try { prefP6 = JSON.parse(localStorage.getItem('writing-desk:ui:p1') || 'null') } catch { prefP6 = null }
+    check('P0-6 写作位置记忆：上次章节与光标（章节/字符偏移）写入项目 UI 偏好 localStorage',
+      !!prefP6 && prefP6.lastChapterId === 'r2' && !!prefP6.lastCaret && prefP6.lastCaret.chapterId === 'r2'
+        && prefP6.lastCaret.offset === 5 && prefP6.lastCaret.via === 'text',
+      prefP6 && { lastChapterId: prefP6.lastChapterId, lastCaret: prefP6.lastCaret })
+
+    // 3) 首页项目卡「继续上次」
+    S.data.project = null; S.ui.view = 'home'; S.ui.mode = 'write'; S.ui.selectedChapterId = null
+    client.render()
+    await sleep(20)
+    const contBtnP6 = host.querySelector('[data-project-continue="p1"]')
+    check('P0-6 首页项目卡：主操作新增「继续上次」按钮（已归档项目不显示）',
+      !!contBtnP6 && contBtnP6.tagName === 'BUTTON' && textOf(contBtnP6).includes('继续上次'),
+      contBtnP6 && { tag: contBtnP6.tagName, text: textOf(contBtnP6) })
+    const archivedCardP6 = client.homeProjectCard({ id: 'pa6', name: '已归档', archivedAt: '2026-12-01T00:00:00.000Z', chapterCount: 1, wordCount: 10 })
+    check('P0-6 首页项目卡：已归档项目不显示「继续上次」', !archivedCardP6.querySelector('[data-project-continue]'))
+    fire(contBtnP6, 'click', { target: contBtnP6, stopPropagation() {} })
+    await sleep(260)
+    const taP6c = host.querySelector('.wd-draft')
+    const resumePrefP6 = (() => { try { return JSON.parse(localStorage.getItem('writing-desk:ui:p1') || 'null') } catch { return null } })()
+    check('P0-6 首页点「继续上次」：回到上次章节与光标（r2、偏移 5），停在写作视图并聚焦正文',
+      S.ui.view === 'project' && S.ui.mode === 'write' && S.ui.selectedChapterId === 'r2'
+        && !!taP6c && taP6c.selectionStart === 5 && taP6c.selectionEnd === 5 && doc.activeElement === taP6c
+        && !!resumePrefP6 && resumePrefP6.lastChapterId === 'r2',
+      { view: S.ui.view, mode: S.ui.mode, selected: S.ui.selectedChapterId, sel: taP6c && [taP6c.selectionStart, taP6c.selectionEnd], active: doc.activeElement === taP6c })
+
+    // 上次停在素材页：继续上次仍回到写作视图
+    S.data.project = null; S.ui.view = 'home'
+    try {
+      const p = JSON.parse(localStorage.getItem('writing-desk:ui:p1') || '{}')
+      p.mode = 'library'; p.lastChapterId = 'r1'; p.lastCaret = { chapterId: 'r1', offset: 2, pos: null, via: 'text' }
+      localStorage.setItem('writing-desk:ui:p1', JSON.stringify(p))
+    } catch { /* ignore */ }
+    client.render()
+    await sleep(15)
+    const contBtn2P6 = host.querySelector('[data-project-continue="p1"]')
+    if (contBtn2P6) fire(contBtn2P6, 'click', { target: contBtn2P6, stopPropagation() {} })
+    await sleep(260)
+    const taP6d = host.querySelector('.wd-draft')
+    check('P0-6 继续上次：上次停在① 素材页时也回到③ 写作视图并落到上次章节与光标',
+      S.ui.view === 'project' && S.ui.mode === 'write' && S.ui.selectedChapterId === 'r1'
+        && !!taP6d && taP6d.selectionStart === 2 && taP6d.selectionEnd === 2,
+      { view: S.ui.view, mode: S.ui.mode, selected: S.ui.selectedChapterId, sel: taP6d && [taP6d.selectionStart, taP6d.selectionEnd] })
+
+    // 4) 计划节奏：纯函数 + 统计弹窗一行（仅在日期与全书目标都有值时出现，中性无焦虑色）
+    const planP6 = client.writingPlanRhythm('2027-01-24', '2026-12-25', 10000, 3700)
+    check('P0-6 计划节奏：距计划完成天数 / 剩余字数 / 按每周 5 个写作日折算每天字数',
+      !!planP6 && planP6.daysLeft === 30 && planP6.remaining === 6300 && planP6.perDay === 287
+        && planP6.text === '距计划完成 30 天 · 剩余约 6,300 字 · 按每周 5 个写作日约 287 字/天',
+      planP6)
+    check('P0-6 计划节奏：缺日期或缺全书目标字数时不显示；过期/已达成也只用中性文案',
+      client.writingPlanRhythm('', '2026-12-25', 10000, 3700) === null
+        && client.writingPlanRhythm('2027-01-24', '2026-12-25', 0, 3700) === null
+        && client.writingPlanRhythm('2026-12-25', '2026-12-25', 10000, 3700).text.includes('计划今天完成')
+        && client.writingPlanRhythm('2026-12-20', '2026-12-25', 10000, 3700).text.includes('已过计划完成日 5 天')
+        && client.writingPlanRhythm('2027-01-24', '2026-12-25', 3000, 3700).text.includes('全书目标已达成'),
+      { today: client.writingPlanRhythm('2026-12-25', '2026-12-25', 10000, 3700), past: client.writingPlanRhythm('2026-12-20', '2026-12-25', 10000, 3700), done: client.writingPlanRhythm('2027-01-24', '2026-12-25', 3000, 3700) })
+    S.ui.mode = 'write'; S.ui.view = 'project'; S.ui.selectedChapterId = 'r2'
+    server.statsOverride = { todayKey: '2026-12-25', dueDate: '2027-01-24', projectTargetWords: 10000, totalWords: 3700 }
+    client.openWritingStatsModal('p1', '继续写测试')
+    await sleep(80)
+    const wsPlanEl = doc.body.querySelector('.wd-modal [data-ws-plan]')
+    check('P0-6 写作节奏与统计弹窗：显示「距计划完成 N 天 · 剩余约 M 字 · 按每周 5 个写作日约 K 字/天」中性一行',
+      !!wsPlanEl && textOf(wsPlanEl).includes('距计划完成 30 天 · 剩余约 6,300 字 · 按每周 5 个写作日约 287 字/天'),
+      wsPlanEl && textOf(wsPlanEl))
+    client.closeModal(true)
+    server.statsOverride = { todayKey: '2026-12-25', dueDate: '', projectTargetWords: 10000, totalWords: 3700 }
+    client.openWritingStatsModal('p1', '继续写测试')
+    await sleep(80)
+    check('P0-6 写作节奏与统计弹窗：项目未填计划完成日期时不显示计划节奏行',
+      !doc.body.querySelector('.wd-modal [data-ws-plan]'))
+    client.closeModal(true)
+    delete server.statsOverride
+
+    // 5) 专注 3.0：句式聚焦 + 25 分钟冲刺（只显示，不通知不弹窗）
+    S.ui.mode = 'write'; S.ui.selectedChapterId = 'r2'; S.ui.focusMode = false
+    client.render(); await sleep(30)
+    client.togglePane('focus')
+    await sleep(70)
+    const appP6 = host.querySelector('.wd-app')
+    const sentBtn = host.querySelector('[data-focus-plus="sentence"]')
+    const sprintBtn = host.querySelector('[data-focus-plus="sprint"]')
+    check('P0-6 专注 3.0 浮条：出现「句式聚焦」与「25 分钟冲刺」按钮，默认关闭',
+      !!sentBtn && textOf(sentBtn).includes('句式聚焦') && sentBtn.getAttribute('aria-pressed') === 'false'
+        && !!sprintBtn && textOf(sprintBtn).includes('25 分钟冲刺') && sprintBtn.getAttribute('aria-pressed') === 'false'
+        && !!appP6 && !appP6.classList.contains('is-focus-sentence'),
+      { sentence: sentBtn && sentBtn.getAttribute('aria-pressed'), sprint: sprintBtn && textOf(sprintBtn) })
+    // 句式聚焦开关与偏好
+    const fakeHandle = {
+      _on: false,
+      getFocusSentenceEnabled() { return this._on },
+      setFocusSentence(cfg) { this._on = !!(cfg && cfg.enabled) },
+      view: { dom: doc.createElement('div'), state: { selection: { head: 0 } } },
+    }
+    S.transient.richChapterEditors.set('r2', { handle: fakeHandle, chapter: { id: 'r2' }, mode: 'chapter' })
+    if (sentBtn) fire(sentBtn, 'click', { target: sentBtn })
+    await sleep(30)
+    let savedFocus3 = null
+    try { savedFocus3 = JSON.parse(localStorage.getItem('writing-desk:focus2') || 'null') } catch { savedFocus3 = null }
+    check('P0-6 句式聚焦：开启后应用根带 is-focus-sentence、按钮 aria-pressed=true、写入偏好并只对当前编辑面开启',
+      !!appP6 && appP6.classList.contains('is-focus-sentence') && client.focusPlusGet().sentence === true
+        && sentBtn.getAttribute('aria-pressed') === 'true' && !!savedFocus3 && savedFocus3.sentence === true
+        && fakeHandle._on === true,
+      { cls: appP6 && appP6.className, pref: savedFocus3, handleOn: fakeHandle._on })
+    if (sentBtn) fire(sentBtn, 'click', { target: sentBtn })
+    await sleep(20)
+    check('P0-6 句式聚焦：关闭后类名 / 偏好 / 编辑面装饰一并清除',
+      !!appP6 && !appP6.classList.contains('is-focus-sentence') && client.focusPlusGet().sentence === false
+        && sentBtn.getAttribute('aria-pressed') === 'false' && fakeHandle._on === false)
+    S.transient.richChapterEditors.delete('r2')
+    // 冲刺计时：显示 mm:ss；再点停止；不弹 toast / 不弹窗
+    const toastsBeforeSprint = doc.body.querySelectorAll('.wd-toast').length
+    if (sprintBtn) fire(sprintBtn, 'click', { target: sprintBtn })
+    await sleep(20)
+    const sprintLabel1 = client.focusSprintLabel()
+    const sprintActive = !!(S.transient.focusSprint && S.transient.focusSprint.endAt > Date.now())
+    const toastsAfterSprint = doc.body.querySelectorAll('.wd-toast').length
+    check('P0-6 25 分钟冲刺：点击开始后只安静显示倒计时（冲刺 25:00 / 24:59），不弹提示、不发通知',
+      sprintActive && /^冲刺 (25:00|24:59)$/.test(sprintLabel1) && toastsAfterSprint === toastsBeforeSprint
+        && !doc.body.querySelector('.wd-modal'),
+      { sprintLabel1, active: sprintActive, toastsBeforeSprint, toastsAfterSprint })
+    if (sprintBtn) fire(sprintBtn, 'click', { target: sprintBtn })
+    await sleep(15)
+    check('P0-6 25 分钟冲刺：再点一下停止并回到「25 分钟冲刺」，计时器已清理',
+      !S.transient.focusSprint.endAt && !S.transient.focusSprint.timer && client.focusSprintLabel() === '25 分钟冲刺'
+        && sprintBtn.getAttribute('aria-pressed') === 'false')
+    // 退出专注：冲刺状态清理
+    if (sprintBtn) fire(sprintBtn, 'click', { target: sprintBtn })
+    await sleep(10)
+    client.togglePane('focus')
+    await sleep(40)
+    check('P0-6 退出专注：冲刺计时与专注浮条状态一并清理，不影响正文',
+      S.ui.focusMode === false && !S.transient.focusSprint.endAt && !S.transient.focusSprint.timer
+        && !!host.querySelector('.wd-draft') && !host.querySelector('.wd-focus-dock'))
+  } finally {
+    client.closeModal(true)
+    if (savedStatsOverride !== undefined) server.statsOverride = savedStatsOverride; else delete server.statsOverride
+    S.transient.writingSession = { projectId: '', chapterId: '', dayKey: '', startedAt: 0, baselineWords: 0, timer: null }
+    if (S.transient.writingSession.timer) { try { clearInterval(S.transient.writingSession.timer) } catch { /* ignore */ } }
+    if (S.transient.focusSprint && S.transient.focusSprint.timer) { try { clearInterval(S.transient.focusSprint.timer) } catch { /* ignore */ } }
+    S.transient.focusSprint = { endAt: 0, timer: null, done: false }
+    if (saved.prefs === null) localStorage.removeItem('writing-desk:ui:p1'); else localStorage.setItem('writing-desk:ui:p1', saved.prefs)
+    if (saved.focusPrefs === null) localStorage.removeItem('writing-desk:focus2'); else localStorage.setItem('writing-desk:focus2', saved.focusPrefs)
+    S.data.project = saved.project; S.data.outline = saved.outline; S.data.projects = saved.projects; S.data.stats = saved.stats
+    S.ui.mode = saved.mode; S.ui.view = saved.view; S.ui.selectedChapterId = saved.selected; S.ui.focusMode = saved.focus
+    server.outline = savedServerOutline
+    client.setRoot(doc.body)
+    client.render()
   }
 }
 

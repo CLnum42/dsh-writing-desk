@@ -17,6 +17,10 @@
           helperOpen: S.ui.helperOpen === true,
           rightWidth: S.ui.rightWidth,
           outlineWidth: S.ui.outlineWidth,
+          lastChapterId: S.ui.selectedChapterId || '',
+          lastCaret: (S.transient.writingCaret && S.transient.writingCaret.projectId === S.data.project.id && S.transient.writingCaret.chapterId)
+            ? { chapterId: S.transient.writingCaret.chapterId, offset: Math.max(0, Number(S.transient.writingCaret.offset) || 0), pos: (S.transient.writingCaret.pos !== null && S.transient.writingCaret.pos !== undefined && isFinite(Number(S.transient.writingCaret.pos))) ? Number(S.transient.writingCaret.pos) : null, via: S.transient.writingCaret.via || '' }
+            : null,
           paperTheme: WD_PAPER_THEME_VALUES.includes(S.ui.paperTheme) ? S.ui.paperTheme : 'auto',
           firstLineIndent: S.ui.firstLineIndent !== false,
           paperGrain: S.ui.paperGrain !== false,
@@ -65,6 +69,9 @@
       S.ui.bodyRightTab = 'comments'
       S.ui.inlineLint = false
       S.transient.activeCommentId = null
+      S.transient.writingCaret = { projectId: S.data.project ? S.data.project.id : '', chapterId: '', offset: 0, pos: null, via: '' }
+      S.transient.resumeWriting = null
+      if (S.transient.writingCaretTimer) { try { clearTimeout(S.transient.writingCaretTimer) } catch { /* ignore */ } S.transient.writingCaretTimer = null }
       if (S.data.project) {
         try {
           const p = JSON.parse(localStorage.getItem(uiPrefsKey(S.data.project.id)) || 'null')
@@ -90,6 +97,8 @@
             else if (p.matTab === 'plan' || p.matTab === 'notes') S.ui.matTab = 'plan'
             if (p.bodyRightTab === 'comments' || p.bodyRightTab === 'refs' || p.bodyRightTab === 'checks') S.ui.bodyRightTab = p.bodyRightTab
             if (p.inlineLint === true) S.ui.inlineLint = true
+            // P0-6：恢复上次所在章节与光标（只存 localStorage 项目 UI 偏好，不写入项目数据）
+            { try { applyWritingPrefsFromSaved(p) } catch { /* ignore */ } }
             // 旧偏好里的整理页选中项（boardChapterId）并入共享选中项：节点还在就沿用，并视为已显式点选过
             if (typeof p.boardChapterId === 'string' && p.boardChapterId && findChapter(S.data.outline || [], p.boardChapterId)) {
               S.ui.selectedChapterId = p.boardChapterId

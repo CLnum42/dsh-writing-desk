@@ -13,6 +13,7 @@ async function mountRichChapterEditor(chapter, host, opts = {}) {
       if (isBody) { refreshRegion('body:' + cid) }
       else refreshChapterView()
     } catch { /* ignore */ }
+    setTimeout(() => { try { tryResumeWritingTextarea() } catch { /* ignore */ } }, 80)
   }
   try {
     if (!chapter.doc || typeof chapter.doc !== 'object') {
@@ -140,11 +141,23 @@ async function mountRichChapterEditor(chapter, host, opts = {}) {
         // 行内触发：正文里打 `[[` 或 `@` 弹出文献候选（筛选、↑↓、Enter 插入）
         { try { syncRichInlineCite(handle, current) } catch { /* ignore */ } }
         if (handle && handle.view) { try { focusApplyParagraphDim(handle.view) } catch { /* ignore */ } }
+        { try { focusApplySentenceFocus(handle) } catch { /* ignore */ } }
       },
       onSelectionChange() {
         paintRef.paint()
+        // P0-6：记住当前章节与光标，供首页「继续上次」回到原处
+        {
+          try {
+            const sel = handle && handle.view && handle.view.state ? handle.view.state.selection : null
+            const head = sel ? sel.head : 0
+            let plainOff = 0
+            try { plainOff = handle.view.state.doc.textBetween(0, head, '\n', '\n').length } catch { plainOff = 0 }
+            rememberWritingCaret(cid, { offset: plainOff, pos: head, via: 'rich' })
+          } catch { /* ignore */ }
+        }
         // 专注模式 2.0：打字机滚动 + 当前段之外降噪
         { try { focusTypewriterScroll(handle) } catch { /* ignore */ } }
+        { try { focusApplySentenceFocus(handle) } catch { /* ignore */ } }
         // 章节正文与全文视图里选中文字都弹出选区浮条（注释 / 引用 / 润色 / AI 改写）
         { try { syncRichSelectionBar() } catch { /* ignore */ } }
         { try { syncRichInlineCite(handle, current) } catch { /* ignore */ } }
@@ -356,6 +369,8 @@ async function mountRichChapterEditor(chapter, host, opts = {}) {
     }
     S.transient.richChapterEditors.set(cid, entry)
     { try { scheduleInlineLintRefreshForChapter(cid, 0) } catch { /* ignore */ } }
+    { try { focusApplySentenceFocus(handle) } catch { /* ignore */ } }
+    { try { maybeApplyResumeWriting(cid, handle) } catch { /* ignore */ } }
     // 点击正文末尾下方 / 宿主空白区：聚焦到当前文档末尾（不新建段落）
     if (host && typeof host.addEventListener === 'function' && !host._wdBlankClickBound) {
       host._wdBlankClickBound = true

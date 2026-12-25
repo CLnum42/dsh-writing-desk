@@ -100,7 +100,15 @@
             `${Math.max(0, Number(p.chapterCount) || 0)} 章 · ${fmtN(p.wordCount)} 字 · ` + (updated ? '更新于 ' + updated : '尚未保存修改')),
           h('div', { class: 'wd-proj-meta2' },
             rhythm,
-            counts.length ? h('span', { class: 'wd-proj-counts' }, counts.join(' · ')) : null),
+            counts.length ? h('span', { class: 'wd-proj-counts' }, counts.join(' · ')) : null,
+            !archived ? h('button', {
+              class: 'wd-proj-continue', type: 'button', dataset: { projectContinue: p.id },
+              title: '回到上次写的章节与光标，继续写',
+              onClick: e => {
+                e.stopPropagation()
+                selectProject(p.id, { resume: true })
+              },
+            }, ic('pen', 11), h('span', null, '继续上次')) : null),
         ),
         moreBtn,
       )

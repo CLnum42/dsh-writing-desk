@@ -222,6 +222,7 @@
 
     function renderBodyCenter() {
       const flat = bodyFlat()
+      { try { const sid = bodyActiveId() || (flat.length ? flat[0].node.id : ''); if (sid) noteWritingSession(sid) } catch { /* ignore */ } }
       const cacheKey = S.data.project && S.data.project.id ? String(S.data.project.id) : ''
       if (cacheKey !== S.transient.bodyCacheKey) {
         S.transient.bodyCacheKey = cacheKey
@@ -262,7 +263,7 @@
         historyBar, aiTrigger, commitReady, tools: editToolbar,
       })
       // 底栏与章节页共用 buildEditorFoot：字数 / 目标字数 + 进度条 + 引用检查数
-      const foot = buildEditorFoot({ words: totalW, target: totalTarget, issues: clientIssues(), className: 'wd-body-foot' })
+      const foot = buildEditorFoot({ words: totalW, target: totalTarget, issues: clientIssues(), className: 'wd-body-foot', sessionTimer: true })
       return [totalBar, h('div', { class: 'wd-body-main' }, scroller, renderPreview()), foot]
     }
 
