@@ -10630,5 +10630,52 @@ function cardsBeforeProjects(home) {
   client.render(); await sleep(5)
 }
 
+/* ── 第 84 轮：生成规划写入提案在途切项目，旧项目返回的工作区不得覆盖新项目 ── */
+{
+  const saved84 = {
+    project: S.data.project, outline: S.data.outline, awPid: client.assistantV2State.projectId, awWs: client.assistantV2State.workspace,
+    awBusy: client.assistantV2State.busy, awNotice: client.assistantV2State.notice, awError: client.assistantV2State.error,
+    awExpanded: client.assistantV2State.expandedArtifactId, serverAw: server.aiWorkspace ? JSON.parse(JSON.stringify(server.aiWorkspace)) : undefined,
+  }
+  const planArt84 = { id: 'art84', type: 'structure_proposal', status: 'ready', version: 1, payload: { kind: 'chapter_plan', chapterId: 'c84', text: '新的章节规划' } }
+  const sess84 = { id: 's84', title: '规划会话', messages: [], pins: [] }
+  const ws84 = { revision: 5, activeSessionId: 's84', sessions: [sess84], artifacts: [planArt84] }
+  S.data.project = { id: 'p1', name: '旧项目规划提案测试' }
+  S.data.outline = [{ id: 'c84', title: '规划章', requirement: '', targetWords: 0, draft: '', plan: '', noteIds: [], fileIds: [], refKeys: [], storyboard: [], children: [] }]
+  client.assistantV2State.projectId = 'p1'
+  client.assistantV2State.workspace = ws84
+  client.assistantV2State.busy = ''
+  server.aiWorkspace = { schema: 1, revision: 5, updatedAt: '', sessions: [JSON.parse(JSON.stringify(sess84))], artifacts: [JSON.parse(JSON.stringify(planArt84))], memories: [] }
+  let release84 = null
+  server.assistantArtifactGate = new Promise(res => { release84 = res })
+  const p84 = client.assistantV2MakePlanProposal(planArt84)
+  await sleep(10)
+  S.data.project = { id: 'p2', name: '新项目规划提案测试' }
+  client.assistantV2State.projectId = 'p2'
+  const newWs84 = { revision: 1, sessions: [], artifacts: [] }
+  client.assistantV2State.workspace = newWs84
+  client.assistantV2State.busy = 'plan'
+  client.assistantV2State.expandedArtifactId = 'art_new_keep84'
+  if (release84) release84()
+  server.assistantArtifactGate = null
+  await p84
+  await sleep(15)
+  check('第 84 轮：生成规划写入提案在途切项目，旧项目工作区与展开成果不再覆盖新项目，也不清新项目忙状态',
+    !!S.data.project && S.data.project.id === 'p2' && client.assistantV2State.workspace === newWs84
+      && client.assistantV2State.expandedArtifactId === 'art_new_keep84' && client.assistantV2State.busy === 'plan',
+    { ws: client.assistantV2State.workspace, expanded: client.assistantV2State.expandedArtifactId, busy: client.assistantV2State.busy })
+  S.data.project = saved84.project
+  S.data.outline = saved84.outline
+  client.assistantV2State.projectId = saved84.awPid
+  client.assistantV2State.workspace = saved84.awWs
+  client.assistantV2State.busy = saved84.awBusy
+  client.assistantV2State.notice = saved84.awNotice
+  client.assistantV2State.error = saved84.awError
+  client.assistantV2State.expandedArtifactId = saved84.awExpanded
+  if (saved84.serverAw === undefined) delete server.aiWorkspace
+  else server.aiWorkspace = saved84.serverAw
+  client.render(); await sleep(5)
+}
+
 console.log(fails ? `\n${fails} 项失败 / 共 ${total} 项` : `\nclient flow ok（${total} 项）`)
 process.exit(fails ? 1 : 0)

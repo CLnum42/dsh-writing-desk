@@ -127,6 +127,9 @@
       const st = assistantV2State
       if (st.busy || !st.workspace || !art || !S.data.project) return
       if (!art.payload || art.payload.kind !== 'chapter_plan') return
+      const pid = S.data.project.id
+      const baseRevision = st.workspace.revision
+      const sameProject = () => !!(S.data.project && S.data.project.id === pid && assistantV2State.projectId === pid)
       const chapterId = art.payload.chapterId || ''
       const hit = assistantV2ChapterHit(chapterId)
       const after = String(art.payload.text || '').trim()
@@ -139,8 +142,9 @@
       try {
         let session = assistantV2ActiveSession()
         if (!session) session = await assistantV2EnsureServerSession()
+        if (!sameProject()) return false
         if (!session) throw new Error('没有可用的助手会话')
-        const created = await createAssistantArtifactRequest(S.data.project.id, {
+        const created = await createAssistantArtifactRequest(pid, {
             sessionId: session.id, type: 'revision_proposal', title: `规划写入提案 · ${hit.node.title || '章节'}`,
             base: { kind: 'plan_append', fingerprint: baseHash, chapterId },
             payload: { kind: 'plan_append', chapterId, chapterTitle: hit.node.title || '', sourceArtifactId: art.id },
@@ -149,17 +153,21 @@
               reason: '将 AI 生成的规划追加到当前规划末尾；保留已有规划节点与笔记链接。',
               target: { documentType: 'chapterPlan', documentId: chapterId, anchor: { mode: 'append', baseHash } },
             }],
-            baseRevision: st.workspace.revision,
+            baseRevision,
         })
+        if (!sameProject()) return false
         st.workspace = created.workspace
         st.expandedArtifactId = created.artifact && created.artifact.id || ''
         st.notice = '已生成规划写入提案：只追加到规划末尾，保留已有规划；确认前不会改动规划。'
       } catch (e) {
+        if (!sameProject()) return false
         st.error = (e && e.message) || String(e)
         toast('生成规划写入提案失败：' + st.error, 'err')
       } finally {
-        st.busy = ''
-        render()
+        if (sameProject() && st.busy === 'proposal') {
+          st.busy = ''
+          render()
+        }
       }
     }
 
