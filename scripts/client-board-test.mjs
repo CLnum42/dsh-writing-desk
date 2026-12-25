@@ -2163,21 +2163,24 @@ function selectChapter(key) {
   rebuild(); await sleep(20)
   const detail = libRegion().querySelector('.wd-lib-detail[data-detail-kind="annotation"]')
   check('点批注在右栏打开只读批注详情', !!detail && textOf(detail).includes('Zotero 批注') && textOf(detail).includes('翻译要保留声音') && textOf(detail).includes('p.8') && textOf(libRegion().querySelector('.wd-lib-right-head') || {}).includes('访谈闵福德'), detail && textOf(detail).slice(0, 160))
-  check('批注详情有「转为笔记」与「在 Zotero 中打开」，没有笔记的挂章节 / 收件箱按钮',
-    textOf(detail).includes('转为笔记') && textOf(detail).includes('在 Zotero 中打开') && !textOf(detail).includes('挂到章节') && !textOf(detail).includes('标为已整理'), detail && textOf(detail))
+  check('批注详情有「插入为摘录」「转为笔记」与「在 Zotero 中打开」，没有笔记的挂章节 / 收件箱按钮',
+    textOf(detail).includes('插入为摘录') && textOf(detail).includes('转为笔记') && textOf(detail).includes('在 Zotero 中打开') && !textOf(detail).includes('挂到章节') && !textOf(detail).includes('标为已整理'), detail && textOf(detail))
   // P8：批注右栏头部与笔记右栏同构（文献胶囊可点 Zotero）；页脚跳转统一为 .wd-zlink 胶囊
   // 批次 13：批注头部合并进外层面板头（.wd-pane-detail-acts.wd-anno-head）
   const a1Head = libRegion().querySelector('.wd-pane-detail-acts.wd-anno-head .wd-note-headmeta')
   const a1Work = a1Head && a1Head.querySelector('.wd-zlink.wd-anno-worklink')
   check('P8 批注右栏头部是文献 Zotero 胶囊（按钮 + 书图标 + ↗ + 更新日期），旧的「文献：」纯文本行已移除', !!a1Work && String(a1Work.tagName).toLowerCase() === 'button' && textOf(a1Work).includes('访谈闵福德') && a1Work.querySelectorAll('.wd-ic').length === 2 && !!a1Head.querySelector('.wd-note-updated') && !detail.querySelector('.wd-anno-detail-source'), a1Head && textOf(a1Head))
   const a1Open = detail.querySelector('.wd-anno-foot .wd-anno-open-btn')
-  check('P8 批注右栏页脚「在 Zotero 中打开」统一为 .wd-zlink.wd-zlink-lg 胶囊；「转为笔记」仍是主按钮', !!a1Open && a1Open.classList.contains('wd-zlink') && a1Open.classList.contains('wd-zlink-lg') && textOf(a1Open).includes('在 Zotero 中打开') && !!detail.querySelector('.wd-anno-convert.wd-btn-primary'), a1Open && a1Open.className)
+  check('P8 批注右栏页脚「在 Zotero 中打开」统一为 .wd-zlink.wd-zlink-lg 胶囊；「插入为摘录」是主按钮，「转为笔记」降为次按钮',
+    !!a1Open && a1Open.classList.contains('wd-zlink') && a1Open.classList.contains('wd-zlink-lg') && textOf(a1Open).includes('在 Zotero 中打开')
+      && !!detail.querySelector('.wd-anno-excerpt-insert.wd-btn-primary') && !!detail.querySelector('.wd-anno-convert') && !detail.querySelector('.wd-anno-convert.wd-btn-primary'), a1Open && a1Open.className)
   {
-    // 右栏详情按钮位置统一：主动作在左，外部打开（在 Zotero 中打开）固定在右
+    // 右栏详情按钮位置统一：主动作（插入为摘录）在最左，次动作转为笔记次之，外部打开固定在右
     const footBtns = Array.from(detail.querySelector('.wd-anno-foot').querySelectorAll('button'))
+    const iExcerpt = footBtns.indexOf(detail.querySelector('.wd-anno-excerpt-insert'))
     const iConvert = footBtns.indexOf(detail.querySelector('.wd-anno-convert'))
     const iOpen = footBtns.indexOf(a1Open)
-    check('批注详情页脚按钮顺序与笔记 / 文献卡片一致：「转为笔记」在左，「在 Zotero 中打开」在右', iConvert >= 0 && iOpen >= 0 && iConvert < iOpen, { iConvert, iOpen })
+    check('批注详情页脚按钮顺序：插入为摘录在左、转为笔记次之、在 Zotero 中打开在右', iExcerpt >= 0 && iConvert >= 0 && iOpen >= 0 && iExcerpt < iConvert && iConvert < iOpen, { iExcerpt, iConvert, iOpen })
   }
   const a1Calls0 = calls.length
   fire(a1Work, 'click', { target: a1Work })

@@ -113,7 +113,7 @@ function buildRichCommandToolbar(target, paintRef, extraClass, ariaLabel, opts) 
       if (typeof o.createComment === 'function') o.createComment(cur.handle, cur.chapter, commentBtn)
       try { commentBtn.blur() } catch { /* ignore */ }
     }), null, 'wd-rich-primary')
-    refBtn = richToolbarButton('引用', '插入文献引用或文内交叉引用（见 第 N 节）', withTarget(cur => {
+    refBtn = richToolbarButton('引用', '插入文献引用、文内交叉引用，或从批注生成引文块', withTarget(cur => {
       openRichReferencePicker(refBtn, cur.handle, cur.chapter)
       refBtn.blur()
     }), null, 'wd-rich-primary')
@@ -249,7 +249,7 @@ function buildRichCommandToolbar(target, paintRef, extraClass, ariaLabel, opts) 
     if (desc) b.setAttribute('data-rich-overflow-desc', desc)
   }
   tagOv(commentBtn, '注释', '在选区末尾插入注释标记并编辑内容')
-  tagOv(refBtn, '引用', '插入文献引用或文内交叉引用')
+  tagOv(refBtn, '引用', '插入文献引用、文内交叉引用，或从批注生成引文块')
   tagOv(insertBtn, '插入', '表格 / 图片 / 公式 / Zotero 截图')
   tagOv(noteBtn, '笔记链接', '从项目笔记中勾选并插入笔记链接')
   const overflowButtons = Array.from(bar.querySelectorAll ? bar.querySelectorAll('.wd-rich-tool') : []).filter(b => b !== moreBtn)

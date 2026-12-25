@@ -114,6 +114,13 @@
           metaKids.length ? h('div', { class: 's wd-anno-rowmeta' }, ...metaKids) : null,
         ),
         // P8：悬停 / 聚焦时行尾出现统一的 Zotero 跳转小钮（书 + ↗），不进右栏也能直接跳回 Zotero 原文批注
+        !selecting ? h('button', {
+          type: 'button', class: 'wd-iconbtn wd-anno-excerpt-btn',
+          title: '插入为摘录（连同引用与页码进入当前章节正文；⌘Z 可撤销）',
+          'aria-label': '插入为摘录',
+          dataset: { annoInsertExcerpt: '1' },
+          onClick: e => { if (e && e.stopPropagation) e.stopPropagation(); insertAnnotationExcerpt(n.id, { goToChapter: true }) },
+        }, ic('insert', 13)) : null,
         zoteroOpenIconBtn({ kind: 'note', id: n.id, title: '在 Zotero 中打开这条批注（跳到原文所在位置）', className: 'wd-anno-zopen' }),
       )
       return row

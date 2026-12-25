@@ -652,6 +652,75 @@ export function insertRichTextWithCitation(view, text, citationAttrs, rawPos) {
 }
 
 /**
+ * P0-2：把批注摘录插入为「引文块 + 结构化引用」。
+ * 引文块 = blockquote（摘录按空行分段，段内单换行保留为 hard_break），最后一段末尾追加 citation 节点
+ * （key / prefix / suffix / locator）；块后补一个空段落并把光标放进去，作者可直接写评论。
+ * 插入在当前顶层块之后（当前块为空段落时替换它）；整次插入关闭历史分组，⌘Z 可一步撤销。
+ */
+export function insertRichExcerptWithCitation(view, text, citationAttrs, rawPos) {
+  if (!view || !view.state) return false
+  const clean = normalizePasteText(String(text == null ? '' : text)).replace(/\r\n?/g, '\n').trim()
+  if (!clean) return false
+  const chunks = clean.split(/\n{2,}/).map(chunk => chunk.split('\n').map(line => line.replace(/^>\s?/, '').trim()).filter(Boolean)).filter(lines => lines.length)
+  if (!chunks.length) return false
+  const citeType = richSchema.nodes.citation
+  const key = String((citationAttrs && citationAttrs.key) || '').trim()
+  const canCite = !!(citeType && key)
+  const breakType = richSchema.nodes.hard_break
+  try {
+    const paras = chunks.map((lines, idx) => {
+      const content = []
+      lines.forEach((line, i) => {
+        if (i && breakType) content.push(breakType.create())
+        content.push(richSchema.text(line))
+      })
+      if (canCite && idx === chunks.length - 1) {
+        if (content.length) content.push(richSchema.text(' '))
+        content.push(citeType.create({
+          key,
+          prefix: String((citationAttrs && citationAttrs.prefix) || ''),
+          suffix: String((citationAttrs && citationAttrs.suffix) || ''),
+          locator: String((citationAttrs && citationAttrs.locator) || ''),
+        }))
+      }
+      return richSchema.nodes.paragraph.create(null, content)
+    })
+    const quoteNode = richSchema.nodes.blockquote.create(null, paras)
+    const afterNode = richSchema.nodes.paragraph.create()
+    const state = view.state
+    const tr = state.tr
+    let pos = state.selection.to
+    if (typeof rawPos === 'number' && isFinite(rawPos)) pos = Math.max(0, Math.min(state.doc.content.size, Math.round(rawPos)))
+    const $pos = tr.doc.resolve(pos)
+    let insertAt = pos
+    let replaceFrom = -1
+    let replaceTo = -1
+    if ($pos.depth >= 1) {
+      const top = $pos.node(1)
+      const start = $pos.before(1)
+      const end = $pos.after(1)
+      if (top && top.type.name === 'paragraph' && top.content.size === 0) {
+        replaceFrom = start
+        replaceTo = end
+        insertAt = start
+      } else {
+        insertAt = end
+      }
+    } else if ($pos.parent && $pos.parent.type.name === 'paragraph' && $pos.parent.content.size === 0) {
+      replaceFrom = 0
+      replaceTo = state.doc.content.size
+      insertAt = 0
+    }
+    if (replaceFrom >= 0) tr.replaceWith(replaceFrom, replaceTo, Fragment.fromArray([quoteNode, afterNode]))
+    else tr.insert(insertAt, Fragment.fromArray([quoteNode, afterNode]))
+    const caret = Math.max(0, Math.min(tr.doc.content.size, insertAt + quoteNode.nodeSize + 1))
+    tr.setSelection(TextSelection.create(tr.doc, caret))
+    view.dispatch(closeHistory(tr).scrollIntoView())
+    return true
+  } catch { return false }
+}
+
+/**
  * 批次 11：一次插入一组块（段落 + figure 图片块），用于把带 Zotero 截图的笔记整条插入正文：
  * blocks = [{ type:'paragraph', text }, { type:'figure', attrs:{ id, label, caption, fileId } }, ...]
  * 与 insertRichPlainText 相同按落点（rawPos 或当前光标）插入；整组一个事务，可一步撤销。

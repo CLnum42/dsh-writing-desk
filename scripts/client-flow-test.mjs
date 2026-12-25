@@ -1511,6 +1511,7 @@ const factorySrc = `
     assistantV2TakeoverLegacyTask, prefetchNoteZoteroMedia, prefetchNoteZoteroMediaList, noteZoteroMediaCached, renderChatDetail,
     buildArgumentStructure, argumentTopicSentence, openArgumentDiagnosis, renderArgumentStructureBlock, renderBodyRightTabs, bodyRightTabKey,
     boardRightTabKey, boardAnnoList, boardChatList, boardPlanApplyMaterialDrop, annotationCitationFor, annotationQuoteText, chatSessionInsertText,
+    annotationExcerptPayload, annotationExcerptDisplayText, annotationExcerptMarkdown, insertAnnotationExcerpt, renderAnnotationDetail,
     isZoteroSourcedNote, noteHasShotPlaceholder, newZoteroFigureId, materializeZoteroShotFile, buildNoteInsertBlocks, insertNoteFullIntoChapter, insertZoteroShotIntoChapter, insertZoteroShotAtHandle, noteDropWithZoteroShots, openZoteroShotPicker,
     loadProjects, openNewProjectModal, quickJumpCommands, SHORTCUT_HOST_TAKEN, homeWritingActivityStale, homeWcAtLabel, focusBodyForSkipLink, insertRichImageFigure,
     currentPaneLayoutKey, applyPaneLayout, savePaneLayoutSnapshot, readPaneLayouts, syncPaneLayoutForView, saveUiPrefs,
@@ -11069,6 +11070,109 @@ function cardsBeforeProjects(home) {
       && !!cont89 && cont89.disabled === true && textOf(cont89) === '去大纲创建第一章',
     { empty: empty89 && textOf(empty89), disabled: cont89 && cont89.disabled })
   client.closeModal(true)
+}
+
+/* ── 第 90 轮：P0-2 批注 / 摘录 → 结构化引文块（③ 引用弹层「从批注」+ ① 批注详情默认动作） ── */
+{
+  const saved90 = {
+    project: S.data.project, refs: S.data.refs, notes: S.data.notes, outline: S.data.outline,
+    selected: S.ui.selectedChapterId, mode: S.ui.mode, libDetail: S.ui.libDetail,
+  }
+  const savedRt90 = globalThis.__WD_RICH_EDITOR__
+  let captured90 = null
+  try {
+    S.data.project = { id: 'p1', name: 'P0-2 测试项目', citationStyle: 'gb7714' }
+    S.data.refs = [{ key: 'ITEM1', title: '翻译研究', shortTitle: '翻译研究', creators: [{ lastName: '王', firstName: '宁' }], date: '2020', status: 'ok' }]
+    const chapter90 = { id: 'c90', title: '第一章 绪论', requirement: '', targetWords: 1200, draft: '已有正文。', noteIds: [], fileIds: [], refKeys: ['OTHER'], storyboard: [], children: [] }
+    S.data.outline = [chapter90]
+    const note90 = { id: 'a90', title: '翻译研究 · p.12 · 批注', content: '  > 摘录：翻译要保留声音。\n\n', kind: 'zotero-annotation', tags: ['翻译'], source: { kind: 'zotero-annotation', itemKey: 'ITEM1', page: 12 }, updatedAt: '2026-12-25T12:00:00Z' }
+    const note91 = { id: 'a91', title: '某书 · p.5 · 批注', content: '异化策略保留原文的异质性。', kind: 'zotero-annotation', tags: [], source: { kind: 'zotero-annotation', itemKey: 'MISSING', page: 5 }, updatedAt: '2026-12-25T11:00:00Z' }
+    S.data.notes = [note90, note91]
+    S.ui.selectedChapterId = 'c90'
+
+    const payload90 = client.annotationExcerptPayload(note90)
+    check('P0-2 批注摘录负载带文献 key、页码 locator 与可读原文',
+      payload90.key === 'ITEM1' && payload90.locator === '12' && payload90.quote === '摘录：翻译要保留声音。', payload90)
+    const md90 = client.annotationExcerptMarkdown(note90)
+    check('P0-2 降级 Markdown 输出 blockquote + 带 locator 的结构化引用标记',
+      md90.startsWith('> 摘录：翻译要保留声音。') && md90.includes('[[cite:ITEM1|||12]]'), md90)
+    check('P0-2 文献未收录时不造引用键，来源与页码只作为摘录括注',
+      client.annotationExcerptDisplayText(note91) === '异化策略保留原文的异质性。（条目 MISSING，p.5）'
+        && !client.annotationExcerptMarkdown(note91).includes('[[cite:'), client.annotationExcerptDisplayText(note91))
+
+    // ① 批注详情：默认主动作是「插入为摘录」，「转为笔记」降为次动作
+    S.ui.libDetail = { kind: 'annotation', id: 'a90' }
+    const detail90 = client.renderAnnotationDetail('全部批注', note90)
+    const detailBtns90 = detail90 ? [...detail90.querySelectorAll('button')] : []
+    const insertBtn90 = detailBtns90.find(b => textOf(b).includes('插入为摘录'))
+    const convertBtn90 = detailBtns90.find(b => textOf(b).includes('转为笔记'))
+    check('P0-2 ① 批注详情默认主动作是「插入为摘录」，「转为笔记」降为次动作',
+      !!insertBtn90 && insertBtn90.getAttribute('data-action') === 'insert-annotation-excerpt'
+        && insertBtn90.classList.contains('wd-btn-primary')
+        && !!convertBtn90 && !convertBtn90.classList.contains('wd-btn-primary'),
+      { insertClass: insertBtn90 && insertBtn90.className, convertClass: convertBtn90 && convertBtn90.className })
+
+    // ③ 引用弹层：新增「从批注」页签，搜索、按文献筛选、点击一条批注即插入
+    globalThis.__WD_RICH_EDITOR__ = {
+      insertRichExcerptWithCitation: (view, text, attrs, pos) => { captured90 = { view, text, attrs, pos }; return true },
+    }
+    const anchor90 = new El('button')
+    doc.body.appendChild(anchor90)
+    const handle90 = { view: { dom: new El('div') }, focus() {} }
+    client.openRichReferencePicker(anchor90, handle90, chapter90)
+    const pop90 = doc.body.querySelector('.wd-rich-cite-pop')
+    const tabs90 = pop90 ? [...pop90.querySelectorAll('.wd-rich-cite-tab')] : []
+    check('P0-2 引用弹层提供「文献引用 / 从批注」两个页签',
+      tabs90.length === 2 && textOf(tabs90[0]) === '文献引用' && textOf(tabs90[1]) === '从批注', tabs90.map(textOf))
+    tabs90[1].click()
+    const rows90 = [...pop90.querySelectorAll('.wd-rich-cite-anno')]
+    check('P0-2 从批注页展示摘录、来源 + 页码与引用预览；未收录文献明确提示仅插摘录',
+      rows90.length === 2 && rows90.some(r => textOf(r).includes('摘录：翻译要保留声音。') && textOf(r).includes('翻译研究 · p.12'))
+        && rows90.some(r => textOf(r).includes('文献未收录 · 仅插入摘录')),
+      rows90.map(r => textOf(r)))
+    const search90 = pop90.querySelector('.wd-rich-cite-anno-tools .wd-rich-cite-search')
+    search90.value = '异质性'
+    fire(search90, 'input')
+    const filtered90 = [...pop90.querySelectorAll('.wd-rich-cite-anno')]
+    check('P0-2 从批注页支持按原文搜索', filtered90.length === 1 && textOf(filtered90[0]).includes('异化策略'), filtered90.map(textOf))
+    filtered90[0].click()
+    check('P0-2 未收录文献的批注点击后插入引文块，但不生成 citation（key 为空）',
+      !!captured90 && captured90.attrs.key === '' && captured90.attrs.locator === '5'
+        && captured90.text === '异化策略保留原文的异质性。（条目 MISSING，p.5）' && !chapter90.refKeys.includes('MISSING'),
+      captured90)
+    check('P0-2 插入后关闭引用弹层', !doc.body.querySelector('.wd-rich-cite-pop'))
+
+    captured90 = null
+    client.openRichReferencePicker(anchor90, handle90, chapter90)
+    const pop90b = doc.body.querySelector('.wd-rich-cite-pop')
+    ;[...pop90b.querySelectorAll('.wd-rich-cite-tab')][1].click()
+    const sortedRows90 = [...pop90b.querySelectorAll('.wd-rich-cite-anno')]
+    const validRow90 = sortedRows90.find(r => textOf(r).includes('翻译要保留声音'))
+    validRow90.click()
+    check('P0-2 点击收录文献的批注：插入带 key + locator 的结构化引用，并把文献加入本章可引范围',
+      !!captured90 && captured90.attrs.key === 'ITEM1' && captured90.attrs.locator === '12' && captured90.attrs.prefix === '' && captured90.attrs.suffix === ''
+        && captured90.text === '摘录：翻译要保留声音。' && chapter90.refKeys.includes('ITEM1'),
+      { captured: captured90, refKeys: chapter90.refKeys })
+
+    // 归档只读：直接入口同样拒绝
+    captured90 = null
+    S.data.project.archivedAt = '2026-12-25T00:00:00Z'
+    const archived90 = client.insertAnnotationExcerpt('a90', { goToChapter: false })
+    check('P0-2 归档项目只读：批注插入入口拒绝写入', archived90 === false && captured90 === null, { archived90, captured90 })
+    anchor90.remove()
+  } finally {
+    if (savedRt90 === undefined) delete globalThis.__WD_RICH_EDITOR__
+    else globalThis.__WD_RICH_EDITOR__ = savedRt90
+    const pop90c = doc.body.querySelector('.wd-rich-cite-pop')
+    if (pop90c) pop90c.remove()
+    S.ui.libDetail = saved90.libDetail
+    S.ui.mode = saved90.mode
+    S.ui.selectedChapterId = saved90.selected
+    S.data.project = saved90.project
+    S.data.refs = saved90.refs
+    S.data.notes = saved90.notes
+    S.data.outline = saved90.outline
+  }
 }
 
 console.log(fails ? `\n${fails} 项失败 / 共 ${total} 项` : `\nclient flow ok（${total} 项）`)

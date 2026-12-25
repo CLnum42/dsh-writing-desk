@@ -574,10 +574,13 @@
 .wd-zref:hover .wd-ic, .wd-zref:focus-visible .wd-ic { color: var(--wd-accent); }
 .wd-zref:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--wd-accent-ring); }
 
-/* 批注清单：行尾悬停跳转 + 文献组头跳转 */
+/* 批注清单：行尾悬停跳转（插入为摘录 + 跳转 Zotero）+ 文献组头跳转 */
 .wd-anno-zopen { width: 22px; height: 22px; margin-top: var(--wd-s-u1); opacity: 0; pointer-events: none; transition: var(--wd-t); }
 .wd-anno-row:hover .wd-anno-zopen, .wd-anno-row:focus-within .wd-anno-zopen, .wd-anno-row.active .wd-anno-zopen { opacity: .9; pointer-events: auto; }
 .wd-anno-zopen:hover, .wd-anno-zopen:focus-visible { opacity: 1; color: var(--wd-accent); background: var(--wd-hover); }
+.wd-anno-excerpt-btn { width: 22px; height: 22px; margin-top: var(--wd-s-u1); opacity: 0; pointer-events: none; transition: var(--wd-t); }
+.wd-anno-row:hover .wd-anno-excerpt-btn, .wd-anno-row:focus-within .wd-anno-excerpt-btn { opacity: .9; pointer-events: auto; }
+.wd-anno-excerpt-btn:hover, .wd-anno-excerpt-btn:focus-visible { opacity: 1; color: var(--wd-accent); background: var(--wd-hover); }
 .wd-group-zopen { flex: none; margin-left: auto; color: var(--wd-text3); opacity: .7; }
 .wd-lib-grouphead:hover .wd-group-zopen, .wd-lib-grouphead:focus-within .wd-group-zopen { opacity: 1; }
 .wd-lib-grouphead .wd-mat-count { flex: none; }

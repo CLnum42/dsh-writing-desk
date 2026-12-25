@@ -9,8 +9,18 @@
       const work = annoWorkLabel(note)
       const quote = noteReadableText(noteText(note))
       const prom = promotedNoteOfAnnotation(note.id)
+      const targetHit = (() => { try { return findChapter(S.data.outline, S.ui.selectedChapterId) } catch { return null } })()
+      const targetTitle = targetHit ? String(targetHit.node.title || '').trim() : ''
+      const insertExcerptBtn = h('button', {
+        class: 'wd-btn wd-btn-sm wd-btn-primary wd-anno-excerpt-insert',
+        title: targetTitle
+          ? `把这段摘录连同文献引用与页码插入到「${targetTitle}」正文，插入后可继续写评论（⌘Z 可撤销）`
+          : '把这段摘录连同文献引用与页码插入当前章节正文；请先在 ② 大纲或 ③ 章节里选中要插入的章节',
+        dataset: { action: 'insert-annotation-excerpt' },
+        onClick: () => { insertAnnotationExcerpt(note.id, { goToChapter: true }) },
+      }, ic('insert', 13), '插入为摘录')
       const convertBtn = h('button', {
-        class: 'wd-btn wd-btn-sm wd-btn-primary wd-anno-convert',
+        class: 'wd-btn wd-btn-sm wd-anno-convert',
         title: prom
           ? `已经提炼成笔记「${prom.title || '未命名笔记'}」；点击打开它继续写`
           : '新建一条自己的笔记：带入这段原文、来源和页码，并留出「我的判断」供你写作',
@@ -60,7 +70,7 @@
             style: { borderLeftColor: color || 'var(--wd-border)' },
           }, quote || '（这条批注没有文字内容）'),
           h('div', { class: 'wd-form-hint wd-anno-detail-hint' },
-            'Zotero 原始阅读痕迹，不是写作笔记；转为笔记时原文会作引文带入。'),
+            'Zotero 原始阅读痕迹，不是写作笔记；插入为摘录会连同引用与页码进入正文，转为笔记适合展开自己的判断。'),
           prom ? h('div', { class: 'wd-anno-promoted-hint' },
             h('span', null, '已提炼为笔记：'),
             h('button', {
@@ -70,7 +80,8 @@
           ) : null,
         ),
         h('div', { class: 'wd-lib-detail-foot wd-anno-foot' },
-          // 与笔记 / 文献卡片统一：主动作在左，「在 Zotero 中打开」这类外部打开固定在右侧
+          // 与笔记 / 文献卡片统一：主动作在左（默认插入摘录），「在 Zotero 中打开」这类外部打开固定在右侧
+          insertExcerptBtn,
           convertBtn,
           h('span', { class: 'grow' }),
           zoteroOpenBtn({ kind: 'note', id: note.id, label: '在 Zotero 中打开', title: '在 Zotero 中打开这条批注', className: 'wd-zlink-lg wd-anno-open-btn' }),

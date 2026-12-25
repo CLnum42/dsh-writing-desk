@@ -4,7 +4,7 @@ import { readEditorSource } from './editor-source.mjs'
 import { EditorState, TextSelection, NodeSelection } from 'prosemirror-state'
 import { history } from 'prosemirror-history'
 import { richSchema } from '../src/editor/schema.js'
-import { insertRichBlock, insertRichBlocks, insertRichTable, insertRichPlainText, insertRichMarker, insertRichTableNote, execRichCommand, richCanUndo, richCanRedo, focusRichMarker, updateRichMarker, selectRichRange, caretAfterBlock, replaceRichDocTr } from '../src/editor/index.js'
+import { insertRichBlock, insertRichBlocks, insertRichTable, insertRichPlainText, insertRichMarker, insertRichExcerptWithCitation, insertRichTableNote, execRichCommand, richCanUndo, richCanRedo, focusRichMarker, updateRichMarker, selectRichRange, caretAfterBlock, replaceRichDocTr } from '../src/editor/index.js'
 import { insertPastedBlocks, fillTableFromPastedTable } from '../src/editor/paste.js'
 import { tableBlockDeletePlugin, expandTableDeleteRange } from '../src/editor/tables.js'
 import { normalizeRichDoc, markdownToRichDoc, richDocToMarkdown, richDocToDisplayHtml } from '../src/shared/rich-text.js'
@@ -126,6 +126,41 @@ const baseDoc = () => richSchema.nodeFromJSON({ type: 'doc', content: [{ type: '
   single.state.doc.forEach(n => singleSeq.push(n.type.name))
   check('批次11 insertRichBlocks 单张 figure 也按落点成块插入，不吞掉前后文字', okOne && singleSeq.includes('figure') && single.state.doc.textContent.includes('开头结尾。'), singleSeq)
   check('批次11 insertRichBlocks 空输入 / 空数组返回 false', insertRichBlocks(single, []) === false && insertRichBlocks(single, [{ type: 'paragraph', text: '  ' }]) === false)
+}
+
+// 3e) P0-2：insertRichExcerptWithCitation —— 批注摘录插为「引文块 + 结构化引用」，光标落在块后可继续写，一步撤销
+{
+  const doc = richSchema.nodeFromJSON({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: '作者先写一句。' }] }] })
+  const view = fakeView(EditorState.create({ doc, schema: richSchema, plugins: [history()] }))
+  const ok = insertRichExcerptWithCitation(view, '摘录第一段。\n\n摘录第二段。', { key: 'REF1', prefix: '', suffix: '', locator: '12' })
+  const tops = []
+  view.state.doc.forEach(n => tops.push(n.type.name))
+  const quote = view.state.doc.child(1)
+  const lastPara = quote.lastChild
+  const cite = lastPara.lastChild
+  check('P0-2 摘录插成 blockquote，并按空行分成两段', ok && tops.join('|') === 'paragraph|blockquote|paragraph' && quote.type.name === 'blockquote' && quote.childCount === 2, { tops, quote: quote.toJSON() })
+  check('P0-2 引文块最后一段末尾是带 key 与页码 locator 的结构化 citation', cite.type.name === 'citation' && cite.attrs.key === 'REF1' && cite.attrs.locator === '12' && lastPara.textContent.startsWith('摘录第二段。'), cite.toJSON())
+  check('P0-2 光标落到引文块后的空段落，方便继续写评论', view.state.selection.$from.parent.type.name === 'paragraph' && view.state.selection.$from.parent.content.size === 0 && view.state.selection.from > view.state.doc.child(0).nodeSize + quote.nodeSize, view.state.selection.from)
+  const md = richDocToMarkdown(normalizeRichDoc(view.state.doc.toJSON()))
+  check('P0-2 派生 Markdown 保留 blockquote 与带 locator 的引用标记', md.includes('> 摘录第一段。') && md.includes('> 摘录第二段。 [[cite:REF1|||12]]'), md)
+  const roundMd = normalizeRichDoc(markdownToRichDoc(md))
+  const roundCite = JSON.stringify(roundMd)
+  check('P0-2 引文块 Markdown 回读仍还原 blockquote + citation（key / locator）',
+    /"type":"blockquote"/.test(roundCite) && /"type":"citation"/.test(roundCite) && /"key":"REF1"/.test(roundCite) && /"locator":"12"/.test(roundCite), roundMd)
+  check('P0-2 整次插入关闭历史分组，⌘Z 一步撤销回原稿', richCanUndo(view) && execRichCommand(view, 'undo') && view.state.doc.textContent === '作者先写一句。', view.state.doc.textContent)
+
+  // 空段落（新章节唯一的空段）被摘录块替换，不在引文块前留空段
+  const empty = fakeView(EditorState.create({ doc: richSchema.nodeFromJSON({ type: 'doc', content: [{ type: 'paragraph' }] }), schema: richSchema }))
+  const okEmpty = insertRichExcerptWithCitation(empty, '只有一句摘录。', { key: 'REF2', locator: '' })
+  const emptyTops = []
+  empty.state.doc.forEach(n => emptyTops.push(n.type.name))
+  check('P0-2 空段落直接替换为引文块 + 空段，不留前置空段', okEmpty && emptyTops.join('|') === 'blockquote|paragraph' && empty.state.doc.textContent.startsWith('只有一句摘录。'), emptyTops)
+
+  // 没有正式文献键：只插引文块，不造 citation 节点
+  const plain = fakeView(EditorState.create({ doc: richSchema.nodeFromJSON({ type: 'doc', content: [{ type: 'paragraph' }] }), schema: richSchema }))
+  const okPlain = insertRichExcerptWithCitation(plain, '未收录来源的摘录（某书，p.8）', { key: '' })
+  check('P0-2 无文献 key 时只插引文块、不生成 citation', okPlain && !JSON.stringify(plain.state.doc.toJSON()).includes('"citation"') && plain.state.doc.textContent.includes('未收录来源的摘录'), plain.state.doc.toJSON())
+  check('P0-2 空摘录返回 false', insertRichExcerptWithCitation(plain, '  \n ', { key: 'REF1' }) === false)
 }
 
 // 4) 撤销 / 重做命令及按钮可用状态

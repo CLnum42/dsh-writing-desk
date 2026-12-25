@@ -168,9 +168,9 @@ function insertRichEditorPlainText(handle, text, pos) {
   return callRichEditor(handle, 'insertRichPlainText', [text, pos], false, value => !!value)
 }
 
-/** 插入纯文本并在末尾追加文献引用节点（批注拖入 = 摘录 + 自动引用）。 */
+/** P0-2：把批注摘录插成引文块（blockquote + 结构化 citation），光标落到块后可继续写评论。 */
 function insertRichEditorTextWithCitation(handle, text, citationAttrs, pos) {
-  return callRichEditor(handle, 'insertRichTextWithCitation', [text, citationAttrs, pos], false, value => !!value)
+  return callRichEditor(handle, 'insertRichExcerptWithCitation', [text, citationAttrs, pos], false, value => !!value)
 }
 
 /** 批次 11：在光标 / 指定位置一次插入多个块（段落 + figure），用于带 Zotero 截图的笔记整条插入。 */

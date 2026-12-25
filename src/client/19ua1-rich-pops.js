@@ -24,8 +24,25 @@ function openRichReferencePicker(anchorEl, handle, chapter, edit = null) {
   const onKey = e => { if (e.key === 'Escape' && !e.isComposing) { e.preventDefault(); close() } }
   S.transient.activeRichCiteCloser = close
   pop.appendChild(h('div', { class: 'wd-rich-cite-head' }, editing ? '编辑引用' : '插入引用'))
+  let refTab = null
+  let annoTab = null
+  let setTab = null
+  if (!editing) {
+    refTab = h('button', { type: 'button', class: 'wd-rich-cite-tab on', role: 'tab', 'aria-selected': 'true', dataset: { citeTab: 'refs' } }, '文献引用')
+    annoTab = h('button', { type: 'button', class: 'wd-rich-cite-tab', role: 'tab', 'aria-selected': 'false', dataset: { citeTab: 'annos' } }, '从批注')
+    pop.appendChild(h('div', { class: 'wd-rich-cite-tabs', role: 'tablist', 'aria-label': '引用来源' }, refTab, annoTab))
+  }
 
   const body = h('div', { class: 'wd-rich-cite-body' })
+  const refPane = h('div', { class: 'wd-rich-cite-pane', dataset: { citePane: 'refs' } })
+  const annoPane = h('div', { class: 'wd-rich-cite-pane', dataset: { citePane: 'annos' }, style: { display: 'none' } })
+  body.appendChild(refPane)
+  body.appendChild(annoPane)
+  let aeBuilt = false
+  let aeSearch = null
+  let aeSource = null
+  let aeList = null
+  const aeAll = () => { try { return annotationNotes() } catch { return [] } }
   const footCount = h('span', { class: 'wd-rich-cite-count' }, '')
   const insertBtn = h('button', { type: 'button', class: 'wd-btn wd-btn-sm wd-btn-primary', disabled: 'disabled' }, editing ? '保存引用' : '插入引用')
 
@@ -99,32 +116,32 @@ function openRichReferencePicker(anchorEl, handle, chapter, edit = null) {
   }
   insertBtn.addEventListener('click', confirm)
 
-  // 外部文献（可多选）
-  body.appendChild(h('div', { class: 'wd-rich-cite-section' }, '外部文献'))
+  // 文献引用页：外部文献（可多选）+ 预览 + 文内引用 / 表格交叉引用
+  refPane.appendChild(h('div', { class: 'wd-rich-cite-section' }, '外部文献'))
   if (!refs.length) {
-    body.appendChild(h('div', { class: 'wd-rich-cite-empty' }, '项目文献池为空，可先到 ① 素材的「文献」里点「同步 Zotero 集合」'))
+    refPane.appendChild(h('div', { class: 'wd-rich-cite-empty' }, '项目文献池为空，可先到 ① 素材的「文献」里点「同步 Zotero 集合」'))
   } else {
-    sel = buildRefMultiPicker(body, refs, {
+    sel = buildRefMultiPicker(refPane, refs, {
       initialKeys: editing ? splitCiteKeys(edit.key) : [],
       onChange: syncFoot, onEnter: confirm, onEscape: close,
     })
   }
-  body.appendChild(previewBox)
-  body.appendChild(extras)
+  refPane.appendChild(previewBox)
+  refPane.appendChild(extras)
 
   // 文内引用（编辑外部文献引用时不显示，避免误改类型）
   if (!editing) {
-    body.appendChild(h('div', { class: 'wd-rich-cite-sep' }))
-    body.appendChild(h('div', { class: 'wd-rich-cite-section' }, '文内引用'))
+    refPane.appendChild(h('div', { class: 'wd-rich-cite-sep' }))
+    refPane.appendChild(h('div', { class: 'wd-rich-cite-section' }, '文内引用'))
     if (!flat.length) {
-      body.appendChild(h('div', { class: 'wd-rich-cite-empty' }, '大纲里还没有章节可以引用'))
+      refPane.appendChild(h('div', { class: 'wd-rich-cite-empty' }, '大纲里还没有章节可以引用'))
     } else {
       for (const x of flat) {
         const node = x.node
         const num = nums.get(node.id)
         const label = num ? `第 ${num.number} 节` : (node.title || '未命名章节')
         const self = chapter && node.id === chapter.id
-        body.appendChild(h('button', {
+        refPane.appendChild(h('button', {
           type: 'button', class: 'wd-rich-cite-item', role: 'option',
           onMousedown: e => e.preventDefault(),
           onClick: () => {
@@ -139,10 +156,10 @@ function openRichReferencePicker(anchorEl, handle, chapter, edit = null) {
     }
     const tableRefs = collectProjectTableRefs()
     if (tableRefs.length) {
-      body.appendChild(h('div', { class: 'wd-rich-cite-section' }, '表格（交叉引用）'))
+      refPane.appendChild(h('div', { class: 'wd-rich-cite-section' }, '表格（交叉引用）'))
       for (const t of tableRefs) {
         const label = `表 ${t.seq}`
-        body.appendChild(h('button', {
+        refPane.appendChild(h('button', {
           type: 'button', class: 'wd-rich-cite-item', role: 'option',
           onMousedown: e => e.preventDefault(),
           onClick: () => {
@@ -159,6 +176,118 @@ function openRichReferencePicker(anchorEl, handle, chapter, edit = null) {
   pop.appendChild(body)
   const foot = h('div', { class: 'wd-rich-cite-foot' }, footCount, h('span', { class: 'grow' }), insertBtn)
   pop.appendChild(foot)
+
+  /** 从批注页：把一条批注摘录插成引文块 + 结构化引用（行内展示摘录、来源、页码与引用预览，点击即插入）。 */
+  function renderAnnoList() {
+    if (!aeList) return
+    const q = String((aeSearch && aeSearch.value) || '').trim().toLowerCase()
+    const src = String((aeSource && aeSource.value) || '')
+    const list = aeAll().filter(n => {
+      const k = annoSourceKeyOf(n) || '__unknown__'
+      if (src && k !== src) return false
+      if (!q) return true
+      const cite = annotationCitationFor(n)
+      return `${n.title || ''} ${annoPlainText(n)} ${(n.tags || []).join(' ')} ${annoWorkLabel(n)} ${(cite && cite.preview) || ''}`.toLowerCase().includes(q)
+    }).sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')))
+    aeList.innerHTML = ''
+    if (!list.length) {
+      aeList.appendChild(h('div', { class: 'wd-rich-cite-empty' }, aeAll().length
+        ? '没有匹配的批注。'
+        : '项目里还没有 Zotero 批注。可先到 ① 素材的「批注」里从 Zotero 导入。'))
+      return
+    }
+    for (const n of list) {
+      const quote = annotationQuoteText(n)
+      const cite = annotationCitationFor(n)
+      const page = cite && cite.locator ? `p.${cite.locator}` : ''
+      const srcLabel = annoWorkLabel(n) || '未知来源'
+      const citeText = cite && cite.preview ? cite.preview : '文献未收录 · 仅插入摘录'
+      aeList.appendChild(h('button', {
+        type: 'button', class: 'wd-rich-cite-item wd-rich-cite-anno', role: 'option',
+        dataset: { annoId: n.id }, title: '点击插入为引文块（⌘Z 可撤销）',
+        onMousedown: e => { if (e && e.preventDefault) e.preventDefault() },
+        onClick: () => insertAnnoExcerpt(n),
+      },
+        h('span', { class: 'wd-rich-cite-anno-quote' }, clipNoteText(quote, 120) || '（空批注）'),
+        h('span', { class: 'wd-rich-cite-anno-meta' },
+          h('span', { class: 'wd-rich-cite-anno-src', title: srcLabel }, `${srcLabel}${page ? ` · ${page}` : ''}`),
+          h('span', { class: 'wd-rich-cite-anno-cite' }, citeText),
+        ),
+        h('span', { class: 'wd-rich-cite-anno-go', 'aria-hidden': 'true' }, '插入引文块 ›'),
+      ))
+    }
+  }
+
+  function buildAnnoPane() {
+    if (aeBuilt) return
+    aeBuilt = true
+    const all = aeAll()
+    aeSearch = h('input', { type: 'search', class: 'wd-rich-cite-search', placeholder: '搜索批注原文 / 文献 / 标签…', 'aria-label': '搜索批注' })
+    aeSearch.addEventListener('input', renderAnnoList)
+    aeSearch.addEventListener('keydown', e => {
+      if (e.key === 'Enter' && !e.isComposing) {
+        e.preventDefault()
+        const first = aeList && aeList.querySelector && aeList.querySelector('.wd-rich-cite-anno')
+        if (first && typeof first.click === 'function') first.click()
+      }
+    })
+    const sources = new Map()
+    for (const n of all) {
+      const k = annoSourceKeyOf(n) || '__unknown__'
+      if (!sources.has(k)) sources.set(k, annoWorkLabel(n) || '未知来源')
+    }
+    aeSource = h('select', { class: 'wd-rich-cite-select', 'aria-label': '按文献筛选批注' },
+      h('option', { value: '' }, '全部文献'),
+      ...[...sources].map(([key, label]) => h('option', { value: key }, label)),
+    )
+    aeSource.addEventListener('change', renderAnnoList)
+    aeList = h('div', { class: 'wd-rich-cite-anno-list', role: 'listbox', 'aria-label': '批注摘录' })
+    annoPane.appendChild(h('div', { class: 'wd-rich-cite-anno-tools' }, aeSearch, aeSource))
+    annoPane.appendChild(aeList)
+    renderAnnoList()
+  }
+
+  function insertAnnoExcerpt(n) {
+    const quote = annotationQuoteText(n)
+    if (!quote) { toast('这条批注没有可插入的摘录文字', 'warn'); return }
+    const payload = annotationExcerptPayload(n)
+    const done = text => {
+      if (!annotationExcerptApplyToEditor(handle, chapter, n, text)) { toast('插入引文块失败', 'err'); return }
+      close()
+      toast(payload.key ? '已插入引文块（含引用与页码）· ⌘Z 可撤销' : '已插入摘录（文献未收录，未生成结构化引用）· ⌘Z 可撤销')
+    }
+    if (quote.length > ANNOTATION_EXCERPT_SOFT_LIMIT) {
+      close()
+      annotationExcerptRequestText(n, done)
+      return
+    }
+    done(quote)
+  }
+
+  if (refTab && annoTab) {
+    setTab = next => {
+      const tab = next === 'annos' ? 'annos' : 'refs'
+      if (tab === 'annos') buildAnnoPane()
+      refPane.style.display = tab === 'refs' ? '' : 'none'
+      annoPane.style.display = tab === 'annos' ? '' : 'none'
+      refTab.classList.toggle('on', tab === 'refs')
+      refTab.setAttribute('aria-selected', String(tab === 'refs'))
+      annoTab.classList.toggle('on', tab === 'annos')
+      annoTab.setAttribute('aria-selected', String(tab === 'annos'))
+      pop.setAttribute('aria-label', tab === 'annos' ? '从批注插入引文块' : '插入引用')
+      if (tab === 'annos') {
+        insertBtn.style.display = 'none'
+        footCount.textContent = '点击批注即插入为摘录 · ⌘Z 可撤销'
+        setTimeout(() => { try { if (aeSearch) aeSearch.focus() } catch { /* ignore */ } }, 0)
+      } else {
+        insertBtn.style.display = ''
+        syncFoot()
+      }
+    }
+    refTab.addEventListener('click', () => setTab('refs'))
+    annoTab.addEventListener('click', () => setTab('annos'))
+  }
+
   syncFoot()
   document.body.appendChild(pop)
   try { if (anchorEl && anchorEl.setAttribute) anchorEl.setAttribute('aria-expanded', 'true') } catch { /* ignore */ }
