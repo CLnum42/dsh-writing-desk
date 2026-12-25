@@ -248,16 +248,8 @@
           if (idx >= 0) {
             const from = poses[idx]
             const to = poses[idx + nd.length - 1] + 1
-            const SelCtor = view.state.selection && view.state.selection.constructor
-            if (SelCtor && typeof SelCtor.create === 'function') {
-              view.dispatch(view.state.tr.setSelection(SelCtor.create(view.state.doc, from, to)).scrollIntoView())
+            if (selectRichEditorRange(entry.handle, from, to, false) || selectRichTextRangeFallback(view, from, to)) {
               try { if (entry.handle.focus) entry.handle.focus() } catch { /* ignore */ }
-              try {
-                const at = view.domAtPos ? view.domAtPos(from) : null
-                const node = at && at.node
-                const el = node && (node.nodeType === 1 ? node : node.parentElement)
-                if (el && typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'center' })
-              } catch { /* ignore */ }
               return true
             }
           }

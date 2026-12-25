@@ -553,6 +553,27 @@ function highlightRichEditorSearch(handle, query, active, matches) {
 function selectRichEditorRange(handle, from, to, isAtom) {
   return callRichEditor(handle, 'selectRichRange', [from, to, isAtom], false, value => !!value)
 }
+/** 富文本运行时不可用时的定位兜底（仅当前选区支持文本区间时可用；NodeSelection.create 会丢 to，因此必须在 try 里校验）。 */
+function selectRichTextRangeFallback(view, from, to) {
+  try {
+    const SelCtor = view && view.state && view.state.selection && view.state.selection.constructor
+    if (!SelCtor || typeof SelCtor.create !== 'function') return false
+    let tr = view.state.tr.setSelection(SelCtor.create(view.state.doc, from, to))
+    if (typeof tr.scrollIntoView === 'function') tr = tr.scrollIntoView() || tr
+    view.dispatch(tr)
+    scrollRichPosToCenter(view, from)
+    return true
+  } catch { return false }
+}
+/** 把文档位置对应的 DOM 元素滚到视口中间。 */
+function scrollRichPosToCenter(view, pos) {
+  try {
+    const at = view && typeof view.domAtPos === 'function' ? view.domAtPos(pos) : null
+    const node = at && at.node
+    const el = node && (node.nodeType === 1 ? node : node.parentElement)
+    if (el && typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'center' })
+  } catch { /* ignore */ }
+}
 function replaceRichEditorRange(handle, from, to, text) {
   return callRichEditor(handle, 'replaceRichRange', [from, to, text], false, value => !!value)
 }

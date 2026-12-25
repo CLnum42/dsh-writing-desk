@@ -234,7 +234,9 @@ export function restoreVersionPart(store, id, vid, opts = {}) {
     if (!res || res.missing) throw new HttpError(400, '该版本中没有这个段落')
     if (!res.changed) return { ...baseResult, unchanged: true, scope, action: 'same', paragraphIndex: pidx }
     const before = createSnapshot(store, id, { reason: 'before-restore' })
-    const hasDoc = !!(curNode.doc && typeof curNode.doc === 'object')
+    // getOutline 返回的是水合后的节点（只带 hasDoc 标记，不挂 doc），有富文本文档时要继续按 doc 写回，
+    // 否则走 { draft } 分支会触发 saveChapterContent 把章节 JSON 移进回收站。
+    const hasDoc = !!(curNode.hasDoc === true || store.readChapterDoc(id, chapterId))
     let saved = null
     if (hasDoc) {
       try {
@@ -263,6 +265,10 @@ export function restoreVersionPart(store, id, vid, opts = {}) {
   const nextNode = makeChapter({ ...srcHit.node, id: curNode.id, children: curNode.children })
   if (JSON.stringify(chapterRestoreShape(curNode)) === JSON.stringify(chapterRestoreShape(nextNode))) {
     return { ...baseResult, unchanged: true, scope, action: 'same' }
+  }
+  // 整章恢复同样保留富文本形态：当前章节有 doc JSON 时，把恢复后的 Markdown 转回 doc 再交给 saveOutline 写回。
+  if (curNode.hasDoc === true || store.readChapterDoc(id, chapterId)) {
+    try { nextNode.doc = markdownToRichDoc(nextNode.draft || '') } catch { delete nextNode.doc }
   }
   const before = createSnapshot(store, id, { reason: 'before-restore' })
   store.saveOutline(id, replaceChapterNode(chapters, chapterId, nextNode))

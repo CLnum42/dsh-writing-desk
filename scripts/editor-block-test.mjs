@@ -616,6 +616,25 @@ const baseDoc = () => richSchema.nodeFromJSON({ type: 'doc', content: [{ type: '
   const d3 = clsOf(view.state)
   check('句式聚焦：正文插入文字后装饰位置按新文档重算，不漂移', d3.some(d => d.cls === 'wd-focus-sentence') && d3.every(d => d.from <= view.state.doc.content.size && d.to <= view.state.doc.content.size), d3)
 
+  // 段落里带行内引用（原子节点占 1 个 ProseMirror 位置、不计入 textContent）：光标文本偏移不能被原子节点推错句
+  const atomDocJson = { type: 'doc', content: [
+    { type: 'paragraph', content: [
+      { type: 'text', text: '第一' },
+      { type: 'citation', attrs: { key: 'k_atom' } },
+      { type: 'text', text: '句。第二句。第三句。' },
+    ] },
+  ] }
+  const atomDoc = richSchema.nodeFromJSON(atomDocJson)
+  const stAtom = EditorState.create({ schema: richSchema, doc: atomDoc, plugins: [focusScopePlugin()], selection: TextSelection.create(atomDoc, 5) })
+  const viewAtom = { state: stAtom, dispatch(tr) { this.state = this.state.apply(tr) }, focus() {} }
+  setFocusScope(viewAtom, { sentence: true })
+  const dAtom = clsOf(viewAtom.state)
+  check('句式聚焦：段落含行内引用时，光标所在句仍按纯文本偏移正确高亮第一句',
+    dAtom.some(d => d.cls === 'wd-focus-sentence' && d.from === 1 && d.to === 6)
+      && dAtom.some(d => d.cls === 'wd-focus-other' && d.from === 6 && d.to === 14)
+      && !dAtom.some(d => d.cls === 'wd-focus-sentence' && d.from === 6),
+    dAtom)
+
   // 段落聚焦：单位换成整段（文本块），逻辑同句式聚焦
   const st2 = EditorState.create({ schema: richSchema, doc: richSchema.nodeFromJSON(docJson), plugins: [focusScopePlugin()], selection: TextSelection.create(richSchema.nodeFromJSON(docJson), 6) })
   const view2 = { state: st2, dispatch(tr) { this.state = this.state.apply(tr) }, focus() {} }

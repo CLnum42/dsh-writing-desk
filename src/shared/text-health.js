@@ -245,11 +245,18 @@ export function lintChapters(flat, terms) {
   return { issues, total: issues.length, counts, termsCount: entries.length, chapterCount: list.length }
 }
 /* ── 行内体检标记（P0-3）：把按 Markdown 草稿生成的体检问题映射到 ProseMirror 文档位置 ── */
+// ProseMirror 节点尺寸：文本节点按字符数；块级容器即使没有 content 也有开闭两个位置（nodeSize=2）；
+// 原子叶子节点（引用 / 注释 / 公式 / 图 / 表格题注 / 硬换行等，schema 中无 content）只占 1 个位置。
+const PM_LEAF_NODE_TYPES = new Set([
+  'hard_break', 'citation', 'note_ref', 'chat_ref', 'anno_ref', 'comment_ref', 'xref',
+  'math_inline', 'math_block', 'figure', 'horizontal_rule', 'table_caption', 'table_note',
+])
 function pmNodeSizeOf(node) {
   if (!node || typeof node !== 'object') return 0
   if (node.type === 'text') return String(node.text || '').length
   if (Array.isArray(node.content)) return 2 + node.content.reduce((n, c) => n + pmNodeSizeOf(c), 0)
-  return 1
+  if (PM_LEAF_NODE_TYPES.has(node.type)) return 1
+  return 2
 }
 function normalizeForCompare(s) {
   return String(s || '').replace(/[\s*_`>#\-]/g, '')

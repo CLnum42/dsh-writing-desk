@@ -77,5 +77,24 @@ check('位置映射：两段里的半角逗号分别落到正确 ProseMirror 位
 const unmapped = mapLintIssuesToDoc(pmDoc, mapDraft, [{ match: '不存在的词', start: 0, end: 5 }])
 check('位置映射：正文里找不到的条目不乱标', unmapped.length === 0, JSON.stringify(unmapped))
 check('位置映射：同一条目重复映射时保留 idx 供调用方回查', mapped.every(m => Number.isInteger(m.idx) && m.to > m.from), JSON.stringify(mapped))
+// 空段落 / 空标题也有开闭两个位置（nodeSize=2），不能按 1 计，否则后续所有标记位置都会整体偏移
+{
+  const emptyDoc = { type: 'doc', content: [
+    { type: 'paragraph' },
+    { type: 'heading', attrs: { level: 2 } },
+    { type: 'paragraph', content: [{ type: 'text', text: '我们研究了这个问题。' }] },
+  ] }
+  const emptyDraft = '\n\n\n\n我们研究了这个问题。'
+  const emptyMapped = mapLintIssuesToDoc(emptyDoc, emptyDraft, [{ match: '研究', start: 4, end: 6 }])
+  check('位置映射：空段落 / 空标题按 nodeSize=2 计，后续文字位置不偏移',
+    emptyMapped.length === 1 && emptyMapped[0].from === 7 && emptyMapped[0].to === 9, JSON.stringify(emptyMapped))
+  // 行内原子节点（引用等）占 1 个位置，不能当成空容器按 2 计
+  const atomDoc = { type: 'doc', content: [
+    { type: 'paragraph', content: [{ type: 'text', text: '见' }, { type: 'citation', attrs: { key: 'k1' } }, { type: 'text', text: '研究。' }] },
+  ] }
+  const atomMapped = mapLintIssuesToDoc(atomDoc, '见[[cite:k1]]研究。', [{ match: '研究', start: 12, end: 14 }])
+  check('位置映射：行内引用原子节点按 1 个位置计，命中位置正确',
+    atomMapped.length === 1 && atomMapped[0].from === 3 && atomMapped[0].to === 5, JSON.stringify(atomMapped))
+}
 
 console.log(`\ntext health ok（${passed} 项）`)

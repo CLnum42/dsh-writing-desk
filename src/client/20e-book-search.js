@@ -60,18 +60,8 @@
       }
       if (!target) return false
       try {
-        const SelCtor = view.state.selection && view.state.selection.constructor
-        if (!SelCtor || typeof SelCtor.create !== 'function') return false
-        let tr = view.state.tr.setSelection(SelCtor.create(view.state.doc, target.from, target.to))
-        if (typeof tr.scrollIntoView === 'function') tr = tr.scrollIntoView() || tr
-        view.dispatch(tr)
+        if (!(selectRichEditorRange(entry.handle, target.from, target.to, false) || selectRichTextRangeFallback(view, target.from, target.to))) return false
         try { if (entry.handle.focus) entry.handle.focus() } catch { /* ignore */ }
-        try {
-          const at = typeof view.domAtPos === 'function' ? view.domAtPos(target.from) : null
-          const node = at && at.node
-          const el = node && (node.nodeType === 1 ? node : node.parentElement)
-          if (el && typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'center' })
-        } catch { /* ignore */ }
         return true
       } catch { return false }
     }

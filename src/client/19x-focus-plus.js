@@ -98,7 +98,15 @@
       if (document.querySelector && document.querySelector('.wd-overlay, .wd-menu')) return false
       if (typeof rootEl !== 'undefined' && rootEl) {
         const fb = rootEl.querySelector('.wd-findbar')
-        if (fb && fb.getClientRects && fb.getClientRects().length) return false
+        if (fb && fb.getClientRects && fb.getClientRects().length) {
+          // 查找条开着时 Esc 先关查找条：编辑器里的 Esc 已被 ProseMirror preventDefault，不会冒泡到文档监听。
+          if (typeof fb._close === 'function') {
+            prevent()
+            try { fb._close() } catch { /* ignore */ }
+            return true
+          }
+          return false
+        }
       }
       const inFocus = !!(S.ui && S.ui.focusMode)
       if (!inFocus && !document.fullscreenElement && !(S.cache.focusPlusPrefs && S.cache.focusPlusPrefs.fullscreen)) return false

@@ -1594,6 +1594,7 @@ const factorySrc = `
     generateNoteSummary,
     openQuickJump, quickJumpEntries, showModal, closeModal, openShortcutsModal, SHORTCUT_HELP, handleShortcut, shortcutInScope,
     openBookSearch, bookSearchGoHit, undoBookReplace,
+    selectQuoteInChapterEditor, bodyLocateLintInRichEditor, quickJumpRevealInEditor, bookSearchLocateInRichView, focusHandleEscape,
     richInlineCiteMatches, detectInlineCiteToken, isNightHour, effectivePaperTheme,
     selectAdjacentChapterUnit, adjacentChapterUnitId, emptyState, fmtDayShort,
     renderHome, renderTopbar, homeProjectCard, loadHomeWritingActivity, setUiLanguage, setLocale, getLocale, tr, tn, translateText, applyI18nDom, normalizeLocale,
@@ -12550,6 +12551,70 @@ function cardsBeforeProjects(home) {
   }
 }
 
+
+/* ── 富文本定位统一走 selectRichRange：当前选区是节点选区时也能选中文字；Esc 先关查找条 ── */
+{
+  const savedRt = globalThis.__WD_RICH_EDITOR__
+  const savedOutline = S.data.outline
+  const savedEds = S.transient.richChapterEditors
+  try {
+    const text = '我们研究了这个问题。'
+    const para = {
+      type: { name: 'paragraph' },
+      forEach(fn) { fn({ isText: true, text, marks: [] }, 0) },
+    }
+    const doc = {
+      type: { name: 'doc' },
+      toJSON() { return { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] } },
+      descendants(cb) { cb({ isText: true, text }, 1) },
+      forEach(fn) { fn(para, 0) },
+    }
+    // 模拟当前处于节点选区（如选中了引用节点）：NodeSelection.create(doc, from, to) 会把 to 丢掉并抛错。
+    class FakeNodeSelection { static create() { throw new Error('NodeSelection cannot create a text range') } }
+    const view = {
+      dom: { isConnected: true },
+      state: {
+        doc,
+        selection: { constructor: FakeNodeSelection },
+        tr: { setSelection() { throw new Error('should not dispatch raw selection') } },
+      },
+    }
+    const calls = []
+    globalThis.__WD_RICH_EDITOR__ = {
+      selectRichRange(v, from, to, isAtom) { calls.push({ view: v, from, to, isAtom }); return true },
+    }
+    const handle = { view, focus() {} }
+    S.data.outline = [{ id: 'c1', title: '第一章', draft: text, children: [] }]
+    S.transient.richChapterEditors = new Map([['c1', { handle }]])
+
+    const rQuote = client.selectQuoteInChapterEditor('c1', '研究', 2, 4)
+    const rLint = client.bodyLocateLintInRichEditor('c1', { match: '研究', start: 2, end: 4 })
+    const rQuick = client.quickJumpRevealInEditor('c1', '研究')
+    const rBook = client.bookSearchLocateInRichView('c1', '研究', 0, {})
+    check('富文本定位：当前为节点选区时，引文 / 体检 / 快速跳转 / 全书搜索四处都能通过 selectRichRange 选中文字',
+      rQuote && rLint && rQuick && rBook && calls.length === 4
+        && calls.every(c => c.view === view && c.from === 3 && c.to === 5 && c.isAtom === false),
+      { rQuote, rLint, rQuick, rBook, calls: calls.map(c => ({ from: c.from, to: c.to, isAtom: c.isAtom })) })
+
+    // 查找条打开时按 Esc（编辑器内按键由 ProseMirror 交给 focusHandleEscape）：先关查找条，而不是什么都不做
+    const fakeRoot = new El('div')
+    let fbClosed = 0
+    const fb = new El('div'); fb.className = 'wd-findbar'; fb._close = () => { fbClosed++ }
+    fb.getClientRects = () => [{ width: 100, height: 30 }]
+    fakeRoot.appendChild(fb)
+    client.setRoot(fakeRoot)
+    let prevented = false
+    const handled = client.focusHandleEscape({ preventDefault() { prevented = true } })
+    check('查找条：开着时 Esc 先关闭查找条并消费按键', handled === true && fbClosed === 1 && prevented === true,
+      { handled, fbClosed, prevented })
+  } finally {
+    if (savedRt === undefined) delete globalThis.__WD_RICH_EDITOR__
+    else globalThis.__WD_RICH_EDITOR__ = savedRt
+    S.data.outline = savedOutline
+    S.transient.richChapterEditors = savedEds
+    client.setRoot(doc.body)
+  }
+}
 
 console.log(fails ? `\n${fails} 项失败 / 共 ${total} 项` : `\nclient flow ok（${total} 项）`)
 process.exit(fails ? 1 : 0)

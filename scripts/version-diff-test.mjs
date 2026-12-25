@@ -142,4 +142,36 @@ const ok = (cond, msg) => { if (!cond) fail(msg) }
   fs.rmSync(dataDir, { recursive: true, force: true })
 }
 
+// ── 富文章节的按段 / 按章恢复必须保留章节 doc JSON（不能降级成纯 Markdown 并删掉 JSON） ──
+{
+  const dataDir = '/tmp/wd-version-diff-doc-test'
+  fs.rmSync(dataDir, { recursive: true, force: true })
+  const store = createStore(dataDir)
+  const pid = 'p_vdoc'
+  const now = new Date().toISOString()
+  store.createProject({ id: pid, name: '富文局部恢复测试', createdAt: now, updatedAt: now, outlineRevision: 0, zotero: { mode: 'none', libraryID: null, collectionKey: '', rootCollectionKey: null, includeSubcollections: false } })
+  const mkDoc = texts => ({ type: 'doc', content: texts.map(t => ({ type: 'paragraph', content: [{ type: 'text', text: t }] })) })
+  store.saveOutline(pid, [{ id: 'doc_c1', title: '富文章节', doc: mkDoc(['第一段。', '第二段旧。']) }])
+  const dv1 = createSnapshot(store, pid, { label: '富文初稿', reason: 'manual' })
+  ok(!!store.readChapterDoc(pid, 'doc_c1'), 'initial rich doc should be saved as chapter JSON')
+
+  store.saveChapterContent(pid, 'doc_c1', { doc: mkDoc(['第一段。', '第二段新。']) })
+  let curDocNode = store.getOutline(pid).find(c => c.id === 'doc_c1')
+  restoreVersionPart(store, pid, dv1.id, { chapterId: 'doc_c1', scope: 'paragraph', paragraphIndex: 1, expectedDraftHash: draftFingerprint(curDocNode.draft) })
+  const afterPartDoc = store.readChapterDoc(pid, 'doc_c1')
+  const afterPartNode = store.getOutline(pid).find(c => c.id === 'doc_c1')
+  ok(!!afterPartDoc && JSON.stringify(afterPartDoc).includes('第二段旧') && afterPartNode.hasDoc === true,
+    'paragraph restore should keep rich doc JSON: ' + JSON.stringify({ hasDoc: afterPartNode.hasDoc, doc: afterPartDoc }))
+  ok(afterPartNode.draft === '第一段。\n\n第二段旧。', 'rich paragraph restore draft mismatch: ' + JSON.stringify(afterPartNode.draft))
+
+  store.saveChapterContent(pid, 'doc_c1', { doc: mkDoc(['第一段。', '第二段又改。']) })
+  const beforeChapterNode = store.getOutline(pid).find(c => c.id === 'doc_c1')
+  restoreVersionPart(store, pid, dv1.id, { chapterId: 'doc_c1', scope: 'chapter', expectedDraftHash: draftFingerprint(beforeChapterNode.draft) })
+  const afterChapDoc = store.readChapterDoc(pid, 'doc_c1')
+  const afterChapNode = store.getOutline(pid).find(c => c.id === 'doc_c1')
+  ok(!!afterChapDoc && JSON.stringify(afterChapDoc).includes('第二段旧') && afterChapNode.hasDoc === true,
+    'chapter restore should keep rich doc JSON: ' + JSON.stringify({ hasDoc: afterChapNode.hasDoc, doc: afterChapDoc }))
+  fs.rmSync(dataDir, { recursive: true, force: true })
+}
+
 console.log('version diff / version compare 2.0 ok')

@@ -54,6 +54,19 @@ function textOffsetToPos(node, blockStart, offset) {
   return result
 }
 
+/** 把 textblock 内的 parentOffset（含行内原子节点占位）换算成纯文本偏移（只累计 text 节点字数）。 */
+function textOffsetOfParentPos(node, parentOffset) {
+  const target = Math.max(0, Math.min(node.content.size, Number(parentOffset) || 0))
+  let pos = 0
+  let textOffset = 0
+  node.forEach(child => {
+    if (pos >= target) return
+    if (child.isText) textOffset += Math.min(child.text.length, target - pos)
+    pos += child.nodeSize
+  })
+  return textOffset
+}
+
 function buildDecorations(doc, selection, opts) {
   try {
     const wantSentence = !!(opts && opts.sentence)
@@ -71,7 +84,7 @@ function buildDecorations(doc, selection, opts) {
       decos.push(Decoration.node(blockPos, blockPos + node.nodeSize, { class: 'wd-focus-paragraph' }))
     }
     if (wantSentence) {
-      const offset = Math.max(0, Math.min(node.textContent.length, Number($from.parentOffset) || 0))
+      const offset = Math.max(0, Math.min(node.textContent.length, textOffsetOfParentPos(node, $from.parentOffset)))
       const range = focusSentenceRange(node.textContent, offset)
       if (range) {
         let from = textOffsetToPos(node, blockStart, range.from)
