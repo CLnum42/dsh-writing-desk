@@ -159,11 +159,15 @@
 /** 成果卡「应用 / 撤销写回」共用骨架：二次确认 → 置忙 → 请求 → 回写大纲与章节 → 结果提示。 */
 async function runArtifactMutation({ busy, confirm, requestId, artifactId, call, notice, failPrefix }) {
   const st = assistantV2State
+  if (!S.data.project) return
+  const pid = S.data.project.id
+  const sameProject = () => !!(S.data.project && S.data.project.id === pid && assistantV2State.projectId === pid)
   const ok = await confirmDialog(confirm)
-  if (!ok) return
+  if (!ok || !sameProject()) return
   // 应用 / 撤销会整份替换大纲：先把待保存的本地修改落盘，保存失败就中止，避免覆盖未保存内容
   let saved = true
   try { saved = await flushSave() } catch { saved = false }
+  if (!sameProject()) return
   if (!saved) {
     st.error = '当前修改尚未保存成功，已取消操作'
     toast(st.error, 'err')
@@ -174,6 +178,7 @@ async function runArtifactMutation({ busy, confirm, requestId, artifactId, call,
   render()
   try {
     const r = await call(requestId)
+    if (!sameProject()) return false
     st.workspace = r.workspace
     if (Array.isArray(r.chapters)) {
       // 服务端返回的大纲会替换本地节点对象：先释放正在编辑的富文本实例，重绘后按新节点重新挂载，
@@ -187,11 +192,14 @@ async function runArtifactMutation({ busy, confirm, requestId, artifactId, call,
     st.expandedArtifactId = artifactId
     st.notice = notice
   } catch (e) {
+    if (!sameProject()) return false
     st.error = (e && e.message) || String(e)
     toast(failPrefix + st.error, 'err')
   } finally {
-    st.busy = ''
-    render()
+    if (sameProject() && st.busy === busy) {
+      st.busy = ''
+      render()
+    }
   }
 }
 

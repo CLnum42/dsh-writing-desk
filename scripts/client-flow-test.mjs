@@ -363,6 +363,7 @@ function makeFetch() {
       const doc = awDoc()
       const art = doc.artifacts.find(a => a.id === awApplyHit[1])
       if (!art) return json({ error: '成果不存在' }, 404)
+      if (server.assistantApplyGate) await server.assistantApplyGate
       const prior = ((art.payload && art.payload.appliedRequests) || []).find(x => x && x.requestId === body.requestId)
       if (prior) return awReply(doc, { artifact: art, chapters: JSON.parse(JSON.stringify(server.outline || [])), versionId: prior.versionId, appliedItemIds: prior.itemIds, idempotent: true, outlineRevision: revision })
       if (body.baseRevision != null && Number(body.baseRevision) !== doc.revision) return json({ error: '工作区冲突', code: 'ASSISTANT_WORKSPACE_CONFLICT', currentRevision: doc.revision }, 409)
@@ -10358,6 +10359,70 @@ function cardsBeforeProjects(home) {
   client.assistantV2State.projectId = saved77.pidAw
   if (saved77.serverMemory === undefined) delete server.memory
   else server.memory = saved77.serverMemory
+  client.render(); await sleep(5)
+}
+
+/* ── 第 78 轮：成果应用在途切项目，旧项目返回的大纲不得覆盖新项目 ── */
+{
+  client.closeModal(true); await sleep(5)
+  const saved78 = {
+    project: S.data.project, outline: S.data.outline, outlineRevision: S.data.outlineRevision, selected: S.ui.selectedChapterId,
+    awWorkspace: client.assistantV2State.workspace, awPid: client.assistantV2State.projectId, awBusy: client.assistantV2State.busy,
+    serverOutline: JSON.parse(JSON.stringify(server.outline || [])), serverAw: server.aiWorkspace ? JSON.parse(JSON.stringify(server.aiWorkspace)) : undefined,
+    lastSaveOk: S.transient.lastSaveOk,
+  }
+  const oldOutline78 = [{ id: 'c78', title: '旧项目章节', requirement: '', targetWords: 0, draft: '旧项目的句子', plan: '', noteIds: [], fileIds: [], refKeys: [], storyboard: [], children: [] }]
+  const newOutline78 = [{ id: 'c78new', title: '新项目章节', requirement: '', targetWords: 0, draft: '新项目正文不能被覆盖', plan: '', noteIds: [], fileIds: [], refKeys: [], storyboard: [], children: [] }]
+  const art78 = {
+    id: 'art78', type: 'revision_proposal', status: 'ready', version: 1,
+    payload: { kind: 'text_revision', chapterId: 'c78' },
+    items: [{ id: 'rw78', status: 'pending', before: '的', after: '新', target: { documentType: 'chapterDraft', documentId: 'c78', anchor: { start: 3, end: 4, quote: '的' } } }],
+  }
+  S.data.project = { id: 'p1', name: '旧项目成果应用测试' }
+  S.data.outline = oldOutline78
+  S.data.outlineRevision = 7
+  S.transient.lastSaveOk = true
+  server.outline = JSON.parse(JSON.stringify(oldOutline78))
+  server.aiWorkspace = { schema: 1, revision: 1, updatedAt: '', sessions: [], artifacts: [JSON.parse(JSON.stringify(art78))], memories: [] }
+  client.assistantV2State.projectId = 'p1'
+  client.assistantV2State.busy = ''
+  client.assistantV2State.workspace = { revision: 1, artifacts: [JSON.parse(JSON.stringify(art78))] }
+  let release78 = null
+  server.assistantApplyGate = new Promise(res => { release78 = res })
+  const applyP78 = client.assistantV2ApplyArtifact(art78, ['rw78'])
+  await sleep(10)
+  const applyModal78 = doc.body.querySelector('.wd-modal')
+  const applyOk78 = applyModal78 && [...applyModal78.querySelectorAll('button')].find(b => textOf(b).includes('写入正文'))
+  if (applyOk78) applyOk78.click()
+  await sleep(10)
+  S.data.project = { id: 'p2', name: '新项目成果应用测试' }
+  client.assistantV2State.projectId = 'p2'
+  const p2Outline78 = JSON.parse(JSON.stringify(newOutline78))
+  S.data.outline = p2Outline78
+  S.data.outlineRevision = 99
+  client.assistantV2State.busy = 'plan'
+  const newAw78 = { revision: 1, artifacts: [], sessions: [] }
+  client.assistantV2State.workspace = newAw78
+  if (release78) release78()
+  server.assistantApplyGate = null
+  await applyP78
+  await sleep(15)
+  check('第 78 轮：成果应用在途切项目，旧项目返回的章节大纲不再覆盖新项目，也不清掉新项目进行中的忙状态',
+    !!S.data.project && S.data.project.id === 'p2' && S.data.outline === p2Outline78 && S.data.outline[0].draft === '新项目正文不能被覆盖'
+      && S.data.outlineRevision === 99 && client.assistantV2State.workspace === newAw78 && client.assistantV2State.busy === 'plan',
+    { project: S.data.project && S.data.project.id, outline: S.data.outline && S.data.outline[0], rev: S.data.outlineRevision, busy: client.assistantV2State.busy })
+  S.data.project = saved78.project
+  S.data.outline = saved78.outline
+  S.data.outlineRevision = saved78.outlineRevision
+  S.ui.selectedChapterId = saved78.selected
+  client.assistantV2State.workspace = saved78.awWorkspace
+  client.assistantV2State.projectId = saved78.awPid
+  client.assistantV2State.busy = saved78.awBusy
+  server.outline = saved78.serverOutline
+  if (saved78.serverAw === undefined) delete server.aiWorkspace
+  else server.aiWorkspace = saved78.serverAw
+  S.transient.lastSaveOk = saved78.lastSaveOk
+  client.closeModal(true); await sleep(5)
   client.render(); await sleep(5)
 }
 
