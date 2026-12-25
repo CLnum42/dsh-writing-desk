@@ -246,7 +246,9 @@
           savedAt: now.toISOString(),
         },
       }
+      const sameProject = () => !!(S.data.project && S.data.project.id === pid)
       return createNoteRequest(pid, payload).then(async r => {
+        if (!sameProject()) return null
         const note = r && r.note ? r.note : null
         if (note) {
           addNoteSummary(note)
@@ -264,6 +266,7 @@
                 linkedTitle = String(hit.node.title || '').trim() || '未命名章节'
                 scheduleSave()
                 await flushSave()
+                if (!sameProject()) return note
               } else linkedTitle = String(hit.node.title || '').trim() || '未命名章节'
             }
           } catch { /* 关联失败不影响笔记已保存 */ }
@@ -273,7 +276,7 @@
         try { refreshChapterView() } catch { /* ignore */ }
         return note
       }).catch(err => {
-        toast('保存失败：' + (err && err.message ? err.message : '未知错误'), 'err')
+        if (sameProject()) toast('保存失败：' + (err && err.message ? err.message : '未知错误'), 'err')
       })
     }
 

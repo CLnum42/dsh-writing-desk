@@ -982,6 +982,7 @@ function makeFetch() {
       return json({ ok: true, note })
     }
     if (method === 'POST' && p === '/projects/p1/notes') {
+      if (server.createNoteGate) await server.createNoteGate
       const note = { id: 'n_new1', title: body.title || '未命名笔记', content: body.content || '', kind: body.kind || 'markdown', tags: body.tags || [], source: body.source || null, processedAt: null, createdAt: '2026-12-18T12:00:00.000Z', updatedAt: '2026-12-18T12:00:00.000Z' }
       server.notes.push(note)
       return json({ note })
@@ -1447,7 +1448,7 @@ const factorySrc = `
     commitHasChanges, chapterHash, commitChangeSummary,
     createCommentAtCurrentPosition, chapterCommentInfo, locateComment, updateReviseBtn, closeSelToolbar,
     formatCitationPreviewText, previewFullDraft,
-    buildRichCommandToolbar, buildRichChapterToolbar, boardPlanToolbarEntry, boardPlanKey, buildRichHistoryBar, paintRichHistoryBars, closeRichToolbarMenus, openRichReferencePicker, openTerminologyModal,
+    buildRichCommandToolbar, buildRichChapterToolbar, boardPlanToolbarEntry, boardPlanKey, buildRichHistoryBar, paintRichHistoryBars, closeRichToolbarMenus, openRichReferencePicker, openTerminologyModal, aiDrawerSaveNote,
     richEditorCanUndo, richEditorCanRedo, richEditorTableInfo, richEditorActiveState, insertRichEditorPlainText, installRichPopoverDismiss,
     installEditorFindBar, openCurrentEditorFindBar, richEditorFindBarOpen,
     noteCardLead, noteCardPreview, noteSourceLabel, noteHasUserTitle, noteAiSummaryText, noteAiSummaryStale,
@@ -10297,6 +10298,33 @@ function cardsBeforeProjects(home) {
   client.closeModal(true); await sleep(5)
   S.data.project = saved75.project
   server.project = saved75.serverProject
+  client.render(); await sleep(5)
+}
+
+/* ── 第 76 轮：AI 对话另存为笔记在途切项目，旧项目返回的笔记不得写进新项目列表 ── */
+{
+  const saved76 = { project: S.data.project, notes: S.data.notes, serverNotes: JSON.parse(JSON.stringify(server.notes)) }
+  S.data.project = { id: 'p1', name: '旧项目 AI 笔记测试' }
+  S.data.notes = []
+  let release76 = null
+  server.createNoteGate = new Promise(res => { release76 = res })
+  const thread76 = { messages: [{ role: 'user', content: '问题' }, { role: 'assistant', content: '回答' }] }
+  const info76 = { key: 'p1::body', mode: 'body', shortLabel: '全稿', chapterId: '', chapterNode: null, note: null }
+  const p76 = client.aiDrawerSaveNote(info76, thread76, -1)
+  await sleep(5)
+  S.data.project = { id: 'p2', name: '新项目 AI 笔记测试' }
+  const p2Notes76 = [{ id: 'n_p2_keep', title: '新项目已有笔记' }]
+  S.data.notes = p2Notes76
+  if (release76) release76()
+  server.createNoteGate = null
+  await p76
+  await sleep(20)
+  check('第 76 轮：AI 对话另存为笔记在途切项目，不再把旧项目笔记塞进新项目 notes 列表',
+    !!S.data.project && S.data.project.id === 'p2' && S.data.notes === p2Notes76 && S.data.notes.length === 1 && S.data.notes[0].id === 'n_p2_keep',
+    JSON.stringify(S.data.notes))
+  S.data.project = saved76.project
+  S.data.notes = saved76.notes
+  server.notes = saved76.serverNotes
   client.render(); await sleep(5)
 }
 
