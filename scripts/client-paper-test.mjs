@@ -328,6 +328,8 @@ check('CRLF 换行也能切出 2 块', crlf.length === 2 && crlf[0].text === 'a\
   check('占位文案由独立节点渲染，编辑器文档变动时实时刷新空态',
     /className = 'wd-rich-placeholder'/.test(editorSrc) && /if \(tr\.docChanged\) \{\s*syncEmpty\(\)/.test(editorSrc)
       && /mount\.classList\.toggle\('is-empty', empty\)/.test(editorSrc))
+  check('③ 右栏「大纲」不显示规划占位文案（只有 ② 大纲整页空规划显示占位，避免重复与字号不协调）',
+    /const placeholderText = ctx === 'material' \? '' : `写本\$\{levelName\(hit\.depth\)\}主旨与思路/.test(readFamily('19na-board-plan-rich.js')))
   check('规划稿空态占位随栏宽折行时撑开挂载区、非空时清掉临时高度，不会盖住下一节标题',
     /classList\.contains\('wd-plan-rich-mount'\)/.test(editorSrc) && /placeholderEl\.offsetHeight/.test(editorSrc)
       && /mount\.style\.minHeight = `\$\{Math\.ceil\(domT \+ pt \+ phH\)\}px`/.test(editorSrc)
