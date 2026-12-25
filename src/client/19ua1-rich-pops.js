@@ -1,4 +1,5 @@
 function openRichReferencePicker(anchorEl, handle, chapter, edit = null) {
+  if (projectIsArchived()) { toast('项目已归档，当前为只读；取消归档后才能修改引用', 'warn'); return }
   closeRichCommentPopover()
   closeRichCitePicker()
   const editing = !!(edit && edit.pos >= 0)

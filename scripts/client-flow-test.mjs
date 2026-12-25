@@ -1445,7 +1445,7 @@ const factorySrc = `
     commitHasChanges, chapterHash, commitChangeSummary,
     createCommentAtCurrentPosition, chapterCommentInfo, locateComment, updateReviseBtn, closeSelToolbar,
     formatCitationPreviewText, previewFullDraft,
-    buildRichCommandToolbar, buildRichChapterToolbar, boardPlanToolbarEntry, boardPlanKey, buildRichHistoryBar, paintRichHistoryBars, closeRichToolbarMenus,
+    buildRichCommandToolbar, buildRichChapterToolbar, boardPlanToolbarEntry, boardPlanKey, buildRichHistoryBar, paintRichHistoryBars, closeRichToolbarMenus, openRichReferencePicker,
     richEditorCanUndo, richEditorCanRedo, richEditorTableInfo, richEditorActiveState, insertRichEditorPlainText, installRichPopoverDismiss,
     installEditorFindBar, openCurrentEditorFindBar, richEditorFindBarOpen,
     noteCardLead, noteCardPreview, noteSourceLabel, noteHasUserTitle, noteAiSummaryText, noteAiSummaryStale,
@@ -10252,6 +10252,22 @@ function cardsBeforeProjects(home) {
   S.ui.mode = saved73.mode; S.ui.view = saved73.view; S.ui.selectedChapterId = saved73.selected
   S.data.outline = saved73.outline; S.data.refs = saved73.refs; S.data.project = saved73.project
   client.render(); await sleep(5)
+}
+
+/* ── 第 74 轮：归档项目只读，点击正文引用不应打开引用选择器改写引用 ── */
+{
+  const saved74 = { project: S.data.project, refs: S.data.refs, outline: S.data.outline }
+  S.data.project = { id: 'p1', name: '归档引用测试', archivedAt: '2026-12-20T00:00:00.000Z' }
+  S.data.refs = [{ key: 'R74', title: '参考书' }]
+  S.data.outline = [{ id: 'c74', title: 'Ch', requirement: '', targetWords: 0, draft: '引文', noteIds: [], fileIds: [], refKeys: ['R74'], storyboard: [], children: [] }]
+  const anchor74 = new El('button')
+  doc.body.appendChild(anchor74)
+  client.openRichReferencePicker(anchor74, null, S.data.outline[0])
+  const pop74 = doc.body.querySelector('.wd-rich-cite-pop')
+  check('第 74 轮：归档项目点击正文引用不再打开引用选择器（只读，不允许改引用）', !pop74, !!pop74)
+  if (pop74) pop74.remove()
+  anchor74.remove()
+  S.data.project = saved74.project; S.data.refs = saved74.refs; S.data.outline = saved74.outline
 }
 
 console.log(fails ? `\n${fails} 项失败 / 共 ${total} 项` : `\nclient flow ok（${total} 项）`)
