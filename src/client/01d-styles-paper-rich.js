@@ -1848,8 +1848,55 @@ html[lang="en"] .wd-modal textarea { font-family: -apple-system, BlinkMacSystemF
 /* 专注模式：撤掉卡片外壳，中栏回归满幅稿纸（边框 / 圆角 / 投影清零） */
 .wd-app .wd-ws.write.focus, .wd-app .wd-ws.body.focus { gap: 0; padding: 0; }
 .wd-app .wd-ws.write.focus > .wd-center, .wd-app .wd-ws.body.focus > .wd-body-center { border: 0; border-radius: 0; box-shadow: none; }
+/* 项目总览：顶栏安静入口 + 居中纸面弹层（只读派生，独立于四段步骤条） */
+.wd-ov-trigger { display: inline-flex; align-items: center; flex: none; gap: var(--wd-s-u5); height: var(--wd-ctl-h-sm); padding: 0 var(--wd-s-u9); border: 1px solid transparent; border-radius: var(--wd-r-sm); background: transparent; color: var(--wd-text2); font: inherit; font-size: var(--wd-fs-pane); font-weight: 500; line-height: 1; white-space: nowrap; cursor: pointer; transition: var(--wd-t); }
+.wd-ov-trigger:hover { background: var(--wd-hover); color: var(--wd-text); }
+.wd-ov-trigger:focus-visible { outline: none; border-color: var(--wd-accent); box-shadow: 0 0 0 3px var(--wd-accent-ring); color: var(--wd-text); }
+.wd-ov-topbar-sep { flex: none; width: 1px; height: var(--wd-s-u14); margin: 0 calc(-1 * var(--wd-s-u6)); background: var(--wd-border-soft); }
+.wd-root[data-narrow="2"] .wd-ov-trigger { padding: 0 var(--wd-s-u6); }
+.wd-root[data-narrow="2"] .wd-ov-trigger-t { display: none; }
+.wd-ov-modal .wd-modal-body { padding: var(--wd-s-4); }
+.wd-ov { display: flex; flex-direction: column; gap: var(--wd-s-4); min-height: min(48vh, 420px); }
+.wd-ov-project { display: flex; flex-direction: column; gap: var(--wd-s-u6); }
+.wd-ov-project-head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--wd-s-2); }
+.wd-ov-project-title { margin: 0; font-size: var(--wd-fs-mid); font-weight: 650; line-height: 1.4; color: var(--wd-text); word-break: break-word; }
+.wd-ov-project-meta { color: var(--wd-text2); font-size: var(--wd-fs-pane); line-height: 1.6; font-variant-numeric: tabular-nums; }
+.wd-ov-stages { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--wd-s-1); }
+.wd-ov-stage { display: flex; flex-direction: column; align-items: flex-start; gap: var(--wd-s-u5); padding: var(--wd-s-2) var(--wd-s-3); border: 0; border-radius: var(--wd-r-sm); background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; transition: var(--wd-t); }
+.wd-ov-stage:hover { background: var(--wd-hover); }
+.wd-ov-stage:focus-visible { outline: none; background: var(--wd-hover); box-shadow: 0 0 0 3px var(--wd-accent-ring); }
+.wd-ov-stage-top { display: flex; align-items: center; gap: var(--wd-s-u5); color: var(--wd-text3); font-size: var(--wd-fs-micro); font-weight: 600; line-height: 1.4; }
+.wd-ov-stage-no { font-variant-numeric: tabular-nums; opacity: .7; }
+.wd-ov-stage-val { color: var(--wd-text); font-size: var(--wd-fs-ui); line-height: 1.5; font-variant-numeric: tabular-nums; }
+.wd-ov-sec-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--wd-s-2); }
+.wd-ov-sec-title { font-size: var(--wd-fs-title); font-weight: 600; line-height: 1.5; color: var(--wd-text); }
+.wd-ov-sec-count { font-size: var(--wd-fs-pane); color: var(--wd-text3); font-variant-numeric: tabular-nums; }
+.wd-ov-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--wd-s-3); }
+.wd-ov-card { display: flex; flex-direction: column; align-items: stretch; gap: var(--wd-s-2); width: 100%; padding: var(--wd-s-3); border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-md); background: var(--wd-bg1); color: var(--wd-text); font: inherit; text-align: left; cursor: pointer; transition: var(--wd-t); }
+.wd-ov-card:hover { border-color: var(--wd-accent); background: var(--wd-bg); box-shadow: var(--wd-shadow-2); transform: translateY(-1px); }
+.wd-ov-card:focus-visible { outline: none; border-color: var(--wd-accent); box-shadow: 0 0 0 3px var(--wd-accent-ring); }
+.wd-ov-card.on { border-color: transparent; background: var(--wd-sel-bg); box-shadow: inset 0 0 0 2px var(--wd-sel-ring); }
+.wd-ov-card.on:hover { box-shadow: inset 0 0 0 2px var(--wd-sel-ring), var(--wd-shadow-2); }
+.wd-ov-card-top { display: flex; align-items: center; gap: var(--wd-s-2); }
+.wd-ov-card-num { font-size: var(--wd-fs-pane); font-weight: 600; color: var(--wd-text3); font-variant-numeric: tabular-nums; }
+.wd-ov-card-state { display: inline-flex; align-items: center; gap: var(--wd-s-u5); margin-left: auto; color: var(--wd-text3); font-size: var(--wd-fs-micro); line-height: 1.4; white-space: nowrap; }
+.wd-ov-card-title { font-size: var(--wd-fs-lead); font-weight: 650; line-height: 1.45; color: var(--wd-text); word-break: break-word; }
+.wd-ov-card-meta, .wd-ov-card-mats { font-size: var(--wd-fs-pane); line-height: 1.5; font-variant-numeric: tabular-nums; }
+.wd-ov-card-meta { color: var(--wd-text2); }
+.wd-ov-card-mats { color: var(--wd-text3); }
+.wd-ov-card-hint { margin-top: auto; color: var(--wd-text3); font-size: var(--wd-fs-micro); line-height: 1.5; }
+.wd-ov-empty { padding: var(--wd-s-6) var(--wd-s-3); border: 1px dashed var(--wd-border-soft); border-radius: var(--wd-r-md); }
+.wd-ov-foot-hint { margin-right: auto; color: var(--wd-text3); font-size: var(--wd-fs-pane); line-height: 1.5; }
+@media (max-width: 940px) {
+  .wd-ov-stages { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .wd-ov-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 760px) {
+  .wd-ov-modal .wd-modal-body { padding: var(--wd-s-3); }
+  .wd-ov-stages, .wd-ov-grid { grid-template-columns: minmax(0, 1fr); }
+  .wd-ov-foot-hint { display: none; }
+}
 `
-
 
     /* 样式表按区域拆成 4 个源文件（01a–01d），按上面的顺序直接拼接；顺序即 CSS 级联顺序。 */
     const STYLE_SHEET = [STYLE_SHEET_PART_1, STYLE_SHEET_PART_2, STYLE_SHEET_PART_3, STYLE_SHEET_PART_4].join('')

@@ -313,6 +313,15 @@
           }, ic('spark', 14), h('span', null, aiWorkspaceOn ? tr('助手') : 'AI'))
         : null
 
+      // 项目总览：独立于四段步骤条的只读全局入口，放在 AI 助手左侧；窄窗只留图标。
+      const overviewBtn = S.data.project
+        ? h('button', {
+            class: 'wd-ov-trigger', type: 'button', title: tr('项目总览'), 'aria-label': tr('项目总览'),
+            'aria-haspopup': 'dialog', dataset: { overviewBtn: '1' },
+            onClick: e => { e.preventDefault(); openProjectOverview() },
+          }, ic('board', 14), h('span', { class: 'wd-ov-trigger-t' }, tr('总览')))
+        : null
+
       const historyBtn = S.data.project
         ? h('button', { class: 'wd-iconbtn', type: 'button', title: tr('提交历史（对比 / 恢复）'), 'aria-label': tr('提交历史'), 'aria-haspopup': 'dialog', 'aria-expanded': String(!!S.ui.historyOpen), dataset: { historyBtn: '1' }, onClick: () => toggleHistory() }, ic('history', 15))
         : null
@@ -355,7 +364,7 @@
       return h('header', { class: 'wd-topbar' },
         h('div', { class: 'wd-topbar-left' }, brandEl, S.data.project ? projSel : null, savedot),
         h('div', { class: 'wd-topbar-center' }, modeSwitch),
-        h('div', { class: 'wd-topbar-right' }, aiBtn, historyBtn, exportBtn, renderCornerSettings(), moreBtn),
+        h('div', { class: 'wd-topbar-right' }, overviewBtn, overviewBtn ? h('span', { class: 'wd-ov-topbar-sep', 'aria-hidden': 'true' }) : null, aiBtn, historyBtn, exportBtn, renderCornerSettings(), moreBtn),
       )
     }
 

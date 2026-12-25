@@ -10953,5 +10953,123 @@ function cardsBeforeProjects(home) {
   client.render(); await sleep(5)
 }
 
+/* ── 第 89 轮：项目总览（顶栏入口 + 纸面弹层 + 只读派生 + 跳转） ── */
+{
+  for (let i = 0; i < 6 && doc.body.querySelector('.wd-overlay'); i++) client.closeModal(true)
+  const ovNotes = [
+    { id: 'n1', title: '已挂的笔记', content: '正文', kind: 'local', source: {}, tags: [], updatedAt: '2026-12-01T10:00:00Z' },
+    { id: 'n2', title: '已挂的批注', content: '批注', kind: 'zotero-annotation', source: {}, tags: [], updatedAt: '2026-12-02T10:00:00Z' },
+  ]
+  server.project = { id: 'p1', name: '总览测试项目', meta: { docKind: '学术论文', dueDate: '2026-12-31', projectTargetWords: 5000 } }
+  server.notes = JSON.parse(JSON.stringify(ovNotes))
+  server.outline = [
+    { id: 'o1', title: '导论', requirement: '', gist: '', plan: '已有规划', planDoc: null, targetWords: 1000, draft: '这是正文。', noteIds: ['n1', 'n2'], fileIds: [], refKeys: ['ITEM1'], storyboard: [], children: [] },
+    { id: 'o2', title: '未规划章', requirement: '', gist: '', plan: '', planDoc: null, targetWords: 2000, draft: '', noteIds: [], fileIds: [], refKeys: [], storyboard: [], children: [] },
+    { id: 'o3', title: '已写章', requirement: '', gist: '', plan: '有规划', planDoc: null, targetWords: 0, draft: '写好了。', noteIds: [], fileIds: [], refKeys: [], storyboard: [], children: [] },
+  ]
+  S.data.project = JSON.parse(JSON.stringify(server.project))
+  S.data.notes = JSON.parse(JSON.stringify(ovNotes))
+  S.data.files = []
+  S.data.refs = [{ key: 'ITEM1', title: '文献一' }]
+  S.data.outline = JSON.parse(JSON.stringify(server.outline))
+  S.data.outlineRevision = 1
+  S.ui.view = 'project'
+  S.ui.mode = 'library'
+  S.ui.libTab = 'notes'
+  S.ui.noteView = 'list'
+  S.ui.selectedChapterId = 'o1'
+  S.ui.leftOpen = true
+  S.ui.rightOpen = true
+  S.ui.focusMode = false
+  S.transient.ready = true
+  S.cache.candidateCount = null
+  client.render(); await sleep(10)
+
+  const ovBtn89 = host.querySelector('[data-overview-btn]')
+  const aiBtn89 = host.querySelector('[data-ai-global-btn]')
+  const right89 = host.querySelector('.wd-topbar-right')
+  check('第 89 轮：顶栏右侧有可见的「总览」入口，位于 AI 助手左侧并用细线隔开，不在四段步骤条内',
+    !!ovBtn89 && textOf(ovBtn89) === '总览' && !!aiBtn89 && !!right89
+      && right89.children.indexOf(ovBtn89) < right89.children.indexOf(aiBtn89)
+      && !!host.querySelector('.wd-ov-topbar-sep')
+      && !host.querySelector('.wd-flowseg [data-overview-btn]'),
+    { ov: !!ovBtn89, ai: !!aiBtn89, text: ovBtn89 && textOf(ovBtn89) })
+
+  ovBtn89.click(); await sleep(10)
+  const overlay89 = doc.body.querySelector('.wd-overlay')
+  const modal89 = overlay89 && overlay89.querySelector('.wd-modal')
+  const cards89 = overlay89 ? overlay89.querySelectorAll('.wd-ov-card') : []
+  const stage89 = overlay89 ? overlay89.querySelectorAll('.wd-ov-stage') : []
+  check('第 89 轮：点「总览」打开居中纸面弹层（标题、1040 宽、无新状态）',
+    !!overlay89 && !!modal89 && modal89.classList.contains('wd-ov-modal') && String(modal89.style.width) === '1040px'
+      && textOf(overlay89.querySelector('.wd-modal-title')) === '项目总览'
+      && S.ui.mode === 'library' && S.ui.noteView === 'list',
+    { overlay: !!overlay89, width: modal89 && modal89.style.width, mode: S.ui.mode })
+
+  const ovText89 = textOf(overlay89)
+  check('第 89 轮：项目抬头显示名称 / 体裁 / 计划完成 / 全稿字数 / 目标字数',
+    ovText89.includes('总览测试项目') && ovText89.includes('学术论文') && ovText89.includes('计划完成 2026-12-31')
+      && ovText89.includes('全稿') && ovText89.includes('目标 5,000 字'), ovText89.slice(0, 180))
+
+  check('第 89 轮：四段摘要全部派生（素材 / 已规划 2/3 章 / 待写与未提交 / 引用问题）',
+    stage89.length === 4
+      && textOf(stage89[0]).includes('收件箱') && textOf(stage89[0]).includes('未归类')
+      && textOf(stage89[1]).includes('已规划 2/3 章')
+      && textOf(stage89[2]).includes('节待写') && textOf(stage89[2]).includes('节未提交')
+      && textOf(stage89[3]).includes('引用问题 0 处'),
+    stage89.map(textOf))
+
+  check('第 89 轮：章节卡网格按顶层章节渲染，带编号 / 状态 / 标题 / 字数 / 材料计数 / 未规划提示',
+    cards89.length === 3
+      && cards89[0].classList.contains('on') && cards89[0].getAttribute('aria-current') === 'true'
+      && textOf(cards89[0]).includes('导论') && textOf(cards89[0]).includes('1,000')
+      && textOf(cards89[0]).includes('笔记 1') && textOf(cards89[0]).includes('批注 1') && textOf(cards89[0]).includes('文献 1')
+      && textOf(cards89[1]).includes('未规划章') && textOf(cards89[1]).includes('尚未规划 · 去大纲')
+      && !textOf(cards89[0]).includes('尚未规划'),
+    cards89.map(textOf))
+
+  overlay89.querySelector('[data-overview-stage="body"]').click(); await sleep(30)
+  check('第 89 轮：点四段摘要切到对应视图并关闭弹层', !doc.body.querySelector('.wd-overlay') && S.ui.mode === 'body', S.ui.mode)
+
+  const ovBtn89b = host.querySelector('[data-overview-btn]')
+  ovBtn89b.click(); await sleep(10)
+  const overlay89b = doc.body.querySelector('.wd-overlay')
+  overlay89b.querySelector('[data-overview-chapter="o2"]').click(); await sleep(30)
+  check('第 89 轮：点未规划且无正文的章节进入 ② 大纲并选中该章',
+    !doc.body.querySelector('.wd-overlay') && S.ui.mode === 'library' && S.ui.noteView === 'board' && S.ui.selectedChapterId === 'o2',
+    { mode: S.ui.mode, view: S.ui.noteView, sel: S.ui.selectedChapterId })
+
+  const ovBtn89c = host.querySelector('[data-overview-btn]')
+  ovBtn89c.click(); await sleep(10)
+  const overlay89c = doc.body.querySelector('.wd-overlay')
+  overlay89c.querySelector('[data-overview-chapter="o1"]').click(); await sleep(40)
+  check('第 89 轮：点有正文的章节进入 ③ 章节并选中该章',
+    !doc.body.querySelector('.wd-overlay') && S.ui.mode === 'write' && S.ui.selectedChapterId === 'o1',
+    { mode: S.ui.mode, sel: S.ui.selectedChapterId })
+
+  const ovBtn89d = host.querySelector('[data-overview-btn]')
+  ovBtn89d.click(); await sleep(10)
+  const overlay89d = doc.body.querySelector('.wd-overlay')
+  overlay89d.querySelector('[data-overview-continue]').click(); await sleep(40)
+  check('第 89 轮：「继续写」关闭弹层并回到当前选中章（仍是 o1）',
+    !doc.body.querySelector('.wd-overlay') && S.ui.mode === 'write' && S.ui.selectedChapterId === 'o1',
+    { mode: S.ui.mode, sel: S.ui.selectedChapterId })
+
+  // 空项目 + 已归档：空态与禁用主按钮
+  S.data.outline = []
+  S.data.project.archivedAt = '2026-12-20T00:00:00Z'
+  S.ui.mode = 'library'; S.ui.noteView = 'list'; S.ui.selectedChapterId = null
+  client.render(); await sleep(10)
+  host.querySelector('[data-overview-btn]').click(); await sleep(10)
+  const overlay89e = doc.body.querySelector('.wd-overlay')
+  const empty89 = overlay89e && overlay89e.querySelector('.wd-ov-empty')
+  const cont89 = overlay89e && overlay89e.querySelector('[data-overview-continue]')
+  check('第 89 轮：空项目显示空态与「去大纲创建第一章」，归档时主按钮禁用并说明原因',
+    !!empty89 && textOf(empty89).includes('还没有章节') && textOf(empty89).includes('项目已归档')
+      && !!cont89 && cont89.disabled === true && textOf(cont89) === '去大纲创建第一章',
+    { empty: empty89 && textOf(empty89), disabled: cont89 && cont89.disabled })
+  client.closeModal(true)
+}
+
 console.log(fails ? `\n${fails} 项失败 / 共 ${total} 项` : `\nclient flow ok（${total} 项）`)
 process.exit(fails ? 1 : 0)
