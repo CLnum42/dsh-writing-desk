@@ -170,7 +170,7 @@
 
     /** 引用片段的命中块（卡片顶部；全量正文下面还有高亮）。 */
     function assistantCardHitBlock(ref, label) {
-      const ex = String((ref && ref.excerpt) || '').trim()
+      const ex = assistantRefExcerptDisplay(ref)
       if (!ex) return null
       return h('div', { class: 'wd-aw-card-hit', dataset: { awCardHit: '1' } },
         h('div', { class: 'wd-aw-card-hit-k' }, label || '助手参考的片段'),

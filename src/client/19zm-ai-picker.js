@@ -222,7 +222,10 @@
           const quick = assistantPickerQuickCandidates(s)
           const todo = quick.filter(c => !assistantPickerInScope(s, c.kind, c.id))
           if (todo.length) {
-            const bundle = { __action: 'bundle', title: `一键加入「当前相关」（${todo.length} 项）`, hint: todo.slice(0, 4).map(c => c.title).join('、') + (todo.length > 4 ? ' …' : ''), tag: '一键包' }
+            const counts = {}
+            for (const c of todo) counts[c.kind] = (counts[c.kind] || 0) + 1
+            const summary = Object.keys(counts).map(k => `${assistantPickerKindLabel(k)} ${counts[k]}`).join(' · ')
+            const bundle = { __action: 'bundle', title: `一键加入「当前相关」（${todo.length} 项）`, hint: `未在范围里的 ${todo.length} 项：${summary}`, tag: '一键包' }
             list.push(bundle)
           }
           for (const c of quick) list.push(c)

@@ -143,13 +143,13 @@
     function assistantPickerQuickCandidates(session) {
       const out = []
       const seen = new Set()
-      const push = (kind, id, title, hint, tag) => {
+      const push = (kind, id, title, hint, tag, snippet) => {
         const sid = String(id || '')
         if (!kind || !sid) return
         const key = kind + '|' + sid
         if (seen.has(key)) return
         seen.add(key)
-        out.push({ kind, id: sid, title: String(title || '未命名'), hint: hint || '', tag: tag || '' })
+        out.push({ kind, id: sid, title: String(title || '未命名'), hint: hint || '', tag: tag || '', snippet: String(snippet || '') })
       }
       for (const it of assistantScopeOfSession(session).items) {
         const title = assistantScopeResolveItem(it.kind, it.id, it.title)
@@ -170,7 +170,8 @@
             const n = (S.data.notes || []).find(x => x && String(x.id) === nid)
             if (!n) continue
             const isAnn = n.kind === 'zotero-annotation'
-            push(isAnn ? 'annotation' : 'note', n.id, n.title || '未命名笔记', `挂接在「${name}」`, '挂接')
+            const snip = notePreviewPlain(n).slice(0, 44)
+            push(isAnn ? 'annotation' : 'note', n.id, n.title || '未命名笔记', `挂接在「${name}」`, '挂接', snip)
           }
         }
       }
@@ -185,7 +186,8 @@
         .slice(0, 3)
       for (const n of recentNotes) {
         const isAnn = n.kind === 'zotero-annotation'
-        push(isAnn ? 'annotation' : 'note', n.id, n.title || '未命名笔记', isAnn ? '最近更新 · 批注' : '最近更新', '最近')
+        const snip = notePreviewPlain(n).slice(0, 44)
+        push(isAnn ? 'annotation' : 'note', n.id, n.title || '未命名笔记', isAnn ? '最近更新 · 批注' : '最近更新', '最近', snip)
       }
       return out.slice(0, 14)
     }
@@ -302,6 +304,19 @@
     }
 
     /** 把预检结果画成可读摘要 + 明细（右栏账本「发送前预检」用）。 */
+    /** 引用摘要的展示文本：去掉 Zotero 导出痕迹（Referred in 回链 / 引文括号 / 图片占位）与 wiki 引用标记，只留可读内容。 */
+    function assistantRefExcerptDisplay(ref) {
+      let t = String((ref && ref.excerpt) || '')
+      const kind = ref && ref.sourceType
+      if (kind === 'note' || kind === 'annotation') {
+        t = t.replace(/\s*Referred in\s+[\s\S]*$/, ' ')
+          .replace(/\[图片批注(?:\s*·\s*p\.([^\]]+))?\]/g, (m, pg) => pg ? `〔图片 p.${pg}〕` : '〔图片批注〕')
+          .replace(/📍\s*引自[:：]?\s*/g, '')
+          .replace(/[（(][^()（）]{0,90}?(?:19|20)\d{2}[a-z]?,\s*pp?\.\s*[\d\-–—]+[^()（）]{0,24}[)）]/g, ' ')
+      }
+      return t.replace(/\[\[cite:[^\]]+\]\]/g, '').replace(/\[\^\d+\]/g, '').replace(/\s+/g, ' ').trim()
+    }
+
     function assistantScopePreviewNode(session) {
       const st = assistantV2State
       const pv = st.scopePreview

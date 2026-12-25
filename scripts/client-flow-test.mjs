@@ -1726,7 +1726,7 @@ const factorySrc = `
     matItem, pickerMatches, citePickerScopeInfo, buildBodyCitationsModel, buildBodyCitationsBody, checksPanelNodes, openMaterialRefsView, localFileImportKind, importFileList, pickFiles,
     openZoteroSyncModal, openRefSyncResultModal, refSyncChangeTotal,
     openRefOverrideModal, renderRefDetail, openLibDetail, closeLibDetail, openDetailInBoard, renderPaneTitleBack,
-    assistantV2RefNode,
+    assistantV2RefNode, assistantRefExcerptDisplay,
     openProjectSettings, openTrashModal, openDataPanel, deleteProjectFlow, patchProjectFlag,
     openProjectTitleModal, commitProjectTitle, syncProjectTitleDom,
     openNoteHistoryModal, openChapterHistoryModal, refreshBackupHealth,
@@ -8917,6 +8917,27 @@ function cardsBeforeProjects(home) {
       && !!taAfterOk && host.querySelector('.wd-aw-st-composer textarea') === taAfterOk,
     { calls: server.previewCalls, ready: !!host.querySelector('[data-aw-preflight="ready"]') })
   server.__failPreview = 0
+
+  // UI 修复回归：选择器浮层令牌作用域、引用条目两行布局、摘要去 Zotero 导出痕迹
+  const cssScopeSrc = ['01a-styles.js', '01d-styles-paper-rich.js'].map(n => fs.readFileSync(path.join(dir, n), 'utf8')).join('\n')
+  check('选择器 body 浮层纳入 WD_TOKEN_SCOPE 并补盒模型 / 字体继承（否则背景透明、排版散架）',
+    /WD_TOKEN_SCOPE = '[^']*\.wd-aw-picker'/.test(cssScopeSrc)
+      && /\.wd-aw-picker, \.wd-aw-picker \* \{ box-sizing: border-box; \}/.test(cssScopeSrc))
+  const cleanEx = client.assistantRefExcerptDisplay({
+    sourceType: 'note',
+    excerpt: '闵福德：不在乎学术成就 [图片批注 · p.6] (朱振武 和 闵福德, 2017, p. 6) Referred in 第三章 闵福德的多元观念/3.1.1',
+  })
+  const cleanCh = client.assistantRefExcerptDisplay({ sourceType: 'chapter', excerpt: '上述结果[[cite:EGB7QTKK]]与[^1]一致' })
+  check('引用摘要清洗：去掉 Referred in 回链与引文括号、图片占位转短记号；正文引用标记不显示原始码',
+    cleanEx.includes('闵福德：不在乎学术成就') && !/Referred in|朱振武 和 闵福德/.test(cleanEx) && cleanEx.includes('〔图片 p.6〕')
+      && cleanCh === '上述结果与一致',
+    { cleanEx, cleanCh })
+  const refLayoutNode = client.assistantV2RefNode({ sourceType: 'chapter', sourceId: 'c1', title: '五、讨论', chars: 120, excerpt: '正文[[cite:ABC]]', included: true }, 1)
+  check('右栏引用条目分两行：标题行（编号 / 类名 / 标题）+ 信息行（字数 · 钉住 / 定位原文）',
+    !!refLayoutNode.querySelector('.wd-aw-ref-line') && !!refLayoutNode.querySelector('.wd-aw-ref-foot')
+      && !refLayoutNode.querySelector('.wd-aw-ref-line .wd-aw-ref-meta')
+      && !!refLayoutNode.querySelector('.wd-aw-ref-foot .wd-aw-ref-meta')
+      && !textOf(refLayoutNode.querySelector('.wd-aw-ref-ex')).includes('[[cite:'))
 
   // 清理回初始态
   if (doc.body.querySelector('.wd-modal')) { const cb = [...doc.body.querySelector('.wd-modal').querySelectorAll('.wd-btn')].find(b => textOf(b) === '关闭'); if (cb) fire(cb, 'click', {}) }

@@ -352,8 +352,10 @@ async function runArtifactMutation({ busy, confirm, requestId, artifactId, call,
           citeNo ? h('span', { class: 'wd-aw-cite wd-aw-ref-cite', dataset: { awRefCite: '1' } }, 'R' + citeNo) : null,
           h('span', { class: 'wd-aw-ref-kind' }, ASSISTANT_V2_REF_LABELS[ref.sourceType] || ref.sourceType || '来源'),
           titleNode,
-          pinnedOrigin ? h('span', { class: 'wd-aw-ref-pinmark', dataset: { awRefPinned: '1' }, title: '作者钉住：每一轮都优先送入（预算内）' }, '钉住') : null,
+        ),
+        h('div', { class: 'wd-aw-ref-foot' },
           h('span', { class: 'wd-aw-ref-meta' }, metaText),
+          pinnedOrigin ? h('span', { class: 'wd-aw-ref-pinmark', dataset: { awRefPinned: '1' }, title: '作者钉住：每一轮都优先送入（预算内）' }, '钉住') : null,
           !omitted && !pinnedNow ? h('button', {
             class: 'wd-aw-ref-pin', type: 'button', dataset: { awRefPin: '1' }, title: '钉住：之后每一轮都优先送入这条参考（每会话最多 20 条）',
             onClick: e => { if (e && e.stopPropagation) e.stopPropagation(); assistantV2AddPins(session, [ref]) },
@@ -363,7 +365,7 @@ async function runArtifactMutation({ busy, confirm, requestId, artifactId, call,
             onClick: e => { if (e && e.stopPropagation) e.stopPropagation(); assistantV2LocateReference(ref) },
           }, '定位原文') : null,
         ),
-        h('div', { class: 'wd-aw-ref-ex' }, String(ref.excerpt || '').slice(0, 180) + (String(ref.excerpt || '').length > 180 ? '…' : '')),
+        h('div', { class: 'wd-aw-ref-ex' }, (() => { const t = assistantRefExcerptDisplay(ref); return t.slice(0, 180) + (t.length > 180 ? '…' : '') })()),
       )
     }
 
