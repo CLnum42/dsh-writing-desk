@@ -39,9 +39,10 @@ function insertRichImageFigure(handle) {
     if (file.size > 25 * 1024 * 1024) { toast('图片不能超过 25MB', 'warn'); return }
     try {
       toast('正在插入图片…')
-      const r = await uploadFileRaw(file, file.name)
+      const r = await uploadFileRaw(file, file.name, undefined, pid)
       const rec = r && r.file
       if (!rec) throw new Error('上传失败')
+      if (!S.data.project || S.data.project.id !== pid) return
       if (!S.data.files) S.data.files = []
       if (!S.data.files.some(f => f.id === rec.id)) S.data.files.push(rec)
       const id = 'fig_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6)
@@ -52,7 +53,7 @@ function insertRichImageFigure(handle) {
       const opened = openRichEditorCaption(handle, 'figure', id)
       if (!opened) { try { handle.focus() } catch { /* ignore */ } }
     } catch (e) {
-      toast('插入图片失败：' + (e && e.message ? e.message : '未知错误'), 'err')
+      if (S.data.project && S.data.project.id === pid) toast('插入图片失败：' + (e && e.message ? e.message : '未知错误'), 'err')
     }
   })
   input.click()

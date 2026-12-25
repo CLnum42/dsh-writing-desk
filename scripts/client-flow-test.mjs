@@ -1407,6 +1407,7 @@ function makeFetch() {
     }
     const rawUpHit = p.match(/^\/projects\/p1\/files\/raw-upload(\?.*)?$/)
     if (method === 'POST' && rawUpHit) {
+      if (server.rawUploadGate) await server.rawUploadGate
       const qsp = new URLSearchParams(String(url).split('?')[1] || '')
       const fname = qsp.get('name') || '文件'
       server.rawUploads = server.rawUploads || []
@@ -1505,7 +1506,7 @@ const factorySrc = `
     buildArgumentStructure, argumentTopicSentence, openArgumentDiagnosis, renderArgumentStructureBlock, renderBodyRightTabs, bodyRightTabKey,
     boardRightTabKey, boardAnnoList, boardChatList, boardPlanApplyMaterialDrop, annotationCitationFor, annotationQuoteText, chatSessionInsertText,
     isZoteroSourcedNote, noteHasShotPlaceholder, newZoteroFigureId, materializeZoteroShotFile, buildNoteInsertBlocks, insertNoteFullIntoChapter, insertZoteroShotIntoChapter, insertZoteroShotAtHandle, noteDropWithZoteroShots, openZoteroShotPicker,
-    loadProjects, openNewProjectModal, quickJumpCommands, SHORTCUT_HOST_TAKEN, homeWritingActivityStale, homeWcAtLabel, focusBodyForSkipLink,
+    loadProjects, openNewProjectModal, quickJumpCommands, SHORTCUT_HOST_TAKEN, homeWritingActivityStale, homeWcAtLabel, focusBodyForSkipLink, insertRichImageFigure,
     currentPaneLayoutKey, applyPaneLayout, savePaneLayoutSnapshot, readPaneLayouts, syncPaneLayoutForView, saveUiPrefs,
   }
 `
@@ -10550,6 +10551,38 @@ function cardsBeforeProjects(home) {
   if (saved81.serverAw === undefined) delete server.aiWorkspace
   else server.aiWorkspace = saved81.serverAw
   client.closeModal(true); await sleep(5)
+  client.render(); await sleep(5)
+}
+
+/* ── 第 82 轮：富文本插图上传在途切项目，旧项目返回的文件不得写进新项目 files ── */
+{
+  const saved82 = { project: S.data.project, files: S.data.files, serverFiles: JSON.parse(JSON.stringify(server.files || [])), rawUploads: server.rawUploads ? JSON.parse(JSON.stringify(server.rawUploads)) : undefined }
+  S.data.project = { id: 'p1', name: '旧项目插图测试' }
+  S.data.files = []
+  server.files = []
+  let release82 = null
+  server.rawUploadGate = new Promise(res => { release82 = res })
+  client.insertRichImageFigure({ view: {} })
+  const fileInput82 = doc.body.children.slice().reverse().find(c => c && c.tagName === 'INPUT')
+  if (fileInput82) {
+    fileInput82.files = [{ name: 'old82.png', type: 'image/png', size: 120 }]
+    fire(fileInput82, 'change')
+  }
+  await sleep(10)
+  S.data.project = { id: 'p2', name: '新项目插图测试' }
+  const p2Files82 = [{ id: 'f_p2_keep82', name: '新项目已有文件.png' }]
+  S.data.files = p2Files82
+  if (release82) release82()
+  server.rawUploadGate = null
+  await sleep(20)
+  check('第 82 轮：富文本插图上传在途切项目，不再把旧项目文件写进新项目 files 列表',
+    !!S.data.project && S.data.project.id === 'p2' && S.data.files === p2Files82 && S.data.files.length === 1 && S.data.files[0].id === 'f_p2_keep82',
+    S.data.files)
+  S.data.project = saved82.project
+  S.data.files = saved82.files
+  server.files = saved82.serverFiles
+  if (saved82.rawUploads === undefined) delete server.rawUploads
+  else server.rawUploads = saved82.rawUploads
   client.render(); await sleep(5)
 }
 
