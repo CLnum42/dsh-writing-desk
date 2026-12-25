@@ -228,7 +228,7 @@
       )
     }
 
-    /** 全屏工作台自己的顶条：← 返回写作 ｜《项目名》· 写作助手 ｜ 模型 / 保存状态 ｜ 左右栏开关（窄窗显示三段切换）。 */
+    /** 全屏工作台自己的顶条：← 返回写作 ｜《项目名》· 写作助手 ｜ 模型 / 保存状态（窄窗显示三段切换；宽屏左右栏开合走边界把手，不在顶条放列开关）。 */
     function renderAssistantStudioTopbar() {
       const st = S.ui.awStudio
       const proj = S.data.project || {}
@@ -241,15 +241,6 @@
             onClick: () => { st.narrow = val; render() },
           }, label)))
         : null
-      const colBtn = (key, icon, label, on) => h('button', {
-        class: 'wd-iconbtn wd-aw-st-colbtn' + (on ? ' is-on' : ''), type: 'button', title: (on ? '收起' : '展开') + label, 'aria-label': (on ? '收起' : '展开') + label,
-        'aria-pressed': on ? 'true' : 'false', dataset: { awColBtn: key },
-        onClick: () => {
-          if (key === 'left') st.left = !st.left
-          else st.right = !st.right
-          render()
-        },
-      }, ic(icon, 14))
       return h('header', {
         class: 'wd-aw-st-top',
         onKeyDown: e => {
@@ -270,13 +261,68 @@
         h('div', { class: 'wd-aw-st-top-r' },
           h('span', { class: 'wd-aw-st-model', title: '当前使用的模型（在设置 → AI 里切换）' }, modelLabel),
           (() => { try { return typeof renderSaveDot === 'function' ? renderSaveDot({ compact: true }) : null } catch { return null } })(),
-          narrow ? null : colBtn('left', 'left', '对话列表', st.left !== false),
-          narrow ? null : colBtn('right', 'right', '范围账本', st.right !== false),
         ),
       )
     }
 
-    /** 全屏工作台主体：三栏（左对话列表 / 中对话 / 右范围账本）。顶条由外层 .wd-app 单独渲染，这里不再重复渲染。 */
+    /** 全屏工作台左 / 右栏是否展开（宽屏状态；窄窗改由顶条分段切换）。 */
+    function assistantStudioColOpen(side) {
+      return side === 'left' ? S.ui.awStudio.left !== false : S.ui.awStudio.right !== false
+    }
+
+    /** 全屏工作台边界把手：与 ② 大纲 / ④ 全稿同一枚 `.wd-pane-edge`（开时骑在栏间留白上、收起后贴工作区边缘，chevron 随状态反向）。 */
+    function assistantStudioEdge(side) {
+      return renderPaneEdge(side, {
+        open: assistantStudioColOpen(side),
+        assist: false,
+        name: side === 'left' ? '对话列表' : '范围账本',
+        className: 'wd-aw-st-edge',
+        onClick: () => assistantStudioToggleCol(side),
+      })
+    }
+
+    /** 收起 / 展开全屏工作台的左或右栏：只改状态与 DOM 类（不整页 render），让栏宽、透明度与把手位置按 --wd-dur 走完，输入框焦点与草稿不丢。 */
+    function assistantStudioToggleCol(side) {
+      if (side !== 'left' && side !== 'right') return
+      const next = !assistantStudioColOpen(side)
+      S.ui.awStudio[side] = next
+      const wrap = rootEl && rootEl.querySelector ? rootEl.querySelector('[data-assistant-studio]') : null
+      if (!wrap || wrap.getAttribute('data-narrow') === '1') { render(); return }
+      assistantStudioApplyCol(wrap, side, next)
+    }
+
+    /** 把某一侧的开合同步到已渲染的工作台：宽屏两栏始终在 DOM 里，收起时折叠宽度并置 inert / aria-hidden。 */
+    function assistantStudioApplyCol(wrap, side, open) {
+      wrap.classList.toggle(side === 'left' ? 'is-left-off' : 'is-right-off', !open)
+      const col = wrap.querySelector(side === 'left' ? '.wd-aw-st-left' : '.wd-aw-st-right')
+      if (col) {
+        if (open) { col.removeAttribute('inert'); col.removeAttribute('aria-hidden') }
+        else {
+          const focusIn = typeof col.contains === 'function' && typeof document !== 'undefined' && col.contains(document.activeElement)
+          col.setAttribute('inert', '')
+          col.setAttribute('aria-hidden', 'true')
+          if (focusIn) {
+            const btn0 = wrap.querySelector('.wd-aw-st-edge.is-' + side)
+            if (btn0 && typeof btn0.focus === 'function') { try { btn0.focus({ preventScroll: true }) } catch { /* ignore */ } }
+          }
+        }
+      }
+      const btn = wrap.querySelector('.wd-aw-st-edge.is-' + side)
+      if (!btn) return
+      const label = side === 'left' ? '对话列表' : '范围账本'
+      const key = side === 'left' ? '[' : ']'
+      btn.setAttribute('aria-expanded', String(open))
+      btn.setAttribute('aria-label', `${open ? '收起' : '展开'}${label}`)
+      btn.title = `${open ? '收起' : '展开'}${label}（⌥⌘${key}）`
+      btn.classList.toggle('is-open', open)
+      btn.classList.toggle('is-closed', !open)
+      const ico = btn.querySelector('.wd-ic')
+      const iconName = side === 'left' ? (open ? 'left' : 'right') : (open ? 'right' : 'left')
+      if (ico && typeof ICONS !== 'undefined' && ICONS[iconName]) ico.innerHTML = ICONS[iconName]
+    }
+
+    /** 全屏工作台主体：三栏（左对话列表 / 中对话 / 右范围账本）。顶条由外层 .wd-app 单独渲染，这里不再重复渲染。
+     *  宽屏下左 / 右栏始终渲染（收起由 `.is-left-off` / `.is-right-off` 折叠宽度，保证展开 / 收起有过渡动画，边界把手在栏间与工作区边缘之间移动）；窄窗仍单栏。 */
     function renderAssistantStudio() {
       const st = assistantV2State
       const ws = st.workspace
@@ -287,8 +333,14 @@
       const leftOn = ui.left !== false
       const rightOn = ui.right !== false
       const col = narrow ? (['left', 'center', 'right'].includes(ui.narrow) ? ui.narrow : 'center') : 'center'
+      const leftCol = assistantStudioLeft(ws, ws && ws.activeSessionId)
+      const rightCol = assistantCardStudioStack().length ? assistantStudioCardColumn() : assistantStudioLedger(session)
+      if (!narrow) {
+        if (!leftOn) { leftCol.setAttribute('inert', ''); leftCol.setAttribute('aria-hidden', 'true') }
+        if (!rightOn) { rightCol.setAttribute('inert', ''); rightCol.setAttribute('aria-hidden', 'true') }
+      }
       const wrap = h('div', {
-        class: 'wd-aw-st' + (narrow ? ' is-narrow' : '') + (leftOn ? '' : ' is-left-off') + (rightOn ? '' : ' is-right-off') + (narrow ? ' is-col-' + col : ''),
+        class: 'wd-aw-st' + (narrow ? ' is-narrow is-col-' + col : (leftOn ? '' : ' is-left-off') + (rightOn ? '' : ' is-right-off')),
         dataset: { assistantStudio: '1', narrow: narrow ? '1' : '0', col },
         onKeyDown: e => {
           if (e && e.key === 'Escape' && !e.isComposing && !e.defaultPrevented && (!modalStack || !modalStack.length)) {
@@ -300,11 +352,9 @@
         },
       },
         h('div', { class: 'wd-aw-st-body' },
-          (!narrow && leftOn) || (narrow && col === 'left') ? assistantStudioLeft(ws, ws && ws.activeSessionId) : null,
-          assistantStudioCenter(session, ws, object),
-          (!narrow && rightOn) || (narrow && col === 'right')
-            ? (assistantCardStudioStack().length ? assistantStudioCardColumn() : assistantStudioLedger(session))
-            : null,
+          narrow
+            ? (col === 'left' ? leftCol : col === 'right' ? rightCol : assistantStudioCenter(session, ws, object))
+            : [leftCol, assistantStudioCenter(session, ws, object), rightCol, assistantStudioEdge('left'), assistantStudioEdge('right')],
         ),
       )
       assistantV2WireListScroll()

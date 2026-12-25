@@ -8287,10 +8287,60 @@ function cardsBeforeProjects(home) {
       && !!p1Right.querySelector('[data-aw-scope-add]')
       && textOf(host.querySelector('[data-aw-scope-chip]')).includes('范围 2 项') && textOf(host.querySelector('[data-aw-scope-chip]')).includes('必送 1'),
     textOf(p1Right || host).slice(0, 160))
-  check('P1：全屏中栏有输入框、发送按钮、返回写作按钮；左栏有新建对话与列开关',
+  check('P1：全屏中栏有输入框、发送按钮、返回写作按钮；左栏有新建对话；左右栏开合统一走边界把手（顶条不再放列开关）',
     !!host.querySelector('.wd-aw-st-composer textarea') && !!host.querySelector('.wd-aw-st-composer [data-aw-send]')
       && !!host.querySelector('[data-aw-studio-back]') && !!host.querySelector('[data-aw-new]')
-      && !!host.querySelector('[data-aw-col-btn="left"]') && !!host.querySelector('[data-aw-col-btn="right"]'))
+      && !host.querySelector('[data-aw-col-btn]')
+      && host.querySelector('.wd-aw-st-edge.is-left').parentElement.classList.contains('wd-aw-st-body')
+      && host.querySelector('.wd-aw-st-edge.is-right').parentElement.classList.contains('wd-aw-st-body')
+      && host.querySelector('.wd-aw-st-edge.is-left').classList.contains('wd-pane-edge')
+      && host.querySelector('.wd-aw-st-edge.is-right').classList.contains('wd-pane-edge')
+      && host.querySelector('.wd-aw-st-edge.is-left').getAttribute('data-pane-edge') === 'left'
+      && host.querySelector('.wd-aw-st-edge.is-right').getAttribute('data-pane-edge') === 'right'
+      && host.querySelector('.wd-aw-st-edge.is-left').classList.contains('is-open')
+      && host.querySelector('.wd-aw-st-edge.is-left').getAttribute('aria-expanded') === 'true'
+      && String(host.querySelector('.wd-aw-st-edge.is-left').title).includes('收起对话列表')
+      && String(host.querySelector('.wd-aw-st-edge.is-right').title).includes('收起范围账本'))
+  {
+    // 左右栏边界把手：与 ② 大纲 / ④ 全稿同一枚 .wd-pane-edge；开合只切 DOM 类（不整页 render），输入框节点与草稿不丢
+    const wrapEl = host.querySelector('[data-assistant-studio]')
+    const leftEdge = host.querySelector('.wd-aw-st-edge.is-left')
+    const rightEdge = host.querySelector('.wd-aw-st-edge.is-right')
+    const leftCol = host.querySelector('.wd-aw-st-left')
+    const rightCol = host.querySelector('.wd-aw-st-right')
+    const ta0 = host.querySelector('.wd-aw-st-composer textarea')
+    ta0.value = '草稿保留测试'
+    fire(leftEdge, 'click', {})
+    check('P1：点左边界把手收起左栏（is-left-off + inert / aria-hidden、把手贴边并翻向右；不整页重绘，输入框节点与草稿保留）',
+      client.S.ui.awStudio.left === false && wrapEl.classList.contains('is-left-off')
+        && leftCol.hasAttribute('inert') && leftCol.getAttribute('aria-hidden') === 'true'
+        && leftEdge.classList.contains('is-closed') && leftEdge.classList.contains('is-open') === false
+        && leftEdge.getAttribute('aria-expanded') === 'false' && String(leftEdge.title).includes('展开对话列表') && String(leftEdge.title).includes('⌥⌘[')
+        && host.querySelector('.wd-aw-st-composer textarea') === ta0 && ta0.value === '草稿保留测试'
+        && leftEdge.querySelector('.wd-ic') !== null,
+      { left: client.S.ui.awStudio.left, inert: leftCol.hasAttribute('inert') })
+    fire(leftEdge, 'click', {})
+    check('P1：再点左边界把手展开左栏（移除 is-left-off / inert，把手回到栏间并翻回左）',
+      client.S.ui.awStudio.left === true && !wrapEl.classList.contains('is-left-off')
+        && !leftCol.hasAttribute('inert') && !leftCol.hasAttribute('aria-hidden')
+        && leftEdge.classList.contains('is-open') && leftEdge.getAttribute('aria-expanded') === 'true'
+        && leftEdge.querySelector('.wd-ic') !== null,
+      { left: client.S.ui.awStudio.left, inert: leftCol.hasAttribute('inert') })
+    // 右边界把手 + ⌥⌘] 同一套动作：收起的是全屏工作台的右栏，不改写作视图的 S.ui.rightOpen
+    const writeRightBefore = client.S.ui.rightOpen
+    client.togglePane('right')
+    check('P1：全屏助手里 ⌥⌘] 收起右栏（走同一把边界把手；is-right-off + inert，不改写作视图的 rightOpen）',
+      client.S.ui.awStudio.right === false && wrapEl.classList.contains('is-right-off')
+        && rightCol.hasAttribute('inert') && rightCol.getAttribute('aria-hidden') === 'true'
+        && rightEdge.classList.contains('is-closed') && rightEdge.getAttribute('aria-expanded') === 'false'
+        && client.S.ui.rightOpen === writeRightBefore,
+      { right: client.S.ui.awStudio.right, writeRight: client.S.ui.rightOpen })
+    fire(rightEdge, 'click', {})
+    check('P1：再点右边界把手展开右栏（移除 is-right-off，账本仍在原节点里）',
+      client.S.ui.awStudio.right === true && !wrapEl.classList.contains('is-right-off')
+        && !rightCol.hasAttribute('inert') && !rightCol.hasAttribute('aria-hidden')
+        && rightEdge.classList.contains('is-open') && rightEdge.getAttribute('aria-expanded') === 'true')
+  }
   {
     // 范围开关：取消「只在范围内找」→ PATCH scope {bounded:false}，成功后本地会话范围 bounded=false
     const boundCk = host.querySelector('[data-aw-scope-bound]')

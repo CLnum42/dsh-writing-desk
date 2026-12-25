@@ -154,6 +154,11 @@
 
 
     function togglePane(which) {
+      // 全屏助手：左右栏开合复用同一对边界把手与 ⌥⌘[ / ⌥⌘]（窄窗由顶条分段切换，不响应栏快捷键）
+      if ((which === 'left' || which === 'right') && typeof assistantStudioActive === 'function' && assistantStudioActive()) {
+        if (!narrowStudioCols() && typeof assistantStudioToggleCol === 'function') assistantStudioToggleCol(which)
+        return
+      }
       const wasFocus = !!S.ui.focusMode
       if (which === 'focus') {
         S.ui.focusMode = !S.ui.focusMode
