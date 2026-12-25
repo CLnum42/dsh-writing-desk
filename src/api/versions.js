@@ -4,7 +4,7 @@ import { collectIssues, formatDocument } from '../citations.js'
 import { buildMarkdown, parseBlocks } from '../docx.js'
 import { normalizeStyleProfile, resolveStyleProfile, layoutTokens } from '../shared/style-profiles.js'
 import { runAcademicChecks } from '../shared/academic-checks.js'
-import { createSnapshot } from '../versions.js'
+import { createSnapshot, updateVersionMeta as applyVersionMeta, restoreVersionPart as applyVersionRestore } from '../versions.js'
 import { buildProjectExport, openExportPath } from '../export-service.js'
 import { previewExportImport as previewImportFile, applyExportImport as applyImportFile } from '../export-import.js'
 
@@ -21,7 +21,7 @@ export function createVersionHandlers(shared) {
       const reason = body.reason || 'manual'
       const out = await store.withProject(id, async () => {
         const project = mustWritableProject(id)
-        const entry = createSnapshot(store, id, { label: body.label, reason })
+        const entry = createSnapshot(store, id, { label: body.label, reason, note: body.note })
         if (reason === 'commit' && entry && entry.unchanged) {
           throw new HttpError(409, '当前内容与最新提交一致，没有需要提交的修改')
         }
@@ -36,6 +36,28 @@ export function createVersionHandlers(shared) {
         }
       }
       delete out._projectName
+      return out
+    },
+
+    async updateVersionMeta(id, vid, body) {
+      if (!/^[\w-]+$/.test(vid)) throw new HttpError(400, '无效的版本 ID')
+      const patch = body && typeof body === 'object' ? body : {}
+      if (patch.label !== undefined && !String(patch.label || '').trim()) throw new HttpError(400, '版本名称不能为空')
+      const out = await store.withProject(id, async () => {
+        mustWritableProject(id)
+        const res = applyVersionMeta(store, id, vid, patch)
+        if (!res) throw new HttpError(404, '版本不存在')
+        return res
+      })
+      return out
+    },
+
+    async restoreVersionPart(id, vid, body) {
+      if (!/^[\w-]+$/.test(vid)) throw new HttpError(400, '无效的版本 ID')
+      const out = await store.withProject(id, async () => {
+        mustWritableProject(id)
+        return applyVersionRestore(store, id, vid, body || {})
+      })
       return out
     },
 

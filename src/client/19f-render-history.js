@@ -108,7 +108,12 @@
                     onClick: e => e.stopPropagation(),
                     onChange: e => toggleVersionPick(v.id, e.target.checked),
                   }),
-                  h('span', null, v.label || '未命名版本'),
+                  h('span', { class: 'wd-vhist-name' }, v.label || '未命名版本'),
+                  h('button', {
+                    type: 'button', class: 'wd-iconbtn wd-vhist-edit', title: '重命名 / 写备注',
+                    'aria-label': `重命名或写备注：${v.label || '未命名版本'}`,
+                    onClick: e => { if (e && typeof e.stopPropagation === 'function') e.stopPropagation(); openVersionMetaDialog(v) },
+                  }, ic('pen', 12)),
                 ),
                 h('div', { class: 's' },
                   h('span', null, fmtTime(v.createdAt)),
@@ -116,6 +121,7 @@
                   isAiVersion(v) ? h('span', { class: 'wd-badge wd-badge-accent', title: 'AI 写入前自动保存的快照' }, 'AI') : isAutoVersion(v) ? h('span', { class: 'wd-badge wd-badge-warn' }, '自动') : (v.reason === 'commit' ? h('span', { class: 'wd-badge wd-badge-accent' }, '提交') : h('span', { class: 'wd-badge' }, '手动')),
                 ),
                 h('div', { class: 'x' }, `${v.writtenCount ?? '—'}/${v.chapterCount ?? '—'} 节有内容 · 点击与当前内容对比 / 恢复`),
+                v.note ? h('div', { class: 'wd-vhist-note', title: v.note }, v.note) : null,
               ))
             : all.length ? emptyState({ icon: 'search', title: '该筛选条件下没有版本。' }) : emptyState({ icon: 'history', title: '还没有提交历史', hint: '写完后点「版本提交」保存整书版本，可随时对比或恢复。' }),
         ),

@@ -1,8 +1,11 @@
 import { createHash } from 'node:crypto'
 import { genId } from './store.js'
-import { flattenOutline, countWords, totalWords, cloneOutline, draftFingerprint, commentFingerprint } from './outline.js'
+import { flattenOutline, countWords, totalWords, cloneOutline, draftFingerprint, commentFingerprint, findChapter, makeChapter } from './outline.js'
 import { str } from './util.js'
 import { frozenRefsOf } from './ref-freeze.js'
+import { HttpError } from './http.js'
+import { markdownToRichDoc } from './shared/rich-text.js'
+import { vdiffRestoreParagraph } from './shared/version-diff.js'
 
 /** 自动快照（AI 生成 / 修订 / 全文生成 / 恢复前的备份）每个项目最多保留的个数；手动快照不裁剪。 */
 export const AUTO_SNAPSHOT_KEEP = 20
@@ -39,7 +42,7 @@ function sameAsLatestCommit(chapters, latestCommit) {
   return true
 }
 
-export function createSnapshot(store, id, { label, reason } = {}) {
+export function createSnapshot(store, id, { label, reason, note } = {}) {
   const chapters = store.getOutline(id)
   const index = store.getVersionIndex(id)
   const hash = contentHash(chapters)
@@ -69,6 +72,7 @@ export function createSnapshot(store, id, { label, reason } = {}) {
     id: genId('v'),
     label: str(label).trim() || defaultVersionLabel(reason, now),
     reason: reason || 'manual',
+    ...(str(note).trim() ? { note: str(note).trim().slice(0, 500) } : {}),
     createdAt: now.toISOString(),
     wordCount: totalWords(chapters),
     chapterCount: flat.length,
@@ -128,6 +132,8 @@ export function defaultVersionLabel(reason, date = new Date()) {
       return '导入外部修改前（自动）'
     case 'before-replace':
       return '全书替换前（自动）'
+    case 'before-conflict-overwrite':
+      return '冲突覆盖前（自动）'
     case 'commit': {
       const d = date instanceof Date && !Number.isNaN(date.getTime()) ? date : new Date()
       const p = n => String(n).padStart(2, '0')
@@ -135,5 +141,143 @@ export function defaultVersionLabel(reason, date = new Date()) {
     }
     default:
       return '手动快照'
+  }
+}
+
+/** 只修改版本展示元信息（名称 / 备注，可清空备注），同时更新索引与快照文件，不改正文 blob。 */
+export function updateVersionMeta(store, id, vid, patch = {}) {
+  const index = store.getVersionIndex(id)
+  const i = index.findIndex(v => v && v.id === vid)
+  if (i < 0) return null
+  const next = { ...index[i] }
+  if (patch && Object.prototype.hasOwnProperty.call(patch, 'label')) {
+    const label = str(patch.label).trim().slice(0, 80)
+    if (!label) throw new HttpError(400, '版本名称不能为空')
+    next.label = label
+  }
+  if (patch && Object.prototype.hasOwnProperty.call(patch, 'note')) {
+    const note = str(patch.note).trim().slice(0, 500)
+    if (note) next.note = note
+    else delete next.note
+  }
+  index[i] = next
+  store.saveVersionIndex(id, index)
+  if (typeof store.updateVersionSnapshotMeta === 'function') {
+    store.updateVersionSnapshotMeta(id, vid, { label: next.label, note: next.note || '' })
+  }
+  return { version: next, versions: index }
+}
+
+const CHAPTER_RESTORE_KEYS = ['title', 'requirement', 'gist', 'plan', 'planDoc', 'targetWords', 'draft', 'doc', 'comments', 'noteIds', 'noteGaps', 'fileIds', 'refKeys', 'storyboard']
+
+function chapterRestoreShape(node) {
+  const out = {}
+  for (const key of CHAPTER_RESTORE_KEYS) {
+    const v = node && node[key]
+    if (v === undefined || v === null || v === '') continue
+    out[key] = v
+  }
+  return out
+}
+
+function replaceChapterNode(nodes, chapterId, nextNode) {
+  return (Array.isArray(nodes) ? nodes : []).map(n => {
+    if (!n || typeof n !== 'object') return n
+    if (n.id === chapterId) return nextNode
+    if (Array.isArray(n.children) && n.children.length) return { ...n, children: replaceChapterNode(n.children, chapterId, nextNode) }
+    return n
+  })
+}
+
+/**
+ * 局部恢复：从某个历史版本（默认 vid，也可 fromVersionId 指定另一版本）恢复一章或其中一段到当前内容。
+ * - 只替换目标章节 / 目标段落，其他章节保持当前内容不动；
+ * - 写入前检测当前章节草稿指纹（expectedDraftHash），已被改动时 409 VERSION_RESTORE_CONFLICT，不静默覆盖；
+ * - 写入前自动保存 before-restore 快照，可用 beforeVersionId 整书回滚。
+ */
+export function restoreVersionPart(store, id, vid, opts = {}) {
+  const chapterId = String((opts && opts.chapterId) || '')
+  if (!chapterId || !/^[\w-]+$/.test(chapterId)) throw new HttpError(400, '无效的章节 ID')
+  const scope = opts.scope === 'paragraph' ? 'paragraph' : 'chapter'
+  const sourceId = String((opts && opts.fromVersionId) || vid)
+  if (!/^[\w-]+$/.test(sourceId)) throw new HttpError(400, '无效的版本 ID')
+  const snap = store.getVersionSnapshot(id, sourceId)
+  if (!snap) throw new HttpError(404, '版本不存在')
+  const srcHit = findChapter(snap.chapters || [], chapterId)
+  if (!srcHit) throw new HttpError(404, '该版本中没有这个章节')
+  const chapters = store.getOutline(id)
+  const curHit = findChapter(chapters, chapterId)
+  if (!curHit) {
+    const err = new HttpError(409, '当前大纲中已没有这个章节，无法局部恢复')
+    err.code = 'VERSION_RESTORE_CHAPTER_MISSING'
+    throw err
+  }
+  const curNode = curHit.node
+  if (opts && opts.expectedDraftHash !== undefined && opts.expectedDraftHash !== null) {
+    if (String(opts.expectedDraftHash) !== draftFingerprint(curNode.draft || '')) {
+      const err = new HttpError(409, '当前章节内容已被改动，请重新载入版本对比后再恢复')
+      err.code = 'VERSION_RESTORE_CONFLICT'
+      throw err
+    }
+  }
+  const project = store.getProject(id)
+  const baseResult = {
+    chapters,
+    versions: store.getVersionIndex(id),
+    revision: Number(project && project.outlineRevision) || 0,
+    restoredChapterId: chapterId,
+  }
+  if (scope === 'paragraph') {
+    const pidx = Number(opts.paragraphIndex)
+    if (!Number.isInteger(pidx) || pidx < 0) throw new HttpError(400, '无效的段落序号')
+    const res = vdiffRestoreParagraph(curNode.draft || '', srcHit.node.draft || '', pidx)
+    if (!res || res.missing) throw new HttpError(400, '该版本中没有这个段落')
+    if (!res.changed) return { ...baseResult, unchanged: true, scope, action: 'same', paragraphIndex: pidx }
+    const before = createSnapshot(store, id, { reason: 'before-restore' })
+    const hasDoc = !!(curNode.doc && typeof curNode.doc === 'object')
+    let saved = null
+    if (hasDoc) {
+      try {
+        const nextDoc = markdownToRichDoc(res.draft)
+        saved = store.saveChapterContent(id, chapterId, { doc: nextDoc })
+      } catch { saved = null }
+    }
+    if (!saved) saved = store.saveChapterContent(id, chapterId, { draft: res.draft })
+    if (!saved) throw new HttpError(404, '章节不存在')
+    project.outlineRevision = (Number(project.outlineRevision) || 0) + 1
+    store.saveProject(project)
+    const nextChapters = store.getOutline(id)
+    return {
+      chapters: nextChapters,
+      versions: store.getVersionIndex(id),
+      wordCount: totalWords(nextChapters),
+      revision: project.outlineRevision,
+      restoredChapterId: chapterId,
+      scope,
+      action: res.action,
+      paragraphIndex: pidx,
+      beforeVersionId: before.id,
+      unchanged: false,
+    }
+  }
+  const nextNode = makeChapter({ ...srcHit.node, id: curNode.id, children: curNode.children })
+  if (JSON.stringify(chapterRestoreShape(curNode)) === JSON.stringify(chapterRestoreShape(nextNode))) {
+    return { ...baseResult, unchanged: true, scope, action: 'same' }
+  }
+  const before = createSnapshot(store, id, { reason: 'before-restore' })
+  store.saveOutline(id, replaceChapterNode(chapters, chapterId, nextNode))
+  project.outlineRevision = (Number(project.outlineRevision) || 0) + 1
+  store.saveProject(project)
+  const nextChapters = store.getOutline(id)
+  return {
+    chapters: nextChapters,
+    versions: store.getVersionIndex(id),
+    wordCount: totalWords(nextChapters),
+    revision: project.outlineRevision,
+    restoredChapterId: chapterId,
+    scope,
+    action: 'replace',
+    beforeVersionId: before.id,
+    unchanged: false,
   }
 }

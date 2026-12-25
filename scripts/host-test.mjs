@@ -4517,5 +4517,99 @@ if (typeof process.getuid === 'function' && process.getuid() !== 0) {
   if (kept.length !== 2 || kept[0].title !== '甲章' || !kept[0].children || kept[0].children[0].title !== '甲节') throw new Error('before-import snapshot should keep previous outline: ' + JSON.stringify(kept.map(c => c.title)))
   console.log('outline replace snapshot ok')
 }
+
+// —— P0-5 版本对比 2.0：快照命名备注 + 按章 / 按段局部恢复 + 冲突检测 ——
+{
+  const { draftFingerprint } = await import('../src/outline.js')
+  const made = await J('POST', '/projects', { name: '版本对比2局部恢复', zotero: { mode: 'none' } })
+  const vpid = made.project.id
+  await J('PUT', `/projects/${vpid}/outline`, { chapters: [
+    { id: 'vc1', title: '第一章', draft: '第一段。\n\n第二段旧。', children: [{ id: 'vc1s', title: '子节', draft: '子节正文' }] },
+    { id: 'vc2', title: '第二章', draft: '第二章不动' },
+  ] })
+  const v1 = await J('POST', `/projects/${vpid}/versions`, { label: '初稿', reason: 'manual', note: '保留原始措辞' })
+  if (v1.version.note !== '保留原始措辞') throw new Error('createVersion should persist note: ' + JSON.stringify(v1.version))
+  const v1detail = await J('GET', `/projects/${vpid}/versions/${v1.version.id}`)
+  if (v1detail.version.note !== '保留原始措辞') throw new Error('snapshot detail missing note')
+  // 修改元信息（重命名 + 改备注），快照正文不变
+  const patchedMeta = await J('PATCH', `/projects/${vpid}/versions/${v1.version.id}`, { label: '初稿（已标注）', note: '投稿前对照' })
+  if (patchedMeta.version.label !== '初稿（已标注）' || patchedMeta.version.note !== '投稿前对照') throw new Error('version meta patch failed: ' + JSON.stringify(patchedMeta))
+  const v1patchedDetail = await J('GET', `/projects/${vpid}/versions/${v1.version.id}`)
+  if (v1patchedDetail.version.label !== '初稿（已标注）' || !v1patchedDetail.version.chapters[0].draft.includes('第二段旧')) throw new Error('snapshot meta update should keep content')
+  const emptyLabel = await fetch(`${base}/projects/${vpid}/versions/${v1.version.id}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ label: '' }) })
+  if (emptyLabel.status !== 400) throw new Error('empty version label should 400, got ' + emptyLabel.status)
+
+  // 当前内容：第一段未变、第二段改写 + 新增第三段，第二章与子节也已改
+  const curPatch = await J('PUT', `/projects/${vpid}/outline`, { chapters: [
+    { id: 'vc1', title: '第一章', draft: '第一段。\n\n第二段新。\n\n第三段新。', children: [{ id: 'vc1s', title: '子节', draft: '子节已改' }] },
+    { id: 'vc2', title: '第二章', draft: '第二章也改了' },
+  ] })
+  const curCh1 = curPatch.chapters.find(c => c.id === 'vc1')
+  if (!curCh1) throw new Error('outline PUT should keep chapter ids')
+  const curHash = draftFingerprint(curCh1.draft)
+
+  // 冲突：expectedDraftHash 过期时 409 且不改内容、不建快照
+  const beforeConflictVers = (await J('GET', `/projects/${vpid}/versions`)).versions.length
+  const conflictRes = await fetch(`${base}/projects/${vpid}/versions/${v1.version.id}/restore-part`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ chapterId: 'vc1', scope: 'paragraph', paragraphIndex: 1, expectedDraftHash: 'stale-hash' }),
+  })
+  const conflictJson = await conflictRes.json()
+  if (conflictRes.status !== 409 || conflictJson.code !== 'VERSION_RESTORE_CONFLICT') throw new Error('stale draft should 409 VERSION_RESTORE_CONFLICT, got ' + conflictRes.status + ' ' + JSON.stringify(conflictJson))
+  const afterConflict = await J('GET', `/projects/${vpid}/outline`)
+  if (afterConflict.chapters.find(c => c.id === 'vc1').draft !== curCh1.draft) throw new Error('conflict must not modify draft')
+  if ((await J('GET', `/projects/${vpid}/versions`)).versions.length !== beforeConflictVers) throw new Error('conflict must not create snapshot')
+
+  // 按段恢复：只替换第二段，第一 / 第三段、第二章、子节全部保持当前值；自动建 before-restore 快照
+  const partOk = await fetch(`${base}/projects/${vpid}/versions/${v1.version.id}/restore-part`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ chapterId: 'vc1', scope: 'paragraph', paragraphIndex: 1, fromVersionId: v1.version.id, expectedDraftHash: curHash }),
+  }).then(r => r.json())
+  const partCh1 = partOk.chapters.find(c => c.id === 'vc1')
+  if (partCh1.draft !== '第一段。\n\n第二段旧。\n\n第三段新。') throw new Error('paragraph restore mismatch: ' + JSON.stringify(partCh1.draft))
+  if (partOk.chapters.find(c => c.id === 'vc2').draft !== '第二章也改了') throw new Error('paragraph restore must not touch other chapters')
+  if (partCh1.children.find(c => c.id === 'vc1s').draft !== '子节已改') throw new Error('paragraph restore must not touch child chapters')
+  const beforeSnap = partOk.versions.find(v => v.id === partOk.beforeVersionId)
+  if (!beforeSnap || beforeSnap.reason !== 'before-restore') throw new Error('partial restore should create before-restore snapshot: ' + JSON.stringify(partOk.versions.slice(0, 3)))
+  if (typeof partOk.revision !== 'number' || partOk.revision <= (curPatch.revision || 0)) throw new Error('partial restore should bump outline revision')
+
+  // 同一段再次恢复 -> unchanged，不再建快照
+  const versCountAfterPart = partOk.versions.length
+  const partHash2 = draftFingerprint(partCh1.draft)
+  const partSame = await fetch(`${base}/projects/${vpid}/versions/${v1.version.id}/restore-part`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ chapterId: 'vc1', scope: 'paragraph', paragraphIndex: 1, expectedDraftHash: partHash2 }),
+  }).then(r => r.json())
+  if (!partSame.unchanged || partSame.versions.length !== versCountAfterPart) throw new Error('restoring already-matching paragraph should be unchanged no-op')
+
+  // 按章恢复：恢复第一段+第二段与章节元信息，子节保持当前不变，第二章保持当前不变
+  const chapterRes = await fetch(`${base}/projects/${vpid}/versions/${v1.version.id}/restore-part`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ chapterId: 'vc1', scope: 'chapter', expectedDraftHash: partHash2 }),
+  }).then(r => r.json())
+  const chRestored = chapterRes.chapters.find(c => c.id === 'vc1')
+  if (chRestored.draft !== '第一段。\n\n第二段旧。') throw new Error('chapter restore mismatch: ' + JSON.stringify(chRestored.draft))
+  if (chRestored.children.find(c => c.id === 'vc1s').draft !== '子节已改') throw new Error('chapter restore must preserve child chapters')
+  if (chapterRes.chapters.find(c => c.id === 'vc2').draft !== '第二章也改了') throw new Error('chapter restore must not touch other chapters')
+  if (!chapterRes.beforeVersionId || chapterRes.versions[0].id !== chapterRes.beforeVersionId) throw new Error('chapter restore should create before-restore snapshot at head')
+
+  // 任意两个历史版本互比：从较早的 v1 作为 source，经由较新的版本路径恢复第一章
+  await J('PUT', `/projects/${vpid}/outline`, { chapters: [
+    { id: 'vc1', title: '第一章', draft: '版本二正文', children: [{ id: 'vc1s', title: '子节', draft: '子节正文' }] },
+    { id: 'vc2', title: '第二章', draft: '第二章不动' },
+  ] })
+  const v2 = await J('POST', `/projects/${vpid}/versions`, { label: '二稿', reason: 'manual', note: '第二版' })
+  if (v2.version.note !== '第二版') throw new Error('second version note missing')
+  const currentCh1 = (await J('GET', `/projects/${vpid}/outline`)).chapters.find(c => c.id === 'vc1')
+  const crossRes = await fetch(`${base}/projects/${vpid}/versions/${v2.version.id}/restore-part`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ chapterId: 'vc1', scope: 'chapter', fromVersionId: v1.version.id, expectedDraftHash: draftFingerprint(currentCh1.draft) }),
+  }).then(r => r.json())
+  if (crossRes.chapters.find(c => c.id === 'vc1').draft !== '第一段。\n\n第二段旧。') throw new Error('cross-version restore should use fromVersionId content: ' + JSON.stringify(crossRes.chapters)?.slice(0, 300))
+  // 清空备注
+  const cleared = await J('PATCH', `/projects/${vpid}/versions/${v2.version.id}`, { note: '' })
+  if (cleared.version.note !== undefined) throw new Error('empty note should clear note field')
+  console.log('version compare 2.0 partial restore / conflict / meta ok')
+}
 server.close()
 console.log('ALL OK')

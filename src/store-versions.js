@@ -61,6 +61,22 @@ export function createVersionStore({ fileOf, dirOf, readJson, writeJson, writeJs
     return { ...raw, chapters: rehydrateVersionDrafts(id, raw.chapters) }
   }
 
+  /** 只改快照文件上的展示元信息（名称 / 备注），不重写正文 blob。 */
+  const updateVersionSnapshotMeta = (id, vid, patch = {}) => {
+    const file = path.join(versionsDir(id), `${vid}.json`)
+    if (!fs.existsSync(file)) return false
+    const raw = readJson(file, null)
+    if (!raw || typeof raw !== 'object') return false
+    const next = { ...raw }
+    if (patch && Object.prototype.hasOwnProperty.call(patch, 'label')) next.label = patch.label
+    if (patch && Object.prototype.hasOwnProperty.call(patch, 'note')) {
+      if (patch.note) next.note = patch.note
+      else delete next.note
+    }
+    writeJson(file, next)
+    return true
+  }
+
   const deleteVersionSnapshot = (id, vid) => {
     const file = path.join(versionsDir(id), `${vid}.json`)
     if (!fs.existsSync(file)) return false
@@ -101,5 +117,5 @@ export function createVersionStore({ fileOf, dirOf, readJson, writeJson, writeJs
     return { removed, skipped: false }
   }
 
-  return { getVersionIndex, saveVersionIndex, saveVersionSnapshot, getVersionSnapshot, deleteVersionSnapshot, gcVersionBlobs }
+  return { getVersionIndex, saveVersionIndex, saveVersionSnapshot, getVersionSnapshot, updateVersionSnapshotMeta, deleteVersionSnapshot, gcVersionBlobs }
 }

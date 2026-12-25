@@ -896,6 +896,46 @@ function makeFetch() {
       if (reason === 'commit') out.git = server.versionGit || { ok: true, committed: true, pushed: true, commit: 'abc1234' }
       return json(out)
     }
+    if (method === 'GET' && p === '/projects/p1/versions') return json({ versions: JSON.parse(JSON.stringify(server.versionsMeta || [])) })
+    if (method === 'GET' && /^\/projects\/p1\/versions\/[\w-]+$/.test(p)) {
+      const vid = p.split('/')[4]
+      const metas = server.versionsMeta || []
+      const meta = metas.find(v => v.id === vid) || { id: vid, label: '版本 ' + vid, reason: 'manual', createdAt: '2026-12-20T15:00:00.000Z' }
+      const chapters = (server.snapshots && server.snapshots[vid]) || server.outline || []
+      return json({ version: Object.assign({}, meta, { chapters: JSON.parse(JSON.stringify(chapters)) }) })
+    }
+    if (method === 'PATCH' && /^\/projects\/p1\/versions\/[\w-]+$/.test(p)) {
+      const vid = p.split('/')[4]
+      const metas = (server.versionsMeta || []).map(v => ({ ...v }))
+      const hit = metas.find(v => v.id === vid)
+      if (!hit) return json({ error: '版本不存在' }, 404)
+      if (body && Object.prototype.hasOwnProperty.call(body, 'label')) {
+        if (!String(body.label || '').trim()) return json({ error: '版本名称不能为空' }, 400)
+        hit.label = String(body.label).trim()
+      }
+      if (body && Object.prototype.hasOwnProperty.call(body, 'note')) {
+        if (String(body.note || '').trim()) hit.note = String(body.note).trim()
+        else delete hit.note
+      }
+      server.versionsMeta = metas
+      return json({ version: hit, versions: metas })
+    }
+    if (method === 'POST' && /^\/projects\/p1\/versions\/[\w-]+\/restore-part$/.test(p)) {
+      const vid = p.split('/')[4]
+      server.versionPartCalls = server.versionPartCalls || []
+      server.versionPartCalls.push({ path: p, vid, body: JSON.parse(JSON.stringify(body || {})) })
+      if (server.versionPartConflict) {
+        server.versionPartConflict = false
+        return json({ error: '当前章节内容已被改动，请重新载入版本对比后再恢复', code: 'VERSION_RESTORE_CONFLICT' }, 409)
+      }
+      if (server.versionPartResult) {
+        const out = JSON.parse(JSON.stringify(server.versionPartResult))
+        if (Array.isArray(out.chapters)) server.outline = JSON.parse(JSON.stringify(out.chapters))
+        if (Array.isArray(out.versions)) server.versionsMeta = JSON.parse(JSON.stringify(out.versions))
+        return json(out)
+      }
+      return json({ error: '缺少测试配置' }, 400)
+    }
     if (method === 'POST' && /^\/projects\/p1\/versions\/[\w-]+\/restore$/.test(p)) {
       const vid = p.split('/')[4]
       const restored = (server.snapshots && server.snapshots[vid]) || server.outline || []
@@ -1565,6 +1605,7 @@ const factorySrc = `
     openProjectTitleModal, commitProjectTitle, syncProjectTitleDom,
     openNoteHistoryModal, openChapterHistoryModal, refreshBackupHealth,
     openSettingsPanel, showSettingsPanel, gitSyncMessage, openCommitDialog,
+    openVersionCompare, openVersionMetaDialog,
     openExportModal, openImportPreview, analyzeImportFile,
     applyPreview, runSectionAudit, diffDisplayTokens, citationDeltaStats, previewSelectionStale,
     activeRichBodyEntry, syncRichToolbarForChapter, paintUnifiedBodyRichToolbar,
@@ -5842,6 +5883,202 @@ function cardsBeforeProjects(home) {
         && !toastText3.includes('已同步推送到 GitHub'),
       toastText3)
     delete server.versionGit
+
+    // ── P0-5 版本对比 2.0：词级/行级、并排、差异章定位、按段/按章恢复、冲突提示、版本命名备注 ──
+    const vClone = x => JSON.parse(JSON.stringify(x))
+    const prevOutlineV2 = vClone(S.data.outline || []), prevVersionsV2 = vClone(S.data.versions || []), prevProjectV2 = S.data.project
+    const prevServerSnapshots = server.snapshots, prevServerMetas = server.versionsMeta, prevServerOutlineV2 = vClone(server.outline || [])
+    const baseV1 = [
+      { id: 'c1', title: '第一章', draft: '第一段保持不变。\n\n第二段要旧。', children: [] },
+      { id: 'c2', title: '第二章', draft: '这一章只字未改。', children: [] },
+    ]
+    const baseV2 = [
+      { id: 'c1', title: '第一章', draft: '第一段保持不变。\n\n第二段第三版。', children: [] },
+      { id: 'c2', title: '第二章', draft: '这一章只字未改。', children: [] },
+    ]
+    const currentV3 = [
+      { id: 'c1', title: '第一章', draft: '第一段保持不变。\n\n第二段已改。', children: [] },
+      { id: 'c2', title: '第二章', draft: '这一章只字未改。', children: [] },
+      { id: 'c3', title: '新增章', draft: '新增的一章。', children: [] },
+    ]
+    const vmeta1 = { id: 'v1', label: '一稿', reason: 'commit', createdAt: '2026-12-20T10:00:00.000Z', note: '初稿留档' }
+    const vmeta2 = { id: 'v2', label: '二稿', reason: 'commit', createdAt: '2026-12-21T10:00:00.000Z' }
+    S.data.project = { id: 'p1', name: '版本对比 2.0 测试', archivedAt: null, outlineRevision: 1, wordCount: 25, stats: { words: 25, chapterCount: 3 } }
+    S.data.outline = vClone(currentV3)
+    S.data.versions = vClone([vmeta2, vmeta1])
+    S.ui.mode = 'body'; S.ui.selectedChapterId = 'c1'
+    server.outline = vClone(currentV3)
+    server.snapshots = { v1: vClone(baseV1), v2: vClone(baseV2) }
+    server.versionsMeta = vClone([vmeta2, vmeta1])
+    delete server.versionPartCalls; delete server.versionPartResult; delete server.versionPartConflict
+
+    await client.openVersionCompare('v1')
+    await sleep(80)
+    const compareEl = () => doc.body.querySelector('.wd-vcmp')
+    check('版本对比 2.0：弹窗打开并加载基准版本、默认词级并排（旧/新）视图',
+      !!compareEl() && !compareEl().classList.contains('is-line') && !compareEl().classList.contains('is-side')
+        && textOf(compareEl()).includes('词级') && textOf(compareEl()).includes('行级')
+        && !!compareEl().querySelector('.wd-vcmp-del') && !!compareEl().querySelector('.wd-vcmp-add'),
+      textOf(compareEl()).slice(0, 300))
+    const delEl = compareEl().querySelector('.wd-vcmp-del'), addEl = compareEl().querySelector('.wd-vcmp-add')
+    check('版本对比 2.0：词级只高亮改动词，不是整段染色',
+      !!delEl && !!addEl && textOf(delEl) === '要旧' && textOf(addEl) === '已改'
+        && textOf(delEl).length < '第二段要旧。'.length,
+      delEl ? `${textOf(delEl)} / ${addEl && textOf(addEl)}` : 'no-del')
+    const navItems = compareEl().querySelectorAll('.wd-vcmp-navitem')
+    check('版本对比 2.0：左侧只列出差异章节（改动的第一章 + 新增的第三章），未变章节不列出',
+      navItems.length === 2 && textOf(compareEl().querySelector('.wd-vcmp-nav')).includes('第一章')
+        && textOf(compareEl().querySelector('.wd-vcmp-nav')).includes('新增章')
+        && !textOf(compareEl().querySelector('.wd-vcmp-nav')).includes('第二章'),
+      textOf(compareEl().querySelector('.wd-vcmp-nav')))
+    check('版本对比 2.0：章节头有「恢复基准此章」，词级段落行有「恢复这段」',
+      !!byText(compareEl(), 'button', '恢复基准此章') && compareEl().querySelectorAll('.wd-vcmp-restore').length >= 1,
+      textOf(compareEl()).slice(0, 400))
+    // 点击左侧差异章 → 激活高亮
+    const nav2 = navItems[1]
+    if (nav2) fire(nav2, 'click', { target: nav2 })
+    await sleep(15)
+    check('版本对比 2.0：点击左侧差异章后激活对应章节并定位',
+      navItems[1] && navItems[1].classList.contains('active'),
+      navItems.map(x => x.className).join('|'))
+
+    // 行级切换
+    const lineBtn = byText(compareEl(), 'button', '行级')
+    if (lineBtn) fire(lineBtn, 'click', { target: lineBtn })
+    await sleep(30)
+    check('版本对比 2.0：切到行级后按行对齐，行级视图不显示按段恢复按钮并给出提示',
+      compareEl().classList.contains('is-line') && !!compareEl().querySelector('.wd-vcmp-linetext')
+        && compareEl().querySelectorAll('.wd-vcmp-restore').length === 0
+        && textOf(compareEl()).includes('切到「词级」可按段恢复'),
+      textOf(compareEl()).slice(0, 350))
+    const wordBtn = byText(compareEl(), 'button', '词级')
+    if (wordBtn) fire(wordBtn, 'click', { target: wordBtn })
+    await sleep(30)
+
+    // 并排切换
+    const sideBtn = byText(compareEl(), 'button', '并排')
+    if (sideBtn) fire(sideBtn, 'click', { target: sideBtn })
+    await sleep(30)
+    const sideRows = compareEl().querySelectorAll('.wd-vcmp-row.change')
+    check('版本对比 2.0：并排视图有左右列头，变更行按旧/新两列并排显示',
+      compareEl().classList.contains('is-side') && !!compareEl().querySelector('.wd-vcmp-colheads')
+        && sideRows.length >= 1 && !!sideRows[0].querySelector('.wd-vcmp-cell.old') && !!sideRows[0].querySelector('.wd-vcmp-cell.new'),
+      textOf(compareEl().querySelector('.wd-vcmp-colheads') || compareEl()).slice(0, 200))
+
+    // 任意两个历史版本互比：对比版本选 v2
+    const otherSel = compareEl().querySelector('select[data-vcmp-other]')
+    if (otherSel) { otherSel.value = 'v2'; fire(otherSel, 'change', { target: otherSel }) }
+    await sleep(100)
+    check('版本对比 2.0：任意两个历史版本可互比（基准 v1 / 对比 v2），两侧都可按章/按段恢复',
+      textOf(compareEl().querySelector('.wd-vcmp-colheads') || compareEl()).includes('二稿')
+        && !!byText(compareEl(), 'button', '恢复基准此章') && !!byText(compareEl(), 'button', '恢复对比此章')
+        && compareEl().querySelectorAll('.wd-vcmp-restore').length >= 1,
+      textOf(compareEl().querySelector('.wd-vcmp-colheads') || compareEl()).slice(0, 200))
+    // 切回对比当前内容
+    const otherSel2 = compareEl().querySelector('select[data-vcmp-other]')
+    if (otherSel2) { otherSel2.value = '__current__'; fire(otherSel2, 'change', { target: otherSel2 }) }
+    await sleep(100)
+
+    // 按段恢复：点击「恢复这段」→ 确认 → POST restore-part（带 expectedDraftHash）
+    const beforePartCalls = (server.versionPartCalls || []).length
+    const afterRestore = vClone(currentV3)
+    afterRestore[0].draft = '第一段保持不变。\n\n第二段要旧。'
+    server.versionPartResult = {
+      chapters: vClone(afterRestore),
+      versions: [{ id: 'v_before', label: '恢复前自动备份', reason: 'before-restore', createdAt: '2026-12-25T12:00:00.000Z' }, vmeta2, vmeta1],
+      revision: 9, restoredChapterId: 'c1', scope: 'paragraph', action: 'replace', paragraphIndex: 1,
+      beforeVersionId: 'v_before', unchanged: false, wordCount: 25,
+    }
+    const restoreP = compareEl().querySelector('.wd-vcmp-restore')
+    if (restoreP) fire(restoreP, 'click', { target: restoreP })
+    await sleep(20)
+    const confirmModals = doc.body.querySelectorAll('.wd-modal')
+    const confirmRoot = confirmModals[confirmModals.length - 1]
+    const confirmBtn = byText(confirmRoot, 'button', '恢复这段')
+    if (confirmBtn) fire(confirmBtn, 'click', { target: confirmBtn })
+    await sleep(120)
+    const partCall = (server.versionPartCalls || [])[beforePartCalls]
+    check('版本对比 2.0：按段恢复请求带 scope=paragraph、fromVersionId、paragraphIndex 与当前章节指纹 expectedDraftHash',
+      !!partCall && partCall.body.chapterId === 'c1' && partCall.body.scope === 'paragraph'
+        && partCall.body.fromVersionId === 'v1' && typeof partCall.body.expectedDraftHash === 'string' && partCall.body.expectedDraftHash.length > 0
+        && partCall.body.paragraphIndex === 1,
+      partCall ? JSON.stringify(partCall.body) : 'no-call')
+    const toastAfterPart = doc.body.querySelectorAll('.wd-toast')
+    const toastTxtAfterPart = toastAfterPart.length ? textOf(toastAfterPart[toastAfterPart.length - 1]) : ''
+    check('版本对比 2.0：按段恢复后只替换目标段、留在对比弹窗，并提示可撤销',
+      S.data.outline[0].draft === '第一段保持不变。\n\n第二段要旧。' && S.data.outline[1].draft === '这一章只字未改。'
+        && S.data.outline.length === 3 && !!compareEl()
+        && toastTxtAfterPart.includes('已恢复这一段') && toastTxtAfterPart.includes('撤销'),
+      toastTxtAfterPart + ' | ' + JSON.stringify(S.data.outline.map(c => c.draft)))
+
+    // 冲突提示：当前章节已被改动 → 409 → toast 提示并重新载入
+    server.versionPartConflict = true
+    server.outline = vClone(S.data.outline)
+    const restoreConflict = compareEl().querySelector('.wd-vcmp-restore')
+    if (restoreConflict) fire(restoreConflict, 'click', { target: restoreConflict })
+    await sleep(20)
+    const cms = doc.body.querySelectorAll('.wd-modal')
+    const cbtn = byText(cms[cms.length - 1], 'button', '恢复这段')
+    if (cbtn) fire(cbtn, 'click', { target: cbtn })
+    await sleep(150)
+    const toastConflict = doc.body.querySelectorAll('.wd-toast')
+    const conflictTxt = toastConflict.length ? textOf(toastConflict[toastConflict.length - 1]) : ''
+    check('版本对比 2.0：当前章节已改动时提示冲突并重新载入对比（不盲目覆盖）',
+      conflictTxt.includes('当前章节内容已被改动') && !!compareEl(),
+      conflictTxt)
+    client.closeModal(true)
+
+    // 版本命名 / 备注编辑：PATCH 更新并回写版本列表
+    server.versionsMeta = vClone([vmeta2, vmeta1])
+    S.data.versions = vClone([vmeta2, vmeta1])
+    client.openVersionMetaDialog(vmeta1)
+    await sleep(30)
+    const metaForm = doc.body.querySelector('.wd-vcmp-metaform')
+    const metaLabel = metaForm && metaForm.querySelector('input')
+    const metaNote = metaForm && metaForm.querySelector('textarea')
+    if (metaLabel) metaLabel.value = '投稿前定稿'
+    if (metaNote) metaNote.value = '已按外审意见改完第三章'
+    const metaSave = byText(doc.body, 'button', '保存')
+    if (metaSave) fire(metaSave, 'click', { target: metaSave })
+    await sleep(80)
+    const patchCall = [...calls].reverse().find(c => c.method === 'PATCH' && c.path === '/projects/p1/versions/v1')
+    check('版本命名 / 备注：编辑后 PATCH /versions/:vid 发送 label 与 note，并回写当前版本列表',
+      !!patchCall && patchCall.body.label === '投稿前定稿' && patchCall.body.note === '已按外审意见改完第三章'
+        && S.data.versions.some(v => v.id === 'v1' && v.label === '投稿前定稿' && v.note === '已按外审意见改完第三章'),
+      patchCall ? JSON.stringify(patchCall.body) : 'no-call')
+    client.closeModal(true)
+
+    // 提交弹窗里的版本备注
+    S.data.outline = [{ id: 'vc_note', title: '测试章节', draft: '这是一段待提交的内容', children: [] }]
+    S.data.versions = []
+    delete server.versionCalls
+    await client.openCommitDialog()
+    await sleep(25)
+    const noteInput = doc.body.querySelector('input[aria-label="版本备注"]')
+    if (noteInput) noteInput.value = '二稿定稿前留档'
+    const commitModalV2 = doc.body.querySelector('.wd-modal')
+    const commitBtnV2 = commitModalV2 && byText(commitModalV2, 'button', '版本提交')
+    if (commitBtnV2) fire(commitBtnV2, 'click', { target: commitBtnV2 })
+    await sleep(80)
+    const noteCall = (server.versionCalls || [])[0]
+    check('版本提交：弹窗填写「版本备注」后随 POST /versions 发送 note',
+      !!noteCall && noteCall.reason === 'commit' && noteCall.note === '二稿定稿前留档',
+      noteCall ? JSON.stringify(noteCall) : 'no-call')
+    client.closeModal(true)
+
+    // 还原现场（恢复到进入版本提交测试前的数据）
+    S.data.outline = spOut ? vClone(spOut) : prevOutlineV2
+    S.data.versions = spVer ? vClone(spVer) : prevVersionsV2
+    S.data.project = spPrj || prevProjectV2
+    if (prevServerSnapshots) server.snapshots = prevServerSnapshots; else delete server.snapshots
+    if (prevServerMetas) server.versionsMeta = prevServerMetas; else delete server.versionsMeta
+    delete server.versionPartCalls; delete server.versionPartResult; delete server.versionPartConflict
+    server.outline = prevServerOutlineV2
+    delete server.versionCalls
+    S.ui.mode = 'library'
+    client.render()
+    await sleep(10)
+
     if (spPrj) S.data.project = spPrj
     if (spOut) S.data.outline = spOut
     if (spVer) S.data.versions = spVer
