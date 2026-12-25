@@ -95,6 +95,8 @@
     function jumpToTextLintIssue(issue) {
       if (!issue || !issue.chapterId) return
       { try { closeModal(true) } catch { /* ignore */ } }
+      // 在 ④ 全稿里点体检条目：留在全稿视图，定位到该节并选中具体命中文字；只有 ③ 章节视图才切到章节编辑器
+      if (S.ui.mode === 'body' && bodyJumpToLintIssue(issue)) return
       const needle = issue.match || issue.quote || ''
       quickJumpGoBodyHit({ id: issue.chapterId, needle })
     }

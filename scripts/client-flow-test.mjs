@@ -1540,7 +1540,7 @@ const factorySrc = `
     loadProjects, openNewProjectModal, quickJumpCommands, SHORTCUT_HOST_TAKEN, homeWritingActivityStale, homeWcAtLabel, focusBodyForSkipLink, insertRichImageFigure,
     currentPaneLayoutKey, applyPaneLayout, savePaneLayoutSnapshot, readPaneLayouts, syncPaneLayoutForView, saveUiPrefs,
     revisionChecklistBuild, renderRevisionChecklistBlock, openRevisionChecklistModal, revisionItemLocate, revisionSetItemStatus, revisionRecordOfLint, revisionSetLintStatus,
-    runClientAcademicChecks, runTextLint, textLintRawResult, textLintVisibleResult, toggleInlineLintMarks, inlineLintChapterIssues, inlineLintApplyToEntry, refreshInlineLintMarksForEditors,
+    runClientAcademicChecks, runTextLint, textLintRawResult, textLintVisibleResult, toggleInlineLintMarks, inlineLintChapterIssues, inlineLintApplyToEntry, refreshInlineLintMarksForEditors, jumpToTextLintIssue,
   }
 `
 const client = new Function('require', 'window', 'document', 'localStorage', 'fetch', 'console', factorySrc)(
@@ -11322,6 +11322,71 @@ function cardsBeforeProjects(home) {
     S.cache.textLintState = saved.textLint
     S.transient.richChapterEditors = saved.richEds; S.transient.activeRichBodyId = saved.activeRich
     server.outline = saved.serverOutline; server.project = saved.serverProject; server.reviewList = saved.serverRL
+  }
+}
+
+
+/* ── P0-3 全稿内点击文字体检：留在全稿并选中具体命中位置 ── */
+{
+  const saved = {
+    project: S.data.project, outline: S.data.outline, mode: S.ui.mode, view: S.ui.view, selected: S.ui.selectedChapterId,
+    richEds: S.transient.richChapterEditors, mounted: S.transient.bodyMounted, focusId: S.transient.bodyFocusId,
+    activeRich: S.transient.activeRichBodyId, sel: S.transient.sel,
+  }
+  try {
+    const draft = '中文,测试，还有中文,第二处。'
+    const ch1 = { id: 'c1', title: '第一章', requirement: '', targetWords: 0, draft, noteIds: [], fileIds: [], refKeys: [], children: [] }
+    S.data.project = { id: 'p1', name: '全稿定位测试', archivedAt: null, terminology: [] }
+    S.data.outline = [ch1]; S.ui.mode = 'body'; S.ui.view = 'project'; S.ui.selectedChapterId = ''
+    const fakeRoot = new El('div')
+    const sec = new El('section'); sec.className = 'wd-body-sec'; sec.setAttribute('data-chapter-id', 'c1')
+    let secScrolled = false; sec.scrollIntoView = () => { secScrolled = true }
+    fakeRoot.appendChild(sec)
+    client.setRoot(fakeRoot)
+    S.transient.bodyMounted = new Set(['c1']); S.transient.bodyFocusId = ''; S.transient.activeRichBodyId = ''; S.transient.sel = null
+
+    const docJson = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: draft }] }] }
+    const mkState = (sel) => {
+      const st = {
+        doc: { toJSON: () => docJson, descendants() {} },
+        selection: { from: sel.from, to: sel.to, constructor: { create: (_doc, from, to) => ({ from, to }) } },
+        tr: null,
+      }
+      st.tr = { sel, setSelection(s) { this.sel = s; return this }, scrollIntoView() { return this } }
+      return st
+    }
+    let curState = mkState({ from: 0, to: 0 })
+    let focused = false, centered = false
+    const centerEl = { nodeType: 1, scrollIntoView: () => { centered = true } }
+    const view = {
+      get state() { return curState },
+      dispatch(tr) { curState = mkState(tr.sel) },
+      domAtPos() { return { node: { nodeType: 3, parentElement: centerEl } } },
+    }
+    const entry = { chapter: ch1, mode: 'body', handle: { view, focus() { focused = true } } }
+    S.transient.richChapterEditors = new Map([['c1', entry]])
+    const issue = { chapterId: 'c1', chapterTitle: '第一章', category: 'punctuation', categoryLabel: '标点', match: ',', start: 10, end: 11, quote: '中文,第二处。', problem: '中文里使用了半角标点「,」', suggestion: '改为全角「，」' }
+    client.jumpToTextLintIssue(issue); await sleep(10)
+    check('P0-3 全稿点击体检条目：留在 ④ 全稿不切回章节视图，并按出现次序选中第二个半角逗号（PM 11–12）',
+      S.ui.mode === 'body' && curState.selection.from === 11 && curState.selection.to === 12 && focused && centered && secScrolled && S.transient.bodyFocusId === 'c1',
+      { mode: S.ui.mode, sel: curState.selection, focused, centered, secScrolled, focusId: S.transient.bodyFocusId })
+
+    // 富文本未挂载时，兜底到正文文本框：按 start 对应的出现次序选中
+    S.transient.richChapterEditors = new Map()
+    const ta = new El('textarea'); ta.className = 'wd-draft wd-body-draft'; ta.setAttribute('data-chapter-id', 'c1'); ta.value = draft
+    let taSel = null, taScrolled = false
+    ta.setSelectionRange = (a, b) => { taSel = { start: a, end: b } }
+    ta.scrollIntoView = () => { taScrolled = true }
+    sec.appendChild(ta)
+    client.jumpToTextLintIssue(issue); await sleep(10)
+    check('P0-3 全稿点击体检条目：富文本不可用时在正文文本框选中同一处并记录选区',
+      S.ui.mode === 'body' && !!taSel && taSel.start === 10 && taSel.end === 11 && taScrolled && S.transient.sel && S.transient.sel.chapterId === 'c1' && S.transient.sel.start === 10,
+      { mode: S.ui.mode, taSel, taScrolled, sel: S.transient.sel })
+  } finally {
+    S.data.project = saved.project; S.data.outline = saved.outline; S.ui.mode = saved.mode; S.ui.view = saved.view; S.ui.selectedChapterId = saved.selected
+    S.transient.richChapterEditors = saved.richEds; S.transient.bodyMounted = saved.mounted; S.transient.bodyFocusId = saved.focusId
+    S.transient.activeRichBodyId = saved.activeRich; S.transient.sel = saved.sel
+    client.setRoot(doc.body)
   }
 }
 

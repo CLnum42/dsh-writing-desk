@@ -63,6 +63,122 @@
       else { try { focusRichBodyEditor(id) } catch { /* ignore */ } }
     }
 
+    /** 在全稿某节的富文本编辑器里选中体检命中的那一处文字：按草稿 start 对应的出现序号映射，失败时按唯一/首次命中兜底。 */
+    function bodyLocateLintInRichEditor(chapterId, issue) {
+      const entry = S.transient.richChapterEditors && S.transient.richChapterEditors.get
+        ? S.transient.richChapterEditors.get(chapterId) : null
+      const view = entry && entry.handle && entry.handle.view
+      if (!view || !view.state || !view.state.doc) return false
+      const hit = findChapter(S.data.outline || [], chapterId)
+      const draft = String(hit && hit.node ? hit.node.draft || '' : '')
+      let range = null
+      try {
+        const docJson = typeof view.state.doc.toJSON === 'function' ? view.state.doc.toJSON() : view.state.doc
+        const mapped = mapLintIssuesToDoc(docJson, draft, [issue])
+        if (mapped && mapped.length) range = { from: mapped[0].from, to: mapped[0].to }
+      } catch { /* fall through */ }
+      if (!range) {
+        const match = String(issue && (issue.match || issue.quote) || '')
+        if (!match) return false
+        const chars = []
+        const poses = []
+        try {
+          view.state.doc.descendants((node, pos) => {
+            if (node && node.isText && node.text) {
+              for (let i = 0; i < node.text.length; i++) { chars.push(node.text[i]); poses.push(pos + i) }
+            } else if (node && node.type && node.type.name === 'hard_break') { chars.push(' '); poses.push(pos) }
+          })
+        } catch { return false }
+        const joined = chars.join('')
+        const occ = []
+        let i = 0
+        while ((i = joined.indexOf(match, i)) >= 0) { occ.push(i); i += match.length }
+        if (!occ.length) return false
+        let idx = occ[0]
+        if (occ.length > 1) {
+          const start = Number(issue && issue.start)
+          let ordinal = 0
+          if (Number.isFinite(start) && start >= 0 && draft.slice(start, start + match.length) === match) {
+            let k = 0
+            while ((k = draft.indexOf(match, k)) >= 0 && k < start) { ordinal++; k += match.length }
+          }
+          idx = occ[Math.min(ordinal, occ.length - 1)]
+        }
+        const from = poses[idx]
+        const end = poses[idx + match.length - 1]
+        if (from == null || end == null) return false
+        range = { from, to: end + 1 }
+      }
+      try {
+        const SelCtor = view.state.selection && view.state.selection.constructor
+        if (!SelCtor || typeof SelCtor.create !== 'function') return false
+        let tr = view.state.tr.setSelection(SelCtor.create(view.state.doc, range.from, range.to))
+        if (typeof tr.scrollIntoView === 'function') tr = tr.scrollIntoView() || tr
+        view.dispatch(tr)
+        try { if (entry.handle.focus) entry.handle.focus() } catch { /* ignore */ }
+        try {
+          const at = typeof view.domAtPos === 'function' ? view.domAtPos(range.from) : null
+          const node = at && at.node
+          const el = node && (node.nodeType === 1 ? node : node.parentElement)
+          if (el && typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'center' })
+        } catch { /* ignore */ }
+        return true
+      } catch { return false }
+    }
+
+    /** Markdown 文本框兜底：按 lint 的 start / match 选中并滚到中央。 */
+    function bodyLocateLintInTextarea(chapterId, issue) {
+      const ta = draftTextareaOf(chapterId)
+      if (!ta || typeof ta.value !== 'string') return false
+      const draft = String(ta.value || '')
+      const match = String(issue && issue.match || '')
+      if (!match) return false
+      let start = Number(issue && issue.start)
+      if (!Number.isFinite(start) || start < 0 || draft.slice(start, start + match.length) !== match) {
+        let ordinal = 0
+        if (Number.isFinite(start) && start >= 0) {
+          let k = 0
+          while ((k = draft.indexOf(match, k)) >= 0 && k < start) { ordinal++; k += match.length }
+        }
+        let k = 0
+        start = -1
+        for (let n = 0; n <= ordinal; n++) {
+          start = draft.indexOf(match, k)
+          if (start < 0) break
+          k = start + match.length
+        }
+      }
+      if (start < 0) return false
+      const end = start + match.length
+      try { ta.focus() } catch { /* ignore */ }
+      try { if (typeof ta.setSelectionRange === 'function') ta.setSelectionRange(start, end) } catch { /* ignore */ }
+      const h = findChapter(S.data.outline || [], chapterId)
+      S.transient.sel = { chapterId, start, end, text: match, draft: String(h && h.node ? h.node.draft || draft : draft) }
+      try { if (typeof ta.scrollIntoView === 'function') ta.scrollIntoView({ block: 'center' }) } catch { /* ignore */ }
+      return true
+    }
+
+    /** ④ 全稿视图内跳到体检问题：保持在全稿，不切回 ③ 章节视图；富文本挂载需要一点时间时短轮询重试。 */
+    function bodyJumpToLintIssue(issue) {
+      if (!rootEl || !issue || !issue.chapterId) return false
+      const id = issue.chapterId
+      if (!S.transient.bodyMounted.has(id)) { S.transient.bodyMounted.add(id); bodyRemountSection(id) }
+      bodyActivate(id)
+      const sec = rootEl.querySelector(`.wd-body-sec[data-chapter-id="${id}"]`)
+      if (sec) {
+        if (typeof sec.scrollIntoView === 'function') sec.scrollIntoView({ block: 'start' })
+        else { const sc = rootEl.querySelector('.wd-body-scroll'); if (sc) sc.scrollTop = sec.offsetTop || 0 }
+      }
+      let tries = 15
+      const attempt = () => {
+        if (bodyLocateLintInRichEditor(id, issue)) return
+        if (bodyLocateLintInTextarea(id, issue)) return
+        if (--tries > 0) setTimeout(attempt, 40)
+      }
+      attempt()
+      return true
+    }
+
     /* —— 懒挂载 ——
      *
      * 关键约束：外层 <section> 节点必须稳定，只替换内层 [data-region="body:<id>"] 的内容。
