@@ -241,6 +241,8 @@ const ASSISTANT_MEMORY_KIND_OPTIONS = [
         toast('还没有正文可以审读', 'warn'); return
       }
       const pid = S.data.project.id
+      const baseRevision = st.workspace.revision
+      const sameProject = () => !!(S.data.project && S.data.project.id === pid && assistantV2State.projectId === pid)
       const model = S.ui.model || {}
       st.busy = kind
       st.error = ''
@@ -249,9 +251,11 @@ const ASSISTANT_MEMORY_KIND_OPTIONS = [
       try {
         let session = assistantV2ActiveSession()
         if (!session) session = await assistantV2EnsureServerSession()
+        if (!sameProject()) return false
         if (!session) throw new Error('没有可用的助手会话')
         let r
         r = await assistantAuditRequest(kind, pid, chapterId, { provider: model.provider, model: model.model })
+        if (!sameProject()) return false
         const hit = kind === 'section' ? assistantV2ChapterHit(chapterId) : null
         const issues = Array.isArray(r && r.issues) ? r.issues.slice(0, 120) : []
         const payload = kind === 'section'
@@ -269,23 +273,28 @@ const ASSISTANT_MEMORY_KIND_OPTIONS = [
           : kind === 'outline'
             ? `大纲检查 · ${fmtTime(new Date().toISOString())}`
             : `全稿审读 · ${fmtTime(new Date().toISOString())}`
-        const created = await createAssistantArtifactRequest(pid, { sessionId: session.id, type: 'review_report', title, payload, base, items, baseRevision: st.workspace.revision })
+        const created = await createAssistantArtifactRequest(pid, { sessionId: session.id, type: 'review_report', title, payload, base, items, baseRevision })
+        if (!sameProject()) return false
         st.workspace = created.workspace
         st.expandedArtifactId = created.artifact && created.artifact.id || ''
         if (options.recheckOf) {
           const old = st.workspace.artifacts.find(a => a.id === options.recheckOf)
           if (old && old.status !== 'stale') {
             const patched = await patchAssistantArtifactRequest(pid, options.recheckOf, { status: 'stale', baseRevision: st.workspace.revision })
+            if (!sameProject()) return false
             st.workspace = patched.workspace
           }
         }
         st.notice = `已生成「${title}」成果卡（${issues.length} 项）。逐项接受 / 忽略或重查不会自动改正文；生成和写入的是成果与快照。`
       } catch (e) {
+        if (!sameProject()) return false
         st.error = (e && e.message) || String(e)
         toast('检查失败：' + st.error, 'err')
       } finally {
-        st.busy = ''
-        render()
+        if (sameProject() && st.busy === kind) {
+          st.busy = ''
+          render()
+        }
       }
     }
 
