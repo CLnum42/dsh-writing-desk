@@ -2,6 +2,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { writeJsonAtomic, readJsonQuarantined } from '../src/json-file.js'
+import { writeJsonText } from '../src/store-files.js'
 
 const dir = `/tmp/wd-json-file-test-${process.pid}`
 fs.rmSync(dir, { recursive: true, force: true })
@@ -61,6 +62,20 @@ try {
   ok(r3.value === null, 'unreadable path returns fallback')
   ok(r3.corrupt && r3.corrupt.fileName === 'as-dir' && r3.corrupt.backupPath === null, 'unreadable path reported without quarantine move')
   ok(fs.existsSync(dirPath), 'directory is not moved when reading fails')
+
+  // 8) store-files 的文本原子写 writeJsonText：正常写无残留；rename 失败时清掉临时文件并抛错
+  const wtDir = path.join(dir, 'wt')
+  fs.mkdirSync(wtDir)
+  const wtFile = path.join(wtDir, 'blob.txt')
+  writeJsonText(wtFile, '第一版')
+  ok(fs.readFileSync(wtFile, 'utf8') === '第一版', 'writeJsonText writes text')
+  ok(fs.readdirSync(wtDir).join() === 'blob.txt', 'writeJsonText leaves no tmp after success')
+  const wtBlocked = path.join(wtDir, 'occupied')
+  fs.mkdirSync(wtBlocked)
+  let wtThrew = false
+  try { writeJsonText(wtBlocked, '不能覆盖目录') } catch { wtThrew = true }
+  ok(wtThrew, 'writeJsonText throws when rename fails')
+  ok(fs.readdirSync(wtDir).sort().join() === 'blob.txt,occupied', 'writeJsonText failed write leaves no tmp file')
 
   console.log(`json-file ok (${pass} checks)`)
 } finally {

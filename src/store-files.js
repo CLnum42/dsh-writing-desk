@@ -6,14 +6,20 @@ import { normalizeWritingStats } from './shared/writing-stats.js'
 /** 原子写入纯文本（章节 doc / 章节 Markdown / 版本 blob / 资料提取文本共用）。 */
 export function writeJsonText(file, text) {
   const tmp = `${file}.tmp-${process.pid}-${Date.now()}-${randomBytes(2).toString('hex')}`
-  const fd = fs.openSync(tmp, 'w')
   try {
-    fs.writeFileSync(fd, text, 'utf8')
-    fs.fsyncSync(fd)
-  } finally {
-    fs.closeSync(fd)
+    const fd = fs.openSync(tmp, 'w')
+    try {
+      fs.writeFileSync(fd, text, 'utf8')
+      fs.fsyncSync(fd)
+    } finally {
+      fs.closeSync(fd)
+    }
+    fs.renameSync(tmp, file)
+  } catch (error) {
+    // 写 / fsync / rename 任一步失败都把临时文件清掉，不在数据目录里留下半截文件
+    try { fs.unlinkSync(tmp) } catch { /* ignore */ }
+    throw error
   }
-  fs.renameSync(tmp, file)
 }
 
 /** 项目资料文件（files.json + filesText/<fid>.txt）、回收站备份与写作节奏统计。 */
