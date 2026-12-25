@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url'
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const fileSrc = fs.readFileSync(path.join(root, 'src', 'client', '19na1-board-plan-rich.js'), 'utf8')
 const factory = new Function(
-  'S', 'libChatsWorkspace', 'openDetailInBoard', 'openLibDetail', 'saveUiPrefs', 'refreshRegion', 'toast',
+  'S', 'libChatsWorkspace', 'openDetailInBoard', 'openLibDetail', 'saveUiPrefs', 'refreshRegion', 'toast', 'openReferencePeek',
   `${fileSrc}\nreturn { boardPlanOpenChatLink }`,
 )
 
@@ -23,7 +23,7 @@ function check(name, cond, detail) {
 }
 
 function makeHarness() {
-  const calls = { openLib: [], openInBoard: [], toast: [], savePrefs: 0, refresh: 0 }
+  const calls = { openLib: [], openInBoard: [], refPeek: [], toast: [], savePrefs: 0, refresh: 0 }
   const S = {
     data: { project: { id: 'p1' } },
     ui: {
@@ -45,6 +45,7 @@ function makeHarness() {
     () => { calls.savePrefs++ },
     () => { calls.refresh++ },
     (msg, kind) => { calls.toast.push({ msg, kind }) },
+    opts => { calls.refPeek.push(opts) },
   )
   return { S, api, calls }
 }
@@ -63,13 +64,19 @@ function makeHarness() {
     calls.refresh === 0 && calls.savePrefs === 0, calls)
 }
 
-/* ── 2）③ 章节 / ④ 全稿里的规划稿（material）：仍走 openDetailInBoard 切回大纲右栏 ── */
+/* ── 2）③ 章节 / ④ 全稿里的规划稿（material）：先弹只读参考浮层，点「打开详情」才切 ② 右栏 ── */
 {
   const { S, api, calls } = makeHarness()
   api.boardPlanOpenChatLink({ chatId: 's1' }, 'material')
-  check('章节右栏规划点对话链接：仍走 openDetailInBoard 切到②右栏',
+  const peek = calls.refPeek[0]
+  check('章节右栏规划点对话链接：先弹只读参考浮层（不直接切 ②、不切右栏详情）',
+    calls.refPeek.length === 1 && !!peek && peek.kind === 'chat' && peek.session && peek.session.id === 's1'
+      && calls.openInBoard.length === 0 && calls.openLib.length === 0 && S.ui.libDetail.kind === 'note',
+    calls)
+  if (peek && typeof peek.onOpenDetail === 'function') peek.onOpenDetail()
+  check('浮层里点「打开详情」：走 openDetailInBoard 切到 ② 右栏对话详情',
     calls.openInBoard.length === 1 && calls.openInBoard[0].kind === 'chat' && calls.openInBoard[0].id === 's1'
-      && calls.openLib.length === 0 && S.ui.libDetail.kind === 'note',
+      && calls.openLib.length === 0,
     calls)
 }
 

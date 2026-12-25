@@ -161,6 +161,7 @@ function resetRichChapterRuntime() {
   closeRichCitePicker()
   { try { closeRichInlineCitePop() } catch { /* ignore */ } }
   closeTableMenu()
+  { try { closeRefPeek() } catch { /* ignore */ } }
   S.transient.richChapterEditors.clear()
   S.transient.richDocStructureSyncing = false
   S.transient.activeRichBodyId = null

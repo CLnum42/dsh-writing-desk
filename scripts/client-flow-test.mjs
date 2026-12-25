@@ -3055,7 +3055,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   if (bar) check('选区工具条有「注释」与「引用」按钮', textOf(bar).includes('注释') && textOf(bar).includes('引用'), textOf(bar))
 }
 
-/* ── 6.5) ③ 章节右栏「大纲」：点笔记链接不改右栏形态，切到 ② 大纲把笔记详情打开在右栏（章节右栏不再停靠 / 不再有速读抽屉） ── */
+/* ── 6.5) ③ 章节右栏「大纲」：点行内笔记链接先就地弹只读参考浮层；点「打开详情」再切到 ② 大纲右栏 ── */
 {
   const prevOutline = JSON.parse(JSON.stringify(S.data.outline))
   const prevSel = S.ui.selectedChapterId
@@ -3077,14 +3077,46 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   check('规划正文在右栏可编辑', textOf(host.querySelector('.wd-materials .wd-plan-sec[data-chapter-id="c1"] .wd-plan-rich-host')).includes('第一章规划正文。'))
   const link = host.querySelector('.wd-materials .wd-plan-rich-host .wd-rd-note[data-note-id="n1"]')
   check('规划小节下显示该节行内笔记链接', !!link && textOf(link).includes('已挂的笔记'))
+  const centerEditorBefore = host.querySelector('.wd-center')
+  const n1NotePeek = S.data.notes.find(x => x.id === 'n1')
+  const n1ContentBefore = n1NotePeek && n1NotePeek.content
+  const n1CallsBefore = calls.length
   fire(link, 'click', { target: link })
+  await sleep(30)
+  const refPop = doc.body.querySelector('.wd-ref-peek')
+  const refText = refPop ? textOf(refPop) : ''
+  const afterPopCalls = calls.slice(n1CallsBefore).filter(c => c.method === 'GET' && c.path === '/projects/p1/notes/n1')
+  check('③ 点行内笔记链接：就地弹只读参考浮层，留在章节视图且不重建中栏编辑器',
+    !!refPop && refPop.dataset.refPeekKind === 'note' && S.ui.mode === 'write' && S.ui.matTab === 'plan'
+      && !S.ui.libDetail && !!centerEditorBefore && host.querySelector('.wd-center') === centerEditorBefore
+      && !!host.querySelector('.wd-materials .wd-plan-rich-host') && !host.querySelector('.wd-org-pool.detail')
+      && !host.querySelector('.wd-peek') && !host.querySelector('.wd-peek-dock'),
+    { pop: !!refPop, mode: S.ui.mode, libDetail: S.ui.libDetail, sameEditor: host.querySelector('.wd-center') === centerEditorBefore })
+  check('参考浮层：显示摘录与「打开详情 / 默认应用打开」，不按需读取全文、不改笔记缓存',
+    refText.includes('笔记') && refText.includes('只读预览') && refText.includes('已挂的笔记') && refText.includes('挂在第一章')
+      && refText.includes('打开详情') && refText.includes('默认应用打开')
+      && afterPopCalls.length === 0 && n1NotePeek.content === n1ContentBefore,
+    { text: refText.slice(0, 140), getCalls: afterPopCalls.length, content: n1NotePeek.content })
+  const refExt = refPop && refPop.querySelector('[data-ref-peek-ext]')
+  const extCallsBefore = calls.length
+  if (refExt) fire(refExt, 'click', { target: refExt })
+  await sleep(20)
+  const refExtCall = calls.slice(extCallsBefore).find(c => c.method === 'POST' && c.path === '/projects/p1/open')
+  check('参考浮层「默认应用打开」：POST /open { kind:note, id:n1, app:default }，浮层保持打开便于继续查看',
+    !!refExt && textOf(refExt) === '默认应用打开' && !!refExtCall && refExtCall.body
+      && refExtCall.body.kind === 'note' && refExtCall.body.id === 'n1' && refExtCall.body.app === 'default'
+      && !!doc.body.querySelector('.wd-ref-peek'),
+    refExtCall && refExtCall.body)
+  const refOpenBtn = refPop && refPop.querySelector('[data-ref-peek-detail]')
+  if (refOpenBtn) fire(refOpenBtn, 'click', { target: refOpenBtn })
   await sleep(80)
   const poolDetail = host.querySelector('.wd-org-pool.detail')
   const noteDetail = poolDetail && poolDetail.querySelector('.wd-lib-detail[data-detail-kind="note"]')
   const noteTitle = noteDetail && noteDetail.querySelector('.wd-note-title-input')
   const backBtn = poolDetail && poolDetail.querySelector('.wd-pane-title.wd-pane-back')
-  check('点笔记链接：笔记详情卡只出现在 ② 大纲右栏（切到 ② 大纲整理视图），章节右栏不再停靠、不弹速读浮层',
-    S.ui.mode === 'library' && S.ui.noteView === 'board' && S.ui.libTab === 'notes' && S.ui.boardRightTab === 'notes'
+  check('点参考浮层「打开详情」：关闭浮层并切到 ② 大纲右栏打开统一笔记详情卡（不出现停靠 / 速读浮层）',
+    !doc.body.querySelector('.wd-ref-peek')
+      && S.ui.mode === 'library' && S.ui.noteView === 'board' && S.ui.libTab === 'notes' && S.ui.boardRightTab === 'notes'
       && !!S.ui.libDetail && S.ui.libDetail.kind === 'note' && S.ui.libDetail.id === 'n1'
       && !host.querySelector('.wd-materials') && !host.querySelector('.wd-peek') && !host.querySelector('.wd-peek-dock')
       && !!noteDetail && !!noteTitle && String(noteTitle.value || '').includes('已挂的笔记'),
@@ -3136,7 +3168,15 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   client.render()
   await sleep(20)
   const link2 = host.querySelector('.wd-materials .wd-plan-rich-host .wd-rd-note[data-note-id="n1"]')
+  const center2Before = host.querySelector('.wd-center')
   fire(link2, 'click', { target: link2 })
+  await sleep(30)
+  const refPop2 = doc.body.querySelector('.wd-ref-peek')
+  check('再次点笔记链接：仍先在 ③ 弹只读参考浮层，不离开编辑器、不切 ②',
+    !!refPop2 && S.ui.mode === 'write' && !S.ui.libDetail && host.querySelector('.wd-center') === center2Before,
+    { pop: !!refPop2, mode: S.ui.mode, libDetail: S.ui.libDetail })
+  const refOpen2 = refPop2 && refPop2.querySelector('[data-ref-peek-detail]')
+  if (refOpen2) fire(refOpen2, 'click', { target: refOpen2 })
   await sleep(80)
   const detail2 = host.querySelector('.wd-org-pool.detail .wd-lib-detail[data-detail-kind="note"]')
   const title2 = detail2 && detail2.querySelector('.wd-note-title-input')
@@ -3154,8 +3194,12 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   const n1Note = S.data.notes.find(x => x.id === 'n1')
   const serverN1 = server.notes.find(x => x.id === 'n1')
   const savedN1Content = n1Note.content
+  const savedN1Preview = n1Note.preview
+  const savedN1Len = n1Note.contentLength
   const savedServerN1Content = serverN1.content
   n1Note.content = undefined
+  n1Note.preview = '从章节链接打开时按需'
+  n1Note.contentLength = 20
   serverN1.content = '从章节链接打开时按需加载的整条全文。'
   S.ui.mode = 'write'
   S.ui.libDetail = null
@@ -3164,19 +3208,32 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   client.render()
   await sleep(20)
   const link3 = host.querySelector('.wd-materials .wd-plan-rich-host .wd-rd-note[data-note-id="n1"]')
+  const callsBeforePop3 = calls.length
   fire(link3, 'click', { target: link3 })
+  await sleep(40)
+  const refPop3 = doc.body.querySelector('.wd-ref-peek')
+  const n1AfterPeek = S.data.notes.find(x => x.id === 'n1')
+  const pop3Gets = calls.slice(callsBeforePop3).filter(c => c.method === 'GET' && c.path === '/projects/p1/notes/n1')
+  check('R5 C5：③ 点链接先弹只读参考浮层，只用摘要预览、不提前读取全文',
+    !!refPop3 && S.ui.mode === 'write' && !S.ui.libDetail
+      && n1AfterPeek && n1AfterPeek.content === undefined && pop3Gets.length === 0
+      && !(S.cache && S.cache.noteFull && S.cache.noteFull.n1)
+      && textOf(refPop3).includes('当前仅显示摘要') && textOf(refPop3).includes('打开详情'),
+    { pop: !!refPop3, content: n1AfterPeek && n1AfterPeek.content, gets: pop3Gets.length, text: refPop3 && textOf(refPop3).slice(0, 120) })
+  const refOpen3 = refPop3 && refPop3.querySelector('[data-ref-peek-detail]')
+  if (refOpen3) fire(refOpen3, 'click', { target: refOpen3 })
   await sleep(120)
   const detailFull = host.querySelector('.wd-org-pool.detail .wd-lib-detail[data-detail-kind="note"]')
   const detailFullBody = detailFull && detailFull.querySelector('.wd-note-body')
   const n1AfterFull = S.data.notes.find(x => x.id === 'n1')
-  check('R5 C5：从章节链接打开笔记时正文缺失先按需取回全文，详情卡直接渲染全文（无「正在读取全文…」占位）',
+  check('R5 C5：点「打开详情」才按需取回全文，详情卡直接渲染全文（无「正在读取全文…」占位）',
     S.ui.mode === 'library' && S.ui.libDetail && S.ui.libDetail.id === 'n1' && n1AfterFull.content === '从章节链接打开时按需加载的整条全文。'
       && !!detailFullBody && !host.querySelector('.wd-empty') && !/正在读取全文/.test(textOf(host)),
     { detail: S.ui.libDetail, content: n1AfterFull.content, body: !!detailFullBody, empty: /正在读取全文/.test(textOf(host)) })
   S.ui.libDetail = null
   S.transient.libDetailState = null
   const n1Restore = S.data.notes.find(x => x.id === 'n1')
-  if (n1Restore) n1Restore.content = savedN1Content
+  if (n1Restore) { n1Restore.content = savedN1Content; n1Restore.preview = savedN1Preview; n1Restore.contentLength = savedN1Len }
   serverN1.content = savedServerN1Content
   if (S.cache && S.cache.noteFull) delete S.cache.noteFull.n1
 
@@ -3198,6 +3255,95 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   S.ui.mode = 'write'
   S.ui.libDetail = null
   S.ui.boardRightTab = 'notes'
+  client.render()
+  await sleep(15)
+}
+
+/* ── 6.55) P1-6 参考浮层：③ 右栏规划稿的批注 / 对话链接也走只读浮层（摘录、引用、页码；单浮层互斥） ── */
+{
+  const prevOutline = JSON.parse(JSON.stringify(S.data.outline))
+  const prevSel = S.ui.selectedChapterId
+  const prevTab = S.ui.matTab
+  const prevMode = S.ui.mode
+  const prevDetail = S.ui.libDetail
+  const oldAw = { workspace: client.assistantV2State.workspace, projectId: client.assistantV2State.projectId, open: client.assistantV2State.open, revision: client.assistantV2State.revision }
+  const oldLibChats = S.transient.libChatsState
+  const chatId = 's_p16'
+  const anno = { id: 'a_p16', title: '访谈闵福德 · p.12 · 批注', content: '引文：翻译要保留声音。', kind: 'zotero-annotation', tags: [], source: { kind: 'zotero-annotation', itemKey: 'ITEM1', page: 12 }, createdAt: '2026-12-25T10:00:00.000Z', updatedAt: '2026-12-25T10:00:00.000Z' }
+  const ws = { schema: 1, revision: 999, activeSessionId: chatId, artifacts: [], sessions: [
+    { id: chatId, title: '翻译风格讨论', createdAt: '2026-12-25T10:00:00.000Z', updatedAt: '2026-12-25T10:05:00.000Z', messages: [
+      { id: 'm1', role: 'user', content: '这段怎么论证？', createdAt: '2026-12-25T10:01:00.000Z' },
+      { id: 'm2', role: 'assistant', content: '可以补一个译例说明。', createdAt: '2026-12-25T10:02:00.000Z' },
+    ] },
+  ] }
+  client.assistantV2State.workspace = ws
+  client.assistantV2State.projectId = 'p1'
+  S.transient.libChatsState = { pid: 'p1', workspace: ws }
+  const prevNotes = S.data.notes
+  S.data.notes = [...S.data.notes, anno]
+  S.data.outline[0].plan = ''
+  S.data.outline[0].planDoc = null
+  S.data.outline[0].noteIds = []
+  const dropOk = [
+    client.boardPlanApplyMaterialDrop(null, 'c1', 'material', { kind: 'annotation', id: anno.id }, null),
+    client.boardPlanApplyMaterialDrop(null, 'c1', 'material', { kind: 'chat', id: chatId }, null),
+  ]
+  check('P1-6 夹具：批注 / 对话可插入 ③ 规划稿行内链接', dropOk[0] === true && dropOk[1] === true, dropOk)
+  const p16Doc = JSON.stringify(S.data.outline[0].planDoc || {})
+  check('P1-6：仅含批注 / 对话链接的规划稿不会被空文档归一清空', p16Doc.includes('anno_ref') && p16Doc.includes('chat_ref'), p16Doc.slice(0, 160))
+  S.ui.mode = 'write'
+  S.ui.selectedChapterId = 'c1'
+  S.ui.matTab = 'plan'
+  S.ui.libDetail = null
+  client.render()
+  await sleep(20)
+  const centerP16 = host.querySelector('.wd-center')
+  const annoLink = host.querySelector('.wd-materials .wd-plan-rich-host .wd-rd-anno[data-anno-id="a_p16"]')
+  const chatLink = host.querySelector('.wd-materials .wd-plan-rich-host .wd-rd-chat[data-chat-id="s_p16"]')
+  check('P1-6：③ 右栏规划稿里显示批注引用与对话链接', !!annoLink && !!chatLink, { anno: !!annoLink, chat: !!chatLink })
+  if (annoLink) fire(annoLink, 'click', { target: annoLink })
+  await sleep(30)
+  const annoPop = doc.body.querySelector('.wd-ref-peek')
+  const annoText = annoPop ? textOf(annoPop) : ''
+  const annoPage = annoPop && annoPop.querySelector('[data-ref-peek-page]')
+  const annoCite = annoPop && annoPop.querySelector('[data-ref-peek-cite]')
+  const annoExt = annoPop && annoPop.querySelector('[data-ref-peek-ext]')
+  check('P1-6 批注浮层：留在 ③ 不切 ②，显示摘录、页码 p.12、引用与「在 Zotero 中打开」',
+    !!annoPop && annoPop.dataset.refPeekKind === 'annotation' && S.ui.mode === 'write' && !S.ui.libDetail
+      && host.querySelector('.wd-center') === centerP16
+      && annoText.includes('批注') && annoText.includes('摘录') && annoText.includes('翻译要保留声音')
+      && annoText.includes('引用') && !!annoPage && textOf(annoPage) === 'p.12'
+      && !!annoCite && textOf(annoCite).includes('12')
+      && !!annoExt && textOf(annoExt) === '在 Zotero 中打开' && annoText.includes('打开详情'),
+    { text: annoText.slice(0, 180), page: annoPage && textOf(annoPage), cite: annoCite && textOf(annoCite), ext: annoExt && textOf(annoExt) })
+  if (chatLink) fire(chatLink, 'click', { target: chatLink })
+  await sleep(30)
+  const chatPops = doc.body.querySelectorAll('.wd-ref-peek')
+  const chatPop = doc.body.querySelector('.wd-ref-peek')
+  const chatText = chatPop ? textOf(chatPop) : ''
+  check('P1-6 对话浮层：就地预览对话摘录，与批注浮层互斥只留一张',
+    chatPops.length === 1 && !!chatPop && chatPop.dataset.refPeekKind === 'chat' && S.ui.mode === 'write'
+      && chatText.includes('对话') && chatText.includes('翻译风格讨论') && chatText.includes('2 条消息')
+      && chatText.includes('我：这段怎么论证？') && chatText.includes('助手：可以补一个译例说明。')
+      && chatText.includes('打开详情') && !chatPop.querySelector('[data-ref-peek-ext]'),
+    { count: chatPops.length, text: chatText.slice(0, 160) })
+  const chatClose = chatPop && chatPop.querySelector('[data-ref-peek-close]')
+  if (chatClose) fire(chatClose, 'click', { target: chatClose })
+  await sleep(20)
+  check('P1-6：参考浮层关闭按钮只收起浮层，仍留在 ③ 章节且编辑器未重建',
+    !doc.body.querySelector('.wd-ref-peek') && S.ui.mode === 'write' && host.querySelector('.wd-center') === centerP16,
+    { mode: S.ui.mode, same: host.querySelector('.wd-center') === centerP16 })
+  S.data.notes = prevNotes
+  S.data.outline = prevOutline
+  client.assistantV2State.workspace = oldAw.workspace
+  client.assistantV2State.projectId = oldAw.projectId
+  client.assistantV2State.open = oldAw.open
+  client.assistantV2State.revision = oldAw.revision
+  S.transient.libChatsState = oldLibChats
+  S.ui.mode = prevMode
+  S.ui.selectedChapterId = prevSel
+  S.ui.matTab = prevTab
+  S.ui.libDetail = prevDetail
   client.render()
   await sleep(15)
 }
@@ -9887,7 +10033,7 @@ function cardsBeforeProjects(home) {
       && /const pluginsNow = \(\) => \[\.\.\.buildPlugins\(pluginOpts\), lintMarksPlugin\(\), emptySyncPlugin\]/.test(editorSrcB9)
       && (editorSrcB9.match(/plugins: pluginsNow\(\)/g) || []).length >= 2
       && /if \(tr\.docChanged\) \{\s*syncEmpty\(\)/.test(editorSrcB9)
-      && /!richDocToPlainText\(doc\)\.trim\(\) && !boardPlanRefIdsFromDoc\(doc\)\.length\) doc = normalizeRichDoc\(\{ type: 'doc', content: \[\{ type: 'paragraph' \}\] \}\)/.test(planSrcB9))
+      && /!richDocToPlainText\(doc\)\.trim\(\) && !boardPlanHasInlineRef\(doc\)\) doc = normalizeRichDoc\(\{ type: 'doc', content: \[\{ type: 'paragraph' \}\] \}\)/.test(planSrcB9))
 
   /* 运行时：② 大纲中栏 DOM —— 顶栏在滚动区外，纸卡内标题 + 各节规划，纸卡与底栏在滚动区 / 列内 */
   Object.assign(S.ui, { mode: 'library', libTab: 'notes', noteView: 'board', selectedChapterId: 'c1', orgPicked: true, libDetail: null, dockNote: null })

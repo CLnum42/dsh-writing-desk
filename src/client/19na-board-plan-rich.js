@@ -133,6 +133,13 @@ function boardPlanRefIdsFromDoc(doc) {
   return out
 }
 
+/** 规划稿是否含行内链接 / 引用节点（无正文字符也不能被归一成空段）。 */
+function boardPlanHasInlineRef(doc) {
+  const refs = ['note_ref', 'anno_ref', 'chat_ref', 'citation', 'xref']
+  const walk = nodes => (Array.isArray(nodes) ? nodes : []).some(n => !!n && (refs.includes(n.type) || (Array.isArray(n.content) && walk(n.content))))
+  return walk(doc && doc.content)
+}
+
 function boardPlanMapRefs(doc, fn, onlyType) {
   const walk = nodes => (Array.isArray(nodes) ? nodes : []).map(n => {
     if (!n || typeof n !== 'object') return n
@@ -255,7 +262,7 @@ function boardPlanCommitDoc(nodeId, rawDoc) {
   if (!hit) return null
   let doc = normalizeRichDoc(rawDoc)
   // 纯空白规划（只剩回车 / 空格）归一成单个空段落，避免空态残留多行空段、占位与光标错位
-  if (!richDocToPlainText(doc).trim() && !boardPlanRefIdsFromDoc(doc).length) doc = normalizeRichDoc({ type: 'doc', content: [{ type: 'paragraph' }] })
+  if (!richDocToPlainText(doc).trim() && !boardPlanHasInlineRef(doc)) doc = normalizeRichDoc({ type: 'doc', content: [{ type: 'paragraph' }] })
   hit.node.planDoc = doc
   hit.node.plan = richDocToPlainText(doc).slice(0, 50000)
   if (hit.node.gist) hit.node.gist = ''

@@ -59,22 +59,49 @@ function boardPlanApplyPickerResult(nodeId, res) {
   else if (removed.length) toast(`已移除 ${removed.length} 条笔记链接（笔记本身保留）`)
 }
 
-function boardPlanOpenNoteLink(attrs, context) {
+/** 被点的行内链接 DOM 节点：浮层贴着它弹出；键盘 / 测试环境没有 target 时回退到节点本身。 */
+function boardPlanRefAnchor(ev, fallbackEl) {
+  const t = ev && ev.target
+  if (t && typeof t.closest === 'function') {
+    const hit = t.closest('.wd-rd-note, .wd-rd-anno, .wd-rd-chat')
+    if (hit) return hit
+  }
+  if (fallbackEl) return fallbackEl
+  return t && t.nodeType === 1 ? t : null
+}
+
+function boardPlanOpenNoteLink(attrs, context, event, fallbackEl) {
   const id = String(attrs && attrs.noteId || '')
   if (!id) return
   const n = boardPlanFindNote(id)
   if (!n) { toast('这条笔记已不存在', 'warn'); return }
-  if (context === 'material') { openDetailInBoard('note', id); return }
+  if (context === 'material') {
+    // ③ 章节右栏：只读参考浮层就地预览，不切到 ②、不卸载编辑器；点「打开详情」才走原来的切页逻辑
+    const anno = (() => { try { return isAnnotationNote(n) } catch { return false } })()
+    openReferencePeek({
+      kind: anno ? 'annotation' : 'note', attrs, note: n,
+      anchorEl: boardPlanRefAnchor(event, fallbackEl),
+      onOpenDetail: () => openDetailInBoard('note', id),
+    })
+    return
+  }
   openLibDetail('note', id)
 }
 
-/** 点击批注引用链接：在右栏打开对应批注卡片（与笔记链接同一套停靠逻辑）。 */
-function boardPlanOpenAnnoLink(attrs, context) {
+/** 点击批注引用链接：在右栏打开对应批注卡片（③ 章节右栏为只读参考浮层）。 */
+function boardPlanOpenAnnoLink(attrs, context, event, fallbackEl) {
   const id = String(attrs && attrs.noteId || '')
   if (!id) return
   const n = boardPlanFindNote(id)
   if (!n) { toast('这条批注已不存在', 'warn'); return }
-  if (context === 'material') { openDetailInBoard('note', id); return }
+  if (context === 'material') {
+    openReferencePeek({
+      kind: 'annotation', attrs, note: n,
+      anchorEl: boardPlanRefAnchor(event, fallbackEl),
+      onOpenDetail: () => openDetailInBoard('note', id),
+    })
+    return
+  }
   // ② 大纲里点击批注引用链接，只在右栏打开批注卡片，不能把 libTab 切成 annos 而跳回 ① 素材
   const inBoard = S.ui.mode === 'library' && S.ui.noteView === 'board'
   if (inBoard) {
@@ -85,13 +112,20 @@ function boardPlanOpenAnnoLink(attrs, context) {
   openLibDetail('note', id)
 }
 
-/** 点击对话链接：在右栏打开对应会话详情（不跳走当前写作上下文）。 */
-function boardPlanOpenChatLink(attrs, context) {
+/** 点击对话链接：在右栏打开对应会话详情（③ 章节右栏为只读参考浮层，不跳走当前写作上下文）。 */
+function boardPlanOpenChatLink(attrs, context, event, fallbackEl) {
   const id = String(attrs && attrs.chatId || '')
   if (!id) return
   const s = boardPlanFindChat(id)
   if (!s) { toast('这段对话已不存在', 'warn'); return }
-  if (context === 'material') { openDetailInBoard('chat', id); return }
+  if (context === 'material') {
+    openReferencePeek({
+      kind: 'chat', attrs, session: s,
+      anchorEl: boardPlanRefAnchor(event, fallbackEl),
+      onOpenDetail: () => openDetailInBoard('chat', id),
+    })
+    return
+  }
   const inBoard = S.ui.mode === 'library' && S.ui.noteView === 'board'
   if (inBoard) {
     // ② 大纲里点击对话链接：与笔记 / 批注链接一致，先落盘当前正在编辑的笔记再切详情，
@@ -149,29 +183,29 @@ function boardPlanStaticBlock(doc, context, nodeId) {
         const el = h('span', {
           class: 'wd-rd-note', 'data-note-ref': '1', 'data-note-id': attrs.noteId || '', 'data-note-label': attrs.label || '',
           'data-note-source': attrs.source || '',
-          title: `笔记链接：${attrs.label || '笔记'}${attrs.source ? ` · ${attrs.source}` : ''}（${context === 'material' ? '拖到正文可插入整条笔记文字，点击在右栏打开' : '点击打开笔记'}）`,
+          title: `笔记链接：${attrs.label || '笔记'}${attrs.source ? ` · ${attrs.source}` : ''}（${context === 'material' ? '点击预览笔记（只读浮层，不离开本章节）' : '点击打开笔记'}；拖到正文可插入整条笔记文字）`,
           role: 'link', tabindex: '0', draggable: 'true',
         }, attrs.label || '笔记')
-        el.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); boardPlanOpenNoteLink(attrs, context) })
+        el.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); boardPlanOpenNoteLink(attrs, context, e, el) })
         into.appendChild(el)
       } else if (n.type === 'chat_ref') {
         const attrs = n.attrs || {}
         const el = h('span', {
           class: 'wd-rd-chat', 'data-chat-ref': '1', 'data-chat-id': attrs.chatId || '', 'data-chat-label': attrs.label || '',
-          title: `对话链接：${attrs.label || '对话'}（点击在右栏打开）`,
+          title: `对话链接：${attrs.label || '对话'}（${context === 'material' ? '点击预览对话（只读浮层）' : '点击在右栏打开'}）`,
           role: 'link', tabindex: '0', draggable: 'true',
         }, attrs.label || '对话')
-        el.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); boardPlanOpenChatLink(attrs, context) })
+        el.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); boardPlanOpenChatLink(attrs, context, e, el) })
         into.appendChild(el)
       } else if (n.type === 'anno_ref') {
         const attrs = n.attrs || {}
         const el = h('span', {
           class: 'wd-rd-anno', 'data-anno-ref': '1', 'data-anno-id': attrs.noteId || '', 'data-anno-label': attrs.label || '',
           'data-anno-key': attrs.key || '', 'data-anno-locator': attrs.locator || '',
-          title: `批注引用：${attrs.label || '批注'}（点击在右栏打开批注卡片）`,
+          title: `批注引用：${attrs.label || '批注'}（${context === 'material' ? '点击预览批注与引用（只读浮层）' : '点击在右栏打开批注卡片'}）`,
           role: 'link', tabindex: '0', draggable: 'true',
         }, attrs.label || '批注')
-        el.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); boardPlanOpenAnnoLink(attrs, context) })
+        el.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); boardPlanOpenAnnoLink(attrs, context, e, el) })
         into.appendChild(el)
       } else if (n.type === 'citation') {
         const attrs = n.attrs || {}
@@ -464,9 +498,9 @@ function boardPlanMountHost(host, context) {
     onSelectionChange() {
       if (S.transient.boardActivePlanKey === boardPlanKey(ctx, nodeId)) boardPlanPaintChrome()
     },
-    onNoteRefClick(attrs) { boardPlanOpenNoteLink(attrs, ctx) },
-    onChatRefClick(attrs) { boardPlanOpenChatLink(attrs, ctx) },
-    onAnnoRefClick(attrs) { boardPlanOpenAnnoLink(attrs, ctx) },
+    onNoteRefClick(attrs, nodePos, ev) { boardPlanOpenNoteLink(attrs, ctx, ev) },
+    onChatRefClick(attrs, nodePos, ev) { boardPlanOpenChatLink(attrs, ctx, ev) },
+    onAnnoRefClick(attrs, nodePos, ev) { boardPlanOpenAnnoLink(attrs, ctx, ev) },
   })
   if (!handle) {
     host.dataset.planMounted = ''

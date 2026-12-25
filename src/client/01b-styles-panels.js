@@ -205,7 +205,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
 .wd-seg-btn.on:hover { background: var(--wd-sel-bg); }
 /* 四段步骤条不再在节点上挂待办小点 / 红点：待办数只放在悬停提示与读屏标签里 */
 /* 挂在 body 上的浮层统一继承界面字体与正文色，避免回退到宿主 16px 字体导致内容撑爆、透字。 */
-.wd-overlay, .wd-toasts, .wd-menu, .wd-citepicker, .wd-selbar, .wd-aipop, .wd-rich-cite-pop, .wd-inline-cite, .wd-comment-cite-pop, .wd-table-menu, .wd-rich-tool-menu, .wd-drop-caret, .wd-lint-pop { font-family: var(--wd-font-ui); font-size: var(--wd-fs-pane); line-height: 1.45; color: var(--wd-text); }
+.wd-overlay, .wd-toasts, .wd-menu, .wd-citepicker, .wd-selbar, .wd-aipop, .wd-rich-cite-pop, .wd-inline-cite, .wd-comment-cite-pop, .wd-table-menu, .wd-rich-tool-menu, .wd-drop-caret, .wd-lint-pop, .wd-ref-peek { font-family: var(--wd-font-ui); font-size: var(--wd-fs-pane); line-height: 1.45; color: var(--wd-text); }
 .wd-menu { position: fixed; z-index: 10070; min-width: 190px; max-width: 320px; padding: var(--wd-s-1); background: var(--wd-panel); border: 1px solid var(--wd-border); border-radius: var(--wd-r-md); box-shadow: var(--wd-shadow-menu); }
 .wd-menu-item { display: flex; align-items: center; gap: var(--wd-s-2); width: 100%; padding: var(--wd-s-u7) var(--wd-s-u10); border: 0; background: transparent; color: var(--wd-text); font-size: var(--wd-fs-ui); border-radius: var(--wd-r-sm); cursor: pointer; text-align: left; }
 .wd-menu-item:hover:not(:disabled) { background: var(--wd-hover); }

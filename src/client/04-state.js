@@ -227,6 +227,7 @@
         activeRichCommentCloser: null,
         activeCommentCitePopCloser: null,
         activeRichCiteCloser: null,
+        activeRefPeekCloser: null,
         wdDropCaretEl: null,
         wdDropHintEl: null,
         richToolbarMenuCleanup: null,

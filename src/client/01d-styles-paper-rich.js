@@ -1982,6 +1982,31 @@ html[lang="en"] .wd-modal textarea { font-family: -apple-system, BlinkMacSystemF
 .wd-lint-pop-btn:hover { background: var(--wd-hover); color: var(--wd-text); }
 .wd-lint-pop-btn.is-primary { background: var(--wd-accent-soft); color: var(--wd-accent); font-weight: 600; }
 .wd-lint-pop-btn:focus-visible { outline: 2px solid var(--wd-accent-ring); outline-offset: 1px; }
+
+/* ── P1-6 ③ 行内参考链接只读浮层（笔记 / 批注 / 对话） ── */
+.wd-ref-peek { position: fixed; z-index: 10088; display: flex; flex-direction: column; width: 352px; max-width: calc(100vw - 16px); max-height: min(64vh, 440px); border: 1px solid var(--wd-border); border-radius: var(--wd-r-md); background: var(--wd-panel); box-shadow: var(--wd-shadow-menu); color: var(--wd-text); overflow: hidden; }
+.wd-ref-peek-head { flex: none; display: flex; align-items: center; gap: var(--wd-s-u5); padding: var(--wd-s-u5) var(--wd-s-1) var(--wd-s-u5) var(--wd-s-2); border-bottom: 1px solid var(--wd-border-soft); background: var(--wd-panel); }
+.wd-ref-peek-kind { flex: none; padding: 0 var(--wd-s-u5); border-radius: 999px; background: var(--wd-accent-soft); color: var(--wd-accent); font-size: var(--wd-fs-micro); font-weight: 600; line-height: 20px; white-space: nowrap; }
+.wd-ref-peek.is-annotation .wd-ref-peek-kind { background: var(--wd-bg2); color: var(--wd-text2); }
+.wd-ref-peek.is-chat .wd-ref-peek-kind { background: var(--wd-comment-soft); color: var(--wd-comment); }
+.wd-ref-peek-heading { flex: 1 1 auto; min-width: 0; color: var(--wd-text3); font-size: var(--wd-fs-micro); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wd-ref-peek-x { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: var(--wd-r-xs); background: transparent; color: var(--wd-text3); cursor: pointer; transition: var(--wd-t); }
+.wd-ref-peek-x:hover { background: var(--wd-hover); color: var(--wd-text); }
+.wd-ref-peek-x:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--wd-accent-ring); }
+.wd-ref-peek-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: var(--wd-s-u7); padding: var(--wd-s-2); overflow-y: auto; }
+.wd-ref-peek-title { color: var(--wd-text); font-size: var(--wd-fs-ui); font-weight: 600; line-height: 1.45; overflow-wrap: anywhere; }
+.wd-ref-peek-meta { display: flex; align-items: center; flex-wrap: wrap; gap: var(--wd-s-u5); min-width: 0; color: var(--wd-text3); font-size: var(--wd-fs-caption); line-height: 1.4; }
+.wd-ref-peek-pill, .wd-ref-peek-page { flex: none; padding: 0 var(--wd-s-u5); border: 1px solid var(--wd-border-soft); border-radius: 999px; background: var(--wd-bg1); color: var(--wd-text2); font-size: var(--wd-fs-micro); line-height: 19px; white-space: nowrap; }
+.wd-ref-peek-page { border-color: var(--wd-accent-ring); color: var(--wd-accent); background: var(--wd-accent-soft); font-variant-numeric: tabular-nums; }
+.wd-ref-peek-meta-t { min-width: 0; overflow-wrap: anywhere; }
+.wd-ref-peek-sec { display: flex; flex-direction: column; gap: var(--wd-s-u4); }
+.wd-ref-peek-k { color: var(--wd-text3); font-size: var(--wd-fs-caption); line-height: 1.3; }
+.wd-ref-peek-quote { padding: var(--wd-s-u6) var(--wd-s-2); border-left: 2px solid var(--wd-accent-ring); border-radius: 0 var(--wd-r-sm) var(--wd-r-sm) 0; background: var(--wd-bg1); color: var(--wd-text); font-size: var(--wd-fs-pane); line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
+.wd-ref-peek-text { color: var(--wd-text2); font-size: var(--wd-fs-pane); line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; }
+.wd-ref-peek-cite { padding: var(--wd-s-u5) var(--wd-s-2); border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-sm); background: var(--wd-bg1); color: var(--wd-text); font-size: var(--wd-fs-pane); line-height: 1.55; overflow-wrap: anywhere; }
+.wd-ref-peek-hint { color: var(--wd-text3); font-size: var(--wd-fs-caption); line-height: 1.45; }
+.wd-ref-peek-foot { flex: none; display: flex; align-items: center; gap: var(--wd-s-u5); padding: var(--wd-s-u5) var(--wd-s-2); border-top: 1px solid var(--wd-border-soft); background: var(--wd-panel); }
+.wd-ref-peek-foot .wd-btn { flex: none; }
 `
 
     /* 样式表按区域拆成 4 个源文件（01a–01d），按上面的顺序直接拼接；顺序即 CSS 级联顺序。 */
