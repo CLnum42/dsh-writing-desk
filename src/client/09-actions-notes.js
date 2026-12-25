@@ -1,5 +1,8 @@
     /* ───────────────────────── actions: notes ───────────────────────── */
 
+    /** 行内笔记 / 对话链接文案上限：③ 右栏宽约 320px、字号约 12px，36 字约 1–2 行。 */
+    const NOTE_LINK_LABEL_MAX = 36
+
     /** Mirrors the server-side check so legacy notes imported before the flag existed still get a warning. */
     function noteLooksTruncated(content) {
       const s = String(content || '').trim()
@@ -155,6 +158,39 @@
       if (!s) return ''
       const m = s.match(/^[^。！？；.!?;]+[。！？；.!?;]?/)
       return clipNoteText(m ? m[0].trim() : s, max)
+    }
+
+    /** 正文开头的 Markdown / HTML 小标题；只有它确实位于开头时才当链接标题用。 */
+    function noteLeadHeading(n) {
+      const raw = String(noteText(n) || '').trim()
+      if (!raw) return ''
+      const md = raw.match(/^#{1,6}\s+([^\n]+)/)
+      if (md) return md[1].replace(/[*_`~]{1,3}/g, '').trim()
+      if (noteLooksHtml(raw)) {
+        const html = raw.match(/^\s*<h[1-3][^>]*>([\s\S]*?)<\/h[1-3]>/i)
+        if (html) return notePlainText(html[1]).trim()
+      }
+      return ''
+    }
+
+    /**
+     * 大纲行内笔记链接文案：作者标题 > 开头小标题 / 正文首句 > 未过期 AI 摘要 > 来源标题或图形兜底。
+     * 自动生成的来源标题（`书名 · p.3 · 笔记`）不占主位；正文开头永远优先于 AI 摘要，摘要过期时跳过。
+     */
+    function noteLinkLabel(n, max = NOTE_LINK_LABEL_MAX) {
+      if (!n) return '未命名笔记'
+      if (noteHasUserTitle(n)) return clipNoteText(n.title, max)
+      const heading = noteLeadHeading(n)
+      if (heading) return clipNoteText(heading, max)
+      const plain = notePreviewPlain(n)
+      if (plain) return noteFirstSentence(plain, max)
+      const ai = noteAiSummaryText(n)
+      if (ai && !noteAiSummaryStale(n)) return clipNoteText(ai, max)
+      const shots = noteEmbeddedShotCount(n)
+      if (shots) return `［Zotero 截图 ×${shots}］`
+      if (n.kind === 'image-note') return '［图片］'
+      const title = String(n.title || '').trim()
+      return clipNoteText(title && title !== '未命名笔记' ? title : '', max) || '未命名笔记'
     }
 
     /**

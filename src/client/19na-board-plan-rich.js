@@ -43,22 +43,22 @@ function boardPlanNoteAttrs(noteId, prevAttrs) {
   if (!n) {
     return {
       noteId,
-      label: String((prevAttrs && prevAttrs.label) || '笔记已删除').slice(0, 240),
+      label: clipNoteText((prevAttrs && prevAttrs.label) || '笔记已删除', NOTE_LINK_LABEL_MAX),
       source: String((prevAttrs && prevAttrs.source) || '').slice(0, 160),
     }
   }
   return {
     noteId,
-    label: (noteCardLead(n, 160)) || '未命名笔记',
+    label: noteLinkLabel(n) || '未命名笔记',
     source: (boardSourceLabel(n)) || '',
   }
 }
 
-/** 批次 12：对话链接节点属性（拖入大纲 / 工具栏插入共用）。 */
+/** 对话链接节点属性（拖入大纲 / 工具栏插入共用）：对话标题最多 36 字，超长加「…」。 */
 function boardPlanChatAttrs(chatId, prevAttrs) {
   const s = boardPlanFindChat(chatId)
   const rawTitle = s ? String(s.title || '').trim() : ''
-  const label = (rawTitle || (prevAttrs && prevAttrs.label) || '新对话').slice(0, 120)
+  const label = clipNoteText(rawTitle || (prevAttrs && prevAttrs.label) || '新对话', NOTE_LINK_LABEL_MAX)
   return { chatId: String(chatId || ''), label }
 }
 
@@ -204,7 +204,7 @@ function boardPlanMigrateDoc(node) {
   return normalizeRichDoc({ type: 'doc', content: blocks })
 }
 
-/** 迁移 / 校正一个节点的规划稿：刷新笔记链接标题与来源，补齐 noteIds 中尚未出现在文档里的笔记。 */
+/** 迁移 / 校正一个节点的规划稿：刷新笔记 / 批注 / 对话链接文案，补齐 noteIds 中尚未出现在文档里的笔记。 */
 function boardPlanDocForNode(node, opts) {
   if (!node) return normalizeRichDoc({ type: 'doc', content: [] })
   const o = opts || {}
@@ -218,6 +218,8 @@ function boardPlanDocForNode(node, opts) {
   doc = boardPlanMapRefs(doc, attrs => boardPlanNoteAttrs(attrs.noteId, attrs))
   // 批次 12 修正：旧版 anno_ref 只存了引用出处；按当前批注内容刷新为「“内容”（引用）」
   doc = boardPlanMapRefs(doc, (attrs, type) => (type === 'anno_ref' ? boardPlanAnnoAttrs(attrs.noteId, attrs) : null), 'anno_ref')
+  // 对话标题 / 旧版超长链接文案随打开刷新到统一的 36 字规则
+  doc = boardPlanMapRefs(doc, (attrs, type) => (type === 'chat_ref' ? boardPlanChatAttrs(attrs.chatId, attrs) : null), 'chat_ref')
   // 旧逻辑（＋挂到本章 / 关联弹窗）只写 noteIds：补齐到文档末尾，避免笔记不可见
   const refIds = boardPlanRefIdsFromDoc(doc)
   const missing = (Array.isArray(node.noteIds) ? node.noteIds : [])

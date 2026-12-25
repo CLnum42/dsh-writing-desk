@@ -268,7 +268,7 @@ function boardPlanDropHint(dm) {
   if (!dm) return ''
   if (dm.kind === 'note') {
     const n = boardPlanFindNote(id)
-    const label = n ? noteCardLead(n, 18) : ''
+    const label = n ? noteLinkLabel(n, 18) : ''
     return '插入笔记链接' + (label ? ` · ${label}` : '')
   }
   if (dm.kind === 'annotation') {
@@ -277,7 +277,7 @@ function boardPlanDropHint(dm) {
   }
   if (dm.kind === 'chat') {
     const s = boardPlanFindChat(id)
-    const label = s && String(s.title || '').trim() ? String(s.title).trim().slice(0, 18) : ''
+    const label = s ? clipNoteText(boardPlanChatAttrs(id).label, 18) : ''
     return '插入对话链接' + (label ? ` · ${label}` : '')
   }
   if (dm.kind === 'ref') return '插入引用'

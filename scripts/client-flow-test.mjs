@@ -1547,7 +1547,8 @@ const factorySrc = `
     buildRichCommandToolbar, buildRichChapterToolbar, boardPlanToolbarEntry, boardPlanKey, buildRichHistoryBar, paintRichHistoryBars, closeRichToolbarMenus, openRichReferencePicker, openTerminologyModal, aiDrawerSaveNote,
     richEditorCanUndo, richEditorCanRedo, richEditorTableInfo, richEditorActiveState, insertRichEditorPlainText, installRichPopoverDismiss,
     installEditorFindBar, openCurrentEditorFindBar, richEditorFindBarOpen, closeStaleEditorFindBars,
-    noteCardLead, noteCardPreview, noteSourceLabel, noteHasUserTitle, noteAiSummaryText, noteAiSummaryStale,
+    noteCardLead, noteCardPreview, noteSourceLabel, noteHasUserTitle, noteAiSummaryText, noteAiSummaryStale, noteLinkLabel,
+    boardPlanNoteAttrs, boardPlanChatAttrs, boardPlanDocForNode, boardPlanDropHint,
     generateNoteSummary,
     openQuickJump, quickJumpEntries, showModal, closeModal, openShortcutsModal, SHORTCUT_HELP, handleShortcut, shortcutInScope,
     openBookSearch, bookSearchGoHit, undoBookReplace,
@@ -3758,6 +3759,63 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
       && /async function generateNoteSummary/.test(notesActionSrc) && /noteSummaryBusy/.test(notesActionSrc)
       && /generateNoteSummary\(st\.id\)/.test(detailSrc) && /plainLen >= 240/.test(detailSrc)
       && !/generateNoteSummary\(/.test(fs.readFileSync(path.join(root, 'src', 'client', '11-actions-files.js'), 'utf8')))
+
+  /* ── 行内笔记 / 对话链接文案：作者标题 > 开头小标题 / 正文首句 > 未过期 AI 摘要 > 兜底；36 字上限 ── */
+  {
+    const autoTitle = '访谈闵福德 · p.12 · 笔记'
+    const baseZ = {
+      id: 'nlz', title: autoTitle, content: '霍克思是闵福德唯一的老师。这句是第二句。',
+      kind: 'zotero-note', source: { kind: 'zotero-note', itemKey: 'ITEM1', page: 12 },
+      updatedAt: '2026-12-20T10:00:00Z',
+    }
+    const longSentence = '这是一段很长很长的正文开头句子用来测试行内笔记链接的字符上限不会无限拉长链接显示'.repeat(2) + '。'
+    check('行内链接文案：作者标题最优先，不被正文或 AI 摘要盖过',
+      client.noteLinkLabel({ title: '我自己的标题', content: '正文第一句。', kind: 'markdown', source: null }) === '我自己的标题'
+        && client.noteLinkLabel({ title: '我改过的标题', titleEdited: true, content: '正文第一句。', kind: 'zotero-note', source: { kind: 'zotero-note', itemKey: 'ITEM1' } }) === '我改过的标题')
+    check('行内链接文案：Zotero 自动来源标题不做标题，改取正文第一句（即使有 AI 摘要也优先正文）',
+      client.noteLinkLabel({ ...baseZ, aiSummary: { text: 'AI 摘要不该抢正文', baseUpdatedAt: '2026-12-20T10:00:00Z' } }) === '霍克思是闵福德唯一的老师。')
+    check('行内链接文案：正文开头 Markdown / HTML 小标题优先于首句',
+      client.noteLinkLabel({ ...baseZ, content: '# 论证结构\n正文首句不该盖过小标题。' }) === '论证结构'
+        && client.noteLinkLabel({ ...baseZ, content: '<h1>研究问题</h1><p>正文段落。</p>', source: { kind: 'zotero-note', itemKey: 'ITEM1' } }) === '研究问题')
+    const clipped = client.noteLinkLabel({ ...baseZ, content: longSentence })
+    check('行内链接文案：笔记正文首句超过 36 字截断并加「…」，36 字以内原样显示',
+      clipped.length === 37 && clipped.endsWith('…') && clipped.startsWith(longSentence.slice(0, 36))
+        && client.noteLinkLabel({ ...baseZ, content: '一'.repeat(35) + '。' }) === '一'.repeat(35) + '。',
+      { clipped, len: clipped.length })
+    check('行内链接文案：正文为空时用未过期 AI 摘要；摘要过期则退回来源标题；纯截图 / 图片 / 空笔记各有兜底',
+      client.noteLinkLabel({ ...baseZ, content: '', aiSummary: { text: '新鲜 AI 摘要', baseUpdatedAt: '2026-12-20T10:00:00Z' } }) === '新鲜 AI 摘要'
+        && client.noteLinkLabel({ ...baseZ, content: '', aiSummary: { text: '过期 AI 摘要', baseUpdatedAt: '2026-12-19T10:00:00Z' }, updatedAt: '2026-12-20T10:00:00Z' }) === autoTitle
+        && client.noteLinkLabel({ ...baseZ, content: '<p>[图片批注 · p.2]</p>' }) === '［Zotero 截图 ×1］'
+        && client.noteLinkLabel({ id: 'nimg', title: '研究证据图片', content: '', kind: 'image-note', source: { kind: 'image-file', fileName: '研究证据图片.png' } }) === '［图片］'
+        && client.noteLinkLabel({ id: 'nempty', title: '未命名笔记', content: '', kind: 'markdown', source: null }) === '未命名笔记')
+
+    const oldNotes = S.data.notes
+    const oldLibChats = S.transient.libChatsState
+    const longChatTitle = '关于翻译风格与声音保留问题的一段特别长的对话标题用来验证三十六字上限'.repeat(2)
+    const ws = { schema: 1, revision: 1001, activeSessionId: 'lc1', artifacts: [], sessions: [{ id: 'lc1', title: longChatTitle, messages: [], createdAt: '2026-12-20T10:00:00Z', updatedAt: '2026-12-20T10:00:00Z' }] }
+    S.transient.libChatsState = { pid: 'p1', workspace: ws, loading: false, error: '', loadedAt: '', editingId: '', editDraft: '', editError: '', saving: '' }
+    S.data.notes = [...oldNotes, { ...baseZ, id: 'ln1', title: autoTitle, content: longSentence }]
+    const noteAttrs = client.boardPlanNoteAttrs('ln1')
+    const chatAttrs = client.boardPlanChatAttrs('lc1')
+    check('笔记 / 对话节点属性统一使用新文案与 36 字上限',
+      noteAttrs.label === client.noteLinkLabel(S.data.notes[S.data.notes.length - 1]) && noteAttrs.label.length === 37
+        && chatAttrs.label === longChatTitle.slice(0, 36) + '…' && chatAttrs.label.length === 37,
+      { note: noteAttrs.label, chat: chatAttrs.label })
+    const oldPlanDoc = { type: 'doc', content: [{ type: 'paragraph', content: [
+      { type: 'note_ref', attrs: { noteId: 'ln1', label: '旧版一百六十字的笔记链接标题'.repeat(10), source: '' } },
+      { type: 'chat_ref', attrs: { chatId: 'lc1', label: '旧版一百二十字的对话链接标题'.repeat(10) } },
+    ] }] }
+    const refreshed = client.boardPlanDocForNode({ id: 'tmp-doc', planDoc: oldPlanDoc, noteIds: [] }, { persist: false })
+    const refs = JSON.parse(JSON.stringify(refreshed)).content[0].content
+    check('打开旧规划稿时：旧的超长笔记 / 对话链接文案一并刷新为 36 字新规则',
+      refs[0].attrs.label === noteAttrs.label && refs[1].attrs.label === chatAttrs.label,
+      { note: refs[0].attrs.label, chat: refs[1].attrs.label })
+    check('拖拽气泡也走同一套行内链接文案（统一截到 18 字以内）',
+      client.boardPlanDropHint({ kind: 'note', id: 'ln1' }) === '插入笔记链接 · ' + client.noteLinkLabel(S.data.notes[S.data.notes.length - 1], 18)
+        && client.boardPlanDropHint({ kind: 'chat', id: 'lc1' }) === '插入对话链接 · ' + chatAttrs.label.slice(0, 18) + '…')
+    S.data.notes = oldNotes
+    S.transient.libChatsState = oldLibChats
+  }
 
   /* ── P4：动效令牌 / 中性色令牌 / 空态统一 ── */
   const cssAll = ['01a-styles.js', '01b-styles-panels.js', '01c-styles-notes-board.js', '01d-styles-paper-rich.js'].map(n => fs.readFileSync(path.join(dir, n), 'utf8'))
