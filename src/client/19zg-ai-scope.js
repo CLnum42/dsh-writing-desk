@@ -321,7 +321,7 @@
         sc.items.length ? h('div', { class: 'wd-aw-scope-list' }, ...sc.items.map(it => assistantStudioScopeRow(session, it))) : null,
         sc.items.length ? h('div', { class: 'wd-aw-led-hint' }, '点名称可在右栏看原文；「必送」每轮固定送入，「备查」按问题关键词从里面找；选段条目只读所选段落。') : null,
         h('div', { class: 'wd-aw-scope-pre-head' }, '发送前预检'),
-        assistantScopePreviewNode(session),
+        h('div', { class: 'wd-aw-preflight-host', dataset: { awPreflightHost: '1' } }, assistantScopePreviewNode(session)),
       )
     }
 

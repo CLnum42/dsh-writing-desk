@@ -294,6 +294,8 @@ function makeFetch() {
     }
     if (method === 'GET' && p === '/projects/p1/assistant/workspace') return json({ workspace: JSON.parse(JSON.stringify(awDoc())) })
     if (method === 'POST' && p === '/projects/p1/assistant/scope/preview') {
+      server.previewCalls = (server.previewCalls || 0) + 1
+      if (server.__failPreview > 0) { server.__failPreview -= 1; return json({ error: '预检服务暂时不可用' }, 503) }
       const sc = body && body.scope && Array.isArray(body.scope.items) ? body.scope.items : []
       const atts = body && Array.isArray(body.attachments) ? body.attachments : []
       const items = sc.map(x => ({
@@ -8889,6 +8891,32 @@ function cardsBeforeProjects(home) {
   check('C：点「重选段」直接打开上下文选择器重新选', !!doc.body.querySelector('.wd-aw-picker'))
   client.assistantPickerClose()
   await sleep(10)
+
+  // 预检失败 / 成功都不得把输入框卷进重绘循环：失败只请求一次并可手动重试；结果回来就地更新预检节点
+  client.assistantV2State.scopePreview = null
+  server.__failPreview = 1
+  server.previewCalls = 0
+  client.assistantScopePreviewRetry()
+  await sleep(30)
+  const taAfterFail = host.querySelector('.wd-aw-st-composer textarea')
+  await sleep(700)
+  check('预检失败：同键只自动请求 1 次（不循环重试重绘），输入框节点保持不变并出现错误提示 + 重试',
+    server.previewCalls === 1
+      && !!taAfterFail && host.querySelector('.wd-aw-st-composer textarea') === taAfterFail
+      && !!host.querySelector('[data-aw-preflight="error"]')
+      && textOf(host.querySelector('[data-aw-preflight="error"]')).includes('预检失败')
+      && !!host.querySelector('[data-aw-preflight="error"] button'),
+    { calls: server.previewCalls, err: textOf(host.querySelector('[data-aw-preflight="error"]') || host).slice(0, 120) })
+  const callsBeforeRetry = server.previewCalls
+  fire(host.querySelector('[data-aw-preflight="error"] button'), 'click', {})
+  await sleep(320)
+  const taAfterOk = host.querySelector('.wd-aw-st-composer textarea')
+  check('预检成功：点重试只多请求 1 次，结果就地刷进预检节点（不整页重绘输入框）',
+    server.previewCalls === callsBeforeRetry + 1
+      && !!host.querySelector('[data-aw-preflight="ready"]')
+      && !!taAfterOk && host.querySelector('.wd-aw-st-composer textarea') === taAfterOk,
+    { calls: server.previewCalls, ready: !!host.querySelector('[data-aw-preflight="ready"]') })
+  server.__failPreview = 0
 
   // 清理回初始态
   if (doc.body.querySelector('.wd-modal')) { const cb = [...doc.body.querySelector('.wd-modal').querySelectorAll('.wd-btn')].find(b => textOf(b) === '关闭'); if (cb) fire(cb, 'click', {}) }

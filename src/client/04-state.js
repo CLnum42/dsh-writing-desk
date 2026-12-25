@@ -306,6 +306,8 @@
           attachments: [],     // 本轮附加：只在下一轮送入，随本轮消息保存进 refs，不进会话 scope
           attachmentNotice: '',
           scopePreview: null,  // 发送前预检：{ key, loading, data, error }
+          _scopePreviewTimer: null,   // 预检防抖定时器（内部）
+          _scopePreviewInflight: '',  // 正在请求的预检键（同键不重复发，内部）
           pickerSessionId: '', // 上下文选择器当前会话（关闭清空）
         },
         acUiState: { projectId: '', ignored: {}, collapsed: {}, checked: {}, profileName: '' },

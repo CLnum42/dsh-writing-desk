@@ -236,13 +236,15 @@
       return JSON.stringify({ b: sc ? sc.bounded : false, items: sc && sc.items ? sc.items : [], att })
     }
 
-    /** 防抖预检：键没变且已有结果就直接复用；网络失败给出可重试提示，不阻塞输入。 */
+    /** 防抖预检：同一个键只自动请求一次（成功、失败、空结果都算已有结果）；
+     *  失败后由「重试」按钮或范围 / 附加变更（键变化）再触发，绝不在同一键上自动循环重试。 */
     function assistantScopeSchedulePreview(session, delay) {
       const st = assistantV2State
       if (!session || !session.id || !S.data.project || !st.workspace) return
       const pid = S.data.project.id
       const key = assistantScopeViewKey(session)
-      if (st.scopePreview && st.scopePreview.key === key && st.scopePreview.data && !st.scopePreview.error) return
+      if (st.scopePreview && st.scopePreview.key === key) return
+      if (st._scopePreviewInflight === key) return
       if (st._scopePreviewTimer) { clearTimeout(st._scopePreviewTimer); st._scopePreviewTimer = null }
       const wait = typeof delay === 'number' ? delay : 200
       st._scopePreviewTimer = setTimeout(async () => {
@@ -250,6 +252,8 @@
         if (!assistantV2SameProject(pid)) return
         const cur = assistantV2ActiveSession()
         if (!cur || assistantScopeViewKey(cur) !== key) return
+        if (st._scopePreviewInflight === key) return
+        st._scopePreviewInflight = key
         const sc = assistantScopePayload(cur)
         const atts = Array.isArray(st.attachments) ? st.attachments : []
         const body = { budgetMode: 'qa', ...(sc ? { scope: sc } : {}), ...(atts.length ? { attachments: atts } : {}) }
@@ -264,13 +268,35 @@
           const now = assistantV2ActiveSession()
           if (!now || assistantScopeViewKey(now) !== key) return
           st.scopePreview = { key, data: null, error: (e && e.message) || String(e) }
+        } finally {
+          if (st._scopePreviewInflight === key) st._scopePreviewInflight = ''
         }
-        try { render() } catch { /* ignore */ }
+        assistantScopePreviewRefreshDom()
       }, wait)
     }
 
+    /** 预检结果回来只就地刷新账本里的预检节点，不整页 render（避免重建输入框、抢焦点与闪烁）。 */
+    function assistantScopePreviewRefreshDom() {
+      try {
+        const cur = assistantV2ActiveSession()
+        if (!cur) return false
+        const hosts = []
+        const collect = r => {
+          if (!r || typeof r.querySelectorAll !== 'function') return
+          for (const el of r.querySelectorAll('[data-aw-preflight-host]')) if (!hosts.includes(el)) hosts.push(el)
+        }
+        if (typeof rootEl !== 'undefined' && rootEl) collect(rootEl)
+        if (typeof document !== 'undefined') collect(document)
+        if (!hosts.length) return false
+        for (const host of hosts) host.replaceChildren(assistantScopePreviewNode(cur))
+        return true
+      } catch { return false }
+    }
+
     function assistantScopePreviewRetry() {
-      assistantV2State.scopePreview = null
+      const st = assistantV2State
+      st.scopePreview = null
+      st._scopePreviewInflight = ''
       assistantScopeSchedulePreview(assistantV2ActiveSession(), 0)
       render()
     }
