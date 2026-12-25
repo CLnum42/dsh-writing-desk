@@ -216,23 +216,34 @@
           for (const el of targets) {
             if (typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'center', behavior: 'smooth' })
             el.classList.add('is-cite-target')
-            setTimeout(() => { try { el.classList.remove('is-cite-target') } catch { /* ignore */ } }, 2200)
+            const item = typeof el.closest === 'function' ? el.closest('.wd-cite-item') : null
+            if (item) item.classList.add('is-cite-target')
+            setTimeout(() => {
+              try { el.classList.remove('is-cite-target'); if (item) item.classList.remove('is-cite-target') } catch { /* ignore */ }
+            }, 2200)
           }
         } catch { /* ignore */ }
       }, 60)
     }
 
-    /** 在全稿某节里定位引用键：富文本找含该键的引用节点并闪烁高亮；文本框兜底选中对应的 `[[cite:…]]` 标记。 */
-    function bodyLocateCitationInBody(chapterId, key) {
+    /** 在全稿某节里定位引用键：富文本找含该键的引用节点并闪烁高亮；文本框兜底选中对应的 `[[cite:…]]` 标记。ordinal 指定该节内第几处（从 0 起，默认首次）。 */
+    function bodyLocateCitationInBody(chapterId, key, ordinal = 0) {
       if (!rootEl || !key) return false
+      const target = Math.max(0, Number(ordinal) || 0)
       const sec = rootEl.querySelector(`.wd-body-sec[data-chapter-id="${chapterId}"]`)
       if (sec) {
         let hitEl = null
+        let firstHit = null
+        let seen = 0
         try {
           for (const el of sec.querySelectorAll('.wd-rd-cite[data-cite-key]')) {
-            if (splitCiteKeys(el.getAttribute('data-cite-key') || '').indexOf(key) >= 0) { hitEl = el; break }
+            if (splitCiteKeys(el.getAttribute('data-cite-key') || '').indexOf(key) < 0) continue
+            if (!firstHit) firstHit = el
+            if (seen === target) { hitEl = el; break }
+            seen++
           }
         } catch { /* ignore */ }
+        hitEl = hitEl || firstHit
         if (hitEl) {
           if (typeof hitEl.scrollIntoView === 'function') hitEl.scrollIntoView({ block: 'center' })
           hitEl.classList.remove('is-cite-target')
@@ -247,18 +258,25 @@
       const draft = String(ta.value || '')
       const re = /\[\[cite:([^\]]+)\]\]/g
       let m
+      let chosen = null
+      let seen = 0
       while ((m = re.exec(draft))) {
         if (splitCiteKeys(m[1]).indexOf(key) < 0) continue
-        const start = m.index
-        const end = start + m[0].length
+        if (!chosen) chosen = m
+        if (seen === target) { chosen = m; break }
+        seen++
+      }
+      if (!chosen) return false
+      {
+        const start = chosen.index
+        const end = start + chosen[0].length
         try { ta.focus() } catch { /* ignore */ }
         try { if (typeof ta.setSelectionRange === 'function') ta.setSelectionRange(start, end) } catch { /* ignore */ }
         const h = findChapter(S.data.outline || [], chapterId)
-        S.transient.sel = { chapterId, start, end, text: m[0], draft: String(h && h.node ? h.node.draft || draft : draft) }
+        S.transient.sel = { chapterId, start, end, text: chosen[0], draft: String(h && h.node ? h.node.draft || draft : draft) }
         try { if (typeof ta.scrollIntoView === 'function') ta.scrollIntoView({ block: 'center' }) } catch { /* ignore */ }
         return true
       }
-      return false
     }
 
     /** ④ 全稿视图内定位引用问题：保持在全稿，切到右栏「引用」页签，并滚动高亮对应引用处。 */
@@ -266,6 +284,7 @@
       if (!rootEl || !item || !item.chapterId) return false
       const id = item.chapterId
       const key = String(item.key || '')
+      const ordinal = Math.max(0, Number(item.ordinal || 0) || 0)
       bodyShowCitationRefsPane(key)
       if (!S.transient.bodyMounted.has(id)) { S.transient.bodyMounted.add(id); bodyRemountSection(id) }
       bodyActivate(id)
@@ -276,7 +295,7 @@
       }
       let tries = 15
       const attempt = () => {
-        if (bodyLocateCitationInBody(id, key)) return
+        if (bodyLocateCitationInBody(id, key, ordinal)) return
         if (--tries > 0) setTimeout(attempt, 40)
       }
       attempt()
@@ -438,5 +457,6 @@
       S.transient.bodyMounted.clear()
       S.transient.bodyHeights.clear()
       S.transient.bodyCacheKey = null
+      S.transient.bodyCiteOpen = ''
       { try { clearMirrorTimers() } catch { /* ignore */ } }
     }

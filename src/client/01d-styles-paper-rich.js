@@ -2268,23 +2268,28 @@ html[lang="en"] .wd-modal textarea { font-family: -apple-system, BlinkMacSystemF
   .wd-ov-checks-grid { grid-template-columns: minmax(0, 1fr); }
 }
 
-/* ④ 全稿右栏「引用」页：正文实际引用清单 */
+/* ④ 全稿右栏「引用」页：正文与注释实际引用清单（按文献去重，可展开出现位置） */
 .wd-cite-summary { display: flex; align-items: center; flex-wrap: wrap; gap: var(--wd-s-2); padding-bottom: var(--wd-s-2); border-bottom: 1px dashed var(--wd-border-soft); }
 .wd-cite-summary-t { font-size: var(--wd-fs-caption); line-height: 1.5; color: var(--wd-text2); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .wd-cite-poolbtn { flex: none; font-size: var(--wd-fs-micro); }
 .wd-cite-list { display: flex; flex-direction: column; gap: var(--wd-s-u6); margin-top: var(--wd-s-2); }
-.wd-cite-row { display: flex; align-items: flex-start; gap: var(--wd-s-2); width: 100%; padding: var(--wd-s-2); border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-sm); background: var(--wd-bg1); color: var(--wd-text); text-align: left; cursor: pointer; transition: var(--wd-t); }
-.wd-cite-row:hover { border-color: var(--wd-accent); background: var(--wd-bg); box-shadow: var(--wd-shadow-2); }
-.wd-cite-row:focus-visible { outline: none; border-color: var(--wd-accent); box-shadow: 0 0 0 3px var(--wd-accent-ring); }
-.wd-cite-row.is-cite-target { border-color: var(--wd-accent); background: var(--wd-sel-bg); box-shadow: 0 0 0 2px var(--wd-sel-ring); }
-.wd-cite-row.is-missing, .wd-cite-row.is-unassigned { border-color: color-mix(in srgb, var(--wd-warn) 45%, var(--wd-border-soft)); }
+.wd-cite-item { border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-sm); background: var(--wd-bg1); transition: var(--wd-t); overflow: hidden; }
+.wd-cite-item:hover { border-color: var(--wd-accent); background: var(--wd-bg); box-shadow: var(--wd-shadow-2); }
+.wd-cite-item.is-cite-target { border-color: var(--wd-accent); background: var(--wd-sel-bg); box-shadow: 0 0 0 2px var(--wd-sel-ring); }
+.wd-cite-item.is-missing, .wd-cite-item.is-unassigned { border-color: color-mix(in srgb, var(--wd-warn) 45%, var(--wd-border-soft)); }
+.wd-cite-row { display: flex; align-items: flex-start; gap: var(--wd-s-2); width: 100%; padding: var(--wd-s-2); border: 0; background: transparent; color: var(--wd-text); text-align: left; cursor: pointer; transition: var(--wd-t); }
+.wd-cite-row:hover { background: transparent; box-shadow: none; }
+.wd-cite-row:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--wd-accent-ring); }
+.wd-cite-row.is-cite-target { background: transparent; box-shadow: none; }
 .wd-cite-no { flex: none; width: var(--wd-s-4); height: var(--wd-s-4); margin-top: var(--wd-s-u1); display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; background: var(--wd-bg2); color: var(--wd-text3); font-size: var(--wd-fs-tiny); font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
+.wd-cite-item.is-missing .wd-cite-no, .wd-cite-item.is-unassigned .wd-cite-no { color: var(--wd-warn); background: var(--wd-warn-soft); }
 .wd-cite-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: var(--wd-s-u4); }
 .wd-cite-titleline { display: flex; align-items: flex-start; flex-wrap: wrap; gap: var(--wd-s-u5); }
 .wd-cite-title { flex: 1 1 auto; min-width: 0; font-size: var(--wd-fs-pane); font-weight: 600; line-height: 1.45; color: var(--wd-text); overflow-wrap: anywhere; }
 .wd-cite-badge { flex: none; display: inline-flex; align-items: center; padding: 0 var(--wd-s-u5); border-radius: var(--wd-r-xs); font-size: var(--wd-fs-tiny); font-weight: 600; line-height: 1.7; white-space: nowrap; }
 .wd-cite-badge.is-missing { color: var(--wd-error); background: var(--wd-error-soft); }
 .wd-cite-badge.is-unassigned { color: var(--wd-warn); background: var(--wd-warn-soft); }
+.wd-cite-badge.is-note { color: var(--wd-text2); background: var(--wd-bg2); }
 .wd-cite-meta { font-size: var(--wd-fs-micro); line-height: 1.5; color: var(--wd-text3); overflow-wrap: anywhere; }
 .wd-cite-chapters { display: flex; align-items: baseline; gap: var(--wd-s-2); font-size: var(--wd-fs-micro); line-height: 1.5; color: var(--wd-text2); }
 .wd-cite-chapnames { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
@@ -2292,6 +2297,26 @@ html[lang="en"] .wd-modal textarea { font-family: -apple-system, BlinkMacSystemF
 .wd-cite-go { flex: none; margin-top: var(--wd-s-u3); display: inline-flex; color: var(--wd-text3); }
 .wd-cite-row:hover .wd-cite-go { color: var(--wd-accent); }
 .wd-cite-go.is-need { color: var(--wd-warn); }
+.wd-cite-toggle { display: flex; align-items: center; gap: var(--wd-s-u5); width: 100%; padding: var(--wd-s-u6) var(--wd-s-2); border: 0; border-top: 1px dashed var(--wd-border-soft); background: transparent; color: var(--wd-text3); font-size: var(--wd-fs-micro); line-height: 1.4; text-align: left; cursor: pointer; transition: var(--wd-t); }
+.wd-cite-toggle:hover { color: var(--wd-accent); background: var(--wd-hover); }
+.wd-cite-toggle:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--wd-accent-ring); }
+.wd-cite-caret { flex: none; display: inline-flex; align-items: center; justify-content: center; transition: transform var(--wd-t); }
+.wd-cite-item.is-open .wd-cite-caret { transform: rotate(90deg); }
+.wd-cite-toggle-label { flex: 1 1 auto; min-width: 0; font-weight: 600; color: inherit; }
+.wd-cite-toggle-split { flex: none; font-variant-numeric: tabular-nums; color: var(--wd-text3); }
+.wd-cite-occs { display: flex; flex-direction: column; padding: var(--wd-s-u4) var(--wd-s-2) var(--wd-s-2); border-top: 1px solid var(--wd-border-soft); background: var(--wd-bg); }
+.wd-cite-occ { display: flex; flex-direction: column; align-items: stretch; gap: var(--wd-s-u5); width: 100%; padding: var(--wd-s-u6) var(--wd-s-u6); border: 0; border-radius: var(--wd-r-xs); background: transparent; color: var(--wd-text); text-align: left; cursor: pointer; transition: var(--wd-t); }
+.wd-cite-occ:hover { background: var(--wd-hover); }
+.wd-cite-occ:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--wd-accent-ring); }
+.wd-cite-occ-head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--wd-s-u5); font-size: var(--wd-fs-tiny); line-height: 1.4; color: var(--wd-text3); }
+.wd-cite-occ-chap { color: var(--wd-text2); font-weight: 600; overflow-wrap: anywhere; }
+.wd-cite-occ-tag { flex: none; display: inline-flex; align-items: center; padding: 0 var(--wd-s-u5); border-radius: var(--wd-r-xs); background: var(--wd-bg2); font-size: var(--wd-fs-tiny); font-weight: 600; line-height: 1.7; white-space: nowrap; }
+.wd-cite-occ-tag.is-note { color: var(--wd-text2); }
+.wd-cite-occ-tag.is-group { color: var(--wd-accent); background: var(--wd-sel-bg); }
+.wd-cite-occ-quote { display: block; font-size: var(--wd-fs-micro); line-height: 1.55; color: var(--wd-text2); overflow-wrap: anywhere; }
+.wd-cite-occ-hit { display: inline-flex; align-items: center; padding: 0 var(--wd-s-u4); border-radius: var(--wd-r-xs); background: var(--wd-sel-bg); color: var(--wd-accent); font-size: var(--wd-fs-tiny); font-weight: 600; vertical-align: baseline; }
+.wd-cite-occ-go { flex: none; margin-left: auto; display: inline-flex; color: var(--wd-text3); }
+.wd-cite-occ:hover .wd-cite-occ-go { color: var(--wd-accent); }
 .wd-cite-peek { display: flex; flex-direction: column; align-items: flex-start; gap: var(--wd-s-2); }
 .wd-cite-peek-row { text-align: left; white-space: normal; line-height: 1.5; }
 /* 引用选择器：本节限定 / 本章已引 提示 */

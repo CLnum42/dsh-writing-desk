@@ -69,6 +69,7 @@
       S.ui.bodyRightTab = 'comments'
       S.ui.inlineLint = false
       S.transient.activeCommentId = null
+      S.transient.bodyCiteOpen = ''
       S.transient.writingCaret = { projectId: S.data.project ? S.data.project.id : '', chapterId: '', offset: 0, pos: null, via: '' }
       S.transient.resumeWriting = null
       if (S.transient.writingCaretTimer) { try { clearTimeout(S.transient.writingCaretTimer) } catch { /* ignore */ } S.transient.writingCaretTimer = null }

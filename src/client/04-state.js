@@ -232,6 +232,7 @@
         bodyObserver: null,
         bodyChecksTimer: null,
         bodyCacheKey: null,
+        bodyCiteOpen: '',
         richEditorHandles: new Set(),
         richMediaBlobProject: '',
         richChapterEditors: new Map(),

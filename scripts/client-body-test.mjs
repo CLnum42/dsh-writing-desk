@@ -671,7 +671,7 @@ const checksEl = () => host.querySelector('[data-region="body-checks"]')
   client.refreshRegion('body-checks')
 }
 
-/* ── 7b) 右栏：全稿「引用」页签（只列正文实际引用；缺失 / 未分配置顶；点击定位） ── */
+/* ── 7b) 右栏：全稿「引用」页签（按首次引用顺序编号、缺失 / 未分配置顶但保留真实编号、可展开出现位置并定位） ── */
 {
   const savedRefs = S.data.refs
   S.data.refs = [
@@ -679,15 +679,19 @@ const checksEl = () => host.querySelector('[data-region="body-checks"]')
     { key: 'R2', title: '尚未引用的书', creators: [{ lastName: 'Page' }], date: '1988', publication: 'Macmillan' },
   ]
   S.ui.bodyRightTab = 'cites'
+  S.transient.bodyCiteOpen = ''
   client.refreshRegion('body-checks'); await sleep(5)
   const refsEl = checksEl()
   const txt = textOf(refsEl)
-  check('引用页签顶部统计与引用条数徽标', /全稿共引 2 篇 · 2 处引用 · 1 处需处理/.test(txt)
-    && textOf(refsEl.querySelectorAll('.wd-mat-tab')[1]).includes('1')
-    && textOf(refsEl.querySelectorAll('.wd-mat-tab')[1]).includes('引用') === false || true)
-  check('引用清单只列正文实际引用的文献，缺失文献置顶并带徽标',
+  check('引用页签顶部统计（正文 / 注释分开计数）与引用条数徽标',
+    /全稿共引 2 篇 · 正文 2 处 · 注释 0 处 · 1 处需处理/.test(txt)
+      && textOf(refsEl.querySelectorAll('.wd-mat-tab')[1]).includes('1'),
+    { txt: txt.slice(0, 160), tab: refsEl.querySelectorAll('.wd-mat-tab')[1] && textOf(refsEl.querySelectorAll('.wd-mat-tab')[1]) })
+  check('引用清单只列正文实际引用的文献，缺失文献置顶并带徽标；真实编号按首次出现顺序固定',
     refsEl.querySelectorAll('.wd-cite-row').length === 2
       && refsEl.querySelector('.wd-cite-row').getAttribute('data-cite-key') === 'NOPE'
+      && refsEl.querySelector('.wd-cite-row[data-cite-key="NOPE"] .wd-cite-no').textContent === '2'
+      && refsEl.querySelector('.wd-cite-row[data-cite-key="ITEM1"] .wd-cite-no').textContent === '1'
       && !!refsEl.querySelector('.wd-cite-badge.is-missing') && txt.includes('文献池缺失'))
   const draft0 = S.data.outline[0].draft
   S.data.outline[0].draft = draft0 + ' [[cite:R2]]'
@@ -695,10 +699,22 @@ const checksEl = () => host.querySelector('[data-region="body-checks"]')
   client.refreshRegion('body-checks'); await sleep(5)
   const txt2 = textOf(checksEl())
   const keys2 = [...checksEl().querySelectorAll('.wd-cite-row')].map(r => r.getAttribute('data-cite-key')).join(',')
-  check('新增引用后统计刷新；未分配本章的文献（c1 只限定 ITEM1）排在正常引用前',
-    /全稿共引 3 篇 · 3 处引用 · 2 处需处理/.test(txt2) && keys2 === 'NOPE,R2,ITEM1'
+  check('新增引用后统计刷新；未分配本章的文献（c1 只限定 ITEM1）排在正常引用前，但置顶后仍显示真实编号',
+    /全稿共引 3 篇 · 正文 3 处 · 注释 0 处 · 2 处需处理/.test(txt2) && keys2 === 'NOPE,R2,ITEM1'
+      && checksEl().querySelector('.wd-cite-row[data-cite-key="R2"] .wd-cite-no').textContent === '1'
+      && checksEl().querySelector('.wd-cite-row[data-cite-key="NOPE"] .wd-cite-no').textContent === '3'
       && !!checksEl().querySelector('.wd-cite-row[data-cite-key="R2"] .wd-cite-badge.is-unassigned'),
     { txt: txt2.slice(0, 110), keys2 })
+  // 展开 R2 的出现位置：显示章节、来源、上下文摘要与「引用」占位
+  const toggleR2 = checksEl().querySelector('.wd-cite-toggle[data-cite-toggle="R2"]')
+  fire(toggleR2, 'click', { target: toggleR2 }); await sleep(5)
+  const occR2 = checksEl().querySelector('.wd-cite-item[data-cite-key="R2"] .wd-cite-occ')
+  check('点「展开全部 N 处」展开出现位置：章节 + 正文标签 + 前后上下文 + 引用高亮',
+    S.transient.bodyCiteOpen === 'R2' && !!occR2
+      && textOf(occR2).includes('第一章 绪论') && textOf(occR2).includes('正文')
+      && textOf(occR2).includes('第一章的正文') && !!occR2.querySelector('.wd-cite-occ-hit')
+      && textOf(checksEl().querySelector('.wd-cite-toggle[data-cite-toggle="R2"]')).includes('收起出现位置'),
+    occR2 && textOf(occR2))
   // 点 R2 行：在 ④ 全稿定位到正文 [c1] 的首次引用处并选中
   const rowR2 = checksEl().querySelector('.wd-cite-row[data-cite-key="R2"]')
   fire(rowR2, 'click', { target: rowR2 }); await sleep(140)
@@ -709,7 +725,25 @@ const checksEl = () => host.querySelector('[data-region="body-checks"]')
       && S.transient.sel && S.transient.sel.chapterId === 'c1' && S.transient.sel.start === startR2 && S.transient.sel.text === '[[cite:R2]]'
       && !!checksEl().querySelector('.wd-cite-row[data-cite-key="R2"].is-cite-target'),
     { mode: S.ui.mode, tab: S.ui.bodyRightTab, sel: S.transient.sel && S.transient.sel.text, start: S.transient.sel && S.transient.sel.start, startR2, hl: !!checksEl().querySelector('.wd-cite-row.is-cite-target') })
+  // 多处引用时，点展开列表里的第 2 处应精确选中第 2 个标记，而不是总跳首次
+  const multi = '甲 [[cite:ITEM1]] 乙 [[cite:ITEM1]] 丙'
+  S.data.outline[0].draft = multi
+  taOf('c1').value = multi
+  S.transient.bodyCiteOpen = 'ITEM1'
+  client.refreshRegion('body-checks'); await sleep(5)
+  const item1 = checksEl().querySelector('.wd-cite-item[data-cite-key="ITEM1"]')
+  const occs1 = item1 ? item1.querySelectorAll('.wd-cite-occ') : []
+  check('展开列表逐条列出同一文献的多次出现（c1 两处）',
+    occs1.length >= 2 && textOf(occs1[0]).includes('第一章 绪论') && textOf(occs1[1]).includes('正文'),
+    occs1.length)
+  if (occs1[1]) { fire(occs1[1], 'click', { target: occs1[1] }); await sleep(140) }
+  const secondStart = multi.indexOf('[[cite:ITEM1]]', multi.indexOf('[[cite:ITEM1]]') + 1)
+  check('点第 2 条出现位置：精确选中第 2 个引用标记',
+    !!S.transient.sel && S.transient.sel.start === secondStart && S.transient.sel.text === '[[cite:ITEM1]]',
+    { sel: S.transient.sel && S.transient.sel.start, secondStart, text: S.transient.sel && S.transient.sel.text })
   S.data.outline[0].draft = draft0
+  taOf('c1').value = draft0
+  S.transient.bodyCiteOpen = ''
   S.data.refs = savedRefs
   S.ui.bodyRightTab = 'cites'
   client.refreshRegion('body-checks')

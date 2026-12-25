@@ -4786,34 +4786,62 @@ function cardsBeforeProjects(home) {
   const refs = [
     { key: 'R1', title: '访谈闵福德', creators: [{ lastName: '朱振武' }], date: '2017' },
     { key: 'R2', title: 'Speech in the English Novel', creators: [{ lastName: 'Page' }], date: '1988' },
+    { key: 'R3', title: '注释里引用的书', creators: [{ lastName: 'Lee' }], date: '2020' },
   ]
   const mkBox = nodes => { const b = doc.createElement('div'); const add = n => { if (Array.isArray(n)) n.forEach(add); else if (n) b.appendChild(n) }; add(nodes); return b }
   const savedOutline = S.data.outline, savedRefs = S.data.refs
   S.data.outline = [
     { id: 'cA', title: '第一章', draft: '先说 [[cite:R2]]，再引 [[cite:R1,R2]]。', refKeys: ['R2'], children: [] },
-    { id: 'cB', title: '第二章', draft: '又引 [[cite:R1]] 与 [[cite:RX]]。', refKeys: ['R2'], children: [] },
+    { id: 'cB', title: '第二章', draft: '又引 [[cite:R1]] 与 [[cite:RX]]。', refKeys: ['R2'], children: [],
+      comments: [{ id: 'cmB', marker: 1, body: '注释里引 [[cite:R3]]。' }] },
   ]
   S.data.refs = refs
   const model = client.buildBodyCitationsModel()
-  check('引用页签模型：按首次出现顺序统计篇数/处数，缺失与未分配置顶，章节与次数正确',
-    model.totalRefs === 3 && model.totalOccurrences === 5 && model.issueCount === 3
-      && model.entries[0].key === 'RX' && model.entries[0].missing
-      && model.entries[1].key === 'R1' && model.entries[1].unassignedChapters.length === 2
-      && model.entries.some(e => e.key === 'R2' && e.occurrences === 2 && e.chapters.length === 1),
-    JSON.stringify(model.entries.map(e => ({ k: e.key, m: e.missing, u: e.unassignedChapters.length, o: e.occurrences }))))
+  const byKey = Object.fromEntries(model.entries.map(e => [e.key, e]))
+  check('引用页签模型：按正文 + 注释首次出现顺序固定 refNo，正文 / 注释分开计数，缺失与未分配置顶不打乱真实编号',
+    model.totalRefs === 4 && model.totalOccurrences === 6 && model.totalBodyOccurrences === 5 && model.totalCommentOccurrences === 1
+      && model.totalBodyMarks === 4 && model.totalCommentMarks === 1 && model.issueCount === 3
+      && model.entries.map(e => e.key).join(',') === 'RX,R1,R2,R3'
+      && byKey.RX.missing && byKey.RX.refNo === 3
+      && byKey.R1.refNo === 2 && byKey.R1.unassignedChapters.length === 2 && byKey.R1.occurrences.length === 2
+      && byKey.R2.refNo === 1 && byKey.R2.occurrences.length === 2 && byKey.R2.chapters.length === 1
+      && byKey.R3.refNo === 4 && byKey.R3.bodyCount === 0 && byKey.R3.commentCount === 1
+      && byKey.R3.occurrences.length === 1 && byKey.R3.occurrences[0].kind === 'comment' && byKey.R3.occurrences[0].commentId === 'cmB',
+    JSON.stringify(model.entries.map(e => ({ k: e.key, no: e.refNo, m: e.missing, u: e.unassignedChapters.length, o: e.occurrences.length, c: e.commentCount }))))
+  S.transient.bodyCiteOpen = ''
   const citeBox = mkBox(client.buildBodyCitationsBody())
   const citeRows = Array.from(citeBox.querySelectorAll('.wd-cite-row'))
-  check('引用页签渲染：顶部统计 + 置顶缺失/未分配徽标 + 点击行可定位',
-    textOf(citeBox).includes('全稿共引 3 篇 · 5 处引用 · 3 处需处理')
+  check('引用页签渲染：顶部统计（正文 / 注释） + 置顶缺失/未分配徽标 + 真实编号 + 注释引用徽标',
+    textOf(citeBox).includes('全稿共引 4 篇 · 正文 4 处 · 注释 1 处 · 3 处需处理')
       && citeBox.querySelector('.wd-cite-badge.is-missing') && citeBox.querySelector('.wd-cite-badge.is-unassigned')
-      && citeRows.length === 3 && citeRows[0].getAttribute('data-cite-key') === 'RX' && citeRows[0].querySelector('.wd-cite-badge.is-missing'))
+      && citeRows.length === 4 && citeRows[0].getAttribute('data-cite-key') === 'RX' && citeRows[0].querySelector('.wd-cite-badge.is-missing')
+      && citeRows[0].querySelector('.wd-cite-no').textContent === '3'
+      && citeRows[1].querySelector('.wd-cite-no').textContent === '2'
+      && citeRows[2].querySelector('.wd-cite-no').textContent === '1'
+      && !!citeBox.querySelector('.wd-cite-item[data-cite-key="R3"] .wd-cite-badge.is-note'),
+    textOf(citeBox).slice(0, 140))
+  S.transient.bodyCiteOpen = 'R2'
+  const openBox = mkBox(client.buildBodyCitationsBody())
+  const r2Occs = openBox.querySelectorAll('.wd-cite-item[data-cite-key="R2"] .wd-cite-occ')
+  check('展开出现位置：同一文献各次出现逐条列出，合引处标「合引 N 篇」并带上下文摘要',
+    r2Occs.length === 2 && textOf(r2Occs[0]).includes('第一章') && textOf(r2Occs[0]).includes('正文')
+      && textOf(r2Occs[0]).includes('先说') && !textOf(r2Occs[0]).includes('合引')
+      && textOf(r2Occs[1]).includes('合引 2 篇') && textOf(r2Occs[1]).includes('再引'),
+    r2Occs.map(o => textOf(o)))
+  S.transient.bodyCiteOpen = 'R3'
+  const noteBox = mkBox(client.buildBodyCitationsBody())
+  const r3Occ = noteBox.querySelector('.wd-cite-item[data-cite-key="R3"] .wd-cite-occ')
+  check('注释中的引用也出现在清单里：展开后标来源「注释 1」并显示注释文字',
+    !!r3Occ && textOf(r3Occ).includes('第二章') && textOf(r3Occ).includes('注释 1') && textOf(r3Occ).includes('注释里引'),
+    r3Occ && textOf(r3Occ))
+  S.transient.bodyCiteOpen = ''
   const scopeLimited = client.citePickerScopeInfo('cA')
   check('引用选择器范围：本章限定 / 已引 能从 chapter.refKeys 与正文引用派生',
     scopeLimited.limited && scopeLimited.limitedKeys.length === 1 && scopeLimited.limitedKeys[0] === 'R2' && scopeLimited.cited.has('R1') && scopeLimited.cited.has('R2'))
   const pickLimited = client.pickerMatches('', scopeLimited)
   const pickAll = client.pickerMatches('', { limited: false, limitedKeys: [], cited: new Set(['R1']) })
   check('引用选择器：限定时只列限定内文献；未限定时列全部，并把本章已引的排前面',
-    pickLimited.length === 1 && pickLimited[0].key === 'R2' && pickAll.length === 2 && pickAll[0].key === 'R1',
+    pickLimited.length === 1 && pickLimited[0].key === 'R2' && pickAll.length === 3 && pickAll[0].key === 'R1',
     { limited: pickLimited.map(r => r.key), all: pickAll.map(r => r.key) })
   const richLimited = client.richInlineCiteMatches('', scopeLimited)
   check('富文本引用选择器：同样遵守本节限定与已引排序', richLimited.length === 1 && richLimited[0].key === 'R2')
