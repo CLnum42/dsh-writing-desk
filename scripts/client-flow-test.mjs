@@ -443,6 +443,7 @@ function makeFetch() {
     }
     const memHit = p.match(/^\/projects\/p1\/assistant\/memory\/([\w-]+)$/)
     if (memHit && method === 'DELETE') {
+      if (server.assistantMemoryDeleteGate) await server.assistantMemoryDeleteGate
       const doc = server.memory || { schema: 1, revision: 0, updatedAt: '', items: [] }
       doc.items = (doc.items || []).filter(x => x.id !== memHit[1]); doc.revision++; doc.updatedAt = awStamp(); server.memory = doc
       return json({ memory: doc, deletedId: memHit[1] })
@@ -10325,6 +10326,38 @@ function cardsBeforeProjects(home) {
   S.data.project = saved76.project
   S.data.notes = saved76.notes
   server.notes = saved76.serverNotes
+  client.render(); await sleep(5)
+}
+
+/* ── 第 77 轮：删除项目约定在途切项目，旧项目返回的约定列表不得覆盖新项目 ── */
+{
+  const saved77 = {
+    project: S.data.project, memories: client.assistantV2State.memories, pidAw: client.assistantV2State.projectId,
+    serverMemory: server.memory === undefined ? undefined : JSON.parse(JSON.stringify(server.memory)),
+  }
+  S.data.project = { id: 'p1', name: '旧项目约定删除测试' }
+  client.assistantV2State.projectId = 'p1'
+  client.assistantV2State.memories = [{ id: 'm_old77', text: '旧项目约定' }]
+  let release77 = null
+  server.assistantMemoryDeleteGate = new Promise(res => { release77 = res })
+  const p77 = client.assistantV2RemoveMemory('m_old77')
+  await sleep(5)
+  S.data.project = { id: 'p2', name: '新项目约定删除测试' }
+  client.assistantV2State.projectId = 'p2'
+  const newMem77 = [{ id: 'm_new77', text: '新项目约定' }]
+  client.assistantV2State.memories = newMem77
+  if (release77) release77()
+  server.assistantMemoryDeleteGate = null
+  const r77 = await p77
+  await sleep(10)
+  check('第 77 轮：删除项目约定在途切项目，旧项目返回的约定列表不再覆盖新项目',
+    r77 === false && client.assistantV2State.memories === newMem77 && client.assistantV2State.memories.length === 1 && client.assistantV2State.memories[0].id === 'm_new77',
+    { r77, memories: client.assistantV2State.memories })
+  S.data.project = saved77.project
+  client.assistantV2State.memories = saved77.memories
+  client.assistantV2State.projectId = saved77.pidAw
+  if (saved77.serverMemory === undefined) delete server.memory
+  else server.memory = saved77.serverMemory
   client.render(); await sleep(5)
 }
 

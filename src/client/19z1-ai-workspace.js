@@ -295,13 +295,19 @@ const ASSISTANT_MEMORY_KIND_OPTIONS = [
 
     async function assistantV2RemoveMemory(id) {
       if (!S.data.project) return
+      const pid = S.data.project.id
+      const sameProject = () => !!(S.data.project && S.data.project.id === pid && assistantV2State.projectId === pid)
       try {
-        const r = await deleteAssistantMemoryRequest(S.data.project.id, id)
+        const r = await deleteAssistantMemoryRequest(pid, id)
+        if (!sameProject()) return false
         assistantV2State.memories = r && r.memory && Array.isArray(r.memory.items) ? r.memory.items : []
         render()
         toast('已删除这条项目约定；不会影响过去已保存的回答。')
         return true
-      } catch (e) { toast('删除项目约定失败：' + ((e && e.message) || String(e)), 'err'); return false }
+      } catch (e) {
+        if (sameProject()) toast('删除项目约定失败：' + ((e && e.message) || String(e)), 'err')
+        return false
+      }
     }
 
     function assistantV2EditMemoryDialog(item) {
