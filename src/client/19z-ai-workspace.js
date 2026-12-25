@@ -85,6 +85,13 @@
       assistantV2State.lastReceipt = null
       assistantV2State.memories = []
       assistantV2State.memoryLoaded = false
+      assistantV2State.cardStack = []
+      assistantV2State.cardOrigin = ''
+      assistantV2State.cardTriggerEl = null
+      assistantV2State.attachments = []
+      assistantV2State.attachmentNotice = ''
+      assistantV2State.scopePreview = null
+      assistantV2State.pickerSessionId = ''
     }
 
     function assistantV2ChapterHit(cid) {
@@ -302,7 +309,13 @@
 
     function closeAssistantV2() {
       if (!assistantV2State.open) return
+      if (typeof assistantPickerClose === 'function') assistantPickerClose()
       assistantV2State.open = false
+      assistantV2State.cardStack = []
+      assistantV2State.cardOrigin = ''
+      assistantV2State.cardTriggerEl = null
+      assistantV2State.attachments = []
+      assistantV2State.attachmentNotice = ''
       render()
     }
 
@@ -467,10 +480,13 @@
      */
     /** P2：引用 chip 带页码 / 小节（仅文献全文来源；「第 12 页」「§Method」），一眼看出依据在哪 */
     function assistantV2CiteLocShort(ref) {
-      if (!ref || ref.sourceType !== 'refFulltext') return ''
+      if (!ref) return ''
       const loc = String(ref.locator || '')
+      if (!loc) return ''
       const m = loc.match(/第\s*(\d+)\s*页/)
       if (m) return '第' + m[1] + '页'
+      const pr = loc.match(/p\.?\s*(\d+)(?:\s*[-–—~]\s*(\d+))?/i)
+      if (pr) return 'p.' + pr[1] + (pr[2] ? '–' + pr[2] : '')
       const sec = loc.match(/§([^·]+)/)
       if (sec && sec[1].trim()) return '§' + sec[1].trim().slice(0, 14)
       return ''
@@ -487,7 +503,7 @@
         const locShort = assistantV2CiteLocShort(ref)
         const chip = h('button', {
           class: 'wd-aw-cite', type: 'button', dataset: { awCite: '1', cite: key }, title: label, 'aria-label': label,
-          onClick: e => { if (e && e.stopPropagation) e.stopPropagation(); assistantV2OpenRefPreview(ref) },
+          onClick: e => { if (e && e.stopPropagation) e.stopPropagation(); assistantV2OpenRefPreview(ref, e && e.currentTarget) },
         }, key, locShort ? h('span', { class: 'wd-aw-cite-loc', dataset: { awCiteLoc: '1' } }, locShort) : null)
         parent.insertBefore(chip, mk)
         parent.removeChild(mk)
@@ -504,9 +520,13 @@
       return false
     }
 
-    /** 点引用：素材类（笔记 / 批注 / 文献，旧版全文引用降级为文献题录）→ 预览弹窗；正文类 → 跳到章节并恢复选区（宽屏不关助手）。 */
-    async function assistantV2OpenRefPreview(ref) {
+    /**
+     * 点引用：优先在右槽打开只读「引用卡片」（全屏工作台右栏 / 停靠助手面板）；
+     * 没有可用右槽（①素材页、②规划稿等）才退回老的模态预览 / 定位。
+     */
+    async function assistantV2OpenRefPreview(ref, trigger) {
       if (!ref || !S.data.project) return
+      if (typeof assistantRefCardSupports === 'function' && assistantRefCardSupports(ref) && assistantCardSurface() && assistantCardOpen(ref, { trigger })) return
       if (materialPeekPreviewable(ref)) {
         openMaterialPeek(ref)
         return

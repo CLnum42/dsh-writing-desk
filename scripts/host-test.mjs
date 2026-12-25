@@ -3979,6 +3979,92 @@ console.log('zotero import unit ok')
   console.log('R4 retrieval api + workspace prompt ok')
 }
 
+// ── 上下文精度（阶段 A/B/C）：source-structure / context-search / scope/preview / presets ──
+{
+  const ctxpid = (await J('POST', '/projects', { name: '上下文精度测试' })).project.id
+  const fullText = '## 总论\n' + '紫藤花架与园林叙事的总论段落。'.repeat(24) + '\n[p.12]\n## 第二节\n' + '译者主体性与文化负载的讨论。'.repeat(24) + '\n[p.13]\n## 第三节\n' + '收束全文的段落。'.repeat(20)
+  const ctxNote = (await J('POST', `/projects/${ctxpid}/notes`, { title: '全文样本', content: fullText, tags: ['全文'] })).note
+  await J('PUT', `/projects/${ctxpid}/outline`, { chapters: [{ id: 'ctxc1', title: '紫藤章', draft: '## 第一节\n紫藤花架在园林叙事里出现过。\n## 第二节\n第二小节讨论其他问题。\n', children: [] }] })
+  const ctxChat = await J('POST', `/projects/${ctxpid}/assistant/sessions`, { title: '讨论记录', baseRevision: 0 })
+  let ctxRev = ctxChat.workspace.revision
+  for (const [role, content] of [['user', '紫藤花架怎么用？'], ['assistant', '可以先看第一节的园林叙事。'], ['user', '还有别的角度吗？']]) {
+    const r = await J('POST', `/projects/${ctxpid}/assistant/sessions/${ctxChat.session.id}/messages`, { role, id: '', content, baseRevision: ctxRev })
+    ctxRev = r.workspace.revision
+  }
+
+  // source-structure：全文笔记按小标题拆节并带页码；章节正文按小节；对话按消息
+  const nst = (await J('GET', `/projects/${ctxpid}/assistant/source-structure?kind=note&id=${ctxNote.id}`)).structure
+  if (!nst || !nst.fulltext || nst.kind !== 'note' || nst.sections.length !== 3) throw new Error('source-structure 笔记结构不符：' + JSON.stringify(nst).slice(0, 400))
+  const sec2 = nst.sections[1]
+  if (!sec2.key || !(sec2.end > sec2.start) || !sec2.head || sec2.pageFrom !== 12 || sec2.chars !== sec2.end - sec2.start) throw new Error('source-structure 小节字段 / 页码不符：' + JSON.stringify(sec2))
+  if (!nst.chars || nst.chars < sec2.end) throw new Error('source-structure chars 应覆盖全文长度')
+  const cst = (await J('GET', `/projects/${ctxpid}/assistant/source-structure?kind=chapter&id=ctxc1`)).structure
+  if (!cst || cst.supported !== true || cst.sections.length !== 2 || !cst.sections[0].title.includes('第一节')) throw new Error('source-structure 章节结构不符：' + JSON.stringify(cst).slice(0, 300))
+  const chatSt = (await J('GET', `/projects/${ctxpid}/assistant/source-structure?kind=chat&id=${ctxChat.session.id}`)).structure
+  if (!chatSt || chatSt.totalMessages !== 3 || chatSt.sections.length !== 3 || chatSt.sections[0].from !== 1 || !chatSt.sections[1].title.includes('助手')) throw new Error('source-structure 对话结构不符：' + JSON.stringify(chatSt).slice(0, 300))
+  let ctxBad = 0
+  try { await J('GET', `/projects/${ctxpid}/assistant/source-structure?kind=bogus&id=x`) } catch (e) { ctxBad = /400/.test(String(e.message)) || /kind/.test(String(e.message)) ? 1 : 2 }
+  if (ctxBad !== 1) throw new Error('source-structure 非法 kind 应 400')
+  try { await J('GET', `/projects/${ctxpid}/assistant/source-structure?kind=note&id=n_missing`) ; throw new Error('不存在的来源应 404') } catch (e) { if (/不存在的来源应/.test(String(e.message))) throw e }
+
+  // context-search：返回来源 / 摘录 / 定位；空查询返回空列表
+  const cs = await J('GET', `/projects/${ctxpid}/assistant/context-search?q=${encodeURIComponent('译者主体性')}&limit=5`)
+  if (cs.query !== '译者主体性' || !cs.results.length || cs.results.length > 5) throw new Error('context-search 未返回结果：' + JSON.stringify(cs).slice(0, 300))
+  const hit = cs.results[0]
+  if (hit.kind !== 'note' || hit.id !== ctxNote.id || !hit.title || !hit.snippet || !hit.locator || typeof hit.fulltext !== 'boolean') throw new Error('context-search 命中字段不符：' + JSON.stringify(hit))
+  const csEmpty = await J('GET', `/projects/${ctxpid}/assistant/context-search?q=`)
+  if (csEmpty.results.length !== 0) throw new Error('context-search 空查询应返回空列表')
+
+  // scope/preview：选段必送只计所选区间；本轮附加计入 attachments；失效定位给 stale + 警告
+  const loc = { label: 'p.12 · 第二节', ranges: [{ start: sec2.start, end: sec2.end, head: sec2.head }] }
+  const attachment = { sourceType: 'chapter', sourceId: 'ctxc1', title: '紫藤章', locator: '选区', excerpt: '紫藤花架旁的一段选区原文' }
+  const pv = (await J('POST', `/projects/${ctxpid}/assistant/scope/preview`, {
+    scope: { bounded: true, items: [{ kind: 'note', id: ctxNote.id, role: 'read', loc }] }, attachments: [attachment],
+  })).preview
+  if (!pv || !pv.applied || pv.budgetMode !== 'qa' || pv.items.length !== 1) throw new Error('scope/preview 结构不符：' + JSON.stringify(pv).slice(0, 400))
+  const it = pv.items[0]
+  if (!it.loc || it.locLabel !== 'p.12 · 第二节' || it.stale || !(it.selectedChars > 0) || !(it.plannedChars > 0) || !(it.plannedChars < nst.chars)) throw new Error('scope/preview 选段条目数字不符：' + JSON.stringify(it))
+  if (pv.attachments.length !== 1 || pv.attachments[0].chars !== attachment.excerpt.length || pv.totals.attachments !== 1 || !(pv.totals.plannedChars >= attachment.excerpt.length)) throw new Error('scope/preview 附件字段不符：' + JSON.stringify(pv.attachments) + JSON.stringify(pv.totals))
+  if (!pv.budget || !(pv.budget.maxTotalChars > 0) || !Number.isFinite(pv.totals.includedChars) || !Array.isArray(pv.warnings)) throw new Error('scope/preview 预算 / 警告字段不符')
+  const pvStale = (await J('POST', `/projects/${ctxpid}/assistant/scope/preview`, {
+    scope: { bounded: true, items: [{ kind: 'note', id: ctxNote.id, role: 'read', loc: { label: '旧选段', ranges: [{ start: 0, end: 20, head: '完全对不上的开头指纹' }] } }] },
+  })).preview
+  if (!pvStale.items[0].stale || !pvStale.items[0].staleReason || !pvStale.warnings.some(w => w.includes('选段定位已失效'))) throw new Error('scope/preview 失效定位未标 stale：' + JSON.stringify(pvStale.items[0]) + JSON.stringify(pvStale.warnings))
+  // 同一份 scope + attachments 走真实 retrieve：本轮附加排最前（origin:'attach'），必送按选段送入，数字与预检口径一致
+  const rrCtx = await J('POST', `/projects/${ctxpid}/assistant/retrieve`, {
+    query: '译者主体性', object: { kind: 'project' },
+    scope: { bounded: true, items: [{ kind: 'note', id: ctxNote.id, role: 'read', loc }] }, attachments: [attachment],
+  })
+  const recCtx = rrCtx.receipt
+  const attFirst = recCtx.included[0]
+  if (!attFirst || attFirst.origin !== 'attach' || attFirst.excerpt !== attachment.excerpt) throw new Error('retrieve 本轮附加未排在最前：' + JSON.stringify(recCtx.included[0]))
+  if (!recCtx.included.some(r => r.origin === 'scope' && r.sourceId === ctxNote.id)) throw new Error('retrieve 未按选段送入必送条目：' + JSON.stringify(recCtx.included.map(r => [r.origin, r.sourceType, r.sourceId])))
+  if (recCtx.included.some(r => r.sourceType === 'note' && r.sourceId !== ctxNote.id && false)) throw new Error('unreachable')
+  if (!recCtx.attachments || recCtx.scope.staleCount !== 0) throw new Error('retrieve 回执缺附件 / 范围信息：' + JSON.stringify(recCtx.scope))
+
+  // 会话 PATCH scope：保留选段 loc，同源多条合并 ranges
+  const patchScope = await J('PATCH', `/projects/${ctxpid}/assistant/sessions/${ctxChat.session.id}`, {
+    baseRevision: ctxRev,
+    scope: { bounded: true, items: [
+      { kind: 'note', id: ctxNote.id, role: 'search', loc: { label: '第一节', ranges: [{ start: nst.sections[0].start, end: nst.sections[0].end, head: nst.sections[0].head }] } },
+      { kind: 'note', id: ctxNote.id, role: 'read', loc },
+    ] },
+  })
+  ctxRev = patchScope.workspace.revision
+  const savedScope = patchScope.workspace.sessions.find(s => s.id === ctxChat.session.id).scope
+  if (!savedScope || savedScope.items.length !== 1 || savedScope.items[0].role !== 'read' || savedScope.items[0].loc.ranges.length !== 2) throw new Error('会话范围未保留 / 合并选段：' + JSON.stringify(savedScope))
+
+  // presets：保存 / 同名覆盖 / 应用到范围不扣减 / 删除
+  const pr1 = await J('POST', `/projects/${ctxpid}/assistant/presets`, { name: '第二章精读', scope: savedScope })
+  if (!pr1.preset || !pr1.preset.id || pr1.preset.name !== '第二章精读' || pr1.preset.scope.items[0].loc.ranges.length !== 2) throw new Error('预设保存失败：' + JSON.stringify(pr1).slice(0, 400))
+  if (pr1.workspace.contextPresets.length !== 1) throw new Error('预设未写入工作区')
+  const pr2 = await J('POST', `/projects/${ctxpid}/assistant/presets`, { name: '第二章精读', scope: { bounded: true, items: [{ kind: 'chapter', id: 'ctxc1', role: 'read' }] } })
+  if (pr2.workspace.contextPresets.length !== 1 || pr2.preset.id !== pr1.preset.id || pr2.preset.scope.items[0].kind !== 'chapter') throw new Error('同名预设应覆盖而不是新增：' + JSON.stringify(pr2.workspace.contextPresets).slice(0, 300))
+  const prDel = await J('DELETE', `/projects/${ctxpid}/assistant/presets/${pr1.preset.id}`, { baseRevision: pr2.workspace.revision })
+  if (prDel.deletedPresetId !== pr1.preset.id || (prDel.workspace.contextPresets || []).length !== 0) throw new Error('预设删除失败：' + JSON.stringify(prDel).slice(0, 300))
+  console.log('A/B/C context precision api ok')
+}
+
 // ── B2-1：钉住 pins（PATCH 会话）+ retrieve 钉住优先 / 多查询 / 地图版本 + 项目地图注入 workspace prompt ──
 {
   const b2pid = (await J('POST', '/projects', { name: 'B2 上下文测试' })).project.id

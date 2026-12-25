@@ -1,0 +1,484 @@
+/* ───────────────────────── 19zm：上下文选择器（body 挂载单实例） ─────────────────────────
+     * 入口：右栏「＋ 添加材料」、输入框 @（见 19zl 的 assistantV2AtKeyOpensPicker）。
+     * 一次打开完成：搜（服务端 context-search + 本地兜底）→ 勾选或 Enter 直接加入 → 选段下钻（source-structure）
+     *   → 角色（备查 / 必送）→ 加入范围。选择器不随主界面重绘销毁；关闭即移除。 */
+
+    /** 打开上下文选择器；会话已打开且选择器在时再点即关闭。 */
+    function assistantPickerOpen(session, opts = {}) {
+      if (!session || !session.id || !S.data.project) { toast('先发一个问题或新建对话，再选素材范围', 'warn'); return }
+      const pid = S.data.project.id
+      const sid = String(session.id)
+      if (assistantV2State.pickerSessionId === sid && document.querySelector && document.querySelector('.wd-aw-picker')) {
+        assistantPickerClose()
+        return
+      }
+      assistantPickerClose()
+      assistantV2State.pickerSessionId = sid
+      const anchor = opts.anchor || null
+      const liveSession = () => {
+        const cur = assistantV2ActiveSession()
+        return cur && String(cur.id) === sid ? cur : null
+      }
+      let tab = typeof opts.tab === 'string' && opts.tab ? opts.tab : 'smart'
+      let role = S.ui.awStudio && S.ui.awStudio.scopeRole === 'read' ? 'read' : 'search'
+      let checked = new Map()
+      let drill = null
+      let searchState = { q: '', loading: false, error: '', rows: [] }
+      let searchSeq = 0
+      let searchTimer = null
+      let items = []
+      let active = -1
+      let closed = false
+
+      /* ── 结构 ── */
+      const searchIn = h('input', {
+        class: 'wd-input wd-aw-picker-search', type: 'search', autocomplete: 'off',
+        placeholder: '搜素材：标题 / 正文关键词（正文走服务端检索，标题本地即时过滤）',
+        dataset: { awPickerSearch: '1' }, 'aria-label': '搜索素材',
+      })
+      const tabsEl = h('div', { class: 'wd-aw-picker-tabs', role: 'tablist', 'aria-label': '素材分类', dataset: { awPickerTabs: '1' } })
+      const backEl = h('div', { class: 'wd-aw-picker-back', dataset: { awPickerBack: '1' } })
+      const headEl = h('div', { class: 'wd-aw-picker-head' }, backEl, searchIn, tabsEl)
+      const bodyEl = h('div', { class: 'wd-aw-picker-body', role: 'listbox', dataset: { awPickerBody: '1' } })
+      const prevEl = h('div', { class: 'wd-aw-picker-prev', dataset: { awPickerPrev: '1' } })
+      const footEl = h('div', { class: 'wd-aw-picker-foot', dataset: { awPickerFoot: '1' } })
+      const el = h('div', { class: 'wd-aw-picker', role: 'dialog', 'aria-modal': 'false', 'aria-label': '添加上下文素材', dataset: { awPicker: '1' } }, headEl, bodyEl, prevEl, footEl)
+      if (!document.body) return
+
+      const baseTabs = [
+        ['smart', '当前相关'], ['search', '搜索'], ['chapter', '正文'], ['plan', '规划'],
+        ['note', '笔记'], ['annotation', '批注'], ['ref', '文献'], ['chat', '历史对话'],
+      ]
+      const setPreview = text => { prevEl.textContent = text || '↑↓ 选择 · Enter 加入范围 · Tab 勾选多条 · 选段 › 下钻 · Esc 关闭' }
+
+      /* ── 加入范围 ── */
+      async function addPickedAndClose(picked, msg) {
+        const s = liveSession()
+        if (!s) { assistantPickerClose(); return }
+        const ok = await assistantScopeAddPicked(s, picked, role)
+        if (closed) return
+        if (ok) {
+          if (msg) toast(msg)
+          assistantPickerClose()
+          assistantScopeSchedulePreview(assistantV2ActiveSession(), 120)
+        } else {
+          paint()
+        }
+      }
+      function addImmediate(c) {
+        if (!c || c.__action) return
+        const s = liveSession()
+        if (!s) { assistantPickerClose(); return }
+        if (assistantPickerInScope(s, c.kind, c.id)) { toast('这项已在范围里', 'warn'); return }
+        addPickedAndClose([{ sourceType: c.kind, sourceId: c.id }])
+      }
+      function addChecked() {
+        if (!checked.size) return
+        const s = liveSession()
+        if (!s) { assistantPickerClose(); return }
+        const list = [...checked.values()].filter(c => c && c.kind && c.id && !assistantPickerInScope(s, c.kind, c.id))
+        if (!list.length) { toast('勾选的条目都已在范围里', 'warn'); return }
+        addPickedAndClose(list.map(c => ({ sourceType: c.kind, sourceId: c.id })))
+      }
+      function toggleCheck(c) {
+        if (!c || !c.kind || !c.id) return
+        const key = c.kind + '|' + c.id
+        const s = liveSession()
+        if (s && assistantPickerInScope(s, c.kind, c.id) && !checked.has(key)) return
+        if (checked.has(key)) checked.delete(key)
+        else checked.set(key, c)
+        paint()
+      }
+
+      /* ── 选段下钻 ── */
+      function openDrill(c) {
+        if (!c || !assistantPickerDrillable(c.kind)) return
+        const d = { kind: c.kind, id: c.id, title: c.title, loading: true, error: '', sections: [], totalMessages: 0, chars: 0, sel: new Set(), page: 0, cat: c.kind }
+        drill = d
+        active = -1
+        setPreview('正在读取可拆分的小节 / 页段…')
+        paint()
+        assistantSourceStructureRequest(pid, c.kind, c.id).then(r => {
+          if (drill !== d || closed) return
+          const st = r && r.structure
+          if (!st) throw new Error('没有返回可选段')
+          d.sections = Array.isArray(st.sections) ? st.sections : []
+          d.totalMessages = Number(st.totalMessages) || 0
+          d.chars = Number(st.chars) || 0
+          d.loading = false
+          if (!d.sections.length) d.error = '这份材料没有可拆分的小节 / 页段，可直接整篇加入范围'
+          paint()
+        }).catch(e => {
+          if (drill !== d || closed) return
+          d.loading = false
+          d.error = (e && e.message) || String(e)
+          paint()
+        })
+      }
+      function drillVisible() {
+        if (!drill) return []
+        return drill.sections.slice(drill.page * 40, drill.page * 40 + 40)
+      }
+      function toggleDrillSection(sec) {
+        if (!drill || !sec) return
+        if (drill.sel.has(sec.key)) drill.sel.delete(sec.key)
+        else drill.sel.add(sec.key)
+        paint()
+      }
+      function drillAdd() {
+        const d = drill
+        if (!d || !d.sel.size) return
+        const secs = d.sections.filter(s => d.sel.has(s.key))
+        if (!secs.length) return
+        const label = secs.map(s => s.title).join('、').slice(0, 120)
+        let picked
+        if (d.kind === 'chat') {
+          const msgs = secs.map(s => [Math.floor(Number(s.from) || 0), Math.floor(Number(s.to) || 0)]).filter(m => m[0] >= 1 && m[1] >= m[0])
+          if (!msgs.length) { toast('所选消息没有可定位的序号', 'warn'); return }
+          picked = [{ sourceType: 'chat', sourceId: d.id, loc: { label, ranges: [], msgs } }]
+        } else {
+          const ranges = secs.map(s => ({ start: Math.floor(Number(s.start) || 0), end: Math.floor(Number(s.end) || 0), head: String(s.head || '').slice(0, 80) }))
+            .filter(r => r.end > r.start)
+          if (!ranges.length) { toast('所选段落没有可定位的字符范围', 'warn'); return }
+          picked = [{ sourceType: d.kind, sourceId: d.id, loc: { label, ranges, msgs: [] } }]
+        }
+        addPickedAndClose(picked, `已把「${d.title}」的 ${secs.length} 节加入范围（${role === 'read' ? '必送' : '备查'}）`)
+      }
+
+      /* ── 头部 / 页签 ── */
+      function paintHead() {
+        if (drill) {
+          searchIn.style.display = 'none'
+          tabsEl.style.display = 'none'
+          backEl.style.display = 'flex'
+          backEl.replaceChildren(
+            h('button', { class: 'wd-aw-mini-btn', type: 'button', dataset: { awPickerBackBtn: '1' }, title: '返回素材列表', onClick: () => { drill = null; active = -1; paint() } }, '‹ 返回'),
+            h('span', { class: 'wd-aw-picker-title' }, `${assistantPickerKindLabel(drill.kind)} · ${drill.title}`),
+            h('span', { class: 'wd-aw-picker-sech' }, drill.loading ? '读取中…' : `${drill.sections.length} 节${drill.totalMessages ? ` / ${drill.totalMessages} 条消息` : ''}`),
+          )
+          return
+        }
+        backEl.style.display = 'none'
+        backEl.replaceChildren()
+        searchIn.style.display = ''
+        tabsEl.style.display = ''
+        tabsEl.replaceChildren(...baseTabs.map(([key, label]) => h('button', {
+          class: 'wd-aw-picker-tab' + (tab === key ? ' is-on' : ''), type: 'button', role: 'tab',
+          'aria-selected': tab === key ? 'true' : 'false', dataset: { awPickerTab: key },
+          onClick: () => { tab = key; active = -1; if (key === 'search' && !String(searchIn.value || '').trim()) { /* 搜索页空词：列全部候选 */ } paint() },
+        }, label)))
+      }
+
+      /* ── 行构建 ── */
+      function candidateRow(c, idx) {
+        const s = liveSession()
+        const inScope = s ? assistantPickerInScope(s, c.kind, c.id) : false
+        const key = c.kind + '|' + c.id
+        const isChecked = checked.has(key)
+        const row = h('div', {
+          class: 'wd-aw-picker-row' + (idx === active ? ' is-cur' : '') + (inScope && !isChecked ? ' is-in' : ''), role: 'option',
+          'aria-selected': isChecked ? 'true' : 'false', dataset: { awPickRow: key, awPickIdx: String(idx) },
+          onMouseenter: () => { if (active !== idx) { active = idx; paintCur(); } setPreview(catPrevText(c)) },
+          onClick: e => {
+            if (e && e.target && e.target.closest && e.target.closest('[data-aw-pick-act]')) return
+            if (inScope) { toast('这项已在范围里：可在右栏改读法或移除', 'warn'); return }
+            toggleCheck(c)
+          },
+        },
+          h('input', { type: 'checkbox', checked: isChecked, disabled: inScope, tabindex: '-1', 'aria-hidden': 'true' }),
+          h('div', { class: 'wd-aw-picker-rowm' },
+            h('div', { class: 'wd-aw-picker-rowt' }, (c.tag ? `⟨${c.tag}⟩ ` : '') + c.title),
+            h('div', { class: 'wd-aw-picker-rowh' }, [assistantPickerKindLabel(c.kind), c.hint, c.snippet].filter(Boolean).join(' · ').slice(0, 140))),
+          assistantPickerDrillable(c.kind) ? h('button', {
+            class: 'wd-aw-picker-add', type: 'button', dataset: { awPickAct: 'drill' },
+            title: inScope ? '再补选另外几节（合并进范围里这条的选段）' : '选段下钻：只把某些小节 / 页段 / 消息加入范围',
+            onClick: e => { if (e && e.stopPropagation) e.stopPropagation(); openDrill(c) },
+          }, inScope ? '补选段 ›' : '选段 ›')
+            : (inScope ? h('span', { class: 'wd-aw-picker-in' }, '已在范围') : null),
+        )
+        return row
+      }
+      function catPrevText(c) {
+        if (!c) return ''
+        const head = `${assistantPickerKindLabel(c.kind)} · ${c.title}${c.hint ? ' · ' + c.hint : ''}`
+        const body = c.snippet ? `\n${c.snippet}` : ''
+        const tail = assistantPickerDrillable(c.kind) ? '\nEnter 整篇加入 · 点「选段 ›」只选其中几节' : '\nEnter 加入范围'
+        return head + body + tail
+      }
+      function paintCur() {
+        const rows = bodyEl.querySelectorAll ? bodyEl.querySelectorAll('.wd-aw-picker-row') : []
+        rows.forEach((r, i) => { if (r.classList) r.classList.toggle('is-cur', i === active) })
+      }
+
+      /* ── 主体 ── */
+      function paintBody() {
+        if (drill) { paintDrillBody(); return }
+        const s = liveSession()
+        if (!s) { assistantPickerClose(); return }
+        const rows = []
+        let list = []
+        let emptyText = '没有匹配的素材'
+        if (tab === 'smart') {
+          const quick = assistantPickerQuickCandidates(s)
+          const todo = quick.filter(c => !assistantPickerInScope(s, c.kind, c.id))
+          if (todo.length) {
+            const bundle = { __action: 'bundle', title: `一键加入「当前相关」（${todo.length} 项）`, hint: todo.slice(0, 4).map(c => c.title).join('、') + (todo.length > 4 ? ' …' : ''), tag: '一键包' }
+            list.push(bundle)
+          }
+          for (const c of quick) list.push(c)
+          emptyText = '目前没有「当前相关」的素材：切到「搜索」或分类挑'
+        } else if (tab === 'search') {
+          const qv = String(searchIn.value || '').trim()
+          if (!qv) {
+            list = assistantPickerLocalSearch('')
+            emptyText = '项目里还没有可加入范围的素材'
+          } else if (searchState.q !== qv) {
+            list = assistantPickerLocalSearch(qv)
+          } else {
+            list = searchState.rows
+            if (searchState.error) rows.push(h('div', { class: 'wd-aw-picker-status is-warn', dataset: { awPickerStatus: '1' } }, searchState.error))
+            if (searchState.loading) rows.push(h('div', { class: 'wd-aw-picker-status', dataset: { awPickerStatus: '1' } }, '正在检索正文 / 笔记 / 批注…'))
+            emptyText = searchState.loading ? '正在检索…' : `没有找到与「${qv}」相关的素材`
+          }
+        } else {
+          list = assistantPickerAllLocal().filter(x => x.kind === tab)
+          emptyText = `项目里还没有${assistantPickerKindLabel(tab)}类素材`
+        }
+        items = list
+        if (active >= items.length) active = items.length ? items.length - 1 : -1
+        if (active < 0 && items.length) active = 0
+        for (let i = 0; i < list.length; i++) {
+          const c = list[i]
+          if (c.__action === 'bundle') {
+            rows.push(h('div', {
+              class: 'wd-aw-picker-row wd-aw-picker-bundle' + (i === active ? ' is-cur' : ''), role: 'option', dataset: { awPickBundle: '1', awPickIdx: String(i) },
+              onMouseenter: () => { if (active !== i) { active = i; paintCur(); } setPreview('把「当前相关」里还没在范围里的材料一次性加入（读法按下方所选）') },
+              onClick: () => runBundle(),
+            },
+              h('span', { class: 'wd-aw-picker-plus', 'aria-hidden': 'true' }, '＋'),
+              h('div', { class: 'wd-aw-picker-rowm' },
+                h('div', { class: 'wd-aw-picker-rowt' }, c.title),
+                h('div', { class: 'wd-aw-picker-rowh' }, c.hint))))
+            continue
+          }
+          rows.push(candidateRow(c, i))
+        }
+        if (!list.length) rows.push(h('div', { class: 'wd-aw-picker-empty', dataset: { awPickerEmpty: '1' } }, emptyText))
+        bodyEl.replaceChildren(...rows)
+        bodyEl.scrollTop = 0
+        const cur = items[active]
+        setPreview(cur && cur.__action === 'bundle' ? '把「当前相关」里还没在范围里的材料一次性加入（读法按下方所选）' : catPrevText(cur))
+      }
+
+      function paintDrillBody() {
+        const d = drill
+        if (!d) return
+        const rows = []
+        if (d.loading) {
+          bodyEl.replaceChildren(h('div', { class: 'wd-aw-picker-empty' }, '正在读取结构…'))
+          return
+        }
+        if (d.error) {
+          rows.push(h('div', { class: 'wd-aw-picker-empty' }, d.error))
+          if (d.kind !== 'chat') rows.push(h('div', { class: 'wd-aw-picker-pg' },
+            h('button', { class: 'wd-aw-mini-btn', type: 'button', onClick: () => addPickedAndClose([{ sourceType: d.kind, sourceId: d.id }]) }, '整篇加入范围')))
+          bodyEl.replaceChildren(...rows)
+          return
+        }
+        const vis = drillVisible()
+        items = vis
+        if (active >= vis.length) active = vis.length ? vis.length - 1 : -1
+        if (active < 0 && vis.length) active = 0
+        vis.forEach((sec, i) => {
+          const on = d.sel.has(sec.key)
+          const meta = d.kind === 'chat'
+            ? `${sec.chars || 0} 字`
+            : [`p.${sec.pageFrom}${sec.pageTo != null && sec.pageTo !== sec.pageFrom ? '–' + sec.pageTo : ''}`.trim(), `${sec.chars || 0} 字`].filter((x, j) => j === 0 ? sec.pageFrom != null : true).join(' · ')
+          rows.push(h('div', {
+            class: 'wd-aw-picker-sec' + (on ? ' is-on' : '') + (i === active ? ' is-cur' : ''), role: 'option', 'aria-selected': on ? 'true' : 'false',
+            dataset: { awPickSec: sec.key },
+            onMouseenter: () => { if (active !== i) { active = i; paintCur(); } setPreview(`${sec.title}\n${sec.head || ''}\n${sec.chars || 0} 字`) },
+            onClick: () => toggleDrillSection(sec),
+          },
+            h('input', { type: 'checkbox', checked: on, tabindex: '-1', 'aria-hidden': 'true' }),
+            h('div', { class: 'wd-aw-picker-sectext' },
+              h('div', { class: 'wd-aw-picker-sect' }, sec.title),
+              h('div', { class: 'wd-aw-picker-sech' }, `${meta}${sec.head ? ' · ' + sec.head : ''}`.slice(0, 120)))))
+        })
+        const total = d.sections.length
+        const pages = Math.max(1, Math.ceil(total / 40))
+        if (pages > 1) {
+          rows.push(h('div', { class: 'wd-aw-picker-pg' },
+            h('button', { class: 'wd-aw-mini-btn', type: 'button', disabled: d.page <= 0, dataset: { awPickPrevPage: '1' }, onClick: () => { if (d.page > 0) { d.page--; active = 0; paint() } } }, '‹ 上页'),
+            h('span', null, `第 ${d.page * 40 + 1}–${Math.min(total, d.page * 40 + 40)} 节 / 共 ${total} 节`),
+            h('button', { class: 'wd-aw-mini-btn', type: 'button', disabled: d.page >= pages - 1, dataset: { awPickNextPage: '1' }, onClick: () => { if (d.page < pages - 1) { d.page++; active = 0; paint() } } }, '下页 ›')))
+        }
+        if (total > 1) {
+          rows.push(h('div', { class: 'wd-aw-picker-pg' },
+            h('button', { class: 'wd-aw-mini-btn', type: 'button', dataset: { awPickAllPage: '1' }, onClick: () => { for (const sec of vis) d.sel.add(sec.key); paint() } }, '本页全选'),
+            h('button', { class: 'wd-aw-mini-btn', type: 'button', dataset: { awPickClearSel: '1' }, onClick: () => { d.sel.clear(); paint() } }, '清空勾选')))
+        }
+        bodyEl.replaceChildren(...rows)
+        const cur = vis[active]
+        setPreview(cur ? `${cur.title}\n${cur.head || ''}\n${cur.chars || 0} 字` : '勾选要精确限定的段落，再点「加入所选」')
+      }
+
+      function runBundle() {
+        const s = liveSession()
+        if (!s) { assistantPickerClose(); return }
+        const quick = assistantPickerQuickCandidates(s).filter(c => !assistantPickerInScope(s, c.kind, c.id))
+        if (!quick.length) { toast('当前相关材料都已在范围里', 'warn'); return }
+        addPickedAndClose(quick.map(c => ({ sourceType: c.kind, sourceId: c.id })), `已加入当前相关 ${quick.length} 项（${role === 'read' ? '必送' : '备查'}）`)
+      }
+
+      /* ── 底部：读法 + 主按钮 ── */
+      function paintFoot() {
+        const seg = h('div', { class: 'wd-aw-picker-seg', role: 'radiogroup', 'aria-label': '加入后的读法' },
+          ...[['search', '备查'], ['read', '必送']].map(([val, label]) => h('button', {
+            class: role === val ? 'is-on' : '', type: 'button', role: 'radio', 'aria-checked': role === val ? 'true' : 'false',
+            dataset: { awPickerRole: val },
+            title: val === 'read' ? '必送：每轮固定送入（选段按所选范围；最多 12 项）' : '备查：只在检索时按问题关键词从里面找',
+            onClick: () => { role = val; S.ui.awStudio.scopeRole = val; paintFoot() },
+          }, label)))
+        if (drill) {
+          const d = drill
+          const n = d && d.sel ? d.sel.size : 0
+          const foot = [
+            seg,
+            h('button', {
+              class: 'wd-btn wd-btn-sm wd-btn-primary', type: 'button', disabled: !(d && d.sel && n), dataset: { awPickerDrillAdd: '1' },
+              title: '把勾选的小节 / 页段 / 消息作为一个定位条目加入范围',
+              onClick: () => drillAdd(),
+            }, n ? `加入所选（${n} 节）` : '先勾选要限定的段落'),
+            h('div', { class: 'wd-aw-picker-hint' }, '↑↓ 选小节 · 空格 / Enter 勾选 · Esc 返回素材列表'),
+          ]
+          footEl.replaceChildren(...foot)
+          return
+        }
+        const n = checked.size
+        const addBtn = h('button', {
+          class: 'wd-btn wd-btn-sm wd-btn-primary', type: 'button', disabled: !n, dataset: { awPickerAdd: '1' },
+          title: '把勾选的素材加入当前会话范围',
+          onClick: () => addChecked(),
+        }, n ? `加入范围（${n}）` : '加入范围')
+        footEl.replaceChildren(
+          seg,
+          addBtn,
+          h('div', { class: 'wd-aw-picker-hint' }, `↑↓ 选择 · Enter 直接加入 · Tab 勾选多条 · 选段 › 下钻 · Esc 关闭　（当前勾选 ${n} 项）`),
+        )
+      }
+
+      function paint() {
+        if (closed) return
+        paintHead()
+        paintBody()
+        paintFoot()
+        assistantPickerPosition(el, anchor)
+      }
+
+      /* ── 搜索（防抖 + 序号防乱序） ── */
+      function scheduleSearch() {
+        const qv = String(searchIn.value || '').trim()
+        const seq = ++searchSeq
+        if (searchTimer) { clearTimeout(searchTimer); searchTimer = null }
+        if (!qv) {
+          searchState = { q: '', loading: false, error: '', rows: [] }
+          paintBody(); paintFoot()
+          return
+        }
+        searchState = { q: qv, loading: true, error: '', rows: assistantPickerLocalSearch(qv) }
+        active = -1
+        tab = 'search'
+        paintHead(); paintBody(); paintFoot()
+        searchTimer = setTimeout(() => {
+          searchTimer = null
+          searchAssistantContextRequest(pid, qv, 20).then(r => {
+            if (seq !== searchSeq || closed) return
+            const rows = Array.isArray(r && r.results) ? r.results.map(x => ({
+              kind: String(x.kind || ''), id: String(x.id || ''), title: String(x.title || '未命名'),
+              hint: String(x.hint || ''), snippet: String(x.snippet || ''), locator: String(x.locator || ''),
+            })).filter(x => x.kind && x.id) : []
+            searchState = { q: qv, loading: false, error: '', rows }
+            if (tab === 'search' && String(searchIn.value || '').trim() === qv) { paintBody() }
+          }).catch(e => {
+            if (seq !== searchSeq || closed) return
+            searchState = { q: qv, loading: false, error: '服务器检索失败，已用本地候选：' + ((e && e.message) || String(e)), rows: assistantPickerLocalSearch(qv) }
+            if (tab === 'search' && String(searchIn.value || '').trim() === qv) paintBody()
+          })
+        }, 220)
+      }
+      searchIn.addEventListener('input', () => scheduleSearch())
+
+      /* ── 键盘 ── */
+      function moveActive(delta) {
+        const list = drill ? drillVisible() : items
+        if (!list.length) return
+        if (active < 0) active = 0
+        else active = Math.max(0, Math.min(list.length - 1, active + delta))
+        paintCur()
+        const target = bodyEl.querySelector && bodyEl.querySelector('.wd-aw-picker-row.is-cur, .wd-aw-picker-sec.is-cur')
+        if (target && typeof target.scrollIntoView === 'function') { try { target.scrollIntoView({ block: 'nearest' }) } catch { /* ignore */ } }
+        if (drill) { const sec = list[active]; if (sec) setPreview(`${sec.title}\n${sec.head || ''}\n${sec.chars || 0} 字`) }
+        else { const c = list[active]; if (c) setPreview(c.__action === 'bundle' ? '把「当前相关」里还没在范围里的材料一次性加入（读法按下方所选）' : catPrevText(c)) }
+      }
+      function onKey(e) {
+        if (closed || !e || e.isComposing) return
+        if (e.key === 'Escape') {
+          e.preventDefault(); e.stopPropagation()
+          if (drill) { drill = null; active = -1; paint() } else assistantPickerClose()
+          return
+        }
+        if (drill) {
+          if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); moveActive(e.key === 'ArrowDown' ? 1 : -1); return }
+          if (e.key === ' ' || e.key === 'Enter') {
+            if (e.target && e.target.tagName === 'BUTTON') return
+            e.preventDefault()
+            const vis = drillVisible(); const sec = vis[active >= 0 ? active : 0]
+            if (sec) toggleDrillSection(sec)
+          }
+          return
+        }
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); moveActive(e.key === 'ArrowDown' ? 1 : -1); return }
+        if (e.key === 'Tab' && !e.shiftKey && items.length) {
+          e.preventDefault()
+          const c = items[active >= 0 ? active : 0]
+          if (c && !c.__action) toggleCheck(c)
+          return
+        }
+        if (e.key === 'Enter') {
+          const tag = e.target && e.target.tagName
+          if (tag === 'BUTTON' || tag === 'TEXTAREA') return
+          e.preventDefault()
+          if (checked.size) { addChecked(); return }
+          const c = items[active >= 0 ? active : 0]
+          if (!c) return
+          if (c.__action === 'bundle') runBundle()
+          else addImmediate(c)
+        }
+      }
+
+      /* ── 外部点击 / 定位 / 挂载 ── */
+      const onDown = e => {
+        if (closed) return
+        const t = e && e.target
+        if (el.contains && el.contains(t)) return
+        if (anchor && anchor.contains && anchor.contains(t)) return
+        assistantPickerClose()
+      }
+      const onResize = () => assistantPickerPosition(el, anchor)
+      el.__wdPickerOff = () => {
+        closed = true
+        if (searchTimer) { clearTimeout(searchTimer); searchTimer = null }
+        try { document.removeEventListener('keydown', onKey, true) } catch { /* ignore */ }
+        try { document.removeEventListener('mousedown', onDown, true) } catch { /* ignore */ }
+        try { window.removeEventListener('resize', onResize) } catch { /* ignore */ }
+        try { window.removeEventListener('scroll', onResize, true) } catch { /* ignore */ }
+      }
+      document.body.appendChild(el)
+      document.addEventListener('keydown', onKey, true)
+      document.addEventListener('mousedown', onDown, true)
+      window.addEventListener('resize', onResize)
+      window.addEventListener('scroll', onResize, true)
+      paint()
+      try { searchIn.focus && searchIn.focus() } catch { /* ignore */ }
+    }

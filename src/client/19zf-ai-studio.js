@@ -45,6 +45,12 @@
       assistantV2State.open = false
       S.ui.assistantFull = true
       S.ui.awStudio.focusComposer = true
+      // 进入全屏是新的阅读现场：清掉上一轮的卡片栈与按轮回执选择（会话本身不变）
+      S.ui.awStudio.cardStack = []
+      S.ui.awStudio.cardRestore = null
+      S.ui.awStudio.receiptMsgId = ''
+      assistantV2State.cardStack = []
+      assistantV2State.cardOrigin = ''
       const pid = S.data.project.id
       render()
       if (assistantV2State.projectId !== pid || !assistantV2State.workspace) {
@@ -65,8 +71,12 @@
 
     function assistantStudioClose() {
       if (!S.ui.assistantFull) return
+      if (typeof assistantPickerClose === 'function') assistantPickerClose()
       S.ui.assistantFull = false
       S.ui.awStudio.focusComposer = false
+      S.ui.awStudio.cardStack = []
+      S.ui.awStudio.cardRestore = null
+      S.ui.awStudio.receiptMsgId = ''
       render()
       assistantStudioReturnFocus()
     }
@@ -85,6 +95,9 @@
       if (!assistantV2SameProject(pid)) return
       const s = assistantV2ActiveSession()
       if (s && (!Array.isArray(s.messages) || !s.messages.length)) {
+        S.ui.awStudio.cardStack = []
+        S.ui.awStudio.cardRestore = null
+        S.ui.awStudio.receiptMsgId = ''
         const seed = assistantScopeFromObject(assistantV2CurrentObject())
         if (seed) {
           try {
@@ -102,6 +115,12 @@
       if (!sid || !st.workspace) return
       if (st.workspace.activeSessionId === sid) { assistantStudioFocusInput(); return }
       if (st.busy) { toast('助手正在处理中，等它完成或先点「停止」', 'warn'); return }
+      if (typeof assistantPickerClose === 'function') assistantPickerClose()
+      S.ui.awStudio.cardStack = []
+      S.ui.awStudio.cardRestore = null
+      S.ui.awStudio.receiptMsgId = ''
+      assistantV2State.attachments = []
+      assistantV2State.scopePreview = null
       assistantV2SetActiveSession(sid).then(() => { if (S.ui.assistantFull) { S.ui.awStudio.focusComposer = true; assistantStudioFocusInput() } })
     }
 
@@ -234,7 +253,11 @@
       return h('header', {
         class: 'wd-aw-st-top',
         onKeyDown: e => {
-          if (e && e.key === 'Escape' && !e.isComposing && !e.defaultPrevented && (!modalStack || !modalStack.length)) { e.preventDefault(); assistantStudioClose() }
+          if (e && e.key === 'Escape' && !e.isComposing && !e.defaultPrevented && (!modalStack || !modalStack.length)) {
+            e.preventDefault()
+            if (assistantCardStudioStack().length) { assistantCardBack(); return }
+            assistantStudioClose()
+          }
         },
       },
         h('div', { class: 'wd-aw-st-top-l' },
@@ -268,13 +291,20 @@
         class: 'wd-aw-st' + (narrow ? ' is-narrow' : '') + (leftOn ? '' : ' is-left-off') + (rightOn ? '' : ' is-right-off') + (narrow ? ' is-col-' + col : ''),
         dataset: { assistantStudio: '1', narrow: narrow ? '1' : '0', col },
         onKeyDown: e => {
-          if (e && e.key === 'Escape' && !e.isComposing && !e.defaultPrevented && (!modalStack || !modalStack.length)) { e.preventDefault(); assistantStudioClose() }
+          if (e && e.key === 'Escape' && !e.isComposing && !e.defaultPrevented && (!modalStack || !modalStack.length)) {
+            e.preventDefault()
+            // Esc 分层：先退卡片 / 菜单，再退工作台
+            if (assistantCardStudioStack().length) { assistantCardBack(); return }
+            assistantStudioClose()
+          }
         },
       },
         h('div', { class: 'wd-aw-st-body' },
           (!narrow && leftOn) || (narrow && col === 'left') ? assistantStudioLeft(ws, ws && ws.activeSessionId) : null,
           assistantStudioCenter(session, ws, object),
-          (!narrow && rightOn) || (narrow && col === 'right') ? assistantStudioLedger(session) : null,
+          (!narrow && rightOn) || (narrow && col === 'right')
+            ? (assistantCardStudioStack().length ? assistantStudioCardColumn() : assistantStudioLedger(session))
+            : null,
         ),
       )
       assistantV2WireListScroll()

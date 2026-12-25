@@ -8,7 +8,10 @@
  */
 import { createHash } from 'node:crypto'
 import { ASSISTANT_MEMORY_LABELS } from './assistant-memory.js'
-import { normalizeReceiptScope, scopeReceipt, scopeReadChunks } from './assistant-scope.js'
+import {
+  normalizeReceiptScope, scopeReceipt, scopeReadChunks, resolveScopeState, scopeAllowsChunk,
+  normalizeAttachments, attachmentChunks, RETRIEVAL_SCOPE_SEGMENT_CHARS, RETRIEVAL_SCOPE_READ_CHARS, ASSISTANT_ATTACHMENT_CHARS,
+} from './assistant-scope.js'
 import {
   RETRIEVAL_VERSION, RETRIEVAL_CHUNK_CHARS, RETRIEVAL_OVERLAP_CHARS, RETRIEVAL_SOURCE_ORDER, RETRIEVAL_SOURCE_LABELS,
   RETRIEVAL_MAX_PER_SOURCE, RETRIEVAL_MAX_PER_SOURCE_FULLTEXT,
@@ -125,9 +128,10 @@ function fixedChunksForObject(index, object) {
 
 /** 本次对象带进来的固定片段：只放有限量，避免一个长章把检索结果全部挤掉。 */
 
-function candidateFromChunk(chunk, baseMode, rank, score, origin) {
+function candidateFromChunk(chunk, baseMode, rank, score, origin, maxChars = RETRIEVAL_CHUNK_CHARS) {
   const fullText = String(chunk.text || '')
-  const excerpt = fullText.slice(0, RETRIEVAL_CHUNK_CHARS)
+  const perCap = Math.max(1, Math.min(4000, Math.round(Number(maxChars) || RETRIEVAL_CHUNK_CHARS)))
+  const excerpt = fullText.slice(0, perCap)
   return {
     id: `rctx_${sha256(`${chunk.chunkId}|${chunk.hash}|${chunk.text}`).slice(0, 20)}`,
     sourceType: chunk.sourceType, sourceId: chunk.sourceId, chunkId: chunk.chunkId,
@@ -153,11 +157,14 @@ function candidateFromChunk(chunk, baseMode, rank, score, origin) {
  * 未采用的保留为 omitted / budget；未命中的低分文档不补位。
  */
 export function buildRetrievalReceipt(index, {
-  query = '', queries = null, object = null, pins = null, budgetMode = 'qa', scope = null,
+  query = '', queries = null, object = null, pins = null, budgetMode = 'qa', scope = null, attachments = null,
   maxCandidates = RETRIEVAL_MAX_CANDIDATES, maxIncluded = null, maxChars = RETRIEVAL_CHUNK_CHARS,
   maxTotalChars = null,
 } = {}) {
   const sc = normalizeReceiptScope(scope)
+  const scopeState = resolveScopeState(index, sc)
+  const attachList = normalizeAttachments(attachments)
+  const attChunks = attachmentChunks(attachments)
   const mode = Object.prototype.hasOwnProperty.call(RETRIEVAL_BUDGET_MODES, budgetMode) ? budgetMode : 'qa'
   const modeCfg = RETRIEVAL_BUDGET_MODES[mode]
   const q = cleanText(query).trim().slice(0, 2000)
@@ -178,9 +185,13 @@ export function buildRetrievalReceipt(index, {
       version: RETRIEVAL_VERSION, indexVersion: index.indexVersion, query: '', queries: [], queryTokens: [], mode: 'keyword', budgetMode: mode,
       candidates: [], included: [], omitted: [], groups: [],
       budget: { maxCandidates: capCand, maxIncluded: capInc, maxChars: capChar, maxTotalChars: capTotal, usedChars: 0, includedCount: 0, omittedCount: 0, budgetMode: mode },
-      notFound: true, truncatedCount: 0, pinnedCount: 0, scope: scopeReceipt(sc, 0),
+      notFound: true, truncatedCount: 0, pinnedCount: 0, scope: scopeReceipt(sc, 0, scopeState),
+      ...(attachList.length ? { attachments: attachList.length } : {}),
     }
   }
+  // 本轮附加：作者显式选的选区 / 回答 / 卡片片段，排最前（不按范围过滤——是作者这一轮亲手递进来的）
+  const attachSeen = new Set()
+  for (const c of attChunks) attachSeen.add(c.chunkId)
   // 钉住参考：作者显式固定，排最前、优先占「采用」预算（条目已由 assistant-context 解析并裁到 ≤600 字）
   const pinChunks = []
   const pinSeen = new Set()
@@ -201,10 +212,10 @@ export function buildRetrievalReceipt(index, {
     })
   }
   const fixed = fixedChunksForObject(index, object)
-    .filter(c => !pinSeen.has(c.chunkId) && (!sc.applied || sc.keys.has(`${c.sourceType}|${String(c.sourceId)}`)))
-  // 范围里标为「精读」的来源：不依赖查询词，固定取前 N 段，排在钉住之后、检索命中之前
-  const scopeRead = scopeReadChunks(index, sc, new Set([...pinSeen, ...fixed.map(c => c.chunkId)]))
-  const skipIds = new Set([...pinSeen, ...fixed.map(c => c.chunkId), ...scopeRead.map(c => c.chunkId)])
+    .filter(c => !pinSeen.has(c.chunkId) && !attachSeen.has(c.chunkId) && (!sc.applied || scopeAllowsChunk(scopeState, c)))
+  // 范围里标为「必送」的来源：不依赖查询词，按选段 / 整篇分段固定送入（单条 ≤6000 字），排在钉住之后、检索命中之前
+  const scopeRead = scopeReadChunks(index, sc, new Set([...attachSeen, ...pinSeen, ...fixed.map(c => c.chunkId)]), { state: scopeState })
+  const skipIds = new Set([...attachSeen, ...pinSeen, ...fixed.map(c => c.chunkId), ...scopeRead.map(c => c.chunkId)])
   // 多查询：各自 BM25 取候选，按 chunkId 去重保留最高分；范围生效时范围外命中直接丢弃并计数（不再给范围外机会）
   const bestByChunk = new Map()
   const excludedChunkIds = new Set()
@@ -212,7 +223,7 @@ export function buildRetrievalReceipt(index, {
   for (const qq of qList) {
     for (const c of rankRetrievalChunks(index, qq, { limit: rankLimit })) {
       if (skipIds.has(c.chunkId)) continue
-      if (sc.applied && !sc.keys.has(`${c.sourceType}|${String(c.sourceId)}`)) { excludedChunkIds.add(c.chunkId); continue }
+      if (sc.applied && !scopeAllowsChunk(scopeState, c)) { excludedChunkIds.add(c.chunkId); continue }
       const prev = bestByChunk.get(c.chunkId)
       if (!prev || c.score > prev.score) bestByChunk.set(c.chunkId, c)
     }
@@ -248,8 +259,9 @@ export function buildRetrievalReceipt(index, {
     ranked.push(c)
   }
   const mergedRaw = [
+    ...attChunks.map(c => ({ chunk: c, baseMode: 'fixed', origin: 'attach', score: null, perCap: ASSISTANT_ATTACHMENT_CHARS })),
     ...pinChunks.map(c => ({ chunk: c, baseMode: 'fixed', origin: 'pin', score: null })),
-    ...scopeRead.map(c => ({ chunk: c, baseMode: 'fixed', origin: 'scope', score: null })),
+    ...scopeRead.map(c => ({ chunk: c, baseMode: 'fixed', origin: 'scope', score: null, perCap: RETRIEVAL_SCOPE_SEGMENT_CHARS })),
     ...fixed.map(c => ({ chunk: c, baseMode: 'fixed', origin: 'object', score: null })),
     ...ranked.map(c => ({ chunk: c, baseMode: 'retrieved', origin: 'retrieval', score: c.score })),
   ].slice(0, capCand)
@@ -258,9 +270,10 @@ export function buildRetrievalReceipt(index, {
   let rank = 0
   const candidates = []
   for (const item of mergedRaw) {
-    const c = candidateFromChunk(item.chunk, item.baseMode, ++rank, item.score, item.origin)
-    if (c.chars > capChar) {
-      c.excerpt = c.excerpt.slice(0, capChar)
+    const perCap = Math.max(capChar, Number(item.perCap) || 0)
+    const c = candidateFromChunk(item.chunk, item.baseMode, ++rank, item.score, item.origin, perCap)
+    if (c.chars > perCap) {
+      c.excerpt = c.excerpt.slice(0, perCap)
       c.chars = c.excerpt.length
       c.excerptHash = sha256(c.excerpt)
       c.truncated = true
@@ -295,9 +308,99 @@ export function buildRetrievalReceipt(index, {
     notFound: included.length === 0,
     truncatedCount: candidates.filter(c => c.truncated).length,
     pinnedCount: candidates.filter(c => c.origin === 'pin').length,
-    scope: scopeReceipt(sc, excludedChunkIds.size),
+    ...(attachList.length ? { attachments: attachList.length } : {}),
+    scope: scopeReceipt(sc, excludedChunkIds.size, scopeState),
   }
   return receipt
+}
+
+/**
+ * 发送前预检（不调模型、不检索）：按真实预算档位模拟「本轮附加 + 必送」会送几段 / 多少字、会不会被省略，
+ * 以及备查池有多大。与 buildRetrievalReceipt 共用同一套 scope / 预算函数，数字口径一致。
+ */
+export function previewRetrievalScope(index, { scope = null, attachments = null, budgetMode = 'qa' } = {}) {
+  const sc = normalizeReceiptScope(scope)
+  const mode = Object.prototype.hasOwnProperty.call(RETRIEVAL_BUDGET_MODES, budgetMode) ? budgetMode : 'qa'
+  const cfg = RETRIEVAL_BUDGET_MODES[mode]
+  const capInc = cfg.maxIncluded
+  const capTotal = cfg.maxTotalChars
+  const scopeState = resolveScopeState(index, sc)
+  const atts = normalizeAttachments(attachments)
+  const taken = new Set(attachmentChunks(attachments).map(c => c.chunkId))
+  const readChunks = scopeReadChunks(index, sc, taken, { state: scopeState })
+  const byKey = new Map()
+  for (const c of readChunks) {
+    const k = String(c.scopeKey || '')
+    if (!byKey.has(k)) byKey.set(k, [])
+    byKey.get(k).push(c)
+  }
+  const items = []
+  let poolChunks = 0
+  let poolChars = 0
+  let selectedChars = 0
+  for (const item of sc.items) {
+    const k = `${item.kind}|${item.id}`
+    const entry = scopeState.byKey.get(k) || { chunks: [], loc: null, stale: false, staleReason: '', title: '' }
+    const allowed = entry.chunks.filter(c => !entry.stale && (!entry.loc || scopeAllowsChunk(scopeState, c)))
+    const isLoc = !!entry.loc
+    let srcChars = 0
+    for (const c of entry.chunks) srcChars += String(c.text || '').length
+    let sel = srcChars
+    if (entry.loc && Array.isArray(entry.loc.ranges) && entry.loc.ranges.length) sel = entry.loc.ranges.reduce((n, r) => n + (r.end - r.start), 0)
+    else if (entry.loc && Array.isArray(entry.loc.msgs) && entry.loc.msgs.length) sel = allowed.reduce((n, c) => n + String(c.text || '').length, 0)
+    const readList = byKey.get(k) || []
+    const plannedChars = readList.reduce((n, c) => n + String(c.text || '').length, 0)
+    const poolCount = allowed.length
+    const poolLen = allowed.reduce((n, c) => n + String(c.text || '').length, 0)
+    if (item.role === 'search') { poolChunks += poolCount; poolChars += poolLen }
+    if (item.role === 'read') {
+      selectedChars += Math.min(sel, plannedChars || sel)
+      if (allowed.length) { poolChunks += 0; }
+    }
+    items.push({
+      kind: item.kind, id: item.id, role: item.role, title: entry.title || item.id,
+      loc: isLoc, locLabel: (entry.loc && entry.loc.label) || '', stale: !!entry.stale, staleReason: entry.staleReason || '',
+      sourceChars: srcChars, selectedChars: sel,
+      plannedSegments: readList.length, plannedChars,
+      truncated: item.role === 'read' && !entry.stale && plannedChars > 0 && plannedChars < sel,
+      empty: !entry.stale && !entry.chunks.length,
+      poolChunks: poolCount, poolChars: poolLen,
+    })
+  }
+  // 预算模拟：本轮附加优先，其次必送（顺序与 buildRetrievalReceipt 一致）
+  let includedSegments = 0
+  let includedChars = 0
+  let omittedSegments = 0
+  const simSegs = [
+    ...atts.map(a => ({ chars: Math.min(a.chars, ASSISTANT_ATTACHMENT_CHARS) })),
+    ...readChunks.map(c => ({ chars: Math.min(String(c.text || '').length, RETRIEVAL_SCOPE_SEGMENT_CHARS) })),
+  ]
+  for (const seg of simSegs) {
+    if (includedSegments < capInc && includedChars + seg.chars <= capTotal) { includedSegments += 1; includedChars += seg.chars }
+    else omittedSegments += 1
+  }
+  const warnings = []
+  for (const it of items) {
+    if (it.stale) warnings.push(`《${it.title}》选段定位已失效（${it.staleReason}），本轮会被跳过；请在范围里重选`)
+    else if (it.empty) warnings.push(`《${it.title}》没有可读内容（可能已被删除或尚未写正文），本轮不计入`)
+    else if (it.truncated) warnings.push(`《${it.title}》${it.loc ? '所选范围' : '全文'}约 ${it.selectedChars} 字，单条必送最多 ${RETRIEVAL_SCOPE_READ_CHARS} 字，只送前 ${it.plannedChars} 字`)
+  }
+  if (omittedSegments > 0) warnings.push(`当前预算最多送 ${capInc} 段 / ${capTotal} 字，超出 ${omittedSegments} 段会被省略；可把部分条目改为「备查」`)
+  if (atts.length && atts.some(a => String(a.excerpt || '').length >= ASSISTANT_ATTACHMENT_CHARS)) warnings.push(`单条本轮附加最多 ${ASSISTANT_ATTACHMENT_CHARS} 字，超出部分不会送入`)
+  const attItems = atts.map(a => ({ sourceType: a.sourceType, sourceId: a.sourceId, title: a.title, locator: a.locator, chars: Math.min(a.chars, ASSISTANT_ATTACHMENT_CHARS), truncated: a.chars > ASSISTANT_ATTACHMENT_CHARS }))
+  return {
+    applied: sc.applied, bounded: sc.bounded, budgetMode: mode,
+    budget: { maxCandidates: cfg.maxCandidates, maxIncluded: capInc, maxChars: RETRIEVAL_CHUNK_CHARS, maxSegmentChars: RETRIEVAL_SCOPE_SEGMENT_CHARS, maxTotalChars: capTotal, maxReadPerItem: RETRIEVAL_SCOPE_READ_CHARS },
+    items, attachments: attItems,
+    searchPool: { items: sc.items.filter(i => i.role === 'search').length, chunks: poolChunks, chars: poolChars },
+    totals: {
+      readItems: sc.readItems.length, attachments: atts.length,
+      plannedSegments: simSegs.length, plannedChars: simSegs.reduce((n, x) => n + x.chars, 0),
+      includedSegments, includedChars, omittedSegments,
+      overBudget: omittedSegments > 0,
+    },
+    warnings,
+  }
 }
 
 export function retrievalObjectLabel(object) {
@@ -314,7 +417,7 @@ export function buildWorkspaceAssistantPrompt({ project, object, references, que
   const inc = (Array.isArray(references) ? references : []).filter(r => r && r.included === true && String(r.excerpt || '').trim()).slice(0, RETRIEVAL_MAX_INCLUDED_READ)
   const refs = inc.map((r, i) => {
     const kind = RETRIEVAL_SOURCE_LABELS[r.sourceType] || r.sourceType || '来源'
-    return `[R${i + 1}] ${kind} · ${String(r.title || r.sourceId || '未命名来源').replace(/\s+/g, ' ')}${r.origin === 'pin' ? '（钉住）' : r.origin === 'scope' ? '（范围内精读）' : r.origin === 'read' ? '（延伸阅读）' : ''}${r.truncated ? `（共 ${Number(r.sourceChars) || '?'} 字，仅送前 ${r.chars || String(r.excerpt || '').length} 字）` : ''}\n位置：${String(r.locator || '未记录').replace(/\s+/g, ' ')}（${r.chars || String(r.excerpt || '').length} 字，按预算仅为片段）\n${String(r.excerpt || '')}`
+    return `[R${i + 1}] ${kind} · ${String(r.title || r.sourceId || '未命名来源').replace(/\s+/g, ' ')}${r.origin === 'pin' ? '（钉住）' : r.origin === 'scope' ? '（范围内必送）' : r.origin === 'attach' ? '（本轮附加）' : r.origin === 'read' ? '（延伸阅读）' : ''}${r.truncated ? `（共 ${Number(r.sourceChars) || '?'} 字，仅送前 ${r.chars || String(r.excerpt || '').length} 字）` : ''}\n位置：${String(r.locator || '未记录').replace(/\s+/g, ' ')}（${r.chars || String(r.excerpt || '').length} 字，按预算仅为片段）\n${String(r.excerpt || '')}`
   }).join('\n\n') || '（本次没有检索到可用的项目参考。不要使用未提供的材料补齐事实。）'
   const hist = (Array.isArray(history) ? history : []).filter(m => m && (m.role === 'user' || m.role === 'assistant') && String(m.content || '').trim()).slice(-8)
     .map(m => `${m.role === 'user' ? '作者' : '助手'}：${String(m.content).replace(/\s+/g, ' ').slice(0, 500)}`).join('\n') || '（无）'

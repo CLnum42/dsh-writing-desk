@@ -5,7 +5,14 @@
  * 会话、消息、每轮对象快照、实际送入的参考、成果与修改项。所有外部输入都在这里归一化；
  * 不改写、不迁移旧 ai-threads.json（由 API 以只读历史另取）。
  */
-import { createHash, randomBytes } from 'node:crypto'
+import { createHash } from 'node:crypto'
+import { cleanText, trimText, cleanId, cleanIso, nowIso, idFor } from './assistant-workspace-util.js'
+import { normalizeScope, normalizeContextPresets, WORKSPACE_CONTEXT_PRESETS_LIMIT } from './assistant-scope-schema.js'
+export { cleanText, trimText, cleanId, cleanIso, nowIso, idFor } from './assistant-workspace-util.js'
+export {
+  normalizeScope, normalizeContextPresets, WORKSPACE_CONTEXT_PRESETS_LIMIT,
+  WORKSPACE_SCOPE_LIMIT, WORKSPACE_SCOPE_READ_LIMIT,
+} from './assistant-scope-schema.js'
 
 export const ASSISTANT_WORKSPACE_SCHEMA = 1
 export const WORKSPACE_SESSIONS_LIMIT = 200   // B3-2：50 → 200（写整本书的对话量）
@@ -21,11 +28,9 @@ export const WORKSPACE_OBJECT_KINDS = Object.freeze([
 ])
 export const WORKSPACE_REF_TYPES = Object.freeze(['chapter', 'plan', 'outline', 'note', 'annotation', 'ref', 'chat', 'refFulltext', 'fileChunk'])
 export const WORKSPACE_REF_MODES = Object.freeze(['fixed', 'retrieved', 'omitted'])
-export const WORKSPACE_REF_ORIGINS = Object.freeze(['object', 'pin', 'retrieval', 'read', 'scope'])
+export const WORKSPACE_REF_ORIGINS = Object.freeze(['object', 'pin', 'retrieval', 'read', 'scope', 'attach'])
 export const WORKSPACE_PINS_LIMIT = 20
 export const WORKSPACE_READ_REQUESTS_LIMIT = 3
-export const WORKSPACE_SCOPE_LIMIT = 60
-export const WORKSPACE_SCOPE_READ_LIMIT = 12
 // 批次 5 #10/#11：文献全文与「资料」下线后，助手不再能申请读取这两类材料（旧会话里的 refFulltext 引用仍保留为历史参考，只做题录预览）。
 export const WORKSPACE_READABLE_KINDS = Object.freeze(['chapter', 'plan', 'note', 'annotation', 'ref', 'chat'])
 export const WORKSPACE_OMIT_REASONS = Object.freeze(['off', 'budget', 'duplicate', 'notRelevant', 'other'])
@@ -62,18 +67,7 @@ export class AssistantWorkspaceError extends Error {
   }
 }
 
-export const cleanText = (value, max = 12000) => String(value == null ? '' : value)
-  .replace(/\r\n/g, '\n').replace(/\u0000/g, '').slice(0, Math.max(0, Number(max) || 0))
-export const trimText = (value, max) => cleanText(value, max).trim()
-export const cleanId = (value, max = 160) => trimText(value, max)
-export const cleanIso = (value, fallback = '') => {
-  const text = trimText(value, 64)
-  const ms = Date.parse(text)
-  return Number.isFinite(ms) ? new Date(ms).toISOString() : fallback
-}
 const sha256 = text => createHash('sha256').update(String(text == null ? '' : text)).digest('hex')
-export const nowIso = () => new Date().toISOString()
-export const idFor = prefix => `${prefix}_${Date.now().toString(36)}${randomBytes(3).toString('hex')}`
 
 /** 只复制普通 JSON 值；拒绝原型键，限制深度 / 数组长度 / 单字符串长度，防止外部对象污染或无限增长。 */
 function safeJsonValue(value, depth = 0) {
@@ -218,58 +212,6 @@ export function normalizePinList(raw, { limit = WORKSPACE_PINS_LIMIT } = {}) {
     if (out.length >= limit) break
   }
   return out
-}
-
-/**
- * 会话级「范围」条目：只存定位（kind / id）与读法（read=精读、search=可检索）。
- * 旧版 pins 字段继续按原样可读可写（只读兼容），新界面统一写 scope；保存 scope 时清掉旧 pins。
- */
-function normalizeScopeItem(raw) {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
-  const kind = String(raw.kind || raw.sourceType || '')
-  if (!WORKSPACE_READABLE_KINDS.includes(kind)) return null
-  const id = cleanId(raw.id ?? raw.sourceId, 200)
-  if (!id) return null
-  const role = raw.role === 'read' ? 'read' : 'search'
-  const at = cleanIso(raw.at)
-  const out = { kind, id, role }
-  if (at) out.at = at
-  return out
-}
-
-/** 范围列表：按 kind|id 去重（精读优先）；超过 60 项截断；精读最多 12 项，多出的降级为可检索。 */
-function normalizeScopeList(raw, { limit = WORKSPACE_SCOPE_LIMIT, readLimit = WORKSPACE_SCOPE_READ_LIMIT } = {}) {
-  const byKey = new Map()
-  for (const r of Array.isArray(raw) ? raw : []) {
-    const item = normalizeScopeItem(r)
-    if (!item) continue
-    const key = `${item.kind}|${item.id}`
-    const prev = byKey.get(key)
-    if (prev) {
-      if (item.role === 'read') prev.role = 'read'
-      continue
-    }
-    byKey.set(key, item)
-    if (byKey.size >= limit) break
-  }
-  let readCount = 0
-  const out = []
-  for (const item of byKey.values()) {
-    if (item.role === 'read') {
-      if (readCount >= readLimit) item.role = 'search'
-      else readCount++
-    }
-    out.push(item)
-  }
-  return out
-}
-
-/** 会话范围：{ v: 1, bounded, items }；空范围返回 null（表示不设范围、全项目可检索）。 */
-export function normalizeScope(raw) {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
-  const items = normalizeScopeList(raw.items)
-  if (!items.length) return null
-  return { v: 1, bounded: raw.bounded !== false, items }
 }
 
 export function normalizeTurnSnapshot(raw) {
@@ -475,6 +417,7 @@ export function normalizeAssistantWorkspace(raw, { now = nowIso() } = {}) {
   }
   let activeSessionId = cleanId(raw.activeSessionId, 160)
   if (!knownSessions.has(activeSessionId)) activeSessionId = sessions.length ? recentFirstByUpdatedAt(sessions)[0].id : ''
+  const presets = normalizeContextPresets(raw.contextPresets)
   let doc = {
     schema: ASSISTANT_WORKSPACE_SCHEMA,
     revision,
@@ -482,6 +425,7 @@ export function normalizeAssistantWorkspace(raw, { now = nowIso() } = {}) {
     updatedAt: cleanIso(raw.updatedAt, ''),
     sessions,
     artifacts,
+    ...(presets.length ? { contextPresets: presets } : {}),
   }
   // 总字符预算：超限从最旧的「非星标」会话开始丢（连带其成果）；星标会话不淘汰，极端输入也不无限膨胀。
   if (workspaceCharCount(doc) > WORKSPACE_TOTAL_CHARS_LIMIT) {

@@ -1,3 +1,11 @@
+    /** 停靠 / 覆盖层助手面板：有引用卡片时替换为卡片形态（头部「返回对话」或 × 回对话）。 */
+    function assistantV2SheetOrCardNode() {
+      if (assistantV2State.cardOrigin === 'dock' && Array.isArray(assistantV2State.cardStack) && assistantV2State.cardStack.length) {
+        return assistantDockCardSheetNode()
+      }
+      return assistantV2SheetNode()
+    }
+
     function assistantV2SheetNode() {
       const st = assistantV2State
       const ws = st.workspace
@@ -97,11 +105,12 @@
         if (assistantV2State.notice) body.push(h('div', { class: 'wd-aw-notice' }, assistantV2State.notice))
         if (assistantV2State.error) body.push(h('div', { class: 'wd-aw-error' }, assistantV2State.error))
         const input = h('textarea', {
-          class: 'wd-aw-input', rows: '2', placeholder: '问助手…',
-          title: 'Enter 发送 · Shift+Enter 换行',
+          class: 'wd-aw-input', rows: '2', placeholder: '问助手…（输入 @ 选素材）',
+          title: 'Enter 发送 · Shift+Enter 换行 · @ 选素材',
           value: assistantV2State.draft || '', dataset: { awInput: '1' }, 'aria-label': '给助手的消息',
           onInput: e => { assistantV2State.draft = e.currentTarget.value; assistantV2AutoGrowInput(e.currentTarget) },
           onKeyDown: e => {
+            if (assistantV2AtKeyOpensPicker(e, assistantV2ActiveSession())) return
             if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !e.defaultPrevented) { e.preventDefault(); assistantV2Send() }
           },
         })
@@ -110,9 +119,14 @@
           disabled: !!(st.busy || assistantV2State.loading), onClick: () => assistantV2Send(),
         }, st.busy ? (st.busy === 'retrieve' ? '查找中…' : st.busy === 'send' ? '生成中…' : '处理中…') : '发送')
         body.push(h('div', { class: 'wd-aw-composer' },
+          assistantAttachmentChipsNode(),
           input,
           h('div', { class: 'wd-aw-composer-foot' },
             assistantV2TaskMenuButton(session, object),
+            h('button', {
+              class: 'wd-aw-scope-chip', type: 'button', dataset: { awPickerOpen: '1' }, title: '选素材：当前相关 / 搜索 / 选段下钻（也可在输入框按 @）',
+              onClick: e => { assistantPickerOpen(session, { anchor: e.currentTarget }) },
+            }, ic('plus', 12), h('span', null, '素材')),
             h('span', { class: 'grow' }),
             send,
           ),
@@ -138,7 +152,7 @@
       if (assistantV2DockedRail()) return null   // 宽屏时由工作区右栏就地渲染（见 renderAssistantV2DockPane）
       const wrap = h('div', { class: 'wd-aw-layer', dataset: { assistantV2: '1', awDocked: '0' } })
       wrap.appendChild(h('div', { class: 'wd-aw-backdrop', onClick: () => closeAssistantV2() }))
-      wrap.appendChild(assistantV2SheetNode())
+      wrap.appendChild(assistantV2SheetOrCardNode())
       assistantV2WireListScroll()
       return wrap
     }
@@ -146,7 +160,7 @@
     /** 宽屏：助手接管右栏（和原来的规划 / 文献 / 注释右栏同一个位置、同一个宽度），不再在右边再长出一栏。 */
     function renderAssistantV2DockPane() {
       if (!assistantV2DockedRail()) return null
-      const wrap = h('div', { class: 'wd-aw-layer is-docked is-pane', dataset: { assistantV2: '1', awDocked: '1' }, style: { width: aiPaneWidthPx() + 'px' } }, assistantV2SheetNode())
+      const wrap = h('div', { class: 'wd-aw-layer is-docked is-pane', dataset: { assistantV2: '1', awDocked: '1' }, style: { width: aiPaneWidthPx() + 'px' } }, assistantV2SheetOrCardNode())
       assistantV2WireListScroll()
       return wrap
     }

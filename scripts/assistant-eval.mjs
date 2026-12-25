@@ -36,6 +36,30 @@ const TOPICS = [
   { id: 't12', title: '认知翻译学', text: '认知翻译学借助眼动追踪与有声思维实验，研究译者的认知负荷、注意分配与决策过程。它把翻译看成一种双语加工的认知活动。', q: ['认知翻译学借助哪些实验方法', '译者的认知负荷与注意分配', '翻译是双语加工的什么活动'] },
 ]
 
+/* ── 20 道改述 / 中英互搜题（阶段 D 语义检索基线）：同一批语料，换说法或换语言问 ── */
+export const PARAPHRASE = [
+  { q: 'domestication vs foreignization', expectedId: 't01' },
+  { q: '译文读起来顺不顺，文化差异还在不在', expectedId: 't01' },
+  { q: "translator's agency", expectedId: 't02' },
+  { q: '译者的主观能动作用', expectedId: 't02' },
+  { q: 'creative treason', expectedId: 't02' },
+  { q: 'paratext theory', expectedId: 't03' },
+  { q: '译者写的序言和脚注', expectedId: 't03' },
+  { q: 'rewriting and patronage', expectedId: 't04' },
+  { q: '谁提出翻译是改写', expectedId: 't04' },
+  { q: 'corpus-based translation studies', expectedId: 't05' },
+  { q: 'explicitation in translated texts', expectedId: 't05' },
+  { q: 'skopos theory', expectedId: 't07' },
+  { q: 'eco-translatology', expectedId: 't08' },
+  { q: 'light post-editing 省多少时间', expectedId: 't09' },
+  { q: 'cultural discount in translating Chinese classics', expectedId: 't10' },
+  { q: 'Chesterman ethics', expectedId: 't11' },
+  { q: '译者对谁负责', expectedId: 't11' },
+  { q: 'eye-tracking and think-aloud in translation', expectedId: 't12' },
+  { q: '动态对等跟功能对等是一回事吗', expectedId: 't06' },
+  { q: '翻译时脑子里怎么做决定', expectedId: 't12' },
+]
+
 /* ── 10 道诱饵：素材里完全没有的领域与词 ── */
 const DECOYS = [
   '太阳系外行星凌日观测',
@@ -112,6 +136,31 @@ export function scoreAnswers(rows) {
   }
 }
 
+/** 改述 / 中英题的 Top-1 命中（语义检索 go / no-go 的关键基线；只量关键词召回，不做改写）。 */
+export function scoreParaphrase(rows) {
+  let total = 0
+  let hits = 0
+  for (const r of rows) {
+    total += 1
+    const top = r.receipt && r.receipt.included && r.receipt.included[0]
+    if (top && top.sourceId === r.expectedId) hits += 1
+  }
+  return { total, hits, top1HitRate: total ? Math.round((hits / total) * 1000) / 1000 : 0 }
+}
+
+/** embedding 是否值得进入实现：改述 / 中英题关键词 Top-1 < 0.75 才建议上语义混合召回（默认关、本机模型优先）。 */
+export function embeddingGoNoGo(paraphrase) {
+  const recommend = paraphrase.total > 0 && paraphrase.top1HitRate < 0.75
+  return {
+    recommended: recommend,
+    gate: 0.75,
+    reason: recommend
+      ? `关键词对改述 / 中英题 Top-1 仅 ${Math.round(paraphrase.top1HitRate * 1000) / 10}%，建议进入阶段 D（关键词 + 语义混合召回，默认关、本机模型优先；需先确认模型体积）`
+      : `关键词对改述 / 中英题 Top-1 已达 ${Math.round(paraphrase.top1HitRate * 1000) / 10}%，暂不需要语义检索`,
+    shipped: false,
+  }
+}
+
 function run() {
   const rows = []
   for (const t of TOPICS) {
@@ -124,7 +173,12 @@ function run() {
     const receipt = buildRetrievalReceipt(index, { query: q, budgetMode: 'qa' })
     rows.push({ kind: 'decoy', question: q, receipt, answer: templateAnswer(receipt) })
   }
-  return { rows, metrics: scoreAnswers(rows) }
+  const paraRows = PARAPHRASE.map(x => ({
+    question: x.q, expectedId: x.expectedId,
+    receipt: buildRetrievalReceipt(index, { query: x.q, budgetMode: 'qa' }),
+  }))
+  const paraphrase = scoreParaphrase(paraRows)
+  return { rows, metrics: scoreAnswers(rows), paraphrase, paraRows, embedding: embeddingGoNoGo(paraphrase) }
 }
 
 const args = process.argv.slice(2)
@@ -137,7 +191,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     out = { live: true, metrics: scoreAnswers(rows) }
   } else {
     const r = run()
-    out = { live: false, ...r.metrics }
+    out = { live: false, ...r.metrics, paraphrase: r.paraphrase, embedding: r.embedding }
     if (args.includes('--json')) {
       console.log(JSON.stringify(out, null, 2))
     } else {
@@ -152,6 +206,8 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       if (bad.length) console.log('  未命中 Top-1 的题：' + bad.map(x => `${x.question} → ${x.receipt.included[0].title}`).join('；'))
       const leaked = r.rows.filter(x => x.kind === 'decoy' && !x.receipt.notFound)
       if (leaked.length) console.log('  未拒答的诱饵题：' + leaked.map(x => `${x.question} → ${x.receipt.included[0].title}`).join('；'))
+      console.log(`  改述 / 中英题（语义基线）：${r.paraphrase.total} 道，关键词 Top-1 命中 ${r.paraphrase.hits} 道（${(r.paraphrase.top1HitRate * 100).toFixed(1)}%）`)
+      console.log(`  embedding go / no-go：${r.embedding.recommended ? '建议进入阶段 D（默认关、本机模型优先，未上线）' : '暂不需要'} — ${r.embedding.reason}`)
     }
     const m = r.metrics
     const ok = m.answerTotal >= 30 && m.decoyTotal === 10 && m.top1HitRate >= 0.85 && m.refusalRate >= 0.8 && m.citationValidRate === 1 && m.quoteConsistencyRate === 1 && m.misquoteRate === 0

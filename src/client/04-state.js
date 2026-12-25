@@ -118,6 +118,10 @@
           conventionOpen: false,  // 账本「项目约定」是否展开
           focusComposer: false,   // 下一次渲染后把焦点交给中栏输入框（打开 / 新建 / 切换会话时）
           digestType: 'keypoints', // P2 素材整理类型（keypoints / group / argument / duplicate / outline）
+          cardStack: [],          // 右栏引用卡片栈（栈顶显示；关闭即恢复范围账本）；元素是回执/来源 ref 对象
+          cardRestore: null,      // 打开卡片前的右栏快照：{ right, narrow, ledgerTop }；关闭时原样恢复
+          receiptMsgId: '',       // 账本回执当前查看的是哪一条用户消息（'' = 最近一轮）
+          pickerOpen: false,      // 上下文选择器（19zl）是否打开（仅用于 aria / 焦点标记）
         },
       },
       transient: {
@@ -296,6 +300,13 @@
           lastReceipt: null,
           memories: [],
           memoryLoaded: false,
+          cardStack: [],       // 停靠 / 覆盖层助手的引用卡片栈（与全屏工作台栈分开）
+          cardOrigin: '',      // 'dock' = 停靠 / 覆盖层助手；空 = 无卡片
+          cardTriggerEl: null, // 打开卡片的触发元素（关闭后还焦点；仅本次会话）
+          attachments: [],     // 本轮附加：只在下一轮送入，随本轮消息保存进 refs，不进会话 scope
+          attachmentNotice: '',
+          scopePreview: null,  // 发送前预检：{ key, loading, data, error }
+          pickerSessionId: '', // 上下文选择器当前会话（关闭清空）
         },
         acUiState: { projectId: '', ignored: {}, collapsed: {}, checked: {}, profileName: '' },
         writingChatPick: '',      // ③④ 右栏「对话」页签当前点开的会话 id（点 chat_ref 链接也会写这里）

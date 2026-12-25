@@ -92,6 +92,10 @@
       return h('div', { class: 'wd-aw-composer-foot wd-aw-st-composer-foot' },
         assistantV2TaskMenuButton(session, object),
         scopeBtn,
+        h('button', {
+          class: 'wd-aw-scope-chip', type: 'button', dataset: { awPickerOpen: '1' }, title: '选素材：当前相关 / 搜索 / 选段下钻（也可在输入框按 @）',
+          onClick: e => { assistantPickerOpen(session, { anchor: e.currentTarget }) },
+        }, ic('plus', 12), h('span', null, '素材')),
         assistantP2ComposerTools(session),
         h('span', { class: 'grow' }),
         action,
@@ -108,15 +112,16 @@
     function assistantStudioComposer(session, object) {
       const st = assistantV2State
       const input = h('textarea', {
-        class: 'wd-aw-input', rows: '2', placeholder: '问助手…（Enter 发送 · Shift+Enter 换行）',
-        title: 'Enter 发送 · Shift+Enter 换行',
+        class: 'wd-aw-input', rows: '2', placeholder: '问助手…（Enter 发送 · Shift+Enter 换行 · 输入 @ 选素材）',
+        title: 'Enter 发送 · Shift+Enter 换行 · @ 选素材',
         value: st.draft || '', dataset: { awInput: '1', focusKey: 'aw-input' }, 'aria-label': '给助手的消息',
         onInput: e => { st.draft = e.currentTarget.value; assistantV2AutoGrowInput(e.currentTarget) },
         onKeyDown: e => {
+          if (assistantV2AtKeyOpensPicker(e, session)) return
           if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !e.defaultPrevented) { e.preventDefault(); assistantV2Send() }
         },
       })
-      return h('div', { class: 'wd-aw-composer wd-aw-st-composer' }, input, assistantStudioComposerFoot(session, object))
+      return h('div', { class: 'wd-aw-composer wd-aw-st-composer' }, assistantAttachmentChipsNode(), input, assistantStudioComposerFoot(session, object))
     }
 
     /** 中栏整体：标题 / 进行中状态 / 消息 / 提示 / 错误 / 输入框。 */

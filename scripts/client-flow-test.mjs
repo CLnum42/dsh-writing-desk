@@ -293,6 +293,61 @@ function makeFetch() {
       return json({ applied, chapters: changed.has('c1') && changed.has('c2') ? [{ chapterId: 'c1', title: '第一章', number: '1', count: 2 }, { chapterId: 'c2', title: '第二章', number: '2', count: 1 }] : [{ chapterId: [...changed][0], title: '第一章', number: '1', count: applied }], revision, wordCount: 999, outline: JSON.parse(JSON.stringify(afterOutline)), version: versions[0], versions, undoVersionId: 'v_bs_1' })
     }
     if (method === 'GET' && p === '/projects/p1/assistant/workspace') return json({ workspace: JSON.parse(JSON.stringify(awDoc())) })
+    if (method === 'POST' && p === '/projects/p1/assistant/scope/preview') {
+      const sc = body && body.scope && Array.isArray(body.scope.items) ? body.scope.items : []
+      const atts = body && Array.isArray(body.attachments) ? body.attachments : []
+      const items = sc.map(x => ({
+        kind: x.kind, id: String(x.id), role: x.role === 'read' ? 'read' : 'search',
+        loc: !!x.loc, locLabel: (x.loc && x.loc.label) || '', stale: false, staleReason: '', title: String(x.id),
+        sourceChars: 120, selectedChars: 120, plannedSegments: x.role === 'read' ? 1 : 0, plannedChars: x.role === 'read' ? 120 : 0,
+        truncated: false, empty: false, poolChunks: x.role === 'search' ? 1 : 0, poolChars: x.role === 'search' ? 120 : 0,
+      }))
+      const readCount = items.filter(i => i.role === 'read').length
+      const segs = atts.length + readCount
+      const chars = atts.reduce((n, a) => n + String(a.excerpt || '').length, 0) + readCount * 120
+      return json({ preview: {
+        applied: sc.length > 0, bounded: sc.length > 0 && body.scope.bounded !== false, budgetMode: 'qa',
+        budget: { maxCandidates: 12, maxIncluded: 6, maxChars: 600, maxSegmentChars: 2000, maxTotalChars: 8000, maxReadPerItem: 6000 },
+        items,
+        attachments: atts.map(a => ({ sourceType: a.sourceType, sourceId: String(a.sourceId), title: String(a.title || '片段'), locator: String(a.locator || ''), chars: String(a.excerpt || '').length, truncated: false })),
+        searchPool: { items: items.filter(i => i.role === 'search').length, chunks: items.filter(i => i.role === 'search').length, chars: items.filter(i => i.role === 'search').length * 120 },
+        totals: { readItems: readCount, attachments: atts.length, plannedSegments: segs, plannedChars: chars, includedSegments: segs, includedChars: chars, omittedSegments: 0, overBudget: false },
+        warnings: [],
+      } })
+    }
+    if (method === 'GET' && p.startsWith('/projects/p1/assistant/context-search')) {
+      const u = new URL('http://x' + p)
+      const q = String(u.searchParams.get('q') || '')
+      const results = q ? [{ kind: 'note', id: 'n_search', title: '搜索命中笔记 · ' + q, hint: '字符 0–20', snippet: '命中摘录：' + q, locator: '' }] : []
+      return json({ query: q, results })
+    }
+    if (method === 'GET' && p.startsWith('/projects/p1/assistant/source-structure')) {
+      const u = new URL('http://x' + p)
+      const kind = String(u.searchParams.get('kind') || ''); const id = String(u.searchParams.get('id') || '')
+      if (kind === 'chat') return json({ structure: { kind, id, title: '历史对话', chars: 200, fulltext: false, supported: true, totalMessages: 2, sections: [
+        { key: 'sec-0', title: '第 1 条 · 作者', from: 1, to: 1, chars: 60, head: '第一条消息', pageFrom: null, pageTo: null },
+        { key: 'sec-1', title: '第 2 条 · 助手', from: 2, to: 2, chars: 140, head: '第二条消息', pageFrom: null, pageTo: null },
+      ] } })
+      return json({ structure: { kind, id, title: '测试素材', chars: 300, fulltext: false, supported: true, sections: [
+        { key: 'sec-0', title: '开头', start: 0, end: 100, chars: 100, head: '第一节开头', pageFrom: null, pageTo: null },
+        { key: 'sec-1', title: '第二节', start: 100, end: 300, chars: 200, head: '第二节开头', pageFrom: null, pageTo: null },
+      ] } })
+    }
+    if (method === 'POST' && p === '/projects/p1/assistant/presets') {
+      const doc = awDoc(); const at = awStamp()
+      const id = body.id || ('cp_mock_' + (++server._awId || (server._awId = 1)))
+      const preset = { id, name: String(body.name || '未命名预设'), updatedAt: at, scope: JSON.parse(JSON.stringify(body.scope || { v: 1, bounded: true, items: [] })) }
+      doc.contextPresets = [...(doc.contextPresets || []).filter(x => x.id !== id), preset].slice(-20)
+      doc.revision++; doc.updatedAt = at
+      return awReply(doc, { preset })
+    }
+    const awPresetDel = p.match(/^\/projects\/p1\/assistant\/presets\/([\w-]+)$/)
+    if (awPresetDel && method === 'DELETE') {
+      const doc = awDoc()
+      doc.contextPresets = (doc.contextPresets || []).filter(x => x.id !== awPresetDel[1])
+      doc.revision++; doc.updatedAt = awStamp()
+      return awReply(doc, { deletedPresetId: awPresetDel[1] })
+    }
     if (method === 'POST' && p === '/projects/p1/assistant/sessions') {
       if (server.assistantSessionGate) await server.assistantSessionGate
       const doc = awDoc()
@@ -326,6 +381,26 @@ function makeFetch() {
         if (pins.length > 20) return json({ error: '每个会话最多钉住 20 条参考', code: 'ASSISTANT_PINS_LIMIT' }, 409)
         if (pins.length) session.pins = pins
         else delete session.pins
+      }
+      if (Object.prototype.hasOwnProperty.call(body || {}, 'scope')) {
+        const rawScope = body.scope
+        if (!rawScope || !Array.isArray(rawScope.items) || !rawScope.items.length) delete session.scope
+        else {
+          const seen = new Set(); const items = []
+          for (const x of rawScope.items) {
+            if (!x || !['chapter', 'plan', 'note', 'annotation', 'ref', 'chat'].includes(x.kind) || !x.id) continue
+            const id = String(x.id); if (seen.has(x.kind + '|' + id)) continue
+            seen.add(x.kind + '|' + id)
+            const item = { kind: x.kind, id, role: x.role === 'read' ? 'read' : 'search' }
+            if (x.loc && Array.isArray(x.loc.ranges) && x.loc.ranges.length) item.loc = JSON.parse(JSON.stringify(x.loc))
+            items.push(item); if (items.length >= 60) break
+          }
+          if (items.length) {
+            let rc = 0
+            for (const it of items) { if (it.role === 'read') { if (rc >= 12) it.role = 'search'; else rc++ } }
+            session.scope = { v: 1, bounded: rawScope.bounded !== false, items }
+          } else delete session.scope
+        }
       }
       // 与真实服务端一致：星标 / 切激活不改 updatedAt，只有改名才刷新时间
       if (typeof body.title === 'string' && body.title.trim()) session.updatedAt = awStamp()
@@ -582,9 +657,21 @@ function makeFetch() {
           notFound: false,
         } })
       }
+      const attReqs = Array.isArray(body.attachments) ? body.attachments : []
+      const attCands = attReqs.map((a, i) => ({
+        id: `rctx_att_${i + 1}`, sourceType: a.sourceType, sourceId: String(a.sourceId || ''), chunkId: `mock_att_${i + 1}`,
+        title: a.title || '选中片段', locator: a.locator || '本轮附加', excerpt: String(a.excerpt || ''), excerptHash: 'c'.repeat(64),
+        chars: String(a.excerpt || '').length, included: true, mode: 'fixed', origin: 'attach', score: null, rank: i + 1, start: null, end: null,
+      }))
+      if (attCands.length) {
+        included = [...attCands, ...included].slice(0, 6)
+        included.forEach((c, i) => { c.citeIndex = i + 1 })
+        candidates = [...attCands, ...candidates]
+        omitted = candidates.filter(c => !c.included)
+      }
       return json({ receipt: {
         version: 'r4-keyword-v1', indexVersion: 'r4idx_mock_01', query: q, queryTokens: ['这段', '段如'], mode: 'keyword',
-        candidates, included, omitted,
+        candidates, included, omitted, ...(attReqs.length ? { attachments: attReqs.length } : {}),
         groups: [{ sourceType: 'chapter', label: '章节正文', candidateCount: 1, includedCount: 1, omittedCount: 0 }, { sourceType: 'note', label: '作者笔记', candidateCount: 1, includedCount: 1, omittedCount: 0 }, { sourceType: 'annotation', label: '批注', candidateCount: 1, includedCount: 0, omittedCount: 1 }],
         budget: { maxCandidates: 12, maxIncluded: 6, maxChars: 600, maxTotalChars: 8000, usedChars: c1.chars + c2.chars, includedCount: 2, omittedCount: 1 },
         notFound: false,
@@ -1670,7 +1757,11 @@ const factorySrc = `
     setShellOverlay, appPref, saveAppPrefs, focusEscHandler, migrateR6AssistantDefaultOn,
     ASSISTANT_PANE_LIMITS, ASSISTANT_OVERLAY_LIMITS, aiWidthPref, setAiWidth, aiPaneWidthPx, aiOverlayWidthPx, aiOverlayEditable,
     nudgeAiWidth, applyAiWidthChange, renderPaneSplitter, startAiOverlayResize, applyAiOverlayWidth, onAiOverlayHandleKey,
-    assistantV2FillMarkdown, assistantV2MessageTextNode, assistantV2PaintLive, assistantV2ListStuck, aiMarkdownNodes, renderChatMarkdown,
+    assistantV2FillMarkdown, assistantV2MessageTextNode, assistantV2PaintLive, assistantV2ListStuck, aiMarkdownNodes, renderChatMarkdown, assistantV2AtKeyOpensPicker,
+    assistantPickerOpen, assistantPickerClose, assistantAttachmentAdd, assistantAttachmentAddRef, assistantAttachmentAddExcerpt, assistantAttachmentRemoveAt, assistantAttachmentClear, assistantAttachmentChipsNode, assistantAttachmentFromRef, assistantAttachmentKey,
+    assistantScopePreviewNode, assistantScopePreviewRetry, assistantScopeSchedulePreview, assistantScopeViewKey, assistantScopeAddPicked, assistantScopeRemove,
+    assistantContextPresets, assistantPresetApply, assistantPresetSaveDialog, assistantPresetManageDialog, assistantPresetDelete,
+    assistantCardOpen, assistantCardClose, assistantCardBack, assistantRefCardSupports, assistantCardSurface, assistantCardRevealInLibrary, askAssistantAboutSelection,
     assistantV2DecorateCitation, assistantV2OpenRefPreview, assistantV2CiteMapFromRefs, assistantV2RefCiteNumbers,
     openMaterialPeek, materialPeekPreviewable, materialPeekPageOf, openNotePeekModal,
     assistantV2PinCandidates, assistantV2PinFromRef, assistantV2PinKey, assistantV2AddPins, assistantV2RemovePin,
@@ -8006,13 +8097,16 @@ function cardsBeforeProjects(home) {
   const segBeforePeek = client.currentSeg()
   if (peekChip) peekChip.click()
   await sleep(10)
-  const peekOverlay = doc.body.querySelector('.wd-overlay')
-  const peekModal = peekOverlay && peekOverlay.querySelector('[data-aw-peek]')
-  check('B1-3：点正文引用 chip → 打开笔记只读预览弹窗（弹窗层，不切视图、助手仍打开）',
-    !!peekModal && textOf(peekOverlay).includes('引用预览 · 引文核对笔记') && textOf(peekOverlay).includes('助手参考的片段')
-      && textOf(peekOverlay).includes('语料库方法可以量化风格差异') && textOf(peekOverlay).includes('#方法')
-      && !!peekOverlay.querySelector('[data-aw-peek-open-lib]') && !!peekOverlay.querySelector('[data-aw-peek-edit]')
-      && client.assistantV2State.open === true && !!host.querySelector('.wd-aw-layer'), peekOverlay && textOf(peekOverlay).slice(0, 200))
+  const peekCard = host.querySelector('[data-aw-ref-card]')
+  check('B1-3：点正文引用 chip → 右栏打开引用卡片（不弹模态、不切视图、助手仍打开；footer 带 加入本轮 / 在素材中打开 / 编辑）',
+    !!peekCard && peekCard.dataset.awCardSurface === 'dock'
+      && textOf(peekCard).includes('引文核对笔记') && textOf(peekCard).includes('语料库方法可以量化风格差异')
+      && textOf(peekCard).includes('标签：方法') && textOf(peekCard).includes('助手参考的片段')
+      && !!peekCard.querySelector('[data-aw-card-open-lib]') && !!peekCard.querySelector('[data-aw-card-edit]')
+      && !!peekCard.querySelector('[data-aw-card-close]') && !!peekCard.querySelector('[data-aw-card-attach]')
+      && client.assistantV2State.open === true && client.assistantV2State.cardStack.length === 1
+      && !doc.body.querySelector('.wd-overlay') && client.currentSeg() === segBeforePeek,
+    peekCard && textOf(peekCard).slice(0, 220))
   // 约定 [M1] 不可点（span），title 显示约定文本
   client.assistantV2State.memories = [{ id: 'mem_x', kind: 'term', text: '术语统一用「脉络」', source: { label: '作者确认' } }]
   const memMsgNode = client.assistantV2MessageTextNode({ role: 'assistant', content: '按 [M1] 处理 [M2]。' }, false, [])
@@ -8021,25 +8115,27 @@ function cardsBeforeProjects(home) {
     memChips.length === 1 && memChips[0].tagName === 'SPAN' && textOf(memChips[0]) === 'M1' && String(memChips[0].title || '').includes('术语统一用「脉络」')
       && !textOf(memMsgNode).includes('[M2]'), { text: textOf(memMsgNode), n: memChips.length, tag: memChips[0] && memChips[0].tagName, title: memChips[0] && memChips[0].title })
   client.assistantV2State.memories = []
-  // 关闭按钮关闭预览弹窗
-  const peekCloseBtn = peekOverlay && peekOverlay.querySelector('[data-aw-peek-close]')
+  // 关闭卡片 → 右栏恢复助手对话
+  const peekCloseBtn = peekCard && peekCard.querySelector('[data-aw-card-close]')
   if (peekCloseBtn) peekCloseBtn.click()
   await sleep(5)
-  check('B1-3：关闭预览弹窗后回到原视图（不切 S.ui.mode、不关助手）',
-    !doc.body.querySelector('.wd-overlay') && client.assistantV2State.open === true && client.currentSeg() === segBeforePeek,
-    { overlays: doc.body.querySelectorAll('.wd-overlay').length, open: client.assistantV2State.open, seg: client.currentSeg(), before: segBeforePeek })
-  // 「在素材中打开」→ 切到素材页笔记详情
+  check('B1-3：关闭卡片后右栏恢复对话（不切 S.ui.mode、不关助手、卡片栈清空）',
+    !host.querySelector('[data-aw-ref-card]') && client.assistantV2State.cardStack.length === 0
+      && client.assistantV2State.open === true && client.currentSeg() === segBeforePeek && !!host.querySelector('.wd-aw-layer'),
+    { cards: host.querySelectorAll('[data-aw-ref-card]').length, open: client.assistantV2State.open, seg: client.currentSeg(), before: segBeforePeek })
+  // 卡片「在素材中打开」→ 切到素材页笔记详情，停靠助手让位
   peekChip && peekChip.click(); await sleep(10)
-  const peekOverlay2 = doc.body.querySelector('.wd-overlay')
-  const peekOpenLibBtn = peekOverlay2 && peekOverlay2.querySelector('[data-aw-peek-open-lib]')
+  const peekCard2 = host.querySelector('[data-aw-ref-card]')
+  const peekOpenLibBtn = peekCard2 && peekCard2.querySelector('[data-aw-card-open-lib]')
   if (peekOpenLibBtn) peekOpenLibBtn.click()
-  await sleep(30)
-  check('B1-3：预览弹窗点「在素材中打开」→ 切到素材页并选中这条笔记；停靠中的助手让位（点顶栏「助手」可切回）',
+  await sleep(40)
+  check('B1-3：卡片点「在素材中打开」→ 切到素材页并选中这条笔记；停靠中的助手让位（点顶栏「助手」可切回）',
     client.S.ui.mode === 'library' && !!client.S.ui.libDetail && client.S.ui.libDetail.kind === 'note' && client.S.ui.libDetail.id === 'n_cite_peek'
-      && !doc.body.querySelector('.wd-overlay') && client.assistantV2State.open === false, JSON.stringify(client.S.ui.libDetail))
+      && !host.querySelector('[data-aw-ref-card]') && client.assistantV2State.open === false, JSON.stringify(client.S.ui.libDetail))
   client.S.ui.libDetail = null
   client.S.data.notes = oldNotes
   client.assistantV2State.open = true
+  client.assistantV2State.cardStack = []
   client.setSeg(segBeforePeek); await sleep(20); client.render()
   // 其他类型分发：文献已不存在时给提示弹窗；chapter → 引用预览弹窗（不跳走，「在正文中定位」才跳）
   client.openMaterialPeek({ sourceType: 'ref', sourceId: 'R_NOT_EXIST', title: '不存在的文献' })
@@ -8179,13 +8275,15 @@ function cardsBeforeProjects(home) {
       && !host.querySelector('.wd-ws') && !host.querySelector('.wd-aw-layer'),
     { studio: !!studio, ws: !!host.querySelector('.wd-ws') })
   const p1Right = host.querySelector('.wd-aw-st-right')
-  check('P1：右栏账本是范围账本（范围段列出精读/可检索条目 + 本次参考段），中栏范围 chip 显示「范围 2 项 · 精读 1」',
+  check('P1：右栏账本是范围账本（范围段列出必送/备查条目 + 发送前预检 + 本次参考段），中栏范围 chip 显示「范围 2 项 · 必送 1」',
     !!p1Right && !!p1Right.querySelector('.wd-aw-led')
-      && textOf(p1Right).includes('范围') && textOf(p1Right).includes('本轮实际送入')
+      && textOf(p1Right).includes('范围') && textOf(p1Right).includes('本轮实际送入') && textOf(p1Right).includes('发送前预检')
       && p1Right.querySelectorAll('.wd-aw-scope-row').length === 2
       && !!p1Right.querySelector('.wd-aw-rolebtn.is-on')
+      && textOf(p1Right.querySelector('.wd-aw-scope-row [data-aw-scope-item-role]')).includes('备查')
       && !!p1Right.querySelector('[data-aw-scope-bound]')
-      && textOf(host.querySelector('[data-aw-scope-chip]')).includes('范围 2 项') && textOf(host.querySelector('[data-aw-scope-chip]')).includes('精读 1'),
+      && !!p1Right.querySelector('[data-aw-scope-add]')
+      && textOf(host.querySelector('[data-aw-scope-chip]')).includes('范围 2 项') && textOf(host.querySelector('[data-aw-scope-chip]')).includes('必送 1'),
     textOf(p1Right || host).slice(0, 160))
   check('P1：全屏中栏有输入框、发送按钮、返回写作按钮；左栏有新建对话与列开关',
     !!host.querySelector('.wd-aw-st-composer textarea') && !!host.querySelector('.wd-aw-st-composer [data-aw-send]')
@@ -8339,13 +8437,18 @@ function cardsBeforeProjects(home) {
       && !!host.querySelector('[data-aw-relation-map]') && host.querySelectorAll('[data-aw-relation-row]').length === 2
       && !!host.querySelector('[data-aw-relation-row].is-unsupported')
       && textOf(host.querySelector('[data-aw-relation-map]')).includes('互补') && textOf(host.querySelector('[data-aw-relation-map]')).includes('未找到直接依据'))
-  // 范围添加弹窗：历史对话（未关闭保留历史时）可作为范围来源
+  // 上下文选择器（body 挂载）：分类页签含「历史对话」，切过去能看到本项目的历史对话
   fire(host.querySelector('[data-aw-scope-add]'), 'click', {})
   await sleep(30)
-  const scopeDlg = doc.body.querySelector('.wd-modal')
-  check('P2：范围添加弹窗列出「历史对话」（可把之前讲过的内容指定给助手看）',
-    !!scopeDlg && !!scopeDlg.querySelector('[data-aw-scope-pick="chat|s_p2"]') && textOf(scopeDlg).includes('历史对话'))
-  client.closeModal(true); await sleep(20)
+  const scopePicker = doc.body.querySelector('.wd-aw-picker')
+  const chatTab = scopePicker && scopePicker.querySelector('[data-aw-picker-tab="chat"]')
+  if (chatTab) fire(chatTab, 'click', {})
+  await sleep(10)
+  const chatRows = scopePicker ? [...scopePicker.querySelectorAll('[data-aw-pick-row]')].map(r => r.dataset.awPickRow) : []
+  check('P2：上下文选择器列出「历史对话」（可把之前讲过的内容指定给助手看）',
+    !!scopePicker && !!chatTab && chatRows.includes('chat|s_p2') && textOf(scopePicker).includes('历史对话'))
+  if (doc.body.querySelector('.wd-aw-picker')) client.assistantPickerClose()
+  await sleep(10)
   // 起草本节第一步：结构提案（不改正文）
   const draftBefore = (server.draftCalls || []).length
   fire(host.querySelector('[data-aw-draft-run]'), 'click', {})
@@ -8407,6 +8510,400 @@ function cardsBeforeProjects(home) {
   client.saveAppPrefs({ assistantWorkspaceV2: oldPrefP2 })
   client.S.ui.model = savedModelP2
   client.S.ui.awStudio.digestType = 'keypoints'
+  client.render()
+}
+
+/* ── 上下文精度（A/B/C 客户端）：发送前预检、选择器（搜索 / 选段 / 补选段）、预设、引用卡片动作、本轮附加、选区问助手、按轮回执 ── */
+{
+  const oldPrefCtx = client.appPref('assistantWorkspaceV2', false)
+  const oldWsCtx = server.aiWorkspace
+  const oldNotesCtx = JSON.parse(JSON.stringify(server.notes || []))
+  const oldOutlineCtx = JSON.parse(JSON.stringify(server.outline || []))
+  const savedModelCtx = client.S.ui.model
+  client.saveAppPrefs({ assistantWorkspaceV2: true })
+  client.S.ui.model = { provider: 'mock', model: 'mock-fast' }
+  server.outline = JSON.parse(JSON.stringify(outline))
+  server.notes = JSON.parse(JSON.stringify(notes))
+  server.aiWorkspace = {
+    schema: 1, revision: 7, activeSessionId: 's_ctx', updatedAt: '2026-12-25T12:00:00.000Z',
+    sessions: [
+      {
+        id: 's_ctx', title: '上下文精度对话', createdAt: '2026-12-25T11:10:00.000Z', updatedAt: '2026-12-25T11:30:00.000Z',
+        scope: { v: 1, bounded: true, items: [{ kind: 'chapter', id: 'c2', role: 'search' }] },
+        messages: [
+          { id: 'm_ctx_u1', role: 'user', at: '2026-12-25T11:20:00.000Z', content: '第一轮问题：怎么论证？', status: 'done', turnId: 't_ctx1',
+            refs: [{ id: 'r_ctx_old', sourceType: 'note', sourceId: 'n1', title: '已挂的笔记', locator: '段 2', excerpt: '挂在第一章。', excerptHash: 'a'.repeat(64), included: true, mode: 'fixed', origin: 'retrieval', chars: 6, citeIndex: 1 }] },
+          { id: 'm_ctx_a1', role: 'assistant', at: '2026-12-25T11:20:30.000Z', content: '第一轮回答，先看证据。', status: 'done', turnId: 't_ctx1' },
+          { id: 'm_ctx_u2', role: 'user', at: '2026-12-25T11:29:00.000Z', content: '第二轮问题：还有别的角度吗？', status: 'done', turnId: 't_ctx2',
+            refs: [{ id: 'r_ctx_new', sourceType: 'chapter', sourceId: 'c2', title: '第二章', locator: '字符 0–8', excerpt: '已经写了一段。', excerptHash: 'b'.repeat(64), included: true, mode: 'fixed', origin: 'scope', chars: 7, citeIndex: 1 }] },
+          { id: 'm_ctx_a2', role: 'assistant', at: '2026-12-25T11:30:00.000Z', content: '第二轮回答 [R1]。', status: 'done', turnId: 't_ctx2' },
+        ],
+      },
+      { id: 's_ctx2', title: '另一段历史对话', createdAt: '2026-12-25T10:00:00.000Z', updatedAt: '2026-12-25T10:05:00.000Z', messages: [{ id: 'm_ctx2_u', role: 'user', at: '2026-12-25T10:01:00.000Z', content: '另一段对话里的问题', status: 'done' }] },
+    ],
+    artifacts: [],
+  }
+  await client.selectProject('p1'); await sleep(50)
+  client.S.ui.mode = 'write'; client.S.ui.selectedChapterId = 'c2'
+  client.render(); await sleep(20)
+  const ctxTop = host.querySelector('[data-ai-global-btn]')
+  if (ctxTop) fire(ctxTop, 'click', {})
+  await sleep(320)
+  const ctxSession = () => client.assistantV2ActiveSession()
+  check('A/B/C：全屏工作台右栏账本出现「发送前预检」结果（范围 / 预算 / 备查池数字来自 /assistant/scope/preview）',
+    !!host.querySelector('[data-assistant-studio]') && !!ctxSession() && ctxSession().id === 's_ctx'
+      && !!host.querySelector('[data-aw-preflight="ready"]')
+      && textOf(host.querySelector('[data-aw-preflight="ready"]')).includes('预计送入')
+      && textOf(host.querySelector('[data-aw-preflight="ready"]')).includes('备查')
+      && calls.some(c => c.method === 'POST' && c.path === '/projects/p1/assistant/scope/preview' && c.body && c.body.scope && c.body.scope.items.length === 1),
+    { ready: !!host.querySelector('[data-aw-preflight="ready"]'), txt: textOf(host.querySelector('[data-aw-preflight="ready"]') || host).slice(0, 160) })
+
+  // 按轮查看回执：点较早用户消息的「本轮参考 N 条」
+  const rBtnChat = host.querySelector('[data-aw-receipt-msg="m_ctx_u1"]')
+  check('C：中栏较早的用户消息带「本轮参考 1 条」入口', !!rBtnChat && textOf(rBtnChat).includes('本轮参考 1 条'))
+  if (rBtnChat) fire(rBtnChat, 'click', {})
+  await sleep(20)
+  let led = host.querySelector('.wd-aw-led')
+  check('C：点较早一轮的「本轮参考」→ 右栏回执切到那一轮并给出「回到最近一轮」',
+    !!led && textOf(led).includes('正在看较早一轮的回执') && textOf(led).includes('已挂的笔记') && !!led.querySelector('[data-aw-receipt-back]'),
+    textOf(led || host).slice(-260))
+  const backBtn = host.querySelector('[data-aw-receipt-back]')
+  if (backBtn) fire(backBtn, 'click', {})
+  await sleep(20)
+  led = host.querySelector('.wd-aw-led')
+  check('C：「回到最近一轮」后回执恢复最近一条用户消息的参考（不再显示上一轮的笔记）',
+    !!led && !textOf(led).includes('正在看较早一轮的回执') && !textOf(led).includes('已挂的笔记'))
+
+  // 上下文选择器：搜索（服务端检索）→ 勾选加入 → 选段下钻 → 补选段合并
+  fire(host.querySelector('[data-aw-scope-add]'), 'click', {})
+  await sleep(20)
+  let pk = doc.body.querySelector('.wd-aw-picker')
+  check('B：右栏「＋ 添加材料」打开 body 挂载的上下文选择器（页签齐全：当前相关 / 搜索 / 正文 / 规划 / 笔记 / 批注 / 文献 / 历史对话）',
+    !!pk && pk.parentElement === doc.body
+      && ['smart', 'search', 'chapter', 'plan', 'note', 'annotation', 'ref', 'chat'].every(k => !!pk.querySelector(`[data-aw-picker-tab="${k}"]`))
+      && textOf(pk).includes('当前相关') && textOf(pk).includes('历史对话'))
+  const pkSearch = pk.querySelector('[data-aw-picker-search]')
+  const csBefore = calls.filter(c => c.method === 'GET' && /\/assistant\/context-search/.test(c.path)).length
+  pkSearch.value = '译者主体性'
+  fire(pkSearch, 'input', { target: pkSearch, currentTarget: pkSearch })
+  await sleep(320)
+  const csAfter = calls.filter(c => c.method === 'GET' && /\/assistant\/context-search/.test(c.path)).slice(csBefore)
+  pk = doc.body.querySelector('.wd-aw-picker')
+  check('B：选择器输入关键词 → 防抖后走服务端 /assistant/context-search，结果显示命中标题与摘录，可勾选',
+    csAfter.length === 1 && /\/assistant\/context-search\?q=/.test(csAfter[0].path)
+      && !!pk && !!pk.querySelector('[data-aw-pick-row="note|n_search"]')
+      && textOf(pk.querySelector('[data-aw-pick-row="note|n_search"]')).includes('搜索命中笔记 · 译者主体性')
+      && textOf(pk.querySelector('[data-aw-pick-row="note|n_search"]')).includes('命中摘录：译者主体性'),
+    { cs: csAfter.map(c => c.path), rows: pk ? pk.querySelectorAll('[data-aw-pick-row]').map(r => r.dataset.awPickRow) : [] })
+  const noteTabCtx = pk.querySelector('[data-aw-picker-tab="note"]')
+  fire(noteTabCtx, 'click', {})
+  await sleep(10)
+  pk = doc.body.querySelector('.wd-aw-picker')
+  const n2Row = pk.querySelector('[data-aw-pick-row="note|n2"]')
+  fire(n2Row, 'click', { target: n2Row, currentTarget: n2Row })
+  await sleep(10)
+  pk = doc.body.querySelector('.wd-aw-picker')
+  const addCtxBtn = pk.querySelector('[data-aw-picker-add]')
+  check('B：选择器里点一行即勾选（不用先点复选框），底部主按钮显示「加入范围（1）」', !!addCtxBtn && textOf(addCtxBtn).includes('加入范围（1）'))
+  const roleReadBtn = pk.querySelector('[data-aw-picker-role="read"]')
+  fire(roleReadBtn, 'click', {})
+  await sleep(10)
+  pk = doc.body.querySelector('.wd-aw-picker')
+  check('B：选择器底部「备查 / 必送」两段开关记住上次选择（切到必送写回 scopeRole）',
+    !!pk.querySelector('[data-aw-picker-role="read"].is-on') && client.S.ui.awStudio.scopeRole === 'read')
+  const patchBefore1 = calls.filter(c => c.method === 'PATCH' && c.path === '/projects/p1/assistant/sessions/s_ctx').length
+  fire(pk.querySelector('[data-aw-picker-add]'), 'click', {})
+  await sleep(160)
+  const patch1 = calls.filter(c => c.method === 'PATCH' && c.path === '/projects/p1/assistant/sessions/s_ctx').slice(patchBefore1)
+  check('B：点「加入范围」→ PATCH 会话 scope（新条目按所选读法 read），选择器关闭、右栏多一行、范围 chip 更新',
+    !doc.body.querySelector('.wd-aw-picker') && patch1.length === 1
+      && patch1[0].body.scope.items.some(it => it.kind === 'note' && it.id === 'n2' && it.role === 'read')
+      && client.assistantScopeOfSession(ctxSession()).items.length === 2
+      && host.querySelectorAll('.wd-aw-scope-row').length === 2
+      && textOf(host.querySelector('[data-aw-scope-chip]')).includes('范围 2 项 · 必送 1'),
+    { patch: patch1[0] && patch1[0].body, chip: textOf(host.querySelector('[data-aw-scope-chip]') || host) })
+
+  // 选段下钻：笔记 n3 只取第 1 节
+  fire(host.querySelector('[data-aw-scope-add]'), 'click', {})
+  await sleep(20)
+  pk = doc.body.querySelector('.wd-aw-picker')
+  fire(pk.querySelector('[data-aw-picker-tab="note"]'), 'click', {})
+  await sleep(10)
+  pk = doc.body.querySelector('.wd-aw-picker')
+  const n3Drill = pk.querySelector('[data-aw-pick-row="note|n3"] [data-aw-pick-act="drill"]')
+  check('C：选择器每条可拆分的素材带「选段 ›」下钻入口', !!n3Drill && textOf(n3Drill).includes('选段'))
+  fire(n3Drill, 'click', { target: n3Drill, currentTarget: n3Drill })
+  await sleep(50)
+  pk = doc.body.querySelector('.wd-aw-picker')
+  const secRows = pk ? pk.querySelectorAll('.wd-aw-picker-sec') : []
+  check('C：选段视图读取 source-structure，列出可勾选小节（标题 / 字 / 首句），带返回按钮',
+    secRows.length === 2 && textOf(pk.querySelector('.wd-aw-picker-head')).includes('未归类 B')
+      && textOf(pk).includes('开头') && textOf(pk).includes('第二节') && textOf(pk).includes('100 字')
+      && !!pk.querySelector('[data-aw-picker-back-btn]'))
+  fire(pk.querySelector('[data-aw-pick-sec="sec-0"]'), 'click', {})
+  await sleep(10)
+  pk = doc.body.querySelector('.wd-aw-picker')
+  const drillAddBtn = pk.querySelector('[data-aw-picker-drill-add]')
+  check('C：勾选小节后主按钮变为「加入所选（1 节）」', !!drillAddBtn && textOf(drillAddBtn).includes('加入所选（1 节）'))
+  const patchBefore2 = calls.filter(c => c.method === 'PATCH' && c.path === '/projects/p1/assistant/sessions/s_ctx').length
+  fire(drillAddBtn, 'click', {})
+  await sleep(160)
+  const patch2 = calls.filter(c => c.method === 'PATCH' && c.path === '/projects/p1/assistant/sessions/s_ctx').slice(patchBefore2)
+  const n3Item2 = patch2[0] && patch2[0].body.scope.items.find(it => it.kind === 'note' && it.id === 'n3')
+  check('C：加入所选 → scope 保存选段 loc（字符区间 + 指纹头 + 标签），右栏该行显示「选段 · 开头」，范围 chip 标选段数',
+    !!n3Item2 && !!n3Item2.loc && n3Item2.loc.label === '开头' && n3Item2.loc.ranges.length === 1
+      && n3Item2.loc.ranges[0].start === 0 && n3Item2.loc.ranges[0].end === 100 && n3Item2.loc.ranges[0].head === '第一节开头'
+      && n3Item2.role === 'read'
+      && !!host.querySelector('[data-aw-scope-item="note|n3"] [data-aw-scope-loc]')
+      && textOf(host.querySelector('[data-aw-scope-item="note|n3"] [data-aw-scope-loc]')).includes('选段 · 开头')
+      && textOf(host.querySelector('[data-aw-scope-chip]')).includes('范围 3 项') && textOf(host.querySelector('[data-aw-scope-chip]')).includes('选段 1'),
+    { patch: patch2[0] && patch2[0].body, chip: textOf(host.querySelector('[data-aw-scope-chip]') || host) })
+
+  // 补选段：右栏行「＋ 补选段」→ 选择器里已在范围的可拆分条目仍可下钻 → 合并 loc（不新增条目额度）
+  fire(host.querySelector('[data-aw-scope-item="note|n3"] [data-aw-scope-more-loc]'), 'click', {})
+  await sleep(20)
+  pk = doc.body.querySelector('.wd-aw-picker')
+  const inScopeDrill = pk && pk.querySelector('[data-aw-pick-row="note|n3"] [data-aw-pick-act="drill"]')
+  check('C：已在范围的条目仍保留「补选段 ›」（不会因已在范围而无法继续选另一节）', !!inScopeDrill && textOf(inScopeDrill).includes('补选段'))
+  fire(inScopeDrill, 'click', { target: inScopeDrill, currentTarget: inScopeDrill })
+  await sleep(50)
+  pk = doc.body.querySelector('.wd-aw-picker')
+  fire(pk.querySelector('[data-aw-pick-sec="sec-1"]'), 'click', {})
+  await sleep(10)
+  pk = doc.body.querySelector('.wd-aw-picker')
+  const patchBefore3 = calls.filter(c => c.method === 'PATCH' && c.path === '/projects/p1/assistant/sessions/s_ctx').length
+  fire(pk.querySelector('[data-aw-picker-drill-add]'), 'click', {})
+  await sleep(160)
+  const patch3 = calls.filter(c => c.method === 'PATCH' && c.path === '/projects/p1/assistant/sessions/s_ctx').slice(patchBefore3)
+  const n3Item3 = patch3[0] && patch3[0].body.scope.items.find(it => it.kind === 'note' && it.id === 'n3')
+  check('C：补选段 → 同一来源合并 loc（两段区间，标签「开头、第二节」），范围仍是 3 项（不占新额度）',
+    !!n3Item3 && n3Item3.loc && n3Item3.loc.ranges.length === 2 && n3Item3.loc.label === '开头、第二节'
+      && patch3[0].body.scope.items.length === 3 && client.assistantScopeOfSession(ctxSession()).items.length === 3
+      && textOf(host.querySelector('[data-aw-scope-item="note|n3"] [data-aw-scope-loc]')).includes('选段 · 开头、第二节')
+      && textOf(host.querySelector('[data-aw-scope-chip]')).includes('选段 1'),
+    { patch: patch3[0] && patch3[0].body })
+
+  // 预设：存为预设 → 移除一项 → 套用预设恢复 → 管理 / 删除
+  fire(host.querySelector('[data-aw-preset-save]'), 'click', {})
+  await sleep(20)
+  const saveModal = doc.body.querySelector('.wd-modal')
+  check('C：点「存为预设」先弹窗命名（说明保存读法与选段、之后改范围不影响预设）',
+    !!saveModal && textOf(saveModal).includes('含读法与选段') && !!saveModal.querySelector('[data-aw-preset-name]'))
+  saveModal.querySelector('[data-aw-preset-name]').value = '第二章素材集'
+  const presetPostBefore = calls.filter(c => c.method === 'POST' && c.path === '/projects/p1/assistant/presets').length
+  fire(saveModal.querySelector('[data-aw-preset-save-ok]'), 'click', {})
+  await sleep(90)
+  const presetPost = calls.filter(c => c.method === 'POST' && c.path === '/projects/p1/assistant/presets').slice(presetPostBefore)
+  check('C：确认后 POST /assistant/presets 保存项目级预设；右栏预设下拉与「管理」出现',
+    presetPost.length === 1 && presetPost[0].body.name === '第二章素材集' && presetPost[0].body.scope.items.length === 3
+      && client.assistantContextPresets().length === 1 && client.assistantContextPresets()[0].name === '第二章素材集'
+      && !!host.querySelector('[data-aw-preset-select]') && !!host.querySelector('[data-aw-preset-manage]')
+      && textOf(host.querySelector('[data-aw-preset-select]')).includes('第二章素材集 · 3 项'),
+    { presets: client.assistantContextPresets() })
+  fire(host.querySelector('[data-aw-scope-remove="chapter|c2"]'), 'click', {})
+  await sleep(140)
+  check('C：移除范围条目 → PATCH，右栏少一行、chip 数量下降', client.assistantScopeOfSession(ctxSession()).items.length === 2 && host.querySelectorAll('.wd-aw-scope-row').length === 2)
+  const presetSel = host.querySelector('[data-aw-preset-select]')
+  const presetId = client.assistantContextPresets()[0].id
+  const patchBefore4 = calls.filter(c => c.method === 'PATCH' && c.path === '/projects/p1/assistant/sessions/s_ctx').length
+  presetSel.value = presetId
+  fire(presetSel, 'change', { target: presetSel, currentTarget: presetSel })
+  await sleep(160)
+  const patch4 = calls.filter(c => c.method === 'PATCH' && c.path === '/projects/p1/assistant/sessions/s_ctx').slice(patchBefore4)
+  check('C：下拉套用预设 → PATCH 整份范围（含选段 loc），3 项恢复、chip 同步',
+    patch4.length === 1 && patch4[0].body.scope.items.length === 3
+      && patch4[0].body.scope.items.some(it => it.kind === 'chapter' && it.id === 'c2')
+      && patch4[0].body.scope.items.some(it => it.kind === 'note' && it.id === 'n3' && it.loc && it.loc.ranges.length === 2)
+      && client.assistantScopeOfSession(ctxSession()).items.length === 3
+      && host.querySelectorAll('.wd-aw-scope-row').length === 3,
+    { patch: patch4[0] && patch4[0].body })
+  fire(host.querySelector('[data-aw-preset-manage]'), 'click', {})
+  await sleep(20)
+  const mgModal = doc.body.querySelector('.wd-modal')
+  check('C：「管理」弹窗列出预设（名称 / 项数 / 更新说明），带套用与删除',
+    !!mgModal && !!mgModal.querySelector('[data-aw-preset-row]') && textOf(mgModal).includes('第二章素材集')
+      && textOf(mgModal).includes('3 项') && !!mgModal.querySelector('[data-aw-preset-use]') && !!mgModal.querySelector('[data-aw-preset-del]'))
+  const presetDelBefore = calls.filter(c => c.method === 'DELETE' && /\/assistant\/presets\//.test(c.path)).length
+  fire(mgModal.querySelector('[data-aw-preset-del]'), 'click', {})
+  await sleep(140)
+  const presetDel = calls.filter(c => c.method === 'DELETE' && /\/assistant\/presets\//.test(c.path)).slice(presetDelBefore)
+  check('C：删除预设 → DELETE /assistant/presets/:id，项目预设清空（会话当前范围不受影响）',
+    presetDel.length === 1 && client.assistantContextPresets().length === 0
+      && client.assistantScopeOfSession(ctxSession()).items.length === 3
+      && textOf(doc.body.querySelector('.wd-modal')).includes('还没有保存过预设'))
+  const closeMg = doc.body.querySelector('.wd-modal') && [...doc.body.querySelector('.wd-modal').querySelectorAll('.wd-btn')].find(b => textOf(b) === '关闭')
+  if (closeMg) fire(closeMg, 'click', {})
+  await sleep(10)
+
+  // 引用卡片：栈（第 2 张 / 返回 / 关闭回账本）与 footer 动作（加入本轮 / 加入范围 / 切读法 / 移出范围）
+  const cardRefN1 = { sourceType: 'note', sourceId: 'n1', title: '已挂的笔记', locator: '全文', excerpt: '挂在第一章。' }
+  client.assistantCardOpen(cardRefN1)
+  await sleep(20)
+  let cardEl = host.querySelector('[data-aw-ref-card]')
+  check('A：右栏卡片列打开引用卡片（不弹模态、账本暂时让位），正文显示笔记原文与命中摘录，footer 带本轮 / 加入范围 / 定位 / 编辑 / 素材',
+    !!cardEl && !!host.querySelector('[data-aw-card-col="1"]') && !host.querySelector('.wd-aw-led') && !doc.body.querySelector('.wd-modal')
+      && textOf(cardEl).includes('已挂的笔记') && textOf(cardEl).includes('挂在第一章。')
+      && !!cardEl.querySelector('[data-aw-card-hit]') && !!cardEl.querySelector('[data-aw-card-attach]')
+      && !!cardEl.querySelector('[data-aw-card-add-scope="search"]') && !!cardEl.querySelector('[data-aw-card-add-scope="read"]')
+      && !!cardEl.querySelector('[data-aw-card-locate]') && !!cardEl.querySelector('[data-aw-card-edit]') && !!cardEl.querySelector('[data-aw-card-open-lib]'),
+    textOf(cardEl || host).slice(0, 220))
+  client.assistantCardOpen({ sourceType: 'chapter', sourceId: 'c2', title: '第二章', locator: '', excerpt: '已经写了一段。' })
+  await sleep(20)
+  cardEl = host.querySelector('[data-aw-ref-card]')
+  check('A：再开一张 → 栈深 2（头部标「第 2 张」），显示后开的那张',
+    !!cardEl && textOf(cardEl.querySelector('.wd-aw-card-count')).includes('第 2 张') && textOf(cardEl).includes('第二章'))
+  fire(cardEl.querySelector('[data-aw-card-back]'), 'click', {})
+  await sleep(20)
+  cardEl = host.querySelector('[data-aw-ref-card]')
+  check('A：点「上一个」退回上一张卡片（栈深 1）', !!cardEl && !textOf(cardEl.querySelector('.wd-aw-card-count')).includes('第 2 张') && textOf(cardEl).includes('已挂的笔记'))
+  fire(cardEl.querySelector('[data-aw-card-close]'), 'click', {})
+  await sleep(30)
+  check('A：点关闭 → 卡片栈清空，右栏恢复范围账本', !host.querySelector('[data-aw-card-col]') && !!host.querySelector('.wd-aw-led') && host.querySelectorAll('.wd-aw-scope-row').length === 3)
+  client.assistantCardOpen(cardRefN1)
+  await sleep(20)
+  cardEl = host.querySelector('[data-aw-ref-card]')
+  fire(cardEl.querySelector('[data-aw-card-attach]'), 'click', {})
+  await sleep(30)
+  check('A：「加入本轮」→ 输入框上方出现本轮 chip（不与范围混淆），卡片按钮变为已在本轮',
+    (client.assistantV2State.attachments || []).length === 1
+      && client.assistantV2State.attachments[0].sourceType === 'note' && client.assistantV2State.attachments[0].sourceId === 'n1'
+      && !!host.querySelector('.wd-aw-chips') && textOf(host.querySelector('.wd-aw-chips')).includes('本轮') && textOf(host.querySelector('.wd-aw-chips')).includes('已挂的笔记')
+      && !!host.querySelector('[data-aw-card-attach]') && textOf(host.querySelector('[data-aw-card-attach]')).includes('已在本轮'),
+    textOf(host.querySelector('.wd-aw-chips') || host).slice(0, 120))
+  const patchBefore5 = calls.filter(c => c.method === 'PATCH' && c.path === '/projects/p1/assistant/sessions/s_ctx').length
+  fire(host.querySelector('[data-aw-card-add-scope="read"]'), 'click', {})
+  await sleep(140)
+  const patch5 = calls.filter(c => c.method === 'PATCH' && c.path === '/projects/p1/assistant/sessions/s_ctx').slice(patchBefore5)
+  cardEl = host.querySelector('[data-aw-ref-card]')
+  check('A：卡片「＋ 必送」→ PATCH 把该来源按必送加入范围；卡片立刻显示已在范围 / 读法切换 / 移出范围',
+    patch5.length === 1 && patch5[0].body.scope.items.some(it => it.kind === 'note' && it.id === 'n1' && it.role === 'read')
+      && !!cardEl && !!cardEl.querySelector('[data-aw-card-in-scope]') && !!cardEl.querySelector('[data-aw-card-role="read"].is-on]') && !!cardEl.querySelector('[data-aw-card-scope-remove]'),
+    { patch: patch5[0] && patch5[0].body })
+  const patchBefore6 = calls.filter(c => c.method === 'PATCH' && c.path === '/projects/p1/assistant/sessions/s_ctx').length
+  fire(cardEl.querySelector('[data-aw-card-role="search"]'), 'click', {})
+  await sleep(140)
+  const patch6 = calls.filter(c => c.method === 'PATCH' && c.path === '/projects/p1/assistant/sessions/s_ctx').slice(patchBefore6)
+  cardEl = host.querySelector('[data-aw-ref-card]')
+  check('A：卡片内切换读法「备查」→ PATCH 只改该条 role，按钮态同步',
+    patch6.length === 1 && patch6[0].body.scope.items.some(it => it.kind === 'note' && it.id === 'n1' && it.role === 'search')
+      && !!cardEl && !!cardEl.querySelector('[data-aw-card-role="search"].is-on]'))
+  const patchBefore7 = calls.filter(c => c.method === 'PATCH' && c.path === '/projects/p1/assistant/sessions/s_ctx').length
+  fire(cardEl.querySelector('[data-aw-card-scope-remove]'), 'click', {})
+  await sleep(140)
+  const patch7 = calls.filter(c => c.method === 'PATCH' && c.path === '/projects/p1/assistant/sessions/s_ctx').slice(patchBefore7)
+  cardEl = host.querySelector('[data-aw-ref-card]')
+  check('A：卡片「移出范围」→ PATCH 移除该条，footer 回到「加入范围 / 必送」',
+    patch7.length === 1 && !patch7[0].body.scope.items.some(it => it.kind === 'note' && it.id === 'n1')
+      && !!cardEl && !!cardEl.querySelector('[data-aw-card-add-scope="read"]') && !cardEl.querySelector('[data-aw-card-in-scope]'))
+  fire(cardEl.querySelector('[data-aw-card-close]'), 'click', {})
+  await sleep(340)
+  led = host.querySelector('.wd-aw-led')
+  check('B：本轮附加进入发送前预检（列出本轮附加条数，不受范围过滤），关卡片后账本可见',
+    !!led && textOf(led).includes('发送前预检') && textOf(led).includes('本轮附加')
+      && textOf(led).includes('本轮附加 · 1 条') && textOf(led).includes('预计送入'),
+    textOf(led || host).slice(0, 260))
+
+  // 选区浮条「问助手」：写入本轮附加 → chips 叠加 / 可移除
+  client.askAssistantAboutSelection({ text: '这是选中的一段文字', chapterId: 'c2', start: 3, end: 12 })
+  await sleep(60)
+  const selAtt = (client.assistantV2State.attachments || []).find(a => /这是选中的一段文字/.test(a.excerpt))
+  check('B：编辑器选区「问助手」→ 以本轮附加进入（来源章节 + 选区坐标），chips 叠到 2 条',
+    (client.assistantV2State.attachments || []).length === 2 && !!selAtt
+      && selAtt.sourceType === 'chapter' && selAtt.sourceId === 'c2' && selAtt.locator === '字符 3–12'
+      && selAtt.title.includes('选区') && selAtt.title.includes('第二章')
+      && host.querySelectorAll('.wd-aw-chip').length === 2,
+    client.assistantV2State.attachments)
+  await sleep(280)
+  check('B：预检随本轮附加更新（本轮附加 · 2 条）',
+    !!host.querySelector('[data-aw-preflight="ready"]') && textOf(host.querySelector('[data-aw-preflight="ready"]')).includes('本轮附加 · 2 条'),
+    textOf(host.querySelector('[data-aw-preflight="ready"]') || host).slice(0, 180))
+  fire(host.querySelector('[data-aw-chip-remove="0"]'), 'click', {})
+  await sleep(280)
+  check('B：点 chip 的 × 移除一条本轮附加 → 只剩选区那条，预检同步为 1 条',
+    (client.assistantV2State.attachments || []).length === 1 && client.assistantV2State.attachments[0].excerpt === '这是选中的一段文字'
+      && host.querySelectorAll('.wd-aw-chip').length === 1
+      && textOf(host.querySelector('[data-aw-preflight="ready"]') || host).includes('本轮附加 · 1 条'))
+
+  // 输入框 @ 打开选择器（开头或空白后才触发）
+  const composerTa = host.querySelector('.wd-aw-st-composer textarea')
+  composerTa.value = '请问'; composerTa.selectionStart = 2
+  let prevented = false
+  const at1 = client.assistantV2AtKeyOpensPicker({ key: '@', currentTarget: composerTa, preventDefault() { prevented = true } }, ctxSession())
+  check('B：输入框在词中间敲 @ 不触发选择器（@ 照常输入）', at1 === false && prevented === false && !doc.body.querySelector('.wd-aw-picker'))
+  composerTa.value = '请问 '; composerTa.selectionStart = 3
+  const at2 = client.assistantV2AtKeyOpensPicker({ key: '@', currentTarget: composerTa, preventDefault() { prevented = true } }, ctxSession())
+  check('B：输入框在开头 / 空白后敲 @ → 打开同一个选择器（@ 不写进草稿）', at2 === true && prevented === true && !!doc.body.querySelector('.wd-aw-picker'))
+  client.assistantPickerClose()
+  await sleep(10)
+
+  // 发送：携带 attachments、成功后清空、回执分组；下一轮不再带
+  const sendCtxBefore = calls.length
+  client.assistantV2State.draft = '选区这段怎么用？'
+  await client.assistantV2Send(); await sleep(90)
+  const retCtx1 = calls.slice(sendCtxBefore).find(c => c.method === 'POST' && c.path === '/projects/p1/assistant/retrieve')
+  check('B：发送时 retrieve 带 attachments（本轮附加只此一轮）；用户消息保存后清空 chips / 预检并提示已随本轮送入',
+    !!retCtx1 && Array.isArray(retCtx1.body.attachments) && retCtx1.body.attachments.length === 1
+      && retCtx1.body.attachments[0].excerpt === '这是选中的一段文字'
+      && (client.assistantV2State.attachments || []).length === 0 && !host.querySelector('[data-aw-chips]')
+      && String(client.assistantV2State.notice || '').includes('本轮附加 1 条已随本轮送入'),
+    { ret: retCtx1 && retCtx1.body && retCtx1.body.attachments, notice: client.assistantV2State.notice })
+  led = host.querySelector('.wd-aw-led')
+  check('B：回执按来源分组——本轮附加单列一组，与范围 / 检索分开；模型引用仍按 [R#] 对应',
+    !!led && textOf(led).includes('本轮附加') && textOf(led).includes('范围 / 检索')
+      && textOf(led).includes('选区 · 第二章') && textOf(led).includes('字符 3–12')
+      && textOf(led).includes('本轮实际送入'),
+    textOf(led || host).slice(0, 300))
+  const sendCtxBefore2 = calls.length
+  client.assistantV2State.draft = '第二个问题'
+  await client.assistantV2Send(); await sleep(90)
+  const retCtx2 = calls.slice(sendCtxBefore2).find(c => c.method === 'POST' && c.path === '/projects/p1/assistant/retrieve')
+  check('B：下一轮默认不再携带上一轮的本轮附加（attachments 已清空、retrieve 不带）',
+    !!retCtx2 && !('attachments' in (retCtx2.body || {})) && (client.assistantV2State.attachments || []).length === 0)
+
+  // 选段定位失效：范围行标警告 + 一键「重选段」入口
+  const curCtx = ctxSession()
+  const scNow = client.assistantScopeOfSession(curCtx)
+  const stalePreview = {
+    applied: true, bounded: true, budgetMode: 'qa',
+    budget: { maxCandidates: 12, maxIncluded: 6, maxChars: 600, maxSegmentChars: 2000, maxTotalChars: 8000, maxReadPerItem: 6000 },
+    items: scNow.items.map(it => ({
+      kind: it.kind, id: it.id, role: it.role, loc: !!it.loc, locLabel: (it.loc && it.loc.label) || '',
+      stale: !!it.loc, staleReason: it.loc ? '原文已改动' : '', title: it.id,
+      sourceChars: 120, selectedChars: 120, plannedSegments: it.role === 'read' ? 1 : 0, plannedChars: it.role === 'read' ? 120 : 0,
+      truncated: false, empty: false, poolChunks: it.role === 'search' ? 1 : 0, poolChars: it.role === 'search' ? 120 : 0,
+    })),
+    attachments: [], searchPool: { items: 0, chunks: 0, chars: 0 },
+    totals: { readItems: 0, attachments: 0, plannedSegments: 0, plannedChars: 0, includedSegments: 0, includedChars: 0, omittedSegments: 0, overBudget: false },
+    warnings: [],
+  }
+  client.assistantV2State.scopePreview = { key: client.assistantScopeViewKey(curCtx), data: stalePreview, error: '' }
+  client.render(); await sleep(15)
+  const staleRow = host.querySelector('[data-aw-scope-item="note|n3"]')
+  const reLocBtn = staleRow && staleRow.querySelector('[data-aw-scope-re-loc]')
+  check('C：预检标出选段定位失效 → 该行警示「选段定位已失效（原文已改动）」并给「重选段」（不静默扩为整篇）',
+    !!staleRow && staleRow.classList.contains('is-warn') && !!reLocBtn && textOf(reLocBtn) === '重选段'
+      && textOf(staleRow.querySelector('.wd-aw-scope-stale')).includes('选段定位已失效') && textOf(staleRow.querySelector('.wd-aw-scope-stale')).includes('原文已改动'),
+    textOf(staleRow || host).slice(0, 200))
+  fire(reLocBtn, 'click', {})
+  await sleep(20)
+  check('C：点「重选段」直接打开上下文选择器重新选', !!doc.body.querySelector('.wd-aw-picker'))
+  client.assistantPickerClose()
+  await sleep(10)
+
+  // 清理回初始态
+  if (doc.body.querySelector('.wd-modal')) { const cb = [...doc.body.querySelector('.wd-modal').querySelectorAll('.wd-btn')].find(b => textOf(b) === '关闭'); if (cb) fire(cb, 'click', {}) }
+  client.assistantPickerClose()
+  client.assistantV2State.scopePreview = null
+  client.assistantV2State.attachments = []
+  client.assistantV2State.notice = ''
+  client.assistantV2State.cardStack = []
+  client.S.ui.awStudio.cardStack = []
+  client.S.ui.awStudio.receiptMsgId = ''
+  server.outline = oldOutlineCtx
+  server.notes = oldNotesCtx
+  server.aiWorkspace = oldWsCtx
+  client.saveAppPrefs({ assistantWorkspaceV2: oldPrefCtx })
+  client.S.ui.model = savedModelCtx
   client.render()
 }
 

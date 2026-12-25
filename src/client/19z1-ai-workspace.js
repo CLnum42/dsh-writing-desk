@@ -24,6 +24,8 @@ const ASSISTANT_MEMORY_KIND_OPTIONS = [
       st.streamingText = ''
       st.liveStick = true
       st.lastReceipt = null
+      const atts = Array.isArray(st.attachments) ? st.attachments.slice() : []
+      const sentAttachCount = atts.length
       let session = assistantV2ActiveSession()
       // 批次 3 #1：默认自动读取——本轮回答若附 wd-need 阅读申请，结束后自动走一次「读取 → 续读」（单轮仅 1 次，续读再申请留在卡片上）
       let autoReadMsg = null
@@ -39,6 +41,7 @@ const ASSISTANT_MEMORY_KIND_OPTIONS = [
           query: text, object,
           ...(scopePayload ? { scope: scopePayload } : {}),
           ...(pinList.length ? { pins: pinList } : {}),
+          ...(atts.length ? { attachments: atts } : {}),
           ...(lastUser ? { lastUser } : {}),
         })
         if (!sameProject()) return
@@ -55,6 +58,8 @@ const ASSISTANT_MEMORY_KIND_OPTIONS = [
         st.workspace = sent.workspace
         st.draft = ''
         st.scrollTop = 1e9
+        // 本轮附加只送这一轮：用户消息已保存进会话，立即清空（检索失败时没走到这里，附加保留可重试）
+        if (sentAttachCount) { st.attachments = []; st.scopePreview = null }
         const turnId = sent.message && (sent.message.turnId || (sent.message.turn && sent.message.turn.id) || '')
         if (!receipt.included || !receipt.included.length) {
           const scopeNote = scopePayload && scopePayload.bounded !== false ? '当前范围内的材料里' : '当前项目材料里'
@@ -62,7 +67,7 @@ const ASSISTANT_MEMORY_KIND_OPTIONS = [
           const reply = await postAssistantMessageRequest(pid, session.id, { role: 'assistant', content: noText, turnId, status: 'done', baseRevision: st.workspace.revision })
           if (!sameProject()) return
           st.workspace = reply.workspace
-          st.notice = ''
+          st.notice = sentAttachCount ? `本轮附加 ${sentAttachCount} 条已随本轮送入（发送后自动清空）` : ''
           return
         }
         const payload = assistantV2ChatPayload(object, historySession, text, receipt.included)
@@ -96,6 +101,7 @@ const ASSISTANT_MEMORY_KIND_OPTIONS = [
         st.scrollTop = 1e9
         {
           const notices = Array.isArray(receipt.notices) ? receipt.notices.filter(Boolean) : []
+          if (sentAttachCount) notices.push(`本轮附加 ${sentAttachCount} 条已随本轮送入（发送后自动清空）`)
           if (receipt.scope && receipt.scope.applied && receipt.scope.excluded) notices.push(`已按范围过滤：范围外 ${receipt.scope.excluded} 段未送入`)
           if (Array.isArray(invalidCitations) && invalidCitations.length) notices.push(`有 ${invalidCitations.length} 处引用编号不在本轮来源中（${invalidCitations.slice(0, 3).join('、')}），已在正文标注「未在来源中核实」`)
           st.notice = notices.join(' ')

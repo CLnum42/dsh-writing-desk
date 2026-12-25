@@ -334,12 +334,13 @@ async function runArtifactMutation({ busy, confirm, requestId, artifactId, call,
       const omitted = ref && ref.included === false
       const pinnedOrigin = !!ref && ref.origin === 'pin'
       const canLocate = ref && ['chapter', 'plan', 'outline', 'note', 'annotation', 'ref', 'refFulltext'].includes(ref.sourceType)
-      const previewable = ref && materialPeekPreviewable(ref)
+      // 右槽可开卡片时：笔记 / 批注 / 文献 / 正文 / 对话都可点开卡片；无右槽时仍只给模态可预览的类型加链接
+      const previewable = ref && (assistantRefCardSupports(ref) && assistantCardSurface() ? true : materialPeekPreviewable(ref))
       const titleText = (ref && (ref.title || ref.sourceId)) || '未命名来源'
       const titleNode = previewable
         ? h('button', {
-            class: 'wd-aw-ref-title is-link', type: 'button', dataset: { awRefOpen: '1' }, title: '预览这条素材（不离开当前写作现场）',
-            onClick: e => { if (e && e.stopPropagation) e.stopPropagation(); assistantV2OpenRefPreview(ref) },
+            class: 'wd-aw-ref-title is-link', type: 'button', dataset: { awRefOpen: '1' }, title: '在右栏打开这条引用（不离开当前对话）',
+            onClick: e => { if (e && e.stopPropagation) e.stopPropagation(); assistantV2OpenRefPreview(ref, e && e.currentTarget) },
           }, titleText)
         : h('span', { class: 'wd-aw-ref-title' }, titleText)
       const session = assistantV2ActiveSession()

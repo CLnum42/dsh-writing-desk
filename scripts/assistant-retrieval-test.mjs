@@ -213,7 +213,11 @@ let locatable = 0
   const longIdx = buildRetrievalIndex({ chapters: longCh, notes: [], refs: [] })
   const rLong = buildRetrievalReceipt(longIdx, { query: '切块测试', object: null, scope: { v: 1, bounded: true, items: [{ kind: 'chapter', id: 'c_long', role: 'read' }] } })
   const longRead = rLong.included.filter(x => x.origin === 'scope' && x.sourceId === 'c_long')
-  check('P1 scope：精读条目固定取索引前 2 段（每段 600 字）', longRead.length >= 1 && longRead.length <= 2, longRead.map(x => x.chunkId))
+  // 必送（read）：不再固定前 2 段×600 字，而是按整篇分段（单段 ≤2000 字）送入、单条最多 6000 字
+  const longReadChars = longRead.reduce((n, x) => n + (Number(x.chars) || 0), 0)
+  check('scope 必送：长章按 ≤2000 字段送入（超过旧的 2×600，单条不超过 6000 字）',
+    longRead.length >= 1 && longReadChars > 1200 && longReadChars <= 6000 && longRead.every(x => x.chars <= 2000),
+    longRead.map(x => [x.chunkId, x.chars]))
 
   const rUnbounded = buildRetrievalReceipt(index, { query: '人物对白 报道动词 笑道', object: null, scope: { ...scope, bounded: false } })
   check('P1 scope：bounded=false 时不过滤（范围外命中照常 included），回执 applied=false 且 excluded=0',
@@ -239,8 +243,8 @@ let locatable = 0
   check('P1 提示词：system 要求三段式（**依据素材** / **我的建议** / **素材没提到**）与 [R#] 只能用本轮编号',
     pr.system.includes('**依据素材**') && pr.system.includes('**我的建议**') && pr.system.includes('**素材没提到**')
       && pr.system.includes('[R1]') && pr.system.includes('素材没提到'))
-  check('P1 提示词：refs 里 origin=scope 的条目标注「（范围内精读）」，并声明编号范围 R1–R' + r.included.length,
-    pr.prompt.includes('（范围内精读）') && pr.prompt.includes('R1') && pr.prompt.includes(String(r.included.length)),
+  check('P1 提示词：refs 里 origin=scope 的条目标注「（范围内必送）」，并声明编号范围 R1–R' + r.included.length,
+    pr.prompt.includes('（范围内必送）') && pr.prompt.includes('R1') && pr.prompt.includes(String(r.included.length)),
     pr.prompt.slice(0, 240))
 }
 // ── P2：历史对话来源 / 全文笔记 / 预算档位 ──

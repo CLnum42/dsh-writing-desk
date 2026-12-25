@@ -13,10 +13,12 @@ import * as AssistantWriteback from '../assistant-writeback.js'
 import { createSnapshot } from '../versions.js'
 import { createAssistantAuxHandlers } from './assistant-aux.js'
 import { createAssistantApplyHandlers } from './assistant-apply.js'
-import { workspaceHttpError } from './assistant-common.js'
-import { findInvalidCitations } from '../assistant-scope.js'
+import { createAssistantContextReadHandlers } from './assistant-context-read.js'
+import { workspaceHttpError, parseRetrieveScope } from './assistant-common.js'
+import { findInvalidCitations, normalizeAttachments } from '../assistant-scope.js'
 import { validateRelationRows } from '../assistant-verify.js'
 import * as AssistantDigest from '../assistant-digest.js'
+import * as AssistantStructure from '../assistant-structure.js'
 import * as AssistantDraft from '../assistant-draft.js'
 import * as AssistantRelation from '../assistant-relation.js'
 import { draftFingerprint } from '../outline.js'
@@ -56,17 +58,6 @@ function validCitationCount(sources) {
     if (Number.isFinite(ci) && ci > n) n = ci
   }
   return n
-}
-
-/** 检索请求里的范围（scope）：与保存会话范围同一套校验；非法或超限转成 HTTP 错误。 */
-function parseRetrieveScope(raw) {
-  if (raw == null) return null
-  try {
-    return AssistantWorkspace.normalizeScopePatch(raw)
-  } catch (error) {
-    if (error instanceof AssistantWorkspace.AssistantWorkspaceError) throw workspaceHttpError(error.code, error.message, error.status)
-    throw error
-  }
 }
 
 export function createAssistantHandlers(shared) {
@@ -123,6 +114,7 @@ export function createAssistantHandlers(shared) {
 
   return {
     ...createAssistantAuxHandlers(shared),
+    ...createAssistantContextReadHandlers(shared),
     ...applyHandlers,
 
     async assistantChat(req, res, id, body) {
@@ -286,6 +278,7 @@ export function createAssistantHandlers(shared) {
       const rawPins = Array.isArray(b.pins) ? b.pins : []
       const pins = rawPins.map(AssistantWorkspace.normalizePinRef).filter(Boolean).slice(0, AssistantWorkspace.WORKSPACE_PINS_LIMIT)
       const scope = parseRetrieveScope(b.scope)
+      const attachments = normalizeAttachments(b.attachments)
       const budgetMode = ['read', 'draft', 'digest'].includes(b.budgetMode) ? b.budgetMode : 'qa'
       const withChats = aiRetainChats()
       const queries = AssistantContext.expandQueries(query, object, typeof b.lastUser === 'string' ? b.lastUser : '')
@@ -304,7 +297,7 @@ export function createAssistantHandlers(shared) {
       // 检索来源只含章节 / 规划 / 大纲 / 笔记 / 批注 / 文献题录与摘要（批次 6 起不含全文与资料片段）。
       const index = ProjectRetrievalIndex.buildProjectRetrievalIndex(store, id, { includeChats: withChats })
       const receipt = AssistantRetrieval.buildRetrievalReceipt(index, {
-        query, queries, object, pins: resolvedPins, budgetMode, scope,
+        query, queries, object, pins: resolvedPins, budgetMode, scope, attachments,
         ...(b.maxCandidates != null ? { maxCandidates: b.maxCandidates } : {}),
         ...(b.maxIncluded != null ? { maxIncluded: b.maxIncluded } : {}),
         ...(b.maxChars != null ? { maxChars: b.maxChars } : {}),
@@ -315,6 +308,23 @@ export function createAssistantHandlers(shared) {
       return { receipt }
     },
 
+
+    /** 发送前预检：不调模型、不改工作区；按真实预算档位模拟本轮附加 + 必送会送几段 / 多少字。 */
+    /** 保存上下文预设（素材集）：命名保存当前范围，可应用到任意会话。 */
+    async saveAssistantContextPreset(id, body) {
+      const b = body && typeof body === 'object' ? body : {}
+      return mutateWorkspace(id, b, doc => {
+        const result = AssistantWorkspace.saveContextPreset(doc, { id: b.id, name: b.name, scope: b.scope })
+        return { workspace: result.workspace, preset: result.preset }
+      })
+    },
+
+    async deleteAssistantContextPreset(id, presetId, body) {
+      return mutateWorkspace(id, body || {}, doc => {
+        const workspace = AssistantWorkspace.deleteContextPreset(doc, presetId)
+        return { workspace, deletedPresetId: presetId }
+      })
+    },
 
     async createAssistantSession(id, body) {
       const b = body && typeof body === 'object' ? body : {}

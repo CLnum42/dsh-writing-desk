@@ -180,6 +180,27 @@ function retrieveAssistantRequest(pid, body) {
   return api(`/projects/${pid}/assistant/retrieve`, { method: 'POST', body })
 }
 
+function previewAssistantScopeRequest(pid, body) {
+  return api(`/projects/${pid}/assistant/scope/preview`, { method: 'POST', body })
+}
+
+function searchAssistantContextRequest(pid, q, limit) {
+  const qs = `q=${encodeURIComponent(String(q || ''))}${limit ? `&limit=${encodeURIComponent(String(limit))}` : ''}`
+  return api(`/projects/${pid}/assistant/context-search?${qs}`)
+}
+
+function assistantSourceStructureRequest(pid, kind, id) {
+  return api(`/projects/${pid}/assistant/source-structure?kind=${encodeURIComponent(String(kind || ''))}&id=${encodeURIComponent(String(id || ''))}`)
+}
+
+function saveAssistantContextPresetRequest(pid, body) {
+  return api(`/projects/${pid}/assistant/presets`, { method: 'POST', body })
+}
+
+function deleteAssistantContextPresetRequest(pid, presetId, body) {
+  return api(`/projects/${pid}/assistant/presets/${encodeURIComponent(String(presetId || ''))}`, { method: 'DELETE', body: body || {} })
+}
+
 function postAssistantMessageRequest(pid, sessionId, body) {
   return api(`/projects/${pid}/assistant/sessions/${sessionId}/messages`, { method: 'POST', body })
 }

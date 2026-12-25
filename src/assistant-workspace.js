@@ -4,6 +4,7 @@ import {
   WORKSPACE_SCOPE_LIMIT, WORKSPACE_SCOPE_READ_LIMIT,
   cleanText, trimText, cleanId, cleanIso, nowIso, idFor, safeObject, fitsPayload, recentFirstByUpdatedAt,
   normalizeAssistantWorkspace, normalizeArtifact, normalizeArtifactItem, normalizeMessage, normalizePinList, normalizeScope,
+  normalizeContextPresets, WORKSPACE_CONTEXT_PRESETS_LIMIT,
 } from './assistant-workspace-schema.js'
 
 export * from './assistant-workspace-schema.js'
@@ -25,7 +26,7 @@ export function normalizeScopePatch(raw) {
     const id = cleanId(x.id ?? x.sourceId, 200)
     if (kind && id) readKeys.add(`${kind}|${id}`)
   }
-  if (readKeys.size > WORKSPACE_SCOPE_READ_LIMIT) fail('ASSISTANT_SCOPE_READ_LIMIT', `精读最多 ${WORKSPACE_SCOPE_READ_LIMIT} 项，其余请设为可检索`, 409)
+  if (readKeys.size > WORKSPACE_SCOPE_READ_LIMIT) fail('ASSISTANT_SCOPE_READ_LIMIT', `必送最多 ${WORKSPACE_SCOPE_READ_LIMIT} 项，其余请设为备查`, 409)
   const scope = normalizeScope(raw)
   if (rawItems.length && !scope) fail('ASSISTANT_SCOPE_INVALID', '范围条目无效（类型或 id 不合法）')
   return scope
@@ -99,6 +100,46 @@ export function deleteAssistantSession(workspace, sid, { now = nowIso() } = {}) 
   if (next.activeSessionId === sid) next.activeSessionId = next.sessions.length ? recentFirstByUpdatedAt(next.sessions)[0].id : ''
   return normalizeAssistantWorkspace(next, { now })
 }
+
+/** 保存上下文预设（同名覆盖 / 带 id 更新）；预览与范围共用 normalizeScopePatch 校验。 */
+export function saveContextPreset(workspace, raw = {}, { now = nowIso() } = {}) {
+  const doc = normalizeAssistantWorkspace(workspace, { now })
+  const scope = normalizeScopePatch(raw.scope)
+  if (!scope) fail('ASSISTANT_PRESET_EMPTY', '预设里没有可保存的范围条目')
+  const name = trimText(raw.name, 60)
+  if (!name) fail('ASSISTANT_PRESET_NAME_EMPTY', '预设名称不能为空')
+  const list = Array.isArray(doc.contextPresets) ? [...doc.contextPresets] : []
+  const id = cleanId(raw.id, 160)
+  let i = id ? list.findIndex(p => p.id === id) : list.findIndex(p => p.name === name)
+  if (i < 0) {
+    if (list.length >= WORKSPACE_CONTEXT_PRESETS_LIMIT) fail('ASSISTANT_PRESET_LIMIT', `最多保存 ${WORKSPACE_CONTEXT_PRESETS_LIMIT} 个上下文预设`, 409)
+    const preset = { id: id || idFor('cp'), name, updatedAt: now, scope }
+    list.push(preset)
+    const next = fresh(doc, now)
+    next.contextPresets = list
+    return { workspace: normalizeAssistantWorkspace(next, { now }), preset }
+  }
+  const preset = { ...list[i], name, updatedAt: now, scope }
+  if (id) preset.id = id
+  list[i] = preset
+  const next = fresh(doc, now)
+  next.contextPresets = list
+  return { workspace: normalizeAssistantWorkspace(next, { now }), preset }
+}
+
+export function deleteContextPreset(workspace, presetId, { now = nowIso() } = {}) {
+  const doc = normalizeAssistantWorkspace(workspace, { now })
+  const id = cleanId(presetId, 160)
+  const list = Array.isArray(doc.contextPresets) ? doc.contextPresets : []
+  if (!id || !list.some(p => p.id === id)) fail('ASSISTANT_PRESET_NOT_FOUND', '预设不存在', 404)
+  const next = fresh(doc, now)
+  const rest = list.filter(p => p.id !== id)
+  if (rest.length) next.contextPresets = rest
+  else delete next.contextPresets
+  return normalizeAssistantWorkspace(next, { now })
+}
+
+export { normalizeContextPresets }
 
 export function appendAssistantMessage(workspace, sid, rawMessage, { now = nowIso() } = {}) {
   const doc = normalizeAssistantWorkspace(workspace, { now })
