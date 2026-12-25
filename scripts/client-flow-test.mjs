@@ -3031,7 +3031,15 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     check('行内触发：[[cite:KEY, 查询 保留已有 key 并以后段文字筛选', !!tok2 && tok2.query === '访' && tok2.existing.length === 1 && tok2.existing[0] === 'ITEM1', tok2)
     const tok3 = client.detectInlineCiteToken(mkView('见 @访'))
     check('行内触发：空格后的 @ 触发引用', !!tok3 && tok3.mode === 'at' && tok3.query === '访' && tok3.text === '@访', tok3)
+    const tokCn1 = client.detectInlineCiteToken(mkView('这一段写完了。@访'))
+    const tokCn2 = client.detectInlineCiteToken(mkView('他停顿了一下，@闵福德'))
+    const tokCn3 = client.detectInlineCiteToken(mkView('见（@访'))
+    check('行内触发：中文句读 / 引号括号后的 @ 也触发引用（中文写作不空格）',
+      !!tokCn1 && tokCn1.mode === 'at' && tokCn1.query === '访' && tokCn1.text === '@访'
+      && !!tokCn2 && tokCn2.mode === 'at' && tokCn2.query === '闵福德' && !!tokCn3 && tokCn3.query === '访', { tokCn1, tokCn2, tokCn3 })
     check('行内触发：邮箱里的 @ 不触发', client.detectInlineCiteToken(mkView('someone@example')) === null)
+    check('行内触发：邮箱字符（点 / 加号 / 下划线 / 百分号 / 减号）后的 @ 不触发',
+      ['a.b@c', 'a+b@c', 'a_b@c', 'a%b@c', 'a-b@c'].every(x => client.detectInlineCiteToken(mkView(x)) === null))
     check('行内触发：非折叠选区不触发', client.detectInlineCiteToken({ state: { selection: { empty: false } } }) === null)
     const hits0 = client.richInlineCiteMatches('')
     const hits1 = client.richInlineCiteMatches('访谈')
@@ -3046,6 +3054,14 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
       { h0: hits0.length, h1: hits1.map(r => r.key), h2: hits2.map(r => r.key), h3: hits3.length })
     check('行内触发接线：章节编辑器变更时同步候选、替换触发串为结构化引用、释放时关浮层',
       body.includes('syncRichInlineCite(handle, current)') && body.includes('replaceRichEditorRangeWithCitation') && body.includes('insertRichCitationAtRange') && body.includes('closeRichInlineCitePop'))
+    const inlineScroll = /st\.onScroll = e => \{([\s\S]*?)\n\s*\}\n\s*st\.onResize/.exec(body)
+    check('行内引用浮层：滚动 / 缩放时跟随光标重定位，不再一滚动就关闭',
+      !!inlineScroll && inlineScroll[1].includes('scheduleRichInlineCitePosition(st)') && !inlineScroll[1].includes('closeRichInlineCitePop')
+      && body.includes('function scheduleRichInlineCitePosition') && body.includes("window.addEventListener('scroll', st.onScroll, true); window.addEventListener('resize', st.onResize)"))
+    check('行内引用浮层：失焦延后一拍确认，避免瞬态 blur 立刻关掉候选',
+      body.includes('function blurRichInlineCite') && body.includes('blurRichInlineCite(handle)'))
+    check('纯文本引用选择器：滚动 / 缩放时同样跟随光标重定位（不关闭、不留在原地）',
+      body.includes('function positionCitePicker') && body.includes('positionCitePicker(p.ta)') && body.includes("window.addEventListener('scroll', p.onScroll, true); window.addEventListener('resize', p.onResize)"))
   }
 }
 

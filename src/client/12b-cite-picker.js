@@ -3,6 +3,11 @@
 
     function closeCitePicker() {
       if (S.transient.pickerBlurTimer) { clearTimeout(S.transient.pickerBlurTimer); S.transient.pickerBlurTimer = null }
+      const p = S.transient.picker
+      if (p) {
+        try { if (p.onScroll) window.removeEventListener('scroll', p.onScroll, true) } catch { /* ignore */ }
+        try { if (p.onResize) window.removeEventListener('resize', p.onResize) } catch { /* ignore */ }
+      }
       if (S.transient.pickerEl) { S.transient.pickerEl.remove(); S.transient.pickerEl = null }
       S.transient.picker = null
     }
@@ -104,15 +109,41 @@
           ))
         })
       }
-      const rect = ta.getBoundingClientRect()
-      const c = caretCoords(ta, ta.selectionStart)
-      const w = S.transient.pickerEl.offsetWidth || 360
-      const hgt = S.transient.pickerEl.offsetHeight || 220
-      const left = Math.max(8, Math.min(rect.left + c.left, window.innerWidth - w - 8))
+      positionCitePicker(ta)
+      if (S.transient.picker !== p) return
+      if (!p.wired) {
+        p.wired = true
+        // 页面或编辑面滚动 / 缩放时只把选择器跟着光标挪，不关闭（写长文时光标自动滚动很常见）
+        p.onScroll = e => {
+          if (S.transient.picker !== p) return
+          const el = S.transient.pickerEl
+          if (e && e.target && el && el.contains(e.target)) return
+          positionCitePicker(p.ta)
+        }
+        p.onResize = () => { if (S.transient.picker === p) positionCitePicker(p.ta) }
+        try { window.addEventListener('scroll', p.onScroll, true); window.addEventListener('resize', p.onResize) } catch { /* ignore */ }
+      }
+    }
+
+    /** 把纯文本选择器贴到光标下方（放不下翻上方）；编辑面已滚出视口才关闭。 */
+    function positionCitePicker(ta) {
+      const p = S.transient.picker
+      const el = S.transient.pickerEl
+      if (!p || !el) return
+      const input = ta || p.ta
+      if (!input || typeof input.getBoundingClientRect !== 'function') return
+      const rect = input.getBoundingClientRect()
+      const vh = window.innerHeight || 768
+      if (rect.bottom < -4 || rect.top > vh + 4) { closeCitePicker(); return }
+      const c = caretCoords(input, input.selectionStart || 0)
+      const w = el.offsetWidth || 360
+      const hgt = el.offsetHeight || 220
+      const vw = window.innerWidth || 1024
+      const left = Math.max(8, Math.min(rect.left + c.left, vw - w - 8))
       let top = rect.top + c.top + c.height + 6
-      if (top + hgt > window.innerHeight - 8) top = Math.max(8, rect.top + c.top - hgt - 6)
-      S.transient.pickerEl.style.left = `${Math.round(left)}px`
-      S.transient.pickerEl.style.top = `${Math.round(top)}px`
+      if (top + hgt > vh - 8) top = Math.max(8, rect.top + c.top - hgt - 6)
+      el.style.left = `${Math.round(left)}px`
+      el.style.top = `${Math.round(top)}px`
     }
 
     /** Re-evaluate the unclosed [[ token before the caret: open, update or close the picker. */
@@ -126,8 +157,8 @@
       let m = /\[\[([^\[\]\n]*)$/.exec(before)
       let atMode = false
       if (!m) {
-        // `@` 触发：前面必须是行首 / 空白 / 常见左括号引号（避免邮箱、代码里的 @ 误触发）
-        const ma = /(^|[\s\u3000（(「『“"'‘《])@([^\s@\[\]{}，。；;、,.!?！？：:()（）“”"'‘’…—]{0,24})$/.exec(before)
+        // `@` 触发：行首 / 空白 / 标点（含中文句读、引号、括号）均可，只排除紧跟在英文邮箱字符后的 @
+        const ma = /(^|[^A-Za-z0-9._%+\-@])@([^\s@\[\]{}，。；;、,.!?！？：:()（）“”"'‘’…—]{0,24})$/.exec(before)
         if (ma) { m = ['@' + ma[2], ma[2]]; atMode = true }
       }
       if (!m) { closeCitePicker(); return }
@@ -140,8 +171,19 @@
       const existing = hasPrefix ? parts.slice(0, -1).map(s => s.trim()).filter(Boolean) : []
       const scope = citePickerScopeInfo(chapterId)
       const items = pickerMatches(query, scope)
-      const keepIndex = S.transient.picker && S.transient.picker.query === query ? Math.min(S.transient.picker.index, Math.max(0, items.length - 1)) : 0
-      S.transient.picker = { chapterId, tokenStart: pos - m[0].length, query, existing, items, index: keepIndex, scope }
+      const prev = S.transient.picker
+      const keepIndex = prev && prev.query === query ? Math.min(prev.index, Math.max(0, items.length - 1)) : 0
+      // 复用同一个对象：滚动 / 缩放监听只需装一次，关闭时统一摘掉
+      const p = prev || { wired: false, onScroll: null, onResize: null }
+      p.chapterId = chapterId
+      p.tokenStart = pos - m[0].length
+      p.query = query
+      p.existing = existing
+      p.items = items
+      p.index = keepIndex
+      p.scope = scope
+      p.ta = ta
+      S.transient.picker = p
       drawCitePicker(ta)
     }
 

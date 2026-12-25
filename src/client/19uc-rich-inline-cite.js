@@ -17,7 +17,25 @@
       try { if (st.pop && st.pop.parentNode) st.pop.parentNode.removeChild(st.pop) } catch { /* ignore */ }
       try { document.removeEventListener('mousedown', st.onOutside, true) } catch { /* ignore */ }
       try { document.removeEventListener('keydown', st.onKey, true) } catch { /* ignore */ }
-      try { if (st.onScroll) { window.removeEventListener('scroll', st.onScroll, true); window.removeEventListener('resize', st.onScroll) } } catch { /* ignore */ }
+      try { if (st.scrollRaf) { if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(st.scrollRaf); else clearTimeout(st.scrollRaf); st.scrollRaf = 0 } } catch { /* ignore */ }
+      try { if (st.onScroll) window.removeEventListener('scroll', st.onScroll, true) } catch { /* ignore */ }
+      try { if (st.onResize) window.removeEventListener('resize', st.onResize) } catch { /* ignore */ }
+    }
+
+    /** 失焦时延后一拍再确认：输入法组合、光标自动滚动等瞬态失焦不应把刚打开的候选关掉。 */
+    function blurRichInlineCite(handle) {
+      if (!handle) return
+      setTimeout(() => {
+        const st = S.transient.inlineCiteState
+        if (!st || st.handle !== handle) return
+        const ae = document.activeElement
+        if (ae && st.pop && (ae === st.pop || st.pop.contains(ae))) return
+        try { if (ae && handle.view && handle.view.dom && handle.view.dom.contains(ae)) return } catch { /* ignore */ }
+        if (ae && ae !== document.body && ae !== document.documentElement) { closeRichInlineCitePop(handle); return }
+        let focused = true
+        try { focused = typeof document.hasFocus === 'function' ? document.hasFocus() : true } catch { focused = true }
+        if (!focused) closeRichInlineCitePop(handle)
+      }, 0)
     }
 
     /** 匹配文献池（标题 / 作者 / 年份 / 期刊 / key / 摘要），标题命中优先；本章已引优先、本节限定内生效。最多 8 条。 */
@@ -62,8 +80,8 @@
       let m = /\[\[([^\[\]\n]*)$/.exec(before)
       if (m) raw = m[1]
       else {
-        // @：前面必须是行首 / 空白 / 常见左括号引号，避免邮箱、代码里的 @ 误触发
-        m = /(^|[\s\u3000（(「『“"'‘《])@([^\s@\[\]{}，。；;、,.!?！？：:()（）“”"'‘’…—]{0,24})$/.exec(before)
+        // @：前面是行首 / 空白 / 标点（含中文句读、引号、括号）都触发；只排除紧跟在英文邮箱字符后的 @，避免误触邮箱
+        m = /(^|[^A-Za-z0-9._%+\-@])@([^\s@\[\]{}，。；;、,.!?！？：:()（）“”"'‘’…—]{0,24})$/.exec(before)
         if (!m) return null
         mode = 'at'
         raw = m[2]
@@ -89,22 +107,38 @@
       }
     }
 
-    /** 把候选浮层摆到光标下方（放不下就翻到上方），左右夹在视口内。 */
+    /** 把候选浮层摆到光标下方（放不下就翻到上方），左右夹在视口内；光标已滚出视口则收起。 */
     function positionRichInlineCite() {
       const st = S.transient.inlineCiteState
-      if (!st || !st.pop) return
+      if (!st || !st.pop) return null
       let coords = null
       try { coords = st.handle.view.coordsAtPos(Math.min(st.token.end, st.handle.view.state.doc.content.size)) } catch { coords = null }
-      if (!coords) return
-      const w = st.pop.offsetWidth || 360
-      const hgt = st.pop.offsetHeight || 240
+      if (!coords) return null
       const vw = window.innerWidth || 1024
       const vh = window.innerHeight || 768
+      if (coords.bottom < -4 || coords.top > vh + 4) { closeRichInlineCitePop(st.handle); return null }
+      const w = st.pop.offsetWidth || 360
+      const hgt = st.pop.offsetHeight || 240
       let left = Math.max(8, Math.min(coords.left, vw - w - 8))
       let top = coords.bottom + 6
       if (top + hgt > vh - 8) top = Math.max(8, coords.top - hgt - 6)
       st.pop.style.left = Math.round(left) + 'px'
       st.pop.style.top = Math.round(top) + 'px'
+      return coords
+    }
+
+    /** 编辑器或窗口滚动 / 缩放时只把浮层跟着光标挪，不关闭（打字时浏览器自动滚动光标很常见）。 */
+    function scheduleRichInlineCitePosition(st) {
+      if (!st || !st.pop || S.transient.inlineCiteState !== st) return
+      if (st.scrollRaf) return
+      const run = () => {
+        st.scrollRaf = 0
+        if (S.transient.inlineCiteState !== st || !st.pop) return
+        positionRichInlineCite()
+      }
+      try {
+        st.scrollRaf = typeof requestAnimationFrame === 'function' ? requestAnimationFrame(run) : setTimeout(run, 16)
+      } catch { run() }
     }
 
     function renderRichInlineCite() {
@@ -113,6 +147,7 @@
       const items = st.items || []
       const info = st.scope || (st.scope = citePickerScopeInfo(st.chapterId))
       if (st.index >= items.length) st.index = Math.max(0, items.length - 1)
+      const keepScroll = st.pop.scrollTop || 0
       st.pop.innerHTML = ''
       const head = st.token.query
         ? `引用：${st.token.query}`
@@ -169,6 +204,19 @@
         h('kbd', null, 'Enter'), ' 插入引用 · ',
         h('kbd', null, 'Esc'), ' 取消',
       ))
+      st.pop.scrollTop = keepScroll
+      // 方向键 / 鼠标经过重绘后，让当前高亮项留在浮层可见区内（不滚动外层页面）
+      try {
+        const on = st.pop.querySelector('.wd-rich-cite-item.on')
+        if (on) {
+          const top = on.offsetTop || 0
+          const bottom = top + (on.offsetHeight || 0)
+          const viewTop = st.pop.scrollTop || 0
+          const viewH = st.pop.clientHeight || 0
+          if (top < viewTop) st.pop.scrollTop = top
+          else if (bottom > viewTop + viewH) st.pop.scrollTop = bottom - viewH
+        }
+      } catch { /* ignore */ }
       positionRichInlineCite()
     }
 
@@ -206,7 +254,7 @@
         const pop = h('div', { class: 'wd-inline-cite', role: 'dialog', 'aria-label': '插入文献引用' })
         st = S.transient.inlineCiteState = {
           handle, chapterId: chapter && chapter.id || (S.ui.selectedChapterId || ''), pop,
-          token, sig, items: [], index: 0, onOutside: null, onKey: null, onScroll: null,
+          token, sig, items: [], index: 0, onOutside: null, onKey: null, onScroll: null, onResize: null, scrollRaf: 0,
         }
         st.onOutside = e => {
           if (!S.transient.inlineCiteState || S.transient.inlineCiteState !== st) return
@@ -218,7 +266,11 @@
         st.onScroll = e => {
           if (!S.transient.inlineCiteState || S.transient.inlineCiteState !== st) return
           if (e && e.target && st.pop && st.pop.contains(e.target)) return
-          closeRichInlineCitePop(handle)
+          scheduleRichInlineCitePosition(st)
+        }
+        st.onResize = () => {
+          if (!S.transient.inlineCiteState || S.transient.inlineCiteState !== st) return
+          scheduleRichInlineCitePosition(st)
         }
         st.onKey = e => {
           if (!S.transient.inlineCiteState || S.transient.inlineCiteState !== st) return
@@ -251,7 +303,7 @@
         try { document.body.appendChild(pop) } catch { /* ignore */ }
         document.addEventListener('mousedown', st.onOutside, true)
         document.addEventListener('keydown', st.onKey, true)
-        try { window.addEventListener('scroll', st.onScroll, true); window.addEventListener('resize', st.onScroll) } catch { /* ignore */ }
+        try { window.addEventListener('scroll', st.onScroll, true); window.addEventListener('resize', st.onResize) } catch { /* ignore */ }
       }
       st.token = token
       st.sig = sig

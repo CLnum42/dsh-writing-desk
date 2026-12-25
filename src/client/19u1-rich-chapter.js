@@ -170,7 +170,8 @@ async function mountRichChapterEditor(chapter, host, opts = {}) {
         if (opts.onFocus) { try { opts.onFocus() } catch { /* ignore */ } }
       },
       onBlur() {
-        { try { closeRichInlineCitePop(handle) } catch { /* ignore */ } }
+        // 失焦延后一拍确认：输入法组合 / 光标自动滚动可能触发瞬时 blur，不能把刚弹出的引用候选立刻关掉
+        { try { blurRichInlineCite(handle) } catch { /* ignore */ } }
         { try { onRichEditorBlur() } catch { /* ignore */ } }
         if (opts.onBlur) { try { opts.onBlur() } catch { /* ignore */ } }
       },
