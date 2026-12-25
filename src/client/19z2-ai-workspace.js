@@ -377,6 +377,8 @@ async function runArtifactMutation({ busy, confirm, requestId, artifactId, call,
     /** R4「定位」：关掉侧层，回到笔记 / 文献 / 文件 / 章节原文；章节能用 locator 恢复选区。 */
     async function assistantV2LocateReference(ref) {
       if (!ref || !S.data.project) return
+      const pid = S.data.project.id
+      const gone = () => !S.data.project || S.data.project.id !== pid
       // 宽屏停靠（挤占式右栏）时不关闭助手：跳过去仍能继续看对话；只有覆盖层（窄屏 / 专注）才收起
       if (!assistantV2DockedRail()) {
         assistantV2State.open = false
@@ -385,11 +387,13 @@ async function runArtifactMutation({ busy, confirm, requestId, artifactId, call,
       try {
         if (ref.sourceType === 'note' || ref.sourceType === 'annotation') {
           await openNoteModal(ref.sourceId)
+          if (gone()) return
           return
         }
         if (ref.sourceType === 'ref') {
           if (S.ui.mode !== 'library') setSeg('inbox')
           await openLibDetail('ref', ref.sourceId)
+          if (gone()) return
           return
         }
         if (ref.sourceType === 'refFulltext') {
@@ -403,6 +407,7 @@ async function runArtifactMutation({ busy, confirm, requestId, artifactId, call,
           if (!hitRef) { toast('这条旧全文引用对应的文献已不在文献池里', 'warn'); return }
           if (S.ui.mode !== 'library') setSeg('inbox')
           await openLibDetail('ref', hitRef.key)
+          if (gone()) return
           return
         }
         if (ref.sourceType === 'fileChunk') {

@@ -35,15 +35,15 @@ function buildRichCommandToolbar(target, paintRef, extraClass, ariaLabel, opts) 
         insertBtn.setAttribute('aria-label', tip)
       }
       if (ctxBar) {
-        const info = cur && cur.handle
+        const info = cur && cur.handle && !projectIsArchived()
           ? richEditorTableInfo(cur.handle)
-          : { inTable, canMerge: false, canSplit: false, cells: 0 }
+          : { inTable: false, canMerge: false, canSplit: false, cells: 0 }
         ctxBar.style.display = info.inTable ? '' : 'none'
         ctxBar.classList.toggle('is-open', !!info.inTable)
         const mBtn = ctxBar.querySelector('[data-table-ctx="merge"]')
         const sBtn = ctxBar.querySelector('[data-table-ctx="split"]')
-        if (mBtn) mBtn.disabled = !info.canMerge
-        if (sBtn) sBtn.disabled = !info.canSplit
+        if (mBtn) mBtn.disabled = projectIsArchived() || !info.canMerge
+        if (sBtn) sBtn.disabled = projectIsArchived() || !info.canSplit
       }
       // 顶行历史按钮与工具栏共享同一份编辑器状态
       paintRichHistoryBars()
@@ -121,29 +121,29 @@ function buildRichCommandToolbar(target, paintRef, extraClass, ariaLabel, opts) 
     refBtn.setAttribute('aria-expanded', 'false')
     insertBtn = richToolbarButton(ic('insert', 14), '插入：表格、图片、公式', () => {
       const cur = target()
-      if (!cur || !cur.handle) return
+      if (!cur || !cur.handle || projectIsArchived()) return
       const inTable = richEditorInTable(cur.handle)
       const items = [
         { label: '表', desc: '插入 3×3 空表格，自动绑定表题', action: () => {
           const live = target()
-          if (live && live.handle) insertRichTableBlockAtTarget(live.handle)
+          if (live && live.handle && !projectIsArchived()) insertRichTableBlockAtTarget(live.handle)
         } },
         { label: '图', desc: '上传本地图片，自动绑定图题', action: () => {
           const live = target()
-          if (live && live.handle) insertRichImageFigure(live.handle)
+          if (live && live.handle && !projectIsArchived()) insertRichImageFigure(live.handle)
         } },
         { heading: '公式' },
         { label: '行内公式', desc: '插在光标所在句子里', action: () => {
           const live = target()
-          if (live && live.handle) insertRichMathAtTarget(live.handle, false)
+          if (live && live.handle && !projectIsArchived()) insertRichMathAtTarget(live.handle, false)
         } },
         { label: '独立公式', desc: '在当前段落后单独成块', action: () => {
           const live = target()
-          if (live && live.handle) insertRichMathAtTarget(live.handle, true)
+          if (live && live.handle && !projectIsArchived()) insertRichMathAtTarget(live.handle, true)
         } },
         { label: 'Zotero', desc: '从本章笔记的 Zotero 截图里选一张插入（点选时才固化到项目文件库）', action: () => {
           const live = target()
-          if (live && live.handle) openZoteroShotPicker(target)
+          if (live && live.handle && !projectIsArchived()) openZoteroShotPicker(target)
         } },
       ]
       if (inTable) {
@@ -185,7 +185,7 @@ function buildRichCommandToolbar(target, paintRef, extraClass, ariaLabel, opts) 
   // #9 表格上下文工具条：光标进入表格才出现，把最常用的列 / 行 / 合并 / 拆分 / 表头 / 更多摆在手边
   const runTableCmd = cmdName => () => {
     const live = target()
-    if (!live || !live.handle) return
+    if (!live || !live.handle || projectIsArchived()) return
     if (execRichEditorCommand(live.handle, cmdName)) scheduleSave()
     try { live.handle.focus() } catch { /* ignore */ }
     paint()
@@ -209,12 +209,13 @@ function buildRichCommandToolbar(target, paintRef, extraClass, ariaLabel, opts) 
     ctxBtn('表头', '切换当前行是否为表头行', runTableCmd('table_header_row'), 'header-row'),
     ctxBtn('表注', '在表格下方添加 / 编辑表注（数据来源等）', () => {
       const live = target()
-      if (!live || !live.handle) return
+      if (!live || !live.handle || projectIsArchived()) return
       if (insertRichEditorTableNote(live.handle)) scheduleSave()
       paintUnifiedBodyRichToolbar()
     }, 'note'),
     (() => {
       ctxMoreBtn = ctxBtn('更多…', '更多表格操作：上方插入、移动、对齐、底色、表头列、删除表格', () => {
+        if (projectIsArchived()) return
         openRichToolbarMenu(ctxMoreBtn, richTableOpItems(target), { label: '更多表格操作', restoreFocus })
       }, 'more')
       ctxMoreBtn.setAttribute('aria-haspopup', 'menu')

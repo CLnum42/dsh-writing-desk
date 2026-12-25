@@ -105,7 +105,8 @@ async function mountRichChapterEditor(chapter, host, opts = {}) {
           toast('图片不能超过 25MB', 'warn')
           throw new Error('图片不能超过 25MB')
         }
-        const r = await uploadFileRaw(file, file.name || '粘贴图片.png')
+        const r = await uploadFileRaw(file, file.name || '粘贴图片.png', undefined, pid)
+        if (!S.data.project || S.data.project.id !== pid) return null
         const rec = r && r.file
         if (!rec) throw new Error('上传失败')
         if (!S.data.files) S.data.files = []
@@ -113,7 +114,7 @@ async function mountRichChapterEditor(chapter, host, opts = {}) {
         return { fileId: rec.id, name: rec.name || file.name || '粘贴图片', caption: '' }
       },
       onPasteStart() { toast('正在上传图片…') },
-      onPasteError(e) { toast('粘贴图片失败：' + (e && e.message ? e.message : '未知错误'), 'err') },
+      onPasteError(e) { if (!S.data.project || S.data.project.id !== pid) return; toast('粘贴图片失败：' + (e && e.message ? e.message : '未知错误'), 'err') },
       onPasted(inserted) {
         try { if (handle && handle.view) hydrateRichMedia(handle.view.dom) } catch { /* ignore */ }
         try { scheduleSave() } catch { /* ignore */ }
@@ -447,13 +448,25 @@ function richHandleForMaterial(chapter) {
 /** 全文左栏跳转到某一节后，把焦点交给那一节的富文本编辑器（尚未挂载完则稍等重试一次）。 */
 function focusRichBodyEditor(chapterId) {
   if (!chapterId) return false
-  const entry = S.transient.richChapterEditors.get(chapterId)
-  if (entry && entry.mode === 'body' && entry.handle && entry.handle.view) {
+  const pid = S.data.project && S.data.project.id
+  const focusLive = entry => {
+    if (S.data.project && S.data.project.id !== pid) return false
+    if (S.transient.bodyFocusId && S.transient.bodyFocusId !== chapterId) return false
     S.transient.activeRichBodyId = chapterId
     paintUnifiedBodyRichToolbar()
     try { entry.handle.focus() } catch { /* ignore */ }
     return true
   }
+  const entry = S.transient.richChapterEditors.get(chapterId)
+  if (entry && entry.mode === 'body' && entry.handle && entry.handle.view) return focusLive(entry)
+  let tries = 6
+  const retry = () => {
+    if (tries-- <= 0 || !S.data.project || S.data.project.id !== pid) return
+    const live = S.transient.richChapterEditors.get(chapterId)
+    if (live && live.mode === 'body' && live.handle && live.handle.view) { focusLive(live); return }
+    setTimeout(retry, 40)
+  }
+  setTimeout(retry, 40)
   return false
 }
 

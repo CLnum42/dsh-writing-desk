@@ -68,6 +68,7 @@ const ASSISTANT_MEMORY_KIND_OPTIONS = [
         if (receipt.included && receipt.included.length && !requireModel()) return
         const historySession = session
         if (!session) session = await assistantV2EnsureServerSession()
+        if (!sameProject()) return
         if (!session) throw new Error('没有可用的助手会话')
         const sent = await postAssistantMessageRequest(pid, session.id, { role: 'user', content: text, turn: { object }, refs: receipt.candidates, baseRevision: st.workspace.revision })
         if (!sameProject()) return
@@ -87,6 +88,7 @@ const ASSISTANT_MEMORY_KIND_OPTIONS = [
         st.busy = 'send'
         render()
         const { finalText, needRequests, needQuestion } = await assistantV2CollectChatStream(pid, payload, st)
+        if (!sameProject()) return
         const reply = await postAssistantMessageRequest(pid, session.id, {
             role: 'assistant', content: finalText, turnId, status: 'done',
             ...(usedModel ? { model: usedModel } : {}),
@@ -119,13 +121,12 @@ const ASSISTANT_MEMORY_KIND_OPTIONS = [
           } catch (e) { st.error = '研究结论保存为成果失败：' + ((e && e.message) || String(e)) }
         }
       } catch (e) {
+        if (!sameProject()) return
         st.error = (e && e.message) || String(e)
         st.streamingText = ''
         toast('助手请求失败：' + st.error, 'err')
       } finally {
-        st.busy = ''
-        st.controller = null
-        render()
+        if (sameProject()) { st.busy = ''; st.controller = null; render() }
       }
       // 本轮回答完成且 busy 已复位后，自动读取申请的材料并续读一轮（读取失败会自动降级回原「阅读申请」卡）
       if (autoReadMsg) {
@@ -332,14 +333,15 @@ const ASSISTANT_MEMORY_KIND_OPTIONS = [
         if (!text) { toast('项目约定内容不能为空', 'warn'); return }
         saveBtn.disabled = true
         try {
-          const r = await patchAssistantMemoryRequest(S.data.project.id, item.id, { kind: kindSel.value, text })
+          const r = await patchAssistantMemoryRequest(pid, item.id, { kind: kindSel.value, text })
+          if (!assistantV2SameProject(pid)) return
           assistantV2State.memories = r && r.memory && Array.isArray(r.memory.items) ? r.memory.items : assistantV2State.memories
           closeModal(true)
           closeModal(true)
           assistantV2OpenMemoryDialog()
           render()
           toast('已更新这条项目约定；来源保留不变，不影响过去已保存的回答。')
-        } catch (e) { toast('更新项目约定失败：' + ((e && e.message) || String(e)), 'err'); saveBtn.disabled = false }
+        } catch (e) { if (assistantV2SameProject(pid)) { toast('更新项目约定失败：' + ((e && e.message) || String(e)), 'err'); saveBtn.disabled = false } }
       } }, '保存修改')
       showModal({
         title: '编辑项目约定', width: 560,
@@ -388,11 +390,12 @@ const ASSISTANT_MEMORY_KIND_OPTIONS = [
           saveBtn.disabled = true
           try {
             const r = await createAssistantMemoryRequest(pid, { kind: kindSel.value, text, source: { type: 'manual', label: String(sourceIn.value || '').trim() || '作者手动确认' } })
+            if (!assistantV2SameProject(pid)) return
             assistantV2State.memories = r && r.memory && Array.isArray(r.memory.items) ? r.memory.items : []
             render()
             closeModal()
             toast('已保存为项目约定；之后的提问会带入并显示采用范围。')
-          } catch (e) { toast('保存项目约定失败：' + ((e && e.message) || String(e)), 'err'); saveBtn.disabled = false }
+          } catch (e) { if (assistantV2SameProject(pid)) { toast('保存项目约定失败：' + ((e && e.message) || String(e)), 'err'); saveBtn.disabled = false } }
         },
       }, '保存为约定')
       const content = h('div', { class: 'wd-aw-memory-dialog' },
@@ -422,6 +425,7 @@ const ASSISTANT_MEMORY_KIND_OPTIONS = [
 
     function assistantV2OpenReviewerResponseDialog() {
       if (!S.data.project) return
+      const pid = S.data.project.id
       const area = h('textarea', {
         class: 'wd-input wd-form-textarea', rows: '8', maxlength: '16000', dataset: { awReviewerComments: '1' },
         placeholder: '粘贴审稿意见。一行一条；每行会成为一条回应任务。',
@@ -437,18 +441,20 @@ const ASSISTANT_MEMORY_KIND_OPTIONS = [
               .map((line, i) => ({ id: `rt_${i + 1}`, text: line.slice(0, 2000), status: 'pending' }))
             let session = assistantV2ActiveSession()
             if (!session) session = await assistantV2EnsureServerSession()
+            if (!assistantV2SameProject(pid)) return
             if (!session) throw new Error('没有可用的助手会话')
-            const created = await createAssistantArtifactRequest(S.data.project.id, {
+            const created = await createAssistantArtifactRequest(pid, {
                 sessionId: session.id, type: 'response_plan', title: `审稿回应 · ${tasks[0].text.slice(0, 22)}`,
                 payload: { kind: 'reviewer_response', comments: comments.slice(0, 16000), tasks, letter: '', model: '', generatedAt: '' },
-                baseRevision: assistantV2State.workspace.revision,
+                baseRevision: assistantV2State.workspace ? assistantV2State.workspace.revision : 0,
             })
+            if (!assistantV2SameProject(pid)) return
             assistantV2State.workspace = created.workspace
             assistantV2State.expandedArtifactId = created.artifact && created.artifact.id || ''
             assistantV2State.notice = `已把审稿意见拆成 ${tasks.length} 条任务。先核对任务，再点「生成回应稿」；不会自动写正文。`
             closeModal()
             render()
-          } catch (e) { toast('建立审稿任务失败：' + ((e && e.message) || String(e)), 'err'); btn.disabled = false }
+          } catch (e) { if (assistantV2SameProject(pid)) { toast('建立审稿任务失败：' + ((e && e.message) || String(e)), 'err'); btn.disabled = false } }
         },
       }, '拆成任务')
       const content = h('div', { class: 'wd-aw-memory-dialog' },
@@ -464,26 +470,30 @@ const ASSISTANT_MEMORY_KIND_OPTIONS = [
       if (st.busy || !st.workspace || !art || !S.data.project) return
       if (!art.payload || art.payload.kind !== 'reviewer_response') return
       if (!requireModel()) return
+      const pid = S.data.project.id
+      const baseRevision = st.workspace.revision
       const model = S.ui.model || {}
       st.busy = 'response'; st.error = ''; st.notice = ''
       render()
       try {
-        const r = await assistantReviewerResponseRequest(S.data.project.id, { comments: art.payload.comments || '', tasks: art.payload.tasks || [], provider: model.provider, model: model.model })
+        const r = await assistantReviewerResponseRequest(pid, { comments: art.payload.comments || '', tasks: art.payload.tasks || [], provider: model.provider, model: model.model })
+        if (!assistantV2SameProject(pid)) return
         const letter = String(r && r.text || '').trim()
         if (!letter) throw new Error('模型没有返回可用的回应稿')
-        const patched = await patchAssistantArtifactRequest(S.data.project.id, art.id, {
+        const patched = await patchAssistantArtifactRequest(pid, art.id, {
             payload: { ...art.payload, letter, model: r.model || '', generatedAt: r.generatedAt || new Date().toISOString() },
-            baseRevision: st.workspace.revision,
+            baseRevision,
         })
+        if (!assistantV2SameProject(pid)) return
         st.workspace = patched.workspace
         st.expandedArtifactId = art.id
         st.notice = '回应稿已保存；请核对真实修改与承诺。'
       } catch (e) {
+        if (!assistantV2SameProject(pid)) return
         st.error = (e && e.message) || String(e)
         toast('生成回应稿失败：' + st.error, 'err')
       } finally {
-        st.busy = ''
-        render()
+        if (assistantV2SameProject(pid)) { st.busy = ''; render() }
       }
     }
 
@@ -495,19 +505,22 @@ const ASSISTANT_MEMORY_KIND_OPTIONS = [
       if (!tasks[index]) return
       const nextStatus = status === 'done' ? 'done' : 'pending'
       const nextTasks = tasks.map((t, i) => i === index ? { ...t, status: nextStatus } : t)
+      const pid = S.data.project.id
+      const baseRevision = st.workspace.revision
       st.busy = 'responseTask'; st.error = ''; st.notice = ''
       render()
       try {
-        const r = await patchAssistantArtifactRequest(S.data.project.id, art.id, { payload: { ...art.payload, tasks: nextTasks }, baseRevision: st.workspace.revision })
+        const r = await patchAssistantArtifactRequest(pid, art.id, { payload: { ...art.payload, tasks: nextTasks }, baseRevision })
+        if (!assistantV2SameProject(pid)) return
         st.workspace = r.workspace
         st.notice = nextStatus === 'done' ? '已标为已完成（仅任务状态，不代表已改正文）。'
           : '已把这条审稿任务恢复为「待处理」。'
       } catch (e) {
+        if (!assistantV2SameProject(pid)) return
         st.error = (e && e.message) || String(e)
         toast('审稿任务状态更新失败：' + st.error, 'err')
       } finally {
-        st.busy = ''
-        render()
+        if (assistantV2SameProject(pid)) { st.busy = ''; render() }
       }
     }
 
@@ -524,6 +537,7 @@ const ASSISTANT_MEMORY_KIND_OPTIONS = [
         resultBox.replaceChildren(h('div', { class: 'wd-aw-muted' }, '正在检索…（只发送关键词，不发送正文或笔记）'))
         try {
           const r = await assistantWebSearchRequest(pid, q)
+          if (!assistantV2SameProject(pid)) return
           results = Array.isArray(r && r.results) ? r.results : []
           S.transient.lastWebQuery = String(r && r.query || q)
           const rows = results.map((it, i) => h('label', { class: 'wd-aw-web-result', dataset: { awWebResult: String(i) } },
@@ -541,22 +555,26 @@ const ASSISTANT_MEMORY_KIND_OPTIONS = [
               try {
                 let session = assistantV2ActiveSession()
                 if (!session) session = await assistantV2EnsureServerSession()
+                if (!assistantV2SameProject(pid)) return
                 if (!session) throw new Error('没有可用的助手会话')
                 const created = await createAssistantArtifactRequest(pid, { sessionId: session.id, type: 'web_search', title: `外部检索 · ${S.transient.lastWebQuery.slice(0, 28)}`,
                     payload: { kind: 'web_search', query: S.transient.lastWebQuery, provider: 'bing-rss', results: chosen, generatedAt: new Date().toISOString() },
-                    baseRevision: assistantV2State.workspace.revision })
+                    baseRevision: assistantV2State.workspace ? assistantV2State.workspace.revision : 0 })
+                if (!assistantV2SameProject(pid)) return
                 assistantV2State.workspace = created.workspace
                 assistantV2State.expandedArtifactId = created.artifact ? created.artifact.id : ''
                 assistantV2State.notice = '已把所选网页线索保存为外部检索成果（只作线索，不是证据，未改动正文）。'
                 closeModal()
                 render()
                 toast('已保存外部检索成果')
-              } catch (e) { toast('保存外部检索成果失败：' + ((e && e.message) || String(e)), 'err') }
+              } catch (e) { if (assistantV2SameProject(pid)) toast('保存外部检索成果失败：' + ((e && e.message) || String(e)), 'err') }
             } }, '保存所选线索为成果'),
           ))
         } catch (e) {
+          if (!assistantV2SameProject(pid)) return
           resultBox.replaceChildren(h('div', { class: 'wd-aw-error' }, (e && e.message) || String(e)))
         }
+        if (!assistantV2SameProject(pid)) return
         searchBtn.disabled = false
       } }, '检索')
       qIn.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); searchBtn.click() } })

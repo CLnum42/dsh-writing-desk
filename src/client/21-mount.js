@@ -201,7 +201,7 @@
         try { hostLayout.toggleSidebar(); autoCollapsedHostSidebar = false } catch { /* ignore */ }
       }
       render()
-      if (!next) toast('已关闭自动收起：DSH 侧栏已展开')
+      if (!next && hostLayout && !hostSidebarCollapsed()) toast('已关闭自动收起：DSH 侧栏已展开')
     }
 
     /**

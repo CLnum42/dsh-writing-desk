@@ -377,11 +377,17 @@
       )
     }
 
+    function assistantV2SameProject(pid) {
+      return !!(pid && S.data.project && S.data.project.id === pid && assistantV2State.projectId === pid)
+    }
+
     async function assistantV2EnsureServerSession() {
       const existing = assistantV2ActiveSession()
       if (existing) return existing
       if (!S.data.project || !assistantV2State.workspace) return null
-      const r = await createAssistantSessionRequest(S.data.project.id, { title: '新对话', baseRevision: assistantV2State.workspace.revision })
+      const pid = S.data.project.id
+      const r = await createAssistantSessionRequest(pid, { title: '新对话', baseRevision: assistantV2State.workspace.revision })
+      if (!assistantV2SameProject(pid)) return null
       assistantV2State.workspace = r.workspace
       return r.session || assistantV2ActiveSession()
     }

@@ -294,7 +294,7 @@
         toast('已跳过阅读申请：助手不会读取这些材料')
         return true
       } catch (e) {
-        toast('跳过阅读申请失败：' + ((e && e.message) || String(e)), 'err')
+        if (S.data.project && S.data.project.id === pid && st.projectId === pid) toast('跳过阅读申请失败：' + ((e && e.message) || String(e)), 'err')
         return false
       }
     }
@@ -339,6 +339,7 @@
         const payload = assistantV2ChatPayload(assistantV2CurrentObject(), sessionNow, assistantV2ReadFollowQuestion(msg), included)
         const usedModel = payload.provider && payload.model ? { provider: payload.provider, model: payload.model } : null
         const { finalText, needRequests, needQuestion } = await assistantV2CollectChatStream(pid, payload, st)
+        if (!sameProject()) return false
         const turnId = msg.turnId || (msg.turn && msg.turn.id) || ''
         const reply = await postAssistantMessageRequest(pid, session.id, {
             role: 'assistant', content: finalText, turnId, status: 'done', origin: 'read', refs,
@@ -355,6 +356,7 @@
         else toast(needRequests.length ? '已读申请材料并续读；助手又提出新的阅读申请' : '已读取申请的材料并续读回答')
         return true
       } catch (e) {
+        if (!sameProject()) return false
         if (auto && !marked) {
           // 自动读取失败：降级回原「阅读申请」确认卡（不标 done），让作者手动决定
           st.notice = '自动读取没有成功，已保留回答下方的「阅读申请」，可手动允许并继续。'

@@ -255,7 +255,7 @@
         render()
         return true
       } catch (e) {
-        toast('保存钉住参考失败：' + ((e && e.message) || String(e)), 'err')
+        if (S.data.project && S.data.project.id === pid && st.projectId === pid) toast('保存钉住参考失败：' + ((e && e.message) || String(e)), 'err')
         return false
       }
     }

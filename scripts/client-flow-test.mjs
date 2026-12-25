@@ -230,6 +230,7 @@ function makeFetch() {
     const awReply = (doc, extra) => { server.aiWorkspace = doc; return json(Object.assign({ workspace: JSON.parse(JSON.stringify(doc)) }, extra || {})) }
     if (method === 'GET' && p === '/projects/p1/assistant/workspace') return json({ workspace: JSON.parse(JSON.stringify(awDoc())) })
     if (method === 'POST' && p === '/projects/p1/assistant/sessions') {
+      if (server.assistantSessionGate) await server.assistantSessionGate
       const doc = awDoc()
       if (body.baseRevision != null && Number(body.baseRevision) !== doc.revision) return json({ error: '工作区冲突', code: 'ASSISTANT_WORKSPACE_CONFLICT', currentRevision: doc.revision }, 409)
       const at = awStamp()
@@ -317,6 +318,7 @@ function makeFetch() {
       return json({ workspace: {}, removed: true })
     }
     if (awArtHit && method === 'PATCH') {
+      if (server.assistantPatchArtifactGate) await server.assistantPatchArtifactGate
       const doc = awDoc(); const art = doc.artifacts.find(a => a.id === awArtHit[1])
       if (!art) return json({ error: '成果不存在' }, 404)
       if (body.baseRevision != null && Number(body.baseRevision) !== doc.revision) return json({ error: '工作区冲突', code: 'ASSISTANT_WORKSPACE_CONFLICT', currentRevision: doc.revision }, 409)
@@ -566,6 +568,7 @@ function makeFetch() {
       return json({ references: refs, receipt: { budgetMode: 'read', includedCount: refs.length, omittedCount: 0, usedChars: refs.reduce((a, r) => a + r.chars, 0), maxTotalChars: 8000, truncatedCount: 0, dropped: 0 } })
     }
     if (method === 'POST' && p === '/projects/p1/assistant/reviewer-response') {
+      if (server.assistantReviewerResponseGate) await server.assistantReviewerResponseGate
       return json({ text: '回应稿草稿：\n1. 已核对审稿意见。\n2. 后续补强将按任务推进。', model: (body && body.model) || 'mock-fast', generatedAt: '2026-12-21T23:30:00.000Z' })
     }
     if (method === 'POST' && p === '/projects/p1/assistant/chat') {
@@ -708,6 +711,7 @@ function makeFetch() {
     }
     if (method === 'POST' && p === '/trash/restore') return json({ type: body.type, chapterId: 'c_restored', movedToRoot: false })
     if (method === 'GET' && p.startsWith('/data/writing-activity')) {
+      if (server.writingActivityFail) return json({ error: '模拟写作记录读取失败' }, 500)
       const def = {
         range: { from: '2025-12-22', to: '2026-12-21', days: 365 }, today: '2026-12-21',
         projects: [
@@ -1491,6 +1495,7 @@ const factorySrc = `
     assistantV2ApplyArtifact, assistantV2UndoArtifact, assistantV2ReviewStale, assistantV2ProposalStale,
     releaseLiveRichChapterEditors,
     assistantV2ResearchPrompt, assistantV2GenerateResponseLetter, assistantV2RemoveMemory, assistantV2SaveMessageAsNote,
+    assistantV2EnsureServerSession, createCommentFromSelection, deleteComment, aiTasksNormalizeFilter, aiTasksModalAlive,
     setShellOverlay, appPref, saveAppPrefs, focusEscHandler, migrateR6AssistantDefaultOn,
     ASSISTANT_PANE_LIMITS, ASSISTANT_OVERLAY_LIMITS, aiWidthPref, setAiWidth, aiPaneWidthPx, aiOverlayWidthPx, aiOverlayEditable,
     nudgeAiWidth, applyAiWidthChange, renderPaneSplitter, startAiOverlayResize, applyAiOverlayWidth, onAiOverlayHandleKey,
@@ -10829,6 +10834,122 @@ function cardsBeforeProjects(home) {
   client.assistantV2State.expandedArtifactId = saved87.awExpanded
   if (saved87.serverAw === undefined) delete server.aiWorkspace
   else server.aiWorkspace = saved87.serverAw
+  client.render(); await sleep(5)
+}
+
+/* ── 第 88 轮：遗留候选批量收口（会话创建、批注归档、任务筛选、写作记录失败、回应稿切项目、粘贴图片） ── */
+{
+  // 1) 会话创建在途切项目：不得覆盖新项目工作区
+  const saved88 = {
+    project: S.data.project, archivedAt: S.data.project && S.data.project.archivedAt,
+    ws: client.assistantV2State.workspace, pid: client.assistantV2State.projectId,
+    aw: server.aiWorkspace ? JSON.parse(JSON.stringify(server.aiWorkspace)) : undefined,
+    act: S.cache.writingActivity, at: S.cache.writingActivityAt, err: S.cache.writingActivityError,
+  }
+  S.data.project = { id: 'p1', name: '旧项目' }
+  client.assistantV2State.projectId = 'p1'
+  client.assistantV2State.workspace = { revision: 3, sessions: [], artifacts: [], activeSessionId: '' }
+  server.aiWorkspace = { schema: 1, revision: 3, updatedAt: '', sessions: [], artifacts: [], memories: [] }
+  let release88 = null
+  server.assistantSessionGate = new Promise(res => { release88 = res })
+  const p88 = client.assistantV2EnsureServerSession()
+  await sleep(10)
+  S.data.project = { id: 'p2', name: '新项目' }
+  client.assistantV2State.projectId = 'p2'
+  const newWs88 = { revision: 1, sessions: [], artifacts: [] }
+  client.assistantV2State.workspace = newWs88
+  if (release88) release88()
+  server.assistantSessionGate = null
+  const sess88 = await p88
+  check('第 88 轮：会话创建在途切项目，旧项目返回的 workspace 不覆盖新项目，返回 null',
+    sess88 === null && client.assistantV2State.workspace === newWs88 && client.assistantV2State.projectId === 'p2',
+    { sess88, sameWs: client.assistantV2State.workspace === newWs88 })
+  S.data.project = saved88.project
+  client.assistantV2State.projectId = saved88.pid
+  client.assistantV2State.workspace = saved88.ws
+  if (saved88.aw === undefined) delete server.aiWorkspace
+  else server.aiWorkspace = saved88.aw
+
+  // 2) 归档项目禁止新建选区批注
+  S.data.project = { id: 'p1', name: '归档项目', archivedAt: '2026-12-20T00:00:00.000Z' }
+  S.data.outline = [{ id: 'c88', title: '章', draft: '正文内容', comments: [], children: [] }]
+  const cm88 = client.createCommentFromSelection({ chapterId: 'c88', start: 0, end: 2 })
+  check('第 88 轮：归档项目里从选区新建批注被拒绝，不写入 comments', cm88 === null && !(S.data.outline[0].comments && S.data.outline[0].comments.length), cm88)
+  S.data.project.archivedAt = ''
+
+  // 3) AI 任务类型筛选：该类型删光后回落全部
+  const st88 = { route: 'outline', tasks: [{ route: 'plan' }] }
+  client.aiTasksNormalizeFilter(st88)
+  const routeFallback88 = st88.route === 'all'
+  const st88b = { route: 'outline', tasks: [{ route: 'outline' }, { route: 'plan' }] }
+  client.aiTasksNormalizeFilter(st88b)
+  check('第 88 轮：按类型筛选后该类型任务删光，筛选条件自动回落到全部类型；仍有该类型时保持',
+    routeFallback88 && st88b.route === 'outline' && client.aiTasksModalAlive({ pid: 'p1' }) === false, { route: st88.route, keep: st88b.route })
+
+  // 4) 写作记录读取失败不推进时间戳，允许下次进入重试
+  S.cache.writingActivity = null
+  S.cache.writingActivityAt = 123
+  S.cache.writingActivityError = ''
+  server.writingActivityFail = true
+  await client.loadHomeWritingActivity(true)
+  server.writingActivityFail = false
+  check('第 88 轮：写作记录接口失败且无缓存时不把 writingActivityAt 设为当前时间，错误可立即重试',
+    S.cache.writingActivityAt === 0 && !!S.cache.writingActivityError && client.homeWritingActivityStale() === true,
+    { at: S.cache.writingActivityAt, err: S.cache.writingActivityError })
+  S.cache.writingActivity = saved88.act; S.cache.writingActivityAt = saved88.at; S.cache.writingActivityError = saved88.err
+
+  // 5) 生成回应稿在途切项目：旧项目成果不覆盖新项目
+  const saved88b = {
+    ws: client.assistantV2State.workspace, pid: client.assistantV2State.projectId,
+    busy: client.assistantV2State.busy, expanded: client.assistantV2State.expandedArtifactId,
+    aw: server.aiWorkspace ? JSON.parse(JSON.stringify(server.aiWorkspace)) : undefined,
+  }
+  const art88 = { id: 'art88', type: 'response_plan', status: 'ready', version: 1, payload: { kind: 'reviewer_response', comments: '意见', tasks: [{ id: 'rt_1', text: '改', status: 'pending' }], letter: '' } }
+  const sess88b = { id: 's88b', title: '回应会话', messages: [], pins: [] }
+  S.data.project = { id: 'p1', name: '旧项目回应稿测试' }
+  S.ui.model = { provider: 'mock', model: 'mock-model' }
+  client.assistantV2State.projectId = 'p1'
+  client.assistantV2State.workspace = { revision: 9, activeSessionId: 's88b', sessions: [sess88b], artifacts: [art88] }
+  client.assistantV2State.busy = ''
+  server.aiWorkspace = { schema: 1, revision: 9, updatedAt: '', sessions: [JSON.parse(JSON.stringify(sess88b))], artifacts: [JSON.parse(JSON.stringify(art88))], memories: [] }
+  let release88b = null
+  server.assistantReviewerResponseGate = new Promise(res => { release88b = res })
+  const p88b = client.assistantV2GenerateResponseLetter(art88)
+  await sleep(15)
+  S.data.project = { id: 'p2', name: '新项目回应稿测试' }
+  client.assistantV2State.projectId = 'p2'
+  const newWs88b = { revision: 1, sessions: [], artifacts: [] }
+  client.assistantV2State.workspace = newWs88b
+  client.assistantV2State.busy = 'revise'
+  client.assistantV2State.expandedArtifactId = 'art_new_keep88'
+  if (release88b) release88b()
+  server.assistantReviewerResponseGate = null
+  await p88b
+  await sleep(15)
+  check('第 88 轮：生成回应稿在途切项目，旧项目工作区/展开成果不覆盖新项目，也不清新项目忙状态',
+    client.assistantV2State.workspace === newWs88b && client.assistantV2State.expandedArtifactId === 'art_new_keep88'
+      && client.assistantV2State.busy === 'revise',
+    { ws: client.assistantV2State.workspace, expanded: client.assistantV2State.expandedArtifactId, busy: client.assistantV2State.busy })
+  client.assistantV2State.workspace = saved88b.ws
+  client.assistantV2State.projectId = saved88b.pid
+  client.assistantV2State.busy = saved88b.busy
+  client.assistantV2State.expandedArtifactId = saved88b.expanded
+  if (saved88b.aw === undefined) delete server.aiWorkspace
+  else server.aiWorkspace = saved88b.aw
+  S.data.project = saved88.project
+
+  // 6) 富文本粘贴图片上传显式带原项目 id，返回后校验项目
+  const pasteSrc88 = readClientFile('19u1-rich-chapter.js')
+  check('第 88 轮：富文本粘贴图片上传固定传原项目 id，并在 await 返回后校验项目仍一致',
+    /uploadFileRaw\(file, file\.name \|\| '粘贴图片\.png', undefined, pid\)/.test(pasteSrc88)
+      && /if \(!S\.data\.project \|\| S\.data\.project\.id !== pid\) return null/.test(pasteSrc88),
+    pasteSrc88.slice(pasteSrc88.indexOf('onPasteImage'), pasteSrc88.indexOf('onPasteImage') + 700))
+  const noteOpen88 = readClientFile('09-actions-notes.js')
+  const focusBody88 = readClientFile('19u1-rich-chapter.js')
+  check('第 88 轮：打开笔记弹窗异步等待后校验原项目；全文跳转聚焦富文本未挂载完会短暂重试',
+    /async function openNoteModal\(noteId\)[\s\S]{0,900}const pid = S\.data\.project\.id[\s\S]{0,500}if \(!sameProject\(\)\) return/.test(noteOpen88)
+      && /function focusRichBodyEditor\(chapterId\)[\s\S]{0,900}let tries = 6[\s\S]{0,500}setTimeout\(retry, 40\)/.test(focusBody88),
+    { note: noteOpen88.includes('const sameProject = ()'), focus: focusBody88.includes('let tries = 6') })
   client.render(); await sleep(5)
 }
 

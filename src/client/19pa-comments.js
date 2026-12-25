@@ -224,6 +224,7 @@
     }
 
     function createCommentFromSelection(sel) {
+      if (projectIsArchived()) { toast('项目已归档，当前为只读；取消归档后才能添加注释', 'warn'); return null }
       if (!sel || !sel.chapterId) return null
       const hit = findChapter(S.data.outline || [], sel.chapterId)
       if (!hit) return null
@@ -477,6 +478,7 @@
 
     async function deleteComment(chapterId, commentId) {
       if (projectIsArchived()) { toast('项目已归档，当前为只读；取消归档后才能删除注释', 'warn'); return false }
+      const pid = S.data.project && S.data.project.id
       const hit = findChapter(S.data.outline || [], chapterId)
       if (!hit) return
       const chapter = hit.node
@@ -492,6 +494,8 @@
         danger: true,
       })
       if (!ok) return
+      if (!S.data.project || S.data.project.id !== pid) return false
+      if (projectIsArchived()) { toast('项目已归档，当前为只读；取消归档后才能删除注释', 'warn'); return false }
       const markerNum = Number(comment.marker) || 0
       chapter.comments = list.filter(c => c.id !== commentId)
       if (!chapter.comments.length) delete chapter.comments

@@ -115,13 +115,14 @@
       const mirror = h('div', { class: 'wd-paper-mirror', 'aria-hidden': 'true' })
       const savedHeight = subtree ? 0 : S.transient.bodyHeights.get(node.id)
       const ta = h('textarea', {
-        class: 'wd-draft wd-body-draft', spellcheck: 'false',
+        class: 'wd-draft wd-body-draft', spellcheck: 'false', readOnly: projectIsArchived(),
         placeholder: '在这里写这一节的正文（Markdown）…输入 [[ 可插入文献引用',
         'aria-label': `${nodeTitle(node, 0)} 正文`,
         'data-focus-key': 'draft:' + node.id,
         dataset: { chapterId: node.id },
         style: savedHeight ? { height: savedHeight + 'px' } : {},
       })
+      if (projectIsArchived()) ta.readOnly = true
       mirror.dataset.chapterId = node.id
       ta.value = String(node.draft || '')
       buildPaperMirror(mirror, ta.value)
@@ -135,7 +136,9 @@
         if (!subtree) S.transient.bodyHeights.set(node.id, hgt)
       }
       ta.addEventListener('input', () => {
+        if (projectIsArchived()) { ta.value = String(node.draft || ''); return }
         node.draft = ta.value
+        try { renumberChapterComments(node) } catch { /* ignore */ }
         scheduleSave()
         if (subtree) { refreshDraftMeta(); refreshChapterCommitButton(node) }
         else refreshBodyMeta(node.id)

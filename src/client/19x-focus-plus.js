@@ -179,6 +179,7 @@
           source(focusCrackleBuffer(ctx)).connect(filter('lowpass', 2400)).connect(crackle).connect(master)
           nodes.push(crackle)
         } else {
+          try { if (ctx.close) ctx.close() } catch { /* ignore */ }
           return false
         }
         master.gain.value = target

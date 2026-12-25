@@ -114,10 +114,13 @@
       const banner = h('div', { class: 'wd-form-hint wd-fileloc-hint' }, '正在读取原文…')
       const pre = h('pre', { class: 'wd-filepre wd-filepre-locate' })
       const body = h('div', { class: 'wd-fileloc' }, banner, pre)
+      let closed = false
+      const alive = () => !closed && !!(S.data.project && S.data.project.id === pid)
       showModal({
         title: `回到原文 · ${file.name}`,
         width: 860,
         content: body,
+        onClose: () => { closed = true },
         footer: [
           h('span', { class: 'grow' }),
           h('button', { class: 'wd-btn', title: '用系统默认程序打开这份原文件', onClick: () => openExternal('file', file.id) }, ic('external', 13), '用默认应用打开原文件'),
@@ -143,8 +146,10 @@
         ? Promise.resolve(cachedText)
         : fetchFileTextRequest(pid, file.id).then(r => {
             const txt = (r && r.text) || ''
-            S.cache.fileText = S.cache.fileText || {}
-            S.cache.fileText[file.id] = txt
+            if (alive()) {
+              S.cache.fileText = S.cache.fileText || {}
+              S.cache.fileText[file.id] = txt
+            }
             return txt
           })
       // 现切一块原文段落作定位锚：笔记正文被改过时，原始段落仍能把位置找回来
@@ -155,8 +160,9 @@
         })
         .catch(() => '')
       Promise.all([textReq, candReq])
-        .then(([text, orig]) => render(text, orig))
+        .then(([text, orig]) => { if (alive()) render(text, orig) })
         .catch(e => {
+          if (!alive()) return
           banner.className = 'wd-err-text'
           banner.textContent = '读取原文失败：' + (e && e.message ? e.message : String(e))
         })

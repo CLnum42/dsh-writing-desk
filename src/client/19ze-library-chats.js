@@ -168,7 +168,7 @@
           refreshRegion('lib')
           return null
         }
-        toast('对话操作失败：' + ((e && e.message) || String(e)), 'err')
+        if (S.data.project && S.data.project.id === pid) toast('对话操作失败：' + ((e && e.message) || String(e)), 'err')
         return null
       }
     }
@@ -189,6 +189,7 @@
       const cur = S.ui.libDetail
       if (cur && cur.kind === 'chat' && cur.id === sid) return
       if (!(await flushLibDetailNote())) return
+      if (!S.data.project || S.data.project.id !== pid) return
       S.transient.libChatsState.editingId = ''
       S.transient.libChatsState.editDraft = ''
       S.transient.libChatsState.editError = ''

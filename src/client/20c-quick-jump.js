@@ -336,6 +336,7 @@
       }
       if (!isTable) return true
       const safeId = tid.replace(/["\\]/g, '')
+      const pid = S.data.project.id
       const flash = tries => {
         let el = null
         try { el = document.querySelector(`.wd-rd-tablecap[data-tablecap-id="${safeId}"]`) } catch { el = null }
@@ -343,7 +344,7 @@
           try { el.scrollIntoView({ block: 'center' }) } catch { /* ignore */ }
           try {
             el.classList.add('is-xref-target')
-            setTimeout(() => { try { el.classList.remove('is-xref-target') } catch { /* ignore */ } }, 1600)
+            setTimeout(() => { if (!S.data.project || S.data.project.id !== pid) return; try { el.classList.remove('is-xref-target') } catch { /* ignore */ } }, 1600)
           } catch { /* ignore */ }
           return true
         }

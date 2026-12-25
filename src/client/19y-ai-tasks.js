@@ -32,22 +32,31 @@
       })
     }
 
+    function aiTasksModalAlive(st) {
+      return !!(st && S.transient.aiTasksModalState === st && S.data.project && S.data.project.id === st.pid)
+    }
+
+    function aiTasksNormalizeFilter(st) {
+      if (st && st.route && st.route !== 'all' && !(st.tasks || []).some(t => t.route === st.route)) st.route = 'all'
+    }
+
     async function loadAiTasks() {
       const st = S.transient.aiTasksModalState
-      if (!st) return
+      if (!st || !aiTasksModalAlive(st)) return
       st.loading = true
       st.error = ''
       paintAiTasksModal()
       try {
         const r = await fetchAiTasksRequest(st.pid)
-        if (!S.transient.aiTasksModalState || S.transient.aiTasksModalState !== st) return
+        if (!aiTasksModalAlive(st)) return
         st.tasks = Array.isArray(r.tasks) ? r.tasks : []
         st.labels = r.labels && typeof r.labels === 'object' ? r.labels : {}
+        aiTasksNormalizeFilter(st)
         st.loading = false
         st.loaded = true
         paintAiTasksModal()
       } catch (e) {
-        if (S.transient.aiTasksModalState !== st) return
+        if (!aiTasksModalAlive(st)) return
         st.loading = false
         st.error = (e && e.message) || String(e)
         paintAiTasksModal()
@@ -72,14 +81,16 @@
               confirmText: '清空记录',
               danger: true,
             })
-            if (!ok) return
+            if (!ok || !aiTasksModalAlive(st)) return
             try {
               await clearAiTasksRequest(st.pid)
+              if (!aiTasksModalAlive(st)) return
               st.tasks = []
               st.expanded = ''
+              st.route = 'all'
               paintAiTasksModal()
               toast('AI 任务记录已清空')
-            } catch (e) { toast((e && e.message) || '清空失败', 'err') }
+            } catch (e) { if (aiTasksModalAlive(st)) toast((e && e.message) || '清空失败', 'err') }
           } }, '清空记录'),
           h('span', { class: 'grow' }),
           h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '关闭'),
@@ -140,11 +151,13 @@
               h('button', { class: 'wd-iconbtn wd-aitask-del', type: 'button', title: '删除这条任务记录', 'aria-label': '删除这条任务记录', onClick: async () => {
                 try {
                   await deleteAiTaskRequest(st.pid, t.id)
+                  if (!aiTasksModalAlive(st)) return
                   st.tasks = st.tasks.filter(x => x.id !== t.id)
                   if (st.expanded === t.id) st.expanded = ''
+                  aiTasksNormalizeFilter(st)
                   paintAiTasksModal()
                   toast('已删除这条 AI 任务记录')
-                } catch (e) { toast((e && e.message) || '删除失败', 'err') }
+                } catch (e) { if (aiTasksModalAlive(st)) toast((e && e.message) || '删除失败', 'err') }
               } }, ic('trash', 13)),
             ),
           ),

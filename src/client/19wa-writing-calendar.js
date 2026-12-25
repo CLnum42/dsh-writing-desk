@@ -45,10 +45,10 @@
         const r = await fetchWritingActivityRequest()
         S.cache.writingActivity = r || null
         S.cache.writingActivityError = ''
+        S.cache.writingActivityAt = Date.now()
       } catch (e) {
-        if (!S.cache.writingActivity) S.cache.writingActivityError = (e && e.message) || '读取写作记录失败'
+        if (!S.cache.writingActivity) { S.cache.writingActivityError = (e && e.message) || '读取写作记录失败'; S.cache.writingActivityAt = 0 }
       }
-      S.cache.writingActivityAt = Date.now()
       S.transient.homeWcPending = false
       repaintHomeWritingCalendar()
       if (S.transient.homeWcForcePending) { S.transient.homeWcForcePending = false; void loadHomeWritingActivity(true) }

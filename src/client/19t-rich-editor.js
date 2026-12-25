@@ -66,7 +66,7 @@ function mountRichEditor(mount, opts) {
       mount,
       ...editorOpts,
       // #8 智能引号：默认跟随应用偏好（可在 设置 → 编辑器 关闭）；调用方显式传入时优先
-      smartQuotes: opts.smartQuotes || (() => { try { return appPref('smartQuotes', true) !== false } catch { return true } }),
+      smartQuotes: opts.smartQuotes === undefined ? (() => { try { return appPref('smartQuotes', true) !== false } catch { return true } }) : opts.smartQuotes,
       readOnly: opts.readOnly === true || !!(S.data.project && S.data.project.archivedAt),
       onChange(...args) {
         if (handle && handle.view) ensureKatexCssIfMath(handle.view.dom)

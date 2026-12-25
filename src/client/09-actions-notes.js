@@ -292,12 +292,16 @@
      */
     async function openNoteModal(noteId) {
       if (!S.data.project) return
+      const pid = S.data.project.id
+      const sameProject = () => !!(S.data.project && S.data.project.id === pid)
       const id = noteId || null
       if (!(await flushLibDetailNote())) return
+      if (!sameProject()) return
       if (id && !(await ensureNoteFull(id))) return
+      if (!sameProject()) return
       // 读取全文期间当前详情仍可编辑：再落盘一次，避免切视图时把新输入丢弃
       if (!(await flushLibDetailNote())) return
-      if (!S.data.project) return
+      if (!sameProject()) return
       if (S.ui.mode === 'library') { openLibDetail('note', id); return }
       assistantV2YieldDockForPane()
       resetLibDetail()
