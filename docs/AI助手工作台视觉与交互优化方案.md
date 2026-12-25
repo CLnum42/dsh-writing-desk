@@ -330,9 +330,19 @@ S.transient.assistantV2State 增加：
 
 P2 的视觉与交互按本稿的纸面语言接入现有组件，实际落点与差异：
 
-- **中栏工具条**：输入框下方新增一行 `.wd-aw-p2-tools`（`19zj-p2-flow.js` 的 `assistantP2ComposerTools`，样式在 `01d-styles-paper-rich.js` 末尾）：`整理素材（N）` / 整理类型下拉 `.wd-aw-p2-digesttype` / `关联分析` / `起草本节`，均为既有 `.wd-aw-mini-btn` / `.wd-aw-select` 外观，不加图标与字号字面量。范围为 0 时「整理素材」禁用并提示先到右栏「范围」添加素材；整理类型写回 `S.ui.awStudio.digestType`。
+- **中栏任务入口（2026-12-25 交互优化后）**：输入框下方右侧的「任务 ▾」菜单（`19zh-ai-studio-center.js` 的 `assistantStudioTaskMenu`）把 P2 与基础任务合并为两组——「用范围材料」：整理素材（N）/ 关联分析 / 起草本节；「检查与规划」：检查本节 / 检查大纲 / AI 审读 / AI 规划 / 审稿回应 / 研究缺口 / 理论框架比较 / 外部网页检索。范围为 0 时「整理素材」禁用并提示先在右侧「参考范围」添加素材；整理方式收进「整理素材」确认弹窗的 5 项下拉，确认后写回 `S.ui.awStudio.digestType`。原 `.wd-aw-p2-tools` 工具条已移除。
 - **请求都是先确认再调用**：三个按钮都先弹既有确认框（.wd-modal）说明范围、分批上限、不写原文 / 写前快照与撤销；「关联分析」直接用输入框里的话作问题（为空时不弹框、不发请求，提示先在输入框写问题），没有另做 `/` 斜杠菜单。
 - **进行中状态**：复用全屏中栏 live 气泡（`st.busy` 取值扩为 `digest / draft / relation`），整理时逐批显示「正在精读第 i/n 批 · 已完成 x 批 · N 张卡片」，可停止（`AbortController` → `aborted` 事件保留已完成批次）；失败 / 成功通过既有 notice / error / toast 呈现。
 - **成果卡**：`material_digest`（总览 / 分组卡 / 条目卡 `.wd-aw-p2-card` / 摘句 /「存为整理笔记」）、`relation_map`（关系行 `.wd-aw-p2-relrow`，无依据行 `.is-unsupported` 弱化）、`structure_proposal`（段落 `.wd-aw-p2-sec`，缺材料 `.is-missing` + `.wd-aw-art-tag.is-warn` 文字徽标「缺材料」，底部「生成初稿（续写）/ 整节重写初稿」）、`work_draft`（逐段 `.wd-aw-p2-para` + 缺材料提示 + 「续写到 / 整节替换到本章节」「撤销应用」），沿用手风琴头部、状态徽标、`.wd-aw-art-actions` 按钮行与 `--wd-warn`（无新增颜色 / 字号令牌；原先误用的未定义令牌已改为已定义的 `--wd-warn`）。
 - **历史对话入范围**：右栏「添加范围」弹窗在保留历史开启时列出「历史对话」候选（`.wd-aw-pick-kind` 文字徽标），选中后范围条目显示对话标题；关闭保留历史后不列。
-- **与视觉稿的差异**：`/` 唤起任务菜单未做（工具条按钮替代）；没有单独的「写回 diff」视图，初稿预览为成果卡逐段文字 + 应用 / 撤销；关联分析没有独立弹窗，问题取自中栏输入框。
+- **与视觉稿的差异**：`/` 唤起任务菜单未做（用输入框下方「任务 ▾」菜单替代）；没有单独的「写回 diff」视图，初稿预览为成果卡逐段文字 + 应用 / 撤销；关联分析没有独立弹窗，问题取自中栏输入框。
+
+### 2026-12-25 第二轮交互优化（范围账本 / 输入框）
+
+- **中栏阅读列宽度**：`.wd-aw-st` 设 `--wd-aw-st-read-w: 760px`，消息列、空态与输入框共用同宽上限并居中；左右栏收起后输入框不再拉成通栏长条（`.wd-aw-st-list > *`、`.wd-aw-st-welcome`、`.wd-aw-st-composer` 同用该变量）。
+- **输入框底部两组控件**：左侧 `＋ 添加素材`（`.wd-aw-st-addbtn`）与范围摘要 chip（`[data-aw-scope-chip]`，点开右栏并回到参考范围顶部）；右侧 `任务 ▾` 菜单与发送 / 停止。`.wd-aw-composer-foot` 仅保留给停靠 / 覆盖层旧形态，全屏用 `.wd-aw-st-composer-foot`。
+- **参考范围段重排**：区标题右侧 `＋ 添加素材`（`.wd-aw-scope-addbtn`，`[data-aw-scope-add]`）；列表按读法分组为「必送（每轮固定送入）」与「备查（按问题关键词检索）」（`[data-aw-scope-group]`），行内为两行式 `.wd-aw-scope-rowtop`（类型 / 标题 / `×`）与 `.wd-aw-scope-rowfoot`（整篇或选段 · 补选段 / 选段 / 改为备查 · 设为必送）；去掉卡片边框、角色分段控件与重复说明段。
+- **空态与一键相关**：无范围条目时显示 `.wd-aw-scope-empty` 说明与 `[data-aw-scope-quick-add]`「一键加入当前相关（N 项）」（按备查一次加入）。
+- **选段直达**：行内「选段 / 补选段 / 重选段」调用 `assistantPickerOpen(session, { anchor, drill })` 直接进入该条的选段视图；选择器新增标题栏 / 关闭按钮（`.wd-aw-picker-top` / `[data-aw-picker-close]`），下钻时标题改为「选择要送入的段落」。
+- **预检收进摘要**：`[data-aw-preflight="ready"]` 先给一行「预计送入 N 段 · M 字 / 上限 X 字」与「必送 / 备查 / 本轮附加 / 超出」计数；逐条明细收进 `<details>`「发送前预检明细」默认收起，警告行 `.wd-aw-scope-pre-warns` 始终可见；加载 / 失败态不变。
+- **素材集弱化**：预设收成范围段下方一行「素材集」（`[data-aw-preset-select]` / `[data-aw-preset-save]` / `[data-aw-preset-manage]`），无条目时仍可套用已有预设。

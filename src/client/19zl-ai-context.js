@@ -376,16 +376,28 @@
             h('span', { class: 'wd-aw-scope-pre-n' }, it.stale ? '定位失效（已跳过）' : it.empty ? '无内容' : `${it.poolChunks} 段可检索`)))
         }
       }
+      const bits = [
+        readItems.length ? `必送 ${readItems.length} 项` : '',
+        searchItems.length ? `备查 ${searchItems.length} 项` : '',
+        t.attachments ? `本轮附加 ${t.attachments} 条` : '',
+        t.omittedSegments ? `超出 ${t.omittedSegments} 段` : '',
+      ].filter(Boolean).join(' · ')
+      const main = (items.length || t.attachments || t.includedSegments)
+        ? `预计送入 ${t.includedSegments} 段 · ${t.includedChars} 字 / 上限 ${d.budget.maxTotalChars} 字`
+        : `未设范围：按问题在全项目检索（上限 ${d.budget.maxTotalChars} 字）`
       return h('div', { class: 'wd-aw-scope-pre-wrap', dataset: { awPreflight: 'ready' } },
         h('div', { class: 'wd-aw-scope-pre' + (warn ? ' is-warn' : '') },
-          h('span', null, `预计送入 ${t.includedSegments} 段 · ${t.includedChars} 字 / 上限 ${d.budget.maxIncluded} 段、${d.budget.maxTotalChars} 字`
-            + (t.attachments ? ` · 本轮附加 ${t.attachments} 条` : '')
-            + (d.searchPool && d.searchPool.items ? ` · 备查 ${d.searchPool.items} 项` : '')
-            + (t.omittedSegments ? ` · 超出 ${t.omittedSegments} 段` : ''))),
+          h('div', { class: 'wd-aw-scope-pre-main' }, main),
+          bits ? h('div', { class: 'wd-aw-scope-pre-bits' }, bits) : null,
+        ),
         warn && Array.isArray(d.warnings) && d.warnings.length
           ? h('div', { class: 'wd-aw-scope-pre-warns', dataset: { awPreWarns: '1' } }, ...d.warnings.map(w => h('div', { class: 'wd-aw-scope-pre-warn' }, '· ' + w)))
           : null,
-        rows.length ? h('div', { class: 'wd-aw-scope-preetail' }, ...rows) : h('div', { class: 'wd-aw-scope-preetail' }, '当前没有必送条目：助手会按问题在全项目里检索。'))
+        h('details', { class: 'wd-aw-scope-predet' },
+          h('summary', { class: 'wd-aw-scope-presum' }, `发送前预检明细（${rows.length} 行）`),
+          rows.length ? h('div', { class: 'wd-aw-scope-preetail' }, ...rows) : h('div', { class: 'wd-aw-scope-preetail' }, '当前没有必送条目：助手会按问题在全项目里检索。'),
+        ),
+      )
     }
 
     /* ── 预设素材集 ── */
@@ -476,10 +488,14 @@
       })
     }
 
-    /** 右栏范围区里的预设一行：套用下拉 + 存为预设 + 管理。 */
+    /** 右栏范围区里的预设一行：素材集（套用下拉）+ 存为预设 + 管理；空范围也能套用已有预设。 */
     function assistantPresetBarNode(session) {
       const list = assistantContextPresets()
-      return h('div', { class: 'wd-aw-scope-qrow wd-aw-preset-bar', dataset: { awPresetBar: '1' } },
+      if (!session) return null
+      const hasItems = assistantScopeOfSession(session).items.length > 0
+      if (!list.length && !hasItems) return null
+      return h('div', { class: 'wd-aw-scope-sub wd-aw-preset-bar', dataset: { awPresetBar: '1' } },
+        h('span', { class: 'wd-aw-scope-sublabel' }, '素材集'),
         list.length ? h('select', {
           class: 'wd-input wd-aw-preset-sel', dataset: { awPresetSelect: '1' }, 'aria-label': '套用预设素材集',
           onChange: e => {
@@ -488,9 +504,9 @@
             const p = list.find(x => x.id === id)
             if (p) assistantPresetApply(session, p)
           },
-        }, h('option', { value: '' }, `套用预设素材集（${list.length}）…`), ...list.map(p => h('option', { value: p.id }, `${p.name} · ${assistantPresetItemCount(p)} 项`))) : null,
-        h('button', { class: 'wd-aw-mini-btn', type: 'button', dataset: { awPresetSave: '1' }, title: '把当前范围命名保存，之后可一键套用', onClick: () => assistantPresetSaveDialog(session) }, '存为预设'),
-        list.length ? h('button', { class: 'wd-aw-mini-btn', type: 'button', dataset: { awPresetManage: '1' }, title: '查看 / 套用 / 删除已存预设', onClick: () => assistantPresetManageDialog(session) }, '管理') : null)
+        }, h('option', { value: '' }, `套用预设（${list.length}）…`), ...list.map(p => h('option', { value: p.id }, `${p.name} · ${assistantPresetItemCount(p)} 项`))) : null,
+        hasItems ? h('button', { class: 'wd-aw-preset-link', type: 'button', dataset: { awPresetSave: '1' }, title: '把当前范围命名保存，之后可一键套用', onClick: () => assistantPresetSaveDialog(session) }, '存为预设') : null,
+        list.length ? h('button', { class: 'wd-aw-preset-link', type: 'button', dataset: { awPresetManage: '1' }, title: '查看 / 套用 / 删除已存预设', onClick: () => assistantPresetManageDialog(session) }, '管理') : null)
     }
 
     /* ── 编辑器选区 → 问助手 ── */

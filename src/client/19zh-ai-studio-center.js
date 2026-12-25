@@ -65,20 +65,86 @@
       return list
     }
 
-    /** 输入框下方一行：任务菜单 / 范围摘要 / 停止或发送。 */
+    /** 点范围摘要：打开右栏（窄窗切到右栏）并回到范围段顶部。 */
+    function assistantStudioRevealScope() {
+      const s = S.ui.awStudio
+      const hadCard = Array.isArray(s.cardStack) && s.cardStack.length > 0
+      const changed = hadCard || s.right === false || (narrowStudioCols() && s.narrow !== 'right')
+      if (hadCard) assistantCardClose()
+      if (s.right === false) s.right = true
+      if (narrowStudioCols()) s.narrow = 'right'
+      if (changed) render()
+      const scroll = () => {
+        try { const led = document.querySelector('.wd-aw-led'); if (led) led.scrollTop = 0 } catch { /* ignore */ }
+      }
+      if (changed) setTimeout(scroll, 30); else scroll()
+    }
+
+    /** 全屏工作台的「✦ 任务 ▾」：把 P2 材料任务与本步骤任务收进同一个分组菜单。 */
+    function assistantStudioTaskMenu(session, object) {
+      const st = assistantV2State
+      if (!session) return null
+      const open = !!st.taskMenuOpen
+      const busy = !!(st.busy || st.loading)
+      const digestCount = assistantP2ScopeDigestItems(session).length
+      const p2 = [
+        {
+          id: 'digest', label: digestCount ? `整理素材（${digestCount}）` : '整理素材',
+          disabled: busy || !digestCount,
+          title: digestCount ? '把范围里的素材分批整理成条目卡片与分组摘要（不改原文）' : '先在右侧「参考范围」里添加要整理的素材',
+          onClick: () => assistantP2RunDigest(session),
+        },
+        {
+          id: 'relation', label: '关联分析',
+          disabled: busy,
+          title: '把输入框里的问题做成关系表：只依据范围内素材，每行摘录逐字核对（不改正文）',
+          onClick: () => assistantP2RunRelation(session),
+        },
+        {
+          id: 'draft', label: '起草本节',
+          disabled: busy,
+          title: '读本节规划与链接材料，先出结构提案，再出初稿（不直接改正文）',
+          onClick: () => assistantP2RunStructure(session),
+        },
+      ]
+      const base = assistantV2TaskList(object)
+      const taskBtn = t => h('button', {
+        class: 'wd-aw-task' + (t.primary ? ' is-primary' : ''), type: 'button', role: 'menuitem',
+        dataset: { awTask: t.id }, disabled: !!t.disabled || busy, title: t.title || '',
+        onClick: () => { st.taskMenuOpen = false; if (typeof t.onClick === 'function') t.onClick() },
+      }, t.label)
+      const wrap = h('div', { class: 'wd-aw-taskmenu-wrap' },
+        h('button', {
+          class: 'wd-aw-tasktoggle' + (open ? ' is-open' : ''), type: 'button', dataset: { awTaskToggle: '1' },
+          'aria-haspopup': 'menu', 'aria-expanded': open ? 'true' : 'false', title: '助手任务：用范围材料整理 / 分析 / 起草，或检查与审读',
+          onClick: () => { st.taskMenuOpen = !st.taskMenuOpen; render() },
+        }, ic('spark', 12), h('span', null, '任务'), h('span', { class: 'wd-aw-caret', 'aria-hidden': 'true' }, '▾')),
+      )
+      if (open) {
+        wrap.appendChild(h('div', { class: 'wd-aw-taskmenu wd-aw-st-taskmenu', role: 'menu', 'aria-label': '助手任务', dataset: { awTasks: '1' } },
+          h('div', { class: 'wd-aw-taskmenu-group' }, '用范围材料'),
+          ...p2.map(taskBtn),
+          base.length ? h('div', { class: 'wd-aw-taskmenu-sep' }) : null,
+          base.length ? h('div', { class: 'wd-aw-taskmenu-group' }, '检查与规划') : null,
+          ...base.map(taskBtn),
+        ))
+      }
+      return wrap
+    }
+
+    /** 输入框下方一行：左侧范围 / 素材，右侧任务菜单 + 发送。 */
     function assistantStudioComposerFoot(session, object) {
       const st = assistantV2State
       const busySend = st.busy === 'send' && st.controller
+      const addBtn = h('button', {
+        class: 'wd-aw-st-addbtn', type: 'button', dataset: { awPickerOpen: '1' },
+        title: '添加参考素材：当前相关 / 搜索 / 选段下钻（也可在输入框按 @）',
+        onClick: e => { assistantPickerOpen(session, { anchor: e.currentTarget }) },
+      }, ic('plus', 12), h('span', null, '添加素材'))
       const scopeBtn = h('button', {
         class: 'wd-aw-scope-chip', type: 'button', dataset: { awScopeChip: '1' },
-        title: '打开右侧范围账本：限定助手能看哪些材料',
-        onClick: () => {
-          const s = S.ui.awStudio
-          if (s.narrow === 'right' && s.right !== false) return
-          if (s.right === false) s.right = true
-          if (narrowStudioCols()) s.narrow = 'right'
-          render()
-        },
+        title: '查看 / 调整右侧「参考范围」：限定助手能看哪些材料',
+        onClick: () => assistantStudioRevealScope(),
       }, ic('bookOpen', 12), h('span', null, assistantScopeSummary(session)))
       const action = busySend
         ? h('button', {
@@ -89,16 +155,9 @@
             class: 'wd-btn wd-btn-primary wd-aw-send', type: 'button', dataset: { awSend: '1' },
             disabled: !!(st.busy || st.loading), onClick: () => assistantV2Send(),
           }, st.busy ? (st.busy === 'retrieve' ? '查找中…' : st.busy === 'send' ? '生成中…' : '处理中…') : '发送')
-      return h('div', { class: 'wd-aw-composer-foot wd-aw-st-composer-foot' },
-        assistantV2TaskMenuButton(session, object),
-        scopeBtn,
-        h('button', {
-          class: 'wd-aw-scope-chip', type: 'button', dataset: { awPickerOpen: '1' }, title: '选素材：当前相关 / 搜索 / 选段下钻（也可在输入框按 @）',
-          onClick: e => { assistantPickerOpen(session, { anchor: e.currentTarget }) },
-        }, ic('plus', 12), h('span', null, '素材')),
-        assistantP2ComposerTools(session),
-        h('span', { class: 'grow' }),
-        action,
+      return h('div', { class: 'wd-aw-st-composer-foot' },
+        h('div', { class: 'wd-aw-st-composer-left' }, addBtn, scopeBtn),
+        h('div', { class: 'wd-aw-st-composer-right' }, assistantStudioTaskMenu(session, object), action),
       )
     }
 

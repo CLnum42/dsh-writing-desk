@@ -36,20 +36,28 @@
         placeholder: '搜素材：标题 / 正文关键词（正文走服务端检索，标题本地即时过滤）',
         dataset: { awPickerSearch: '1' }, 'aria-label': '搜索素材',
       })
+      const topTitleEl = h('span', { class: 'wd-aw-picker-topt' }, '添加参考素材')
+      const topEl = h('div', { class: 'wd-aw-picker-top' },
+        topTitleEl,
+        h('button', {
+          class: 'wd-aw-picker-x', type: 'button', title: '关闭', 'aria-label': '关闭', dataset: { awPickerClose: '1' },
+          onClick: () => assistantPickerClose(),
+        }, ic('close', 12)),
+      )
       const tabsEl = h('div', { class: 'wd-aw-picker-tabs', role: 'tablist', 'aria-label': '素材分类', dataset: { awPickerTabs: '1' } })
       const backEl = h('div', { class: 'wd-aw-picker-back', dataset: { awPickerBack: '1' } })
-      const headEl = h('div', { class: 'wd-aw-picker-head' }, backEl, searchIn, tabsEl)
+      const headEl = h('div', { class: 'wd-aw-picker-head' }, topEl, backEl, searchIn, tabsEl)
       const bodyEl = h('div', { class: 'wd-aw-picker-body', role: 'listbox', dataset: { awPickerBody: '1' } })
       const prevEl = h('div', { class: 'wd-aw-picker-prev', dataset: { awPickerPrev: '1' } })
       const footEl = h('div', { class: 'wd-aw-picker-foot', dataset: { awPickerFoot: '1' } })
-      const el = h('div', { class: 'wd-aw-picker', role: 'dialog', 'aria-modal': 'false', 'aria-label': '添加上下文素材', dataset: { awPicker: '1' } }, headEl, bodyEl, prevEl, footEl)
+      const el = h('div', { class: 'wd-aw-picker', role: 'dialog', 'aria-modal': 'false', 'aria-label': '添加参考素材', dataset: { awPicker: '1' } }, headEl, bodyEl, prevEl, footEl)
       if (!document.body) return
 
       const baseTabs = [
         ['smart', '当前相关'], ['search', '搜索'], ['chapter', '正文'], ['plan', '规划'],
         ['note', '笔记'], ['annotation', '批注'], ['ref', '文献'], ['chat', '历史对话'],
       ]
-      const setPreview = text => { prevEl.textContent = text || '↑↓ 选择 · Enter 加入范围 · Tab 勾选多条 · 选段 › 下钻 · Esc 关闭' }
+      const setPreview = text => { prevEl.textContent = text || '↑↓ 选择 · Enter 加入 · Tab 勾选多条 · 选段 › 下钻 · Esc 关闭' }
 
       /* ── 加入范围 ── */
       async function addPickedAndClose(picked, msg) {
@@ -147,6 +155,7 @@
 
       /* ── 头部 / 页签 ── */
       function paintHead() {
+        topTitleEl.textContent = drill ? '选择要送入的段落' : '添加参考素材'
         if (drill) {
           searchIn.style.display = 'none'
           tabsEl.style.display = 'none'
@@ -367,7 +376,7 @@
         footEl.replaceChildren(
           seg,
           addBtn,
-          h('div', { class: 'wd-aw-picker-hint' }, `↑↓ 选择 · Enter 直接加入 · Tab 勾选多条 · 选段 › 下钻 · Esc 关闭　（当前勾选 ${n} 项）`),
+          h('div', { class: 'wd-aw-picker-hint' }, `↑↓ 选择 · Enter 加入 · Tab 勾选多条 · 选段 › 下钻 · Esc 关闭　已勾选 ${n} 项`),
         )
       }
 
@@ -482,6 +491,12 @@
       document.addEventListener('mousedown', onDown, true)
       window.addEventListener('resize', onResize)
       window.addEventListener('scroll', onResize, true)
-      paint()
-      try { searchIn.focus && searchIn.focus() } catch { /* ignore */ }
+      const drillReq = opts.drill && opts.drill.kind && opts.drill.id && assistantPickerDrillable(opts.drill.kind) ? opts.drill : null
+      if (drillReq) {
+        const dTitle = String(drillReq.title || assistantScopeResolveItem(drillReq.kind, drillReq.id) || '未命名')
+        openDrill({ kind: drillReq.kind, id: drillReq.id, title: dTitle })
+      } else {
+        paint()
+        try { searchIn.focus && searchIn.focus() } catch { /* ignore */ }
+      }
     }

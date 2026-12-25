@@ -29,39 +29,6 @@
       return out
     }
 
-    /** 中栏输入框下的 P2 工具条（整理素材 / 类型 / 起草本节）。 */
-    function assistantP2ComposerTools(session) {
-      const st = assistantV2State
-      if (!session) return null
-      const items = assistantP2ScopeDigestItems(session)
-      const type = ASSISTANT_P2_DIGEST_TYPES.some(x => x[0] === (S.ui.awStudio && S.ui.awStudio.digestType)) ? S.ui.awStudio.digestType : 'keypoints'
-      const select = h('select', {
-        class: 'wd-aw-select wd-aw-p2-digesttype', 'aria-label': '素材整理类型', title: '素材整理的类型',
-        dataset: { awDigestType: '1' },
-        onChange: e => { const v = e.currentTarget && e.currentTarget.value; if (ASSISTANT_P2_DIGEST_TYPES.some(x => x[0] === v)) S.ui.awStudio.digestType = v },
-      }, ...ASSISTANT_P2_DIGEST_TYPES.map(([v, label]) => h('option', { value: v }, label)))
-      select.value = type
-      return h('div', { class: 'wd-aw-p2-tools', dataset: { awP2Tools: '1' } },
-        h('button', {
-          class: 'wd-aw-mini-btn', type: 'button', dataset: { awDigestRun: '1' },
-          disabled: !!(st.busy || st.loading) || !items.length,
-          title: items.length ? '把范围里的素材分批整理成条目卡片与分组摘要（不改原文）' : '先在右侧「范围」里添加要整理的素材',
-          onClick: () => assistantP2RunDigest(session),
-        }, items.length ? `整理素材（${items.length}）` : '整理素材'),
-        select,
-        h('button', {
-          class: 'wd-aw-mini-btn', type: 'button', dataset: { awRelationRun: '1' }, disabled: !!(st.busy || st.loading),
-          title: '把输入框里的问题做成关系表：只依据范围内素材，每行摘录逐字核对（不改正文）',
-          onClick: () => assistantP2RunRelation(session),
-        }, '关联分析'),
-        h('button', {
-          class: 'wd-aw-mini-btn', type: 'button', dataset: { awDraftRun: '1' }, disabled: !!(st.busy || st.loading),
-          title: '读本节规划与链接材料，先出结构提案，再出初稿（不直接改正文）',
-          onClick: () => assistantP2RunStructure(session),
-        }, '起草本节'),
-      )
-    }
-
     /** 关联分析：用输入框里的话做问题 → 服务端检索 + 模型出关系表 + 逐字核对 → 存成 relation_map 成果（不改正文）。 */
     async function assistantP2RunRelation(session) {
       const st = assistantV2State
@@ -73,7 +40,7 @@
       const inScope = scopePayload && scopePayload.bounded !== false
       const ok = await confirmDialog({
         title: '做关联分析？',
-        message: `问题：「${question.slice(0, 120)}」\n\n将只在${inScope ? '右侧「范围」里的素材' : '当前项目素材'}中检索片段，让模型列出「A ⇄ B + 关系 + 原文摘录」。\n\n每行摘录都会逐字核对：不是所引片段原文的行会被丢弃并计数；没有依据时写「未找到直接依据」。结果先存为成果卡，不改任何正文。`,
+        message: `问题：「${question.slice(0, 120)}」\n\n将只在${inScope ? '右侧「参考范围」里的素材' : '当前项目素材'}中检索片段，让模型列出「A ⇄ B + 关系 + 原文摘录」。\n\n每行摘录都会逐字核对：不是所引片段原文的行会被丢弃并计数；没有依据时写「未找到直接依据」。结果先存为成果卡，不改任何正文。`,
         confirmText: '开始分析',
       })
       if (!ok || !S.data.project) return
@@ -109,21 +76,39 @@
       }
     }
 
-    /** 素材整理：确认 → SSE 分批 → 收到 done / aborted 后存成 material_digest 成果（不自动写笔记）。 */
+    /** 素材整理：选方式并确认 → SSE 分批 → 收到 done / aborted 后存成 material_digest 成果（不自动写笔记）。 */
     async function assistantP2RunDigest(session) {
       const st = assistantV2State
       if (!session || !st.workspace || st.busy || !S.data.project) return
       if (!requireModel()) return
       const items = assistantP2ScopeDigestItems(session)
-      if (!items.length) { toast('先在右侧「范围」里添加要整理的素材（笔记 / 批注 / 文献 / 章节 / 对话）', 'warn'); return }
-      const type = ASSISTANT_P2_DIGEST_TYPES.some(x => x[0] === S.ui.awStudio.digestType) ? S.ui.awStudio.digestType : 'keypoints'
-      const label = assistantP2DigestTypeLabel(type)
-      const ok = await confirmDialog({
-        title: '整理这些素材？',
-        message: `将把范围里的 ${items.length} 项素材按「${label}」分批交给模型精读。\n\n每批最多 12 项、约 12,000 字原文；分批整理，完成后先存为成果卡（条目卡片 + 分组摘要），不改任何原文。是否存成笔记由你之后再决定。`,
-        confirmText: '开始整理',
+      if (!items.length) { toast('先在右侧「参考范围」里添加要整理的素材（笔记 / 批注 / 文献 / 章节 / 对话）', 'warn'); return }
+      const curType = ASSISTANT_P2_DIGEST_TYPES.some(x => x[0] === S.ui.awStudio.digestType) ? S.ui.awStudio.digestType : 'keypoints'
+      const typeSel = h('select', {
+        class: 'wd-select wd-aw-digest-pick', 'aria-label': '整理方式', dataset: { awDigestType: '1' },
+      }, ...ASSISTANT_P2_DIGEST_TYPES.map(([v, label]) => h('option', { value: v }, label)))
+      typeSel.value = curType
+      const ok = await new Promise(resolve => {
+        let settled = false
+        const finish = v => { if (settled) return; settled = true; closeModal(true); resolve(v) }
+        showModal({
+          title: '整理这些素材？', width: 480,
+          onClose: () => { if (!settled) { settled = true; resolve(false) } },
+          content: h('div', { class: 'wd-aw-memory-dialog' },
+            h('label', { class: 'wd-aw-digest-field' },
+              h('span', { class: 'wd-aw-digest-label' }, '整理方式'), typeSel),
+            h('div', { class: 'wd-data-sub' }, `将把范围里的 ${items.length} 项素材按所选方式分批交给模型精读。每批最多 12 项、约 12,000 字原文；分批整理，完成后先存为成果卡（条目卡片 + 分组摘要），不改任何原文。是否存成笔记由你之后再决定。`),
+          ),
+          footer: [
+            h('button', { class: 'wd-btn', type: 'button', onClick: () => finish(false) }, '取消'),
+            h('button', { class: 'wd-btn wd-btn-primary', type: 'button', onClick: () => finish(true) }, '开始整理'),
+          ],
+        })
       })
       if (!ok || !S.data.project) return
+      const type = typeSel && ASSISTANT_P2_DIGEST_TYPES.some(x => x[0] === typeSel.value) ? typeSel.value : curType
+      S.ui.awStudio.digestType = type
+      const label = assistantP2DigestTypeLabel(type)
       const pid = S.data.project.id
       const model = S.ui.model || {}
       st.busy = 'digest'; st.error = ''; st.notice = ''; st.streamingText = '准备整理素材…'

@@ -250,22 +250,35 @@
 
     function assistantScopeKindLabel(kind) { return ASSISTANT_SCOPE_KIND_LABELS[kind] || '来源' }
 
+    function assistantScopeAddButton(session) {
+      return h('button', {
+        class: 'wd-aw-scope-addbtn', type: 'button', dataset: { awScopeAdd: '1' },
+        title: '打开素材选择器：当前相关 / 搜索 / 选段下钻',
+        onClick: e => assistantPickerOpen(session, { anchor: e && e.currentTarget }),
+      }, '＋ 添加素材')
+    }
+
     function assistantStudioScopeRow(session, item) {
       const title = assistantScopeResolveItem(item.kind, item.id, item.title)
       const locKey = item.loc ? JSON.stringify(item.loc) : ''
       const locLabel = item.loc ? String(item.loc.label || '已选段') : ''
+      const drillable = typeof assistantPickerDrillable === 'function' && assistantPickerDrillable(item.kind)
       let stale = null
       const pv = assistantV2State.scopePreview
       if (pv && pv.key === assistantScopeViewKey(session) && pv.data && Array.isArray(pv.data.items)) {
         const hit = pv.data.items.find(x => x.kind === item.kind && x.id === item.id && !!x.loc === !!item.loc)
         if (hit && hit.stale) stale = hit
       }
-      const roleBtns = [['search', '备查'], ['read', '必送']].map(([v, label]) => h('button', {
-        class: 'wd-aw-rolebtn' + (item.role === v ? ' is-on' : ''), type: 'button', dataset: { awScopeItemRole: `${item.kind}|${item.id}|${v}` },
-        'aria-pressed': item.role === v ? 'true' : 'false',
-        title: v === 'read' ? '必送：每轮固定送入，不靠关键词（最多 12 项）' : '备查：提问时按关键词从这类材料里找',
-        onClick: e => { if (e && e.stopPropagation) e.stopPropagation(); if (item.role !== v) assistantScopeSetRole(session, item.kind, item.id, v, locKey) },
-      }, label))
+      const openDrill = e => {
+        if (e && e.stopPropagation) e.stopPropagation()
+        assistantPickerOpen(session, { anchor: e && e.currentTarget, drill: { kind: item.kind, id: item.id, title } })
+      }
+      const nextRole = item.role === 'read' ? 'search' : 'read'
+      const roleBtn = h('button', {
+        class: 'wd-aw-scope-actbtn', type: 'button', dataset: { awScopeItemRole: `${item.kind}|${item.id}|${nextRole}` },
+        title: nextRole === 'read' ? '设为必送：每轮固定送入，不靠关键词（最多 12 项）' : '改为备查：提问时按关键词从这类材料里找',
+        onClick: e => { if (e && e.stopPropagation) e.stopPropagation(); assistantScopeSetRole(session, item.kind, item.id, nextRole, locKey) },
+      }, nextRole === 'read' ? '设为必送' : '改为备查')
       const openTitle = e => {
         if (e && e.stopPropagation) e.stopPropagation()
         const ref = { sourceType: item.kind, sourceId: item.id, title, ...(item.loc ? { locator: locLabel } : {}) }
@@ -280,47 +293,72 @@
           h('span', { class: 'wd-aw-ref-kind' }, assistantScopeKindLabel(item.kind)),
           h('button', { class: 'wd-aw-scope-title is-link', type: 'button', title: '在右栏看原文', onClick: openTitle }, title + (item.legacy ? '（旧钉住）' : '')),
           h('button', {
-            class: 'wd-aw-ref-locate', type: 'button', title: '从这个会话的范围里移除', dataset: { awScopeRemove: `${item.kind}|${item.id}` },
+            class: 'wd-aw-scope-x', type: 'button', title: '移出范围', 'aria-label': `移出范围：${title}`, dataset: { awScopeRemove: `${item.kind}|${item.id}` },
             onClick: e => { if (e && e.stopPropagation) e.stopPropagation(); assistantScopeRemove(session, item.kind, item.id, locKey) },
-          }, '移除'),
+          }, '×'),
         ),
-        item.loc ? h('div', { class: 'wd-aw-scope-rowloc', title: '只把所选段落送入 / 纳入检索，其余部分不读', dataset: { awScopeLoc: locLabel } },
-          h('span', { class: 'wd-aw-scope-itemloc' }, `选段 · ${locLabel}`)) : null,
         stale ? h('div', { class: 'wd-aw-scope-stale' },
           `选段定位已失效${stale.staleReason ? '（' + stale.staleReason + '）' : ''}，本轮会跳过：`,
-          h('button', { class: 'wd-aw-scope-ext-btn', type: 'button', dataset: { awScopeReLoc: `${item.kind}|${item.id}` }, onClick: () => assistantPickerOpen(session) }, '重选段')) : null,
+          h('button', { class: 'wd-aw-scope-ext-btn', type: 'button', dataset: { awScopeReLoc: `${item.kind}|${item.id}` }, onClick: openDrill }, '重选段')) : null,
         h('div', { class: 'wd-aw-scope-rowfoot' },
-          h('div', { class: 'wd-aw-role-seg' }, ...roleBtns),
-          item.loc ? h('button', { class: 'wd-aw-scope-ext-btn', type: 'button', title: '再选另外几节作为新条目', dataset: { awScopeMoreLoc: `${item.kind}|${item.id}` }, onClick: () => assistantPickerOpen(session) }, '＋ 补选段') : null),
+          item.loc
+            ? h('span', { class: 'wd-aw-scope-rowloc', dataset: { awScopeLoc: locLabel }, title: '只把所选段落送入 / 纳入检索，其余部分不读' },
+                h('span', { class: 'wd-aw-scope-itemloc' }, `选段 · ${locLabel}`),
+                drillable ? h('button', { class: 'wd-aw-scope-linkbtn', type: 'button', title: '再选另外几节，合并进这条', dataset: { awScopeMoreLoc: `${item.kind}|${item.id}` }, onClick: openDrill }, '补选段') : null)
+            : h('span', { class: 'wd-aw-scope-rowsub' }, item.kind === 'chat' ? '所选消息' : '整篇'),
+          h('span', { class: 'wd-aw-scope-rowacts' },
+            !item.loc && drillable ? h('button', { class: 'wd-aw-scope-linkbtn', type: 'button', title: '只读这篇的某几节', dataset: { awScopePickLoc: `${item.kind}|${item.id}` }, onClick: openDrill }, '选段') : null,
+            roleBtn,
+          ),
+        ),
+      )
+    }
+
+    /** 范围列表按读法分组：必送（每轮固定送入）在上，备查（按问题关键词检索）在下。 */
+    function assistantStudioScopeGroup(session, role, items) {
+      const on = role === 'read'
+      return h('div', { class: 'wd-aw-scope-group', dataset: { awScopeGroup: role } },
+        h('div', { class: 'wd-aw-scope-grouphead' },
+          h('span', { class: 'wd-aw-scope-gname' }, on ? '必送' : '备查', h('span', { class: 'wd-aw-scope-gn' }, String(items.length))),
+          h('span', { class: 'wd-aw-scope-ghint' }, on ? '每轮固定送入' : '按问题关键词检索')),
+        h('div', { class: 'wd-aw-scope-list' }, ...items.map(it => assistantStudioScopeRow(session, it))),
       )
     }
 
     function assistantStudioScopeSection(session) {
+      if (!session) {
+        return h('div', { class: 'wd-aw-led-sec-body' }, h('div', { class: 'wd-aw-led-hint' }, '还没有当前对话：新建一个对话后，再添加要参考的素材。'))
+      }
       const sc = assistantScopeOfSession(session)
-      const bounded = sc.items.length ? sc.bounded !== false : false
-      const toggle = h('label', { class: 'wd-aw-scope-bound' + (sc.items.length ? '' : ' is-off'), title: sc.items.length ? '开启后：只在范围里找资料，范围外的内容不会送进模型' : '还没有范围条目：当前全项目可检索' },
+      const items = sc.items
+      const readItems = items.filter(it => it.role === 'read')
+      const searchItems = items.filter(it => it.role !== 'read')
+      const bounded = items.length ? sc.bounded !== false : false
+      const toggle = h('label', { class: 'wd-aw-scope-bound' + (items.length ? '' : ' is-off'), title: items.length ? '开启后：只在范围里找资料，范围外的内容不会送进模型' : '还没有范围条目：当前全项目可检索' },
         h('input', {
-          type: 'checkbox', checked: bounded, disabled: !sc.items.length, dataset: { awScopeBound: '1' },
+          type: 'checkbox', checked: bounded, disabled: !items.length, dataset: { awScopeBound: '1' },
           onChange: e => { if (e && e.target) assistantScopeSetBounded(session, !!e.target.checked) },
         }),
-        h('span', null, '只在本范围里找与回答'),
+        h('span', null, '只在范围内检索与回答'),
       )
-      const addBtn = h('button', {
-        class: 'wd-aw-mini-btn', type: 'button', dataset: { awScopeAdd: '1' },
-        title: '打开素材选择器：当前相关 / 搜索 / 选段下钻，一次完成范围选择',
-        onClick: () => assistantPickerOpen(session, { anchor: addBtn }),
-      }, '＋ 添加材料')
-      return h('div', { class: 'wd-aw-led-sec-body' },
-        h('div', { class: 'wd-aw-led-row' }, toggle, addBtn),
+      const quick = items.length ? [] : assistantPickerQuickCandidates(session).filter(c => !assistantPickerInScope(session, c.kind, c.id))
+      const empty = !items.length ? h('div', { class: 'wd-aw-scope-empty', dataset: { awScopeEmpty: '1' } },
+        h('div', { class: 'wd-aw-scope-empty-t' }, '还没有参考材料'),
+        h('div', { class: 'wd-aw-scope-empty-s' }, '未设范围时，助手会从整个项目里检索。添加正文、笔记或文献后，只依据这些材料回答，范围外的内容不会送进模型。'),
+        quick.length ? h('button', {
+          class: 'wd-aw-scope-quick', type: 'button', dataset: { awScopeQuickAdd: '1' },
+          title: '把当前章节、规划、挂接笔记等一并加入范围（按备查）',
+          onClick: () => assistantScopeAddPicked(session, quick.map(c => ({ sourceType: c.kind, sourceId: c.id })), 'search'),
+        }, `一键加入当前相关（${quick.length} 项）`) : null,
+      ) : null
+      return h('div', { class: 'wd-aw-led-sec-body wd-aw-scope-sec' },
+        empty,
+        readItems.length ? assistantStudioScopeGroup(session, 'read', readItems) : null,
+        searchItems.length ? assistantStudioScopeGroup(session, 'search', searchItems) : null,
+        items.length ? h('div', { class: 'wd-aw-scope-optrow' }, toggle) : null,
+        items.length && sc.bounded === false ? h('div', { class: 'wd-aw-led-hint' }, '范围只作加权，仍会检索范围外的材料。') : null,
         assistantPresetBarNode(session),
-        !sc.items.length
-          ? h('div', { class: 'wd-aw-led-hint' }, '未设范围：助手会从整个项目里检索。点「＋ 添加材料」可把在写章节、笔记、文献等划进来，还能只选某几节；设范围后只依据范围内的材料回答（范围外的不送进模型）。')
-          : (sc.bounded === false
-            ? h('div', { class: 'wd-aw-led-hint' }, '范围只用来加权，仍可检索范围外材料。')
-            : h('div', { class: 'wd-aw-led-hint' }, '检索与回答只用下面这些材料；范围外的正文 / 素材不会被送入模型。')),
-        sc.items.length ? h('div', { class: 'wd-aw-scope-list' }, ...sc.items.map(it => assistantStudioScopeRow(session, it))) : null,
-        sc.items.length ? h('div', { class: 'wd-aw-led-hint' }, '点名称可在右栏看原文；「必送」每轮固定送入，「备查」按问题关键词从里面找；选段条目只读所选段落。') : null,
-        h('div', { class: 'wd-aw-scope-pre-head' }, '发送前预检'),
+        h('div', { class: 'wd-aw-scope-pre-head' }, h('span', null, '本轮将送入'), h('span', { class: 'wd-aw-scope-pre-tag' }, '发送前预检')),
         h('div', { class: 'wd-aw-preflight-host', dataset: { awPreflightHost: '1' } }, assistantScopePreviewNode(session)),
       )
     }
@@ -413,35 +451,38 @@
       )
     }
 
-    function assistantStudioLedgerSection(key, title, meta, body, open) {
-      return h('section', { class: 'wd-aw-led-sec' + (open ? '' : ' is-closed'), dataset: { awLedSec: key } },
-        h('button', {
-          class: 'wd-aw-led-sec-h', type: 'button', 'aria-expanded': open ? 'true' : 'false', dataset: { awLedToggle: key },
-          onClick: () => {
-            const st = S.ui.awStudio
-            if (key === 'scope') return
-            if (key === 'receipt') st.receiptOpen = !st.receiptOpen
-            else if (key === 'history') st.historyOpen = !st.historyOpen
-            else if (key === 'conventions') st.conventionOpen = !st.conventionOpen
-            render()
+    function assistantStudioLedgerSection(key, title, meta, body, open, headAction) {
+      const head = key === 'scope'
+        ? h('div', { class: 'wd-aw-led-sec-h wd-aw-scope-head' },
+            h('span', { class: 'wd-aw-led-sec-t' }, title),
+            h('span', { class: 'wd-aw-led-sec-n' }, meta),
+            headAction || null)
+        : h('button', {
+            class: 'wd-aw-led-sec-h', type: 'button', 'aria-expanded': open ? 'true' : 'false', dataset: { awLedToggle: key },
+            onClick: () => {
+              const st = S.ui.awStudio
+              if (key === 'receipt') st.receiptOpen = !st.receiptOpen
+              else if (key === 'history') st.historyOpen = !st.historyOpen
+              else if (key === 'conventions') st.conventionOpen = !st.conventionOpen
+              render()
+            },
           },
-        },
           h('span', { class: 'wd-aw-led-sec-t' }, title),
           h('span', { class: 'wd-aw-led-sec-n' }, meta),
-          key === 'scope' ? null : h('span', { class: 'wd-aw-led-sec-caret', 'aria-hidden': 'true' }, open ? '▴' : '▾'),
-        ),
-        open ? body : null,
-      )
+          h('span', { class: 'wd-aw-led-sec-caret', 'aria-hidden': 'true' }, open ? '▴' : '▾'),
+        )
+      return h('section', { class: 'wd-aw-led-sec' + (open ? '' : ' is-closed'), dataset: { awLedSec: key } }, head, open ? body : null)
     }
 
-    /** 全屏工作台右栏：上下文账本（范围 / 本轮实际送入 / 此前对话 / 项目约定）。 */
+    /** 全屏工作台右栏：上下文账本（参考范围 / 本轮实际送入 / 此前对话 / 项目约定）。 */
     function assistantStudioLedger(session) {
       const st = S.ui.awStudio
       const sc = assistantScopeOfSession(session)
+      const readCount = sc.items.filter(x => x.role === 'read').length
       assistantScopeSchedulePreview(session, 200)
       return h('aside', { class: 'wd-aw-st-right', dataset: { awCol: 'right' }, 'aria-label': '上下文范围与账本' },
         h('div', { class: 'wd-aw-led' },
-          assistantStudioLedgerSection('scope', '范围', sc.items.length ? `${sc.items.length} 项${sc.items.some(x => x.role === 'read') ? ` · 必送 ${sc.items.filter(x => x.role === 'read').length}` : ''}` : '全项目', assistantStudioScopeSection(session), true),
+          assistantStudioLedgerSection('scope', '参考范围', sc.items.length ? `${sc.items.length} 项${readCount ? ` · 必送 ${readCount}` : ''}` : '未添加', assistantStudioScopeSection(session), true, session ? assistantScopeAddButton(session) : null),
           assistantStudioLedgerSection('receipt', '本轮实际送入', '回执', assistantStudioReceiptSection(session), st.receiptOpen !== false),
           assistantStudioLedgerSection('history', '此前对话', '最近 8 轮', assistantStudioHistorySection(session), st.historyOpen === true),
           assistantStudioLedgerSection('conventions', '项目约定', 'M#', assistantStudioConventionsSection(), st.conventionOpen === true),

@@ -8281,8 +8281,9 @@ function cardsBeforeProjects(home) {
     !!p1Right && !!p1Right.querySelector('.wd-aw-led')
       && textOf(p1Right).includes('范围') && textOf(p1Right).includes('本轮实际送入') && textOf(p1Right).includes('发送前预检')
       && p1Right.querySelectorAll('.wd-aw-scope-row').length === 2
-      && !!p1Right.querySelector('.wd-aw-rolebtn.is-on')
-      && textOf(p1Right.querySelector('.wd-aw-scope-row [data-aw-scope-item-role]')).includes('备查')
+      && !!p1Right.querySelector('[data-aw-scope-group="read"]') && !!p1Right.querySelector('[data-aw-scope-group="search"]')
+      && textOf(p1Right.querySelector('[data-aw-scope-group="search"] .wd-aw-scope-gname')).includes('备查')
+      && !!p1Right.querySelector('[data-aw-scope-item="chapter|c2"] [data-aw-scope-item-role]')
       && !!p1Right.querySelector('[data-aw-scope-bound]')
       && !!p1Right.querySelector('[data-aw-scope-add]')
       && textOf(host.querySelector('[data-aw-scope-chip]')).includes('范围 2 项') && textOf(host.querySelector('[data-aw-scope-chip]')).includes('必送 1'),
@@ -8437,22 +8438,32 @@ function cardsBeforeProjects(home) {
     await sleep(90)
     return !!btn
   }
-  const tools = host.querySelector('[data-aw-p2-tools]')
-  check('P2：全屏中栏输入框下出现「整理素材（按范围条目数） / 类型 / 关联分析 / 起草本节」工具条',
-    !!tools && !!tools.querySelector('[data-aw-digest-run]') && textOf(tools.querySelector('[data-aw-digest-run]')).includes('整理素材（2）')
-      && !!tools.querySelector('[data-aw-digest-type]') && tools.querySelectorAll('[data-aw-digest-type] option').length === 5
-      && !!tools.querySelector('[data-aw-relation-run]') && !!tools.querySelector('[data-aw-draft-run]'))
-  const dSel = tools.querySelector('[data-aw-digest-type]')
-  dSel.value = 'argument'
-  fire(dSel, 'change', { target: dSel, currentTarget: dSel })
-  check('P2：整理类型下拉写回 S.ui.awStudio.digestType', client.S.ui.awStudio.digestType === 'argument', client.S.ui.awStudio.digestType)
-  // 素材整理：确认 → SSE → material_digest 成果（不自动写笔记）
-  const dBefore = (server.digestCalls || []).length
-  fire(host.querySelector('[data-aw-digest-run]'), 'click', {})
+  const openStudioTasks = async () => {
+    const tg = host.querySelector('.wd-aw-st-composer [data-aw-task-toggle]')
+    if (tg) fire(tg, 'click', {})
+    await sleep(20)
+    return host.querySelector('[data-aw-tasks]')
+  }
+  let studioTasks = await openStudioTasks()
+  check('P2：全屏中栏输入框下的「任务 ▾」把整理素材 / 关联分析 / 起草本节与基础任务收进同一个分组菜单',
+    !!studioTasks && !!studioTasks.querySelector('[data-aw-task="digest"]') && textOf(studioTasks.querySelector('[data-aw-task="digest"]')).includes('整理素材（2）')
+      && !!studioTasks.querySelector('[data-aw-task="relation"]') && !!studioTasks.querySelector('[data-aw-task="draft"]')
+      && textOf(studioTasks).includes('用范围材料') && textOf(studioTasks).includes('检查与规划')
+      && !host.querySelector('[data-aw-p2-tools]')
+      && !!host.querySelector('.wd-aw-st-composer-left [data-aw-picker-open]') && !!host.querySelector('.wd-aw-st-composer-left [data-aw-scope-chip]'))
+  fire(studioTasks.querySelector('[data-aw-task="digest"]'), 'click', {})
   await sleep(30)
   const modal1 = doc.body.querySelector('.wd-modal')
-  check('P2：点「整理素材」先弹确认框（说明分批上限、不改任何原文）', !!modal1 && textOf(modal1).includes('不改任何原文') && textOf(modal1).includes('12 项'))
+  const dSel = modal1 && modal1.querySelector('[data-aw-digest-type]')
+  check('P2：点「整理素材」先弹确认框（带 5 种整理方式下拉，说明分批上限、不改任何原文）',
+    !!modal1 && !!dSel && modal1.querySelectorAll('[data-aw-digest-type] option').length === 5
+      && textOf(modal1).includes('不改任何原文') && textOf(modal1).includes('12 项'))
+  dSel.value = 'argument'
+  fire(dSel, 'change', { target: dSel, currentTarget: dSel })
+  // 素材整理：确认 → SSE → material_digest 成果（不自动写笔记）
+  const dBefore = (server.digestCalls || []).length
   await confirmBtnOf('开始整理'); await sleep(120)
+  check('P2：确认框里改选的整理方式写回 S.ui.awStudio.digestType', client.S.ui.awStudio.digestType === 'argument', client.S.ui.awStudio.digestType)
   const dc = (server.digestCalls || []).slice(dBefore)
   const p2Arts = () => client.assistantV2State.workspace.artifacts
   check('P2：确认后 POST /assistant/digest（带 type 与范围 items），完成后存为 material_digest 成果并展开卡片',
@@ -8473,11 +8484,13 @@ function cardsBeforeProjects(home) {
   // 关联分析：输入框为空时不发请求；有输入则先确认再分析并保存 relation_map 成果
   client.assistantV2State.draft = ''
   const rBefore = (server.relationCalls || []).length
-  fire(host.querySelector('[data-aw-relation-run]'), 'click', {})
+  studioTasks = await openStudioTasks()
+  fire(studioTasks.querySelector('[data-aw-task="relation"]'), 'click', {})
   await sleep(30)
   check('P2：输入框为空时点「关联分析」不发请求、不弹确认框', !doc.body.querySelector('.wd-modal') && (server.relationCalls || []).length === rBefore)
   client.assistantV2State.draft = '归化与读者接受有什么关系'
-  fire(host.querySelector('[data-aw-relation-run]'), 'click', {})
+  studioTasks = await openStudioTasks()
+  fire(studioTasks.querySelector('[data-aw-task="relation"]'), 'click', {})
   await sleep(30)
   const modal3 = doc.body.querySelector('.wd-modal')
   check('P2：点「关联分析」先确认（说明只依据范围素材、摘录逐字核对、不改正文）', !!modal3 && textOf(modal3).includes('逐字核对') && textOf(modal3).includes('不改任何正文'))
@@ -8503,7 +8516,8 @@ function cardsBeforeProjects(home) {
   await sleep(10)
   // 起草本节第一步：结构提案（不改正文）
   const draftBefore = (server.draftCalls || []).length
-  fire(host.querySelector('[data-aw-draft-run]'), 'click', {})
+  studioTasks = await openStudioTasks()
+  fire(studioTasks.querySelector('[data-aw-task="draft"]'), 'click', {})
   await sleep(30)
   const modal4 = doc.body.querySelector('.wd-modal')
   check('P2：点「起草本节」先确认（第一步只出结构提案、不改正文；本节已有正文会再问续写 / 整节重写）',
@@ -8711,15 +8725,14 @@ function cardsBeforeProjects(home) {
       && textOf(host.querySelector('[data-aw-scope-chip]')).includes('范围 3 项') && textOf(host.querySelector('[data-aw-scope-chip]')).includes('选段 1'),
     { patch: patch2[0] && patch2[0].body, chip: textOf(host.querySelector('[data-aw-scope-chip]') || host) })
 
-  // 补选段：右栏行「＋ 补选段」→ 选择器里已在范围的可拆分条目仍可下钻 → 合并 loc（不新增条目额度）
+  // 补选段：右栏行「补选段」→ 直接打开该条的选段视图（不用在列表里再找）→ 合并 loc（不新增条目额度）
   fire(host.querySelector('[data-aw-scope-item="note|n3"] [data-aw-scope-more-loc]'), 'click', {})
-  await sleep(20)
-  pk = doc.body.querySelector('.wd-aw-picker')
-  const inScopeDrill = pk && pk.querySelector('[data-aw-pick-row="note|n3"] [data-aw-pick-act="drill"]')
-  check('C：已在范围的条目仍保留「补选段 ›」（不会因已在范围而无法继续选另一节）', !!inScopeDrill && textOf(inScopeDrill).includes('补选段'))
-  fire(inScopeDrill, 'click', { target: inScopeDrill, currentTarget: inScopeDrill })
   await sleep(50)
   pk = doc.body.querySelector('.wd-aw-picker')
+  check('C：点「补选段」直接打开该条的选段视图（标题 + 小节列表 + 返回）',
+    !!pk && textOf(pk.querySelector('.wd-aw-picker-head')).includes('未归类 B')
+      && !!pk.querySelector('[data-aw-pick-sec="sec-1"]') && !!pk.querySelector('[data-aw-picker-back-btn]')
+      && textOf(pk.querySelector('.wd-aw-picker-top')).includes('选择要送入的段落'))
   fire(pk.querySelector('[data-aw-pick-sec="sec-1"]'), 'click', {})
   await sleep(10)
   pk = doc.body.querySelector('.wd-aw-picker')
@@ -8752,9 +8765,28 @@ function cardsBeforeProjects(home) {
       && !!host.querySelector('[data-aw-preset-select]') && !!host.querySelector('[data-aw-preset-manage]')
       && textOf(host.querySelector('[data-aw-preset-select]')).includes('第二章素材集 · 3 项'),
     { presets: client.assistantContextPresets() })
-  fire(host.querySelector('[data-aw-scope-remove="chapter|c2"]'), 'click', {})
-  await sleep(140)
-  check('C：移除范围条目 → PATCH，右栏少一行、chip 数量下降', client.assistantScopeOfSession(ctxSession()).items.length === 2 && host.querySelectorAll('.wd-aw-scope-row').length === 2)
+  // 清空范围 → 空态与「一键加入当前相关」；再套用预设恢复 3 项（含 n3 的两段选段 loc）
+  for (let i = 0; i < 4 && host.querySelector('[data-aw-scope-remove]'); i++) {
+    fire(host.querySelector('[data-aw-scope-remove]'), 'click', {})
+    await sleep(140)
+  }
+  const emptyBlk = host.querySelector('[data-aw-scope-empty]')
+  const quickBtn = host.querySelector('[data-aw-scope-quick-add]')
+  check('C：清空范围后显示空态与「一键加入当前相关」，chip 同步回到未设范围',
+    client.assistantScopeOfSession(ctxSession()).items.length === 0 && !!emptyBlk
+      && textOf(emptyBlk).includes('还没有参考材料')
+      && !!quickBtn && textOf(quickBtn).includes('一键加入当前相关')
+      && textOf(host.querySelector('[data-aw-scope-chip]')).includes('未设范围'))
+  const patchBeforeQuick = calls.filter(c => c.method === 'PATCH' && c.path === '/projects/p1/assistant/sessions/s_ctx').length
+  fire(quickBtn, 'click', {})
+  await sleep(180)
+  const quickPatch = calls.filter(c => c.method === 'PATCH' && c.path === '/projects/p1/assistant/sessions/s_ctx').slice(patchBeforeQuick)
+  check('C：点「一键加入当前相关」→ 一次 PATCH 把当前章节 / 规划 / 挂接笔记等加进范围（默认备查）',
+    quickPatch.length === 1 && quickPatch[0].body.scope.items.length >= 1
+      && quickPatch[0].body.scope.items.every(it => it.role === 'search')
+      && client.assistantScopeOfSession(ctxSession()).items.length === quickPatch[0].body.scope.items.length
+      && !host.querySelector('[data-aw-scope-empty]') && host.querySelectorAll('.wd-aw-scope-row').length === quickPatch[0].body.scope.items.length,
+    { patch: quickPatch[0] && quickPatch[0].body })
   const presetSel = host.querySelector('[data-aw-preset-select]')
   const presetId = client.assistantContextPresets()[0].id
   const patchBefore4 = calls.filter(c => c.method === 'PATCH' && c.path === '/projects/p1/assistant/sessions/s_ctx').length
