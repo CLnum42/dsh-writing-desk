@@ -349,6 +349,7 @@ function makeFetch() {
       const doc = awDoc()
       const art = doc.artifacts.find(a => a.id === awReviewHit[1])
       if (!art) return json({ error: '成果不存在' }, 404)
+      if (server.assistantReviewGate) await server.assistantReviewGate
       if (body.baseRevision != null && Number(body.baseRevision) !== doc.revision) return json({ error: '工作区冲突', code: 'ASSISTANT_WORKSPACE_CONFLICT', currentRevision: doc.revision }, 409)
       const item = (art.items || []).find(i => i.id === body.itemId)
       if (!item) return json({ error: '审阅条目不存在' }, 404)
@@ -10583,6 +10584,49 @@ function cardsBeforeProjects(home) {
   server.files = saved82.serverFiles
   if (saved82.rawUploads === undefined) delete server.rawUploads
   else server.rawUploads = saved82.rawUploads
+  client.render(); await sleep(5)
+}
+
+/* ── 第 83 轮：审阅条目接受/忽略在途切项目，旧项目返回的工作区不得覆盖新项目 ── */
+{
+  const saved83 = {
+    project: S.data.project, awPid: client.assistantV2State.projectId, awWs: client.assistantV2State.workspace,
+    awBusy: client.assistantV2State.busy, awNotice: client.assistantV2State.notice, awError: client.assistantV2State.error,
+    serverAw: server.aiWorkspace ? JSON.parse(JSON.stringify(server.aiWorkspace)) : undefined,
+  }
+  const art83 = { id: 'art83', type: 'review_report', status: 'ready', version: 1, payload: { kind: 'section_audit', issues: [] }, items: [{ id: 'it83', status: 'pending', target: { issueIndex: 0 } }] }
+  const ws83 = { revision: 4, sessions: [], artifacts: [art83] }
+  S.data.project = { id: 'p1', name: '旧项目审阅条目测试' }
+  client.assistantV2State.projectId = 'p1'
+  client.assistantV2State.workspace = ws83
+  client.assistantV2State.busy = ''
+  server.aiWorkspace = { schema: 1, revision: 4, updatedAt: '', sessions: [], artifacts: [JSON.parse(JSON.stringify(art83))], memories: [] }
+  let release83 = null
+  server.assistantReviewGate = new Promise(res => { release83 = res })
+  const p83 = client.assistantV2SetReviewItem(art83, art83.items[0], 'accepted')
+  await sleep(10)
+  S.data.project = { id: 'p2', name: '新项目审阅条目测试' }
+  client.assistantV2State.projectId = 'p2'
+  const newWs83 = { revision: 1, sessions: [], artifacts: [] }
+  client.assistantV2State.workspace = newWs83
+  client.assistantV2State.busy = 'plan'
+  client.assistantV2State.notice = 'new-notice-keep'
+  if (release83) release83()
+  server.assistantReviewGate = null
+  await p83
+  await sleep(15)
+  check('第 83 轮：审阅条目更新在途切项目，旧项目工作区与提示不再覆盖新项目，也不清新项目忙状态',
+    !!S.data.project && S.data.project.id === 'p2' && client.assistantV2State.workspace === newWs83
+      && client.assistantV2State.busy === 'plan' && client.assistantV2State.notice === 'new-notice-keep',
+    { ws: client.assistantV2State.workspace, busy: client.assistantV2State.busy, notice: client.assistantV2State.notice })
+  S.data.project = saved83.project
+  client.assistantV2State.projectId = saved83.awPid
+  client.assistantV2State.workspace = saved83.awWs
+  client.assistantV2State.busy = saved83.awBusy
+  client.assistantV2State.notice = saved83.awNotice
+  client.assistantV2State.error = saved83.awError
+  if (saved83.serverAw === undefined) delete server.aiWorkspace
+  else server.aiWorkspace = saved83.serverAw
   client.render(); await sleep(5)
 }
 

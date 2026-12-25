@@ -43,19 +43,26 @@
     async function assistantV2SetReviewItem(art, item, status) {
       const st = assistantV2State
       if (st.busy || !st.workspace || !art || !item || !S.data.project) return
+      const pid = S.data.project.id
+      const baseRevision = st.workspace.revision
+      const sameProject = () => !!(S.data.project && S.data.project.id === pid && assistantV2State.projectId === pid)
       st.busy = 'review'; st.error = ''; st.notice = ''
       render()
       try {
-        const r = await assistantReviewItemRequest(S.data.project.id, art.id, { itemId: item.id, status, baseRevision: st.workspace.revision })
+        const r = await assistantReviewItemRequest(pid, art.id, { itemId: item.id, status, baseRevision })
+        if (!sameProject()) return false
         st.workspace = r.workspace
         st.notice = status === 'accepted' ? '已把这条审阅标记为「接受」；不会自动改正文。'
           : status === 'rejected' ? '已把这条审阅标记为「忽略」。' : '已把这条审阅恢复为「待处理」。'
       } catch (e) {
+        if (!sameProject()) return false
         st.error = (e && e.message) || String(e)
         toast('审阅条目更新失败：' + st.error, 'err')
       } finally {
-        st.busy = ''
-        render()
+        if (sameProject() && st.busy === 'review') {
+          st.busy = ''
+          render()
+        }
       }
     }
 
