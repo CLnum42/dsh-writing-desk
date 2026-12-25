@@ -143,7 +143,7 @@ const doc = {
   createDocumentFragment: () => new El('div'),
   getElementById(id) {
     let found = null
-    const walk = n => { for (const c of n.children) { if (c.id === id) { found = c; return } walk(c); if (found) return } }
+    const walk = n => { for (const c of (Array.isArray(n.children) ? n.children : [])) { if (c.id === id) { found = c; return } if (c.nodeType === 1) { walk(c); if (found) return } } }
     walk(doc.body); if (!found) walk(doc.head)
     return found
   },
@@ -229,6 +229,69 @@ function makeFetch() {
     const awDoc = () => { if (!server.aiWorkspace) server.aiWorkspace = awEmpty(); return server.aiWorkspace }
     const awStamp = () => { server._awSeq = (server._awSeq || 0) + 1; return '2026-12-21T21:00:' + String(server._awSeq).padStart(2, '0') + '.000Z' }
     const awReply = (doc, extra) => { server.aiWorkspace = doc; return json(Object.assign({ workspace: JSON.parse(JSON.stringify(doc)) }, extra || {})) }
+    /* P0-4 全书搜索与替换：假服务端 */
+    if (method === 'POST' && p === '/projects/p1/search') {
+      server.bookSearchCalls = server.bookSearchCalls || []
+      server.bookSearchCalls.push(JSON.parse(JSON.stringify(body || {})))
+      const b = body || {}
+      const q = String(b.query || '')
+      const scopes = Array.isArray(b.scopes) ? b.scopes : ['body']
+      if (q === '不存在') return json({ query: q, scopes, caseSensitive: !!b.caseSensitive, wholeWord: !!b.wholeWord, groups: [], total: 0, totalGroups: 0, page: 1, pageSize: 40, totalPages: 0 })
+      if (q === '分页') {
+        const page = Math.max(1, Number(b.page) || 1)
+        const start = (page - 1) * 40
+        const count = Math.min(40, 41 - start)
+        const matches = Array.from({ length: Math.max(0, count) }, (_, i) => ({ id: 'c1:' + (start + i), ordinal: start + i, matchText: '分页', before: '第' + (start + i + 1) + '处', after: '文字', replaceable: true }))
+        return json({ query: q, scopes, caseSensitive: !!b.caseSensitive, wholeWord: !!b.wholeWord, groups: [{ scope: 'body', chapterId: 'c1', targetId: 'c1', title: '第一章', number: '1', matchTotal: 41, matches }], total: 41, totalGroups: 1, page, pageSize: 40, totalPages: 2 })
+      }
+      if (q === '冲突') {
+        return json({ query: q, scopes, caseSensitive: !!b.caseSensitive, wholeWord: !!b.wholeWord, groups: [], total: 0, totalGroups: 0, page: 1, pageSize: 40, totalPages: 0 })
+      }
+      const groups = [
+        { scope: 'body', chapterId: 'c1', targetId: 'c1', title: '第一章', number: '1', matchTotal: 2, matches: [
+          { id: 'c1:0', ordinal: 0, matchText: q, before: '第一章的', after: '研究', replaceable: true },
+          { id: 'c1:1', ordinal: 1, matchText: q, before: '还有', after: '实践', replaceable: true },
+        ] },
+        { scope: 'body', chapterId: 'c2', targetId: 'c2', title: '第二章', number: '2', matchTotal: 1, matches: [
+          { id: 'c2:0', ordinal: 0, matchText: q, before: '第二节', after: '理论', replaceable: true },
+        ] },
+      ]
+      if (scopes.includes('plan')) groups.push({ scope: 'plan', chapterId: 'c1', targetId: 'c1', title: '第一章', number: '1', matchTotal: 1, matches: [{ id: 'plan:c1:0', ordinal: 0, matchText: q, before: '规划里的', after: '计划', replaceable: false }] })
+      if (scopes.includes('notes')) groups.push({ scope: 'notes', noteId: 'n1', targetId: 'n1', title: '翻译笔记', matchTotal: 1, matches: [{ id: 'note:n1:0', ordinal: 0, matchText: q, before: '笔记里的', after: '记录', replaceable: false }] })
+      if (scopes.includes('refs')) groups.push({ scope: 'refs', refKey: 'REF1', targetId: 'REF1', title: '翻译研究导论', matchTotal: 1, matches: [{ id: 'ref:REF1:0', ordinal: 0, matchText: q, before: '文献题录', after: '条目', replaceable: false }] })
+      const total = groups.reduce((n, g) => n + g.matches.length, 0)
+      return json({ query: q, scopes, caseSensitive: !!b.caseSensitive, wholeWord: !!b.wholeWord, groups, total, totalGroups: groups.length, page: 1, pageSize: 40, totalPages: 1 })
+    }
+    if (method === 'POST' && p === '/projects/p1/search/replace/preview') {
+      server.bookReplacePreviewCalls = server.bookReplacePreviewCalls || []
+      server.bookReplacePreviewCalls.push(JSON.parse(JSON.stringify(body || {})))
+      const b = body || {}
+      const oldT = String(b.query || '')
+      const newT = String(b.replacement || '')
+      const mk = (id, ordinal, before, after) => ({ id, ordinal, before, matchText: oldT, after, oldText: oldT, newText: newT, replaceable: true })
+      return json({ query: oldT, replacement: newT, caseSensitive: !!b.caseSensitive, wholeWord: !!b.wholeWord, total: 3, totalChapters: 2, shown: 3, truncated: false, baseHashes: { c1: 'h1', c2: 'h2' }, groups: [
+        { chapterId: 'c1', title: '第一章', number: '1', total: 2, matches: [mk('c1:0', 0, '第一章的', '研究'), mk('c1:1', 1, '还有', '实践')] },
+        { chapterId: 'c2', title: '第二章', number: '2', total: 1, matches: [mk('c2:0', 0, '第二节', '理论')] },
+      ] })
+    }
+    if (method === 'POST' && p === '/projects/p1/search/replace/apply') {
+      server.bookApplyCalls = server.bookApplyCalls || []
+      server.bookApplyCalls.push(JSON.parse(JSON.stringify(body || {})))
+      const b = body || {}
+      if (server.bookApplyStale || b.query === '冲突') return json({ error: '正文内容已变化，请重新预览后再替换', code: 'SEARCH_STALE' }, 409)
+      const selected = Array.isArray(b.selections) ? b.selections : []
+      const applied = b.all ? 3 : selected.length
+      const before = JSON.parse(JSON.stringify(server.outline || []))
+      server.snapshots = server.snapshots || {}
+      server.snapshots['v_bs_1'] = before
+      const afterOutline = JSON.parse(JSON.stringify(before))
+      const changed = new Set(b.all ? ['c1', 'c2'] : selected.map(id => String(id).split(':')[0]))
+      for (const c of afterOutline) if (changed.has(c.id)) c.draft = String(c.draft || '').split(String(b.query || '')).join(String(b.replacement || ''))
+      revision++
+      server.outline = afterOutline
+      const versions = [{ id: 'v_bs_1', label: '全书替换前（自动）', reason: 'before-replace', createdAt: '2026-12-25T10:00:00.000Z' }]
+      return json({ applied, chapters: changed.has('c1') && changed.has('c2') ? [{ chapterId: 'c1', title: '第一章', number: '1', count: 2 }, { chapterId: 'c2', title: '第二章', number: '2', count: 1 }] : [{ chapterId: [...changed][0], title: '第一章', number: '1', count: applied }], revision, wordCount: 999, outline: JSON.parse(JSON.stringify(afterOutline)), version: versions[0], versions, undoVersionId: 'v_bs_1' })
+    }
     if (method === 'GET' && p === '/projects/p1/assistant/workspace') return json({ workspace: JSON.parse(JSON.stringify(awDoc())) })
     if (method === 'POST' && p === '/projects/p1/assistant/sessions') {
       if (server.assistantSessionGate) await server.assistantSessionGate
@@ -1487,6 +1550,7 @@ const factorySrc = `
     noteCardLead, noteCardPreview, noteSourceLabel, noteHasUserTitle, noteAiSummaryText, noteAiSummaryStale,
     generateNoteSummary,
     openQuickJump, quickJumpEntries, showModal, closeModal, openShortcutsModal, SHORTCUT_HELP, handleShortcut, shortcutInScope,
+    openBookSearch, bookSearchGoHit, undoBookReplace,
     richInlineCiteMatches, detectInlineCiteToken, isNightHour, effectivePaperTheme,
     selectAdjacentChapterUnit, adjacentChapterUnitId, emptyState, fmtDayShort,
     renderHome, renderTopbar, homeProjectCard, loadHomeWritingActivity, setUiLanguage, setLocale, getLocale, tr, tn, translateText, applyI18nDom, normalizeLocale,
@@ -11449,6 +11513,203 @@ function cardsBeforeProjects(home) {
     client.setRoot(doc.body)
   }
 }
+
+
+/* ── P0-4：全书搜索与替换（独立弹窗、范围、分页、键盘定位、差异预览、应用与撤销） ── */
+{
+  const saved = {
+    project: S.data.project, outline: S.data.outline, versions: S.data.versions, outlineRevision: S.data.outlineRevision,
+    mode: S.ui.mode, view: S.ui.view, selected: S.ui.selectedChapterId, ready: S.transient.ready,
+    richEds: S.transient.richChapterEditors, mounted: S.transient.bodyMounted, focusId: S.transient.bodyFocusId,
+    activeRich: S.transient.activeRichBodyId, sel: S.transient.sel, toastHost: doc.body.querySelector('#wd-toasts'),
+  }
+  const savedServerOutline = JSON.parse(JSON.stringify(server.outline || []))
+  const sleep = ms => new Promise(r => setTimeout(r, ms))
+  const btnByText = (root, txt) => (root ? root.querySelectorAll('button') : []).find(b => textOf(b).includes(txt))
+  try {
+    client.closeModal(true); client.closeModal(true)
+    S.transient.ready = true; S.ui.view = 'project'
+    const ch1 = { id: 'c1', title: '第一章', requirement: '', targetWords: 0, draft: '第一章的翻译研究，还有翻译实践。', noteIds: [], fileIds: [], refKeys: [], children: [] }
+    const ch2 = { id: 'c2', title: '第二章', requirement: '', targetWords: 0, draft: '第二节翻译理论。', noteIds: [], fileIds: [], refKeys: [], children: [] }
+    S.data.project = { id: 'p1', name: '全书搜索替换测试', archivedAt: null, terminology: [] }
+    S.data.outline = [ch1, ch2]; S.data.versions = []
+    server.project = { id: 'p1', name: '全书搜索替换测试', archivedAt: null, terminology: [] }
+    server.outline = JSON.parse(JSON.stringify(S.data.outline))
+    server.bookSearchCalls = []; server.bookApplyCalls = []; server.bookSearchCalls = []
+    server.bookApplyStale = false
+
+    // 1) 搜索弹窗：默认正文、分组、片段高亮
+    await client.openBookSearch({ query: '翻译' }); await sleep(40)
+    let modal = doc.body.querySelector('.wd-modal')
+    const titleText = modal ? textOf(modal.querySelector('.wd-modal-title') || modal) : ''
+    const rows0 = modal ? modal.querySelectorAll('.wd-bs-row') : []
+    check('P0-4 全书搜索弹窗：独立打开、标题正确、默认范围正文，结果按章分组并高亮命中词',
+      !!modal && titleText.includes('全书搜索与替换') && rows0.length === 3 && modal.querySelectorAll('.wd-bs-group').length >= 2
+        && textOf(modal).includes('共 3 处') && modal.querySelectorAll('.wd-bs-mark').length === 3
+        && server.bookSearchCalls.length === 1 && server.bookSearchCalls[0].query === '翻译' && JSON.stringify(server.bookSearchCalls[0].scopes) === JSON.stringify(['body']),
+      { titleText: titleText.slice(0, 80), rows: rows0.length, calls: server.bookSearchCalls })
+    const scopeBtns = modal.querySelectorAll('.wd-bs-scopes .wd-bs-chip')
+    check('P0-4 搜索范围四个：正文 / 大纲规划 / 笔记 / 文献题录，默认仅正文高亮',
+      scopeBtns.length === 4 && textOf(scopeBtns[0]).includes('正文') && textOf(scopeBtns[1]).includes('大纲规划') && textOf(scopeBtns[2]).includes('笔记') && textOf(scopeBtns[3]).includes('文献')
+        && scopeBtns[0].classList.contains('is-active') && !scopeBtns[1].classList.contains('is-active'),
+      scopeBtns.map(b => textOf(b)))
+
+    // 2) 勾选大纲规划范围：结果增加规划分组，取消后恢复
+    scopeBtns[1].click(); await sleep(40)
+    modal = doc.body.querySelector('.wd-modal')
+    const rowsPlan = modal.querySelectorAll('.wd-bs-row')
+    check('P0-4 搜索范围可勾选大纲规划：带范围标签，命中数合并',
+      rowsPlan.length === 4 && modal.querySelectorAll('.wd-bs-scope-tag').length === 1 && textOf(modal.querySelector('.wd-bs-scope-tag')).includes('大纲规划')
+        && server.bookSearchCalls[server.bookSearchCalls.length - 1].scopes.includes('plan'),
+      { rows: rowsPlan.length, lastScopes: server.bookSearchCalls[server.bookSearchCalls.length - 1].scopes })
+    modal.querySelectorAll('.wd-bs-scopes .wd-bs-chip')[1].click(); await sleep(40)
+    modal = doc.body.querySelector('.wd-modal')
+
+    // 3) 完整分页：第 1 页 40 条，翻到第 2 页 1 条
+    const si = modal.querySelector('.wd-bs-input')
+    si.value = '分页'; fire(si, 'input'); await sleep(260)
+    modal = doc.body.querySelector('.wd-modal')
+    const pageInfo1 = modal.querySelector('.wd-bs-pageinfo')
+    const nextBtn = btnByText(modal, '下一页')
+    check('P0-4 全书搜索结果完整分页：显示总命中与页码，可翻页',
+      !!pageInfo1 && textOf(pageInfo1).includes('第 1 / 2 页') && !!nextBtn && modal.querySelectorAll('.wd-bs-row').length === 40,
+      { pageInfo: pageInfo1 ? textOf(pageInfo1) : null, rows: modal.querySelectorAll('.wd-bs-row').length })
+    if (nextBtn) { nextBtn.click(); await sleep(40) }
+    modal = doc.body.querySelector('.wd-modal')
+    check('P0-4 翻到第 2 页：显示剩余 1 条并保留翻页信息',
+      modal.querySelectorAll('.wd-bs-row').length === 1 && textOf(modal.querySelector('.wd-bs-pageinfo')).includes('第 2 / 2 页')
+        && server.bookSearchCalls[server.bookSearchCalls.length - 1].page === 2,
+      { rows: modal.querySelectorAll('.wd-bs-row').length, call: server.bookSearchCalls[server.bookSearchCalls.length - 1] })
+
+    // 4) 键盘 ↑↓ 选择、Enter 定位：留在全稿并选中对应命中
+    let si2 = modal.querySelector('.wd-bs-input'); si2.value = '翻译'; fire(si2, 'input'); await sleep(260)
+    modal = doc.body.querySelector('.wd-modal')
+    si2 = modal.querySelector('.wd-bs-input')
+    fire(si2, 'keydown', { key: 'ArrowDown' })
+    const onRow1 = modal.querySelector('.wd-bs-row.on')
+    fire(si2, 'keydown', { key: 'ArrowUp' })
+    const onRow0 = modal.querySelector('.wd-bs-row.on')
+    check('P0-4 搜索弹窗键盘 ↑↓：高亮在结果之间移动',
+      !!onRow1 && onRow1.dataset.bsIdx === '1' && !!onRow0 && onRow0.dataset.bsIdx === '0',
+      { down: onRow1 && onRow1.dataset.bsIdx, up: onRow0 && onRow0.dataset.bsIdx })
+
+    const fakeRoot = new El('div')
+    const sec = new El('section'); sec.className = 'wd-body-sec'; sec.setAttribute('data-chapter-id', 'c1')
+    let secScrolled = false; sec.scrollIntoView = () => { secScrolled = true }
+    const ta = new El('textarea'); ta.className = 'wd-draft wd-body-draft'; ta.setAttribute('data-chapter-id', 'c1'); ta.value = '第一章的翻译研究，还有翻译实践。'
+    let taSel = null, taScrolled = false
+    ta.setSelectionRange = (a, b) => { taSel = { start: a, end: b } }
+    ta.scrollIntoView = () => { taScrolled = true }
+    sec.appendChild(ta); fakeRoot.appendChild(sec)
+    client.setRoot(fakeRoot)
+    S.ui.mode = 'body'; S.ui.selectedChapterId = 'c2'
+    S.transient.bodyMounted = new Set(['c1', 'c2']); S.transient.bodyFocusId = ''; S.transient.activeRichBodyId = ''; S.transient.sel = null
+    S.transient.richChapterEditors = new Map()
+    fire(si2, 'keydown', { key: 'Enter' }); await sleep(30)
+    check('P0-4 搜索弹窗 Enter：关闭弹窗、留在 ④ 全稿并选中命中文字（不切回章节视图）',
+      !doc.body.querySelector('.wd-modal') && S.ui.mode === 'body' && !!taSel && taSel.start === 4 && taSel.end === 6
+        && taScrolled && secScrolled && S.transient.sel && S.transient.sel.chapterId === 'c1' && S.transient.sel.text === '翻译',
+      { modal: !!doc.body.querySelector('.wd-modal'), mode: S.ui.mode, taSel, taScrolled, secScrolled, sel: S.transient.sel })
+
+    // 5) 替换流程：替换输入 → 差异预览 → 取消勾选 → 应用所选 → 撤销
+    client.setRoot(doc.body)
+    S.data.outline = JSON.parse(JSON.stringify([ch1, ch2])); server.outline = JSON.parse(JSON.stringify(S.data.outline))
+    S.ui.mode = 'body'; S.ui.selectedChapterId = 'c1'; S.ui.view = 'project'
+    const toastHost = doc.body.querySelector('#wd-toasts'); if (toastHost) toastHost.innerHTML = ''
+    await client.openBookSearch({ query: '翻译' }); await sleep(40)
+    modal = doc.body.querySelector('.wd-modal')
+    const rToggle = modal.querySelector('.wd-bs-chip-replace')
+    rToggle.click(); await sleep(10)
+    modal = doc.body.querySelector('.wd-modal')
+    const rRow = modal.querySelector('.wd-bs-replacerow')
+    const rInput = modal.querySelector('.wd-bs-replace-input')
+    check('P0-4 替换入口：点「替换…」展开替换输入框与预览按钮',
+      !!rRow && rRow.style.display !== 'none' && !!rInput && !!btnByText(modal, '预览替换'), { display: rRow && rRow.style.display })
+    rInput.value = '改写'; fire(rInput, 'input')
+    btnByText(modal, '预览替换').click(); await sleep(60)
+    const modals2 = doc.body.querySelectorAll('.wd-modal')
+    const pv = modals2[modals2.length - 1]
+    const pvText = pv ? textOf(pv) : ''
+    const pvRows = pv ? pv.querySelectorAll('.wd-bs-pv-row') : []
+    const applyBtn0 = pv ? btnByText(pv, '替换全部') : null
+    check('P0-4 替换先出差异预览：每条显示原文 / 替换后与所属章节，默认全选、可应用',
+      modals2.length === 2 && !!pv && pvText.includes('替换预览') && pvText.includes('共 3 处，涉及 2 章')
+        && pvRows.length === 3 && pvText.includes('原文') && pvText.includes('替换后') && pvText.includes('改写') && pvText.includes('第一章') && pvText.includes('第二章')
+        && !!applyBtn0 && textOf(applyBtn0).includes('替换全部（3 处）'),
+      { modals: modals2.length, rows: pvRows.length, text: pvText.slice(0, 160) })
+    const chk0 = pv.querySelector('.wd-bs-pv-chk input')
+    chk0.checked = false; fire(chk0, 'change')
+    const applyBtn1 = btnByText(pv, '应用所选')
+    check('P0-4 差异预览可取消勾选：按钮变为应用所选并显示数量',
+      !!applyBtn1 && textOf(applyBtn1).includes('应用所选（2 处）'), applyBtn1 ? textOf(applyBtn1) : null)
+    applyBtn1.click(); await sleep(120)
+    const callApply = server.bookApplyCalls[server.bookApplyCalls.length - 1]
+    const toastNodes = doc.body.querySelectorAll('.wd-toast')
+    const toastMsg0 = toastNodes.length ? textOf(toastNodes[toastNodes.length - 1]) : ''
+    check('P0-4 应用所选：只提交勾选项与 baseHashes，弹窗关闭、正文与版本刷新、Toast 提供撤销',
+      server.bookApplyCalls.length === 1 && JSON.stringify(callApply.selections) === JSON.stringify(['c1:1', 'c2:0']) && callApply.all === undefined
+        && callApply.baseHashes && callApply.baseHashes.c1 === 'h1' && callApply.baseHashes.c2 === 'h2'
+        && doc.body.querySelectorAll('.wd-modal').length === 0
+        && S.data.outline[0].draft.includes('改写') && S.data.outline[1].draft.includes('改写')
+        && (S.data.versions || []).some(v => v.id === 'v_bs_1')
+        && toastMsg0.includes('已替换 2 处') && toastMsg0.includes('撤销'),
+      { call: callApply, drafts: S.data.outline.map(c => c.draft), versions: S.data.versions, toast: toastMsg0 })
+    const undoBtn = doc.body.querySelector('.wd-toast .wd-toast-btn')
+    if (undoBtn) { undoBtn.click(); await sleep(120) }
+    const toastNodes2 = doc.body.querySelectorAll('.wd-toast')
+    const toastMsg1 = toastNodes2.length ? textOf(toastNodes2[toastNodes2.length - 1]) : ''
+    check('P0-4 Toast 点「撤销」：恢复替换前正文与版本，并提示已撤销',
+      S.data.outline[0].draft === '第一章的翻译研究，还有翻译实践。' && S.data.outline[1].draft === '第二节翻译理论。'
+        && toastMsg1.includes('已撤销本次全书替换'),
+      { drafts: S.data.outline.map(c => c.draft), toast: toastMsg1 })
+
+    // 6) 预览后正文变化（409 SEARCH_STALE）：留在预览并提示重新预览，按钮禁用
+    server.bookApplyStale = true
+    await client.openBookSearch({ query: '翻译' }); await sleep(40)
+    modal = doc.body.querySelector('.wd-modal')
+    modal.querySelector('.wd-bs-chip-replace').click(); await sleep(10)
+    modal = doc.body.querySelector('.wd-modal')
+    const rInput2 = modal.querySelector('.wd-bs-replace-input'); rInput2.value = '改写'; fire(rInput2, 'input')
+    btnByText(modal, '预览替换').click(); await sleep(50)
+    let modals3 = doc.body.querySelectorAll('.wd-modal')
+    let pv2 = modals3[modals3.length - 1]
+    btnByText(pv2, '替换全部').click(); await sleep(70)
+    modals3 = doc.body.querySelectorAll('.wd-modal')
+    pv2 = modals3[modals3.length - 1]
+    const applyBtn2 = pv2 ? btnByText(pv2, '替换全部') : null
+    check('P0-4 替换冲突（正文已变化）：不关闭预览、提示重新预览、应用按钮禁用',
+      modals3.length === 2 && !!pv2 && textOf(pv2).includes('正文内容已变化') && !!applyBtn2 && applyBtn2.disabled === true,
+      { modals: modals3.length, text: pv2 ? textOf(pv2).slice(-120) : '', disabled: applyBtn2 && applyBtn2.disabled })
+    client.closeModal(true); client.closeModal(true); server.bookApplyStale = false
+
+    // 7) 入口：命令面板 + 快捷键速查 + ⌥⌘F（macOS Option 键 e.key 不是 f 时按物理键识别）
+    check('P0-4 入口接入命令面板与快捷键速查',
+      client.quickJumpCommands().some(c => c.id === 'book-search') && client.quickJumpEntries('全书搜索').some(x => x.kind === 'cmd' && x.id === 'book-search')
+        && client.SHORTCUT_HELP.some(([k, l]) => k === '⌥⌘F' && l.includes('全书搜索')),
+      { help: client.SHORTCUT_HELP.find(([k]) => k === '⌥⌘F') })
+    client.setRoot(doc.body)
+    S.ui.mode = 'body'; S.ui.selectedChapterId = 'c1'; S.ui.view = 'project'; S.transient.ready = true
+    let prevented = false
+    await client.handleShortcut({ metaKey: true, altKey: true, code: 'KeyF', key: 'ƒ', target: doc.body, defaultPrevented: false, preventDefault() { prevented = true } })
+    await sleep(60)
+    const scModal = doc.body.querySelector('.wd-modal')
+    const scRow = scModal ? scModal.querySelector('.wd-bs-replacerow') : null
+    check('P0-4 ⌥⌘F 打开全书搜索与替换（macOS Option 组合用物理键 KeyF 识别），并默认展开替换行',
+      prevented && !!scModal && textOf(scModal).includes('全书搜索与替换') && !!scRow && scRow.style.display !== 'none',
+      { prevented, hasModal: !!scModal, rowDisplay: scRow && scRow.style.display })
+    client.closeModal(true)
+  } finally {
+    client.closeModal(true); client.closeModal(true)
+    server.bookApplyStale = false
+    client.setRoot(doc.body)
+    S.data.project = saved.project; S.data.outline = saved.outline; S.data.versions = saved.versions; S.data.outlineRevision = saved.outlineRevision
+    S.ui.mode = saved.mode; S.ui.view = saved.view; S.ui.selectedChapterId = saved.selected; S.transient.ready = saved.ready
+    S.transient.richChapterEditors = saved.richEds; S.transient.bodyMounted = saved.mounted; S.transient.bodyFocusId = saved.focusId
+    S.transient.activeRichBodyId = saved.activeRich; S.transient.sel = saved.sel
+    server.outline = savedServerOutline
+  }
+}
+
 
 console.log(fails ? `\n${fails} 项失败 / 共 ${total} 项` : `\nclient flow ok（${total} 项）`)
 process.exit(fails ? 1 : 0)

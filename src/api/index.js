@@ -16,6 +16,7 @@ import { createTextHealthHandlers } from './text-health.js'
 import { createAssistantHandlers } from './assistant.js'
 import { createAcademicHandlers } from './academic.js'
 import { createReviewHandlers } from './review-list.js'
+import { createBookSearchHandlers } from './book-search.js'
 
 export function createHandlers(ctx, store, zotero) {
   const backup = createBackupService(store)
@@ -39,6 +40,7 @@ export function createHandlers(ctx, store, zotero) {
     ...createAssistantHandlers(shared),
     ...createAcademicHandlers(shared),
     ...createReviewHandlers(shared),
+    ...createBookSearchHandlers(shared),
   }
   // 路由运行期依赖显式分开，不再挂在 handlers 对象上伪装成 HTTP 处理器。
   const runtime = {

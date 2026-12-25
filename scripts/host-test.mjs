@@ -336,6 +336,92 @@ const cid = o.chapters[0].id
   if (Object.keys(list2.reviewList.items).length !== 0) throw new Error('恢复未处理后 review-list 应为空')
   console.log('P0-3 review-list persistence ok', fp)
 }
+{
+  // P0-4 全书搜索与替换：多范围搜索 / 分页 / 大小写与全词 / 富文本结构化节点保护 / 预览校验 / 快照与回滚
+  const bp = await J('POST', '/projects', { name: '全书搜索替换测试' })
+  const bid = bp.project.id
+  const bo = await J('PUT', `/projects/${bid}/outline`, {
+    chapters: [
+      { title: '第一章 翻译研究', plan: '先梳理翻译研究计划' },
+      { title: '第二章 附注', plan: '第二章计划' },
+    ],
+  })
+  const bc1 = bo.chapters[0].id
+  const bc2 = bo.chapters[1].id
+  const doc1 = {
+    type: 'doc',
+    content: [
+      { type: 'paragraph', content: [{ type: 'text', text: '翻译' }, { type: 'text', text: '研究', marks: [{ type: 'strong' }] }, { type: 'text', text: '这一句。' }] },
+      { type: 'paragraph', content: [{ type: 'text', text: '引用前' }, { type: 'citation', attrs: { key: 'NOT_IN_REF' } }, { type: 'text', text: '翻译研究结尾。' }] },
+      { type: 'paragraph', content: [{ type: 'text', text: '公式 ' }, { type: 'math_inline', attrs: { tex: '翻译研究' } }, { type: 'text', text: ' 不算' }] },
+      { type: 'paragraph', content: [{ type: 'text', text: '英文 Echo echo 测试。' }] },
+    ],
+  }
+  await J('PUT', `/projects/${bid}/chapters/${bc1}/doc`, { doc: doc1 })
+  await J('PUT', `/projects/${bid}/chapters/${bc2}/draft`, { draft: '第二章正文翻译研究 [[cite:KEYX]] `翻译研究` 结尾翻译。' })
+  const bn = await J('POST', `/projects/${bid}/notes`, { title: '翻译笔记', content: '<p>这里是翻译研究笔记</p>' })
+  if (!bn.note || !bn.note.id) throw new Error('search test note create failed')
+
+  const s1 = await J('POST', `/projects/${bid}/search`, { query: '翻译研究', scopes: ['body'] })
+  if (s1.total !== 3 || s1.groups.length !== 2) throw new Error('正文搜索应命中 3 处（跨粗体 1 + 引用后 1 + 旧稿 1，公式/代码里不算）：' + JSON.stringify(s1))
+  if (s1.groups[0].scope !== 'body' || s1.groups[0].chapterId !== bc1 || s1.groups[0].matches.length !== 2) throw new Error('正文结果应按章节分组：' + JSON.stringify(s1.groups[0]))
+  const s2 = await J('POST', `/projects/${bid}/search`, { query: '翻译', scopes: ['body'], pageSize: 2, page: 2 })
+  if (s2.total !== 4 || s2.totalPages !== 2 || s2.page !== 2 || s2.groups.reduce((n, g) => n + g.matches.length, 0) !== 2) throw new Error('搜索分页应完整、不截断：' + JSON.stringify(s2))
+  const sc = await J('POST', `/projects/${bid}/search`, { query: 'Echo', caseSensitive: true, wholeWord: true, scopes: ['body'] })
+  if (sc.total !== 1) throw new Error('区分大小写 + 全词应只命中 Echo：' + JSON.stringify(sc))
+  const sw = await J('POST', `/projects/${bid}/search`, { query: 'cho', caseSensitive: true, wholeWord: true, scopes: ['body'] })
+  if (sw.total !== 0) throw new Error('全词匹配不应命中单词内部：' + JSON.stringify(sw))
+  const sp = await J('POST', `/projects/${bid}/search`, { query: '翻译研究计划', scopes: ['plan'] })
+  if (sp.total !== 1 || sp.groups[0].scope !== 'plan') throw new Error('大纲规划搜索失败：' + JSON.stringify(sp))
+  const sn = await J('POST', `/projects/${bid}/search`, { query: '翻译研究笔记', scopes: ['notes'] })
+  if (sn.total !== 1 || sn.groups[0].scope !== 'notes') throw new Error('笔记搜索失败：' + JSON.stringify(sn))
+  if (created.refs && created.refs.length) {
+    const rk = String(created.refs[0].key || '')
+    const sr = await J('POST', `/projects/${pid}/search`, { query: rk, scopes: ['refs'] })
+    if (!sr.groups.some(g => g.scope === 'refs')) throw new Error('文献题录搜索失败：' + JSON.stringify(sr))
+  }
+
+  const pv = await J('POST', `/projects/${bid}/search/replace/preview`, { query: '翻译研究', replacement: '改写' })
+  if (pv.total !== 3 || !pv.baseHashes || !pv.baseHashes[bc1] || !pv.baseHashes[bc2] || pv.groups.length !== 2) throw new Error('替换预览结果不对：' + JSON.stringify(pv))
+  if (!pv.groups[0].matches[0].oldText.includes('翻译研究') || !pv.groups[0].matches[0].newText.includes('改写')) throw new Error('预览差异文案不对')
+  const beforeVersions = (await J('GET', `/projects/${bid}/versions`)).versions.length
+  const ap1 = await J('POST', `/projects/${bid}/search/replace/apply`, { query: '翻译研究', replacement: '改写', selections: [`${bc1}:0`], baseHashes: pv.baseHashes })
+  if (ap1.applied !== 1 || !ap1.undoVersionId || !ap1.version || ap1.version.reason !== 'before-replace') throw new Error('应用所选失败：' + JSON.stringify(ap1))
+  const after1 = await J('GET', `/projects/${bid}/versions`)
+  if (after1.versions.length !== beforeVersions + 1 || after1.versions[0].reason !== 'before-replace') throw new Error('替换前快照未保存')
+  const d1 = await J('GET', `/projects/${bid}/chapters/${bc1}/doc`)
+  const p1text = d1.doc.content[0].content.map(x => x.text || '').join('')
+  const p2 = d1.doc.content[1].content
+  if (p1text !== '改写这一句。' || !p2.some(x => x.type === 'citation' && x.attrs.key === 'NOT_IN_REF') || !p2.some(x => x.type === 'text' && x.text === '翻译研究结尾。')) throw new Error('应用所选只该改第一条，且保留引用节点：' + JSON.stringify(d1.doc))
+  const d2a = await J('GET', `/projects/${bid}/chapters/${bc2}/doc`)
+  if (!d2a.doc.content[0].content.some(x => x.type === 'text' && String(x.text).includes('翻译研究'))) throw new Error('未选中的章节不应被改动')
+
+  const stale = await fetch(`${base}/projects/${bid}/search/replace/apply`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ query: '翻译研究', replacement: '改写', selections: [`${bc1}:0`], baseHashes: pv.baseHashes }) })
+  if (stale.status !== 409) throw new Error('旧预览版本应 409：' + stale.status)
+  const staleBody = await stale.json()
+  if (staleBody.code !== 'SEARCH_STALE') throw new Error('旧预览版本应带 SEARCH_STALE 代码：' + JSON.stringify(staleBody))
+
+  const pv2 = await J('POST', `/projects/${bid}/search/replace/preview`, { query: '翻译研究', replacement: 'X' })
+  if (pv2.total !== 2) throw new Error('第二次预览应剩 2 处：' + JSON.stringify(pv2))
+  const ap2 = await J('POST', `/projects/${bid}/search/replace/apply`, { query: '翻译研究', replacement: 'X', all: true, baseHashes: pv2.baseHashes })
+  if (ap2.applied !== 2) throw new Error('应用全部失败：' + JSON.stringify(ap2))
+  const d1b = await J('GET', `/projects/${bid}/chapters/${bc1}/doc`)
+  const p2b = d1b.doc.content[1].content
+  if (!p2b.some(x => x.type === 'citation' && x.attrs.key === 'NOT_IN_REF') || !p2b.some(x => x.type === 'text' && x.text === 'X结尾。')) throw new Error('替换不应改引用节点，正文应更新：' + JSON.stringify(d1b.doc))
+  if (!d1b.doc.content[2].content.some(x => x.type === 'math_inline' && x.attrs.tex === '翻译研究')) throw new Error('公式内容不应被替换：' + JSON.stringify(d1b.doc.content[2]))
+  const d2b = await J('GET', `/projects/${bid}/chapters/${bc2}/doc`)
+  const c2nodes = d2b.doc.content[0].content
+  const md2 = c2nodes.filter(x => x.type !== 'citation').map(x => x.text || '').join('')
+  if (!c2nodes.some(x => x.type === 'citation' && x.attrs && x.attrs.key === 'KEYX') || !c2nodes.some(x => x.type === 'text' && x.text === '翻译研究' && Array.isArray(x.marks) && x.marks.some(m => m.type === 'code')) || !md2.includes('第二章正文X')) throw new Error('旧版 Markdown 替换应跳过引用和代码：' + JSON.stringify(c2nodes))
+  // 快照可撤销：恢复替换前快照后正文回到替换前
+  const restored = await J('POST', `/projects/${bid}/versions/${ap2.undoVersionId}/restore`, {})
+  const ro = await J('GET', `/projects/${bid}/outline`)
+  const r1 = ro.chapters.find(c => c.id === bc1)
+  const r2 = ro.chapters.find(c => c.id === bc2)
+  if (!r1 || !String(r1.draft).includes('改写这一句') || !String(r1.draft).includes('翻译研究结尾')) throw new Error('撤销后第一章未回到替换前：' + JSON.stringify(r1 && r1.draft))
+  if (!r2 || !String(r2.draft).includes('第二章正文翻译研究')) throw new Error('撤销后第二章未回到替换前：' + JSON.stringify(r2 && r2.draft))
+  console.log('P0-4 book search & replace ok', pv.total, ap2.applied)
+}
 const n1 = await J('POST', `/projects/${pid}/notes`, { title: '测试笔记', content: '这是笔记内容 [[cite:67VZPMAM]]', tags: ['t'] })
 console.log('note created', n1.note.id)
 const genRes = await fetch(`${base}/projects/${pid}/chapters/${cid}/generate`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ provider: 'mock', model: 'mock-fast' }) })

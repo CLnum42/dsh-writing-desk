@@ -14,7 +14,7 @@
 - 页头：标题「写作项目」+ `N 个进行中 · M 个已归档`；右侧是 Zotero 状态与唯一主按钮「新建写作项目」。
 - 全宽书单：每行显示书名、`N 章 · N 字 · 更新于 …`、`今日 +N 字 · 连续 N 天`（或「今日还没写」）+「统计 ›」的节奏按钮（点开直接看该项目「写作节奏与统计」弹窗，不必进入项目）与 `文献 / 笔记 / 批注` 计数；整行点击进入，右上 `⋯` 为项目菜单。重要项目置顶并带徽标。已归档项目默认收进「已归档 · N」折叠；空态提供主按钮。
 - **界面语言（中文 / English）**：设置 → 外观 第一行可切换界面语言（`appPrefs.uiLanguage`，默认 `zh-CN`），立即生效并持久化；中文模式逐字不变，英文覆盖顶栏、四步导航、首页与写作记录、设置中心、通用弹窗及 ②③④ 工具栏 / 侧栏主要文案（共享运行时 `src/shared/i18n.js`；key 即中文原文，英文词典 `src/shared/i18n-en.js`；未显式 `tr()` 的旧文案由 `applyI18nDom()` 按同一词典做展示层翻译，跳过输入框与可编辑正文 / 用户内容）。素材 / 导入中心 / 大纲 / 章节 / 全稿 / 导出 / AI 工作区 / 版本 / 回收站核心文案均已覆盖（词典约 1,950 条 + 动态规则）；`scripts/i18n-coverage.mjs` 提供覆盖率门禁，英文排版（拉丁 UI / 衬线正文、字距、窄屏、弹窗字体）同步适配，请求头 `x-wd-lang` 随界面语言下发。
-- 页脚：本机数据目录 + 「备份与恢复」/「设置」链接。顶栏「更多」只保留低频命令：首页有「刷新项目列表」，项目内有「快速跳转 / 命令」；两处都有「快捷键一览」「回收站」。设置、备份与恢复、项目信息统一从顶栏齿轮进入设置中心，不再在多个菜单重复出现。
+- 页脚：本机数据目录 + 「备份与恢复」/「设置」链接。顶栏「更多」只保留低频命令：首页有「刷新项目列表」，项目内有「快速跳转 / 命令」「全书搜索与替换」；两处都有「快捷键一览」「回收站」。设置、备份与恢复、项目信息统一从顶栏齿轮进入设置中心，不再在多个菜单重复出现。
 - 顶栏读取宿主的 `--dsh-frame-top-clearance`（macOS 48px）留出窗口 chrome 安全区，自身顶部内边距收紧到 8px（紧凑密度 6px、窄窗 8px，底边 8px），题名行贴近宿主左上角工具区但不压住宿主图标；「自动收起 DSH 侧栏」（`shellOverlay`）只负责收起宿主侧栏。设置入口是顶栏右侧的齿轮按钮（`data-settings-btn`，与 助手 / 提交历史 / 导出 / 更多 同排），点击直接打开设置中心。回 DSH 会话直接点宿主左栏的开关。
 
 ### 项目与 Zotero
@@ -52,6 +52,7 @@
 ### 检索与命令面板
 
 - **快速跳转 / 命令面板（`⌥⌘K`；`⌘K` 被 DSH 宿主「搜索会话」占用，不可用）**：顶栏「更多 → 快速跳转 / 命令…」也可打开。一个入口同时做三件事：① **全书正文搜索**——空格分词、全部命中才算，跨全部章节的草稿正文检索；每条结果标「第 N 章 · 标题」、命中片段（关键词高亮）与「本章 N 处」，每章最多 3 条、整组最多 12 条，点击或回车跳转到该章并自动选中命中词、滚动到视野；② **章节 / 笔记 / 文献**跳转（文献可按短标题与 citation key 搜）；③ **命令**——快速导出 Markdown / Word、切换外观主题（含「时段自动」）、AI 设置、专注模式、版本提交、快捷键速查、本节检查 / 全稿检查、备份与恢复、回收站、项目设置、返回首页等。空查询时优先列出 6 条常用命令（快速导出 Markdown / 外观主题 / 专注模式 / 写作统计 / AI 对话 / 版本提交），有输入时优先显示命中的命令。快捷键速查用 `⌥⌘/`（`⌘/` 在写作台覆盖壳内实测会被 DSH 宿主抢先弹出宿主快捷键面板，请用 `⌥⌘/`）。
+- **全书搜索与替换（`⌥⌘F`；顶栏「更多 → 全书搜索与替换…」与命令面板同名命令也可打开）**：独立于单章编辑器的 `⌘F`。范围可选**正文 / 大纲规划 / 笔记 / 文献题录**（默认正文，多选合并；结果按章节 / 条目分组并完整分页，不截断；支持区分大小写与英文全词匹配）。结果列表可用 ↑↓ 选择、Enter 定位：在 ④ 全稿点结果留在全稿、滚到对应节并选中命中文字（③ 章节切到该章并选中；大纲规划切到 ② 对应章规划；笔记 / 文献跳对应卡片）。替换只作用于正文：先出差异预览（每条原文 / 替换后片段、所属章节、勾选项，可「应用所选」或「替换全部」），引用、注释、交叉引用、公式与代码块中的文字自动跳过；应用前自动保存「全书替换前（自动）」快照（快照失败即中止），应用后刷新正文与版本历史，提示条提供「撤销」；预览后正文若已变化会拒绝写入并提示重新预览。
 
 ### 富文本与学术写作
 
@@ -127,7 +128,7 @@
 
 ### 常用快捷键
 
-可在「设置 → 快捷键」自定义 11 个动作（录制改键、冲突检测、单项 / 全部恢复默认）；改绑后原默认键让位。
+可在「设置 → 快捷键」自定义 12 个动作（录制改键、冲突检测、单项 / 全部恢复默认）；改绑后原默认键让位。
 
 | 快捷键 | 作用 |
 | --- | --- |
@@ -140,6 +141,7 @@
 | `⇧⌘K` | 在正文插入文献引用 |
 | 正文中键入 `[[` 或 `@` | 弹出文献候选，↑↓ 选择，Enter / Tab 插入为结构化引用，Esc 取消 |
 | `⌘F` | 编辑器内查找替换 |
+| `⌥⌘F` | 全书搜索与替换（正文 / 大纲规划 / 笔记 / 文献；与编辑器内 `⌘F` 独立） |
 | `⌥⌘[` / `⌥⌘]` | 折叠 / 展开左栏 / 右栏（`⇧⌘B` 兼容左栏） |
 
 左右栏的展开 / 收起分**两组**设备级开关：① 素材独立一套，② 大纲 / ③ 章节 / ④ 全稿共享一套（②③④ 的左栏是同一棵大纲树、右栏是同一批材料；① 的左栏是素材导航、右栏是选中项详情）。在 ③ 收起左栏不会连累 ① 素材，反之亦然；打开某条详情 / 批注需要右栏时自动展开并同步到所在组。栏宽仍按视图各自记忆（① 240 / 420、② 248 / 340、③④ 260 / 320）；窄窗口 / 纸面预算不足时的自动收起只作用于当前一屏，不写偏好。旧版存储（四视图共享一套，或每视图各存一套）打开时自动迁移，栏宽原样保留。
@@ -256,9 +258,9 @@ npm test                          # 构建并运行全部测试（最后运行 h
 | `client-outline-test.mjs` / `client-board-test.mjs` | 大纲树、② 大纲与素材页交互（规划稿、行内笔记 / 批注引用 / 对话链接、四页签素材与笔记详情、边界把手左右栏开关） |
 | `client-phase4-test.mjs` / `client-paper-test.mjs` / `client-body-test.mjs` | 导出范围与历史比对、纸面数据层、④ 全稿连续视图与右栏检查 |
 | `client-budget-test.mjs` / `client-source-locate-test.mjs` / `longtext-test.mjs` | 宽度预算、回到原文定位、长文性能回归 |
-| `client-flow-test.mjs` | 端到端客户端流程：四段导航、全书搜索 / 命令面板（正文命中高亮与跳转、命令过滤、`⌥⌘/` 速查）、八种纸色与明暗模式（时段自动 / 跟随宿主）切换、题名弹窗两字段、三编辑器页边距令牌、行内引用触发检测、素材 / 大纲 / 章节 / 全稿交互、AI 辅助、AI 对话抽屉、AI 对话历史持久化、写作节奏与统计、专注模式 2.0、Zotero 同步面板、版本与导出（含预览章节数 / 字数、回导预览 / stale 确认 / 应用、Word 排版模板与自动目录 / 页码、应用设置导出默认偏好）、完整稿件导入弹窗、本机文字体检与统一用词、设置页与 Git 云备份、修订历史 / 加密备份 / 健康提醒；新建章节默认目标字数；项目级助手工作区、两源导入中心、旧全文 / 资料入口下线与后端路由摘除、设置入口与导出格式收口、Zotero 截图按需固化与挑选弹窗（含整条笔记占位替换、重复固化复用、缓存目录兜底）、大纲链接拖入 / 三栏等高 / 工具栏单行溢出 / 底栏「下节」/ 左右栏边界把手与开关分组（① 素材 / ②③④ 两套）、旧布局迁移；笔记详情保存竞态、等待全文期间二次落盘（可控 gate）与修订恢复前落盘 |
+| `client-flow-test.mjs` | 端到端客户端流程：四段导航、快速跳转 / 命令面板（正文命中高亮与跳转、命令过滤、`⌥⌘/` 速查）、P0-4 全书搜索与替换（范围 / 分页 / 键盘定位 / 差异预览 / 应用与撤销 / 冲突提示）、八种纸色与明暗模式（时段自动 / 跟随宿主）切换、题名弹窗两字段、三编辑器页边距令牌、行内引用触发检测、素材 / 大纲 / 章节 / 全稿交互、AI 辅助、AI 对话抽屉、AI 对话历史持久化、写作节奏与统计、专注模式 2.0、Zotero 同步面板、版本与导出（含预览章节数 / 字数、回导预览 / stale 确认 / 应用、Word 排版模板与自动目录 / 页码、应用设置导出默认偏好）、完整稿件导入弹窗、本机文字体检与统一用词、设置页与 Git 云备份、修订历史 / 加密备份 / 健康提醒；新建章节默认目标字数；项目级助手工作区、两源导入中心、旧全文 / 资料入口下线与后端路由摘除、设置入口与导出格式收口、Zotero 截图按需固化与挑选弹窗（含整条笔记占位替换、重复固化复用、缓存目录兜底）、大纲链接拖入 / 三栏等高 / 工具栏单行溢出 / 底栏「下节」/ 左右栏边界把手与开关分组（① 素材 / ②③④ 两套）、旧布局迁移；笔记详情保存竞态、等待全文期间二次落盘（可控 gate）与修订恢复前落盘 |
 | `zotero-adopt-test.mjs` | Zotero 批注 / 笔记采纳与旧数据迁移 |
-| `host-test.mjs` | 服务端 HTTP 全流程：存储与保存协议、Zotero 同步与数据交换、富文本 / 导出、回收站与备份恢复、修订历史、Git / GitHub 备份（本地裸仓库与假 `gh` 模拟，不访问真实 GitHub）、AI 辅助接口、AI 对话 SSE 接口（含相邻小节）、写作统计接口、导出格式 / 学术检查接口 / 指南提取（规则 + 模型）/ Word 版式预览 / 导出格式导出 DOCX（含单元格底色与表注）/ 应用级 AI 偏好持久化 / 导出后自动打开（副本落 `exports/`）、Word 原生 OMML、全部附件健康、合并笔记成员级差异、逐作者 `creatorType`、回收站损坏条目占位、请求体 Content-Type 415、5xx 脱敏、卸载清理、模型调用超时、替换导入大纲 `before-import` 快照、规范提取原型键防护 |
+| `host-test.mjs` | 服务端 HTTP 全流程：存储与保存协议、Zotero 同步与数据交换、富文本 / 导出、全书搜索与替换（多范围 / 屏蔽结构化节点 / 分页 / 快照与回滚 / 冲突 409）、回收站与备份恢复、修订历史、Git / GitHub 备份（本地裸仓库与假 `gh` 模拟，不访问真实 GitHub）、AI 辅助接口、AI 对话 SSE 接口（含相邻小节）、写作统计接口、导出格式 / 学术检查接口 / 指南提取（规则 + 模型）/ Word 版式预览 / 导出格式导出 DOCX（含单元格底色与表注）/ 应用级 AI 偏好持久化 / 导出后自动打开（副本落 `exports/`）、Word 原生 OMML、全部附件健康、合并笔记成员级差异、逐作者 `creatorType`、回收站损坏条目占位、请求体 Content-Type 415、5xx 脱敏、卸载清理、模型调用超时、替换导入大纲 `before-import` 快照、规范提取原型键防护 |
 
 - 测试使用独立临时目录（`/tmp/wd-test-data` 等），**不要改动真实数据目录 `~/.dsh/writing-desk`**；手工验证可用 `WRITING_DESK_DATA_DIR=/tmp/wd-dev-data`。
 - 常用开关：`WRITING_DESK_DISABLE_OPEN=1`（测试中不调用系统打开）、`WRITING_DESK_DISABLE_PDFTOTEXT=1`、`WRITING_DESK_ZOTERO_LOCAL_URL`（Zotero 本机 API 地址，默认 `http://127.0.0.1:23119`）、`WRITING_DESK_AI_TIMEOUT_MS`（单次模型调用总时限，毫秒，默认 180000）；Git 备份可执行文件可用 `WRITING_DESK_GIT_BIN` / `WRITING_DESK_GH_BIN` 覆盖，`WRITING_DESK_GIT_ALLOW_LOCAL=1` 与 `WRITING_DESK_GIT_LOCAL_REMOTE_DIR` 仅用于测试模拟本地远程仓库。全部开关定义见 `src/config.js`。
@@ -281,11 +283,11 @@ npm test                          # 构建并运行全部测试（最后运行 h
 - `index.js`：DSH 插件入口，装配存储、Zotero 客户端、路由与 `/api/writing-desk`。
 - `src/router.js`：模块级路由表与统一分发 / 错误处理。
 - `src/store.js`：本地存储组合层——项目级写队列、原子写与损坏隔离、同步前备份、写后钩子，并组装 `store-outline.js`（大纲 / 章节草稿与回收站记录）、`store-versions.js`（版本索引与快照）、`store-persistence.js`（项目内文件 / 资料原件 / 数据目录级文件方法）。
-- `src/api/`：接口处理器——`index.js`（装配各处理器）、`shared.js`、`meta.js`（健康检查 / 项目 / 文献同步 / 写作统计 / KaTeX 样式）、`notes.js`、`files.js`、`outline.js`、`versions.js`（版本 / 检查 / 导出 / Word 版式预览）、`academic.js`（规范检查 / 指南提取）、`assistant.js`（旧 AI 对话 SSE 与项目级工作区 / 检索 / 写回 / 项目记忆 / 审稿回应接口）、`trash.js`、`data.js`（数据状态 / 备份设置 / 健康检查）、`git.js`（Git / GitHub 云备份）、`history.js`（修订历史）、`review-list.js`（修订清单状态）。
+- `src/api/`：接口处理器——`index.js`（装配各处理器）、`shared.js`、`meta.js`（健康检查 / 项目 / 文献同步 / 写作统计 / KaTeX 样式）、`notes.js`、`files.js`、`outline.js`、`versions.js`（版本 / 检查 / 导出 / Word 版式预览）、`academic.js`（规范检查 / 指南提取）、`assistant.js`（旧 AI 对话 SSE 与项目级工作区 / 检索 / 写回 / 项目记忆 / 审稿回应接口）、`trash.js`、`data.js`（数据状态 / 备份设置 / 健康检查）、`git.js`（Git / GitHub 云备份）、`history.js`（修订历史）、`review-list.js`（修订清单状态）、`book-search.js`（全书搜索 / 替换预览 / 应用）。
 - 服务模块：`src/project-service.js`（项目创建 / 属性 / 删除）、`src/note-service.js`（笔记摘要与列表读接口）、`src/export-service.js`（导出 / 回导）、`src/chapter-generation.js` / `src/chapter-ai.js` / `src/outline-audit.js` / `src/manuscript-audit.js` / `src/note-ai.js`（章节生成、本节 AI 检查与规划、大纲检查、全稿审读、笔记 AI 摘要 / 要点 / 挂接建议 / 阅读小结的队列外模型调用）、`src/derived-cache.js`（`derived/` 检索索引缓存目录与 `derivedStats / cleanDerived`，清理时顺手移除旧版 `fulltext/`、`embeddings/` 残留）、`src/retrieval-index.js`（BM25 索引装配与 `derived/index/` 落盘缓存）、`src/assistant-context.js`（项目地图 / 多查询扩展 / 钉住解析 / 按 ID 读材料 / `wd-need` 校验）、`src/trash.js` / `src/trash-views.js`（回收站操作与列表视图；损坏条目保留为占位而非消失）、`src/versions.js`（版本快照与冻结引用）、`src/backup.js`（备份包 / 自动滚动 / 加密 / 健康检查）、`src/git-backup.js`（Git 仓库 / GitHub 私有仓库 / 自动提交推送）、`src/history.js`（本地自动修订历史）、`src/zotero.js`（MCP 客户端）、`src/zotero-local.js`（Zotero 7 本机 HTTP API：版本 / 增量改动探测）、`src/zotero-sync.js`（文献 / 笔记同步与冲突处理）、`src/zotero-html.js` / `src/zotero-media.js`（Zotero 笔记 HTML 与内嵌媒体解析）、`src/open.js`（打开 Zotero / 本地应用与外部修改回读）、`src/note-merge.js` / `src/note-rank.js` / `src/note-order.js`、`src/legacy-topics.js`、`src/outline.js`、`src/files.js`（类型推断、文本提取与 docx / PDF 解析，供导入为笔记与内部附件）、`src/citations.js`、`src/academic.js`、`src/ai-threads.js`（AI 对话历史的规范化与容量上限）、`src/ai-tasks.js`（AI 任务记录的规范化、容量上限与请求异步上下文）、`src/assistant-workspace.js`（项目级 AI 工作区会话 / 对象 / 参考 / 成果契约，含钉住 `pins`、消息 `readRequests / readState / origin:'read'`、会话 `pinned` 与编辑 / 删除）、`src/assistant-retrieval.js`（仅关键词 BM25 召回、多查询 / 钉住 / 来源配额 / 范围加权 / 选区截断与 workspace prompt，索引 `r6-notes-refs` 覆盖章节 / 规划 / 大纲 / 笔记 / 批注 / 文献题录）、`src/assistant-writeback.js`（锚点校验、写回与撤销）、`src/assistant-memory.js` / `src/assistant-p3.js`（项目记忆与审稿回应提示词）、`src/assistant-web.js`（外部网页检索：Bing RSS 解析与请求，只发查询词）、`src/docx.js`、`src/export-roundtrip.js`（导出清单 / Markdown & DOCX 回导解析 / 基线规范化 / 逐块合并）、`src/export-import.js`（回导预览与应用）、`src/llm.js`、`src/ai-run.js`（`runAiText`：统一补齐 AI 偏好并调用模型，支持 signal / onDelta）、`src/prompts.js`、`src/util.js`、`src/http.js`、`src/config.js`、`src/json-file.js`（数据目录旁侧设置 / 状态 / 日志 JSON 的原子写与损坏隔离读取）、`src/sse.js`。
 - `src/shared/`：服务端与客户端共用的纯函数（`outline-core.js`、`rich-text.js`、`paste-format.js`、`citations-format.js`、`zotero-note-inline.js`、`ref-override.js`、`writing-stats.js`、`assistant-format.js`（含 `wd-need` 解析 / `wd-revise` 解析）、`markdown-lite.js`（助手回答 Markdown 渲染）、`text-health.js`、`style-profiles.js`、`academic-checks.js`、`smart-quotes.js`、`shortcut-utils.js`），构建时拼入 `client.js`。
 - `src/editor/`：ProseMirror 编辑器源码（`schema.js`、`index.js`、`paste.js`、`caption-edit.js`，以及从 `index.js` 拆出的 `find.js` / `clipboard.js` / `note-zotero.js` / `tables.js` / `comment-editor.js`；智能引号插件在 `index.js`），由 `scripts/editor-bundle.mjs` 打包后内嵌进 `client.js`。
-- `src/client/`：客户端源码（按文件名序号拼接；拆分组如 `19z1-ai-workspace.js` 与主文件属同一逻辑模块）：常量与样式表 `01*`、基础与状态 `02–07`、项目 / 笔记 / 打开 / 导入 / 文献 / 大纲 / 素材 / AI / 版本 / 导出 / 回收站 / 设置 `08–18b`、导出格式与检查栏 `18c`、渲染层 `19*`（含 `19z-ai-workspace.js` 项目级助手工作区、`19zb-ai-markdown.js` Markdown 渲染、`19zc-material-peek.js` 引用素材预览弹窗、`19ze-library-chats.js` 素材「对话」页签、`19i-pane-resize.js` 助手面板拖宽、`19g5-render-lib-detail.js` 笔记详情保存 / 冲突重载 / 离开前落盘））、渲染根 `20-render-root.js`、快捷键与快速跳转 `20b` / `20c`、挂载与宿主入口 `21*` / `22*`。
+- `src/client/`：客户端源码（按文件名序号拼接；拆分组如 `19z1-ai-workspace.js` 与主文件属同一逻辑模块）：常量与样式表 `01*`、基础与状态 `02–07`、项目 / 笔记 / 打开 / 导入 / 文献 / 大纲 / 素材 / AI / 版本 / 导出 / 回收站 / 设置 `08–18b`、导出格式与检查栏 `18c`、渲染层 `19*`（含 `19z-ai-workspace.js` 项目级助手工作区、`19zb-ai-markdown.js` Markdown 渲染、`19zc-material-peek.js` 引用素材预览弹窗、`19ze-library-chats.js` 素材「对话」页签、`19i-pane-resize.js` 助手面板拖宽、`19g5-render-lib-detail.js` 笔记详情保存 / 冲突重载 / 离开前落盘））、渲染根 `20-render-root.js`、快捷键与快速跳转 `20b` / `20c`、全书搜索与替换 `20e` / `20e2`、挂载与宿主入口 `21*` / `22*`。
 - `src/math-omml.js` / `src/math-markdown.js`：服务端 LaTeX ↔ OMML 转换入口（构建为 `src/assets/math-omml.bundle.mjs`，含第三方许可文本 `src/assets/math-omml.LICENSES.txt`）与数学标记扫描 / 原始 TeX 恢复；`src/assets/katex.css`：自包含 KaTeX 样式（由 `scripts/build-katex-css.mjs` 生成），`src/katex-css.js` 在模块初始化时加载并缓存（优先随包分发的 `assets/katex.css`，回退 `node_modules/katex` 并内联 woff2），`src/api/meta.js` 的 `katexCss` 只返回该缓存，客户端首次出现公式节点时按需加载。
 - `scripts/`：构建脚本、测试脚本与一次性数据修复脚本 `repair-truncated-notes.mjs`；`client-source.mjs` / `editor-source.mjs` 按逻辑模块读取拆分源码，`client-boundary-test.mjs` / `architecture-guard-test.mjs` 为架构护栏，`docs-guard-test.mjs` 为文档护栏。
 - `client.js` / `client.js.map`：构建产物；`cordis.patch.yml`：向宿主 profile 注入插件行。

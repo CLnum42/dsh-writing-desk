@@ -7,7 +7,7 @@ import { frozenRefsOf } from './ref-freeze.js'
 /** 自动快照（AI 生成 / 修订 / 全文生成 / 恢复前的备份）每个项目最多保留的个数；手动快照不裁剪。 */
 export const AUTO_SNAPSHOT_KEEP = 20
 
-const AUTO_REASONS = new Set(['before-generate', 'before-generate-empty', 'before-revise', 'before-restore', 'before-full-generate', 'before-import', 'before-plan', 'before-links'])
+const AUTO_REASONS = new Set(['before-generate', 'before-generate-empty', 'before-revise', 'before-restore', 'before-full-generate', 'before-import', 'before-plan', 'before-links', 'before-replace'])
 
 export const isAutoSnapshot = v => AUTO_REASONS.has(v && v.reason)
 
@@ -126,6 +126,8 @@ export function defaultVersionLabel(reason, date = new Date()) {
       return '应用 AI 挂接建议前（自动）'
     case 'before-import':
       return '导入外部修改前（自动）'
+    case 'before-replace':
+      return '全书替换前（自动）'
     case 'commit': {
       const d = date instanceof Date && !Number.isNaN(date.getTime()) ? date : new Date()
       const p = n => String(n).padStart(2, '0')

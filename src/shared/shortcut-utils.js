@@ -7,6 +7,7 @@ export const SHORTCUT_ACTION_DEFS = [
   { id: 'version', label: '版本提交（保存历史快照）', def: 'Mod+Shift+KeyS' },
   { id: 'exportMd', label: '导出 Markdown', def: 'Mod+KeyE' },
   { id: 'quickJump', label: '快速跳转 / 命令面板', def: 'Mod+KeyK' },
+  { id: 'bookSearch', label: '全书搜索与替换', def: 'Mod+Alt+KeyF' },
   { id: 'aiDrawer', label: '打开 / 关闭全局 AI 助手', def: 'Mod+Alt+KeyA' },
   { id: 'focus', label: '专注模式（收起两侧栏）', def: 'Mod+Backslash' },
   { id: 'shortcutsHelp', label: '快捷键速查', def: 'Mod+Slash' },

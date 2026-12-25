@@ -16,6 +16,7 @@
       if (actionId === 'version') { await createManualVersion(); return }
       if (actionId === 'exportMd') { exportProject('md'); return }
       if (actionId === 'quickJump') { openQuickJump(''); return }
+      if (actionId === 'bookSearch') { openBookSearch({ replace: true }); return }
       if (actionId === 'focus') { togglePane('focus'); return }
       if (actionId === 'aiDrawer') {
         if (!S.data.project) return
@@ -100,6 +101,13 @@
         openQuickJump('')
         return
       }
+      // ⌥⌘F 全书搜索与替换：独立于章节正文内的 ⌘F。macOS 按住 Option 时 e.key 可能不是 'f'，所以同时认物理键 e.code === 'KeyF'
+      if (mod && e.altKey && !e.shiftKey && (e.code === 'KeyF' || key === 'f')) {
+        e.preventDefault()
+        if (shortcutMoved('bookSearch')) return
+        openBookSearch({ replace: true })
+        return
+      }
       if (mod && !e.altKey && !e.shiftKey && (e.code === 'Backslash' || e.key === '\\')) {
         e.preventDefault()
         if (shortcutMoved('focus')) return
@@ -159,6 +167,7 @@
       ['⌥⌘[ / ⌥⌘]', '收起 / 展开左栏、右栏'],
       ['⌘B', '正文加粗'],
       ['⌘F', '章节正文内查找 / 替换'],
+      ['⌥⌘F', '全书搜索与替换（正文 / 大纲 / 笔记 / 文献）'],
       ['⌘\\', '进入 / 退出专注模式'],
       ['Esc', '关闭弹窗 / 菜单 / 查找条 / 退出专注'],
       ['⌥↑ / ⌥↓', '上一节 / 下一节'],
