@@ -79,7 +79,13 @@
           : '只使用本节规划、写作要求与目标字数；不联网。'
       }
       if (actionId === 'chapter.polish') return '只使用本节正文（上限 12,000 字）；不联网、不跑工具循环。'
-      return '使用本节规划、写作要求、挂接笔记与文献（沿用既有预算）；不联网、不跑工具循环。'
+      const hit = target.kind === 'chapter' ? findChapter(S.data.outline || [], target.targetId) : null
+      const targetWords = hit && hit.node ? Number(hit.node.targetWords) || 0 : 0
+      const drafting = actionId === 'chapter.draft_from_plan' || actionId === 'chapter.continue' || actionId === 'chapter.custom'
+      const lenHint = drafting && !targetWords
+        ? (actionId === 'chapter.continue' ? ' 未设目标字数，默认再写约 400 字；可在右栏「写作设定」里填写目标字数。' : ' 未设目标字数，默认约 600 字；可在右栏「写作设定」里填写目标字数。')
+        : ''
+      return '使用本节规划、写作要求、挂接笔记与文献（沿用既有预算）；不联网、不跑工具循环。' + lenHint
     }
 
     function aiwEmptyHint(target) {
@@ -186,7 +192,7 @@
         const sign = d.delta > 0 ? '+' : ''
         out.push(h('span', { class: 'wd-aiw-stat' }, `字数 ${d.before} → ${d.after}（${sign}${d.delta}）`))
       } else if (task.status === 'streaming') {
-        out.push(h('span', { class: 'wd-aiw-stat' }, `已生成 ${String(task.text || '').replace(/\s+/g, '').length} 字`))
+        out.push(h('span', { class: 'wd-aiw-stat' }, `已生成 ${countWords(task.text)} 字`))
       }
       const c = pv.citationDelta
       if (c && (c.beforeTotal > 0 || c.afterTotal > 0 || (c.kept > 0) || (c.lost && c.lost.length) || (c.added && c.added.length) || (c.unknown && c.unknown.length))) {
@@ -196,6 +202,9 @@
         if (c.lost && c.lost.length) bits.push(`丢失 ${c.lost.length}`)
         if (c.unknown && c.unknown.length) bits.push(`未知新增 ${c.unknown.length}`)
         out.push(h('span', { class: 'wd-aiw-stat' + ((c.lost && c.lost.length) || (c.unknown && c.unknown.length) ? ' is-warn' : '') }, `引用：${bits.join(' · ')}`))
+      }
+      if (task.context && task.context.lengthHint) {
+        out.push(h('span', { class: 'wd-aiw-stat' }, `篇幅约 ${task.context.lengthHint} 字`))
       }
       if (task.context && task.context.truncated && task.context.truncated.length) {
         out.push(h('span', { class: 'wd-aiw-stat is-warn' }, '材料过长，已截断'))
@@ -302,7 +311,7 @@
       el.textContent = String(task.text || '')
       try { el.scrollTop = el.scrollHeight } catch { /* ignore */ }
       const stats = S.transient.aiwEl.querySelector('.wd-aiw-stats')
-      if (stats && stats.firstElementChild) stats.firstElementChild.textContent = `已生成 ${String(task.text || '').replace(/\s+/g, '').length} 字`
+      if (stats && stats.firstElementChild) stats.firstElementChild.textContent = `已生成 ${countWords(task.text)} 字`
     }
 
     /** 渲染统一 AI 写作面板到 body：宽屏锚定浮层、窄窗居中弹层；只读状态，不直接写项目数据。 */

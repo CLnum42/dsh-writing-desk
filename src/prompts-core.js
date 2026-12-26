@@ -165,7 +165,7 @@ export function buildChapterPrompt({ project, chapters, chapterId, notes, files,
     ? `【作者确认的段落提纲（按此顺序组织段落；不是正文，不要照抄）】\n${outlineText}`
     : ''
   const lengthWords = Math.max(0, Math.round(Number(lengthHint) || 0))
-  const lengthLine = lengthWords > 0 ? `【篇幅要求】约 ${lengthWords} 字（不要明显偏离）` : ''
+  const lengthLine = lengthWords > 0 ? `【篇幅要求】约 ${lengthWords} 字（不要明显偏离；若【补充指示】另有明确字数或篇幅要求，以补充指示为准）` : ''
 
   const prompt = [
     `【项目名称】${project?.name || ''}`,

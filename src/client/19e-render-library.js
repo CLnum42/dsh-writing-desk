@@ -477,3 +477,41 @@
     }
 
     /** ① 笔记左栏：视图（全部 / 收件箱 / 已整理） + 可叠加筛选（主题标签 / 章节归属 / 来源 / 颜色）。 */
+
+    /** 素材 / 文献左栏的筛选芯片条：两边结构相同，按选项保留笔记 dataset 与文献空态隐藏的差异。 */
+    function paintFilterChips(host, chips, onRemove, opts = {}) {
+      host.innerHTML = ''
+      if (opts.toggleDisplay) host.style.display = chips.length ? '' : 'none'
+      for (const c of chips) {
+        host.appendChild(h('button', {
+          class: 'wd-chip wd-note-chip',
+          type: 'button',
+          ...(opts.noteChip ? { dataset: { noteChip: c.key || c.label } } : {}),
+          title: (c.title ? c.title + ' · ' : '') + '点击移除',
+          onClick: () => { c.clear(); onRemove() },
+        }, c.label, h('span', { class: 'wd-note-chip-x', 'aria-hidden': 'true' }, ' ×')))
+      }
+    }
+
+    /** 中栏顶部的未保存草稿行：新建笔记（含刚选的模板）落库前也能看到它，避免以为没新建成功或静默丢弃。 */
+    function noteDraftRow() {
+      const st = S.transient.libDetailState
+      if (!st || st.kind !== 'note' || !st.isNew) return null
+      const tpl = noteTemplateOf(st.templateKey)
+      const title = String(st.title || '').trim() || (tpl && tpl.key !== 'blank' ? `${tpl.label}（草稿）` : '未命名笔记')
+      const preview = String(st.content || '').replace(/\s+/g, ' ').trim().slice(0, 90)
+      return h('div', {
+        class: 'wd-listitem wd-li-sel wd-note-draft-row active', dataset: { noteDraft: '1' },
+        title: '新建笔记尚未保存：填写内容后自动保存；切到别的笔记会丢弃这份草稿',
+        onClick: () => { void openLibDetail('note', null); setTimeout(() => { try { focusLibDetailNote(true) } catch { /* ignore */ } }, 0) },
+      },
+        h('div', { class: 'wd-li-main' },
+          h('div', { class: 'wd-li-head' }, h('div', { class: 't' }, title)),
+          preview ? h('div', { class: 'x wd-note-preview' }, preview) : null,
+          h('div', { class: 's wd-note-meta' },
+            h('span', { class: 'wd-note-flag is-draft' }, '未保存草稿'),
+            h('span', { class: 'wd-note-source' }, tpl && tpl.key !== 'blank' ? `${tpl.label}模板 · 未写入笔记库` : '填写后自动保存'),
+          ),
+        ),
+      )
+    }

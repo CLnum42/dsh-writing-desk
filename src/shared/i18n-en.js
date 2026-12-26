@@ -2739,6 +2739,16 @@ export const I18N_EN = {
   '选择要挂的章节（不改正文）': 'Choose sections to link (body unchanged)',
   '正文首行缩进 2 字符': 'First-line indent 2 chars',
   '纸纹微噪点': 'Paper grain noise',
+  '显示全部笔记': 'Show all notes',
+  '未保存草稿': 'Unsaved draft',
+  '尚未保存': 'Not saved yet',
+  '未命名笔记': 'Untitled note',
+  '填写后自动保存': 'Autosaves once you type',
+  '只读对照': 'Read-only reference',
+  '新建笔记尚未保存：填写内容后自动保存；切到别的笔记会丢弃这份草稿': 'New note is not saved yet: typing autosaves it; switching notes discards this draft',
+  '使用本节规划、写作要求、挂接笔记与文献（沿用既有预算）；不联网、不跑工具循环。': "Uses this section's plan, writing brief, linked notes and references (existing budgets); no web access or tool loop.",
+  '使用本节规划、写作要求、挂接笔记与文献（沿用既有预算）；不联网、不跑工具循环。 未设目标字数，默认约 600 字；可在右栏「写作设定」里填写目标字数。': "Uses this section's plan, writing brief, linked notes and references (existing budgets); no web access or tool loop. No target length set, default about 600 words; set a target in Writing settings on the right.",
+  '使用本节规划、写作要求、挂接笔记与文献（沿用既有预算）；不联网、不跑工具循环。 未设目标字数，默认再写约 400 字；可在右栏「写作设定」里填写目标字数。': "Uses this section's plan, writing brief, linked notes and references (existing budgets); no web access or tool loop. No target length set, default about 400 more words; set a target in Writing settings on the right.",
 }
 
 /* 动态文本模式：用于尚未显式 t() 的拼接文案（translateText / t 回退时按顺序匹配）。 */
@@ -2910,4 +2920,14 @@ export const I18N_EN_PATTERNS = [
   [/^打开项目：(.+)$/, 'Open project: $1'],
   [/^(\d+) 节 · ([\d,]+) 字 · 更新于 (.+)$/, '$1 sections · $2 words · updated $3'],
   [/^文献 (\d+) · 笔记 (\d+)$/, '$1 references · $2 notes'],
+  [/^当前章已挂 (\d+) 条笔记，正被「只看未归类」隐藏。$/, '$1 notes linked to this section are hidden by “Unlinked only”.'],
+  [/^(.+)模板 · 未写入笔记库$/, '$1 template · not saved to notebook yet'],
+  [/^(.+)（草稿）$/, '$1 (draft)'],
+  [/^(.+)已填入，尚未保存；写点内容就会自动保存，直接离开会丢弃这份草稿。$/, '$1 filled in but not saved; start typing to autosave — leaving now discards this draft.'],
+  [/^父章规划 · (.+)$/, 'Parent plan · $1'],
+  [/^已写 (\d+) \/ (\d+) 字$/, 'Written $1 / $2 words'],
+  [/^总进度 (\d+)%（已写 (\d+) \/ 目标 (\d+) 字）$/, 'Overall progress $1% (written $2 / target $3 words)'],
+  [/^总进度 (\d+)%，已写 (\d+) 字，目标 (\d+) 字$/, 'Overall progress $1%, $2 written of $3 target words'],
+  [/^篇幅约 (\d+) 字$/, 'About $1 words'],
+  [/^已生成 (\d+) 字$/, 'Generated $1 words'],
 ]

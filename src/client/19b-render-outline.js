@@ -366,8 +366,9 @@
       const totalT = flat.reduce((s, x) => s + (Number(x.node.targetWords) || 0), 0)
       if (!(totalT > 0)) return null
       const pct = Math.min(100, Math.round(totalW / totalT * 100))
-      return h('div', { class: 'wd-outline-progress', title: `总进度 ${pct}%（已写 ${totalW} / 目标 ${totalT} 字）` },
-        h('span', null, h('i', { style: { width: pct + '%' } })),
+      return h('div', { class: 'wd-outline-progress', title: `总进度 ${pct}%（已写 ${totalW} / 目标 ${totalT} 字）`, 'aria-label': `总进度 ${pct}%，已写 ${totalW} 字，目标 ${totalT} 字` },
+        h('span', { class: 'wd-outline-progress-text' }, `已写 ${totalW} / ${totalT} 字`),
+        h('span', { class: 'wd-outline-progress-bar', 'aria-hidden': 'true' }, h('i', { style: { width: pct + '%' } })),
         h('b', null, pct + '%'))
     }
 

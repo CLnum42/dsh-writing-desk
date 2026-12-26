@@ -341,11 +341,11 @@
             const active = isSubtree ? activeChapterSubtreeEntry(chapter) : null
             return active && active.chapter ? active.chapter : chapter
           })
-      // 顶行（与全文共用 buildDocTopbar）：保存/撤销/重做 ｜ 格式工具条槽 ｜ AI 辅助 + 版本提交，并为一行
-      const packBtn = assistantPackButton(chapter.id, 'wd-btn wd-btn-sm wd-doc-btn')
+      // 顶行（与全文共用 buildDocTopbar）：保存/撤销/重做 ｜ 格式工具条槽 ｜ AI 写作 + 版本提交，并为一行
+      // 「本节材料包」只保留右栏本节规划面板入口（与 ② 大纲右栏一致），顶行不再重复，把宽度让给格式工具条。
       const topbar = buildDocTopbar({
         className: 'wd-chapter-actions', leftClass: 'wd-chapter-actions-left',
-        historyBar, aiTrigger, commitReady, extraRight: packBtn,
+        historyBar, aiTrigger, commitReady,
       })
       const editor = h('div', { class: 'wd-editor' },
         h('div', { class: 'wd-chapter-head wd-chapter-head-actions' }, topbar),

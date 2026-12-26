@@ -85,6 +85,8 @@
         dirty: false,
         error: '',
         saving: false,
+        templateKey: '',
+        templateUntouched: false,
         _richEditor: null,
       }
       return true
@@ -224,6 +226,7 @@
           st.dirty = false
           st.error = ''
           st.savedAt = null
+          st.templateKey = tpl.key
           st.templateUntouched = tpl.key !== 'blank'
         }
       }

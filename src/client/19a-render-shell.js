@@ -27,7 +27,6 @@
           noteView: S.ui.noteView === 'board' ? 'board' : 'list',
           noteNavOpen: S.ui.noteNavOpen !== false,
           refNavOpen: S.ui.refNavOpen !== false,
-          boardHideUsed: S.ui.boardHideUsed === true,
           boardRightTab: S.ui.boardRightTab === 'chats' ? 'chats' : 'notes',
           orgPicked: S.ui.orgPicked === true,
           matTab: ['plan', 'comments', 'ai', 'chats'].includes(S.ui.matTab) ? S.ui.matTab : 'plan',
@@ -87,7 +86,6 @@
             if (!hasAppPref('paperGrain') && p.paperGrain === false) { S.ui.paperGrain = false; saveAppPrefs({ paperGrain: false }) }
             if (p.noteView === 'board' || p.noteView === 'list') S.ui.noteView = p.noteView
             if (p.noteNavOpen === false || p.refNavOpen === false) { S.ui.noteNavOpen = false; S.ui.refNavOpen = false }   // 开关本身由 readProjectPaneOpen('lib') 兜底，不再跨组改 panePrefs
-            if (p.boardHideUsed === true) S.ui.boardHideUsed = true
             if (p.boardRightTab === 'notes' || p.boardRightTab === 'chats') S.ui.boardRightTab = p.boardRightTab
             if (p.orgPicked === true) S.ui.orgPicked = true
             // 旧偏好里的 notes / refs 页签已并入「本节规划」页（文献改由 ① 素材「文献」与编辑器引用选择器管理）

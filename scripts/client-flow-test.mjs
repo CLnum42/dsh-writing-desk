@@ -2178,11 +2178,12 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
       if (tEmpty) { tEmpty.focus(); fire(tEmpty, 'click', { target: tEmpty, currentTarget: tEmpty }); await sleep(5) }
       const pEmpty = doc.body.querySelector('.wd-aiw-panel')
       const emptyActs = pEmpty ? Array.from(pEmpty.querySelectorAll('[data-aiw-action]')).map(x => x.dataset.aiwAction) : []
-      check('空章节打开 AI 写作：只显示按规划起草与自定义并默认选中，带空章引导',
+      check('空章节打开 AI 写作：只显示按规划起草与自定义并默认选中，带空章引导；未设目标字数时提示默认约 600 字',
         !!pEmpty && emptyActs.join(',') === 'chapter.draft_from_plan,chapter.custom'
           && S.ui.aiw.actionId === 'chapter.draft_from_plan'
-          && textOf(pEmpty).includes('这一节还没有正文'),
-        { acts: emptyActs, selected: S.ui.aiw && S.ui.aiw.actionId })
+          && textOf(pEmpty).includes('这一节还没有正文')
+          && textOf(pEmpty).includes('未设目标字数，默认约 600 字'),
+        { acts: emptyActs, selected: S.ui.aiw && S.ui.aiw.actionId, txt: pEmpty && textOf(pEmpty).slice(0, 260) })
       const lastFocusBtn = pEmpty && pEmpty.querySelector('[data-aiw-generate]')
       if (lastFocusBtn) lastFocusBtn.focus()
       fire(doc, 'keydown', { key: 'Tab', bubbles: true, cancelable: true })
@@ -9211,11 +9212,17 @@ function cardsBeforeProjects(home) {
     const src19c = readClientFile('19c-render-editor.js')
     const src19d = readClientFile('19d-render-materials.js')
     const src19n1 = readClientFile('19n1-organize-board.js')
-    check('C 静态：笔记 / 批注 / 文献详情都挂「问助手」，③ 顶栏 / ③ 本节规划右栏 / ② 大纲右栏都挂「本节材料包」',
+    check('C 静态：笔记 / 批注 / 文献详情都挂「问助手」；「本节材料包」只保留 ③ 本节规划右栏与 ② 大纲右栏（③ 顶栏不再重复）',
       src19zo.includes('function assistantAskAboutMaterial') && src19zo.includes('function assistantOpenSectionPack')
         && src19g2.includes("materialAskButton('note'")
-        && src19g3.includes("materialAskButton('ref'") && src19c.includes('assistantPackButton') && src19zo.includes('assistantPackButton')
+        && src19g3.includes("materialAskButton('ref'") && src19zo.includes('assistantPackButton')
+        && !src19c.includes('assistantPackButton')
         && src19d.includes('assistantPackButton(chapter.id)') && src19n1.includes('assistantPackButton(key)'))
+    const cssToolSrc = readClientFile('01d-styles-paper-rich.js')
+    check('③ 章节顶栏自适应静态：中栏变窄时收紧间距并把 AI 写作 / 版本提交收成图标，把宽度让给格式工具条',
+      /@container \(max-width: 900px\)[\s\S]*\.wd-chapter-actions \.wd-doc-toolbar-tools/.test(cssToolSrc)
+        && /@container \(max-width: 760px\)[\s\S]*\.wd-chapter-actions \.wd-ai-trigger-label/.test(cssToolSrc)
+        && /\.wd-chapter-actions \.wd-commit-btn-label \{ display: none; \}/.test(cssToolSrc))
   }
 
   // UI 修复回归：body 浮层令牌作用域、摘要清洗、引用条目两行布局、质量徽标

@@ -76,7 +76,20 @@
         }
       })
 
-      // 与 ③ 章节 / ④ 全稿同一结构：顶栏在纸外 → 滚动区 → 纸卡（标题 + 各小节规划）→ 底栏
+      // 编辑子节时在标题下方只读对照父章规划，避免上下级规划来回切换才能对照
+      let parentPlanBlock = null
+      if (hit.parent) {
+        let pText = ''
+        try { if (hit.parent.planDoc) pText = String(richDocToPlainText(hit.parent.planDoc) || '').trim() } catch { /* ignore */ }
+        if (!pText) pText = String(hit.parent.plan || hit.parent.gist || '').trim()
+        if (pText) {
+          parentPlanBlock = h('details', { class: 'wd-plan-parent', open: true, dataset: { planParent: hit.parent.id || '1' } },
+            h('summary', null, `父章规划 · ${hit.parent.title || '未命名章节'}`, h('span', { class: 'wd-plan-parent-hint' }, '只读对照')),
+            h('div', { class: 'wd-plan-parent-body' }, pText),
+          )
+        }
+      }
+      // 与 ③ 章节 / ④ 全稿同一结构：顶栏在纸外 → 滚动区 → 纸卡（标题 + 父章规划对照 + 各小节规划）→ 底栏
       const paper = h('div', { class: 'wd-plan-paper' },
         h('header', { class: 'wd-board-head' },
           titleInput,
@@ -106,6 +119,7 @@
             },
           }, ic('more', 13)),
         ),
+        parentPlanBlock,
         sections.map(sec => boardPlanSection(sec)),
       )
 
@@ -169,15 +183,35 @@
       )
     }
 
+    /** 「只看未归类」开启时，当前章已挂笔记被隐藏的说明 + 一键显示全部。 */
+    function boardHideUsedHereHint() {
+      const curId = orgChapterId()
+      if (!S.ui.boardHideUsed || !curId) return null
+      const n = authorNotes().filter(x => usageOf('note', x.id).some(u => u.node && u.node.id === curId)).length
+      if (!n) return null
+      return h('div', { class: 'wd-form-hint wd-board-hidden-hint', dataset: { boardHideUsedHint: '1' } },
+        `当前章已挂 ${n} 条笔记，正被「只看未归类」隐藏。`,
+        h('button', {
+          class: 'wd-linkbtn', type: 'button', style: { marginLeft: '6px' },
+          onClick: e => {
+            e.stopPropagation()
+            S.ui.boardHideUsed = false
+            if (S.transient.libListRefresh) S.transient.libListRefresh()
+          },
+        }, '显示全部笔记'),
+      )
+    }
+
     function boardPoolItems(list, key, canDrop) {
       const poolHasNotes = (authorNotes().length) > 0
       if (!poolHasNotes) return emptyState({ icon: 'note', title: '还没有笔记', hint: '点右上角 ⋯ 新建笔记，或从 ① 素材导入 / 把批注转为笔记。' })
       const hiddenInbox = writingHideInboxEnabled() ? authorNotes().filter(noteInInbox).length : 0
+      const hideUsedHint = boardHideUsedHereHint()
       if (!list.length) {
         const hint = hiddenInbox
           ? `已隐藏 ${hiddenInbox} 条未整理笔记；在「设置 → 写作习惯」关闭「未整理不进正文候选」可显示。`
           : (S.ui.boardHideUsed ? '关闭上方「只看未归类」可显示已挂章节的笔记。' : undefined)
-        return [emptyState({ icon: S.ui.boardHideUsed ? 'check' : 'search', title: S.ui.boardHideUsed ? '没有未归类的笔记。' : '没有匹配的笔记。', hint }), hiddenInbox ? boardHiddenInboxHint(hiddenInbox) : null]
+        return [emptyState({ icon: S.ui.boardHideUsed ? 'check' : 'search', title: S.ui.boardHideUsed ? '没有未归类的笔记。' : '没有匹配的笔记。', hint }), hideUsedHint, hiddenInbox ? boardHiddenInboxHint(hiddenInbox) : null]
       }
       // 同一来源连续出现时，后续卡片不再重复来源行（与 ① 素材清单同一套去重口径）
       let prevSrc = null
@@ -188,7 +222,7 @@
         return boardPoolRow(n, key, canDrop, { hideSource })
       })
       // 列表非空时也常驻提示被隐藏的未整理笔记，避免页签数字与列表条数对不上却无说明
-      return [...rows, boardHiddenInboxHint(hiddenInbox)]
+      return [hideUsedHint, ...rows, boardHiddenInboxHint(hiddenInbox)]
     }
 
     /** 右栏的一行：可拖到中栏对应小节（= 挂到该节点），行尾 ＋ / ✓ 是键盘可达的同一动作（挂到当前选中节点）。 */

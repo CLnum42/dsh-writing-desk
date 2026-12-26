@@ -1,11 +1,13 @@
 import { HttpError } from './http.js'
 import { str } from './util.js'
-import { scopeNoteIds, effectiveRequirement, levelName, nodeTitle } from './outline.js'
+import { scopeNoteIds, effectiveRequirement, levelName, nodeTitle, countWords } from './outline.js'
 import { prepareChapterGeneration } from './chapter-generation.js'
 import { buildRevisePrompt } from './prompts.js'
 import { WRITING_AI_MAX_CHARS, WRITING_AI_PLAN_MAX_CHARS, WRITING_AI_REQUIREMENT_MAX, writingAiAction } from './shared/writing-ai-actions.js'
 
 const clip = (s, n) => { const t = String(s || ''); return t.length > n ? t.slice(0, n) + '…' : t }
+const AI_DRAFT_DEFAULT_WORDS = 600
+const AI_CONTINUE_DEFAULT_WORDS = 400
 
 function instructionOf(action, requirement, customInstruction) {
   const req = str(requirement).trim().slice(0, WRITING_AI_REQUIREMENT_MAX)
@@ -131,11 +133,22 @@ function chapterForAction(store, project, id, state, action, actionId, reqText, 
   }
   const mode = actionId === 'chapter.continue' ? 'continue' : 'draft'
   if (actionId === 'chapter.continue' && !cur.trim()) throw new HttpError(400, '本节还没有正文，续写需要先有内容')
+  // 长度：作者没设目标字数 / 这次也没传长度时，给克制的默认值，避免空规划直接生成一整篇超长文
+  const targetWords = Number(node.targetWords) || 0
+  let lengthHint = options && options.lengthHint ? options.lengthHint : ''
+  if (!lengthHint) {
+    if (mode === 'continue') {
+      const remain = targetWords - countWords(cur)
+      lengthHint = targetWords > 0 && remain > 0 ? String(Math.max(150, Math.min(1500, remain))) : String(AI_CONTINUE_DEFAULT_WORDS)
+    } else {
+      lengthHint = targetWords > 0 ? 'target' : String(AI_DRAFT_DEFAULT_WORDS)
+    }
+  }
   const plan = prepareChapterGeneration(store, id, project, state.chapterId, {
     mode,
     instruction: reqText,
     outline: options && options.outline ? str(options.outline).slice(0, 1500) : '',
-    lengthHint: options && options.lengthHint ? options.lengthHint : '',
+    lengthHint,
   })
   return { built: plan.built, mode, stats: plan.stats }
 }

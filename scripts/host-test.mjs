@@ -62,6 +62,12 @@ const fakeCtx = {
       lastLlmPrompt = userText
       lastLlmSystem = String((options && options.system) || '')
       // AI 写作统一入口：笔记 / 规划 / 章节 / 选区的模拟回包
+      if (userText.includes('【引号测试】')) {
+        const text = '他说"你好"，又说"再见"。English: "hi".'
+        for (const ch of text.match(/[\s\S]{1,6}/g) || []) { await new Promise(r => setTimeout(r, 1)); yield { type: 'text-delta', text: ch } }
+        yield { type: 'finish', finish: { reason: { kind: 'stop' } } }
+        return
+      }
       if (userText.includes('【当前笔记正文】') || userText.includes('【当前规划稿】') || (userText.includes('【本次要求】') && userText.includes('【硬性约束】')) || userText.includes('【修改要求】')) {
         const text = '统一 AI 写作模拟结果。'
         for (const ch of text.match(/[\s\S]{1,6}/g) || []) { await new Promise(r => setTimeout(r, 1)); yield { type: 'text-delta', text: ch } }
@@ -487,6 +493,32 @@ console.log('revise text len', rev.text.length)
   const staleBody = await staleApply.json()
   if (staleApply.status !== 409 || staleBody.code !== 'TARGET_STALE') throw new Error('writing-ai 指纹过期应 409 TARGET_STALE：' + staleApply.status + ' ' + JSON.stringify(staleBody))
   console.log('writing-ai preview/apply/undo/stale ok')
+}
+// AI 写作收尾优化：中文弯引号、字数与大纲同口径、未设目标字数时默认克制篇幅（600 / 续写 400）
+{
+  const { countWords } = await import('../src/outline.js')
+  const preview = async target => {
+    const res = await fetch(`${base}/projects/${pid}/writing-ai/preview`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ provider: 'mock', model: 'mock-fast', actionId: 'chapter.custom', target, customInstruction: '【引号测试】' }) })
+    const text = await res.text()
+    const ev = text.split('\n').filter(l => l.startsWith('data: ')).map(l => JSON.parse(l.slice(6)))
+    return { start: ev.find(e => e.type === 'start'), done: ev.find(e => e.type === 'done') }
+  }
+  const c2 = o.chapters[1].id
+  const r2 = await preview({ kind: 'chapter', targetId: c2 })
+  const wantText = '他说“你好”，又说“再见”。English: “hi”.'
+  if (!r2.done || r2.done.text !== wantText) throw new Error('AI 写作中文引号未统一：' + JSON.stringify(r2.done))
+  if (r2.done.wordCount !== countWords(wantText) || r2.done.wordDelta.after !== countWords(wantText)) throw new Error('AI 写作字数应与大纲 countWords 同口径：' + JSON.stringify({ done: r2.done.wordCount, expect: countWords(wantText) }))
+  if (!r2.start || !r2.start.context || r2.start.context.lengthHint !== 600) throw new Error('无目标字数的章节应默认约 600 字：' + JSON.stringify(r2.start && r2.start.context))
+  if (!lastLlmPrompt.includes('【篇幅要求】约 600 字')) throw new Error('章节提示词应写入默认篇幅要求：' + lastLlmPrompt.slice(0, 400))
+  const r1 = await preview({ kind: 'chapter', targetId: cid })
+  if (!r1.start || !r1.start.context || r1.start.context.lengthHint !== 500 || !lastLlmPrompt.includes('【篇幅要求】约 500 字')) throw new Error('有目标字数的章节应沿用目标字数：' + JSON.stringify(r1.start && r1.start.context))
+  if (!lastLlmPrompt.includes('若【补充指示】另有明确字数或篇幅要求，以补充指示为准')) throw new Error('篇幅要求应允许补充指示覆盖')
+  const { normalizeChineseQuotes } = await import('../src/shared/smart-quotes.js')
+  const pureEn = 'He said "hi" and "bye".'
+  if (normalizeChineseQuotes(pureEn) !== pureEn) throw new Error('纯英文段落应保留直引号：' + normalizeChineseQuotes(pureEn))
+  const quoted = '中文说"甲"，代码 `"x"` 与 $x="y"$ 不动，引用 [[cite:"k"]] 不动。'
+  if (normalizeChineseQuotes(quoted) !== '中文说“甲”，代码 `"x"` 与 $x="y"$ 不动，引用 [[cite:"k"]] 不动。') throw new Error('中文弯引号规范化不应改代码 / 数学 / 引用标记：' + normalizeChineseQuotes(quoted))
+  console.log('writing-ai quotes/count/default length ok')
 }
 // —— P0 本节 AI 检查（只读）：quote 必须逐字出现在草稿里，未知类别与定位失败的条目被丢弃 ——
 await J('PUT', `/projects/${pid}/chapters/${cid}/draft`, { draft: '这是需要检查的句子。\n\n第二句补充说明。' })
@@ -2725,7 +2757,7 @@ console.log('zotero import unit ok')
   // 批次 3 #6：起草卡带入的「作者确认的段落提纲」与篇幅要求进入提示词与统计；不传则与旧行为一致
   const olCh = buildChapterPrompt({ project: { name: '测试' }, chapters, chapterId: 'ch1', notes, files: [], allowedRefs: [], instruction: '', mode: 'draft', outline: '1. 先交代研究背景\n2. 再分两类文献', lengthHint: 800 })
   if (!olCh.prompt.includes('【作者确认的段落提纲（按此顺序组织段落；不是正文，不要照抄）】\n1. 先交代研究背景\n2. 再分两类文献')) throw new Error('段落提纲应进入章节提示词：' + olCh.prompt.slice(0, 800))
-  if (!olCh.prompt.includes('【篇幅要求】约 800 字（不要明显偏离）')) throw new Error('篇幅要求应进入章节提示词：' + olCh.prompt.slice(0, 800))
+  if (!olCh.prompt.includes('【篇幅要求】约 800 字（不要明显偏离；若【补充指示】另有明确字数或篇幅要求，以补充指示为准）')) throw new Error('篇幅要求应进入章节提示词：' + olCh.prompt.slice(0, 800))
   if (olCh.stats.outlineIncluded !== true || olCh.stats.outlineChars !== '1. 先交代研究背景\n2. 再分两类文献'.length || olCh.stats.lengthHint !== 800) throw new Error('提纲 / 篇幅统计不符：' + JSON.stringify(olCh.stats))
   if (planCh.prompt.includes('【作者确认的段落提纲') || planCh.prompt.includes('【篇幅要求】')) throw new Error('未传 outline / lengthHint 时提示词不应出现提纲或篇幅段：' + planCh.prompt.slice(0, 800))
   if (planCh.stats.outlineIncluded || planCh.stats.lengthHint) throw new Error('未传 outline / lengthHint 时统计应为 0：' + JSON.stringify(planCh.stats))

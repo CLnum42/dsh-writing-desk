@@ -1,18 +1,3 @@
-/** 素材 / 文献左栏的筛选芯片条：两边结构相同，按选项保留笔记 dataset 与文献空态隐藏的差异。 */
-function paintFilterChips(host, chips, onRemove, opts = {}) {
-  host.innerHTML = ''
-  if (opts.toggleDisplay) host.style.display = chips.length ? '' : 'none'
-  for (const c of chips) {
-    host.appendChild(h('button', {
-      class: 'wd-chip wd-note-chip',
-      type: 'button',
-      ...(opts.noteChip ? { dataset: { noteChip: c.key || c.label } } : {}),
-      title: (c.title ? c.title + ' · ' : '') + '点击移除',
-      onClick: () => { c.clear(); onRemove() },
-    }, c.label, h('span', { class: 'wd-note-chip-x', 'aria-hidden': 'true' }, ' ×')))
-  }
-}
-
     function buildNoteNav(onPick) {
       const notes = authorNotes()
       const counts = inboxCounts()
@@ -81,9 +66,12 @@ function paintFilterChips(host, chips, onRemove, opts = {}) {
             )),
           ),
         ))
-      } else {
+      } else if (notes.length) {
         out.push(sec('主题标签', emptyState({ compact: true, title: '暂无主题标签' })))
       }
+
+      // 空项目（还没有任何笔记）时筛选区没有可筛内容，整组隐藏，左栏只留「类型」，减少空态噪音
+      if (!notes.length) return out
 
       // 筛选：章节归属（折叠为选择器） + 来源（可多选）
       const flat = flatten(S.data.outline || [])
@@ -233,7 +221,8 @@ function paintFilterChips(host, chips, onRemove, opts = {}) {
         'aria-haspopup': 'dialog',
         onClick: () => openImportCenter('zotero'),
       }, ic('download', 13), '导入')
-      const noteActions = annoScope
+      const showHeadActions = annoScope || authorNotes().length > 0
+      const noteActions = !showHeadActions ? null : annoScope
         ? h('div', { class: 'wd-note-actions' }, importBtn)
         : h('div', { class: 'wd-note-actions' },
         h('button', {
@@ -380,7 +369,9 @@ function paintFilterChips(host, chips, onRemove, opts = {}) {
     }
 
     function buildNoteItems(list, activeFilter) {
+      const draftRow = noteDraftRow()
       if (!list.length) {
+        if (draftRow) return draftRow
         if (activeFilter) return emptyState({ icon: 'search', title: '当前筛选下还没有笔记', hint: '点上方「全部」或「清除筛选」查看全部。' })
         const hasNotes = authorNotes().length
         return hasNotes ? emptyState({ icon: 'search', title: '没有匹配的笔记。' })
@@ -393,7 +384,7 @@ function paintFilterChips(host, chips, onRemove, opts = {}) {
           })
       }
       const mode = noteAutoGroupMode()
-      if (mode === 'none') return h('div', null, list.map(n => noteRow(n)))
+      if (mode === 'none') return h('div', null, [draftRow, ...list.map(n => noteRow(n))].filter(Boolean))
       const groups = new Map()
       for (const n of list) {
         const g = noteGroupKeyOf(n, mode)
@@ -404,7 +395,7 @@ function paintFilterChips(host, chips, onRemove, opts = {}) {
       if (mode === 'color') {
         entries = entries.sort((a, b) => b[1].length - a[1].length || String(a[0]).localeCompare(String(b[0])))
       }
-      return h('div', null, entries.map(([g, arr]) => noteGroup(g, arr, mode)))
+      return h('div', null, [draftRow, ...entries.map(([g, arr]) => noteGroup(g, arr, mode))].filter(Boolean))
     }
 
     /** 让分组头复选框跟随组内勾选情况（全选 / 部分 / 未选）。 */

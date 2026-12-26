@@ -80,7 +80,7 @@
         if (st.error) { stateHint.className = 'wd-err-text wd-note-savehint'; stateHint.textContent = st.error }
         else {
           stateHint.className = 'wd-form-hint wd-note-savehint'
-          stateHint.textContent = st.saving ? '正在保存…' : st.dirty ? '正在输入…' : st.savedAt ? ('已自动保存 ' + fmtTime(st.savedAt)) : ''
+          stateHint.textContent = st.saving ? '正在保存…' : st.dirty ? '正在输入…' : st.savedAt ? ('已自动保存 ' + fmtTime(st.savedAt)) : st.isNew ? '尚未保存' : ''
         }
         conflictBtn.style.display = st.conflict ? '' : 'none'
         inboxLabel.textContent = inInbox() ? '标为已整理' : '移回收件箱'
@@ -529,6 +529,10 @@
             tagToggle,
           ),
           tagRow,
+          st.isNew && st.templateUntouched
+            ? h('div', { class: 'wd-note-draft-hint', dataset: { noteDraftHint: '1' } }, ic('info', 12),
+              h('span', null, `${(noteTemplateOf(st.templateKey) || { label: '模板' }).label}已填入，尚未保存；写点内容就会自动保存，直接离开会丢弃这份草稿。`))
+            : null,
           noteAiChatSourceBlock(note),
           note && note.fromAnnotationId ? h('div', { class: 'wd-note-origin', title: provTip }, ic('comment', 12), '由 Zotero 批注提炼，原文已作引文。') : null,
           aiStrip,

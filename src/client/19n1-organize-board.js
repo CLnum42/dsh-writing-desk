@@ -75,7 +75,6 @@ function boardPoolCol() {
       const hideUsed = h('input', { type: 'checkbox', checked: S.ui.boardHideUsed, title: '隐藏已经挂到章节的笔记（只看未归类）' })
       hideUsed.addEventListener('change', () => {
         S.ui.boardHideUsed = hideUsed.checked
-        saveUiPrefs()
         if (S.transient.libListRefresh) S.transient.libListRefresh()
       })
       // 新建 / 导入低频（② 的主任务是「把已有素材拖进规划稿」），收进栏头 ⋯；工具区只留筛选与排序

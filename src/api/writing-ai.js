@@ -1,4 +1,6 @@
 import { str } from '../util.js'
+import { countWords } from '../outline.js'
+import { normalizeChineseQuotes } from '../shared/smart-quotes.js'
 import { openSse } from '../sse.js'
 import { runAiText } from '../ai-run.js'
 import {
@@ -8,8 +10,8 @@ import { prepareWritingAi } from '../writing-ai-prompts.js'
 import { applyWritingAi } from '../writing-ai-apply.js'
 
 function previewBaseWords(state, mode) {
-  if (state.kind === 'selection') return mode === 'replace_selection' ? state.selectionText.replace(/\s+/g, '').length : 0
-  return String(state.text || '').replace(/\s+/g, '').length
+  if (state.kind === 'selection') return mode === 'replace_selection' ? countWords(state.selectionText) : 0
+  return countWords(state.text)
 }
 
 export function createWritingAiHandlers(shared) {
@@ -37,7 +39,7 @@ export function createWritingAiHandlers(shared) {
           ctx, project, system: built.system, prompt: built.prompt, body: b, getAppAiPrefs,
           signal: sse.signal, onDelta: delta => sse.send({ type: 'delta', text: delta }),
         })
-        const finalText = String(text || '').trim()
+        const finalText = normalizeChineseQuotes(String(text || '').trim())
         const mode = built.defaultApplyMode
         const baseWords = previewBaseWords(state, mode)
         const { citationDelta: cDelta, structureDelta: sDelta } = writingAiPreviewDeltas(state, finalText, mode, store.getEffectiveRefs(id))
@@ -46,7 +48,7 @@ export function createWritingAiHandlers(shared) {
         if (cDelta.unknown.length) warnings.push({ code: 'CITATION_UNKNOWN', message: `出现项目里没有的引用：${cDelta.unknown.join('、')}`, level: 'warn' })
         if (sDelta.removedTotal > 0) warnings.push({ code: 'STRUCTURE_LOST', message: `会丢失结构节点：${Object.keys(sDelta.removedTypes).join('、')}`, level: 'warn' })
         if (!finalText) warnings.push({ code: 'EMPTY_OUTPUT', message: '模型没有返回可用文字', level: 'error' })
-        const afterWords = finalText.replace(/\s+/g, '').length
+        const afterWords = countWords(finalText)
         sse.send({
           type: 'done', text: finalText, wordCount: afterWords, charCount: finalText.length,
           context: built.context, citationDelta: cDelta, structureDelta: sDelta,

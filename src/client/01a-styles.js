@@ -481,7 +481,8 @@ button.wd-card:focus-visible { outline: none; border-color: var(--wd-accent); bo
 .wd-outline-total { white-space: nowrap; font-size: var(--wd-fs-pane); color: var(--wd-text3); font-variant-numeric: tabular-nums; }
 .wd-outline-progress { flex: none; display: flex; align-items: center; gap: var(--wd-s-2); padding: 0 var(--wd-s-4) var(--wd-s-3); }
 .wd-outline-progress b { flex: none; font-size: var(--wd-fs-micro); font-weight: 500; line-height: 1; color: var(--wd-text3); font-variant-numeric: tabular-nums; }
-.wd-outline-progress > span { flex: 1; min-width: 0; display: block; height: 2px; border-radius: 999px; background: var(--wd-bg3); overflow: hidden; }
+.wd-outline-progress-text { flex: 0 1 auto; max-width: 62%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--wd-fs-micro); line-height: 1; color: var(--wd-text2); font-variant-numeric: tabular-nums; }
+.wd-outline-progress-bar { flex: 1 1 24px; min-width: 18px; display: block; height: 2px; border-radius: 999px; background: var(--wd-bg3); overflow: hidden; }
 .wd-outline-progress i { display: block; height: 100%; border-radius: 999px; background: var(--wd-accent); opacity: .55; }
 .wd-outline-tools { flex: none; display: flex; flex-wrap: wrap; gap: var(--wd-s-u6); padding: 0 var(--wd-s-4) var(--wd-s-3); }
 .wd-tree { flex: 1; min-height: 0; padding: 0 var(--wd-s-u10) var(--wd-s-4); overflow-x: hidden; }

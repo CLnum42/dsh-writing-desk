@@ -1,7 +1,7 @@
 import { HttpError } from './http.js'
 import { str } from './util.js'
 import { genId } from './store.js'
-import { makeChapter } from './outline.js'
+import { makeChapter, countWords } from './outline.js'
 import { createNoteRecord } from './note-service.js'
 import { createSnapshot } from './versions.js'
 import { RICH_DOC_VERSION, markdownToRichDoc, richDocToPlainText } from './shared/rich-text.js'
@@ -84,7 +84,7 @@ function noteStandardApply({ store, history, id, state, owner, target, action, t
     const fresh = created.note
     return {
       updated: { id: fresh.id, title: fresh.title, updatedAt: fresh.updatedAt, createdAt: fresh.createdAt },
-      result: { wordCount: text.replace(/\s+/g, '').length, citationDelta: citationDelta(beforeCompare, afterCompare, store.getEffectiveRefs(id)), structureDelta: structureDelta(beforeCompare, null, afterCompare, null) },
+      result: { wordCount: countWords(text), citationDelta: citationDelta(beforeCompare, afterCompare, store.getEffectiveRefs(id)), structureDelta: structureDelta(beforeCompare, null, afterCompare, null) },
       undo: { kind: 'trash', noteId: fresh.id },
     }
   }
@@ -118,7 +118,7 @@ function noteStandardApply({ store, history, id, state, owner, target, action, t
   store.touchProject(id)
   return {
     updated: { id: fresh.id, title: fresh.title, updatedAt: fresh.updatedAt },
-    result: { wordCount: nextText.replace(/\s+/g, '').length, replacement: { start: state.kind === 'selection' ? state.range.start : 0, length: text.length }, citationDelta: citationDelta(beforeCompare, afterCompare, store.getEffectiveRefs(id)), structureDelta: sDelta },
+    result: { wordCount: countWords(nextText), replacement: { start: state.kind === 'selection' ? state.range.start : 0, length: text.length }, citationDelta: citationDelta(beforeCompare, afterCompare, store.getEffectiveRefs(id)), structureDelta: sDelta },
     undo: { kind: 'history', noteId, entryId: entry.entryId },
   }
 }
@@ -144,7 +144,7 @@ function planApply({ store, id, state, owner, text, applyMode, beforeCompare, af
   store.saveProject(project)
   return {
     updated: { chapterId: cid, revision: project.outlineRevision },
-    result: { wordCount: nextText.replace(/\s+/g, '').length, citationDelta: citationDelta(beforeCompare, afterCompare, store.getEffectiveRefs(id)), structureDelta: sDelta },
+    result: { wordCount: countWords(nextText), citationDelta: citationDelta(beforeCompare, afterCompare, store.getEffectiveRefs(id)), structureDelta: sDelta },
     undo: { kind: 'version', versionId: snap.id, chapterId: cid, scope: 'plan' },
   }
 }
@@ -162,7 +162,7 @@ function chapterApply({ store, id, state, owner, text, applyMode, beforeCompare,
     store.saveProject(project)
     return {
       updated: { chapterId: created.id, title: created.title, revision: project.outlineRevision },
-      result: { wordCount: text.replace(/\s+/g, '').length, citationDelta: citationDelta(beforeCompare, afterCompare, store.getEffectiveRefs(id)), structureDelta: structureDelta(beforeCompare, null, afterCompare, null) },
+      result: { wordCount: countWords(text), citationDelta: citationDelta(beforeCompare, afterCompare, store.getEffectiveRefs(id)), structureDelta: structureDelta(beforeCompare, null, afterCompare, null) },
       undo: { kind: 'new_chapter', chapterId: created.id },
     }
   }
@@ -184,7 +184,7 @@ function chapterApply({ store, id, state, owner, text, applyMode, beforeCompare,
   store.saveProject(project)
   return {
     updated: { chapterId: cid, revision: project.outlineRevision },
-    result: { wordCount: nextText.replace(/\s+/g, '').length, citationDelta: citationDelta(beforeCompare, afterCompare, store.getEffectiveRefs(id)), structureDelta: sDelta },
+    result: { wordCount: countWords(nextText), citationDelta: citationDelta(beforeCompare, afterCompare, store.getEffectiveRefs(id)), structureDelta: sDelta },
     undo: { kind: 'version', versionId: snap.id, chapterId: cid, scope: 'chapter' },
   }
 }

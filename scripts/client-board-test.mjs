@@ -1643,10 +1643,19 @@ function selectChapter(key) {
       !!tplSt && tplSt.isNew === true && tplVal.includes('一句话判断：') && tplVal.includes('论据 / 例证：') && tplVal.includes('出处：')
         && S.data.notes.length === beforeTplCount,
       tplVal.slice(0, 160))
+    const draftRow = libRegion().querySelector('.wd-note-list-col .wd-note-draft-row')
+    check('模板未落库前中栏显示「未保存草稿」行（含模板名与未写入笔记库提示）',
+      !!draftRow && textOf(draftRow).includes('观点卡') && textOf(draftRow).includes('未保存草稿') && textOf(draftRow).includes('未写入笔记库'),
+      draftRow && textOf(draftRow))
+    const draftHint = libRegion().querySelector('[data-note-draft-hint]')
+    check('模板详情顶部提示尚未保存、直接离开会丢弃，避免静默丢模板',
+      !!draftHint && textOf(draftHint).includes('观点卡') && textOf(draftHint).includes('尚未保存') && textOf(draftHint).includes('丢弃'),
+      draftHint && textOf(draftHint))
     await client.openLibDetail('note', created.id)
     await sleep(30)
     check('模板笔记未改动就切走不落库（不产生空模板笔记）', S.data.notes.length === beforeTplCount && !!S.data.notes.find(n => n.id === created.id), S.data.notes.length)
     rebuild()
+    check('离开模板后中栏草稿行与顶部提示一起消失', !libRegion().querySelector('.wd-note-draft-row') && !libRegion().querySelector('[data-note-draft-hint]'))
   }
 
   // 标签 chip：输入回车添加、点 × 移除，都会自动保存
@@ -2396,6 +2405,70 @@ function selectChapter(key) {
   S.data.notes = oldNotesB10
   S.data.refs = oldRefsB10
   Object.assign(chapterNode('c1') || {}, oldC1B10)
+  rebuild(); await sleep(20)
+}
+
+/* ── 22) 大纲局部体验：选中章节后默认显示本章材料；父章规划对照；进度条文字 ── */
+{
+  S.data.outline = JSON.parse(JSON.stringify(outline))
+  S.data.notes = JSON.parse(JSON.stringify(notes))
+  server.notes = JSON.parse(JSON.stringify(notes))
+  S.ui.mode = 'library'; S.ui.libTab = 'notes'; S.ui.noteView = 'board'
+  S.ui.libDetail = null; S.ui.boardHideUsed = false; S.ui.orgPicked = true
+  // 构造一个带父章规划的子节，用于验证父章规划只读对照
+  chapterNode('c1').plan = '总述：先说明研究背景。'
+  chapterNode('c1').planDoc = null
+  chapterNode('c1').children = [{ id: 'c1a', title: '第一节', requirement: '', targetWords: 0, gist: '', plan: '子节规划：先列文献。', draft: '', noteIds: ['n2'], fileIds: [], refKeys: [], storyboard: [], children: [] }]
+  selectChapter('c1'); await sleep(10); rebuild(); await sleep(20)
+  const box1 = libRegion().querySelector('.wd-org-pool .wd-picker-check input')
+  if (box1) { box1.checked = true; fire(box1, 'change', { target: box1 }) }
+  await sleep(10); rebuild(); await sleep(20)
+  const hint = libRegion().querySelector('[data-board-hide-used-hint]')
+  check('「只看未归类」隐藏本章已挂笔记时，右栏显式提示当前章已挂几条并可一键显示全部',
+    S.ui.boardHideUsed === true && !!hint && textOf(hint).includes('当前章已挂 2 条') && textOf(hint).includes('显示全部笔记'),
+    hint && textOf(hint))
+  selectChapter('c2'); await sleep(20); rebuild(); await sleep(20)
+  check('切换到另一章默认恢复显示全部笔记（不沿用上一章的「只看未归类」）',
+    S.ui.selectedChapterId === 'c2' && S.ui.boardHideUsed === false && poolRows().length === 4,
+    { sel: S.ui.selectedChapterId, hide: S.ui.boardHideUsed, ids: poolRows() })
+  // 编辑子节时显示父章规划只读对照
+  S.ui.selectedChapterId = 'c1a'; S.ui.orgPicked = true; rebuild(); await sleep(20)
+  const parentPlan = libRegion().querySelector('.wd-plan-parent')
+  check('编辑子节时中栏标题下方展示父章规划只读对照（含父章名与规划正文）',
+    !!parentPlan && textOf(parentPlan).includes('父章规划 · 第一章') && textOf(parentPlan).includes('总述：先说明研究背景。'),
+    parentPlan && textOf(parentPlan))
+  S.ui.selectedChapterId = 'c1'; S.ui.orgPicked = true; rebuild(); await sleep(20)
+  check('编辑父章自身时不显示父章规划对照', !libRegion().querySelector('.wd-plan-parent'))
+  // 总进度条直接显示「已写 / 目标字」文字
+  chapterNode('c1').targetWords = 3000
+  rebuild(); await sleep(20)
+  const progText = libRegion().querySelector('.wd-outline-progress-text')
+  check('大纲顶部进度条直接显示「已写 / 目标字」文字，不只靠细线和悬停 title',
+    !!progText && textOf(progText) === '已写 0 / 3000 字' && !!libRegion().querySelector('.wd-outline-progress-bar'),
+    progText && textOf(progText))
+  chapterNode('c1').targetWords = 0
+  rebuild(); await sleep(20)
+}
+
+/* ── 23) 空项目减噪：隐藏无效筛选与重复顶部操作簇 ── */
+{
+  S.data.notes = []
+  server.notes = []
+  S.ui.mode = 'library'; S.ui.libTab = 'notes'; S.ui.noteView = 'list'
+  S.ui.libDetail = null; S.ui.noteScope = 'all'; S.ui.noteChapterFilter = ''; S.ui.noteSourceFilters = []
+  rebuild(); await sleep(20)
+  const nav = libRegion().querySelector('.wd-note-nav')
+  const navText = nav ? textOf(nav) : ''
+  check('空项目左栏不再显示无效的「筛选 / 章节归属 / 来源」组', !!nav && !navText.includes('章节归属') && !navText.includes('选择章节') && navText.includes('类型'), navText)
+  check('空项目清单栏头不再重复「选择 / 导入 / 新建笔记」操作簇（入口收敛到空态卡片）',
+    !libRegion().querySelector('.wd-note-list-head .wd-note-actions'))
+  const empty = libRegion().querySelector('.wd-note-list-col .wd-empty')
+  const emptyBtns = empty ? empty.querySelectorAll('.wd-btn').map(x => textOf(x)) : []
+  check('空态卡片保留「新建笔记」「导入…」两个主入口',
+    !!empty && emptyBtns.some(t => t.includes('新建笔记')) && emptyBtns.some(t => t.includes('导入')),
+    emptyBtns)
+  S.data.notes = JSON.parse(JSON.stringify(notes))
+  server.notes = JSON.parse(JSON.stringify(notes))
   rebuild(); await sleep(20)
 }
 
