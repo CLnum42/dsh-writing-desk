@@ -89,59 +89,7 @@
       if (changed) setTimeout(scroll, 30); else scroll()
     }
 
-    /** 全屏工作台的「✦ 任务 ▾」：把 P2 材料任务与本步骤任务收进同一个分组菜单。 */
-    function assistantStudioTaskMenu(session, object) {
-      const st = assistantV2State
-      if (!session) return null
-      const open = !!st.taskMenuOpen
-      const busy = !!(st.busy || st.loading)
-      const digestCount = assistantP2ScopeDigestItems(session).length
-      const p2 = [
-        {
-          id: 'digest', label: digestCount ? `整理素材（${digestCount}）` : '整理素材',
-          disabled: busy || !digestCount,
-          title: digestCount ? '把范围里的素材分批整理成条目卡片与分组摘要（不改原文）' : '先在右侧「来源」里添加要整理的素材',
-          onClick: () => assistantP2RunDigest(session),
-        },
-        {
-          id: 'relation', label: '关联分析',
-          disabled: busy,
-          title: '把输入框里的问题做成关系表：只依据范围内素材，每行摘录逐字核对（不改正文）',
-          onClick: () => assistantP2RunRelation(session),
-        },
-        {
-          id: 'draft', label: '起草本节',
-          disabled: busy,
-          title: '读本节规划与链接材料，先出结构提案，再出初稿（不直接改正文）',
-          onClick: () => assistantP2RunStructure(session),
-        },
-      ]
-      const base = assistantV2TaskList(object)
-      const taskBtn = t => h('button', {
-        class: 'wd-aw-task' + (t.primary ? ' is-primary' : ''), type: 'button', role: 'menuitem',
-        dataset: { awTask: t.id }, disabled: !!t.disabled || busy, title: t.title || '',
-        onClick: () => { st.taskMenuOpen = false; if (typeof t.onClick === 'function') t.onClick() },
-      }, t.label)
-      const wrap = h('div', { class: 'wd-aw-taskmenu-wrap' },
-        h('button', {
-          class: 'wd-aw-tasktoggle' + (open ? ' is-open' : ''), type: 'button', dataset: { awTaskToggle: '1' },
-          'aria-haspopup': 'menu', 'aria-expanded': open ? 'true' : 'false', title: '助手任务：用范围材料整理 / 分析 / 起草，或检查与审读',
-          onClick: () => { st.taskMenuOpen = !st.taskMenuOpen; render() },
-        }, ic('spark', 12), h('span', null, '任务'), h('span', { class: 'wd-aw-caret', 'aria-hidden': 'true' }, '▾')),
-      )
-      if (open) {
-        wrap.appendChild(h('div', { class: 'wd-aw-taskmenu wd-aw-st-taskmenu', role: 'menu', 'aria-label': '助手任务', dataset: { awTasks: '1' } },
-          h('div', { class: 'wd-aw-taskmenu-group' }, '用范围材料'),
-          ...p2.map(taskBtn),
-          base.length ? h('div', { class: 'wd-aw-taskmenu-sep' }) : null,
-          base.length ? h('div', { class: 'wd-aw-taskmenu-group' }, '检查与规划') : null,
-          ...base.map(taskBtn),
-        ))
-      }
-      return wrap
-    }
-
-    /** 输入框下方一行：左侧范围 / 素材，右侧任务菜单 + 发送。 */
+    /** 输入框下方一行：左侧来源与上下文开关，右侧发送 / 停止。 */
     function assistantStudioComposerFoot(session, object) {
       const st = assistantV2State
       const busySend = st.busy === 'send' && st.controller
@@ -159,7 +107,7 @@
       const webToggle = assistantStudioContextToggleNode(session, 'webSearch', '网页搜索', '网页搜索开关：开启后助手可联网检索并打开网页核对（只发关键词，不发笔记全文；网页结果与项目来源分开）')
       return h('div', { class: 'wd-aw-st-composer-foot' },
         h('div', { class: 'wd-aw-st-composer-left' }, sourceBtn, writingToggle, webToggle),
-        h('div', { class: 'wd-aw-st-composer-right' }, assistantStudioTaskMenu(session, object), action),
+        h('div', { class: 'wd-aw-st-composer-right' }, action),
       )
     }
 

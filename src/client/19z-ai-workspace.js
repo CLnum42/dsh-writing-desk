@@ -368,8 +368,13 @@
     }
 
     async function assistantV2NewSession() {
+      const prev = assistantV2ActiveSession()
+      const inherited = typeof assistantInheritedSessionContext === 'function' ? assistantInheritedSessionContext(prev) : null
       return assistantV2SessionTransition(
-        pid => createAssistantSessionRequest(pid, { title: '新对话', baseRevision: assistantV2State.workspace.revision }),
+        pid => createAssistantSessionRequest(pid, {
+          title: '新对话', baseRevision: assistantV2State.workspace.revision,
+          ...(inherited ? { scope: inherited.scope, context: inherited.context } : {}),
+        }),
         '新建助手会话失败',
       )
     }

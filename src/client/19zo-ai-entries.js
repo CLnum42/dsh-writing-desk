@@ -78,6 +78,7 @@
       const pid = S.data.project.id
       await assistantStudioOpen()
       if (!S.data.project || S.data.project.id !== pid || !S.ui.assistantFull) return
+      const prevCo = assistantSessionContextOptions(assistantV2ActiveSession())
       await assistantV2NewSession()
       if (!assistantV2SameProject(pid) || !S.ui.assistantFull) return
       assistantV2State.object = assistantV2ChapterObject(chapterId)
@@ -87,6 +88,7 @@
         const patch = {
           title: '本节材料包 · ' + chapterTitle,
           baseRevision: assistantV2State.workspace.revision,
+          context: { writing: true, webSearch: prevCo.webSearch },
           ...(scope ? { scope } : {}),
         }
         const r = await updateAssistantSessionRequest(pid, s.id, patch)

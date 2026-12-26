@@ -397,4 +397,20 @@ function base0(ws) { return { ...ws, revision: (ws.revision || 0) + 1 } }
   check('P1 scope：PATCH 只传 title 不会动已有 scope',
     (() => { const renamed = updateAssistantSession(saved, 's_l', { title: '改名' }, { now: t3 }); return !!renamed.sessions[0].scope && renamed.sessions[0].scope.items.length === 1 })())
 }
+{
+  const made = createAssistantSession(normalizeAssistantWorkspace(null), {
+    title: '继承设置', id: 's_inherit',
+    scope: { v: 1, bounded: true, items: [{ kind: 'note', id: 'n1', role: 'search' }] },
+    context: { writing: false, webSearch: true },
+  }, { now: t0 })
+  check('P1 create：新建会话可同时带 scope 与 context 开关（供新对话继承来源设置）',
+    !!made.session.scope && made.session.scope.bounded === true && made.session.scope.items.length === 1 && made.session.scope.items[0].id === 'n1'
+      && made.session.contextOptions && made.session.contextOptions.writing === false && made.session.contextOptions.webSearch === true)
+  let badCode = ''
+  try { createAssistantSession(normalizeAssistantWorkspace(null), { title: '坏开关', context: 'x' }, { now: t0 }) } catch (e) { badCode = e.code }
+  check('P1 create：context 非对象时拒绝新建（ASSISTANT_CONTEXT_INVALID）', badCode === 'ASSISTANT_CONTEXT_INVALID', badCode)
+  const plain = createAssistantSession(normalizeAssistantWorkspace(null), { title: '无开关', id: 's_plain' }, { now: t0 })
+  check('P1 create：未传 context 时不写 contextOptions，保持旧行为', !('contextOptions' in plain.session))
+}
+
 console.log(`\nassistant workspace ok（${passed} 项）`)

@@ -39,7 +39,17 @@ export function createAssistantSession(workspace, opts = {}, { id, now = nowIso(
   const sid = cleanId(opts.id, 160) || cleanId(id, 160) || idFor('as')
   if (doc.sessions.some(s => s.id === sid)) fail('ASSISTANT_SESSION_EXISTS', '会话已存在', 409)
   const scope = opts.scope != null ? normalizeScopePatch(opts.scope) : null
-  const session = { id: sid, title: trimText(opts.title, 120) || '新对话', createdAt: at, updatedAt: at, messages: [], ...(scope ? { scope } : {}) }
+  const hasContext = Object.prototype.hasOwnProperty.call(opts, 'context')
+  if (hasContext && (!opts.context || typeof opts.context !== 'object' || Array.isArray(opts.context))) fail('ASSISTANT_CONTEXT_INVALID', '上下文开关格式无效')
+  const contextOptions = hasContext ? {
+    writing: opts.context.writing !== false,
+    webSearch: opts.context.webSearch === true,
+  } : null
+  const session = {
+    id: sid, title: trimText(opts.title, 120) || '新对话', createdAt: at, updatedAt: at, messages: [],
+    ...(scope ? { scope } : {}),
+    ...(contextOptions ? { contextOptions } : {}),
+  }
   const next = fresh(doc, at)
   next.sessions = [...doc.sessions, session]
   if (opts.activate !== false) next.activeSessionId = sid

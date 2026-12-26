@@ -2,6 +2,22 @@
  * 权限边界只由三块决定：已选来源笔记（右栏来源）+「写作正文」开关 +「网页搜索」开关。
  * 开关保存在会话 contextOptions 里；轨迹只展示系统真实操作，不展示模型原始思维链。 */
 
+/**
+ * 新对话继承：把上一会话的「来源」勾选（只认仍存在且可选的笔记）与两项上下文开关
+ * （写作正文 / 网页搜索）原样带到新会话；上一会话明确清空了来源时也继承为空，不回落当前对象。
+ */
+function assistantInheritedSessionContext(session) {
+  if (!session || !session.id) return null
+  const co = assistantSessionContextOptions(session)
+  const items = typeof assistantScopeSourceItems === 'function'
+    ? assistantScopeSourceItems(session).map(it => ({ kind: 'note', id: String(it.id), role: 'search' })).filter(it => it.id)
+    : []
+  return {
+    scope: items.length ? { v: 1, bounded: true, items } : null,
+    context: { writing: co.writing, webSearch: co.webSearch },
+  }
+}
+
 function assistantSessionContextOptions(session) {
   const co = session && session.contextOptions && typeof session.contextOptions === 'object' ? session.contextOptions : null
   return { writing: !(co && co.writing === false), webSearch: !!(co && co.webSearch === true) }

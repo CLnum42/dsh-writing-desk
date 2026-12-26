@@ -86,15 +86,16 @@
       return assistantStudioOpen()
     }
 
-    /** 新建对话：写作上下文自动带入（不写来源）；当前对象是笔记时把该笔记勾进来源。 */
+    /** 新建对话：继承刚刚对话的来源勾选与写作正文 / 网页搜索开关；没有上一段对话时才按当前对象给初次来源。 */
     async function assistantStudioNewSession() {
       const st = assistantV2State
       if (!S.data.project || !st.workspace || st.busy) return
       const pid = S.data.project.id
+      const hadPrev = !!assistantV2ActiveSession()
       await assistantV2NewSession()
       if (!assistantV2SameProject(pid)) return
       const s = assistantV2ActiveSession()
-      if (s && (!Array.isArray(s.messages) || !s.messages.length)) {
+      if (!hadPrev && s && (!Array.isArray(s.messages) || !s.messages.length)) {
         S.ui.awStudio.cardStack = []
         S.ui.awStudio.cardRestore = null
         S.ui.awStudio.receiptMsgId = ''
@@ -105,6 +106,10 @@
             if (assistantV2SameProject(pid) && !st.busy && r && r.workspace) st.workspace = r.workspace
           } catch { /* 初始范围失败不挡新建 */ }
         }
+      } else {
+        S.ui.awStudio.cardStack = []
+        S.ui.awStudio.cardRestore = null
+        S.ui.awStudio.receiptMsgId = ''
       }
       if (S.ui.assistantFull) { st.notice = ''; render(); assistantStudioFocusInput() }
     }
@@ -221,7 +226,7 @@
           h('span', { class: 'wd-aw-st-lefttitle' }, '对话', h('span', { class: 'wd-aw-st-count' }, String(sorted.length))),
           h('button', {
             class: 'wd-aw-mini-btn wd-aw-st-new', type: 'button', dataset: { awNew: '1' }, disabled: !ws || !!st.busy || st.loading,
-            title: '新建对话（会把当前写作位置放进范围）', onClick: () => assistantStudioNewSession(),
+            title: '新建对话（继承当前来源与写作正文 / 网页搜索开关）', onClick: () => assistantStudioNewSession(),
           }, ic('plus', 12), '新对话'),
         ),
         qIn, listBox,

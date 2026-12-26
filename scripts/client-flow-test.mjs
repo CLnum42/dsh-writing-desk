@@ -357,6 +357,13 @@ function makeFetch() {
       const at = awStamp()
       const id = body.id || body.sessionId || ('as_mock_' + (++server._awId || (server._awId = 1)))
       const session = { id, title: body.title || '新对话', createdAt: at, updatedAt: at, messages: [] }
+      if (body.scope && typeof body.scope === 'object' && Array.isArray(body.scope.items)) {
+        const items = body.scope.items.filter(it => it && it.kind === 'note' && it.id).slice(0, 60).map(it => ({ kind: 'note', id: String(it.id), role: it.role === 'read' ? 'read' : 'search', ...(it.loc ? { loc: it.loc } : {}) }))
+        if (items.length) session.scope = { v: 1, bounded: true, items }
+      }
+      if (body.context && typeof body.context === 'object') {
+        session.contextOptions = { writing: body.context.writing !== false, webSearch: body.context.webSearch === true }
+      }
       doc.sessions.push(session); doc.activeSessionId = id; doc.revision++; doc.updatedAt = at
       return awReply(doc, { session })
     }
@@ -1782,13 +1789,14 @@ const factorySrc = `
     assistantV2ApplyArtifact, assistantV2UndoArtifact, assistantV2ReviewStale, assistantV2ProposalStale,
     releaseLiveRichChapterEditors,
     assistantV2ResearchPrompt, assistantV2GenerateResponseLetter, assistantV2RemoveMemory, assistantV2SaveMessageAsNote,
+    assistantP2RunDigest, assistantP2RunRelation, assistantP2RunStructure,
     assistantV2EnsureServerSession, createCommentFromSelection, deleteComment, aiTasksNormalizeFilter, aiTasksModalAlive,
     setShellOverlay, appPref, saveAppPrefs, focusEscHandler, migrateR6AssistantDefaultOn,
     ASSISTANT_PANE_LIMITS, ASSISTANT_OVERLAY_LIMITS, aiWidthPref, setAiWidth, aiPaneWidthPx, aiOverlayWidthPx, aiOverlayEditable,
     nudgeAiWidth, applyAiWidthChange, renderPaneSplitter, startAiOverlayResize, applyAiOverlayWidth, onAiOverlayHandleKey,
     assistantV2FillMarkdown, assistantV2MessageTextNode, assistantV2PaintLive, assistantV2ListStuck, aiMarkdownNodes, renderChatMarkdown, assistantV2AtKeyOpensPicker,
     assistantPickerOpen, assistantPickerClose, assistantSourceOpen, assistantSourceClose, assistantSourceRepaint, assistantSourcePillNode, assistantSourceCount, assistantSourceBuildGroups, assistantSourceToggleItems, assistantScopePayload, assistantScopeSourceItems, assistantWritingContextItems, assistantWritingContextLabel, assistantAttachmentAdd, assistantAttachmentAddRef, assistantAttachmentAddExcerpt, assistantAttachmentRemoveAt, assistantAttachmentClear, assistantAttachmentChipsNode, assistantAttachmentFromRef, assistantAttachmentKey,
-    assistantScopePreviewNode, assistantScopePreviewRetry, assistantScopeSchedulePreview, assistantScopeViewKey, assistantScopeAddPicked, assistantScopeRemove, assistantSourceNoteEligible, assistantSessionContextOptions,
+    assistantScopePreviewNode, assistantScopePreviewRetry, assistantScopeSchedulePreview, assistantScopeViewKey, assistantScopeAddPicked, assistantScopeRemove, assistantSourceNoteEligible, assistantSessionContextOptions, assistantInheritedSessionContext,
     assistantContextPresets, assistantPresetApply, assistantPresetSaveDialog, assistantPresetManageDialog, assistantPresetDelete,
     assistantCardOpen, assistantCardClose, assistantCardBack, assistantRefCardSupports, assistantCardSurface, assistantCardRevealInLibrary, askAssistantAboutSelection,
     assistantV2DecorateCitation, assistantV2OpenRefPreview, assistantV2CiteMapFromRefs, assistantV2RefCiteNumbers,
@@ -8463,20 +8471,14 @@ function cardsBeforeProjects(home) {
     await sleep(90)
     return !!btn
   }
-  const openStudioTasks = async () => {
-    const tg = host.querySelector('.wd-aw-st-composer [data-aw-task-toggle]')
-    if (tg) fire(tg, 'click', {})
-    await sleep(20)
-    return host.querySelector('[data-aw-tasks]')
-  }
-  let studioTasks = await openStudioTasks()
-  check('P2：全屏中栏输入框下的「任务 ▾」把整理素材 / 关联分析 / 起草本节与基础任务收进同一个分组菜单',
-    !!studioTasks && !!studioTasks.querySelector('[data-aw-task="digest"]') && textOf(studioTasks.querySelector('[data-aw-task="digest"]')).includes('整理素材（2）')
-      && !!studioTasks.querySelector('[data-aw-task="relation"]') && !!studioTasks.querySelector('[data-aw-task="draft"]')
-      && textOf(studioTasks).includes('用范围材料') && textOf(studioTasks).includes('检查与规划')
-      && !host.querySelector('[data-aw-p2-tools]')
-      && !!host.querySelector('.wd-aw-st-composer-left [data-aw-source-pill]') && !!host.querySelector('.wd-aw-st-composer-left [data-aw-scope-chip]'))
-  fire(studioTasks.querySelector('[data-aw-task="digest"]'), 'click', {})
+  const p2Session = () => client.assistantV2ActiveSession()
+  const p2Composer = host.querySelector('.wd-aw-st-composer')
+  check('P2：全屏助手输入框下已去掉「任务」菜单，只保留来源 / 上下文开关 + 发送；不再显示整理素材 / 关联分析 / 起草本节入口',
+    !!p2Composer && !p2Composer.querySelector('[data-aw-task-toggle], [data-aw-tasks], [data-aw-task]')
+      && !textOf(p2Composer).includes('任务')
+      && !!host.querySelector('.wd-aw-st-composer-left [data-aw-source-pill]') && !!host.querySelector('.wd-aw-st-composer-left [data-aw-scope-chip]')
+      && !!p2Composer.querySelector('[data-aw-send]'))
+  client.assistantP2RunDigest(p2Session())
   await sleep(30)
   const modal1 = doc.body.querySelector('.wd-modal')
   const dSel = modal1 && modal1.querySelector('[data-aw-digest-type]')
@@ -8509,13 +8511,11 @@ function cardsBeforeProjects(home) {
   // 关联分析：输入框为空时不发请求；有输入则先确认再分析并保存 relation_map 成果
   client.assistantV2State.draft = ''
   const rBefore = (server.relationCalls || []).length
-  studioTasks = await openStudioTasks()
-  fire(studioTasks.querySelector('[data-aw-task="relation"]'), 'click', {})
+  client.assistantP2RunRelation(p2Session())
   await sleep(30)
-  check('P2：输入框为空时点「关联分析」不发请求、不弹确认框', !doc.body.querySelector('.wd-modal') && (server.relationCalls || []).length === rBefore)
+  check('P2：输入框为空时触发「关联分析」不发请求、不弹确认框', !doc.body.querySelector('.wd-modal') && (server.relationCalls || []).length === rBefore)
   client.assistantV2State.draft = '归化与读者接受有什么关系'
-  studioTasks = await openStudioTasks()
-  fire(studioTasks.querySelector('[data-aw-task="relation"]'), 'click', {})
+  client.assistantP2RunRelation(p2Session())
   await sleep(30)
   const modal3 = doc.body.querySelector('.wd-modal')
   check('P2：点「关联分析」先确认（说明只依据范围素材、摘录逐字核对、不改正文）', !!modal3 && textOf(modal3).includes('逐字核对') && textOf(modal3).includes('不改任何正文'))
@@ -8546,8 +8546,7 @@ function cardsBeforeProjects(home) {
   await sleep(10)
   // 起草本节第一步：结构提案（不改正文）
   const draftBefore = (server.draftCalls || []).length
-  studioTasks = await openStudioTasks()
-  fire(studioTasks.querySelector('[data-aw-task="draft"]'), 'click', {})
+  client.assistantP2RunStructure(p2Session())
   await sleep(30)
   const modal4 = doc.body.querySelector('.wd-modal')
   check('P2：点「起草本节」先确认（第一步只出结构提案、不改正文；本节已有正文会再问续写 / 整节重写）',
@@ -9169,6 +9168,79 @@ function cardsBeforeProjects(home) {
   client.saveAppPrefs({ assistantWorkspaceV2: oldPref === true, aiRetainChats: oldRetain !== false })
   client.assistantV2PrefChanged(oldPref === true); await sleep(260)
   if (oldServerNotes === undefined) delete server.notes; else server.notes = oldServerNotes
+  if (oldAiWorkspace === undefined) delete server.aiWorkspace; else server.aiWorkspace = oldAiWorkspace
+  client.S.ui.assistantFull = false
+  client.render()
+}
+
+/* ── 新对话继承：来源勾选 + 写作正文 / 网页搜索开关；全屏助手不再有「任务」菜单 ── */
+{
+  const oldPref = client.appPref('assistantWorkspaceV2', false)
+  const oldAiWorkspace = server.aiWorkspace
+  client.saveAppPrefs({ assistantWorkspaceV2: true })
+  server.aiWorkspace = {
+    schema: 1, revision: 7, activeSessionId: 's_inh_prev', updatedAt: '2026-12-26T11:00:00.000Z',
+    sessions: [{
+      id: 's_inh_prev', title: '上一段讨论', createdAt: '2026-12-26T10:50:00.000Z', updatedAt: '2026-12-26T11:00:00.000Z',
+      scope: { v: 1, bounded: true, items: [{ kind: 'note', id: 'n1', role: 'search' }, { kind: 'note', id: 'n2', role: 'search' }, { kind: 'chapter', id: 'c2', role: 'read' }] },
+      contextOptions: { writing: false, webSearch: true },
+      messages: [{ id: 'm_inh_u', role: 'user', at: '2026-12-26T10:51:00.000Z', content: '上一段问题', status: 'done' }],
+    }],
+    artifacts: [],
+  }
+  await client.selectProject('p1'); await sleep(50)
+  client.S.ui.mode = 'write'; client.S.ui.selectedChapterId = 'c2'; client.render(); await sleep(10)
+  fire(host.querySelector('[data-ai-global-btn]'), 'click', {}); await sleep(60)
+  const prevInh = client.assistantV2ActiveSession()
+  const inh = client.assistantInheritedSessionContext(prevInh)
+  check('新对话继承：仅继承可用的研究笔记来源（旧章节条目丢弃）与原会话的写作正文 / 网页搜索开关',
+    !!inh && !!inh.scope && inh.scope.bounded === true
+      && inh.scope.items.length === 2 && inh.scope.items.every(it => it.kind === 'note' && it.role === 'search')
+      && inh.scope.items.some(it => it.id === 'n1') && inh.scope.items.some(it => it.id === 'n2')
+      && inh.context.writing === false && inh.context.webSearch === true, inh)
+  const emptyInh = client.assistantInheritedSessionContext({ id: 's_zero', title: '空来源', messages: [], contextOptions: { writing: true, webSearch: false } })
+  check('新对话继承：上一会话没有来源时继承为空来源，不回落当前对象 / 旧数据',
+    !!emptyInh && emptyInh.scope === null && emptyInh.context.writing === true && emptyInh.context.webSearch === false, emptyInh)
+  // 全屏输入框下已无「任务」菜单，只保留来源 / 两开关 / 发送
+  const composerNow = host.querySelector('.wd-aw-st-composer')
+  check('任务收口：全屏助手输入框底只有来源 + 写作正文 + 网页搜索 + 发送 / 停止，没有「任务」下拉或菜单',
+    !!composerNow && !composerNow.querySelector('[data-aw-task-toggle], [data-aw-tasks], [data-aw-task]')
+      && !textOf(composerNow).includes('任务')
+      && !!composerNow.querySelector('[data-aw-ctx-toggle="writing"]') && !!composerNow.querySelector('[data-aw-ctx-toggle="webSearch"]')
+      && !!composerNow.querySelector('[data-aw-send]') && !textOf(host.querySelector('.wd-aw-st-mid') || host).includes('用范围材料'))
+  // 点左栏「新对话」：POST /assistant/sessions 直接带 scope + context，新会话继承来源与开关
+  const beforeNew = calls.length
+  fire(host.querySelector('.wd-aw-st-new'), 'click', {}); await sleep(80)
+  const newCall = calls.slice(beforeNew).find(c => c.method === 'POST' && c.path === '/projects/p1/assistant/sessions')
+  const activeNew = client.assistantV2ActiveSession()
+  const rightInh = host.querySelector('[data-aw-source-pane]')
+  check('新对话继承：点「新对话」→ POST /assistant/sessions 一次带上来源 notes [n1,n2] 与 context {writing:false, webSearch:true}，新会话直接生效',
+    !!newCall && newCall.body && newCall.body.scope && newCall.body.scope.bounded === true
+      && newCall.body.scope.items.length === 2 && newCall.body.scope.items.every(it => it.kind === 'note' && it.role === 'search')
+      && JSON.stringify(newCall.body.scope.items.map(it => it.id).sort()) === JSON.stringify(['n1', 'n2'])
+      && newCall.body.context && newCall.body.context.writing === false && newCall.body.context.webSearch === true
+      && !!activeNew && activeNew.id !== 's_inh_prev' && activeNew.title === '新对话'
+      && activeNew.scope && activeNew.scope.items.length === 2
+      && activeNew.contextOptions && activeNew.contextOptions.writing === false && activeNew.contextOptions.webSearch === true,
+    newCall && newCall.body)
+  check('新对话继承：新会话界面同步继承结果——两枚开关保持关闭 / 开启，右栏来源仍勾选 n1、n2，发送仍按新来源数',
+    !!rightInh && textOf(rightInh.querySelector('[data-aw-source-sum]')).includes('已选 2 个来源')
+      && !!rightInh.querySelector('[data-aw-source-row="note|n1"].is-on') && !!rightInh.querySelector('[data-aw-source-row="note|n2"].is-on')
+      && composerNow && host.querySelector('[data-aw-ctx-toggle="writing"]').getAttribute('aria-checked') === 'false'
+      && host.querySelector('[data-aw-ctx-toggle="webSearch"]').getAttribute('aria-checked') === 'true'
+      && textOf(host.querySelector('[data-aw-ctx-off]') || host).includes('已隔离')
+      && textOf(host.querySelector('[data-aw-scope-chip]')).includes('2 个来源'))
+  // 再开新对话：仍能继承上一新会话（同名两份来源与开关不丢）
+  const beforeNew2 = calls.length
+  fire(host.querySelector('.wd-aw-st-new'), 'click', {}); await sleep(80)
+  const newCall2 = calls.slice(beforeNew2).find(c => c.method === 'POST' && c.path === '/projects/p1/assistant/sessions')
+  check('新对话继承：连续新建仍继承同一份来源与开关（不是只在第一次生效）',
+    !!newCall2 && newCall2.body.scope && newCall2.body.scope.items.length === 2
+      && newCall2.body.context && newCall2.body.context.writing === false && newCall2.body.context.webSearch === true
+      && client.assistantV2State.workspace.sessions.filter(s => s.id !== 's_inh_prev').length === 2)
+  client.closeAssistantV2(); await sleep(10)
+  client.saveAppPrefs({ assistantWorkspaceV2: oldPref === true })
+  client.assistantV2PrefChanged(oldPref === true); await sleep(260)
   if (oldAiWorkspace === undefined) delete server.aiWorkspace; else server.aiWorkspace = oldAiWorkspace
   client.S.ui.assistantFull = false
   client.render()
