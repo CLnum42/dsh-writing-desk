@@ -1947,6 +1947,22 @@ function selectChapter(key) {
     !tabs[0].querySelector('.wd-mat-tab-n') && /已挂 \d+ 项笔记材料/.test(tabs[0].title || '')
       && !!tabs[1].querySelector('.wd-mat-tab-n') && !!tabs[2].querySelector('.wd-mat-tab-n'),
     { planTitle: tabs[0].title, tabs: tabs.map(textOf) })
+  check('③ 本节规划页在规划稿上方提供紧凑格式工具条（撤销重做 + 粗体等格式按钮 + 笔记链接插入），规划非空时不显示空态提示',
+    !!pane.querySelector('.wd-mat-plan-tools .wd-history-bar')
+      && !!pane.querySelector('.wd-mat-plan-tools [data-rich-cmd="bold"]')
+      && !!pane.querySelector('.wd-mat-plan-tools [data-rich-action="note-link"]')
+      && !pane.querySelector('[data-plan-empty-tip]'),
+    { hasTools: !!pane.querySelector('.wd-mat-plan-tools') })
+  {
+    const subTree = []
+    const collect = n => { if (!n) return; subTree.push(n); (n.children || []).forEach(collect) }
+    collect(chapterNode('c1'))
+    const backup = subTree.map(n => ({ n, planDoc: n.planDoc, plan: n.plan }))
+    for (const b of backup) { b.n.planDoc = { type: 'doc', content: [{ type: 'paragraph' }] }; b.n.plan = '' }
+    const emptyPane = client.renderMaterialsPane()
+    check('③ 当前范围规划文字均为空时显示就地写作引导条（不再只有大片空白）', !!emptyPane.querySelector('[data-plan-empty-tip]'))
+    for (const b of backup) { b.n.planDoc = b.planDoc; b.n.plan = b.plan }
+  }
   check('父节点时右栏范围标为「含 1 个小节」', textOf(pane.querySelector('.wd-scope-chip')) === '含 1 个小节', textOf(pane.querySelector('.wd-scope-chip')))
   check('③ 右栏规划头不重复章节名（小节头与中间编辑区已有），小节头也不重复「N 条笔记」（页签已带计数）',
     !pane.querySelector('.wd-side-context') && !!secs[0].querySelector('.wd-plan-sec-head-acts')

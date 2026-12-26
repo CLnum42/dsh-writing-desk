@@ -58,9 +58,19 @@
       const inScope = new Set()
       for (const sec of sections) for (const id of (sec.node.noteIds || [])) inScope.add(id)
       const inherited = inheritedMaterials(chapter).filter(x => !inScope.has(x.it.id))
+      // 本节（含下级）规划正文文字均为空时给一句引导，避免大片空白让人以为这里只能看不能写
+      const planEmpty = sections.every(sec => {
+        try {
+          return !String(richDocToPlainText(boardPlanEnsureDoc(sec.node)) || '').trim()
+        } catch { return !String(sec.node.plan || '').trim() }
+      })
       const out = []
       if (typeof writingFindBlock === 'function') out.push(h('div', { class: 'wd-mat-planfind' }, writingFindBlock()))
-      out.push(paper)
+      out.push(buildMaterialPlanTools(), paper)
+      if (planEmpty) {
+        out.push(h('div', { class: 'wd-mat-plan-empty-tip', dataset: { planEmptyTip: '1' } },
+          '这一节还没有规划文字：点上方规划区直接写思路（工具条可排版、插笔记链接），或从 ② 大纲右栏拖笔记过来。'))
+      }
       const inh = inheritedMaterialsBlock(inherited)
       if (inh) out.push(inh)
       boardPlanQueueMount(paper)

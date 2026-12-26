@@ -609,8 +609,10 @@ button.wd-side-issue-btn:focus-visible { outline: 2px solid var(--wd-accent-ring
 .wd-note-cite[data-form="ibid"] { background: var(--wd-comment-soft); color: var(--wd-comment); border-bottom-color: var(--wd-comment); }
 .wd-note-cite:hover { filter: brightness(.97); }
 .wd-note-cite.ProseMirror-selectednode { outline: 2px solid var(--wd-accent); outline-offset: 1px; }
-.wd-comment-rendered { min-height: 0; padding: var(--wd-s-u5) var(--wd-s-2); cursor: pointer; white-space: pre-wrap; word-break: break-word; }
-.wd-comment-rendered:hover { border-color: var(--wd-border); background: var(--wd-bg); }
+.wd-comment-rendered { min-height: 0; padding: var(--wd-s-u4) var(--wd-s-2); border: 0; border-left: 2px solid var(--wd-border-soft); border-radius: 0; background: transparent; color: var(--wd-text2); cursor: pointer; white-space: pre-wrap; word-break: break-word; }
+.wd-comment-rendered:hover { border-left-color: var(--wd-accent); background: var(--wd-hover); color: var(--wd-text); }
+.wd-comment-rendered:focus, .wd-comment-rendered:focus-visible { border-color: transparent; border-left-color: var(--wd-accent); background: transparent; box-shadow: none; }
+.wd-comment-rendered:focus-visible { outline: 2px solid var(--wd-accent); outline-offset: 1px; }
 .wd-comment-rendered.is-empty { color: var(--wd-text3); font-style: italic; }
 .wd-comment-locator { display: flex; flex-direction: column; gap: var(--wd-s-u3); padding: var(--wd-s-u6) var(--wd-s-2) var(--wd-s-u2); font-size: var(--wd-fs-micro); color: var(--wd-text3); }
 .wd-comment-locator-in { width: 100%; box-sizing: border-box; height: 28px; padding: 0 var(--wd-s-2); border: 1px solid var(--wd-border); border-radius: var(--wd-r-sm); background: var(--wd-bg); color: var(--wd-text); font-size: var(--wd-fs-pane); outline: none; }

@@ -1,3 +1,20 @@
+/** ③ 右栏规划稿紧凑工具条：保存 / 撤销 / 重做 + 复用规划格式工具条（绑定 material 上下文激活实例，放不下的按钮自动收进 ⋯）。 */
+function buildMaterialPlanTools() {
+  const getTarget = () => boardPlanToolbarEntry('material')
+  const historyBar = buildRichHistoryBar(getTarget)
+  const paintRef = { paint: () => {} }
+  const tb = buildRichPlanToolbar(getTarget, paintRef)
+  const wrap = h('div', { class: 'wd-mat-plan-tools', role: 'region', 'aria-label': '本节规划编辑工具' },
+    historyBar,
+    h('div', { class: 'wd-mat-plan-tools-bar' }, tb ? tb.el : null),
+  )
+  wrap._paint = () => {
+    try { if (typeof paintRef.paint === 'function') paintRef.paint() } catch { /* ignore */ }
+    try { if (typeof historyBar._paint === 'function') historyBar._paint() } catch { /* ignore */ }
+  }
+  return wrap
+}
+
 function boardPlanRichSection(sec, opts) {
   const inMat = !!(opts && opts.inMaterial)
   const context = inMat ? 'material' : 'board'

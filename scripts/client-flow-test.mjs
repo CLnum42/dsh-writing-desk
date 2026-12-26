@@ -3378,6 +3378,19 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   check('新建注释保存后可关闭编辑卡片', !doc.body.querySelector('.wd-comment-pop'))
   const bodyEl = cardEl && cardEl.querySelector('.wd-comment-text')
   check('注释正文标题提示点击定位 / 双击编辑', !!bodyEl && /点击定位/.test(bodyEl.title || '') && /双击编辑/.test(bodyEl.title || '') && /点击定位/.test(bodyEl.getAttribute('aria-label') || ''), bodyEl && bodyEl.title)
+  check('注释正文框为左侧竖线引用块外观（去掉输入框底色 / 外环，键盘 focus-visible 用 outline）',
+    (() => {
+      const cssD = readClientFile('01d-styles-paper-rich.js')
+      const rule = (cssD.match(/\.wd-comment-rendered \{[^}]+\}/) || [''])[0]
+      const focusRule = (cssD.match(/\.wd-comment-rendered:focus, \.wd-comment-rendered:focus-visible \{[^}]+\}/) || [''])[0]
+      return rule.includes('border-left: 2px solid var(--wd-border-soft)') && rule.includes('background: transparent') && focusRule.includes('box-shadow: none')
+    })(),
+    '')
+  check('② 右栏行尾高频动作可见性：.wd-li-link 补 .wd-org-row 悬停规则且材料池内常显弱化态，文献引用按钮默认可见',
+    readClientFile('01a-styles.js').includes('.wd-org-row:hover .wd-li-link')
+      && /\.wd-org-pool \.wd-li-link \{ opacity: \.[0-9]+; \}/.test(readClientFile('01a-styles.js'))
+      && /\.wd-lit-acts \{[^}]*opacity: \.65/.test(readClientFile('01b-styles-panels.js')),
+    '')
   if (bodyEl) fire(bodyEl, 'click', { target: bodyEl })
   await sleep(30)
   check('点击右栏注释正文只定位，不自动打开编辑卡片', !doc.body.querySelector('.wd-comment-pop') && cardEl.classList.contains('on'))

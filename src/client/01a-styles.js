@@ -534,7 +534,9 @@ button.wd-card:focus-visible { outline: none; border-color: var(--wd-accent); bo
 .wd-mat-row:hover .wd-mat-rowacts, .wd-mat-row:focus-within .wd-mat-rowacts { opacity: 1; }
 .wd-mat-rowacts .wd-iconbtn { width: 22px; height: 22px; }
 .wd-li-link { flex: none; margin-top: var(--wd-s-u1); width: 22px; height: 22px; opacity: 0; transition: var(--wd-t); }
-.wd-listitem:hover .wd-li-link, .wd-listitem:focus-within .wd-li-link, .wd-li-link:focus, .wd-li-link.linked { opacity: .9; }
+.wd-listitem:hover .wd-li-link, .wd-listitem:focus-within .wd-li-link, .wd-org-row:hover .wd-li-link, .wd-org-row:focus-within .wd-li-link, .wd-li-link:focus, .wd-li-link.linked { opacity: .9; }
+.wd-org-pool .wd-li-link { opacity: .68; }
+.wd-org-pool .wd-li-link:hover, .wd-org-pool .wd-li-link:focus-visible, .wd-org-pool .wd-li-link.linked { opacity: 1; }
 .wd-li-link:hover { color: var(--wd-accent); background: var(--wd-hover); }
 .wd-li-link.linked { color: var(--wd-accent); }
 /* ① 卡片 hover 出现的整理按钮（收件箱 = ✓ 标为已整理；已整理 = ↺ 移回收件箱）；状态点只在收件箱时出现（空心点；已整理 = 无点） */
