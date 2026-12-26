@@ -3086,7 +3086,6 @@ console.log('zotero import unit ok')
     ['POST', '/fulltext/ocr/test', {}],
     ['GET', '/embedding/settings', null],
     ['PUT', '/embedding/settings', {}],
-    ['POST', '/embedding/test', {}],
     ['GET', '/paper-cards', null],
     ['POST', '/paper-cards', {}],
   ]
@@ -3671,6 +3670,44 @@ console.log('zotero import unit ok')
   if (!stAi.settings || stAi.settings.aiTone !== '应用级默认语气') throw new Error('/data/status 未返回应用级 AI 偏好')
   const clrAi = await J('PATCH', '/data/settings', { aiTone: '', aiTerminology: '' })
   if (clrAi.settings.aiTone !== '' || clrAi.settings.aiTerminology !== '') throw new Error('应用级 AI 偏好未清空')
+  // 本地语义检索设置与检测接口（用本地假 /v1/embeddings 服务，不访问外网）
+  {
+    const embSrv = http.createServer((req, res) => {
+      let body = ''
+      req.on('data', c => { body += c })
+      req.on('end', () => {
+        if (req.url !== '/v1/embeddings') { res.writeHead(404); res.end(); return }
+        let p = {}
+        try { p = JSON.parse(body) } catch { /* ignore */ }
+        const inputs = Array.isArray(p.input) ? p.input : [p.input]
+        const data = inputs.map((t, index) => ({ index, embedding: [1, 0, 0, 0] }))
+        res.writeHead(200, { 'content-type': 'application/json' })
+        res.end(JSON.stringify({ model: p.model, data }))
+      })
+    })
+    await new Promise(r => embSrv.listen(0, '127.0.0.1', r))
+    const embUrl = `http://127.0.0.1:${embSrv.address().port}`
+    const badRes = await fetch(`${base}/data/settings`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ embeddingEndpoint: 'http://example.com:1234' }) })
+    const badJson = await badRes.json().catch(() => ({}))
+    if (badRes.status !== 400 || badJson.code !== 'SETTING_INVALID') throw new Error('非本机向量地址应返回 400 SETTING_INVALID：' + badRes.status)
+    const emptyModelRes = await fetch(`${base}/data/settings`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ embeddingModel: '   ' }) })
+    if (emptyModelRes.status !== 400) throw new Error('空向量模型名应返回 400')
+    const embSaved = await J('PATCH', '/data/settings', { embeddingEnabled: true, embeddingEndpoint: embUrl + '/', embeddingModel: 'fake-embed' })
+    if (!embSaved.settings.embeddingEnabled || embSaved.settings.embeddingEndpoint !== embUrl || embSaved.settings.embeddingModel !== 'fake-embed') throw new Error('向量设置未保存：' + JSON.stringify(embSaved.settings))
+    const stEmb = await J('GET', '/data/status')
+    if (stEmb.settings.embeddingEndpoint !== embUrl || stEmb.settings.embeddingModel !== 'fake-embed') throw new Error('/data/status 未返回向量设置')
+    const embTest = await J('POST', '/embedding/test', { endpoint: embUrl, model: 'fake-embed' })
+    if (!embTest.ok || embTest.dim !== 4 || typeof embTest.latencyMs !== 'number') throw new Error('/embedding/test 失败：' + JSON.stringify(embTest))
+    const embTestBad = await J('POST', '/embedding/test', { endpoint: 'http://example.com:1234', model: 'fake-embed' })
+    if (embTestBad.ok !== false || !embTestBad.error) throw new Error('/embedding/test 应拒绝非本机地址')
+    const embStatus = await J('GET', '/embedding/status')
+    if (embStatus.enabled !== true || embStatus.endpoint !== embUrl || !embStatus.cache || typeof embStatus.cache.files !== 'number') throw new Error('/embedding/status 返回异常：' + JSON.stringify(embStatus))
+    const embClear = await J('DELETE', '/embedding/cache')
+    if (embClear.removed !== true || typeof embClear.bytes !== 'number') throw new Error('/embedding/cache 清理返回异常')
+    await J('PATCH', '/data/settings', { embeddingEnabled: false, embeddingEndpoint: 'http://127.0.0.1:1234', embeddingModel: 'text-embedding-qwen3-embedding-0.6b' })
+    embSrv.closeAllConnections && embSrv.closeAllConnections()
+    await new Promise(r => embSrv.close(r))
+  }
   console.log('P4 style profile / academic checks / layout preview / profile DOCX ok', ac.counts.total, lp.blocks.length)
 }
 

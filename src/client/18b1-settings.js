@@ -314,6 +314,80 @@
           row('AI 对话历史随项目保存', '', appRetainCk, 'assistant.retainChats'),
           row('项目级助手工作区', '', assistantV2Ck, 'assistant.workspaceV2'),
         ]))
+
+        // 本地语义检索（可选）：写作台只连本机 OpenAI 兼容 /v1/embeddings 服务，不打包模型
+        const embDefaults = { endpoint: 'http://127.0.0.1:1234', model: 'text-embedding-qwen3-embedding-0.6b' }
+        const embCfg = (data && data.settings) || {}
+        const embCk = sw(embCfg.embeddingEnabled === true, { appEmbeddingEnabled: '1' }, '启用本地语义检索')
+        embCk.addEventListener('change', async () => {
+          const want = !!embCk.checked
+          const ok = await patchDataSettings({ embeddingEnabled: want }, want ? '已开启本地语义检索（「搜索来源」将补充语义召回）' : '已关闭本地语义检索')
+          if (!ok) embCk.checked = !want
+        })
+        const embEndpointIn = h('input', { class: 'wd-input', type: 'text', maxlength: '300', spellcheck: 'false', autocomplete: 'off', dataset: { appEmbeddingEndpoint: '1' }, placeholder: embDefaults.endpoint })
+        embEndpointIn.value = embCfg.embeddingEndpoint || embDefaults.endpoint
+        wireText(embEndpointIn, v => {
+          const ep = String(v || '').trim()
+          if (!ep) { setStatus('请填写本地向量服务地址（例如 http://127.0.0.1:1234）', 'wd-err-text'); return false }
+          return patchDataSettings({ embeddingEndpoint: ep }, '本地向量服务地址已保存')
+        }, 600)
+        const embModelIn = h('input', { class: 'wd-input', type: 'text', maxlength: '160', spellcheck: 'false', autocomplete: 'off', dataset: { appEmbeddingModel: '1' }, placeholder: embDefaults.model })
+        embModelIn.value = embCfg.embeddingModel || embDefaults.model
+        wireText(embModelIn, v => {
+          const mdl = String(v || '').trim()
+          if (!mdl) { setStatus('请填写本地向量模型名（例如 text-embedding-qwen3-embedding-0.6b）', 'wd-err-text'); return false }
+          return patchDataSettings({ embeddingModel: mdl }, '本地向量模型名已保存')
+        }, 600)
+        const embTestOut = h('span', { class: 'wd-form-hint', dataset: { appEmbeddingTestResult: '1' }, 'aria-live': 'polite' }, '')
+        const embTestBtn = h('button', { class: 'wd-btn wd-btn-sm', type: 'button', dataset: { appEmbeddingTest: '1' } }, '测试连接')
+        embTestBtn.addEventListener('click', async () => {
+          embTestBtn.disabled = true
+          embTestOut.className = 'wd-form-hint'
+          embTestOut.textContent = '正在测试本地向量服务…'
+          try {
+            const r = await api('/embedding/test', { method: 'POST', body: { endpoint: String(embEndpointIn.value || '').trim(), model: String(embModelIn.value || '').trim() } })
+            if (r && r.ok) {
+              embTestOut.className = 'wd-form-hint wd-ok-text'
+              embTestOut.textContent = `连接正常 · ${r.model || ''} · ${r.dim} 维 · ${r.latencyMs} ms`
+            } else {
+              embTestOut.className = 'wd-form-hint wd-err-text'
+              embTestOut.textContent = '连接失败：' + ((r && r.error) || '未知错误')
+            }
+          } catch (e) {
+            embTestOut.className = 'wd-form-hint wd-err-text'
+            embTestOut.textContent = '连接失败：' + ((e && e.message) || '未知错误')
+          }
+          embTestBtn.disabled = false
+        })
+        const embCacheOut = h('span', { class: 'wd-form-hint', dataset: { appEmbeddingCacheInfo: '1' } }, '向量缓存：读取中…')
+        const embClearBtn = h('button', { class: 'wd-btn wd-btn-sm wd-btn-ghost', type: 'button', dataset: { appEmbeddingClearCache: '1' } }, '清理向量缓存')
+        const refreshEmbCache = async () => {
+          try {
+            const r = await api('/embedding/status')
+            const c = (r && r.cache) || { files: 0, bytes: 0 }
+            embCacheOut.textContent = `向量缓存：${Number(c.files) || 0} 个文件 · ${fmtSize(Number(c.bytes) || 0)}`
+          } catch { embCacheOut.textContent = '向量缓存：读取失败' }
+        }
+        embClearBtn.addEventListener('click', async () => {
+          embClearBtn.disabled = true
+          try {
+            const r = await api('/embedding/cache', { method: 'DELETE' })
+            noteSaved(`已清理本地向量缓存（${fmtSize(Number(r && r.bytes) || 0)}）`)
+            await refreshEmbCache()
+          } catch (e) {
+            setStatus('清理向量缓存失败：' + ((e && e.message) || '未知错误'), 'wd-err-text')
+          }
+          embClearBtn.disabled = false
+        })
+        refreshEmbCache()
+        frag.appendChild(sec('本地语义检索', [
+          row('启用本地语义检索', '在「搜索来源」中补充语义召回；关键词仍是主检索，未启用或服务不可用时自动只用关键词', embCk, 'assistant.embeddingEnabled'),
+          h('div', { class: 'wd-set-field', dataset: { settingKey: 'assistant.embeddingEndpoint' } }, h('label', null, '本地向量服务地址（仅支持本机）'), embEndpointIn),
+          h('div', { class: 'wd-set-field', dataset: { settingKey: 'assistant.embeddingModel' } }, h('label', null, '向量模型名'), embModelIn),
+          h('div', { class: 'wd-set-inline' }, embTestBtn, embTestOut),
+          h('div', { class: 'wd-set-inline' }, embClearBtn, embCacheOut),
+          h('p', { class: 'wd-form-hint' }, '只连接本机 OpenAI 兼容 /v1/embeddings 服务（如 LM Studio / Ollama）；全部在本机完成，不把笔记内容发到外部。首次检索会按需计算向量并缓存到 derived/embeddings（不进备份与 Git）；单条来源最多索引前 6000 字，关键词检索仍覆盖全文。'),
+        ]))
         frag.appendChild(sec('任务与记录', [
           h('div', { class: 'wd-set-inline' },
             h('button', { class: 'wd-btn wd-btn-sm', type: 'button', dataset: { aiOpenTasks: '1' }, onClick: () => { openAiTasksModal() } }, ic('spark', 13), '查看 AI 任务记录…'),

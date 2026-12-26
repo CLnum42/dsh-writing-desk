@@ -1,6 +1,10 @@
 import { HttpError } from './http.js'
 import { DEFAULT_SETTINGS, nowIso } from './backup-codec.js'
 import { readJsonQuarantined, writeJsonAtomic } from './json-file.js'
+import {
+  EMBEDDING_DEFAULT_ENDPOINT, EMBEDDING_DEFAULT_MODEL,
+  normalizeEmbeddingEndpoint, normalizeEmbeddingModel,
+} from './embedding.js'
 
 /** 备份设置（旁置文件读取/保存、校验记录与脱敏展示）。 */
 export function createBackupSettings(settingsFile) {
@@ -28,6 +32,9 @@ function readSettings() {
     aiTone: typeof s.aiTone === 'string' ? s.aiTone.replace(/\s+/g, ' ').trim().slice(0, 500) : '',
     aiTerminology: typeof s.aiTerminology === 'string' ? s.aiTerminology.trim().slice(0, 1000) : '',
     aiRetainChats: s.aiRetainChats !== false,
+    embeddingEnabled: s.embeddingEnabled === true,
+    embeddingEndpoint: normalizeEmbeddingEndpoint(s.embeddingEndpoint) || EMBEDDING_DEFAULT_ENDPOINT,
+    embeddingModel: normalizeEmbeddingModel(s.embeddingModel),
     state: {
       lastVerifyAt: st.lastVerifyAt || null,
       lastVerifyOk: typeof st.lastVerifyOk === 'boolean' ? st.lastVerifyOk : null,
@@ -71,6 +78,30 @@ function saveSettings(patch = {}) {
   if (typeof patch.aiTone === 'string') s.aiTone = patch.aiTone.replace(/\s+/g, ' ').trim().slice(0, 500)
   if (typeof patch.aiTerminology === 'string') s.aiTerminology = patch.aiTerminology.trim().slice(0, 1000)
   if (typeof patch.aiRetainChats === 'boolean') s.aiRetainChats = patch.aiRetainChats
+  if (typeof patch.embeddingEnabled === 'boolean') s.embeddingEnabled = patch.embeddingEnabled
+  if (Object.prototype.hasOwnProperty.call(patch, 'embeddingEndpoint')) {
+    const ep = normalizeEmbeddingEndpoint(patch.embeddingEndpoint)
+    if (!ep) {
+      const err = new HttpError(400, '本地向量服务地址需为本机地址（例如 http://127.0.0.1:1234 或 http://localhost:1234）')
+      err.code = 'SETTING_INVALID'
+      throw err
+    }
+    s.embeddingEndpoint = ep
+  }
+  if (Object.prototype.hasOwnProperty.call(patch, 'embeddingModel')) {
+    const mdl = String(patch.embeddingModel == null ? '' : patch.embeddingModel).replace(/\s+/g, ' ').trim()
+    if (!mdl) {
+      const err = new HttpError(400, '请填写本地向量模型名（例如 text-embedding-qwen3-embedding-0.6b）')
+      err.code = 'SETTING_INVALID'
+      throw err
+    }
+    if (mdl.length > 160) {
+      const err = new HttpError(400, '本地向量模型名过长（最多 160 个字符）')
+      err.code = 'SETTING_INVALID'
+      throw err
+    }
+    s.embeddingModel = mdl
+  }
   const numeric = [
     ['autoKeepRecent', 5, 200, '自动备份保留份数需在 5–200 之间'],
     ['autoKeepDays', 1, 365, '每日自动备份保留天数需在 1–365 之间'],
@@ -104,6 +135,9 @@ function settingsPublic(s = readSettings()) {
     aiTone: s.aiTone || '',
     aiTerminology: s.aiTerminology || '',
     aiRetainChats: s.aiRetainChats !== false,
+    embeddingEnabled: s.embeddingEnabled === true,
+    embeddingEndpoint: s.embeddingEndpoint || EMBEDDING_DEFAULT_ENDPOINT,
+    embeddingModel: s.embeddingModel || EMBEDDING_DEFAULT_MODEL,
     lastVerify: {
       at: s.state.lastVerifyAt,
       ok: s.state.lastVerifyOk,

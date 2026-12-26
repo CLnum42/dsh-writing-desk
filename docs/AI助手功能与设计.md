@@ -19,7 +19,7 @@
 | 素材详情「就这条问助手」 | 打开全屏助手，把该素材摘录放入「仅这一轮」并聚焦输入框。 |
 | 正文 / 规划选区浮条「问助手」 | 把选中文字放入「仅这一轮」并聚焦输入框（不自动切走当前写作位置）。 |
 | ②③「本节材料包」 | **新建**一段对话，写作上下文设为该章，来源设为该章挂接的研究笔记；保证写作正文开，继承上一会话的网页搜索开关。 |
-| 设置 → 助手 | 默认模型、语气 / 术语、是否随项目保存 AI 对话与内容；关闭「项目级助手工作区」会回退旧版 AI 抽屉（不删除已有对话 / 成果，默认不使用）。 |
+| 设置 → 助手 | 默认模型、语气 / 术语、是否随项目保存 AI 对话与内容、本地语义检索（本机 embedding 服务与模型）；关闭「项目级助手工作区」会回退旧版 AI 抽屉（不删除已有对话 / 成果，默认不使用）。 |
 
 ## 3. 全屏工作台
 
@@ -109,6 +109,7 @@
 
 - **先目录后原文**：有来源时先给 `[S#]` 索引（标题、所属文献、字数、标签、60 字摘要预览），并明确「索引是目录，不是证据，不能直接引用」；涉及来源内容必须先用 `read_source` 取得原文。
 - **小语料预读**：来源数 ≤3 且总字数 ≤3,000 字时，直接把全文作为已读原文带入并分配 `[R#]`，省去首轮工具调用。
+- **本地语义检索（可选）**：设置 → 助手启用且本机向量服务可用时，在请求开始时后台为已选来源按需向量化；`search_sources` 才使用语义召回。只能连本机服务，不改变来源范围、不改变引用规则，也不用于旧 workspace 检索。
 - **写作正文块**：打开时给章节目录与当前直接对象片段（规划最多 800 字，直接对象正文合计最多 6,000 字），标明「作者自己的文字，不是外部证据，不要配 `[R#]`」；全稿等非直接对象只给目录，需要时用 `read_writing` 读单章。
 - **网页搜索块**：只在开关打开时可用；搜索结果只是线索，引用前必须 `open_webpage` 打开核对，网页引用使用独立 `[W#]`，最终转成 Markdown 链接，不混入 `[R#]`。
 - **历史与问题**：只带最近 8 条历史（每条压缩空白后最多 500 字）与当前问题；轨迹、旧工具结果、旧引用索引不回灌。
@@ -120,7 +121,7 @@
 
 | 工具 | 作用 | 权限 | 关键限制 |
 | --- | --- | --- | --- |
-| `search_sources` | 在已选来源里找关键词片段（返回 `[S#]` 片段，**不能直接引用**） | 仅已选来源 | 关键词子串匹配，最多返回 6 条片段；不写引用号 |
+| `search_sources` | 在已选来源里找相关片段（关键词为主，可选本地语义补充；返回 `[S#]` 片段，**不能直接引用**） | 仅已选来源 | 关键词子串匹配 + 已启用的本地 embedding 混合召回，最多返回 6 条片段；不写引用号 |
 | `read_source` | 打开某条已选笔记原文，返回 `[R#]` | 仅已选来源 | 每次最多 2,000 字，可用 `offset` 续读；本轮累计读数上限 12,000 字、最多 12 条引用 |
 | `read_writing` | 读取写作章节目录里某章的规划与正文 | 仅写作正文开时 | 规划最多 1,200 字、正文最多 4,000 字；不分配 `[R#]` |
 | `web_search` | 联网搜索，返回线索与 `W1…` 结果编号 | 仅网页搜索开时 | 每轮最多 3 次；只发关键词；结果只是线索 |
@@ -129,7 +130,15 @@
 - **循环上限**：最多 3 轮工具调用，每轮最多执行 4 个调用；最终轮流式输出，不展示工具 JSON；前缀缓冲避免 `wd-tool` 代码块泄露进回答 delta；异常工具结果以 `{error}` 回填给模型。
 - **零可读材料**：来源为空、写作正文关或无内容、网页搜索关、无「仅这一轮」附件时，不调用模型，直接提示「当前没有可读材料……」并返回空的 `trace` / `refs`。
 
-### 4.4 流式协议与核验
+### 4.4 本地语义检索（可选，默认关）
+
+- 写作台不打包模型、不调用外部 API：只连本机 OpenAI 兼容 `/v1/embeddings` 服务（默认 `http://127.0.0.1:1234`，如 LM Studio；默认模型 `text-embedding-qwen3-embedding-0.6b`），地址只接受 localhost / 127.0.0.1 / ::1。
+- 设置 → 助手 →「本地语义检索」：启用开关、服务地址（仅本机）、模型名、「测试连接」、「清理向量缓存」与缓存占用；`PATCH /data/settings` 保存，非法地址 / 空模型返回 400 `SETTING_INVALID`。设置存在 `<dataDir>.backup-settings.json`（`embeddingEnabled / embeddingEndpoint / embeddingModel`）。
+- **适用范围只有全屏助手的 `search_sources`**。启用后请求一开始就在后台按需为已选来源分块向量化（约 500 字 / 块；单条最多前 6,000 字；单次检索预算 36,000 字），与首轮模型思考并行，不阻塞首轮提示词；缓存写 `<dataDir>/derived/embeddings/<pid>.json`，按模型 + 内容哈希失效，不进备份与 Git。
+- **融合与降级**：关键词子串匹配仍是主检索（RRF 权重 1.0），语义召回（余弦阈值 0.5，权重 0.8）只做补充，每条来源取最相似块定位；未启用、服务未启动、超时（8 秒）或返回异常时静默回退纯关键词，`trace` 的搜索事件注明关键词 / 语义命中数或「语义检索不可用，已回退关键词」。语义命中仍只是目录片段，不分配 `[R#]`，引用必须 `read_source` 打开原文。
+- 接口：`GET /embedding/status`（当前设置 + 向量缓存文件数 / 字节）、`POST /embedding/test`（用传入或已保存地址 / 模型发探针，返回 `{ok, dim, latencyMs, model}` 或 `{ok:false, error}`）、`DELETE /embedding/cache`（只清 `derived/embeddings/`）。
+
+### 4.5 流式协议与核验
 
 - SSE 事件：`trace`（逐条系统操作）、`refs`（当前已读引用，供流式引用映射）、`delta`（最终回答文本）、`done`（`displayText` / `text` / `sources` / `trace` / `invalidCitations` / `citationRetried` / `verification` 等）、`error`、`aborted`。
 - **引用编号核验**：回答里的 `[R#]` 只能来自本轮已读引用（`1..sources.length`）。出现非法编号时先让模型基于同一批参考重写一次；仍不合法则在 `displayText` 末尾追加「未在来源中核实：…」，并返回 `invalidCitations / citationRetried`。
@@ -161,6 +170,7 @@
 | `PATCH / DELETE /projects/:pid/assistant/sessions/:sid/messages/:mid` | 编辑 / 删除消息（空内容拒绝、标已编辑；带 `baseRevision`）。 |
 | `POST /projects/:pid/assistant/artifacts`、`PATCH / DELETE .../artifacts/:aid` | 成果卡的创建 / 更新 / 删除；成果类型与写回事务见架构 §8.1。 |
 | `POST /projects/:pid/assistant/web-search` | 旧的显式网页搜索接口；新全屏对话用 `web_search` 工具，不再从这里发起。 |
+| `GET /embedding/status`、`POST /embedding/test`、`DELETE /embedding/cache` | 本地语义检索：当前设置与缓存占用、设置页连接测试、清理向量缓存；开关与地址 / 模型走 `PATCH /data/settings`。 |
 
 以下接口**不用于全屏助手对话**，只供旧回退、兼容调用、内部成果流程或测试：`POST /assistant/retrieve`、`POST /assistant/scope/preview`、`GET /assistant/context-search`、`GET /assistant/source-structure`、`POST|DELETE /assistant/presets`、`POST /assistant/read`、`PUT /assistant/threads`、`POST /assistant/digest`、`POST /assistant/draft`、`POST /assistant/relation`、`/assistant/memory`、`/assistant/reviewer-response`。旧 `wd-need` 阅读申请协议、旧四页签 `.wd-aw-picker` 与停靠抽屉任务菜单都保留为内部兼容，不再有新界面入口。
 
@@ -177,6 +187,8 @@
 | 层 | 文件 | 责任 |
 | --- | --- | --- |
 | 服务端 | `src/assistant-grounding.js` | 上下文归一化、来源索引 / 预读、5 个只读工具、提示词、引用映射。 |
+| 服务端 | `src/assistant-grounding-search.js` | `search_sources` 实现：关键词子串匹配 + 可选本地语义召回的 RRF 融合与降级。 |
+| 服务端 | `src/embedding.js` | 本地 `/v1/embeddings` 客户端、设置归一化、分块、向量缓存与语义召回；不含模型、不联网外部。 |
 | 服务端 | `src/assistant-grounding-run.js` | 工具循环、SSE `trace / refs`、最终流式输出与引用重写。 |
 | 服务端 | `src/assistant-chat.js` | 请求校验、模式分派、grounding 与旧路径准备、`finalizeAssistantChatDone`、引用修正提示。 |
 | 服务端 | `src/assistant-verify.js` | 确定性核验与未核实提示。 |
@@ -196,6 +208,6 @@
 
 ## 8. 测试与维护约定
 
-- 主要测试：`scripts/assistant-grounding-test.mjs`（上下文 / 工具 / 预算 / SSE / 核验）、`scripts/assistant-workspace-test.mjs`（工作区与新建继承）、`scripts/assistant-chat-test.mjs`、`scripts/assistant-web-test.mjs`、`scripts/assistant-retrieval-test.mjs`、`scripts/assistant-p2-test.mjs`、`scripts/assistant-p3-test.mjs`、`scripts/assistant-eval.mjs`、`scripts/client-flow-test.mjs`；构建与护栏见 `npm test`。
+- 主要测试：`scripts/assistant-grounding-test.mjs`（上下文 / 工具 / 预算 / SSE / 核验）、`scripts/embedding-test.mjs`（本地 embedding 客户端 / 分块 / 缓存 / 混合检索 / 降级）、`scripts/assistant-workspace-test.mjs`（工作区与新建继承）、`scripts/assistant-chat-test.mjs`、`scripts/assistant-web-test.mjs`、`scripts/assistant-retrieval-test.mjs`、`scripts/assistant-p2-test.mjs`、`scripts/assistant-p3-test.mjs`、`scripts/assistant-eval.mjs`、`scripts/client-flow-test.mjs`；构建与护栏见 `npm test`。
 - 改动可读边界、工具名 / 参数 / 上限、提示词三段式、引用编号规则、SSE 事件或来源交互时，同步更新本文与 [架构与实现现状.md](./架构与实现现状.md) §8.1 / [../README.md](../README.md)「AI 辅助」，并补对应断言。
 - 不在全屏助手恢复「任务」菜单、阅读申请、全项目自动检索或读法 / 预算 / 预检 / 回执配置；新的写作动作走独立入口与预览写回流程。

@@ -1633,6 +1633,21 @@ function makeFetch() {
       server.embedTestCalls = (server.embedTestCalls || 0) + 1
       return json(server.embedTestResult || { ok: true, latencyMs: 35, model: 'bge-m3', dim: 1024, message: '连接正常（维度 1024，35 ms）' })
     }
+    if (method === 'GET' && p === '/embedding/status') {
+      const bs = server.backupSettings || {}
+      return json({
+        enabled: bs.embeddingEnabled === true,
+        endpoint: bs.embeddingEndpoint || 'http://127.0.0.1:1234',
+        model: bs.embeddingModel || 'text-embedding-qwen3-embedding-0.6b',
+        cache: server.embeddingCache || { files: 0, bytes: 0 },
+      })
+    }
+    if (method === 'DELETE' && p === '/embedding/cache') {
+      const before = server.embeddingCache || { files: 0, bytes: 0 }
+      server.embeddingCache = { files: 0, bytes: 0 }
+      server.embeddingCacheClears = (server.embeddingCacheClears || 0) + 1
+      return json({ removed: true, bytes: before.bytes, files: before.files })
+    }
     /* P2 第二批 D：按篇摘要卡 paper_card */
     if (method === 'POST' && p === '/projects/p1/fulltext/paper-card/generate') {
       server.paperCardGenerateCalls = server.paperCardGenerateCalls || []
@@ -4822,6 +4837,40 @@ function cardsBeforeProjects(home) {
     check('P3 设置中心：左导航 ↑↓ 键移动焦点', downOk && doc.activeElement === navs3[0])
   }
   client.closeModal(true)
+}
+
+/* ── 本地语义检索设置（助手面板） ── */
+{
+  client.closeModal(true)
+  server.backupSettings = Object.assign({}, server.backupSettings, { embeddingEnabled: false })
+  server.embeddingCache = { files: 2, bytes: 4096 }
+  server.embeddingCacheClears = 0
+  await client.openSettingsPanel('assistant')
+  await sleep(40)
+  const sm = doc.body.querySelector('.wd-modal')
+  const ck = sm && sm.querySelector('[data-app-embedding-enabled]')
+  const epIn = sm && sm.querySelector('[data-app-embedding-endpoint]')
+  const mdIn = sm && sm.querySelector('[data-app-embedding-model]')
+  const cacheOut = sm && sm.querySelector('[data-app-embedding-cache-info]')
+  check('本地语义检索设置：助手面板提供开关、服务地址、模型名与缓存信息', !!ck && !!epIn && !!mdIn && epIn.value === 'http://127.0.0.1:1234' && mdIn.value === 'text-embedding-qwen3-embedding-0.6b' && /向量缓存：2 个文件/.test(textOf(cacheOut)), { ep: epIn && epIn.value, md: mdIn && mdIn.value, cache: cacheOut && textOf(cacheOut) })
+  if (ck) { ck.checked = true; fire(ck, 'change', { target: ck }); await sleep(40) }
+  check('本地语义检索开关：PATCH /data/settings 并显示已开启提示', server.backupSettings.embeddingEnabled === true && textOf(doc.body).includes('已开启本地语义检索'), server.backupSettings.embeddingEnabled)
+  const testBtn = sm && sm.querySelector('[data-app-embedding-test]')
+  const testOut = sm && sm.querySelector('[data-app-embedding-test-result]')
+  server.embedTestResult = { ok: true, model: 'text-embedding-qwen3-embedding-0.6b', dim: 1024, latencyMs: 42 }
+  if (testBtn) { fire(testBtn, 'click', { target: testBtn }); await sleep(40) }
+  check('本地语义检索「测试连接」：显示模型、维度和耗时', /连接正常/.test(textOf(testOut)) && /1024 维/.test(textOf(testOut)) && /42 ms/.test(textOf(testOut)), testOut && textOf(testOut))
+  server.embedTestResult = { ok: false, error: '连接不上本地向量服务' }
+  if (testBtn) { fire(testBtn, 'click', { target: testBtn }); await sleep(40) }
+  check('本地语义检索「测试连接」：失败给出可读原因', /连接失败：连接不上本地向量服务/.test(textOf(testOut)), testOut && textOf(testOut))
+  if (epIn) { epIn.value = 'http://localhost:1234'; fire(epIn, 'blur', { target: epIn }); await sleep(60) }
+  check('本地向量服务地址失焦自动保存', server.backupSettings.embeddingEndpoint === 'http://localhost:1234', server.backupSettings.embeddingEndpoint)
+  const clearBtn = sm && sm.querySelector('[data-app-embedding-clear-cache]')
+  if (clearBtn) { fire(clearBtn, 'click', { target: clearBtn }); await sleep(60) }
+  check('清理本地向量缓存：调用 DELETE /embedding/cache 并刷新占用', server.embeddingCacheClears === 1 && /向量缓存：0 个文件/.test(textOf(cacheOut)) && textOf(doc.body).includes('已清理本地向量缓存'), { clears: server.embeddingCacheClears, cache: cacheOut && textOf(cacheOut) })
+  client.closeModal(true)
+  server.backupSettings = Object.assign({}, server.backupSettings, { embeddingEnabled: false, embeddingEndpoint: 'http://127.0.0.1:1234', embeddingModel: 'text-embedding-qwen3-embedding-0.6b' })
+  server.embedTestResult = null
 }
 
 /* ── P3 补齐：逐项恢复默认 + 撤销、focusRow、窄窗 select ── */

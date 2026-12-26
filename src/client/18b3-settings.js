@@ -282,7 +282,10 @@
         if (groups.checks) textLintReset()
         if (groups.assistant) {
           try { assistantV2PrefChanged(patch.assistantWorkspaceV2 === true) } catch { /* ignore */ }
-          patchDataSettings({ aiTone: patch.aiTone || '', aiTerminology: patch.aiTerminology || '', aiRetainChats: patch.aiRetainChats !== false }, '已恢复默认设置')
+          patchDataSettings({
+            aiTone: patch.aiTone || '', aiTerminology: patch.aiTerminology || '', aiRetainChats: patch.aiRetainChats !== false,
+            embeddingEnabled: false, embeddingEndpoint: 'http://127.0.0.1:1234', embeddingModel: 'text-embedding-qwen3-embedding-0.6b',
+          }, '已恢复默认设置')
         }
         renderPanel()
         noteSaved('已恢复默认设置')

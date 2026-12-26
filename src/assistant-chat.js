@@ -17,7 +17,7 @@ import {
 } from './assistant-prompts.js'
 
 /** 校验请求并组装对话提示词；不负责 SSE 与模型调用。 */
-export function prepareAssistantChat({ store, project, id, body, getAppAiPrefs }) {
+export function prepareAssistantChat({ store, project, id, body, getAppAiPrefs, embedding }) {
   const b = body && typeof body === 'object' ? body : {}
   const rawMode = String(b.mode || 'chapter')
   const mode = ['chapter', 'notes', 'library', 'outline', 'body', 'workspace'].includes(rawMode) ? rawMode : 'chapter'
@@ -39,7 +39,7 @@ export function prepareAssistantChat({ store, project, id, body, getAppAiPrefs }
     if (!object) throw new HttpError(400, '本轮对象缺失或无效，请重新选择')
     wsObject = object
     // B2-2：read 预算模式（延伸阅读）最多送 12 条；qa 模式 retrieve 侧仍只 included ≤6
-    const grounding = AssistantGrounding.buildAssistantGrounding({ store, pid: id, object, rawContext: b.context })
+    const grounding = AssistantGrounding.buildAssistantGrounding({ store, pid: id, object, rawContext: b.context, embedding })
     if (grounding) {
       built = {
         system: AssistantGrounding.buildGroundingSystemPrompt(grounding),

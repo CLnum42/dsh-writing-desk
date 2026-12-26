@@ -8,9 +8,14 @@
  */
 import { notePreviewText } from './util.js'
 import { flattenOutline } from './outline.js'
-import { cleanText, cleanLabel, retrievalTokens, planPlainOf } from './assistant-retrieval-index.js'
+import { cleanText, cleanLabel, planPlainOf } from './assistant-retrieval-index.js'
 import { normalizeContextRef } from './assistant-workspace-schema.js'
 import { searchWeb, fetchWebPage } from './assistant-web.js'
+import {
+  warmEmbeddingSources, normalizeEmbeddingEndpoint, normalizeEmbeddingModel,
+  EMBEDDING_DEFAULT_ENDPOINT, EMBEDDING_MIN_SCORE,
+} from './embedding.js'
+import { searchSources } from './assistant-grounding-search.js'
 
 const GROUNDING_MAX_SOURCE_IDS = 60
 const GROUNDING_MAX_TOOL_ROUNDS = 3
@@ -127,7 +132,23 @@ function collectWriting(store, pid, object) {
   return { enabled: true, items }
 }
 
-export function buildAssistantGrounding({ store, pid, object, rawContext }) {
+/** 本地语义检索运行期配置：未启用 / 未传入返回 null；地址与模型在这里归一化。 */
+function groundingEmbeddingConfig(embedding, store, pid) {
+  if (!embedding || typeof embedding !== 'object') return null
+  const enabled = embedding.enabled === true || embedding.embeddingEnabled === true
+  if (!enabled) return null
+  return {
+    enabled: true,
+    endpoint: normalizeEmbeddingEndpoint(embedding.endpoint ?? embedding.embeddingEndpoint) || EMBEDDING_DEFAULT_ENDPOINT,
+    model: normalizeEmbeddingModel(embedding.model ?? embedding.embeddingModel),
+    dataDir: String(embedding.dataDir || (store && store.dataDir) || ''),
+    projectId: String(pid || ''),
+    minScore: EMBEDDING_MIN_SCORE,
+    lastError: '',
+  }
+}
+
+export function buildAssistantGrounding({ store, pid, object, rawContext, embedding }) {
   const cfg = normalizeGroundingInput(rawContext)
   if (!cfg) return null
   const sources = collectSources(store, pid, cfg.sourceIds)
@@ -146,11 +167,19 @@ export function buildAssistantGrounding({ store, pid, object, rawContext }) {
     maxToolRounds: GROUNDING_MAX_TOOL_ROUNDS,
     webSeq: 0,
   }
+  const emb = groundingEmbeddingConfig(embedding, store, pid)
+  if (emb) g.embedding = emb
   g.trace.push({ kind: 'context', text: `来源 ${sources.length} 条${cfg.attachments.length ? ` · 本轮附加 ${cfg.attachments.length} 条` : ''} · 写作正文 ${writing.enabled ? '开' : '关'} · 网页搜索 ${g.webSearch ? '开' : '关'}`, sources: sources.length, writing: writing.enabled, webSearch: g.webSearch })
   // 小语料预读：≤3 条且合计 ≤3000 字时直接带入原文，省掉一轮工具；其余一律先给索引。
   const total = sources.reduce((n, s) => n + s.chars, 0)
+  let prereadAll = false
   if (sources.length && sources.length <= GROUNDING_SMALL_CORPUS_NOTES && total <= GROUNDING_SMALL_CORPUS_CHARS) {
+    prereadAll = true
     for (const s of sources) addNoteRead(g, s, 0, s.content.length, { preread: true })
+  }
+  // 本地语义检索：请求一开始就在后台按需向量化已选来源，与首轮模型思考并行，不阻塞提示词构建。
+  if (g.embedding && sources.length && !prereadAll) {
+    g.embedding.warm = warmEmbeddingSources({ sources, embedding: g.embedding }).catch(() => ({ ok: false }))
   }
   // 本轮附加（作者显式挑选的摘录，只送这一轮）：作为已读片段直接给模型，同样分配 [R#]。
   for (const a of cfg.attachments) {
@@ -195,39 +224,6 @@ function addNoteRead(g, source, start, end, opts = {}) {
   }
   g.trace.push(event)
   return { ref, citeIndex, excerpt, locator, truncated: to < source.chars, sourceChars: source.chars, nextOffset: to < source.chars ? to : null }
-}
-
-function searchSources(g, query) {
-  const q = cleanText(query || '').trim().slice(0, 200)
-  if (!q) return { error: 'search_sources 需要 query 关键词。' }
-  g.stats.searchCalls += 1
-  const tokens = [...(retrievalTokens(q) || new Map()).keys()]
-  const terms = [...new Set([q.toLowerCase(), ...tokens.map(t => String(t).toLowerCase()).filter(Boolean)])]
-  const hits = []
-  for (const s of g.sources) {
-    const low = s.content.toLowerCase()
-    let score = 0
-    let first = -1
-    for (const t of terms) {
-      if (!t) continue
-      let idx = low.indexOf(t)
-      if (idx >= 0) {
-        score += t.length >= 3 ? 3 : 1
-        if (first < 0 || idx < first) first = idx
-      }
-    }
-    if (score > 0) hits.push({ s, score, first: Math.max(0, first) })
-  }
-  hits.sort((a, b) => b.score - a.score || a.s.idx - b.s.idx)
-  const top = hits.slice(0, 6)
-  g.trace.push({ kind: 'search', text: `搜索来源：“${q}” → 命中 ${top.length} 条`, query: q, hits: top.length })
-  if (!top.length) return { text: `在已选来源里没有检索到与「${q}」相关的片段。可以换一个更具体的词，或直接 read_source 打开某条笔记。` }
-  const lines = top.map(({ s, first }) => {
-    const from = Math.max(0, first - 70)
-    const snippet = s.content.slice(from, from + 240).replace(/\s+/g, ' ')
-    return `[S${s.idx}]《${s.title}》${s.group ? `（${s.group}）` : ''} · 摘录：${snippet}${from > 0 ? '…' : ''}`
-  })
-  return { text: `搜索来源命中 ${top.length} 条（目录片段不能直接当引用；要引用请用 read_source 打开原文）：\n` + lines.join('\n') }
 }
 
 function readSource(g, args) {
@@ -332,7 +328,7 @@ export function parseGroundingToolCalls(text) {
 export async function executeGroundingTool(g, call, deps = {}) {
   const name = call && call.name
   const args = (call && call.arguments) || {}
-  if (name === 'search_sources') return searchSources(g, args.query)
+  if (name === 'search_sources') return searchSources(g, args.query, deps)
   if (name === 'read_source') return readSource(g, args)
   if (name === 'read_writing') return readWriting(g, args)
   if (name === 'web_search') {

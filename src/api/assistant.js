@@ -121,7 +121,9 @@ export function createAssistantHandlers(shared) {
 
     async assistantChat(req, res, id, body) {
       const project = mustProject(id)
-      const plan = prepareAssistantChat({ store, project, id, body, getAppAiPrefs })
+      const st = (() => { try { return backup && backup.settingsPublic ? backup.settingsPublic() : {} } catch { return {} } })()
+      const embedding = { enabled: st.embeddingEnabled === true, endpoint: st.embeddingEndpoint, model: st.embeddingModel }
+      const plan = prepareAssistantChat({ store, project, id, body, getAppAiPrefs, embedding })
       const sse = openSse(req, res)
       sse.send({ type: 'start', mode: plan.mode, chapterId: plan.chapterId, sources: plan.sources })
       try {
