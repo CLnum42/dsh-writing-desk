@@ -7,6 +7,7 @@
  * 引用编号：只有 read_source 返回的原文片段才分配 [R#]，网页 open_webpage 分配 [W#]；索引 [S#] 不能引用。
  */
 import { flattenOutline } from './outline.js'
+import { annotateDraftCitations } from './citations.js'
 import { cleanText, cleanLabel, planPlainOf } from './assistant-retrieval-index.js'
 import { normalizeContextRef } from './assistant-workspace-schema.js'
 import { noteSourceText, noteSourceTitle } from './source-notes.js'
@@ -98,6 +99,8 @@ function collectSources(store, pid, sourceIds) {
 
 function collectWriting(store, pid, object) {
   const outline = store.getOutline ? store.getOutline(pid) || [] : []
+  let refs = []
+  try { refs = (typeof store.getEffectiveRefs === 'function' ? store.getEffectiveRefs(pid) : (store.getRefs ? store.getRefs(pid) : [])) || [] } catch { refs = [] }
   const flat = (flattenOutline(outline || []) || []).map(r => (r && r.node) || r).filter(n => n && n.id)
   const nodes = new Map(flat.map(n => [String(n.id), n]))
   const items = []
@@ -106,7 +109,7 @@ function collectWriting(store, pid, object) {
     items.push({
       id: String(node.id),
       title: cleanLabel(node.title || '未命名章节', 100),
-      content: cleanText(node.draft || '').trim(),
+      content: annotateDraftCitations(cleanText(node.draft || '').trim(), refs),
       plan: cleanText(planPlainOf(node) || '').trim(),
       direct: !!direct,
     })

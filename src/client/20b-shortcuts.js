@@ -17,6 +17,7 @@
       if (actionId === 'exportMd') { exportProject('md'); return }
       if (actionId === 'quickJump') { openQuickJump(''); return }
       if (actionId === 'bookSearch') { openBookSearch({ replace: true }); return }
+      if (actionId === 'bold') { applyBoldShortcutToActiveEditor(); return }
       if (actionId === 'focus') { togglePane('focus'); return }
       if (actionId === 'aiDrawer') {
         if (!S.data.project) return
@@ -101,6 +102,13 @@
         openQuickJump('')
         return
       }
+      // ⌥⌘B 正文 / 规划加粗：⌘B 被 DSH 宿主（打开/收起侧栏）截走，所以用带 ⌥ 的备用主键
+      if (mod && e.altKey && !e.shiftKey && (e.code === 'KeyB' || key === 'b')) {
+        e.preventDefault()
+        if (shortcutMoved('bold')) return
+        applyBoldShortcutToActiveEditor()
+        return
+      }
       // ⌥⌘F 全书搜索与替换：独立于章节正文内的 ⌘F。macOS 按住 Option 时 e.key 可能不是 'f'，所以同时认物理键 e.code === 'KeyF'
       if (mod && e.altKey && !e.shiftKey && (e.code === 'KeyF' || key === 'f')) {
         e.preventDefault()
@@ -137,6 +145,31 @@
       }
     }
 
+    /** 把加粗命令发给当前正在编辑的富文本编辑器（正文 / 规划稿 / 全稿 / 笔记），没有激活编辑器时提示。 */
+    function applyBoldShortcutToActiveEditor() {
+      let handle = null
+      try {
+        const ae = document.activeElement
+        for (const h of Array.from(S.transient.richEditorHandles || [])) {
+          const dom = h && h.view && h.view.dom
+          if (dom && (h.view.hasFocus && h.view.hasFocus() || dom.contains(ae))) { handle = h; break }
+        }
+        if (!handle && typeof activeRichBodyEntry === 'function') {
+          const entry = activeRichBodyEntry()
+          if (entry && entry.handle) handle = entry.handle
+        }
+        if (!handle && typeof boardPlanActiveEntry === 'function') {
+          const pe = boardPlanActiveEntry(S.ui.mode === 'library' && S.ui.noteView === 'material' ? 'material' : 'board')
+          if (pe && pe.handle) handle = pe.handle
+        }
+      } catch { /* ignore */ }
+      if (!handle) { toast('先把光标放到要加粗的正文或规划文字里，再按 ⌥⌘B', 'warn'); return }
+      if (!execRichEditorCommand(handle, 'bold')) { toast('当前光标位置不能加粗', 'warn'); return }
+      try { handle.focus() } catch { /* ignore */ }
+      try { scheduleSave() } catch { /* ignore */ }
+      try { paintUnifiedBodyRichToolbar() } catch { /* ignore */ }
+    }
+
     function onCaptionSaveRequest() {
       if (!S.transient.ready || !S.data.project) return
       try { manualSaveNow() } catch { /* ignore */ }
@@ -144,14 +177,15 @@
 
     function bindShortcuts() {
       if (S.transient.shortcutsBound) return
-      document.addEventListener('keydown', handleShortcut)
+      // 捕获阶段监听：抢在 ProseMirror / 其他浮层的冒泡监听前处理应用级快捷键（⌥⌘F 全书搜索、⌥⌘B 加粗等）
+      document.addEventListener('keydown', handleShortcut, true)
       document.addEventListener('wd-save-request', onCaptionSaveRequest)
       S.transient.shortcutsBound = true
     }
 
     function unbindShortcuts() {
       if (!S.transient.shortcutsBound) return
-      document.removeEventListener('keydown', handleShortcut)
+      document.removeEventListener('keydown', handleShortcut, true)
       document.removeEventListener('wd-save-request', onCaptionSaveRequest)
       S.transient.shortcutsBound = false
     }
@@ -165,7 +199,7 @@
       ['⇧⌘K', '在光标处插入文献引用（或正文里打 [[）'],
       ['⌥⌘A', '打开 / 关闭 AI 助手'],
       ['⌥⌘[ / ⌥⌘]', '收起 / 展开左栏、右栏'],
-      ['⌘B', '正文加粗'],
+      ['⌥⌘B', '正文 / 规划加粗（⌘B 被宿主占用）'],
       ['⌘F', '章节正文内查找 / 替换'],
       ['⌥⌘F', '全书搜索与替换（正文 / 大纲 / 笔记 / 文献）'],
       ['⌘\\', '进入 / 退出专注模式'],
@@ -184,6 +218,7 @@
 
     /** 快捷键速查「被宿主占用」栏：这些组合在 DSH 宿主里会被宿主截走，写作台收不到，请用上面对应的主键。 */
     const SHORTCUT_HOST_TAKEN = [
+      ['⌘B', '宿主打开 / 收起左侧栏 → 用 ⌥⌘B'],
       ['⌘K', '宿主搜索会话 → 用 ⌥⌘K'],
       ['⌘/', '宿主快捷键面板 → 用 ⌥⌘/'],
       ['⌘1 – ⌘4', '宿主切换会话 → 用 ⌥1 – ⌥4'],

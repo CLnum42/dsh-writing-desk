@@ -9,7 +9,7 @@
       return buildDocActionBtn({
         tone: 'primary', icon: 'spark', label: 'AI 审读', labelClass: 'wd-ai-trigger-label',
         className: 'wd-ai-trigger wd-body-ai-trigger' + (extraClass ? ' ' + extraClass : ''),
-        title: 'AI 审读：只读通读全稿，检查章节衔接、重复与矛盾、术语统一、规划完成度、引用与结构；问题可定位、可转成修订预览',
+        title: tr('AI 审读：只读通读全稿，检查章节衔接、重复与矛盾、术语统一、规划完成度、引用与结构；问题可定位、可转成修订预览'),
         dataset: { aiBtn: '1', aiAction: 'manuscript-audit' }, haspopup: 'dialog',
         onClick: e => toggleManuscriptAuditPopover(e.currentTarget),
       })
@@ -33,8 +33,8 @@
       const modelSel = buildAiModelSelect('wd-ac-model', { acModel: '1' }, syncBtn)
       const chip = (key, text, cls, title) => h('span', { class: 'wd-dc-chip' + (cls ? ' ' + cls : ''), dataset: { acChip: key }, title }, text)
       const scopeChips = [
-        chip('chapters', `全稿 ${flat.length} 章`, '', '按当前大纲顺序审读所有章节'),
-        chip('draft', `有正文 ${drafted.length} 章`, '', '没有正文的章节会跳过模型扫描，只做结构检查'),
+        chip('chapters', `全稿 ${flat.length} 节`, '', '按当前大纲顺序审读所有章节'),
+        chip('draft', `有正文 ${drafted.length} 节`, '', '没有正文的章节会跳过模型扫描，只做结构检查'),
         chip('words', `${totalWords} 字`, '', '全稿正文总字数'),
         chip('refs', `文献 ${refCount} 篇`, '', '项目文献池中可用的文献'),
       ]
@@ -101,7 +101,7 @@
         width: 900,
         content: body,
         footer: [
-          h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '关闭'),
+          h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '知道了'),
           h('button', {
             class: 'wd-btn wd-btn-primary', type: 'button', dataset: { msAction: 'recheck' },
             onClick: () => { if (S.transient.manuscriptAuditModal && S.transient.manuscriptAuditModal.loading) return; executeManuscriptAudit() },
@@ -346,7 +346,7 @@
         width: 720,
         content: body,
         footer: [
-          h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '关闭'),
+          h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '知道了'),
           h('button', {
             class: 'wd-btn', type: 'button',
             onClick: () => { if (S.transient.noteLinkModal && S.transient.noteLinkModal.loading) return; executeNoteLinkSuggest(st.noteId) },
@@ -427,7 +427,7 @@
         return hit ? (hit.node.title || '未命名章节') : id
       })
       const meta = h('div', { class: 'wd-audit-meta' },
-        `笔记「${r.noteTitle || noteTitleOf(st.noteId)}」 · 大纲 ${(r.context && r.context.chapters) || flattenOutline(S.data.outline || []).length} 章 · 模型 ${r.modelLabel || r.model || aiModelLabel()}`,
+        `笔记「${r.noteTitle || noteTitleOf(st.noteId)}」 · 大纲 ${(r.context && r.context.chapters) || flattenOutline(S.data.outline || []).length} 节 · 模型 ${r.modelLabel || r.model || aiModelLabel()}`,
       )
       const current = h('div', { class: 'wd-form-hint' }, linked.length ? `目前挂在：${linked.join('、')}` : '目前还没有挂到任何章节')
       const hint = h('div', { class: 'wd-form-hint' }, 'AI 只提出候选章节；确认后追加关联，不改正文，应用前自动备份。')

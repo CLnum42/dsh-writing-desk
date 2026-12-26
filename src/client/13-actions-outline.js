@@ -238,16 +238,46 @@
     function openImportOutlineModal() {
       if (projectIsArchived()) { toast('项目已归档，当前为只读；取消归档后才能导入大纲', 'warn'); return }
       const ta = h('textarea', { class: 'wd-textarea', rows: 10, placeholder: '# 一级标题\n## 1.1 二级标题\n# 下一章…', style: { width: '100%' } })
-      const modeSel = h('select', { class: 'wd-select' }, h('option', { value: 'replace' }, '替换现有大纲'), h('option', { value: 'append' }, '追加到现有大纲末尾'))
+      // 默认「追加」：避免用户直接点导入就把已有大纲与规划稿整树替换；替换需要二次确认
+      const modeSel = h('select', { class: 'wd-select' }, h('option', { value: 'append' }, '追加到现有大纲末尾（默认）'), h('option', { value: 'replace' }, '替换现有大纲'))
       const status = h('div', { class: 'wd-form-hint' })
       const okBtn = h('button', { class: 'wd-btn wd-btn-primary' }, '导入大纲')
+      const refreshModeHint = () => {
+        const flat = flatten(S.data.outline || [])
+        if (modeSel.value === 'replace' && flat.length) {
+          const planWords = flat.reduce((sum, x) => sum + countWords(String(x.node.plan || '')), 0)
+          status.className = 'wd-form-hint'
+          status.textContent = `替换会清空现有 ${flat.length} 个章节${planWords ? `（含规划稿约 ${planWords} 字）` : ''}、写作设定与材料挂接；点导入后还会再确认一次。`
+        } else if (modeSel.value === 'replace') {
+          status.className = 'wd-form-hint'
+          status.textContent = '当前还没有章节，替换与追加效果相同。'
+        } else {
+          status.className = 'wd-form-hint'
+          status.textContent = '保留现有大纲，把导入的标题接在末尾。'
+        }
+      }
+      modeSel.addEventListener('change', refreshModeHint)
+      refreshModeHint()
       okBtn.addEventListener('click', async () => {
-        const body = { mode: modeSel.value }
+        const mode = modeSel.value === 'replace' ? 'replace' : 'append'
+        const body = { mode }
         if (!ta.value.trim()) { status.textContent = '请粘贴以「# 」开头的 Markdown 标题文本'; status.className = 'wd-err-text'; return }
         body.markdown = ta.value
+        if (mode === 'replace') {
+          const flat = flatten(S.data.outline || [])
+          const planWords = flat.reduce((sum, x) => sum + countWords(String(x.node.plan || '')), 0)
+          const sure = await confirmDialog({
+            title: '替换现有大纲？',
+            message: `将用导入内容替换现有全部 ${flat.length} 个章节${planWords ? `（含规划稿约 ${planWords} 字）` : ''}，同时清空写作设定与材料挂接。被替换的章节会进入回收站可从那里找回；导入前也会自动留一份版本备份。`,
+            confirmText: '替换现有大纲',
+            danger: true,
+          })
+          if (!sure) { status.className = 'wd-form-hint'; status.textContent = '已取消替换。'; return }
+        }
         okBtn.disabled = true
         try {
           if (!(await flushSave())) { status.textContent = '当前大纲尚未保存成功，请先处理保存问题'; status.className = 'wd-err-text'; okBtn.disabled = false; return }
+          const beforeChapters = JSON.parse(JSON.stringify(S.data.outline || []))
           body.baseRevision = S.data.outlineRevision
           const r = await api(`/projects/${S.data.project.id}/outline/import`, { method: 'POST', body })
           // 层级上限：超过三级的部分拍平到第三层（不丢节点）。
@@ -270,9 +300,13 @@
             S.ui.selectedChapterId = flat.length ? flat[0].node.id : null
           }
           refreshChapterView()
-          toast(clamped.flattened
-            ? `已导入 ${r.imported} 个章节（标题按 # 层级生成）；其中 ${clamped.flattened} 个超过三级的章节已拍平到第三层`
-            : `已导入 ${r.imported} 个章节（标题按 # 层级生成）`)
+          const total = typeof r.importedTotal === 'number' ? r.importedTotal : (Array.isArray(serverChapters) ? flatten(serverChapters).length : r.imported)
+          const countMsg = total > r.imported ? `已导入 ${r.imported} 个一级章节，共 ${total} 节` : `已导入 ${r.imported} 个一级章节`
+          const msg = (clamped.flattened ? `${countMsg}；其中 ${clamped.flattened} 个超过三级的章节已拍平到第三层` : countMsg) + (mode === 'replace' ? '' : '')
+          toast(msg, '', beforeChapters.length ? {
+            action: { label: '撤销导入', onClick: () => undoOutlineImport(beforeChapters, mode) },
+            duration: 12000,
+          } : undefined)
         } catch (e) { status.textContent = e.message; status.className = 'wd-err-text'; okBtn.disabled = false }
       })
       showModal({
@@ -281,10 +315,33 @@
         guard: true,
         content: h('div', null,
           h('div', { class: 'wd-form-row' }, h('label', null, 'Markdown 标题文本'), ta,
-            h('div', { class: 'wd-form-hint' }, '以「# 」开头的行生成对应层级的章节。')),
+            h('div', { class: 'wd-form-hint' }, '以「# 」开头的行生成对应层级的章节；标题里的「第一章 / 1.1 / 一、」等编号会自动去掉，由写作台统一编号。')),
           h('div', { class: 'wd-form-row' }, h('label', null, '导入方式'), modeSel),
           status,
         ),
         footer: [h('button', { class: 'wd-btn', onClick: () => closeModal() }, '取消'), okBtn],
       })
+    }
+
+    /** 导入大纲后的「撤销导入」：用导入前的大纲结构（含规划稿 / 写作设定 / 材料挂接）覆盖回去。 */
+    async function undoOutlineImport(beforeChapters, mode) {
+      if (!S.data.project) return
+      if (projectIsArchived()) { toast('项目已归档，当前为只读；无法撤销导入', 'warn'); return }
+      try {
+        const r = await api(`/projects/${S.data.project.id}/outline`, {
+          method: 'PUT',
+          body: { chapters: outlineStructureNodes(beforeChapters), baseRevision: S.data.outlineRevision },
+        })
+        setOutlineData(Array.isArray(r.chapters) ? r.chapters : beforeChapters)
+        clearWordCountCache()
+        markOutlineSynced()
+        if (typeof r.revision === 'number') S.data.outlineRevision = r.revision
+        setSaveState('saved')
+        if (!S.ui.selectedChapterId || !findChapter(S.data.outline, S.ui.selectedChapterId)) {
+          const flat = flatten(S.data.outline)
+          S.ui.selectedChapterId = flat.length ? flat[0].node.id : null
+        }
+        refreshChapterView()
+        toast(mode === 'replace' ? '已撤销导入，恢复导入前的大纲与规划' : '已撤销导入，已移除刚导入的章节')
+      } catch (e) { toast('撤销导入失败：' + (e && e.message ? e.message : e), 'err') }
     }

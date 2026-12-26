@@ -180,7 +180,7 @@ function buildRichCommandToolbar(target, paintRef, extraClass, ariaLabel, opts) 
 
   // 文字格式
   const styleGroup = h('div', { class: 'wd-rich-group wd-rich-group-format', role: 'group', 'aria-label': '文字格式' },
-    richToolbarButton('B', '加粗（⌘B）', cmd('bold'), 'bold'),
+    richToolbarButton('B', '加粗（⌥⌘B；⌘B 被 DSH 宿主占用）', cmd('bold'), 'bold'),
     richToolbarButton('I', '斜体（⌘I）', cmd('italic'), 'italic'),
     richToolbarButton('H2', '二级标题', cmd('h2'), 'h2'),
     richToolbarButton('H3', '三级标题', cmd('h3'), 'h3'),

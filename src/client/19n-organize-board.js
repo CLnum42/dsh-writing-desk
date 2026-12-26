@@ -185,6 +185,13 @@
       if (!hit) return
       const ids = hit.node.noteIds || []
       const had = ids.includes(noteId)
+      // 移出会连带删掉规划稿里的笔记链接：操作前留快照，toast 里给「撤销」把材料与链接一起找回
+      const before = {
+        noteIds: ids.slice(),
+        planDoc: hit.node.planDoc && typeof hit.node.planDoc === 'object' ? JSON.parse(JSON.stringify(hit.node.planDoc)) : null,
+        plan: hit.node.plan || '',
+        hadPlanRef: (() => { try { return typeof boardPlanRefIdsFromDoc === 'function' && typeof boardPlanDocForNode === 'function' ? boardPlanRefIdsFromDoc(boardPlanDocForNode(hit.node)).includes(noteId) : false } catch { return false } })(),
+      }
       if (had) boardTransferGapOnRemove(hit.node, noteId)
       hit.node.noteIds = had ? ids.filter(x => x !== noteId) : [...ids, noteId]
       boardPlanSyncAssociation(hit.node, had ? [] : [noteId], had ? [noteId] : [])
@@ -201,7 +208,28 @@
       if (switched || !S.data.project || S.data.project.id !== pid) return
       scheduleSave()
       refreshChapterView()
-      toast(had ? `已从「${boardColTitle(key)}」的材料里移出` : `已挂到「${boardColTitle(key)}」的材料（不写入正文）`)
+      if (had) {
+        const msg = before.hadPlanRef
+          ? `已从「${boardColTitle(key)}」的材料里移出（同时移除了规划稿里的笔记链接）`
+          : `已从「${boardColTitle(key)}」的材料里移出`
+        toast(msg, '', {
+          action: {
+            label: '撤销',
+            onClick: () => {
+              const cur = findChapter(S.data.outline || [], key)
+              if (!cur) return
+              cur.node.noteIds = before.noteIds
+              if (before.planDoc) { cur.node.planDoc = before.planDoc; cur.node.plan = before.plan }
+              scheduleSave()
+              refreshChapterView()
+              toast('已撤销移出，材料与规划稿链接已恢复')
+            },
+          },
+          duration: 10000,
+        })
+      } else {
+        toast(`已挂到「${boardColTitle(key)}」的材料，并同步在规划稿补上笔记链接（不写入正文）`)
+      }
     }
 
     /* —— 落点指示 —— */

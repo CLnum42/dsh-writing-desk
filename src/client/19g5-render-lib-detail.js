@@ -52,7 +52,7 @@
           S.cache.noteFull = S.cache.noteFull || {}
           S.cache.noteFull[st.id] = note
           const localChanged = st.title !== sent.title || st.content !== sent.content
-            || st.tags !== sent.tags || st.doc !== sent.doc
+            || st.tags !== sent.tags
           if (localChanged) {
             // 保存期间又有输入：保留本地新草稿并保持 dirty，交给调用方（自动保存定时器 / flush）再存一次
             st.dirty = true
@@ -63,6 +63,8 @@
           st.content = note.content !== undefined ? note.content : st.content
           st.doc = note.doc ? normalizeRichDoc(note.doc) : (st.doc || legacyContentToRichDoc(st.content))
           st.dirty = false
+          st.conflict = false
+          st._conflictNotified = false
           st.templateUntouched = false
           if (!silent) toast(created ? '笔记已创建' : '笔记已保存')
           return true
@@ -71,7 +73,11 @@
           st.error = e && e.name === 'AbortError' ? '保存超时，请重试' : e && e.message ? e.message : String(e)
           if (e && e.code === 'NOTE_CONFLICT') {
             st.conflict = true
-            toast(st.error, 'err')
+            // 同一次冲突只提示一次：自动保存 / 失焦 / 离开详情可能连续触发多次保存，不再叠多条同文案 toast
+            if (!st._conflictNotified) {
+              st._conflictNotified = true
+              toast(st.error, 'err')
+            }
           }
           return false
         }
@@ -108,6 +114,7 @@
         st.doc = note.doc ? normalizeRichDoc(note.doc) : legacyContentToRichDoc(st.content)
         st.baseUpdatedAt = note.updatedAt || ''
         st.conflict = false
+        st._conflictNotified = false
         st.error = ''
         st.dirty = false
         if (st._richEditor) { try { st._richEditor.setDoc(st.doc) } catch { /* ignore */ } }
@@ -127,7 +134,8 @@
       if (!ok) {
         // 保存期间切项目 / 详情被重置：这次保存已经作废，不再拿新状态的错误字段拼提示
         if (S.transient.libDetailState !== st || !S.data.project || S.data.project.id !== pid) return false
-        toast('当前笔记保存失败，仍停留在这一条：' + (st.error || ''), 'err')
+        // 冲突已在保存时提示过一次，这里不再叠第二条同文案 toast
+        if (!st.conflict) toast('当前笔记保存失败，仍停留在这一条：' + (st.error || ''), 'err')
       }
       return ok
     }

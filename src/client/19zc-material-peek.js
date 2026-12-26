@@ -38,7 +38,7 @@
         title: `${label}已不存在`,
         width: 460,
         content: h('div', { class: 'wd-mpeek-missing' }, `助手引用的${label}（${(ref && ref.sourceId) || '无编号'}）在当前项目里找不到了，可能已被删除或取消关联。`),
-        footer: [h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '关闭')],
+        footer: [h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '知道了')],
       })
     }
 

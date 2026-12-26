@@ -107,6 +107,7 @@ function buildPlugins(opts) {
   keys['Mod-y'] = redo
   keys['Mod-Shift-z'] = redo
   keys['Mod-b'] = toggleMark(richSchema.marks.strong)
+  keys['Mod-Alt-b'] = toggleMark(richSchema.marks.strong)
   keys['Mod-i'] = toggleMark(richSchema.marks.em)
   keys['Mod-`'] = toggleMark(richSchema.marks.code)
   keys['Enter'] = (state, dispatch, view) => {
@@ -499,7 +500,10 @@ export function execRichCommand(view, name, arg) {
   const schema = richSchema
   const run = cmd => cmd(state, dispatch, view)
   switch (name) {
-    case 'bold': return run(toggleMark(schema.marks.strong))
+    case 'bold': {
+      if (state.selection.empty) { const mt = schema.marks.strong, ms = state.storedMarks || state.selection.$from.marks(); dispatch(ms.some(m => m.type === mt) ? state.tr.removeStoredMark(mt) : state.tr.addStoredMark(mt.create())); return true }
+      return run(toggleMark(schema.marks.strong))
+    }
     case 'italic': return run(toggleMark(schema.marks.em))
     case 'code': return run(toggleMark(schema.marks.code))
     case 'paragraph': return run(setBlockType(schema.nodes.paragraph))

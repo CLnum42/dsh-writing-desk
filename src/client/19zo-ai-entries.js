@@ -89,7 +89,8 @@
       const prevCo = assistantSessionContextOptions(assistantV2ActiveSession())
       await assistantV2NewSession()
       if (!assistantV2SameProject(pid) || !S.ui.assistantFull) return
-      assistantV2State.object = assistantV2ChapterObject(chapterId)
+      const packObject = assistantV2ChapterObject(chapterId)
+      assistantV2State.object = packObject
       const s = assistantV2ActiveSession()
       if (!s) return
       try {
@@ -97,6 +98,7 @@
           title: '本节材料包 · ' + chapterTitle,
           baseRevision: assistantV2State.workspace.revision,
           context: { writing: true, webSearch: prevCo.webSearch },
+          object: packObject,
           ...(scope ? { scope } : {}),
         }
         const r = await updateAssistantSessionRequest(pid, s.id, patch)
@@ -115,6 +117,7 @@
       assistantV2State.object = object
       assistantV2State.notice = ''
       render()
+      if (typeof assistantV2PatchSessionObject === 'function') { try { await assistantV2PatchSessionObject(object) } catch { /* ignore */ } }
       const noteObj = object.kind === 'note' || object.kind === 'note-group'
       if (!noteObj) return
       if (!assistantV2State.workspace || !S.data.project) return

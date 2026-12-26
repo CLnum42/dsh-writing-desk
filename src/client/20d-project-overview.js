@@ -29,7 +29,7 @@
       const planned = top.filter(node => overviewHasPlan(node)).length
       return [
         { key: 'inbox', no: '1', label: tr('素材'), value: tr('收件箱 {inbox} 条 · 未归类 {unclassified} 条', { inbox: counts.inbox, unclassified: counts.unclassified }) },
-        { key: 'organize', no: '2', label: tr('大纲'), value: tr('已规划 {planned}/{chapters} 章', { planned, chapters: top.length }) },
+        { key: 'organize', no: '2', label: tr('大纲'), value: tr('已规划 {planned}/{chapters} 章', { planned, chapters: flatten(S.data.outline || []).length }) },
         { key: 'draft', no: '3', label: tr('章节'), value: tr('{todo} 节待写 · {uncommitted} 节未提交', { todo: counts.todo, uncommitted: counts.uncommitted }) },
         { key: 'body', no: '4', label: tr('全稿'), value: tr('引用问题 {issues} 处', { issues: counts.issues }) },
       ]
@@ -204,7 +204,7 @@
         overviewStageSummary(c),
         h('div', { class: 'wd-ov-sec-head' },
           h('span', { class: 'wd-ov-sec-title' }, tr('章节')),
-          h('span', { class: 'wd-ov-sec-count' }, tr('{n} 章', { n: top.length }))),
+          h('span', { class: 'wd-ov-sec-count' }, tr('{chapters} 章 · 共 {sections} 节', { chapters: top.length, sections: flatten(S.data.outline || []).length }))),
         top.length
           ? h('div', { class: 'wd-ov-grid' }, ...top.map(node => overviewChapterCard(node, nums.get(node.id) ? nums.get(node.id).number : '')))
           : emptyState({
@@ -269,7 +269,7 @@
           }, tr('去大纲创建第一章'))
       const footer = [
         footHint,
-        h('button', { class: 'wd-btn', type: 'button', dataset: { overviewClose: '1' }, onClick: () => closeModal() }, tr('关闭')),
+        h('button', { class: 'wd-btn', type: 'button', dataset: { overviewClose: '1' }, onClick: () => closeModal() }, tr('知道了')),
         continueBtn,
       ]
       const overlay = showModal({ title: tr('项目总览'), width: 1040, content, footer })

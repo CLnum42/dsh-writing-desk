@@ -4725,7 +4725,7 @@ function cardsBeforeProjects(home) {
       && !!home.querySelector('[data-home-group="active"]')
       && home.querySelector('.wd-proj-card').getAttribute('role') === 'button' && home.querySelector('.wd-proj-card').getAttribute('tabindex') === '0'
       && textOf(home.querySelector('.wd-proj-card .wd-card-title')) === '闵福德研究'
-      && textOf(home.querySelector('.wd-proj-meta1')).includes('9 章')
+      && textOf(home.querySelector('.wd-proj-meta1')).includes('9 节')
       && textOf(home.querySelector('.wd-proj-meta1')).includes('3,703 字')
       && textOf(home.querySelector('.wd-proj-meta2')).includes('文献 25')
       && textOf(home.querySelector('.wd-proj-meta2')).includes('笔记 211')
@@ -4857,7 +4857,7 @@ function cardsBeforeProjects(home) {
       && wsText4.includes('第一章') && wsModal4.querySelector('[data-ws-project]'),
     { project: S.data.project, statsCalls: server.statsCalls, text: wsText4.slice(0, 300) })
   S.data.project = prevProject4
-  const wsClose4 = wsModal4 && Array.from(wsModal4.querySelectorAll('button')).find(b => textOf(b) === '关闭')
+  const wsClose4 = wsModal4 && Array.from(wsModal4.querySelectorAll('button')).find(b => textOf(b) === '知道了' || textOf(b) === '关闭')
   if (wsClose4) fire(wsClose4, 'click', { target: wsClose4, currentTarget: wsClose4 })
   await sleep(10)
   S.ui.view = 'home'; S.data.project = null
@@ -9761,8 +9761,8 @@ function cardsBeforeProjects(home) {
         return S.ui.libTab === 'notes' && !host.querySelector('.wd-anno-list-col') && !host.querySelector('.wd-lib-cats [data-lib-cat="annos"]')
           && !host.querySelector('.wd-lib-import-foot')
       })())
-  check('批次3-12：文献页同步按钮写明「同步」（title 说明从 Zotero 集合同步文献），上次同步时间降为细字',
-    (() => { S.ui.libTab = 'refs'; client.render(); const b = host.querySelector('[data-ref-sync-zotero]'); return !!b && textOf(b) === '同步' && String(b.title || '').includes('Zotero') && !!host.querySelector('.wd-ref-sync-lbl') })())
+  check('批次3-12：文献页同步按钮写明「同步」（title 说明从 Zotero 集合同步文献），上次同步时间降为细字；未绑定 Zotero 集合时不显示同步按钮',
+    (() => { const zold = S.data.project.zotero; S.ui.libTab = 'refs'; S.data.project.zotero = null; client.render(); const unbound = !host.querySelector('[data-ref-sync-zotero]'); S.data.project.zotero = { collectionKey: 'COLL1' }; client.render(); const b = host.querySelector('[data-ref-sync-zotero]'); const ok = !!b && textOf(b) === '同步' && String(b.title || '').includes('Zotero') && !!host.querySelector('.wd-ref-sync-lbl'); S.data.project.zotero = zold; return unbound && ok })())
   S.ui.libTab = 'notes'; client.render()
   const topImport = host.querySelector('[data-import-center]')
   fire(topImport, 'click', { target: topImport }); await sleep(15)
@@ -11106,7 +11106,7 @@ function cardsBeforeProjects(home) {
   const firstRowEn = smEn && smEn.querySelector('[data-setting-key="appearance.language"]')
   check('设置中心英文：弹窗标题 / 侧栏分类与面板名 / 搜索框 / 状态 / 关闭按钮英文',
     !!smEn && textOf(smEn).includes('Settings') && textOf(smEn).includes('Appearance') && textOf(smEn).includes('Writing habits') &&
-      textOf(smEn).includes('Data') && textOf(smEn).includes('Other') && textOf(smEn).includes('Close') &&
+      textOf(smEn).includes('Data') && textOf(smEn).includes('Other') && (textOf(smEn).includes('Got it') || textOf(smEn).includes('Close')) &&
       String((smEn.querySelector('[data-settings-search]') || {}).placeholder || '').includes('Search settings') &&
       textOf(smEn.querySelector('.wd-set-status')).includes('All changes are saved automatically'),
     smEn ? textOf(smEn).slice(0, 220) : 'no modal')

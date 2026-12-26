@@ -231,7 +231,7 @@
           h('div', { class: 'wd-data-sub' }, spec.subtitle),
           entries.length ? h('div', { class: 'wd-hist-cols' }, listEl, detailEl) : detailEl,
         ),
-        footer: [h('button', { class: 'wd-btn', onClick: () => closeModal() }, '关闭')],
+        footer: [h('button', { class: 'wd-btn', onClick: () => closeModal() }, '知道了')],
       })
       if (entries.length) selectEntry(entries[0])
     }

@@ -27,31 +27,31 @@
           ['ink', '灯下墨', '深色纸面 · 宋体正文', '#171614', '#24221F', '#ECE8E1', true],
           ['nightblue', '夜读蓝', '深蓝夜色 · 宋体正文', '#171C22', '#1F252D', '#E6EAF0', true],
         ]
-        frag.appendChild(sec('纸色', [
+        frag.appendChild(sec(tr('纸色'), [
           h('div', { class: 'wd-look-themes', role: 'radiogroup', 'aria-label': '纸色' },
             papers.map(([k, label, hint, canvas, bg, ink, serif]) => h('button', {
               class: 'wd-look-theme' + (cur === k ? ' is-active' : ''), type: 'button', role: 'radio',
-              'aria-checked': String(cur === k), dataset: { lookTheme: k }, title: label + '：' + hint,
+              'aria-checked': String(cur === k), dataset: { lookTheme: k }, title: tr(label) + ' — ' + tr(hint),
               onClick: () => { setPaperTheme(k); renderPanel() },
             },
               h('span', { class: 'wd-look-paper', style: { background: canvas } },
                 h('span', { class: 'wd-look-paper-sheet', style: { background: bg, color: ink, fontFamily: serif ? SERIF_PV : 'inherit' } }, '纸面 Aa'),
               ),
-              h('b', null, label), h('span', { class: 'wd-look-theme-hint' }, hint))),
+              h('b', null, tr(label)), h('span', { class: 'wd-look-theme-hint' }, tr(hint)))),
           ),
         ]))
         const modes = [
           ['auto-time', '时段自动', '白天宣纸 · 夜间灯下墨', 'linear-gradient(135deg, #FCFAF4 50%, #24221F 50%)'],
           ['auto', '跟随宿主', '随 DSH 明暗（亮宣纸 · 暗灯下墨）', 'linear-gradient(135deg, #E9E3D6 50%, #171614 50%)'],
         ]
-        frag.appendChild(sec('明暗模式', [
+        frag.appendChild(sec(tr('明暗模式'), [
           h('div', { class: 'wd-look-modes', role: 'radiogroup', 'aria-label': '明暗模式' },
             modes.map(([k, label, hint, swatch]) => h('button', {
               class: 'wd-look-mode' + (cur === k ? ' is-active' : ''), type: 'button', role: 'radio',
-              'aria-checked': String(cur === k), dataset: { lookMode: k }, title: label + '：' + hint,
+              'aria-checked': String(cur === k), dataset: { lookMode: k }, title: tr(label) + ' — ' + tr(hint),
               onClick: () => { setPaperTheme(k); renderPanel() },
             }, h('i', { class: 'wd-look-swatch', style: { background: swatch } }),
-              h('span', { class: 'wd-look-mode-t' }, h('b', null, label), h('span', null, hint)))),
+              h('span', { class: 'wd-look-mode-t' }, h('b', null, tr(label)), h('span', null, tr(hint))))),
           ),
         ]))
 
@@ -62,7 +62,7 @@
               class: 'wd-density-opt' + (densityCur === k ? ' is-active' : ''), type: 'button', role: 'radio',
               'aria-checked': String(densityCur === k), dataset: { lookDensity: k },
               onClick: () => { setUiDensity(k); renderPanel() },
-            }, h('b', null, label), h('span', null, hint))),
+            }, h('b', null, tr(label)), h('span', null, tr(hint)))),
           ),
         ]))
 

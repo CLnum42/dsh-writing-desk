@@ -116,7 +116,7 @@
           ref.abstractNote ? h('div', { class: 'row', style: { marginTop: '8px' } }, h('span', { class: 'k' }, '摘要：'), h('div', null, ref.abstractNote)) : null,
         ),
         footer: [
-          h('button', { class: 'wd-btn', onClick: () => closeModal() }, '关闭'),
+          h('button', { class: 'wd-btn', onClick: () => closeModal() }, '知道了'),
           h('button', { class: 'wd-btn wd-btn-primary', onClick: () => openExternal('ref', ref.key) }, ic('external', 13), '在 Zotero 中打开'),
         ],
       })
@@ -379,6 +379,11 @@
 
     async function syncRefsFromZotero() {
       if (!S.data.project || S.transient._syncingRefs) return
+      // 未绑定 Zotero 集合的本地项目：直接拦截，不写 lastSyncAt、不提示“已同步 0 条”的假成功
+      if (!(S.data.project.zotero && S.data.project.zotero.collectionKey)) {
+        toast('本项目未绑定 Zotero 集合，无法同步文献；请在新建项目时选择要绑定的 Zotero 集合', 'warn')
+        return
+      }
       S.transient._syncingRefs = true
       toast('正在同步 Zotero 文献…')
       try {

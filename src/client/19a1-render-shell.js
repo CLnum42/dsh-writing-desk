@@ -96,7 +96,7 @@
             h('span', { class: 'wd-proj-style', title: '引用样式' }, p.citationStyle === 'apa' ? 'APA 7' : 'GB/T 7714'),
           ),
           h('div', { class: 'wd-proj-meta1' },
-            `${Math.max(0, Number(p.chapterCount) || 0)} 章 · ${fmtN(p.wordCount)} 字 · ` + (updated ? '更新于 ' + updated : '尚未保存修改')),
+            `${Math.max(0, Number(p.chapterCount) || 0)} 节 · ${fmtN(p.wordCount)} 字 · ` + (updated ? '更新于 ' + updated : '尚未保存修改')),
           h('div', { class: 'wd-proj-meta2' },
             rhythm,
             counts.length ? h('span', { class: 'wd-proj-counts' }, counts.join(' · ')) : null,

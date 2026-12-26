@@ -163,7 +163,7 @@
             confirmText: '移到回收站',
             hint: '项目会移到回收站，仍建议确认名称。',
           })
-        : await confirmDialog({ title: '删除项目', message: base, confirmText: '移到回收站', danger: true })
+        : await confirmDialog({ title: '移到回收站', message: base, confirmText: '移到回收站', danger: true })
       if (!ok) return false
       try {
         const r = await api(`/projects/${project.id}`, { method: 'DELETE', body: project.important ? { confirmName: project.name } : undefined })

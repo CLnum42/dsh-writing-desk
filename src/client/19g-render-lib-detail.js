@@ -329,11 +329,35 @@
       const title = String(hit.node.title || '').trim() || '未命名章节'
       const ids = hit.node.noteIds || []
       const had = ids.includes(noteId)
+      const before = {
+        noteIds: ids.slice(),
+        planDoc: hit.node.planDoc && typeof hit.node.planDoc === 'object' ? JSON.parse(JSON.stringify(hit.node.planDoc)) : null,
+        plan: hit.node.plan || '',
+        hadPlanRef: boardPlanRefIdsFromDoc(boardPlanDocForNode(hit.node)).includes(noteId),
+      }
       hit.node.noteIds = had ? ids.filter(x => x !== noteId) : [...ids, noteId]
       boardPlanSyncAssociation(hit.node, had ? [] : [noteId], had ? [noteId] : [])
       scheduleSave()
       refreshChapterView()
-      toast(had ? `已从「${title}」移出（笔记保留）` : `已挂到「${title}」（不写入正文）`)
+      if (had) {
+        toast(before.hadPlanRef ? `已从「${title}」移出（笔记保留，规划稿里的链接一并移除）` : `已从「${title}」移出（笔记保留）`, '', {
+          action: {
+            label: '撤销',
+            onClick: () => {
+              const cur = findChapter(S.data.outline || [], chapterId)
+              if (!cur) return
+              cur.node.noteIds = before.noteIds
+              if (before.planDoc) { cur.node.planDoc = before.planDoc; cur.node.plan = before.plan }
+              scheduleSave()
+              refreshChapterView()
+              toast('已撤销移出，材料与规划稿链接已恢复')
+            },
+          },
+          duration: 10000,
+        })
+      } else {
+        toast(`已挂到「${title}」（会同步在规划稿补上笔记链接，不写入正文）`)
+      }
     }
 
     /** 「挂到章节…」菜单：列出大纲里的全部章节，已挂的带勾；点击切换挂接（可挂多章）。 */

@@ -505,15 +505,11 @@ async function runArtifactMutation({ busy, confirm, requestId, artifactId, call,
       const issues = Array.isArray(payload.issues) ? payload.issues : []
       const stale = assistantV2ReviewStale(art) || art.status === 'stale'
       const actions = h('div', { class: 'wd-aw-art-actions' },
-        h('button', {
-          class: 'wd-aw-mini-btn', type: 'button', dataset: { awRecheck: '1' }, disabled: !!assistantV2State.busy,
-          onClick: () => assistantV2RecheckReview(art),
-        }, '重查'),
-        h('span', { class: 'wd-aw-muted' }, stale
-          ? '正文 / 规划在你检查后已变化，报告已过期；请重查，旧条目不再处理。'
-          : '逐项接受 / 忽略只记录态度，不改正文；需要改字时先对具体条目生成改写提案。'),
+        h('button', { class: 'wd-aw-mini-btn', type: 'button', dataset: { awRecheck: '1' }, disabled: !!assistantV2State.busy, onClick: () => assistantV2RecheckReview(art) }, '重查'),
+        h('span', { class: 'wd-aw-muted' }, stale ? '正文 / 规划在你检查后已变化，报告已过期；请重查，旧条目不再处理。' : '逐项接受 / 忽略只记录态度，不改正文；需要改字时先对具体条目生成改写提案。'),
       )
-      const rows = issues.slice(0, 12).map((issue, i) => {
+      const isUncitedNotice = (issue) => !!issue && (issue.kind === 'uncitedRef' || (!issue.chapterId && !!issue.refKey && /尚未引用/.test(String(issue.problem || ''))))
+      const rowOf = (issue, i) => {
         const item = assistantV2ReviewItemAt(art, i)
         const status = item ? (item.status || 'pending') : ''
         const canProposal = payload.kind === 'section_audit' && !!item && item.target && item.target.documentType === 'chapterDraft'
@@ -544,9 +540,12 @@ async function runArtifactMutation({ busy, confirm, requestId, artifactId, call,
               dataset: { awMakeRevision: String(i) }, onClick: () => assistantV2MakeRevisionProposal(art, i),
             }, '生成改写提案') : null,
           ) : null,
-          i === 11 && issues.length > 12 ? h('div', { class: 'wd-aw-muted' }, `还有 ${issues.length - 12} 项，完整内容见成果 payload。`) : null,
         )
-      })
+      }
+      const grouped = { rows: [], uncited: [] }
+      issues.forEach((issue, i) => { (isUncitedNotice(issue) ? grouped.uncited : grouped.rows).push(rowOf(issue, i)) })
+      const rows = grouped.rows
+      if (grouped.uncited.length) rows.push(h('details', { class: 'wd-aw-art-uncited', dataset: { awUncitedGroup: String(grouped.uncited.length) } }, h('summary', null, `另有 ${grouped.uncited.length} 条提示：列在文献池中但全文尚未引用的文献（不影响定稿，可展开逐项忽略）`), ...grouped.uncited))
       if (!rows.length) rows.push(h('div', { class: 'wd-aw-art-empty' }, '这份审阅没有列出问题。'))
       return h('div', { class: 'wd-aw-art-issues' }, actions, ...rows)
     }

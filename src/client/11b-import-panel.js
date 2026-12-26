@@ -77,7 +77,7 @@
         footer: [
           h('span', { class: 'wd-form-hint wd-import-foot-hint' }, '导入内容默认进入「收件箱」。'),
           h('span', { class: 'grow' }),
-          h('button', { class: 'wd-btn', onClick: () => closeModal() }, '关闭'),
+          h('button', { class: 'wd-btn', onClick: () => closeModal() }, '知道了'),
         ],
         onClose: () => { S.transient.importPanelRepaint = null },
       })

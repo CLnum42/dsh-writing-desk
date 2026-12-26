@@ -107,7 +107,7 @@ check('语言切换：setUiLanguage 保存 uiLanguage → setLocale → 重写 h
 check('设置 → 外观 第一行：界面语言选择（zh-CN / en），切换后重绘并重开外观面板',
   src18b.includes("frag.appendChild(sec(tr('界面语言')") && src18b.includes("dataset: { appLanguageSel: '1' }") &&
   src18b.includes("openSettingsPanel('appearance', { focusRow: 'appearance.language' })") &&
-  src18b.indexOf("sec(tr('界面语言')") < src18b.indexOf("sec('纸色'") &&
+  src18b.indexOf("sec(tr('界面语言')") < src18b.indexOf("sec(tr('纸色')") &&
   src18b.includes("'appearance.language': 'uiLanguage'"))
 check('DOM 展示层翻译：跳过 input/textarea/可编辑正文/代码块/日历格，避免误翻用户内容',
   srcDom.includes("SKIP_TAGS") && srcDom.includes("contenteditable") && srcDom.includes('ProseMirror') && srcDom.includes('wd-wc-grid') && srcDom.includes('wd-no-i18n'))

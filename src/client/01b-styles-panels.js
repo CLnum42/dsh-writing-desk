@@ -341,6 +341,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
 .wd-mat-citebtn:hover { background: var(--wd-accent-soft); border-color: var(--wd-accent); color: var(--wd-accent); }
 .wd-mat-item.is-cite-target { animation: wd-cite-flash 1.7s ease-out; }
 .wd-rich-pm .wd-rd-cite.is-cite-target { animation: wd-cite-flash 1.7s ease-out; border-radius: var(--wd-r-xs); }
+.wd-rich-pm .wd-rd-cite.is-cite-located { background: var(--wd-accent-soft); color: var(--wd-accent); box-shadow: 0 0 0 2px var(--wd-accent-ring); border-radius: var(--wd-r-xs); }
 @keyframes wd-cite-flash { 0%, 35% { background: var(--wd-accent-soft); box-shadow: inset 0 0 0 1px var(--wd-accent); } 100% { background: transparent; box-shadow: inset 0 0 0 1px transparent; } }
 .wd-side-reflist { display: flex; flex-direction: column; gap: var(--wd-s-u2); }
 .wd-rich-pm .wd-rd-cite[data-cite-key] { cursor: pointer; }
@@ -599,4 +600,10 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
 .wd-bs-pv-footrow { display: flex; align-items: center; justify-content: space-between; gap: var(--wd-s-2); }
 .wd-bs-pv-count { font-size: var(--wd-fs-caption); color: var(--wd-text3); }
 .wd-bs-pv-hint { font-size: var(--wd-fs-caption); color: var(--wd-text3); line-height: 1.5; }
+
+
+/* Q-20：AI 审读成果卡的「文献池未引用」提示分组 */
+.wd-aw-art-uncited { margin: var(--wd-s-2) 0; border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-sm); padding: var(--wd-s-u6) var(--wd-s-3); background: var(--wd-bg2); }
+.wd-aw-art-uncited > summary { cursor: pointer; font-size: var(--wd-fs-pane); color: var(--wd-text2); line-height: 1.5; }
+.wd-aw-art-uncited[open] > summary { margin-bottom: var(--wd-s-u6); }
 `

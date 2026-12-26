@@ -487,7 +487,7 @@
 
       const footer = [
         h('button', { class: 'wd-btn wd-btn-danger', style: { marginRight: 'auto' }, onClick: restoreWholeBase }, '恢复整书为基准版本'),
-        h('button', { class: 'wd-btn', onClick: () => closeModal() }, '关闭'),
+        h('button', { class: 'wd-btn', onClick: () => closeModal() }, '知道了'),
       ]
       showModal({ title: '版本对比', width: 1080, content: shell, footer })
       startLoad()

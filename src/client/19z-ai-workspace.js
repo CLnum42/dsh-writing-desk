@@ -235,6 +235,8 @@
       if (!assistantV2State.workspace) return
       if (!force && assistantV2State.object) return
       const session = assistantV2ActiveSession()
+      // Q-18：会话创建时记录过写作上下文（如「本节材料包 · 2.1」）就沿用会话自己的，不再跟着当前视图漂回「全稿」
+      if (session && session.object && typeof session.object === 'object') { assistantV2State.object = session.object; return }
       const msgs = session && Array.isArray(session.messages) ? session.messages : []
       let last = null
       for (let i = msgs.length - 1; i >= 0; i--) {
@@ -386,6 +388,18 @@
         pid => updateAssistantSessionRequest(pid, sid, { active: true, baseRevision: assistantV2State.workspace.revision }),
         '切换助手会话失败',
       )
+    }
+
+    /** 把当前会话的「写作上下文」对象存回会话记录（Q-18）：切到别的视图再回来不会变回「全稿」。 */
+    async function assistantV2PatchSessionObject(object) {
+      if (!object || !S.data.project || !assistantV2State.workspace) return
+      const pid = S.data.project.id
+      let session = assistantV2ActiveSession()
+      if (!session) { session = await assistantV2EnsureServerSession(); if (!session) return }
+      try {
+        const r = await updateAssistantSessionRequest(pid, session.id, { object, baseRevision: assistantV2State.workspace.revision })
+        if (assistantV2SameProject(pid) && r && r.workspace) assistantV2State.workspace = r.workspace
+      } catch { /* 持久化失败不影响当前对话使用 */ }
     }
 
     function assistantV2SameProject(pid) {

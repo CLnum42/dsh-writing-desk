@@ -2,7 +2,7 @@ import { runManuscriptAudit } from '../manuscript-audit.js'
 import { prepareChapterGeneration } from '../chapter-generation.js'
 import { runChapterAudit, runChapterPlan } from '../chapter-ai.js'
 import { runOutlineAudit } from '../outline-audit.js'
-import { normalizeOutline, mergeOutlinePayload, normalizeComments, findChapter, countWords, totalWords, totalTarget, parseMarkdownHeadings, draftFingerprint, commentFingerprint, scopeNoteIds } from '../outline.js'
+import { normalizeOutline, mergeOutlinePayload, normalizeComments, findChapter, countWords, totalWords, totalTarget, parseMarkdownHeadings, flattenOutline, draftFingerprint, commentFingerprint, scopeNoteIds } from '../outline.js'
 import { HttpError } from '../http.js'
 import { openSse } from '../sse.js'
 import { str } from '../util.js'
@@ -180,7 +180,8 @@ export function createOutlineHandlers(shared) {
         store.saveOutline(id, chapters)
         project.outlineRevision = currentRevision + 1
         store.saveProject(project)
-        return { chapters, imported: parsed.length, wordCount: totalWords(chapters), revision: project.outlineRevision }
+        // imported = 顶层章节数（一级章节），importedTotal = 含子节的全部节点数；客户端 toast 两个数都说清楚
+        return { chapters, imported: parsed.length, importedTotal: flattenOutline(parsed).length, wordCount: totalWords(chapters), revision: project.outlineRevision }
       })
     },
 

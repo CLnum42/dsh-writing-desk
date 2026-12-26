@@ -150,16 +150,26 @@
       return { dropped, changed }
     }
 
+    /** 去掉摘录里的行内 Markdown 标记（加粗 **x** / 斜体 *x* / 行内代码 / 链接），与正文渲染保持一致。 */
+    function commentSnippetPlainText(raw) {
+      return String(raw || '')
+        .replace(/\*\*([^*\n]+)\*\*/g, '$1')
+        .replace(/__([^_\n]+)__/g, '$1')
+        .replace(/\*([^*\n]+)\*/g, '$1')
+        .replace(/`([^`\n]+)`/g, '$1')
+        .replace(/\[([^\]\n]+)\]\([^)\n]+\)/g, '$1')
+    }
+
     /** 取注释对应的上下文摘录：优先取标记前后的当前正文，其次用创建时保存的 quote。 */
     function commentContextQuote(chapter, comment, item) {
       const text = String((chapter && chapter.draft) || '')
       if (item) {
-        const before = text.slice(Math.max(0, item.start - 40), item.start).replace(/\[\^\d{1,4}\]/g, '').replace(/\s+/g, ' ').trim()
-        const after = text.slice(item.end, item.end + 24).replace(/\[\^\d{1,4}\]/g, '').replace(/\s+/g, ' ').trim()
+        const before = commentSnippetPlainText(text.slice(Math.max(0, item.start - 40), item.start)).replace(/\[\^\d{1,4}\]/g, '').replace(/\s+/g, ' ').trim()
+        const after = commentSnippetPlainText(text.slice(item.end, item.end + 24)).replace(/\[\^\d{1,4}\]/g, '').replace(/\s+/g, ' ').trim()
         const ctx = [before.slice(-28), after].filter(Boolean).join(' ').trim()
         if (ctx) return (before ? '…' : '') + ctx + (after ? '' : '…')
       }
-      return comment.quote || '正文标记已移除'
+      return commentSnippetPlainText(comment.quote) || '正文标记已移除'
     }
 
     /** 在选区 / 光标处插入 [^n] 并新建一条注释。返回 { chapter, comment }。 */
@@ -172,7 +182,7 @@
         pos = Math.max(0, Math.min(text.length, selection.start))
         const end = typeof selection.end === 'number' ? Math.max(pos, Math.min(text.length, selection.end)) : pos
         pos = end  // 标记放在选区末尾，正文原文不动
-        const rawSel = text.slice(Math.max(0, Math.min(text.length, selection.start)), end).replace(/\s+/g, ' ').trim()
+        const rawSel = commentSnippetPlainText(text.slice(Math.max(0, Math.min(text.length, selection.start)), end)).replace(/\s+/g, ' ').trim()
         if (rawSel) quote = rawSel.slice(0, 120)
       } else {
         const c = caretOffset(chapter)
@@ -183,7 +193,7 @@
         if (pos > p.start && pos < p.end) { pos = p.end; break }
       }
       if (!quote) {
-        const before = text.slice(Math.max(0, pos - 36), pos).replace(/\[\^\d{1,4}\]/g, '').replace(/\s+/g, ' ').trim()
+        const before = commentSnippetPlainText(text.slice(Math.max(0, pos - 36), pos)).replace(/\[\^\d{1,4}\]/g, '').replace(/\s+/g, ' ').trim()
         if (before) quote = before.slice(-36)
       }
       const list = commentsOf(chapter)

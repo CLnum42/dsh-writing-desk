@@ -458,7 +458,7 @@
           h('div', { class: 'wd-ac-detail-body wd-ac-detail-howto' }, citeIssueHowtoText(item.reason)),
         ),
         footer: [
-          h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '关闭'),
+          h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '知道了'),
           item.chapterId
             ? h('button', { class: 'wd-btn wd-btn-primary', type: 'button', onClick: () => { closeAllModals(); gotoCiteIssueFix(item) } }, S.ui.mode === 'body' ? '在全稿定位并处理' : '去这一节定位')
             : null,
@@ -495,7 +495,7 @@
                 h('div', { class: 'wd-form-hint', style: { marginTop: '8px' } }, '点击条目查看原因并去对应章节处理；「缺失」导出时显示为 [?缺失文献:键]。'),
               )
             : h('div', { class: 'wd-dialog-text' }, '没有发现引用问题。'),
-          footer: [h('button', { class: 'wd-btn', onClick: () => closeModal() }, '关闭')],
+          footer: [h('button', { class: 'wd-btn', onClick: () => closeModal() }, '知道了')],
         })
       } catch (e) { toast(e.message, 'err') }
     }

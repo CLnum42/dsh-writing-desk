@@ -10,12 +10,14 @@
         title: '按文献类型、主题标签筛选（可多选）', 'aria-haspopup': 'dialog', 'aria-expanded': 'false',
         onClick: () => openLibFilterPop(filterBtn, (box, refresh, foot) => renderFilterPop(box, refresh, foot)),
       }, ic('select', 13), '筛选', filterBadge, ic('down', 11))
-      const syncBtn = h('button', {
+      // 未绑定 Zotero 集合的本地项目没有可同步的对象：隐藏「同步」按钮，避免给出“已同步 0 条”的假成功反馈
+      const zoteroBound = !!(S.data.project && S.data.project.zotero && S.data.project.zotero.collectionKey)
+      const syncBtn = zoteroBound ? h('button', {
         class: 'wd-btn wd-btn-sm wd-ref-sync-btn', type: 'button', dataset: { refSyncZotero: '1' },
         title: '同步 Zotero 书目与集合目录（不改正文）',
         'aria-label': '同步 Zotero 文献',
         onClick: () => runRefSyncFromZotero(syncBtn),
-      }, ic('refresh', 13), '同步')
+      }, ic('refresh', 13), '同步') : null
       // 栏头右端操作簇：列表模式动作「筛选」+ 类别主操作「同步」（导入中心在笔记清单栏头「导入」）
       const refActions = h('div', { class: 'wd-note-actions' }, filterBtn, syncBtn)
       const listEl = h('div', { class: 'wd-left-list wd-scroll', 'data-scroll-key': 'list-refs' })

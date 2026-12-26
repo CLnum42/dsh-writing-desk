@@ -409,7 +409,7 @@ const ASSISTANT_MEMORY_KIND_OPTIONS = [
       )
       showModal({
         title: `项目约定（${(assistantV2State.memories || []).length} 条已确认）`, width: 640, content,
-        footer: [h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '关闭')],
+        footer: [h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '知道了')],
       })
     }
 
@@ -464,7 +464,7 @@ const ASSISTANT_MEMORY_KIND_OPTIONS = [
         area,
         h('div', { class: 'wd-aw-item-actions' }, btn),
       )
-      showModal({ title: '审稿意见 → 任务 → 回应稿', width: 660, content, footer: [h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '关闭')] })
+      showModal({ title: '审稿意见 → 任务 → 回应稿', width: 660, content, footer: [h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '知道了')] })
     }
 
     async function assistantV2GenerateResponseLetter(art) {
@@ -587,7 +587,7 @@ const ASSISTANT_MEMORY_KIND_OPTIONS = [
           h('div', { class: 'wd-set-inline' }, qIn, searchBtn),
           resultBox,
         ),
-        footer: [h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '关闭')],
+        footer: [h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '知道了')],
       })
       try { if (modal && modal.querySelector) setTimeout(() => { try { qIn.focus() } catch { /* ignore */ } }, 30) } catch { /* ignore */ }
     }

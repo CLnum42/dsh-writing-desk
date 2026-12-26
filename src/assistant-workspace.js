@@ -4,7 +4,7 @@ import {
   WORKSPACE_SCOPE_LIMIT, WORKSPACE_SCOPE_READ_LIMIT,
   cleanText, trimText, cleanId, cleanIso, nowIso, idFor, safeObject, fitsPayload, recentFirstByUpdatedAt,
   normalizeAssistantWorkspace, normalizeArtifact, normalizeArtifactItem, normalizeMessage, normalizePinList, normalizeScope,
-  normalizeContextPresets, WORKSPACE_CONTEXT_PRESETS_LIMIT,
+  normalizeContextPresets, WORKSPACE_CONTEXT_PRESETS_LIMIT, normalizeWorkspaceObject,
 } from './assistant-workspace-schema.js'
 
 export * from './assistant-workspace-schema.js'
@@ -45,10 +45,16 @@ export function createAssistantSession(workspace, opts = {}, { id, now = nowIso(
     writing: opts.context.writing !== false,
     webSearch: opts.context.webSearch === true,
   } : null
+  let sessionObject = null
+  if (opts.object != null) {
+    sessionObject = normalizeWorkspaceObject(opts.object)
+    if (!sessionObject) fail('ASSISTANT_OBJECT_INVALID', '写作上下文对象无效')
+  }
   const session = {
     id: sid, title: trimText(opts.title, 120) || '新对话', createdAt: at, updatedAt: at, messages: [],
     ...(scope ? { scope } : {}),
     ...(contextOptions ? { contextOptions } : {}),
+    ...(sessionObject ? { object: sessionObject } : {}),
   }
   const next = fresh(doc, at)
   next.sessions = [...doc.sessions, session]
@@ -66,7 +72,13 @@ export function updateAssistantSession(workspace, sid, patch = {}, { now = nowIs
   const hasPinned = Object.prototype.hasOwnProperty.call(patch, 'pinned')
   const hasScope = Object.prototype.hasOwnProperty.call(patch, 'scope')
   const hasContext = Object.prototype.hasOwnProperty.call(patch, 'context')
-  if (!hasTitle && !hasActive && !hasPins && !hasPinned && !hasScope && !hasContext) fail('ASSISTANT_SESSION_PATCH_EMPTY', '没有可更新的会话字段')
+  const hasObject = Object.prototype.hasOwnProperty.call(patch, 'object')
+  if (!hasTitle && !hasActive && !hasPins && !hasPinned && !hasScope && !hasContext && !hasObject) fail('ASSISTANT_SESSION_PATCH_EMPTY', '没有可更新的会话字段')
+  let sessionObject = null
+  if (hasObject && patch.object != null) {
+    sessionObject = normalizeWorkspaceObject(patch.object)
+    if (!sessionObject) fail('ASSISTANT_OBJECT_INVALID', '写作上下文对象无效')
+  }
   if (hasContext && (!patch.context || typeof patch.context !== 'object' || Array.isArray(patch.context))) fail('ASSISTANT_CONTEXT_INVALID', '上下文开关格式无效')
   if (hasTitle && !String(patch.title || '').trim()) fail('ASSISTANT_SESSION_TITLE_EMPTY', '会话标题不能为空')
   if (hasPinned && typeof patch.pinned !== 'boolean') fail('ASSISTANT_SESSION_PINNED_INVALID', '星标必须是布尔值')
@@ -93,6 +105,10 @@ export function updateAssistantSession(workspace, sid, patch = {}, { now = nowIs
   if (hasPinned) {
     if (patch.pinned) next.sessions[i].pinned = true
     else delete next.sessions[i].pinned
+  }
+  if (hasObject) {
+    if (sessionObject) next.sessions[i].object = sessionObject
+    else delete next.sessions[i].object
   }
   if (hasContext) {
     const cur = next.sessions[i].contextOptions || { writing: true, webSearch: false }

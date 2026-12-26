@@ -146,7 +146,7 @@ async function runImport(serverChapters, markdown) {
   const { S, calls } = await runImport(serverChapters, '# 一级\n## 二级\n### 三级')
   check('导入大纲（未超三级）：不触发额外保存，同步基线与当前大纲一致',
     calls.scheduleSave === 0 && treeDepth(S.data.outline) === 3 && treeDepth(calls.syncedSnapshot) === 3
-      && calls.toast.some(t => String(t.msg).includes('已导入 4 个章节') && !String(t.msg).includes('拍平')),
+      && calls.toast.some(t => String(t.msg).includes('已导入 4 个一级章节') && !String(t.msg).includes('拍平')),
     { scheduled: calls.scheduleSave, toast: calls.toast })
 }
 

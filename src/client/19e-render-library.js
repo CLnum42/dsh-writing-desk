@@ -284,9 +284,15 @@
       const r = await updateNoteProcessedRequest(pid, noteId, processed ? now : null)
       const stamp = processed ? ((r && r.note && r.note.processedAt) || now) : null
       const local = (S.data.notes || []).find(n => n.id === noteId)
-      if (local) local.processedAt = stamp
       const cached = S.cache.noteFull && S.cache.noteFull[noteId]
-      if (cached && typeof cached === 'object') cached.processedAt = stamp
+      if (r && r.note) {
+        // 服务端写 processedAt 也会推进 updatedAt：用回包整体替换摘要（含 updatedAt），并同步详情里的并发基线
+        replaceNoteSummary(noteId, r.note)
+        if (cached && typeof cached === 'object') S.cache.noteFull[noteId] = { ...cached, ...r.note }
+      } else if (local) {
+        local.processedAt = stamp
+        if (cached && typeof cached === 'object') cached.processedAt = stamp
+      }
       return r && r.note
     }
 

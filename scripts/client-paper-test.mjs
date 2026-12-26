@@ -573,7 +573,7 @@ check('CRLF 换行也能切出 2 块', crlf.length === 2 && crlf[0].text === 'a\
     !/笔记」视图的「引用」/.test(read('12b-cite-picker.js') + read('14-actions-materials.js') + read('19ua-rich-pops.js') + read('19ua1-rich-pops.js') + read('19d-render-materials.js') + read('19r-body-flow.js') + read('19r2-body-cites.js'))
       && /① 素材的「文献」里点「同步 Zotero 集合」/.test(read('12b-cite-picker.js')) && /① 素材的「文献」里点「同步 Zotero 集合」/.test(read('19ua-rich-pops.js'))
       && /① 素材的「文献」里点「同步 Zotero 集合」/.test(read('19ua1-rich-pops.js')) && /① 素材的「文献」里点「同步 Zotero 集合」/.test(read('14-actions-materials.js'))
-      && /title: '全稿还没有引用文献'/.test(read('19r2-body-cites.js')))
+      && /title: tr\('全稿还没有引用文献'\)/.test(read('19r2-body-cites.js')))
 }
 
 {

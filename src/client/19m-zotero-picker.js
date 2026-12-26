@@ -533,7 +533,7 @@
             importZoteroNotes()
           },
         }, '全部导入…'),
-        h('button', { class: 'wd-btn', onClick: () => closeModal() }, '关闭'),
+        h('button', { class: 'wd-btn', onClick: () => closeModal() }, '知道了'),
         h('button', {
           class: 'wd-btn wd-btn-primary',
           disabled: !n || st.adopting || st.loading,

@@ -487,7 +487,7 @@
         onClose: () => { if (debounce) { clearTimeout(debounce); debounce = null } state.seq++ },
         footer: [
           h('div', { class: 'wd-modal-foot-left wd-bs-foot-hint' }, h('kbd', null, '↑↓'), ' 选择 ', h('kbd', null, 'Enter'), ' 定位 / 搜索 ', h('kbd', null, 'Esc'), ' 关闭'),
-          h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '关闭'),
+          h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '知道了'),
         ],
       })
       paintControls()

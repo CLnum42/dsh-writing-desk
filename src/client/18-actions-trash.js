@@ -174,7 +174,7 @@
             } catch (e) { toast(e.message || '清空失败', 'err') }
           } }, ic('trash', 13), '清空回收站'),
           h('button', { class: 'wd-btn', onClick: () => reload() }, ic('refresh', 13), '刷新'),
-          h('button', { class: 'wd-btn', onClick: () => closeModal() }, '关闭'),
+          h('button', { class: 'wd-btn', onClick: () => closeModal() }, '知道了'),
         ],
       })
     }
@@ -432,7 +432,7 @@
             })
           } }, ic('download', 13), S.data.project ? '立即导出当前项目备份包' : '立即备份全部项目'),
           h('button', { class: 'wd-btn', onClick: () => { closeModal(true); openSettingsPanel('backup') } }, ic('settings', 13), '备份设置'),
-h('button', { class: 'wd-btn', onClick: () => closeModal() }, '关闭'),
+h('button', { class: 'wd-btn', onClick: () => closeModal() }, '知道了'),
         ],
       })
     }

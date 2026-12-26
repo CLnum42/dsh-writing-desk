@@ -334,6 +334,14 @@
           return
         }
         task.status = task.error ? 'error' : 'done'
+        // Q-19：还没开始生成就被服务端拒绝（例如本节没有挂接笔记）时，不进入假的「结果预览」卡，留在配置面板并提示原因
+        if (task.status === 'error' && !String(task.text || '').trim() && !task.applyOptions.length && !task.targetFingerprint) {
+          const msg = task.error || '这次无法生成'
+          S.transient.aiwTask = null
+          renderAiWritingPanel()
+          toast(msg, 'warn')
+          return
+        }
         renderAiWritingPanel()
       } catch (e) {
         if (S.transient.aiwTask !== task) return
@@ -344,6 +352,13 @@
         }
         task.status = 'error'
         task.error = e && e.message ? e.message : String(e)
+        if (!String(task.text || '').trim() && !task.applyOptions.length && !task.targetFingerprint) {
+          const msg = task.error || '这次无法生成'
+          S.transient.aiwTask = null
+          renderAiWritingPanel()
+          toast(msg, 'warn')
+          return
+        }
         renderAiWritingPanel()
       }
     }

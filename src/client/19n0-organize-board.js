@@ -86,10 +86,24 @@
             type: 'button',
             title: '章节操作',
             'aria-label': '章节操作',
-            onClick: e => openMenu(e.currentTarget, [
-              { label: `打开这一${lvl}`, icon: 'pen', onClick: () => boardOpenChapter(hit.node) },
-              { label: '重命名', hint: '双击标题', icon: 'note', disabled: archived, onClick: () => { if (!(startOutlineRename(hit.node.id))) boardRenameChapter(hit.node) } },
-            ], 'right'),
+            onClick: e => {
+              // 与目录行 ⋯ 菜单能力一致：打开 / 新建同级与子章节 / 重命名 / 上移下移 / 删除
+              const flatAll = flatten(S.data.outline || [])
+              const idx = flatAll.findIndex(x => x.node.id === hit.node.id)
+              const canChild = (hit.depth || 0) + 1 < OUTLINE_MAX_DEPTH
+              openMenu(e.currentTarget, [
+                { label: `打开这一${lvl}`, icon: 'pen', onClick: () => boardOpenChapter(hit.node) },
+                { divider: true },
+                { label: '新建同级章节', hint: '⇧Enter', icon: 'plus', disabled: archived, onClick: () => addSiblingChapter(hit.node.id) },
+                { label: canChild ? '新建子章节' : '新建子章节（已是第三级）', icon: 'plus', disabled: archived || !canChild, onClick: () => addChapter(hit.node.id) },
+                { label: '重命名', hint: '双击标题', icon: 'note', disabled: archived, onClick: () => { if (!(startOutlineRename(hit.node.id))) boardRenameChapter(hit.node) } },
+                { divider: true },
+                { label: '上移', hint: '⌥↑', icon: 'up', disabled: archived || idx <= 0, onClick: () => moveChapter(hit.node.id, -1) },
+                { label: '下移', hint: '⌥↓', icon: 'down', disabled: archived || idx < 0 || idx >= flatAll.length - 1, onClick: () => moveChapter(hit.node.id, 1) },
+                { divider: true },
+                { label: '删除章节', hint: '⌘⌫', icon: 'trash', disabled: archived, onClick: () => deleteChapter(hit.node.id) },
+              ], 'right')
+            },
           }, ic('more', 13)),
         ),
         sections.map(sec => boardPlanSection(sec)),
@@ -140,24 +154,41 @@
       return fmtTime(iso)
     }
 
+    /** 未整理笔记被「未整理不进正文候选」隐藏时的常驻说明：默认态也显示，带「去整理」入口。 */
+    function boardHiddenInboxHint(count) {
+      if (!count) return null
+      const hidden = writingHideInboxEnabled() ? authorNotes().filter(noteInInbox) : []
+      const first = hidden[0]
+      return h('div', { class: 'wd-form-hint wd-board-hidden-hint', dataset: { boardHiddenHint: '1' } },
+        `已隐藏 ${count} 条未整理笔记（只影响 ② 大纲候选，① 素材仍显示全部）。在「设置 → 写作习惯」关闭「未整理不进正文候选」可全部显示。`,
+        first ? h('button', {
+          class: 'wd-linkbtn', type: 'button', style: { marginLeft: '6px' },
+          title: `打开未整理笔记「${first.title || '未命名笔记'}」，在这里标为已整理`,
+          onClick: e => { e.stopPropagation(); openLibDetail('note', first.id) },
+        }, '去整理') : null,
+      )
+    }
+
     function boardPoolItems(list, key, canDrop) {
       const poolHasNotes = (authorNotes().length) > 0
       if (!poolHasNotes) return emptyState({ icon: 'note', title: '还没有笔记', hint: '点右上角 ⋯ 新建笔记，或从 ① 素材导入 / 把批注转为笔记。' })
+      const hiddenInbox = writingHideInboxEnabled() ? authorNotes().filter(noteInInbox).length : 0
       if (!list.length) {
-        const hiddenInbox = writingHideInboxEnabled() ? authorNotes().filter(noteInInbox).length : 0
         const hint = hiddenInbox
           ? `已隐藏 ${hiddenInbox} 条未整理笔记；在「设置 → 写作习惯」关闭「未整理不进正文候选」可显示。`
           : (S.ui.boardHideUsed ? '关闭上方「只看未归类」可显示已挂章节的笔记。' : undefined)
-        return emptyState({ icon: S.ui.boardHideUsed ? 'check' : 'search', title: S.ui.boardHideUsed ? '没有未归类的笔记。' : '没有匹配的笔记。', hint })
+        return [emptyState({ icon: S.ui.boardHideUsed ? 'check' : 'search', title: S.ui.boardHideUsed ? '没有未归类的笔记。' : '没有匹配的笔记。', hint }), hiddenInbox ? boardHiddenInboxHint(hiddenInbox) : null]
       }
       // 同一来源连续出现时，后续卡片不再重复来源行（与 ① 素材清单同一套去重口径）
       let prevSrc = null
-      return list.map(n => {
+      const rows = list.map(n => {
         const src = boardSourceLabel(n) || ''
         const hideSource = !!src && src === prevSrc
         prevSrc = src || null
         return boardPoolRow(n, key, canDrop, { hideSource })
       })
+      // 列表非空时也常驻提示被隐藏的未整理笔记，避免页签数字与列表条数对不上却无说明
+      return [...rows, boardHiddenInboxHint(hiddenInbox)]
     }
 
     /** 右栏的一行：可拖到中栏对应小节（= 挂到该节点），行尾 ＋ / ✓ 是键盘可达的同一动作（挂到当前选中节点）。 */
@@ -196,7 +227,7 @@
             isNoteTruncated(n) ? h('span', { class: 'wd-badge wd-badge-err', title: '导入时只拿到一小段内容，可能被截断' }, '内容异常') : null,
             n.edited ? h('span', { class: 'wd-badge wd-badge-warn', title: '你手动修改过，重新导入 Zotero 时会保留你的修改' }, '已修改') : null,
             inScope ? h('span', { class: 'wd-badge wd-badge-ok', title: inChapter ? `已经挂在「${boardColTitle(key)}」` : '已经挂在当前大纲范围内的小节下' }, inChapter ? '在本章' : '在本节') : null,
-            others.length ? h('span', { class: 'wd-badge', title: '已挂在：' + others.map(x => x.node.title || '未命名章节').join('、') }, `已用于 ${others.length} 章`) : null,
+            others.length ? h('span', { class: 'wd-badge', title: '已挂在：' + others.map(x => x.node.title || '未命名章节').join('、') }, `已用于 ${others.length} 节`) : null,
             (n.tags || []).slice(0, 2).map(t => h('span', null, '#' + t)),
             h('span', null, boardNoteTime(n.updatedAt)),
           ),
@@ -204,8 +235,8 @@
         key ? h('button', {
           class: 'wd-iconbtn wd-li-link' + (inChapter ? ' linked' : ''),
           type: 'button', disabled: archived,
-          title: archived ? '项目已归档，当前为只读；取消归档后才能修改章节关联' : (inChapter ? `已挂在「${boardColTitle(key)}」，点击移出` : `挂到「${boardColTitle(key)}」（不写入正文）`),
-          'aria-label': inChapter ? '从本章材料移出' : '挂到本章材料',
+          title: archived ? '项目已归档，当前为只读；取消归档后才能修改章节关联' : (inChapter ? `已挂在「${boardColTitle(key)}」，点击移出材料（同时移除规划稿里的笔记链接，可撤销）` : `挂到「${boardColTitle(key)}」的材料（会同时在规划稿补上笔记链接，不写入正文）`),
+          'aria-label': inChapter ? '从本章材料移出（同时移除规划稿链接）' : '挂到本章材料',
           onClick: e => { e.stopPropagation(); boardToggleChapter(n.id, key) },
         }, ic(inChapter ? 'check' : 'plus', 13)) : (boardColumns().length ? (() => {
           const titles = linkedChapterTitles(n.id)

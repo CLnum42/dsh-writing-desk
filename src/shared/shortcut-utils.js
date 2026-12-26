@@ -9,6 +9,7 @@ export const SHORTCUT_ACTION_DEFS = [
   { id: 'quickJump', label: '快速跳转 / 命令面板', def: 'Mod+KeyK' },
   { id: 'bookSearch', label: '全书搜索与替换', def: 'Mod+Alt+KeyF' },
   { id: 'aiDrawer', label: '打开 / 关闭全局 AI 助手', def: 'Mod+Alt+KeyA' },
+  { id: 'bold', label: '正文 / 规划加粗', def: 'Mod+Alt+KeyB' },
   { id: 'focus', label: '专注模式（收起两侧栏）', def: 'Mod+Backslash' },
   { id: 'shortcutsHelp', label: '快捷键速查', def: 'Mod+Slash' },
   { id: 'seg1', label: '① 素材', def: 'Mod+Digit1' },

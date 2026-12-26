@@ -445,6 +445,8 @@ export function normalizeAssistantWorkspace(raw, { now = nowIso() } = {}) {
       }
     }
     if (rs.pinned === true) sessionOut.pinned = true
+    const sessionObject = normalizeWorkspaceObject(rs.object)
+    if (sessionObject) sessionOut.object = sessionObject
     sessions.push(sessionOut)
   }
   if (sessions.length > WORKSPACE_SESSIONS_LIMIT) {

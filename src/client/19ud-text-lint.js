@@ -170,7 +170,7 @@
         footer: [
           h('button', { class: 'wd-btn', type: 'button', onClick: () => openTerminologyModal() }, '管理统一用词…'),
           h('button', { class: 'wd-btn wd-btn-primary', type: 'button', onClick: () => { runTextLint(); } }, ic('refresh', 13), '重新体检'),
-          h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '关闭'),
+          h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '知道了'),
         ],
         onClose: () => { S.transient.textLintModalBody = null },
       })

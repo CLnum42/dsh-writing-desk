@@ -236,10 +236,33 @@
     /** ⌘K：在正文光标处插入「[[」并立即唤起文献选择器（有选区时替换选区）。 */
     function openCitePickerAtCaret() {
       if (!S.data.project) return
-      const chapterId = S.ui.selectedChapterId
+      // ③ 章节 / ④ 全稿用富文本编辑器（没有 textarea）：优先找当前聚焦的富文本编辑器，在其光标处插入 `[[` 触发文献候选
+      let richEntry = null
+      try {
+        if (typeof activeRichBodyEntry === 'function') richEntry = activeRichBodyEntry()
+        if (!richEntry) {
+          const ae = document.activeElement
+          for (const en of Array.from(S.transient.richChapterEditors && S.transient.richChapterEditors.values ? S.transient.richChapterEditors.values() : [])) {
+            const dom = en && en.handle && en.handle.view && en.handle.view.dom
+            if (dom && (en.handle.view.hasFocus && en.handle.view.hasFocus() || dom.contains(ae))) { richEntry = en; break }
+          }
+        }
+      } catch { richEntry = null }
+      if (richEntry && richEntry.handle && richEntry.handle.view) {
+        const view = richEntry.handle.view
+        try {
+          const sel = view.state.selection
+          view.dispatch(view.state.tr.insertText('[[', sel.from, sel.to).scrollIntoView())
+          view.focus()
+          try { scheduleSave() } catch { /* ignore */ }
+          try { syncRichInlineCite(richEntry.handle, richEntry.chapter || null) } catch { /* ignore */ }
+          return
+        } catch { /* 富文本插入失败时继续走纯文本兜底 */ }
+      }
+      const chapterId = (richEntry && richEntry.chapter && richEntry.chapter.id) || S.ui.selectedChapterId
       const hit = chapterId ? findChapter(S.data.outline, chapterId) : null
       const ta = draftTextareaOf(chapterId)
-      if (!ta || !hit) { toast('先在大纲选择一个章节，并把光标放到这一节的正文里', 'warn'); return }
+      if (!ta || !hit) { toast('先把光标放到正文里，再按 ⇧⌘K 插入文献引用', 'warn'); return }
       const start = typeof ta.selectionStart === 'number' ? ta.selectionStart : ta.value.length
       const end = typeof ta.selectionEnd === 'number' ? ta.selectionEnd : start
       const next = ta.value.slice(0, start) + '[[' + ta.value.slice(end)

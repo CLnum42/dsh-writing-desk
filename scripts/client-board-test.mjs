@@ -506,7 +506,7 @@ function selectChapter(key) {
   check('右栏列出全部 4 条笔记', JSON.stringify(poolRows()) === JSON.stringify(['n4', 'n3', 'n2', 'n1']), poolRows())
   check('右栏不混入 Zotero 批注 n5', !poolRows().includes('n5') && !libRegion().querySelector('.wd-org-row[data-note-id="n5"]'), poolRows())
   check('右栏类型下拉不含「Zotero 批注」', !libRegion().querySelectorAll('.wd-org-pool select option').some(o => textOf(o).includes('Zotero 批注')), libRegion().querySelectorAll('.wd-org-pool select option').map(textOf))
-  check('右栏里已在本章的笔记带「在本章」标记', textOf(poolRow('n4')).includes('在本章') && textOf(poolRow('n2')).includes('已用于 1 章'), [textOf(poolRow('n4')), textOf(poolRow('n2'))])
+  check('右栏里已在本章的笔记带「在本章」标记', textOf(poolRow('n4')).includes('在本章') && textOf(poolRow('n2')).includes('已用于 1 节'), [textOf(poolRow('n4')), textOf(poolRow('n2'))])
   check('右栏行可拖动', poolRow('n3').getAttribute('draggable') === 'true')
   check('右栏不做批量勾选（行里没有勾选框，只有「只看未归类」一个开关）',
     libRegion().querySelectorAll('.wd-org-pool .wd-org-row input').length === 0 &&
@@ -820,7 +820,7 @@ function selectChapter(key) {
   rebuild(); await sleep(20)
 }
 
-/* ── 6) 章节操作只剩打开 / 重命名；中栏没有 AI 工具条 / 页签 / 核心观点 ── */
+/* ── 6) 章节操作与目录行 ⋯ 菜单一致（无 AI 项）；中栏没有 AI 工具条 / 页签 / 核心观点 ── */
 {
   selectChapter('c1')
   rebuild(); await sleep(20)
@@ -828,7 +828,7 @@ function selectChapter(key) {
   const more = head.querySelectorAll('.wd-iconbtn').find(b => b.getAttribute('aria-label') === '章节操作')
   fire(more, 'click', { target: more, currentTarget: more })
   const items = doc.body.querySelectorAll('.wd-menu-item').map(textOf)
-  check('章节操作菜单不再有「生成核心观点」等 AI 项', items.length === 2 && items.some(x => x.includes('打开')) && items.some(x => x.includes('重命名')), items)
+  check('章节操作菜单不再有「生成核心观点」等 AI 项，并与目录行菜单一致（打开 / 新建同级 / 新建子章节 / 重命名 / 删除）', items.length >= 6 && items.some(x => x.includes('打开')) && items.some(x => x.includes('重命名')) && items.some(x => x.includes('新建同级章节')) && items.some(x => x.includes('新建子章节')) && items.some(x => x.includes('删除章节')) && !items.some(x => x.includes('核心观点')), items)
   check('中栏没有 AI 工具条、页签或核心观点编辑区', !middleEl().querySelector('.wd-board-ai') && !middleEl().querySelector('.wd-board-insight') && !middleEl().querySelector('.wd-org-tab') && !middleEl().querySelector('.wd-claim') && !textOf(middleEl()).includes('核心观点'))
   doc.body.querySelectorAll('.wd-menu').forEach(m => m.remove())
 }
@@ -1106,7 +1106,7 @@ function selectChapter(key) {
   await client.switchLibTab('refs')
   check('切到「文献」页签', S.ui.libTab === 'refs', S.ui.libTab)
   rebuild()
-  check('文献页列出文献池全部条目，提供「同步」，不再显示笔记的清单 / 整理开关', libRegion().querySelectorAll('.wd-listitem').length === S.data.refs.length && !libRegion().querySelector('.wd-lib-viewseg') && !!findByText(libRegion(), '.wd-note-actions .wd-btn', '同步'), libRegion().querySelectorAll('.wd-listitem').length)
+  check('文献页列出文献池全部条目；未绑定 Zotero 时不显示无效的「同步」，也不再显示笔记的清单 / 整理开关', libRegion().querySelectorAll('.wd-listitem').length === S.data.refs.length && !libRegion().querySelector('.wd-lib-viewseg') && !findByText(libRegion(), '.wd-note-actions .wd-btn', '同步'), libRegion().querySelectorAll('.wd-listitem').length)
   check('文献页只有「文献」高亮，笔记不高亮', libRegion().querySelector('.wd-lib-cats .wd-lib-cat.active').dataset.libCat === 'refs')
   // 批次 5 #11：「资料」页签已下线，旧 libTab='files' 统一回落到笔记页
   await client.switchLibTab('files')
@@ -1340,14 +1340,14 @@ function selectChapter(key) {
   rebuild()
   check('左栏显式点「第一章」后中栏显示资料板、右栏行可拖动', S.ui.selectedChapterId === 'c1' && S.ui.orgPicked === true && !!middleEl() && !middleEl().classList.contains('gate') && poolRow('n3').getAttribute('draggable') === 'true', { mid: S.ui.selectedChapterId, picked: S.ui.orgPicked, cls: middleEl() && middleEl().className })
 
-  // 详情页脚：显示「挂到章节…」菜单（已挂 1 章），不再有含糊的「挂到本章 / 已在本章」
+  // 详情页脚：显示「挂到章节…」菜单（已挂 1 节），不再有含糊的「挂到本章 / 已在本章」
   S.ui.noteView = 'list'
   S.ui.libDetail = { kind: 'note', id: 'n3' }
   rebuild()
   const foot = libRegion().querySelector('.wd-lib-detail-foot')
   const footText = foot ? textOf(foot) : ''
-  check('笔记详情页脚改成「挂到章节…」菜单按钮，不再显示含糊的「挂到本章 / 已在本章」', !!foot && !/挂到本章|已在本章/.test(footText) && footText.includes('已挂 1 章'), footText)
-  const chBtn = findByText(foot, '.wd-btn', '已挂 1 章')
+  check('笔记详情页脚改成「挂到章节…」菜单按钮，不再显示含糊的「挂到本章 / 已在本章」', !!foot && !/挂到本章|已在本章/.test(footText) && footText.includes('已挂 1 节'), footText)
+  const chBtn = findByText(foot, '.wd-btn', '已挂 1 节')
   fire(chBtn, 'click', { target: chBtn })
   const footMenu = doc.body.querySelector('.wd-menu')
   const items = footMenu ? footMenu.querySelectorAll('.wd-menu-item') : []
@@ -1821,7 +1821,7 @@ function selectChapter(key) {
   fire(headAdd, 'click', { target: headAdd, currentTarget: headAdd })
   let items = doc.body.querySelectorAll('.wd-menu-item').map(textOf)
   let childItem = doc.body.querySelectorAll('.wd-menu-item').find(x => textOf(x).includes('新建子章节'))
-  check('顶部章节菜单有「新建同级节」「新建子章节」', items.some(x => x.includes('新建同级节')) && !!childItem && !childItem.disabled, items)
+  check('顶部章节菜单有「新建同级章节」「新建子章节」', items.some(x => x.includes('新建同级章节')) && !!childItem && !childItem.disabled, items)
   doc.body.querySelectorAll('.wd-menu').forEach(m => m.remove())
   selectChapter('c111')
   rebuild()
@@ -1829,11 +1829,11 @@ function selectChapter(key) {
   fire(headAdd, 'click', { target: headAdd, currentTarget: headAdd })
   childItem = doc.body.querySelectorAll('.wd-menu-item').find(x => textOf(x).includes('新建子章节'))
   check('第三级在顶部菜单里禁用「新建子章节」并说明原因', !!childItem && childItem.disabled === true && textOf(childItem).includes('第三级'), childItem && { t: textOf(childItem), d: childItem.disabled })
-  const sibItem = doc.body.querySelectorAll('.wd-menu-item').find(x => textOf(x).includes('新建同级小节'))
+  const sibItem = doc.body.querySelectorAll('.wd-menu-item').find(x => textOf(x).includes('新建同级章节'))
   fire(sibItem, 'click', { target: sibItem })
   await sleep(20)
   const kids = S.data.outline[0].children[0].children
-  check('菜单「新建同级小节」在选中节点后新建同级（标题按层级）', kids.length === 2 && kids[1].title === '新小节' && S.ui.selectedChapterId === kids[1].id, { kids: kids.map(c => c.title), sel: S.ui.selectedChapterId })
+  check('菜单「新建同级章节」在选中节点后新建同级（标题按层级）', kids.length === 2 && kids[1].title === '新小节' && S.ui.selectedChapterId === kids[1].id, { kids: kids.map(c => c.title), sel: S.ui.selectedChapterId })
   rebuild()
   check('新建的节点出现在左栏并带编号', !!outlineRow(kids[1].id) && textOf(outlineRow(kids[1].id)).includes('1.1.2'), textOf(outlineRow(kids[1].id) || { textContent: '' }))
   check('底部没有新建 / 排序按钮，也不再有键盘图例（图例已收进快捷键一览）', !libRegion().querySelector('.wd-org-newrow') && !libRegion().querySelector('.wd-board-addcol') && !libRegion().querySelector('.wd-org-outline .wd-outline-legend') && !libRegion().querySelector('.wd-org-outline .wd-outline-foot'))

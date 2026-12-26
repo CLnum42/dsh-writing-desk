@@ -52,7 +52,7 @@
         const objectOptions = assistantV2ObjectOptions()
         const objectSel = h('select', { class: 'wd-aw-select wd-aw-object-select', 'aria-label': '本次对象', title: '本次对象：决定助手回答时参照的写作范围', dataset: { awObjectSelect: '1' }, onChange: e => {
           const picked = objectOptions.find(o => o.value === e.currentTarget.value)
-          if (picked) { assistantV2State.object = picked.object; assistantV2State.notice = ''; render() }
+          if (picked) { assistantV2State.object = picked.object; assistantV2State.notice = ''; render(); if (typeof assistantV2PatchSessionObject === 'function') assistantV2PatchSessionObject(picked.object) }
         } })
         for (const o of objectOptions) objectSel.appendChild(h('option', { value: o.value }, o.label))
         objectSel.value = assistantV2ObjectValue(object)
@@ -62,7 +62,7 @@
           ? h('button', {
               class: 'wd-iconbtn wd-aw-object-follow', type: 'button', dataset: { awObjectFollow: '1' },
               title: `用当前：把本次对象设为当前步骤的默认（${assistantV2ObjectLabel(defObj)}）`, 'aria-label': '用当前（把本次对象设为当前步骤的默认）',
-              onClick: () => { assistantV2State.object = defObj; assistantV2State.notice = ''; render() },
+              onClick: () => { assistantV2State.object = defObj; assistantV2State.notice = ''; render(); if (typeof assistantV2PatchSessionObject === 'function') assistantV2PatchSessionObject(defObj) },
             }, ic('check', 13))
           : null
         body.push(h('div', { class: 'wd-aw-object-bar' },

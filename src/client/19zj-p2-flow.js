@@ -221,7 +221,7 @@
       const cards = Array.isArray(payload.cards) ? payload.cards : []
       const groups = Array.isArray(payload.groups) ? payload.groups : []
       const byId = new Map(cards.map(c => [c.id, c]))
-      const rows = cards.slice(0, 30).map(c => h('div', { class: 'wd-aw-p2-card', dataset: { awDigestCard: c.id || '' } },
+      const rows = cards.map(c => h('div', { class: 'wd-aw-p2-card', dataset: { awDigestCard: c.id || '' } },
         h('div', { class: 'wd-aw-art-issue-head' },
           h('span', { class: 'wd-aw-art-tag' }, ASSISTANT_P2_CARD_KIND_LABELS[c.kind] || c.kind || '材料'),
           h('span', null, c.title || c.sourceId || ''),
@@ -243,7 +243,6 @@
           Array.isArray(g.cards) && g.cards.length ? h('div', { class: 'wd-aw-muted' }, '涉及：' + g.cards.map(id => (byId.get(id) || {}).title || id).join('、')) : null,
         ))) : null,
         rows.length ? h('div', { class: 'wd-aw-p2-cards' }, ...rows) : h('div', { class: 'wd-aw-art-empty' }, '没有可用的条目卡片。'),
-        cards.length > 30 ? h('div', { class: 'wd-aw-muted' }, `还有 ${cards.length - 30} 张卡片，完整内容见成果 payload。`) : null,
         h('div', { class: 'wd-aw-art-actions' },
           h('button', {
             class: 'wd-aw-mini-btn', type: 'button', dataset: { awDigestSaveNote: '1' }, disabled: !!assistantV2State.busy || !cards.length,

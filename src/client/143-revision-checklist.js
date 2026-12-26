@@ -347,7 +347,7 @@
           h('button', { class: 'wd-btn', type: 'button', onClick: () => { openTerminologyModal(); } }, '管理统一用词…'),
           h('span', { class: 'grow' }),
           h('button', { class: 'wd-btn', type: 'button', onClick: () => { runTextLint(); paint(); refreshChecksSurface(); try { refreshInlineLintMarksForEditors() } catch { /* ignore */ } } }, ic('refresh', 13), '重新体检'),
-          h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '关闭'),
+          h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '知道了'),
         ],
       })
     }

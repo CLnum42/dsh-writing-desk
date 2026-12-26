@@ -78,7 +78,7 @@ function openZoteroShotPicker(target) {
     footer: [
       h('span', { class: 'wd-form-hint' }, '点选后才固化到项目文件库'),
       h('span', { class: 'grow' }),
-      h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '关闭'),
+      h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '知道了'),
     ],
   })
   if (!notes.length) {

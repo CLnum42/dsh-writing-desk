@@ -123,7 +123,7 @@
         footer: [
           h('span', { class: 'grow' }),
           h('button', { class: 'wd-btn', title: '用系统默认程序打开这份原文件', onClick: () => openExternal('file', file.id) }, ic('external', 13), '用默认应用打开原文件'),
-          h('button', { class: 'wd-btn', onClick: () => closeModal() }, '关闭'),
+          h('button', { class: 'wd-btn', onClick: () => closeModal() }, '知道了'),
         ],
       })
       const render = (text) => {

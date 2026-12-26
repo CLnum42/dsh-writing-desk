@@ -442,7 +442,7 @@
           h('button', { class: 'wd-btn wd-btn-sm', type: 'button', onClick: () => { closeModal(true); openSettingsPanel('style-profile') } }, ic('settings', 12), '编辑导出格式…'),
           h('span', { class: 'grow' }),
           h('button', { class: 'wd-btn', type: 'button', onClick: () => { paint(); refreshChecksSurface() } }, ic('refresh', 13), '重新检查'),
-          h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '关闭'),
+          h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '知道了'),
         ],
       })
     }
@@ -581,7 +581,7 @@
         content: renderWordLayoutPreviewContent(result),
         footer: [
           h('span', { class: 'wd-form-hint', style: { marginRight: 'auto' } }, '请在 Word / Pages 中打开最终 DOCX 确认分页与字体。'),
-          h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '关闭'),
+          h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '知道了'),
         ],
       })
     }

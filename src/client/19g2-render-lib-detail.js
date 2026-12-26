@@ -97,11 +97,8 @@
         st.templateUntouched = false
         st.title = titleInput.value
         if (contentArea) { st.content = contentArea.value; st.doc = markdownToRichDoc(st.content) }
-        if (!st.dirty || st.error) {
-          st.dirty = true
-          st.error = ''
-          if (st.conflict) st.conflict = false
-        }
+        if (!st.dirty) st.dirty = true
+        if (!st.conflict && st.error) st.error = ''
         paintState()
         scheduleAutoSave()
       }
@@ -122,7 +119,7 @@
               onClick: () => {
                 setTags(getTags().filter(x => x !== t))
                 st.dirty = true
-                if (st.error) st.error = ''
+                if (!st.conflict && st.error) st.error = ''
                 paintChips()
                 paintState()
                 scheduleAutoSave()
@@ -162,7 +159,7 @@
         if (next.length !== cur.length) {
           setTags(next)
           st.dirty = true
-          if (st.error) st.error = ''
+          if (!st.conflict && st.error) st.error = ''
           paintChips()
           paintState()
           scheduleAutoSave()
@@ -181,10 +178,12 @@
         if (!ok) { paintState(); return false }
         if (S.transient.libDetailState === st) {
           st.savedAt = new Date().toISOString()
-          const saved = (S.data.notes || []).find(n => n.id === st.id)
-          if (saved && saved.updatedAt) st.baseUpdatedAt = saved.updatedAt
         }
         paintState()
+        // 顶栏保存圆点 / 时间与步骤计数跟随笔记保存刷新（此前只刷新页内那个时间，顶栏停在旧值）
+        try { S.transient.lastSavedAt = new Date().toISOString(); if (S.transient.saveState !== 'saving') S.transient.saveState = 'saved'; if (typeof updateSaveIndicator === 'function') updateSaveIndicator(); if (typeof refreshFlowNavBadges === 'function') refreshFlowNavBadges() } catch { /* ignore */ }
+        // 保存期间又有输入（st.dirty 仍为 true）：立刻再排一次自动保存，不把尾部输入漏在防抖之外
+        if (st.dirty) scheduleAutoSave()
         // 只刷新左侧清单与左栏计数，不重建正在编辑的详情区（保住焦点与 ProseMirror 实例）
         if (S.transient.libListRefresh) { try { S.transient.libListRefresh() } catch { /* ignore */ } }
         if (S.transient.libNavRefresh) { try { S.transient.libNavRefresh() } catch { /* ignore */ } }
@@ -224,7 +223,7 @@
           if (cur.length) {
             setTags(cur.slice(0, -1))
             st.dirty = true
-            if (st.error) st.error = ''
+            if (!st.conflict && st.error) st.error = ''
             paintChips()
             paintState()
             scheduleAutoSave()
@@ -272,7 +271,7 @@
         title: archived ? '项目已归档，当前为只读；取消归档后才能修改章节关联' : (chapterTitles.length ? `已挂在：${chapterTitles.join('、')}。点击勾选 / 取消（不改正文）` : '选择要挂的章节（不改正文）'),
         'aria-haspopup': 'menu',
         onClick: e => { if (!st.id) return; openMenu(e.currentTarget, noteChapterMenuItems(st.id), 'right') },
-      }, ic(chapterTitles.length ? 'link' : 'plus', 13), chapterTitles.length ? `已挂 ${chapterTitles.length} 章 ▾` : '挂到章节…')
+      }, ic(chapterTitles.length ? 'link' : 'plus', 13), chapterTitles.length ? `已挂 ${chapterTitles.length} 节 ▾` : '挂到章节…')
       if (!st.id) chapterBtn.style.display = 'none'
       const insertBtn = st.id && !inOrganizeView() ? h('button', {
         class: 'wd-btn wd-btn-sm',

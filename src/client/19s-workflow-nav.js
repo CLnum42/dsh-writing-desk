@@ -157,7 +157,7 @@
       }
       patch(0, tr('收件箱 {inbox} 条（未整理）· 已整理 {processed} 条 · 已挂章节 {linked} 条', { inbox: ic.inbox, processed: ic.processed, linked: ic.linked }), ic.inbox > 0)
       patch(1, tr('未归类 {unclassified} 条笔记还没挂到任何节点（在 ① 素材里处理）', { unclassified: ic.unclassified }), ic.unclassified > 0)
-      patch(2, tr('{todo} 节还没写', { todo }), todo > 0)
+      patch(2, tn('{todo} 节还没写', todo, { todo }), todo > 0)
       const issues = clientIssues().total
       patch(3, tr('{tip} · 引用问题 {issues}', { tip: un.tip, issues }), un.count > 0 || issues > 0)
       // 连接线：前一步没有待办 = 已走过段（强调色 30%），否则保持中性。
@@ -175,7 +175,7 @@
       const meta = {
         inbox: { tip: tr('收件箱 {inbox} 条（未整理）· 已整理 {processed} 条 · 已挂章节 {linked} 条', { inbox: c.inbox, processed: c.processed, linked: c.linked }), pending: c.inbox > 0 },
         organize: { tip: tr('未归类 {unclassified} 条笔记还没挂到任何节点（在 ① 素材里处理）', { unclassified: c.unclassified }), pending: c.unclassified > 0 },
-        draft: { tip: tr('{todo} 节还没写', { todo: c.todo }), pending: c.todo > 0 },
+        draft: { tip: tn('{todo} 节还没写', c.todo, { todo: c.todo }), pending: c.todo > 0 },
         body: { tip: tr('{tip} · 引用问题 {issues}', { tip: un.tip, issues: c.issues }), pending: un.count > 0 || c.issues > 0 },
       }
       const btn = (s, i) => {

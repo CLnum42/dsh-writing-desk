@@ -1,4 +1,5 @@
 import { briefRef } from './prompts.js'
+import { annotateDraftCitations } from './citations.js'
 import { findChapter, flattenOutline, numberingOf, nodeTitle, scopeNoteIds, effectiveRequirement, countWords } from './outline.js'
 import { richDocToPlainText } from './shared/rich-text.js'
 import { rankNotesForQuery } from './shared/assistant-format.js'
@@ -117,7 +118,7 @@ export function buildChapterAssistantPrompt({ project, chapters, chapterId, note
     if (planChunks.length) parts.push(`【规划】\n${clipText(planChunks.join('\n'), 3500)}`)
   }
   if (inc.draft !== false && node) {
-    const draft = String(node.draft || '').trim()
+    const draft = annotateDraftCitations(String(node.draft || '').trim(), refs)
     if (draft) parts.push(`【当前章节正文】\n${clipText(draft, 8000)}`)
     else parts.push('【当前章节正文】\n（这一节还没有写正文。）')
   }
@@ -128,7 +129,7 @@ export function buildChapterAssistantPrompt({ project, chapters, chapterId, note
     const unit = (label, u) => {
       if (!u) return ''
       const head = `${label}：${u.number ? u.number + ' ' : ''}${u.title}`
-      return `— ${head} —\n${u.draft ? clipText(u.draft, 1500) : '（还没有写正文。）'}`
+      return `— ${head} —\n${u.draft ? clipText(annotateDraftCitations(u.draft, refs), 1500) : '（还没有写正文。）'}`
     }
     if (adj.prev) blocks.push(unit('上一节', adj.prev))
     if (adj.next) blocks.push(unit('下一节', adj.next))
@@ -271,7 +272,7 @@ export function buildLibraryAssistantPrompt({ project, chapters, notes, question
 }
 
 /** 组装「全文统稿」提示词（导出的纯函数便于单测）。 */
-export function buildBodyAssistantPrompt({ project, chapters, question, history, include }) {
+export function buildBodyAssistantPrompt({ project, chapters, question, history, include, refs = [] }) {
   const nums = numberingOf(chapters || [])
   const flat = flattenOutline(chapters || [])
   const parts = []
@@ -282,7 +283,7 @@ export function buildBodyAssistantPrompt({ project, chapters, question, history,
     const chunks = []
     for (const item of flat) {
       const n = item.node
-      const draft = String(n.draft || '').trim()
+      const draft = annotateDraftCitations(String(n.draft || '').trim(), refs)
       if (!draft) continue
       const num = nums.get(n.id)
       chunks.push(`— ${num ? num.number + ' ' : ''}${nodeTitle(n, item.depth || 0) || '未命名章节'} —\n${clipText(draft, 1800)}`)

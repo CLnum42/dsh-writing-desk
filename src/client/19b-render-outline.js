@@ -223,10 +223,10 @@
           onClick: e => { e.stopPropagation(); S.ui.collapsed[node.id] = !collapsed; outlineRerender() },
         }, ic(collapsed ? 'right' : 'down', 12))
         const rowTip = isOrg
-          ? '单击选中；双击 / F2 重命名；Enter 去 ③ 章节；⇧Enter 新建同级；可拖笔记到这一章'
+          ? tr('单击选中；双击 / F2 重命名；Enter 去 ③ 章节；⇧Enter 新建同级；可拖笔记到这一章')
           : isBody
-            ? '单击跳到这一节；双击 / F2 重命名；Enter 进入正文；⇧Enter 新建同级'
-            : '单击选中；双击 / F2 重命名；Enter 进入正文；⇧Enter 新建同级'
+            ? tr('单击跳到这一节；双击 / F2 重命名；Enter 进入正文；⇧Enter 新建同级')
+            : tr('单击选中；双击 / F2 重命名；Enter 进入正文；⇧Enter 新建同级')
         const titleEl = h('span', { class: 'wd-node-title', title: nodeTitle(node, depth) }, nodeTitle(node, depth))
         const row = h('div', {
           class: 'wd-node-row' + (active ? ' active' : '') + (isOrg ? ' wd-org-ch' : '') + (isBody ? ' wd-body-nav-row' : ''),
@@ -329,7 +329,7 @@
       const canChild = !!hit && hit.depth + 1 < OUTLINE_MAX_DEPTH
       const items = []
       if (hit) {
-        items.push({ icon: 'plus', label: `新建同级${levelName(hit.depth)}`, hint: '⇧Enter', onClick: () => addSiblingChapter(hit.node.id) })
+        items.push({ icon: 'plus', label: '新建同级章节', hint: '⇧Enter', disabled: projectIsArchived(), onClick: () => addSiblingChapter(hit.node.id) })
         items.push({ icon: 'plus', label: canChild ? '新建子章节' : '新建子章节（已是第三级）', disabled: !canChild, onClick: () => addChapter(hit.node.id) })
         items.push({ divider: true })
       }
@@ -343,9 +343,9 @@
         h('button', {
           class: 'wd-btn wd-btn-sm',
           type: 'button', disabled: archived,
-          title: archived ? '项目已归档，当前为只读；取消归档后才能新建或导入章节' : '新建或导入章节',
+          title: archived ? tr('项目已归档，当前为只读；取消归档后才能新建或导入章节') : tr('新建或导入章节'),
           onClick: e => openMenu(e.currentTarget, items, 'left'),
-        }, ic('plus', 13), '章节', ic('down', 11)),
+        }, ic('plus', 13), tr('章节'), ic('down', 11)),
         h('button', {
           class: 'wd-iconbtn',
           type: 'button',

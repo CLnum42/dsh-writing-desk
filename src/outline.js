@@ -194,6 +194,22 @@ export function totalTarget(outline) {
   return flattenOutline(outline).reduce((sum, { node }) => sum + (Number(node.targetWords) || 0), 0)
 }
 
+/**
+ * 去掉标题开头自带的编号前缀（「第一章」「1.1」「2.1.1」「一、」「（一）」等），避免导入后目录出现双重编号。
+ * 只剥离明确像编号的前缀；「2024 年…」这类数字开头的正文标题保持原样。
+ */
+function stripHeadingNumbering(title) {
+  const raw = String(title || '').trim()
+  let t = raw
+  t = t.replace(/^第\s*[0-9０-９一二三四五六七八九十百千零〇两]+\s*[章节節篇部分]\s*[：:、.．\-—]?\s*/, '')
+  t = t.replace(/^\d+(?:\.\d+)+(?:[.．、:：\-—]?)\s*/, '')
+  t = t.replace(/^\d{1,3}\s*[.．、:：]\s*/, '')
+  t = t.replace(/^[一二三四五六七八九十]+\s*[、.．]\s*/, '')
+  t = t.replace(/^[（(]\s*[一二三四五六七八九十0-9０-９]+\s*[）)]\s*/, '')
+  const out = t.trim()
+  return out || raw
+}
+
 /** Parse `#`-style Markdown headings into a chapter tree (fenced code is ignored). */
 export function parseMarkdownHeadings(markdown) {
   const text = String(markdown || '').replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n')
@@ -210,9 +226,9 @@ export function parseMarkdownHeadings(markdown) {
     const m = raw.match(/^(#{1,6})\s+(.+?)\s*#*\s*$/)
     if (!m) continue
     const level = m[1].length
-    const title = m[2].trim()
-    if (!title) continue
-    const node = makeChapter({ title })
+    const rawTitle = m[2].trim()
+    if (!rawTitle) continue
+    const node = makeChapter({ title: stripHeadingNumbering(rawTitle) })
     while (stack.length && stack[stack.length - 1].level >= level) stack.pop()
     if (stack.length === 0) root.push(node)
     else stack[stack.length - 1].node.children.push(node)

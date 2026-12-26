@@ -366,16 +366,20 @@
       if (Array.isArray(notes)) S.data.notes = notes
     }
 
+    /** 详情编辑态的乐观并发基线跟随服务端最新版本，避免同一客户端自判冲突。 */
+    const syncOpenNoteBaseUpdatedAt = (noteId, updatedAt) => { const st = noteId && updatedAt && S.transient && S.transient.libDetailState; if (st && st.kind === 'note' && st.id === noteId) st.baseUpdatedAt = updatedAt }
     function updateNoteSummary(noteId, patch) {
       if (!noteId || !patch || !Array.isArray(S.data.notes)) return
       const idx = S.data.notes.findIndex(n => n && n.id === noteId)
       if (idx >= 0) S.data.notes[idx] = { ...S.data.notes[idx], ...patch }
+      if (patch.updatedAt) syncOpenNoteBaseUpdatedAt(noteId, patch.updatedAt)
     }
 
     function replaceNoteSummary(noteId, note) {
       if (!noteId || !note || !Array.isArray(S.data.notes)) return
       const idx = S.data.notes.findIndex(n => n && n.id === noteId)
       if (idx >= 0) S.data.notes[idx] = note
+      if (note.updatedAt) syncOpenNoteBaseUpdatedAt(noteId, note.updatedAt)
     }
 
     function addNoteSummary(note, options) {

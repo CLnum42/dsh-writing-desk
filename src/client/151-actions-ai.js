@@ -18,7 +18,7 @@
         width: 720,
         content: h('div', { class: 'wd-audit' }),
         footer: [
-          h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '关闭'),
+          h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '知道了'),
           h('button', {
             class: 'wd-btn wd-btn-primary', type: 'button',
             onClick: () => { const st = S.transient.aiAudit; if (st && st.loading) return; executeSectionAudit(chapterId) },

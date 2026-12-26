@@ -66,8 +66,8 @@
     function commitListLine(prefix, items, formatItem) {
       const shown = items.slice(0, 4).map(formatItem).join('、')
       return items.length > 4
-        ? `${prefix}（共 ${items.length} 章）：${shown} 等`
-        : `${prefix} ${items.length} 章：${shown}`
+        ? `${prefix}（共 ${items.length} 节）：${shown} 等`
+        : `${prefix} ${items.length} 节：${shown}`
     }
 
     /** 整书提交弹窗：展示本次改动摘要，填写提交说明后生成一个整书版本。 */
@@ -109,7 +109,7 @@
       const summaryBox = h('div', { class: 'wd-commit-summary' },
         h('div', { class: 'wd-commit-summary-head' },
           h('span', { class: 'wd-commit-summary-title' }, summary.commit ? '本次提交的改动' : '首次提交'),
-          h('span', { class: 'wd-commit-summary-meta' }, `${summary.flat.length} 章 · ${summary.totalWords} 字`),
+          h('span', { class: 'wd-commit-summary-meta' }, `${summary.flat.length} 节 · ${summary.totalWords} 字`),
         ),
         h('div', { class: 'wd-commit-lines' }, lines.map(t => h('div', { class: 'wd-commit-line' }, t))),
         h('div', { class: 'wd-commit-note' }, '提交范围：整本书的大纲结构与各章正文（不包含笔记、文献）。'),

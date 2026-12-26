@@ -683,6 +683,20 @@ button.wd-side-issue-btn:focus-visible { outline: 2px solid var(--wd-accent-ring
 .wd-plan-foot-sep { flex: none; font-size: var(--wd-fs-pane); color: var(--wd-text3); opacity: .55; }
 .wd-plan-foot .wd-draft-words { font-size: var(--wd-fs-pane); }
 .wd-plan-goto-btn { white-space: nowrap; }
+/* 中栏变窄（约 530–650px）时，规划顶栏右侧两个文字按钮只留图标，把横向空间让给格式工具条，避免 B / I / 标题 / 列表全被收进「⋯」 */
+@container (max-width: 720px) {
+  .wd-plan-toolbar .wd-plan-goto-btn .wd-doc-btn-label,
+  .wd-plan-toolbar .wd-plan-setting-label { display: none; }
+  .wd-plan-toolbar .wd-plan-goto-btn,
+  .wd-plan-toolbar .wd-plan-setting-btn { padding-left: var(--wd-s-2); padding-right: var(--wd-s-2); gap: 0; }
+  .wd-plan-toolbar .wd-plan-aiw-btn .wd-doc-btn-label { display: none; }
+  .wd-plan-toolbar .wd-plan-aiw-btn { padding-left: var(--wd-s-2); padding-right: var(--wd-s-2); gap: 0; }
+  .wd-plan-toolbar .wd-doc-toolbar-left { gap: var(--wd-s-1); }
+  .wd-plan-toolbar .wd-doc-toolbar-tools { margin-left: var(--wd-s-u2); padding-left: var(--wd-s-u3); }
+  .wd-plan-toolbar .wd-doc-toolbar-tools > .wd-rich-toolbar { gap: var(--wd-s-u2); }
+  .wd-plan-toolbar .wd-rich-cmd-toolbar .wd-rich-tool { padding-left: var(--wd-s-u4); padding-right: var(--wd-s-u4); }
+  .wd-plan-toolbar .wd-rich-cmd-toolbar .wd-rich-sep { margin: 0 var(--wd-s-u2); }
+}
 .wd-plan-setpop { gap: var(--wd-s-u7); }
 .wd-plan-setpop-head { display: flex; align-items: baseline; gap: var(--wd-s-u6); min-width: 0; }
 .wd-plan-setpop-target { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--wd-fs-pane); color: var(--wd-text3); }

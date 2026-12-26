@@ -265,7 +265,9 @@
      *  opts.edge：把边界把手骑在这根分隔条上（栏开着时把手的位置来源）。 */
     function renderPaneSplitter(side, opts = {}) {
       const lim = side === 'ai' ? ASSISTANT_PANE_LIMITS : PANE_LIMITS[side]
-      const name = side === 'left' ? '目录栏' : side === 'ai' ? '助手栏' : '右栏'
+      // ① 素材的左栏是素材导航，②③④ 才是目录栏：提示按当前视图取名，不再一律叫「目录栏」
+      const leftIsMaterials = S.ui.mode === 'library' && S.ui.noteView !== 'board'
+      const name = side === 'left' ? (leftIsMaterials ? tr('素材栏') : tr('目录栏')) : side === 'ai' ? tr('助手栏') : tr('右栏')
       const edge = opts.edge === false ? null : renderPaneEdge(side === 'ai' ? 'right' : side, { onSplit: true, dragSide: side })
       const aiProps = side === 'ai' ? {
         tabindex: '0',
@@ -278,8 +280,8 @@
         },
       } : null
       return h('div', {
-        class: 'wd-split wd-split-' + side + (edge ? ' has-edge' : ''), role: 'separator', 'aria-orientation': 'vertical', 'aria-label': `拖动调整${name}宽度`,
-        title: `拖动调整${name}宽度（${lim.min}–${lim.max}px）；双击恢复默认 ${lim.def}px`,
+        class: 'wd-split wd-split-' + side + (edge ? ' has-edge' : ''), role: 'separator', 'aria-orientation': 'vertical', 'aria-label': tr('拖动调整{pane}宽度', { pane: name }),
+        title: tr('拖动调整{pane}宽度（{min}–{max}px）；双击恢复默认 {def}px', { pane: name, min: lim.min, max: lim.max, def: lim.def }),
         ...(aiProps || {}),
         onPointerdown: e => startPaneResize(e, side),
         onDblclick: () => {

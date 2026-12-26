@@ -94,7 +94,7 @@
       const paintFoot = () => {
         foot.innerHTML = ''
         if (st.loading || st.error || !st.data) {
-          foot.appendChild(h('button', { class: 'wd-btn', onClick: () => closeModal() }, '关闭'))
+          foot.appendChild(h('button', { class: 'wd-btn', onClick: () => closeModal() }, '知道了'))
           return
         }
         const n = st.sel.size
@@ -106,7 +106,7 @@
           title: !n ? '先勾选要更新的笔记' : '把勾选的笔记更新为 Zotero 现在的内容（你手动改过的不会动）',
           onClick: applySync,
         }, st.applying ? '正在更新…' : (n ? `更新所选（${n}）` : '更新所选')))
-        foot.appendChild(h('button', { class: 'wd-btn', onClick: () => closeModal() }, '关闭'))
+        foot.appendChild(h('button', { class: 'wd-btn', onClick: () => closeModal() }, '知道了'))
       }
 
       const paint = () => {

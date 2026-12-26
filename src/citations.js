@@ -14,6 +14,28 @@ export function parseMarkerKeys(raw) {
   return citationMarkerParts(raw).keys
 }
 
+/**
+ * 把正文里的内部引用标记 [[cite:键]] 换成助手/模型能读懂的文字：
+ * 明确告诉模型这是「已在正文解析生效的文献引用」，避免把键误当成待补占位符。
+ */
+export function annotateDraftCitations(text, refs = []) {
+  const byKey = new Map()
+  for (const r of (Array.isArray(refs) ? refs : [])) {
+    if (!r || r.status === 'missing') continue
+    const k = String(r.key || r.id || '').trim()
+    if (k) byKey.set(k, r)
+  }
+  return String(text == null ? '' : text).replace(/\[\[cite:([^\]]+)\]\]/g, (m, raw) => {
+    const keys = parseMarkerKeys(raw)
+    if (!keys.length) return m
+    return keys.map(k => {
+      const r = byKey.get(k)
+      const t = r && String(r.title || '').trim() ? `：${String(r.title).trim().slice(0, 60)}` : ''
+      return `[文献引用${t}（已解析生效，键 ${k}）]`
+    }).join('')
+  })
+}
+
 export function creatorNames(ref) {
   const creators = Array.isArray(ref?.creators) ? ref.creators : []
   const names = creators

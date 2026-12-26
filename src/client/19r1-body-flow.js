@@ -246,10 +246,11 @@
         hitEl = hitEl || firstHit
         if (hitEl) {
           if (typeof hitEl.scrollIntoView === 'function') hitEl.scrollIntoView({ block: 'center' })
-          hitEl.classList.remove('is-cite-target')
+          hitEl.classList.remove('is-cite-target', 'is-cite-located')
           try { void hitEl.offsetWidth } catch { /* ignore */ }
-          hitEl.classList.add('is-cite-target')
-          setTimeout(() => { try { hitEl.classList.remove('is-cite-target') } catch { /* ignore */ } }, 1900)
+          hitEl.classList.add('is-cite-target', 'is-cite-located')
+          // 定位后保持一段显眼的高亮（背景 + 外圈），不只靠 1.7s 的闪烁动画
+          setTimeout(() => { try { hitEl.classList.remove('is-cite-target', 'is-cite-located') } catch { /* ignore */ } }, 3600)
           return true
         }
       }
@@ -293,10 +294,11 @@
         if (typeof sec.scrollIntoView === 'function') sec.scrollIntoView({ block: 'start' })
         else { const sc = rootEl.querySelector('.wd-body-scroll'); if (sc) sc.scrollTop = sec.offsetTop || 0 }
       }
-      let tries = 15
+      // ④ 全稿是懒挂载：节刚滚进视口时富文本还没挂好，定位要等挂载完成再高亮；最多等约 4 秒
+      let tries = 40
       const attempt = () => {
         if (bodyLocateCitationInBody(id, key, ordinal)) return
-        if (--tries > 0) setTimeout(attempt, 40)
+        if (--tries > 0) setTimeout(attempt, 100)
       }
       attempt()
       return true

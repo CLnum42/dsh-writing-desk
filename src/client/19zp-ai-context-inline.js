@@ -169,7 +169,7 @@
         content: h('div', { class: 'wd-aw-memory-dialog' },
           h('div', { class: 'wd-data-sub' }, '预设保存的是一套「范围 + 读法 + 选段」。套用后会替换当前会话的范围，可随时再改。'),
           rows.length ? h('div', { class: 'wd-aw-preset-list' }, ...rows) : h('div', { class: 'wd-aw-muted' }, '还没有保存过预设：配好范围后点「存为预设」。')),
-        footer: [h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '关闭')],
+        footer: [h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '知道了')],
       })
     }
 

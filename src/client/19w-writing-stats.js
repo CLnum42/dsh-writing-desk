@@ -86,7 +86,7 @@
         title: '写作节奏与统计',
         width: 800,
         content: body,
-        footer: [h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '关闭')],
+        footer: [h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '知道了')],
         onClose: () => { S.transient.writingStatsModal = null; S.transient.writingStatsBodyEl = null },
       })
       S.transient.writingStatsBodyEl = overlay.querySelector('.wd-modal-body')

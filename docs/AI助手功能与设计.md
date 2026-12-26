@@ -103,6 +103,8 @@
   - `attachments`：最多 6 条，每条摘录截到 2,000 字，作为本轮已读固定片段分配 `[R#]`，不计入来源数、不写入 `scope`。
   - `webSearch`：只决定是否允许网页工具，默认 `false`。
 - 请求 `object` 必须合法（`normalizeWorkspaceObject`）；会话 `contextOptions` 缺省按 `{writing:true, webSearch:false}` 读取。
+- 会话记住创建 / 切换时的写作上下文对象 `object`（如「本节材料包 · 2.1」）：新建、切换或手动改写作上下文时随会话保存，之后从其他视图回到该会话仍沿用会话自己的上下文，不跟随当前视图漂回「全稿」；旧会话缺省时仍回退到当前视图。
+- 助手读取写作正文 / 规划时，把内部引用标记 `[[cite:键]]` 注解为「文献引用：题名（已解析生效，键 …）」，并提示模型这是已解析引用、不是待补占位符；模型回答不得把已解析引用说成待补 `cite:`。
 
 ### 4.2 渐进式披露的提示词
 
@@ -153,7 +155,7 @@
 ### 5.1 持久化（`projects/<pid>/ai-workspace.json`）
 
 - 文档：`{schema:1, revision, activeSessionId, sessions, artifacts}`；写操作走 `withProject`，支持 `baseRevision` 冲突 409。损坏文件保留 `.corrupt-*`。
-- 会话字段：`id / title / pinned / createdAt / updatedAt / scope / contextOptions / messages / ...`。
+- 会话字段：`id / title / pinned / createdAt / updatedAt / scope / contextOptions / object / messages / ...`（`object` 为可选的写作上下文对象，随会话持久化）。
   - `scope`：`{v:1, bounded, items:[{kind:'note', id, role:'search', loc?}]}`，上限 60 项；读取时只把仍存在且非批注的 `note` 当来源，旧 `pins` 只读并入兼容。
   - `contextOptions`：`{writing:boolean, webSearch:boolean}`；不写时按默认值读取。
   - 消息：`role / content / status / error / turnId / model / trace / refs / editedAt / ...`；`status` 为 `done / error / aborted`（错误消息可为空正文但必须有 `error`，不计入模型历史）；`trace` 经白名单归一化（最多 40 条）；`refs` 保存本轮已读引用，用于刷新后引用预览与卡片。关系表成果校验后的 `rows`（`verified / unsupported`）与 `verifiedAt` 会同步回待落盘工作区副本再保存，不只在响应里出现。
@@ -166,7 +168,7 @@
 | --- | --- |
 | `POST /projects/:pid/assistant/chat` | 对话主入口；带 `context` 走 grounding 路径，SSE 返回 `trace / refs / delta / done`。 |
 | `GET /projects/:pid/assistant/workspace` | 读取工作区（`?summary=1` 为摘要）。 |
-| `POST /projects/:pid/assistant/sessions` | 新建会话；可带 `{scope, context:{writing,webSearch}}`（新对话继承走这一次请求）。 |
+| `POST /projects/:pid/assistant/sessions` | 新建会话；可带 `{scope, context:{writing,webSearch}, object}`（新对话继承走这一次请求；`object` 写入会话并随切换恢复）。 |
 | `PATCH /projects/:pid/assistant/sessions/:sid` | 设置 active、标题、星标、`scope`、`contextOptions`；带 `baseRevision`。 |
 | `DELETE /projects/:pid/assistant/sessions/:sid` | 删除会话及其成果。 |
 | `POST /projects/:pid/assistant/sessions/:sid/messages` | 追加用户 / 助手消息（用户消息先落盘，再开始流式回答；助手消息带 `trace / refs`）。 |

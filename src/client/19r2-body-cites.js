@@ -158,20 +158,20 @@
     function buildBodyCitationsBody() {
       const model = buildBodyCitationsModel()
       const head = h('div', { class: 'wd-cite-summary' },
-        h('span', { class: 'wd-cite-summary-t' }, `全稿共引 ${model.totalRefs} 篇 · 正文 ${model.totalBodyMarks} 处 · 注释 ${model.totalCommentMarks} 处 · ${model.issueCount} 处需处理`),
+        h('span', { class: 'wd-cite-summary-t' }, tr('全稿共引 {refs} 篇 · 正文 {body} 处 · 注释 {comments} 处 · {issues} 处需处理', { refs: model.totalRefs, body: model.totalBodyMarks, comments: model.totalCommentMarks, issues: model.issueCount })),
         h('span', { class: 'grow' }),
         h('button', {
-          class: 'wd-linkbtn wd-cite-poolbtn', type: 'button', title: '打开 ① 素材的「文献」页管理文献池',
+          class: 'wd-linkbtn wd-cite-poolbtn', type: 'button', title: tr('打开 ① 素材的「文献」页管理文献池'),
           onClick: () => openMaterialRefsView(),
-        }, '文献池'),
+        }, tr('文献池')),
       )
       const apa = S.data.project && S.data.project.citationStyle === 'apa'
       const hint = h('div', { class: 'wd-side-hint' },
         apa
-          ? '按全稿首次引用顺序排列（含正文与注释）；APA 导出参考文献由 CSL 按作者—年份排序。点条目跳到首次引用，点「展开全部」查看每一处。'
-          : '按全稿首次引用顺序排列（含正文与注释），序号与 GB/T 7714 参考文献编号一致。点条目跳到首次引用，点「展开全部」查看每一处。')
+          ? tr('按全稿首次引用顺序排列（含正文与注释）；APA 导出参考文献由 CSL 按作者—年份排序。点条目跳到首次引用，点「展开全部」查看每一处。')
+          : tr('按全稿首次引用顺序排列（含正文与注释），序号与 GB/T 7714 参考文献编号一致。点条目跳到首次引用，点「展开全部」查看每一处。'))
       if (!model.entries.length) {
-        return [head, hint, emptyState({ compact: true, icon: 'book', title: '全稿还没有引用文献', hint: '在正文输入 [[ 或 @ 选择要引用的文献，正文或注释中的引用都会自动列在这里。' })]
+        return [head, hint, emptyState({ compact: true, icon: 'book', title: tr('全稿还没有引用文献'), hint: tr('在正文输入 [[ 或 @ 选择要引用的文献，正文或注释中的引用都会自动列在这里。') })]
       }
       const jumpFirst = e => {
         const first = e.firstOccurrence
@@ -242,7 +242,7 @@
               h('span', { class: 'wd-cite-titleline' },
                 h('span', { class: 'wd-cite-title' }, e.missing ? `未收录文献：${e.key}` : (ref.title || e.key)),
                 e.missing ? h('span', { class: 'wd-cite-badge is-missing' }, '文献池缺失') : null,
-                e.unassignedChapters.length ? h('span', { class: 'wd-cite-badge is-unassigned', title: '这些章节限定了可引文献，但未把这篇加入范围' }, `${e.unassignedChapters.length} 章未分配`) : null,
+                e.unassignedChapters.length ? h('span', { class: 'wd-cite-badge is-unassigned', title: '这些章节限定了可引文献，但未把这篇加入范围' }, `${e.unassignedChapters.length} 节未分配`) : null,
                 e.commentCount ? h('span', { class: 'wd-cite-badge is-note', title: '该文献在注释中也被引用' }, `注释 ${e.commentCount}`) : null,
               ),
               h('span', { class: 'wd-cite-meta' }, meta),

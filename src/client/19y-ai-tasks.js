@@ -93,7 +93,7 @@
             } catch (e) { if (aiTasksModalAlive(st)) toast((e && e.message) || '清空失败', 'err') }
           } }, '清空记录'),
           h('span', { class: 'grow' }),
-          h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '关闭'),
+          h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '知道了'),
         ],
         onClose: () => { if (S.transient.aiTasksModalState === st) S.transient.aiTasksModalState = null; S.transient.aiTasksBodyEl = null },
       })
