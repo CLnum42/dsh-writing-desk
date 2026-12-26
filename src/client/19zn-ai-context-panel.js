@@ -28,6 +28,7 @@
       let bar = null
       let body = null
       let searchIn = null
+      let countEl = null
 
       function toggle(items, wantOn) {
         if (!items || !items.length) return
@@ -76,27 +77,35 @@
         const allOn = !onlySel && total > 0 && nSel === total
         const allMixed = !onlySel && nSel > 0 && nSel < total
         const topLabel = qv ? `全选当前 ${total} 条` : '全选'
-        const barNodes = [
-          h('button', {
-            class: 'wd-aw-src-all' + (allOn ? ' is-on' : '') + (allMixed ? ' is-mixed' : ''), type: 'button',
-            role: 'checkbox', 'aria-checked': allMixed ? 'mixed' : (allOn ? 'true' : 'false'),
-            disabled: !total || onlySel, dataset: { awSourceAll: '1' }, title: onlySel ? '只看已选时不能全选' : (allOn ? '取消全选当前列表' : '全选当前列表中的来源'),
-            onClick: () => toggle(visibleAll, !allOn),
-          }, assistantSourceCheckBox(allOn, allMixed), h('span', null, topLabel)),
-          h('span', { class: 'wd-aw-src-sum', dataset: { awSourceSum: '1' } },
-            info.count ? `已选 ${info.count} 个来源` + (qv ? ` · 当前 ${total} 条` : '') : (info.writing ? '未选来源 · 只读写作上下文' : '未选来源 · 不读笔记')),
+        const sumText = info.count
+          ? `已选 ${info.count} 个来源` + (qv ? ` · 当前 ${total} 条` : '')
+          : (info.writing ? '未选来源 · 只读写作上下文' : '未选来源 · 不读笔记')
+        if (countEl) {
+          countEl.textContent = sumText
+          countEl.title = sumText
+          countEl.classList.toggle('is-empty', !info.count)
+        }
+        const acts = [
           h('button', {
             class: 'wd-aw-src-act' + (onlySel ? ' is-on' : ''), type: 'button', dataset: { awSourceOnlySelected: '1' },
             title: onlySel ? '显示全部来源' : '只看已经勾选的来源', onClick: () => { ui.sourceOnlySelected = !onlySel; paint() },
           }, '只看已选'),
         ]
         if (info.count) {
-          barNodes.push(h('button', {
+          acts.push(h('button', {
             class: 'wd-aw-src-act', type: 'button', dataset: { awSourceClear: '1' }, title: '清空已选来源（只移出来源，不删笔记）',
             onClick: () => toggle(allGroups.flatMap(g => g.items), false),
           }, '清空'))
         }
-        bar.replaceChildren(...barNodes)
+        bar.replaceChildren(
+          h('button', {
+            class: 'wd-aw-src-all' + (allOn ? ' is-on' : '') + (allMixed ? ' is-mixed' : ''), type: 'button',
+            role: 'checkbox', 'aria-checked': allMixed ? 'mixed' : (allOn ? 'true' : 'false'),
+            disabled: !total || onlySel, dataset: { awSourceAll: '1' }, title: onlySel ? '只看已选时不能全选' : (allOn ? '取消全选当前列表' : '全选当前列表中的来源'),
+            onClick: () => toggle(visibleAll, !allOn),
+          }, assistantSourceCheckBox(allOn, allMixed), h('span', null, topLabel)),
+          h('span', { class: 'wd-aw-src-acts' }, ...acts),
+        )
 
         const bodyNodes = []
         for (const g of groups) {
@@ -126,13 +135,14 @@
       if (query) searchIn.value = query
       bar = h('div', { class: 'wd-aw-src-bar', dataset: { awSourceBar: '1' } })
       body = h('div', { class: 'wd-aw-src-body', dataset: { awSourceBody: '1' } })
+      countEl = h('span', { class: 'wd-aw-st-right-count', dataset: { awSourceSum: '1' } })
       paint()
       assistantSourceHydrateBodies((done, total) => { if (done === total || done % 4 === 0) paint() })
       return h('aside', { class: 'wd-aw-st-right', dataset: { awCol: 'right', awSourcePane: '1' }, 'aria-label': '来源' },
         h('div', { class: 'wd-aw-src-head', dataset: { awSourcePaneHead: '1' } },
-          h('div', { class: 'wd-aw-src-top' },
+          h('div', { class: 'wd-aw-src-top', title: '来源只收研究笔记；写作上下文自动带入，不算来源' },
             h('span', { class: 'wd-aw-src-topt' }, '来源'),
-            h('span', { class: 'wd-aw-src-tophint', title: '来源只收研究笔记；写作上下文自动带入，不算来源' }, session ? '勾选后只读所选笔记' : '')),
+            countEl),
           searchIn),
         bar, body)
     }

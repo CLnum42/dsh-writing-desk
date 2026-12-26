@@ -4,7 +4,7 @@
 
 ## 1. 定位与边界
 
-- **是什么**：项目级学术写作助手。默认入口是全屏「写作助手」工作台，负责在作者给定的来源里做有出处的问答、对照和写作陪伴；写作中可只读当前正文 / 规划来对齐上下文。
+- **是什么**：项目级学术写作助手。默认入口是写作台共享顶栏下的「写作助手」工作区，负责在作者给定的来源里做有出处的问答、对照和写作陪伴；写作中可只读当前正文 / 规划来对齐上下文。
 - **只读**：助手对话没有任何写项目、改正文、改笔记或删数据的工具。正文改动走独立的写作 AI 流程（AI 起草、AI 改写、审阅建议 → 修订预览），一律预览、确认、写前快照、可撤销（见 [架构与实现现状.md](./架构与实现现状.md) §8.3）。
 - **可读边界只有三块**：右栏「来源」勾选的研究笔记 ∪「写作正文」开关打开时的当前写作对象 ∪「网页搜索」开关打开时的联网检索；再叠加用户显式挑选的「仅这一轮」摘录。来源外不读，也不能向系统申请读取。
 - **默认不调用模型**：没有可读材料时不请求模型；网页搜索只在开关打开且模型调用工具时发生；联网只发搜索关键词，不发送笔记正文。
@@ -13,20 +13,21 @@
 
 | 入口 | 行为 |
 | --- | --- |
-| 项目顶栏「助手」/ `⌥⌘A` | 打开 / 关闭全屏工作台（`assistantStudioOpen` / `assistantStudioClose`）。`Esc` 或「返回写作」关闭并尽量把焦点还给正文编辑器。 |
+| 项目顶栏「助手」/ `⌥⌘A` | 打开 / 关闭助手工作区（`assistantStudioOpen` / `assistantStudioClose`）：再点一次顶栏「助手」、按 `Esc`、或点任一写作步骤均可退出，并尽量把焦点还给正文编辑器。 |
 | ③④ 右栏「对话」页签 | 「找相关」按关键词查全项目正文 / 大纲 / 笔记 / 批注 / 文献题录并匹配历史对话；可把命中摘录插入正文，或打开 / 引用历史对话。 |
-| ① 素材「对话」页签 | 管理项目全部对话：按范围筛选、搜索、星标置顶、重命名 / 删除；点会话或「继续这段对话」进入全屏工作台。 |
-| 素材详情「就这条问助手」 | 打开全屏助手，把该素材摘录放入「仅这一轮」并聚焦输入框。 |
+| ① 素材「对话」页签 | 管理项目全部对话：按范围筛选、搜索、星标置顶、重命名 / 删除；点会话或「继续这段对话」进入助手工作区。 |
+| 素材详情「就这条问助手」 | 打开助手工作区，把该素材摘录放入「仅这一轮」并聚焦输入框。 |
 | 正文 / 规划选区浮条「问助手」 | 把选中文字放入「仅这一轮」并聚焦输入框（不自动切走当前写作位置）。 |
 | ②③「本节材料包」 | **新建**一段对话，写作上下文设为该章，来源设为该章挂接的研究笔记；保证写作正文开，继承上一会话的网页搜索开关。 |
 | 设置 → 助手 | 默认模型、语气 / 术语、是否随项目保存 AI 对话与内容、本地向量服务（地址、模型名与测试连接；向量库在「当前项目 → 语义向量库」手动管理）；关闭「项目级助手工作区」会回退旧版 AI 抽屉（不删除已有对话 / 成果，默认不使用）。 |
 
-## 3. 全屏工作台
+## 3. 助手工作区（共享写作台顶栏）
 
 ### 3.1 布局与导航
 
-- 顶条：`← 返回写作`、项目名、模型名与保存状态；宽屏左右栏开合走栏间边界把手（`⌥⌘[` / `⌥⌘]`），窄窗（内容宽 <980）切成「对话 / 当前 / 上下文」单栏切换。
-- 全屏工作台由 `S.ui.assistantFull` + `S.ui.awStudio` 驱动；`render()` 在满屏时只渲染顶条与工作台，不挂旧停靠层。
+- 顶栏：不另造独立顶条；始终沿用写作台共享顶栏（项目名、四步骤、总览、助手、导出、设置、更多）。助手激活时顶栏「助手」按钮带 `.is-on` / `aria-pressed="true"`，四步骤取消当前高亮；四步骤按钮仍保留，点任一步骤即退出助手并进入该步骤，切换项目也会先退出助手。顶栏焦点下按 `Esc` 也退出助手（先退右栏成果卡栈、再关闭工作区；忽略输入法组合态与已打开弹层）。
+- 工作区：中栏标题区显示当前模型、写作对象与「已隔离」状态，保存状态沿用顶栏保存圆点；宽屏左右栏开合走栏间边界把手（`⌥⌘[` / `⌥⌘]`），窄窗（内容宽 <980）在工作区顶部用分段条切成「对话 / 当前 / 来源」单栏。
+- 助手工作区由 `S.ui.assistantFull` + `S.ui.awStudio` 驱动；`render()` 保留共享顶栏并渲染工作区，不挂旧停靠层，根节点 `.wd-app.is-aw-studio`。
 
 ### 3.2 左栏：对话列表
 
@@ -95,7 +96,7 @@
 }
 ```
 
-- `context` 存在即走 grounding 路径（`buildAssistantGrounding` → `runGroundingRoute`）；不带 `context` 的旧请求走旧 workspace 检索路径，仅供旧回退和兼容调用，全屏助手不使用。
+- `context` 存在即走 grounding 路径（`buildAssistantGrounding` → `runGroundingRoute`）；不带 `context` 的旧请求走旧 workspace 检索路径，仅供旧回退和兼容调用，助手工作区不使用。
 - 服务端只从 `store` 重建可读材料，不信任客户端传入的正文：
   - `sources`：按 ID 取项目里仍存在、非批注、正文非空的笔记，上限 60；单条最多 300,000 字（与向量库单条索引上限一致）。来源标题优先一级标题，组名为文献短名。
   - `writing`：按对象取当前章 / 指定章（`chapter` / `subtree` / `selection` 取目标章，`chapters` 取 `targetIds`，`full` 取全书目录）的正文与规划；关闭时完全不读取正文 / 规划。
@@ -171,11 +172,11 @@
 | `POST /projects/:pid/assistant/sessions/:sid/messages` | 追加用户 / 助手消息（用户消息先落盘，再开始流式回答；助手消息带 `trace / refs`）。 |
 | `PATCH / DELETE /projects/:pid/assistant/sessions/:sid/messages/:mid` | 编辑 / 删除消息（空内容拒绝、标已编辑；带 `baseRevision`）。 |
 | `POST /projects/:pid/assistant/artifacts`、`PATCH / DELETE .../artifacts/:aid` | 成果卡的创建 / 更新 / 删除；成果类型与写回事务见架构 §8.1。 |
-| `POST /projects/:pid/assistant/web-search` | 旧的显式网页搜索接口；新全屏对话用 `web_search` 工具，不再从这里发起。 |
+| `POST /projects/:pid/assistant/web-search` | 旧的显式网页搜索接口；新助手工作区对话用 `web_search` 工具，不再从这里发起。 |
 | `POST /embedding/test` | 本地向量服务连接测试（用传入或已保存地址 / 模型）；服务地址与模型走 `PATCH /data/settings`。 |
 | `GET /projects/:pid/embedding/status`、`POST /projects/:pid/embedding/build`、`DELETE /projects/:pid/embedding` | 项目级语义向量库：状态与统计、SSE 手动建立 / 增量更新、删除；每项目只维护一份向量库文件。 |
 
-以下接口**不用于全屏助手对话**，只供旧回退、兼容调用、内部成果流程或测试：`POST /assistant/retrieve`、`POST /assistant/scope/preview`、`GET /assistant/context-search`、`GET /assistant/source-structure`、`POST|DELETE /assistant/presets`、`POST /assistant/read`、`PUT /assistant/threads`、`POST /assistant/digest`、`POST /assistant/draft`、`POST /assistant/relation`、`/assistant/memory`、`/assistant/reviewer-response`。旧 `wd-need` 阅读申请协议、旧四页签 `.wd-aw-picker` 与停靠抽屉任务菜单都保留为内部兼容，不再有新界面入口。
+以下接口**不用于助手工作区对话**，只供旧回退、兼容调用、内部成果流程或测试：`POST /assistant/retrieve`、`POST /assistant/scope/preview`、`GET /assistant/context-search`、`GET /assistant/source-structure`、`POST|DELETE /assistant/presets`、`POST /assistant/read`、`PUT /assistant/threads`、`POST /assistant/digest`、`POST /assistant/draft`、`POST /assistant/relation`、`/assistant/memory`、`/assistant/reviewer-response`。旧 `wd-need` 阅读申请协议、旧四页签 `.wd-aw-picker` 与停靠抽屉任务菜单都保留为内部兼容，不再有新界面入口。
 
 ## 6. 与写作 AI 功能的分工
 
@@ -183,7 +184,7 @@
 - **选区 AI 改写**（③④ 正文选区浮条）：学术化 / 压缩 / 扩写 / 加强论证 / 改善衔接 / 按要求修订，预览后只替换或插入所选文字。
 - **检查本节 / AI 审读**：检查本节由命令面板「检查本节（AI 只读审稿）」或旧回退入口发起；④ 顶栏「✦ AI 审读」先弹确认卡再调用全稿审读（结构 / 引用规则 + 分章局部扫描缓存 + 跨章一致性），问题可定位或转修订预览。两者只读，不改正文、不建版本。
 - **笔记级 AI**：AI 摘要、AI 要点、建议挂到章节、未挂章节批量建议归类、批注合并为阅读小结；均为用户显式触发，结果先预览或自动建快照，不覆盖原文。
-- **旧 P2 / P3 成果流程**（素材整理、关联分析、起草本节、项目约定、审稿回应、研究缺口 / 框架比较、旧网页检索）已从全屏助手移除任务入口；后端接口、成果卡与历史数据保留，内部成果卡动作和测试仍可调用，不要在文档中把它们写成全屏助手的当前按钮。
+- **旧 P2 / P3 成果流程**（素材整理、关联分析、起草本节、项目约定、审稿回应、研究缺口 / 框架比较、旧网页检索）已从助手工作区移除任务入口；后端接口、成果卡与历史数据保留，内部成果卡动作和测试仍可调用，不要在文档中把它们写成助手工作区的当前按钮。
 
 ## 7. 代码地图
 
@@ -202,8 +203,8 @@
 | 服务端 | `src/assistant-web.js` | Bing RSS 搜索与安全网页抓取（手动逐跳重定向校验、私网 / 保留地址拦截、外部中止信号）。 |
 | 服务端 | `src/assistant-workspace.js`、`src/assistant-workspace-schema.js` | 工作区读写、会话 / 消息 / 成果归一化、范围与上下文开关。 |
 | 服务端 | `src/api/assistant.js`、`src/api/assistant-apply.js` | 路由处理器、会话 / 消息 / 成果接口与写回事务。 |
-| 服务端（兼容 / 其他能力） | `src/assistant-retrieval*.js`、`src/assistant-scope*.js`、`src/assistant-context.js`、`src/assistant-digest.js`、`src/assistant-relation.js`、`src/assistant-draft.js`、`src/assistant-memory.js`、`src/assistant-p3.js`、`src/assistant-writeback.js`、`src/assistant-structure.js` | 旧 workspace / P2 / P3 / 证据检索 / 选段 / 写回；新全屏对话不经过 `retrieve` / `scope/preview`。 |
-| 客户端 | `src/client/19zf-ai-studio.js` | 全屏外壳、左栏对话、新对话继承、顶条、边界把手。 |
+| 服务端（兼容 / 其他能力） | `src/assistant-retrieval*.js`、`src/assistant-scope*.js`、`src/assistant-context.js`、`src/assistant-digest.js`、`src/assistant-relation.js`、`src/assistant-draft.js`、`src/assistant-memory.js`、`src/assistant-p3.js`、`src/assistant-writeback.js`、`src/assistant-structure.js` | 旧 workspace / P2 / P3 / 证据检索 / 选段 / 写回；新助手工作区对话不经过 `retrieve` / `scope/preview`。 |
+| 客户端 | `src/client/19zf-ai-studio.js` | 工作区外壳、左栏对话、新对话继承、窄窗分段、边界把手与退出聚焦。 |
 | 客户端 | `src/client/19zh-ai-studio-center.js` | 中栏标题 / 写作上下文、消息、流式收集、输入区与发送 / 停止。 |
 | 客户端 | `src/client/19zs-ai-context-controls.js` | `contextOptions` 读取 / PATCH、开关按钮、继承快照、轨迹组件。 |
 | 客户端 | `src/client/19zg-ai-scope.js`、`src/client/19zg1-ai-writing-context.js` | 来源范围模型 / 保存、写作上下文派生。 |
@@ -217,4 +218,4 @@
 
 - 主要测试：`scripts/assistant-grounding-test.mjs`（上下文 / 工具 / 预算 / SSE / 核验）、`scripts/embedding-test.mjs`（本地 embedding 客户端 / 分块 / 项目向量库增量建库 / 原子覆盖 / 过期跳过 / 降级）、`scripts/assistant-workspace-test.mjs`（工作区与新建继承）、`scripts/assistant-chat-test.mjs`、`scripts/assistant-web-test.mjs`、`scripts/assistant-retrieval-test.mjs`、`scripts/assistant-p2-test.mjs`、`scripts/assistant-p3-test.mjs`、`scripts/assistant-eval.mjs`、`scripts/client-flow-test.mjs`；构建与护栏见 `npm test`。
 - 改动可读边界、工具名 / 参数 / 上限、提示词三段式、引用编号规则、SSE 事件或来源交互时，同步更新本文与 [架构与实现现状.md](./架构与实现现状.md) §8.1 / [../README.md](../README.md)「AI 辅助」，并补对应断言。
-- 不在全屏助手恢复「任务」菜单、阅读申请、全项目自动检索或读法 / 预算 / 预检 / 回执配置；新的写作动作走独立入口与预览写回流程。
+- 不在助手工作区恢复「任务」菜单、阅读申请、全项目自动检索或读法 / 预算 / 预检 / 回执配置；新的写作动作走独立入口与预览写回流程。

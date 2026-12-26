@@ -8412,15 +8412,20 @@ function cardsBeforeProjects(home) {
   fire(p1Top, 'click', {})
   await sleep(60)
   const studio = host.querySelector('[data-assistant-studio]')
-  check('P1：顶栏「助手」默认打开全屏三栏工作台（左对话列表 / 中对话 / 右来源列表），顶条只渲染一次，旧工作区不渲染',
-    !!studio && !!host.querySelector('.wd-aw-st-top') && host.querySelectorAll('.wd-aw-st-top').length === 1
+  check('P1：顶栏「助手」打开助手工作区（共享写作台顶栏 + 左对话 / 中对话 / 右来源），旧工作区不渲染',
+    !!studio && !!host.querySelector('.wd-topbar') && host.querySelectorAll('.wd-topbar').length === 1
+      && !host.querySelector('.wd-aw-st-top') && !host.querySelector('[data-aw-studio-back]')
+      && !!host.querySelector('.wd-ai-global-btn.is-on') && host.querySelector('.wd-ai-global-btn').getAttribute('aria-pressed') === 'true'
+      && host.querySelectorAll('.wd-flowseg-btn').length === 4 && host.querySelectorAll('.wd-flowseg-btn.on').length === 0
+      && !!host.querySelector('.wd-proj-title') && textOf(host.querySelector('.wd-proj-title')).includes('四段导航冒烟')
       && !!host.querySelector('.wd-aw-st-left') && !!host.querySelector('.wd-aw-st-mid') && !!host.querySelector('.wd-aw-st-right')
       && textOf(host.querySelector('.wd-aw-st-left')).includes('范围测试对话')
       && textOf(host.querySelector('.wd-aw-st-mid')).includes('按范围总结这一章')
       && textOf(host.querySelector('.wd-aw-st-mid')).includes('我的建议')
       && !!host.querySelector('.wd-aw-st-mid [data-aw-object-select]')
+      && !!host.querySelector('.wd-aw-st-midhead [data-aw-studio-model]')
       && !host.querySelector('.wd-ws') && !host.querySelector('.wd-aw-layer'),
-    { studio: !!studio, ws: !!host.querySelector('.wd-ws') })
+    { studio: !!studio, ws: !!host.querySelector('.wd-ws'), active: !!host.querySelector('.wd-ai-global-btn.is-on') })
   const p1Right = host.querySelector('.wd-aw-st-right')
   check('P1：右栏是极简「来源」列表（只收研究笔记、按文献/文件分组、复选框、搜索/全选/只看已选/清空；没有预算 / 读法 / 回执 / 项目约定），写作上下文不计入来源',
     !!p1Right && p1Right.getAttribute('data-aw-source-pane') === '1' && !!p1Right.querySelector('[data-aw-source-search]')
@@ -8437,9 +8442,9 @@ function cardsBeforeProjects(home) {
       && textOf(host.querySelector('[data-aw-scope-chip]')).includes('选择来源')
       && String(host.querySelector('[data-aw-scope-chip]').title || '').includes('只读写作上下文'),
     textOf(p1Right || host).slice(0, 180))
-  check('P1：全屏中栏有输入框、发送按钮、返回写作按钮；左栏有新建对话；左右栏开合统一走边界把手（顶条不再放列开关）',
+  check('P1：中栏有输入框、发送按钮；左栏有新建对话；左右栏开合统一走边界把手（共享顶栏不再放列开关）',
     !!host.querySelector('.wd-aw-st-composer textarea') && !!host.querySelector('.wd-aw-st-composer [data-aw-send]')
-      && !!host.querySelector('[data-aw-studio-back]') && !!host.querySelector('[data-aw-new]')
+      && !host.querySelector('[data-aw-studio-back]') && !!host.querySelector('[data-aw-new]')
       && !host.querySelector('[data-aw-col-btn]')
       && host.querySelector('.wd-aw-st-edge.is-left').parentElement.classList.contains('wd-aw-st-body')
       && host.querySelector('.wd-aw-st-edge.is-right').parentElement.classList.contains('wd-aw-st-body')
@@ -8505,10 +8510,22 @@ function cardsBeforeProjects(home) {
         && !host.querySelector('[data-aw-source-pane] [data-aw-source-group-sec="notes"]')
         && !host.querySelector('[data-aw-source-pane] [data-aw-source-group-sec="writing"]'))
   }
-  // 返回写作：全屏退出，回到写作台
-  fire(host.querySelector('[data-aw-studio-back]'), 'click', {})
-  await sleep(30)
-  check('P1：「返回写作」退出全屏，回到写作视图', !host.querySelector('[data-assistant-studio]') && !client.S.ui.assistantFull)
+  // 共享顶栏直接切步骤：点当前步骤也退出助手工作区，回到写作视图
+  const draftSegBtn = host.querySelectorAll('.wd-flowseg-btn')[2]
+  fire(draftSegBtn, 'click', {})
+  await sleep(40)
+  check('P1：点共享顶栏任一步骤（含当前步骤）退出助手工作区，回到写作视图且顶栏仍正常',
+    !host.querySelector('[data-assistant-studio]') && !client.S.ui.assistantFull
+      && client.S.ui.mode === 'write' && !!host.querySelector('.wd-topbar')
+      && !host.querySelector('.wd-ai-global-btn.is-on') && host.querySelector('.wd-ai-global-btn').getAttribute('aria-pressed') === 'false')
+  // 再点顶栏「助手」重新进入，随后再点一次返回写作（开关等价）
+  fire(host.querySelector('[data-ai-global-btn]'), 'click', {})
+  await sleep(60)
+  const reopen = !!host.querySelector('[data-assistant-studio]') && !!host.querySelector('.wd-ai-global-btn.is-on')
+  fire(host.querySelector('[data-ai-global-btn]'), 'click', {})
+  await sleep(40)
+  check('P1：共享顶栏「助手」按钮再次点击可返回写作，不残留选中态',
+    reopen && !host.querySelector('[data-assistant-studio]') && !client.S.ui.assistantFull && !host.querySelector('.wd-ai-global-btn.is-on'))
   // ③ 章节右栏「对话」页签 + 找相关
   client.S.ui.mode = 'write'; client.S.ui.selectedChapterId = 'c2'; client.S.ui.matTab = 'plan'
   client.render(); await sleep(30)

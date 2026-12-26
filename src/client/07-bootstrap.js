@@ -132,6 +132,8 @@
     async function selectProject(id, opts = {}) {
       if (!id) return
       if (!(await flushBeforeLeave())) return
+      // 共享顶栏在助手工作区里也能切项目：换项目先退出助手，避免旧项目工作区带进新项目
+      if (S.ui.assistantFull && typeof assistantStudioClose === 'function') assistantStudioClose()
       // #16 对话保留策略：关闭「切换项目保留对话」时清掉旧项目的内存线程
       try {
         const prevId = S.data.project && S.data.project.id

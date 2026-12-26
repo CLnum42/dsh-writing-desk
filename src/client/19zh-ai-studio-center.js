@@ -27,6 +27,7 @@
       const co = assistantSessionContextOptions(session)
       objectSel.disabled = !co.writing
       if (!co.writing) objectSel.title = '写作正文已隔离：助手读不到任何章节正文 / 规划；打开下方「写作正文」开关后恢复'
+      const modelLabel = (S.ui.model && (S.ui.model.model || S.ui.model.provider)) || '未选择模型'
       return h('div', { class: 'wd-aw-st-midhead' },
         h('div', { class: 'wd-aw-st-midtitle', title: String(session && session.title || '新对话') }, String(session && session.title || '新对话')),
         h('div', { class: 'wd-aw-st-midtools' },
@@ -34,6 +35,7 @@
           co.writing ? objectSel : null,
           co.writing ? followBtn : h('span', { class: 'wd-aw-ctx-off', dataset: { awCtxOff: '1' }, title: '写作正文开关已关闭：助手看不到任何正文 / 规划' }, '已隔离'),
           co.writing ? null : objectSel,
+          h('span', { class: 'wd-aw-st-model', title: '当前使用的模型（在设置 → AI 里切换）', dataset: { awStudioModel: '1' } }, modelLabel),
         ),
       )
     }
@@ -121,7 +123,7 @@
     function assistantStudioComposer(session, object) {
       const st = assistantV2State
       const input = h('textarea', {
-        class: 'wd-aw-input', rows: '2', placeholder: '问助手…（Enter 发送 · Shift+Enter 换行 · 输入 @ 选来源）',
+        class: 'wd-aw-input', rows: '2', placeholder: '问助手，或输入 @ 选择来源',
         title: 'Enter 发送 · Shift+Enter 换行 · @ 选来源',
         value: st.draft || '', dataset: { awInput: '1', focusKey: 'aw-input' }, 'aria-label': '给助手的消息',
         onInput: e => { st.draft = e.currentTarget.value; assistantV2AutoGrowInput(e.currentTarget) },

@@ -32,7 +32,10 @@
     /** 切到第几段：等价于「设好 mode / libTab / noteView 再整页重绘」，四段之间不设门禁。 */
     function setSeg(seg) {
       const target = segTarget(seg)
-      if (!target || currentSeg() === seg) return
+      const inStudio = !!(S.ui.assistantFull && typeof assistantStudioClose === 'function')
+      if (!target || (!inStudio && currentSeg() === seg)) return
+      // 助手工作区里点任一步骤：先退出工作区，再进入对应步骤（生成中的回答不中断，后台继续保存）
+      if (inStudio) assistantStudioClose({ skipRender: true })
       // 离开素材页前把右栏未保存的笔记草稿存掉
       if (S.ui.mode === 'library') flushLibDetailNote()
       // 批注只属于 ① 素材 → 批注页：切到 ② 大纲 / ③ 章节 / ④ 全文（或 ① 的笔记视图）时收掉批注阅读面板，
@@ -155,6 +158,7 @@
     function renderSegNav() {
       if (!S.data.project) return null
       const cur = currentSeg()
+      const inStudio = !!(S.ui.assistantFull && typeof assistantStudioActive === 'function' && assistantStudioActive())
       const c = segCounts()
       const un = uncommittedSummary()
       const meta = {
@@ -164,12 +168,13 @@
         body: { tip: tr('{tip} · 引用问题 {issues}', { tip: un.tip, issues: c.issues }), pending: un.count > 0 || c.issues > 0 },
       }
       const btn = (s, i) => {
-        const isCur = cur === s.key
+        const isCur = !inStudio && cur === s.key
         const pending = meta[s.key].pending && !isCur
         const done = !meta[s.key].pending && !isCur
         const label = tr(s.label)
         const hint = tr(s.hint)
-        const fullTitle = `${s.no} ${label}: ${hint}\n${meta[s.key].tip}\n${tr('快捷键 ⌘{n} / ⌥{n}', { n: i + 1 })}`
+        const leaveHint = inStudio ? tr('（点击返回该步骤）') : ''
+        const fullTitle = `${s.no} ${label}: ${hint}${leaveHint}\n${meta[s.key].tip}\n${tr('快捷键 ⌘{n} / ⌥{n}', { n: i + 1 })}`
         return h('button', {
           class: 'wd-seg-btn wd-flowseg-btn' + (isCur ? ' on' : '') + (done ? ' is-done' : ''),
           type: 'button',

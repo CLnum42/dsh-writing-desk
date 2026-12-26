@@ -180,7 +180,7 @@ function check(name, cond, extra) {
   const libChats = read('19ze-library-chats.js')
   const css4 = read('01d-styles-paper-rich.js')
   check('P1：全屏工作台四个新模块已就位且各自职责有唯一拥有者（外壳 / 极简来源面板 / 中栏 / 写作对话）',
-    /function assistantStudioOpen\(/.test(studio) && /function renderAssistantStudio\(/.test(studio) && /function renderAssistantStudioTopbar\(/.test(studio)
+    /function assistantStudioOpen\(/.test(studio) && /function renderAssistantStudio\(/.test(studio) && /function assistantStudioTopbarEscape\(/.test(studio)
       && /function assistantScopeOfSession\(/.test(scope) && /function assistantScopePatch\(/.test(scope)
       && /function assistantStudioLedger\(/.test(contextPanel) && /awSourcePane/.test(contextPanel) && !/assistantStudioContextHeader/.test(contextPanel)
       && /function assistantStudioCenter\(/.test(center) && /function assistantStudioComposer\(/.test(center) && /function assistantV2CollectChatStream\(/.test(center)
@@ -191,9 +191,11 @@ function check(name, cond, extra) {
       && /function toggleAssistantV2\(\)[\s\S]{0,160}assistantV2State\.open = !assistantV2State\.open/.test(zSrc)
       && /function openAssistantV2OrDrawer\(\)[\s\S]{0,160}assistantStudioOpen\(\)/.test(zSrc)
       && /if \(S\.ui\.assistantFull\) return false/.test(zSrc))
-  check('P1：渲染层短路——全屏时只渲染工作台（顶条 + 三栏），不渲染工作区/首页与旧停靠层；resize 跟着重绘',
-    /assistantStudioActive\(\)/.test(rootSrc) && /renderAssistantStudio\(\)/.test(rootSrc) && /renderAssistantStudioTopbar\(\)/.test(rootSrc)
+  check('P1：渲染层短路——助手工作区复用共享顶栏 + 三栏，不渲染工作区/首页与旧停靠层；resize 跟着重绘',
+    /assistantStudioActive\(\)/.test(rootSrc) && /renderAssistantStudio\(\)/.test(rootSrc)
+      && /renderTopbar\(\)/.test(rootSrc) && !/renderAssistantStudioTopbar/.test(rootSrc)
       && /is-aw-studio/.test(rootSrc) && /if \(!studioOn\)/.test(rootSrc)
+      && /assistantStudioClose\(\{ skipRender: true \}\)/.test(read('19s-workflow-nav.js'))
       && /S\.ui\.assistantFull \|\| !assistantV2State\.open/.test(z4)
       && /assistantStudioActive\(\)\) \{ render\(\); return \}/.test(mountSrc))
   check('P1：中栏发送带显式 context（已选来源 + 写作正文/网页搜索开关）、不先检索全项目、无材料不调模型、停止生成保留已生成部分',
@@ -211,10 +213,13 @@ function check(name, cond, extra) {
     /ASSISTANT_SCOPE_LIMIT = 60/.test(scope) && /ASSISTANT_SCOPE_READ_LIMIT = 12/.test(scope)
       && /updateAssistantSessionRequest\(pid, session\.id, \{ scope: next/.test(scope)
       && !/await api\(|postSse\(/.test(studio) && !/await api\(|postSse\(/.test(scope) && !/await api\(|postSse\(/.test(center) && !/await api\(|postSse\(/.test(wchats))
-  check('P1：全屏工作台样式走 --wd-* 令牌（三栏 / 账本 / 范围行 / 预算条 / 对话页签）',
-    ['.wd-app.is-aw-studio', '.wd-aw-st-top', '.wd-aw-st-body', '.wd-aw-st-left', '.wd-aw-st-mid', '.wd-aw-st-right', '.wd-aw-st.is-narrow .wd-aw-st-body',
+  check('P1：助手工作区共享顶栏选中态与三栏样式走 --wd-* 令牌（共享顶栏 / 窄窗栏位切换 / 账本 / 对话页签）',
+    ['.wd-app.is-aw-studio', '.wd-aw-st-narrowbar', '.wd-aw-st-body', '.wd-aw-st-left', '.wd-aw-st-mid', '.wd-aw-st-right', '.wd-aw-st.is-narrow .wd-aw-st-body',
+      '.wd-ai-global-btn.is-on', '.wd-aw-st-midhead', '.wd-aw-st-model', '.wd-aw-st-right-count',
       '.wd-aw-led', '.wd-aw-scope-row', '.wd-aw-rolebtn', '.wd-aw-budget', '.wd-aw-budget-fill', '.wd-wchat-find', '.wd-wchat-row'].every(c => css4.includes(c))
-      && /\.wd-aw-budget\.is-warn \.wd-aw-budget-fill \{ background: var\(--wd-warn\)/.test(css4))
+      && /\.wd-app\.is-aw-studio \{ background: var\(--wd-canvas\)/.test(css4)
+      && /\.wd-ai-global-btn\.is-on \{[^}]*background: var\(--wd-sel-bg\)/.test(css4)
+      && !/\.wd-aw-st-top\b/.test(css4) && !/renderAssistantStudioTopbar/.test(studio))
   check('B1：③ 章节右栏与 ④ 全稿右栏都接上「对话」页签；编辑器接 onChatRefClick；① 素材对话「继续这段对话」进全屏',
     /tabBtn\('chats', '对话'/.test(mats) && /buildWritingChatsBody\(\)/.test(mats)
       && /btn\('chats', '对话'/.test(bodyFlow) && /buildWritingChatsBody\(\)/.test(bodyFlow)

@@ -69,7 +69,7 @@
       if (S.ui.awStudio.focusComposer) assistantStudioFocusInput()
     }
 
-    function assistantStudioClose() {
+    function assistantStudioClose(opts = {}) {
       if (!S.ui.assistantFull) return
       if (typeof assistantPickerClose === 'function') assistantPickerClose()
       S.ui.assistantFull = false
@@ -77,8 +77,17 @@
       S.ui.awStudio.cardStack = []
       S.ui.awStudio.cardRestore = null
       S.ui.awStudio.receiptMsgId = ''
+      if (opts && opts.skipRender) return
       render()
       assistantStudioReturnFocus()
+    }
+
+    /** 共享顶栏 / 工作区共用的 Esc 处理：先退成果卡，再退出助手工作区。 */
+    function assistantStudioTopbarEscape(e) {
+      if (!e || e.key !== 'Escape' || e.isComposing || e.defaultPrevented || (modalStack && modalStack.length)) return
+      e.preventDefault()
+      if (typeof assistantCardStudioStack === 'function' && assistantCardStudioStack().length && typeof assistantCardBack === 'function') { assistantCardBack(); return }
+      assistantStudioClose()
     }
 
     function toggleAssistantStudioV2() {
@@ -233,43 +242,6 @@
       )
     }
 
-    /** 全屏工作台自己的顶条：← 返回写作 ｜《项目名》· 写作助手 ｜ 模型 / 保存状态（窄窗显示三段切换；宽屏左右栏开合走边界把手，不在顶条放列开关）。 */
-    function renderAssistantStudioTopbar() {
-      const st = S.ui.awStudio
-      const proj = S.data.project || {}
-      const modelLabel = (S.ui.model && (S.ui.model.model || S.ui.model.provider)) || '未选择模型'
-      const narrow = narrowStudioCols()
-      const seg = narrow
-        ? h('div', { class: 'wd-aw-st-narrowseg', role: 'tablist', 'aria-label': '窄窗栏位切换' }, ...[['left', '对话'], ['center', '当前'], ['right', '范围']].map(([val, label]) => h('button', {
-            class: 'wd-aw-st-narrowbtn' + (st.narrow === val ? ' is-on' : ''), type: 'button', role: 'tab', 'aria-selected': st.narrow === val ? 'true' : 'false',
-            dataset: { awNarrowSeg: val },
-            onClick: () => { st.narrow = val; render() },
-          }, label)))
-        : null
-      return h('header', {
-        class: 'wd-aw-st-top',
-        onKeyDown: e => {
-          if (e && e.key === 'Escape' && !e.isComposing && !e.defaultPrevented && (!modalStack || !modalStack.length)) {
-            e.preventDefault()
-            if (assistantCardStudioStack().length) { assistantCardBack(); return }
-            assistantStudioClose()
-          }
-        },
-      },
-        h('div', { class: 'wd-aw-st-top-l' },
-          h('button', { class: 'wd-aw-st-back', type: 'button', title: '返回写作（Esc）', dataset: { awStudioBack: '1' }, onClick: () => assistantStudioClose() },
-            ic('left', 14), h('span', null, '返回写作')),
-          h('span', { class: 'wd-aw-st-proj', title: String(proj.title || proj.name || '未命名项目') }, `《${proj.title || proj.name || '未命名项目'}》`),
-          h('span', { class: 'wd-aw-st-crumb' }, ic('spark', 13), '写作助手'),
-        ),
-        h('div', { class: 'wd-aw-st-top-m' }, seg),
-        h('div', { class: 'wd-aw-st-top-r' },
-          h('span', { class: 'wd-aw-st-model', title: '当前使用的模型（在设置 → AI 里切换）' }, modelLabel),
-          (() => { try { return typeof renderSaveDot === 'function' ? renderSaveDot({ compact: true }) : null } catch { return null } })(),
-        ),
-      )
-    }
-
     /** 全屏工作台左 / 右栏是否展开（宽屏状态；窄窗改由顶条分段切换）。 */
     function assistantStudioColOpen(side) {
       return side === 'left' ? S.ui.awStudio.left !== false : S.ui.awStudio.right !== false
@@ -347,15 +319,17 @@
       const wrap = h('div', {
         class: 'wd-aw-st' + (narrow ? ' is-narrow is-col-' + col : (leftOn ? '' : ' is-left-off') + (rightOn ? '' : ' is-right-off')),
         dataset: { assistantStudio: '1', narrow: narrow ? '1' : '0', col },
-        onKeyDown: e => {
-          if (e && e.key === 'Escape' && !e.isComposing && !e.defaultPrevented && (!modalStack || !modalStack.length)) {
-            e.preventDefault()
-            // Esc 分层：先退卡片 / 菜单，再退工作台
-            if (assistantCardStudioStack().length) { assistantCardBack(); return }
-            assistantStudioClose()
-          }
-        },
+        onKeyDown: assistantStudioTopbarEscape,
       },
+        narrow
+          ? h('div', { class: 'wd-aw-st-narrowbar' },
+              h('div', { class: 'wd-aw-st-narrowseg', role: 'tablist', 'aria-label': '窄窗栏位切换' },
+                ...[['left', '对话'], ['center', '当前'], ['right', '来源']].map(([val, label]) => h('button', {
+                  class: 'wd-aw-st-narrowbtn' + (col === val ? ' is-on' : ''), type: 'button', role: 'tab', 'aria-selected': col === val ? 'true' : 'false',
+                  dataset: { awNarrowSeg: val },
+                  onClick: () => { ui.narrow = val; render() },
+                }, label))))
+          : null,
         h('div', { class: 'wd-aw-st-body' },
           narrow
             ? (col === 'left' ? leftCol : col === 'right' ? rightCol : assistantStudioCenter(session, ws, object))

@@ -227,18 +227,18 @@
       const scroll = captureScroll()
       els.previewText = null
       els.previewCount = null
-      // P1：AI 助手全屏工作台——在项目内整屏换成三栏工作台（顶条也用工作台自己的），不在四视图之上叠固定层
+      // P1：AI 助手工作区——沿用写作台共享顶栏，只把顶栏下的工作区换成三栏；不再另造一套顶条
       const studioOn = typeof assistantStudioActive === 'function' && assistantStudioActive()
       try {
         destroyRichEditors(rootEl)
         rootEl.innerHTML = ''
-        const app = h('div', { class: 'wd-app' + (S.ui.focusMode && S.ui.mode !== 'library' && S.ui.view === 'project' ? ' is-focus' : '') + (studioOn ? ' is-aw-studio' : ''), tabindex: '-1' },
+        const app = h('div', { class: 'wd-app' + (S.ui.focusMode && !studioOn && S.ui.mode !== 'library' && S.ui.view === 'project' ? ' is-focus' : '') + (studioOn ? ' is-aw-studio' : ''), tabindex: '-1' },
           // 3.1 写作台内第 1 站：首次 Tab 出现「跳到正文」，回车把焦点交给当前章节正文
           studioOn ? null : h('a', {
             class: 'wd-skip-link', href: '#', dataset: { skipLink: '1' },
             onClick: e => { if (e && e.preventDefault) e.preventDefault(); focusBodyForSkipLink() },
           }, tr('跳到正文')),
-          studioOn ? renderAssistantStudioTopbar() : renderTopbar(),
+          renderTopbar(),
           (S.ui.view === 'project' && S.data.project) ? renderArchiveBanner() : null,
           !S.transient.ready
             ? h('div', { class: 'wd-loading' }, '正在加载写作台…')

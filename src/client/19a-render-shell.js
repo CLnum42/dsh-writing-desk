@@ -320,11 +320,16 @@
       const modeSwitch = renderSegNav()
 
       const aiWorkspaceOn = assistantV2Enabled()
+      const aiActive = aiWorkspaceOn && typeof assistantStudioActive === 'function' && assistantStudioActive()
       const aiBtn = S.data.project
         ? h('button', {
-            class: 'wd-ai-global-btn' + (aiWorkspaceOn ? ' is-v2' : ''), type: 'button',
-            title: aiWorkspaceOn ? tr('助手（⌥⌘A）· 项目级工作区') : tr('AI 助手（⌥⌘A）· 当前视图上下文'),
-            'aria-label': aiWorkspaceOn ? tr('助手') : tr('AI 助手'), dataset: { aiGlobalBtn: '1' },
+            class: 'wd-ai-global-btn' + (aiWorkspaceOn ? ' is-v2' : '') + (aiActive ? ' is-on' : ''), type: 'button',
+            title: aiWorkspaceOn
+              ? (aiActive ? tr('助手（⌥⌘A）· 当前在助手工作区，点击返回写作') : tr('助手（⌥⌘A）· 项目级工作区'))
+              : tr('AI 助手（⌥⌘A）· 当前视图上下文'),
+            'aria-label': aiWorkspaceOn ? tr('助手') : tr('AI 助手'),
+            'aria-pressed': aiWorkspaceOn ? (aiActive ? 'true' : 'false') : null,
+            dataset: { aiGlobalBtn: '1', aiActive: aiActive ? '1' : '0' },
             onClick: e => {
               e.preventDefault()
               if (aiWorkspaceOn) toggleAssistantV2OrDrawer()
@@ -382,7 +387,10 @@
       const brandEl = S.data.project
         ? h('button', { class: 'wd-brand wd-brand-home', type: 'button', title: tr('返回写作台首页（项目列表）'), 'aria-label': tr('返回写作台首页'), onClick: () => backHome() }, ...brandInner)
         : h('div', { class: 'wd-brand' }, ...brandInner)
-      return h('header', { class: 'wd-topbar' },
+      return h('header', {
+        class: 'wd-topbar',
+        onKeyDown: aiActive && typeof assistantStudioTopbarEscape === 'function' ? assistantStudioTopbarEscape : undefined,
+      },
         h('div', { class: 'wd-topbar-left' }, brandEl, S.data.project ? projSel : null, savedot),
         h('div', { class: 'wd-topbar-center' }, modeSwitch),
         h('div', { class: 'wd-topbar-right' }, overviewBtn, overviewBtn ? h('span', { class: 'wd-ov-topbar-sep', 'aria-hidden': 'true' }) : null, aiBtn, historyBtn, exportBtn, renderCornerSettings(), moreBtn),
