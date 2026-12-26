@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { genId } from './store.js'
-import { flattenOutline, countWords, totalWords, cloneOutline, draftFingerprint, commentFingerprint, findChapter, makeChapter } from './outline.js'
+import { flattenOutline, countWords, totalWords, cloneOutline, normalizeOutline, draftFingerprint, commentFingerprint, findChapter, makeChapter } from './outline.js'
 import { str } from './util.js'
 import { frozenRefsOf } from './ref-freeze.js'
 import { HttpError } from './http.js'
@@ -24,7 +24,12 @@ export function isCommitSnapshot(v) {
   return !!v && v.reason === 'commit' && !!v.chapterMeta && typeof v.chapterMeta === 'object'
 }
 
-/** 是否与最近一次正式提交的内容一致（只比较提交实际记录的内容：节点顺序、标题、草稿指纹）。 */
+function docFingerprintOf(node) {
+  const doc = node && node.doc && typeof node.doc === 'object' ? node.doc : null
+  return doc ? createHash('sha256').update(JSON.stringify(doc)).digest('hex').slice(0, 16) : ''
+}
+
+/** 是否与最近一次正式提交的内容一致（只比较提交实际记录的内容：节点顺序、标题、草稿指纹；新快照另比 doc 指纹）。 */
 function sameAsLatestCommit(chapters, latestCommit) {
   if (!latestCommit) return false
   const flat = flattenOutline(chapters)
@@ -38,12 +43,54 @@ function sameAsLatestCommit(chapters, latestCommit) {
     const draft = typeof node.draft === 'string' ? node.draft : ''
     if (String(cm.t || '') !== String(node.title || '') || cm.h !== draftFingerprint(draft)) return false
     if ((cm.c || '') !== commentFingerprint(node.comments)) return false
+    // 旧提交没有 d 字段：保持旧口径跳过 doc 比较；新提交用 d 兜住「Markdown 相同但富文本节点不同」
+    if (Object.prototype.hasOwnProperty.call(cm, 'd') && String(cm.d || '') !== docFingerprintOf(node)) return false
   }
   return true
 }
 
+/** 快照章节树：把各章富文本 doc 一并读入（getOutline 的水合节点只带 hasDoc，不带 doc）。 */
+function chaptersWithDocs(store, id) {
+  const chapters = cloneOutline(store.getOutline(id))
+  const readDoc = typeof store.readChapterDoc === 'function' ? store.readChapterDoc.bind(store) : null
+  const walk = nodes => {
+    for (const n of Array.isArray(nodes) ? nodes : []) {
+      if (n && typeof n === 'object' && typeof n.id === 'string') {
+        const doc = readDoc ? readDoc(id, n.id) : (n.doc && typeof n.doc === 'object' ? n.doc : null)
+        if (doc && typeof doc === 'object') n.doc = doc
+        else delete n.doc
+      }
+      if (n && Array.isArray(n.children)) walk(n.children)
+    }
+  }
+  walk(chapters)
+  return chapters
+}
+
+/**
+ * 从版本快照恢复出可交给 store.saveOutline 的章节树：
+ * - 快照自带富文本 doc 时直接保留（避免降级成 Markdown 后把 chapters/<id>.json 移进回收站）；
+ * - 旧快照没有 doc、但当前章节本身是富文本时，按恢复后的 Markdown 重建 doc，保持富文本形态。
+ */
+export function restoreChaptersFromSnapshot(store, id, snap) {
+  const currentById = new Map(flattenOutline(store.getOutline(id)).map(x => [x.node.id, x.node]))
+  const chapters = normalizeOutline(snap && snap.chapters)
+  const readDoc = typeof store.readChapterDoc === 'function' ? store.readChapterDoc.bind(store) : null
+  const walk = nodes => (Array.isArray(nodes) ? nodes : []).map(n => {
+    if (n && !n.doc) {
+      const cur = currentById.get(n.id)
+      if (cur && (cur.hasDoc === true || (readDoc && readDoc(id, n.id)))) {
+        try { n.doc = markdownToRichDoc(n.draft || '') } catch { /* 保留无 doc 的纯文本形态 */ }
+      }
+    }
+    if (n && Array.isArray(n.children)) n.children = walk(n.children)
+    return n
+  })
+  return walk(chapters)
+}
+
 export function createSnapshot(store, id, { label, reason, note } = {}) {
-  const chapters = store.getOutline(id)
+  const chapters = chaptersWithDocs(store, id)
   const index = store.getVersionIndex(id)
   const hash = contentHash(chapters)
   const newest = index[0]
@@ -65,7 +112,7 @@ export function createSnapshot(store, id, { label, reason, note } = {}) {
   for (const x of flat) {
     const n = x.node
     const draft = typeof n.draft === 'string' ? n.draft : ''
-    chapterMeta[n.id] = { h: draftFingerprint(draft), t: String(n.title || ''), w: countWords(draft), c: commentFingerprint(n.comments) }
+    chapterMeta[n.id] = { h: draftFingerprint(draft), t: String(n.title || ''), w: countWords(draft), c: commentFingerprint(n.comments), ...(n.doc ? { d: docFingerprintOf(n) } : {}) }
   }
   const parent = index.find(v => v && !isAutoSnapshot(v) && v.chapterMeta && typeof v.chapterMeta === 'object')
   const entry = {
@@ -235,7 +282,9 @@ export function restoreVersionPart(store, id, vid, opts = {}) {
       else merged[key] = srcHit.node[key]
     }
     const nextNode = makeChapter(merged)
-    if (curNode.hasDoc === true || store.readChapterDoc(id, chapterId)) {
+    const curDoc = store.readChapterDoc(id, chapterId)
+    if (curDoc) nextNode.doc = curDoc
+    else if (curNode.hasDoc === true) {
       try { nextNode.doc = markdownToRichDoc(curNode.draft || '') } catch { delete nextNode.doc }
     }
     if (JSON.stringify(chapterRestoreShape(curNode)) === JSON.stringify(chapterRestoreShape(nextNode))) {
@@ -297,8 +346,9 @@ export function restoreVersionPart(store, id, vid, opts = {}) {
   if (JSON.stringify(chapterRestoreShape(curNode)) === JSON.stringify(chapterRestoreShape(nextNode))) {
     return { ...baseResult, unchanged: true, scope, action: 'same' }
   }
-  // 整章恢复同样保留富文本形态：当前章节有 doc JSON 时，把恢复后的 Markdown 转回 doc 再交给 saveOutline 写回。
-  if (curNode.hasDoc === true || store.readChapterDoc(id, chapterId)) {
+  // 整章恢复同样保留富文本形态：新快照已带回当时的 doc 时原样保留；旧快照没有 doc 但当前章节有富文本时，
+  // 才把恢复后的 Markdown 转回 doc 再交给 saveOutline 写回（不能覆盖快照自带的 doc）。
+  if (!nextNode.doc && (curNode.hasDoc === true || store.readChapterDoc(id, chapterId))) {
     try { nextNode.doc = markdownToRichDoc(nextNode.draft || '') } catch { delete nextNode.doc }
   }
   const before = createSnapshot(store, id, { reason: 'before-restore' })

@@ -1,5 +1,4 @@
-import { createSnapshot } from '../versions.js'
-import { normalizeOutline } from '../outline.js'
+import { createSnapshot, restoreChaptersFromSnapshot } from '../versions.js'
 import * as AssistantWorkspace from '../assistant-workspace.js'
 import * as AssistantWriteback from '../assistant-writeback.js'
 import { workspaceHttpError } from './assistant-common.js'
@@ -121,8 +120,8 @@ export function createAssistantApplyHandlers({ store, mustWritableProject, mutat
         if (!snap) throw workspaceHttpError('ASSISTANT_UNDO_SNAPSHOT_MISSING', '应用前的版本快照已不存在，无法撤销', 409)
         const now = new Date().toISOString()
         createSnapshot(store, id, { label: '撤销 AI 写回前（自动）', reason: 'before-restore' })
-        const chapters = normalizeOutline(snap.chapters)
-        store.saveOutline(id, chapters)
+        store.saveOutline(id, restoreChaptersFromSnapshot(store, id, snap))
+        const chapters = store.getOutline(id)
         const project = store.getProject(id)
         project.outlineRevision = (project.outlineRevision || 0) + 1
         store.saveProject(project)

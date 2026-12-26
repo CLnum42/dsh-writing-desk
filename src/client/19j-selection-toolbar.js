@@ -27,6 +27,36 @@
       }
     }
 
+    /**
+     * ProseMirror 选区 → Markdown 原文区间：优先用共享 mapper 精确处理重复词、加粗 / 引用 / 笔记链接等行内标记；
+     * 源文本与编辑器暂不同步时退回按出现次序定位纯文本，但不再把多段选区悄悄缩成其中一行。
+     */
+    function richMatchInDraft(draft, view, from, text) {
+      const doc = view && view.state && view.state.doc
+      let beforePlain = ''
+      let fullPlain
+      if (doc && typeof doc.textBetween === 'function') {
+        try { beforePlain = String(doc.textBetween(0, from, '\n')) } catch { beforePlain = '' }
+        try {
+          const size = doc.content && typeof doc.content.size === 'number' ? doc.content.size : null
+          if (size != null) fullPlain = String(doc.textBetween(0, size, '\n'))
+        } catch { fullPlain = undefined }
+      }
+      try {
+        const mapped = locateRichSelectionInMarkdown(draft, beforePlain, text, fullPlain)
+        if (mapped) return { start: mapped.start, end: mapped.end, matched: mapped.quote }
+      } catch { /* 退回纯文本定位 */ }
+      let start = richMatchStartInDraft(draft, view, from, text)
+      if (start >= 0) return { start, end: start + text.length, matched: text }
+      const lines = String(text || '').split('\n').map(x => x.trim()).filter(x => x.length >= 2)
+      // 只有单行选区才允许按整行回退；跨段选区匹配失败时宁可不显示工具条，也不静默缩小选区。
+      if (lines.length === 1) {
+        start = richMatchStartInDraft(draft, view, from, lines[0])
+        if (start >= 0) return { start, end: start + lines[0].length, matched: lines[0] }
+      }
+      return null
+    }
+
     /** 重复文本按「选区前文里第几次出现」映射回 draft 偏移，避免 indexOf 永远落到第一次出现。 */
     function richMatchStartInDraft(draft, view, from, matched) {
       const starts = []
@@ -203,20 +233,14 @@
       try { text = view.state.doc.textBetween(sel.from, sel.to, '\n') } catch { text = '' }
       if (!text || !text.trim()) return null
       const draft = String(chapter.draft || '')
-      let from = sel.from, to = sel.to, matched = text, start = richMatchStartInDraft(draft, view, from, matched)
-      if (start < 0) {
-        // 选段跨块或夹了行内标记时，退一步用其中最长的单行来定位
-        const line = text.split('\n').map(x => x.trim()).filter(x => x.length >= 2).sort((a, b) => b.length - a.length)[0]
-        if (!line) return null
-        start = richMatchStartInDraft(draft, view, from, line)
-        if (start < 0) return null
-        matched = line
-      }
+      const from = sel.from, to = sel.to
+      const found = richMatchInDraft(draft, view, from, text)
+      if (!found) return null
       let rect = null
       try {
         rect = rectFromCoordsPair(view.coordsAtPos(sel.from), view.coordsAtPos(sel.to))
       } catch { rect = null }
-      return { chapterId: chapter.id, sourceKind: 'chapter', targetId: chapter.id, start, end: start + matched.length, text: matched, draft, view, handle: entry.handle, from, to, rect }
+      return { chapterId: chapter.id, sourceKind: 'chapter', targetId: chapter.id, start: found.start, end: found.end, text: found.matched, draft, view, handle: entry.handle, from, to, rect }
     }
 
     /** 把任意 ProseMirror 编辑器的当前选区换算成「原文里的选段」；定位不唯一时返回 null。 */
@@ -229,22 +253,11 @@
       try { text = view.state.doc.textBetween(pmSel.from, pmSel.to, '\n') } catch { text = '' }
       if (!text || !text.trim()) return null
       const draft = String(sourceText || '')
-      const tryMatch = cand => {
-        if (!cand || !draft) return -1
-        const first = draft.indexOf(cand)
-        if (first < 0) return -1
-        return draft.indexOf(cand, first + Math.max(1, cand.length)) < 0 ? first : -1
-      }
-      let matched = text
-      let start = tryMatch(matched)
-      if (start < 0) {
-        const lines = text.split('\n').map(x => x.trim()).filter(x => x.length >= 2).sort((a, b) => b.length - a.length)
-        for (const line of lines) { const p = tryMatch(line); if (p >= 0) { start = p; matched = line; break } }
-      }
-      if (start < 0) return null
+      const found = richMatchInDraft(draft, view, pmSel.from, text)
+      if (!found) return null
       let rect = null
       try { rect = rectFromCoordsPair(view.coordsAtPos(pmSel.from), view.coordsAtPos(pmSel.to)) } catch { rect = null }
-      return { ...extra, start, end: start + matched.length, text: matched, draft, view, from: pmSel.from, to: pmSel.to, rect }
+      return { ...extra, start: found.start, end: found.end, text: found.matched, draft, view, from: pmSel.from, to: pmSel.to, rect }
     }
 
     /** 当前笔记详情富文本编辑器里的选区 → 选区对象（sourceKind:'note'）。 */

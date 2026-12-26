@@ -44,19 +44,23 @@ export function findAnnotationEntry(notes, annotationId, itemKey) {
 export function resolveAnnotationsByIds(notes, ids) {
   const wanted = new Set(Array.isArray(ids) ? ids : [])
   const byId = new Map()
+  const alias = new Map()
   for (const n of Array.isArray(notes) ? notes : []) {
     if (isAnnotationNote(n)) {
       for (const e of annotationEntriesOf(n)) {
         // 兼容旧调用：旧客户端仍可能传旧逐条批注笔记的 noteId，按 legacyNoteId 反查同一条目
         const hit = e && (wanted.has(e.annotationId) || (e.legacyNoteId && wanted.has(e.legacyNoteId)))
-        if (hit) byId.set(e.annotationId, { annotationId: e.annotationId, quote: e.quote || '', page: e.page ?? null, type: e.type || 'highlight', itemKey: (n.source && n.source.itemKey) || '' })
+        if (hit) {
+          byId.set(e.annotationId, { annotationId: e.annotationId, quote: e.quote || '', page: e.page ?? null, type: e.type || 'highlight', itemKey: (n.source && n.source.itemKey) || '' })
+          if (e.legacyNoteId) alias.set(String(e.legacyNoteId), e.annotationId)
+        }
       }
     } else if (isLegacyAnnotationNote(n)) {
       const aid = (n.source && n.source.annotationId) || n.id
       if (wanted.has(aid) || wanted.has(n.id)) byId.set(aid, { annotationId: aid, quote: String(n.content || ''), page: (n.source && n.source.page) ?? null, type: (n.source && n.source.annotationType) || 'highlight', itemKey: (n.source && n.source.itemKey) || '' })
     }
   }
-  const picked = [...wanted].map(id => byId.get(id)).filter(Boolean)
+  const picked = [...wanted].map(id => byId.get(id) || byId.get(alias.get(String(id)))).filter(Boolean)
   return picked.filter((a, i) => picked.findIndex(x => x.annotationId === a.annotationId) === i)
 }
 
@@ -163,36 +167,20 @@ function cleanEntry(e) {
 function entryFromLegacyNote(n) {
   const src = n.source || {}
   return cleanEntry({
-    annotationId: src.annotationId || n.id,
-    legacyNoteId: n.id,
-    attachmentKey: src.attachmentKey || '',
-    type: src.annotationType || 'highlight',
-    page: src.page ?? null,
-    color: src.color || '',
-    quote: String(n.content || ''),
-    comment: '',
-    tags: Array.isArray(n.tags) ? n.tags : [],
-    sortKey: '',
-    state: 'active',
-    truncated: n.truncated === true,
+    annotationId: src.annotationId || n.id, legacyNoteId: n.id, attachmentKey: src.attachmentKey || '',
+    type: src.annotationType || 'highlight', page: src.page ?? null, color: src.color || '',
+    quote: typeof src.quote === 'string' ? src.quote : String(n.content || ''), comment: str(src.comment).trim(),
+    tags: Array.isArray(n.tags) ? n.tags : [], sortKey: src.sortKey || '', state: 'active', truncated: n.truncated === true,
   })
 }
 
 function entryFromDraft(d, existing) {
   const src = d.source || {}
   return cleanEntry({
-    annotationId: src.annotationId,
-    legacyNoteId: existing && existing.legacyNoteId,
-    attachmentKey: src.attachmentKey || '',
-    type: src.annotationType || 'highlight',
-    page: src.page ?? null,
-    color: src.color || '',
-    quote: String(d.content || ''),
-    comment: str(src.comment).trim(),
-    tags: Array.isArray(d.tags) ? d.tags : [],
-    sortKey: src.sortKey || '',
-    state: 'active',
-    truncated: d.truncated === true,
+    annotationId: src.annotationId, legacyNoteId: existing && existing.legacyNoteId, attachmentKey: src.attachmentKey || '',
+    type: src.annotationType || 'highlight', page: src.page ?? null, color: src.color || '',
+    quote: typeof src.quote === 'string' ? src.quote : String(d.content || ''), comment: str(src.comment).trim(),
+    tags: Array.isArray(d.tags) ? d.tags : [], sortKey: src.sortKey || '', state: 'active', truncated: d.truncated === true,
   })
 }
 
@@ -225,7 +213,8 @@ function buildAnnotationNote(entries, meta) {
   const now = meta.now
   const title = `${meta.shortTitle || meta.itemTitle || meta.itemKey} · 批注`
   const shared = sorted.length && sorted.every(e => e.attachmentKey && e.attachmentKey === sorted[0].attachmentKey) ? sorted[0].attachmentKey : ''
-  const attachmentKey = shared || str(meta.existing && meta.existing.source && meta.existing.source.attachmentKey)
+  // 唯一附件才在笔记 source 上记 attachmentKey；附件变化 / 多附件时不能沿用旧值（条目各自带 attachmentKey 精确定位）
+  const attachmentKey = shared
   return {
     id: (meta.existing && meta.existing.id) || genId('n'),
     kind: ANNOTATION_NOTE_KIND,
@@ -352,7 +341,11 @@ export async function applyAnnotationSync(store, zotero, project, body = {}) {
         note.title = title
         note.annotations = sorted
         note.content = deriveAnnotationContent({ title, entries: sorted, syncedAt: now })
-        note.source = { ...(note.source || {}), kind: ANNOTATION_NOTE_KIND, itemKey: ref.key, itemTitle: str(titles.itemTitle).slice(0, 300), ...(note.source && note.source.attachmentKey ? { attachmentKey: note.source.attachmentKey } : {}) }
+        const sharedAtt = sorted.length && sorted.every(e => e.attachmentKey && e.attachmentKey === sorted[0].attachmentKey) ? sorted[0].attachmentKey : ''
+        const nextSource = { ...(note.source || {}), kind: ANNOTATION_NOTE_KIND, itemKey: ref.key, itemTitle: str(titles.itemTitle).slice(0, 300) }
+        if (sharedAtt) nextSource.attachmentKey = sharedAtt
+        else delete nextSource.attachmentKey
+        note.source = nextSource
         note.sourceBase = { hash, syncedAt: now }
         note.updatedAt = now
         updated++

@@ -177,12 +177,11 @@
           if (String(node.plan || '').trim() || (node.planDoc && node.planDoc.type === 'doc')) push('plan', curCh, '规划 · ' + name, '在写章节的规划', '在写')
           const linked = Array.isArray(node.noteIds) ? node.noteIds.map(String) : []
           for (const nid of linked) {
-            const n = (S.data.notes || []).find(x => x && String(x.id) === nid)
-            if (!n) continue
-            const isAnn = n.kind === 'zotero-annotation'
-            const k = isAnn ? 'annotation' : 'note'
+            const target = assistantScopeNormalizeTarget('note', nid)
+            const n = (S.data.notes || []).find(x => x && String(x.id) === target.id)
+            if (!n || !assistantSourceNoteEligible(n)) continue
             const snip = notePreviewPlain(n).slice(0, 44)
-            push(k, n.id, assistantScopeResolveItem(k, n.id), `挂接在「${name}」`, '挂接', snip)
+            push('note', n.id, assistantScopeResolveItem('note', n.id), `挂接在「${name}」`, '挂接', snip)
           }
         }
       }

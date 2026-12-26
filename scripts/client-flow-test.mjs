@@ -13659,5 +13659,62 @@ function cardsBeforeProjects(home) {
   }
 }
 
+/* ── AI 来源旧口径：旧 annotation scope / pins 映射到批注笔记；选择器不再有空的批注筛选项 ── */
+{
+  const savedNotes = S.data.notes
+  const savedRefs = S.data.refs
+  const savedOutline = S.data.outline
+  const savedProject = S.data.project
+  const savedWs = client.assistantV2State.workspace
+  try {
+    client.assistantPickerClose()
+    const now = new Date().toISOString()
+    S.data.notes = [
+      { id: 'legacy_ann', title: '文献甲 · p.2 · 批注', kind: 'zotero-annotation', content: '旧逐条批注', tags: [], source: { kind: 'zotero-annotation', itemKey: 'K1', annotationId: 'A0', annotationType: 'highlight', page: 2 }, updatedAt: now },
+      { id: 'book_ann', title: '文献甲 · 批注', kind: 'zotero-annotations', content: '# 文献甲 · 批注\n\n## p. 2\n\n> 引文\n\n批注：评论', tags: [], source: { kind: 'zotero-annotations', itemKey: 'K1' }, annotations: [{ annotationId: 'A1', legacyNoteId: 'legacy_ann', type: 'highlight', page: 2, quote: '引文', comment: '评论', state: 'active' }], updatedAt: now },
+      { id: 'normal_note', title: '普通笔记', kind: 'markdown', content: '正文', tags: [], updatedAt: now },
+    ]
+    S.data.refs = [{ key: 'K1', title: '文献甲' }]
+    S.data.outline = [{ id: 'c1', title: '一章', draft: '正文', children: [] }]
+    S.data.project = { id: 'p_scope_flow_test' }
+    const legacySession = {
+      id: 's_scope_legacy', title: '旧会话',
+      scope: { v: 1, bounded: true, items: [{ kind: 'annotation', id: 'legacy_ann', role: 'search' }, { kind: 'annotation', id: 'gone_ann', role: 'search' }] },
+      pins: [{ sourceType: 'annotation', sourceId: 'legacy_ann', title: '旧批注' }],
+      messages: [],
+    }
+    const norm = client.assistantScopeOfSession(legacySession)
+    const sourceIds = client.assistantScopeSourceItems(legacySession).map(it => it.kind + '|' + it.id)
+    check('AI 来源旧口径：旧 annotation scope 按 legacyNoteId 映射成批注笔记 note，未映射的旧批注仍不进来源',
+      norm.items.some(it => it.kind === 'note' && it.id === 'book_ann')
+        && norm.items.some(it => it.kind === 'annotation' && it.id === 'gone_ann')
+        && sourceIds.length === 1 && sourceIds[0] === 'note|book_ann', { items: norm.items, sourceIds })
+    const payload = client.assistantScopePayload({ id: 's_scope_legacy', scope: legacySession.scope })
+    check('AI 来源旧口径：旧 scope 发给后端的 payload 也已转成批注笔记 note 来源',
+      !!payload && payload.items.some(it => it.kind === 'note' && it.id === 'book_ann')
+        && !payload.items.some(it => it.kind === 'annotation' || it.id === 'legacy_ann'), payload)
+    const pins = client.assistantV2PinCandidates()
+    check('AI 钉住候选：批注笔记按 note 纳入，旧逐条批注不再作为 annotation 候选',
+      pins.some(p => p.sourceType === 'note' && p.sourceId === 'book_ann')
+        && !pins.some(p => p.sourceType === 'annotation' || p.sourceId === 'legacy_ann'), pins.map(p => p.sourceType + '|' + p.sourceId))
+    const ws = { revision: 1, activeSessionId: 's_scope_legacy', sessions: [legacySession], artifacts: [] }
+    client.assistantV2State.workspace = ws
+    client.assistantPickerOpen(ws.sessions[0], { tab: 'notes' })
+    const picker = doc.body.querySelector('.wd-aw-picker')
+    const tabs = picker ? [...picker.querySelectorAll('[data-aw-picker-tab]')].map(x => x.dataset.awPickerTab) : []
+    const filters = picker ? [...picker.querySelectorAll('[data-aw-picker-filter]')].map(x => x.dataset.awPickerFilter) : []
+    check('AI 素材选择器：笔记页签改为「笔记」且去掉永远为空的「批注」筛选项，批注笔记按 note 行列出',
+      !!picker && tabs.includes('notes') && !picker.querySelector('[data-aw-picker-tab="notes"]').textContent.includes('批注')
+        && !filters.includes('annotation') && filters.includes('all') && filters.includes('inbox') && filters.includes('out')
+        && !!picker.querySelector('[data-aw-pick-row="note|book_ann"]') && !picker.querySelector('[data-aw-pick-row="annotation|legacy_ann"]'),
+      { tabs, filters, rows: picker ? [...picker.querySelectorAll('[data-aw-pick-row]')].map(x => x.dataset.awPickRow) : [] })
+    client.assistantPickerClose()
+  } finally {
+    try { client.assistantPickerClose() } catch { /* ignore */ }
+    S.data.notes = savedNotes; S.data.refs = savedRefs; S.data.outline = savedOutline; S.data.project = savedProject
+    client.assistantV2State.workspace = savedWs
+  }
+}
+
 console.log(fails ? `\n${fails} 项失败 / 共 ${total} 项` : `\nclient flow ok（${total} 项）`)
 process.exit(fails ? 1 : 0)

@@ -43,16 +43,26 @@ export function zoteroNoteTarget(note, ref) {
   if (!s) return { url: '', notice: '' }
   if (s.kind === 'zotero-annotations') return { url: s.itemKey ? zoteroRefUrl({ key: s.itemKey }) : '', notice: '' }
   if (s.kind !== 'zotero-annotation' && s.kind !== 'zotero-note' && s.kind !== 'zotero') return { url: '', notice: '' }
-  if (s.kind === 'zotero-annotation' && s.attachmentKey && s.annotationId) {
+  if (s.kind === 'zotero-annotation') {
     const itemUrl = s.itemKey ? `zotero://select/library/items/${encodeURIComponent(s.itemKey)}` : ''
-    if (ref && typeof ref.pdfKey === 'string') {
-      if (!ref.pdfKey && itemUrl) return { url: itemUrl, notice: 'PDF 附件已移除，已改为打开 Zotero 文献条目；原批注位置可能失效' }
-      if (ref.pdfKey && ref.pdfKey !== s.attachmentKey && itemUrl) return { url: itemUrl, notice: 'PDF 附件已更换，已改为打开 Zotero 文献条目；原批注位置可能失效' }
+    if (s.attachmentKey && s.annotationId) {
+      // 多附件文献：attachmentKeys 是同步时记录的全附件清单；旧文献只有 pdfKey。两者都覆盖批注所在附件才算健康。
+      const hasKeyList = ref && Array.isArray(ref.attachmentKeys)
+      const hasPdfKey = ref && typeof ref.pdfKey === 'string'
+      if (ref && (hasKeyList || hasPdfKey)) {
+        const healthy = hasKeyList ? ref.attachmentKeys.includes(s.attachmentKey) : ref.pdfKey === s.attachmentKey
+        if (!healthy && itemUrl) {
+          const removed = (hasKeyList && !ref.attachmentKeys.length) || (hasPdfKey && !ref.pdfKey)
+          return { url: itemUrl, notice: `${removed ? 'PDF 附件已移除' : 'PDF 附件已更换'}，已改为打开 Zotero 文献条目；原批注位置可能失效` }
+        }
+      }
+      const q = []
+      if (/^\d+$/.test(String(s.page ?? ''))) q.push(`page=${encodeURIComponent(String(s.page))}`)
+      q.push(`annotation=${encodeURIComponent(s.annotationId)}`)
+      return { url: `zotero://open-pdf/library/items/${encodeURIComponent(s.attachmentKey)}?${q.join('&')}`, notice: '' }
     }
-    const q = []
-    if (/^\d+$/.test(String(s.page ?? ''))) q.push(`page=${encodeURIComponent(String(s.page))}`)
-    q.push(`annotation=${encodeURIComponent(s.annotationId)}`)
-    return { url: `zotero://open-pdf/library/items/${encodeURIComponent(s.attachmentKey)}?${q.join('&')}`, notice: '' }
+    if (itemUrl) return { url: itemUrl, notice: s.annotationId ? '批注缺少 PDF 附件信息，已改为打开 Zotero 文献条目；原批注位置可能失效' : '' }
+    return { url: '', notice: '' }
   }
   const key = (s.kind === 'zotero-note' && s.annotationId) || s.itemKey || s.annotationId
   return { url: key ? `zotero://select/library/items/${encodeURIComponent(key)}` : '', notice: '' }

@@ -23,7 +23,7 @@
 | --- | --- | --- | --- |
 | 文献条目与元数据（题名、作者、年份、期刊、卷期页、DOI…） | **Zotero** | 可刷新投影（`S.data.refs`） | Zotero → 写作台，自动跟随 |
 | 附件文件（PDF、EPUB、补充材料）与存储位置 | **Zotero**（本机 `~/Zotero/storage`） | 只按 key 现场解析，不存副本 | 不交换，运行时读取 |
-| 阅读批注（高亮 / 下划线 / 文本框 / 图片 / 手写、颜色、页码、位置、comment、标签） | **Zotero** | 按文献归并成一条只读派生**批注笔记**（`zotero-annotations`，条目在 `note.annotations[]`，正文由条目派生；图片 / 手写批注没有文字也收成条目） | Zotero → 写作台，按文献对账同步（check / apply，写前备份，来源端删除先标 `sourceDeleted` 再手动清理）；旧逐条 `zotero-annotation` 笔记在项目打开时幂等折叠迁移（改过 / 合并过的转普通笔记保留 `originalSource`）；批注笔记条目逐条「在 Zotero 中定位」走 `POST /projects/:pid/open`（`kind:'annotation'`）打开 PDF 对应页并锚定批注，附件失效时回退条目页并提示 |
+| 阅读批注（高亮 / 下划线 / 文本框 / 图片 / 手写、颜色、页码、位置、comment、标签） | **Zotero** | 按文献归并成一条只读派生**批注笔记**（`zotero-annotations`，条目在 `note.annotations[]`，正文由条目派生；图片 / 手写批注没有文字也收成条目） | Zotero → 写作台，按文献对账同步（check / apply，写前备份，来源端删除先标 `sourceDeleted` 再手动清理）；旧逐条 `zotero-annotation` 笔记在项目打开时幂等折叠迁移（改过 / 合并过的转普通笔记保留 `originalSource`）；批注笔记条目逐条「在 Zotero 中定位」走 `POST /projects/:pid/open`（`kind:'annotation'`）打开 PDF 对应页并锚定批注（文字 / 图片 / 手写批注同一套）；附件健康优先核对 `ref.attachmentKeys` 多附件清单，缺清单才回退 `pdfKey`，附件失效 / 缺失时回退条目页并提示 |
 | Zotero 条目的子笔记（`zotero-note`） | **Zotero** | 导入后成为一条笔记的快照 | 同上；另有可选「发布」写回 |
 | 写作者笔记（新建、由批注提炼、合并同页、自己的判断） | **写作台** | 主数据 | 不回写（默认） |
 | 整理状态 `processedAt`、写作主题标签、AI 摘要、章节关联、笔记顺序 | **写作台** | 主数据 | 不出写作台 |
@@ -117,7 +117,7 @@
 | 情形 | 判定 | 处置 |
 | --- | --- | --- |
 | 附件仅被重命名 / 存储目录变化（key 不变） | 无感知，按 key 重新解析即可 | 无需动作（天然自愈） |
-| 附件被替换（新 `attachmentKey`，旧批注多随之消失） | 打开旧 `open-pdf/attachmentKey` 链接可能失效；截图按 annotationKey 找不到 | ① 打开回退：先核对该条目的当前附件列表（`get_item_details` 可返回附件），旧 key 不在就改跳 `zotero://select/library/items/<itemKey>` 条目级，并提示「PDF 附件已更换，原批注位置可能失效」；② 来源批注走 4.1 的「来源已删除」；③ 截图缺失时显示占位 + 跳转 Zotero |
+| 附件被替换（新 `attachmentKey`，旧批注多随之消失） | 打开旧 `open-pdf/attachmentKey` 链接可能失效；截图按 annotationKey 找不到 | ① 打开回退：先核对该条目的当前附件列表（`get_item_details` 可返回附件），`ref.attachmentKeys` 包含批注所在附件即视为健康（多附件不再只看 `pdfKey`），旧 key 不在就改跳 `zotero://select/library/items/<itemKey>` 条目级，并提示「PDF 附件已更换，原批注位置可能失效」；② 来源批注走 4.1 的「来源已删除」；③ 截图缺失时显示占位 + 跳转 Zotero |
 | 同一附件内容被改（重新 OCR、加页导致页码偏移；key 不变） | Zotero 不通知；写作台最多能从附件元数据（`dateModified` / 大小，若 MCP 提供则用，否则不做）发现 | 不自动改任何批注页码；文献 / 批注上最多提示「附件可能已变更，请核对页码」；已有截图作为当时快照保留不动；引用校验只卡 cite key，不卡页码 |
 | 附件被删（条目还在） | 回链与截图失效 | 条目身份仍在 → 文献不标 missing；只是打开位置降级到条目页；笔记截图显示缺失占位 |
 | 条目被移出项目绑定集合（移到别处 / 取消分类） | 本次集合遍历不再返回该 key | **不删 ref、不删引文**：ref 标 `status:'leftProject'` + `leftAt`；文献页「全部文献」仍可见，详情显示「已移出项目集合」说明；引用检查不报错（仍在项目文献池）；移回集合后自动恢复 `active` |

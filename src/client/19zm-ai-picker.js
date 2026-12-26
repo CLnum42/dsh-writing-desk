@@ -1,6 +1,6 @@
 /* ───────────────────────── 19zm：上下文选择器（body 挂载单实例） ─────────────────────────
  * 入口：右栏「＋ 添加素材」、输入框 @（见 19zl 的 assistantV2AtKeyOpensPicker）。
- * 4 个页签（对齐素材页）：相关 / 笔记·批注 / 正文·规划 / 文献·对话；分类内用筛选筹码（类型、整理状态、是否已在范围，以及颜色 / 章节归属）。
+ * 4 个页签：相关 / 笔记 / 正文·规划 / 文献·对话；批注并入笔记来源，不再单列批注页签与筛选项。分类内用筛选筹码（类型、整理状态、是否已在范围，以及颜色 / 章节归属）。
  * 搜索框常驻：输入即搜（标题本地即时过滤 + 正文服务端检索），清空回到当前页签。
  * 行内两行：标题与质量标记 / 类型、定位与摘录；点一行或按 Enter 都是勾选 / 取消（不关闭、不直接加入）；
  * 底部「已勾选 N 项 · 加入范围」批量写入并保持打开，可撤销；⌘Enter 加入并关闭；选段 › 下钻后加入并关闭。 */
@@ -21,10 +21,10 @@
         const cur = assistantV2ActiveSession()
         return cur && String(cur.id) === sid ? cur : null
       }
-      const baseTabs = [['related', '相关'], ['notes', '笔记·批注'], ['text', '正文·规划'], ['refs', '文献·对话']]
+      const baseTabs = [['related', '相关'], ['notes', '笔记'], ['text', '正文·规划'], ['refs', '文献·对话']]
       const filterDefs = {
         related: [],
-        notes: [['all', '全部'], ['note', '笔记'], ['annotation', '批注'], ['inbox', '未整理'], ['out', '不在范围']],
+        notes: [['all', '全部'], ['inbox', '未整理'], ['out', '不在范围']],
         text: [['all', '全部'], ['chapter', '正文'], ['plan', '规划'], ['out', '不在范围']],
         refs: [['all', '全部'], ['ref', '文献'], ['chat', '对话'], ['out', '不在范围']],
       }
@@ -323,7 +323,7 @@
                 onClick: () => { catFilter = key; colorFilter = ''; chapterFilter = ''; active = -1; justAdded = 0; paint() },
               }, label))))
           }
-          const groups = { notes: ['note', 'annotation'], text: ['chapter', 'plan'], refs: ['ref', 'chat'] }
+          const groups = { notes: ['note'], text: ['chapter', 'plan'], refs: ['ref', 'chat'] }
           let arr = assistantPickerAllLocal().filter(x => (groups[tab] || []).includes(x.kind))
           if (catFilter === 'out') arr = arr.filter(x => !inScopeOf(x))
           else if (catFilter === 'inbox') arr = arr.filter(x => {
@@ -336,7 +336,7 @@
             id => { chapterFilter = id; active = -1; justAdded = 0; paint() }))
           arr = assistantPickerFilteredCandidates(arr, colorFilter, chapterFilter)
           list = arr
-          const tabLabel = tab === 'notes' ? '笔记 / 批注' : tab === 'text' ? '正文 / 规划' : '文献 / 对话'
+          const tabLabel = tab === 'notes' ? '笔记' : tab === 'text' ? '正文 / 规划' : '文献 / 对话'
           emptyText = colorFilter || chapterFilter
             ? `当前筛选下没有匹配的${tabLabel}（点上方筹码清除）`
             : `这里还没有可加入的${tabLabel}${catFilter === 'out' ? '（或都已在范围里）' : ''}`

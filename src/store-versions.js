@@ -9,8 +9,14 @@ export function createVersionStore({ fileOf, dirOf, readJson, writeJson, writeJs
 
   const versionsDir = id => path.join(dirOf(id), 'versions')
   // 版本正文按内容寻址去重存放在独立目录（不在 versions/ 下，历史版本索引与清单仍一一对应）。
-  // 清单里每章只保存 draftRef（sha256），读回时还原为 draft；旧的完整快照（直接含 draft）保持兼容。
+  // 清单里每章只保存 draftRef / docRef（sha256），读回时还原为 draft / doc；旧的完整快照（直接含 draft / doc）保持兼容。
   const versionBlobsDir = id => path.join(dirOf(id), 'versionBlobs')
+  const writeVersionBlob = (blobs, text) => {
+    const hash = createHash('sha256').update(text, 'utf8').digest('hex')
+    const blob = path.join(blobs, hash)
+    if (!fs.existsSync(blob)) writeJsonText(blob, text)
+    return hash
+  }
   const stripVersionDrafts = (id, nodes) => {
     if (!Array.isArray(nodes)) return nodes
     const blobs = versionBlobsDir(id)
@@ -20,13 +26,12 @@ export function createVersionStore({ fileOf, dirOf, readJson, writeJson, writeJs
       const copy = { ...n }
       if (Array.isArray(copy.children)) copy.children = stripVersionDrafts(id, copy.children)
       if (typeof copy.draft === 'string' && copy.draft.length) {
-        const hash = createHash('sha256').update(copy.draft, 'utf8').digest('hex')
-        const blob = path.join(blobs, hash)
-        if (!fs.existsSync(blob)) writeJsonText(blob, copy.draft)
-        delete copy.draft
-        copy.draftRef = hash
-      } else {
-        delete copy.draft
+        copy.draftRef = writeVersionBlob(blobs, copy.draft)
+      }
+      delete copy.draft
+      if (copy.doc && typeof copy.doc === 'object') {
+        copy.docRef = writeVersionBlob(blobs, JSON.stringify(copy.doc))
+        delete copy.doc
       }
       return copy
     })
@@ -45,6 +50,13 @@ export function createVersionStore({ fileOf, dirOf, readJson, writeJson, writeJs
         delete copy.draftRef
       } else if (typeof copy.draft !== 'string') {
         copy.draft = ''
+      }
+      if (typeof copy.docRef === 'string' && copy.docRef) {
+        try {
+          const doc = JSON.parse(fs.readFileSync(path.join(blobs, copy.docRef), 'utf8'))
+          if (doc && typeof doc === 'object') copy.doc = doc
+        } catch { /* 损坏的文档 blob 当作没有 doc，由恢复流程从 draft 重建 */ }
+        delete copy.docRef
       }
       return copy
     })
@@ -101,6 +113,7 @@ export function createVersionStore({ fileOf, dirOf, readJson, writeJson, writeJs
       for (const n of nodes) {
         if (!n || typeof n !== 'object') continue
         if (typeof n.draftRef === 'string' && n.draftRef) referenced.add(n.draftRef)
+        if (typeof n.docRef === 'string' && n.docRef) referenced.add(n.docRef)
         collect(n.children)
       }
     }

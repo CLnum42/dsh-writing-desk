@@ -205,8 +205,13 @@ export function applyWritingAi({ store, history, id, body }) {
   if (state.kind !== 'selection' && action.target === 'selection') throw new HttpError(400, '选区动作只能用于选中的文字')
   assertFresh(state, body)
   state._confirmLoss = body.confirmLoss === true
-  const beforeCompare = state.kind === 'selection' ? (applyMode === 'replace_selection' ? state.selectionText : '') : state.text
-  const afterCompare = text
+  // 与 writingAiPreviewDeltas 同一口径：选区只比选区；新建类动作以空基线比新内容；
+  // 追加 / 整段替换比合并后的全文（否则会把原有引用误报成丢失）。
+  const isolatedNew = applyMode === 'new_note' || applyMode === 'new_chapter'
+  const beforeCompare = state.kind === 'selection'
+    ? (applyMode === 'replace_selection' ? state.selectionText : '')
+    : (isolatedNew ? '' : state.text)
+  const afterCompare = state.kind === 'selection' || isolatedNew ? text : afterValueForState(state, text, applyMode)
   const cDelta = citationDelta(beforeCompare, afterCompare, store.getEffectiveRefs(id))
   const sCheckBase = state.kind === 'selection' ? null : (state.kind === 'note' ? owner.doc : (state.kind === 'plan' ? owner.doc : (state.kind === 'chapter' ? owner.doc : null)))
   const preliminaryDelta = structureDelta(beforeCompare, sCheckBase, afterCompare, null)

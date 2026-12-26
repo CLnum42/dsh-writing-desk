@@ -95,5 +95,37 @@ function makeView(text, expectedKey) {
   check('<b style="font-weight:400"> 不解析为粗体', bRule.getAttrs(fakeB('400')) === false)
 }
 
+/* 7) 富文本选区 → Markdown 区间：重复词、加粗 / 引用原子、跨段、非法整篇匹配 */
+{
+  const { locateRichSelectionInMarkdown } = await import('../src/shared/rich-selection.js')
+  const { markdownToRichDoc } = await import('../src/shared/rich-text.js')
+  const mdDup = '研究很重要。研究改变世界。'
+  const dup = locateRichSelectionInMarkdown(mdDup, '研究很重要。', '研究', mdDup)
+  check('选区映射：重复词按选区前文定位到第二处', !!dup && dup.start === 6 && dup.quote === '研究', dup)
+
+  const mdInline = '第一段 **加粗** 文本 [[cite:K1]] 结尾。'
+  const doc = richSchema.nodeFromJSON(markdownToRichDoc(mdInline))
+  const fullPlain = doc.textBetween(0, doc.content.size, '\n')
+  const boldPlain = '加粗'
+  const beforeBold = fullPlain.slice(0, fullPlain.indexOf(boldPlain))
+  const bold = locateRichSelectionInMarkdown(mdInline, beforeBold, boldPlain, fullPlain)
+  check('选区映射：选中加粗文字时原文区间包含 ** 标记', !!bold && bold.quote === '**加粗**', bold)
+
+  const acrossPlain = '文本  结尾。'
+  const beforeAcross = fullPlain.slice(0, fullPlain.indexOf(acrossPlain))
+  const across = locateRichSelectionInMarkdown(mdInline, beforeAcross, acrossPlain, fullPlain)
+  check('选区映射：跨过 citation 原子的选区自动包含 [[cite:]] 原文', !!across && across.quote === '文本 [[cite:K1]] 结尾。', across)
+
+  const mdPara = '第一段\n\n第二段 **重点** 内容'
+  const docPara = richSchema.nodeFromJSON(markdownToRichDoc(mdPara))
+  const plainPara = docPara.textBetween(0, docPara.content.size, '\n')
+  const spanPlain = '第二段 重点 内容'
+  const span = locateRichSelectionInMarkdown(mdPara, plainPara.slice(0, plainPara.indexOf(spanPlain)), spanPlain, plainPara)
+  check('选区映射：跨段选区（Markdown 双换行 vs 纯文本单换行）仍精确定位', !!span && span.quote === '第二段 **重点** 内容', span)
+
+  const stale = locateRichSelectionInMarkdown(mdInline, '旧内容', '加粗', '完全不同的文档')
+  check('选区映射：整篇可见字符与编辑器不一致时返回 null，交回调用方回退', stale === null, stale)
+}
+
 console.log(fails ? `rich inline FAILED（${fails}/${total}）` : `rich inline ok（${total} 项）`)
 assert.ok(fails === 0)

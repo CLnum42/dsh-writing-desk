@@ -6,7 +6,7 @@ import { makeChapter, findChapter, flattenOutline } from '../src/outline.js'
 import { applyWritingAi } from '../src/writing-ai-apply.js'
 import { restoreVersionPart } from '../src/versions.js'
 import { markdownToRichDoc, richDocToPlainText } from '../src/shared/rich-text.js'
-import { writingAiPreviewDeltas } from '../src/writing-ai-context.js'
+import { writingAiPreviewDeltas, resolveWritingTarget } from '../src/writing-ai-context.js'
 
 let passed = 0
 function check(name, cond, extra) {
@@ -134,5 +134,33 @@ const fpOf = (target) => {
   let err = null
   try { await fpOf({ kind: 'note', targetId: 'ann_note_1' }) } catch (e) { err = e }
   check('批注笔记只读 → 统一 AI 写作前置拒绝（400）', !!err && err.status === 400 && /批注笔记/.test(err.message || ''), err && { status: err.status, message: err.message })
+}
+// apply 返回值里的引用 / 结构差量必须与预览同口径：追加、新建笔记、新建章节不能把全文原有引用误报丢失
+{
+  const refs = [{ key: 'ITEM1', title: '条目一', status: 'ok' }, { key: 'ITEM2', title: '条目二', status: 'ok' }]
+  store.saveRefs(pid, refs)
+  const now2 = new Date().toISOString()
+  const notes = store.getNotes(pid)
+  notes.push({ id: 'n_cite_append', title: '带引用的追加目标', content: '原句 [[cite:ITEM1]] 结束。', tags: [], createdAt: now2, updatedAt: now2 })
+  store.saveNotes(pid, notes)
+  const target = { kind: 'note', targetId: 'n_cite_append' }
+  const fp = await fpOf(target)
+  const appendText = '追加 [[cite:ITEM2]] 内容。'
+  const resolved = resolveWritingTarget(store, pid, target)
+  const preview = writingAiPreviewDeltas(resolved.state, appendText, 'append', store.getEffectiveRefs(pid))
+  const r = applyWritingAi({ store, history, id: pid, body: { actionId: 'note.polish', target, targetFingerprint: fp, text: appendText, applyMode: 'append' } })
+  check('apply 追加：返回差量与预览一致，原有引用不误报丢失', r.applied && JSON.stringify(r.result.citationDelta) === JSON.stringify(preview.citationDelta) && r.result.citationDelta.lost.length === 0 && r.result.citationDelta.beforeTotal === 1 && r.result.citationDelta.afterTotal === 2, r.result.citationDelta)
+  const targetNewNote = { kind: 'note', targetId: 'n_cite_append' }
+  const fpNewNote = await fpOf(targetNewNote)
+  const newNoteText = '新笔记引用 [[cite:ITEM2]]。'
+  const previewNew = writingAiPreviewDeltas(resolveWritingTarget(store, pid, targetNewNote).state, newNoteText, 'new_note', store.getEffectiveRefs(pid))
+  const rNewNote = applyWritingAi({ store, history, id: pid, body: { actionId: 'note.organize_outline', target: targetNewNote, targetFingerprint: fpNewNote, text: newNoteText, applyMode: 'new_note' } })
+  check('apply 新建笔记：以空基线统计引用差量，不把原笔记引用算作丢失', rNewNote.applied && JSON.stringify(rNewNote.result.citationDelta) === JSON.stringify(previewNew.citationDelta) && rNewNote.result.citationDelta.beforeTotal === 0 && rNewNote.result.citationDelta.lost.length === 0, rNewNote.result.citationDelta)
+  const targetChapter = { kind: 'chapter', targetId: 'c1' }
+  const fpChapter = await fpOf(targetChapter)
+  const newChapterText = '新章引用 [[cite:ITEM1]]。'
+  const previewNewChapter = writingAiPreviewDeltas(resolveWritingTarget(store, pid, targetChapter).state, newChapterText, 'new_chapter', store.getEffectiveRefs(pid))
+  const rNewChapter = applyWritingAi({ store, history, id: pid, body: { actionId: 'chapter.rewrite', target: targetChapter, targetFingerprint: fpChapter, text: newChapterText, applyMode: 'new_chapter' } })
+  check('apply 新建章节：以空基线统计引用差量，不把原章节引用算作丢失', rNewChapter.applied && JSON.stringify(rNewChapter.result.citationDelta) === JSON.stringify(previewNewChapter.citationDelta) && rNewChapter.result.citationDelta.beforeTotal === 0 && rNewChapter.result.citationDelta.lost.length === 0, rNewChapter.result.citationDelta)
 }
 console.log(`\nwriting-ai ok（${passed} 项）`)

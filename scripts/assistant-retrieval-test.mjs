@@ -63,6 +63,9 @@ const index = buildRetrievalIndex({
       && index.chunks.every(c => c.sourceType !== 'refFulltext' && c.sourceType !== 'fileChunk')
       && !RETRIEVAL_SOURCE_ORDER.includes('refFulltext') && !RETRIEVAL_SOURCE_ORDER.includes('fileChunk')
       && !index.chunks.some(c => /旧资料片段|旧全文片段/.test(c.text)), index.stats)
+  const newAnnIdx = buildRetrievalIndex({ chapters: [], notes: [{ id: 'book_ann_idx', kind: 'zotero-annotations', title: '文献甲 · 批注', content: '# 文献甲 · 批注\n\n## p. 2\n\n> 引文\n\n批注：评论', source: { kind: 'zotero-annotations', itemKey: 'R_TAN' } }], refs: [] })
+  check('新批注笔记（zotero-annotations）按 note 进入检索索引，不再产生 annotation 来源',
+    newAnnIdx.stats.note === 1 && newAnnIdx.stats.annotation === 0 && newAnnIdx.chunks.length > 0 && newAnnIdx.chunks.every(c => c.sourceType === 'note'), newAnnIdx.stats)
   check('chunk 长度 ≤ 600、id 稳定、hash / start / end 存在；再次构建 indexVersion 相同',
     index.chunks.every(c => c.text.length > 0 && c.text.length <= RETRIEVAL_CHUNK_CHARS && c.chunkId && c.hash && c.end >= c.start)
       && buildRetrievalIndex({ chapters, notes: allNotes, refs }).indexVersion === index.indexVersion)

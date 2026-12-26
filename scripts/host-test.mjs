@@ -2200,6 +2200,13 @@ console.log('zotero import unit ok')
     if (tgSame.url !== 'zotero://open-pdf/library/items/PDF1B?page=3&annotation=ANN1' || tgSame.notice) throw new Error('附件未变应照旧打开批注位置：' + JSON.stringify(tgSame))
     if (zoteroNoteUrl(noteAnn('PDF1'), ref1) !== 'zotero://select/library/items/R1') throw new Error('zoteroNoteUrl 应复用回退逻辑')
     if (zoteroNoteTarget(noteAnn('PDF1'), { key: 'R1' }).url !== 'zotero://open-pdf/library/items/PDF1?page=3&annotation=ANN1') throw new Error('未同步过附件信息的旧文献应保持原打开方式')
+    // 多附件文献：批注在第二份 PDF 时也必须按 attachmentKeys 判定健康并精确打开该附件，而不是拿 pdfKey 误判回退
+    const multiRef = { key: 'R1', pdfKey: 'PDF1', attachmentKeys: ['PDF1', 'PDF2'] }
+    const tgMulti = zoteroNoteTarget(noteAnn('PDF2'), multiRef)
+    if (tgMulti.url !== 'zotero://open-pdf/library/items/PDF2?page=3&annotation=ANN1' || tgMulti.notice) throw new Error('多附件中第二份 PDF 的批注应直接打开该附件：' + JSON.stringify(tgMulti))
+    // 批注缺少 attachmentKey 时不能拿 annotationId 当条目 key 打开条目页
+    const tgNoAtt = zoteroNoteTarget({ source: { kind: 'zotero-annotation', itemKey: 'R1', annotationId: 'ANN1' } }, ref1)
+    if (tgNoAtt.url !== 'zotero://select/library/items/R1' || !tgNoAtt.notice) throw new Error('批注缺少附件信息应退回文献条目并提示：' + JSON.stringify(tgNoAtt))
   }
 
   // — 2b. 非 PDF 附件也进入健康检查（大小 / 移除 / 新增），且不依赖 PDF 主附件 —
@@ -4848,6 +4855,61 @@ if (typeof process.getuid === 'function' && process.getuid() !== 0) {
   if (cleared.version.note !== undefined) throw new Error('empty note should clear note field')
   console.log('version compare 2.0 partial restore / conflict / meta ok')
 }
+
+// —— 版本快照保留富文本 doc：整书恢复 / AI 写回撤销后不能把 chapters/<id>.json 降级进回收站 ——
+{
+  const { buildTextAnchor } = await import('../src/assistant-writeback.js')
+  const { draftFingerprint } = await import('../src/outline.js')
+  const pd = (await J('POST', '/projects', { name: '快照保留富文本 doc', zotero: { mode: 'none' } })).project.id
+  await J('PUT', `/projects/${pd}/outline`, { chapters: [{ id: 'dc1', title: '富文章', draft: '', children: [] }] })
+  const g0 = await J('GET', `/projects/${pd}/chapters/dc1/doc`)
+  const docA = { type: 'doc', content: [{ type: 'paragraph', content: [
+    { type: 'text', text: '粗体原文', marks: [{ type: 'strong' }] },
+    { type: 'text', text: '，普通原文。' },
+    { type: 'citation', attrs: { key: 'K1' } },
+  ] }] }
+  await J('PUT', `/projects/${pd}/chapters/dc1/doc`, { doc: docA, baseHash: g0.hash })
+  const v1 = await J('POST', `/projects/${pd}/versions`, { label: '含富文本 doc', reason: 'manual' })
+  const v1d = await J('GET', `/projects/${pd}/versions/${v1.version.id}`)
+  const snapDocStr = JSON.stringify(v1d.version.chapters[0].doc || null)
+  if (!snapDocStr.includes('"type":"strong"') || !snapDocStr.includes('K1')) throw new Error('版本快照详情应保留富文本 doc：' + snapDocStr.slice(0, 300))
+
+  // 改成另一个 doc 后整书恢复到 v1：应恢复原 doc 的 strong / citation，且不把 chapters/dc1.json 移进回收站
+  const g1 = await J('GET', `/projects/${pd}/chapters/dc1/doc`)
+  const docB = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: '临时改写的文档' }] }] }
+  await J('PUT', `/projects/${pd}/chapters/dc1/doc`, { doc: docB, baseHash: g1.hash })
+  await J('POST', `/projects/${pd}/versions/${v1.version.id}/restore`, {})
+  const outAfterRestore = await J('GET', `/projects/${pd}/outline`)
+  const gRestored = await J('GET', `/projects/${pd}/chapters/dc1/doc`)
+  const restoredStr = JSON.stringify(gRestored.doc)
+  if (!outAfterRestore.chapters[0].hasDoc || !gRestored.hasDoc || !restoredStr.includes('"type":"strong"') || !restoredStr.includes('K1')) throw new Error('整书恢复后富文本 doc 丢失：' + restoredStr.slice(0, 300))
+  if (fs.existsSync(path.join(dataDir, 'projects', pd, '.trash', 'chapters'))) throw new Error('整书恢复不应把富文本章节 doc 移进回收站')
+
+  // AI 写回后撤销：写前快照也必须记下当前 doc，撤销后仍保留 strong / citation
+  const outD = await J('GET', `/projects/${pd}/outline`)
+  const draftD = outD.chapters[0].draft
+  const posD = draftD.indexOf('普通原文')
+  if (posD < 0) throw new Error('恢复后的 Markdown 缺少普通原文：' + draftD)
+  const anchorD = buildTextAnchor(draftD, posD, posD + 4)
+  const wd = await J('GET', `/projects/${pd}/assistant/workspace`)
+  const ssd = await J('POST', `/projects/${pd}/assistant/sessions`, { title: '富文本撤销', baseRevision: wd.workspace.revision })
+  const artD = await J('POST', `/projects/${pd}/assistant/artifacts`, {
+    artifactId: 'adrev_undo_doc', sessionId: ssd.session.id, type: 'revision_proposal', title: '改写提案 · 撤销富文本',
+    base: { fingerprint: draftFingerprint(draftD), kind: 'text_revision' },
+    payload: { kind: 'text_revision', chapterId: 'dc1' },
+    items: [{ id: 'i1', status: 'pending', before: anchorD.quote, after: '改后普通', target: { documentType: 'chapterDraft', documentId: 'dc1', anchor: anchorD } }],
+    baseRevision: ssd.workspace.revision,
+  })
+  const apD = await J('POST', `/projects/${pd}/assistant/artifacts/adrev_undo_doc/apply`, { requestId: 'doc-apply-1', itemIds: ['i1'], baseRevision: artD.workspace.revision })
+  if (!apD.versionId) throw new Error('富文本撤销用例写回失败：' + JSON.stringify(apD))
+  const wsAfterD = await J('GET', `/projects/${pd}/assistant/workspace`)
+  const undoD = await J('POST', `/projects/${pd}/assistant/artifacts/adrev_undo_doc/undo`, { requestId: 'doc-undo-1', baseRevision: wsAfterD.workspace.revision })
+  const outUndo = await J('GET', `/projects/${pd}/outline`)
+  const gUndo = await J('GET', `/projects/${pd}/chapters/dc1/doc`)
+  const undoStr = JSON.stringify(gUndo.doc)
+  if (!undoD.restored || !outUndo.chapters[0].hasDoc || !gUndo.hasDoc || !undoStr.includes('"type":"strong"') || !undoStr.includes('K1') || undoStr.includes('改后普通')) throw new Error('AI 写回撤销后富文本 doc 应原样恢复：' + undoStr.slice(0, 400))
+  console.log('version snapshot + assistant undo keep rich doc ok')
+}
 // —— 批注笔记化：迁移折叠、同步 check/apply、标记删除 / 清理 / seen、resolveAnnotationsByIds、接口过滤与只读保护 ——
 {
   const { createStore } = await import('../src/store.js')
@@ -4878,6 +4940,8 @@ if (typeof process.getuid === 'function' && process.getuid() !== 0) {
   // 旧 noteId 按 legacyNoteId 兼容解析
   const resOld = ann.resolveAnnotationsByIds(annStore.getNotes('p_ann'), ['leg1', 'A1'])
   if (resOld.length !== 1 || resOld[0].annotationId !== 'A1' || resOld[0].quote !== '旧高亮一') throw new Error('resolveAnnotationsByIds 应兼容旧 noteId 并去重：' + JSON.stringify(resOld))
+  const resLegacyOnly = ann.resolveAnnotationsByIds(annStore.getNotes('p_ann'), ['leg1'])
+  if (resLegacyOnly.length !== 1 || resLegacyOnly[0].annotationId !== 'A1' || resLegacyOnly[0].quote !== '旧高亮一') throw new Error('resolveAnnotationsByIds 只传旧 noteId 也应命中：' + JSON.stringify(resLegacyOnly))
 
   let live = [
     { id: 'A1', type: 'highlight', text: '旧高亮一（改）', content: '旧高亮一（改）', comment: '补一句评论', page: 2, color: '#ffd400', tags: ['声音'], sortIndex: 1 },
@@ -4925,6 +4989,26 @@ if (typeof process.getuid === 'function' && process.getuid() !== 0) {
   const imgEntry = imgBook.annotations.find(e => e.annotationId === 'IMG1')
   if (!imgEntry || imgEntry.type !== 'image' || imgEntry.quote !== '' || imgEntry.attachmentKey !== 'ATTA' || imgEntry.page !== 5) throw new Error('图片批注条目字段不符：' + JSON.stringify(imgEntry))
   if (!String(imgBook.content).includes('〔图片批注〕')) throw new Error('图片批注派生正文应有占位：' + String(imgBook.content).slice(0, 300))
+
+  // 1.10 规整后批注：text=高亮原文、content=评论、comment=评论 → 引文与评论必须分开保存，不能把评论当引文
+  live = [
+    { id: 'A1', type: 'highlight', text: '旧高亮一（改）', content: '旧高亮一（改）', comment: '补一句评论', page: 2, color: '#ffd400', tags: ['声音'], sortIndex: 1, parentKey: 'ATTA' },
+    { id: 'IMG1', type: 'image', page: 5, color: '#ffd400', parentKey: 'ATTA', sortIndex: 3 },
+    { id: 'A4', type: 'highlight', text: '高亮原文四', content: '我的评论四', comment: '我的评论四', page: 7, color: '#ffd400', sortIndex: 4, parentKey: 'ATTA' },
+  ]
+  await ann.checkAnnotationSync(annStore, fakeAnnZotero, pA, { itemKeys: ['ITEMA'] })
+  await ann.applyAnnotationSync(annStore, fakeAnnZotero, pA, { decisions: [{ itemKey: 'ITEMA', add: true }] })
+  const quoteBook = annStore.getNotes('p_ann').find(n => n.id === book.id)
+  const qEntry = quoteBook.annotations.find(e => e.annotationId === 'A4')
+  if (!qEntry || qEntry.quote !== '高亮原文四' || qEntry.comment !== '我的评论四') throw new Error('1.10 高亮+评论应拆成 quote / comment：' + JSON.stringify(qEntry))
+  if (!String(quoteBook.content).includes('> 高亮原文四') || !String(quoteBook.content).includes('批注：我的评论四') || String(quoteBook.content).includes('> 我的评论四')) throw new Error('派生的批注笔记正文应引原文、单列评论：' + String(quoteBook.content).slice(0, 400))
+
+  // 唯一附件变化时，批注笔记 source.attachmentKey 随新附件更新，不能沿用旧值
+  live = live.map(x => ({ ...x, parentKey: 'ATTB' }))
+  await ann.checkAnnotationSync(annStore, fakeAnnZotero, pA, { itemKeys: ['ITEMA'] })
+  await ann.applyAnnotationSync(annStore, fakeAnnZotero, pA, { decisions: [{ itemKey: 'ITEMA', update: true }] })
+  const movedBook = annStore.getNotes('p_ann').find(n => n.id === book.id)
+  if (movedBook.source.attachmentKey !== 'ATTB') throw new Error('唯一附件变化后 source.attachmentKey 应更新为 ATTB：' + JSON.stringify(movedBook.source))
 
   // 接口层：listNotes?kind=zotero-annotations 只返回批注笔记；批注笔记只读（PUT 400）
   const pAnn = (await J('POST', '/projects', { name: '批注笔记接口测试', zotero: { mode: 'none' } })).project

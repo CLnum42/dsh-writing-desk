@@ -29,6 +29,17 @@ export function annotationContent(annotation) {
 }
 
 /**
+ * 批注的「引文原文」。1.10+ 经 _normalizeAnnotation 后 content=评论、text=高亮原文；
+ * 旧 1.9 形状 content=评论、text=原文；未规整的 1.10 原始形状 content=原文。
+ * 因此文字批注先取 text，再退回 content；图片 / 手写 / 笔记不走引文（笔记正文由 annotationContent 取）。
+ */
+function annotationQuote(annotation) {
+  const type = String(annotation?.type || '').toLowerCase()
+  if (type === 'note' || type === 'image' || type === 'ink') return ''
+  return str(annotation?.text).trim() || str(annotation?.content).trim()
+}
+
+/**
  * Fetch one annotation by id. The single-id call misses PDF highlights (returns nothing), so
  * fall back to the item-level list with an explicit budget.
  */
@@ -54,7 +65,8 @@ export async function refetchAnnotation(zotero, draft, libraryID) {
   const id = draft?.source?.annotationId
   if (!id) return null
   const fresh = await fetchAnnotationById(zotero, { id, itemKey: draft?.source?.itemKey, libraryID })
-  const content = annotationContent(fresh)
+  const isNote = draft?.kind === 'zotero-note' || String(draft?.source?.annotationType || '').toLowerCase() === 'note'
+  const content = isNote ? annotationContent(fresh) : annotationQuote(fresh)
   if (!content) return null
   if (content.length <= String(draft.content || '').trim().length) return null
   return content
@@ -63,12 +75,15 @@ export async function refetchAnnotation(zotero, draft, libraryID) {
 export function annotationToNote(item, annotation, index) {
   const type = String((annotation && annotation.type) || '').toLowerCase()
   const visual = type === 'image' || type === 'ink'
-  const content = annotationContent(annotation)
-  // 图片 / 手写批注在 Zotero 里本来就没有文字内容；仍要收成条目，才能点开定位到原 PDF 页面。
+  const isNote = type === 'note'
+  const quote = annotationQuote(annotation)
+  const comment = str(annotation.comment).trim()
+  // 文字批注的引文与评论分开存：draft.content 供旧笔记展示 / 截断检查，source.quote 给批注笔记条目做引文；
+  // 图片 / 手写 / 仅有评论的批注仍保留条目，才能点开定位到原 PDF 页面。
+  const content = isNote ? annotationContent(annotation) : (quote || comment)
   if (!content && !visual) return null
   const page = annotation.page ?? annotation.pageLabel ?? null
   const titleBase = item.shortTitle || item.title || item.key
-  const isNote = type === 'note'
   const kind = isNote ? 'zotero-note' : 'zotero-annotation'
   const parentKey = str(annotation.parentKey || annotation.parentItem)
   const label = isNote ? '笔记' : visual ? (type === 'image' ? '图片批注' : '手写批注') : '批注'
@@ -87,7 +102,7 @@ export function annotationToNote(item, annotation, index) {
       annotationType: type,
       page,
       color: annotation.color || '',
-      comment: str(annotation.comment).trim(),
+      ...(isNote ? {} : { quote, comment }),
       sortKey: str(annotation.sortIndex).trim(),
     },
   }
@@ -134,6 +149,7 @@ export async function collectAnnotationDrafts(zotero, project, items, hooks = {}
         const full = await refetchAnnotation(zotero, draft, z.libraryID)
         if (full) {
           draft.content = full
+          if (draft.kind !== 'zotero-note' && draft.source) draft.source.quote = full
           draft.truncated = looksTruncated(full)
         }
       }
@@ -145,6 +161,7 @@ export async function collectAnnotationDrafts(zotero, project, items, hooks = {}
         draft.content = draft.kind === 'zotero-note'
           ? tidyExtractedText(text, { quotedOnly: true })
           : tidyExtractedText(text)
+        if (draft.kind !== 'zotero-note' && draft.source) draft.source.quote = draft.content
       }
       drafts.push(draft)
     }

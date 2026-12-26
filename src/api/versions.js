@@ -4,7 +4,7 @@ import { collectIssues, formatDocument } from '../citations.js'
 import { buildMarkdown, parseBlocks } from '../docx.js'
 import { normalizeStyleProfile, resolveStyleProfile, layoutTokens } from '../shared/style-profiles.js'
 import { runAcademicChecks } from '../shared/academic-checks.js'
-import { createSnapshot, updateVersionMeta as applyVersionMeta, restoreVersionPart as applyVersionRestore } from '../versions.js'
+import { createSnapshot, updateVersionMeta as applyVersionMeta, restoreVersionPart as applyVersionRestore, restoreChaptersFromSnapshot } from '../versions.js'
 import { buildProjectExport, openExportPath } from '../export-service.js'
 import { previewExportImport as previewImportFile, applyExportImport as applyImportFile } from '../export-import.js'
 
@@ -76,14 +76,14 @@ export function createVersionHandlers(shared) {
         const snap = store.getVersionSnapshot(id, vid)
         if (!snap) throw new HttpError(404, '版本不存在')
         createSnapshot(store, id, { reason: 'before-restore' })
-        const chapters = normalizeOutline(snap.chapters)
-        store.saveOutline(id, chapters)
+        store.saveOutline(id, restoreChaptersFromSnapshot(store, id, snap))
         project.outlineRevision = (project.outlineRevision || 0) + 1
         store.saveProject(project)
         // 恢复作为一次新的整书提交进入历史，形成线性记录；不改写/删除后续已有版本。
         // 若恢复后的内容已经和最近一次提交完全一致（例如点开的就是当前版本），不重复制造同内容提交。
         const restored = createSnapshot(store, id, { label: `恢复到：${snap.label || vid}`, reason: 'commit' })
         const unchanged = !!restored.unchanged
+        const chapters = store.getOutline(id)
         return { chapters, versions: store.getVersionIndex(id), wordCount: totalWords(chapters), revision: project.outlineRevision, version: restored, restoredUnchanged: unchanged, _snapLabel: snap.label || vid }
       })
       if (git) {

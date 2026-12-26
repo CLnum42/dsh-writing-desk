@@ -332,7 +332,7 @@
       return box
     }
 
-    /** 可钉住的候选（来自客户端已加载的项目数据：章节正文 / 章节规划 / 笔记 / 批注 / 文献）。 */
+    /** 可钉住的候选（来自客户端已加载的项目数据：章节正文 / 章节规划 / 笔记来源（含批注笔记）/ 文献）。 */
     function assistantV2PinCandidates() {
       const out = []
       const seen = new Set()
@@ -353,10 +353,8 @@
         if (String(node.plan || '').trim() || (node.planDoc && node.planDoc.type === 'doc')) push('plan', node.id, '规划 · ' + titleOf('plan', node.id, node.title || '未命名章节'), '章节规划')
       }
       for (const n of (S.data.notes || [])) {
-        if (!n || !n.id) continue
-        const isAnn = n.kind === 'zotero-annotation'
-        const kind = isAnn ? 'annotation' : 'note'
-        push(kind, n.id, titleOf(kind, n.id, n.title || '未命名笔记'), isAnn ? '批注' : '笔记')
+        if (!n || !n.id || !assistantSourceNoteEligible(n)) continue
+        push('note', n.id, titleOf('note', n.id, n.title || '未命名笔记'), n.kind === 'zotero-annotations' ? '批注笔记' : '笔记')
       }
       for (const r of (S.data.refs || [])) {
         if (!r || !r.key || r.status === 'missing') continue
