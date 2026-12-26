@@ -192,7 +192,9 @@
     function noteAiSummaryText(n) {
       const ai = n && n.aiSummary
       if (!ai) return ''
-      return String(typeof ai === 'string' ? ai : (ai.text || '')).replace(/\s+/g, ' ').trim()
+      const raw = String(typeof ai === 'string' ? ai : (ai.text || ''))
+      // 先走 notePlainText（在压缩换行之前按行剥掉行首 # / 列表 / 引用记号），再清句中残留的 Markdown 标题井号，避免主行露出「###」
+      return notePlainText(raw).replace(/#{1,6}[ \t]+/g, '').replace(/\s+/g, ' ').trim()
     }
 
     function noteAiSummaryStale(n) {

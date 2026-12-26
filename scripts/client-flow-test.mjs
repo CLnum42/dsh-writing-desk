@@ -4150,6 +4150,14 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     { lead: client.noteCardLead(aiNote, 90), preview: client.noteCardPreview(aiNote, 110) })
   const staleAiNote = { ...aiNote, updatedAt: '2026-12-19T10:00:00Z' }
   check('笔记内容改过之后旧摘要标记为待更新', client.noteAiSummaryStale(staleAiNote) === true)
+  check('AI 摘要含 Markdown 标题 / 加粗 / 多行记号时压成纯文本（不露出 ### 与 **）',
+    client.noteAiSummaryText({ aiSummary: { text: 'AI 总结\n### 一段话总结\n**霍克思**与 `闵福德` 的[风格](https://example.com)比较。' } }) === 'AI 总结 一段话总结 霍克思与 闵福德 的风格比较。',
+    client.noteAiSummaryText({ aiSummary: { text: 'AI 总结\n### 一段话总结\n**霍克思**与 `闵福德` 的[风格](https://example.com)比较。' } }))
+  check('对话对象徽标同名去重：全稿·全稿 → 全稿，项目·整个项目 → 项目，章节保留「章节 · 标题」',
+    client.libChatsObjectLabel({ messages: [{ role: 'user', turn: { object: { kind: 'full', title: '全稿' } } }] }) === '全稿'
+      && client.libChatsObjectLabel({ messages: [{ role: 'user', turn: { object: { kind: 'project', title: '整个项目' } } }] }) === '项目'
+      && client.libChatsObjectLabel({ messages: [{ role: 'user', turn: { object: { kind: 'chapter', title: '第一章 绪论' } } }] }) === '章节 · 第一章 绪论',
+    { full: client.libChatsObjectLabel({ messages: [{ role: 'user', turn: { object: { kind: 'full', title: '全稿' } } }] }) })
 
   const listSrc = readClientFile('19e-render-library.js')
   const boardSrc = readClientFile('19n-organize-board.js')

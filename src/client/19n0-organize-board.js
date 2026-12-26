@@ -211,7 +211,7 @@
         const hint = hiddenInbox
           ? `已隐藏 ${hiddenInbox} 条未整理笔记；在「设置 → 写作习惯」关闭「未整理不进正文候选」可显示。`
           : (S.ui.boardHideUsed ? '关闭上方「只看未归类」可显示已挂章节的笔记。' : undefined)
-        return [emptyState({ icon: S.ui.boardHideUsed ? 'check' : 'search', title: S.ui.boardHideUsed ? '没有未归类的笔记。' : '没有匹配的笔记。', hint }), hideUsedHint, hiddenInbox ? boardHiddenInboxHint(hiddenInbox) : null]
+        return [hideUsedHint, hiddenInbox ? boardHiddenInboxHint(hiddenInbox) : null, emptyState({ icon: S.ui.boardHideUsed ? 'check' : 'search', title: S.ui.boardHideUsed ? '没有未归类的笔记。' : '没有匹配的笔记。', hint })]
       }
       // 同一来源连续出现时，后续卡片不再重复来源行（与 ① 素材清单同一套去重口径）
       let prevSrc = null
@@ -221,8 +221,8 @@
         prevSrc = src || null
         return boardPoolRow(n, key, canDrop, { hideSource })
       })
-      // 列表非空时也常驻提示被隐藏的未整理笔记，避免页签数字与列表条数对不上却无说明
-      return [hideUsedHint, ...rows, boardHiddenInboxHint(hiddenInbox)]
+      // 被隐藏的未整理 / 本章已挂笔记提示放在列表顶部，不必滚到末尾才发现「为什么少了几条」
+      return [hideUsedHint, boardHiddenInboxHint(hiddenInbox), ...rows]
     }
 
     /** 右栏的一行：可拖到中栏对应小节（= 挂到该节点），行尾 ＋ / ✓ 是键盘可达的同一动作（挂到当前选中节点）。 */
@@ -329,10 +329,16 @@
       } else if (kind === 'annos') {
         const refs = S.data.refs || []
         const key = String(S.transient.matRefKey || '')
-        const drilled = !!(key && refs.some(r => r && String(r.key) === key))
-        const total = refs.length
-        const shown = drilled ? total : refs.filter(r => r && litRefMatches(r, S.transient.matRefQuery)).length
-        if (els.count) els.count.textContent = boardPoolCountText(shown, total)
+        const drillRef = key ? refs.find(r => r && String(r.key) === key) : null
+        if (drillRef) {
+          // 钻取态显示当前文献的批注条数（筛选时由批注列表局部 paint 更新为「可见 / 总数」）
+          const entries = litAnnoEntriesOf(litAnnoBookOf(drillRef))
+          if (els.count) els.count.textContent = String(entries.length)
+        } else {
+          const total = refs.length
+          const shown = refs.filter(r => r && litRefMatches(r, S.transient.matRefQuery)).length
+          if (els.count) els.count.textContent = boardPoolCountText(shown, total)
+        }
         appendChildren(els.list, [buildLiteratureTabBody()])
       } else {
         const list = boardPoolNotes()

@@ -327,6 +327,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
 /* 继承自上级节点的材料（设计稿 §8.2）：写作时可见、只读（不能在这里解除关联），仍可点开阅读与拖入正文。 */
 .wd-mat-item.inherited .wd-mat-row .t { color: var(--wd-text2); }
 .wd-mat-count { margin-left: auto; min-width: 18px; padding: 0 var(--wd-s-u6); height: 17px; line-height: 17px; border-radius: 999px; background: var(--wd-bg2); color: var(--wd-text3); font-size: var(--wd-fs-micro); text-align: center; font-variant-numeric: tabular-nums; }
+.wd-pane-head-u > .wd-mat-count { margin-left: 0; flex: none; }
 /* 组头右端的汇总：「已用 5 / 8」——这一章挂了几条笔记、其中几条已经写进正文。 */
 .wd-mat-cited { flex: none; margin-left: var(--wd-s-2); font-size: var(--wd-fs-micro); color: var(--wd-text3); white-space: nowrap; }
 .wd-mat-item { border-radius: var(--wd-r-sm); }

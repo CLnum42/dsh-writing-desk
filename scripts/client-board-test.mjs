@@ -1943,6 +1943,10 @@ function selectChapter(key) {
     tabs.length >= 3 && tabs.length <= 4 && textOf(tabs[0]).startsWith('本节规划') && textOf(tabs[1]).startsWith('文献批注') && textOf(tabs[2]).startsWith('注释')
       && !tabs.some(t => textOf(t).includes('本节参考') || textOf(t).includes('对话')) && tabs[0].classList.contains('on'), tabs.map(textOf))
   check('本节规划页默认不显示笔记搜索框（搜索已随文献页签下线）', !pane.querySelector('.wd-mat-searchrow'))
+  check('③「本节规划」页签不挂数字徽标（挂接材料数写入 title，不与规划条数混淆），文献批注 / 注释保留计数徽标',
+    !tabs[0].querySelector('.wd-mat-tab-n') && /已挂 \d+ 项笔记材料/.test(tabs[0].title || '')
+      && !!tabs[1].querySelector('.wd-mat-tab-n') && !!tabs[2].querySelector('.wd-mat-tab-n'),
+    { planTitle: tabs[0].title, tabs: tabs.map(textOf) })
   check('父节点时右栏范围标为「含 1 个小节」', textOf(pane.querySelector('.wd-scope-chip')) === '含 1 个小节', textOf(pane.querySelector('.wd-scope-chip')))
   check('③ 右栏规划头不重复章节名（小节头与中间编辑区已有），小节头也不重复「N 条笔记」（页签已带计数）',
     !pane.querySelector('.wd-side-context') && !!secs[0].querySelector('.wd-plan-sec-head-acts')
@@ -2259,6 +2263,16 @@ function selectChapter(key) {
   check('批次10 ② 右栏不再有「体检」「本章」页签与旧结构',
     !textOf(typeSeg || libRegion()).includes('体检') && !textOf(typeSeg || libRegion()).includes('本章') && !libRegion().querySelector('.wd-board-health') && !libRegion().querySelector('.wd-board-chapter'))
   check('批次10 右栏默认仍是笔记池（批注笔记不在笔记池里，旧逐条批注也不在）', !!libRegion().querySelector('.wd-org-row[data-note-id="n1"]') && !libRegion().querySelector('.wd-org-row[data-note-id="bb1"]') && !libRegion().querySelector('.wd-org-row[data-note-id="ba1"]') && !libRegion().querySelector('.wd-org-pool[data-board-pool-kind="annos"]'))
+  check('② 笔记池栏头：计数徽标在范围胶囊之后（不紧贴 scope chip），⋯ 新建/导入入口存在；「只看未归类」归入下方筛选区而非栏头',
+    (() => {
+      const pool = libRegion().querySelector('.wd-org-pool[data-board-pool-kind="notes"]')
+      const hd = pool && pool.querySelector('.wd-org-head')
+      return !!(hd && hd.querySelector('.wd-pool-more-btn')
+        && !hd.querySelector('.wd-picker-check')
+        && pool.querySelector('.wd-left-tools .wd-picker-check')
+        && hd.querySelector('.wd-mat-count')
+        && Array.from(hd.children).indexOf(hd.querySelector('.wd-mat-count')) > Array.from(hd.children).indexOf(hd.querySelector('.grow')))
+    })())
 
   // 批注拖进 ② 大纲规划稿：来源从「批注页签池」改为右栏打开批注笔记详情的条目卡
   selectChapter('c1'); rebuild(); await sleep(20)
@@ -2377,6 +2391,10 @@ function selectChapter(key) {
   S.ui.boardChatFilter = '润色'
   rebuild(); await sleep(20)
   check('批次10 对话搜索只保留匹配会话', libRegion().querySelectorAll('.wd-org-row[data-chat-id]').map(el => el.getAttribute('data-chat-id')).join(',') === 's2')
+  check('② 对话池栏头 ⋯ 新建/导入入口常驻、范围胶囊为「全项目」（不写「全部章节」）',
+    !!chatPool.querySelector('.wd-org-head .wd-pool-more-btn')
+      && textOf(chatPool.querySelector('.wd-scope-chip')) === '全项目',
+    textOf(chatPool.querySelector('.wd-org-head')))
   S.ui.boardChatFilter = ''
   rebuild(); await sleep(20)
 
@@ -2465,6 +2483,12 @@ function selectChapter(key) {
       && poolL2.querySelectorAll('.wd-lit-anno-entry').length === 1
       && textOf(poolL2.querySelector('.wd-lit-anno-entry')).includes('跨文化翻译要保留声音。'),
     { key: S.transient.matRefKey, detail: S.ui.libDetail, hasPool: !!poolL2, hasHead: !!(poolL2 && poolL2.querySelector('.wd-lit-anno-head')), pool: poolL2 && textOf(poolL2).slice(0, 120), mode: S.ui.mode, noteView: S.ui.noteView, board: S.ui.libTab })
+  check('② 文献批注钻取态：栏头范围胶囊改为「文献批注」（带文献全名 title）、计数显示批注条数、⋯ 入口仍在',
+    textOf(poolL2.querySelector('.wd-scope-chip')) === '文献批注'
+      && (poolL2.querySelector('.wd-scope-chip').title || '').includes('访谈闵福德')
+      && textOf(poolL2.querySelector('.wd-mat-count')) === '1'
+      && !!poolL2.querySelector('.wd-org-head .wd-pool-more-btn'),
+    { chip: textOf(poolL2.querySelector('.wd-scope-chip')), count: textOf(poolL2.querySelector('.wd-mat-count')) })
 
   // 批注「引用」按钮 → 写进当前章规划稿 anno_ref
   const annoCiteL = poolL2 && poolL2.querySelector('.wd-lit-anno-entry .wd-linkbtn')
@@ -2481,6 +2505,9 @@ function selectChapter(key) {
   await sleep(20); rebuild(); await sleep(20)
   const poolL4 = libRegion().querySelector('.wd-org-pool[data-board-pool-kind="annos"]')
   check('② 文献批注「全部文献」返回后回到文献列表', S.transient.matRefKey === '' && !!poolL4 && poolL4.querySelectorAll('.wd-lit-item').length === 2)
+  check('② 文献批注返回列表后栏头胶囊与计数恢复「全部文献」与文献条数',
+    textOf(poolL4.querySelector('.wd-scope-chip')) === '全部文献' && textOf(poolL4.querySelector('.wd-mat-count')) === '2',
+    { chip: textOf(poolL4.querySelector('.wd-scope-chip')), count: textOf(poolL4.querySelector('.wd-mat-count')) })
 
   // 文献行拖拽负载 & 行内「引用」按钮 → 规划稿引用节点（citation）
   const refRowL2 = poolL4.querySelector('.wd-lit-item[data-lit-ref="ITEM2"] .wd-lit-row')

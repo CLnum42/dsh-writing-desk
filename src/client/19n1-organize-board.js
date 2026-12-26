@@ -40,16 +40,28 @@ function boardPoolCol() {
         kindBtn('annos', '文献批注', refsTotal, '文献批注：列出全部文献；拖动文献插入引用，点击文献看批注并拖动批注插入批注引用'),
         kindBtn('chats', '对话', chatsTotal, '对话：与助手的对话记录，拖到中栏规划稿的落点插入对话链接'),
       )
+      // 新建 / 导入低频收进栏头 ⋯，但在我的笔记 / 文献批注 / 对话三种类型下都常驻，切到文献或对话也能随手新建笔记
+      const moreBtn = h('button', {
+        class: 'wd-iconbtn wd-pool-more-btn', type: 'button',
+        title: '更多：新建笔记 / 导入笔记', 'aria-label': '更多：新建笔记 / 导入笔记',
+        'aria-haspopup': 'menu',
+        onClick: e => openMenu(e.currentTarget, [
+          { label: '新建笔记', hint: '空白', icon: 'plus', onClick: () => { closeMenus(); openLibDetail('note', null, { template: 'blank' }) } },
+          ...noteTemplateMenuItems().slice(1).map(it => ({ ...it, label: it.label, hint: `模板：${it.hint}` })),
+          { divider: true },
+          { label: '导入笔记…', icon: 'download', onClick: () => openImportPanel() },
+        ], 'right'),
+      }, ic('more', 14))
       const countEl = h('span', { class: 'wd-mat-count' })
       const litScrollKey = 'org-pool-lit' + (String(S.transient.matRefKey || '') ? '-anno' : '')
       const listEl = h('div', {
         class: kind === 'annos' ? 'wd-mat-body wd-scroll' : 'wd-org-list wd-scroll',
         'data-scroll-key': kind === 'annos' ? litScrollKey : 'org-pool-' + kind,
       })
-      const head = (scopeTip, scopeLabel) => renderPaneHeader({
+      const head = (scopeTip, scopeLabel, extraActions) => renderPaneHeader({
         title: '材料', titleClass: 'wd-org-head-t', className: 'wd-org-head',
         scope: scopeLabel || '全部章节', scopeTitle: scopeTip,
-        meta: countEl, actions: [packBtn],
+        meta: countEl, actions: [packBtn, ...(extraActions || []), moreBtn],
       })
 
       if (kind === 'chats') {
@@ -62,7 +74,7 @@ function boardPoolCol() {
           class: 'wd-org-pool wd-board-side', 'aria-label': '材料 · 对话', dataset: { boardPoolKind: 'chats' },
           style: { width: paneWidthPx('right') + 'px', flexBasis: paneWidthPx('right') + 'px' },
         },
-          head('范围：全部章节（对话可拖进规划稿）'),
+          head('范围：全项目有效对话（可拖进规划稿插入对话链接）', '全项目'),
           typeSeg,
           h('div', { class: 'wd-left-tools' }, search, scopeSel),
           listEl,
@@ -73,12 +85,15 @@ function boardPoolCol() {
 
       if (kind === 'annos') {
         // 与 ③ 章节右栏「文献批注」共用同一套组件：全部文献 → 点击看批注；拖文献 / 批注进规划稿或点行内按钮插入。
+        // 钻取到单篇文献时，栏头胶囊改为「文献批注」并在 title 给出当前文献名，计数同步显示批注条数（不再写「全部文献 25」误导层级）。
+        const drillKey = String(S.transient.matRefKey || '')
+        const drillRef = drillKey ? (S.data.refs || []).find(r => r && String(r.key) === drillKey) : null
         S.transient.boardPoolEls = { kind: 'annos', list: listEl, count: countEl, key, canDrop }
         const col = h('section', {
           class: 'wd-org-pool wd-board-side', 'aria-label': '材料 · 文献批注', dataset: { boardPoolKind: 'annos' },
           style: { width: paneWidthPx('right') + 'px', flexBasis: paneWidthPx('right') + 'px' },
         },
-          head('范围：项目文献池（整本书通用）', '全部文献'),
+          head(drillRef ? `当前文献：${drillRef.title || drillRef.key}（点列表上方「全部文献」返回文献列表）` : '范围：项目文献池（整本书通用）', drillRef ? '文献批注' : '全部文献'),
           typeSeg,
           listEl,
         )
@@ -98,33 +113,17 @@ function boardPoolCol() {
         S.ui.boardHideUsed = hideUsed.checked
         if (S.transient.libListRefresh) S.transient.libListRefresh()
       })
-      // 新建 / 导入低频（② 的主任务是「把已有素材拖进规划稿」），收进栏头 ⋯；工具区只留筛选与排序
-      const moreBtn = h('button', {
-        class: 'wd-iconbtn', type: 'button',
-        title: '更多：新建笔记 / 导入笔记', 'aria-label': '更多：新建笔记 / 导入笔记',
-        'aria-haspopup': 'menu',
-        onClick: e => openMenu(e.currentTarget, [
-          { label: '新建笔记', hint: '空白', icon: 'plus', onClick: () => { closeMenus(); openLibDetail('note', null, { template: 'blank' }) } },
-          ...noteTemplateMenuItems().slice(1).map(it => ({ ...it, label: it.label, hint: `模板：${it.hint}` })),
-          { divider: true },
-          { label: '导入笔记…', icon: 'download', onClick: () => openImportPanel() },
-        ], 'right'),
-      }, ic('more', 14))
       const col = h('section', {
         class: 'wd-org-pool wd-board-side', 'aria-label': '材料 · 我的笔记', dataset: { boardPoolKind: 'notes' },
         style: { width: paneWidthPx('right') + 'px', flexBasis: paneWidthPx('right') + 'px' },
       },
-        renderPaneHeader({
-          title: '材料', titleClass: 'wd-org-head-t', className: 'wd-org-head',
-          scope: '全部章节', scopeTitle: '范围：全部章节（所有章节可用的材料）',
-          meta: countEl,
-          actions: [packBtn, h('label', { class: 'wd-picker-check' }, hideUsed, '只看未归类'), moreBtn],
-        }),
+        head('范围：全部章节（所有章节可用的材料）', '全部章节'),
         typeSeg,
         h('div', { class: 'wd-left-tools' },
           search,
           kindSel,
           sortSel,
+          h('label', { class: 'wd-picker-check wd-pool-hideused', title: '隐藏已经挂到本章的笔记（只看未归类）' }, hideUsed, '只看未归类'),
         ),
         colorHost,
         listEl,

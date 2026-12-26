@@ -105,7 +105,10 @@
       const group = libChatsObjectGroup(obj)
       const gl = (LIB_CHATS_OBJECT_GROUPS.find(x => x[0] === group) || [group, '对象'])[1]
       const detailTitle = String((obj && (obj.title || (obj.targetTitle || ''))) || '').trim()
-      return detailTitle ? `${gl} · ${detailTitle}` : gl
+      if (!detailTitle) return gl
+      // 对象标题与组标签同名（如「全稿 · 全稿」「项目 · 整个项目」）时不重复拼接
+      if (detailTitle === gl || (group === 'project' && detailTitle === '整个项目')) return gl
+      return `${gl} · ${detailTitle}`
     }
 
     function libChatsSessions(ws) {

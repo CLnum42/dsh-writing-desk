@@ -513,6 +513,7 @@
       // 页签：本节规划（默认：找相关 + 规划稿）/ 文献批注（文献列表与批注引用）/ 注释
       let tabs = null
       if (chapter) {
+        // 「本节规划」是规划稿而非清单，不挂数字徽标（旧徽标取挂接笔记数，易被误读成规划条数）；挂接材料数写进 title 说明
         const planN = boardPlanSections(chapter.id).reduce((sum, sec) => sum + boardColumnAll(sec.node.id).length, 0)
         const tabKey = matTab
         const commentN = commentsOf(chapter).length
@@ -530,9 +531,9 @@
         }, h('span', null, label), (n === '' || n === null || n === undefined) ? null : h('span', { class: 'wd-mat-tab-n' }, String(n)))
         const showLegacyAi = !(assistantV2Enabled())
         tabs = h('div', { class: 'wd-mat-tabs', role: 'tablist', 'aria-label': '章节右栏：本节规划 / 文献批注 / 注释' + (showLegacyAi ? ' / AI' : '') },
-          tabBtn('plan', '本节规划', planN, '本节规划：找相关 + 规划正文 + 行内笔记 / 批注 / 对话链接'),
-          tabBtn('lit', '文献批注', refsN, '文献批注：拖动文献插入夹注；点击文献看批注，拖动批注插入结构化批注引用'),
-          tabBtn('comments', '注释', commentN, '本节注释'),
+          tabBtn('plan', '本节规划', '', '本节规划：找相关 + 规划正文与行内链接（当前范围已挂 ' + planN + ' 项笔记材料）'),
+          tabBtn('lit', '文献批注', refsN, '文献批注：文献池共 ' + refsN + ' 篇；拖动文献插入夹注，点击文献看批注'),
+          tabBtn('comments', '注释', commentN, '本节注释（当前范围 ' + commentN + ' 条）'),
           showLegacyAi ? tabBtn('ai', 'AI', '', 'AI 对话：问这一节 / 问我的笔记') : null,
         )
       }
@@ -558,6 +559,7 @@
         if (!Object.prototype.hasOwnProperty.call(counts, k)) continue
         const n = btn.querySelector('.wd-mat-tab-n')
         if (n) n.textContent = String(counts[k])
+        if (k === 'plan') btn.title = '本节规划：找相关 + 规划正文与行内链接（当前范围已挂 ' + counts.plan + ' 项笔记材料）'
       }
       const tabNow = matTabNow()
       const titleEl = rootEl.querySelector('.wd-materials .wd-mat-title')

@@ -476,8 +476,8 @@
       return h('div', { class: 'wd-mat-head wd-side-head wd-pane-head-u' + (opts.className ? ' ' + opts.className : '') },
         titleNode,
         scope ? h('span', { class: 'wd-scope-chip', title: opts.scopeTitle || ('范围：' + scope) }, scope) : null,
-        opts.meta || null,
         h('span', { class: 'grow' }),
+        opts.meta || null,
         opts.actions || null,
       )
     }
