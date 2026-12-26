@@ -267,20 +267,22 @@
       return [totalBar, h('div', { class: 'wd-body-main' }, scroller, renderPreview()), foot]
     }
 
-    /* —— 右栏：注释 / 引用 / 对话 —— */
+    /* —— 右栏：注释 / 引用 —— */
 
-    /** 正文右栏页签：注释（首次默认，之后记忆上次）/ 引用（正文实际引用清单）/ 对话；旧偏好 refs / checks 统一归到「引用」。 */
+    /** 正文右栏页签：注释（首次默认，之后记忆上次）/ 引用（全稿引用清单与需处理项）；旧偏好 refs / checks 统一归到「引用」，旧「对话」归到「注释」。 */
     function bodyRightTabKey() {
-      if (S.ui.bodyRightTab === 'chats') return 'chats'
       if (S.ui.bodyRightTab === 'cites' || S.ui.bodyRightTab === 'refs' || S.ui.bodyRightTab === 'checks') return 'cites'
       return 'comments'
     }
 
-    function renderBodyRightTabs() {
+    /** 页签徽标：注释 = 注释条数；引用 = 引用篇数，另用警示徽标单独标「需处理」处数（不再把问题数当引用篇数）。 */
+    function renderBodyRightTabs(model) {
       const tab = bodyRightTabKey()
       const cN = bookCommentsCount()
-      const iN = clientIssues().total
-      const btn = (key, label, n, showZero) => h('button', {
+      const m = model || buildBodyCitationsModel()
+      const refsN = m.totalRefs
+      const issueN = clientIssues().total
+      const btn = (key, label, n, showZero, extra) => h('button', {
         class: 'wd-mat-tab' + (tab === key ? ' on' : ''),
         type: 'button', role: 'tab', 'aria-selected': String(tab === key),
         dataset: { bodyRightTab: key },
@@ -291,30 +293,30 @@
           if (rootEl && rootEl.querySelector('[data-region="body-checks"]')) refreshRegion('body-checks')
           else render()
         },
-      }, h('span', null, label), (showZero || n > 0) ? h('span', { class: 'wd-mat-tab-n' + (key === 'cites' ? ' is-warn' : '') }, String(n)) : null)
-      return h('div', { class: 'wd-mat-tabs wd-body-tabs', role: 'tablist', 'aria-label': '右栏：注释 / 引用 / 对话' },
+      }, h('span', null, label), (showZero || n > 0) ? h('span', { class: 'wd-mat-tab-n' }, String(n)) : null, extra || null)
+      return h('div', { class: 'wd-mat-tabs wd-body-tabs', role: 'tablist', 'aria-label': tr('右栏：注释 / 引用') },
         btn('comments', '注释', cN, true),
-        btn('cites', '引用', iN, false),
-        btn('chats', '对话', (typeof writingChatsCount === 'function') ? writingChatsCount() : 0, false),
+        btn('cites', '引用', refsN, false, issueN > 0
+          ? h('span', { class: 'wd-mat-tab-warn', title: tr('{n} 处引用需处理：到项目总览「规范检查」统一处理', { n: issueN }) }, `⚠${issueN}`)
+          : null),
       )
     }
 
-    /** 右栏内容：稳定头部 + 页签 + 当前页签正文；切换页签不再改变标题和按钮位置。 */
+    /** 右栏内容：稳定头部（标题 + 范围）+ 页签 + 当前页签正文；切换页签不再改变标题和按钮位置。 */
     function renderBodyChecksInner() {
       const flat = bodyFlat()
       const tab = bodyRightTabKey()
+      const citeModel = buildBodyCitationsModel()
       const header = renderPaneHeader({
+        title: tab === 'cites' ? tr('引用') : tr('注释'),
+        titleTitle: tab === 'cites' ? tr('全稿引用：需处理项 + 参考文献清单') : tr('全稿注释：按章节分组'),
         scope: '整书', scopeTitle: '范围：整书（当前项目全部章节与文献池）',
         className: 'wd-side-head',
       })
-      const tabs = renderBodyRightTabs()
+      const tabs = renderBodyRightTabs(citeModel)
       let content
-      const chatTab = tab === 'chats' && typeof buildWritingChatsBody === 'function'
-      if (chatTab && typeof writingChatsKickLoad === 'function') { try { setTimeout(() => writingChatsKickLoad(), 0) } catch { /* ignore */ } }
-      if (chatTab) {
-        content = buildWritingChatsBody()
-      } else if (tab === 'cites') {
-        content = buildBodyCitationsBody()
+      if (tab === 'cites') {
+        content = buildBodyCitationsBody(citeModel)
       } else {
         const activeId = bodyActiveId() || (flat.length ? flat[0].node.id : null)
         content = [

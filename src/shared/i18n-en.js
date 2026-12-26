@@ -2749,6 +2749,19 @@ export const I18N_EN = {
   '使用本节规划、写作要求、挂接笔记与文献（沿用既有预算）；不联网、不跑工具循环。': "Uses this section's plan, writing brief, linked notes and references (existing budgets); no web access or tool loop.",
   '使用本节规划、写作要求、挂接笔记与文献（沿用既有预算）；不联网、不跑工具循环。 未设目标字数，默认约 600 字；可在右栏「写作设定」里填写目标字数。': "Uses this section's plan, writing brief, linked notes and references (existing budgets); no web access or tool loop. No target length set, default about 600 words; set a target in Writing settings on the right.",
   '使用本节规划、写作要求、挂接笔记与文献（沿用既有预算）；不联网、不跑工具循环。 未设目标字数，默认再写约 400 字；可在右栏「写作设定」里填写目标字数。': "Uses this section's plan, writing brief, linked notes and references (existing budgets); no web access or tool loop. No target length set, default about 400 more words; set a target in Writing settings on the right.",
+  // ── 右栏信息架构调整：② 材料单池 / ③ 本节参考 / ④ 注释·引用 ──
+  '材料类型：我的笔记 / 批注 / 对话': 'Material type: My Notes / Annotations / Chats',
+  '右栏：注释 / 引用': 'Right pane: Comments / Citations',
+  '全稿注释：按章节分组': 'Manuscript comments: grouped by chapter',
+  '全稿引用：需处理项 + 参考文献清单': 'Manuscript citations: items to resolve + reference list',
+  '{n} 处引用需处理：到项目总览「规范检查」统一处理': '{n} citations need attention: resolve them in Overview → Checks',
+  '打开项目总览「规范检查」，统一处理缺失文献与章节未分配的引用': 'Open Overview → Checks to resolve missing references and unassigned citations',
+  '需处理 · {n} 处': 'To resolve · {n}',
+  '去总览处理': 'Open Checks',
+  '其余参考文献 · {n} 篇': 'Other references · {n}',
+  '参考文献 · {n} 篇': 'References · {n}',
+  '需处理项（文献池缺失 / 章节未分配）置顶，其余按全稿首次引用顺序排列（含正文与注释），序号与 GB/T 7714 参考文献编号一致。点条目跳到首次引用，点「展开全部」查看每一处。': 'Items to resolve (missing from library / chapter unassigned) pinned on top; the rest follow first-citation order across body and comments, numbered as in the GB/T 7714 reference list. Click an item to jump to its first citation; click “Show all” for every occurrence.',
+  '需处理项（文献池缺失 / 章节未分配）置顶，其余按全稿首次引用顺序排列（含正文与注释）；APA 导出参考文献由 CSL 按作者—年份排序。点条目跳到首次引用，点「展开全部」查看每一处。': 'Items to resolve (missing from library / chapter unassigned) pinned on top; the rest follow first-citation order across body and comments; APA reference export is sorted by CSL author–year. Click an item to jump to its first citation; click “Show all” for every occurrence.',
 }
 
 /* 动态文本模式：用于尚未显式 t() 的拼接文案（translateText / t 回退时按顺序匹配）。 */

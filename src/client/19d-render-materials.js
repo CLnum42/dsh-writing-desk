@@ -1,10 +1,10 @@
     /* ───────────────────────── render: chapter materials (right pane) ───────────────────────── */
 
-    /** ③ 章节右栏的页签：本节规划（默认）| 注释 | 对话（旧偏好里的 refs / notes 统一落到本节规划；旧 AI 仅在旧助手模式保留）。 */
+    /** ③ 章节右栏的页签：本节规划（默认）| 本节参考 | 注释（旧偏好里的 refs / notes 落到本节规划、chats 落到本节参考；旧 AI 仅在旧助手模式保留）。 */
     function matTabNow() {
       const legacyAi = assistantV2Enabled()
       if (S.ui.matTab === 'ai' && !legacyAi) return 'ai'
-      if (S.ui.matTab === 'chats') return 'chats'
+      if (S.ui.matTab === 'mats') return 'mats'
       return S.ui.matTab === 'comments' ? 'comments' : 'plan'
     }
 
@@ -32,6 +32,21 @@
       return out
     }
 
+    /** 继承自上级的只读材料块：本节规划与本节日参考共用（解除关联要去原节点）。 */
+    function inheritedMaterialsBlock(inherited) {
+      if (!inherited || !inherited.length) return null
+      return h('details', { class: 'wd-mat-inh wd-plan-inherited' },
+        h('summary', { class: 'wd-mat-inh-sum' },
+          h('span', { class: 'wd-mat-inh-title' }, '继承自上级'),
+          h('span', { class: 'wd-mat-count' }, String(inherited.length)),
+          h('span', { class: 'wd-mat-inh-sub' }, '只读'),
+        ),
+        h('div', { class: 'wd-mat-inh-list' },
+          inherited.map(x => matItem(x.kind, x.it, { readOnly: true, from: x.from })),
+        ),
+      )
+    }
+
     /** ③ 章节右栏「规划」页：复用 ② 大纲的规划稿（各节规划正文 + 写作设定 + 行内笔记链接），下方附继承自上级的只读笔记。 */
     function buildMaterialsPlanBody(chapter) {
       const sections = boardPlanSections(chapter.id)
@@ -44,19 +59,59 @@
       for (const sec of sections) for (const id of (sec.node.noteIds || [])) inScope.add(id)
       const inherited = inheritedMaterials(chapter).filter(x => !inScope.has(x.it.id))
       const out = [paper]
-      if (inherited.length) {
-        out.push(h('details', { class: 'wd-mat-inh wd-plan-inherited' },
-          h('summary', { class: 'wd-mat-inh-sum' },
-            h('span', { class: 'wd-mat-inh-title' }, '继承自上级'),
-            h('span', { class: 'wd-mat-count' }, String(inherited.length)),
-            h('span', { class: 'wd-mat-inh-sub' }, '只读'),
-          ),
-          h('div', { class: 'wd-mat-inh-list' },
-            inherited.map(x => matItem(x.kind, x.it, { readOnly: true, from: x.from })),
-          ),
-        ))
-      }
+      const inh = inheritedMaterialsBlock(inherited)
+      if (inh) out.push(inh)
       boardPlanQueueMount(paper)
+      return out
+    }
+
+    /*
+     * ③ 章节右栏「本节参考」：写正文时查资料的地方，按「本节语境」裁剪——
+     *   找相关（跨项目检索） + 本节（含下级）挂接的笔记清单 + 继承自上级的只读材料。
+     * 点条目在 ③ 右栏就地展开详情卡（见 materialsPaneChildren），不再被带去 ② 大纲；拖条目仍可插入正文。
+     */
+    function chapterRefMaterials(chapter) {
+      const sections = boardPlanSections(chapter.id)
+      const groups = []
+      const inScope = new Set()
+      for (const sec of sections) {
+        const rows = []
+        for (const n of boardColumnAll(sec.node.id)) {
+          if (!n || !n.id || inScope.has(n.id)) continue
+          inScope.add(n.id)
+          rows.push(n)
+        }
+        if (rows.length) groups.push({ sec, rows })
+      }
+      const inherited = inheritedMaterials(chapter).filter(x => !inScope.has(x.it.id))
+      const count = groups.reduce((sum, g) => sum + g.rows.length, 0) + inherited.length
+      return { groups, inherited, count }
+    }
+
+    function buildChapterRefsBody(chapter) {
+      const refs = chapterRefMaterials(chapter)
+      const out = []
+      if (typeof writingFindBlock === 'function') out.push(writingFindBlock())
+      // 「找相关」会顺带搜历史对话：对话工作区没加载时按需踢一次（加载完成后就地刷新本节参考）
+      if (typeof writingChatsKickLoad === 'function') { try { setTimeout(() => { writingChatsKickLoad() }, 0) } catch { /* ignore */ } }
+      if (!refs.groups.length && !refs.inherited.length) {
+        out.push(emptyState({ icon: 'note', title: '本节还没有挂材料', hint: '在 ② 大纲把笔记拖到章节上，或在上方「找相关」里搜全项目资料。' }))
+        return out
+      }
+      if (refs.groups.length) {
+        const many = refs.groups.length > 1
+        for (const g of refs.groups) {
+          if (many) {
+            out.push(h('div', { class: 'wd-mat-group-h' },
+              h('span', { class: 'wd-mat-group-t' }, boardColTitle(g.sec.node.id)),
+              h('span', { class: 'wd-mat-count' }, String(g.rows.length)),
+            ))
+          }
+          out.push(h('div', { class: 'wd-mat-refs' }, g.rows.map(n => matItem('note', n, { noUnlink: true }))))
+        }
+      }
+      const inh = inheritedMaterialsBlock(refs.inherited)
+      if (inh) out.push(inh)
       return out
     }
 
@@ -179,7 +234,7 @@
       return h('div', { class: 'wd-mat-detail' }, body, h('div', { class: 'wd-mat-actions' }, actions))
     }
 
-    /** 读一条笔记：笔记详情卡只属于 ② 大纲右栏，从 ③ 章节点开时切到 ② 大纲并打开详情。 */
+    /** 读一条笔记：③ 章节里就地开在右栏「本节参考」；其他位置切到 ② 大纲右栏打开详情。 */
     function readNote(id) {
       return openDetailInBoard('note', id)
     }
@@ -208,11 +263,11 @@
       const ch = currentChapterForLink()
       // 「用进正文没有」由正文派生，不用手工标记：笔记看摘录块标题或来源文献的 key
       const citedHere = !!ch && isNote ? noteCitedInDraft(ch, it) : false
-      const canUnlink = !readOnly
+      const canUnlink = !readOnly && !opts.noUnlink
       return h('div', { class: 'wd-mat-item' + (expanded ? ' open' : '') + (readOnly ? ' inherited' : ''), dataset: { matKind: kind, matKey: id } },
         h('div', {
           class: 'wd-mat-row' + (isNote ? ' wd-mat-note' : ''), draggable: 'true',
-          title: isNote ? '点击切到 ② 大纲右栏打开笔记详情；拖到正文里可插入整条笔记文字' : '拖到正文里可插入这条材料',
+          title: isNote ? '点击在右栏打开这条笔记的详情；拖到正文里可插入整条笔记文字' : '拖到正文里可插入这条材料',
           onClick: () => { if (isNote) readNote(id); else toggleMatPreview(kind, id) },
           onDragstart: e => startMaterialDrag(e, kind, it),
         },
@@ -228,8 +283,8 @@
           h('div', { class: 'wd-mat-rowacts', onClick: e => e.stopPropagation() },
             h('button', {
               class: 'wd-iconbtn',
-              title: isNote ? '在 ② 大纲右栏打开这条笔记的详情' : expanded ? '收起预览' : '展开预览',
-              'aria-label': isNote ? '在大纲右栏打开' : '展开或收起预览',
+              title: isNote ? '在右栏打开这条笔记的详情' : expanded ? '收起预览' : '展开预览',
+              'aria-label': isNote ? '在右栏打开这条笔记的详情' : '展开或收起预览',
               onClick: e => { e.stopPropagation(); if (isNote) readNote(id); else toggleMatPreview(kind, id) },
             }, ic('eye', 13)),
             h('button', {
@@ -250,39 +305,37 @@
       )
     }
 
-    /** 章节右栏主体（可由 refreshRegion('materials') 就地重绘）：本节规划（默认）/ 注释 / 对话。 */
+    /** 章节右栏主体（可由 refreshRegion('materials') 就地重绘）：本节规划（默认）/ 本节参考 / 注释。 */
     function buildMaterialsBody() {
       const hit = currentDraftRoot()
       const chapter = hit ? hit.node : null
       if (!chapter) return emptyState({ icon: 'rows', title: '在左侧目录选择一个章节', hint: '这里会显示这一节的写作规划。' })
       const tab = matTabNow()
       if (tab === 'ai') return buildAiChatBody(chapter)
-      if (tab === 'chats' && typeof buildWritingChatsBody === 'function') return buildWritingChatsBody()
+      if (tab === 'mats') return buildChapterRefsBody(chapter)
       if (tab === 'comments') return buildChapterCommentsBody(chapter)
       return buildMaterialsPlanBody(chapter)
     }
 
     function materialsHeadTitle(tab) {
       if (tab === 'ai') return 'AI 助手'
-      if (tab === 'chats') return '对话'
+      if (tab === 'mats') return '本节参考'
       if (tab === 'plan') return '本节规划'
       return '注释'
     }
     function materialsHeadTip(tab) {
       if (tab === 'ai') return 'AI 对话：带当前章节与笔记上下文。'
-      if (tab === 'chats') return '写作时的对话：回看并引用到正文；顶部「找相关」查全项目章节、素材、笔记与历史对话。'
+      if (tab === 'mats') return '本节参考：找相关 + 本节挂的笔记 / 批注 + 继承材料；点条目在右栏打开详情，不离开本章。'
       if (tab === 'plan') return '本节规划：规划正文与行内链接；点链接在右栏打开。'
       return '当前范围的注释'
     }
     function materialsScopeLabel(chapter, tab) {
       if (tab === 'ai' && aiChatModeNow() === 'notes') return '全部笔记'
-      if (tab === 'chats') return '全项目'
       const n = chapter && Array.isArray(chapter.children) ? chapter.children.length : 0
       return n ? `含 ${n} 个小节` : '本节'
     }
     function materialsScopeTip(chapter, tab) {
       if (tab === 'ai' && aiChatModeNow() === 'notes') return '范围：全部笔记（跨章节检索）'
-      if (tab === 'chats') return '范围：全项目对话与素材（「找相关」跨章节检索）'
       const n = chapter && Array.isArray(chapter.children) ? chapter.children.length : 0
       return n ? `范围：本节及全部下级（共 ${n} 个小节）` : '范围：本节（当前章节）'
     }
@@ -291,7 +344,24 @@
       const hit = currentDraftRoot()
       const chapter = hit ? hit.node : null
       const matTab = matTabNow()
+      // 「本节参考」里打开的详情卡就地展开在右栏（沿用 S.ui.libDetail）：栏头标题变成返回列表按钮
+      if (chapter && matTab === 'mats' && S.ui.libDetail) {
+        const d = S.ui.libDetail
+        const detailActs = d.kind === 'chat' ? null : libDetailHeadHost(d)
+        const backToList = () => { void closeLibDetail() }
+        const detailNode = renderLibDetail({ backLabel: '本节参考', headHost: detailActs, onBack: backToList })
+        if (detailNode) {
+          return [
+            renderPaneHeader({
+              title: '本节参考', titleTitle: '返回本节参考列表', titleClass: 'wd-mat-title',
+              className: 'wd-side-head', onTitleClick: backToList, actions: detailActs,
+            }),
+            detailNode,
+          ]
+        }
+      }
       const isPlan = matTab === 'plan'
+      const isMats = matTab === 'mats'
       const isAi = matTab === 'ai'
       const headTitle = materialsHeadTitle(matTab)
       const headTip = materialsHeadTip(matTab)
@@ -302,30 +372,30 @@
         scope: scopeLabel, scopeTitle: scopeTip,
         // 右栏所有页签都不再重复章节名：当前节在中间编辑区标题、左侧大纲高亮和正文小节标题里已经看得见。
         className: 'wd-side-head',
-        actions: isPlan && chapter ? assistantPackButton(chapter.id) : null,
+        actions: (isPlan || isMats) && chapter ? assistantPackButton(chapter.id) : null,
       })
       const bodyCls = 'wd-mat-body wd-scroll' + (isPlan ? ' is-plan' : '') + (isAi ? ' is-ai' : '')
       const scrollKey = 'materials-' + matTab
       const body = chapter
         ? h('div', { class: bodyCls, 'data-scroll-key': scrollKey, 'data-region': 'materials' }, buildMaterialsBody())
         : h('div', { class: bodyCls, 'data-scroll-key': scrollKey }, buildMaterialsBody())
-      // 页签：本节规划（默认，写作时的施工图）/ 注释 / 对话；文献统一在 ① 素材「文献」与编辑器引用选择器里管理
+      // 页签：本节规划（默认，写作时的施工图）/ 本节参考（找相关 + 本节材料）/ 注释；文献统一在 ① 素材「文献」与编辑器引用选择器里管理
       let tabs = null
       if (chapter) {
         const planN = boardPlanSections(chapter.id).reduce((sum, sec) => sum + boardColumnAll(sec.node.id).length, 0)
         const tabKey = matTab
         const commentN = commentsOf(chapter).length
-        const chatsN = (typeof writingChatsCount === 'function') ? writingChatsCount() : 0
+        const refsN = chapterRefMaterials(chapter).count
         const tabBtn = (key, label, n, tip) => h('button', {
           class: 'wd-mat-tab' + (tabKey === key ? ' on' : ''),
           type: 'button', role: 'tab', title: tip || undefined, 'data-mat-tab': key, 'aria-selected': String(tabKey === key),
-          onClick: () => { if (tabKey === key) return; S.ui.matTab = key; S.transient.citePinnedKeys = []; saveUiPrefs(); refreshRegion('materials-pane'); if (key === 'chats' && typeof writingChatsKickLoad === 'function') setTimeout(() => { try { writingChatsKickLoad() } catch { /* ignore */ } }, 0) },
+          onClick: () => { if (tabKey === key) return; S.ui.matTab = key; S.transient.citePinnedKeys = []; saveUiPrefs(); refreshRegion('materials-pane'); if (key === 'mats' && typeof writingChatsKickLoad === 'function') setTimeout(() => { try { writingChatsKickLoad() } catch { /* ignore */ } }, 0) },
         }, h('span', null, label), (n === '' || n === null || n === undefined) ? null : h('span', { class: 'wd-mat-tab-n' }, String(n)))
         const showLegacyAi = !(assistantV2Enabled())
-        tabs = h('div', { class: 'wd-mat-tabs', role: 'tablist', 'aria-label': '本节参考：本节规划 / 注释 / 对话' + (showLegacyAi ? ' / AI' : '') },
+        tabs = h('div', { class: 'wd-mat-tabs', role: 'tablist', 'aria-label': '章节右栏：本节规划 / 本节参考 / 注释' + (showLegacyAi ? ' / AI' : '') },
           tabBtn('plan', '本节规划', planN, '本节规划：正文 + 行内笔记 / 批注 / 对话链接'),
+          tabBtn('mats', '本节参考', refsN, '本节参考：找相关 + 本节挂的笔记 / 批注 + 继承材料'),
           tabBtn('comments', '注释', commentN, '本节注释'),
-          tabBtn('chats', '对话', chatsN, '写作时的对话：回看、引用进正文、找相关'),
           showLegacyAi ? tabBtn('ai', 'AI', '', 'AI 对话：问这一节 / 问我的笔记') : null,
         )
       }
@@ -343,6 +413,7 @@
       const chapter = hit.node
       const counts = {
         plan: boardPlanSections(chapter.id).reduce((sum, sec) => sum + boardColumnAll(sec.node.id).length, 0),
+        mats: chapterRefMaterials(chapter).count,
         comments: commentsOf(chapter).length,
       }
       for (const btn of rootEl.querySelectorAll('.wd-mat-tab[data-mat-tab]')) {

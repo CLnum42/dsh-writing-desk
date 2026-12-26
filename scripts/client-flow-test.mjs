@@ -1845,7 +1845,7 @@ const factorySrc = `
     assistantV2State, assistantV2Enabled, assistantV2HydrateProject, assistantV2RunReport, assistantV2Send,
     toggleAssistantV2, toggleAssistantV2OrDrawer, closeAssistantV2, renderAssistantWorkspaceLayer, assistantV2ActiveSession, assistantV2CurrentObject,
     assistantStudioOpen, assistantStudioClose, assistantStudioActive, assistantStudioNewSession, assistantContextBadgeNodes, assistantAskAboutMaterial, assistantOpenSectionPack, assistantScopeOfSession, assistantScopeSummary, assistantScopeSetBounded, assistantScopeSetRole,
-    writingOpenChatRef, buildWritingChatsBody, writingFindRun, writingChatsKickLoad, writingChatsCount,
+    writingOpenChatRef, writingFindRun, writingChatsKickLoad,
     assistantV2PrefChanged, assistantV2SetActiveSession, assistantV2NewSession, assistantV2RunPlan,
     assistantV2SaveEvidenceTable, assistantV2LocateReference,
     assistantV2RecheckReview, assistantV2SetReviewItem, assistantV2MakeRevisionProposal, assistantV2MakePlanProposal,
@@ -1871,7 +1871,7 @@ const factorySrc = `
     onBodyScrollCapture, renderMaterialsPane, clientIssues, acIssueRow, acIssueActionLabel, openAcademicIssueDetail, citeIssueRow, openCiteIssueDetail,
     assistantV2TakeoverLegacyTask, prefetchNoteZoteroMedia, prefetchNoteZoteroMediaList, noteZoteroMediaCached, renderChatDetail,
     buildArgumentStructure, argumentTopicSentence, openArgumentDiagnosis, renderArgumentStructureBlock, renderBodyRightTabs, bodyRightTabKey,
-    boardRightTabKey, boardChatList, boardPlanApplyMaterialDrop, annotationCitationFor, annotationQuoteText, chatSessionInsertText,
+    boardPoolKindNow, boardChatIsEmptyPack, boardChatList, boardPlanApplyMaterialDrop, annotationCitationFor, annotationQuoteText, chatSessionInsertText,
     annotationExcerptPayload, annotationExcerptDisplayText, annotationExcerptMarkdown, renderAnnotationBookDetail, annotationNotes,
     isZoteroSourcedNote, noteHasShotPlaceholder, newZoteroFigureId, materializeZoteroShotFile, buildNoteInsertBlocks, insertNoteFullIntoChapter, insertZoteroShotIntoChapter, insertZoteroShotAtHandle, noteDropWithZoteroShots, openZoteroShotPicker,
     loadProjects, openNewProjectModal, quickJumpCommands, SHORTCUT_HOST_TAKEN, homeWritingActivityStale, homeWcAtLabel, focusBodyForSkipLink, insertRichImageFigure,
@@ -3345,15 +3345,15 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   client.render()
   await sleep(10)
   const tabs = host.querySelectorAll('.wd-mat-tabs .wd-mat-tab')
-  check('章节右栏三个常用页签（本节规划 / 注释 / 对话；旧 AI 页签仅在旧助手模式出现），不再有独立文献页签',
-    tabs.length >= 3 && tabs.length <= 4 && textOf(tabs[0]).includes('本节规划') && textOf(tabs[1]).includes('注释') && textOf(tabs[2]).includes('对话')
-      && !tabs.some(t => textOf(t).includes('文献')),
+  check('章节右栏三个常用页签（本节规划 / 本节参考 / 注释；旧 AI 页签仅在旧助手模式出现），不再有独立文献与对话页签',
+    tabs.length >= 3 && tabs.length <= 4 && textOf(tabs[0]).includes('本节规划') && textOf(tabs[1]).includes('本节参考') && textOf(tabs[2]).includes('注释')
+      && !tabs.some(t => textOf(t).includes('文献') || textOf(t).includes('对话')),
     tabs.map(textOf))
   check('「本节规划」是默认页签，右栏显示当前章节的规划稿', tabs[0].classList.contains('on') && !!host.querySelector('.wd-materials .wd-plan-paper.wd-mat-planpaper') && !!host.querySelector('.wd-materials .wd-plan-sec[data-chapter-id="c2"]'))
   const centerBeforeTab = host.querySelector('.wd-center')
-  fire(tabs[1], 'click', { target: tabs[1] })
+  fire(tabs[2], 'click', { target: tabs[2] })
   await sleep(10)
-  check('点「注释」页签切过去并显示空态', S.ui.matTab === 'comments' && !!host.querySelector('.wd-comments-empty') && host.querySelectorAll('.wd-mat-tabs .wd-mat-tab')[1].classList.contains('on'))
+  check('点「注释」页签切过去并显示空态', S.ui.matTab === 'comments' && !!host.querySelector('.wd-comments-empty') && host.querySelectorAll('.wd-mat-tabs .wd-mat-tab')[2].classList.contains('on'))
   check('切换章节右栏页签只重绘右栏，不重建中栏编辑器（不再闪动）', !!centerBeforeTab && host.querySelector('.wd-center') === centerBeforeTab)
   check('注释页签下不显示笔记搜索框，空态提供添加按钮', !host.querySelector('.wd-mat-searchrow') && !!host.querySelector('.wd-comments-empty') && textOf(host.querySelector('.wd-comments-empty')).includes('添加注释'))
 
@@ -3408,7 +3408,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   const prevTab = S.ui.matTab
   S.ui.mode = 'write'
   S.ui.libDetail = null
-  S.ui.boardRightTab = 'notes'
+  S.ui.boardPoolKind = 'notes'
   S.data.outline[0].plan = '第一章规划正文。'
   S.data.outline[0].planDoc = null
   S.data.outline[0].noteIds = ['n1']
@@ -3456,19 +3456,18 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   const refOpenBtn = refPop && refPop.querySelector('[data-ref-peek-detail]')
   if (refOpenBtn) fire(refOpenBtn, 'click', { target: refOpenBtn })
   await sleep(80)
-  const poolDetail = host.querySelector('.wd-org-pool.detail')
-  const noteDetail = poolDetail && poolDetail.querySelector('.wd-lib-detail[data-detail-kind="note"]')
+  const noteDetail = host.querySelector('.wd-materials .wd-lib-detail[data-detail-kind="note"]')
   const noteTitle = noteDetail && noteDetail.querySelector('.wd-note-title-input')
-  const backBtn = poolDetail && poolDetail.querySelector('.wd-pane-title.wd-pane-back')
-  check('点参考浮层「打开详情」：关闭浮层并切到 ② 大纲右栏打开统一笔记详情卡（不出现停靠 / 速读浮层）',
+  const backBtn = host.querySelector('.wd-materials .wd-pane-title.wd-pane-back')
+  check('点参考浮层「打开详情」：关闭浮层并在 ③ 章节右栏「本节参考」就地打开统一笔记详情卡（不离开章节视图）',
     !doc.body.querySelector('.wd-ref-peek')
-      && S.ui.mode === 'library' && S.ui.noteView === 'board' && S.ui.libTab === 'notes' && S.ui.boardRightTab === 'notes'
+      && S.ui.mode === 'write' && S.ui.matTab === 'mats' && S.ui.boardPoolKind === 'notes'
       && !!S.ui.libDetail && S.ui.libDetail.kind === 'note' && S.ui.libDetail.id === 'n1'
-      && !host.querySelector('.wd-materials') && !host.querySelector('.wd-peek') && !host.querySelector('.wd-peek-dock')
+      && !!host.querySelector('.wd-materials') && !host.querySelector('.wd-org-pool.detail') && !host.querySelector('.wd-peek-dock')
       && !!noteDetail && !!noteTitle && String(noteTitle.value || '').includes('已挂的笔记'),
-    { mode: S.ui.mode, noteView: S.ui.noteView, libTab: S.ui.libTab, detail: S.ui.libDetail, detailEl: !!noteDetail, dock: !!host.querySelector('.wd-peek-dock') })
-  check('② 大纲右栏详情：栏头最左边的列表名「笔记」本身就是返回按钮（带 ← 图标、提示返回笔记列表），不再有单独的返回箭头',
-    !!backBtn && textOf(backBtn) === '笔记' && /返回笔记列表/.test(backBtn.getAttribute('aria-label') || '')
+    { mode: S.ui.mode, matTab: S.ui.matTab, detail: S.ui.libDetail, detailEl: !!noteDetail, dock: !!host.querySelector('.wd-peek-dock') })
+  check('③ 右栏详情：栏头最左边的「本节参考」本身就是返回按钮（带 ← 图标、提示返回本节参考列表），不再有单独的返回箭头',
+    !!backBtn && textOf(backBtn) === '本节参考' && /返回本节参考列表/.test(backBtn.getAttribute('aria-label') || '')
       && !!backBtn.querySelector('.wd-ic') && !host.querySelector('.wd-lib-detail-back'),
     { text: backBtn && textOf(backBtn), aria: backBtn && backBtn.getAttribute('aria-label'), oldBack: !!host.querySelector('.wd-lib-detail-back') })
   // 统一详情卡页脚外部打开：普通笔记 = 文字按钮「默认应用打开」（app:default）；Zotero 来源 = 「在 Zotero 中打开」
@@ -3489,27 +3488,40 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
       && /'在 Zotero 中打开'/.test(footSrc)
       && /openExternal\('note', st\.id, zoteroSourced \? undefined : \{ defaultApp: true \}\)/.test(footSrc)
       && /zoteroSourced/.test(footSrc))
-  // 点「笔记」标题回到 ② 右栏列表（笔记 / 批注 / 对话 页签 + 列表）
+  // 点「本节参考」标题回到 ③ 右栏本节参考列表（页签 本节规划 / 本节参考 / 注释）
   if (backBtn) fire(backBtn, 'click', { target: backBtn })
   await sleep(80)
-  check('点栏头标题「笔记」：回到 ② 大纲右栏的笔记列表（详情槽位清空，仍停在笔记页签）',
-    !S.ui.libDetail && S.ui.boardRightTab === 'notes' && !host.querySelector('.wd-org-pool.detail')
-      && !!host.querySelector('.wd-org-pool .wd-org-list') && !!host.querySelector('.wd-org-pool .wd-board-tabs'),
-    { detail: S.ui.libDetail, tab: S.ui.boardRightTab, pool: !!host.querySelector('.wd-org-pool') })
+  check('点栏头标题「本节参考」：回到 ③ 右栏本节参考列表（详情槽位清空，仍在章节视图与本节参考页签）',
+    !S.ui.libDetail && S.ui.mode === 'write' && S.ui.matTab === 'mats' && !host.querySelector('.wd-materials .wd-lib-detail')
+      && !!host.querySelector('.wd-materials .wd-mat-tabs') && !!host.querySelector('.wd-materials .wd-mat-body .wd-wchat-find'),
+    { detail: S.ui.libDetail, matTab: S.ui.matTab, tabs: !!host.querySelector('.wd-materials .wd-mat-tabs') })
+  check('③ 本节参考列表：有「找相关」搜索块 + 本节挂接的笔记清单（n1）',
+    !!host.querySelector('.wd-materials .wd-mat-body .wd-wchat-find')
+      && !!host.querySelector('.wd-materials .wd-mat-item[data-mat-kind="note"][data-mat-key="n1"]'),
+    textOf(host.querySelector('.wd-materials .wd-mat-body') || host).slice(0, 160))
   {
+    S.ui.mode = 'library'; S.ui.noteView = 'board'; S.ui.libTab = 'notes'; S.ui.boardPoolKind = 'notes'
+    client.render(); await sleep(20)
     const boardMidBefore = host.querySelector('.wd-org-board')
-    const boardTabBtns = host.querySelectorAll('.wd-board-tabs .wd-mat-tab')
-    fire(boardTabBtns[1], 'click', { target: boardTabBtns[1] })
-    await sleep(20)
-    check('切换 ② 大纲右栏页签（笔记 → 对话）只重绘右栏素材池，不重建中栏规划编辑面（不再闪动）',
-      S.ui.boardRightTab === 'chats' && !!boardMidBefore && host.querySelector('.wd-org-board') === boardMidBefore
-        && !!host.querySelector('.wd-board-side[data-board-pool-tab="chats"]'),
-      { tab: S.ui.boardRightTab, board: !!host.querySelector('.wd-org-board'), chats: !!host.querySelector('.wd-board-side[data-board-pool-tab="chats"]') })
-    S.ui.boardRightTab = 'notes'
+    const segBtns = host.querySelectorAll('.wd-board-typeseg .wd-seg-btn')
+    check('② 大纲右栏「材料」池用类型切换（我的笔记 / 批注 / 对话）代替顶层页签，栏头标题为「材料」',
+      segBtns.length === 3 && textOf(segBtns[0]).includes('我的笔记') && textOf(segBtns[1]).includes('批注') && textOf(segBtns[2]).includes('对话')
+        && !host.querySelector('.wd-board-tabs') && textOf(host.querySelector('.wd-org-pool .wd-pane-title') || host).includes('材料'),
+      { seg: [...segBtns].map(textOf), head: textOf(host.querySelector('.wd-org-pool .wd-pane-title') || doc.body) })
+    if (segBtns[2]) fire(segBtns[2], 'click', { target: segBtns[2] })
+    await sleep(30)
+    check('切换 ② 大纲右栏材料类型（我的笔记 → 对话）只重绘右栏素材池，不重建中栏规划编辑面（不再闪动）',
+      S.ui.boardPoolKind === 'chats' && !!boardMidBefore && host.querySelector('.wd-org-board') === boardMidBefore
+        && !!host.querySelector('.wd-org-pool.wd-board-side[data-board-pool-kind="chats"]'),
+      { kind: S.ui.boardPoolKind, board: !!host.querySelector('.wd-org-board'), chats: !!host.querySelector('.wd-board-side[data-board-pool-kind="chats"]') })
+    S.ui.boardPoolKind = 'notes'
+    S.ui.mode = 'write'; S.ui.matTab = 'mats'
+    client.render(); await sleep(20)
   }
 
-  // 详情卡里 Esc 同样回到 ② 右栏列表
+  // 详情卡里 Esc 同样回到 ③ 右栏列表
   S.ui.mode = 'write'
+  S.ui.matTab = 'plan'
   S.ui.libDetail = null
   client.render()
   await sleep(20)
@@ -3524,17 +3536,17 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   const refOpen2 = refPop2 && refPop2.querySelector('[data-ref-peek-detail]')
   if (refOpen2) fire(refOpen2, 'click', { target: refOpen2 })
   await sleep(80)
-  const detail2 = host.querySelector('.wd-org-pool.detail .wd-lib-detail[data-detail-kind="note"]')
+  const detail2 = host.querySelector('.wd-materials .wd-lib-detail[data-detail-kind="note"]')
   const title2 = detail2 && detail2.querySelector('.wd-note-title-input')
-  check('再次点笔记仍切到 ② 大纲右栏打开统一笔记详情卡', !!detail2 && S.ui.mode === 'library' && S.ui.libDetail && S.ui.libDetail.id === 'n1')
+  check('再次点笔记仍在 ③ 章节右栏「本节参考」就地打开统一笔记详情卡', !!detail2 && S.ui.mode === 'write' && S.ui.libDetail && S.ui.libDetail.id === 'n1')
   if (title2) fire(title2, 'keydown', { target: title2, key: 'Escape', isComposing: true })
   await sleep(80)
   check('笔记详情：中文输入法组合态按 Esc（取消候选词）不关闭详情',
-    !!S.ui.libDetail && S.ui.libDetail.id === 'n1' && !!host.querySelector('.wd-org-pool.detail .wd-lib-detail[data-detail-kind="note"]'),
+    !!S.ui.libDetail && S.ui.libDetail.id === 'n1' && !!host.querySelector('.wd-materials .wd-lib-detail[data-detail-kind="note"]'),
     S.ui.libDetail)
   if (title2) fire(title2, 'keydown', { target: title2, key: 'Escape' })
   await sleep(80)
-  check('在笔记详情里按 Esc 也回到 ② 大纲右栏列表', !S.ui.libDetail && !host.querySelector('.wd-org-pool.detail') && !!host.querySelector('.wd-org-pool .wd-org-list'))
+  check('在笔记详情里按 Esc 也回到 ③ 右栏本节参考列表', !S.ui.libDetail && !host.querySelector('.wd-materials .wd-lib-detail') && S.ui.mode === 'write' && !!host.querySelector('.wd-materials .wd-mat-tabs'))
 
   // R5 C5：笔记正文缺失（清单只有摘要）时，从章节链接打开也要先按需取回全文，再渲染详情卡（不会停在「正在读取全文…」）
   const n1Note = S.data.notes.find(x => x.id === 'n1')
@@ -3569,11 +3581,11 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   const refOpen3 = refPop3 && refPop3.querySelector('[data-ref-peek-detail]')
   if (refOpen3) fire(refOpen3, 'click', { target: refOpen3 })
   await sleep(120)
-  const detailFull = host.querySelector('.wd-org-pool.detail .wd-lib-detail[data-detail-kind="note"]')
+  const detailFull = host.querySelector('.wd-materials .wd-lib-detail[data-detail-kind="note"]')
   const detailFullBody = detailFull && detailFull.querySelector('.wd-note-body')
   const n1AfterFull = S.data.notes.find(x => x.id === 'n1')
-  check('R5 C5：点「打开详情」才按需取回全文，详情卡直接渲染全文（无「正在读取全文…」占位）',
-    S.ui.mode === 'library' && S.ui.libDetail && S.ui.libDetail.id === 'n1' && n1AfterFull.content === '从章节链接打开时按需加载的整条全文。'
+  check('R5 C5：点「打开详情」才按需取回全文，详情卡就地渲染全文（无「正在读取全文…」占位）',
+    S.ui.mode === 'write' && S.ui.matTab === 'mats' && S.ui.libDetail && S.ui.libDetail.id === 'n1' && n1AfterFull.content === '从章节链接打开时按需加载的整条全文。'
       && !!detailFullBody && !host.querySelector('.wd-empty') && !/正在读取全文/.test(textOf(host)),
     { detail: S.ui.libDetail, content: n1AfterFull.content, body: !!detailFullBody, empty: /正在读取全文/.test(textOf(host)) })
   S.ui.libDetail = null
@@ -3600,7 +3612,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   S.ui.matTab = prevTab
   S.ui.mode = 'write'
   S.ui.libDetail = null
-  S.ui.boardRightTab = 'notes'
+  S.ui.boardPoolKind = 'notes'
   client.render()
   await sleep(15)
 }
@@ -5109,11 +5121,11 @@ function cardsBeforeProjects(home) {
 {
   const matSrc = readClientFile('19d-render-materials.js')
   const bodySrc = readClientFile('19r-body-flow.js')
-  check('P13 章节右栏页签：只保留 本节规划 / 注释 / 对话，不再有独立「文献」页签',
-    /tabBtn\('plan', '本节规划'/.test(matSrc) && /tabBtn\('comments', '注释'/.test(matSrc) && /tabBtn\('chats', '对话'/.test(matSrc)
-      && !/tabBtn\('refs'/.test(matSrc) && !matSrc.includes('matTab === \'refs\''))
-  check('P13 全稿右栏页签：只保留 注释 / 引用 / 对话，规范检查与文献页签已迁出',
-    /btn\('comments', '注释'/.test(bodySrc) && /btn\('cites', '引用'/.test(bodySrc) && /btn\('chats', '对话'/.test(bodySrc)
+  check('P13 章节右栏页签：只保留 本节规划 / 本节参考 / 注释，不再有独立「文献」「对话」页签',
+    /tabBtn\('plan', '本节规划'/.test(matSrc) && /tabBtn\('comments', '注释'/.test(matSrc) && /tabBtn\('mats', '本节参考'/.test(matSrc)
+      && !/tabBtn\('chats'/.test(matSrc) && !/tabBtn\('refs'/.test(matSrc) && !matSrc.includes('matTab === \'refs\''))
+  check('P13 全稿右栏页签：只保留 注释 / 引用，不再有「对话」页签，规范检查与文献页签已迁出',
+    /btn\('comments', '注释'/.test(bodySrc) && /btn\('cites', '引用'/.test(bodySrc) && !/btn\('chats'/.test(bodySrc)
       && !/btn\('refs'/.test(bodySrc) && !/btn\('checks'/.test(bodySrc))
   const refs = [
     { key: 'R1', title: '访谈闵福德', creators: [{ lastName: '朱振武' }], date: '2017' },
@@ -5152,6 +5164,26 @@ function cardsBeforeProjects(home) {
       && citeRows[2].querySelector('.wd-cite-no').textContent === '1'
       && !!citeBox.querySelector('.wd-cite-item[data-cite-key="R3"] .wd-cite-badge.is-note'),
     textOf(citeBox).slice(0, 140))
+  check('全稿引用页分组：需处理置顶（含「去总览处理」）→ 其余参考文献分组，正文按组内顺序排列',
+    !!citeBox.querySelector('.wd-cite-group .wd-cite-grouplink')
+      && textOf(citeBox.querySelector('.wd-cite-group-t')) === '需处理 · 3 处'
+      && !!citeBox.querySelector('.wd-cite-list-need .wd-cite-item[data-cite-key="RX"]')
+      && [...citeBox.querySelectorAll('.wd-cite-group-t')].some(x => textOf(x) === '其余参考文献 · 2 篇')
+      && citeBox.querySelectorAll('.wd-cite-list').length === 2
+      && !!citeBox.querySelectorAll('.wd-cite-list')[1].querySelector('.wd-cite-item[data-cite-key="R2"]')
+      && !citeBox.querySelector('.wd-cite-list-need .wd-cite-item[data-cite-key="R2"]'),
+    [...citeBox.querySelectorAll('.wd-cite-group-t')].map(textOf))
+  {
+    const citeTabsEl = client.renderBodyRightTabs(model)
+    const citeTabBtn = citeTabsEl.querySelectorAll('.wd-mat-tab')[1]
+    const issueTotal = client.clientIssues().total
+    check('全稿「引用」页签：主徽标 = 引用篇数（4），问题数另用 ⚠N 警示徽标（不再把问题数当引用篇数）',
+      textOf(citeTabBtn.querySelector('.wd-mat-tab-n')) === '4'
+        && (issueTotal > 0
+          ? (!!citeTabBtn.querySelector('.wd-mat-tab-warn') && textOf(citeTabBtn.querySelector('.wd-mat-tab-warn')) === '⚠' + issueTotal)
+          : !citeTabBtn.querySelector('.wd-mat-tab-warn')),
+      { text: textOf(citeTabBtn), issueTotal })
+  }
   S.transient.bodyCiteOpen = 'R2'
   const openBox = mkBox(client.buildBodyCitationsBody())
   const r2Occs = openBox.querySelectorAll('.wd-cite-item[data-cite-key="R2"] .wd-cite-occ')
@@ -8617,33 +8649,23 @@ function cardsBeforeProjects(home) {
   await sleep(40)
   check('P1：共享顶栏「助手」按钮再次点击可返回写作，不残留选中态',
     reopen && !host.querySelector('[data-assistant-studio]') && !client.S.ui.assistantFull && !host.querySelector('.wd-ai-global-btn.is-on'))
-  // ③ 章节右栏「对话」页签 + 找相关
+  // ③ 章节右栏「本节参考」+ 找相关
   client.S.ui.mode = 'write'; client.S.ui.selectedChapterId = 'c2'; client.S.ui.matTab = 'plan'
   client.render(); await sleep(30)
-  const chatTab = host.querySelector('.wd-materials [data-mat-tab="chats"]')
-  check('B1：③ 章节右栏有「对话」页签', !!chatTab && textOf(chatTab).includes('对话'))
-  fire(chatTab, 'click', {})
-  await sleep(60)
+  const refsTab = host.querySelector('.wd-materials [data-mat-tab="mats"]')
+  check('B1：③ 章节右栏有「本节参考」页签（不再有「对话」页签）',
+    !!refsTab && textOf(refsTab).includes('本节参考') && !host.querySelector('.wd-materials [data-mat-tab="chats"]'))
+  fire(refsTab, 'click', {})
+  await sleep(80)
   const matPane = host.querySelector('.wd-materials')
-  check('B1：③「对话」页签里有找相关输入框 + 全项目对话（点开可看最近消息、继续进全屏、插入引用）',
+  check('B1：③「本节参考」里有找相关输入框 + 本节挂的笔记清单（项目对话列表不再占页签）',
     !!matPane && !!matPane.querySelector('.wd-wchat-findinput')
-      && textOf(matPane).includes('范围测试对话')
-      && !!matPane.querySelector('.wd-wchat-rowmain'),
+      && !matPane.querySelector('.wd-wchat-row')
+      && textOf(matPane).includes('本节参考'),
     textOf(matPane || host).slice(0, 160))
   {
-    const rowMain = matPane.querySelector('.wd-wchat-rowmain')
-    check('B1：对话卡片把「标题 / 时间与条数 / 最近一句」分层显示，预览不再挤在元信息行里',
-      !!rowMain && !!rowMain.querySelector('.wd-wchat-pre') && !rowMain.querySelector('.wd-wchat-meta .wd-wchat-pre'))
-    fire(rowMain, 'click', {})
-    await sleep(30)
-    const picked = host.querySelector('.wd-materials .wd-wchat-row.is-on .wd-wchat-picked')
-    check('B1：点开一段对话 → 只在选中的卡片内展开一次最近消息（带「我 / 助手」角色）+ 「继续这段对话」「插入引用」',
-      !!picked && matPane.querySelectorAll('.wd-wchat-picked').length === 1
-        && textOf(picked).includes('继续这段对话') && textOf(picked).includes('插入引用')
-        && textOf(picked).includes('按范围总结这一章')
-        && textOf(picked).includes('我') && textOf(picked).includes('助手'))
     // 找相关：输入后回车 → POST /assistant/retrieve；结果区渲染命中（mock 服务端按 retrieve 回执返回）
-    const fIn = host.querySelector('.wd-waterials, .wd-wchat-findinput') || host.querySelector('.wd-wchat-findinput')
+    const fIn = host.querySelector('.wd-wchat-findinput')
     fIn.value = '论据'
     fire(fIn, 'input', {})
     fire(fIn, 'keydown', { key: 'Enter', isComposing: false })
@@ -8655,11 +8677,13 @@ function cardsBeforeProjects(home) {
   const src19r = readClientFile('19r-body-flow.js')
   const src19u1 = readClientFile('19u1-rich-chapter.js')
   const src19a = readClientFile('19a-render-shell.js')
-  check('B1：④ 全稿右栏也有「对话」页签（复用 buildWritingChatsBody），偏好白名单允许 chats',
-    /btn\('chats',\s*'对话'/.test(src19r) && /buildWritingChatsBody\(\)/.test(src19r) && /const chatTab = tab === 'chats'/.test(src19r)
-      && /'chats'/.test(src19a))
-  check('B1：③④ 编辑器点击正文里的对话链接（chat_ref）→ writingOpenChatRef 切到右栏「对话」页签并展开该对话',
-    /onChatRefClick:\s*\(attrs\)\s*=>\s*\{[^}]*writingOpenChatRef/.test(src19u1) && /function writingOpenChatRef/.test(readClientFile('19zi-writing-chats.js')))
+  check('B1：④ 全稿右栏只留 注释 / 引用（不再有「对话」页签与 buildWritingChatsBody），偏好白名单允许 cites / comments',
+    /btn\('comments',\s*'注释'/.test(src19r) && /btn\('cites',\s*'引用'/.test(src19r)
+      && !/btn\('chats'/.test(src19r) && !/buildWritingChatsBody/.test(src19r)
+      && /'cites'/.test(src19a) && /'comments'/.test(src19a))
+  check('B1：正文对话链接（chat_ref）点击 → writingOpenChatRef 走 openDetailInBoard（③ 就地开在右栏，④ 切到 ② 右栏对话池）',
+    /onChatRefClick:\s*\(attrs\)\s*=>\s*\{[^}]*writingOpenChatRef/.test(src19u1)
+      && /function writingOpenChatRef\([^)]*\)\s*\{[^}]*openDetailInBoard\('chat'/.test(readClientFile('19zi-writing-chats.js')))
   check('P1：旧停靠层开关保留（测试与回退），用户入口走全屏；退出全屏后右栏可再进停靠层',
     /function toggleAssistantV2\(\)/.test(readClientFile('19z-ai-workspace.js')) && /toggleAssistantV2OrDrawer\(\)/.test(src19a))
   server.aiWorkspace = oldWsP1
@@ -10681,11 +10705,11 @@ function cardsBeforeProjects(home) {
   S.ui.mode = 'write'; S.ui.selectedChapterId = ch0; client.assistantV2State.open = true; client.render(); await sleep(10)
   check('细节打磨前置：③ 章节停靠助手占据右轨', !!host.querySelector('.wd-ws .wd-aw-layer.is-docked'))
   await client.openDetailInBoard('note', 'n_rail_yield'); await sleep(30)
-  const yieldTitle = host.querySelector('.wd-org-pool.detail .wd-note-title-input')
-  check('助手停靠时从 ③ 章节打开笔记：切到 ② 大纲右栏并让助手自动让位，详情卡真正露出',
-    S.ui.mode === 'library' && S.ui.noteView === 'board' && client.assistantV2State.open === false
-      && !!host.querySelector('.wd-org-pool.detail [data-detail-kind="note"]') && !!yieldTitle && String(yieldTitle.value || '').includes('让位测试笔记'),
-    { open: client.assistantV2State.open, mode: S.ui.mode, nv: S.ui.noteView, detail: !!host.querySelector('[data-detail-kind="note"]'), title: yieldTitle && yieldTitle.value })
+  const yieldTitle = host.querySelector('.wd-materials [data-detail-kind="note"] .wd-note-title-input')
+  check('助手停靠时从 ③ 章节打开笔记：留在 ③ 右栏「本节参考」并让助手自动让位，详情卡真正露出',
+    S.ui.mode === 'write' && S.ui.matTab === 'mats' && client.assistantV2State.open === false
+      && !!host.querySelector('.wd-materials [data-detail-kind="note"]') && !!yieldTitle && String(yieldTitle.value || '').includes('让位测试笔记'),
+    { open: client.assistantV2State.open, mode: S.ui.mode, matTab: S.ui.matTab, detail: !!host.querySelector('[data-detail-kind="note"]'), title: yieldTitle && yieldTitle.value })
   S.ui.libDetail = null
   // ④ 全文大纲行菜单 → 去 ③ 章节写这一节（不用先切段再从大纲里找）
   if (typeof client.setSeg === 'function') { client.setSeg('body'); await sleep(20) }
@@ -10974,9 +10998,9 @@ function cardsBeforeProjects(home) {
   S.ui.bodyRightTab = 'comments'
   const bodyTabsEl = client.renderBodyRightTabs()
   const bodyTabBtns = [...bodyTabsEl.querySelectorAll('.wd-mat-tab')]
-  check('#7 全稿右栏页签顺序为 注释 / 引用 / 对话，默认高亮注释（规范检查已迁入项目总览）',
-    bodyTabBtns.length === 3 && textOf(bodyTabBtns[0]).startsWith('注释') && textOf(bodyTabBtns[1]).startsWith('引用') && textOf(bodyTabBtns[2]).startsWith('对话')
-      && bodyTabBtns[0].classList.contains('on') && bodyTabsEl.getAttribute('aria-label') === '右栏：注释 / 引用 / 对话',
+  check('#7 全稿右栏页签顺序为 注释 / 引用，默认高亮注释（规范检查迁入项目总览、对话页签已下线）',
+    bodyTabBtns.length === 2 && textOf(bodyTabBtns[0]).startsWith('注释') && textOf(bodyTabBtns[1]).startsWith('引用')
+      && bodyTabBtns[0].classList.contains('on') && bodyTabsEl.getAttribute('aria-label') === '右栏：注释 / 引用',
     bodyTabBtns.map(textOf))
   S.ui.bodyRightTab = oldTabB2
 
@@ -11019,20 +11043,32 @@ function cardsBeforeProjects(home) {
   S.ui.focusMode = oldArgState.focus
   await sleep(20)
 
-  // 4) 批次 10 大纲右栏三页签：笔记（默认）/ 批注 / 对话（旧「体检 / 本章」已移除）
-  check('批次10 状态默认大纲右栏为「笔记」页签，且保存/恢复 UI 偏好', /boardRightTab:\s*'notes'/.test(stSrcB2))
-  const boardKeyDefault = client.boardRightTabKey()
-  S.ui.boardRightTab = 'annos'; const boardKeyAnnos = client.boardRightTabKey()
-  S.ui.boardRightTab = 'chats'; const boardKeyChats = client.boardRightTabKey()
-  S.ui.boardRightTab = 'checks'; const boardKeyLegacy = client.boardRightTabKey()
-  S.ui.boardRightTab = 'notes'
-  check('批次10 页签键：默认 / 未知（含旧 checks、已取消的 annos）回落 notes，chats 可记忆',
-    boardKeyDefault === 'notes' && boardKeyAnnos === 'notes' && boardKeyChats === 'chats' && boardKeyLegacy === 'notes',
+  // 4) ② 大纲右栏「材料」单池：类型切换 我的笔记 / 批注 / 对话（旧顶层页签 笔记 / 对话 已取消）
+  check('批次10 状态默认 ② 材料池类型为「我的笔记」，且保存/恢复 UI 偏好', /boardPoolKind:\s*'notes'/.test(stSrcB2))
+  const boardKeyDefault = client.boardPoolKindNow()
+  S.ui.boardPoolKind = 'annos'; const boardKeyAnnos = client.boardPoolKindNow()
+  S.ui.boardPoolKind = 'chats'; const boardKeyChats = client.boardPoolKindNow()
+  S.ui.boardPoolKind = 'checks'; const boardKeyLegacy = client.boardPoolKindNow()
+  S.ui.boardPoolKind = 'notes'
+  check('批次10 材料池类型：默认 / 未知（含旧 checks）回落 notes，annos 与 chats 可记忆',
+    boardKeyDefault === 'notes' && boardKeyAnnos === 'annos' && boardKeyChats === 'chats' && boardKeyLegacy === 'notes',
     { boardKeyDefault, boardKeyAnnos, boardKeyChats, boardKeyLegacy })
   const boardSrcB2 = [readClientFile('19n0-organize-board.js'), readClientFile('19n1-organize-board.js'), readClientFile('19n-organize-board.js')].join('\n')
-  check('批次10 大纲右栏两页签：页签顺序 笔记 / 对话（批注池已取消），aria-label 明确；旧「体检 / 本章」函数与文案已移除',
-    /'大纲右栏：笔记 \/ 对话'/.test(boardSrcB2) && /tabBtn\('notes', '笔记'/.test(boardSrcB2) && /tabBtn\('chats', '对话'/.test(boardSrcB2) && !/tabBtn\('annos'/.test(boardSrcB2)
+  const shellSrcB2 = readClientFile('19a-render-shell.js')
+  check('批次10 ② 大纲右栏单池：栏头「材料」+ 类型切换 我的笔记 / 批注 / 对话，不再用顶层页签；旧顶层层页签与「体检 / 本章」已移除',
+    /wd-board-typeseg/.test(boardSrcB2) && /kindBtn\('notes', '我的笔记'/.test(boardSrcB2) && /kindBtn\('annos', '批注'/.test(boardSrcB2) && /kindBtn\('chats', '对话'/.test(boardSrcB2)
+      && !/wd-board-tabs/.test(boardSrcB2) && !/function boardRightTabKey/.test(boardSrcB2)
       && !/function buildOutlineHealth|function renderBoardChecks|function renderBoardChapter|wd-board-health|wd-board-chapter/.test(boardSrcB2))
+  check('批次10 偏好迁移：旧 boardRightTab / matTab:chats / bodyRightTab:chats 迁到新字段，白名单不再接受 chats 顶层页签',
+    /const bpk = p\.boardPoolKind \|\| p\.boardRightTab/.test(shellSrcB2)
+      && /p\.matTab === 'chats'[^\n]*S\.ui\.matTab = 'mats'/.test(shellSrcB2)
+      && /p\.bodyRightTab === 'chats'[^\n]*S\.ui\.bodyRightTab = 'comments'/.test(shellSrcB2)
+      && /\['comments', 'cites'\]\.includes\(S\.ui\.bodyRightTab\)/.test(shellSrcB2))
+  // 0 消息「本节材料包」空会话不进 ② 材料池对话列表
+  check('批次10 材料池对话列表过滤 0 消息的「本节材料包」空会话',
+    client.boardChatIsEmptyPack({ title: '本节材料包 · 一、引言', messages: [] }) === true
+      && client.boardChatIsEmptyPack({ title: '本节材料包 · 一、引言', messages: [{ role: 'user', content: 'x' }] }) === false
+      && client.boardChatIsEmptyPack({ title: '翻译风格讨论', messages: [] }) === false)
   // 批注 → 摘录文本 + 自动引用（有文献时给出 key + locator + 预览）
   const oldRefsB10f = S.data.refs
   S.data.refs = [{ key: 'ITEM1', title: '访谈闵福德', creators: [{ creatorType: 'author', lastName: '闵福德', firstName: '' }], date: '2017' }]

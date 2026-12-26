@@ -27,10 +27,10 @@
           noteView: S.ui.noteView === 'board' ? 'board' : 'list',
           noteNavOpen: S.ui.noteNavOpen !== false,
           refNavOpen: S.ui.refNavOpen !== false,
-          boardRightTab: S.ui.boardRightTab === 'chats' ? 'chats' : 'notes',
+          boardPoolKind: ['notes', 'annos', 'chats'].includes(S.ui.boardPoolKind) ? S.ui.boardPoolKind : 'notes',
           orgPicked: S.ui.orgPicked === true,
-          matTab: ['plan', 'comments', 'ai', 'chats'].includes(S.ui.matTab) ? S.ui.matTab : 'plan',
-          bodyRightTab: ['comments', 'cites', 'chats'].includes(S.ui.bodyRightTab) ? S.ui.bodyRightTab : 'comments',
+          matTab: ['plan', 'mats', 'comments', 'ai'].includes(S.ui.matTab) ? S.ui.matTab : 'plan',
+          bodyRightTab: ['comments', 'cites'].includes(S.ui.bodyRightTab) ? S.ui.bodyRightTab : 'comments',
           inlineLint: S.ui.inlineLint === true,
         }))
       } catch { /* ignore */ }
@@ -57,7 +57,7 @@
       S.ui.noteNavOpen = true
       S.ui.refNavOpen = true
       S.ui.boardHideUsed = false
-      S.ui.boardRightTab = 'notes'
+      S.ui.boardPoolKind = 'notes'
       S.ui.boardChatFilter = ''
       S.ui.boardChatScope = 'all'
       S.ui.orgPicked = false
@@ -86,14 +86,19 @@
             if (!hasAppPref('paperGrain') && p.paperGrain === false) { S.ui.paperGrain = false; saveAppPrefs({ paperGrain: false }) }
             if (p.noteView === 'board' || p.noteView === 'list') S.ui.noteView = p.noteView
             if (p.noteNavOpen === false || p.refNavOpen === false) { S.ui.noteNavOpen = false; S.ui.refNavOpen = false }   // 开关本身由 readProjectPaneOpen('lib') 兜底，不再跨组改 panePrefs
-            if (p.boardRightTab === 'notes' || p.boardRightTab === 'chats') S.ui.boardRightTab = p.boardRightTab
+            // ② 右栏旧偏好 boardRightTab（notes / chats）迁移为材料池类型 boardPoolKind
+            const bpk = p.boardPoolKind || p.boardRightTab
+            if (bpk === 'notes' || bpk === 'chats') S.ui.boardPoolKind = bpk
+            else if (bpk === 'annos') S.ui.boardPoolKind = 'annos'
             if (p.orgPicked === true) S.ui.orgPicked = true
-            // 旧偏好里的 notes / refs 页签已并入「本节规划」页（文献改由 ① 素材「文献」与编辑器引用选择器管理）
-            if (p.matTab === 'comments' || p.matTab === 'ai' || p.matTab === 'chats') S.ui.matTab = p.matTab
+            // 旧偏好里的 notes / refs 页签已并入「本节规划」页（文献改由 ① 素材「文献」与编辑器引用选择器管理）；旧「对话」归到「本节参考」
+            if (p.matTab === 'mats' || p.matTab === 'comments' || p.matTab === 'ai') S.ui.matTab = p.matTab
+            else if (p.matTab === 'chats') S.ui.matTab = 'mats'
             else if (p.matTab === 'plan' || p.matTab === 'notes' || p.matTab === 'refs') S.ui.matTab = 'plan'
-            // ④ 右栏旧 refs / checks 页签合并为「引用」；其余照旧
-            if (p.bodyRightTab === 'comments' || p.bodyRightTab === 'cites' || p.bodyRightTab === 'chats') S.ui.bodyRightTab = p.bodyRightTab
+            // ④ 右栏旧 refs / checks 页签合并为「引用」；旧「对话」归到「注释」
+            if (p.bodyRightTab === 'comments' || p.bodyRightTab === 'cites') S.ui.bodyRightTab = p.bodyRightTab
             else if (p.bodyRightTab === 'refs' || p.bodyRightTab === 'checks') S.ui.bodyRightTab = 'cites'
+            else if (p.bodyRightTab === 'chats') S.ui.bodyRightTab = 'comments'
             if (p.inlineLint === true) S.ui.inlineLint = true
             // P0-6：恢复上次所在章节与光标（只存 localStorage 项目 UI 偏好，不写入项目数据）
             { try { applyWritingPrefsFromSaved(p) } catch { /* ignore */ } }

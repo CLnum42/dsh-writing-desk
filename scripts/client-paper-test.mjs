@@ -359,9 +359,9 @@ check('CRLF 换行也能切出 2 块', crlf.length === 2 && crlf[0].text === 'a\
   check('保存状态圆点在四段流程统一放顶栏，底栏不再重复渲染',
     /const savedot = S\.data\.project \? renderSaveDot\(\{ compact: true \}\) : null/.test(readFamily('19a-render-shell.js'))
       && !/renderSaveDot\(\)/.test(read('19q-editor-chrome.js')) && !/renderSaveDot\(\)/.test(readFamily('19na-board-plan-rich.js')))
-  check('右栏文案统一为「本节规划 / 注释 / 对话」与「笔记」标题 + 范围芯片，全文右栏用「全稿」',
-    /materialsHeadTitle/.test(read('19d-render-materials.js')) && /'本节规划'/.test(read('19d-render-materials.js'))
-      && !/素材笔记/.test(readFamily('19n-organize-board.js')) && /'笔记'/.test(readFamily('19n-organize-board.js'))
+  check('右栏文案统一为「本节规划 / 本节参考 / 注释」与 ②「材料」标题 + 范围芯片，全文右栏用「全稿」',
+    /materialsHeadTitle/.test(read('19d-render-materials.js')) && /'本节规划'/.test(read('19d-render-materials.js')) && /'本节参考'/.test(read('19d-render-materials.js'))
+      && !/素材笔记/.test(readFamily('19n-organize-board.js')) && /'材料'/.test(readFamily('19n-organize-board.js')) && /'我的笔记'/.test(readFamily('19n-organize-board.js'))
       && /全部章节/.test(readFamily('19n-organize-board.js')) && /'全稿'/.test(read('19r-body-flow.js'))
       && !/作用域：全书/.test(allClient) && !/资料 · 全书/.test(allClient) && !/全书检查/.test(readFamily('19a-render-shell.js')))
 
@@ -528,9 +528,10 @@ check('CRLF 换行也能切出 2 块', crlf.length === 2 && crlf[0].text === 'a\
       && /\.wd-mat-tab\.on \{[^}]*background: var\(--wd-sel-bg\);/.test(read('01b-styles-panels.js'))
       && !/icon \? ic\(icon, 12\)/.test(read('19d-render-materials.js'))
       && !/icon \? ic\(icon, 12\)/.test(read('19r-body-flow.js')))
-  check('第五批 5.3：④ 右栏面板头不重复页签名、只留对象芯片「整书」，页签为 注释 / 引用 / 对话（规范检查迁入总览）',
-    /scope: '整书'/.test(read('19r-body-flow.js')) && !/title: tabTitle/.test(read('19r-body-flow.js'))
-      && /btn\('cites', '引用', iN, false\)/.test(read('19r-body-flow.js')) && /右栏：注释 \/ 引用 \/ 对话/.test(read('19r-body-flow.js'))
+  check('第五批 5.3：④ 右栏面板头显示当前页签名「注释 / 引用」+ 对象芯片「整书」，页签为 注释 / 引用（规范检查迁入总览）',
+    /scope: '整书'/.test(read('19r-body-flow.js')) && /title: tab === 'cites' \? tr\('引用'\) : tr\('注释'\)/.test(read('19r-body-flow.js'))
+      && /btn\('cites', '引用', refsN, false/.test(read('19r-body-flow.js')) && /右栏：注释 \/ 引用/.test(read('19r-body-flow.js'))
+      && !/对话'/.test(read('19r-body-flow.js'))
       && /tabBtn\('checks', tr\('规范检查'\)/.test(read('20d-project-overview.js')))
   check('第五批 5.4：审读成果卡状态是无边框灰字，动作按钮加描边（border: var(--wd-border)）',
     /\.wd-aw-item-state \{ flex: none; padding: 0; border-radius: 0; background: transparent; color: var\(--wd-text3\);/.test(read('01d-styles-paper-rich.js'))

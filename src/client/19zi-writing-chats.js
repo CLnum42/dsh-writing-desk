@@ -1,9 +1,10 @@
-/* ───────────────────────── B1：写作时「对话」页签与「找相关」（③ 章节右栏 / ④ 全稿右栏共用） ───────────────────────── */
+/* ───────────────────────── ③ 章节右栏「本节参考」里的「找相关」（+ 对话引用 / 插入） ───────────────────────── */
 
 /*
- * ③④ 右栏的「对话」页签：回看全项目对话、把某段对话引成正文里的 chat_ref 链接、继续到全屏助手；
- * 顶部「找相关」：按关键词在全项目素材 / 正文里检索（服务端 retrieve，无范围限制），并顺带搜历史对话消息。
- * 状态只住 S.transient.writingChatPick / S.transient.writingFind（见 04-state.js）。
+ * 「找相关」：按关键词在全项目素材 / 正文里检索（服务端 retrieve，无范围限制），并顺带搜历史对话消息；
+ * 结果可直接插入当前章正文（摘录 / 对话链接）。只在 ③ 章节右栏出现（不再有 ③④ 共用的「对话」页签：
+ * 全部对话的浏览与管理在 ① 素材「对话」；写作时要引对话，用「找相关」或点正文里的 chat_ref 链接）。
+ * 状态只住 S.transient.writingFind（见 04-state.js）。
  */
 
 function writingChatsWorkspace() {
@@ -20,10 +21,6 @@ function writingChatsSessions() {
   return list
 }
 
-function writingChatsCount() {
-  return writingChatsWorkspace() ? writingChatsSessions().length : 0
-}
-
 /** 当前对话工作区没加载时踢一次（只在没在加载中时发起，避免每次重绘都请求）。 */
 function writingChatsKickLoad() {
   const st = assistantV2State
@@ -32,49 +29,24 @@ function writingChatsKickLoad() {
   if (st.loading) return
   if (st.projectId === pid && st.workspace) return
   st.loading = true
-  assistantV2HydrateProject(pid).then(() => { try { refreshWritingChatsPanes() } catch { /* ignore */ } }).catch(() => { try { refreshWritingChatsPanes() } catch { /* ignore */ } })
+  assistantV2HydrateProject(pid).then(() => { try { refreshWritingFindPane() } catch { /* ignore */ } }).catch(() => { try { refreshWritingFindPane() } catch { /* ignore */ } })
 }
 
-/** 刷新 ③ 材料右栏 / ④ 全稿右栏里含「对话」页签的那一块；不在对应视图时退回整树重绘。 */
-function refreshWritingChatsPanes() {
+/** 刷新 ③ 章节右栏（「本节参考」里的找相关结果 / 对话命中）；不在 ③ 时退回整树重绘。 */
+function refreshWritingFindPane() {
   if (S.ui.assistantFull) return
   try {
-    if (S.ui.mode === 'body') {
-      if (rootEl && rootEl.querySelector('[data-region="body-checks"]')) refreshRegion('body-checks')
-      else render()
-      return
-    }
-    if (rootEl && rootEl.querySelector('[data-region="materials"]')) refreshRegion('materials')
-    else render()
+    if (S.ui.mode === 'write' && rootEl && rootEl.querySelector('[data-region="materials-pane"]')) { refreshRegion('materials-pane'); return }
+    if (rootEl && rootEl.querySelector('[data-region="materials"]')) { refreshRegion('materials'); return }
+    render()
   } catch { try { render() } catch { /* ignore */ } }
 }
 
-/** 点正文里的对话链接（chat_ref）：切到右栏「对话」页签并展开该对话。 */
+/** 点正文里的对话链接（chat_ref）：在右栏打开这段对话的详情（③ 就地展开在「本节参考」；④ 切到 ② 大纲右栏）。 */
 function writingOpenChatRef(chatId) {
   const id = String(chatId || '')
   if (!id || !S.data.project) return
-  S.transient.writingChatPick = id
-  if (S.ui.mode === 'body') {
-    S.ui.bodyRightTab = 'chats'
-    S.ui.bodyPane = true
-  } else {
-    S.ui.matTab = 'chats'
-  }
-  S.ui.rightOpen = true
-  if (S.ui.focusMode) S.ui.focusMode = false
-  try { saveUiPrefs() } catch { /* ignore */ }
-  writingChatsKickLoad()
-  // 右栏折叠时先重绘把栏位放出来，再刷页签内容
-  setTimeout(() => { try { refreshWritingChatsPanes() } catch { /* ignore */ } }, 30)
-}
-
-function writingChatsPreview(session) {
-  const msgs = session && Array.isArray(session.messages) ? session.messages : []
-  for (let i = msgs.length - 1; i >= 0; i--) {
-    const t = String((msgs[i] && msgs[i].content) || '').replace(/\s+/g, ' ').trim()
-    if (t) return t.slice(0, 72)
-  }
-  return ''
+  try { void openDetailInBoard('chat', id) } catch { /* ignore */ }
 }
 
 /** 目标章节：③ 当前章；④ 当前激活的章（没有激活时取第一份有正文的章）。 */
@@ -124,7 +96,7 @@ async function writingFindRun() {
   const pid = S.data.project && S.data.project.id
   if (!pid || f.busy) return
   f.busy = true; f.error = ''
-  try { render() } catch { /* ignore */ }
+  try { refreshWritingFindPane() } catch { /* ignore */ }
   try {
     const r = await retrieveAssistantRequest(pid, { query: q, object: writingFindObject() })
     if (!S.data.project || S.data.project.id !== pid) return
@@ -133,7 +105,7 @@ async function writingFindRun() {
     f.results = { query: q, materials: mats.slice(0, 12), chats: writingFindChatHits(q), at: Date.now() }
   } catch (e) { f.error = '查找失败：' + ((e && e.message) || e) }
   f.busy = false
-  try { refreshWritingChatsPanes() } catch { /* ignore */ }
+  try { refreshWritingFindPane() } catch { /* ignore */ }
 }
 
 /** 当前章正在编辑的富文本句柄（③ 直接挂载 / ④ 全稿连续视图）；不借用 19u 的取句柄函数，避免模块间成环。 */
@@ -200,49 +172,6 @@ function writingInsertChatRef(sessionId) {
   toast(`已插入对话链接「${label}」· 点击可回看 · ⌘Z 可撤销`)
 }
 
-function writingChatBubble(m) {
-  const role = m && m.role === 'user' ? 'user' : 'assistant'
-  const text = String((m && m.content) || '').replace(/\s+/g, ' ').trim().slice(0, 220)
-  return h('div', { class: 'wd-wchat-msg is-' + role },
-    h('span', { class: 'wd-wchat-msg-role' }, role === 'user' ? '我' : '助手'),
-    h('span', { class: 'wd-wchat-msg-text' }, text))
-}
-
-function writingChatRow(s) {
-  const on = S.transient.writingChatPick === s.id
-  const dateLabel = typeof assistantStudioDateLabel === 'function' ? assistantStudioDateLabel(s.updatedAt) : ''
-  const count = Array.isArray(s.messages) ? s.messages.length : 0
-  const preview = writingChatsPreview(s)
-  return h('div', { class: 'wd-wchat-row' + (on ? ' is-on' : '') },
-    h('button', {
-      class: 'wd-wchat-rowmain', type: 'button', 'aria-expanded': on ? 'true' : 'false',
-      title: on ? '再点收起；展开后可继续这段对话或插入引用' : '点开看最近几条；再点「继续这段对话」进全屏助手',
-      onClick: () => { S.transient.writingChatPick = on ? '' : s.id; try { refreshWritingChatsPanes() } catch { /* ignore */ } },
-    },
-      h('span', { class: 'wd-wchat-title' }, String(s.title || '未命名对话')),
-      h('span', { class: 'wd-wchat-meta' },
-        dateLabel ? h('span', null, dateLabel) : null,
-        dateLabel ? h('span', { class: 'wd-wchat-meta-dot' }, '·') : null,
-        h('span', null, count + ' 条')),
-      preview ? h('span', { class: 'wd-wchat-pre' }, preview) : null,
-    ),
-    on ? writingChatPicked(s) : null,
-  )
-}
-
-function writingChatPicked(s) {
-  const all = Array.isArray(s.messages) ? s.messages : []
-  const msgs = all.slice(-4)
-  return h('div', { class: 'wd-wchat-picked' },
-    all.length > msgs.length ? h('div', { class: 'wd-wchat-picked-cap' }, `显示最近 ${msgs.length} 条 · 共 ${all.length} 条`) : null,
-    msgs.length ? h('div', { class: 'wd-wchat-msgs' }, msgs.map(writingChatBubble)) : h('div', { class: 'wd-aw-muted' }, '这段对话还没有消息'),
-    h('div', { class: 'wd-wchat-acts' },
-      h('button', { class: 'wd-aw-mini-btn', type: 'button', title: '打开全屏助手继续这段对话', onClick: () => { assistantStudioOpen(s.id) } }, '继续这段对话'),
-      h('button', { class: 'wd-aw-mini-btn', type: 'button', title: '在当前章正文光标处插入指向这段对话的链接（chat_ref）', onClick: () => writingInsertChatRef(s.id) }, '插入引用'),
-    ),
-  )
-}
-
 function writingFindMatRow(m) {
   const title = String(m.title || m.sourceId || '素材')
   const loc = String(m.locator || '')
@@ -299,7 +228,7 @@ function writingFindBlock() {
   input.addEventListener('input', () => { S.transient.writingFind.query = input.value })
   input.addEventListener('keydown', e => {
     if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); S.transient.writingFind.query = input.value; writingFindRun() }
-    else if (e.key === 'Escape' && !e.isComposing) { e.stopPropagation(); if (input.value) { S.transient.writingFind.query = ''; S.transient.writingFind.results = null; try { refreshWritingChatsPanes() } catch { /* ignore */ } } else input.blur() }
+    else if (e.key === 'Escape' && !e.isComposing) { e.stopPropagation(); if (input.value) { S.transient.writingFind.query = ''; S.transient.writingFind.results = null; try { refreshWritingFindPane() } catch { /* ignore */ } } else input.blur() }
   })
   let out = null
   if (f.error) out = h('div', { class: 'wd-wchat-finderr' }, f.error)
@@ -311,32 +240,4 @@ function writingFindBlock() {
     h('div', { class: 'wd-wchat-findhint' }, '搜全项目的正文、素材与历史对话，结果可直接插入当前章。'),
     out,
   )
-}
-
-function buildWritingChatsBody() {
-  if (!assistantV2Enabled()) {
-    return emptyState({ compact: true, title: '写作助手未启用', hint: '在 设置 → AI 里打开「写作助手（全屏工作区）」后，这里会列出全项目对话。' })
-  }
-  const ws = writingChatsWorkspace()
-  if (!ws) {
-    const err = assistantV2State.error ? '对话加载失败：' + assistantV2State.error : ''
-    return [
-      writingFindBlock(),
-      err ? h('div', { class: 'wd-wchat-finderr' }, err) : h('div', { class: 'wd-aw-muted wd-wchat-loading' }, '正在加载对话…'),
-    ]
-  }
-  const sessions = writingChatsSessions()
-  return [
-    writingFindBlock(),
-    h('div', { class: 'wd-wchat-sec' },
-      h('div', { class: 'wd-wchat-h' },
-        h('span', null, '全项目对话'), h('span', { class: 'wd-wchat-n' }, String(sessions.length)),
-        h('span', { class: 'grow' }),
-        h('button', { class: 'wd-linkbtn', type: 'button', title: '打开全屏写作助手', onClick: () => { assistantStudioOpen() } }, '打开助手'),
-      ),
-      sessions.length
-        ? h('div', { class: 'wd-wchat-list' }, sessions.slice(0, 40).map(writingChatRow))
-        : emptyState({ compact: true, title: '还没有对话', hint: '在写作助手里提问后会自动保存，这里能回看并引用进正文。' }),
-    ),
-  ]
 }

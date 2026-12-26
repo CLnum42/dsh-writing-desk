@@ -184,7 +184,7 @@ function check(name, cond, extra) {
       && /function assistantScopeOfSession\(/.test(scope) && /function assistantScopePatch\(/.test(scope)
       && /function assistantStudioLedger\(/.test(contextPanel) && /awSourcePane/.test(contextPanel) && !/assistantStudioContextHeader/.test(contextPanel)
       && /function assistantStudioCenter\(/.test(center) && /function assistantStudioComposer\(/.test(center) && /function assistantV2CollectChatStream\(/.test(center)
-      && /function buildWritingChatsBody\(/.test(wchats) && /function writingOpenChatRef\(/.test(wchats) && /function writingFindRun\(/.test(wchats))
+      && /function writingFindBlock\(/.test(wchats) && /function writingOpenChatRef\(/.test(wchats) && /function writingFindRun\(/.test(wchats))
   check('P1：用户入口（顶栏「助手」/ ⌥⌘A）走全屏工作台；旧 toggleAssistantV2 保留为停靠层开关',
     /onClick:[\s\S]{0,160}toggleAssistantV2OrDrawer\(\)/.test(shell)
       && /function toggleAssistantV2OrDrawer\(\)[\s\S]{0,120}toggleAssistantStudioV2\(\)/.test(zSrc)
@@ -220,15 +220,16 @@ function check(name, cond, extra) {
       && /\.wd-app\.is-aw-studio \{ background: var\(--wd-canvas\)/.test(css4)
       && /\.wd-ai-global-btn\.is-on \{[^}]*background: var\(--wd-sel-bg\)/.test(css4)
       && !/\.wd-aw-st-top\b/.test(css4) && !/renderAssistantStudioTopbar/.test(studio))
-  check('B1：③ 章节右栏与 ④ 全稿右栏都接上「对话」页签；编辑器接 onChatRefClick；① 素材对话「继续这段对话」进全屏',
-    /tabBtn\('chats', '对话'/.test(mats) && /buildWritingChatsBody\(\)/.test(mats)
-      && /btn\('chats', '对话'/.test(bodyFlow) && /buildWritingChatsBody\(\)/.test(bodyFlow)
+  check('B1：③ 章节右栏「本节参考」接找相关与本节材料；④ 全稿右栏只留 注释 / 引用；编辑器接 onChatRefClick；① 素材对话「继续这段对话」进全屏',
+    /tabBtn\('mats', '本节参考'/.test(mats) && /buildChapterRefsBody\(chapter\)/.test(mats)
+      && !/buildWritingChatsBody/.test(mats) && !/tabBtn\('chats'/.test(mats)
+      && !/btn\('chats'/.test(bodyFlow) && /btn\('cites', '引用'/.test(bodyFlow) && /btn\('comments', '注释'/.test(bodyFlow)
       && /onChatRefClick: \(attrs\) => \{ try \{ writingOpenChatRef\(attrs && attrs\.chatId\) \}/.test(ed1)
       && /await assistantStudioOpen\(sid\)/.test(libChats) && !/if \(!assistantV2State\.open\) assistantV2State\.open = true/.test(libChats)
-      && /'chats'/.test(shell))
+      && /boardPoolKind/.test(shell))
   const built = fs.readFileSync(path.join(root, 'client.js'), 'utf8')
-  check('P1：构建产物 client.js 含全屏工作台 / 范围模型 / 写作对话页签函数',
-    ['renderAssistantStudio', 'assistantScopeOfSession', 'assistantStudioLedger', 'buildWritingChatsBody', 'writingOpenChatRef'].every(n => built.includes(n)))
+  check('P1：构建产物 client.js 含全屏工作台 / 范围模型 / 找相关与本节参考函数',
+    ['renderAssistantStudio', 'assistantScopeOfSession', 'assistantStudioLedger', 'writingFindBlock', 'writingOpenChatRef', 'buildChapterRefsBody'].every(n => built.includes(n)))
 }
 
 if (fails > 0) {

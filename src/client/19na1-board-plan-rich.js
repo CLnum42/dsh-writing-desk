@@ -106,7 +106,7 @@ function boardPlanOpenAnnoLink(attrs, context, event, fallbackEl) {
     })
     return
   }
-  S.ui.boardRightTab = 'notes'
+  S.ui.boardPoolKind = 'annos'
   if (S.ui.mode === 'library' && S.ui.noteView === 'board') { openLibDetail('note', bookId, { keepBoard: true, anchor: annotationId }); return }
   openLibDetail('note', bookId, { anchor: annotationId })
 }
@@ -129,7 +129,7 @@ function boardPlanOpenChatLink(attrs, context, event, fallbackEl) {
   if (inBoard) {
     // ② 大纲里点击对话链接：与笔记 / 批注链接一致，先落盘当前正在编辑的笔记再切详情，
     // 不能直接覆盖 S.ui.libDetail，否则笔记自动保存缓冲期内未落盘的修改会丢失。
-    S.ui.boardRightTab = 'chats'
+    S.ui.boardPoolKind = 'chats'
     void openLibDetail('chat', id, { keepBoard: true })
     return
   }

@@ -112,8 +112,10 @@
     }
 
     /**
-     * ③ 章节 / ④ 全稿里点笔记、批注或对话：详情卡只属于 ② 大纲右栏（不在章节右栏停靠），
-     * 所以切到 ② 大纲（整理视图）并把这条详情直接打开在右栏；批注笔记打开在「笔记」页签并锚定到 opts.anchor 对应的条目。
+     * 在右栏打开一条材料的详情卡（笔记 / 批注 / 对话 / 文献）：
+     *   - ③ 章节：就地开在 ③ 右栏「本节参考」里（含规划稿行内链接点「打开详情」），不切视图、不卸载正文编辑器；
+     *   - 其他位置（如 ④ 全稿正文里的对话链接）：切到 ② 大纲（整理视图），把详情直接打开在右栏「材料」池；
+     *     返回后回到对应类型（笔记 / 批注 / 对话）。批注笔记锚定到 opts.anchor 对应的条目。
      */
     async function openDetailInBoard(kind, id, opts = {}) {
       if (!S.data.project || !id) return false
@@ -121,27 +123,34 @@
       if (kind === 'note' || kind === 'anno') {
         const n = (S.data.notes || []).find(x => x && x.id === id)
         if (!n) { toast(kind === 'anno' ? '这条批注已不存在' : '这条笔记已不存在', 'warn'); return false }
-        S.ui.boardRightTab = 'notes'
+        S.ui.boardPoolKind = isAnnotationNote(n) ? 'annos' : 'notes'
       } else if (kind === 'chat') {
-        S.ui.boardRightTab = 'chats'
+        S.ui.boardPoolKind = 'chats'
       } else if (kind === 'ref') {
         if (!(S.data.refs || []).find(r => String(r.key) === String(id))) { toast('文献池里找不到这篇文献', 'warn'); return false }
-        S.ui.boardRightTab = 'notes'
+        S.ui.boardPoolKind = 'notes'
       } else return false
-      // 离开 ③ 章节：收掉写作态的选区 / 预览与浮层，退出专注模式，右栏保持展开
+      // ③ 章节：就地开在右栏「本节参考」，不离开当前章节
+      if (S.ui.mode === 'write') {
+        S.ui.matTab = 'mats'
+        if (S.ui.focusMode) S.ui.focusMode = false
+        S.ui.rightOpen = true
+        if (typeof S.transient.panePrefs === 'object' && S.transient.panePrefs) S.transient.panePrefs.right = true
+        if (kind === 'chat') { try { libChatsEnsureLoaded() } catch { /* ignore */ } }
+        const openedHere = await openLibDetail(detailKind, id, { anchor: opts.anchor || '' })
+        // 右轨被停靠助手占着时，让位后材料面板还没挂回 DOM：整页重绘一次把详情卡真正露出来
+        if (openedHere && !document.querySelector('[data-region="materials-pane"]')) render()
+        saveUiPrefs()
+        return openedHere
+      }
+      // 离开当前视图：收掉写作态的选区 / 预览与浮层，退出专注模式，右栏保持展开
       S.transient.sel = null
       S.transient.preview = S.transient.preview && S.transient.preview.streaming ? S.transient.preview : null
-      closeCitePicker()
-      closeSelToolbar()
-      closeAiPopover()
-      S.ui.focusMode = false
-      S.ui.focusPane = ''
-      S.ui.rightOpen = true
+      closeCitePicker(); closeSelToolbar(); closeAiPopover()
+      S.ui.focusMode = false; S.ui.focusPane = ''; S.ui.rightOpen = true
       if (typeof S.transient.panePrefs === 'object' && S.transient.panePrefs) S.transient.panePrefs.right = true
       if (S.ui.mode === 'write' || S.ui.mode === 'body') { try { flushSave() } catch { /* ignore */ } }
-      S.ui.mode = 'library'
-      S.ui.libTab = 'notes'
-      S.ui.noteView = 'board'
+      S.ui.mode = 'library'; S.ui.libTab = 'notes'; S.ui.noteView = 'board'
       if (kind === 'chat') {
         if (!(await flushLibDetailNote())) return false
         resetLibDetail()
@@ -191,15 +200,16 @@
       releaseLibDetailBlob()
       S.transient.libDetailState = null
       const nextTab = libDetailTabOf(kind, targetId)
-      // ② 大纲（noteView=board）右栏打开任何详情都留在右栏：保持 libTab='notes'，绝不切去 chats / refs（否则整页跳回 ① 素材而顶栏仍显示「大纲」）
+      // ② 大纲（noteView=board）右栏 / ③ 章节右栏（本节参考）打开详情都留在各自右栏：不切 libTab（否则整页跳回 ① 素材）
       const keepBoardTab = S.ui.mode === 'library' && S.ui.noteView === 'board'
-      if (!keepBoardTab && S.ui.libTab !== nextTab) {
+      const keepLibTab = keepBoardTab || S.ui.mode === 'write'
+      if (!keepLibTab && S.ui.libTab !== nextTab) {
         S.ui.noteFilter = ''
         S.ui.noteColorFilter = ''
         resetNoteSearch()
       }
       // ① 素材里打开笔记详情时让左栏「类型」跟着所开笔记对齐（我的笔记 ↔ 批注笔记），清单与详情才不打架
-      if (!keepBoardTab && kind === 'note' && targetId) {
+      if (!keepLibTab && kind === 'note' && targetId) {
         const tn = (S.data.notes || []).find(n => n && n.id === targetId)
         if (tn) S.ui.noteKindScope = isAnnotationNote(tn) ? 'annotations' : 'mine'
       }
@@ -209,7 +219,7 @@
         if (targetNote && isAnnotationBook(targetNote)) openAnnotationBookPrep(targetNote)
       }
       S.ui.libDetail = { kind, id: targetId }
-      S.ui.libTab = keepBoardTab ? 'notes' : nextTab
+      S.ui.libTab = keepLibTab ? S.ui.libTab : nextTab
       // 批注引用跳转锚点只在本次打开生效：换详情即清，避免下次再开同一篇时仍高亮旧条目
       S.transient.annoAnchor = kind === 'note' && opts.anchor ? String(opts.anchor) : ''
       // 打开详情时若右栏被收起，自动展开（保持三栏统一的「有内容即出现」）

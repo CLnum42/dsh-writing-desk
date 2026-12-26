@@ -311,42 +311,59 @@
       return row
     }
 
-    /** 右栏清单的局部重绘（搜索 / 筛选 / 排序 / 颜色只影响右栏，中栏与左栏不动）。 */
+    /** 右栏「材料」池的局部重绘（类型 / 搜索 / 筛选 / 排序 / 颜色只影响右栏，中栏与左栏不动）。 */
+    function boardPoolCountText(visible, total) {
+      return visible === total ? String(total) : `${visible} / ${total}`
+    }
+
     function boardPaintPool() {
       const els = S.transient.boardPoolEls
       if (!els || !els.list) return
       const top = els.list.scrollTop
       els.list.innerHTML = ''
-      const tab = els.tab || 'notes'
-      if (tab === 'chats') {
+      const kind = els.kind || 'notes'
+      if (kind === 'chats') {
         const list = boardChatList()
-        if (els.count) els.count.textContent = String(list.length)
+        if (els.count) els.count.textContent = boardPoolCountText(list.length, boardChatUniverse().length)
         appendChildren(els.list, [boardChatItems(list, els.key, els.canDrop)])
+      } else if (kind === 'annos') {
+        const list = boardAnnoBooks()
+        if (els.count) els.count.textContent = boardPoolCountText(list.length, annotationBooks().length)
+        appendChildren(els.list, [boardAnnoItems(list)])
       } else {
         const list = boardPoolNotes()
-        if (els.count) els.count.textContent = String(list.length)
+        const total = writingNoteCandidates(authorNotes()).length
+        if (els.count) els.count.textContent = boardPoolCountText(list.length, total)
         appendChildren(els.list, [boardPoolItems(list, els.key, els.canDrop)])
         if (els.colorHost) noteColorBar(els.colorHost, boardPaintPool)
       }
       els.list.scrollTop = top
     }
 
-    /* —— ② 大纲右栏：两页签（笔记 / 对话） —— 批注不再单独成池：批注引用从批注笔记详情卡拖进规划稿 —— */
+    /* —— ② 大纲右栏：「材料」单池 + 类型切换（我的笔记 / 批注 / 对话）；一次只列一类，不另设顶层页签 —— */
 
-    function boardRightTabKey() {
-      const t = S.ui.boardRightTab
-      return t === 'chats' ? 'chats' : 'notes'
+    function boardPoolKindNow() {
+      const k = S.ui.boardPoolKind
+      return k === 'annos' || k === 'chats' ? k : 'notes'
     }
 
-    /* —— 对话页签：助手工作区里的会话；拖到规划稿落点 = 插入对话链接 —— */
+    /* —— 材料 → 对话：助手工作区里的会话；拖到规划稿落点 = 插入对话链接 —— */
+
+    /** 点了「本节材料包」但没提问留下的 0 消息空会话：不进 ② 的材料池，避免污染列表。 */
+    function boardChatIsEmptyPack(s) {
+      const msgs = Array.isArray(s && s.messages) ? s.messages : []
+      return msgs.length === 0 && /^\s*本节材料包/.test(String((s && s.title) || ''))
+    }
+
+    function boardChatUniverse() {
+      const ws = libChatsWorkspace()
+      return libChatsSessions(ws).filter(s => s && !boardChatIsEmptyPack(s))
+    }
 
     function boardChatList() {
-      const ws = libChatsWorkspace()
       const scope = String(S.ui.boardChatScope || 'all')
       const q = String(S.ui.boardChatFilter || '').trim().toLowerCase()
-      const sessions = libChatsSessions(ws)
-      return sessions.filter(s => {
-        if (!s) return false
+      return boardChatUniverse().filter(s => {
         if (scope === 'starred') { if (s.pinned !== true) return false }
         else if (scope !== 'all') {
           const obj = libChatsObjectOf(s)
@@ -423,8 +440,50 @@
       const loading = typeof S.transient.libChatsState === 'object' && S.transient.libChatsState && S.transient.libChatsState.loading
       if (!ws && loading) return h('div', { class: 'wd-org-empty' }, '正在读取对话…')
       if (!ws) return emptyState({ icon: 'spark', title: '还没有对话', hint: '在助手面板发起对话后显示，可拖进大纲。' })
-      const all = libChatsSessions(ws)
+      const all = boardChatUniverse()
       if (!all.length) return emptyState({ icon: 'spark', title: '还没有对话', hint: '在助手面板发起对话后显示，可拖进大纲。' })
       if (!list.length) return emptyState({ icon: 'search', title: '没有匹配的对话。' })
       return list.map(s => boardChatRow(s, key, canDrop))
+    }
+
+    /* —— 材料 → 批注：每篇 Zotero 文献一条只读批注笔记；点开详情卡，把条目拖进规划稿插入批注引用 —— */
+
+    function boardAnnoBooks() {
+      const q = String(S.ui.noteFilter || '').trim().toLowerCase()
+      return annotationBooks()
+        .filter(n => !q || annoBookPassesFilter(n, q))
+        .sort((a, b) => String((b && b.updatedAt) || '').localeCompare(String((a && a.updatedAt) || '')))
+    }
+
+    function boardAnnoRow(n) {
+      const active = isActiveLibDetail('note', n.id)
+      const st = annoBookStats(n)
+      const src = (n && n.source) || {}
+      const ref = (S.data.refs || []).find(r => r.key === src.itemKey)
+      const work = ref ? (ref.shortTitle || ref.title || '') : ''
+      return h('div', {
+        class: 'wd-org-row wd-anno-pool-row' + (active ? ' active' : ''),
+        dataset: { noteId: n.id, annoBook: '1' },
+        title: '单击打开批注详情卡，再把条目拖进规划稿（插入批注引用）',
+        onClick: () => { void openLibDetail('note', n.id) },
+      },
+        h('div', { class: 'wd-li-main' },
+          h('div', { class: 't' }, work ? `${work} · 批注` : (n.title || '批注笔记')),
+          h('div', { class: 'x' }, st.active ? clipNoteText(annoBookLead(n), 110) : '（暂无批注）'),
+          h('div', { class: 's' },
+            h('span', null, `${st.active} 条批注${st.deleted ? ` · 已删除 ${st.deleted}` : ''}`),
+            st.fresh ? h('span', { class: 'wd-badge' }, `新增 ${st.fresh}`) : null,
+            n.updatedAt ? h('span', null, boardNoteTime(n.updatedAt)) : null,
+          ),
+        ),
+      )
+    }
+
+    function boardAnnoItems(list) {
+      if (!annotationBooks().length) return emptyState({ icon: 'comment', title: '还没有批注笔记', hint: '到「导入」里从 Zotero 同步批注：每篇文献会生成一条只读批注笔记。' })
+      if (!list.length) return emptyState({ icon: 'search', title: '没有匹配的批注。' })
+      return [
+        h('div', { class: 'wd-form-hint wd-board-anno-hint' }, '点开一篇批注，在详情卡里把条目拖进规划稿，即插入批注引用。'),
+        ...list.map(boardAnnoRow),
+      ]
     }

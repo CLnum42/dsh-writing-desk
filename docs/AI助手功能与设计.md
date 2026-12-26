@@ -14,7 +14,7 @@
 | 入口 | 行为 |
 | --- | --- |
 | 项目顶栏「助手」/ `⌥⌘A` | 打开 / 关闭助手工作区（`assistantStudioOpen` / `assistantStudioClose`）：再点一次顶栏「助手」、按 `Esc`、或点任一写作步骤均可退出，并尽量把焦点还给正文编辑器。 |
-| ③④ 右栏「对话」页签 | 「找相关」按关键词查全项目正文 / 大纲 / 笔记 / 批注 / 文献题录并匹配历史对话；可把命中摘录插入正文，或打开 / 引用历史对话。 |
+| ③ 右栏「本节参考」里的「找相关」 | 「找相关」按关键词查全项目正文 / 大纲 / 笔记 / 批注 / 文献题录并匹配历史对话；可把命中摘录插入正文，或打开 / 引用历史对话。② 大纲右栏「材料」池的「对话」类型可浏览项目有效对话并拖入规划稿（不再设 ③④「对话」顶层页签）。 |
 | ① 素材「对话」页签 | 管理项目全部对话：按范围筛选、搜索、星标置顶、重命名 / 删除；点会话或「继续这段对话」进入助手工作区。 |
 | 素材详情「就这条问助手」 | 打开助手工作区，把该素材摘录放入「仅这一轮」并聚焦输入框。 |
 | 正文 / 规划选区浮条「问助手」 | 把选中文字放入「仅这一轮」并聚焦输入框（不自动切走当前写作位置）。 |
@@ -212,7 +212,7 @@
 | 客户端 | `src/client/19zn-ai-context-panel.js`、`src/client/19zr-ai-sources-picker.js`、`src/client/19zr1-ai-source-groups.js` | 右栏来源列表、来源浮层、分组与串行保存队列。 |
 | 客户端 | `src/client/19zk-ref-card.js`、`src/client/19zk1-ai-cite-pop.js` | 引用卡片栈、悬浮引用预览。 |
 | 客户端 | `src/client/19zl-ai-context.js`、`src/client/19zo-ai-entries.js` | 「仅这一轮」附件、选区问答、素材 / 本节材料包入口。 |
-| 客户端 | `src/client/19zi-writing-chats.js`、`src/client/19ze-library-chats.js` | ③④「对话」页签 / 找相关、① 对话管理与星标。 |
+| 客户端 | `src/client/19zi-writing-chats.js`、`src/client/19ze-library-chats.js` | ③「本节参考」找相关（`writingFindBlock`）、对话链接就地详情、① 对话管理与星标。 |
 | 客户端 | `src/client/19z-ai-workspace.js`、`19z1`–`19z4`、`src/client/19zj-p2-flow.js` | 工作区动作、API 历史、流式发送、旧停靠工作区 / 成果卡兼容。 |
 
 ## 8. 测试与维护约定

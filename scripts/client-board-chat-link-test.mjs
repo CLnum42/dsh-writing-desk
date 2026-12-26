@@ -28,7 +28,7 @@ function makeHarness() {
     data: { project: { id: 'p1' } },
     ui: {
       mode: 'library', noteView: 'board', libDetail: { kind: 'note', id: 'n1' },
-      boardRightTab: 'notes', rightOpen: true,
+      boardPoolKind: 'notes', rightOpen: true,
     },
     transient: { panePrefs: { right: true }, libDetailState: { dirty: true } },
   }
@@ -50,7 +50,7 @@ function makeHarness() {
   return { S, api, calls }
 }
 
-/* ── 1）② 大纲里点对话链接：必须走 openLibDetail（内部先落盘当前笔记），并切到对话页签 ── */
+/* ── 1）② 大纲里点对话链接：必须走 openLibDetail（内部先落盘当前笔记），并把材料池类型切到对话 ── */
 {
   const { S, api, calls } = makeHarness()
   api.boardPlanOpenChatLink({ chatId: 's1' }, 'board')
@@ -58,7 +58,7 @@ function makeHarness() {
   check('大纲点对话链接：走 openLibDetail(chat, s1, keepBoard)，调用前旧笔记详情仍在（未被直接覆盖）',
     calls.openLib.length === 1 && !!c && c.kind === 'chat' && c.id === 's1'
       && c.opts && c.opts.keepBoard === true && c.prev === 'note:n1'
-      && S.ui.libDetail.kind === 'chat' && S.ui.libDetail.id === 's1' && S.ui.boardRightTab === 'chats',
+      && S.ui.libDetail.kind === 'chat' && S.ui.libDetail.id === 's1' && S.ui.boardPoolKind === 'chats',
     { calls, ui: S.ui })
   check('大纲点对话链接：不绕过去走旧的直接赋值分支（不额外刷新整页）',
     calls.refresh === 0 && calls.savePrefs === 0, calls)
@@ -69,12 +69,12 @@ function makeHarness() {
   const { S, api, calls } = makeHarness()
   api.boardPlanOpenChatLink({ chatId: 's1' }, 'material')
   const peek = calls.refPeek[0]
-  check('章节右栏规划点对话链接：先弹只读参考浮层（不直接切 ②、不切右栏详情）',
+  check('章节右栏规划点对话链接：先弹只读参考浮层（不直接走详情）',
     calls.refPeek.length === 1 && !!peek && peek.kind === 'chat' && peek.session && peek.session.id === 's1'
       && calls.openInBoard.length === 0 && calls.openLib.length === 0 && S.ui.libDetail.kind === 'note',
     calls)
   if (peek && typeof peek.onOpenDetail === 'function') peek.onOpenDetail()
-  check('浮层里点「打开详情」：走 openDetailInBoard 切到 ② 右栏对话详情',
+  check('浮层里点「打开详情」：走 openDetailInBoard（③ 就地开在右栏 / ④ 切到 ② 右栏对话池）',
     calls.openInBoard.length === 1 && calls.openInBoard[0].kind === 'chat' && calls.openInBoard[0].id === 's1'
       && calls.openLib.length === 0,
     calls)
@@ -84,9 +84,9 @@ function makeHarness() {
 {
   const { S, api, calls } = makeHarness()
   api.boardPlanOpenChatLink({ chatId: 'missing' }, 'board')
-  check('对话不存在：提示且不改当前详情与右栏页签',
+  check('对话不存在：提示且不改当前详情与材料池类型',
     calls.toast.length === 1 && String(calls.toast[0].msg).includes('对话已不存在')
-      && calls.openLib.length === 0 && S.ui.libDetail.kind === 'note' && S.ui.boardRightTab === 'notes',
+      && calls.openLib.length === 0 && S.ui.libDetail.kind === 'note' && S.ui.boardPoolKind === 'notes',
     { calls, ui: S.ui })
 }
 

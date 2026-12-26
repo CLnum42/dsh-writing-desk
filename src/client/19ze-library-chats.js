@@ -73,11 +73,11 @@
       if (S.transient.libChatsState.pid === pid && (S.transient.libChatsState.workspace || S.transient.libChatsState.loading)) return
       libChatsLoad(pid).then(ok => {
         if (!ok || !S.data.project || S.data.project.id !== pid) return
-        const onBoardChats = S.ui.mode === 'library' && S.ui.noteView === 'board' && S.ui.boardRightTab === 'chats'
+        const onBoardChats = S.ui.mode === 'library' && S.ui.noteView === 'board' && S.ui.boardPoolKind === 'chats'
         if (S.ui.libTab === 'chats' && S.ui.mode === 'library') refreshRegion('lib')
         else if (onBoardChats) {
           // ② 大纲右栏只重绘清单，不重建中栏规划稿编辑器（保住焦点与光标）
-          if (boardRightTabKey() === 'chats') boardPaintPool()
+          if (boardPoolKindNow() === 'chats') boardPaintPool()
           else refreshRegion('lib')
         }
       })

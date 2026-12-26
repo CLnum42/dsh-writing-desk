@@ -43,7 +43,7 @@
         rightOpen: true,
         focusMode: false,
         historyOpen: false,
-        matTab: 'plan',            // ③ 章节右栏页签：plan（本节规划，默认：复用大纲规划稿 + 笔记链接）| comments（注释）| chats（对话）
+        matTab: 'plan',            // ③ 章节右栏页签：plan（本节规划，默认：复用大纲规划稿 + 笔记链接）| mats（本节参考：找相关 + 本节材料 + 继承材料）| comments（注释）
         nextStepDismissed: false,
         selectedChapterId: null,
         collapsed: {},            // 大纲折叠状态：chapterId -> true
@@ -74,9 +74,9 @@
         annoDetailType: '',       // 批注笔记详情卡：按类型筛条目（highlight / underline / note / text）
         noteView: 'list',         // ① 笔记 / ② 大纲呈现：list（① 笔记）| board（② 大纲：左大纲 / 中统一规划稿编辑器 / 右全部笔记）
         boardHideUsed: false,     // ② 大纲右栏：隐藏已经挂到章节的笔记（只看未归类）
-        boardRightTab: 'notes',   // ② 大纲右栏页签：notes（笔记，默认）| chats（对话）；批注不再单独成池，批注引用从批注笔记详情卡插入
-        boardChatFilter: '',      // ② 大纲右栏「对话」页签：关键词筛选
-        boardChatScope: 'all',    // ② 大纲右栏「对话」：对象范围 all | chapter | full | material | project | starred
+        boardPoolKind: 'notes',   // ② 大纲右栏「材料」池的类型：notes（我的笔记，默认）| annos（批注笔记，点开详情卡拖条目进规划稿）| chats（对话）
+        boardChatFilter: '',      // ② 大纲右栏「材料 → 对话」：关键词筛选
+        boardChatScope: 'all',    // ② 大纲右栏「材料 → 对话」：对象范围 all | chapter | full | material | project | starred
         orgPicked: false,         // ② 大纲是否已在左栏显式点选过章节（没点过就不预设投放目标；选中项与 ③ 章节页共用 selectedChapterId）
         noteCollapsed: {},        // ① 笔记：分组折叠状态
         fileSort: 'name',         // 资料文件：name | size | updated
@@ -92,7 +92,7 @@
         paperGrain: true,         // P4 外观 · 纸纹微噪点
         noteNavTagOpen: undefined, // A9：① 左栏主题标签组是否展开（undefined = 默认：有生效筛选时展开）
         bodyPane: true,            // ④ 全文视图右栏是否展开（按项目记住）
-        bodyRightTab: 'comments',  // ④ 全稿右栏页签：comments（注释，首次默认，之后记忆上次）| cites（正文实际引用）| chats（对话）
+        bodyRightTab: 'comments',  // ④ 全稿右栏页签：comments（注释，首次默认，之后记忆上次）| cites（全稿引用清单与需处理项）
         shellOverlay: true,        // 自动收起 DSH 侧栏；可在「设置 → 写作习惯」关闭
         focusPane: '',             // #17 专注模式覆盖面板：'' | 'left' | 'right'
         lastSettingsPanel: '',
@@ -311,8 +311,7 @@
           pickerSessionId: '', // 上下文选择器当前会话（关闭清空）
         },
         acUiState: { projectId: '', ignored: {}, collapsed: {}, checked: {}, profileName: '' },
-        writingChatPick: '',      // ③④ 右栏「对话」页签当前点开的会话 id（点 chat_ref 链接也会写这里）
-        writingFind: { query: '', busy: false, results: null, error: '', chapterId: '', at: 0 }, // ③④ 右栏「找相关」最近一次检索：{ query, busy, results, error, chapterId, at }
+        writingFind: { query: '', busy: false, results: null, error: '', chapterId: '', at: 0 }, // ③ 右栏「本节参考 → 找相关」最近一次检索：{ query, busy, results, error, chapterId, at }
         inlineLintPop: null,      // P0-3 行内体检悬停卡片：{ el, timer, handle }
         modalSeq: 0,
         lastSaveOk: true,

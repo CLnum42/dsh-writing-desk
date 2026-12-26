@@ -221,14 +221,14 @@
       return h('div', { class: 'wd-ov-checks', dataset: { region: 'overview-checks' } }, checksPanelNodes('overview'))
     }
 
-    function openProjectOverview() {
+    function openProjectOverview(initialTab) {
       if (!S.data.project) return null
       const c = segCounts()
       const top = Array.isArray(S.data.outline) ? S.data.outline : []
       const totalWords = overviewProjectTotalWords(top)
       const nums = numberingOf(top)
       const archived = projectIsArchived()
-      let tab = 'overview'
+      let tab = initialTab === 'checks' ? 'checks' : 'overview'
       const tabs = h('div', { class: 'wd-ov-tabs', role: 'tablist', 'aria-label': tr('项目总览页签') })
       const body = h('div', { class: 'wd-ov-tabbody' })
       const footHint = h('span', { class: 'wd-ov-foot-hint' })

@@ -378,11 +378,11 @@ const checksEl = () => host.querySelector('[data-region="body-checks"]')
       && !!bodyFoot.querySelector('.wd-draft-issues')
       && !host.querySelector('.wd-body-totalbar .wd-body-total'),
     bodyFoot && textOf(bodyFoot))
-  check('5.3 右栏头不重复页签名：只留对象芯片「整书」（稳定头部），页签为 注释 / 引用 / 对话',
-    !checksEl().querySelector('.wd-mat-head .wd-pane-title')
+  check('5.3 右栏头：对象芯片「整书」+ 当前页签名，页签为 注释 / 引用（不再有对话 / 检查 / 文献）',
+    textOf(checksEl().querySelector('.wd-mat-head .wd-pane-title')) === '引用'
       && textOf(checksEl().querySelector('.wd-mat-head .wd-scope-chip')) === '整书'
-      && textOf(checksEl().querySelector('.wd-body-tabs')).includes('注释') && textOf(checksEl().querySelector('.wd-body-tabs')).includes('引用') && textOf(checksEl().querySelector('.wd-body-tabs')).includes('对话')
-      && !textOf(checksEl().querySelector('.wd-body-tabs')).includes('检查') && !textOf(checksEl().querySelector('.wd-body-tabs')).includes('文献'))
+      && textOf(checksEl().querySelector('.wd-body-tabs')).includes('注释') && textOf(checksEl().querySelector('.wd-body-tabs')).includes('引用')
+      && !textOf(checksEl().querySelector('.wd-body-tabs')).includes('对话') && !textOf(checksEl().querySelector('.wd-body-tabs')).includes('检查') && !textOf(checksEl().querySelector('.wd-body-tabs')).includes('文献'))
 }
 
 /* ── 2) 纸面顺序 = 大纲顺序，标题与编号只读 ── */
@@ -557,7 +557,11 @@ const checksEl = () => host.querySelector('[data-region="body-checks"]')
   // 切到「注释」页签显示空态（首次默认就是注释，之后记住上次）
   S.ui.bodyRightTab = 'comments'
   client.refreshRegion('body-checks')
-  check('全文右栏有「注释 / 引用 / 对话」三个页签，不再有「规范检查」页签', textOf(checksEl()).includes('注释') && textOf(checksEl()).includes('引用') && textOf(checksEl()).includes('对话') && !textOf(checksEl()).includes('规范检查'))
+  check('全文右栏只有「注释 / 引用」两个页签，不再有「对话」「规范检查」页签',
+    checksEl().querySelectorAll('.wd-body-tabs .wd-mat-tab').length === 2
+      && textOf(checksEl().querySelectorAll('.wd-body-tabs .wd-mat-tab')[0]).startsWith('注释')
+      && textOf(checksEl().querySelectorAll('.wd-body-tabs .wd-mat-tab')[1]).startsWith('引用')
+      && !textOf(checksEl().querySelector('.wd-body-tabs')).includes('对话') && !textOf(checksEl().querySelector('.wd-body-tabs')).includes('规范检查'))
   check('还没有注释时显示空态提示', checksEl().querySelectorAll('.wd-comment-card').length === 0 && !!checksEl().querySelector('.wd-comments-empty'))
 
   const c1bNode = S.data.outline[0].children[1]

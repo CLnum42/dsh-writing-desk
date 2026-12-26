@@ -285,7 +285,7 @@ const factorySrc = `
     buildMaterialsBody, inheritedMaterials, renderMaterialsPane, openDetailInBoard,
     boardPlanEnsureDoc, boardPlanMigrateDoc, boardPlanCommitDoc, boardPlanSyncAssociation, boardPlanApplyPickerResult, boardPlanDocForNode,
     buildRichCommandToolbar,
-    boardRightTabKey, annotationCitationFor, annotationQuoteText, chatSessionInsertText,
+    boardPoolKindNow, annotationCitationFor, annotationQuoteText, chatSessionInsertText,
     libChatsReset, libChatsEnsureLoaded, libChatsWorkspace, libChatsSessions, libChatsEnabled, saveAppPrefs,
     get libListRefresh() { return S.transient.libListRefresh },
     get noteRowEls() { return S.transient.noteRowEls },
@@ -1097,8 +1097,8 @@ function selectChapter(key) {
   await sleep(10)
   check('整理页右栏点「导入笔记…」打开同一个统一导入中心', !!doc.body.querySelector('.wd-modal .wd-import-panel'))
   client.closeAllModals()
-  // 整理页右栏标题（批次 12 统一为「笔记」），范围写「全部章节」
-  check('整理页右栏标题是「笔记」、范围是「全部章节」', textOf(libRegion().querySelector('.wd-org-pool .wd-org-head-t')) === '笔记' && libRegion().querySelector('.wd-org-pool').getAttribute('aria-label') === '笔记' && textOf(libRegion().querySelector('.wd-org-pool .wd-scope-chip')) === '全部章节')
+  // 整理页右栏标题统一为「材料」（单池，类型切换 我的笔记 / 批注 / 对话），范围写「全部章节」
+  check('整理页右栏标题是「材料」、范围是「全部章节」', textOf(libRegion().querySelector('.wd-org-pool .wd-org-head-t')) === '材料' && libRegion().querySelector('.wd-org-pool').getAttribute('aria-label') === '材料 · 我的笔记' && textOf(libRegion().querySelector('.wd-org-pool .wd-scope-chip')) === '全部章节')
   S.ui.noteView = 'list'
   rebuild()
 
@@ -1939,9 +1939,9 @@ function selectChapter(key) {
 
   const pane = client.renderMaterialsPane()
   const tabs = pane.querySelectorAll('.wd-mat-tabs .wd-mat-tab')
-  check('章节右栏页签改为「本节规划 / 注释 / 对话」（旧 AI 页签仅在旧助手模式出现），不再有独立文献页签',
-    tabs.length >= 3 && tabs.length <= 4 && textOf(tabs[0]).startsWith('本节规划') && textOf(tabs[1]).startsWith('注释') && textOf(tabs[2]).startsWith('对话')
-      && !tabs.some(t => textOf(t).includes('文献')) && tabs[0].classList.contains('on'), tabs.map(textOf))
+  check('章节右栏页签改为「本节规划 / 本节参考 / 注释」（旧 AI 页签仅在旧助手模式出现），不再有独立文献与对话页签',
+    tabs.length >= 3 && tabs.length <= 4 && textOf(tabs[0]).startsWith('本节规划') && textOf(tabs[1]).startsWith('本节参考') && textOf(tabs[2]).startsWith('注释')
+      && !tabs.some(t => textOf(t).includes('文献') || textOf(t).includes('对话')) && tabs[0].classList.contains('on'), tabs.map(textOf))
   check('本节规划页默认不显示笔记搜索框（搜索已随文献页签下线）', !pane.querySelector('.wd-mat-searchrow'))
   check('父节点时右栏范围标为「含 1 个小节」', textOf(pane.querySelector('.wd-scope-chip')) === '含 1 个小节', textOf(pane.querySelector('.wd-scope-chip')))
   check('③ 右栏规划头不重复章节名（小节头与中间编辑区已有），小节头也不重复「N 条笔记」（页签已带计数）',
@@ -2211,8 +2211,8 @@ function selectChapter(key) {
   client.setSeg('organize'); await sleep(20); rebuild(); await sleep(20)
   check('切到 ② 大纲时自动收掉批注笔记详情', S.ui.mode === 'library' && S.ui.noteView === 'board' && S.ui.libDetail === null && !libRegion().querySelector('.wd-lib-detail[data-detail-kind="annotation-book"]'), { mode: S.ui.mode, view: S.ui.noteView, detail: S.ui.libDetail })
   const poolElAfterSeg = libRegion().querySelector('.wd-org-pool')
-  const bTabs = libRegion().querySelectorAll('.wd-board-tabs .wd-mat-tab').map(el => textOf(el).replace(/\d+$/, ''))
-  check('② 大纲右栏「笔记」池不含批注笔记与旧批注行，右栏页签只剩「笔记 / 对话」两个', !!poolElAfterSeg && !libRegion().querySelector('.wd-org-row[data-note-id="ab1"]') && !libRegion().querySelector('.wd-org-row[data-note-id="n5"]') && bTabs.join(',') === '笔记,对话', { tabs: bTabs, pool: poolElAfterSeg && textOf(poolElAfterSeg).slice(0, 60) })
+  const bTabs = libRegion().querySelectorAll('.wd-board-typeseg .wd-seg-btn').map(el => textOf(el).replace(/\d+$/, ''))
+  check('② 大纲右栏「笔记」池不含批注笔记与旧批注行，材料池类型切换为 我的笔记 / 批注 / 对话', !!poolElAfterSeg && !libRegion().querySelector('.wd-org-row[data-note-id="ab1"]') && !libRegion().querySelector('.wd-org-row[data-note-id="n5"]') && bTabs.join(',') === '我的笔记,批注,对话', { tabs: bTabs, pool: poolElAfterSeg && textOf(poolElAfterSeg).slice(0, 60) })
 
   // 还原
   S.data.outline = oldOutline
@@ -2234,7 +2234,7 @@ function selectChapter(key) {
   client.setSeg('organize'); await sleep(20)
   S.ui.mode = 'library'; S.ui.noteView = 'board'; S.ui.libTab = 'notes'; S.ui.libDetail = null
   S.ui.selectedChapterId = 'c1'; S.ui.orgPicked = true
-  S.ui.boardRightTab = 'notes'; S.ui.boardHideUsed = false
+  S.ui.boardPoolKind = 'notes'; S.ui.boardHideUsed = false
   S.ui.boardChatFilter = ''; S.ui.boardChatScope = 'all'
   S.ui.noteKindScope = 'mine'
   const oldNotesB10 = JSON.parse(JSON.stringify(S.data.notes || []))
@@ -2253,12 +2253,12 @@ function selectChapter(key) {
   S.data.refs = [{ key: 'ITEM1', title: '访谈闵福德', creators: [{ creatorType: 'author', lastName: '闵福德', firstName: '' }], date: '2017' }, ...(S.data.refs || []).filter(r => r && r.key !== 'ITEM1')]
   rebuild(); await sleep(20)
 
-  const tabs = libRegion().querySelector('.wd-board-tabs')
-  const tabLabels = tabs ? tabs.querySelectorAll('.wd-mat-tab').map(el => textOf(el).replace(/\d+$/, '')) : []
-  check('批次10 ② 右栏页签只剩 笔记 / 对话 两个（批注池已取消）', tabLabels.join(',') === '笔记,对话', tabLabels)
+  const typeSeg = libRegion().querySelector('.wd-board-typeseg')
+  const tabLabels = typeSeg ? typeSeg.querySelectorAll('.wd-seg-btn').map(el => textOf(el).replace(/\d+$/, '')) : []
+  check('批次10 ② 右栏不再用顶层页签，改为材料池类型切换 我的笔记 / 批注 / 对话', !libRegion().querySelector('.wd-board-tabs') && tabLabels.join(',') === '我的笔记,批注,对话', tabLabels)
   check('批次10 ② 右栏不再有「体检」「本章」页签与旧结构',
-    !textOf(tabs || libRegion()).includes('体检') && !textOf(tabs || libRegion()).includes('本章') && !libRegion().querySelector('.wd-board-health') && !libRegion().querySelector('.wd-board-chapter'))
-  check('批次10 右栏默认仍是笔记池（批注笔记不在笔记池里，旧逐条批注也不在）', !!libRegion().querySelector('.wd-org-row[data-note-id="n1"]') && !libRegion().querySelector('.wd-org-row[data-note-id="bb1"]') && !libRegion().querySelector('.wd-org-row[data-note-id="ba1"]') && !libRegion().querySelector('.wd-org-pool[data-board-pool-tab="annos"]'))
+    !textOf(typeSeg || libRegion()).includes('体检') && !textOf(typeSeg || libRegion()).includes('本章') && !libRegion().querySelector('.wd-board-health') && !libRegion().querySelector('.wd-board-chapter'))
+  check('批次10 右栏默认仍是笔记池（批注笔记不在笔记池里，旧逐条批注也不在）', !!libRegion().querySelector('.wd-org-row[data-note-id="n1"]') && !libRegion().querySelector('.wd-org-row[data-note-id="bb1"]') && !libRegion().querySelector('.wd-org-row[data-note-id="ba1"]') && !libRegion().querySelector('.wd-org-pool[data-board-pool-kind="annos"]'))
 
   // 批注拖进 ② 大纲规划稿：来源从「批注页签池」改为右栏打开批注笔记详情的条目卡
   selectChapter('c1'); rebuild(); await sleep(20)
@@ -2367,9 +2367,9 @@ function selectChapter(key) {
     ] },
   ], artifacts: [], revision: 3 }
   client.libChatsReset()
-  S.ui.boardRightTab = 'chats'
+  S.ui.boardPoolKind = 'chats'
   rebuild(); await sleep(80); rebuild(); await sleep(30)
-  const chatPool = libRegion().querySelector('.wd-org-pool[data-board-pool-tab="chats"]')
+  const chatPool = libRegion().querySelector('.wd-org-pool[data-board-pool-kind="chats"]')
   const chatRow1 = libRegion().querySelector('.wd-org-row[data-chat-id="s1"]')
   check('批次10 切到「对话」：读取助手工作区并列出会话（标题 / 消息预览 / 条数）',
     !!chatPool && !!chatRow1 && textOf(chatRow1).includes('讨论第三章论证结构') && textOf(chatRow1).includes('现象—方法—结论') && textOf(chatRow1).includes('2 条消息'),
@@ -2401,7 +2401,7 @@ function selectChapter(key) {
 
   // 还原
   S.ui.libDetail = null
-  S.ui.boardRightTab = 'notes'
+  S.ui.boardPoolKind = 'notes'
   S.data.notes = oldNotesB10
   S.data.refs = oldRefsB10
   Object.assign(chapterNode('c1') || {}, oldC1B10)
