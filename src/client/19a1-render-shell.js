@@ -42,7 +42,6 @@
       const counts = []
       if (Number(p.refCount) > 0) counts.push(`文献 ${fmtN(p.refCount)}`)
       if (Number(p.noteCount) > 0) counts.push(`笔记 ${fmtN(p.noteCount)}`)
-      if (Number(p.annotationCount) > 0) counts.push(`批注 ${fmtN(p.annotationCount)}`)
       // 批次 4 #4：项目卡节奏行改为按钮——直接打开该项目的「写作节奏与统计」弹窗，不必先进入项目
       const rhythm = h('button', {
         class: 'wd-proj-rhythm', type: 'button',

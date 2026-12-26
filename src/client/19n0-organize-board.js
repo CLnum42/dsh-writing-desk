@@ -253,11 +253,7 @@
       const top = els.list.scrollTop
       els.list.innerHTML = ''
       const tab = els.tab || 'notes'
-      if (tab === 'annos') {
-        const list = boardAnnoList()
-        if (els.count) els.count.textContent = String(list.length)
-        appendChildren(els.list, [boardAnnoItems(list, els.key, els.canDrop)])
-      } else if (tab === 'chats') {
+      if (tab === 'chats') {
         const list = boardChatList()
         if (els.count) els.count.textContent = String(list.length)
         appendChildren(els.list, [boardChatItems(list, els.key, els.canDrop)])
@@ -270,90 +266,11 @@
       els.list.scrollTop = top
     }
 
-    /* —— ② 大纲右栏：三页签（笔记 / 批注 / 对话） —— */
+    /* —— ② 大纲右栏：两页签（笔记 / 对话） —— 批注不再单独成池：批注引用从批注笔记详情卡拖进规划稿 —— */
 
     function boardRightTabKey() {
       const t = S.ui.boardRightTab
-      return t === 'annos' || t === 'chats' ? t : 'notes'
-    }
-
-    /* —— 批注页签：Zotero 阅读摘录 + 文献引用信息；拖到规划稿落点 = 摘录 + 自动引用 —— */
-
-    function boardAnnoList() {
-      const annos = annotationNotes()
-      const q = String(S.ui.boardAnnoFilter || '').trim().toLowerCase()
-      const srcFilter = String(S.ui.boardAnnoSource || '')
-      const colorFilter = String(S.ui.boardAnnoColor || '')
-      const list = annos.filter(n => {
-        if (srcFilter && annoSourceKeyOf(n) !== srcFilter) return false
-        if (colorFilter && annoColorKeyOf(n) !== colorFilter) return false
-        if (!q) return true
-        const cite = annotationCitationFor(n)
-        return `${n.title || ''} ${annoPlainText(n)} ${(n.tags || []).join(' ')} ${annoWorkLabel(n)} ${(cite && cite.preview) || ''}`.toLowerCase().includes(q)
-      })
-      return list.sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')))
-    }
-
-    function boardAnnoRow(n, key, canDrop) {
-      const archived = projectIsArchived()
-      const canDropNow = canDrop && !archived
-      const active = isActiveLibDetail('note', n.id)
-      const color = noteColorOf(n)
-      const plain = annoPlainText(n)
-      const quote = (clipNoteText(plain, 140)) || '（空批注）'
-      const cite = annotationCitationFor(n)
-      const citeText = cite && cite.preview ? cite.preview : ''
-      const srcText = annoSourceHeading(n)
-      const prom = promotedNoteOfAnnotation(n.id)
-      const row = h('div', {
-        class: 'wd-org-row wd-anno-pool-row' + (active ? ' active' : ''),
-        dataset: { annoId: n.id },
-        draggable: canDropNow ? 'true' : null,
-        title: canDropNow ? '单击打开；拖到规划稿即插入批注引用' : '单击打开',
-      },
-        canDropNow ? h('span', { class: 'wd-drag-handle', 'aria-hidden': 'true' }, ic('grip', 14)) : null,
-        h('div', { class: 'wd-li-main' + (color ? ' wd-anno-pool-main' : ''), style: color ? { borderLeftColor: color } : null },
-          h('div', { class: 't wd-anno-pool-quote' }, quote),
-          h('div', { class: 'wd-anno-pool-src' },
-            color ? colorSwatch(color, 8) : null,
-            h('span', { class: 'wd-anno-pool-work', title: srcText }, srcText || '未知来源'),
-            citeText
-              ? h('span', { class: 'wd-anno-pool-cite', title: '拖进大纲时会自动生成这条引用' }, citeText)
-              : h('span', { class: 'wd-anno-pool-nocite', title: '文献未收录：拖进大纲会插入带来源出处的批注引用链接' }, '文献未收录'),
-          ),
-          (prom || (n.tags || []).length) ? h('div', { class: 's' },
-            prom ? h('span', { class: 'wd-badge wd-badge-ok', title: `已提炼为笔记：${prom.title || '未命名笔记'}` }, '已提炼') : null,
-            (n.tags || []).slice(0, 2).map(t => h('span', null, '#' + t)),
-          ) : null,
-        ),
-        zoteroOpenIconBtn({ kind: 'note', id: n.id, title: '在 Zotero 中打开这条批注（跳到原文所在位置）', className: 'wd-anno-zopen' }),
-      )
-      row.addEventListener('click', e => {
-        const t = e.target
-        if (t && t.closest && t.closest('.wd-anno-zopen')) return
-        openLibDetail('note', n.id)
-      })
-      if (canDropNow) {
-        const orgScope = () => (row.closest ? (row.closest('.wd-org') || rootEl) : rootEl)
-        row.addEventListener('dragstart', e => {
-          row.classList.add('dragging')
-          boardSetDragging(true, orgScope())
-          startMaterialDrag(e, 'annotation', n)
-        })
-        row.addEventListener('dragend', () => {
-          row.classList.remove('dragging')
-          boardClearMark()
-          boardSetDragging(false, orgScope())
-        })
-      }
-      return row
-    }
-
-    function boardAnnoItems(list, key, canDrop) {
-      const all = annotationNotes()
-      if (!all.length) return emptyState({ icon: 'comment', title: '还没有批注', hint: '到 ① 素材的「批注」页导入 Zotero 批注后，可拖进大纲。' })
-      if (!list.length) return emptyState({ icon: 'search', title: '当前筛选下没有批注。' })
-      return list.map(n => boardAnnoRow(n, key, canDrop))
+      return t === 'chats' ? 'chats' : 'notes'
     }
 
     /* —— 对话页签：助手工作区里的会话；拖到规划稿落点 = 插入对话链接 —— */

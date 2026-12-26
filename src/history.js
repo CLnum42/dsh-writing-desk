@@ -198,6 +198,7 @@ export function createHistoryService(store) {
 
   function captureNote(pid, note, { reason = 'before-edit', nextState = null, force = false } = {}) {
     if (!note || !note.id) return { skipped: true, reason: 'no-note' }
+    if (note.kind === 'zotero-annotations') return { skipped: true, reason: 'annotation-note' }
     const current = normalizeNoteState(note)
     if (nextState) {
       const next = normalizeNoteState(nextState)

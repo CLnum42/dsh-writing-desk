@@ -253,10 +253,10 @@
 
 
     function selectedAnnotationIds() {
+      // 批注笔记化后选中集合里存的是批注条目的 annotationId（兼容旧逐条批注笔记 id）
       const ids = []
       for (const id of (S.transient.annoSel || [])) {
-        const n = (S.data.notes || []).find(x => x && x.id === id)
-        if (n && isAnnotationNote(n)) ids.push(id)
+        if (annoCardById(id)) ids.push(id)
       }
       return ids
     }

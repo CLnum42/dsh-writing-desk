@@ -83,6 +83,8 @@ export function annotationToNote(item, annotation, index) {
       annotationType: annotation.type || '',
       page,
       color: annotation.color || '',
+      comment: str(annotation.comment).trim(),
+      sortKey: str(annotation.sortIndex).trim(),
     },
   }
 }

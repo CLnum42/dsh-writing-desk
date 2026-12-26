@@ -9,7 +9,6 @@
  * 纯 Node 测试 / 无运行时环境退回静态渲染（仍展示笔记链接，可检查数据迁移；拖放会追加到 planDoc）。
  */
 
-
 function boardPlanResetEditors() {
   boardPlanCloseSettingsPopover()
   S.transient.boardPlanEditors.clear()
@@ -34,8 +33,9 @@ function boardPlanKey(context, nodeId) {
 
 /* ── 规划稿 doc ↔ 旧字段 ── */
 
+/** 按 id 取笔记 / 批注卡：普通笔记或批注笔记返回笔记；批注条目的 annotationId 返回批注卡（兼容旧逐条批注笔记 id）。 */
 function boardPlanFindNote(noteId) {
-  return (S.data.notes || []).find(n => n && n.id === noteId) || null
+  try { return noteOrAnnoById(noteId) || null } catch { return (S.data.notes || []).find(n => n && n.id === noteId) || null }
 }
 
 function boardPlanNoteAttrs(noteId, prevAttrs) {
@@ -77,25 +77,29 @@ function boardPlanAnnoLabel(n, cite, fallback) {
   return (label || '批注').slice(0, 300)
 }
 
-function boardPlanAnnoAttrs(noteId, prevAttrs) {
-  const n = boardPlanFindNote(noteId)
-  if (!n) {
-    return {
-      noteId: String(noteId || ''),
-      label: String((prevAttrs && prevAttrs.label) || '批注已删除').slice(0, 300),
-      key: String((prevAttrs && prevAttrs.key) || ''),
-      locator: String((prevAttrs && prevAttrs.locator) || ''),
-    }
+function boardPlanAnnoAttrs(annoId, prevAttrs) {
+  const p = prevAttrs || {}
+  // 批注笔记化：anno_ref 的 noteId 指向所属批注笔记（book.id），annotationId 指向其中一条批注；
+  // 旧节点只有 noteId（旧逐条批注笔记 id），通过 legacyNoteId 仍能反查到条目。
+  const legacyOnly = !annoId && (p.noteId || p.annotationId)
+  const lookupId = String(annoId || p.annotationId || p.noteId || '')
+  const n = lookupId ? boardPlanFindNote(lookupId) : null
+  const isCard = !!(n && n.annoEntry)
+  if (!n || (n.kind !== 'zotero-annotation')) {
+    const noteId = String(p.noteId || (n && n.id) || lookupId)
+    const annotationId = String(p.annotationId || (isCard ? n.id : '') || '')
+    const out = { noteId, label: String(p.label || '批注已删除').slice(0, 300), key: String(p.key || ''), locator: String(p.locator || '') }
+    if (annotationId) out.annotationId = annotationId
+    return out
   }
   const cite = annotationCitationFor(n)
   const fallback = annoSourceHeading(n)
   const label = boardPlanAnnoLabel(n, cite, fallback)
-  return {
-    noteId: String(noteId || ''),
-    label,
-    key: String((cite && cite.key) || ''),
-    locator: String((cite && cite.locator) || ''),
-  }
+  const noteId = isCard ? String(n.bookId || p.noteId || '') : String(n.id)
+  const annotationId = isCard ? String(n.id) : (legacyOnly ? '' : '')
+  const out = { noteId, label, key: String((cite && cite.key) || ''), locator: String((cite && cite.locator) || '') }
+  if (annotationId) out.annotationId = annotationId
+  return out
 }
 
 /** 纯文本（保留单换行硬断行、空行分段）→ 规划稿块数组。 */
@@ -217,7 +221,7 @@ function boardPlanDocForNode(node, opts) {
   // 刷新链接快照标题 / 来源（笔记后来改了标题或 AI 摘要也能跟上）
   doc = boardPlanMapRefs(doc, attrs => boardPlanNoteAttrs(attrs.noteId, attrs))
   // 批次 12 修正：旧版 anno_ref 只存了引用出处；按当前批注内容刷新为「“内容”（引用）」
-  doc = boardPlanMapRefs(doc, (attrs, type) => (type === 'anno_ref' ? boardPlanAnnoAttrs(attrs.noteId, attrs) : null), 'anno_ref')
+  doc = boardPlanMapRefs(doc, (attrs, type) => (type === 'anno_ref' ? boardPlanAnnoAttrs(attrs.annotationId || attrs.noteId, attrs) : null), 'anno_ref')
   // 对话标题 / 旧版超长链接文案随打开刷新到统一的 36 字规则
   doc = boardPlanMapRefs(doc, (attrs, type) => (type === 'chat_ref' ? boardPlanChatAttrs(attrs.chatId, attrs) : null), 'chat_ref')
   // 旧逻辑（＋挂到本章 / 关联弹窗）只写 noteIds：补齐到文档末尾，避免笔记不可见

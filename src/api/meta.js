@@ -9,6 +9,7 @@ import { REF_OVERRIDE_FIELD_ORDER, normalizeRefOverrideValue, sameRefOverrideVal
 import { flattenOutline, countWords } from '../outline.js'
 import { summarizeWritingStats } from '../shared/writing-stats.js'
 import { migrateLegacyTopics } from '../legacy-topics.js'
+import { migrateAnnotationNotes } from '../note-annotations.js'
 import { resolveStyleProfile } from '../shared/style-profiles.js'
 import { createProjectRecord, applyProjectPatch } from '../project-service.js'
 import { buildProjectMetaPrompt, parseProjectMetaResult } from '../prompts.js'
@@ -139,6 +140,8 @@ export function createMetaHandlers(shared) {
       return store.withProject(id, async () => {
         const project = mustProject(id)
         migrateLegacyTopics(store, project)
+        // 批注笔记化：旧逐条 zotero-annotation 笔记折叠进每篇文献一条的批注笔记（幂等，写前已备份）
+        migrateAnnotationNotes(store, project, { trash: shared.trash })
         return { project, stats: projectStats(project), assistantThreads: normalizeAiThreads(store.getAiThreads(id)), reviewList: normalizeReviewList(store.getReviewList(id)) }
       })
     },

@@ -2,6 +2,7 @@ import { HttpError } from './http.js'
 import { notePreviewText } from './util.js'
 import { flattenOutline } from './outline.js'
 import { runAiText } from './ai-run.js'
+import { resolveAnnotationsByIds } from './note-annotations.js'
 import { summarizeNote } from './note-service.js'
 import { buildNoteLinkPrompt, parseNoteLinkSuggestions, buildKeypointsPrompt, parseNoteKeypoints, buildReadingSummaryPrompt, parseReadingSummary } from './prompts.js'
 
@@ -96,31 +97,30 @@ export async function runReadingSummary({ store, ctx, project, id, body, getAppA
   const ids = [...new Set((Array.isArray(body && body.annotationIds) ? body.annotationIds : []).filter(x => typeof x === 'string' && x))]
   if (ids.length < 2) throw new HttpError(400, '至少选择 2 条批注才能合并为阅读小结')
   if (ids.length > 20) throw new HttpError(400, '一次最多合并 20 条批注')
+  // 批注笔记化后批注不再各自是一条笔记：按 annotationId 从各文献批注笔记（兼容旧逐条笔记）里解析条目
   const notes = store.getNotes(id)
-  const byId = new Map(notes.map(n => [n.id, n]))
-  const selected = ids.map(nid => byId.get(nid)).filter(n => n && n.kind === 'zotero-annotation')
+  const selected = resolveAnnotationsByIds(notes, ids)
   if (selected.length < 2) throw new HttpError(400, '所选批注不存在或不足 2 条')
   const refs = store.getEffectiveRefs(id)
   const refByKey = new Map(refs.map(r => [r.key, r]))
-  const workOf = n => {
-    const key = n.source && n.source.itemKey
+  const workOf = key => {
     const r = key ? refByKey.get(key) : null
     return (r && (r.shortTitle || r.title)) || (key ? `条目 ${key}` : '未知文献')
   }
   const ANNO_TYPE = { highlight: '高亮', underline: '下划线', note: '批注', text: '文本', image: '图片', ink: '手写' }
   let budget = 12000
   const annotations = []
-  for (const n of selected) {
-    const quote = notePreviewText(n.content, 900).replace(/\s+/g, ' ').trim()
+  for (const a of selected) {
+    const quote = notePreviewText(a.quote, 900).replace(/\s+/g, ' ').trim()
     if (!quote) continue
     const clipped = quote.length > Math.max(160, Math.min(900, budget)) ? quote.slice(0, Math.max(160, Math.min(900, budget))) + '…' : quote
     budget -= clipped.length
     annotations.push({
-      id: n.id,
+      id: a.annotationId,
       quote: clipped,
-      work: workOf(n),
-      page: Number(n.source && n.source.page) > 0 ? Number(n.source.page) : 0,
-      typeLabel: ANNO_TYPE[String((n.source && n.source.annotationType) || 'highlight').toLowerCase()] || '批注',
+      work: workOf(a.itemKey),
+      page: Number(a.page) > 0 ? Number(a.page) : 0,
+      typeLabel: ANNO_TYPE[String(a.type || 'highlight').toLowerCase()] || '批注',
     })
     if (budget <= 0) break
   }

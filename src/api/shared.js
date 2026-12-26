@@ -1,5 +1,6 @@
 import { HttpError } from '../http.js'
 import { summarizeWritingStats } from '../shared/writing-stats.js'
+import { annotationCounts } from '../note-annotations.js'
 
 export function createShared(ctx, store, zotero, trash, backup, history, git) {
   const mustProject = id => {
@@ -23,8 +24,10 @@ export function createShared(ctx, store, zotero, trash, backup, history, git) {
   const projectStats = project => {
     const stats = store.getOutlineStats(project.id)
     const notes = store.getNotes(project.id)
-    const annotationCount = notes.filter(n => n && n.kind === 'zotero-annotation').length
-    const noteCount = Math.max(0, notes.length - annotationCount)
+    const counts = annotationCounts(notes)
+    const annotationCount = counts.annotationCount
+    const annotationNoteCount = counts.annotationNoteCount
+    const noteCount = counts.noteCount
     let rhythm = { todayWords: 0, streakDays: 0 }
     try { rhythm = summarizeWritingStats(store.getWritingStats(project.id)) } catch { /* 统计损坏不影响项目打开 */ }
     return {
@@ -34,6 +37,7 @@ export function createShared(ctx, store, zotero, trash, backup, history, git) {
       targetWords: stats.targetWords,
       noteCount,
       annotationCount,
+      annotationNoteCount,
       fileCount: store.getFiles(project.id).length,
       refCount: store.getRefs(project.id).length,
       versionCount: store.getVersionIndex(project.id).length,

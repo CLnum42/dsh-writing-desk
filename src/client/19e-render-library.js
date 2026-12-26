@@ -1,4 +1,4 @@
-    /* ───────────────────────── render: library mode (notes / annos / refs / files) ───────────────────────── */
+    /* ───────────────────────── render: library mode (notes / refs / chats) ───────────────────────── */
 
 
     function renderLibrary() {
@@ -9,19 +9,18 @@
 
     function buildLibraryInner() {
       // 旧偏好 / 旧状态里的 libTab='files'（已下线的「资料」页签）统一回落到笔记页。
-      if (!['notes', 'annos', 'refs', 'chats'].includes(S.ui.libTab)) S.ui.libTab = 'notes'
-      // ① 素材分四类：笔记（写作者输出）| 批注（Zotero 原始阅读痕迹）| 文献（Zotero 文献池）| 对话（助手会话记录）。
+      if (!['notes', 'refs', 'chats'].includes(S.ui.libTab)) S.ui.libTab = 'notes'
+      // ① 素材分三类：笔记（我的笔记 + 批注笔记）| 文献（Zotero 文献池）| 对话（助手会话记录）。批注笔记化后不再有顶层「批注」类别。
       // 项目内部附件（正文插图 / 图片笔记的原图）仍存于 files/，不再作为对外的「资料」素材类别露出。
       const board = S.ui.libTab === 'notes' && S.ui.noteView === 'board'
-      const onAnnos = S.ui.libTab === 'annos'
       const onRefs = S.ui.libTab === 'refs'
       const onChats = S.ui.libTab === 'chats'
-      const notesList = (S.ui.libTab === 'notes' && !board) || onAnnos
-      const rightLabel = onChats ? '对话' : onRefs ? '文献' : onAnnos ? '批注' : '笔记'
+      const notesList = S.ui.libTab === 'notes' && !board
+      const rightLabel = onChats ? '对话' : onRefs ? '文献' : '笔记'
       const detailHeadHost = !board && S.ui.libDetail && S.ui.libDetail.kind !== 'chat' ? libDetailHeadHost(S.ui.libDetail) : null
       const detail = !board && S.ui.libDetail ? renderLibDetail({ headHost: detailHeadHost, backLabel: rightLabel, onBack: () => { void closeLibDetail() } }) : null
       const detailEmpty = !board && !S.ui.libDetail
-        ? (onChats ? renderChatDetailEmpty() : onRefs ? renderRefDetailEmpty() : onAnnos ? renderAnnoDetailEmpty() : renderNoteDetailEmpty())
+        ? (onChats ? renderChatDetailEmpty() : onRefs ? renderRefDetailEmpty() : renderNoteDetailEmpty())
         : null
       // 批次 12：素材页四个页签左栏统一由同一份状态驱动（旧字段 noteNavOpen / refNavOpen 仅保留兼容）
       // 开关已按组（① 素材 / ②③④）：旧字段只属于素材组，② 大纲不参与这个与运算，否则素材收起的左栏会连累大纲
@@ -32,7 +31,7 @@
       const navCollapsed = S.ui.leftOpen === false
       const rightOpen = S.ui.rightOpen !== false
       const awDock = assistantV2DockedRail()
-      const tabContent = board ? renderNotesTab() : (onChats ? renderChatsTab() : onRefs ? renderRefsTab() : onAnnos ? renderAnnotationsTab() : renderNotesTab())
+      const tabContent = board ? renderNotesTab() : (onChats ? renderChatsTab() : onRefs ? renderRefsTab() : renderNotesTab())
       let bodyChildren
       if (board) {
         bodyChildren = [tabContent]
@@ -53,7 +52,7 @@
             ? h('div', { class: 'wd-lib-right wd-pane-right', style: { width: paneWidthPx('right') + 'px', flexBasis: paneWidthPx('right') + 'px' } },
                 renderPaneHeader({
                   title: rightLabel, className: 'wd-lib-right-head',
-                  // 详情打开时，栏头标题「笔记 / 批注 / 文献 / 对话」本身就是返回列表的按钮（不再另设返回箭头）
+                  // 详情打开时，栏头标题「笔记 / 文献 / 对话」本身就是返回列表的按钮（不再另设返回箭头）
                   onTitleClick: S.ui.libDetail ? () => { void closeLibDetail() } : null,
                   titleTitle: S.ui.libDetail ? ('返回' + rightLabel + '列表') : rightLabel,
                   actions: detailHeadHost,
@@ -86,18 +85,16 @@
       return renderPaneHeader({ title: '素材', className: 'wd-note-nav-head-u' })
     }
 
-    /** 左栏四类导航：笔记 / 批注 / 文献 / 对话（图标 + 名称 + 计数）。 */
+    /** 左栏三类导航：笔记 / 文献 / 对话（图标 + 名称 + 计数）。批注笔记算在「笔记」里，用类型筛选切换。 */
     function libCategoryNav() {
       const notePool = authorNotes()
-      const annoPool = annotationNotes()
       const counts = inboxCounts()
       const defs = [
         ['notes', '笔记', notePool.length, 'note', `全部笔记 ${notePool.length} 条（收件箱 ${counts.inbox} · 已整理 ${counts.processed} · 已挂章节 ${counts.linked}）`],
-        ['annos', '批注', annoPool.length, 'comment', `批注：Zotero 原始阅读痕迹 ${annoPool.length} 条；转为笔记后写判断。`],
         ['refs', '文献', (S.data.refs || []).length, 'book', '项目文献池：同步、引用范围、检查与导出。'],
         ['chats', '对话', (libChatsEnabled() && libChatsWorkspace()) ? (libChatsWorkspace().sessions || []).length : 0, 'spark', '与 AI 的对话记录；可继续对话或存为笔记，不作引用证据。'],
       ]
-      return h('div', { class: 'wd-lib-cats', role: 'tablist', 'aria-label': '素材类别：笔记 / 批注 / 文献 / 对话', 'aria-orientation': 'vertical' },
+      return h('div', { class: 'wd-lib-cats', role: 'tablist', 'aria-label': '素材类别：笔记 / 文献 / 对话', 'aria-orientation': 'vertical' },
         defs.map(([key, label, count, icon, tip]) => h('button', {
           class: 'wd-note-nav-item wd-lib-cat wd-lib-cat-' + key + (S.ui.libTab === key ? ' active' : ''),
           type: 'button', role: 'tab', dataset: { libCat: key },
@@ -203,14 +200,11 @@
       if (!sel.size) return null
       const label = kind === 'note' ? '笔记' : '资料'
       const poolCount = kind === 'note' ? [...sel].filter(id => noteHasSourcePool(S.data.notes.find(n => n.id === id))).length : 0
-      const mergeGroups = kind === 'note' ? mergeGroupsForSelection() : []
-      const mergeCount = mergeGroups.length
       const moreShown = kind === 'note' && S.transient.noteShownIds.length > sel.size
       const picked = kind === 'note' ? [...sel].map(id => (S.data.notes || []).find(n => n.id === id)).filter(Boolean) : []
       const inboxN = picked.filter(noteInInbox).length
       const moreItems = []
       if (moreShown) moreItems.push({ label: `全选当前 ${S.transient.noteShownIds.length} 条`, icon: 'check', onClick: () => { for (const id of S.transient.noteShownIds) sel.add(id); rebuild() } })
-      if (kind === 'note') moreItems.push({ label: mergeCount ? `合并同页（${mergeCount} 组）` : '合并同页', icon: 'merge', disabled: !mergeCount, onClick: () => batchMergeSamePage() })
       if (kind === 'note') moreItems.push({ label: '退回未导入', icon: 'up', disabled: !poolCount, onClick: () => batchReturnToPool() })
       moreItems.push({ divider: true })
       moreItems.push({ label: `删除所选${label}…`, icon: 'trash', onClick: () => batchDeleteMaterials(kind) })
@@ -224,7 +218,7 @@
           'aria-label': inboxN ? '标为已整理' : '移回收件箱',
           onClick: () => batchSetNotesProcessed(picked.filter(n => inboxN ? noteInInbox(n) : !noteInInbox(n)), inboxN > 0),
         }, ic('check', 13)) : null,
-        h('button', { class: 'wd-btn wd-btn-sm wd-batch-ico', type: 'button', title: '更多批量操作：全选当前 / 合并同页 / 退回未导入 / 删除', 'aria-label': '更多批量操作', 'aria-haspopup': 'menu', onClick: e => { e.stopPropagation(); openMenu(e.currentTarget, moreItems, 'left') } }, ic('more', 13)),
+        h('button', { class: 'wd-btn wd-btn-sm wd-batch-ico', type: 'button', title: '更多批量操作：全选当前 / 退回未导入 / 删除', 'aria-label': '更多批量操作', 'aria-haspopup': 'menu', onClick: e => { e.stopPropagation(); openMenu(e.currentTarget, moreItems, 'left') } }, ic('more', 13)),
         h('span', { class: 'grow' }),
         h('button', { class: 'wd-btn wd-btn-sm wd-batch-ico', type: 'button', title: kind === 'note' ? '取消选择并退出选择模式' : '取消选择', 'aria-label': '取消选择', onClick: () => { sel.clear(); if (kind === 'note') S.transient.noteSelectMode = false; rebuild() } }, ic('close', 12)),
       )
@@ -249,7 +243,7 @@
       if (!n) return 'local'
       if (n.kind === 'file-block') return 'file'
       if (n.kind === 'image-note') return 'image'
-      if (n.kind === 'zotero-note' || n.kind === 'zotero-annotation') return n.kind
+      if (n.kind === 'zotero-note') return n.kind
       if (n.kind === 'ai-chat') return 'ai-chat'
       return 'local'
     }
@@ -347,11 +341,10 @@
     function notePassesBoardFilter(n, q) {
       const k = S.ui.noteKindFilter
       if (k === 'zotero-note' && n.kind !== 'zotero-note') return false
-      if (k === 'zotero-annotation' && n.kind !== 'zotero-annotation') return false
       if (k === 'file' && n.kind !== 'file-block') return false
       if (k === 'image' && n.kind !== 'image-note') return false
       if (k === 'ai-chat' && n.kind !== 'ai-chat') return false
-      if (k === 'local' && (n.kind === 'zotero-note' || n.kind === 'zotero-annotation' || n.kind === 'file-block' || n.kind === 'image-note' || n.kind === 'ai-chat')) return false
+      if (k === 'local' && (n.kind === 'zotero-note' || n.kind === 'zotero-annotation' || n.kind === 'zotero-annotations' || n.kind === 'file-block' || n.kind === 'image-note' || n.kind === 'ai-chat')) return false
       const cf = S.ui.noteColorFilter
       if (cf && noteColorKeyOf(n) !== cf) return false
       return noteSearchPasses(n, q)

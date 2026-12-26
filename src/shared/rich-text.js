@@ -99,9 +99,11 @@ function richPushInline(out, node) {
     const label = String(node.attrs && node.attrs.label != null ? node.attrs.label : '').replace(/[|[\]\n]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 300) || '批注'
     const key = String(node.attrs && node.attrs.key != null ? node.attrs.key : '').replace(/[|[\]\n]/g, '').trim().slice(0, 200)
     const locator = String(node.attrs && node.attrs.locator != null ? node.attrs.locator : '').replace(/[|[\]\n]/g, '').trim().slice(0, 60)
+    const annotationId = String(node.attrs && node.attrs.annotationId != null ? node.attrs.annotationId : '').replace(/[|[\]\n]/g, '').trim().slice(0, 120)
     const attrs = { noteId, label }
     if (key) attrs.key = key
     if (locator) attrs.locator = locator
+    if (annotationId) attrs.annotationId = annotationId
     out.push({ type: 'anno_ref', attrs })
     return
   }
@@ -123,7 +125,7 @@ function richExpandLegacyMarkers(text, marks) {
   const src = String(text == null ? '' : text)
   if (!/\[\[cite:|\[\[xref:|\[\[note:|\[\[chat:|\[\[anno:|\[\^\d/.test(src)) return [{ type: 'text', text: src, marks }]
   const out = []
-  const re = /\[\[cite:([^\[\]\n]+)\]\]|\[\[xref:([^|[\]\n]+)\|([^\[\]\n]*)\]\]|\[\^(\d{1,4})\]|\[\[note:([^|[\]\n]+)\|([^\[\]\n]*)(?:\|([^\[\]\n]*))?\]\]|\[\[chat:([^|[\]\n]+)\|([^\[\]\n]*)\]\]|\[\[anno:([^|[\]\n]+)\|([^\[\]\n]*)(?:\|([^\[\]\n]*)(?:\|([^\[\]\n]*))?)?\]\]/g
+  const re = /\[\[cite:([^\[\]\n]+)\]\]|\[\[xref:([^|[\]\n]+)\|([^\[\]\n]*)\]\]|\[\^(\d{1,4})\]|\[\[note:([^|[\]\n]+)\|([^\[\]\n]*)(?:\|([^\[\]\n]*))?\]\]|\[\[chat:([^|[\]\n]+)\|([^\[\]\n]*)\]\]|\[\[anno:([^|[\]\n]+)\|([^\[\]\n]*)(?:\|([^\[\]\n]*)(?:\|([^\[\]\n]*)(?:\|([^\[\]\n]*))?)?)?\]\]/g
   let last = 0
   let m
   while ((m = re.exec(src))) {
@@ -158,6 +160,7 @@ function richExpandLegacyMarkers(text, marks) {
       const attrs = { noteId: m[10], label: m[11] || '批注' }
       if (m[12]) attrs.key = m[12]
       if (m[13]) attrs.locator = m[13]
+      if (m[14]) attrs.annotationId = m[14]
       out.push({ type: 'anno_ref', attrs })
     }
     last = re.lastIndex
@@ -498,7 +501,8 @@ function richInlineToMarkdown(nodes) {
       const lb = String(n.attrs && n.attrs.label || '批注')
       const key = String(n.attrs && n.attrs.key || '')
       const loc = String(n.attrs && n.attrs.locator || '')
-      out += `[[anno:${id}|${lb}${key || loc ? `|${key}` : ''}${loc ? `|${loc}` : ''}]]`
+      const aid = String(n.attrs && n.attrs.annotationId || '')
+      out += `[[anno:${id}|${lb}${key || loc || aid ? `|${key}` : ''}${loc || aid ? `|${loc}` : ''}${aid ? `|${aid}` : ''}]]`
       continue
     }
     if (n.type === 'citation') {
@@ -838,7 +842,8 @@ function richInlineNodesToHtml(nodes) {
       const lb = esc(n.attrs && n.attrs.label || '批注')
       const key = String(n.attrs && n.attrs.key || '')
       const loc = String(n.attrs && n.attrs.locator || '')
-      out += `<span class="wd-rd-anno" data-anno-ref="1" data-anno-id="${id}" data-anno-label="${lb}"${key ? ` data-anno-key="${esc(key)}"` : ''}${loc ? ` data-anno-locator="${esc(loc)}"` : ''}>${lb}</span>`
+      const aid = String(n.attrs && n.attrs.annotationId || '')
+      out += `<span class="wd-rd-anno" data-anno-ref="1" data-anno-id="${id}" data-anno-label="${lb}"${key ? ` data-anno-key="${esc(key)}"` : ''}${loc ? ` data-anno-locator="${esc(loc)}"` : ''}${aid ? ` data-anno-annotation-id="${esc(aid)}"` : ''}>${lb}</span>`
       continue
     }
     if (n.type === 'citation') {
@@ -991,12 +996,13 @@ function richParseInlineMd(text, activeMarks = []) {
       }
     }
     if (ch === '[' && s.startsWith('[[anno:', i)) {
-      const m = /^\[\[anno:([^|[\]\n]+)\|([^\[\]\n]*)(?:\|([^\[\]\n]*)(?:\|([^\[\]\n]*))?)?\]\]/.exec(s.slice(i))
+      const m = /^\[\[anno:([^|[\]\n]+)\|([^\[\]\n]*)(?:\|([^\[\]\n]*)(?:\|([^\[\]\n]*)(?:\|([^\[\]\n]*))?)?)?\]\]/.exec(s.slice(i))
       if (m) {
         flush()
         const attrs = { noteId: m[1], label: m[2] || '批注' }
         if (m[3]) attrs.key = m[3]
         if (m[4]) attrs.locator = m[4]
+        if (m[5]) attrs.annotationId = m[5]
         richPushInline(out, { type: 'anno_ref', attrs })
         i += m[0].length
         continue

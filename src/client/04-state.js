@@ -38,7 +38,7 @@
         writingCalendarProject: 'all', // 首页写作记录：按项目筛选（'all' = 全部项目）
         writingCalendarDay: '',        // 首页写作记录：当前点开明细的日期 YYYY-MM-DD
         mode: 'write',            // 'write' | 'library'
-        libTab: 'notes',          // ① 素材页签：notes（写作者的笔记）| annos（Zotero 批注）| refs（文献）| chats（对话）
+        libTab: 'notes',          // ① 素材页签：notes（笔记，含我的笔记 / 批注笔记两种范围）| refs（文献）| chats（对话）
         leftOpen: true,
         rightOpen: true,
         focusMode: false,
@@ -65,16 +65,16 @@
         noteSourceFilters: [],     // ① 笔记来源筛选（可多选，组内 OR）：zotero-note | file | image | local（批注不在此池）
         noteChapterFilter: '',     // ① 笔记章节归属筛选：'' = 不限；'__none__' = 未挂章节；其它 = 章节节点 id
         noteNavOpen: true,         // ① 笔记左栏分类目录是否展开（按项目记住；窄窗口自动改为抽屉）
-        noteKindFilter: 'all',    // ① 笔记左栏「类型」/ ② 大纲右栏类型筛选：all | zotero-note | zotero-annotation | file | image | local
+        noteKindScope: 'mine',    // ① 笔记左栏「类型」范围：mine（我的笔记，默认）| annotations（批注笔记：每篇文献一条只读派生笔记）
+        noteKindFilter: 'all',    // ① 笔记左栏「类型」/ ② 大纲右栏类型筛选：all | zotero-note | file | image | local
         noteSort: 'updated',      // ① 笔记排序：updated | title | page
         noteGroupBy: 'source',     // ① 笔记「全部」时的分组：none | source（按来源文献）| color（按颜色）；选中任一主分类后自动平铺
         noteColorFilter: '',       // ① 笔记左栏「颜色」/ ② 大纲右栏：只看某个颜色（hex）或 'none'（无颜色）；'' = 全部
+        annoDetailColor: '',      // 批注笔记详情卡：按颜色筛条目
+        annoDetailType: '',       // 批注笔记详情卡：按类型筛条目（highlight / underline / note / text）
         noteView: 'list',         // ① 笔记 / ② 大纲呈现：list（① 笔记）| board（② 大纲：左大纲 / 中统一规划稿编辑器 / 右全部笔记）
         boardHideUsed: false,     // ② 大纲右栏：隐藏已经挂到章节的笔记（只看未归类）
-        boardRightTab: 'notes',   // ② 大纲右栏页签：notes（笔记，默认）| annos（批注）| chats（对话）
-        boardAnnoFilter: '',      // ② 大纲右栏「批注」页签：关键词筛选
-        boardAnnoSource: '',      // ② 大纲右栏「批注」：按文献筛选（itemKey 或 '__unknown__'；'' = 全部）
-        boardAnnoColor: '',       // ② 大纲右栏「批注」：按颜色筛选（hex 或 'none'；'' = 全部）
+        boardRightTab: 'notes',   // ② 大纲右栏页签：notes（笔记，默认）| chats（对话）；批注不再单独成池，批注引用从批注笔记详情卡插入
         boardChatFilter: '',      // ② 大纲右栏「对话」页签：关键词筛选
         boardChatScope: 'all',    // ② 大纲右栏「对话」：对象范围 all | chapter | full | material | project | starred
         orgPicked: false,         // ② 大纲是否已在左栏显式点选过章节（没点过就不预设投放目标；选中项与 ③ 章节页共用 selectedChapterId）
@@ -96,12 +96,6 @@
         shellOverlay: true,        // 自动收起 DSH 侧栏；可在「设置 → 写作习惯」关闭
         focusPane: '',             // #17 专注模式覆盖面板：'' | 'left' | 'right'
         lastSettingsPanel: '',
-        annoNavOpen: true,
-        annoSourceFilter: '',
-        annoColorFilter: '',
-        annoTypeFilter: '',
-        annoCollapsed: {},
-        annoPid: '',
         textLintFilter: 'all',
         inlineLint: false,        // P0-3 行内体检标记：默认关闭；开启后 ③ 正文用细下划线标出术语 / 标点 / 用字问题
         aiChatMode: 'chapter',
@@ -147,8 +141,9 @@
         noteSel: new Set(),       // 素材页·笔记：多选
         noteSelectMode: false,    // 素材页·笔记：选择模式（顶栏「选择」开启，行前才显示复选框）
         fileSel: new Set(),       // 素材页·资料文件：多选
-        annoSel: new Set(),       // 素材页·批注：多选（用于合并为阅读小结）
-        annoSelectMode: false,    // 素材页·批注：选择模式（行前显示复选框）
+        annoSel: new Set(),       // 批注笔记详情卡：多选条目（用于合并为阅读小结）
+        annoSelectMode: false,    // 批注笔记详情卡：选择模式（条目行前显示复选框）
+        annoAnchor: '',           // 点批注引用跳到批注笔记详情时要定位 / 高亮的那条批注 annotationId
         dragChapterId: null,      // 大纲拖拽中的章节 id
         preview: null,            // AI 结果预览
         bodyFocusId: null,        // 正文视图里当前聚焦的那一节（与 selectedChapterId 同步，渲染时用）

@@ -7,14 +7,10 @@
      * 草稿必须活在 DOM 之外；切换条目 / 切换页签 / 关闭详情时先自动保存，保存失败则停留在原处。
      */
 
-    /** 详情对应的页签：文献落「文献」；Zotero 批注落「批注」；对话落「对话」；其余笔记落「笔记」。 */
-    function libDetailTabOf(kind, id) {
+    /** 详情对应的页签：文献落「文献」；对话落「对话」；其余（含批注笔记）落「笔记」。 */
+    function libDetailTabOf(kind) {
       if (kind === 'ref') return 'refs'
       if (kind === 'chat') return 'chats'
-      if (kind === 'note' && id) {
-        const n = (S.data.notes || []).find(x => x.id === id)
-        if (n && isAnnotationNote(n)) return 'annos'
-      }
       return 'notes'
     }
 
@@ -72,6 +68,7 @@
       if (S.transient.libDetailState && S.transient.libDetailState.kind === 'note' && S.transient.libDetailState.id === d.id && (d.id || S.transient.libDetailState.isNew)) return true
       const n = d.id ? S.data.notes.find(x => x.id === d.id) : null
       if (d.id && !n) { S.ui.libDetail = null; S.transient.libDetailState = null; return false }
+      if (n && isAnnotationNote(n)) { S.transient.libDetailState = null; return true }   // 批注笔记只读：没有可编辑草稿
       const content = n && n.content !== undefined ? n.content : ''
       const doc = n && n.doc ? normalizeRichDoc(n.doc) : legacyContentToRichDoc(content)
       S.transient.libDetailState = {
@@ -122,7 +119,7 @@
       if (kind === 'note' || kind === 'anno') {
         const n = (S.data.notes || []).find(x => x && x.id === id)
         if (!n) { toast(kind === 'anno' ? '这条批注已不存在' : '这条笔记已不存在', 'warn'); return false }
-        S.ui.boardRightTab = isAnnotationNote(n) ? 'annos' : 'notes'
+        S.ui.boardRightTab = 'notes'
       } else if (kind === 'chat') {
         S.ui.boardRightTab = 'chats'
       } else if (kind === 'ref') {
@@ -189,12 +186,17 @@
       releaseLibDetailBlob()
       S.transient.libDetailState = null
       const nextTab = libDetailTabOf(kind, targetId)
-      // ② 大纲（noteView=board）右栏打开任何详情都留在右栏：保持 libTab='notes'，绝不切去 annos / chats / refs（否则整页跳回 ① 素材而顶栏仍显示「大纲」）
+      // ② 大纲（noteView=board）右栏打开任何详情都留在右栏：保持 libTab='notes'，绝不切去 chats / refs（否则整页跳回 ① 素材而顶栏仍显示「大纲」）
       const keepBoardTab = S.ui.mode === 'library' && S.ui.noteView === 'board'
       if (!keepBoardTab && S.ui.libTab !== nextTab) {
         S.ui.noteFilter = ''
         S.ui.noteColorFilter = ''
         resetNoteSearch()
+      }
+      // 打开另一篇批注笔记：清掉上一篇的条目筛选 / 多选态；打开时顺手把「新增」标记清掉并刷新本地数据
+      if (kind === 'note' && targetId && !(cur && cur.kind === 'note' && cur.id === targetId)) {
+        const targetNote = (S.data.notes || []).find(n => n.id === targetId)
+        if (targetNote && isAnnotationBook(targetNote)) openAnnotationBookPrep(targetNote)
       }
       S.ui.libDetail = { kind, id: targetId }
       S.ui.libTab = keepBoardTab ? 'notes' : nextTab
@@ -228,7 +230,7 @@
     }
 
     async function switchLibTab(k) {
-      const nextTab = k === 'refs' ? 'refs' : k === 'annos' ? 'annos' : k === 'chats' ? 'chats' : 'notes'   // 只认「笔记」「批注」「文献」「对话」四个页签（旧偏好里的 files 统一落到笔记）
+      const nextTab = k === 'refs' ? 'refs' : k === 'chats' ? 'chats' : 'notes'   // 只认「笔记」「文献」「对话」三个页签（旧偏好里的 files / annos 统一落到笔记）
       const onBoard = S.ui.mode === 'library' && S.ui.noteView === 'board'
       if (S.ui.libTab === nextTab && !onBoard) return
       if (!(await flushLibDetailNote())) return
@@ -239,9 +241,11 @@
       const navOn = S.ui.leftOpen !== false
       S.ui.noteNavOpen = navOn
       S.ui.refNavOpen = navOn
-      if (nextTab !== 'notes' && S.transient.noteSelectMode) { S.transient.noteSelectMode = false; S.transient.noteSel.clear() }
-      if (nextTab !== 'annos' && S.transient.annoSelectMode) { S.transient.annoSelectMode = false; if (S.transient.annoSel && S.transient.annoSel.clear) S.transient.annoSel.clear() }
-      // 在 ② 大纲里点子页签 = 回到 ① 素材的对应页签（否则顶栏还停在「大纲」而内容已经变成文献 / 批注）
+      S.transient.noteSelectMode = false
+      if (S.transient.noteSel && S.transient.noteSel.clear) S.transient.noteSel.clear()
+      S.transient.annoSelectMode = false
+      if (S.transient.annoSel && S.transient.annoSel.clear) S.transient.annoSel.clear()
+      // 在 ② 大纲里点子页签 = 回到 ① 素材的对应页签（否则顶栏还停在「大纲」而内容已经变成文献 / 对话）
       if (onBoard) S.ui.noteView = 'list'
       // 三个页签各有自己的筛选语义：切换时清掉共用的关键词 / 颜色，避免把笔记筛选带进批注或反过来
       S.ui.noteFilter = ''
@@ -278,13 +282,6 @@
       )
     }
 
-    /** ① 批注右栏空状态：不提供「新建」（批注只来自 Zotero），只留一句短标题。 */
-    function renderAnnoDetailEmpty() {
-      return h('section', { class: 'wd-lib-detail wd-lib-detail-empty', 'aria-label': '批注阅读' },
-        emptyState({ icon: 'comment', title: '从中间选一条批注', block: true }),
-      )
-    }
-
     function renderLibDetail(opts = {}) {
       if (!syncLibDetailState()) return null
       const d = S.ui.libDetail
@@ -295,7 +292,8 @@
       if (d.kind === 'chat') return renderChatDetail(d.id)
       if (d.kind === 'note') {
         const note = d.id ? (S.data.notes || []).find(n => n.id === d.id) : null
-        if (note && isAnnotationNote(note)) return renderAnnotationDetail(backLabel, note, headHost, onBack)
+        if (note && isAnnotationBook(note)) return renderAnnotationBookDetail(backLabel, note, headHost, onBack)
+        if (note && isAnnotationNote(note)) return renderAnnotationBookDetail(backLabel, note, headHost, onBack)
         return renderNoteDetail(backLabel, headHost, onBack)
       }
       return renderRefDetail(d.id, backLabel, headHost, onBack)

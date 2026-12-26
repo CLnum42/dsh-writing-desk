@@ -545,18 +545,14 @@
       if (wantMedia) hookNoteZoteroMedia(st, note, shotsHost, headRefsHost)
       return detailEl
     }
-    /* —— 批注：右侧阅读与「转为笔记」 —— */
-
-    /**
-     * 把一条 Zotero 批注提炼成笔记：新建一条本地笔记，带入原文引文、来源、页码，
-     * 留出「我的判断」空白；并用 fromAnnotationId 记住来源，便于标注「已提炼」。
-     */
-    async function convertAnnotationToNote(annoId) {
+    /* —— 批注：转为笔记 —— */
+async function convertAnnotationToNote(annoId) {
       if (!S.data.project || !annoId) return false
       const existing = promotedNoteOfAnnotation(annoId)
       if (existing) return openLibDetail('note', existing.id)
-      const full = (await ensureNoteFull(annoId)) || (S.data.notes || []).find(n => n.id === annoId)
-      if (!full) return false
+      // 批注笔记化后批注不再各是一条笔记：按 annotationId 从所属文献的批注笔记里取这条批注卡
+      const full = annoCardById(annoId)
+      if (!full) { toast('找不到这条批注', 'warn'); return false }
       const work = annoWorkLabel(full)
       const page = annoPageOf(full)
       const quote = noteReadableText(noteText(full)).trim()
@@ -571,7 +567,7 @@
             title,
             content,
             tags: Array.isArray(full.tags) ? full.tags : [],
-            fromAnnotationId: full.id,
+            fromAnnotationId: annoId,
           })
         const note = r && r.note
         if (!note) throw new Error('服务端没有返回新笔记')

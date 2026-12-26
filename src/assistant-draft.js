@@ -8,6 +8,7 @@
 import { flattenOutline } from './outline.js'
 import { notePreviewText } from './util.js'
 import { cleanLabel, cleanText, planPlainOf } from './assistant-retrieval-index.js'
+import { isAnnotationNote, isLegacyAnnotationNote, annotationEntriesOf, findAnnotationEntry } from './note-annotations.js'
 
 const DRAFT_PLAN_MAX_CHARS = 12000
 export const DRAFT_LINKED_NOTE_CHARS = 6000
@@ -43,7 +44,11 @@ function linkedIdsOf(node) {
     const t = n.type
     const a = n.attrs && typeof n.attrs === 'object' ? n.attrs : {}
     if (t === 'note_ref' && a.noteId) { const k = `note|${a.noteId}`; if (!seen.has(k)) { seen.add(k); out.note.push(String(a.noteId)) } }
-    if (t === 'anno_ref' && a.noteId) { const k = `anno|${a.noteId}`; if (!seen.has(k)) { seen.add(k); out.anno.push(String(a.noteId)) } }
+    if (t === 'anno_ref' && a.noteId) {
+      const annotationId = a.annotationId ? String(a.annotationId) : ''
+      const k = `anno|${a.noteId}|${annotationId}`
+      if (!seen.has(k)) { seen.add(k); out.anno.push({ noteId: String(a.noteId), annotationId }) }
+    }
     if (t === 'chat_ref' && a.chatId) { const k = `chat|${a.chatId}`; if (!seen.has(k)) { seen.add(k); out.chat.push(String(a.chatId)) } }
     for (const c of Array.isArray(n.content) ? n.content : []) walk(c)
   }
@@ -54,7 +59,7 @@ function linkedIdsOf(node) {
       const key = `${m[1]}|${m[2]}`
       if (seen.has(key)) continue
       seen.add(key)
-      out[m[1]].push(m[2])
+      out[m[1]].push(m[1] === 'anno' ? { noteId: m[2], annotationId: '' } : m[2])
     }
   }
   return out
@@ -87,10 +92,30 @@ export function collectDraftMaterials(store, data, chapterId) {
     if (!note) { missingLinked.push({ kind: 'note', id }); continue }
     push('note', id, note.title || '笔记', notePlain(note), DRAFT_LINKED_NOTE_CHARS)
   }
-  for (const id of ids.anno) {
-    const note = notes.find(n => n && String(n.id) === id)
-    if (!note) { missingLinked.push({ kind: 'annotation', id }); continue }
-    push('annotation', id, note.title || '批注', notePlain(note), DRAFT_LINKED_ANNO_CHARS)
+  for (const ref of ids.anno) {
+    // 新插入的 anno_ref：noteId 指向批注笔记 + annotationId 指向其中一条；旧节点只有 noteId（旧逐条批注笔记 id）
+    const fallback = findAnnotationEntry(notes, ref.annotationId)
+    const note = notes.find(n => n && String(n.id) === ref.noteId) || (fallback && fallback.note) || null
+    if (!note) { missingLinked.push({ kind: 'annotation', id: ref.annotationId || ref.noteId }); continue }
+    let text = notePlain(note)
+    let title = note.title || '批注'
+    let id = ref.noteId
+    if (isAnnotationNote(note) && ref.annotationId) {
+      const entry = annotationEntriesOf(note).find(e => e && e.annotationId === ref.annotationId)
+      if (entry) {
+        const parts = [entry.quote || '']
+        if (entry.comment && !String(entry.quote || '').includes(entry.comment)) parts.push(`批注：${entry.comment}`)
+        if (Array.isArray(entry.tags) && entry.tags.length) parts.push(`标签：${entry.tags.join('、')}`)
+        text = cleanText(parts.filter(Boolean).join('\n'))
+        title = `${note.title || '批注'}${entry.page ? ` · p.${entry.page}` : ''}`
+        id = entry.annotationId
+      }
+    } else if (ref.annotationId) {
+      id = ref.annotationId
+    } else if (isLegacyAnnotationNote(note)) {
+      id = String(note.id)
+    }
+    push('annotation', id, title, text, DRAFT_LINKED_ANNO_CHARS)
   }
   for (const id of ids.chat) {
     const session = sessions.find(x => x && String(x.id) === id)

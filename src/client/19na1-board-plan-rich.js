@@ -88,28 +88,28 @@ function boardPlanOpenNoteLink(attrs, context, event, fallbackEl) {
   openLibDetail('note', id)
 }
 
-/** 点击批注引用链接：在右栏打开对应批注卡片（③ 章节右栏为只读参考浮层）。 */
+/** 点击批注引用链接：在右栏打开它所属文献的批注笔记详情并定位到那一条（③ 章节右栏为只读参考浮层）。 */
 function boardPlanOpenAnnoLink(attrs, context, event, fallbackEl) {
-  const id = String(attrs && attrs.noteId || '')
-  if (!id) return
-  const n = boardPlanFindNote(id)
-  if (!n) { toast('这条批注已不存在', 'warn'); return }
+  const a = attrs || {}
+  const lookupId = String(a.annotationId || a.noteId || '')
+  if (!lookupId) return
+  const card = boardPlanFindNote(lookupId)
+  if (!card || card.kind !== 'zotero-annotation') { toast('这条批注已不存在', 'warn'); return }
+  // 批注笔记化：新节点的 noteId 是所属批注笔记 id（旧节点 noteId 是旧逐条批注笔记 id）
+  const bookId = String(card.bookId || a.noteId || '')
+  const annotationId = String(card.id || a.annotationId || '')
   if (context === 'material') {
     openReferencePeek({
-      kind: 'annotation', attrs, note: n,
+      kind: 'annotation', attrs, note: card,
       anchorEl: boardPlanRefAnchor(event, fallbackEl),
-      onOpenDetail: () => openDetailInBoard('note', id),
+      onOpenDetail: () => { S.transient.annoAnchor = annotationId; openDetailInBoard('note', bookId) },
     })
     return
   }
-  // ② 大纲里点击批注引用链接，只在右栏打开批注卡片，不能把 libTab 切成 annos 而跳回 ① 素材
-  const inBoard = S.ui.mode === 'library' && S.ui.noteView === 'board'
-  if (inBoard) {
-    S.ui.boardRightTab = 'annos'
-    openLibDetail('note', id, { keepBoard: true })
-    return
-  }
-  openLibDetail('note', id)
+  S.transient.annoAnchor = annotationId
+  S.ui.boardRightTab = 'notes'
+  if (S.ui.mode === 'library' && S.ui.noteView === 'board') { openLibDetail('note', bookId, { keepBoard: true }); return }
+  openLibDetail('note', bookId)
 }
 
 /** 点击对话链接：在右栏打开对应会话详情（③ 章节右栏为只读参考浮层，不跳走当前写作上下文）。 */
@@ -203,7 +203,7 @@ function boardPlanStaticBlock(doc, context, nodeId) {
         const attrs = n.attrs || {}
         const el = h('span', {
           class: 'wd-rd-anno', 'data-anno-ref': '1', 'data-anno-id': attrs.noteId || '', 'data-anno-label': attrs.label || '',
-          'data-anno-key': attrs.key || '', 'data-anno-locator': attrs.locator || '',
+          'data-anno-key': attrs.key || '', 'data-anno-locator': attrs.locator || '', 'data-anno-annotation-id': attrs.annotationId || '',
           title: `批注引用：${attrs.label || '批注'}（${context === 'material' ? '点击预览批注与引用（只读浮层）' : '点击在右栏打开批注卡片'}）`,
           role: 'link', tabindex: '0', draggable: 'true',
         }, attrs.label || '批注')

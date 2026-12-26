@@ -233,7 +233,7 @@ async function mountRichChapterEditor(chapter, host, opts = {}) {
       if (dm.kind === 'ref') return '插入文献引用'
       if (dm.kind === 'file') return '插入文件名'
       if (dm.kind === 'annotation') {
-        const note = (S.data.notes || []).find(n => n.id === String(dm.id || ''))
+        const note = noteOrAnnoById(String(dm.id || ''))
         const len = note ? materialInsertText('annotation', note).length : 0
         return len ? `插入批注摘录 · ${len} 字` : '插入批注摘录'
       }
@@ -338,7 +338,7 @@ async function mountRichChapterEditor(chapter, host, opts = {}) {
             }).catch(() => { toast('读取笔记全文失败', 'err') })
           }
         } else if (kind === 'annotation') {
-          const note = (S.data.notes || []).find(n => n.id === id)
+          const note = noteOrAnnoById(id)
           const text = note ? materialInsertText('annotation', note) : ''
           if (text && insertRichEditorPlainText(handle, text, pos)) {
             scheduleSave()

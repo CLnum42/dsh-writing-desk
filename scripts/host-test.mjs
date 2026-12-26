@@ -993,7 +993,9 @@ const filesRestored = await J('GET', `/projects/${pid}/files`)
 if (!filesRestored.files.some(f => f.id === upTxt.file.id)) throw new Error('restored file not in files list')
 const restoredText = await J('GET', `/projects/${pid}/files/${upTxt.file.id}/text`)
 if (!restoredText.text.includes('测试文本内容')) throw new Error('restored file text missing')
-if ((await J('GET', '/trash')).notes.length || (await J('GET', '/trash')).files.length) throw new Error('trash should be empty after restores')
+// 批注笔记化迁移会把旧逐条 zotero-annotation 笔记折叠进批注笔记并留一份在回收站，这里只核对本次删除 / 恢复的笔记
+const trashAfterRestore = await J('GET', '/trash')
+if (trashAfterRestore.notes.some(x => x.kind !== 'zotero-annotation') || trashAfterRestore.files.length) throw new Error('trash should be empty after restores')
 console.log('trash restore ok', trashList.notes.length, trashList.files.length)
 await J('DELETE', `/projects/${pid}/notes/${n1.note.id}`)
 if (!(await J('GET', '/trash')).notes.length) throw new Error('trash should contain deleted note before empty')
@@ -3572,9 +3574,10 @@ console.log('zotero import unit ok')
 
   // 4) 批注多选合并为阅读小结：只读预览；标题自动加前缀；不足 2 条 / 非批注 400；不写任何数据
   const beforeSummaryNotes = (await J('GET', `/projects/${p2}/notes`)).notes
-  const rs = await J('POST', `/projects/${p2}/notes/reading-summary`, { provider: 'mock', model: 'mock-fast', annotationIds: ['anno_a1', 'anno_a2', noteB.id, 'anno_a1'] })
+  // 批注笔记化后批注入参走 annotationId（迁移把旧逐条笔记 anno_a1/anno_a2 折叠进条目 ANNO1/ANNO2；旧 noteId 仍按 legacyNoteId 兼容）
+  const rs = await J('POST', `/projects/${p2}/notes/reading-summary`, { provider: 'mock', model: 'mock-fast', annotationIds: ['ANNO1', 'ANNO2', noteB.id, 'ANNO1'] })
   if (rs.title !== '阅读小结｜两种译本的策略差异' || !String(rs.content).includes('可继续追踪的问题') || !String(rs.title).includes('阅读小结｜')) throw new Error('阅读小结预览标题或正文不符：' + JSON.stringify(rs).slice(0, 300))
-  if (rs.count !== 2 || JSON.stringify(rs.annotationIds) !== JSON.stringify(['anno_a1', 'anno_a2']) || rs.model !== 'mock-fast') throw new Error('阅读小结元信息不符：' + JSON.stringify({ count: rs.count, ids: rs.annotationIds }))
+  if (rs.count !== 2 || JSON.stringify(rs.annotationIds) !== JSON.stringify(['ANNO1', 'ANNO2']) || rs.model !== 'mock-fast') throw new Error('阅读小结元信息不符：' + JSON.stringify({ count: rs.count, ids: rs.annotationIds }))
   if (!lastLlmSystem.includes('统一使用「异化 / 归化」')) throw new Error('阅读小结未注入项目 AI 偏好')
   const afterSummaryNotes = (await J('GET', `/projects/${p2}/notes`)).notes
   if (JSON.stringify(afterSummaryNotes.map(n => [n.id, n.content])) !== JSON.stringify(beforeSummaryNotes.map(n => [n.id, n.content]))) throw new Error('阅读小结预览不能修改或新建任何笔记')
@@ -4794,6 +4797,89 @@ if (typeof process.getuid === 'function' && process.getuid() !== 0) {
   const cleared = await J('PATCH', `/projects/${vpid}/versions/${v2.version.id}`, { note: '' })
   if (cleared.version.note !== undefined) throw new Error('empty note should clear note field')
   console.log('version compare 2.0 partial restore / conflict / meta ok')
+}
+// —— 批注笔记化：迁移折叠、同步 check/apply、标记删除 / 清理 / seen、resolveAnnotationsByIds、接口过滤与只读保护 ——
+{
+  const { createStore } = await import('../src/store.js')
+  const ann = await import('../src/note-annotations.js')
+  const annDir = '/tmp/wd-test-data-ann'
+  fs.rmSync(annDir, { recursive: true, force: true })
+  const annStore = createStore(annDir)
+  const pA = { id: 'p_ann', zotero: { libraryID: 1 } }
+  annStore.saveRefs('p_ann', [{ key: 'ITEMA', title: '文献甲', shortTitle: '文献甲' }])
+  const t0 = '2026-12-20T10:00:00.000Z'
+  annStore.saveNotes('p_ann', [
+    { id: 'leg1', title: '文献甲 · p.2 · 批注', content: '旧高亮一', kind: 'zotero-annotation', tags: [], source: { kind: 'zotero-annotation', itemKey: 'ITEMA', attachmentKey: 'ATTA', annotationId: 'A1', annotationType: 'highlight', page: 2, color: '#ffd400' }, createdAt: t0, updatedAt: t0 },
+    { id: 'leg2', title: '文献甲 · p.4 · 批注', content: '我自己改过这条', kind: 'zotero-annotation', tags: ['手记'], source: { kind: 'zotero-annotation', itemKey: 'ITEMA', attachmentKey: 'ATTA', annotationId: 'A2', annotationType: 'highlight', page: 4, color: '#ff6666' }, edited: true, createdAt: t0, updatedAt: t0 },
+  ])
+  ann.foldLegacyAnnotations(annStore, pA)
+  const notesAfterFold = annStore.getNotes('p_ann')
+  const book = notesAfterFold.find(n => n.kind === 'zotero-annotations')
+  const editedKept = notesAfterFold.find(n => n.id === 'leg2')
+  if (!book || !book.source || book.source.itemKey !== 'ITEMA' || !Array.isArray(book.annotations) || book.annotations.length !== 1) throw new Error('迁移折叠应生成 1 条批注笔记且只含未改的批注：' + JSON.stringify(notesAfterFold).slice(0, 400))
+  if (book.annotations[0].annotationId !== 'A1' || book.annotations[0].legacyNoteId !== 'leg1' || book.annotations[0].quote !== '旧高亮一') throw new Error('折叠条目应保留 annotationId / legacyNoteId / 引文：' + JSON.stringify(book.annotations))
+  if (!String(book.content).startsWith('# 文献甲 · 批注') || !String(book.content).includes('## p. 2') || !String(book.content).includes('> 旧高亮一')) throw new Error('批注笔记派生正文格式不符：' + String(book.content).slice(0, 200))
+  if (!editedKept || editedKept.kind !== 'note' || editedKept.content !== '我自己改过这条' || !editedKept.originalSource) throw new Error('本地改过的旧批注应转普通笔记并保留原文：' + JSON.stringify(editedKept))
+  const cnt0 = ann.annotationCounts(notesAfterFold)
+  if (cnt0.annotationCount !== 1 || cnt0.noteCount !== 1) throw new Error('统计口径应把批注条目与作者笔记分开：' + JSON.stringify(cnt0))
+  // 幂等：再次迁移不重复折叠
+  ann.foldLegacyAnnotations(annStore, pA)
+  if (annStore.getNotes('p_ann').filter(n => n.kind === 'zotero-annotations').length !== 1) throw new Error('再次折叠不应重复生成批注笔记')
+  // 旧 noteId 按 legacyNoteId 兼容解析
+  const resOld = ann.resolveAnnotationsByIds(annStore.getNotes('p_ann'), ['leg1', 'A1'])
+  if (resOld.length !== 1 || resOld[0].annotationId !== 'A1' || resOld[0].quote !== '旧高亮一') throw new Error('resolveAnnotationsByIds 应兼容旧 noteId 并去重：' + JSON.stringify(resOld))
+
+  let live = [
+    { id: 'A1', type: 'highlight', text: '旧高亮一（改）', content: '旧高亮一（改）', comment: '补一句评论', page: 2, color: '#ffd400', tags: ['声音'], sortIndex: 1 },
+    { id: 'A3', type: 'underline', text: '新批注三', content: '新批注三', page: 6, color: '#2ea8e5', sortIndex: 2 },
+  ]
+  const fakeAnnZotero = { async getAnnotations() { return live.map(x => ({ ...x })) } }
+  const chk = await ann.checkAnnotationSync(annStore, fakeAnnZotero, pA, { itemKeys: ['ITEMA'] })
+  if (chk.checked !== 1 || chk.items.length !== 1) throw new Error('同步预检应检查 1 篇并报告差异：' + JSON.stringify(chk).slice(0, 300))
+  const it = chk.items[0]
+  if (it.itemKey !== 'ITEMA' || it.noteId !== book.id || it.added.length !== 1 || it.added[0].annotationId !== 'A3' || it.changed.length !== 1 || it.changed[0].annotationId !== 'A1') throw new Error('同步预检差异不符：' + JSON.stringify(it).slice(0, 400))
+  if (it.removed.length !== 0) throw new Error('无删除时 removed 应为空')
+  // 预检只读
+  if (annStore.getNotes('p_ann').find(n => n.id === book.id).annotations.length !== 1) throw new Error('同步预检不能改数据')
+  const appRes = await ann.applyAnnotationSync(annStore, fakeAnnZotero, pA, { decisions: [{ itemKey: 'ITEMA', add: true, update: true }] })
+  if (appRes.updated !== 1 || appRes.created !== 0) throw new Error('同步应用应更新已有批注笔记：' + JSON.stringify(appRes))
+  const book2 = annStore.getNotes('p_ann').find(n => n.id === book.id)
+  if (book2.annotations.length !== 2 || book2.annotations.find(e => e.annotationId === 'A3').isNew !== true) throw new Error('同步后应新增 A3 并标 isNew：' + JSON.stringify(book2.annotations))
+  const e1 = book2.annotations.find(e => e.annotationId === 'A1')
+  if (e1.quote !== '旧高亮一（改）' || e1.comment !== '补一句评论' || e1.legacyNoteId !== 'leg1' || e1.isNew === true) throw new Error('更新 A1 应保留 legacyNoteId、写入新评论且不标新增：' + JSON.stringify(e1))
+  if (!String(book2.content).includes('> 旧高亮一（改）') || !String(book2.content).includes('批注：补一句评论') || !String(book2.content).includes('## p. 6')) throw new Error('同步后派生正文未更新：' + String(book2.content).slice(0, 300))
+  // 查看后清掉新增标记
+  const seen = await ann.markAnnotationsSeen(annStore, pA, book.id)
+  if (seen.cleared < 1) throw new Error('seen 应清掉 isNew')
+  const bookSeen = annStore.getNotes('p_ann').find(n => n.id === book.id)
+  if (bookSeen.annotations.some(e => e.isNew)) throw new Error('seen 后不应残留 isNew: ' + JSON.stringify({ seen, id: book.id, ids: annStore.getNotes('p_ann').filter(n=>n.kind==='zotero-annotations').map(n=>[n.id,n.annotations.map(e=>[e.annotationId,e.isNew])]) }))
+  // 来源端删除 → 先标 sourceDeleted → 清理移除条目，笔记保留
+  live = [live[0]]
+  const chk2 = await ann.checkAnnotationSync(annStore, fakeAnnZotero, pA, { itemKeys: ['ITEMA'] })
+  if (chk2.items.length !== 1 || chk2.items[0].removed.length !== 1 || chk2.items[0].removed[0].annotationId !== 'A3') throw new Error('来源端删除应报 removed：' + JSON.stringify(chk2.items).slice(0, 300))
+  await ann.applyAnnotationSync(annStore, fakeAnnZotero, pA, { decisions: [{ itemKey: 'ITEMA', add: true, update: true, markDeleted: true }] })
+  const bookDel = annStore.getNotes('p_ann').find(n => n.id === book.id)
+  if (bookDel.annotations.length !== 2 || bookDel.annotations.find(e => e.annotationId === 'A3').state !== 'sourceDeleted') throw new Error('来源端删除应先标 sourceDeleted 不物理删：' + JSON.stringify(bookDel.annotations))
+  if (ann.annotationCounts(annStore.getNotes('p_ann')).annotationCount !== 2) throw new Error('已删除条目仍计入批注条目数（合计）')
+  const clean = await ann.cleanupDeletedAnnotations(annStore, pA, book.id)
+  const bookClean = annStore.getNotes('p_ann').find(n => n.id === book.id)
+  if (clean.removed !== 1 || bookClean.annotations.length !== 1 || String(bookClean.content).includes('新批注三') || String(bookClean.content).includes('Zotero 已删除')) throw new Error('清理应移除已删除条目并重派生正文：' + JSON.stringify({ clean, n: bookClean.annotations.length }).slice(0, 200))
+  if (!fs.existsSync(`${annDir}/projects/p_ann/notes.json`)) throw new Error('清理后笔记仍应落盘')
+
+  // 接口层：listNotes?kind=zotero-annotations 只返回批注笔记；批注笔记只读（PUT 400）
+  const pAnn = (await J('POST', '/projects', { name: '批注笔记接口测试', zotero: { mode: 'none' } })).project
+  const pAnnNotesFile = `${dataDir}/projects/${pAnn.id}/notes.json`
+  const pAnnNotes = JSON.parse(fs.readFileSync(pAnnNotesFile, 'utf8'))
+  pAnnNotes.push({ ...JSON.parse(JSON.stringify(bookClean)), id: 'ab_api', source: { ...bookClean.source } }, { id: 'n_author', title: '作者笔记', content: '正文', kind: 'markdown', tags: [], source: null, createdAt: t0, updatedAt: t0 })
+  fs.writeFileSync(pAnnNotesFile, JSON.stringify(pAnnNotes))
+  const onlyAnno = (await J('GET', `/projects/${pAnn.id}/notes?kind=zotero-annotations`)).notes
+  if (onlyAnno.length !== 1 || onlyAnno[0].id !== 'ab_api') throw new Error('listNotes?kind=zotero-annotations 过滤不符：' + JSON.stringify(onlyAnno.map(n => n.id)))
+  const putAnno = await fetch(`${base}/projects/${pAnn.id}/notes/ab_api`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ title: '想改标题', content: '想改内容' }) })
+  if (putAnno.status !== 400) throw new Error('批注笔记应禁止直接修改（400），实际 ' + putAnno.status)
+  // 同步预检接口：项目无 Zotero 绑定 → 不抛 500，返回结构化结果
+  const chkApi = await fetch(`${base}/projects/${pAnn.id}/annotations/sync/check`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ itemKeys: ['ITEMA'] }) })
+  if (chkApi.status !== 200) throw new Error('annotations/sync/check 应返回 200：' + chkApi.status)
+  console.log('annotation notes migration / sync / cleanup / seen / api ok')
 }
 server.close()
 console.log('ALL OK')

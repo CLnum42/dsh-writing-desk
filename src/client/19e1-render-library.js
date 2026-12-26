@@ -37,6 +37,14 @@ function paintFilterChips(host, chips, onRemove, opts = {}) {
       // 左栏骨架（栏头 / 四类导航 / 底部导入）由 setLibNavContent 统一装配，这里只返回当前类别的筛选区
       const out = []
       // 整理状态（全部 / 收件箱 / 已整理）在清单栏头做成三段开关，不再占左栏「视图」组
+      // 类型：我的笔记（默认）/ 批注笔记（每篇 Zotero 文献一条只读派生笔记，默认不混入我的笔记）
+      const annoBookCount = annotationBooks().length
+      const kindScope = S.ui.noteKindScope === 'annotations' ? 'annotations' : 'mine'
+      out.push(sec('类型', [
+        navBtn({ label: '我的笔记', n: notes.length, on: kindScope === 'mine', class: 'wd-note-nav-scope', title: '我的笔记：自己写的、导入的、由批注提炼出来的笔记（不含批注笔记）', onClick: () => onPick('kindScope', 'mine') }),
+        navBtn({ label: '批注笔记', n: annoBookCount, on: kindScope === 'annotations', class: 'wd-note-nav-scope', title: '批注笔记：每篇 Zotero 文献一条只读派生笔记，点开可看该文献全部批注', onClick: () => onPick('kindScope', 'annotations') }),
+      ]))
+      if (kindScope === 'annotations') return out
 
       // 主题标签：沿用 note.tags，可多选（同时含有选中的标签）
       const tagMap = new Map()
@@ -183,8 +191,9 @@ function paintFilterChips(host, chips, onRemove, opts = {}) {
       // ② 大纲：左章节树 / 中统一规划稿编辑器 / 右全部笔记（19n-organize-board.js），自己登记局部重绘
       if (S.ui.noteView === 'board') { S.transient.libNavRefresh = null; return buildNoteOrganize() }
       boardResetHosts()
+      const annoScope = S.ui.noteKindScope === 'annotations'
       const navEl = h('aside', { class: 'wd-note-nav wd-scroll', 'aria-label': '笔记分类' })
-      const search = h('input', { class: 'wd-input', placeholder: '筛选笔记（标题 / 内容 / 标签）…', style: { flex: 1, minWidth: '110px' }, value: S.ui.noteFilter, 'data-focus-key': 'filter-notes' })
+      const search = h('input', { class: 'wd-input', placeholder: annoScope ? '筛选批注笔记（文献 / 摘录 / 批注 / 标签）…' : '筛选笔记（标题 / 内容 / 标签）…', style: { flex: 1, minWidth: '110px' }, value: S.ui.noteFilter, 'data-focus-key': 'filter-notes' })
       const sortSel = libSelect([['updated', '最近更新'], ['title', '标题'], ['page', '页码']], S.ui.noteSort, '排序', v => { S.ui.noteSort = v; renderList() })
       const barHost = h('div', { class: 'wd-batch-host' })
       const stateHost = h('div', { class: 'wd-note-state-host' })
@@ -192,10 +201,11 @@ function paintFilterChips(host, chips, onRemove, opts = {}) {
       const listEl = h('div', { class: 'wd-left-list wd-scroll', 'data-scroll-key': 'list-notes' })
       const scopeTitle = h('span', { class: 'wd-note-scope-title' })
       const scopeCount = h('span', { class: 'wd-note-scope-count' })
-      const clearBtn = h('button', { class: 'wd-linkbtn', title: '回到全部笔记并清除所有筛选', onClick: () => { resetNoteFilters(); paintNav(); renderList(); closeNoteNavDrawer() } }, '清除筛选')
+      const clearBtn = h('button', { class: 'wd-linkbtn', title: '清除所有筛选', onClick: () => { resetNoteFilters(); S.ui.noteFilter = ''; search.value = ''; paintNav(); renderList(); closeNoteNavDrawer() } }, '清除筛选')
       // 整理状态三段开关（全部 / 收件箱 / 已整理）：放在清单栏头，一眼可见、一键切换
       const paintStateSeg = () => {
         stateHost.innerHTML = ''
+        if (annoScope) return   // 批注笔记是只读派生快照：不参与收件箱 / 已整理
         const pool = authorNotes()
         const c0 = inboxCounts()
         const sc = S.ui.noteScope
@@ -216,7 +226,16 @@ function paintFilterChips(host, chips, onRemove, opts = {}) {
       }
       // 列表栏头右端的操作簇：列表模式动作（选择 / 条件出现的建议归类）+ 导入 + 唯一的类别主操作（新建笔记）；导入只在笔记清单常驻
       const archived = projectIsArchived()
-      const noteActions = h('div', { class: 'wd-note-actions' },
+      const importBtn = h('button', {
+        class: 'wd-btn wd-btn-sm wd-note-import-btn', type: 'button', dataset: { importCenter: '1' },
+        disabled: archived,
+        title: archived ? '项目已归档，当前为只读；取消归档后才能导入' : '导入：从 Zotero 或本地文件导入（转为笔记）',
+        'aria-haspopup': 'dialog',
+        onClick: () => openImportCenter('zotero'),
+      }, ic('download', 13), '导入')
+      const noteActions = annoScope
+        ? h('div', { class: 'wd-note-actions' }, importBtn)
+        : h('div', { class: 'wd-note-actions' },
         h('button', {
           class: 'wd-btn wd-btn-sm wd-note-select-btn',
           type: 'button', disabled: archived,
@@ -237,13 +256,7 @@ function paintFilterChips(host, chips, onRemove, opts = {}) {
             onClick: () => { runNoteClassifySuggest() },
           }, ic('spark', 13), '建议归类')
           : null,
-        h('button', {
-          class: 'wd-btn wd-btn-sm wd-note-import-btn', type: 'button', dataset: { importCenter: '1' },
-          disabled: archived,
-          title: archived ? '项目已归档，当前为只读；取消归档后才能导入' : '导入：从 Zotero 或本地文件导入（转为笔记）',
-          'aria-haspopup': 'dialog',
-          onClick: () => openImportCenter('zotero'),
-        }, ic('download', 13), '导入'),
+        importBtn,
         h('button', {
           class: 'wd-btn wd-btn-sm wd-btn-primary wd-note-new-btn', type: 'button', dataset: { noteNew: '1' },
           title: '新建笔记：可选空白 / 文献笔记 / 观点卡 / 问题模板',
@@ -251,8 +264,12 @@ function paintFilterChips(host, chips, onRemove, opts = {}) {
           onClick: e => openNoteTemplateMenu(e.currentTarget),
         }, ic('plus', 13), '新建笔记'),
       )
-      const shown = () => sortedNotes((authorNotes()).filter(n => notePassesFilter(n, S.ui.noteFilter.trim().toLowerCase())))
-      const paintChips = () => paintFilterChips(chipsHost, noteFilterChips(), () => { paintNav(); renderList(); closeNoteNavDrawer() }, { noteChip: true })
+      const shown = () => {
+        const q = S.ui.noteFilter.trim().toLowerCase()
+        if (annoScope) return sortedNotes(annotationBooks().filter(n => annoBookPassesFilter(n, q)))
+        return sortedNotes((authorNotes()).filter(n => notePassesFilter(n, q)))
+      }
+      const paintChips = () => paintFilterChips(chipsHost, annoScope ? [] : noteFilterChips(), () => { paintNav(); renderList(); closeNoteNavDrawer() }, { noteChip: true })
       const renderList = () => {
         const top = listEl.scrollTop
         const left = listEl.scrollLeft
@@ -260,15 +277,15 @@ function paintFilterChips(host, chips, onRemove, opts = {}) {
         S.transient.noteRowEls = new Map()
         S.transient.noteGroupEls = new Map()
         const visible = shown()
-        S.transient.noteShownIds = visible.map(n => n.id)
-        const active = noteHasPrimaryFilter()
-        appendChildren(listEl, [buildNoteItems(visible, active)])
+        S.transient.noteShownIds = annoScope ? [] : visible.map(n => n.id)
+        const active = annoScope ? !!S.ui.noteFilter.trim() : noteHasPrimaryFilter()
+        appendChildren(listEl, [annoScope ? buildAnnoBookItems(visible) : buildNoteItems(visible, active)])
         listEl.scrollTop = top
         listEl.scrollLeft = left
-        scopeTitle.textContent = noteScopeLabel()
+        scopeTitle.textContent = annoScope ? '批注笔记' : noteScopeLabel()
         // 整理状态由栏头三段开关常驻表达（每段自带计数）；只有标签 / 章节 / 来源 / 颜色等筛选生效时才显示筛出条数与「清除筛选」
-        const facet = noteFilterCount() > 0
-        scopeCount.textContent = facet ? `共 ${visible.length} 条` : ''
+        const facet = annoScope ? !!S.ui.noteFilter.trim() : noteFilterCount() > 0
+        scopeCount.textContent = facet ? (annoScope ? `共 ${visible.length} 篇` : `共 ${visible.length} 条`) : ''
         clearBtn.style.display = facet ? 'inline-flex' : 'none'
         paintChips()
         paintStateSeg()
@@ -288,7 +305,19 @@ function paintFilterChips(host, chips, onRemove, opts = {}) {
       }
       const paintNav = () => {
         setLibNavContent(navEl, buildNoteNav((kind, value) => {
-          if (kind === 'scope') setNoteScope(S.ui.noteScope === value && value !== 'all' ? 'all' : value)
+          if (kind === 'kindScope') {
+            const next = value === 'annotations' ? 'annotations' : 'mine'
+            if (S.ui.noteKindScope === next) return
+            S.ui.noteKindScope = next
+            S.ui.noteFilter = ''
+            search.value = ''
+            S.ui.noteScope = 'all'
+            S.transient.noteSelectMode = false
+            if (S.transient.noteSel && S.transient.noteSel.clear) S.transient.noteSel.clear()
+            S.transient.annoSelectMode = false
+            if (S.transient.annoSel && S.transient.annoSel.clear) S.transient.annoSel.clear()
+          }
+          else if (kind === 'scope') setNoteScope(S.ui.noteScope === value && value !== 'all' ? 'all' : value)
           else if (kind === 'tag') toggleNoteTagFilter(value)
           else if (kind === 'source') toggleNoteSourceFilter(value)
           else if (kind === 'chapter') setNoteChapterFilter(S.ui.noteChapterFilter === value ? '' : value)
@@ -545,27 +574,6 @@ function paintFilterChips(host, chips, onRemove, opts = {}) {
     function annoPlainText(n) {
       if (!n) return ''
       return notePlainText(noteText(n)).replace(/\s+/g, ' ').trim()
-    }
-
-    function annoPassesFilter(n, q) {
-      if (S.ui.annoSourceFilter && annoSourceKeyOf(n) !== S.ui.annoSourceFilter) return false
-      if (S.ui.annoColorFilter && annoColorKeyOf(n) !== S.ui.annoColorFilter) return false
-      if (S.ui.annoTypeFilter && annoTypeOf(n) !== S.ui.annoTypeFilter) return false
-      if (!q) return true
-      const hits = S.transient.noteSearchHits
-      if (hits && hits.q === q) return hits.ids.includes(n.id)
-      return `${n.title || ''} ${notePlainText(noteText(n))} ${(n.tags || []).join(' ')} ${annoWorkLabel(n)}`.toLowerCase().includes(q)
-    }
-
-    function annoHasFilter() {
-      return !!(S.ui.annoSourceFilter || S.ui.annoColorFilter || S.ui.annoTypeFilter || S.ui.noteFilter.trim())
-    }
-
-    function resetAnnoFilters() {
-      S.ui.annoSourceFilter = ''
-      S.ui.annoColorFilter = ''
-      S.ui.annoTypeFilter = ''
-      S.ui.noteFilter = ''
     }
 
     /** ① 批注左栏：按文献（最常用）/ 按颜色 / 按批注类型定位。 */

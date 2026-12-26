@@ -78,7 +78,7 @@ export function gatherScopeMaterials({
     const body = clip(n.content, Math.min(4000, left))
     left -= body.length
     notesSent++
-    blocks.push(`【笔记：${n.title || '未命名'}${n.kind === 'zotero-annotation' ? '（Zotero 批注）' : n.kind === 'zotero-note' ? '（Zotero 笔记）' : ''}】\n${body}`)
+    blocks.push(`【笔记：${n.title || '未命名'}${n.kind === 'zotero-annotation' ? '（Zotero 批注）' : n.kind === 'zotero-annotations' ? '（Zotero 批注笔记）' : n.kind === 'zotero-note' ? '（Zotero 笔记）' : ''}】\n${body}`)
   }
   // 预算用完后剩下的笔记不整条丢弃，只给标题（设计稿 §8.2），让模型知道还有哪些材料可用
   const titleOnlyNotes = linkedNotes.slice(notesSent)

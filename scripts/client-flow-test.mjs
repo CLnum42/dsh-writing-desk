@@ -1840,8 +1840,8 @@ const factorySrc = `
     onBodyScrollCapture, renderMaterialsPane, clientIssues, acIssueRow, acIssueActionLabel, openAcademicIssueDetail, citeIssueRow, openCiteIssueDetail,
     assistantV2TakeoverLegacyTask, prefetchNoteZoteroMedia, prefetchNoteZoteroMediaList, noteZoteroMediaCached, renderChatDetail,
     buildArgumentStructure, argumentTopicSentence, openArgumentDiagnosis, renderArgumentStructureBlock, renderBodyRightTabs, bodyRightTabKey,
-    boardRightTabKey, boardAnnoList, boardChatList, boardPlanApplyMaterialDrop, annotationCitationFor, annotationQuoteText, chatSessionInsertText,
-    annotationExcerptPayload, annotationExcerptDisplayText, annotationExcerptMarkdown, insertAnnotationExcerpt, renderAnnotationDetail,
+    boardRightTabKey, boardChatList, boardPlanApplyMaterialDrop, annotationCitationFor, annotationQuoteText, chatSessionInsertText,
+    annotationExcerptPayload, annotationExcerptDisplayText, annotationExcerptMarkdown, insertAnnotationExcerpt, renderAnnotationBookDetail, annotationNotes,
     isZoteroSourcedNote, noteHasShotPlaceholder, newZoteroFigureId, materializeZoteroShotFile, buildNoteInsertBlocks, insertNoteFullIntoChapter, insertZoteroShotIntoChapter, insertZoteroShotAtHandle, noteDropWithZoteroShots, openZoteroShotPicker,
     loadProjects, openNewProjectModal, quickJumpCommands, SHORTCUT_HOST_TAKEN, homeWritingActivityStale, homeWcAtLabel, focusBodyForSkipLink, insertRichImageFigure,
     currentPaneLayoutKey, applyPaneLayout, savePaneLayoutSnapshot, readPaneLayouts, syncPaneLayoutForView, saveUiPrefs,
@@ -2710,13 +2710,13 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   check('右栏笔记空态只留一句短标题 + 新建按钮（不再有解释性 hint）', !bodyEl.querySelector('.wd-lib-detail-empty .wd-empty-s') && !!bodyEl.querySelector('.wd-lib-detail-empty .wd-empty-a button'))
   const nav = bodyEl.querySelector('.wd-note-nav')
   const navText = textOf(nav)
-  check('左栏统一骨架：栏头「素材」+ 四类导航 + 筛选区（底部不再有导入），不再有水平页签与「视图」组',
+  check('左栏统一骨架：栏头「素材」+ 三类导航 + 筛选区（底部不再有导入），不再有水平页签与「视图」组',
     navText.includes('素材') && !!nav.querySelector('.wd-lib-cats') && !!nav.querySelector('.wd-note-nav-scroll') && !nav.querySelector('.wd-lib-import-foot')
-      && nav.querySelectorAll('.wd-lib-cats .wd-note-nav-item').length === 4 && !navText.includes('视图') && !host.querySelector('.wd-lib-nav')
-      && ['主题标签', '筛选', '章节归属', '来源'].every(t => navText.includes(t)), navText)
-  check('四类导航：笔记 / 批注 / 文献 / 对话，当前高亮「笔记」并带计数',
+      && nav.querySelectorAll('.wd-lib-cats .wd-note-nav-item').length === 3 && !navText.includes('视图') && !host.querySelector('.wd-lib-nav')
+      && ['类型', '主题标签', '筛选', '章节归属', '来源'].every(t => navText.includes(t)), navText)
+  check('三类导航：笔记 / 文献 / 对话（不再有「批注」类），当前高亮「笔记」并带计数',
     (() => { const bn = nav.querySelector('.wd-lib-cats [data-lib-cat="notes"]'); return !!bn && bn.classList.contains('active') && textOf(bn) === '笔记3' })()
-      && ['annos', 'refs', 'chats'].every(k => !!nav.querySelector('.wd-lib-cats [data-lib-cat="' + k + '"]')), textOf(nav.querySelector('.wd-lib-cats')))
+      && ['refs', 'chats'].every(k => !!nav.querySelector('.wd-lib-cats [data-lib-cat="' + k + '"]')) && !nav.querySelector('.wd-lib-cats [data-lib-cat="annos"]'), textOf(nav.querySelector('.wd-lib-cats')))
   check('左栏不再有「待分拣」「候选池」，组标题也不夹带「（可多选）」', !navText.includes('待分拣') && !navText.includes('候选池') && !navText.includes('可多选'), navText)
   const navBtnBy = label => nav.querySelectorAll('.wd-note-nav-item').find(b => textOf(b).startsWith(label))
   const segBtn = scope => bodyEl.querySelector('.wd-note-state-seg [data-note-scope="' + scope + '"]')
@@ -2746,7 +2746,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
       !!modal && mtxt.includes('导入中心') && impTabs.length === 2 && textOf(impTabs[0]).includes('Zotero') && textOf(impTabs[1]).includes('本地文件')
         && ['导入', '同步'].every(t => mtxt.includes(t)) && !mtxt.includes('Word / Markdown') && !mtxt.includes('本机文件'),
       mtxt.slice(0, 160))
-    check('导入面板默认在「从 Zotero 文献」页：有「挑选批注与笔记…」与低频的「全部导入 Zotero 批注…」', mtxt.includes('挑选批注与笔记…') && mtxt.includes('全部导入 Zotero 批注…'), mtxt.slice(0, 200))
+    check('导入面板默认在「从 Zotero 文献」页：有「同步批注…」「挑选笔记…」与低频的「全部导入 Zotero 批注…」', mtxt.includes('同步批注…') && mtxt.includes('挑选笔记…') && mtxt.includes('全部导入 Zotero 批注…') && !mtxt.includes('同步批注与笔记改动'), mtxt.slice(0, 200))
     const tabFiles = modal && modal.querySelector('[data-import-tab="files"]')
     fire(tabFiles, 'click', { target: tabFiles })
     await sleep(10)
@@ -3414,10 +3414,10 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     const boardTabBtns = host.querySelectorAll('.wd-board-tabs .wd-mat-tab')
     fire(boardTabBtns[1], 'click', { target: boardTabBtns[1] })
     await sleep(20)
-    check('切换 ② 大纲右栏页签只重绘右栏素材池，不重建中栏规划编辑面（不再闪动）',
-      S.ui.boardRightTab === 'annos' && !!boardMidBefore && host.querySelector('.wd-org-board') === boardMidBefore
-        && !!host.querySelector('.wd-board-side[data-board-pool-tab="annos"]'),
-      { tab: S.ui.boardRightTab, board: !!host.querySelector('.wd-org-board'), annos: !!host.querySelector('.wd-board-side[data-board-pool-tab="annos"]') })
+    check('切换 ② 大纲右栏页签（笔记 → 对话）只重绘右栏素材池，不重建中栏规划编辑面（不再闪动）',
+      S.ui.boardRightTab === 'chats' && !!boardMidBefore && host.querySelector('.wd-org-board') === boardMidBefore
+        && !!host.querySelector('.wd-board-side[data-board-pool-tab="chats"]'),
+      { tab: S.ui.boardRightTab, board: !!host.querySelector('.wd-org-board'), chats: !!host.querySelector('.wd-board-side[data-board-pool-tab="chats"]') })
     S.ui.boardRightTab = 'notes'
   }
 
@@ -6751,14 +6751,16 @@ function cardsBeforeProjects(home) {
       mkCh('c2', '第二章', '第二章原有正文，不能改动。'),
       mkCh('c3', '第三章', '第三章原有正文，也不能改动。'),
     ]
-    const ann1 = { id: 'a1', title: '文献甲 · p.2 · 批注', content: '归化策略便于目标读者接受，但可能消解异域色彩。', kind: 'zotero-annotation', tags: [], source: { kind: 'zotero-annotation', itemKey: 'ITEM1', attachmentKey: 'PDF1', annotationId: 'ANN1', annotationType: 'highlight', page: 2, color: '#ffd400' }, createdAt: t0, updatedAt: t0 }
-    const ann2 = { id: 'a2', title: '文献甲 · p.4 · 批注', content: '异化策略保留原文的异质性与文化标记。', kind: 'zotero-annotation', tags: [], source: { kind: 'zotero-annotation', itemKey: 'ITEM1', attachmentKey: 'PDF1', annotationId: 'ANN2', annotationType: 'highlight', page: 4, color: '#ff6666' }, createdAt: t0, updatedAt: t0 }
+    const annBook1 = { id: 'ab1', kind: 'zotero-annotations', title: '文献甲 · 批注', content: '# 文献甲 · 批注', source: { kind: 'zotero-annotations', itemKey: 'ITEM1', itemTitle: '文献甲' }, annotations: [
+      { annotationId: 'ANN1', attachmentKey: 'PDF1', type: 'highlight', page: 2, color: '#ffd400', quote: '归化策略便于目标读者接受，但可能消解异域色彩。', comment: '', tags: [], sortKey: '1', state: 'active' },
+      { annotationId: 'ANN2', attachmentKey: 'PDF1', type: 'highlight', page: 4, color: '#ff6666', quote: '异化策略保留原文的异质性与文化标记。', comment: '', tags: [], sortKey: '2', state: 'active' },
+    ], sourceBase: { hash: 'h', syncedAt: t0 }, createdAt: t0, updatedAt: t0 }
     const longNote = { id: 'nlong', title: '长笔记：翻译策略', content: '翻译策略的比较需要结合具体文本与读者接受来分析。'.repeat(6), kind: 'local', tags: ['策略'], source: null, createdAt: t0, updatedAt: '2026-12-19T10:00:00.000Z' }
     const p2Notes = [
       { id: 'n1', title: '已挂的笔记', content: '挂在第一章。', kind: 'local', source: {}, tags: ['方法'], createdAt: t0, updatedAt: '2026-12-01T10:00:00.000Z', processedAt: t0 },
       { id: 'n2', title: '未归类 A', content: '还没挂，但可以用于第二章论证。', kind: 'local', source: {}, tags: ['方法'], createdAt: t0, updatedAt: '2026-12-02T10:00:00.000Z', processedAt: null },
       { id: 'n3', title: '未归类 B', content: '也没挂，适合放进第三章。', kind: 'local', source: {}, tags: [], createdAt: t0, updatedAt: '2026-12-03T10:00:00.000Z', processedAt: null },
-      longNote, ann1, ann2,
+      longNote, annBook1,
     ]
     const p2Versions = [
       { id: 'v_manual', label: '手动保存', reason: 'manual', createdAt: '2026-12-18T10:00:00.000Z', wordCount: 100, writtenCount: 2, chapterCount: 3 },
@@ -7136,34 +7138,38 @@ function cardsBeforeProjects(home) {
       await sleep(15)
     }
 
-    // ── 批注多选「合并为阅读小结」：只读预览 → 可编辑 → 确认新建笔记，原批注不改 ──
-    Object.assign(S.ui, { mode: 'library', libTab: 'annos', noteView: 'list', noteFilter: '', libDetail: null })
+    // ── 批注笔记详情卡：多选「合并为阅读小结」：只读预览 → 可编辑 → 确认新建笔记，原批注不改 ──
+    Object.assign(S.ui, { mode: 'library', libTab: 'notes', noteView: 'list', noteFilter: '', libDetail: null, noteKindScope: 'annotations' })
     S.transient.annoSelectMode = false
     if (S.transient.annoSel && S.transient.annoSel.clear) S.transient.annoSel.clear()
+    await client.openLibDetail('note', 'ab1')
+    await sleep(40)
     client.render()
     await sleep(30)
-    const annoSelectBtn = rootP2.querySelector('.wd-anno-select-btn')
-    check('P2 批注：工具栏出现「选择」按钮，可进入多选模式', !!annoSelectBtn && textOf(annoSelectBtn).includes('选择'), rootP2.querySelector('.wd-anno-list-col') && textOf(rootP2.querySelector('.wd-anno-list-col')).slice(0, 160))
-    if (annoSelectBtn) { fire(annoSelectBtn, 'click', { target: annoSelectBtn }); await sleep(15) }
-    const annoRowsSel = rootP2.querySelectorAll('.wd-anno-row.is-selecting')
-    let annoBar = rootP2.querySelector('.wd-anno-batch-bar')
-    let annoSummaryBtn = rootP2.querySelector('[data-anno-summary-btn]')
-    check('P2 批注多选：进入选择模式后每行显示复选框，底部批量条显示已选 0 条，合并按钮禁用',
+    const bookDetailEl = rootP2.querySelector('.wd-anno-book-detail')
+    const annoSelectBtn = bookDetailEl ? [...bookDetailEl.querySelectorAll('.wd-anno-book-tools button')].find(b => textOf(b).includes('选择条目')) : null
+    check('P2 批注笔记详情卡：工具条出现「选择条目」按钮，可进入多选模式', !!annoSelectBtn && textOf(annoSelectBtn).includes('选择条目'), bookDetailEl && textOf(bookDetailEl.querySelector('.wd-anno-book-tools')))
+    if (annoSelectBtn) { fire(annoSelectBtn, 'click', { target: annoSelectBtn }); await sleep(20) }
+    const annoRowsSel = rootP2.querySelectorAll('.wd-anno-entry')
+    let annoBar = rootP2.querySelector('.wd-anno-selbar')
+    let annoSummaryBtn = rootP2.querySelector('[data-anno-summary-run]')
+    check('P2 批注多选：进入选择模式后每条批注行前显示复选框，批量条显示已选 0 条，合并按钮禁用',
       annoRowsSel.length === 2 && !!annoBar && textOf(annoBar).includes('已选 0 条')
         && !!annoSummaryBtn && annoSummaryBtn.disabled === true
-        && annoRowsSel.every(r => !!r.querySelector('.wd-anno-cb')),
-      { rows: annoRowsSel.length, bar: annoBar && textOf(annoBar), disabled: annoSummaryBtn && annoSummaryBtn.disabled })
+        && annoRowsSel.every(r => !!r.querySelector('input')),
+      { rows: annoRowsSel.length, bar: annoBar && textOf(annoBar), disabled: annoSummaryBtn && annoSummaryBtn.disabled, html: bookDetailEl && textOf(bookDetailEl.querySelector('.wd-anno-book-tools')) })
     if (annoRowsSel.length >= 2) {
-      let cb1 = rootP2.querySelector('.wd-anno-row[data-anno-id="a1"] .wd-anno-cb')
+      let cb1 = rootP2.querySelector('.wd-anno-entry[data-anno-entry="ANN1"] input')
       if (cb1) { cb1.checked = true; fire(cb1, 'change', { target: cb1 }); await sleep(10) }
-      let cb2 = rootP2.querySelector('.wd-anno-row[data-anno-id="a2"] .wd-anno-cb')
+      let cb2 = rootP2.querySelector('.wd-anno-entry[data-anno-entry="ANN2"] input')
       if (cb2) { cb2.checked = true; fire(cb2, 'change', { target: cb2 }); await sleep(10) }
-      annoBar = rootP2.querySelector('.wd-anno-batch-bar')
-      annoSummaryBtn = rootP2.querySelector('[data-anno-summary-btn]')
+      annoBar = rootP2.querySelector('.wd-anno-selbar')
+      annoSummaryBtn = rootP2.querySelector('[data-anno-summary-run]')
       check('P2 批注多选：勾选 2 条后批量条显示「已选 2 条」且合并按钮可用',
         !!annoBar && textOf(annoBar).includes('已选 2 条') && !!annoSummaryBtn && annoSummaryBtn.disabled === false,
         annoBar && textOf(annoBar))
       const notesBeforeRs = clone(S.data.notes)
+      const bookBeforeRs = JSON.stringify((S.data.notes.find(n => n.id === 'ab1') || {}).annotations || [])
       if (annoSummaryBtn) { fire(annoSummaryBtn, 'click', { target: annoSummaryBtn }); await sleep(110) }
       const rsCall = (server.readingSummaryCalls || [])[0]
       const rsModal = doc.body.querySelector('.wd-modal')
@@ -7171,7 +7177,7 @@ function cardsBeforeProjects(home) {
       const rsContent = rsModal && rsModal.querySelector('[data-reading-content]')
       const rsConfirm = rsModal && rsModal.querySelector('[data-reading-confirm]')
       check('P2 阅读小结：请求 /notes/reading-summary 只读预览（带 2 条批注 ID），弹窗说明不改批注、确认后才新建',
-        !!rsCall && JSON.stringify(rsCall.annotationIds) === JSON.stringify(['a1', 'a2']) && rsCall.provider === 'mock' && rsCall.model === 'mock-fast'
+        !!rsCall && JSON.stringify(rsCall.annotationIds) === JSON.stringify(['ANN1', 'ANN2']) && rsCall.provider === 'mock' && rsCall.model === 'mock-fast'
           && rsModal && textOf(rsModal).includes('合并为阅读小结') && textOf(rsModal).includes('只生成预览') && textOf(rsModal).includes('不修改原有批注')
           && textOf(rsModal).includes('确认后新建独立笔记')
           && !!rsTitle && rsTitle.value === '阅读小结｜两种译本的策略差异'
@@ -7180,8 +7186,7 @@ function cardsBeforeProjects(home) {
         { call: rsCall, text: rsModal && textOf(rsModal).slice(0, 280) })
       check('P2 阅读小结：预览阶段不新建、不修改任何批注',
         S.data.notes.length === notesBeforeRs.length
-          && S.data.notes.find(n => n.id === 'a1').content === ann1.content
-          && S.data.notes.find(n => n.id === 'a2').content === ann2.content)
+          && JSON.stringify((S.data.notes.find(n => n.id === 'ab1') || {}).annotations || []) === bookBeforeRs)
       check('P2 阅读小结：标题 / 正文标签的 for 指向对应输入框（点标签能聚焦输入框）',
         !!rsModal && !!rsModal.querySelector('label[for="wd-reading-title-input"]') && rsTitle && rsTitle.id === 'wd-reading-title-input'
           && !!rsModal.querySelector('label[for="wd-reading-content-input"]') && rsContent && rsContent.id === 'wd-reading-content-input',
@@ -7202,15 +7207,14 @@ function cardsBeforeProjects(home) {
           && notesPost[0].body.content.includes('（作者补充：核对第 2 章引文）')
           && !!created && created.title === '我的阅读小结：归化与异化'
           && S.data.notes.length === notesBeforeRs.length + 1
-          && S.data.notes.find(n => n.id === 'a1').content === ann1.content
-          && S.data.notes.find(n => n.id === 'a2').content === ann2.content,
-        { post: notesPost, created: created && created.title, anns: S.data.notes.filter(n => n.id === 'a1' || n.id === 'a2').map(n => [n.id, n.content]) })
-      check('P2 阅读小结：创建后关闭弹窗、退出选择并清空已选，跳到笔记页签打开新笔记，toast 说明原批注未改动',
+          && JSON.stringify((S.data.notes.find(n => n.id === 'ab1') || {}).annotations || []) === bookBeforeRs,
+        { post: notesPost, created: created && created.title })
+      check('P2 阅读小结：创建后关闭弹窗、退出选择并清空已选，切回「我的笔记」并打开新笔记，toast 说明原批注未改动',
         !doc.body.querySelector('.wd-modal') && S.ui.libTab === 'notes' && S.ui.noteView === 'list'
           && S.ui.libDetail && S.ui.libDetail.kind === 'note' && S.ui.libDetail.id === 'n_new1'
           && S.transient.annoSelectMode === false && (!S.transient.annoSel || S.transient.annoSel.size === 0)
           && textOf(doc.body).includes('已创建阅读小结笔记（原批注未改动）'),
-        { modal: !!doc.body.querySelector('.wd-modal'), tab: S.ui.libTab, detail: S.ui.libDetail, selMode: S.transient.annoSelectMode, text: textOf(doc.body).slice(-200) })
+        { modal: !!doc.body.querySelector('.wd-modal'), tab: S.ui.libTab, detail: S.ui.libDetail, selMode: S.transient.annoSelectMode, scope: S.ui.noteKindScope, text: textOf(doc.body).slice(-200) })
     }
 
     // 恢复
@@ -9123,7 +9127,7 @@ function cardsBeforeProjects(home) {
     const src19n1 = readClientFile('19n1-organize-board.js')
     check('C 静态：笔记 / 批注 / 文献详情都挂「问助手」，③ 顶栏 / ③ 本节规划右栏 / ② 大纲右栏都挂「本节材料包」',
       src19zo.includes('function assistantAskAboutMaterial') && src19zo.includes('function assistantOpenSectionPack')
-        && src19g2.includes("materialAskButton('note'") && src19g3.includes("materialAskButton('annotation'")
+        && src19g2.includes("materialAskButton('note'")
         && src19g3.includes("materialAskButton('ref'") && src19c.includes('assistantPackButton') && src19zo.includes('assistantPackButton')
         && src19d.includes('assistantPackButton(chapter.id)') && src19n1.includes('assistantPackButton(key)'))
   }
@@ -9661,16 +9665,14 @@ function cardsBeforeProjects(home) {
     return out
   }
   const perTab = topBtnPerTab()
-  check('批次3-12：导入只常驻笔记清单栏头（次要按钮，紧挨新建笔记左侧）；批注 / 文献 / 对话清单不常驻，左栏底部不再有导入',
-    perTab.notes.includes('导入') && perTab.files.includes('导入') && !perTab.annos && !perTab.refs && !perTab.chats && host.querySelectorAll('.wd-note-list-head [data-import-center]').length === 1 && !host.querySelector('.wd-lib-import-foot'), perTab)
-  check('批次5：旧「资料」页签已移除（libTab=files 回落笔记页，界面不再出现「资料」页签）；批注页不再有「挑选批注…」按钮，导入入口在笔记清单栏头',
+  check('批次3-12：导入只常驻笔记清单栏头（次要按钮，紧挨新建笔记左侧）；文献 / 对话清单不常驻，旧批注页签已取消（回落笔记页），左栏底部不再有导入',
+    perTab.notes.includes('导入') && perTab.files.includes('导入') && perTab.annos.includes('导入') && !perTab.refs && !perTab.chats && host.querySelectorAll('.wd-note-list-head [data-import-center]').length === 1 && !host.querySelector('.wd-lib-import-foot'), perTab)
+  check('批次5：旧「资料」页签已移除（libTab=files 回落笔记页，界面不再出现「资料」页签）；旧「批注」页签也已取消（libTab=annos 回落笔记页，不再有独立批注清单）',
     (() => { S.ui.libTab = 'files'; client.render(); return S.ui.libTab === 'notes' && !host.querySelector('.wd-lib-tab-file') && !host.querySelector('.wd-file-nav') })()
       && (() => {
         S.ui.libTab = 'annos'; client.render()
-        const col = host.querySelector('.wd-anno-list-col')
-        return !!col && ![...col.querySelectorAll('button')].some(b => textOf(b).includes('挑选批注')) && !col.querySelector('.wd-note-actions-row')
-          && [...col.querySelectorAll('.wd-note-actions .wd-btn')].map(textOf).join(',') === '选择'
-          && !host.querySelector('.wd-lib-import-foot') && !col.querySelector('[data-import-center]')
+        return S.ui.libTab === 'notes' && !host.querySelector('.wd-anno-list-col') && !host.querySelector('.wd-lib-cats [data-lib-cat="annos"]')
+          && !host.querySelector('.wd-lib-import-foot')
       })())
   check('批次3-12：文献页同步按钮写明「同步」（title 说明从 Zotero 集合同步文献），上次同步时间降为细字',
     (() => { S.ui.libTab = 'refs'; client.render(); const b = host.querySelector('[data-ref-sync-zotero]'); return !!b && textOf(b) === '同步' && String(b.title || '').includes('Zotero') && !!host.querySelector('.wd-ref-sync-lbl') })())
@@ -10525,9 +10527,9 @@ function cardsBeforeProjects(home) {
   S.ui.libTab = 'refs'; S.ui.libDetail = null; S.ui.mode = 'library'; client.render(); await sleep(20)
   const refRows = Array.from(host.querySelectorAll('[data-ref-key]'))
   const refRow = refRows.find(r => r.dataset.refKey === 'R_FT')
-  check('批次5 #10：文献列表行不再带「全文 / 待识别 / 识别中」徽标，也不再出现「资料」页签（素材类别改为左栏四个导航项）',
+  check('批次5 #10：文献列表行不再带「全文 / 待识别 / 识别中」徽标，也不再出现「资料」页签（素材类别改为左栏三类导航）',
     !!refRow && !textOf(refRow).includes('全文') && !textOf(refRow).includes('待识别') && !host.querySelector('.wd-lib-tab-file') && !host.querySelector('.wd-lib-tab')
-      && host.querySelectorAll('.wd-lib-cats .wd-lib-cat').length === 4,
+      && host.querySelectorAll('.wd-lib-cats .wd-lib-cat').length === 3,
     { row: refRow && textOf(refRow), cats: Array.from(host.querySelectorAll('.wd-lib-cats .wd-lib-cat')).map(textOf) })
   // 旧 refFulltext 引用：可预览但降级为文献题录弹窗（不再打开阅读层）
   const attRef = { sourceType: 'refFulltext', sourceId: 'ATT_OK', title: '生成式 AI 与翻译研究', locator: 'PDF 第 2 页 · 字符 396–512', excerpt: '翻译教学的核心是判断力。' }
@@ -10926,12 +10928,12 @@ function cardsBeforeProjects(home) {
   S.ui.boardRightTab = 'chats'; const boardKeyChats = client.boardRightTabKey()
   S.ui.boardRightTab = 'checks'; const boardKeyLegacy = client.boardRightTabKey()
   S.ui.boardRightTab = 'notes'
-  check('批次10 页签键：默认 / 未知（含旧 checks）回落 notes，annos 与 chats 可记忆',
-    boardKeyDefault === 'notes' && boardKeyAnnos === 'annos' && boardKeyChats === 'chats' && boardKeyLegacy === 'notes',
+  check('批次10 页签键：默认 / 未知（含旧 checks、已取消的 annos）回落 notes，chats 可记忆',
+    boardKeyDefault === 'notes' && boardKeyAnnos === 'notes' && boardKeyChats === 'chats' && boardKeyLegacy === 'notes',
     { boardKeyDefault, boardKeyAnnos, boardKeyChats, boardKeyLegacy })
-  const boardSrcB2 = readClientFile('19n-organize-board.js')
-  check('批次10 大纲右栏三页签：页签顺序 笔记 / 批注 / 对话，aria-label 明确；旧「体检 / 本章」函数与文案已移除',
-    /'大纲右栏：笔记 \/ 批注 \/ 对话'/.test(boardSrcB2) && /tabBtn\('notes', '笔记'/.test(boardSrcB2) && /tabBtn\('annos', '批注'/.test(boardSrcB2) && /tabBtn\('chats', '对话'/.test(boardSrcB2)
+  const boardSrcB2 = [readClientFile('19n0-organize-board.js'), readClientFile('19n1-organize-board.js'), readClientFile('19n-organize-board.js')].join('\n')
+  check('批次10 大纲右栏两页签：页签顺序 笔记 / 对话（批注池已取消），aria-label 明确；旧「体检 / 本章」函数与文案已移除',
+    /'大纲右栏：笔记 \/ 对话'/.test(boardSrcB2) && /tabBtn\('notes', '笔记'/.test(boardSrcB2) && /tabBtn\('chats', '对话'/.test(boardSrcB2) && !/tabBtn\('annos'/.test(boardSrcB2)
       && !/function buildOutlineHealth|function renderBoardChecks|function renderBoardChapter|wd-board-health|wd-board-chapter/.test(boardSrcB2))
   // 批注 → 摘录文本 + 自动引用（有文献时给出 key + locator + 预览）
   const oldRefsB10f = S.data.refs
@@ -12712,7 +12714,7 @@ function cardsBeforeProjects(home) {
   client.closeModal(true)
 }
 
-/* ── 第 90 轮：P0-2 批注 / 摘录 → 结构化引文块（③ 引用弹层「从批注」+ ① 批注详情默认动作） ── */
+/* ── 第 90 轮：P0-2 批注笔记化后的批注摘录 → 结构化引文块（③ 引用弹层「从批注」+ 批注笔记条目卡） ── */
 {
   const saved90 = {
     project: S.data.project, refs: S.data.refs, notes: S.data.notes, outline: S.data.outline,
@@ -12725,11 +12727,29 @@ function cardsBeforeProjects(home) {
     S.data.refs = [{ key: 'ITEM1', title: '翻译研究', shortTitle: '翻译研究', creators: [{ lastName: '王', firstName: '宁' }], date: '2020', status: 'ok' }]
     const chapter90 = { id: 'c90', title: '第一章 绪论', requirement: '', targetWords: 1200, draft: '已有正文。', noteIds: [], fileIds: [], refKeys: ['OTHER'], storyboard: [], children: [] }
     S.data.outline = [chapter90]
-    const note90 = { id: 'a90', title: '翻译研究 · p.12 · 批注', content: '  > 摘录：翻译要保留声音。\n\n', kind: 'zotero-annotation', tags: ['翻译'], source: { kind: 'zotero-annotation', itemKey: 'ITEM1', page: 12 }, updatedAt: '2026-12-25T12:00:00Z' }
-    const note91 = { id: 'a91', title: '某书 · p.5 · 批注', content: '异化策略保留原文的异质性。', kind: 'zotero-annotation', tags: [], source: { kind: 'zotero-annotation', itemKey: 'MISSING', page: 5 }, updatedAt: '2026-12-25T11:00:00Z' }
-    S.data.notes = [note90, note91]
+    const book90 = {
+      id: 'ab90', kind: 'zotero-annotations', title: '翻译研究 · 批注', content: '# 翻译研究 · 批注',
+      source: { kind: 'zotero-annotations', itemKey: 'ITEM1', itemTitle: '翻译研究' },
+      annotations: [
+        { annotationId: 'ANN90', attachmentKey: '', type: 'highlight', page: 12, color: '#ffd400', quote: '  > 摘录：翻译要保留声音。\n\n', comment: '', tags: ['翻译'], sortKey: '1', state: 'active' },
+        { annotationId: 'ANN91', attachmentKey: '', type: 'highlight', page: 5, color: '#ffd400', quote: '异化策略保留原文的异质性。', comment: '', tags: [], sortKey: '2', state: 'active' },
+      ],
+      sourceBase: { hash: 'h', syncedAt: '2026-12-25T12:00:00Z' }, createdAt: '2026-12-25T12:00:00Z', updatedAt: '2026-12-25T12:00:00Z',
+    }
+    const book91 = {
+      id: 'ab91', kind: 'zotero-annotations', title: '某书 · 批注', content: '# 某书 · 批注',
+      source: { kind: 'zotero-annotations', itemKey: 'MISSING', itemTitle: '某书' },
+      annotations: [
+        { annotationId: 'ANN92', attachmentKey: '', type: 'highlight', page: 5, color: '#ffd400', quote: '异化策略保留原文的异质性。', comment: '', tags: [], sortKey: '1', state: 'active' },
+      ],
+      sourceBase: { hash: 'h', syncedAt: '2026-12-25T11:00:00Z' }, createdAt: '2026-12-25T11:00:00Z', updatedAt: '2026-12-25T11:00:00Z',
+    }
+    S.data.notes = [book90, book91]
     S.ui.selectedChapterId = 'c90'
 
+    const cards90 = client.annotationNotes()
+    const note90 = cards90.find(c => c.id === 'ANN90')
+    const note91 = cards90.find(c => c.id === 'ANN92')
     const payload90 = client.annotationExcerptPayload(note90)
     check('P0-2 批注摘录负载带文献 key、页码 locator 与可读原文',
       payload90.key === 'ITEM1' && payload90.locator === '12' && payload90.quote === '摘录：翻译要保留声音。', payload90)
@@ -12740,13 +12760,13 @@ function cardsBeforeProjects(home) {
       client.annotationExcerptDisplayText(note91) === '异化策略保留原文的异质性。（条目 MISSING，p.5）'
         && !client.annotationExcerptMarkdown(note91).includes('[[cite:'), client.annotationExcerptDisplayText(note91))
 
-    // ① 批注详情：默认主动作是「插入为摘录」，「转为笔记」降为次动作
-    S.ui.libDetail = { kind: 'annotation', id: 'a90' }
-    const detail90 = client.renderAnnotationDetail('全部批注', note90)
+    // 批注笔记条目卡：默认主动作是「插入为摘录」（主按钮），「转为笔记」为次动作
+    S.ui.libDetail = { kind: 'note', id: 'ab90' }
+    const detail90 = client.renderAnnotationBookDetail('批注笔记', book90)
     const detailBtns90 = detail90 ? [...detail90.querySelectorAll('button')] : []
     const insertBtn90 = detailBtns90.find(b => textOf(b).includes('插入为摘录'))
     const convertBtn90 = detailBtns90.find(b => textOf(b).includes('转为笔记'))
-    check('P0-2 ① 批注详情默认主动作是「插入为摘录」，「转为笔记」降为次动作',
+    check('P0-2 批注笔记条目卡默认主动作是「插入为摘录」，「转为笔记」降为次动作',
       !!insertBtn90 && insertBtn90.getAttribute('data-action') === 'insert-annotation-excerpt'
         && insertBtn90.classList.contains('wd-btn-primary')
         && !!convertBtn90 && !convertBtn90.classList.contains('wd-btn-primary'),
@@ -12767,15 +12787,15 @@ function cardsBeforeProjects(home) {
     tabs90[1].click()
     const rows90 = [...pop90.querySelectorAll('.wd-rich-cite-anno')]
     check('P0-2 从批注页展示摘录、来源 + 页码与引用预览；未收录文献明确提示仅插摘录',
-      rows90.length === 2 && rows90.some(r => textOf(r).includes('摘录：翻译要保留声音。') && textOf(r).includes('翻译研究 · p.12'))
+      rows90.length === 3 && rows90.some(r => textOf(r).includes('摘录：翻译要保留声音。') && textOf(r).includes('翻译研究') && textOf(r).includes('12'))
         && rows90.some(r => textOf(r).includes('文献未收录 · 仅插入摘录')),
       rows90.map(r => textOf(r)))
     const search90 = pop90.querySelector('.wd-rich-cite-anno-tools .wd-rich-cite-search')
     search90.value = '异质性'
     fire(search90, 'input')
     const filtered90 = [...pop90.querySelectorAll('.wd-rich-cite-anno')]
-    check('P0-2 从批注页支持按原文搜索', filtered90.length === 1 && textOf(filtered90[0]).includes('异化策略'), filtered90.map(textOf))
-    filtered90[0].click()
+    check('P0-2 从批注页支持按原文搜索', filtered90.length >= 1 && filtered90.every(r => textOf(r).includes('异化策略')), filtered90.map(textOf))
+    filtered90.find(r => textOf(r).includes('文献未收录')).click()
     check('P0-2 未收录文献的批注点击后插入引文块，但不生成 citation（key 为空）',
       !!captured90 && captured90.attrs.key === '' && captured90.attrs.locator === '5'
         && captured90.text === '异化策略保留原文的异质性。（条目 MISSING，p.5）' && !chapter90.refKeys.includes('MISSING'),
@@ -12797,7 +12817,7 @@ function cardsBeforeProjects(home) {
     // 归档只读：直接入口同样拒绝
     captured90 = null
     S.data.project.archivedAt = '2026-12-25T00:00:00Z'
-    const archived90 = client.insertAnnotationExcerpt('a90', { goToChapter: false })
+    const archived90 = client.insertAnnotationExcerpt('ANN90', { goToChapter: false })
     check('P0-2 归档项目只读：批注插入入口拒绝写入', archived90 === false && captured90 === null, { archived90, captured90 })
     anchor90.remove()
   } finally {
@@ -12814,7 +12834,6 @@ function cardsBeforeProjects(home) {
     S.data.outline = saved90.outline
   }
 }
-
 
 /* ── P0-3：修订清单持久化 + 行内体检 ── */
 {

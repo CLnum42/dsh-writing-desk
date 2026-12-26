@@ -30,7 +30,7 @@ export function adjacentChapterUnits(chapters, chapterId) {
   return { prev: i > 0 ? pick(flat[i - 1]) : null, next: i < flat.length - 1 ? pick(flat[i + 1]) : null }
 }
 
-const NOTE_KIND_LABEL = { 'zotero-annotation': 'Zotero 批注', 'zotero-note': 'Zotero 笔记', 'file-block': '文件段落', 'ai-chat': 'AI 对话' }
+const NOTE_KIND_LABEL = { 'zotero-annotation': 'Zotero 批注', 'zotero-annotations': 'Zotero 批注笔记', 'zotero-note': 'Zotero 笔记', 'file-block': '文件段落', 'ai-chat': 'AI 对话' }
 const noteKindLabel = kind => NOTE_KIND_LABEL[kind] || '笔记'
 
 /** 笔记检索 / 选中的命中 → 助手 sources 条目（问我的笔记、素材与笔记共用同一字段口径）。 */

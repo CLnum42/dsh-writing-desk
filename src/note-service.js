@@ -42,7 +42,7 @@ export async function suggestNoteClassification(store, ctx, project, id, body, g
   const linked = new Set()
   for (const x of flat) for (const nid of (x.node.noteIds || [])) linked.add(nid)
   const notes = store.getNotes(id)
-  const unlinked = notes.filter(n => n && n.kind !== 'zotero-annotation' && !linked.has(n.id) && notePreviewText(n.content, 420).trim())
+  const unlinked = notes.filter(n => n && n.kind !== 'zotero-annotation' && n.kind !== 'zotero-annotations' && !linked.has(n.id) && notePreviewText(n.content, 420).trim())
   const wanted = Array.isArray(body && body.noteIds) ? new Set(body.noteIds.filter(x => typeof x === 'string')) : null
   const pool = wanted ? unlinked.filter(n => wanted.has(n.id)) : unlinked
   if (!pool.length) throw new HttpError(400, '当前没有未挂章节且内容非空的笔记可以归类')
@@ -153,6 +153,7 @@ export function updateNoteRecord(store, history, id, nid, body) {
   const notes = store.getNotes(id)
   const note = notes.find(n => n.id === nid)
   if (!note) throw new HttpError(404, '笔记不存在')
+  if (note.kind === 'zotero-annotations') throw new HttpError(400, '批注笔记由 Zotero 同步维护，不能在写作台里直接修改；想整理某条批注请先把它提炼为独立笔记')
   // 乐观并发：客户端带上加载时的 updatedAt 作为基线，不一致说明这条笔记已在别处（另一个窗口 / 同步）被改过
   if (typeof body.baseUpdatedAt === 'string' && body.baseUpdatedAt && note.updatedAt && body.baseUpdatedAt !== note.updatedAt) {
     const err = new HttpError(409, '这条笔记已在别处被修改（另一个窗口或同步操作），请刷新后再保存')

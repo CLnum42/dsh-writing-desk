@@ -281,7 +281,6 @@ const factorySrc = `
     S, h, ic, appendChildren,
     buildLibraryInner, buildNoteOrganize, boardDrop, boardFullOrder, boardColumns, boardColumnAll, orgChapterId, noteGist,
     closeAllModals, refreshRegion, openLibDetail,
-    batchMergeSamePage, mergeGroupsForSelection,
     closeMenus, switchLibTab, openImportPanel, setSeg,
     buildMaterialsBody, inheritedMaterials, renderMaterialsPane, openDetailInBoard,
     boardPlanEnsureDoc, boardPlanMigrateDoc, boardPlanCommitDoc, boardPlanSyncAssociation, boardPlanApplyPickerResult, boardPlanDocForNode,
@@ -1012,33 +1011,6 @@ function selectChapter(key) {
   rebuild()
 }
 
-/* ── 17) 同页高亮合并：批注间合并仍可用（批注页只读，但底层批操作保留） ── */
-{
-  const a1 = { id: 'a1', title: '访谈 · p.12 · 批注', content: '第一段高亮。', kind: 'zotero-annotation', source: { kind: 'zotero-annotation', itemKey: 'ITEM1', attachmentKey: '', annotationId: 'ANN_1', page: 12, color: '#ffd400' }, updatedAt: '2026-12-05T10:00:00Z' }
-  const a2 = { id: 'a2', title: '访谈 · p.12 · 批注', content: '同一页的第二条高亮：闵福德在序言里回忆。', kind: 'zotero-annotation', source: { kind: 'zotero-annotation', itemKey: 'ITEM1', attachmentKey: '', annotationId: 'ANN_2', page: 12, color: '#ffd400' }, updatedAt: '2026-12-06T10:00:00Z' }
-  S.data.notes.push(a1, a2); server.notes.push(JSON.parse(JSON.stringify(a1)), JSON.parse(JSON.stringify(a2)))
-  S.transient.noteSel = new Set(['a1', 'a2', 'n3'])
-  const groups = client.mergeGroupsForSelection()
-  check('选中里只把同一页的两条高亮算作一组（本地笔记不算）', groups.length === 1 && groups[0].length === 2, groups.map(g => g.map(n => n.id)))
-  const p = client.batchMergeSamePage()
-  await sleep(10)
-  const modal = doc.body.querySelectorAll('.wd-modal').pop()
-  check('合并前弹确认框，逐组列出并写明保留规则', !!modal && textOf(modal).includes('p.12：2 条 → 1 条') && textOf(modal).includes('保留最早的那条笔记') && textOf(modal).includes('不会被自动覆盖'), modal && textOf(modal).slice(0, 160))
-  const ok = findByText(modal, '.wd-btn-primary', '合并 1 组')
-  fire(ok, 'click', { target: ok })
-  await p
-  await sleep(80)
-  const post = calls.filter(c => c.method === 'POST' && c.path === '/projects/p1/notes/merge').pop()
-  check('合并请求带上全部选中 id（服务端按组自己算）', !!post && JSON.stringify(post.body.noteIds.sort()) === JSON.stringify(['a1', 'a2', 'n3']), post && post.body)
-  const merged = S.data.notes.find(n => n.id === 'a1')
-  check('合并后保留最早的笔记、移除另一条，本地笔记不动', !!merged && !S.data.notes.some(n => n.id === 'a2') && S.data.notes.some(n => n.id === 'n3'), S.data.notes.map(n => n.id))
-  check('合并后的笔记来源记着全部批注 id 并标记合并', merged && merged.source && merged.source.merged === true && JSON.stringify(merged.source.annotationIds) === JSON.stringify(['ANN_1', 'ANN_2']), merged && merged.source)
-  check('合并后选中清空并提示结果', S.transient.noteSel.size === 0 && doc.body.querySelectorAll('.wd-toast-msg').map(textOf).join(' | ').includes('已合并 1 组同页批注'), doc.body.querySelectorAll('.wd-toast-msg').map(textOf).join(' | '))
-  // 清掉本用例临时批注，避免影响后面的列表计数
-  server.notes = server.notes.filter(n => n.id !== 'a1')
-  S.data.notes = S.data.notes.filter(n => n.id !== 'a1')
-}
-
 /* ── 18) 资料库导航：只留「笔记」+ 次级「资料」；「引用」页签改名为「资料」，上传入口收进「更多」 ── */
 {
   S.ui.mode = 'library'
@@ -1048,12 +1020,12 @@ function selectChapter(key) {
   client.closeMenus()
   rebuild()
   const cats = libRegion().querySelectorAll('.wd-lib-cats .wd-lib-cat')
-  check('素材左栏四类导航是「笔记｜批注｜文献｜对话」，不再有水平页签行、「资料」与「引用」',
-    cats.length === 4 && textOf(cats[0]).startsWith('笔记') && textOf(cats[1]).startsWith('批注') && textOf(cats[2]).startsWith('文献') && textOf(cats[3]).startsWith('对话')
+  check('素材左栏三类导航是「笔记｜文献｜对话」，不再有「批注」类、水平页签行、「资料」与「引用」',
+    cats.length === 3 && textOf(cats[0]).startsWith('笔记') && textOf(cats[1]).startsWith('文献') && textOf(cats[2]).startsWith('对话')
       && !libRegion().querySelector('.wd-lib-tabs') && !libRegion().querySelector('.wd-lib-nav')
-      && !Array.from(cats).some(t => textOf(t).includes('资料') || textOf(t).includes('引用')), Array.from(cats).map(textOf))
-  check('「文献」计数是文献池条数，且素材页不再出现资料计数/资料页签', cats[2].dataset.libCat === 'refs' && textOf(cats[2]).includes(String(S.data.refs.length)) && !libRegion().querySelector('.wd-lib-tab-file'), Array.from(cats).map(textOf))
-  check('「批注」单独计数，且笔记计数不含批注', textOf(cats[0]).includes('4') && !textOf(cats[0]).includes(String(S.data.notes.length)) && textOf(cats[1]).includes('1'), Array.from(cats).map(textOf))
+      && !Array.from(cats).some(t => textOf(t).includes('批注') || textOf(t).includes('资料') || textOf(t).includes('引用')), Array.from(cats).map(textOf))
+  check('「文献」计数是文献池条数，且素材页不再出现资料计数/资料页签', cats[1].dataset.libCat === 'refs' && textOf(cats[1]).includes(String(S.data.refs.length)) && !libRegion().querySelector('.wd-lib-tab-file'), Array.from(cats).map(textOf))
+  check('笔记计数不含批注（旧逐条批注或批注笔记都不计入普通笔记数）', textOf(cats[0]).includes('4') && !textOf(cats[0]).includes(String(S.data.notes.length)), Array.from(cats).map(textOf))
   check('笔记清单栏头常驻「导入」（次要按钮，位于「新建笔记」左侧）；左栏底部不再有导入', (() => {
     const b = libRegion().querySelector('.wd-note-list-head .wd-note-import-btn')
     const nb = libRegion().querySelector('.wd-note-list-head .wd-note-new-btn')
@@ -1088,7 +1060,7 @@ function selectChapter(key) {
   const importModal = doc.body.querySelector('.wd-modal')
   const impTxt = importModal ? textOf(importModal) : ''
   check('点「导入」打开统一「导入中心」：两区（Zotero / 本地文件）+ 挑选入口 + 同步入口 + 全部导入，旧 Word / 文本区已移除',
-    !!importModal && ['导入中心', 'Zotero', '本地文件', '挑选批注与笔记…', '同步批注与笔记改动…', '全部导入 Zotero 批注…'].every(t => impTxt.includes(t)) &&
+    !!importModal && ['导入中心', 'Zotero', '本地文件', '挑选笔记…', '同步批注…', '全部导入 Zotero 批注…'].every(t => impTxt.includes(t)) && !impTxt.includes('同步批注与笔记改动') && !impTxt.includes('挑选批注与笔记') &&
     !impTxt.includes('Word / Markdown') && !impTxt.includes('本机文件') && importModal.querySelectorAll('.wd-import-tab').length === 2,
     impTxt.slice(0, 180))
   client.closeAllModals()
@@ -2035,14 +2007,22 @@ function selectChapter(key) {
     JSON.stringify(planNotesIn('c1')) === JSON.stringify(['n1', 'n2']))
 }
 
-/* ── 26) ① 素材 → 批注：独立页签、按文献 / 颜色定位、只读阅读、转为笔记 ── */
+/* ── 26) ① 素材：批注笔记化（每篇文献一条只读批注笔记，归在「笔记」左栏「类型」里；正文从批注插入与引用保留） ── */
 {
   const oldOutline = S.data.outline
   const oldNotes = JSON.parse(JSON.stringify(S.data.notes))
   const oldRefs = S.data.refs
-  const a1 = { id: 'a1', title: '访谈闵福德 · p.8 · 批注', content: '第一段高亮：翻译要保留声音。', kind: 'zotero-annotation', tags: ['声音'], source: { kind: 'zotero-annotation', itemKey: 'ITEM1', attachmentKey: 'ATT1', annotationId: 'ANN_A1', annotationType: 'highlight', page: 8, color: '#ffd400' }, updatedAt: '2026-12-05T10:00:00Z' }
-  const a2 = { id: 'a2', title: '红楼梦译本比较 · p.3 · 批注', content: '第二段高亮：风格可以量化。', kind: 'zotero-annotation', tags: [], source: { kind: 'zotero-annotation', itemKey: 'ITEM2', attachmentKey: 'ATT2', annotationId: 'ANN_A2', annotationType: 'highlight', page: 3, color: '#2ea8e5' }, updatedAt: '2026-12-06T10:00:00Z' }
-  S.data.notes = [a1, a2, ...JSON.parse(JSON.stringify(notes))]   // 含 4 条笔记 + 1 条批注 n5 + 2 条批注 a1 / a2
+  const ab1 = {
+    id: 'ab1', kind: 'zotero-annotations', title: '访谈闵福德 · 批注', content: '# 访谈闵福德 · 批注\n\n> 3 条批注\n\n## p. 8\n\n> 第一段高亮：翻译要保留声音。\n\n批注：保留声音',
+    source: { kind: 'zotero-annotations', itemKey: 'ITEM1', itemTitle: '访谈闵福德' },
+    annotations: [
+      { annotationId: 'ANN_A1', attachmentKey: 'ATT1', type: 'highlight', page: 8, color: '#ffd400', quote: '第一段高亮：翻译要保留声音。', comment: '这句直指朗读感', tags: ['声音'], sortKey: '1', state: 'active', isNew: true },
+      { annotationId: 'ANN_A2', attachmentKey: 'ATT2', type: 'comment', page: 3, color: '#2ea8e5', quote: '', comment: '风格可以量化。', tags: [], sortKey: '2', state: 'active' },
+      { annotationId: 'ANN_A3', attachmentKey: 'ATT1', type: 'underline', page: 9, color: '#ffd400', quote: '已删高亮：这句在 Zotero 里已删。', comment: '', tags: [], sortKey: '3', state: 'sourceDeleted' },
+    ],
+    sourceBase: { hash: 'h1', syncedAt: '2026-12-20T10:00:00Z' }, createdAt: '2026-12-20T10:00:00Z', updatedAt: '2026-12-20T10:00:00Z',
+  }
+  S.data.notes = [ab1, ...JSON.parse(JSON.stringify(notes))]
   server.notes = JSON.parse(JSON.stringify(S.data.notes))
   S.data.outline = JSON.parse(JSON.stringify(outline))
   S.data.refs = [{ key: 'ITEM1', title: '访谈闵福德' }, { key: 'ITEM2', title: '红楼梦译本比较' }]
@@ -2052,190 +2032,121 @@ function selectChapter(key) {
   S.ui.libDetail = null
   S.ui.noteFilter = ''
   S.ui.noteColorFilter = ''
+  S.ui.noteKindScope = 'mine'
   client.closeMenus()
   rebuild(); await sleep(20)
 
   const cats = libRegion().querySelectorAll('.wd-lib-cats .wd-lib-cat')
-  check('素材四个类别：笔记 4 / 批注 3 / 文献 2 / 对话（资料页签已下线）', cats.length === 4 && textOf(cats[0]).includes('4') && textOf(cats[1]).includes('3') && textOf(cats[2]).includes('2') && textOf(cats[3]).startsWith('对话'), Array.from(cats).map(textOf))
+  check('素材只剩三类导航：笔记 / 文献 / 对话（顶层「批注」类已取消）', cats.length === 3 && textOf(cats[0]).startsWith('笔记') && textOf(cats[1]).startsWith('文献') && textOf(cats[2]).startsWith('对话'), Array.from(cats).map(textOf))
+  check('笔记计数不含批注笔记（只计 4 条普通笔记），文献计数 2', textOf(cats[0]).includes('4') && !textOf(cats[0]).includes(String(S.data.notes.length)) && textOf(cats[1]).includes('2'), Array.from(cats).map(textOf))
 
-  // 切到批注页
-  await client.switchLibTab('annos')
-  check('切到批注页签', S.ui.libTab === 'annos', S.ui.libTab)
+  // 左栏「类型」：我的笔记 / 批注笔记；默认「我的笔记」里不混入批注笔记
+  const nav = libRegion().querySelector('.wd-note-nav')
+  const scopeBtns = nav ? nav.querySelectorAll('.wd-note-nav-scope') : []
+  check('笔记左栏顶部有「类型」：我的笔记 4 / 批注笔记 1', scopeBtns.length === 2 && textOf(scopeBtns[0]).includes('我的笔记') && textOf(scopeBtns[0]).includes('4') && textOf(scopeBtns[1]).includes('批注笔记') && textOf(scopeBtns[1]).includes('1') && scopeBtns[0].classList.contains('active'), Array.from(scopeBtns).map(el => textOf(el) + '|' + el.getAttribute('class')))
+  check('默认「我的笔记」清单里没有批注笔记（ab1 不混进我的笔记）', !libRegion().querySelector('.wd-listitem[data-note-id="ab1"]') && !!libRegion().querySelector('.wd-listitem[data-note-id="n1"]'))
+
+  // 切到「批注笔记」：清单只列批注笔记
+  fire(scopeBtns[1], 'click', { target: scopeBtns[1] })
+  await sleep(10); rebuild(); await sleep(20)
+  const abRows = libRegion().querySelectorAll('.wd-listitem[data-anno-book="1"]')
+  check('切到「批注笔记」只列批注笔记（1 篇），不含普通笔记', abRows.length === 1 && abRows[0].getAttribute('data-note-id') === 'ab1' && !libRegion().querySelector('.wd-listitem[data-note-id="n1"]'), abRows.map(r => r.getAttribute('data-note-id')))
+  check('批注笔记行：文献名 + 引文预览 + 条目数 / 已删除数 + 新增徽标', textOf(abRows[0]).includes('访谈闵福德') && textOf(abRows[0]).includes('翻译要保留声音') && textOf(abRows[0]).includes('2 条批注') && textOf(abRows[0]).includes('已删除 1') && textOf(abRows[0]).includes('新增'), textOf(abRows[0]))
+  check('批注笔记清单栏头标题为「批注笔记」，不出现收件箱 / 已整理分段与「新建」，只留「导入」', textOf(libRegion().querySelector('.wd-note-list-col')).includes('批注笔记') && !libRegion().querySelector('.wd-note-state-seg') && !findByText(libRegion().querySelector('.wd-note-list-head'), '.wd-btn', '新建') && !!libRegion().querySelector('.wd-note-list-head .wd-note-import-btn'), textOf(libRegion().querySelector('.wd-note-list-head')))
+  check('左栏切到批注笔记后只留「类型」一段（不出主题标签 / 来源 / 章节等筛选）', textOf(libRegion().querySelector('.wd-note-nav')).includes('类型') && !textOf(libRegion().querySelector('.wd-note-nav')).includes('主题标签'), textOf(libRegion().querySelector('.wd-note-nav')))
+
+  // 搜索筛选批注内容
+  const searchInput = libRegion().querySelector('.wd-note-list-col input.wd-input')
+  check('批注笔记的搜索框提示改成筛选批注笔记', !!searchInput && String(searchInput.placeholder || '').includes('筛选批注笔记'), searchInput && searchInput.placeholder)
+  S.ui.noteFilter = '风格可以量化'
   rebuild(); await sleep(20)
-  const navText = textOf(libRegion().querySelector('.wd-anno-nav'))
-  check('批注左栏：范围（全部批注）+ 按文献；颜色筛选移到清单栏头下的色点行；不照搬收件箱 / 已整理',
-    navText.includes('全部批注') && navText.includes('按文献') && !navText.includes('按颜色') &&
-    navText.includes('访谈闵福德') && navText.includes('红楼梦译本比较') &&
-    !navText.includes('收件箱') && !navText.includes('已整理') && !navText.includes('主题标签'), navText)
-  const annoColorBar = libRegion().querySelector('.wd-anno-colorbar-host .wd-colorbar')
-  check('批注颜色筛选是一排色点（全部 + 各颜色计数），颜色选项至少 2 种',
-    !!annoColorBar && !!annoColorBar.querySelector('.wd-colorpick[data-anno-color="all"]') && annoColorBar.querySelectorAll('.wd-colorpick').length >= 3,
-    annoColorBar && textOf(annoColorBar))
-  const rows = libRegion().querySelectorAll('.wd-anno-row').map(r => r.getAttribute('data-anno-id'))
-  check('批注清单列出全部 3 条批注，不含笔记', rows.length === 3 && rows.includes('a1') && rows.includes('a2') && rows.includes('n5') && !rows.includes('n1'), rows)
-  check('批注清单按文献分组', !!libRegion().querySelector('.wd-anno-group') && textOf(libRegion().querySelector('.wd-anno-group')).includes('访谈闵福德'))
-  /* P5 引文式批注行：只剩引文 + 一行元信息（页码 / 非高亮类型 / 最多一个标签 / 已提炼） */
-  const p5RowA1 = libRegion().querySelector('.wd-anno-row[data-anno-id="a1"]')
-  const p5RowN5 = libRegion().querySelector('.wd-anno-row[data-anno-id="n5"]')
-  const p5MetaA1 = p5RowA1 && p5RowA1.querySelector('.wd-anno-rowmeta')
-  check('P5 组内批注行不重复文献名、不标「高亮」徽标：只留引文 + p.N + 一个标签',
-    !!p5RowA1 && textOf(p5RowA1).includes('翻译要保留声音') && !textOf(p5RowA1).includes('访谈闵福德')
-      && !textOf(p5MetaA1).includes('高亮') && !p5RowA1.querySelector('.wd-anno-type')
-      && !!p5MetaA1 && textOf(p5MetaA1).includes('p.8') && textOf(p5MetaA1).includes('#声音')
-      && p5MetaA1.querySelectorAll('.wd-anno-tag').length === 1 && !p5RowA1.querySelector('.wd-anno-srcline'),
-    p5RowA1 && textOf(p5RowA1))
-  check('P5 批注行左侧带批注色竖条（style.borderLeftColor）',
-    !!p5RowA1 && !!p5RowA1.querySelector('.wd-li-main').style.borderLeftColor, p5RowA1 && p5RowA1.querySelector('.wd-li-main').getAttribute('style'))
-  check('P5 非高亮类型批注才显示类型细字（.wd-anno-type）',
-    (() => { S.data.notes.push({ id: 'a3', title: '访谈闵福德 · p.9 · 批注', content: '这是我的评论。', kind: 'zotero-annotation', tags: [], source: { kind: 'zotero-annotation', itemKey: 'ITEM1', annotationId: 'ANN_A3', annotationType: 'comment', page: 9, color: '#ffd400' }, updatedAt: '2026-12-05T10:00:00Z' }); rebuild(); const r = libRegion().querySelector('.wd-anno-row[data-anno-id="a3"]'); const ok = !!r && !!r.querySelector('.wd-anno-type') && textOf(r.querySelector('.wd-anno-type')).length > 0 && !textOf(r).includes('访谈闵福德'); S.data.notes = S.data.notes.filter(n => n.id !== 'a3'); rebuild(); return ok })())
-  check('P5 批注行不带补全时间戳（updatedAt 交给右栏）',
-    !!p5RowN5 && !/10:00|2026-12-05/.test(textOf(p5RowN5)), p5RowN5 && textOf(p5RowN5))
-  const annoActions = libRegion().querySelector('.wd-anno-list-col .wd-note-list-head .wd-note-actions')
-  check('批注清单栏头右端只有「选择」；没有「新建」「挑选批注…」和「导入」（导入只在笔记清单栏头）',
-    !!annoActions && !findByText(annoActions, '.wd-btn', '新建') && !findByText(libRegion().querySelector('.wd-anno-list-col'), '.wd-btn', '挑选批注…')
-      && [...annoActions.querySelectorAll('.wd-btn')].map(textOf).join(',') === '选择'
-      && !libRegion().querySelector('.wd-anno-list-col [data-import-center]') && !libRegion().querySelector('.wd-lib-import-foot'),
-    annoActions && textOf(annoActions))
-  check('批注右栏空态：「从中间选一条批注」', textOf(libRegion().querySelector('.wd-lib-detail-empty')).includes('从中间选一条批注'))
-
-  // 左栏按文献筛选
-  const workBtn = libRegion().querySelectorAll('.wd-anno-nav .wd-note-nav-item').find(b => textOf(b).includes('访谈闵福德'))
-  fire(workBtn, 'click', { target: workBtn })
-  check('点左栏文献只保留该文献的批注', libRegion().querySelectorAll('.wd-anno-row').length === 2 && !libRegion().querySelector('.wd-anno-row[data-anno-id="a2"]'), libRegion().querySelectorAll('.wd-anno-row').map(r => r.getAttribute('data-anno-id')))
-  // 按颜色叠加（色点在清单栏头下的色点行）
-  const colorBtn = libRegion().querySelector('.wd-anno-colorbar-host .wd-colorpick[data-anno-color="#2ea8e5"]')
-  fire(colorBtn, 'click', { target: colorBtn })
-  check('文献 + 颜色叠加筛选交集为空', libRegion().querySelectorAll('.wd-anno-row').length === 0 && textOf(libRegion().querySelector('.wd-left-list')).includes('当前筛选下没有批注'), libRegion().querySelector('.wd-left-list').textContent)
-  check('色点行高亮当前颜色（.wd-colorpick.on），清单头保留文献名并显示筛出 0 条',
-    !!libRegion().querySelector('.wd-anno-colorbar-host .wd-colorpick.on[data-anno-color="#2ea8e5"]')
-      && !libRegion().querySelector('.wd-anno-colorbar-host .wd-colorpick.on[data-anno-color="all"]')
-      && textOf(libRegion().querySelector('.wd-anno-list-col .wd-note-scope-title')).includes('访谈闵福德')
-      && textOf(libRegion().querySelector('.wd-anno-list-col .wd-note-scope-count')).includes('0'), textOf(libRegion().querySelector('.wd-anno-list-col .wd-note-list-head')))
-  const clearBtn = libRegion().querySelector('.wd-note-list-col .wd-linkbtn')
-  fire(clearBtn, 'click', { target: clearBtn })
-  check('清除筛选后恢复全部 3 条', libRegion().querySelectorAll('.wd-anno-row').length === 3)
-
-  // 按类型筛选：多类型出现时左栏列出类型，点选只看该类型、再点取消
-  {
-    S.data.notes.push(
-      { id: 'a4', title: '访谈闵福德 · p.9 · 批注', content: '第二段下划线：语气也参与意义。', kind: 'zotero-annotation', tags: [], source: { kind: 'zotero-annotation', itemKey: 'ITEM1', annotationType: 'underline', page: 9, color: '#ffd400' }, updatedAt: '2026-12-07T10:00:00Z' },
-      { id: 'a5', title: '访谈闵福德 · p.10 · 批注', content: '文字批注：译文需要保留语气。', kind: 'zotero-annotation', tags: [], source: { kind: 'zotero-annotation', itemKey: 'ITEM1', annotationType: 'text', page: 10, color: '#ffd400' }, updatedAt: '2026-12-07T10:00:00Z' },
-    )
-    S.ui.annoSourceFilter = ''
-    S.ui.annoColorFilter = ''
-    S.ui.annoTypeFilter = ''
-    rebuild(); await sleep(20)
-    const typeBtn = [...libRegion().querySelectorAll('.wd-anno-nav .wd-note-nav-item')].find(b => textOf(b).includes('下划线'))
-    if (typeBtn) fire(typeBtn, 'click', { target: typeBtn })
-    const filtered = libRegion().querySelectorAll('.wd-anno-row').map(r => r.getAttribute('data-anno-id'))
-    check('批注左栏按类型筛选：点「下划线」只剩该类批注，清单头与筹码标明类型',
-      !!typeBtn && filtered.length === 1 && filtered[0] === 'a4'
-        && textOf(libRegion().querySelector('.wd-anno-list-col .wd-note-scope-title')).includes('下划线')
-        && textOf(libRegion().querySelector('.wd-anno-list-col .wd-note-chips')).includes('类型：下划线'),
-      { typeBtn: !!typeBtn, filtered, head: textOf(libRegion().querySelector('.wd-anno-list-col .wd-note-list-head')) })
-    const typeChip = libRegion().querySelector('.wd-anno-list-col .wd-note-chips .wd-chip')
-    if (typeChip) fire(typeChip, 'click', { target: typeChip })
-    check('点类型筹码移除类型筛选后恢复全部批注（含新加的两条类型样本）',
-      libRegion().querySelectorAll('.wd-anno-row').length === 5 && !S.ui.annoTypeFilter,
-      libRegion().querySelectorAll('.wd-anno-row').map(r => r.getAttribute('data-anno-id')))
-    S.data.notes = S.data.notes.filter(n => n.id !== 'a4' && n.id !== 'a5')
-    server.notes = (server.notes || []).filter(n => n.id !== 'a4' && n.id !== 'a5')
-    rebuild(); await sleep(20)
-  }
-
-  // P8：批注清单行尾 + 文献组头的 Zotero 跳转小钮（书 + ↗），不用进右栏就能跳回 Zotero
-  const zRow = libRegion().querySelector('.wd-anno-row[data-anno-id="a1"] .wd-anno-zopen')
-  const zGroup = libRegion().querySelector('.wd-anno-group .wd-group-zopen')
-  check('P8 批注清单行尾有统一的 Zotero 跳转小钮（.wd-zlink-icon，书 + ↗），文献组头也有', !!zRow && zRow.classList.contains('wd-zlink-icon') && zRow.querySelectorAll('.wd-ic').length === 2 && !!zGroup && zGroup.classList.contains('wd-group-zopen'), { zRow: !!zRow, zGroup: !!zGroup })
-  const zRowCalls0 = calls.length
-  fire(zRow, 'click', { target: zRow, currentTarget: zRow })
-  await sleep(10)
-  const zRowCall = calls.slice(zRowCalls0).find(c => c.method === 'POST' && c.path === '/projects/p1/open')
-  check('P8 点批注行尾小钮直接 open { kind: note, id: a1 }，不会改右栏选中', !!zRowCall && zRowCall.body.kind === 'note' && zRowCall.body.id === 'a1' && !(S.ui.libDetail && S.ui.libDetail.kind === 'note'), zRowCall && zRowCall.body)
-  const zGrpCalls0 = calls.length
-  fire(zGroup, 'click', { target: zGroup, currentTarget: zGroup })
-  await sleep(10)
-  const zGrpCall = calls.slice(zGrpCalls0).find(c => c.method === 'POST' && c.path === '/projects/p1/open')
-  check('P8 点文献组头小钮 open { kind: ref, id: ITEM1 }（在 Zotero 中打开这篇文献）', !!zGrpCall && zGrpCall.body.kind === 'ref' && zGrpCall.body.id === 'ITEM1', zGrpCall && zGrpCall.body)
-
-  // 打开批注详情
-  const rowA1 = libRegion().querySelector('.wd-anno-row[data-anno-id="a1"]')
-  fire(rowA1, 'click', { target: rowA1 })
-  await sleep(40)
+  check('搜索能命中批注条目的批注文字', libRegion().querySelectorAll('.wd-listitem[data-anno-book="1"]').length === 1)
+  S.ui.noteFilter = '不存在的词'
   rebuild(); await sleep(20)
-  const detail = libRegion().querySelector('.wd-lib-detail[data-detail-kind="annotation"]')
-  check('点批注在右栏打开只读批注详情', !!detail && textOf(detail).includes('Zotero 批注') && textOf(detail).includes('翻译要保留声音') && textOf(detail).includes('p.8') && textOf(libRegion().querySelector('.wd-lib-right-head') || {}).includes('访谈闵福德'), detail && textOf(detail).slice(0, 160))
-  check('批注详情有「插入为摘录」「转为笔记」与「在 Zotero 中打开」，没有笔记的挂章节 / 收件箱按钮',
-    textOf(detail).includes('插入为摘录') && textOf(detail).includes('转为笔记') && textOf(detail).includes('在 Zotero 中打开') && !textOf(detail).includes('挂到章节') && !textOf(detail).includes('标为已整理'), detail && textOf(detail))
-  // P8：批注右栏头部与笔记右栏同构（文献胶囊可点 Zotero）；页脚跳转统一为 .wd-zlink 胶囊
-  // 批次 13：批注头部合并进外层面板头（.wd-pane-detail-acts.wd-anno-head）
-  const a1Head = libRegion().querySelector('.wd-pane-detail-acts.wd-anno-head .wd-note-headmeta')
-  const a1Work = a1Head && a1Head.querySelector('.wd-zlink.wd-anno-worklink')
-  check('P8 批注右栏头部是文献 Zotero 胶囊（按钮 + 书图标 + ↗ + 更新日期），旧的「文献：」纯文本行已移除', !!a1Work && String(a1Work.tagName).toLowerCase() === 'button' && textOf(a1Work).includes('访谈闵福德') && a1Work.querySelectorAll('.wd-ic').length === 2 && !!a1Head.querySelector('.wd-note-updated') && !detail.querySelector('.wd-anno-detail-source'), a1Head && textOf(a1Head))
-  const a1Open = detail.querySelector('.wd-anno-foot .wd-anno-open-btn')
-  check('P8 批注右栏页脚「在 Zotero 中打开」统一为 .wd-zlink.wd-zlink-lg 胶囊；「插入为摘录」是主按钮，「转为笔记」降为次按钮',
-    !!a1Open && a1Open.classList.contains('wd-zlink') && a1Open.classList.contains('wd-zlink-lg') && textOf(a1Open).includes('在 Zotero 中打开')
-      && !!detail.querySelector('.wd-anno-excerpt-insert.wd-btn-primary') && !!detail.querySelector('.wd-anno-convert') && !detail.querySelector('.wd-anno-convert.wd-btn-primary'), a1Open && a1Open.className)
-  {
-    // 右栏详情按钮位置统一：主动作（插入为摘录）在最左，次动作转为笔记次之，外部打开固定在右
-    const footBtns = Array.from(detail.querySelector('.wd-anno-foot').querySelectorAll('button'))
-    const iExcerpt = footBtns.indexOf(detail.querySelector('.wd-anno-excerpt-insert'))
-    const iConvert = footBtns.indexOf(detail.querySelector('.wd-anno-convert'))
-    const iOpen = footBtns.indexOf(a1Open)
-    check('批注详情页脚按钮顺序：插入为摘录在左、转为笔记次之、在 Zotero 中打开在右', iExcerpt >= 0 && iConvert >= 0 && iOpen >= 0 && iExcerpt < iConvert && iConvert < iOpen, { iExcerpt, iConvert, iOpen })
-  }
-  const a1Calls0 = calls.length
-  fire(a1Work, 'click', { target: a1Work })
-  fire(a1Open, 'click', { target: a1Open })
-  await sleep(10)
-  const a1Opens = calls.slice(a1Calls0).filter(c => c.method === 'POST' && c.path === '/projects/p1/open').map(c => c.body)
-  check('P8 点批注文献胶囊 → open { kind: ref, id: ITEM1 }；点页脚胶囊 → open { kind: note, id: a1 }', a1Opens.some(b => b.kind === 'ref' && b.id === 'ITEM1') && a1Opens.some(b => b.kind === 'note' && b.id === 'a1'), a1Opens)
+  check('搜索无命中时显示「没有匹配的批注笔记」空态', libRegion().querySelectorAll('.wd-listitem[data-anno-book="1"]').length === 0 && textOf(libRegion().querySelector('.wd-left-list')).includes('没有匹配的批注笔记'), libRegion().querySelector('.wd-left-list').textContent)
+  S.ui.noteFilter = ''
+  rebuild(); await sleep(20)
 
-  // 转为笔记
-  const convertBtn = detail.querySelector('.wd-anno-convert')
-  fire(convertBtn, 'click', { target: convertBtn })
-  await sleep(80)
-  rebuild(); await sleep(20)
-  const post = calls.filter(c => c.method === 'POST' && c.path === '/projects/p1/notes').pop()
-  check('转为笔记 POST 带入原文、来源、页码与 fromAnnotationId',
-    !!post && post.body.fromAnnotationId === 'a1' && post.body.content.includes('> 第一段高亮：翻译要保留声音。') && post.body.content.includes('访谈闵福德，p.8') && post.body.content.includes('我的判断：') && post.body.tags.includes('声音') && post.body.title.startsWith('批注提炼｜访谈闵福德'),
-    post && post.body)
-  const promoted = S.data.notes.find(n => n.fromAnnotationId === 'a1')
-  check('转为笔记后切回笔记页签并选中新笔记', S.ui.libTab === 'notes' && !!S.ui.libDetail && S.ui.libDetail.kind === 'note' && S.ui.libDetail.id === promoted.id, { tab: S.ui.libTab, detail: S.ui.libDetail })
-  check('新笔记是普通笔记（非批注），进入笔记清单与计数', !!promoted && promoted.kind === 'markdown' && !!libRegion().querySelector(`.wd-listitem[data-note-id="${promoted.id}"]`) && textOf(libRegion().querySelector('.wd-lib-cats .wd-lib-cat-notes')).includes('5'), promoted && promoted.kind)
-  rebuild(); await sleep(20)
-  const detail2 = libRegion().querySelector('.wd-lib-detail[data-detail-kind="note"]')
-  check('提炼后的笔记在右栏可编辑，并说明「由批注提炼」', !!detail2 && textOf(detail2).includes('由 Zotero 批注提炼，原文已作引文。') && promoted.content.includes('我的判断：') && promoted.content.includes('> 第一段高亮：翻译要保留声音。'), detail2 && textOf(detail2).slice(0, 180))
-
-  // 回批注页：显示「已提炼」，按钮变为打开已提炼的笔记
-  await client.switchLibTab('annos')
-  rebuild(); await sleep(20)
-  const rowA1b = libRegion().querySelector('.wd-anno-row[data-anno-id="a1"]')
-  check('已提炼的批注带「已提炼」徽标', !!rowA1b && textOf(rowA1b).includes('已提炼'), rowA1b && textOf(rowA1b))
-  fire(rowA1b, 'click', { target: rowA1b })
-  await sleep(30)
-  rebuild(); await sleep(20)
-  const detailA1b = libRegion().querySelector('.wd-lib-detail[data-detail-kind="annotation"]')
-  check('再次打开批注：按钮变为「打开已提炼的笔记」，不会重复新建', !!detailA1b && textOf(detailA1b).includes('打开已提炼的笔记') && !!detailA1b.querySelector('.wd-anno-promoted-hint'), detailA1b && textOf(detailA1b).slice(0, 160))
-  const openPromBtn = detailA1b.querySelector('.wd-anno-convert')
-  fire(openPromBtn, 'click', { target: openPromBtn })
-  await sleep(50)
-  check('点「打开已提炼的笔记」回到笔记页签并选中它', S.ui.libTab === 'notes' && S.ui.libDetail && S.ui.libDetail.id === promoted.id, { tab: S.ui.libTab, detail: S.ui.libDetail })
-
-  // 切到 ② 大纲：批注阅读面板不能残留在大纲右栏，右栏回到「全部笔记」池（且池中不含批注）
-  await client.switchLibTab('annos')
-  rebuild(); await sleep(20)
-  const rowA2 = libRegion().querySelector('.wd-anno-row[data-anno-id="a2"]')
-  fire(rowA2, 'click', { target: rowA2 })
+  // 打开批注笔记详情
+  const abRow = libRegion().querySelector('.wd-listitem[data-anno-book="1"] .wd-li-main')
+  fire(abRow, 'click', { target: abRow })
   await sleep(40); rebuild(); await sleep(20)
-  check('大纲切换前批注详情已打开', !!libRegion().querySelector('.wd-lib-detail[data-detail-kind="annotation"]'))
+  const detail = libRegion().querySelector('.wd-lib-detail[data-detail-kind="annotation-book"]')
+  check('点批注笔记在右栏打开只读批注笔记详情卡（.wd-anno-book-detail）', !!detail && detail.getAttribute('data-anno-book') === 'ab1' && textOf(detail).includes('批注笔记') && textOf(detail).includes('2 条批注') && textOf(detail).includes('1 条已删除'), detail && textOf(detail).slice(0, 200))
+  const seenPost = calls.filter(c => c.method === 'POST' && c.path === '/projects/p1/notes/ab1/annotations/seen').length > 0
+  check('打开批注笔记即上报 seen 清除「新增」标记', seenPost && !textOf(detail).includes('新增'), { seenPost, head: textOf(detail.querySelector('.wd-anno-meta')) })
+  const entryEls = detail.querySelectorAll('.wd-anno-entry')
+  check('详情卡列出全部 3 条批注条目（按服务端给的顺序）', entryEls.length === 3 && entryEls.map(e => e.getAttribute('data-anno-entry')).join(',') === 'ANN_A1,ANN_A2,ANN_A3', entryEls.map(e => e.getAttribute('data-anno-entry')))
+  const e1 = detail.querySelector('.wd-anno-entry[data-anno-entry="ANN_A1"]')
+  check('条目带页码 / 类型 / 引文 / 批注评论 / 标签，并带「插入为摘录」「转为笔记」', !!e1 && textOf(e1).includes('p.8') && textOf(e1).includes('翻译要保留声音') && textOf(e1).includes('批注：这句直指朗读感') && textOf(e1).includes('#声音') && !!e1.querySelector('.wd-anno-excerpt-insert') && !!e1.querySelector('.wd-anno-convert'), e1 && textOf(e1))
+  const e3 = detail.querySelector('.wd-anno-entry[data-anno-entry="ANN_A3"]')
+  check('Zotero 已删除的条目标「Zotero 已删除」并置灰（.is-deleted）', !!e3 && e3.classList.contains('is-deleted') && textOf(e3).includes('Zotero 已删除'), e3 && textOf(e3))
+  const foot = detail.querySelector('.wd-anno-foot')
+  check('页脚有「同步批注」「清理已删除（1）」「在 Zotero 中打开」', !!foot && !!foot.querySelector('.wd-anno-sync-btn') && textOf(foot.querySelector('.wd-anno-cleanup-btn')).includes('清理已删除（1）') && textOf(foot.querySelector('.wd-anno-open-btn')).includes('在 Zotero 中打开'), foot && textOf(foot))
+
+  // 颜色 / 类型筛选
+  const blueBtn = Array.from(detail.querySelectorAll('.wd-colorpick')).find(b => textOf(b).includes('蓝色') || textOf(b).includes('蓝'))
+  check('详情卡颜色筛选列出「全部颜色」+ 颜色点（≥2 种颜色）', !!blueBtn && detail.querySelectorAll('.wd-anno-book-tools .wd-colorpick').length >= 3, detail && textOf(detail.querySelector('.wd-anno-book-tools')))
+  if (blueBtn) { fire(blueBtn, 'click', { target: blueBtn }); await sleep(10); rebuild(); await sleep(20) }
+  check('点颜色筛选后只剩该颜色条目（ANN_A2）', libRegion().querySelectorAll('.wd-anno-book-detail .wd-anno-entry').length === 1 && libRegion().querySelector('.wd-anno-entry[data-anno-entry="ANN_A2"]'))
+  const allColor = Array.from(libRegion().querySelectorAll('.wd-anno-book-detail .wd-colorpick')).find(b => textOf(b).includes('全部颜色'))
+  if (allColor) { fire(allColor, 'click', { target: allColor }); await sleep(10); rebuild(); await sleep(20) }
+  check('点「全部颜色」恢复全部 3 条', libRegion().querySelectorAll('.wd-anno-book-detail .wd-anno-entry').length === 3)
+
+  // 清理已删除：先确认
+  const cleanupBtn = libRegion().querySelector('.wd-anno-book-detail .wd-anno-cleanup-btn')
+  fire(cleanupBtn, 'click', { target: cleanupBtn })
+  await sleep(20)
+  const cleanModal = doc.body.querySelectorAll('.wd-modal').pop()
+  check('清理已删除前弹确认框：说明只移除已删除条目、整篇批注笔记保留、写前备份', !!cleanModal && textOf(cleanModal).includes('1 条批注在 Zotero 里已删除') && textOf(cleanModal).includes('整篇批注笔记保留') && textOf(cleanModal).includes('写前备份'), cleanModal && textOf(cleanModal).slice(0, 140))
+  const cancelClean = cleanModal && findByText(cleanModal, '.wd-btn', '取消')
+  if (cancelClean) fire(cancelClean, 'click', { target: cancelClean })
+  await sleep(10)
+
+  // 转为笔记（带出 annotationId）
+  const convBtn = libRegion().querySelector('.wd-anno-entry[data-anno-entry="ANN_A1"] .wd-anno-convert')
+  fire(convBtn, 'click', { target: convBtn })
+  await sleep(80); rebuild(); await sleep(20)
+  const post = calls.filter(c => c.method === 'POST' && c.path === '/projects/p1/notes').pop()
+  check('转为笔记 POST 带入原文、来源、页码与 fromAnnotationId（= annotationId）',
+    !!post && post.body.fromAnnotationId === 'ANN_A1' && post.body.content.includes('> 第一段高亮：翻译要保留声音。') && post.body.content.includes('访谈闵福德，p.8') && post.body.content.includes('我的判断：') && post.body.tags.includes('声音') && post.body.title.startsWith('批注提炼｜访谈闵福德'),
+    post && post.body)
+  const promoted = S.data.notes.find(n => n.fromAnnotationId === 'ANN_A1')
+  check('转为笔记后选中新笔记（普通笔记，进入「我的笔记」）', !!promoted && promoted.kind === 'markdown' && !!S.ui.libDetail && S.ui.libDetail.kind === 'note' && S.ui.libDetail.id === promoted.id, { promoted: promoted && promoted.id, detail: S.ui.libDetail })
+  const detail2 = libRegion().querySelector('.wd-lib-detail[data-detail-kind="note"]')
+  check('提炼后的笔记在右栏可编辑，并说明「由批注提炼」', !!detail2 && textOf(detail2).includes('由 Zotero 批注提炼，原文已作引文。'), detail2 && textOf(detail2).slice(0, 180))
+
+  // 回批注笔记：显示「已提炼」+「打开已提炼的笔记」，不会重复新建
+  rebuild(); await sleep(20)
+  if (!libRegion().querySelector('.wd-lib-detail[data-detail-kind="annotation-book"]')) {
+    const r0 = libRegion().querySelector('.wd-listitem[data-anno-book="1"] .wd-li-main')
+    if (r0) { fire(r0, 'click', { target: r0 }); await sleep(40); rebuild(); await sleep(20) }
+  }
+  const e1b = libRegion().querySelector('.wd-anno-entry[data-anno-entry="ANN_A1"]')
+  check('已提炼的批注条目带「已提炼」链接，按钮变为「打开已提炼的笔记」', !!e1b && textOf(e1b).includes('已提炼：') && textOf(e1b.querySelector('.wd-anno-convert')).includes('打开已提炼的笔记'), e1b && textOf(e1b))
+  const openPromBtn = e1b && e1b.querySelector('.wd-anno-convert')
+  if (openPromBtn) { fire(openPromBtn, 'click', { target: openPromBtn }); await sleep(40); rebuild(); await sleep(20) }
+  check('点「打开已提炼的笔记」选中那条普通笔记', !!S.ui.libDetail && S.ui.libDetail.kind === 'note' && !!promoted && S.ui.libDetail.id === promoted.id, S.ui.libDetail)
+
+  // 同步批注：只读对账 → 无差异提示
+  rebuild(); await sleep(20)
+  if (!libRegion().querySelector('.wd-lib-detail[data-detail-kind="annotation-book"]')) {
+    const r1 = libRegion().querySelector('.wd-listitem[data-anno-book="1"] .wd-li-main')
+    if (r1) { fire(r1, 'click', { target: r1 }); await sleep(40); rebuild(); await sleep(20) }
+  }
+  const syncBtn = libRegion().querySelector('.wd-anno-book-detail .wd-anno-sync-btn')
+  const syncCalls0 = calls.length
+  fire(syncBtn, 'click', { target: syncBtn })
+  await sleep(40); rebuild(); await sleep(20)
+  const chkCall = calls.slice(syncCalls0).find(c => c.method === 'POST' && c.path === '/projects/p1/annotations/sync/check')
+  check('点「同步批注」先只读对账（POST annotations/sync/check 带本篇 itemKey），无差异时提示已是最新', !!chkCall && JSON.stringify(chkCall.body.itemKeys) === JSON.stringify(['ITEM1']) && doc.body.querySelectorAll('.wd-toast-msg').map(textOf).join(' | ').includes('已是最新'), { chkCall: chkCall && chkCall.body, toast: doc.body.querySelectorAll('.wd-toast-msg').map(textOf).join(' | ') })
+
+  // 切到 ② 大纲：批注笔记详情不能残留在大纲右栏，右栏页签只剩「笔记 / 对话」
   client.setSeg('organize'); await sleep(20); rebuild(); await sleep(20)
-  check('切到 ② 大纲时自动收掉批注详情，不把批注带进大纲右栏', S.ui.mode === 'library' && S.ui.noteView === 'board' && S.ui.libDetail === null && !libRegion().querySelector('.wd-lib-detail[data-detail-kind="annotation"]'), { mode: S.ui.mode, view: S.ui.noteView, detail: S.ui.libDetail })
-  check('切到 ② 大纲后素材导航条整行省略，不再出现子页签', libRegion().querySelectorAll('.wd-lib-tab').length === 0 && !libRegion().querySelector('.wd-lib-nav'))
+  check('切到 ② 大纲时自动收掉批注笔记详情', S.ui.mode === 'library' && S.ui.noteView === 'board' && S.ui.libDetail === null && !libRegion().querySelector('.wd-lib-detail[data-detail-kind="annotation-book"]'), { mode: S.ui.mode, view: S.ui.noteView, detail: S.ui.libDetail })
   const poolElAfterSeg = libRegion().querySelector('.wd-org-pool')
-  check('② 大纲右栏仍是「笔记」池，且没有批注行', !!poolElAfterSeg && textOf(poolElAfterSeg.querySelector('.wd-org-head-t')) === '笔记' && !libRegion().querySelector('.wd-org-row[data-note-id="a1"]') && !libRegion().querySelector('.wd-org-row[data-note-id="n5"]'), poolElAfterSeg && textOf(poolElAfterSeg).slice(0, 80))
-  await client.switchLibTab('annos'); rebuild(); await sleep(20)
-  check('在 ② 大纲里点「批注」子页签会回到 ① 素材（noteView=list，顶栏不再停在大纲）', S.ui.libTab === 'annos' && S.ui.noteView === 'list' && S.ui.mode === 'library', { tab: S.ui.libTab, view: S.ui.noteView })
+  const bTabs = libRegion().querySelectorAll('.wd-board-tabs .wd-mat-tab').map(el => textOf(el).replace(/\d+$/, ''))
+  check('② 大纲右栏「笔记」池不含批注笔记与旧批注行，右栏页签只剩「笔记 / 对话」两个', !!poolElAfterSeg && !libRegion().querySelector('.wd-org-row[data-note-id="ab1"]') && !libRegion().querySelector('.wd-org-row[data-note-id="n5"]') && bTabs.join(',') === '笔记,对话', { tabs: bTabs, pool: poolElAfterSeg && textOf(poolElAfterSeg).slice(0, 60) })
 
   // 还原
   S.data.outline = oldOutline
@@ -2248,66 +2159,64 @@ function selectChapter(key) {
   S.ui.libDetail = null
   S.ui.noteFilter = ''
   S.ui.noteColorFilter = ''
+  S.ui.noteKindScope = 'mine'
   rebuild(); await sleep(20)
 }
 
-/* ── 批次 10：② 大纲右栏 = 笔记 / 批注 / 对话；拖放落点插入（笔记全文 / 批注摘录+自动引用 / 对话文字） ── */
+/* ── 批次 10：② 大纲右栏 = 笔记 / 对话；拖放落点插入（笔记全文 / 批注摘录+自动引用 / 对话文字） ── */
 {
   client.setSeg('organize'); await sleep(20)
   S.ui.mode = 'library'; S.ui.noteView = 'board'; S.ui.libTab = 'notes'; S.ui.libDetail = null
   S.ui.selectedChapterId = 'c1'; S.ui.orgPicked = true
   S.ui.boardRightTab = 'notes'; S.ui.boardHideUsed = false
-  S.ui.boardAnnoFilter = ''; S.ui.boardAnnoSource = ''; S.ui.boardAnnoColor = ''
   S.ui.boardChatFilter = ''; S.ui.boardChatScope = 'all'
+  S.ui.noteKindScope = 'mine'
   const oldNotesB10 = JSON.parse(JSON.stringify(S.data.notes || []))
   const oldRefsB10 = JSON.parse(JSON.stringify(S.data.refs || []))
   const oldC1B10 = JSON.parse(JSON.stringify(chapterNode('c1') || {}))
-  S.data.notes.push(
-    { id: 'ba1', title: '访谈 · p.8 · 批注', content: '第一段高亮：翻译要保留声音。', kind: 'zotero-annotation', tags: ['声音'], source: { kind: 'zotero-annotation', itemKey: 'ITEM1', attachmentKey: 'ATT1', annotationId: 'ANN_B1', annotationType: 'highlight', page: 8, color: '#ffd400' }, updatedAt: '2026-12-05T10:00:00Z' },
-    { id: 'ba2', title: '访谈 · p.12 · 批注', content: '同一页的第二条高亮：闵福德在序言里回忆。', kind: 'zotero-annotation', tags: [], source: { kind: 'zotero-annotation', itemKey: 'ITEM1', attachmentKey: 'ATT1', annotationId: 'ANN_B2', annotationType: 'highlight', page: 12, color: '#ffd400' }, updatedAt: '2026-12-06T10:00:00Z' },
-  )
+  const bb1 = {
+    id: 'bb1', kind: 'zotero-annotations', title: '访谈 · 批注', content: '# 访谈 · 批注',
+    source: { kind: 'zotero-annotations', itemKey: 'ITEM1', itemTitle: '访谈闵福德' },
+    annotations: [
+      { annotationId: 'ANN_B1', attachmentKey: 'ATT1', type: 'highlight', page: 8, color: '#ffd400', quote: '第一段高亮：翻译要保留声音。', comment: '', tags: ['声音'], sortKey: '1', state: 'active' },
+      { annotationId: 'ANN_B2', attachmentKey: 'ATT1', type: 'highlight', page: 12, color: '#ffd400', quote: '同一页的第二条高亮：闵福德在序言里回忆。', comment: '', tags: [], sortKey: '2', state: 'active' },
+    ],
+    sourceBase: { hash: 'h', syncedAt: '2026-12-20T10:00:00Z' }, createdAt: '2026-12-20T10:00:00Z', updatedAt: '2026-12-06T10:00:00Z',
+  }
+  S.data.notes.push(bb1)
   S.data.refs = [{ key: 'ITEM1', title: '访谈闵福德', creators: [{ creatorType: 'author', lastName: '闵福德', firstName: '' }], date: '2017' }, ...(S.data.refs || []).filter(r => r && r.key !== 'ITEM1')]
   rebuild(); await sleep(20)
 
   const tabs = libRegion().querySelector('.wd-board-tabs')
   const tabLabels = tabs ? tabs.querySelectorAll('.wd-mat-tab').map(el => textOf(el).replace(/\d+$/, '')) : []
-  check('批次10 ② 右栏页签为 笔记 / 批注 / 对话 三个', tabLabels.join(',') === '笔记,批注,对话', tabLabels)
+  check('批次10 ② 右栏页签只剩 笔记 / 对话 两个（批注池已取消）', tabLabels.join(',') === '笔记,对话', tabLabels)
   check('批次10 ② 右栏不再有「体检」「本章」页签与旧结构',
     !textOf(tabs || libRegion()).includes('体检') && !textOf(tabs || libRegion()).includes('本章') && !libRegion().querySelector('.wd-board-health') && !libRegion().querySelector('.wd-board-chapter'))
-  check('批次10 右栏默认仍是笔记池（批注不在笔记池里）', !!libRegion().querySelector('.wd-org-row[data-note-id="n1"]') && !libRegion().querySelector('.wd-org-row[data-note-id="a1"]'))
+  check('批次10 右栏默认仍是笔记池（批注笔记不在笔记池里，旧逐条批注也不在）', !!libRegion().querySelector('.wd-org-row[data-note-id="n1"]') && !libRegion().querySelector('.wd-org-row[data-note-id="bb1"]') && !libRegion().querySelector('.wd-org-row[data-note-id="ba1"]') && !libRegion().querySelector('.wd-org-pool[data-board-pool-tab="annos"]'))
 
-  // 批注页签
-  S.ui.boardRightTab = 'annos'
-  rebuild(); await sleep(20)
-  const annoPool = libRegion().querySelector('.wd-org-pool[data-board-pool-tab="annos"]')
-  const a1row = libRegion().querySelector('.wd-org-row[data-anno-id="ba1"]')
-  check('批次10 切到「批注」：列出 Zotero 批注（含 a1 / a2）', !!annoPool && !!a1row && !!libRegion().querySelector('.wd-org-row[data-anno-id="ba2"]'), annoPool && textOf(annoPool).slice(0, 120))
-  const a1cite = a1row && a1row.querySelector('.wd-anno-pool-cite')
-  check('批次10 批注行显示摘录原文 + 文献 + 引用信息（作者/年份/页码，非 [?]）',
-    !!a1row && textOf(a1row).includes('第一段高亮：翻译要保留声音') && textOf(a1row).includes('访谈闵福德') && !!a1cite && a1cite.textContent.trim().length > 0 && !a1cite.textContent.includes('[?]'),
-    a1row && textOf(a1row))
-  check('批次10 批注行带标签（#声音）', !!a1row && textOf(a1row).includes('#声音'), a1row && textOf(a1row))
-
-  // 拖批注 → 规划稿：摘录 + 自动引用
+  // 批注拖进 ② 大纲规划稿：来源从「批注页签池」改为右栏打开批注笔记详情的条目卡
   selectChapter('c1'); rebuild(); await sleep(20)
-  const annoRowDrag = libRegion().querySelector('.wd-org-row[data-anno-id="ba2"]')
+  await client.openLibDetail('note', 'bb1'); await sleep(60); rebuild(); await sleep(20)
+  const boardAnnoEntry = libRegion().querySelector('.wd-org-pool.detail .wd-anno-entry[data-anno-entry="ANN_B2"]')
+  check('② 大纲右栏可打开批注笔记详情卡（列出条目，可拖）', !!boardAnnoEntry && textOf(boardAnnoEntry).includes('同一页的第二条高亮'))
   const secC1 = planSection('c1')
   const hostC1 = secC1 && secC1.querySelector('.wd-plan-rich-host')
-  fire(annoRowDrag, 'dragstart', { target: annoRowDrag })
-  check('批次10 拖动批注记录材料负载（annotation / a2）', !!S.transient.dragMaterial && S.transient.dragMaterial.kind === 'annotation' && S.transient.dragMaterial.id === 'ba2', S.transient.dragMaterial)
+  fire(boardAnnoEntry, 'dragstart', { target: boardAnnoEntry })
+  check('批次10 拖动批注记录材料负载（annotation / ANN_B2）', !!S.transient.dragMaterial && S.transient.dragMaterial.kind === 'annotation' && S.transient.dragMaterial.id === 'ANN_B2', S.transient.dragMaterial)
   fire(hostC1, 'dragover', { target: hostC1, clientX: 180, clientY: 150 })
   check('批次10 批注拖到规划稿显示落点高亮', hostC1.classList.contains('is-material-drop'))
   fire(hostC1, 'drop', { target: hostC1, clientX: 180, clientY: 150 })
-  fire(annoRowDrag, 'dragend', { target: annoRowDrag })
+  fire(boardAnnoEntry, 'dragend', { target: boardAnnoEntry })
   await sleep(30); rebuild(); await sleep(20)
   const c1AfterAnno = chapterNode('c1')
   const annoRefNode = planSection('c1').querySelector('.wd-plan-rich-host .wd-rd-anno')
   const annoDocJson = JSON.stringify(c1AfterAnno.planDoc || {})
-  check('批次 12 批注拖入大纲 = 插入带文献出处的批注引用链接（anno_ref，显示「“摘要内容”（文献引用）」，不再复制摘录正文）',
+  check('批次 12 批注拖入大纲 = 插入带文献出处的批注引用链接（anno_ref，记 noteId=批注笔记 + annotationId + 显示「“摘要内容”（文献引用）」）',
     !!annoRefNode && annoRefNode.getAttribute('data-anno-key') === 'ITEM1' && annoRefNode.getAttribute('data-anno-locator') === '12'
-      && /"type":"anno_ref"/.test(annoDocJson) && !String(c1AfterAnno.plan || '').includes('同一页的第二条高亮')
+      && /"type":"anno_ref"/.test(annoDocJson) && /"noteId":"bb1"/.test(annoDocJson) && /"annotationId":"ANN_B2"/.test(annoDocJson)
+      && !String(c1AfterAnno.plan || '').includes('同一页的第二条高亮')
       && textOf(annoRefNode).includes('“同一页的第二条高亮：闵福德在序言里回忆。”') && textOf(annoRefNode).includes('（') && textOf(annoRefNode).includes('闵福德'),
-    { node: annoRefNode && textOf(annoRefNode), attrs: annoRefNode && { key: annoRefNode.getAttribute('data-anno-key'), loc: annoRefNode.getAttribute('data-anno-locator') } })
+    { node: annoRefNode && textOf(annoRefNode), attrs: annoRefNode && { key: annoRefNode.getAttribute('data-anno-key'), loc: annoRefNode.getAttribute('data-anno-locator'), aid: annoRefNode.getAttribute('data-anno-annotation-id') } })
 
   // 旧版 anno_ref 只存了引用出处：重绘时自动刷新为「“内容”（引用）」
   {
@@ -2322,67 +2231,42 @@ function selectChapter(key) {
       refreshedAnno && textOf(refreshedAnno))
   }
 
-  // 批次 12 修正：② 大纲中点击批注引用链接 → 停留在 ② 大纲并在右栏打开批注详情（不能切到 ① 素材）
+  // 批次 12 修正：② 大纲中点击批注引用链接 → 停留在 ② 大纲，右栏打开所属批注笔记并定位到这条批注
   {
     const annoLink = planSection('c1').querySelector('.wd-plan-rich-host .wd-rd-anno')
     fire(annoLink, 'click', { target: annoLink })
-    await sleep(100); rebuild(); await sleep(20)
+    await sleep(120); rebuild(); await sleep(20)
     const boardDetail = libRegion().querySelector('.wd-org-pool.detail')
-    check('② 大纲中点击批注引用链接：停留在大纲视图、右栏打开这条批注详情（不跳 ① 素材）',
+    check('② 大纲中点击批注引用链接：停留在大纲视图、右栏打开所属批注笔记详情并锚定 ANN_B2（不跳 ① 素材）',
       S.ui.mode === 'library' && S.ui.noteView === 'board' && S.ui.libTab === 'notes'
-        && !!S.ui.libDetail && S.ui.libDetail.kind === 'note' && S.ui.libDetail.id === 'ba2'
-        && !!boardDetail && textOf(boardDetail).includes('同一页的第二条高亮'),
-      { mode: S.ui.mode, noteView: S.ui.noteView, libTab: S.ui.libTab, detail: S.ui.libDetail, hasDetail: !!boardDetail })
-    S.ui.libDetail = null
-    rebuild(); await sleep(20)
+        && !!S.ui.libDetail && S.ui.libDetail.kind === 'note' && S.ui.libDetail.id === 'bb1'
+        && !!boardDetail && textOf(boardDetail).includes('同一页的第二条高亮') && S.transient.annoAnchor === 'ANN_B2'
+        && !!boardDetail.querySelector('.wd-anno-entry.is-anchor[data-anno-entry="ANN_B2"]'),
+      { mode: S.ui.mode, noteView: S.ui.noteView, libTab: S.ui.libTab, detail: S.ui.libDetail, anchor: S.transient.annoAnchor, hasDetail: !!boardDetail })
   }
 
-  // 回归：② 大纲右栏「批注」页签里点批注行 / 在详情里「转为笔记」→ 都停留在 ② 大纲右栏，不能跳到 ① 素材的批注清单（顶栏却还写着大纲）
+  // 回归：② 大纲右栏的批注笔记详情里「转为笔记」→ 新笔记直接在 ② 右栏打开，不能跳到 ① 素材清单
   {
-    S.ui.boardRightTab = 'annos'
-    S.ui.boardAnnoFilter = ''; S.ui.boardAnnoSource = ''; S.ui.boardAnnoColor = ''
-    rebuild(); await sleep(20)
-    const annoRow = libRegion().querySelector('.wd-org-row[data-anno-id="ba1"]')
-    check('回归前置：② 右栏批注页签列出批注行 ba1', !!annoRow)
-    fire(annoRow, 'click', { target: annoRow })
-    await sleep(120); rebuild(); await sleep(20)
-    const boardShell = libRegion().querySelector('.wd-org')
-    const boardDetail = libRegion().querySelector('.wd-org-pool.detail')
-    const leakedLibList = !!libRegion().querySelector('.wd-note-nav') || !!libRegion().querySelector('.wd-anno-row')
-    check('② 大纲批注页签点批注行：停留 ② 大纲（noteView=board / libTab=notes），右栏打开批注详情，不跳 ① 素材批注清单',
-      S.ui.mode === 'library' && S.ui.noteView === 'board' && S.ui.libTab === 'notes'
-        && !!S.ui.libDetail && S.ui.libDetail.kind === 'note' && S.ui.libDetail.id === 'ba1'
-        && !!boardShell && !!boardDetail && textOf(boardDetail).includes('第一段高亮') && !leakedLibList,
-      { mode: S.ui.mode, noteView: S.ui.noteView, libTab: S.ui.libTab, detail: S.ui.libDetail, boardShell: !!boardShell, boardDetail: !!boardDetail, leakedLibList })
-
-    const convertInBoard = boardDetail && boardDetail.querySelector('.wd-anno-convert')
+    const boardDetail0 = libRegion().querySelector('.wd-org-pool.detail .wd-anno-book-detail')
+    const convertInBoard = boardDetail0 && boardDetail0.querySelector('.wd-anno-entry[data-anno-entry="ANN_B1"] .wd-anno-convert')
+    check('回归前置：② 右栏批注笔记详情里有 ANN_B1 的「转为笔记」', !!convertInBoard)
     if (convertInBoard) fire(convertInBoard, 'click', { target: convertInBoard })
-    await sleep(120); rebuild(); await sleep(20)
-    const promotedBa1 = S.data.notes.find(n => n.fromAnnotationId === 'ba1')
+    await sleep(140); rebuild(); await sleep(20)
+    const promotedBa1 = S.data.notes.find(n => n.fromAnnotationId === 'ANN_B1')
     check('② 大纲批注详情里「转为笔记」：新笔记直接在 ② 大纲右栏打开，仍留在 board / notes，不跳回 ① 素材清单',
       !!promotedBa1 && S.ui.mode === 'library' && S.ui.noteView === 'board' && S.ui.libTab === 'notes'
         && !!S.ui.libDetail && S.ui.libDetail.kind === 'note' && S.ui.libDetail.id === promotedBa1.id
         && !!libRegion().querySelector('.wd-org-pool.detail'),
       { promoted: !!(promotedBa1), mode: S.ui.mode, noteView: S.ui.noteView, libTab: S.ui.libTab, detail: S.ui.libDetail })
-    // 清理这次提炼出来的临时笔记，避免影响后续计数用例
     if (promotedBa1) {
       S.data.notes = S.data.notes.filter(n => n.id !== promotedBa1.id)
       if (Array.isArray(server.notes)) server.notes = server.notes.filter(n => n.id !== promotedBa1.id)
       try { if (S.cache.noteFull) delete S.cache.noteFull[promotedBa1.id] } catch { /* ignore */ }
     }
     S.ui.libDetail = null
+    S.transient.annoAnchor = ''
     rebuild(); await sleep(20)
   }
-
-  // 批注筛选（关键词 + 颜色）
-  S.ui.boardAnnoColor = '#ffd400'
-  S.ui.boardAnnoFilter = '声音'
-  rebuild(); await sleep(20)
-  const filtered = libRegion().querySelectorAll('.wd-org-row[data-anno-id]').map(el => el.getAttribute('data-anno-id'))
-  check('批次10 批注可按关键词 + 颜色筛选', filtered.length === 1 && filtered[0] === 'ba1', filtered)
-  check('批次10 批注筛选后计数同步', textOf(libRegion().querySelector('.wd-org-pool[data-board-pool-tab="annos"] .wd-mat-count') || { textContent: '' }).trim() === '1')
-  S.ui.boardAnnoFilter = ''; S.ui.boardAnnoColor = ''
-  rebuild(); await sleep(20)
 
   // 对话页签
   client.saveAppPrefs({ assistantWorkspaceV2: true, aiRetainChats: true })

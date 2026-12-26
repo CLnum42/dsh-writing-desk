@@ -67,28 +67,94 @@
       return String(n.content !== undefined ? n.content : (n.preview || ''))
     }
 
-    /* —— 素材三分类：笔记 / 批注 / 资料 ——
-     * 批注 = Zotero 的原始阅读痕迹（kind === 'zotero-annotation'），只作依据，不算写作者的笔记。
-     * 笔记 = 写作者自己的输出：本地新建、Zotero 独立笔记、文件段落、图片笔记、由批注提炼的笔记。
-     * 资料 = Zotero 文献池（S.data.refs），用于引用与导出参考文献。
+    /* —— 素材三类：笔记 / 文献 / 对话（批注笔记化后不再有独立「批注」类别） ——
+     * 笔记 = 写作者自己的输出（本地新建、Zotero 独立笔记、文件段落、图片笔记、由批注提炼的笔记）。
+     * 批注笔记 = 每篇 Zotero 文献一条只读派生笔记（kind === 'zotero-annotations'），条目存在 note.annotations；
+     *            旧逐条笔记（kind === 'zotero-annotation'）打开项目时已迁移折叠，这里仍兼容。
+     * 文献 = Zotero 文献池（S.data.refs），用于引用与导出参考文献。
      */
+    function isAnnotationBook(n) {
+      return !!(n && n.kind === 'zotero-annotations')
+    }
+
     function isAnnotationNote(n) {
-      return !!(n && n.kind === 'zotero-annotation')
+      return !!(n && (n.kind === 'zotero-annotation' || n.kind === 'zotero-annotations'))
+    }
+
+    function annotationBooks() {
+      return (S.data.notes || []).filter(n => n && isAnnotationBook(n))
     }
 
     function authorNotes() {
       return (S.data.notes || []).filter(n => n && !isAnnotationNote(n))
     }
 
-    function annotationNotes() {
-      return (S.data.notes || []).filter(n => n && isAnnotationNote(n))
+    /** 把批注笔记里的一条批注条目包装成「批注卡」对象（字段与旧逐条批注笔记同构，下游浮层 / 拖拽 / 摘录都认）。 */
+    function annoCardOf(book, entry) {
+      const src = (book && book.source) || {}
+      const page = entry.page == null || entry.page === '' ? '' : String(entry.page)
+      const work = (() => { try { return annoWorkLabel({ source: src, title: book && book.title }) } catch { return '' } })()
+      const quote = String(entry.quote || '')
+      const comment = String(entry.comment || '').trim()
+      return {
+        id: String(entry.annotationId || ''),
+        comment,
+        bookId: book ? book.id : '',
+        annoEntry: entry,
+        bookTitle: (book && book.title) || '',
+        kind: 'zotero-annotation',
+        title: `${work || '批注'}${page ? ` · p.${page}` : ''} · 批注`,
+        content: quote || comment,
+        tags: Array.isArray(entry.tags) ? entry.tags : [],
+        source: {
+          kind: 'zotero-annotation', itemKey: src.itemKey || '', attachmentKey: entry.attachmentKey || src.attachmentKey || '',
+          annotationId: String(entry.annotationId || ''), annotationType: entry.type || 'highlight',
+          page: entry.page == null ? '' : entry.page, color: entry.color || '',
+        },
+        createdAt: (book && book.createdAt) || '', updatedAt: (book && book.updatedAt) || '',
+      }
     }
 
-    /** 某条批注是否已经提炼成笔记；有则返回那条笔记（通过 fromAnnotationId 关联）。 */
+    /** 全部批注卡（跨各文献批注笔记展开；兼容旧逐条批注笔记）。 */
+    function annotationNotes() {
+      const out = []
+      for (const n of (S.data.notes || [])) {
+        if (!n) continue
+        if (isAnnotationBook(n)) {
+          for (const e of (Array.isArray(n.annotations) ? n.annotations : [])) if (e && e.annotationId) out.push(annoCardOf(n, e))
+        } else if (n.kind === 'zotero-annotation') out.push({ ...n, bookId: '', annoEntry: null })
+      }
+      return out
+    }
+
+    function annoCardById(annoId) {
+      if (!annoId) return null
+      return annotationNotes().find(c => c.id === annoId || (c.annoEntry && c.annoEntry.legacyNoteId === annoId)) || null
+    }
+
+    /** 按 id 取「笔记 / 批注卡」：普通笔记或批注笔记原样返回；批注条目 annotationId 返回批注卡。 */
+    function noteOrAnnoById(id) {
+      const n = (S.data.notes || []).find(x => x && x.id === id)
+      if (n && isAnnotationNote(n)) return annoCardById(id) || n
+      if (n) return n
+      return annoCardById(id)
+    }
+
+    /** 某条批注是否已经提炼成笔记；有则返回那条笔记（fromAnnotationId 指向 annotationId 或旧逐条笔记 id）。 */
     function promotedNoteOfAnnotation(annoId) {
       if (!annoId) return null
-      return (S.data.notes || []).find(n => n && n.fromAnnotationId === annoId && !isAnnotationNote(n)) || null
+      const card = annoCardById(annoId)
+      const ids = [annoId]
+      if (card && card.annoEntry && card.annoEntry.legacyNoteId) ids.push(card.annoEntry.legacyNoteId)
+      return (S.data.notes || []).find(n => n && ids.includes(n.fromAnnotationId) && !isAnnotationNote(n)) || null
     }
+
+    /* —— 批注笔记接口（动作层；渲染层 19* 只调用这些函数，不直接 api()） —— */
+    const annoSyncCheckRequest = (pid, body) => api(`/projects/${pid}/annotations/sync/check`, { method: 'POST', body: body || {} })
+    const annoSyncApplyRequest = (pid, body) => api(`/projects/${pid}/annotations/sync/apply`, { method: 'POST', body: body || {} })
+    const annoBookSeenRequest = (pid, nid) => api(`/projects/${pid}/notes/${nid}/annotations/seen`, { method: 'POST', body: {} })
+    const annoBookCleanupRequest = (pid, nid) => api(`/projects/${pid}/notes/${nid}/annotations/cleanup`, { method: 'POST', body: {} })
+    const noteFullRequest = (pid, nid) => api(`/projects/${pid}/notes/${nid}`)
 
     function noteBaseName(fileName) {
       const s = String(fileName || '').trim()
@@ -105,7 +171,7 @@
       const src = (n && n.source) || {}
       const kind = src.kind || (n && n.kind) || ''
       if (!src.kind && !src.itemKey && !src.fileName) return true   // 手写 / 本地自由笔记：标题就是用户起的
-      if (kind === 'zotero-annotation' || kind === 'zotero-note') {
+      if (kind === 'zotero-annotation' || kind === 'zotero-annotations' || kind === 'zotero-note') {
         // 自动标题：`书名 · p.3 · 批注` / `书名 · 笔记`
         return !/(?: · p\.[^ ]+)? · (?:合并批注（\d+ 条）|批注|笔记)$/.test(title)
       }

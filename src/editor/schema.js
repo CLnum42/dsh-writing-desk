@@ -252,7 +252,7 @@ export const richSchema = new Schema({
       atom: true,
       selectable: true,
       draggable: true,
-      attrs: { noteId: { default: '' }, label: { default: '' }, key: { default: '' }, locator: { default: '' } },
+      attrs: { noteId: { default: '' }, label: { default: '' }, key: { default: '' }, locator: { default: '' }, annotationId: { default: '' } },
       parseDOM: [{
         tag: 'span[data-anno-ref]',
         getAttrs(dom) {
@@ -261,6 +261,7 @@ export const richSchema = new Schema({
             label: dom.getAttribute('data-anno-label') || dom.textContent || '',
             key: dom.getAttribute('data-anno-key') || '',
             locator: dom.getAttribute('data-anno-locator') || '',
+            annotationId: dom.getAttribute('data-anno-annotation-id') || '',
           }
         },
       }],
@@ -269,6 +270,7 @@ export const richSchema = new Schema({
         const label = String(node.attrs.label || '批注')
         const key = String(node.attrs.key || '')
         const locator = String(node.attrs.locator || '')
+        const annotationId = String(node.attrs.annotationId || '')
         return ['span', {
           class: 'wd-rd-anno',
           'data-anno-ref': '1',
@@ -276,6 +278,7 @@ export const richSchema = new Schema({
           'data-anno-label': label,
           ...(key ? { 'data-anno-key': key } : {}),
           ...(locator ? { 'data-anno-locator': locator } : {}),
+          ...(annotationId ? { 'data-anno-annotation-id': annotationId } : {}),
           title: `批注引用：${label}（点击在右栏打开批注卡片）`,
           contenteditable: 'false',
           draggable: 'true',

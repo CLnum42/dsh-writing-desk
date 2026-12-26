@@ -41,6 +41,7 @@ export function zoteroRefUrl(ref) {
 export function zoteroNoteTarget(note, ref) {
   const s = note && note.source
   if (!s) return { url: '', notice: '' }
+  if (s.kind === 'zotero-annotations') return { url: s.itemKey ? zoteroRefUrl({ key: s.itemKey }) : '', notice: '' }
   if (s.kind !== 'zotero-annotation' && s.kind !== 'zotero-note' && s.kind !== 'zotero') return { url: '', notice: '' }
   if (s.kind === 'zotero-annotation' && s.attachmentKey && s.annotationId) {
     const itemUrl = s.itemKey ? `zotero://select/library/items/${encodeURIComponent(s.itemKey)}` : ''

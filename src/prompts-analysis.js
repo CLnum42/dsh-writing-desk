@@ -114,6 +114,7 @@ export function buildRankPrompt({ project, chapters, chapter, notes }) {
     const sourceBits = []
     if (src.page) sourceBits.push(`p.${src.page}`)
     if (n.kind === 'zotero-annotation') sourceBits.push('Zotero 批注')
+    else if (n.kind === 'zotero-annotations') sourceBits.push('Zotero 批注笔记')
     else if (n.kind === 'zotero-note') sourceBits.push('Zotero 笔记')
     else if (n.kind === 'file-block') sourceBits.push('文件段落')
     const head = `[${i + 1}] ${n.title || '未命名笔记'}${sourceBits.length ? `（${sourceBits.join('，')}）` : ''}`
@@ -209,6 +210,7 @@ export function buildInsightPrompt({ project, chapters, chapterId, notes, usedNo
     const bits = []
     if (src.page) bits.push(`p.${src.page}`)
     if (n.kind === 'zotero-annotation') bits.push('Zotero 批注')
+    else if (n.kind === 'zotero-annotations') bits.push('Zotero 批注笔记')
     else if (n.kind === 'zotero-note') bits.push('Zotero 笔记')
     else if (n.kind === 'file-block') bits.push('文件段落')
     if (used.has(n.id)) bits.push('已在计划条目里用过')

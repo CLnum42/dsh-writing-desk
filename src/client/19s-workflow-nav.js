@@ -38,8 +38,7 @@
       if (inStudio) assistantStudioClose({ skipRender: true })
       // 离开素材页前把右栏未保存的笔记草稿存掉
       if (S.ui.mode === 'library') flushLibDetailNote()
-      // 批注只属于 ① 素材 → 批注页：切到 ② 大纲 / ③ 章节 / ④ 全文（或 ① 的笔记视图）时收掉批注阅读面板，
-      // 避免 ② 右栏「全部笔记」池旁残留一条批注，跨进写作侧。
+      // 批注笔记是 ① / ② 素材侧的内容：切到 ③ 章节 / ④ 全文时收掉它的详情面板，避免跨进写作侧残留。
       const curDetail = S.ui.libDetail
       const curDetailNote = curDetail && curDetail.kind === 'note' && curDetail.id
         ? (S.data.notes || []).find(n => n.id === curDetail.id)
@@ -74,7 +73,7 @@
 
     /** 叶子节点（没有子节点的那些）——「待写 / 草稿」只数叶子，章自己不写正文。 */
     function inboxCounts() {
-      // 只统计写作者的「笔记」；Zotero 批注单列在 ① 批注页，不混入收件箱 / 未归类。
+      // 只统计写作者的「笔记」；批注笔记（每篇文献一条的派生笔记）单列在 ① 笔记的类型筛选里，不混入收件箱 / 未归类。
       const notes = authorNotes()
       let unclassified = 0
       let inbox = 0

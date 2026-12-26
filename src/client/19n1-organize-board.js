@@ -4,10 +4,6 @@ function boardPoolCol() {
         let backLabel = '笔记'
         if (d.kind === 'chat') backLabel = '对话'
         else if (d.kind === 'ref') backLabel = '文献'
-        else if (d.kind === 'note') {
-          const cur = (S.data.notes || []).find(x => x && x.id === d.id)
-          if (cur && isAnnotationNote(cur)) backLabel = '批注'
-        }
         // 非对话详情：来源胶囊 / AI / ⋯ 直接挂进外层面板头同一行，卡片内不再重复一层头部
         const detailActs = d.kind === 'chat' ? null : libDetailHeadHost(d)
         const backToList = () => { void closeLibDetail() }
@@ -37,59 +33,14 @@ function boardPoolCol() {
         },
       }, h('span', null, label), n != null ? h('span', { class: 'wd-mat-tab-n' }, String(n)) : null)
       const notesCount = authorNotes().length
-      const annosCount = annotationNotes().length
       const wsNow = libChatsWorkspace()
       const chatsCount = wsNow && Array.isArray(wsNow.sessions) ? wsNow.sessions.length : null
-      const tabs = h('div', { class: 'wd-mat-tabs wd-board-tabs', role: 'tablist', 'aria-label': '大纲右栏：笔记 / 批注 / 对话' },
-        tabBtn('notes', '笔记', notesCount, '笔记：搜索 / 筛选，拖到中栏规划稿的落点插入笔记链接'),
-        tabBtn('annos', '批注', annosCount, 'Zotero 批注与出处；拖到规划稿即插入引用链接。'),
+      const tabs = h('div', { class: 'wd-mat-tabs wd-board-tabs', role: 'tablist', 'aria-label': '大纲右栏：笔记 / 对话' },
+        tabBtn('notes', '笔记', notesCount, '笔记：搜索 / 筛选，拖到中栏规划稿的落点插入笔记链接（批注引用从批注笔记详情卡拖入）'),
         tabBtn('chats', '对话', chatsCount, '对话：与助手的对话记录，拖到中栏规划稿的落点插入对话链接'),
       )
       const countEl = h('span', { class: 'wd-mat-count' })
       const listEl = h('div', { class: 'wd-org-list wd-scroll', 'data-scroll-key': 'org-pool-' + tab })
-
-      if (tab === 'annos') {
-        S.transient.boardPoolEls = { tab: 'annos', list: listEl, count: countEl, key, canDrop }
-        const search = h('input', { class: 'wd-input', placeholder: '筛选批注（摘录 / 文献 / 标签）…', value: S.ui.boardAnnoFilter || '', 'data-focus-key': 'filter-board-annos' })
-        search.addEventListener('input', () => { S.ui.boardAnnoFilter = search.value; boardPaintPool() })
-        const annos = annotationNotes()
-        const works = new Map()
-        for (const n of annos) {
-          const k = annoSourceKeyOf(n)
-          if (!works.has(k)) works.set(k, { label: annoWorkLabel(n), n: 0 })
-          works.get(k).n++
-        }
-        if (S.ui.boardAnnoSource && !works.has(S.ui.boardAnnoSource)) S.ui.boardAnnoSource = ''
-        const srcOpts = [['', '全部文献'], ...Array.from(works.entries())
-          .sort((a, b) => b[1].n - a[1].n || String(a[1].label).localeCompare(String(b[1].label), 'zh'))
-          .map(([k, w]) => [k, `${w.label}（${w.n}）`])]
-        const srcSel = libSelect(srcOpts, S.ui.boardAnnoSource || '', '按文献筛选批注', v => { S.ui.boardAnnoSource = v; boardPaintPool() })
-        const colors = new Map()
-        for (const n of annos) {
-          const k = annoColorKeyOf(n)
-          colors.set(k, (colors.get(k) || 0) + 1)
-        }
-        if (S.ui.boardAnnoColor && !colors.has(S.ui.boardAnnoColor)) S.ui.boardAnnoColor = ''
-        const colorOpts = [['', '全部颜色'], ...Array.from(colors.entries())
-          .sort((a, b) => b[1] - a[1])
-          .map(([k, c]) => [k, `${k === 'none' ? '无颜色' : colorLabel(k)}（${c}）`])]
-        const colorSel = libSelect(colorOpts, S.ui.boardAnnoColor || '', '按颜色筛选批注', v => { S.ui.boardAnnoColor = v; boardPaintPool() })
-        const col = h('section', {
-          class: 'wd-org-pool wd-board-side', 'aria-label': '批注', dataset: { boardPoolTab: 'annos' },
-          style: { width: paneWidthPx('right') + 'px', flexBasis: paneWidthPx('right') + 'px' },
-        },
-          renderPaneHeader({
-            title: '批注', titleClass: 'wd-org-head-t', className: 'wd-org-head',
-            scope: '摘录 + 引用', scopeTitle: '范围：全部 Zotero 批注（拖进大纲时自动生成文献引用）',
-            meta: countEl, actions: packBtn,
-          }),
-          tabs,
-          h('div', { class: 'wd-left-tools' }, search, srcSel, colorSel),
-          listEl,
-        )
-        boardPaintPool()
-        return col
-      }
 
       if (tab === 'chats') {
         S.transient.boardPoolEls = { tab: 'chats', list: listEl, count: countEl, key, canDrop }
@@ -115,7 +66,7 @@ function boardPoolCol() {
       }
 
       const search = h('input', { class: 'wd-input', placeholder: '筛选笔记（标题 / 内容 / 标签）…', value: S.ui.noteFilter, 'data-focus-key': 'filter-notes' })
-      const kindVal = S.ui.noteKindFilter === 'zotero-annotation' ? 'all' : S.ui.noteKindFilter
+      const kindVal = S.ui.noteKindFilter
       const kindSel = libSelect([['all', '全部类型'], ['zotero-note', 'Zotero 笔记'], ['file', '文件段落'], ['image', '图片笔记'], ['ai-chat', 'AI 对话'], ['local', '本地笔记']], kindVal, '按类型筛选（不含批注）', v => { S.ui.noteKindFilter = v; boardPaintPool() })
       const sortSel = libSelect([['updated', '最近更新'], ['title', '标题'], ['page', '页码']], S.ui.noteSort, '排序', v => { S.ui.noteSort = v; boardPaintPool() })
       const colorHost = h('div', { class: 'wd-colorbar-host' })

@@ -51,8 +51,10 @@
       for (const id of noteIds) {
         const n = byId.get(id)
         if (!n) continue
-        if (isAnnotationNote(n)) annoCount++
-        else noteCount++
+        if (isAnnotationNote(n)) {
+          const entries = Array.isArray(n.annotations) ? n.annotations.length : 1
+          annoCount += entries
+        } else noteCount++
       }
       return { noteCount, annoCount, refCount: refKeys.size }
     }

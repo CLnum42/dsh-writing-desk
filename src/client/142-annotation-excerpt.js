@@ -155,7 +155,7 @@ function insertAnnotationExcerptFallback(chapter, note, quoteText) {
 function insertAnnotationExcerpt(noteOrId, opts = {}) {
   if (projectIsArchived()) { toast('项目已归档，当前为只读；取消归档后才能插入摘录', 'warn'); return false }
   const note = typeof noteOrId === 'string'
-    ? (S.data.notes || []).find(n => n && n.id === noteOrId)
+    ? noteOrAnnoById(noteOrId)
     : noteOrId
   if (!note || !isAnnotationNote(note)) { toast('找不到这条批注', 'warn'); return false }
   const quote = annotationQuoteText(note)

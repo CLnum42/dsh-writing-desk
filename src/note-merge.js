@@ -75,7 +75,7 @@ export function memberSnapshotsOf(note) {
 }
 
 /** 同页合并键；不可合并的返回 ''。 */
-export function mergeKeyOf(note) {
+function mergeKeyOf(note) {
   if (!note || note.kind !== 'zotero-annotation') return ''
   const src = note.source || {}
   if (src.kind !== 'zotero-annotation' || !src.itemKey) return ''

@@ -23,11 +23,12 @@ export function createNoteHandlers(shared) {
       const notes = store.getNotes(id)
       const raw = query && (typeof query.get === 'function' ? query.get('summary') : query.summary)
       const rawQ = query && (typeof query.get === 'function' ? query.get('q') : query.q)
+      const rawKind = query && (typeof query.get === 'function' ? query.get('kind') : query.kind)
+      const kind = String(rawKind || '').trim()
       const q = String(rawQ || '').trim().toLowerCase()
       // 列表摘要只带 120 字预览，长笔记里靠后的词在前端匹配不到：带 q 时在服务端按全文（标题 / 正文纯文本 / 标签）筛选
-      const filtered = q
-        ? notes.filter(n => `${n.title || ''} ${(n.tags || []).join(' ')} ${notePreviewText(n.content, Infinity)}`.toLowerCase().includes(q))
-        : notes
+      let filtered = kind ? notes.filter(n => n && n.kind === kind) : notes
+      if (q) filtered = filtered.filter(n => `${n.title || ''} ${(n.tags || []).join(' ')} ${notePreviewText(n.content, Infinity)}`.toLowerCase().includes(q))
       return { notes: raw === '1' ? filtered.map(summarizeNote) : filtered, ...(q ? { q } : {}) }
     },
 

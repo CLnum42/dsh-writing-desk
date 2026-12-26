@@ -2,6 +2,7 @@ import { HttpError } from './http.js'
 import { flattenOutline, scopeNoteIds, scopeFileIds } from './outline.js'
 import { OUTLINE_AUDIT_KIND_LABELS, buildOutlineAuditPrompt, parseOutlineAuditSuggestion } from './prompts.js'
 import { runAiText } from './ai-run.js'
+import { annotationCounts } from './note-annotations.js'
 
 /** ② 检查大纲与材料（只读）：确定性空材料检查 + 模型语义检查，结果由客户端预览，不写回任何数据。 */
 export async function runOutlineAudit({ store, ctx, project, id, body, getAppAiPrefs }) {
@@ -12,7 +13,7 @@ export async function runOutlineAudit({ store, ctx, project, id, body, getAppAiP
   const files = store.getFiles(id)
   const knownNoteIds = new Set(notes.map(n => n.id))
   const knownFileIds = new Set(files.map(f => f.id))
-  const annotationCount = notes.filter(n => n && n.kind === 'zotero-annotation').length
+  const annotationCount = annotationCounts(notes).annotationCount
   const deterministic = []
   for (const { node } of flat) {
     const nids = scopeNoteIds(chapters, node.id, 'down').filter(nid => knownNoteIds.has(nid))

@@ -13,10 +13,16 @@ import {
   publishNoteToZotero,
   detachZoteroNote as detachZoteroSource,
 } from '../zotero-sync.js'
+import { checkAnnotationSync as checkAnnotationChanges, applyAnnotationSync as applyAnnotationChanges, cleanupDeletedAnnotations, markAnnotationsSeen, foldLegacyAnnotations } from '../note-annotations.js'
 
 /** 笔记来源相关处理器：本地文件转笔记、Zotero 导入/候选/再同步/发布与冲突处置。 */
 export function createNoteZoteroHandlers(shared) {
-  const { store, zotero, mustProject, mustWritableProject } = shared
+  const { store, zotero, trash, mustProject, mustWritableProject } = shared
+  /** 旧导入 / 采纳入口仍按逐条草稿落盘：写完立刻把新产生的旧格式批注折叠进批注笔记（单篇文献一条）。 */
+  const foldAnnotations = id => store.withProject(id, async () => {
+    const p = store.getProject(id)
+    if (p) foldLegacyAnnotations(store, p, { trash })
+  })
   /** 本地资料 → 笔记的共用骨架：校验 fileId / 文件存在 → 由 spec 校验类型与产出正文 / 分类字段 → 入库并 touchProject。 */
   const createNoteFromFile = (id, body, spec) => store.withProject(id, async () => {
     mustWritableProject(id)
@@ -49,12 +55,17 @@ export function createNoteZoteroHandlers(shared) {
     /** 导入 Zotero 批注/笔记。body.stream=true 时走 SSE：逐条文献汇报进度，客户端断开即停止抓取（已抓到的仍会入库）。 */
     async importZoteroNotes(req, res, id, body) {
       const project = mustWritableProject(id)
-      if (!body || body.stream !== true) return importZoteroNotes(store, zotero, project, body || {})
+      if (!body || body.stream !== true) {
+        const r = await importZoteroNotes(store, zotero, project, body || {})
+        await foldAnnotations(id)
+        return r
+      }
       const sse = openSse(req, res)
       const result = await importZoteroNotes(store, zotero, project, body, {
         onProgress: p => sse.send({ type: 'progress', done: p.done, total: p.total, key: p.key, title: p.title }),
         isAborted: () => sse.isAborted(),
       })
+      await foldAnnotations(id)
       sse.send({ type: 'done', added: result.added, updated: result.updated, skipped: result.skipped, cancelled: result.cancelled === true })
       sse.close()
       return undefined
@@ -78,6 +89,7 @@ export function createNoteZoteroHandlers(shared) {
       const keys = (Array.isArray(body && body.keys) ? body.keys : []).filter(k => typeof k === 'string')
       if (!keys.length) throw new HttpError(400, '没有选择任何批注')
       const result = await adoptZoteroDrafts(store, zotero, project, { keys })
+      await foldAnnotations(id)
       return { added: result.added, skipped: result.skipped, ignored: result.ignored }
     },
 
@@ -158,6 +170,32 @@ export function createNoteZoteroHandlers(shared) {
       if (r.reason === 'source-gone') throw new HttpError(409, 'Zotero 里已找不到这条笔记的来源，可在同步面板里把它转为独立笔记')
       if (r.reason === 'item-gone') throw new HttpError(409, '这条笔记所属的文献已不在项目文献池里')
       return r
+    },
+
+    /** 批注笔记再同步第 1 步：对照 Zotero 检查各文献批注的新增 / 变化 / 删除（只读）。body { itemKeys? } */
+    async checkAnnotationSync(id, body) {
+      const project = mustProject(id)
+      return checkAnnotationChanges(store, zotero, project, body || {})
+    },
+
+    /** 批注笔记再同步第 2 步：按决策重抓并写入批注笔记。body { decisions: [{ itemKey, add?, update? }] } */
+    async applyAnnotationSync(id, body) {
+      const project = mustWritableProject(id)
+      return applyAnnotationChanges(store, zotero, project, body || {})
+    },
+
+    /** 清理批注笔记里「Zotero 来源已删除」的条目（整篇笔记保留；写前备份）。 */
+    async cleanupAnnotationNote(id, nid) {
+      const project = mustWritableProject(id)
+      const r = await cleanupDeletedAnnotations(store, project, nid)
+      return { removed: r.removed, note: r.note }
+    },
+
+    /** 打开批注笔记后清掉「新增」标记。 */
+    async seenAnnotationNote(id, nid) {
+      const project = mustWritableProject(id)
+      const r = await markAnnotationsSeen(store, project, nid)
+      return { cleared: r.cleared, note: r.note }
     },
 
     /** 「转为独立笔记」：解除与 Zotero 来源的同步关系，正文 / 标题 / 标签 / 章节关联保留，来源记入 originalSource。 */

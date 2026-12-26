@@ -99,39 +99,41 @@
       return [tabs, body]
     }
 
-    /* ① Zotero：挑选批注/笔记（导入）+ 同步 Zotero 改动（同步） */
+    /* ① Zotero：同步批注（整篇文献一键）/ 挑选 Zotero 独立笔记 / 全部导入批注（低频） */
     function buildImportZoteroTab() {
       const refCount = (S.data.refs || []).length
       const pending = S.cache.candidateCount
+      const annoBooks = annotationBooks().length
       return h('div', { class: 'wd-import-tabbody', dataset: { importSection: 'zotero' } },
         h('div', { class: 'wd-import-lead' },
-          `项目文献池里有 ${refCount} 篇文献。` + (pending != null ? `当前有 ${pending} 条尚未导入的批注 / 笔记。` : '')),
+          `项目文献池里有 ${refCount} 篇文献。` + (pending != null ? `当前有 ${pending} 条尚未导入的批注 / 笔记。` : '')
+            + (annoBooks ? `批注已归并成 ${annoBooks} 篇只读「批注笔记」（每篇文献一条，在 ① 笔记左栏「类型 → 批注笔记」里看）。` : '')),
         h('div', { class: 'wd-import-cards' },
           h('div', { class: 'wd-import-card' },
-            h('div', { class: 'wd-import-card-t' }, h('span', { class: 'wd-import-kind is-import' }, '导入'), '挑选批注与笔记'),
-            h('div', { class: 'wd-import-card-d' }, '按文献、颜色、类型筛选，勾选后导入。'),
+            h('div', { class: 'wd-import-card-t' }, h('span', { class: 'wd-import-kind is-sync' }, '同步'), '同步批注'),
+            h('div', { class: 'wd-import-card-d' }, '把 Zotero 里批注的新增 / 修改 / 删除对所有文献核对一遍；确认后写入各自文献的批注笔记，写前自动备份。'),
             h('div', { class: 'wd-import-card-a' },
               h('button', {
-                class: 'wd-btn wd-btn-primary wd-btn-sm', type: 'button', dataset: { importZoteroPick: '1' },
-                title: '挑选要导入的批注与笔记',
-                onClick: () => { closeModal(true); openZoteroPicker() },
-              }, ic('download', 13), '挑选批注与笔记…'),
+                class: 'wd-btn wd-btn-primary wd-btn-sm', type: 'button', dataset: { importAnnoSync: '1' },
+                title: '先看各文献的差异，再确认同步',
+                onClick: () => { closeModal(true); openAnnotationSyncModal() },
+              }, ic('refresh', 13), '同步批注…'),
             ),
           ),
           h('div', { class: 'wd-import-card' },
-            h('div', { class: 'wd-import-card-t' }, h('span', { class: 'wd-import-kind is-sync' }, '同步'), '同步批注与笔记改动'),
-            h('div', { class: 'wd-import-card-d' }, '只更新有改动的项，不覆盖你手动改过的内容。'),
+            h('div', { class: 'wd-import-card-t' }, h('span', { class: 'wd-import-kind is-import' }, '导入'), '挑选 Zotero 独立笔记'),
+            h('div', { class: 'wd-import-card-d' }, '只挑选 Zotero 里的独立笔记（zotero-note）导入；批注改用左侧「同步批注」。'),
             h('div', { class: 'wd-import-card-a' },
               h('button', {
-                class: 'wd-btn wd-btn-sm', type: 'button', dataset: { importZoteroSync: '1' },
-                title: '先看差异再更新',
-                onClick: () => { closeModal(true); openZoteroSyncModal() },
-              }, ic('refresh', 13), '同步批注与笔记改动…'),
+                class: 'wd-btn wd-btn-sm', type: 'button', dataset: { importZoteroPick: '1' },
+                title: '挑选要导入的 Zotero 独立笔记',
+                onClick: () => { closeModal(true); openZoteroPicker() },
+              }, ic('download', 13), '挑选笔记…'),
             ),
           ),
         ),
         h('div', { class: 'wd-import-sub' },
-          h('span', { class: 'wd-form-hint' }, '批注较多时建议先挑选。'),
+          h('span', { class: 'wd-form-hint' }, '不需要逐条挑选：批注会按文献自动归并成只读批注笔记。'),
           h('button', {
             class: 'wd-linkbtn', type: 'button', dataset: { importZoteroAll: '1' },
             title: '导入全部 Zotero 批注',
@@ -186,4 +188,91 @@
           h('span', { class: 'wd-form-hint' }, '支持 .docx / .md / .txt / .pdf 与常见图片；不支持表格、音视频。导入大纲或完整稿件请用 ② 大纲「章节 ▾」。'),
         ),
       )
+    }
+
+    /* ── 同步批注（整篇文献一键对账 → 确认 → 写入）：代替原来逐条批注的「同步改动」向导 ── */
+
+    async function openAnnotationSyncModal() {
+      if (!S.data.project) return
+      if (projectIsArchived()) { toast('项目已归档，当前为只读；取消归档后才能同步批注', 'warn'); return }
+      const pid = S.data.project.id
+      const st = { loading: true, error: '', res: null, picked: new Set(), busy: false }
+      const body = h('div', { class: 'wd-anno-sync-modal' })
+      const closeBtn = h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal(true) }, '关闭')
+      const applyBtn = h('button', {
+        class: 'wd-btn wd-btn-primary', type: 'button', disabled: true, dataset: { annoSyncApply: '1' },
+        title: '把勾选的文献的批注差异写入各自批注笔记（写前自动备份）',
+        onClick: async () => {
+          if (st.busy || !st.res || !st.picked.size) return
+          st.busy = true
+          paint()
+          try {
+            const decisions = [...st.picked].map(itemKey => ({ itemKey, add: true, update: true }))
+            await api(`/projects/${pid}/annotations/sync/apply`, { method: 'POST', body: { decisions } })
+            await refreshNotesAfterAnnoSync()
+            closeModal(true)
+            toast(`已同步 ${decisions.length} 篇文献的批注（写前已自动备份）`)
+          } catch (e) {
+            st.busy = false
+            st.error = (e && e.message) || String(e)
+            paint()
+          }
+        },
+      }, '应用同步')
+      const paint = () => {
+        body.innerHTML = ''
+        if (st.loading) { body.appendChild(h('div', { class: 'wd-form-hint' }, '正在核对 Zotero 里各文献的批注…')); applyBtn.disabled = true; return }
+        if (st.error && !st.res) { body.appendChild(h('div', { class: 'wd-form-hint', style: { color: 'var(--wd-error)' } }, st.error)); applyBtn.disabled = true; return }
+        const items = st.res && Array.isArray(st.res.items) ? st.res.items : []
+        if (!items.length) {
+          body.appendChild(h('div', { class: 'wd-form-hint' }, `已核对 ${Number(st.res && st.res.checked) || 0} 篇文献，批注笔记都是最新的，没有需要同步的改动。`))
+          applyBtn.disabled = true
+          return
+        }
+        const lines = items.map(it => {
+          const parts = []
+          if ((it.added || []).length) parts.push(`新增 ${it.added.length}`)
+          if ((it.changed || []).length) parts.push(`有更新 ${it.changed.length}`)
+          if ((it.removed || []).length) parts.push(`Zotero 已删除 ${it.removed.length}`)
+          if ((it.restored || []).length) parts.push(`恢复 ${it.restored.length}`)
+          const cb = h('input', { type: 'checkbox', checked: st.picked.has(it.itemKey), 'aria-label': '选择同步这篇文献' })
+          cb.addEventListener('change', () => { if (cb.checked) st.picked.add(it.itemKey); else st.picked.delete(it.itemKey); paint() })
+          return h('label', { class: 'wd-anno-sync-row', dataset: { itemKey: it.itemKey } },
+            cb,
+            h('span', { class: 'wd-anno-sync-name', title: it.itemTitle || it.itemKey }, it.itemShortTitle || it.itemTitle || it.itemKey),
+            h('span', { class: 'wd-anno-sync-diff' }, parts.join(' · ')),
+          )
+        })
+        body.appendChild(h('div', { class: 'wd-form-hint' }, `共 ${st.res.checked || items.length} 篇已核对，${items.length} 篇有差异。已删除的批注会先标为「Zotero 已删除」，可在批注笔记详情里再清理。`))
+        if (st.error) body.appendChild(h('div', { class: 'wd-form-hint', style: { color: 'var(--wd-error)' } }, '上次应用失败：' + st.error))
+        body.appendChild(h('div', { class: 'wd-anno-sync-list' }, lines))
+        applyBtn.disabled = st.busy || !st.picked.size
+      }
+      showModal({ title: '同步批注', width: 680, content: body, footer: [closeBtn, h('span', { class: 'grow' }), applyBtn] })
+      paint()
+      try {
+        const res = await api(`/projects/${pid}/annotations/sync/check`, { method: 'POST', body: {} })
+        st.res = res || { items: [] }
+        st.loading = false
+        for (const it of (st.res.items || [])) {
+          const hasClearGain = (it.added || []).length || (it.changed || []).length || (it.restored || []).length
+          const onlyRemoved = !hasClearGain && (it.removed || []).length
+          if (!onlyRemoved) st.picked.add(it.itemKey)
+        }
+        paint()
+      } catch (e) {
+        st.loading = false
+        st.error = (e && e.message) || String(e)
+        paint()
+      }
+    }
+
+    /** 同步批注后刷新笔记清单（批注笔记的条目与时间以服务端为准）。 */
+    async function refreshNotesAfterAnnoSync() {
+      if (!S.data.project) return
+      try {
+        const sum = await api(`/projects/${S.data.project.id}/notes?summary=1`)
+        if (sum && Array.isArray(sum.notes)) setNotesData(sum.notes)
+      } catch { /* ignore */ }
+      try { refreshRegion('lib') } catch { /* ignore */ }
     }

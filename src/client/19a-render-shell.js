@@ -28,7 +28,7 @@
           noteNavOpen: S.ui.noteNavOpen !== false,
           refNavOpen: S.ui.refNavOpen !== false,
           boardHideUsed: S.ui.boardHideUsed === true,
-          boardRightTab: S.ui.boardRightTab === 'annos' ? 'annos' : S.ui.boardRightTab === 'chats' ? 'chats' : 'notes',
+          boardRightTab: S.ui.boardRightTab === 'chats' ? 'chats' : 'notes',
           orgPicked: S.ui.orgPicked === true,
           matTab: ['plan', 'comments', 'ai', 'chats'].includes(S.ui.matTab) ? S.ui.matTab : 'plan',
           bodyRightTab: ['comments', 'cites', 'chats'].includes(S.ui.bodyRightTab) ? S.ui.bodyRightTab : 'comments',
@@ -59,9 +59,6 @@
       S.ui.refNavOpen = true
       S.ui.boardHideUsed = false
       S.ui.boardRightTab = 'notes'
-      S.ui.boardAnnoFilter = ''
-      S.ui.boardAnnoSource = ''
-      S.ui.boardAnnoColor = ''
       S.ui.boardChatFilter = ''
       S.ui.boardChatScope = 'all'
       S.ui.orgPicked = false
@@ -79,7 +76,7 @@
           if (p && typeof p === 'object') {
             if (p.mode === 'library' || p.mode === 'body') S.ui.mode = p.mode
             if (p.bodyPane === false) S.ui.bodyPane = false
-            if (['notes', 'annos', 'refs', 'chats'].includes(p.libTab)) S.ui.libTab = p.libTab   // 四页签：笔记 / 批注 / 文献 / 对话
+            if (['notes', 'refs', 'chats'].includes(p.libTab)) S.ui.libTab = p.libTab   // 三页签：笔记（含批注笔记）/ 文献 / 对话
             if (p.focusMode === true) S.ui.focusMode = true
             if (p.nextStepDismissed === true) S.ui.nextStepDismissed = true
             if (p.helperOpen === true) S.ui.helperOpen = true
@@ -91,7 +88,7 @@
             if (p.noteView === 'board' || p.noteView === 'list') S.ui.noteView = p.noteView
             if (p.noteNavOpen === false || p.refNavOpen === false) { S.ui.noteNavOpen = false; S.ui.refNavOpen = false }   // 开关本身由 readProjectPaneOpen('lib') 兜底，不再跨组改 panePrefs
             if (p.boardHideUsed === true) S.ui.boardHideUsed = true
-            if (p.boardRightTab === 'notes' || p.boardRightTab === 'annos' || p.boardRightTab === 'chats') S.ui.boardRightTab = p.boardRightTab
+            if (p.boardRightTab === 'notes' || p.boardRightTab === 'chats') S.ui.boardRightTab = p.boardRightTab
             if (p.orgPicked === true) S.ui.orgPicked = true
             // 旧偏好里的 notes / refs 页签已并入「本节规划」页（文献改由 ① 素材「文献」与编辑器引用选择器管理）
             if (p.matTab === 'comments' || p.matTab === 'ai' || p.matTab === 'chats') S.ui.matTab = p.matTab
