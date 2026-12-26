@@ -476,9 +476,9 @@ check('CRLF 换行也能切出 2 块', crlf.length === 2 && crlf[0].text === 'a\
       && /m\.guard && m\.dirty && \(!\(typeof m\.isDirty === 'function'\) \|\| m\.isDirty\(\)\)/.test(read('05-modal.js')))
   check('第四批 4.3：目标字数输入改文本 + inputmode=numeric，非法输入失焦清空并说明（不静默写 0）',
     /function bindTargetWordsInput/.test(read('19n-organize-board.js')) && /目标字数需为数字，已清空/.test(read('19n-organize-board.js'))
-      && /bindTargetWordsInput\(targetInput, targetHint/.test(read('19n-organize-board.js')) && /bindTargetWordsInput\(targetInput, targetHint/.test(read('19na-board-plan-rich.js'))
-      && !/type: 'number', min: '0', step: '100',\s*\n\s*placeholder: '如 3000', 'aria-label': '目标字数'/.test(read('19na-board-plan-rich.js'))
-      && /inputmode: 'numeric'/.test(read('19na-board-plan-rich.js')))
+      && /bindTargetWordsInput\(targetInput, targetHint/.test(read('19n-organize-board.js')) && /bindTargetWordsInput\(targetInput, targetHint/.test(readFamily('19na-board-plan-rich.js'))
+      && !/type: 'number', min: '0', step: '100',\s*\n\s*placeholder: '如 3000', 'aria-label': '目标字数'/.test(readFamily('19na-board-plan-rich.js'))
+      && /inputmode: 'numeric'/.test(readFamily('19na-board-plan-rich.js')))
   check('第四批 4.4：文献空态有主按钮「同步 Zotero 集合」，与栏头「同步」共用 runRefSyncFromZotero',
     /function runRefSyncFromZotero/.test(read('19e3-render-library.js')) && /dataset: \{ refEmptySync: '1' \}/.test(read('19e3-render-library.js'))
       && /onClick: \(\) => runRefSyncFromZotero\(syncBtn\)/.test(read('19e3-render-library.js')) && /emptyState\(\{/.test(read('19e3-render-library.js')))
@@ -488,9 +488,9 @@ check('CRLF 换行也能切出 2 块', crlf.length === 2 && crlf[0].text === 'a\
       && /wd-node-edit-count/.test(read('19b-render-outline.js')) && /if \(paintCount\(\)\) return; close\(true\)/.test(read('19b-render-outline.js'))
       && /maxLength: CHAPTER_TITLE_MAX/.test(read('19n-organize-board.js')) && /maxlength: String\(CHAPTER_TITLE_MAX\)/.test(read('19q-paper-flow.js')))
   check('第四批 4.6：「写作设定」浮层下移到当前小节标题栏以下（.wd-plan-sec-head / ② 根小节的 .wd-board-head），不压住章节标题',
-    /secEl\.querySelector\('\.wd-plan-sec-head'\)/.test(read('19na-board-plan-rich.js')) && /hr\.bottom > top\) top = hr\.bottom \+ 6/.test(read('19na-board-plan-rich.js'))
-      && /anchor\.closest\('\.wd-org-board'\)/.test(read('19na-board-plan-rich.js')) && /querySelector\('\.wd-board-head'\)/.test(read('19na-board-plan-rich.js'))
-      && /br\.bottom > top && br\.top >= r\.top\) top = br\.bottom \+ 6/.test(read('19na-board-plan-rich.js')))
+    /secEl\.querySelector\('\.wd-plan-sec-head'\)/.test(readFamily('19na-board-plan-rich.js')) && /hr\.bottom > top\) top = hr\.bottom \+ 6/.test(readFamily('19na-board-plan-rich.js'))
+      && /anchor\.closest\('\.wd-org-board'\)/.test(readFamily('19na-board-plan-rich.js')) && /querySelector\('\.wd-board-head'\)/.test(readFamily('19na-board-plan-rich.js'))
+      && /br\.bottom > top && br\.top >= r\.top\) top = br\.bottom \+ 6/.test(readFamily('19na-board-plan-rich.js')))
   check('第四批 4.7：改名 toast 带「撤销」写回旧标题；长文案 toast 限宽 + 任意处折行 + 行高 1.5',
     /label: '撤销'/.test(read('19b-render-outline.js')) && /h2\.node\.title = oldTitle/.test(read('19n-organize-board.js'))
       && /label: '撤销'/.test(read('19n-organize-board.js'))

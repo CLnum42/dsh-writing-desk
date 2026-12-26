@@ -7,28 +7,14 @@
     const WD_PAPER_THEME_VALUES = ['auto', 'auto-time'].concat(WD_PAPER_THEMES);
     function isDarkPaperTheme(key) { return WD_DARK_PAPER_THEMES.includes(key) }
 
-    /**
-     * 全部状态按归属分四组，新增字段必须放进其中一组（scripts/client-state-test.mjs 会检查）：
-     *   data      —— 服务端数据的本地副本，只在 API 返回后整体替换
-     *   ui        —— 视图与用户偏好（部分按项目存在 localStorage）
-     *   transient —— 一次交互期间的临时状态，离开项目 / 卸载时清空
-     *   cache     —— 懒加载的客户端缓存（笔记全文、文件文本），数据变更时失效
-     */
+    /* 全部状态按归属分四组，新增字段必须放进其中一组（scripts/client-state-test.mjs 会检查）：
+       data=服务端数据本地副本（API 返回后整体替换）；ui=视图与用户偏好；transient=一次交互期间的临时状态（离开项目清空）；cache=懒加载缓存（数据变更时失效）。 */
     const S = {
       data: {
-        health: null,
+        health: null, models: [], zoteroCollections: null,
         backupHealth: null,        // GET /data/health：首页备份健康提醒（只读、可忽略）
-        dataDir: '',
-        models: [],
-        zoteroCollections: null,
-        projects: [],
-        project: null,
-        stats: null,
-        refs: [],
-        notes: [],
-        files: [],
-        versions: [],
-        outline: [],
+        dataDir: '', projects: [], project: null, stats: null,
+        refs: [], notes: [], files: [], versions: [], outline: [],
         outlineRevision: 0,
         reviewList: { schema: 1, items: {} },  // P0-3 修订清单：项目级 review-list.json 的本地副本（只含已忽略 / 已解决）
       },
