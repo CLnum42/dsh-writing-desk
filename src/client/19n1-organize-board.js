@@ -35,7 +35,7 @@ function boardPoolCol() {
       const notesCount = authorNotes().length
       const wsNow = libChatsWorkspace()
       const chatsCount = wsNow && Array.isArray(wsNow.sessions) ? wsNow.sessions.length : null
-      const tabs = h('div', { class: 'wd-mat-tabs wd-board-tabs', role: 'tablist', 'aria-label': '大纲右栏：笔记 / 对话' },
+      const tabs = h('div', { class: 'wd-mat-tabs wd-board-tabs', role: 'tablist', 'aria-label': tr('大纲右栏：笔记 / 对话') },
         tabBtn('notes', '笔记', notesCount, '笔记：搜索 / 筛选，拖到中栏规划稿的落点插入笔记链接（批注引用从批注笔记详情卡拖入）'),
         tabBtn('chats', '对话', chatsCount, '对话：与助手的对话记录，拖到中栏规划稿的落点插入对话链接'),
       )

@@ -47,8 +47,8 @@
       return h('button', {
         type: 'button', disabled: archived,
         class: 'wd-iconbtn wd-note-open' + (className ? ' ' + className : ''),
-        title: archived ? '项目已归档，当前为只读；取消归档后才能用默认应用打开' : '用默认应用打开（在更大视窗阅读 / 编辑这条笔记）',
-        'aria-label': '用默认应用打开这条笔记',
+        title: archived ? '项目已归档，当前为只读；取消归档后才能用默认应用打开' : tr('用默认应用打开（在更大视窗阅读 / 编辑这条笔记）'),
+        'aria-label': tr('用默认应用打开这条笔记'),
         dataset: { noteOpenDefault: '1' },
         onClick: e => {
           if (e && e.stopPropagation) e.stopPropagation()

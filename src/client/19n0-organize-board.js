@@ -112,7 +112,7 @@
       const el = h('section', {
         class: 'wd-org-board wd-org-board-rich',
         dataset: { chapterId: key },
-        'aria-label': `本${lvl}大纲规划：${title}`,
+        'aria-label': tr('本{level}大纲规划：{title}', { level: lvl, title }),
       },
         chrome.top,
         h('div', { class: 'wd-scroll wd-plan-scroll', 'data-scroll-key': 'org-plan' }, paper),

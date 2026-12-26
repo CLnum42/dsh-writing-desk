@@ -70,10 +70,10 @@
       return h('button', {
         class: 'wd-aw-pack-btn' + (extraClass ? ' ' + extraClass : ''),
         type: 'button',
-        title: '本节材料包：新建一轮对话，把本节写作上下文与挂接笔记带入助手',
+        title: tr('本节材料包：新建一轮对话，把本节写作上下文与挂接笔记带入助手'),
         dataset: { awChapterPack: chapterId },
         onClick: () => { void assistantOpenSectionPack(chapterId) },
-      }, ic('spark', 12), h('span', null, '本节材料包'))
+      }, ic('spark', 12), h('span', null, tr('本节材料包')))
     }
 
     /** 章节页「本节材料包」：新建对话，写作上下文设为该章（正文 + 规划自动带入），并把挂接笔记收进来源。 */
@@ -95,7 +95,7 @@
       if (!s) return
       try {
         const patch = {
-          title: '本节材料包 · ' + chapterTitle,
+          title: tr('本节材料包 · {title}', { title: chapterTitle }),
           baseRevision: assistantV2State.workspace.revision,
           context: { writing: true, webSearch: prevCo.webSearch },
           object: packObject,

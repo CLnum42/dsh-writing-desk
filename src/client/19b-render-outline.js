@@ -349,7 +349,7 @@
         h('button', {
           class: 'wd-iconbtn',
           type: 'button',
-          title: '更多：引用检查',
+          title: tr('更多：引用检查'),
           'aria-label': '更多',
           'aria-haspopup': 'menu',
           onClick: e => openMenu(e.currentTarget, [

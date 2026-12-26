@@ -459,7 +459,7 @@ function boardPlanBuildChrome(hit, sections) {
   })
   const primaryBtn = buildDocActionBtn({
     tone: 'primary', icon: 'pen', label: '章节正文', className: 'wd-plan-goto-btn',
-    title: '跳到 ③ 章节，进入这一节的正文编辑',
+    title: tr('跳到 ③ 章节，进入这一节的正文编辑'),
     onClick: () => boardPlanGoChapterBody(hit.node),
   })
   const aiwBtn = buildPlanAiWritingButton(hit.node.id)
