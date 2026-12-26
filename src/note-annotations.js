@@ -224,7 +224,8 @@ function buildAnnotationNote(entries, meta) {
   const sorted = sortAnnotationEntries(dedupeEntries(entries.map(cleanEntry)))
   const now = meta.now
   const title = `${meta.shortTitle || meta.itemTitle || meta.itemKey} · 批注`
-  const attachmentKey = sorted.length && sorted.every(e => e.attachmentKey && e.attachmentKey === sorted[0].attachmentKey) ? sorted[0].attachmentKey : ''
+  const shared = sorted.length && sorted.every(e => e.attachmentKey && e.attachmentKey === sorted[0].attachmentKey) ? sorted[0].attachmentKey : ''
+  const attachmentKey = shared || str(meta.existing && meta.existing.source && meta.existing.source.attachmentKey)
   return {
     id: (meta.existing && meta.existing.id) || genId('n'),
     kind: ANNOTATION_NOTE_KIND,
@@ -233,6 +234,7 @@ function buildAnnotationNote(entries, meta) {
     source: { kind: ANNOTATION_NOTE_KIND, itemKey: meta.itemKey, ...(attachmentKey ? { attachmentKey } : {}), itemTitle: str(meta.itemTitle).slice(0, 300) },
     annotations: sorted,
     sourceBase: { hash: annotationEntriesHash(sorted), syncedAt: now },
+    processedAt: (meta.existing && meta.existing.processedAt) || now,
     createdAt: (meta.existing && meta.existing.createdAt) || now,
     updatedAt: now,
   }
@@ -440,6 +442,7 @@ export function foldLegacyAnnotations(store, project, opts = {}) {
     n.source = null
     delete n.sourceBase; delete n.edited; delete n.editedAt; delete n.sourceTags; delete n.hiddenSourceTags
     n.kind = 'note'
+    if (!n.fromAnnotationId) n.fromAnnotationId = (n.originalSource && n.originalSource.annotationId) || n.id
     if (!n.processedAt) n.processedAt = n.updatedAt || now
     converted++
   }
@@ -482,4 +485,15 @@ export function annotationCounts(notes) {
     else noteCount++
   }
   return { annotationCount, annotationNoteCount, noteCount }
+}
+
+/** 旧逐条批注被折叠后，章节 noteIds 等仍可能留着旧笔记 id：补一组别名笔记（id=legacyNoteId），让提示词与检查按旧 id 仍能取到所属批注笔记。 */
+export function notesWithLegacyAliases(notes) {
+  const out = []
+  for (const n of Array.isArray(notes) ? notes : []) {
+    if (!n) continue
+    out.push(n)
+    if (n.kind === ANNOTATION_NOTE_KIND) for (const e of annotationEntriesOf(n)) { const id = str(e.legacyNoteId); if (id && id !== n.id) out.push({ ...n, id }) }
+  }
+  return out
 }

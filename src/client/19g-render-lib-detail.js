@@ -111,11 +111,11 @@
 
     /**
      * ③ 章节 / ④ 全稿里点笔记、批注或对话：详情卡只属于 ② 大纲右栏（不在章节右栏停靠），
-     * 所以切到 ② 大纲（整理视图）并把这条详情直接打开在右栏；笔记在批注池的归到「批注」页签。
+     * 所以切到 ② 大纲（整理视图）并把这条详情直接打开在右栏；批注笔记打开在「笔记」页签并锚定到 opts.anchor 对应的条目。
      */
-    async function openDetailInBoard(kind, id) {
+    async function openDetailInBoard(kind, id, opts = {}) {
       if (!S.data.project || !id) return false
-      let detailKind = kind
+      const detailKind = kind === 'anno' ? 'note' : kind
       if (kind === 'note' || kind === 'anno') {
         const n = (S.data.notes || []).find(x => x && x.id === id)
         if (!n) { toast(kind === 'anno' ? '这条批注已不存在' : '这条笔记已不存在', 'warn'); return false }
@@ -151,7 +151,7 @@
         try { libChatsEnsureLoaded() } catch { /* ignore */ }
         return true
       }
-      const opened = await openLibDetail(detailKind, id, { keepBoard: true })
+      const opened = await openLibDetail(detailKind, id, { keepBoard: true, anchor: opts.anchor || '' })
       saveUiPrefs()
       return opened
     }
@@ -163,8 +163,11 @@
       const cur = S.ui.libDetail
       const retemplate = !!(kind === 'note' && !targetId && opts.template && cur && cur.kind === 'note' && cur.id === null && S.transient.libDetailState && S.transient.libDetailState.isNew)
       if (cur && cur.kind === kind && cur.id === targetId && !retemplate) {
-        // 已选中的同一条：若详情正被停靠的助手挡住，再点一次也要把它让出来
-        if (assistantV2YieldDockForPane()) refreshRegion('lib')
+        // 已选中的同一条：若详情正被停靠的助手挡住，再点一次也要把它让出来；带 anchor 时重绘以滚动 / 高亮到新条目
+        let needRefresh = false
+        if (kind === 'note' && opts.anchor) { S.transient.annoAnchor = String(opts.anchor); needRefresh = true }
+        if (assistantV2YieldDockForPane()) needRefresh = true
+        if (needRefresh) refreshRegion('lib')
         return true
       }
       if (!(await flushLibDetailNote())) return false
@@ -193,6 +196,11 @@
         S.ui.noteColorFilter = ''
         resetNoteSearch()
       }
+      // ① 素材里打开笔记详情时让左栏「类型」跟着所开笔记对齐（我的笔记 ↔ 批注笔记），清单与详情才不打架
+      if (!keepBoardTab && kind === 'note' && targetId) {
+        const tn = (S.data.notes || []).find(n => n && n.id === targetId)
+        if (tn) S.ui.noteKindScope = isAnnotationNote(tn) ? 'annotations' : 'mine'
+      }
       // 打开另一篇批注笔记：清掉上一篇的条目筛选 / 多选态；打开时顺手把「新增」标记清掉并刷新本地数据
       if (kind === 'note' && targetId && !(cur && cur.kind === 'note' && cur.id === targetId)) {
         const targetNote = (S.data.notes || []).find(n => n.id === targetId)
@@ -200,6 +208,8 @@
       }
       S.ui.libDetail = { kind, id: targetId }
       S.ui.libTab = keepBoardTab ? 'notes' : nextTab
+      // 批注引用跳转锚点只在本次打开生效：换详情即清，避免下次再开同一篇时仍高亮旧条目
+      S.transient.annoAnchor = kind === 'note' && opts.anchor ? String(opts.anchor) : ''
       // 打开详情时若右栏被收起，自动展开（保持三栏统一的「有内容即出现」）
       if (S.ui.rightOpen === false) { S.ui.rightOpen = true; if (typeof S.transient.panePrefs === 'object' && S.transient.panePrefs) S.transient.panePrefs.right = true }
       syncLibDetailState()
@@ -226,6 +236,7 @@
       if (!(await flushLibDetailNote())) return
       resetLibDetail()
       S.ui.libDetail = null
+      S.transient.annoAnchor = ''
       refreshRegion('lib')
     }
 

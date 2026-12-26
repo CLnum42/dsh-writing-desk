@@ -61,12 +61,11 @@
       return S.transient.annoSel
     }
 
+    /** 只改多选集合；重绘由调用方负责（详情卡勾选后 refreshRegion('lib') 一次即可，避免重复重绘丢滚动位置）。 */
     function toggleAnnoSelected(id, on) {
       const sel = annoSelSet()
       if (on) sel.add(id)
       else sel.delete(id)
-      if (S.transient.libListRefresh) { try { S.transient.libListRefresh() } catch { /* ignore */ } }
-      if (S.transient.libBarRefresh) { try { S.transient.libBarRefresh() } catch { /* ignore */ } }
     }
 
     /* —— 资料：左栏分类（Zotero 集合树 / 类型 / 标签 / 所选章节）+ 中栏清单 + 右栏详情 —— */

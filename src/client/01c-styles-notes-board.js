@@ -624,6 +624,7 @@ button.wd-zshot-miss:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--
 .wd-anno-entry:hover { border-color: var(--wd-accent); }
 .wd-anno-entry.is-anchor { border-color: var(--wd-accent); box-shadow: 0 0 0 2px var(--wd-accent-soft); }
 .wd-anno-entry.is-deleted { opacity: .62; }
+.wd-anno-entry.is-static { cursor: default; }
 .wd-anno-entry-head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--wd-s-u6); font-size: var(--wd-fs-pane); color: var(--wd-text3); }
 .wd-anno-entry-head .wd-anno-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; }
 .wd-anno-entry-page { font-weight: 600; color: var(--wd-text2); }
@@ -642,5 +643,11 @@ button.wd-zshot-miss:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--
 .wd-anno-sync-row:hover { background: var(--wd-accent-soft); }
 .wd-anno-sync-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--wd-fs-ui); }
 .wd-anno-sync-diff { flex: none; font-size: var(--wd-fs-pane); color: var(--wd-text3); }
+/* 文献详情里的批注笔记入口：名称 / 条数 / 同步时间 + 打开 / 同步此篇 / 生成批注笔记 */
+.wd-ref-anno { display: flex; align-items: center; flex-wrap: wrap; gap: var(--wd-s-u6); margin-top: var(--wd-s-2); padding: var(--wd-s-2); border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-sm); background: var(--wd-bg1); }
+.wd-ref-anno-main { flex: 1; min-width: 0; display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--wd-s-1) var(--wd-s-2); font-size: var(--wd-fs-ui); }
+.wd-ref-anno-label { flex: none; color: var(--wd-text3); font-size: var(--wd-fs-pane); }
+.wd-ref-anno-link { font-weight: 600; color: var(--wd-accent); text-align: left; }
+.wd-ref-anno-meta { color: var(--wd-text3); font-size: var(--wd-fs-pane); }
 `
 

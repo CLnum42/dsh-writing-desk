@@ -389,9 +389,9 @@ async function runArtifactMutation({ busy, confirm, requestId, artifactId, call,
       }
       try {
         if (ref.sourceType === 'note' || ref.sourceType === 'annotation') {
-          await openNoteModal(ref.sourceId)
-          if (gone()) return
-          return
+          const card = ref.sourceType === 'annotation' ? annoCardById(String(ref.sourceId || '')) : null   // 旧批注引用按 legacyNoteId 反查所属批注笔记并锚定
+          if (card && card.bookId) { if (S.ui.mode !== 'library') setSeg('inbox'); await openLibDetail('note', card.bookId, { anchor: card.id }) } else await openNoteModal(ref.sourceId)
+          if (gone()) return; return
         }
         if (ref.sourceType === 'ref') {
           if (S.ui.mode !== 'library') setSeg('inbox')

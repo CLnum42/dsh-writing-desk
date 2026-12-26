@@ -180,7 +180,8 @@
     /** 笔记 / 批注卡片正文：标题元信息 + 命中摘录 + 全文（懒加载，不离开卡片）。 */
     function assistantCardNoteBody(ref) {
       const id = String(ref.sourceId || '')
-      let note = (S.data.notes || []).find(n => n && n.id === id) || null
+      // 旧会话引用的批注是旧逐条笔记 id：迁移折叠后笔记不在了，按 legacyNoteId 从批注笔记里反查条目
+      let note = (S.data.notes || []).find(n => n && n.id === id) || (ref.sourceType === 'annotation' ? annoCardById(id) : null) || null
       const isAnno = ref.sourceType === 'annotation' || !!(note && note.kind === 'zotero-annotation')
       if (note && note.content === undefined && S.cache && S.cache.noteFull && S.cache.noteFull[id]) note = { ...note, ...S.cache.noteFull[id] }
       const titleText = (note && note.title) || ref.title || (isAnno ? '批注' : '笔记')
@@ -254,7 +255,7 @@
       if (hit) box.appendChild(hit)
       if (r.abstractNote) box.appendChild(h('div', { class: 'wd-aw-card-abs' }, h('div', { class: 'wd-aw-card-k' }, '摘要'), h('div', { class: 'wd-aw-card-prose' }, String(r.abstractNote))))
       // 全文笔记入口（标签含「全文」且来源条目匹配）
-      const notes = (S.data.notes || []).filter(n => n && n.kind !== 'zotero-annotation' && Array.isArray(n.tags) && n.tags.includes('全文'))
+      const notes = (S.data.notes || []).filter(n => n && !isAnnotationNote(n) && Array.isArray(n.tags) && n.tags.includes('全文'))
       const linked = notes.filter(n => {
         const src = n.source || {}
         return String(src.itemKey || '') === key || String(n.refKey || '') === key || String(src.refKey || '') === key
@@ -405,7 +406,7 @@
           onClick: () => assistantCardLocateRef(ref),
         }, '定位原文'))
       }
-      if ((t === 'note' || t === 'annotation') && (S.data.notes || []).some(n => n && n.id === id)) {
+      if ((t === 'note' || t === 'annotation') && (S.data.notes || []).some(n => n && n.id === id && !isAnnotationBook(n))) {
         right.push(h('button', {
           class: 'wd-btn wd-btn-sm', type: 'button', dataset: { awCardEdit: '1' }, title: '打开这条笔记的编辑界面',
           onClick: () => { assistantCardClose(); openNoteModal(id) },

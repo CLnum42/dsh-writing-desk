@@ -23,8 +23,7 @@
         const r = await noteFullRequest(S.data.project.id, noteId)
         const full = r && r.note
         if (full) {
-          S.cache.noteFull = S.cache.noteFull || {}
-          S.cache.noteFull[noteId] = full
+          S.cache.noteFull = { [noteId]: full }
           updateNoteSummary(noteId, full)
         }
       } catch { /* ignore */ }
@@ -62,9 +61,11 @@
           confirmText: '同步',
         })
         if (!ok) return
-        await annoSyncApplyRequest(pid, { decisions: [{ itemKey, add: true, update: true }] })
+        const res = await annoSyncApplyRequest(pid, { decisions: [{ itemKey, add: true, update: true }] })
         await reloadAnnotationBook(note.id)
-        toast(`已同步：${parts.join('、') || '已更新'}`)
+        const firstErr = res && Array.isArray(res.errors) && res.errors[0]
+        if (firstErr) toast(`同步未全部完成：${firstErr.message || firstErr}`, 'err')
+        else toast(`已同步：${parts.join('、') || '已更新'}`)
       } catch (e) {
         toast('同步批注失败：' + ((e && e.message) || String(e)), 'err')
       }
@@ -115,7 +116,7 @@
           onClick: e => { e.stopPropagation() },
         })
         : null
-      const quoteEl = h('div', { class: 'wd-anno-quote', style: { borderLeftColor: color || 'var(--wd-border)' } }, quote || (comment ? '（无摘录文字）' : '（这条批注没有文字内容）'))
+      const quoteEl = h('div', { class: 'wd-anno-entry-quote', style: { borderLeftColor: color || 'var(--wd-border)' } }, quote || (comment ? '（无摘录文字）' : '（这条批注没有文字内容）'))
       const insertBtn = h('button', {
         class: 'wd-btn wd-btn-sm wd-btn-primary wd-anno-excerpt-insert', type: 'button', disabled: archived,
         title: archived ? '项目已归档，当前为只读' : '把这段摘录连同文献引用与页码插入当前章节正文（⌘Z 可撤销）',
@@ -136,14 +137,14 @@
       }, ic('note', 13), prom ? '打开已提炼的笔记' : '转为笔记')
 
       const row = h('div', {
-        class: 'wd-anno-entry' + (anchor ? ' is-anchor' : '') + (selected ? ' selected' : '') + (deleted ? ' is-deleted' : ''),
+        class: 'wd-anno-entry' + (anchor ? ' is-anchor' : '') + (selected ? ' selected' : '') + (deleted ? ' is-deleted' : '') + (archived || deleted ? ' is-static' : ''),
         dataset: { annoEntry: id },
         draggable: archived || deleted ? null : 'true',
-        title: archived ? 'Zotero 批注（只读）' : '可拖进 ② / ③ 的本节规划插入批注引用',
+        title: archived ? 'Zotero 批注（只读）' : deleted ? 'Zotero 里已删除的批注（只读；清理后才会移走）' : '可拖进 ② / ③ 的本节规划插入批注引用',
       })
       row.appendChild(h('div', { class: 'wd-anno-entry-head' },
         cb,
-        color ? h('span', { class: 'wd-anno-entry-dot' }, colorSwatch(color, 9)) : null,
+        color ? h('span', { class: 'wd-anno-dot' }, colorSwatch(color, 9)) : null,
         page ? h('span', { class: 'wd-badge' }, `p.${page}`) : null,
         h('span', { class: 'wd-badge' }, typeLabel),
         entry.isNew ? h('span', { class: 'wd-badge wd-badge-accent', title: '上次同步新增、还没看过' }, '新增') : null,
@@ -272,7 +273,7 @@
         : null
 
       const anchorId = S.transient.annoAnchor
-      const listHost = h('div', { class: 'wd-anno-book-list' },
+      const listHost = h('div', { class: 'wd-anno-list' },
         shown.length
           ? shown.map(e => annoEntryCard(note, e, { anchor: anchorId }))
           : emptyState({ compact: true, title: entries.length ? '当前筛选下没有批注' : '这篇文献还没有批注条目' }),
@@ -288,6 +289,7 @@
             '这是 Zotero 阅读痕迹的只读快照：可插入为摘录（带引用与页码进正文）、拖进规划稿作为批注引用，或挑一条「转为笔记」写自己的判断。'),
         ),
         h('div', { class: 'wd-lib-detail-foot wd-anno-foot' },
+          materialAskButton('note', note.id, '就这篇批注笔记问助手：把文献题名与批注放进「仅这一轮」'),
           h('button', {
             class: 'wd-btn wd-btn-sm wd-anno-sync-btn', type: 'button', disabled: archived || !itemKey,
             title: archived ? '项目已归档，当前为只读' : '重新读取 Zotero 里这篇文献的批注：先核对差异，确认后才写入（写前备份）',
@@ -318,6 +320,48 @@
     }
 
     /* —— 文献：右侧详情 —— */
+
+    /** 文献详情里的批注笔记入口：有 → 名称 / 条数 / 同步时间 + 打开 + 同步此篇；没有（未生成或已删除）→ 生成批注笔记（手动确认，不自动重建）。 */
+    function refAnnotationBlock(ref) {
+      const key = String((ref && ref.key) || '')
+      if (!key) return null
+      const archived = projectIsArchived()
+      const book = (annotationBooks() || []).find(b => b && b.source && b.source.itemKey === key) || null
+      if (!book) {
+        return h('div', { class: 'wd-ref-anno', dataset: { refAnno: 'none' } },
+          h('div', { class: 'wd-ref-anno-main' },
+            h('span', { class: 'wd-ref-anno-label' }, '批注笔记：'),
+            h('span', { class: 'wd-form-hint' }, '这篇文献还没有批注笔记（未生成，或已删除）。'),
+          ),
+          h('button', {
+            class: 'wd-btn wd-btn-sm', type: 'button', disabled: archived, dataset: { refAnnoGenerate: key },
+            title: archived ? '项目已归档，当前为只读' : '读取 Zotero 里这篇文献的批注，核对后生成一条批注笔记（已删除的不会自动重建，需要点这里确认）',
+            onClick: () => { try { openAnnotationSyncModal({ itemKeys: [key], emptyHint: '这篇文献在 Zotero 里没有可生成批注笔记的批注（只收有文字或评论的高亮 / 下划线 / 删除线 / 笔记）。' }) } catch { /* ignore */ } },
+          }, ic('refresh', 13), '生成批注笔记'),
+        )
+      }
+      const st = annoBookStats(book)
+      const metaParts = [`${st.active} 条`]
+      if (st.deleted) metaParts.push(`${st.deleted} 条已删除`)
+      if (st.fresh) metaParts.push(`新增 ${st.fresh} 条`)
+      if (st.syncedAt) metaParts.push(`同步于 ${fmtTime(st.syncedAt)}`)
+      return h('div', { class: 'wd-ref-anno', dataset: { refAnno: book.id } },
+        h('div', { class: 'wd-ref-anno-main' },
+          h('span', { class: 'wd-ref-anno-label' }, '批注笔记：'),
+          h('button', {
+            class: 'wd-linkbtn wd-ref-anno-link', type: 'button', dataset: { refAnnoOpen: book.id },
+            title: '打开这篇文献的批注笔记',
+            onClick: () => { void openLibDetail('note', book.id) },
+          }, book.title || '批注笔记'),
+          h('span', { class: 'wd-ref-anno-meta' }, metaParts.join(' · ')),
+        ),
+        h('button', {
+          class: 'wd-btn wd-btn-sm', type: 'button', disabled: archived, dataset: { refAnnoSync: key },
+          title: archived ? '项目已归档，当前为只读' : '重新读取 Zotero 里这篇文献的批注：先核对差异，确认后才写入（写前备份）',
+          onClick: () => { void syncAnnotationBookNow(book) },
+        }, ic('refresh', 13), '同步此篇批注'),
+      )
+    }
 
     function renderRefDetail(refKey, backLabel = '列表', headHost = null, onBack = null) {
       const backFn = typeof onBack === 'function' ? onBack : closeLibDetail
@@ -351,6 +395,7 @@
           row('所属集合：', collPaths.join('；')),
           row('标签：', (ref.tags || []).join('；')),
           ref.abstractNote ? h('div', { class: 'row', style: { marginTop: '8px' } }, h('span', { class: 'k' }, '摘要：'), h('div', null, ref.abstractNote)) : null,
+          refAnnotationBlock(ref),
         ),
         h('div', { class: 'wd-lib-detail-foot' },
           materialAskButton('ref', ref.key, '就这篇文献问助手：打开助手并把文献题名与摘要放进「仅这一轮」'),

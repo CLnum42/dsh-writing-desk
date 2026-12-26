@@ -193,7 +193,7 @@ function openRichReferencePicker(anchorEl, handle, chapter, edit = null) {
     if (!list.length) {
       aeList.appendChild(h('div', { class: 'wd-rich-cite-empty' }, aeAll().length
         ? '没有匹配的批注。'
-        : '项目里还没有 Zotero 批注。可先到 ① 素材的「批注」里从 Zotero 导入。'))
+        : '项目里还没有 Zotero 批注。可先到 ① 素材的「导入 → 同步批注… / 全部导入 Zotero 批注…」里从 Zotero 导入。'))
       return
     }
     for (const n of list) {

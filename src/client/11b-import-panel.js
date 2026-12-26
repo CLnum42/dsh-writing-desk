@@ -122,11 +122,11 @@
           ),
           h('div', { class: 'wd-import-card' },
             h('div', { class: 'wd-import-card-t' }, h('span', { class: 'wd-import-kind is-import' }, '导入'), '挑选 Zotero 独立笔记'),
-            h('div', { class: 'wd-import-card-d' }, '只挑选 Zotero 里的独立笔记（zotero-note）导入；批注改用左侧「同步批注」。'),
+            h('div', { class: 'wd-import-card-d' }, '逐条挑选 Zotero 里的独立笔记或个别批注导入（批注会归并进对应文献的批注笔记）；整篇同步改用「同步批注…」。'),
             h('div', { class: 'wd-import-card-a' },
               h('button', {
                 class: 'wd-btn wd-btn-sm', type: 'button', dataset: { importZoteroPick: '1' },
-                title: '挑选要导入的 Zotero 独立笔记',
+                title: '挑选要导入的 Zotero 笔记或批注',
                 onClick: () => { closeModal(true); openZoteroPicker() },
               }, ic('download', 13), '挑选笔记…'),
             ),
@@ -140,8 +140,8 @@
             onClick: async () => {
               const ok = await confirmDialog({
                 title: '全部导入 Zotero 批注？',
-                message: '会导入所有文献的批注，不做挑选。\n批注较多时建议改用「挑选批注与笔记…」。',
-                confirmText: '仍然全部导入', cancelText: '返回挑选',
+                message: '会导入所有文献的批注，不做挑选。\n批注较多时建议改用「同步批注…」按文献看差异，或用「挑选笔记…」逐条挑选。',
+                confirmText: '仍然全部导入', cancelText: '返回',
               })
               if (!ok) return
               closeModal(true)
@@ -192,10 +192,11 @@
 
     /* ── 同步批注（整篇文献一键对账 → 确认 → 写入）：代替原来逐条批注的「同步改动」向导 ── */
 
-    async function openAnnotationSyncModal() {
+    async function openAnnotationSyncModal(opts = {}) {
       if (!S.data.project) return
       if (projectIsArchived()) { toast('项目已归档，当前为只读；取消归档后才能同步批注', 'warn'); return }
       const pid = S.data.project.id
+      const scopeKeys = Array.isArray(opts.itemKeys) ? opts.itemKeys.map(k => String(k || '')).filter(Boolean) : []
       const st = { loading: true, error: '', res: null, picked: new Set(), busy: false }
       const body = h('div', { class: 'wd-anno-sync-modal' })
       const closeBtn = h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal(true) }, '关闭')
@@ -208,8 +209,20 @@
           paint()
           try {
             const decisions = [...st.picked].map(itemKey => ({ itemKey, add: true, update: true }))
-            await api(`/projects/${pid}/annotations/sync/apply`, { method: 'POST', body: { decisions } })
+            const r = await api(`/projects/${pid}/annotations/sync/apply`, { method: 'POST', body: { decisions } })
             await refreshNotesAfterAnnoSync()
+            const firstErr = r && Array.isArray(r.errors) && r.errors[0]
+            if (firstErr) {
+              st.busy = false
+              st.error = (firstErr.message || firstErr.title || String(firstErr))
+              if (st.res) st.res.items = (st.res.items || []).filter(it => !st.picked.has(it.itemKey) || (r.errors || []).some(e => (e.key || e.itemKey) !== it.itemKey))
+              st.picked = new Set((st.res && st.res.items || []).filter(it => {
+                const hasGain = (it.added || []).length || (it.changed || []).length || (it.restored || []).length
+                return hasGain || !(it.removed || []).length
+              }).map(it => it.itemKey))
+              paint()
+              return
+            }
             closeModal(true)
             toast(`已同步 ${decisions.length} 篇文献的批注（写前已自动备份）`)
           } catch (e) {
@@ -225,7 +238,8 @@
         if (st.error && !st.res) { body.appendChild(h('div', { class: 'wd-form-hint', style: { color: 'var(--wd-error)' } }, st.error)); applyBtn.disabled = true; return }
         const items = st.res && Array.isArray(st.res.items) ? st.res.items : []
         if (!items.length) {
-          body.appendChild(h('div', { class: 'wd-form-hint' }, `已核对 ${Number(st.res && st.res.checked) || 0} 篇文献，批注笔记都是最新的，没有需要同步的改动。`))
+          const emptyText = opts.emptyHint || `已核对 ${Number(st.res && st.res.checked) || 0} 篇文献，批注笔记都是最新的，没有需要同步的改动。`
+          body.appendChild(h('div', { class: 'wd-form-hint' }, emptyText))
           applyBtn.disabled = true
           return
         }
@@ -248,10 +262,10 @@
         body.appendChild(h('div', { class: 'wd-anno-sync-list' }, lines))
         applyBtn.disabled = st.busy || !st.picked.size
       }
-      showModal({ title: '同步批注', width: 680, content: body, footer: [closeBtn, h('span', { class: 'grow' }), applyBtn] })
+      showModal({ title: opts.title || '同步批注', width: 680, content: body, footer: [closeBtn, h('span', { class: 'grow' }), applyBtn] })
       paint()
       try {
-        const res = await api(`/projects/${pid}/annotations/sync/check`, { method: 'POST', body: {} })
+        const res = await api(`/projects/${pid}/annotations/sync/check`, { method: 'POST', body: scopeKeys.length ? { itemKeys: scopeKeys } : {} })
         st.res = res || { items: [] }
         st.loading = false
         for (const it of (st.res.items || [])) {
@@ -270,6 +284,9 @@
     /** 同步批注后刷新笔记清单（批注笔记的条目与时间以服务端为准）。 */
     async function refreshNotesAfterAnnoSync() {
       if (!S.data.project) return
+      // 批注笔记条目 / 发布时间以服务端为准：丢掉旧的全文缓存，避免详情仍显示同步前的条目
+      S.cache.noteFull = {}
+      try { if (S.cache.noteFullPending && S.cache.noteFullPending.clear) S.cache.noteFullPending.clear() } catch { /* ignore */ }
       try {
         const sum = await api(`/projects/${S.data.project.id}/notes?summary=1`)
         if (sum && Array.isArray(sum.notes)) setNotesData(sum.notes)

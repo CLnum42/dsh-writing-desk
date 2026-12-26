@@ -2,6 +2,7 @@ import { creatorNames, refYear } from './citations.js'
 import { flattenOutline, numberingOf, nodeTitle, scopeNodes, effectiveRequirement, countWords, findChapter } from './outline.js'
 import { notePreviewText } from './util.js'
 import { terminologyPromptLines } from './shared/text-health.js'
+import { notesWithLegacyAliases } from './note-annotations.js'
 
 export const clip = (text, max) => {
   const s = String(text || '').trim()
@@ -48,7 +49,8 @@ export function gatherScopeMaterials({
   titleOnlyNotice = '【未送入正文的笔记（仅标题，不要臆造内容）】',
   scopeLineOf = (total, sent, titled) => `（本节及下级共 ${total} 条笔记；已送入 ${sent} 条笔记${titled ? `，另有 ${titled} 条仅列标题` : ''}）`,
 }) {
-  const notesById = new Map((notes || []).map(n => [n.id, n]))
+  // 旧逐条批注被折叠后，章节 noteIds 里可能还留着旧 id：补一组别名映射回所属批注笔记，挂接材料不丢
+  const notesById = new Map(notesWithLegacyAliases(notes).map(n => [n.id, n]))
   // 批次 5 #11：章节的 fileIds（旧「资料」关联）不再送入写作提示词，只保留笔记与文献两类材料。
   // 材料范围 = 汇总（自身 + 后代）：章级生成吃得到小节里挂的材料（设计稿 §8.2）。
   // 顺序：自身在前；每个节点内先按 project.noteOrder 显式排过的，再按挂接先后。

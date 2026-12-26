@@ -102,14 +102,13 @@ function boardPlanOpenAnnoLink(attrs, context, event, fallbackEl) {
     openReferencePeek({
       kind: 'annotation', attrs, note: card,
       anchorEl: boardPlanRefAnchor(event, fallbackEl),
-      onOpenDetail: () => { S.transient.annoAnchor = annotationId; openDetailInBoard('note', bookId) },
+      onOpenDetail: () => { openDetailInBoard('note', bookId, { anchor: annotationId }) },
     })
     return
   }
-  S.transient.annoAnchor = annotationId
   S.ui.boardRightTab = 'notes'
-  if (S.ui.mode === 'library' && S.ui.noteView === 'board') { openLibDetail('note', bookId, { keepBoard: true }); return }
-  openLibDetail('note', bookId)
+  if (S.ui.mode === 'library' && S.ui.noteView === 'board') { openLibDetail('note', bookId, { keepBoard: true, anchor: annotationId }); return }
+  openLibDetail('note', bookId, { anchor: annotationId })
 }
 
 /** 点击对话链接：在右栏打开对应会话详情（③ 章节右栏为只读参考浮层，不跳走当前写作上下文）。 */

@@ -34,7 +34,7 @@ function paintFilterChips(host, chips, onRemove, opts = {}) {
         h('div', { class: 'wd-note-nav-title' }, title),
         children,
       )
-      // 左栏骨架（栏头 / 四类导航 / 底部导入）由 setLibNavContent 统一装配，这里只返回当前类别的筛选区
+      // 左栏骨架（栏头 / 三类导航）由 setLibNavContent 统一装配，这里只返回当前类别的筛选区
       const out = []
       // 整理状态（全部 / 收件箱 / 已整理）在清单栏头做成三段开关，不再占左栏「视图」组
       // 类型：我的笔记（默认）/ 批注笔记（每篇 Zotero 文献一条只读派生笔记，默认不混入我的笔记）

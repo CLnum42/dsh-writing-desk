@@ -2,7 +2,7 @@ import { HttpError } from './http.js'
 import { flattenOutline, scopeNoteIds, scopeFileIds } from './outline.js'
 import { OUTLINE_AUDIT_KIND_LABELS, buildOutlineAuditPrompt, parseOutlineAuditSuggestion } from './prompts.js'
 import { runAiText } from './ai-run.js'
-import { annotationCounts } from './note-annotations.js'
+import { annotationCounts, notesWithLegacyAliases } from './note-annotations.js'
 
 /** ② 检查大纲与材料（只读）：确定性空材料检查 + 模型语义检查，结果由客户端预览，不写回任何数据。 */
 export async function runOutlineAudit({ store, ctx, project, id, body, getAppAiPrefs }) {
@@ -11,9 +11,10 @@ export async function runOutlineAudit({ store, ctx, project, id, body, getAppAiP
   if (!flat.length) throw new HttpError(400, '还没有大纲可以检查')
   const notes = store.getNotes(id)
   const files = store.getFiles(id)
-  const knownNoteIds = new Set(notes.map(n => n.id))
+  const notesForAudit = notesWithLegacyAliases(notes)
+  const knownNoteIds = new Set(notesForAudit.map(n => n.id))
   const knownFileIds = new Set(files.map(f => f.id))
-  const annotationCount = annotationCounts(notes).annotationCount
+  const counts = annotationCounts(notes)
   const deterministic = []
   for (const { node } of flat) {
     const nids = scopeNoteIds(chapters, node.id, 'down').filter(nid => knownNoteIds.has(nid))
@@ -29,9 +30,9 @@ export async function runOutlineAudit({ store, ctx, project, id, body, getAppAiP
       })
     }
   }
-  const built = buildOutlineAuditPrompt({ project, chapters, notes })
+  const built = buildOutlineAuditPrompt({ project, chapters, notes: notesForAudit })
   const raw = await runAiText({ ctx, project, system: built.system, prompt: built.prompt, body, getAppAiPrefs })
-  const semantic = parseOutlineAuditSuggestion(raw, { chapters, notes })
+  const semantic = parseOutlineAuditSuggestion(raw, { chapters, notes: notesForAudit })
   const seen = new Set()
   const issues = [...deterministic, ...semantic].filter(i => {
     const k = `${i.kind}|${i.chapterId}|${i.noteId || ''}|${i.relatedChapterId || ''}|${i.problem || ''}`
@@ -46,9 +47,9 @@ export async function runOutlineAudit({ store, ctx, project, id, body, getAppAiP
     issues,
     context: {
       chapters: flat.length,
-      notes: notes.length,
-      authorNotes: Math.max(0, notes.length - annotationCount),
-      annotations: annotationCount,
+      notes: counts.noteCount + counts.annotationNoteCount,
+      authorNotes: counts.noteCount,
+      annotations: counts.annotationCount,
       promptChars: built.prompt.length,
     },
   }

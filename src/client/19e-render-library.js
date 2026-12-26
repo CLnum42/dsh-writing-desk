@@ -78,7 +78,7 @@
       )
     }
 
-    /* ── 素材页左栏公共骨架：四类导航（取代顶部水平页签）+ 可滚动筛选区 ── */
+    /* ── 素材页左栏公共骨架：三类导航（取代顶部水平页签）+ 可滚动筛选区 ── */
 
     /** 左栏栏头（与 ②③④ 同款）：标题「素材」；左栏开关移到中间清单栏头左端。 */
     function libNavHead() {
@@ -88,9 +88,11 @@
     /** 左栏三类导航：笔记 / 文献 / 对话（图标 + 名称 + 计数）。批注笔记算在「笔记」里，用类型筛选切换。 */
     function libCategoryNav() {
       const notePool = authorNotes()
+      const annoPool = annotationBooks()
       const counts = inboxCounts()
+      // 导航「笔记」计数只计可编辑的「我的笔记」（与设计口径一致）；批注笔记篇数放在悬停提示里
       const defs = [
-        ['notes', '笔记', notePool.length, 'note', `全部笔记 ${notePool.length} 条（收件箱 ${counts.inbox} · 已整理 ${counts.processed} · 已挂章节 ${counts.linked}）`],
+        ['notes', '笔记', notePool.length, 'note', `我的笔记 ${notePool.length} 条（收件箱 ${counts.inbox} · 已整理 ${counts.processed} · 已挂章节 ${counts.linked}）；另有批注笔记 ${annoPool.length} 篇，在笔记内切换「类型」查看`],
         ['refs', '文献', (S.data.refs || []).length, 'book', '项目文献池：同步、引用范围、检查与导出。'],
         ['chats', '对话', (libChatsEnabled() && libChatsWorkspace()) ? (libChatsWorkspace().sessions || []).length : 0, 'spark', '与 AI 的对话记录；可继续对话或存为笔记，不作引用证据。'],
       ]
@@ -105,7 +107,7 @@
       )
     }
 
-    /** 把「栏头 + 四类导航 + 筛选区」装进左栏，并保留筛选区滚动位置。 */
+    /** 把「栏头 + 三类导航 + 筛选区」装进左栏，并保留筛选区滚动位置。 */
     function setLibNavContent(navEl, sections) {
       const prev = navEl.querySelector ? navEl.querySelector('.wd-note-nav-scroll') : null
       const top = prev ? prev.scrollTop : 0

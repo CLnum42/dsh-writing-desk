@@ -161,9 +161,12 @@
 
     /** 笔记与 Zotero 批注分开计数：S.data.notes 是两类记录的总和，不能整包叫「笔记库」。 */
     function aiNoteScopeCountText() {
-      const all = Array.isArray(S.data.notes) ? S.data.notes : []
-      const annotations = all.filter(n => n && n.kind === 'zotero-annotation').length
-      return `${Math.max(0, all.length - annotations)} 条笔记 · ${annotations} 条批注`
+      const mine = authorNotes().length
+      const books = annotationBooks()
+      const legacy = (S.data.notes || []).filter(n => n && n.kind === 'zotero-annotation').length
+      const entries = books.reduce((sum, b) => sum + (Array.isArray(b.annotations) ? b.annotations.filter(e => e && e.state !== 'sourceDeleted').length : 0), 0) + legacy
+      if (!entries) return `${mine} 条笔记`
+      return `${mine} 条笔记 · ${books.length ? `${books.length} 篇批注笔记（${entries} 条批注）` : `${entries} 条批注`}`
     }
 
     /** 右栏停靠页签的「问我的笔记」作用域（在作者笔记与 Zotero 批注中检索，不带章节上下文）。 */

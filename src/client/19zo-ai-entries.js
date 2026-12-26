@@ -12,6 +12,14 @@
       }
       const n = (S.data.notes || []).find(x => x && x.id === id)
       if (!n) return title || ''
+      // 批注笔记：清单里的 content 是摘要预览（可能被截断），改用条目拼出完整摘录（含页码），问助手才带得全
+      if (isAnnotationBook(n)) {
+        const list = (Array.isArray(n.annotations) ? n.annotations : [])
+          .filter(e => e && e.state !== 'sourceDeleted')
+          .map(e => `${e.page ? `p.${e.page} ` : ''}${String(e.quote || e.comment || '').replace(/\s+/g, ' ').trim()}`)
+          .filter(Boolean)
+        if (list.length) return list.join('\n')
+      }
       const body = noteReadableText(noteText(n)).trim()
       return body || title || ''
     }

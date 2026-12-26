@@ -437,7 +437,8 @@
       const refreshNotes = async () => {
         try { setNotesData((await api(`/projects/${S.data.project.id}/notes?summary=1`)).notes || S.data.notes) } catch { /* ignore */ }
         S.cache.noteFull = {}
-        S.ui.libTab = 'annos'   // 「全部导入 Zotero 批注」只导入批注，导入后停在批注页签
+        S.ui.libTab = 'notes'
+        S.ui.noteKindScope = 'annotations'   // 「全部导入 Zotero 批注」只导入批注，导入后直接看批注笔记
         refreshChapterView()
       }
       let result = null

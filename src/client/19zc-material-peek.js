@@ -59,7 +59,9 @@
 
     function openNotePeekModal(ref) {
       const id = String(ref.sourceId || '')
-      let note = (S.data.notes || []).find(n => n && n.id === id) || null
+      // 旧会话引用的批注是旧逐条笔记 id：迁移折叠后按 legacyNoteId 从批注笔记里反查条目
+      let note = (S.data.notes || []).find(n => n && n.id === id) || (ref.sourceType === 'annotation' ? annoCardById(id) : null) || null
+      const openId = (note && note.bookId) || id   // 批注条目 → 用所属批注笔记 id 打开 / 跳转
       const isAnno = ref.sourceType === 'annotation' || !!(note && note.kind === 'zotero-annotation')
       if (note && note.content === undefined && S.cache && S.cache.noteFull && S.cache.noteFull[id]) note = { ...note, ...S.cache.noteFull[id] }
       const titleText = (note && note.title) || ref.title || (isAnno ? '批注' : '笔记')
@@ -97,19 +99,19 @@
         (isAnno || (note && note.source && note.source.kind !== 'file-block'))
           ? h('button', {
               class: 'wd-btn wd-btn-sm', type: 'button', title: '在 Zotero 中打开这条笔记的来源', dataset: { awPeekZotero: '1' },
-              onClick: () => { openExternal('note', id) },
+              onClick: () => { openExternal('note', openId) },
             }, '在 Zotero 中打开')
           : null,
         h('span', { class: 'grow' }),
         h('button', { class: 'wd-btn wd-btn-sm', type: 'button', dataset: { awPeekClose: '1' }, onClick: closePeek }, '关闭'),
         h('button', {
           class: 'wd-btn wd-btn-sm', type: 'button', dataset: { awPeekOpenLib: '1' },
-          onClick: () => { closePeek(); materialPeekOpenInLib('note', id) },
+          onClick: () => { closePeek(); materialPeekOpenInLib('note', openId) },
         }, '在素材中打开'),
         h('button', {
           class: 'wd-btn wd-btn-sm wd-btn-primary', type: 'button', dataset: { awPeekEdit: '1' },
-          onClick: () => { closePeek(); openNoteModal(id) },
-        }, '编辑'),
+          onClick: () => { closePeek(); openNoteModal(openId) },
+        }, (note && isAnnotationNote(note)) || (note && note.annoEntry) ? '打开' : '编辑'),
       ].filter(Boolean)
 
       showModal({

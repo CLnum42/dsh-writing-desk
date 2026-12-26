@@ -579,6 +579,7 @@ async function convertAnnotationToNote(annoId) {
           // ① 素材里提炼：停在「笔记」页签并打开新笔记；② 大纲右栏里提炼则留在大纲右栏（不跳回素材清单）
           S.ui.libTab = 'notes'
           S.ui.noteView = 'list'
+          S.ui.noteKindScope = 'mine'   // 新提炼的是「我的笔记」，左栏类型跟着切过去，清单里才看得到它
           S.ui.noteFilter = ''
           S.ui.noteColorFilter = ''
           resetNoteSearch()
