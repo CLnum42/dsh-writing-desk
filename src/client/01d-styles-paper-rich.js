@@ -2155,6 +2155,7 @@ html[lang="en"] .wd-modal textarea { font-family: -apple-system, BlinkMacSystemF
 .wd-aw-st-midtitle { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--wd-fs-title); font-weight: 600; color: var(--wd-text); }
 .wd-aw-st-midtools { flex: 0 1 auto; display: flex; align-items: center; justify-content: flex-end; gap: var(--wd-s-u5); min-width: 0; }
 .wd-aw-st-midtools .wd-aw-object-select { max-width: 200px; }
+.wd-aw-st-midtools .wd-aw-kicker, .wd-aw-st-midtools .wd-aw-ctx-off { white-space: nowrap; }
 .wd-aw-st-list { padding: var(--wd-s-4) max(var(--wd-s-6), calc((100% - var(--wd-aw-st-read-w)) / 2)); gap: var(--wd-s-4); background: var(--wd-bg); }
 .wd-aw-st-list > * { width: 100%; max-width: var(--wd-aw-st-read-w); margin-left: 0; margin-right: 0; }
 .wd-aw-st-list > .wd-aw-empty { max-width: var(--wd-aw-st-read-w); }

@@ -215,7 +215,7 @@ function check(name, cond, extra) {
       && !/await api\(|postSse\(/.test(studio) && !/await api\(|postSse\(/.test(scope) && !/await api\(|postSse\(/.test(center) && !/await api\(|postSse\(/.test(wchats))
   check('P1：助手工作区共享顶栏选中态与三栏样式走 --wd-* 令牌（共享顶栏 / 窄窗栏位切换 / 账本 / 对话页签）',
     ['.wd-app.is-aw-studio', '.wd-aw-st-narrowbar', '.wd-aw-st-body', '.wd-aw-st-left', '.wd-aw-st-mid', '.wd-aw-st-right', '.wd-aw-st.is-narrow .wd-aw-st-body',
-      '.wd-ai-global-btn.is-on', '.wd-aw-st-midhead', '.wd-aw-st-model', '.wd-aw-st-right-count',
+      '.wd-ai-global-btn.is-on', '.wd-aw-st-midhead', '.wd-aw-st-model', '.wd-aw-st-midtools .wd-aw-kicker, .wd-aw-st-midtools .wd-aw-ctx-off { white-space: nowrap; }', '.wd-aw-st-right-count',
       '.wd-aw-led', '.wd-aw-scope-row', '.wd-aw-rolebtn', '.wd-aw-budget', '.wd-aw-budget-fill', '.wd-wchat-find', '.wd-wchat-row'].every(c => css4.includes(c))
       && /\.wd-app\.is-aw-studio \{ background: var\(--wd-canvas\)/.test(css4)
       && /\.wd-ai-global-btn\.is-on \{[^}]*background: var\(--wd-sel-bg\)/.test(css4)
