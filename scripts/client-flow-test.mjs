@@ -11883,8 +11883,10 @@ function cardsBeforeProjects(home) {
     S.ui.outlineWidth = 300
     S.ui.noteView = 'board'
     client.render(); await sleep(20)
-    check('布局分组：切到 ② 大纲，左栏仍收起（与 ③ 同组，继承 write 组的收起）；栏宽按视图切为大纲默认 248 / 340（不沿用素材的 300）',
-      S.ui.leftOpen === false && S.ui.outlineWidth === 248 && S.ui.rightWidth === 340, { lo: S.ui.leftOpen, lw: S.ui.outlineWidth, rw: S.ui.rightWidth })
+    check('布局分组：切到 ② 大纲，左栏仍收起（与 ③ 同组，继承 write 组的收起）；栏宽按视图切为大纲默认 248 / 380（不沿用素材的 300）',
+      S.ui.leftOpen === false && S.ui.outlineWidth === 248 && S.ui.rightWidth === 380, { lo: S.ui.leftOpen, lw: S.ui.outlineWidth, rw: S.ui.rightWidth })
+    check('右栏宽度只由 JS 栏宽预算与拖拽偏好决定：窄窗 CSS 不再残留低于 280 下限的 240px 死规则',
+      !/\.wd-materials\s*\{\s*width:\s*240px/.test(readClientFile('01c-styles-notes-board.js')))
     client.togglePane('right'); await sleep(15)
     S.ui.mode = 'body'
     client.render(); await sleep(20)

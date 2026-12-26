@@ -130,7 +130,7 @@
 @media (max-width: 1120px) {
   .wd-left { width: 210px; }
   .wd-outline { width: 196px; }
-  .wd-materials { width: 240px; }
+  /* 右栏不写死 width：由 paneWidthPx 内联宽度与纸面预算 paneFit 统一决定（PANE_LIMITS.right.min 为 280，旧 240 规则既被内联覆盖又低于下限） */
 }
 
 /* 窄窗口：脚本按插件面板的实际宽度写 data-narrow（1 ≤940，2 ≤760），只做 CSS 收紧；面板开关由纸面预算统一决定（19i） */

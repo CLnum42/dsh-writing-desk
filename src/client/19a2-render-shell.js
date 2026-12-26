@@ -14,7 +14,7 @@
     const PANE_LAYOUT_KEY = 'writing-desk:layout'
     const VIEW_PANE_DEFAULTS = {
       lib:     { outlineWidth: 240, rightWidth: 420 },
-      outline: { outlineWidth: 248, rightWidth: 340 },
+      outline: { outlineWidth: 248, rightWidth: 380 },
       write:   { outlineWidth: 260, rightWidth: 320 },
       body:    { outlineWidth: 260, rightWidth: 320 },
     }
