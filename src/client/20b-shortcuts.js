@@ -102,14 +102,14 @@
         openQuickJump('')
         return
       }
-      // ⌥⌘B 正文 / 规划加粗：⌘B 被 DSH 宿主（打开/收起侧栏）截走，所以用带 ⌥ 的备用主键
+      // ⌃⌥B 正文 / 规划加粗：⌘B 被 DSH 宿主（打开/收起侧栏）截走；⌥⌘B 在宿主内也会被 Chromium 抢先，所以用 ⌃⌥B（条件同样接受 ⌥⌘B 兼容旧习惯）
       if (mod && e.altKey && !e.shiftKey && (e.code === 'KeyB' || key === 'b')) {
         e.preventDefault()
         if (shortcutMoved('bold')) return
         applyBoldShortcutToActiveEditor()
         return
       }
-      // ⌥⌘F 全书搜索与替换：独立于章节正文内的 ⌘F。macOS 按住 Option 时 e.key 可能不是 'f'，所以同时认物理键 e.code === 'KeyF'
+      // ⌃⌥F 全书搜索与替换：独立于章节正文内的 ⌘F。⌥⌘F 在宿主内被 Chromium 抢走，主键改用 ⌃⌥F（同时兼容 ⌥⌘F）
       if (mod && e.altKey && !e.shiftKey && (e.code === 'KeyF' || key === 'f')) {
         e.preventDefault()
         if (shortcutMoved('bookSearch')) return
@@ -163,7 +163,7 @@
           if (pe && pe.handle) handle = pe.handle
         }
       } catch { /* ignore */ }
-      if (!handle) { toast('先把光标放到要加粗的正文或规划文字里，再按 ⌥⌘B', 'warn'); return }
+      if (!handle) { toast('先把光标放到要加粗的正文或规划文字里，再按 ⌃⌥B', 'warn'); return }
       if (!execRichEditorCommand(handle, 'bold')) { toast('当前光标位置不能加粗', 'warn'); return }
       try { handle.focus() } catch { /* ignore */ }
       try { scheduleSave() } catch { /* ignore */ }
@@ -177,7 +177,7 @@
 
     function bindShortcuts() {
       if (S.transient.shortcutsBound) return
-      // 捕获阶段监听：抢在 ProseMirror / 其他浮层的冒泡监听前处理应用级快捷键（⌥⌘F 全书搜索、⌥⌘B 加粗等）
+      // 捕获阶段监听：抢在 ProseMirror / 其他浮层的冒泡监听前处理应用级快捷键（⌃⌥F 全书搜索、⌃⌥B 加粗等）
       document.addEventListener('keydown', handleShortcut, true)
       document.addEventListener('wd-save-request', onCaptionSaveRequest)
       S.transient.shortcutsBound = true
@@ -199,9 +199,9 @@
       ['⇧⌘K', '在光标处插入文献引用（或正文里打 [[）'],
       ['⌥⌘A', '打开 / 关闭 AI 助手'],
       ['⌥⌘[ / ⌥⌘]', '收起 / 展开左栏、右栏'],
-      ['⌥⌘B', '正文 / 规划加粗（⌘B 被宿主占用）'],
+      ['⌃⌥B', '正文 / 规划加粗（⌘B 被宿主占用）'],
       ['⌘F', '章节正文内查找 / 替换'],
-      ['⌥⌘F', '全书搜索与替换（正文 / 大纲 / 笔记 / 文献）'],
+      ['⌃⌥F', '全书搜索与替换（正文 / 大纲 / 笔记 / 文献）'],
       ['⌘\\', '进入 / 退出专注模式'],
       ['Esc', '关闭弹窗 / 菜单 / 查找条 / 退出专注'],
       ['⌥↑ / ⌥↓', '上一节 / 下一节'],
@@ -218,7 +218,7 @@
 
     /** 快捷键速查「被宿主占用」栏：这些组合在 DSH 宿主里会被宿主截走，写作台收不到，请用上面对应的主键。 */
     const SHORTCUT_HOST_TAKEN = [
-      ['⌘B', '宿主打开 / 收起左侧栏 → 用 ⌥⌘B'],
+      ['⌘B', '宿主打开 / 收起左侧栏 → 用 ⌃⌥B'],
       ['⌘K', '宿主搜索会话 → 用 ⌥⌘K'],
       ['⌘/', '宿主快捷键面板 → 用 ⌥⌘/'],
       ['⌘1 – ⌘4', '宿主切换会话 → 用 ⌥1 – ⌥4'],

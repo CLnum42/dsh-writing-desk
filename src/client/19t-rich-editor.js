@@ -224,7 +224,7 @@ function buildRichNoteToolbar(st, opts = {}) {
   }
   const sep = () => h('span', { class: 'wd-rich-sep', 'aria-hidden': 'true' })
   const bar = h('div', { class: 'wd-rich-toolbar', role: 'toolbar', 'aria-label': '笔记格式工具' },
-    mk('bold', 'B', '加粗（⌥⌘B）'),
+    mk('bold', 'B', '加粗（⌃⌥B）'),
     mk('italic', 'I', '斜体（⌘I）'),
     sep(),
     mk('h2', 'H2', '二级标题'),

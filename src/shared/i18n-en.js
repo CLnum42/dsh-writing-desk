@@ -2223,7 +2223,7 @@ export const I18N_EN = {
   "项目已归档，当前为只读；取消归档后才能修改修订清单": "Project archived (read-only); unarchive to change the revision list",
 
   // ── P1-6 参考浮层 / 全书搜索 ──
-  '全书搜索与替换…（⌥⌘F）': 'Find & replace across the book… (⌥⌘F)',
+  '全书搜索与替换…（⌃⌥F）': 'Find & replace across the book… (⌃⌥F)',
   '全书搜索与替换（正文 / 大纲 / 笔记 / 文献）': 'Find & replace across the book (body / outline / notes / references)',
   '纸面主题：': 'Paper theme: ',
   '范围：': 'Scope: ',
@@ -2641,7 +2641,7 @@ export const I18N_EN = {
   '{todo} 节还没写_one': '{todo} section not started',
   '{todo} 节还没写_other': '{todo} sections not started',
   '收紧间距，同屏显示更多': 'Tighter spacing to show more at once',
-  '先把光标放到要加粗的正文或规划文字里，再按 ⌥⌘B': 'Place the cursor in body or plan text first, then press ⌥⌘B to bold',
+  '先把光标放到要加粗的正文或规划文字里，再按 ⌃⌥B': 'Place the cursor in body or plan text first, then press ⌃⌥B to bold',
   '当前光标位置不能加粗': 'Cannot bold at the current cursor position',
   '先把光标放到正文里，再按 ⇧⌘K 插入文献引用': 'Place the cursor in the body first, then press ⇧⌘K to insert a citation',
   '打开这一章': 'Open this section',
@@ -2677,7 +2677,7 @@ export const I18N_EN = {
   '已隐藏 {n} 条未整理笔记（只影响 ② 大纲候选，① 素材仍显示全部）。在「设置 → 写作习惯」关闭「未整理不进正文候选」可全部显示。': '{n} unprocessed notes hidden (only affects ② Outline suggestions; ① Materials still shows all). Turn off "Hide unprocessed notes from body suggestions" in Settings → Writing habits to show them all.',
   '{chapters} 章 · 共 {sections} 节': '{chapters} chapters · {sections} sections in total',
   '正文 / 规划加粗（⌘B 被宿主占用）': 'Bold text / plan (⌘B is taken by the host)',
-  '宿主打开 / 收起左侧栏 → 用 ⌥⌘B': 'Host opens / collapses the left sidebar → use ⌥⌘B',
+  '宿主打开 / 收起左侧栏 → 用 ⌃⌥B': 'Host opens / collapses the left sidebar → use ⌃⌥B',
 }
 
 /* 动态文本模式：用于尚未显式 t() 的拼接文案（translateText / t 回退时按顺序匹配）。 */

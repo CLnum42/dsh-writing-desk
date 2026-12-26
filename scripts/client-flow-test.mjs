@@ -13331,11 +13331,11 @@ function cardsBeforeProjects(home) {
       { modals: modals3.length, text: pv2 ? textOf(pv2).slice(-120) : '', disabled: applyBtn2 && applyBtn2.disabled })
     client.closeModal(true); client.closeModal(true); server.bookApplyStale = false
 
-    // 7) 入口：命令面板 + 快捷键速查 + ⌥⌘F（macOS Option 键 e.key 不是 f 时按物理键识别）
+    // 7) 入口：命令面板 + 快捷键速查 + ⌃⌥F（macOS Option 键 e.key 不是 f 时按物理键识别）
     check('P0-4 入口接入命令面板与快捷键速查',
       client.quickJumpCommands().some(c => c.id === 'book-search') && client.quickJumpEntries('全书搜索').some(x => x.kind === 'cmd' && x.id === 'book-search')
-        && client.SHORTCUT_HELP.some(([k, l]) => k === '⌥⌘F' && l.includes('全书搜索')),
-      { help: client.SHORTCUT_HELP.find(([k]) => k === '⌥⌘F') })
+        && client.SHORTCUT_HELP.some(([k, l]) => k === '⌃⌥F' && l.includes('全书搜索')),
+      { help: client.SHORTCUT_HELP.find(([k]) => k === '⌃⌥F') })
     client.setRoot(doc.body)
     S.ui.mode = 'body'; S.ui.selectedChapterId = 'c1'; S.ui.view = 'project'; S.transient.ready = true
     let prevented = false
@@ -13343,7 +13343,7 @@ function cardsBeforeProjects(home) {
     await sleep(60)
     const scModal = doc.body.querySelector('.wd-modal')
     const scRow = scModal ? scModal.querySelector('.wd-bs-replacerow') : null
-    check('P0-4 ⌥⌘F 打开全书搜索与替换（macOS Option 组合用物理键 KeyF 识别），并默认展开替换行',
+    check('P0-4 ⌃⌥F 打开全书搜索与替换（macOS Option 组合用物理键 KeyF 识别），并默认展开替换行',
       prevented && !!scModal && textOf(scModal).includes('全书搜索与替换') && !!scRow && scRow.style.display !== 'none',
       { prevented, hasModal: !!scModal, rowDisplay: scRow && scRow.style.display })
     client.closeModal(true)

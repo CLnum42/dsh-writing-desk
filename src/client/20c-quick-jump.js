@@ -106,7 +106,7 @@
       add('export-md', '导出 Markdown', '按当前范围导出 .md', 'download', '导出 markdown md 文本', () => { exportProject('md') })
       add('import-manuscript', '导入完整稿件（Word / Markdown）…', '标题、正文与脚注转为章节', 'upload', '导入 稿件 全文 章节 正文 word docx markdown md 迁移', () => { openImportManuscriptModal() })
       add('lint', '本机文字体检…', '术语、标点与用字；不调用 AI', 'check', '体检 检查 术语 标点 错字 lint 校对 text', () => { openTextLintModal() })
-      add('book-search', '全书搜索与替换…', '正文 / 大纲 / 笔记 / 文献（⌥⌘F）', 'search', '全书 搜索 查找 替换 查找替换 全文 search replace find book', () => { openBookSearch({ replace: true }) })
+      add('book-search', '全书搜索与替换…', '正文 / 大纲 / 笔记 / 文献（⌃⌥F）', 'search', '全书 搜索 查找 替换 查找替换 全文 search replace find book', () => { openBookSearch({ replace: true }) })
       add('terminology', '统一用词…', '统一术语与常见误写', 'book', '统一用词 统一 术语 译名 glossary terminology', () => { openTerminologyModal() })
       add('look', '外观设置（纸色 / 首行缩进 / 纸纹）…', '主题、纸色与字体', 'eye', '外观 主题 纸面 纸色 宣纸 暖纸 象牙白 竹青 藕荷 古卷 灯下墨 夜读蓝 字体 深色 浅色 首行缩进 纸纹 settings theme', () => { openSettingsPanel('appearance') }, true)
       add('ai-settings', 'AI 设置（默认模型 / 语气 / 术语偏好）…', '模型、语气与术语偏好', 'spark', 'ai 设置 模型 语气 术语 人名 偏好', () => { openSettingsPanel('assistant') })

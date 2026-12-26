@@ -66,7 +66,7 @@
           frag.appendChild(row)
         }
         paintRows()
-        frag.appendChild(h('div', { class: 'wd-data-note', style: { marginTop: '8px' } }, ic('warn', 14), h('span', null, '⌘/、⌘K、⌘B、⌘N 会被 DSH 宿主优先响应；建议改用带 ⌥ 的组合（⌥⌘/、⌥⌘K、⌥⌘B、⌥1–⌥4）；⌘W / ⌘Q 不建议占用。')))
+        frag.appendChild(h('div', { class: 'wd-data-note', style: { marginTop: '8px' } }, ic('warn', 14), h('span', null, '⌘/、⌘K、⌘B、⌘N 会被 DSH 宿主优先响应；建议改用带 ⌥ 的组合（⌥⌘/、⌥⌘K、⌃⌥B、⌃⌥F、⌥1–⌥4）；⌘W / ⌘Q 不建议占用。')))
         frag.appendChild(h('div', { class: 'wd-set-actions' },
           h('button', { class: 'wd-btn', type: 'button', dataset: { appKeysResetAll: '1' }, onClick: () => {
             saveAppPrefs({ shortcutOverrides: {} })

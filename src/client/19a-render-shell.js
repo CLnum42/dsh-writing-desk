@@ -365,7 +365,7 @@
       if (S.ui.view !== 'project') moreItems.push({ label: tr('刷新项目列表'), icon: 'refresh', onClick: () => loadProjects() })
       if (S.data.project) {
         moreItems.push({ label: tr('快速跳转 / 命令…（⌥⌘K）'), icon: 'search', onClick: () => openQuickJump('') })
-        moreItems.push({ label: tr('全书搜索与替换…（⌥⌘F）'), icon: 'search', onClick: () => openBookSearch({ replace: true }) })
+        moreItems.push({ label: tr('全书搜索与替换…（⌃⌥F）'), icon: 'search', onClick: () => openBookSearch({ replace: true }) })
         moreItems.push({ divider: true })
         moreItems.push({ label: tr('快捷键一览'), icon: 'note', onClick: openShortcutsModal })
         moreItems.push({ divider: true })
