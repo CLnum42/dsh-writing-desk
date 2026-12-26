@@ -359,6 +359,16 @@
       )
     }
 
+    /** 目标字数变化后就地刷新目录顶部进度条（不整树重绘，避免打断规划稿输入）。 */
+    function refreshOutlineProgress() {
+      const old = document.querySelector('.wd-outline-progress')
+      const next = renderOutlineProgress()
+      if (!next) { if (old) old.remove(); return }
+      if (old) { old.replaceWith(next); return }
+      const host = document.querySelector('.wd-outline > .wd-pane-head, .wd-org-outline > .wd-pane-head')
+      if (host && host.parentNode) host.parentNode.insertBefore(next, host.nextSibling)
+    }
+
     /** 总进度条：设置了目标字数的项目才显示（两种视图同一条）。 */
     function renderOutlineProgress() {
       const flat = flatten(S.data.outline || [])

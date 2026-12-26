@@ -509,7 +509,7 @@ function boardPlanPaintChrome() {
       chrome.metaBtn.title = tr(label)
     }
     if (chrome.toolbarPaint && typeof chrome.toolbarPaint.paint === 'function') chrome.toolbarPaint.paint()
-    if (chrome.historyBar && typeof chrome.historyBar._paint === 'function') chrome.historyBar._paint()
+    if (chrome.historyBar && typeof chrome.historyBar._paint === 'function') chrome.historyBar._paint(); try { refreshOutlineProgress() } catch { /* ignore */ }
     let words = 0
     let notes = 0
     const seenNotes = new Set()

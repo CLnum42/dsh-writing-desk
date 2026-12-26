@@ -9218,6 +9218,10 @@ function cardsBeforeProjects(home) {
         && src19g3.includes("materialAskButton('ref'") && src19zo.includes('assistantPackButton')
         && !src19c.includes('assistantPackButton')
         && src19d.includes('assistantPackButton(chapter.id)') && src19n1.includes('assistantPackButton(key)'))
+    const src19na = readClientFile('19na-board-plan-rich.js')
+    const src19b = readClientFile('19b-render-outline.js')
+    check('② 写作设定改目标字数后就地刷新目录顶部进度条（不靠切视图才出现）',
+      src19b.includes('function refreshOutlineProgress()') && src19na.includes('refreshOutlineProgress()') && readClientFile('19n-organize-board.js').includes('refreshOutlineProgress()'))
     const cssToolSrc = readClientFile('01d-styles-paper-rich.js')
     check('③ 章节顶栏自适应静态：中栏变窄时收紧间距并把 AI 写作 / 版本提交收成图标，把宽度让给格式工具条',
       /@container \(max-width: 900px\)[\s\S]*\.wd-chapter-actions \.wd-doc-toolbar-tools/.test(cssToolSrc)

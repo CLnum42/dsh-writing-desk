@@ -529,6 +529,7 @@
         n.targetWords = v
         scheduleSave()
         { try { refreshDraftMeta() } catch { /* ignore */ } }
+        { try { refreshOutlineProgress() } catch { /* ignore */ } }
       })
       const reqArea = h('textarea', {
         class: 'wd-textarea wd-plan-req', rows: 2,
