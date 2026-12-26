@@ -32,10 +32,86 @@
       return aiwSelectionTarget(sel, 'chapter', sel.chapterId || sel.targetId)
     }
 
+    /** 读取目标当前正文的纯文本（优先用编辑器里的即时草稿，避免刚输入完还停在旧保存值）。 */
+    function aiwTargetPlainText(target) {
+      if (!target) return ''
+      if (target.kind === 'selection') return String((target.selection && target.selection.quote) || '')
+      if (target.kind === 'note') {
+        const st = S.transient.libDetailState
+        if (st && st.kind === 'note' && st.id === target.targetId && typeof st.content === 'string') return st.content
+        const n = (S.data.notes || []).find(x => x && x.id === target.targetId)
+        return String((n && n.content) || '')
+      }
+      if (target.kind === 'plan') {
+        const hit = findChapter(S.data.outline || [], target.targetId)
+        const node = hit && hit.node
+        if (!node) return ''
+        let text = ''
+        if (node.planDoc && typeof richDocToPlainText === 'function') {
+          try { text = String(richDocToPlainText(node.planDoc) || '') } catch { text = '' }
+        }
+        if (!text.trim()) text = String(node.plan || node.gist || '')
+        return text
+      }
+      if (target.kind === 'chapter') {
+        const hit = findChapter(S.data.outline || [], target.targetId)
+        return String((hit && hit.node && hit.node.draft) || '')
+      }
+      return ''
+    }
+
+    function aiwLimitLabel(n) {
+      return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',')
+    }
+
+    function aiwNoteLooksFragmentary(text) {
+      const s = String(text || '').trim()
+      if (!s || s.length > 600) return false
+      if (/^(?:[-*•]\s+|\d+[.、)]\s*)/m.test(s)) return true
+      const lines = s.split(/\n+/).map(x => x.trim()).filter(Boolean)
+      return lines.length >= 2 && lines.filter(l => l.length <= 40).length >= 2
+    }
+
+    /** 按目标当前内容决定可用动作、推荐动作和是否超长；隐藏会对空内容 / 超长内容必然失败的动作。 */
+    function aiwTargetAvailability(target) {
+      if (!target || !target.kind) return { actions: [], recommended: '', empty: false, overLimit: false, limit: 0, message: '' }
+      const kind = target.kind
+      const base = writingAiActionsForTarget(kind)
+      if (kind === 'selection') {
+        const quote = String((target.selection && target.selection.quote) || '').trim()
+        const limit = WRITING_AI_SELECTION_MAX_CHARS
+        const overLimit = quote.length > limit
+        return {
+          actions: overLimit || !quote ? [] : base,
+          recommended: overLimit || !quote ? '' : (base[0] || ''),
+          empty: !quote, overLimit, limit,
+          message: overLimit ? `选中的文字超过 ${aiwLimitLabel(limit)} 字，请缩小选区后再试` : (quote ? '' : '请先选中要处理的文字'),
+        }
+      }
+      const text = aiwTargetPlainText(target).trim()
+      const limit = kind === 'plan' ? WRITING_AI_PLAN_MAX_CHARS : WRITING_AI_MAX_CHARS
+      const empty = !text
+      const overLimit = text.length > limit
+      if (overLimit) {
+        return { actions: [], recommended: '', empty, overLimit, limit, message: `当前内容超过 ${aiwLimitLabel(limit)} 字，整篇动作不可用；请先选中要处理的一段再使用 AI 写作。` }
+      }
+      let ids = base.slice()
+      let recommended = ids[0] || ''
+      if (kind === 'note') {
+        if (empty) { ids = ['note.custom']; recommended = 'note.custom' }
+        else recommended = aiwNoteLooksFragmentary(text) ? 'note.organize_paragraphs' : 'note.polish'
+      } else if (kind === 'plan') {
+        if (empty) { ids = ['plan.compose_from_notes', 'plan.custom']; recommended = 'plan.compose_from_notes' }
+      } else if (kind === 'chapter') {
+        if (empty) { ids = ['chapter.draft_from_plan', 'chapter.custom']; recommended = 'chapter.draft_from_plan' }
+        else { ids = ['chapter.continue', 'chapter.rewrite', 'chapter.polish', 'chapter.custom']; recommended = 'chapter.continue' }
+      }
+      ids = ids.filter(id => base.includes(id))
+      return { actions: ids, recommended, empty, overLimit, limit, message: '' }
+    }
+
     function aiwActionListForTarget(target) {
-      if (!target) return []
-      const kind = target.kind === 'selection' ? 'selection' : target.kind
-      return writingAiActionsForTarget(kind)
+      return aiwTargetAvailability(target).actions
     }
 
     function aiwCurrentDraft(targetKey) {
@@ -65,12 +141,19 @@
       if (projectIsArchived()) { toast('项目已归档，当前为只读；取消归档后才能使用 AI 写作', 'warn'); return }
       if (!target || !target.kind) { toast('没有可写的目标', 'warn'); return }
       if (target.kind === 'selection' && !(target.selection && String(target.selection.quote || '').trim())) { toast('请先选中要处理的文字', 'warn'); return }
+      const activeEl = document.activeElement
+      S.transient.aiwFocusBack = (anchor && typeof anchor.focus === 'function')
+        ? anchor
+        : ((opts.returnFocus && typeof opts.returnFocus.focus === 'function')
+          ? opts.returnFocus
+          : (activeEl && activeEl !== document.body ? activeEl : null))
       try { hideRichSelectionBar() } catch { /* ignore */ }
       try { closeMenus() } catch { /* ignore */ }
       if (S.transient.aiwTask && S.transient.aiwTask.abortController) { try { S.transient.aiwTask.abortController.abort() } catch { /* ignore */ } }
       const key = aiwTargetKey(target)
       const saved = aiwCurrentDraft(key) || {}
-      const fallbackAction = aiwEligibleAction(target, opts.actionId) || aiwEligibleAction(target, saved.actionId) || (aiwActionListForTarget(target)[0] || '')
+      const availability = aiwTargetAvailability(target)
+      const fallbackAction = aiwEligibleAction(target, opts.actionId) || aiwEligibleAction(target, saved.actionId) || availability.recommended || ''
       const a = S.ui.aiw
       a.open = true
       a.target = target
@@ -80,7 +163,8 @@
       a.customInstruction = opts.customInstruction !== undefined ? String(opts.customInstruction) : String(saved.customInstruction || '')
       a.applyMode = opts.applyMode !== undefined ? String(opts.applyMode) : String(saved.applyMode || '')
       const rect = anchor && typeof anchor.getBoundingClientRect === 'function' ? anchor.getBoundingClientRect() : (opts.rect || null)
-      S.transient.aiwAnchor = rect ? { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom, width: rect.width, height: rect.height } : null
+      const hasRect = !!(rect && (rect.width > 0 || rect.height > 0 || rect.left !== 0 || rect.top !== 0 || rect.right !== 0 || rect.bottom !== 0))
+      S.transient.aiwAnchor = hasRect ? { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom, width: rect.width, height: rect.height } : null
       S.transient.aiwTask = null
       aiwSaveDraft()
       renderAiWritingPanel()
@@ -88,7 +172,9 @@
       else {
         setTimeout(() => {
           const input = S.transient.aiwEl && S.transient.aiwEl.querySelector('[data-aiw-req]')
-          if (input && input.focus) { try { input.focus() } catch { /* ignore */ } }
+          const fallback = S.transient.aiwEl && S.transient.aiwEl.querySelector('.wd-aiw-panel')
+          const targetFocus = input || fallback
+          if (targetFocus && targetFocus.focus) { try { targetFocus.focus({ preventScroll: true }) } catch { /* ignore */ } }
         }, 0)
       }
     }
@@ -100,7 +186,12 @@
       if (S.ui.aiw) S.ui.aiw.target = null
       S.transient.aiwTask = null
       S.transient.aiwAnchor = null
+      const focusBack = S.transient.aiwFocusBack
+      S.transient.aiwFocusBack = null
       if (!opts.silent) { try { renderAiWritingPanel() } catch { /* ignore */ } }
+      if (!opts.silent && focusBack && focusBack.isConnected !== false && typeof focusBack.focus === 'function') {
+        setTimeout(() => { try { focusBack.focus({ preventScroll: true }) } catch { /* ignore */ } }, 0)
+      }
     }
 
     function aiwSetAction(actionId) {
@@ -156,12 +247,20 @@
       if (!a || !a.open || !a.target) return
       if (S.transient.aiwTask && S.transient.aiwTask.status === 'streaming') { toast('正在生成中，请稍候或先停止', 'warn'); return }
       const action = writingAiAction(a.actionId)
-      if (!action || !aiwEligibleAction(a.target, a.actionId)) { toast('请选择当前对象可用的动作', 'warn'); return }
+      const availability = aiwTargetAvailability(a.target)
+      if (!action || !aiwEligibleAction(a.target, a.actionId)) {
+        toast(availability.message || '请选择当前对象可用的动作', 'warn')
+        return
+      }
       const custom = action.custom ? String(a.customInstruction || '').trim() : ''
       if (action.custom && !custom) {
-        toast('请先填写你的写作要求', 'warn')
         const input = S.transient.aiwEl && S.transient.aiwEl.querySelector('[data-aiw-req]')
-        if (input && input.focus) { try { input.focus() } catch { /* ignore */ } }
+        const errEl = S.transient.aiwEl && S.transient.aiwEl.querySelector('[data-aiw-req-err]')
+        if (errEl) errEl.classList.add('is-on')
+        if (input) {
+          try { input.setAttribute('aria-invalid', 'true') } catch { /* ignore */ }
+          if (input.focus) { try { input.focus() } catch { /* ignore */ } }
+        }
         return
       }
       aiwSaveDraft()
@@ -222,6 +321,18 @@
           }
         })
         if (S.transient.aiwTask !== task) return
+        if (task.aborted) {
+          if (String(task.text || '').trim()) {
+            task.status = 'done'
+            task.preview = task.preview || { warnings: [{ code: 'ABORTED', message: '生成已停止，下方是已生成的部分', level: 'warn' }] }
+            task.warnings = task.preview.warnings
+            renderAiWritingPanel()
+          } else {
+            S.transient.aiwTask = null
+            renderAiWritingPanel()
+          }
+          return
+        }
         task.status = task.error ? 'error' : 'done'
         renderAiWritingPanel()
       } catch (e) {

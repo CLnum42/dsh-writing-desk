@@ -149,8 +149,9 @@ const doc = {
   },
   querySelector: sel => doc.body.querySelector(sel),
   querySelectorAll: sel => doc.body.querySelectorAll(sel),
-  addEventListener() {},
-  removeEventListener() {},
+  _listeners: {},
+  addEventListener(t, fn) { (this._listeners[t] = this._listeners[t] || []).push(fn) },
+  removeEventListener(t, fn) { const a = this._listeners[t] || []; const i = a.indexOf(fn); if (i >= 0) a.splice(i, 1) },
   contains: () => true,
 }
 const win = { innerWidth: 1440, innerHeight: 900, addEventListener() {}, removeEventListener() {}, matchMedia: null, getComputedStyle: () => ({ color: 'rgb(0,0,0)' }), location: { href: 'http://localhost/' } }
@@ -1829,7 +1830,7 @@ const factorySrc = `
     openSettingsPanel, showSettingsPanel, gitSyncMessage, openCommitDialog,
     openVersionCompare, openVersionMetaDialog,
     openExportModal, openImportPreview, analyzeImportFile,
-    applyPreview, runSectionAudit, diffDisplayTokens, citationDeltaStats, previewSelectionStale,
+    applyPreview, runSectionAudit, diffDisplayTokens, citationDeltaStats, previewSelectionStale, aiwTargetAvailability,
     activeRichBodyEntry, syncRichToolbarForChapter, paintUnifiedBodyRichToolbar,
     previewContextInfo, aiChapterContextInfo, previewCountLabel, citationKeyCounts, closeMenus, buildRichSelBar, syncRichSelectionBar,
     mountAiPopover, closeAiPopover, citePickerKey,
@@ -2039,6 +2040,40 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   check('P0 浮层本次参考：统计本节及下级挂接笔记与可用文献', !!ctxInfo && ctxInfo.notesTotal === 1 && ctxInfo.refsTotal === 2, ctxInfo)
 
   {
+    const savedOutline = S.data.outline
+    const savedNotes = S.data.notes
+    S.data.outline = [
+      ...savedOutline,
+      { id: 'c_avail_empty', title: '空章', draft: '', children: [] },
+      { id: 'c_avail_long', title: '超长章', draft: '字'.repeat(12001), children: [] },
+    ]
+    S.data.notes = [
+      ...savedNotes,
+      { id: 'n_avail_empty', title: '空笔记', content: '' },
+      { id: 'n_avail_frag', title: '口述笔记', content: '- 要点一\n- 要点二' },
+      { id: 'n_avail_normal', title: '普通笔记', content: '这是一段结构完整的学术笔记，讨论翻译风格与叙事声音的关系。' },
+      { id: 'n_avail_long', title: '超长笔记', content: '字'.repeat(12001) },
+    ]
+    const avEmptyChapter = client.aiwTargetAvailability({ kind: 'chapter', targetId: 'c_avail_empty' })
+    check('AI 写作动作可用性：空章只给按规划起草与自定义，默认推荐按规划起草',
+      avEmptyChapter.actions.join(',') === 'chapter.draft_from_plan,chapter.custom' && avEmptyChapter.recommended === 'chapter.draft_from_plan' && avEmptyChapter.empty === true, avEmptyChapter)
+    const avContentChapter = client.aiwTargetAvailability({ kind: 'chapter', targetId: 'c2' })
+    check('AI 写作动作可用性：有正文章节默认推荐续写，不展示按规划起草',
+      avContentChapter.recommended === 'chapter.continue' && !avContentChapter.actions.includes('chapter.draft_from_plan') && avContentChapter.actions.includes('chapter.polish'), avContentChapter)
+    const avLong = client.aiwTargetAvailability({ kind: 'chapter', targetId: 'c_avail_long' })
+    check('AI 写作动作可用性：整篇超 12,000 字时不显示必然失败的动作并给出缩小范围提示',
+      avLong.actions.length === 0 && avLong.overLimit === true && avLong.message.includes('12,000'), avLong)
+    const avEmptyNote = client.aiwTargetAvailability({ kind: 'note', targetId: 'n_avail_empty' })
+    check('AI 写作动作可用性：空笔记只给自定义起草', avEmptyNote.actions.join(',') === 'note.custom' && avEmptyNote.recommended === 'note.custom', avEmptyNote)
+    const avFrag = client.aiwTargetAvailability({ kind: 'note', targetId: 'n_avail_frag' })
+    check('AI 写作动作可用性：短碎片 / 列表笔记默认推荐整理成段落', avFrag.recommended === 'note.organize_paragraphs', avFrag)
+    const avNormal = client.aiwTargetAvailability({ kind: 'note', targetId: 'n_avail_normal' })
+    check('AI 写作动作可用性：普通笔记默认推荐润色', avNormal.recommended === 'note.polish', avNormal)
+    S.data.outline = savedOutline
+    S.data.notes = savedNotes
+  }
+
+  {
     // 统一「AI 写作」面板：章节顶栏入口 → 配置态 → 预览态 → 写回 → 撤销
     S.ui.mode = 'write'
     S.ui.selectedChapterId = 'c2'
@@ -2049,6 +2084,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     await sleep(5)
     const trigger = host.querySelector('.wd-ai-trigger')
     check('章节顶栏入口统一改名为 AI 写作', !!trigger && textOf(trigger).includes('AI 写作') && !textOf(trigger).includes('AI 起草'), trigger && textOf(trigger))
+    if (trigger) trigger.focus()
     fire(trigger, 'click', { target: trigger, currentTarget: trigger })
     await sleep(5)
     let aiwPanel = doc.body.querySelector('.wd-aiw-panel')
@@ -2057,21 +2093,30 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
         && aiwPanel.dataset.aiwTargetKind === 'chapter' && textOf(aiwPanel).includes('AI 写作')
         && textOf(aiwPanel).includes('章节正文 · 第二章'),
       aiwPanel && { state: aiwPanel.dataset.aiwState, txt: textOf(aiwPanel).slice(0, 160) })
-    check('AI 写作面板配置态：固定章节动作齐全（按规划起草 / 续写 / 重写 / 润色 / 自定义）',
-      !!aiwPanel && ['chapter.draft_from_plan', 'chapter.continue', 'chapter.rewrite', 'chapter.polish', 'chapter.custom']
-        .every(id => !!aiwPanel.querySelector(`[data-aiw-action="${id}"]`)),
-      aiwPanel && aiwPanel.querySelectorAll('[data-aiw-action]').map(x => x.dataset.aiwAction))
+    const chActs = aiwPanel ? Array.from(aiwPanel.querySelectorAll('[data-aiw-action]')).map(x => x.dataset.aiwAction) : []
+    check('AI 写作面板配置态：有正文章节默认推荐续写，只展示可用动作（不显示按规划起草）',
+      !!aiwPanel && chActs.join(',') === 'chapter.continue,chapter.rewrite,chapter.polish,chapter.custom'
+        && S.ui.aiw.actionId === 'chapter.continue'
+        && aiwPanel.querySelector('[data-aiw-action="chapter.continue"]').getAttribute('aria-pressed') === 'true',
+      { acts: chActs, selected: S.ui.aiw && S.ui.aiw.actionId })
     const customBtn = aiwPanel && aiwPanel.querySelector('[data-aiw-action="chapter.custom"]')
     if (customBtn) { fire(customBtn, 'click', { target: customBtn, currentTarget: customBtn }); await sleep(5) }
     aiwPanel = doc.body.querySelector('.wd-aiw-panel')
     const reqBox = aiwPanel && aiwPanel.querySelector('[data-aiw-req]')
     check('选中「按我的要求写…」后要求框标为必填并记住动作', !!reqBox && S.ui.aiw.actionId === 'chapter.custom'
       && textOf(aiwPanel).includes('写作要求（必填）'), subReq => subReq)
+    const genBtn = aiwPanel.querySelector('[data-aiw-generate]')
+    if (genBtn) { genBtn.focus(); fire(genBtn, 'click', { target: genBtn, currentTarget: genBtn }); await sleep(5) }
+    const reqErr = aiwPanel && aiwPanel.querySelector('[data-aiw-req-err]')
+    check('自定义动作必填要求：空提交在字段下方就地报错、聚焦输入框且不发预览请求',
+      !!reqErr && reqErr.classList.contains('is-on') && reqBox.getAttribute('aria-invalid') === 'true'
+        && doc.activeElement === reqBox && (server.writingPreviewCalls || []).length === 0,
+      { on: reqErr && reqErr.classList.contains('is-on'), active: doc.activeElement && doc.activeElement.tagName })
     reqBox.value = '只改开头，保留其余段落'
     fire(reqBox, 'input', { target: reqBox })
+    check('填写写作要求后清除必填错误', !reqErr.classList.contains('is-on') && reqBox.getAttribute('aria-invalid') === 'false')
     check('要求按目标记草稿，不改正文', String(S.ui.aiw.customInstruction).includes('只改开头') && S.ui.aiw.drafts[S.ui.aiw.targetKey].customInstruction.includes('只改开头'))
-    const genBtn = aiwPanel.querySelector('[data-aiw-generate]')
-    fire(genBtn, 'click', { target: genBtn, currentTarget: genBtn })
+    if (genBtn) { genBtn.focus(); fire(genBtn, 'click', { target: genBtn, currentTarget: genBtn }) }
     await sleep(80)
     const prevCall = (server.writingPreviewCalls || [])[0]
     check('生成预览：POST /writing-ai/preview 带章节目标、动作与自定义要求，不走旧 /generate',
@@ -2087,13 +2132,16 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
         && !!aiwPanel.querySelector('[data-aiw-warnings]') && textOf(aiwPanel).includes('测试提醒')
         && !!aiwPanel.querySelector('[data-aiw-mode]') && !!aiwPanel.querySelector('[data-aiw-apply]'),
       aiwPanel && { state: aiwPanel.dataset.aiwState, txt: textOf(aiwPanel).slice(0, 220) })
+    check('生成完成：焦点落到结果预览区，方便键盘继续查看', doc.activeElement === aiwPanel.querySelector('[data-aiw-stream]'), doc.activeElement && doc.activeElement.className)
     const modeSel = aiwPanel.querySelector('[data-aiw-mode]')
+    modeSel.focus()
     modeSel.value = 'append'
     fire(modeSel, 'change', { target: modeSel })
     await sleep(5)
     aiwPanel = doc.body.querySelector('.wd-aiw-panel')
     const applyBtn = aiwPanel && aiwPanel.querySelector('[data-aiw-apply]')
     check('切换写回方式写入面板草稿', S.ui.aiw.applyMode === 'append')
+    check('切换写回方式后焦点仍留在下拉控件', doc.activeElement === aiwPanel.querySelector('[data-aiw-mode]'), doc.activeElement && doc.activeElement.className)
     if (applyBtn) { fire(applyBtn, 'click', { target: applyBtn, currentTarget: applyBtn }); await sleep(80) }
     const applyCall = (server.writingApplyCalls || [])[0]
     check('应用：POST /writing-ai/apply 带目标指纹、结果文字、写回方式与动作',
@@ -2117,6 +2165,38 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     check('关闭面板：Esc / 关闭按钮清掉浮层', !doc.body.querySelector('.wd-aiw-panel'))
     delete server.versionPartResult
 
+    // 空章：只给可用动作；面板焦点循环与关闭后归还触发按钮
+    {
+      const liveC2 = S.data.outline[1]
+      const savedDraftC2 = liveC2 ? liveC2.draft : ''
+      const savedAiWDrafts = S.ui.aiw.drafts
+      if (liveC2) liveC2.draft = ''
+      S.ui.aiw.drafts = {}
+      client.render()
+      await sleep(5)
+      const tEmpty = host.querySelector('.wd-ai-trigger')
+      if (tEmpty) { tEmpty.focus(); fire(tEmpty, 'click', { target: tEmpty, currentTarget: tEmpty }); await sleep(5) }
+      const pEmpty = doc.body.querySelector('.wd-aiw-panel')
+      const emptyActs = pEmpty ? Array.from(pEmpty.querySelectorAll('[data-aiw-action]')).map(x => x.dataset.aiwAction) : []
+      check('空章节打开 AI 写作：只显示按规划起草与自定义并默认选中，带空章引导',
+        !!pEmpty && emptyActs.join(',') === 'chapter.draft_from_plan,chapter.custom'
+          && S.ui.aiw.actionId === 'chapter.draft_from_plan'
+          && textOf(pEmpty).includes('这一节还没有正文'),
+        { acts: emptyActs, selected: S.ui.aiw && S.ui.aiw.actionId })
+      const lastFocusBtn = pEmpty && pEmpty.querySelector('[data-aiw-generate]')
+      if (lastFocusBtn) lastFocusBtn.focus()
+      fire(doc, 'keydown', { key: 'Tab', bubbles: true, cancelable: true })
+      check('AI 写作面板内 Tab 焦点循环，不逃到背景工具栏',
+        !!pEmpty && pEmpty.contains(doc.activeElement), doc.activeElement && doc.activeElement.className)
+      const emptyClose = pEmpty && pEmpty.querySelector('.wd-aiw-close')
+      if (emptyClose) { emptyClose.focus(); fire(emptyClose, 'click', { target: emptyClose, currentTarget: emptyClose }); await sleep(10) }
+      check('关闭 AI 写作面板后焦点回到触发按钮', doc.activeElement === tEmpty, doc.activeElement && doc.activeElement.className)
+      if (liveC2) liveC2.draft = savedDraftC2
+      S.ui.aiw.drafts = savedAiWDrafts
+      client.render()
+      await sleep(5)
+    }
+
     // 选区浮条：一键润色 + ✦ AI 写作 ▾ 菜单（固定动作 + 更多动作），不再打开旧修订输入框
     const reviseBefore = calls.filter(c => c.method === 'POST' && c.path === '/projects/p1/revise').length
     client.buildRichSelBar({ chapterId: 'c2', sourceKind: 'chapter', targetId: 'c2', start: 0, end: 5, text: '已经写了', draft: oldDraft2, handle: {}, rect: { top: 100, bottom: 120, left: 20, right: 100 } })
@@ -2136,6 +2216,8 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
         && S.ui.aiw.actionId === 'selection.custom' && !doc.body.querySelector('.wd-rich-selbar.prompt')
         && calls.filter(c => c.method === 'POST' && c.path === '/projects/p1/revise').length === reviseBefore,
       aiwPanel && { kind: aiwPanel.dataset.aiwTargetKind, action: S.ui.aiw.actionId })
+    check('选区菜单打开前捕获稳定锚点，面板不会退回视口左上角',
+      !!S.transient.aiwAnchor && S.transient.aiwAnchor.left === 20 && S.transient.aiwAnchor.top === 100, S.transient.aiwAnchor)
     const selReq = aiwPanel && aiwPanel.querySelector('[data-aiw-req]')
     if (selReq) { selReq.value = '保留术语，语气更克制'; fire(selReq, 'input', { target: selReq }) }
     const selGen = aiwPanel && aiwPanel.querySelector('[data-aiw-generate]')
@@ -2150,6 +2232,11 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     const selMode = aiwPanel && aiwPanel.querySelector('[data-aiw-mode]')
     check('选区写回方式：默认替换选段，另有插到选段后', !!selMode && selMode.value === 'replace_selection'
       && Array.from(selMode.querySelectorAll('option')).map(o => o.value).join(',') === 'replace_selection,insert_after_selection')
+    check('选区预览：使用「删除 / 新增」差异对比展示原文与结果',
+      !!aiwPanel && !!aiwPanel.querySelector('[data-aiw-diff="1"]')
+        && !!aiwPanel.querySelector('del.wd-aiw-diff-del') && !!aiwPanel.querySelector('ins.wd-aiw-diff-add')
+        && textOf(aiwPanel.querySelector('[data-aiw-diff="1"]')).includes('已经写了'),
+      aiwPanel && aiwPanel.querySelector('[data-aiw-diff]') && textOf(aiwPanel.querySelector('[data-aiw-diff]')).slice(0, 120))
     const selClose = doc.body.querySelector('.wd-aiw-close')
     if (selClose) { fire(selClose, 'click', { target: selClose, currentTarget: selClose }); await sleep(5) }
 

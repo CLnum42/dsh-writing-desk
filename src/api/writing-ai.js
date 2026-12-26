@@ -2,17 +2,14 @@ import { str } from '../util.js'
 import { openSse } from '../sse.js'
 import { runAiText } from '../ai-run.js'
 import {
-  resolveWritingTarget, checkActionForState, afterValueForState, structureDelta, citationDelta,
+  resolveWritingTarget, checkActionForState, writingAiPreviewDeltas,
 } from '../writing-ai-context.js'
 import { prepareWritingAi } from '../writing-ai-prompts.js'
 import { applyWritingAi } from '../writing-ai-apply.js'
-import { markdownToRichDoc } from '../shared/rich-text.js'
 
-function beforeAfterForPreview(state, mode, text) {
-  if (state.kind === 'selection') {
-    return { before: mode === 'replace_selection' ? state.selectionText : '', after: text, baseWords: mode === 'replace_selection' ? state.selectionText.replace(/\s+/g, '').length : 0 }
-  }
-  return { before: state.text, after: text, baseWords: String(state.text || '').replace(/\s+/g, '').length }
+function previewBaseWords(state, mode) {
+  if (state.kind === 'selection') return mode === 'replace_selection' ? state.selectionText.replace(/\s+/g, '').length : 0
+  return String(state.text || '').replace(/\s+/g, '').length
 }
 
 export function createWritingAiHandlers(shared) {
@@ -42,15 +39,8 @@ export function createWritingAiHandlers(shared) {
         })
         const finalText = String(text || '').trim()
         const mode = built.defaultApplyMode
-        const fa = beforeAfterForPreview(state, mode, finalText)
-        // 按默认写回方式合成结果全文后再比引用与结构，避免「追加」时把原正文误报为丢失
-        const isolatedNew = mode === 'new_note' || mode === 'new_chapter'
-        const beforeFull = isolatedNew ? '' : state.text
-        const afterFull = isolatedNew ? finalText : afterValueForState(state, finalText, mode)
-        const beforeDoc = isolatedNew ? null : (state.kind === 'selection' ? null : (state.doc && typeof state.doc === 'object' ? state.doc : markdownToRichDoc(beforeFull)))
-        const afterDoc = state.kind === 'selection' ? null : markdownToRichDoc(afterFull)
-        const cDelta = citationDelta(beforeFull, afterFull, store.getEffectiveRefs(id))
-        const sDelta = structureDelta(beforeFull, beforeDoc, afterFull, afterDoc)
+        const baseWords = previewBaseWords(state, mode)
+        const { citationDelta: cDelta, structureDelta: sDelta } = writingAiPreviewDeltas(state, finalText, mode, store.getEffectiveRefs(id))
         const warnings = []
         if (cDelta.lost.length) warnings.push({ code: 'CITATION_LOST', message: `会丢失引用：${cDelta.lost.join('、')}`, level: 'warn' })
         if (cDelta.unknown.length) warnings.push({ code: 'CITATION_UNKNOWN', message: `出现项目里没有的引用：${cDelta.unknown.join('、')}`, level: 'warn' })
@@ -60,7 +50,7 @@ export function createWritingAiHandlers(shared) {
         sse.send({
           type: 'done', text: finalText, wordCount: afterWords, charCount: finalText.length,
           context: built.context, citationDelta: cDelta, structureDelta: sDelta,
-          wordDelta: { before: fa.baseWords, after: afterWords, delta: afterWords - fa.baseWords },
+          wordDelta: { before: baseWords, after: afterWords, delta: afterWords - baseWords },
           warnings, truncated: false,
         })
       } catch (error) {

@@ -6,6 +6,7 @@ import { makeChapter, findChapter, flattenOutline } from '../src/outline.js'
 import { applyWritingAi } from '../src/writing-ai-apply.js'
 import { restoreVersionPart } from '../src/versions.js'
 import { markdownToRichDoc, richDocToPlainText } from '../src/shared/rich-text.js'
+import { writingAiPreviewDeltas } from '../src/writing-ai-context.js'
 
 let passed = 0
 function check(name, cond, extra) {
@@ -102,6 +103,17 @@ const fpOf = (target) => {
   check('选区：上下文唯一定位第一处并只替换这一处', r.applied && d === '开头。改后第一处中间。选段重复句。结尾。', d)
   restoreVersionPart(store, pid, r.undo.versionId, { chapterId: 'c1', scope: 'chapter' })
   check('章节选区撤销：只恢复章节', findChapter(store.getOutline(pid), 'c1').node.draft === '开头。选段重复句。中间。选段重复句。结尾。')
+
+  // 选区预览的引用差量只统计选区，不把整章其他位置的引用算成「选区保留」
+  const refs = [{ key: 'ITEM1', title: '访谈闵福德', status: 'ok' }]
+  const selState = {
+    kind: 'selection', sourceKind: 'chapter', targetId: 'c1', text: '开头 [[cite:ITEM1]]。选段重复句。结尾。',
+    selectionText: '选段重复句。', range: { start: 10, end: 16 }, doc: null,
+  }
+  const selDeltas = writingAiPreviewDeltas(selState, '改后选段。', 'replace_selection', refs)
+  check('选区预览统计：选区无引用时不把整章引用算成保留', selDeltas.citationDelta.beforeTotal === 0 && selDeltas.citationDelta.kept === 0, selDeltas.citationDelta)
+  const wholeDeltas = writingAiPreviewDeltas({ ...selState, kind: 'chapter', selectionText: '' }, '开头 [[cite:ITEM1]]。改后全章。', 'replace', refs)
+  check('整章预览统计：仍统计整章引用保留', wholeDeltas.citationDelta.beforeTotal === 1 && wholeDeltas.citationDelta.kept === 1, wholeDeltas.citationDelta)
 }
 {
   const target = { kind: 'chapter', targetId: 'c1' }

@@ -374,11 +374,12 @@
       // 点浮条不丢正文选区
       bar.addEventListener('mousedown', e => { if (e.target && e.target.tagName !== 'INPUT') e.preventDefault() })
       const selRect = () => { try { const r = bar.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height } } catch { return null } }
-      const openAiw = (actionId, autoRun) => {
+      const openAiw = (actionId, autoRun, rectOverride) => {
         const target = aiwTargetFromSelection(sel)
         if (!target) { toast('选区位置无法唯一确定，请多选一点上下文后再试', 'warn'); return }
-        const rect = selRect()
-        openAiWritingPanel(target, null, { ...(actionId ? { actionId } : {}), ...(rect ? { rect } : {}), autoRun: !!autoRun })
+        const rect = rectOverride || richSelBarAnchorRect(sel) || selRect()
+        const returnFocus = sel.view && sel.view.dom && typeof sel.view.dom.focus === 'function' ? sel.view.dom : null
+        openAiWritingPanel(target, null, { ...(actionId ? { actionId } : {}), ...(rect ? { rect } : {}), returnFocus, autoRun: !!autoRun })
       }
       const selNodeHit = isChapter ? findChapter(S.data.outline || [], sel.chapterId) : null
       const selNode = selNodeHit ? selNodeHit.node : (isChapter && currentDraftRoot() ? currentDraftRoot().node : null)
@@ -400,17 +401,20 @@
           'aria-haspopup': 'menu', 'aria-label': 'AI 写作',
           onClick: e => {
             const menu = []
+            // 菜单项点击时 openMenu 会先把焦点还给浮条按钮并触发编辑器失焦，浮条可能已被移除；
+            // 因此必须在打开菜单前捕获稳定锚点，否则面板会退到视口左上角。
+            const selAnchor = richSelBarAnchorRect(sel) || selRect()
             const preset = [
               ['selection.academic', '更学术'], ['selection.concise', '压缩'], ['selection.expand', '扩写'],
               ['selection.argue', '加强论证'], ['selection.flow', '改善衔接'],
             ]
-            for (const [id, label] of preset) menu.push({ label, hint: '生成后先预览再应用', onClick: () => openAiw(id, false) })
+            for (const [id, label] of preset) menu.push({ label, hint: '生成后先预览再应用', onClick: () => openAiw(id, false, selAnchor) })
             menu.push({ divider: true })
-            menu.push({ label: '整理成段落', hint: '把口述 / 碎片整理为段落', onClick: () => openAiw('selection.organize_paragraphs', false) })
-            menu.push({ label: '整理成提纲', hint: '整理为分层提纲', onClick: () => openAiw('selection.organize_outline', false) })
-            menu.push({ label: '按要求修订…', hint: '在面板里写下自己的写作要求', onClick: () => openAiw('selection.custom', false) })
+            menu.push({ label: '整理成段落', hint: '把口述 / 碎片整理为段落', onClick: () => openAiw('selection.organize_paragraphs', false, selAnchor) })
+            menu.push({ label: '整理成提纲', hint: '整理为分层提纲', onClick: () => openAiw('selection.organize_outline', false, selAnchor) })
+            menu.push({ label: '按要求修订…', hint: '在面板里写下自己的写作要求', onClick: () => openAiw('selection.custom', false, selAnchor) })
             menu.push({ divider: true })
-            menu.push({ label: '更多动作…', hint: '打开完整 AI 写作面板', onClick: () => openAiw('', false) })
+            menu.push({ label: '更多动作…', hint: '打开完整 AI 写作面板', onClick: () => openAiw('', false, selAnchor) })
             openMenu(e.currentTarget, menu)
           },
         }, ic('spark', 13), 'AI 写作', ic('down', 11)),

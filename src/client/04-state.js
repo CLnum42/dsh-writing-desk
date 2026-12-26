@@ -211,7 +211,7 @@
         richSelBarOff: null,
         richSelBarSel: null,
         richSelBarPrompt: false,
-        aiwTask: null, aiwEl: null, aiwOff: null, aiwAnchor: null, // AI 写作生成 / 预览任务与浮层挂载句柄（仅本次会话）
+        aiwTask: null, aiwEl: null, aiwOff: null, aiwAnchor: null, aiwFocusBack: null, // AI 写作生成 / 预览任务与浮层挂载句柄（仅本次会话）
         aiPopEl: null,
         aiPopOff: null,
         mirrorTimers: new Map(),

@@ -284,3 +284,25 @@ export function chapterDocForText(node, nextText) {
   return null
 }
 
+
+/** 预览阶段的引用 / 结构差量：只统计本次实际会被改动范围，选区不把整章其他位置的引用算进来。 */
+export function writingAiPreviewDeltas(state, finalText, mode, refs) {
+  const isolatedNew = mode === 'new_note' || mode === 'new_chapter'
+  let beforeText = ''
+  let afterText = ''
+  if (state.kind === 'selection') {
+    beforeText = mode === 'replace_selection' ? state.selectionText : ''
+    afterText = finalText
+  } else {
+    beforeText = isolatedNew ? '' : state.text
+    afterText = isolatedNew ? finalText : afterValueForState(state, finalText, mode)
+  }
+  const beforeDoc = state.kind === 'selection' || isolatedNew
+    ? null
+    : (state.doc && typeof state.doc === 'object' ? state.doc : markdownToRichDoc(beforeText))
+  const afterDoc = state.kind === 'selection' ? null : markdownToRichDoc(afterText)
+  return {
+    citationDelta: citationDelta(beforeText, afterText, refs),
+    structureDelta: structureDelta(beforeText, beforeDoc, afterText, afterDoc),
+  }
+}
