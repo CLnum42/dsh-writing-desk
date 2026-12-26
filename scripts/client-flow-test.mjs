@@ -9134,11 +9134,12 @@ function cardsBeforeProjects(home) {
   // UI 修复回归：body 浮层令牌作用域、摘要清洗、引用条目两行布局、质量徽标
   {
     const cssScopeSrc = ['01a-styles.js', '01d-styles-paper-rich.js'].map(n => fs.readFileSync(path.join(dir, n), 'utf8')).join('\n')
-    check('选择器 / 来源面板 / 引用悬浮预览 body 浮层纳入 WD_TOKEN_SCOPE 并补盒模型 / 字体继承（否则背景透明、排版散架）',
-      /WD_TOKEN_SCOPE = '[^']*\.wd-aw-picker[^']*\.wd-aw-sources[^']*\.wd-aw-cite-pop'/.test(cssScopeSrc)
+    check('选择器 / 来源面板 / 引用悬浮预览 / AI 写作 body 浮层纳入 WD_TOKEN_SCOPE 并补盒模型 / 字体继承（否则背景透明、排版散架）',
+      /WD_TOKEN_SCOPE = '[^']*\.wd-aw-picker[^']*\.wd-aw-sources[^']*\.wd-aw-cite-pop[^']*\.wd-aiw-backdrop'/.test(cssScopeSrc)
         && /\.wd-aw-picker, \.wd-aw-picker \* \{ box-sizing: border-box; \}/.test(cssScopeSrc)
         && /\.wd-aw-sources, \.wd-aw-sources \* \{ box-sizing: border-box; \}/.test(cssScopeSrc)
-        && /\.wd-aw-cite-pop, \.wd-aw-cite-pop \* \{ box-sizing: border-box; \}/.test(cssScopeSrc))
+        && /\.wd-aw-cite-pop, \.wd-aw-cite-pop \* \{ box-sizing: border-box; \}/.test(cssScopeSrc)
+        && /\.wd-aiw-backdrop, \.wd-aiw-backdrop \* \{ box-sizing: border-box; \}/.test(cssScopeSrc))
     check('来源右栏可滚动：主体 overflow-y:auto，且组不被 flex 压缩（flex:none）',
       /\.wd-aw-src-body \{[^}]*overflow-y: auto/.test(cssScopeSrc)
         && /\.wd-aw-src-body > \* \{ flex: none; \}/.test(cssScopeSrc))

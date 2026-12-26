@@ -2728,6 +2728,8 @@ html[lang="en"] .wd-modal textarea { font-family: -apple-system, BlinkMacSystemF
 .wd-aw-trace.is-live { border-color: var(--wd-accent-ring); }
 
 /* ── 统一「AI 写作」面板：宽屏锚定浮层 / 窄窗居中弹层；只用 --wd-* 令牌 ── */
+.wd-aiw-backdrop, .wd-aiw-backdrop * { box-sizing: border-box; }
+.wd-aiw-panel button, .wd-aiw-panel select, .wd-aiw-panel textarea, .wd-aiw-panel input { font-family: inherit; }
 .wd-aiw-backdrop { position: fixed; inset: 0; z-index: 88; display: block; background: transparent; }
 .wd-aiw-backdrop.is-narrow { display: flex; justify-content: center; align-items: flex-start; padding: 6vh var(--wd-s-3) var(--wd-s-3); background: var(--wd-scrim-soft); }
 .wd-aiw-panel { position: fixed; display: flex; flex-direction: column; width: 500px; max-width: calc(100vw - var(--wd-s-6)); max-height: min(680px, calc(100vh - var(--wd-s-6))); overflow: hidden; border: 1px solid var(--wd-border); border-radius: var(--wd-r-lg); background: var(--wd-panel); color: var(--wd-text); box-shadow: var(--wd-shadow-pop); font-family: var(--wd-font-ui); }
