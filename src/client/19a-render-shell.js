@@ -29,7 +29,7 @@
           refNavOpen: S.ui.refNavOpen !== false,
           boardPoolKind: ['notes', 'annos', 'chats'].includes(S.ui.boardPoolKind) ? S.ui.boardPoolKind : 'notes',
           orgPicked: S.ui.orgPicked === true,
-          matTab: ['plan', 'mats', 'comments', 'ai'].includes(S.ui.matTab) ? S.ui.matTab : 'plan',
+          matTab: ['plan', 'lit', 'comments', 'ai'].includes(S.ui.matTab) ? S.ui.matTab : 'plan',
           bodyRightTab: ['comments', 'cites'].includes(S.ui.bodyRightTab) ? S.ui.bodyRightTab : 'comments',
           inlineLint: S.ui.inlineLint === true,
         }))
@@ -62,6 +62,8 @@
       S.ui.boardChatScope = 'all'
       S.ui.orgPicked = false
       S.ui.matTab = 'plan'
+      S.transient.matRefKey = ''
+      S.transient.matRefQuery = ''
       S.ui.bodyRightTab = 'comments'
       S.ui.inlineLint = false
       S.transient.activeCommentId = null
@@ -91,10 +93,10 @@
             if (bpk === 'notes' || bpk === 'chats') S.ui.boardPoolKind = bpk
             else if (bpk === 'annos') S.ui.boardPoolKind = 'annos'
             if (p.orgPicked === true) S.ui.orgPicked = true
-            // 旧偏好里的 notes / refs 页签已并入「本节规划」页（文献改由 ① 素材「文献」与编辑器引用选择器管理）；旧「对话」归到「本节参考」
-            if (p.matTab === 'mats' || p.matTab === 'comments' || p.matTab === 'ai') S.ui.matTab = p.matTab
-            else if (p.matTab === 'chats') S.ui.matTab = 'mats'
-            else if (p.matTab === 'plan' || p.matTab === 'notes' || p.matTab === 'refs') S.ui.matTab = 'plan'
+            // ③ 右栏页签：旧「本节参考」（mats）与更早的「文献」（refs）落到「文献批注」；旧「对话」/「笔记」落到「本节规划」
+            if (p.matTab === 'lit' || p.matTab === 'comments' || p.matTab === 'ai') S.ui.matTab = p.matTab
+            else if (p.matTab === 'mats' || p.matTab === 'refs') S.ui.matTab = 'lit'
+            else if (p.matTab === 'plan' || p.matTab === 'notes' || p.matTab === 'chats') S.ui.matTab = 'plan'
             // ④ 右栏旧 refs / checks 页签合并为「引用」；旧「对话」归到「注释」
             if (p.bodyRightTab === 'comments' || p.bodyRightTab === 'cites') S.ui.bodyRightTab = p.bodyRightTab
             else if (p.bodyRightTab === 'refs' || p.bodyRightTab === 'checks') S.ui.bodyRightTab = 'cites'

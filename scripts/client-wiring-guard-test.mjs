@@ -220,16 +220,18 @@ function check(name, cond, extra) {
       && /\.wd-app\.is-aw-studio \{ background: var\(--wd-canvas\)/.test(css4)
       && /\.wd-ai-global-btn\.is-on \{[^}]*background: var\(--wd-sel-bg\)/.test(css4)
       && !/\.wd-aw-st-top\b/.test(css4) && !/renderAssistantStudioTopbar/.test(studio))
-  check('B1：③ 章节右栏「本节参考」接找相关与本节材料；④ 全稿右栏只留 注释 / 引用；编辑器接 onChatRefClick；① 素材对话「继续这段对话」进全屏',
-    /tabBtn\('mats', '本节参考'/.test(mats) && /buildChapterRefsBody\(chapter\)/.test(mats)
+  check('B1：③ 章节右栏改为 本节规划（含找相关）/ 文献批注 / 注释；④ 全稿右栏只留 注释 / 引用；编辑器接 onChatRefClick 与 onAnnoRefClick；① 素材对话「继续这段对话」进全屏',
+    /tabBtn\('plan', '本节规划'/.test(mats) && /tabBtn\('lit', '文献批注'/.test(mats) && /buildLiteratureTabBody\(\)/.test(mats)
+      && /writingFindBlock\(\)/.test(mats) && !/tabBtn\('mats', '本节参考'/.test(mats) && !/buildChapterRefsBody/.test(mats)
       && !/buildWritingChatsBody/.test(mats) && !/tabBtn\('chats'/.test(mats)
       && !/btn\('chats'/.test(bodyFlow) && /btn\('cites', '引用'/.test(bodyFlow) && /btn\('comments', '注释'/.test(bodyFlow)
       && /onChatRefClick: \(attrs\) => \{ try \{ writingOpenChatRef\(attrs && attrs\.chatId\) \}/.test(ed1)
+      && /onAnnoRefClick: \(attrs, _pos, ev\) => \{ try \{ writingOpenAnnoRef\(attrs, ev\) \}/.test(ed1)
       && /await assistantStudioOpen\(sid\)/.test(libChats) && !/if \(!assistantV2State\.open\) assistantV2State\.open = true/.test(libChats)
       && /boardPoolKind/.test(shell))
   const built = fs.readFileSync(path.join(root, 'client.js'), 'utf8')
-  check('P1：构建产物 client.js 含全屏工作台 / 范围模型 / 找相关与本节参考函数',
-    ['renderAssistantStudio', 'assistantScopeOfSession', 'assistantStudioLedger', 'writingFindBlock', 'writingOpenChatRef', 'buildChapterRefsBody'].every(n => built.includes(n)))
+  check('P1：构建产物 client.js 含全屏工作台 / 范围模型 / 找相关与文献批注函数',
+    ['renderAssistantStudio', 'assistantScopeOfSession', 'assistantStudioLedger', 'writingFindBlock', 'writingOpenChatRef', 'writingOpenAnnoRef', 'buildLiteratureTabBody'].every(n => built.includes(n)))
 }
 
 if (fails > 0) {

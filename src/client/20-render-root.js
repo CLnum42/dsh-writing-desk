@@ -70,11 +70,6 @@
      */
     function refreshRegion(name, focusState) {
       if (!rootEl || disposed) return
-      // ③ 章节右栏「本节参考」里打开的详情卡沿用 libDetail 状态：lib 区域的重绘落到 materials-pane，不整树重建（保住正文编辑器）
-      if (name === 'lib' && S.ui.mode === 'write' && rootEl.querySelector('[data-region="materials-pane"]')) {
-        refreshRegion('materials-pane', focusState)
-        return
-      }
       let host = rootEl.querySelector(`[data-region="${name}"]`)
       // 弹层里的分区（如项目总览的「规范检查」）挂在 document.body 上，不在 rootEl 内：按文档顺序找最后一个可见宿主
       if (!host && typeof document !== 'undefined') {

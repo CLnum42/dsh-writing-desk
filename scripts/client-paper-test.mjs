@@ -359,8 +359,9 @@ check('CRLF 换行也能切出 2 块', crlf.length === 2 && crlf[0].text === 'a\
   check('保存状态圆点在四段流程统一放顶栏，底栏不再重复渲染',
     /const savedot = S\.data\.project \? renderSaveDot\(\{ compact: true \}\) : null/.test(readFamily('19a-render-shell.js'))
       && !/renderSaveDot\(\)/.test(read('19q-editor-chrome.js')) && !/renderSaveDot\(\)/.test(readFamily('19na-board-plan-rich.js')))
-  check('右栏文案统一为「本节规划 / 本节参考 / 注释」与 ②「材料」标题 + 范围芯片，全文右栏用「全稿」',
-    /materialsHeadTitle/.test(read('19d-render-materials.js')) && /'本节规划'/.test(read('19d-render-materials.js')) && /'本节参考'/.test(read('19d-render-materials.js'))
+  check('右栏文案统一为「本节规划 / 文献批注 / 注释」与 ②「材料」标题 + 范围芯片，全文右栏用「全稿」',
+    /materialsHeadTitle/.test(read('19d-render-materials.js')) && /'本节规划'/.test(read('19d-render-materials.js')) && /'文献批注'/.test(read('19d-render-materials.js'))
+      && !/本节参考/.test(read('19d-render-materials.js'))
       && !/素材笔记/.test(readFamily('19n-organize-board.js')) && /'材料'/.test(readFamily('19n-organize-board.js')) && /'我的笔记'/.test(readFamily('19n-organize-board.js'))
       && /全部章节/.test(readFamily('19n-organize-board.js')) && /'全稿'/.test(read('19r-body-flow.js'))
       && !/作用域：全书/.test(allClient) && !/资料 · 全书/.test(allClient) && !/全书检查/.test(readFamily('19a-render-shell.js')))

@@ -43,7 +43,7 @@
         rightOpen: true,
         focusMode: false,
         historyOpen: false,
-        matTab: 'plan',            // ③ 章节右栏页签：plan（本节规划，默认：复用大纲规划稿 + 笔记链接）| mats（本节参考：找相关 + 本节材料 + 继承材料）| comments（注释）
+        matTab: 'plan',            // ③ 章节右栏页签：plan（本节规划，默认：复用大纲规划稿 + 笔记链接 + 找相关）| lit（文献批注：文献列表 / 批注列表）| comments（注释）
         nextStepDismissed: false,
         selectedChapterId: null,
         collapsed: {},            // 大纲折叠状态：chapterId -> true
@@ -128,6 +128,8 @@
         loadingProject: false,
         matPreview: null,         // { kind: 'note' | 'file' | 'ref', id }
         matQuery: '',             // 材料区搜索框内容（搜索即添加：筛选 + 从素材页直接关联）
+        matRefQuery: '',          // ③ 文献批注页签：文献筛选词
+        matRefKey: '',            // ③ 文献批注页签：当前展开批注的文献 key（'' = 全部文献列表）
         noteSearchHits: null,     // 笔记清单全文搜索命中：{ q, ids }（服务端按全文筛选后回填，见 scheduleNoteSearch）
         citePinnedKeys: [],        // 刚点击正文引用跳转时临时置顶的文献键列表（章节限定范围之外也能看到）
         dragMaterial: null,        // 正在从右栏拖动的材料：{ kind, id }（供编辑器拖放指示与落点处理）

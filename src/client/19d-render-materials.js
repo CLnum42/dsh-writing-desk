@@ -1,10 +1,10 @@
     /* ───────────────────────── render: chapter materials (right pane) ───────────────────────── */
 
-    /** ③ 章节右栏的页签：本节规划（默认）| 本节参考 | 注释（旧偏好里的 refs / notes 落到本节规划、chats 落到本节参考；旧 AI 仅在旧助手模式保留）。 */
+    /** ③ 章节右栏的页签：本节规划（默认）| 文献批注 | 注释（旧偏好里的 refs / mats 落到文献批注；旧 notes / chats 落到本节规划；旧 AI 仅在旧助手模式保留）。 */
     function matTabNow() {
       const legacyAi = assistantV2Enabled()
       if (S.ui.matTab === 'ai' && !legacyAi) return 'ai'
-      if (S.ui.matTab === 'mats') return 'mats'
+      if (S.ui.matTab === 'lit') return 'lit'
       return S.ui.matTab === 'comments' ? 'comments' : 'plan'
     }
 
@@ -47,7 +47,7 @@
       )
     }
 
-    /** ③ 章节右栏「规划」页：复用 ② 大纲的规划稿（各节规划正文 + 写作设定 + 行内笔记链接），下方附继承自上级的只读笔记。 */
+    /** ③ 章节右栏「规划」页：复用 ② 大纲的规划稿（各节规划正文 + 写作设定 + 行内笔记链接），顶部是找相关，下方附继承自上级的只读笔记。 */
     function buildMaterialsPlanBody(chapter) {
       const sections = boardPlanSections(chapter.id)
       if (!sections.length) return emptyState({ icon: 'pen', title: '这一节还没有可显示的规划。' })
@@ -58,60 +58,164 @@
       const inScope = new Set()
       for (const sec of sections) for (const id of (sec.node.noteIds || [])) inScope.add(id)
       const inherited = inheritedMaterials(chapter).filter(x => !inScope.has(x.it.id))
-      const out = [paper]
+      const out = []
+      if (typeof writingFindBlock === 'function') out.push(h('div', { class: 'wd-mat-planfind' }, writingFindBlock()))
+      out.push(paper)
       const inh = inheritedMaterialsBlock(inherited)
       if (inh) out.push(inh)
       boardPlanQueueMount(paper)
+      // 「找相关」会顺带搜历史对话：对话工作区没加载时按需踢一次（加载完成后就地刷新当前页）
+      if (typeof writingChatsKickLoad === 'function') { try { setTimeout(() => { writingChatsKickLoad() }, 0) } catch { /* ignore */ } }
       return out
     }
 
     /*
-     * ③ 章节右栏「本节参考」：写正文时查资料的地方，按「本节语境」裁剪——
-     *   找相关（跨项目检索） + 本节（含下级）挂接的笔记清单 + 继承自上级的只读材料。
-     * 点条目在 ③ 右栏就地展开详情卡（见 materialsPaneChildren），不再被带去 ② 大纲；拖条目仍可插入正文。
+     * ③ 章节右栏「文献批注」：写作时取用文献与批注的地方（全项目文献池）。
+     *   第一层：全部文献（可筛选，拖动文献进正文 = 夹注引用；点击文献进入它的批注）；
+     *   第二层：该文献的批注列表（拖动批注进正文 = 结构化批注引用；也可点「引用」插入）。
      */
-    function chapterRefMaterials(chapter) {
-      const sections = boardPlanSections(chapter.id)
-      const groups = []
-      const inScope = new Set()
-      for (const sec of sections) {
-        const rows = []
-        for (const n of boardColumnAll(sec.node.id)) {
-          if (!n || !n.id || inScope.has(n.id)) continue
-          inScope.add(n.id)
-          rows.push(n)
-        }
-        if (rows.length) groups.push({ sec, rows })
-      }
-      const inherited = inheritedMaterials(chapter).filter(x => !inScope.has(x.it.id))
-      const count = groups.reduce((sum, g) => sum + g.rows.length, 0) + inherited.length
-      return { groups, inherited, count }
+    function litAnnoBookOf(ref) {
+      const key = String((ref && ref.key) || '')
+      if (!key) return null
+      return (annotationBooks() || []).find(b => b && b.source && b.source.itemKey === key) || null
     }
 
-    function buildChapterRefsBody(chapter) {
-      const refs = chapterRefMaterials(chapter)
-      const out = []
-      if (typeof writingFindBlock === 'function') out.push(writingFindBlock())
-      // 「找相关」会顺带搜历史对话：对话工作区没加载时按需踢一次（加载完成后就地刷新本节参考）
-      if (typeof writingChatsKickLoad === 'function') { try { setTimeout(() => { writingChatsKickLoad() }, 0) } catch { /* ignore */ } }
-      if (!refs.groups.length && !refs.inherited.length) {
-        out.push(emptyState({ icon: 'note', title: '本节还没有挂材料', hint: '在 ② 大纲把笔记拖到章节上，或在上方「找相关」里搜全项目资料。' }))
-        return out
+    function litAnnoEntriesOf(book) {
+      const entries = book && Array.isArray(book.annotations) ? book.annotations : []
+      return entries.filter(e => e && e.state !== 'sourceDeleted')
+    }
+
+    function litRefMatches(r, q) {
+      const toks = String(q || '').toLowerCase().split(/\s+/).filter(Boolean)
+      if (!toks.length) return true
+      const creators = (r.creators || []).map(c => [c.lastName, c.firstName, c.name].filter(Boolean).join(' ')).join(' ')
+      const hay = [r.title, r.shortTitle, r.date, r.publication, r.publisher, r.key, creators, refTypeLabel(r.itemType)].join(' ').toLowerCase()
+      return toks.every(t => hay.includes(t))
+    }
+
+    function litRefRow(r) {
+      const key = String(r.key || '')
+      const workers = (r.creators || []).map(c => c.lastName || c.name || c.firstName || '').filter(Boolean)
+      const book = litAnnoBookOf(r)
+      const nAnno = litAnnoEntriesOf(book).length
+      const sub = [workers.slice(0, 2).join(', ') || '佚名', fmtRefDate(r.date)].filter(Boolean).join(' · ')
+      return h('div', { class: 'wd-lit-item', dataset: { litRef: key } },
+        h('div', {
+          class: 'wd-mat-row wd-lit-row', draggable: 'true',
+          title: '拖动到正文插入夹注引用；点击查看这篇文献的批注',
+          onClick: () => { S.transient.matRefKey = key; refreshRegion('materials') },
+          onDragstart: e => startMaterialDrag(e, 'ref', r),
+        },
+          h('div', { class: 't' }, r.title || r.key || '未命名文献'),
+          h('div', { class: 's' },
+            h('span', { class: 'wd-lit-sub' }, sub),
+            h('span', { class: 'wd-badge' + (nAnno ? ' wd-badge-accent' : '') }, nAnno ? `${nAnno} 条批注` : '无批注'),
+            r.status === 'missing' ? h('span', { class: 'wd-badge wd-badge-err' }, '已不在 Zotero') : null,
+          ),
+        ),
+        h('div', { class: 'wd-lit-acts', onClick: e => e.stopPropagation() },
+          h('button', {
+            class: 'wd-iconbtn', type: 'button', title: '在正文光标处插入夹注引用（也可以拖进正文）', 'aria-label': '插入夹注引用',
+            onClick: e => { e.stopPropagation(); insertMaterial('ref', r) },
+          }, ic('link', 13)),
+        ),
+      )
+    }
+
+    function litAnnoRow(ref, entry, card) {
+      const id = String(entry.annotationId || (card && card.id) || '')
+      const page = entry.page == null || entry.page === '' ? '' : String(entry.page)
+      const typeKey = String(entry.type || 'highlight').toLowerCase()
+      const typeLabel = typeof annoTypeLabelOf === 'function' ? annoTypeLabelOf(typeKey) : '批注'
+      const color = entry.color || ''
+      const quote = String(entry.quote || '').trim()
+      const comment = String(entry.comment || '').trim()
+      const visual = typeKey === 'image' || typeKey === 'ink'
+      const quoteText = quote || (visual ? `〔${typeKey === 'image' ? '图片批注' : '手写批注'}〕原图内容请在 Zotero 中查看` : '（这条批注没有摘录文字）')
+      const archived = projectIsArchived()
+      const row = h('div', {
+        class: 'wd-lit-anno-entry', dataset: { litAnno: id },
+        draggable: archived ? null : 'true',
+        style: color ? { borderLeftColor: color } : undefined,
+        title: archived ? '项目已归档，当前为只读' : '拖动到正文插入结构化批注引用；点右侧「引用」也能插入',
+      },
+        h('div', { class: 'wd-lit-anno-quote' }, quoteText),
+        comment && !quote.includes(comment) ? h('div', { class: 'wd-lit-anno-comment' }, comment) : null,
+        h('div', { class: 'wd-lit-anno-foot' },
+          page ? h('span', { class: 'wd-badge' }, `p.${page}`) : null,
+          h('span', { class: 'wd-badge' }, typeLabel),
+          h('span', { class: 'grow' }),
+          h('button', {
+            class: 'wd-linkbtn', type: 'button', title: '在正文光标处插入这条批注的结构化引用',
+            onClick: e => { if (e && e.stopPropagation) e.stopPropagation(); insertMaterial('annotation', card) },
+          }, '引用'),
+        ),
+      )
+      if (!archived) {
+        row.addEventListener('dragstart', e => { try { row.classList.add('dragging'); startMaterialDrag(e, 'annotation', card) } catch { /* ignore */ } })
+        row.addEventListener('dragend', () => { try { row.classList.remove('dragging') } catch { /* ignore */ } })
       }
-      if (refs.groups.length) {
-        const many = refs.groups.length > 1
-        for (const g of refs.groups) {
-          if (many) {
-            out.push(h('div', { class: 'wd-mat-group-h' },
-              h('span', { class: 'wd-mat-group-t' }, boardColTitle(g.sec.node.id)),
-              h('span', { class: 'wd-mat-count' }, String(g.rows.length)),
-            ))
-          }
-          out.push(h('div', { class: 'wd-mat-refs' }, g.rows.map(n => matItem('note', n, { noUnlink: true }))))
-        }
+      return row
+    }
+
+    function buildLitAnnotationsBody(ref) {
+      const book = litAnnoBookOf(ref)
+      const entries = litAnnoEntriesOf(book)
+      const rows = entries.map(e => ({ entry: e, card: annoCardOf(book, e) })).filter(x => x.card)
+      const workers = (ref.creators || []).map(c => c.lastName || c.name || c.firstName || '').filter(Boolean)
+      const out = [
+        h('div', { class: 'wd-lit-anno-head' },
+          h('button', {
+            class: 'wd-linkbtn wd-lit-back', type: 'button', title: '返回全部文献',
+            onClick: () => { S.transient.matRefKey = ''; refreshRegion('materials') },
+          }, ic('left', 12), '全部文献'),
+          h('div', { class: 'wd-lit-anno-title' }, ref.title || ref.key),
+          h('div', { class: 'wd-lit-anno-meta' }, [workers.slice(0, 3).join(', ') || '佚名', fmtRefDate(ref.date)].filter(Boolean).join(' · ')),
+          h('div', { class: 'wd-lit-anno-actions' },
+            h('span', { class: 'wd-faint' }, entries.length ? `${entries.length} 条批注` : '还没有批注'),
+            h('span', { class: 'grow' }),
+            h('button', { class: 'wd-btn wd-btn-sm', type: 'button', title: '查看文献详情（题录、摘要等）', onClick: () => openRefModal(ref.key) }, ic('eye', 12), '文献详情'),
+            h('button', { class: 'wd-btn wd-btn-sm', type: 'button', title: '在 Zotero 中打开这篇文献', onClick: () => openExternal('ref', ref.key) }, ic('external', 12), 'Zotero'),
+          ),
+        ),
+        h('div', { class: 'wd-lit-hint' }, '拖动批注到正文插入结构化批注引用；点右侧「引用」也能插入。'),
+      ]
+      if (!rows.length) {
+        out.push(emptyState({
+          compact: true, icon: 'comment', title: '这篇文献还没有批注',
+          hint: book ? '可以在 ① 素材的文献详情里同步 Zotero 批注。' : '还没生成批注笔记：在 ① 素材「文献」里打开这篇文献，可同步 Zotero 批注。',
+        }))
+      } else {
+        out.push(h('div', { class: 'wd-lit-anno-list' }, rows.map(x => litAnnoRow(ref, x.entry, x.card))))
       }
-      const inh = inheritedMaterialsBlock(refs.inherited)
-      if (inh) out.push(inh)
+      return out
+    }
+
+    function buildLiteratureTabBody() {
+      const refs = S.data.refs || []
+      const key = String(S.transient.matRefKey || '')
+      const ref = key ? refs.find(r => r && String(r.key) === key) : null
+      if (ref) return buildLitAnnotationsBody(ref)
+      if (!refs.length) {
+        return [emptyState({
+          icon: 'book', title: '文献池里还没有文献',
+          hint: '在 ① 素材「文献」同步 Zotero 集合或导入文献后，这里会自动列出全部文献。',
+          action: h('button', { class: 'wd-btn wd-btn-sm', type: 'button', onClick: () => openMaterialRefsView() }, '去 ① 文献'),
+        })]
+      }
+      const q = String(S.transient.matRefQuery || '')
+      const shown = refs.filter(r => r && litRefMatches(r, q))
+      const search = h('input', {
+        class: 'wd-input', type: 'search', value: q, placeholder: '筛选文献（标题 / 作者 / 年份）…',
+        'aria-label': '筛选文献', 'data-focus-key': 'filter-lit-refs',
+      })
+      search.addEventListener('input', () => { S.transient.matRefQuery = search.value; refreshRegion('materials') })
+      const out = [
+        h('div', { class: 'wd-lit-tools' }, search),
+        h('div', { class: 'wd-lit-hint' }, '拖动文献到正文插入夹注；点击文献查看它的批注，拖动批注到正文插入批注引用。'),
+      ]
+      if (!shown.length) out.push(emptyState({ compact: true, icon: 'search', title: '没有匹配的文献。' }))
+      else out.push(h('div', { class: 'wd-lit-list' }, shown.map(r => litRefRow(r))))
       return out
     }
 
@@ -234,7 +338,7 @@
       return h('div', { class: 'wd-mat-detail' }, body, h('div', { class: 'wd-mat-actions' }, actions))
     }
 
-    /** 读一条笔记：③ 章节里就地开在右栏「本节参考」；其他位置切到 ② 大纲右栏打开详情。 */
+    /** 读一条笔记：切到 ② 大纲右栏打开统一详情卡（③ 不再内嵌笔记详情）。 */
     function readNote(id) {
       return openDetailInBoard('note', id)
     }
@@ -267,7 +371,7 @@
       return h('div', { class: 'wd-mat-item' + (expanded ? ' open' : '') + (readOnly ? ' inherited' : ''), dataset: { matKind: kind, matKey: id } },
         h('div', {
           class: 'wd-mat-row' + (isNote ? ' wd-mat-note' : ''), draggable: 'true',
-          title: isNote ? '点击在右栏打开这条笔记的详情；拖到正文里可插入整条笔记文字' : '拖到正文里可插入这条材料',
+          title: isNote ? '点击打开这条笔记的详情（切到 ② 大纲）；拖到正文里可插入整条笔记文字' : '拖到正文里可插入这条材料',
           onClick: () => { if (isNote) readNote(id); else toggleMatPreview(kind, id) },
           onDragstart: e => startMaterialDrag(e, kind, it),
         },
@@ -283,8 +387,8 @@
           h('div', { class: 'wd-mat-rowacts', onClick: e => e.stopPropagation() },
             h('button', {
               class: 'wd-iconbtn',
-              title: isNote ? '在右栏打开这条笔记的详情' : expanded ? '收起预览' : '展开预览',
-              'aria-label': isNote ? '在右栏打开这条笔记的详情' : '展开或收起预览',
+              title: isNote ? '打开这条笔记的详情' : expanded ? '收起预览' : '展开预览',
+              'aria-label': isNote ? '打开这条笔记的详情' : '展开或收起预览',
               onClick: e => { e.stopPropagation(); if (isNote) readNote(id); else toggleMatPreview(kind, id) },
             }, ic('eye', 13)),
             h('button', {
@@ -305,36 +409,38 @@
       )
     }
 
-    /** 章节右栏主体（可由 refreshRegion('materials') 就地重绘）：本节规划（默认）/ 本节参考 / 注释。 */
+    /** 章节右栏主体（可由 refreshRegion('materials') 就地重绘）：本节规划（默认）/ 文献批注 / 注释。 */
     function buildMaterialsBody() {
       const hit = currentDraftRoot()
       const chapter = hit ? hit.node : null
       if (!chapter) return emptyState({ icon: 'rows', title: '在左侧目录选择一个章节', hint: '这里会显示这一节的写作规划。' })
       const tab = matTabNow()
       if (tab === 'ai') return buildAiChatBody(chapter)
-      if (tab === 'mats') return buildChapterRefsBody(chapter)
+      if (tab === 'lit') return buildLiteratureTabBody()
       if (tab === 'comments') return buildChapterCommentsBody(chapter)
       return buildMaterialsPlanBody(chapter)
     }
 
     function materialsHeadTitle(tab) {
       if (tab === 'ai') return 'AI 助手'
-      if (tab === 'mats') return '本节参考'
+      if (tab === 'lit') return '文献批注'
       if (tab === 'plan') return '本节规划'
       return '注释'
     }
     function materialsHeadTip(tab) {
       if (tab === 'ai') return 'AI 对话：带当前章节与笔记上下文。'
-      if (tab === 'mats') return '本节参考：找相关 + 本节挂的笔记 / 批注 + 继承材料；点条目在右栏打开详情，不离开本章。'
-      if (tab === 'plan') return '本节规划：规划正文与行内链接；点链接在右栏打开。'
+      if (tab === 'lit') return '文献批注：拖动文献插入夹注；点击文献看批注，拖动批注插入结构化批注引用。'
+      if (tab === 'plan') return '本节规划：找相关 + 规划正文与行内链接。'
       return '当前范围的注释'
     }
     function materialsScopeLabel(chapter, tab) {
+      if (tab === 'lit') return '全部文献'
       if (tab === 'ai' && aiChatModeNow() === 'notes') return '全部笔记'
       const n = chapter && Array.isArray(chapter.children) ? chapter.children.length : 0
       return n ? `含 ${n} 个小节` : '本节'
     }
     function materialsScopeTip(chapter, tab) {
+      if (tab === 'lit') return '范围：项目文献池（整本书通用）'
       if (tab === 'ai' && aiChatModeNow() === 'notes') return '范围：全部笔记（跨章节检索）'
       const n = chapter && Array.isArray(chapter.children) ? chapter.children.length : 0
       return n ? `范围：本节及全部下级（共 ${n} 个小节）` : '范围：本节（当前章节）'
@@ -344,25 +450,9 @@
       const hit = currentDraftRoot()
       const chapter = hit ? hit.node : null
       const matTab = matTabNow()
-      // 「本节参考」里打开的详情卡就地展开在右栏（沿用 S.ui.libDetail）：栏头标题变成返回列表按钮
-      if (chapter && matTab === 'mats' && S.ui.libDetail) {
-        const d = S.ui.libDetail
-        const detailActs = d.kind === 'chat' ? null : libDetailHeadHost(d)
-        const backToList = () => { void closeLibDetail() }
-        const detailNode = renderLibDetail({ backLabel: '本节参考', headHost: detailActs, onBack: backToList })
-        if (detailNode) {
-          return [
-            renderPaneHeader({
-              title: '本节参考', titleTitle: '返回本节参考列表', titleClass: 'wd-mat-title',
-              className: 'wd-side-head', onTitleClick: backToList, actions: detailActs,
-            }),
-            detailNode,
-          ]
-        }
-      }
       const isPlan = matTab === 'plan'
-      const isMats = matTab === 'mats'
       const isAi = matTab === 'ai'
+      const isLit = matTab === 'lit'
       const headTitle = materialsHeadTitle(matTab)
       const headTip = materialsHeadTip(matTab)
       const scopeLabel = materialsScopeLabel(chapter, matTab)
@@ -372,29 +462,35 @@
         scope: scopeLabel, scopeTitle: scopeTip,
         // 右栏所有页签都不再重复章节名：当前节在中间编辑区标题、左侧大纲高亮和正文小节标题里已经看得见。
         className: 'wd-side-head',
-        actions: (isPlan || isMats) && chapter ? assistantPackButton(chapter.id) : null,
+        actions: isPlan && chapter ? assistantPackButton(chapter.id) : null,
       })
       const bodyCls = 'wd-mat-body wd-scroll' + (isPlan ? ' is-plan' : '') + (isAi ? ' is-ai' : '')
-      const scrollKey = 'materials-' + matTab
+      const scrollKey = 'materials-' + matTab + (isLit && S.transient.matRefKey ? '-anno' : '')
       const body = chapter
         ? h('div', { class: bodyCls, 'data-scroll-key': scrollKey, 'data-region': 'materials' }, buildMaterialsBody())
         : h('div', { class: bodyCls, 'data-scroll-key': scrollKey }, buildMaterialsBody())
-      // 页签：本节规划（默认，写作时的施工图）/ 本节参考（找相关 + 本节材料）/ 注释；文献统一在 ① 素材「文献」与编辑器引用选择器里管理
+      // 页签：本节规划（默认：找相关 + 规划稿）/ 文献批注（文献列表与批注引用）/ 注释
       let tabs = null
       if (chapter) {
         const planN = boardPlanSections(chapter.id).reduce((sum, sec) => sum + boardColumnAll(sec.node.id).length, 0)
         const tabKey = matTab
         const commentN = commentsOf(chapter).length
-        const refsN = chapterRefMaterials(chapter).count
+        const refsN = (S.data.refs || []).length
         const tabBtn = (key, label, n, tip) => h('button', {
           class: 'wd-mat-tab' + (tabKey === key ? ' on' : ''),
           type: 'button', role: 'tab', title: tip || undefined, 'data-mat-tab': key, 'aria-selected': String(tabKey === key),
-          onClick: () => { if (tabKey === key) return; S.ui.matTab = key; S.transient.citePinnedKeys = []; saveUiPrefs(); refreshRegion('materials-pane'); if (key === 'mats' && typeof writingChatsKickLoad === 'function') setTimeout(() => { try { writingChatsKickLoad() } catch { /* ignore */ } }, 0) },
+          onClick: () => {
+            if (tabKey === key) return
+            S.ui.matTab = key; S.transient.citePinnedKeys = []
+            if (key === 'lit') S.transient.matRefKey = ''
+            saveUiPrefs(); refreshRegion('materials-pane')
+            if (key === 'plan' && typeof writingChatsKickLoad === 'function') setTimeout(() => { try { writingChatsKickLoad() } catch { /* ignore */ } }, 0)
+          },
         }, h('span', null, label), (n === '' || n === null || n === undefined) ? null : h('span', { class: 'wd-mat-tab-n' }, String(n)))
         const showLegacyAi = !(assistantV2Enabled())
-        tabs = h('div', { class: 'wd-mat-tabs', role: 'tablist', 'aria-label': '章节右栏：本节规划 / 本节参考 / 注释' + (showLegacyAi ? ' / AI' : '') },
-          tabBtn('plan', '本节规划', planN, '本节规划：正文 + 行内笔记 / 批注 / 对话链接'),
-          tabBtn('mats', '本节参考', refsN, '本节参考：找相关 + 本节挂的笔记 / 批注 + 继承材料'),
+        tabs = h('div', { class: 'wd-mat-tabs', role: 'tablist', 'aria-label': '章节右栏：本节规划 / 文献批注 / 注释' + (showLegacyAi ? ' / AI' : '') },
+          tabBtn('plan', '本节规划', planN, '本节规划：找相关 + 规划正文 + 行内笔记 / 批注 / 对话链接'),
+          tabBtn('lit', '文献批注', refsN, '文献批注：拖动文献插入夹注；点击文献看批注，拖动批注插入结构化批注引用'),
           tabBtn('comments', '注释', commentN, '本节注释'),
           showLegacyAi ? tabBtn('ai', 'AI', '', 'AI 对话：问这一节 / 问我的笔记') : null,
         )
@@ -413,7 +509,7 @@
       const chapter = hit.node
       const counts = {
         plan: boardPlanSections(chapter.id).reduce((sum, sec) => sum + boardColumnAll(sec.node.id).length, 0),
-        mats: chapterRefMaterials(chapter).count,
+        lit: (S.data.refs || []).length,
         comments: commentsOf(chapter).length,
       }
       for (const btn of rootEl.querySelectorAll('.wd-mat-tab[data-mat-tab]')) {

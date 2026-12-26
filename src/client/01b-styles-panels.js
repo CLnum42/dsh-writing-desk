@@ -616,8 +616,31 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
 .wd-cite-group { display: flex; align-items: center; gap: var(--wd-s-u6); margin: var(--wd-s-3) 0 var(--wd-s-u2); }
 .wd-cite-group-t { font-size: var(--wd-fs-caption); font-weight: 600; color: var(--wd-text2); }
 .wd-cite-grouplink { font-size: var(--wd-fs-caption); }
-/* ③ 本节参考：按小节分组的标题 */
-.wd-mat-group-h { display: flex; align-items: center; gap: var(--wd-s-u6); margin: var(--wd-s-3) var(--wd-s-u2) var(--wd-s-u2); }
-.wd-mat-group-h .wd-mat-count { margin-left: 0; }
-.wd-mat-group-t { font-size: var(--wd-fs-pane); font-weight: 600; color: var(--wd-text2); }
+/* ③ 文献批注：文献列表 → 文献的批注列表（写作时取用文献与批注） */
+.wd-mat-planfind { padding: var(--wd-s-3) var(--wd-s-3) 0; }
+.wd-lit-tools { display: flex; align-items: center; gap: var(--wd-s-u6); padding: 0 var(--wd-s-2) var(--wd-s-u5); }
+.wd-lit-tools .wd-input { flex: 1 1 auto; min-width: 0; }
+.wd-lit-hint { padding: 0 var(--wd-s-2) var(--wd-s-u6); font-size: var(--wd-fs-micro); line-height: 1.5; color: var(--wd-text3); }
+.wd-lit-list { display: flex; flex-direction: column; gap: var(--wd-s-u1); padding: 0 var(--wd-s-2); }
+.wd-lit-item { position: relative; border-radius: var(--wd-r-sm); }
+.wd-lit-row { padding-right: var(--wd-s-u30); cursor: grab; }
+.wd-lit-row:active { cursor: grabbing; }
+.wd-lit-row .s { display: flex; flex-wrap: wrap; align-items: center; gap: var(--wd-s-u5); }
+.wd-lit-sub { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wd-lit-acts { position: absolute; top: var(--wd-s-u4); right: var(--wd-s-u2); display: flex; opacity: 0; transition: var(--wd-t); }
+.wd-lit-item:hover .wd-lit-acts, .wd-lit-item:focus-within .wd-lit-acts { opacity: 1; }
+.wd-lit-anno-head { display: flex; flex-direction: column; gap: var(--wd-s-u3); padding: 0 var(--wd-s-2) var(--wd-s-u6); margin-bottom: var(--wd-s-u5); border-bottom: 1px solid var(--wd-border-soft); }
+.wd-lit-back { align-self: flex-start; display: inline-flex; align-items: center; gap: var(--wd-s-u3); margin-left: 0; }
+.wd-lit-anno-title { font-size: var(--wd-fs-ui); font-weight: 600; color: var(--wd-text); line-height: 1.45; }
+.wd-lit-anno-meta { font-size: var(--wd-fs-micro); color: var(--wd-text3); line-height: 1.4; }
+.wd-lit-anno-actions { display: flex; align-items: center; gap: var(--wd-s-u5); }
+.wd-lit-anno-actions .grow { flex: 1 1 auto; }
+.wd-lit-anno-list { display: flex; flex-direction: column; gap: var(--wd-s-u5); padding: 0 var(--wd-s-2); }
+.wd-lit-anno-entry { position: relative; padding: var(--wd-s-2) var(--wd-s-2) var(--wd-s-2) var(--wd-s-3); border-radius: var(--wd-r-sm); border-left: 2px solid var(--wd-border-soft); background: var(--wd-panel); cursor: grab; transition: var(--wd-t); }
+.wd-lit-anno-entry:hover { background: var(--wd-hover); }
+.wd-lit-anno-entry.dragging { opacity: .55; }
+.wd-lit-anno-quote { font-size: var(--wd-fs-pane); line-height: 1.6; color: var(--wd-text); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.wd-lit-anno-comment { margin-top: var(--wd-s-u2); font-size: var(--wd-fs-pane); line-height: 1.5; color: var(--wd-text2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.wd-lit-anno-foot { display: flex; align-items: center; gap: var(--wd-s-u4); margin-top: var(--wd-s-u3); }
+.wd-lit-anno-foot .grow { flex: 1 1 auto; }
 `

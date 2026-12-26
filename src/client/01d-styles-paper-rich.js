@@ -385,6 +385,8 @@ h3.wd-body-h { font-size: 1.06em; margin-top: var(--wd-s-u10); margin-bottom: va
 .wd-rich-chapter-mount .wd-rich-pm .wd-rd-comment.is-located { background: var(--wd-accent); color: var(--wd-on-accent); box-shadow: 0 0 0 3px var(--wd-accent-soft); transition: background .2s, color .2s, box-shadow .2s; }
 .wd-rich-chapter-mount .wd-rich-pm .wd-rd-cite:hover { background: var(--wd-accent-soft); color: var(--wd-accent); }
 .wd-rich-chapter-mount .wd-rich-pm .wd-rd-cite { display: inline; padding: var(--wd-s-u1) var(--wd-s-u5); margin: 0 var(--wd-s-u1); border-radius: var(--wd-r-xs); background: transparent; color: var(--wd-text2); transition: var(--wd-t); font-size: 0.86em; white-space: nowrap; }
+.wd-rich-chapter-mount .wd-rich-pm .wd-rd-anno { display: inline; padding: var(--wd-s-u1) var(--wd-s-u5); margin: 0 var(--wd-s-u1); border-radius: var(--wd-r-xs); background: var(--wd-accent-soft); color: var(--wd-accent); border-bottom: 1px dashed color-mix(in srgb, var(--wd-accent) 45%, transparent); font-size: .92em; line-height: 1.45; cursor: pointer; box-decoration-break: clone; -webkit-box-decoration-break: clone; transition: var(--wd-t); }
+.wd-rich-chapter-mount .wd-rich-pm .wd-rd-anno:hover { background: color-mix(in srgb, var(--wd-accent) 16%, transparent); border-bottom-style: solid; }
 .wd-rich-chapter-mount .wd-rich-pm .ProseMirror-selectednode { outline: 2px solid var(--wd-accent); outline-offset: 1px; border-radius: var(--wd-r-xs); }
 /* 批次 8：窄屏下三编辑器统一收紧页边距（令牌在窄屏档位整体覆盖，②③④ 一起生效） */
 .wd-root[data-narrow], .wd-root[data-narrow] .wd-app { --wd-paper-px: var(--wd-s-u28); --wd-paper-pt: var(--wd-s-u28); --wd-paper-pb: var(--wd-s-u48); }

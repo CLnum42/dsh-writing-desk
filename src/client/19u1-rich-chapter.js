@@ -94,6 +94,7 @@ async function mountRichChapterEditor(chapter, host, opts = {}) {
         onPaste(payload, oldMarker) { try { return materializePastedComment(current, cid, payload, oldMarker) } catch { return 0 } },
       },
       onChatRefClick: (attrs) => { try { writingOpenChatRef(attrs && attrs.chatId) } catch { /* ignore */ } },
+      onAnnoRefClick: (attrs, _pos, ev) => { try { writingOpenAnnoRef(attrs, ev) } catch { /* ignore */ } },
       onXrefClick: (attrs) => {
         if (!attrs || !attrs.targetId) return
         try { jumpToXrefTarget(attrs.targetId, attrs.label || '') } catch { /* ignore */ }
@@ -234,11 +235,7 @@ async function mountRichChapterEditor(chapter, host, opts = {}) {
       if (!dm) return ''
       if (dm.kind === 'ref') return '插入文献引用'
       if (dm.kind === 'file') return '插入文件名'
-      if (dm.kind === 'annotation') {
-        const note = noteOrAnnoById(String(dm.id || ''))
-        const len = note ? materialInsertText('annotation', note).length : 0
-        return len ? `插入批注摘录 · ${len} 字` : '插入批注摘录'
-      }
+      if (dm.kind === 'annotation') return '插入批注引用'
       if (dm.kind === 'chat') {
         const session = findDropChat(dm.id)
         const len = session ? chatSessionInsertText(session).length : 0
@@ -340,12 +337,21 @@ async function mountRichChapterEditor(chapter, host, opts = {}) {
             }).catch(() => { toast('读取笔记全文失败', 'err') })
           }
         } else if (kind === 'annotation') {
-          const note = noteOrAnnoById(id)
-          const text = note ? materialInsertText('annotation', note) : ''
-          if (text && insertRichEditorPlainText(handle, text, pos)) {
+          const card = noteOrAnnoById(id)
+          const attrs = card && card.kind === 'zotero-annotation' && typeof boardPlanAnnoAttrs === 'function' ? boardPlanAnnoAttrs(id) : null
+          if (attrs && insertRichEditorMarker(handle, 'anno_ref', attrs, pos)) {
+            const key = String(attrs.key || '')
+            if (key && Array.isArray(current.refKeys) && current.refKeys.length && !current.refKeys.includes(key)) current.refKeys = [...current.refKeys, key]
             scheduleSave()
             try { handle.focus() } catch { /* ignore */ }
-            toast('已插入批注摘录 · ⌘Z 可撤销')
+            toast(`已插入批注引用（${attrs.label || '批注'}）· ⌘Z 可撤销`)
+          } else {
+            const text = card ? materialInsertText('annotation', card) : ''
+            if (text && insertRichEditorPlainText(handle, text, pos)) {
+              scheduleSave()
+              try { handle.focus() } catch { /* ignore */ }
+              toast('已插入批注摘录 · ⌘Z 可撤销')
+            }
           }
         } else if (kind === 'chat') {
           const session = findDropChat(id)

@@ -49,6 +49,26 @@ function writingOpenChatRef(chatId) {
   try { void openDetailInBoard('chat', id) } catch { /* ignore */ }
 }
 
+/** 正文档内的批注引用链接：点击弹只读参考预览，「打开详情」切到 ② 大纲右栏的批注详情卡。 */
+function writingOpenAnnoRef(attrs, ev) {
+  const a = attrs || {}
+  const aid = String(a.annotationId || '')
+  const bid = String(a.noteId || '')
+  let card = null
+  try { card = aid && typeof annoCardById === 'function' ? annoCardById(aid) : null } catch { card = null }
+  if (!card && bid) { try { card = annoCardById(bid) } catch { card = null } }
+  if (!card || card.kind !== 'zotero-annotation') { toast('这条批注已不存在', 'warn'); return }
+  const bookId = String(card.bookId || bid || '')
+  const anchorId = String(card.id || aid || '')
+  const anchorEl = ev && ev.target && ev.target.closest ? ev.target.closest('.wd-rd-anno') : null
+  try {
+    openReferencePeek({
+      kind: 'annotation', attrs: a, note: card, anchorEl,
+      onOpenDetail: () => { try { void openDetailInBoard('note', bookId, { anchor: anchorId }) } catch { /* ignore */ } },
+    })
+  } catch { try { void openDetailInBoard('note', bookId, { anchor: anchorId }) } catch { /* ignore */ } }
+}
+
 /** 目标章节：③ 当前章；④ 当前激活的章（没有激活时取第一份有正文的章）。 */
 function writingFindTargetChapter() {
   try {

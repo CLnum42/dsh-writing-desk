@@ -127,6 +127,20 @@
       const hit = findChapter(S.data.outline, S.ui.selectedChapterId)
       if (!hit) { toast('请先选择一个章节', 'warn'); return }
       if (kind === 'ref') { insertCitation(it.key); return }
+      // 批注：插入结构化批注引用节点（anno_ref：引文 + 出处，点击可预览 / 打开批注卡）；无法插入节点时才退回纯文字
+      if (kind === 'annotation' && it && it.kind === 'zotero-annotation' && typeof boardPlanAnnoAttrs === 'function') {
+        const chapter = hit.node
+        const handle = richHandleForMaterial(chapter)
+        const attrs = boardPlanAnnoAttrs(it.id)
+        if (handle && insertRichEditorMarker(handle, 'anno_ref', attrs)) {
+          const key = String(attrs.key || '')
+          if (key && Array.isArray(chapter.refKeys) && chapter.refKeys.length && !chapter.refKeys.includes(key)) chapter.refKeys = [...chapter.refKeys, key]
+          scheduleSave()
+          try { handle.focus() } catch { /* ignore */ }
+          toast(`已插入批注引用（${attrs.label || '批注'}）· ⌘Z 可撤销`)
+          return
+        }
+      }
       // 批次 11：Zotero 笔记整条插入走异步助手（截图占位按需固化替换为 figure 图片块）
       if (kind === 'note' && isZoteroSourcedNote(it)) {
         insertNoteFullIntoChapter(it, { chapter: hit.node, handle: richHandleForMaterial(hit.node) })
