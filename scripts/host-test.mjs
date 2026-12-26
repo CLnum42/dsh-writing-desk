@@ -512,6 +512,16 @@ console.log('revise text len', rev.text.length)
   if (!lastLlmPrompt.includes('【篇幅要求】约 600 字')) throw new Error('章节提示词应写入默认篇幅要求：' + lastLlmPrompt.slice(0, 400))
   const r1 = await preview({ kind: 'chapter', targetId: cid })
   if (!r1.start || !r1.start.context || r1.start.context.lengthHint !== 500 || !lastLlmPrompt.includes('【篇幅要求】约 500 字')) throw new Error('有目标字数的章节应沿用目标字数：' + JSON.stringify(r1.start && r1.start.context))
+  // 续写默认追加：预览字数应按「追加后的完整正文」算，不能把原来 641 字显示成 541（-100）
+  const beforeContinue = '已有正文，保留原句。'
+  await J('PUT', `/projects/${pid}/chapters/${cid}/draft`, { draft: beforeContinue })
+  const raRes = await fetch(`${base}/projects/${pid}/writing-ai/preview`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ provider: 'mock', model: 'mock-fast', actionId: 'chapter.continue', target: { kind: 'chapter', targetId: cid } }) })
+  const raText = await raRes.text()
+  const raEvents = raText.split('\n').filter(l => l.startsWith('data: ')).map(l => JSON.parse(l.slice(6)))
+  const raStart = raEvents.find(e => e.type === 'start')
+  const raDone = raEvents.find(e => e.type === 'done')
+  const afterContinue = `${beforeContinue}\n\n${raDone && raDone.text}`
+  if (!raStart || raStart.defaultApplyMode !== 'append' || !raDone || raDone.wordDelta.before !== countWords(beforeContinue) || raDone.wordDelta.after !== countWords(afterContinue) || raDone.wordDelta.delta !== countWords(afterContinue) - countWords(beforeContinue)) throw new Error('续写预览字数应按追加后的完整文本计算：' + JSON.stringify({ before: beforeContinue, done: raDone, expectAfter: countWords(afterContinue) }))
   if (!lastLlmPrompt.includes('若【补充指示】另有明确字数或篇幅要求，以补充指示为准')) throw new Error('篇幅要求应允许补充指示覆盖')
   const { normalizeChineseQuotes } = await import('../src/shared/smart-quotes.js')
   const pureEn = 'He said "hi" and "bye".'

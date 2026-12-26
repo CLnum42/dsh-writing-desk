@@ -4,7 +4,7 @@ import { normalizeChineseQuotes } from '../shared/smart-quotes.js'
 import { openSse } from '../sse.js'
 import { runAiText } from '../ai-run.js'
 import {
-  resolveWritingTarget, checkActionForState, writingAiPreviewDeltas,
+  resolveWritingTarget, afterValueForState, checkActionForState, writingAiPreviewDeltas,
 } from '../writing-ai-context.js'
 import { prepareWritingAi } from '../writing-ai-prompts.js'
 import { applyWritingAi } from '../writing-ai-apply.js'
@@ -48,7 +48,11 @@ export function createWritingAiHandlers(shared) {
         if (cDelta.unknown.length) warnings.push({ code: 'CITATION_UNKNOWN', message: `出现项目里没有的引用：${cDelta.unknown.join('、')}`, level: 'warn' })
         if (sDelta.removedTotal > 0) warnings.push({ code: 'STRUCTURE_LOST', message: `会丢失结构节点：${Object.keys(sDelta.removedTypes).join('、')}`, level: 'warn' })
         if (!finalText) warnings.push({ code: 'EMPTY_OUTPUT', message: '模型没有返回可用文字', level: 'error' })
-        const afterWords = countWords(finalText)
+        // 续写默认追加：afterWords 要按写回后的完整文本算（与 apply 返回的 wordCount 同口径），
+        // 不能只算本次生成片段，否则会出现「641 → 541（-100）」这种反向字数。
+        const afterWords = state.kind === 'selection'
+          ? countWords(finalText)
+          : countWords(afterValueForState(state, finalText, mode))
         sse.send({
           type: 'done', text: finalText, wordCount: afterWords, charCount: finalText.length,
           context: built.context, citationDelta: cDelta, structureDelta: sDelta,
