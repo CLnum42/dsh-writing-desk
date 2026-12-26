@@ -8,7 +8,8 @@
     /** 用户按 Esc 明确收起过的那一段选区：选区不变就不再弹出来，换一段选区才会重新出现。 */
 
     function selKeyOf(sel) {
-      return `${sel.chapterId}:${sel.start}:${sel.end}:${sel.text.length}`
+      const owner = sel.chapterId || `${sel.sourceKind || ''}:${sel.targetId || ''}`
+      return `${owner}:${sel.start}:${sel.end}:${sel.text.length}`
     }
 
     /** 富文本选区额外带上 ProseMirror 的 from / to：同一段里重复出现的词（如多个“研究”）是可区分的位置，不能当成同一处选区。 */
@@ -215,7 +216,69 @@
       try {
         rect = rectFromCoordsPair(view.coordsAtPos(sel.from), view.coordsAtPos(sel.to))
       } catch { rect = null }
-      return { chapterId: chapter.id, start, end: start + matched.length, text: matched, draft, view, handle: entry.handle, from, to, rect }
+      return { chapterId: chapter.id, sourceKind: 'chapter', targetId: chapter.id, start, end: start + matched.length, text: matched, draft, view, handle: entry.handle, from, to, rect }
+    }
+
+    /** 把任意 ProseMirror 编辑器的当前选区换算成「原文里的选段」；定位不唯一时返回 null。 */
+    function richSelFromView(view, sourceText, extra) {
+      if (!view || !view.state) return null
+      let pmSel = null
+      try { pmSel = view.state.selection } catch { pmSel = null }
+      if (!pmSel || pmSel.empty) return null
+      let text = ''
+      try { text = view.state.doc.textBetween(pmSel.from, pmSel.to, '\n') } catch { text = '' }
+      if (!text || !text.trim()) return null
+      const draft = String(sourceText || '')
+      const tryMatch = cand => {
+        if (!cand || !draft) return -1
+        const first = draft.indexOf(cand)
+        if (first < 0) return -1
+        return draft.indexOf(cand, first + Math.max(1, cand.length)) < 0 ? first : -1
+      }
+      let matched = text
+      let start = tryMatch(matched)
+      if (start < 0) {
+        const lines = text.split('\n').map(x => x.trim()).filter(x => x.length >= 2).sort((a, b) => b.length - a.length)
+        for (const line of lines) { const p = tryMatch(line); if (p >= 0) { start = p; matched = line; break } }
+      }
+      if (start < 0) return null
+      let rect = null
+      try { rect = rectFromCoordsPair(view.coordsAtPos(pmSel.from), view.coordsAtPos(pmSel.to)) } catch { rect = null }
+      return { ...extra, start, end: start + matched.length, text: matched, draft, view, from: pmSel.from, to: pmSel.to, rect }
+    }
+
+    /** 当前笔记详情富文本编辑器里的选区 → 选区对象（sourceKind:'note'）。 */
+    function currentNoteRichSelection() {
+      const st = S.transient.libDetailState
+      if (!st || st.kind !== 'note' || !st.id || !st._richEditor || !st._richEditor.view) return null
+      return richSelFromView(st._richEditor.view, st.content, { sourceKind: 'note', targetId: st.id })
+    }
+
+    /** 当前规划编辑器里的选区 → 选区对象（sourceKind:'plan'）；优先当前激活的那一个。 */
+    function currentPlanRichSelection() {
+      const map = S.transient.boardPlanEditors
+      if (!map || typeof map.entries !== 'function') return null
+      const list = []
+      for (const e of map.values()) {
+        if (e && e.handle && e.handle.view && e.handle.view.dom && e.handle.view.dom.isConnected) list.push(e)
+      }
+      list.sort((a, b) => {
+        const ak = S.transient.boardActivePlanKey === boardPlanKey(a.context, a.nodeId) ? 0 : 1
+        const bk = S.transient.boardActivePlanKey === boardPlanKey(b.context, b.nodeId) ? 0 : 1
+        return ak - bk
+      })
+      for (const e of list) {
+        const hit = findChapter(S.data.outline || [], e.nodeId)
+        const sourceText = hit && hit.node ? String(hit.node.plan || '') : ''
+        const sel = richSelFromView(e.handle.view, sourceText, { sourceKind: 'plan', targetId: e.nodeId, chapterId: e.nodeId })
+        if (sel) return sel
+      }
+      return null
+    }
+
+    /** 任意编辑区的当前选区（笔记详情 / 章节正文 / 规划）。 */
+    function currentAnyRichSelection() {
+      return currentRichSelection() || currentNoteRichSelection() || currentPlanRichSelection()
     }
 
     /** 编辑器失焦：若当前是修订要求输入框（焦点移到浮条输入框），保留；否则收起选区浮条。 */
@@ -236,7 +299,7 @@
       // 正在输入修订要求时焦点已移入浮条里的输入框，编辑器选区事件不应把输入框关掉
       if (S.transient.richSelBarPrompt && S.transient.richSelBarEl) return
       if (S.transient.preview && S.transient.preview.streaming) { hideRichSelectionBar(); return }
-      const sel = currentRichSelection()
+      const sel = currentAnyRichSelection()
       if (!sel) { hideRichSelectionBar(); return }
       if (S.transient.richSelBarEl && S.transient.richSelBarSel && !S.transient.richSelBarPrompt && richSelKeyOf(S.transient.richSelBarSel) === richSelKeyOf(sel)) { positionRichSelBar(); return }
       buildRichSelBar(sel)
@@ -306,48 +369,53 @@
     function buildRichSelBar(sel) {
       hideRichSelectionBar()
       const key = richSelKeyOf(sel)
-      const bar = h('div', { class: 'wd-selbar wd-rich-selbar', role: 'toolbar', 'aria-label': '选区操作：注释 / 引用 / 润色 / AI 改写', dataset: { sel: key } })
+      const isChapter = sel.sourceKind !== 'note' && sel.sourceKind !== 'plan' && !!sel.chapterId
+      const bar = h('div', { class: 'wd-selbar wd-rich-selbar', role: 'toolbar', 'aria-label': '选区操作：注释 / 引用 / AI 写作', dataset: { sel: key } })
       // 点浮条不丢正文选区
       bar.addEventListener('mousedown', e => { if (e.target && e.target.tagName !== 'INPUT') e.preventDefault() })
-      const snapshot = () => ({ chapterId: sel.chapterId, start: sel.start, end: sel.end, text: sel.text, draft: sel.draft, rect: sel.rect })
-      const runRevise = mode => {
-        S.transient.sel = snapshot()
-        const p = reviseSelection(mode, { sel: snapshot() })
-        if (S.transient.preview && S.transient.preview.streaming) hideRichSelectionBar()
-        return p
+      const selRect = () => { try { const r = bar.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height } } catch { return null } }
+      const openAiw = (actionId, autoRun) => {
+        const target = aiwTargetFromSelection(sel)
+        if (!target) { toast('选区位置无法唯一确定，请多选一点上下文后再试', 'warn'); return }
+        const rect = selRect()
+        openAiWritingPanel(target, null, { ...(actionId ? { actionId } : {}), ...(rect ? { rect } : {}), autoRun: !!autoRun })
       }
-      const runPreset = preset => {
-        const selSnap = snapshot()
-        S.transient.sel = selSnap
-        const p = reviseSelection('revise', { sel: selSnap, preset })
-        if (S.transient.preview && S.transient.preview.streaming) hideRichSelectionBar()
-        return p
-      }
-      const selNodeHit = findChapter(S.data.outline || [], sel.chapterId)
-      const selNode = selNodeHit ? selNodeHit.node : (currentDraftRoot() ? currentDraftRoot().node : null)
-      appendChildren(bar, [
+      const selNodeHit = isChapter ? findChapter(S.data.outline || [], sel.chapterId) : null
+      const selNode = selNodeHit ? selNodeHit.node : (isChapter && currentDraftRoot() ? currentDraftRoot().node : null)
+      const nodes = [
         h('span', { class: 'wd-selbar-count', title: `已选「${sel.text.replace(/\s+/g, ' ').trim().slice(0, 24)}…」` }, `已选 ${countWords(sel.text)} 字`),
-        h('button', { class: 'wd-btn wd-btn-sm', type: 'button', title: '在选区末尾插入注释标记，并打开注释卡片', onClick: () => { try { createRichChapterComment(sel.handle, selNode, bar) } catch (e) { toast('插入注释失败：' + (e && e.message ? e.message : '未知错误'), 'err') } } }, ic('comment', 13), '注释'),
-        h('button', { class: 'wd-btn wd-btn-sm', type: 'button', title: '为选中的文字插入或编辑文献引用', onClick: () => { try { openRichReferencePicker(bar, sel.handle, selNode) } catch (e) { toast('插入引用失败：' + (e && e.message ? e.message : '未知错误'), 'err') } } }, ic('book', 13), '引用'),
-        h('button', { class: 'wd-btn wd-btn-sm wd-aw-selask', type: 'button', title: '把选中文字作为「仅这一轮」发给助手（只送这一轮）', dataset: { awSelAsk: '1' }, onClick: () => { try { askAssistantAboutSelection(sel) } catch (e) { toast('加入助手失败：' + (e && e.message ? e.message : '未知错误'), 'err') } } }, ic('spark', 13), '问助手'),
+      ]
+      if (isChapter) {
+        nodes.push(
+          h('button', { class: 'wd-btn wd-btn-sm', type: 'button', title: '在选区末尾插入注释标记，并打开注释卡片', onClick: () => { try { createRichChapterComment(sel.handle, selNode, bar) } catch (e) { toast('插入注释失败：' + (e && e.message ? e.message : '未知错误'), 'err') } } }, ic('comment', 13), '注释'),
+          h('button', { class: 'wd-btn wd-btn-sm', type: 'button', title: '为选中的文字插入或编辑文献引用', onClick: () => { try { openRichReferencePicker(bar, sel.handle, selNode) } catch (e) { toast('插入引用失败：' + (e && e.message ? e.message : '未知错误'), 'err') } } }, ic('book', 13), '引用'),
+          h('button', { class: 'wd-btn wd-btn-sm wd-aw-selask', type: 'button', title: '把选中文字作为「仅这一轮」发给助手（只送这一轮）', dataset: { awSelAsk: '1' }, onClick: () => { try { askAssistantAboutSelection(sel) } catch (e) { toast('加入助手失败：' + (e && e.message ? e.message : '未知错误'), 'err') } } }, ic('spark', 13), '问助手')
+        )
+      }
+      nodes.push(
         h('span', { class: 'wd-selbar-sep', 'aria-hidden': 'true' }),
-        h('button', { class: 'wd-btn wd-btn-sm', type: 'button', title: 'AI 润色选段：只改表达、不改原意（生成后先预览再应用）', onClick: () => runRevise('polish') }, ic('spark', 13), '润色'),
+        h('button', { class: 'wd-btn wd-btn-sm wd-selbar-polish', type: 'button', title: 'AI 润色选段：只改表达、不改原意（生成后先预览再应用）', onClick: () => openAiw('selection.polish', true) }, ic('spark', 13), '润色'),
         h('button', {
-          class: 'wd-btn wd-btn-sm wd-btn-primary', type: 'button', title: 'AI 改写选段（生成后先预览再应用）',
-          'aria-haspopup': 'menu', 'aria-label': 'AI 改写',
+          class: 'wd-btn wd-btn-sm wd-btn-primary wd-selbar-aiw', type: 'button', title: 'AI 写作：按固定动作或自己的要求改这段文字（先预览再应用）',
+          'aria-haspopup': 'menu', 'aria-label': 'AI 写作',
           onClick: e => {
-            const menu = [
-              { label: '按要求修订…', hint: '输入具体要求，如 保留术语、语气更克制', onClick: () => { try { reviseSelection('revise', { sel: snapshot(), instruction: '' }) } catch (err) { toast('修订失败：' + (err && err.message ? err.message : '未知错误'), 'err') } } },
-              { divider: true },
+            const menu = []
+            const preset = [
+              ['selection.academic', '更学术'], ['selection.concise', '压缩'], ['selection.expand', '扩写'],
+              ['selection.argue', '加强论证'], ['selection.flow', '改善衔接'],
             ]
-            for (const key of ['academic', 'concise', 'expand', 'argue', 'flow']) {
-              const item = AI_REVISE_PRESETS[key]
-              if (item) menu.push({ label: item.label, hint: '生成后先预览再应用', onClick: () => runPreset(key) })
-            }
+            for (const [id, label] of preset) menu.push({ label, hint: '生成后先预览再应用', onClick: () => openAiw(id, false) })
+            menu.push({ divider: true })
+            menu.push({ label: '整理成段落', hint: '把口述 / 碎片整理为段落', onClick: () => openAiw('selection.organize_paragraphs', false) })
+            menu.push({ label: '整理成提纲', hint: '整理为分层提纲', onClick: () => openAiw('selection.organize_outline', false) })
+            menu.push({ label: '按要求修订…', hint: '在面板里写下自己的写作要求', onClick: () => openAiw('selection.custom', false) })
+            menu.push({ divider: true })
+            menu.push({ label: '更多动作…', hint: '打开完整 AI 写作面板', onClick: () => openAiw('', false) })
             openMenu(e.currentTarget, menu)
           },
-        }, ic('spark', 13), 'AI 改写', ic('down', 11)),
-      ])
+        }, ic('spark', 13), 'AI 写作', ic('down', 11)),
+      )
+      appendChildren(bar, nodes)
       document.body.appendChild(bar)
       S.transient.richSelBarEl = bar
       S.transient.richSelBarSel = sel

@@ -39,6 +39,7 @@ export const AI_TASK_LABELS = {
   generateProjectMeta: '生成摘要与关键词',
   assistantDigest: '整理素材',
   assistantDraft: '起草本节',
+  writingAiPreview: 'AI 写作',
 }
 
 const CHAPTER_SCOPED = new Set(['generateChapter', 'chapterAudit', 'chapterPlan', 'chapterInsights'])
@@ -69,6 +70,17 @@ function cleanScope(raw) {
     if (typeof raw[key] === 'string' && raw[key].trim()) out[key] = textOf(raw[key]).trim().slice(0, 300)
   }
   return out
+}
+
+function cleanWriting(raw) {
+  if (!raw || typeof raw !== 'object') return undefined
+  const out = {}
+  for (const key of ['actionId', 'targetKind', 'sourceKind', 'targetId', 'applyMode']) {
+    if (typeof raw[key] === 'string' && raw[key].trim()) out[key] = textOf(raw[key]).trim().slice(0, 160)
+  }
+  if (typeof raw.appliedAt === 'string') out.appliedAt = cleanIso(raw.appliedAt)
+  if (typeof raw.undoneAt === 'string') out.undoneAt = cleanIso(raw.undoneAt)
+  return Object.keys(out).length ? out : undefined
 }
 
 /** 规范化单条任务；缺 id / 时间 / 类型的记录直接丢弃。 */
@@ -104,6 +116,7 @@ export function normalizeAiTask(raw) {
     error: clipAiTaskText(error, AI_TASK_ERROR_CHARS),
     contentRedacted,
     scope: contentRedacted ? {} : cleanScope(raw.scope),
+    ...(raw.writing && typeof raw.writing === 'object' ? { writing: cleanWriting(raw.writing) } : {}),
   }
 }
 
@@ -186,12 +199,21 @@ export function aiTaskMetaFor(store, route, params, body) {
   if (!projectId) return null
   const second = cleanId(params && params[1])
   const scope = {}
+  let writing = null
   if (CHAPTER_SCOPED.has(route) && second) scope.chapterId = second
   else if (NOTE_SCOPED.has(route) && second) scope.noteId = second
   if (body && typeof body === 'object') {
     if (typeof body.chapterId === 'string' && body.chapterId.trim()) scope.chapterId = cleanId(body.chapterId)
     if (route === 'revise' && typeof body.chapterTitle === 'string' && body.chapterTitle.trim()) scope.chapterTitle = textOf(body.chapterTitle).trim().slice(0, 200)
     if (route === 'assistantChat' && typeof body.mode === 'string' && body.mode.trim()) scope.mode = cleanId(body.mode)
+    if (route === 'writingAiPreview' && body.target && typeof body.target === 'object') {
+      const t = body.target
+      const srcKind = t.kind === 'selection' ? (t.sourceKind || '') : t.kind
+      const tid = cleanId(t.targetId)
+      if (srcKind === 'note' && tid) scope.noteId = tid
+      else if ((srcKind === 'chapter' || srcKind === 'plan') && tid) scope.chapterId = tid
+      writing = { actionId: cleanId(body.actionId), targetKind: srcKind, targetId: tid, ...(t.kind === 'selection' ? { sourceKind: srcKind } : {}) }
+    }
   }
   if (scope.chapterId && !scope.chapterTitle) {
     const title = chapterTitleOf(store, projectId, scope.chapterId)
@@ -201,7 +223,7 @@ export function aiTaskMetaFor(store, route, params, body) {
     const title = noteTitleOf(store, projectId, scope.noteId)
     if (title) scope.noteTitle = title
   }
-  return { projectId, route, label: AI_TASK_LABELS[route], scope }
+  return { projectId, route, label: AI_TASK_LABELS[route], scope, ...(writing ? { writing } : {}) }
 }
 
 /** 在 AI 任务上下文里执行 handler。没有 store 时退化为直接执行。 */
@@ -259,5 +281,6 @@ export function endAiCall(handle, { text, error, aborted } = {}) {
     error: retainContent ? (errText || (status === 'aborted' ? '已中止' : '')) : '',
     contentRedacted: !retainContent,
     scope: retainContent ? (ctx.scope || {}) : {},
+    ...(ctx.writing ? { writing: ctx.writing } : {}),
   })
 }

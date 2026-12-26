@@ -462,15 +462,15 @@ function boardPlanBuildChrome(hit, sections) {
     title: '跳到 ③ 章节，进入这一节的正文编辑',
     onClick: () => boardPlanGoChapterBody(hit.node),
   })
+  const aiwBtn = buildPlanAiWritingButton(hit.node.id)
   // 顶行并为一行：保存/撤销/重做 + 专注（纯图标在左）｜ 格式工具条 ｜ 主按钮（章节正文）+ 描边次按钮（写作设定）
   // 与 ③ 章节 / ④ 全稿同一槽位语法：右侧固定「主按钮（蓝底）在左、描边次按钮在右」
-  // 左右栏开合不在这里：统一由骑在分隔条 / 贴工作区边缘的边界把手负责（见 19i 的把手渲染）
-  // 批次 3（#13）：大纲是人的思考现场，不再常驻「AI 规划 / 检查大纲」按钮——需要时去助手的「任务 ▾」里对话（检查大纲 / AI 规划）
   const topbar = h('div', { class: 'wd-doc-toolbar wd-chapter-actions wd-plan-toolbar' },
     h('div', { class: 'wd-doc-toolbar-left wd-chapter-actions-left' },
       historyBar,
       h('span', { class: 'wd-doc-sep', 'aria-hidden': 'true' }),
       buildFocusToolbarBtn(),
+      aiwBtn,
     ),
     h('div', { class: 'wd-doc-toolbar-tools', dataset: { docTools: '1' } }, toolbar ? toolbar.el : null),
     h('span', { class: 'grow' }),

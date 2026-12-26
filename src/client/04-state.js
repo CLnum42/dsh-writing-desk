@@ -100,6 +100,7 @@
         inlineLint: false,        // P0-3 行内体检标记：默认关闭；开启后 ③ 正文用细下划线标出术语 / 标点 / 用字问题
         aiChatMode: 'chapter',
         assistantFull: false,     // AI 助手全屏工作台：true 时工作区整屏换成三栏工作台（左对话 / 中对话 / 右范围账本）
+        aiw: { open: false, target: null, targetKey: '', actionId: '', requirement: '', customInstruction: '', applyMode: '', drafts: {} }, // 统一 AI 写作面板配置与按目标草稿
         awStudio: {
           left: true,             // 三栏工作台：左栏（对话列表）是否展开
           right: true,            // 三栏工作台：右栏（范围账本）是否展开
@@ -210,6 +211,7 @@
         richSelBarOff: null,
         richSelBarSel: null,
         richSelBarPrompt: false,
+        aiwTask: null, aiwEl: null, aiwOff: null, aiwAnchor: null, // AI 写作生成 / 预览任务与浮层挂载句柄（仅本次会话）
         aiPopEl: null,
         aiPopOff: null,
         mirrorTimers: new Map(),

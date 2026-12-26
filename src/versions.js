@@ -198,7 +198,7 @@ function replaceChapterNode(nodes, chapterId, nextNode) {
 export function restoreVersionPart(store, id, vid, opts = {}) {
   const chapterId = String((opts && opts.chapterId) || '')
   if (!chapterId || !/^[\w-]+$/.test(chapterId)) throw new HttpError(400, '无效的章节 ID')
-  const scope = opts.scope === 'paragraph' ? 'paragraph' : 'chapter'
+  const scope = opts.scope === 'paragraph' ? 'paragraph' : (opts.scope === 'plan' ? 'plan' : 'chapter')
   const sourceId = String((opts && opts.fromVersionId) || vid)
   if (!/^[\w-]+$/.test(sourceId)) throw new HttpError(400, '无效的版本 ID')
   const snap = store.getVersionSnapshot(id, sourceId)
@@ -226,6 +226,37 @@ export function restoreVersionPart(store, id, vid, opts = {}) {
     versions: store.getVersionIndex(id),
     revision: Number(project && project.outlineRevision) || 0,
     restoredChapterId: chapterId,
+  }
+  if (scope === 'plan') {
+    const pick = ['plan', 'planDoc', 'gist', 'noteIds', 'noteGaps']
+    const merged = { ...curNode, children: curNode.children }
+    for (const key of pick) {
+      if (srcHit.node[key] === undefined) delete merged[key]
+      else merged[key] = srcHit.node[key]
+    }
+    const nextNode = makeChapter(merged)
+    if (curNode.hasDoc === true || store.readChapterDoc(id, chapterId)) {
+      try { nextNode.doc = markdownToRichDoc(curNode.draft || '') } catch { delete nextNode.doc }
+    }
+    if (JSON.stringify(chapterRestoreShape(curNode)) === JSON.stringify(chapterRestoreShape(nextNode))) {
+      return { ...baseResult, unchanged: true, scope, action: 'same' }
+    }
+    const before = createSnapshot(store, id, { reason: 'before-restore' })
+    store.saveOutline(id, replaceChapterNode(chapters, chapterId, nextNode))
+    project.outlineRevision = (Number(project.outlineRevision) || 0) + 1
+    store.saveProject(project)
+    const nextChapters = store.getOutline(id)
+    return {
+      chapters: nextChapters,
+      versions: store.getVersionIndex(id),
+      wordCount: totalWords(nextChapters),
+      revision: project.outlineRevision,
+      restoredChapterId: chapterId,
+      scope,
+      action: 'replace',
+      beforeVersionId: before.id,
+      unchanged: false,
+    }
   }
   if (scope === 'paragraph') {
     const pidx = Number(opts.paragraphIndex)

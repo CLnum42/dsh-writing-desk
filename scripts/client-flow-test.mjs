@@ -857,6 +857,36 @@ function makeFetch() {
       server.aiThreadWrites.push(JSON.parse(JSON.stringify(body)))
       return json({ ok: true, key: body.key, saved: !!(body.messages && body.messages.length), messageCount: (body.messages || []).length, threadCount: rest.length })
     }
+    if (method === 'POST' && p === '/projects/p1/writing-ai/preview') {
+      server.writingPreviewCalls = server.writingPreviewCalls || []
+      server.writingPreviewCalls.push(JSON.parse(JSON.stringify(body || {})))
+      const target = (body && body.target) || {}
+      const kind = target.kind === 'selection' ? 'selection' : (target.kind || 'chapter')
+      const applyOptions = kind === 'selection' ? ['replace_selection', 'insert_after_selection']
+        : kind === 'plan' ? ['replace', 'append', 'new_note']
+          : kind === 'chapter' ? ['replace', 'append', 'new_chapter'] : ['replace', 'append', 'new_note']
+      const out = body && body.actionId === 'selection.custom' ? '按你的要求改后的选段文字。' : 'AI 写回后的正文结果。'
+      return sseResponse([
+        { type: 'start', clientTaskId: (body && body.clientTaskId) || '', actionId: body && body.actionId, targetFingerprint: 'fp_aiw_1',
+          model: 'Mock Fast', context: { targetKind: kind, sourceKind: target.sourceKind || '', chars: 120, truncated: [] },
+          applyOptions, defaultApplyMode: applyOptions[0], outputKind: 'markdown',
+          targetSummary: { kind, sourceKind: target.sourceKind || kind, targetId: target.targetId, title: '第一章' } },
+        { type: 'delta', text: out },
+        { type: 'done', text: out, wordCount: out.length, charCount: out.length,
+          citationDelta: { kept: 0, lost: [], added: [], unknown: [], beforeTotal: 0, afterTotal: 0 },
+          structureDelta: { removedTotal: 0, addedTotal: 0, removedTypes: {}, addedTypes: {} },
+          wordDelta: { before: 20, after: out.length, delta: out.length - 20 }, warnings: [{ code: 'TEST_WARN', message: '测试提醒：写入前请先看预览', level: 'warn' }], truncated: false },
+      ])
+    }
+    if (method === 'POST' && p === '/projects/p1/writing-ai/apply') {
+      server.writingApplyCalls = server.writingApplyCalls || []
+      server.writingApplyCalls.push(JSON.parse(JSON.stringify(body || {})))
+      const target = (body && body.target) || {}
+      const undo = target.kind === 'note' || target.sourceKind === 'note'
+        ? { kind: 'history', noteId: target.targetId, entryId: 'he_aiw' }
+        : { kind: 'version', versionId: 'v_aiw_1', chapterId: target.targetId, scope: target.sourceKind === 'plan' || target.kind === 'plan' ? 'plan' : 'chapter' }
+      return json({ applied: true, updated: { chapterId: target.targetId, revision: 2 }, result: { wordCount: 14 }, undo })
+    }
     const genHit = p.match(/^\/projects\/p1\/chapters\/([\w-]+)\/generate$/)
     if (genHit && method === 'POST') {
       server.genCalls = server.genCalls || []
@@ -1989,7 +2019,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   const oldModel = S.ui.model
   const oldModels = S.data.models
   const oldRefs = S.data.refs
-  const c2node = S.data.outline[1]
+  let c2node = S.data.outline[1]
   const oldDraft2 = c2node.draft
   S.ui.model = { provider: 'mock', model: 'mock-fast' }
   S.data.models = [{ provider: 'mock', model: 'mock-fast', name: 'Mock Fast' }]
@@ -2008,175 +2038,144 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   const ctxInfo = client.aiChapterContextInfo('c1')
   check('P0 浮层本次参考：统计本节及下级挂接笔记与可用文献', !!ctxInfo && ctxInfo.notesTotal === 1 && ctxInfo.refsTotal === 2, ctxInfo)
 
-  // 批次 3 #6：AI 起草卡（续写态）——主按钮「续写预览」+ 次按钮「重写全节…」，无「检查本节」；模型下拉在卡头；材料芯片可点开
-  S.ui.mode = 'write'
-  S.ui.selectedChapterId = 'c2'
-  S.transient.preview = null
-  client.render()
-  await sleep(5)
-  const trigger = host.querySelector('.wd-ai-trigger')
-  fire(trigger, 'click', { target: trigger, currentTarget: trigger })
-  await sleep(5)
-  let pop = doc.body.querySelector('.wd-aipop')
-  check('P0 起草卡（已有正文）：主按钮「续写预览」+ 次按钮「重写全节…」，不再有「检查本节」',
-    !!pop && pop.classList.contains('wd-draftcard')
-      && !!btnByText(pop, '续写预览') && btnByText(pop, '续写预览').classList.contains('wd-btn-primary')
-      && !!btnByText(pop, '重写全节…') && !btnByText(pop, '检查本节') && !btnByText(pop, '从文末续写')
-      && textOf(pop).includes('起草 · 第二章'), pop && textOf(pop))
-  check('P0 起草卡：卡头模型下拉替代旧「本次参考」明细，材料芯片含笔记/文献/目标与缺规划入口',
-    !!pop && !!pop.querySelector('.wd-dc-model') && !pop.querySelector('.wd-model-select') && !pop.querySelector('.wd-aipop-context')
-      && pop.querySelector('.wd-dc-model').value !== ''
-      && !!pop.querySelector('[data-dc-chip="notes"]') && textOf(pop.querySelector('[data-dc-chip="notes"]')).includes('笔记 0 条')
-      && !!pop.querySelector('[data-dc-chip="refs"]') && textOf(pop.querySelector('[data-dc-chip="refs"]')).includes('文献 2 篇')
-      && !!pop.querySelector('[data-dc-chip="target"]') && textOf(pop.querySelector('[data-dc-chip="target"]')).includes('未设目标')
-      && !!pop.querySelector('[data-dc-plan-gap]') && textOf(pop.querySelector('[data-dc-plan-gap]')).includes('去 ② 大纲补两句')
-      && !!pop.querySelector('.wd-dc-mats') && !!pop.querySelector('.wd-dc-mats-list')
-      && textOf(pop).includes('先在预览里确认'),
-    pop && textOf(pop))
-  const dcOutline2 = pop.querySelector('[data-dc-outline]')
-  const dcReq2 = pop.querySelector('.wd-dc-req')
-  const dcLen2 = pop.querySelector('[data-dc-length]')
-  const dcLenOpts2 = Array.from(dcLen2.querySelectorAll('option')).map(o => o.value)
-  const dcLenCustom2 = pop.querySelector('.wd-dc-length-customwrap')
-  check('P0 起草卡（续写）：提纲不预填、placeholder 精简为短句；补充要求为多行短提示；篇幅默认约 800 字且可自定义；引证开关默认开',
-    !!dcOutline2 && dcOutline2.value === '' && String(dcOutline2.placeholder).length <= 16 && !String(dcOutline2.placeholder).includes('（可选）')
-      && !!dcReq2 && dcReq2.tagName === 'TEXTAREA' && String(dcReq2.placeholder).length <= 20
-      && dcLen2.value === '800' && dcLenOpts2.includes('1500') && dcLenOpts2.includes('custom') && !!dcLenCustom2 && dcLenCustom2.hidden
-      && pop.querySelector('[data-dc-cite]').checked === true
-      && textOf(pop.querySelector('.wd-dc-cite')).includes('只用项目文献池的引用'),
-    dcOutline2 && { ph: dcOutline2.placeholder, reqPh: dcReq2 && dcReq2.placeholder, opts: dcLenOpts2, customHidden: dcLenCustom2 && dcLenCustom2.hidden })
-  dcLen2.value = 'custom'
-  fire(dcLen2, 'change', { target: dcLen2 })
-  check('P0 起草卡：篇幅选「自定义…」后出现字数输入框（默认 1000 字，可改 100–4000）',
-    dcLenCustom2 && dcLenCustom2.hidden === false && !!pop.querySelector('[data-dc-length-num]') && pop.querySelector('[data-dc-length-num]').value === '1000')
-  dcLen2.value = '800'
-  fire(dcLen2, 'change', { target: dcLen2 })
-  const ins2 = pop.querySelector('.wd-ai-instruction')
-  ins2.value = '术语统一'
-  fire(ins2, 'input', { target: ins2 })
-  check('P0 补充要求按章节记忆', S.transient.aiInstructionChapterId === 'c2' && S.transient.aiInstruction === '术语统一', [S.transient.aiInstructionChapterId, S.transient.aiInstruction])
-  fire(trigger, 'click', { target: trigger, currentTarget: trigger })
-  await sleep(5)
+  {
+    // 统一「AI 写作」面板：章节顶栏入口 → 配置态 → 预览态 → 写回 → 撤销
+    S.ui.mode = 'write'
+    S.ui.selectedChapterId = 'c2'
+    S.transient.preview = null
+    server.writingPreviewCalls = []
+    server.writingApplyCalls = []
+    client.render()
+    await sleep(5)
+    const trigger = host.querySelector('.wd-ai-trigger')
+    check('章节顶栏入口统一改名为 AI 写作', !!trigger && textOf(trigger).includes('AI 写作') && !textOf(trigger).includes('AI 起草'), trigger && textOf(trigger))
+    fire(trigger, 'click', { target: trigger, currentTarget: trigger })
+    await sleep(5)
+    let aiwPanel = doc.body.querySelector('.wd-aiw-panel')
+    check('AI 写作面板：打开后不再弹旧起草卡，默认配置态、目标为当前章节',
+      !!aiwPanel && !doc.body.querySelector('.wd-aipop') && aiwPanel.dataset.aiwState === 'config'
+        && aiwPanel.dataset.aiwTargetKind === 'chapter' && textOf(aiwPanel).includes('AI 写作')
+        && textOf(aiwPanel).includes('章节正文 · 第二章'),
+      aiwPanel && { state: aiwPanel.dataset.aiwState, txt: textOf(aiwPanel).slice(0, 160) })
+    check('AI 写作面板配置态：固定章节动作齐全（按规划起草 / 续写 / 重写 / 润色 / 自定义）',
+      !!aiwPanel && ['chapter.draft_from_plan', 'chapter.continue', 'chapter.rewrite', 'chapter.polish', 'chapter.custom']
+        .every(id => !!aiwPanel.querySelector(`[data-aiw-action="${id}"]`)),
+      aiwPanel && aiwPanel.querySelectorAll('[data-aiw-action]').map(x => x.dataset.aiwAction))
+    const customBtn = aiwPanel && aiwPanel.querySelector('[data-aiw-action="chapter.custom"]')
+    if (customBtn) { fire(customBtn, 'click', { target: customBtn, currentTarget: customBtn }); await sleep(5) }
+    aiwPanel = doc.body.querySelector('.wd-aiw-panel')
+    const reqBox = aiwPanel && aiwPanel.querySelector('[data-aiw-req]')
+    check('选中「按我的要求写…」后要求框标为必填并记住动作', !!reqBox && S.ui.aiw.actionId === 'chapter.custom'
+      && textOf(aiwPanel).includes('写作要求（必填）'), subReq => subReq)
+    reqBox.value = '只改开头，保留其余段落'
+    fire(reqBox, 'input', { target: reqBox })
+    check('要求按目标记草稿，不改正文', String(S.ui.aiw.customInstruction).includes('只改开头') && S.ui.aiw.drafts[S.ui.aiw.targetKey].customInstruction.includes('只改开头'))
+    const genBtn = aiwPanel.querySelector('[data-aiw-generate]')
+    fire(genBtn, 'click', { target: genBtn, currentTarget: genBtn })
+    await sleep(80)
+    const prevCall = (server.writingPreviewCalls || [])[0]
+    check('生成预览：POST /writing-ai/preview 带章节目标、动作与自定义要求，不走旧 /generate',
+      !!prevCall && prevCall.target.kind === 'chapter' && prevCall.target.targetId === 'c2'
+        && prevCall.actionId === 'chapter.custom' && prevCall.customInstruction === '只改开头，保留其余段落'
+        && (server.genCalls || []).length === 0,
+      prevCall)
+    aiwPanel = doc.body.querySelector('.wd-aiw-panel')
+    check('预览态：展示结果文字、字数变化、警告与写回方式下拉',
+      !!aiwPanel && aiwPanel.dataset.aiwState === 'done'
+        && textOf(aiwPanel.querySelector('[data-aiw-stream]')).includes('AI 写回后的正文结果')
+        && textOf(aiwPanel).includes('字数 20 →')
+        && !!aiwPanel.querySelector('[data-aiw-warnings]') && textOf(aiwPanel).includes('测试提醒')
+        && !!aiwPanel.querySelector('[data-aiw-mode]') && !!aiwPanel.querySelector('[data-aiw-apply]'),
+      aiwPanel && { state: aiwPanel.dataset.aiwState, txt: textOf(aiwPanel).slice(0, 220) })
+    const modeSel = aiwPanel.querySelector('[data-aiw-mode]')
+    modeSel.value = 'append'
+    fire(modeSel, 'change', { target: modeSel })
+    await sleep(5)
+    aiwPanel = doc.body.querySelector('.wd-aiw-panel')
+    const applyBtn = aiwPanel && aiwPanel.querySelector('[data-aiw-apply]')
+    check('切换写回方式写入面板草稿', S.ui.aiw.applyMode === 'append')
+    if (applyBtn) { fire(applyBtn, 'click', { target: applyBtn, currentTarget: applyBtn }); await sleep(80) }
+    const applyCall = (server.writingApplyCalls || [])[0]
+    check('应用：POST /writing-ai/apply 带目标指纹、结果文字、写回方式与动作',
+      !!applyCall && applyCall.targetFingerprint === 'fp_aiw_1' && applyCall.applyMode === 'append'
+        && applyCall.text.includes('AI 写回后的正文结果') && applyCall.actionId === 'chapter.custom',
+      applyCall)
+    aiwPanel = doc.body.querySelector('.wd-aiw-panel')
+    check('应用后：面板变为已写入并给出撤销按钮', !!aiwPanel && aiwPanel.dataset.aiwState === 'applied'
+      && !!aiwPanel.querySelector('[data-aiw-undo]') && textOf(aiwPanel).includes('已写入'),
+      aiwPanel && { state: aiwPanel.dataset.aiwState, txt: textOf(aiwPanel).slice(0, 160) })
+    const undoBefore = calls.length
+    const undoBtn = aiwPanel && aiwPanel.querySelector('[data-aiw-undo]')
+    server.versionPartResult = { chapters: JSON.parse(JSON.stringify(server.outline || [])), revision: 5, restored: { chapterId: 'c2', scope: 'chapter' }, versions: [] }
+    if (undoBtn) { fire(undoBtn, 'click', { target: undoBtn, currentTarget: undoBtn }); await sleep(80) }
+    const undoCall = calls.slice(undoBefore).find(c => c.method === 'POST' && /\/versions\/v_aiw_1\/restore-part$/.test(c.path))
+    check('撤销写入：按版本快照恢复章节并回到已撤销态', !!undoCall && undoCall.body.chapterId === 'c2' && undoCall.body.scope === 'chapter'
+      && !!doc.body.querySelector('.wd-aiw-panel') && doc.body.querySelector('.wd-aiw-panel').dataset.aiwState === 'undone',
+      undoCall && undoCall.body)
+    const closeBtn = doc.body.querySelector('.wd-aiw-close')
+    if (closeBtn) { fire(closeBtn, 'click', { target: closeBtn, currentTarget: closeBtn }); await sleep(5) }
+    check('关闭面板：Esc / 关闭按钮清掉浮层', !doc.body.querySelector('.wd-aiw-panel'))
+    delete server.versionPartResult
 
-  // 切到 c3：补充要求不串章
-  S.ui.selectedChapterId = 'c3'
-  client.render()
-  await sleep(5)
-  const trigger3 = host.querySelector('.wd-ai-trigger')
-  fire(trigger3, 'click', { target: trigger3, currentTarget: trigger3 })
-  await sleep(5)
-  pop = doc.body.querySelector('.wd-aipop')
-  check('P0 切章后不带上上一章的补充要求', !!pop && pop.querySelector('.wd-ai-instruction').value === '', pop && pop.querySelector('.wd-ai-instruction').value)
-  fire(trigger3, 'click', { target: trigger3, currentTarget: trigger3 })
-  await sleep(5)
+    // 选区浮条：一键润色 + ✦ AI 写作 ▾ 菜单（固定动作 + 更多动作），不再打开旧修订输入框
+    const reviseBefore = calls.filter(c => c.method === 'POST' && c.path === '/projects/p1/revise').length
+    client.buildRichSelBar({ chapterId: 'c2', sourceKind: 'chapter', targetId: 'c2', start: 0, end: 5, text: '已经写了', draft: oldDraft2, handle: {}, rect: { top: 100, bottom: 120, left: 20, right: 100 } })
+    await sleep(5)
+    const sbar = doc.body.querySelector('.wd-rich-selbar')
+    const rewriteBtn = sbar ? btnByText(sbar, 'AI 写作') : null
+    check('选区浮条：保留润色，原「AI 改写」改为「AI 写作」菜单', !!sbar && !!btnByText(sbar, '润色') && !!rewriteBtn && !textOf(sbar).includes('AI 改写'), sbar && textOf(sbar))
+    if (rewriteBtn) { fire(rewriteBtn, 'click', { target: rewriteBtn, currentTarget: rewriteBtn }); await sleep(5) }
+    const rewriteMenu = doc.body.querySelector('.wd-menu')
+    check('选区 AI 写作菜单：含固定动作、按要求修订与更多动作',
+      !!rewriteMenu && ['更学术', '压缩', '扩写', '加强论证', '改善衔接', '整理成段落', '整理成提纲', '按要求修订', '更多动作'].every(t => textOf(rewriteMenu).includes(t)), rewriteMenu && textOf(rewriteMenu))
+    const itemCustom = rewriteMenu && [...rewriteMenu.querySelectorAll('.wd-menu-item')].find(x => textOf(x).includes('按要求修订'))
+    if (itemCustom) { fire(itemCustom, 'click', { target: itemCustom, currentTarget: itemCustom }); await sleep(20) }
+    aiwPanel = doc.body.querySelector('.wd-aiw-panel')
+    check('选区「按要求修订…」：打开统一面板并定位选区动作，不弹旧输入框、不直接发旧 /revise',
+      !!aiwPanel && aiwPanel.dataset.aiwTargetKind === 'selection' && aiwPanel.dataset.aiwSourceKind === 'chapter'
+        && S.ui.aiw.actionId === 'selection.custom' && !doc.body.querySelector('.wd-rich-selbar.prompt')
+        && calls.filter(c => c.method === 'POST' && c.path === '/projects/p1/revise').length === reviseBefore,
+      aiwPanel && { kind: aiwPanel.dataset.aiwTargetKind, action: S.ui.aiw.actionId })
+    const selReq = aiwPanel && aiwPanel.querySelector('[data-aiw-req]')
+    if (selReq) { selReq.value = '保留术语，语气更克制'; fire(selReq, 'input', { target: selReq }) }
+    const selGen = aiwPanel && aiwPanel.querySelector('[data-aiw-generate]')
+    if (selGen) { fire(selGen, 'click', { target: selGen, currentTarget: selGen }); await sleep(80) }
+    const selPrev = (server.writingPreviewCalls || []).slice(-1)[0]
+    check('选区预览请求：目标为 selection，带 quote 与前后文定位，动作 selection.custom',
+      !!selPrev && selPrev.target.kind === 'selection' && selPrev.target.sourceKind === 'chapter'
+        && selPrev.target.selection.quote === '已经写了' && selPrev.actionId === 'selection.custom'
+        && selPrev.customInstruction === '保留术语，语气更克制',
+      selPrev && selPrev.target)
+    aiwPanel = doc.body.querySelector('.wd-aiw-panel')
+    const selMode = aiwPanel && aiwPanel.querySelector('[data-aiw-mode]')
+    check('选区写回方式：默认替换选段，另有插到选段后', !!selMode && selMode.value === 'replace_selection'
+      && Array.from(selMode.querySelectorAll('option')).map(o => o.value).join(',') === 'replace_selection,insert_after_selection')
+    const selClose = doc.body.querySelector('.wd-aiw-close')
+    if (selClose) { fire(selClose, 'click', { target: selClose, currentTarget: selClose }); await sleep(5) }
 
-  // 空章（带规划与目标字数）：提纲自动带入规划要点且可改；主按钮唯一「生成预览」；选 800 字 + 关引证 → 请求携带 outline/lengthHint/不引证说明
-  const c1Seed = S.data.outline.find(x => x.id === 'c1')
-  const oldPlanC1 = c1Seed.plan
-  const oldTargetC1 = c1Seed.targetWords
-  c1Seed.plan = '先交代研究背景。再说明研究问题。最后点出研究方法。'
-  c1Seed.targetWords = 1200
-  S.transient.aiPopOutline = ''
-  S.transient.aiPopOutlineChapterId = ''
-  S.ui.selectedChapterId = 'c1'
-  client.render()
-  await sleep(5)
-  const trigger1 = host.querySelector('.wd-ai-trigger')
-  fire(trigger1, 'click', { target: trigger1, currentTarget: trigger1 })
-  await sleep(5)
-  pop = doc.body.querySelector('.wd-aipop')
-  const dcOutline1 = pop && pop.querySelector('[data-dc-outline]')
-  check('P0 空章起草卡：主按钮为「生成预览」且唯一（无续写 / 重写按钮、无检查本节）',
-    !!pop && !!btnByText(pop, '生成预览') && btnByText(pop, '生成预览').classList.contains('wd-btn-primary')
-      && !pop.querySelector('[data-dc-rewrite]') && !btnByText(pop, '续写预览') && !btnByText(pop, '检查本节'),
-    pop && textOf(pop))
-  check('P0 空章起草卡：本节规划整理成编号要点自动带入提纲，芯片显示规划 ✓ 与目标字数，篇幅默认跟随目标',
-    !!dcOutline1 && dcOutline1.value.includes('1. 先交代研究背景') && dcOutline1.value.includes('3. 最后点出研究方法')
-      && !!pop.querySelector('[data-dc-chip="plan"]') && textOf(pop.querySelector('[data-dc-chip="plan"]')).includes('规划 ✓')
-      && textOf(pop.querySelector('[data-dc-chip="target"]')).includes('目标 1200 字')
-      && pop.querySelector('[data-dc-length]').value === 'target'
-      && textOf(pop.querySelector('[data-dc-length]')).includes('跟随目标（1200 字）')
-      && !pop.querySelector('[data-dc-plan-gap]'),
-    dcOutline1 && dcOutline1.value)
-  // 改一句提纲、补充要求、选 800 字、关引证开关 → 生成预览
-  dcOutline1.value = '1. 只写一段\n2. 再写一段'
-  fire(dcOutline1, 'input', { target: dcOutline1 })
-  const req1 = pop.querySelector('.wd-ai-instruction')
-  req1.value = '少用长句'
-  fire(req1, 'input', { target: req1 })
-  const len1 = pop.querySelector('[data-dc-length]')
-  len1.value = '800'
-  fire(len1, 'change', { target: len1 })
-  const cite1 = pop.querySelector('[data-dc-cite]')
-  cite1.checked = false
-  fire(cite1, 'change', { target: cite1 })
-  const genBefore = (server.genCalls || []).length
-  const prim1 = pop.querySelector('[data-dc-primary]')
-  fire(prim1, 'click', { target: prim1, currentTarget: prim1 })
-  await sleep(80)
-  const genLast = (server.genCalls || [])[genBefore]
-  check('P0 起草卡提交：POST /chapters/c1/generate 带 mode=draft、outline（改后提纲）、lengthHint=800、补充要求与「不插引用标记」说明，浮层关闭',
-    !!genLast && genLast.chapterId === 'c1' && genLast.body.mode === 'draft'
-      && genLast.body.outline === '1. 只写一段\n2. 再写一段'
-      && genLast.body.lengthHint === '800'
-      && String(genLast.body.instruction).includes('少用长句') && String(genLast.body.instruction).includes('不要插入任何 [[cite:')
-      && !doc.body.querySelector('.wd-aipop'), genLast)
-  const pv6 = S.transient.preview
-  check('P0 起草卡生成后进入预览：保存 outline/lengthHint 供「重新生成」复用，预览上下文列出作者提纲与篇幅',
-    !!pv6 && pv6.kind === 'generate' && pv6.chapterId === 'c1' && pv6.streaming === false
-      && pv6.outline === '1. 只写一段\n2. 再写一段' && pv6.lengthHint === '800'
-      && String(pv6.text).includes('AI 初稿第一段')
-      && !!pv6.context && pv6.context.outlineIncluded === true && pv6.context.lengthHint === 800,
-    pv6 && { outline: pv6.outline, lengthHint: pv6.lengthHint, context: pv6.context, text: pv6.text })
-  const pvInfo6 = client.previewContextInfo({ context: pv6 && pv6.context, modelLabel: 'Mock Fast', chapterTitle: '第一章' })
-  check('P0 预览上下文信息：作者提纲 ✓ 与「约 800 字」进入摘要与明细',
-    !!pvInfo6 && pvInfo6.summary.includes('作者提纲 ✓') && pvInfo6.summary.includes('约 800 字')
-      && pvInfo6.lines.some(l => l.includes('作者确认的段落提纲')) && pvInfo6.lines.some(l => l.includes('篇幅要求：约 800 字')),
-    pvInfo6)
-  S.transient.preview = null
-  c1Seed.plan = oldPlanC1
-  c1Seed.targetWords = oldTargetC1
-  S.transient.aiPopOutline = ''
-  S.transient.aiPopOutlineChapterId = ''
-  S.transient.aiInstruction = ''
-  S.transient.aiInstructionChapterId = ''
-  client.render()
-  await sleep(5)
+    // 一键润色：直接打开面板并自动生成预览（先预览，仍可改要求 / 返回修改）
+    server.writingPreviewCalls = []
+    client.buildRichSelBar({ chapterId: 'c2', sourceKind: 'chapter', targetId: 'c2', start: 0, end: 5, text: '已经写了', draft: oldDraft2, handle: {}, rect: { top: 100, bottom: 120, left: 20, right: 100 } })
+    await sleep(5)
+    const sbarPolish = doc.body.querySelector('.wd-rich-selbar')
+    const polishBtn = sbarPolish && btnByText(sbarPolish, '润色')
+    if (polishBtn) { fire(polishBtn, 'click', { target: polishBtn, currentTarget: polishBtn }); await sleep(80) }
+    const polishPrev = (server.writingPreviewCalls || [])[0]
+    check('选区一键「润色」：打开面板并自动走统一预览接口 selection.polish',
+      !!polishPrev && polishPrev.actionId === 'selection.polish' && polishPrev.target.kind === 'selection'
+        && doc.body.querySelector('.wd-aiw-panel') && doc.body.querySelector('.wd-aiw-panel').dataset.aiwState === 'done',
+      polishPrev && polishPrev.actionId)
+    const polishClose = doc.body.querySelector('.wd-aiw-close')
+    if (polishClose) { fire(polishClose, 'click', { target: polishClose, currentTarget: polishClose }); await sleep(5) }
+    client.closeSelToolbar()
+    S.transient.aiInstruction = ''
+    S.transient.aiInstructionChapterId = ''
+    client.render()
+    await sleep(5)
 
-  // 选区浮条：保留润色，新增「AI 改写」预设菜单（更学术 / 压缩 / 扩写 / 加强论证 / 改善衔接 / 按要求修订）
-  client.buildRichSelBar({ chapterId: 'c2', start: 0, end: 5, text: '已经写了', draft: oldDraft2, handle: {}, rect: { top: 100, bottom: 120, left: 20, right: 100 } })
-  await sleep(5)
-  const sbar = doc.body.querySelector('.wd-rich-selbar')
-  const rewriteBtn = sbar ? btnByText(sbar, 'AI 改写') : null
-  check('P0 选区浮条：保留润色并增加「AI 改写」菜单按钮', !!sbar && !!btnByText(sbar, '润色') && !!rewriteBtn, sbar && textOf(sbar))
-  if (rewriteBtn) { fire(rewriteBtn, 'click', { target: rewriteBtn, currentTarget: rewriteBtn }); await sleep(5) }
-  const rewriteMenu = doc.body.querySelector('.wd-menu')
-  check('P0 选区 AI 改写菜单：含按要求修订与五个学术改写预设',
-    !!rewriteMenu && ['按要求修订', '更学术', '压缩', '扩写', '加强论证', '改善衔接'].every(t => textOf(rewriteMenu).includes(t)), rewriteMenu && textOf(rewriteMenu))
-  client.closeMenus()
-  // 第 68 轮：章节已有旧补充要求时，「按要求修订…」仍须让用户输入本次要求，不能直接沿用旧要求发起修订
-  S.ui.selectedChapterId = 'c2'
-  S.transient.aiInstructionChapterId = 'c2'
-  S.transient.aiInstruction = '沿用上一轮的旧要求'
-  const revBefore68 = calls.length
-  client.buildRichSelBar({ chapterId: 'c2', start: 0, end: 5, text: '已经写了', draft: oldDraft2, handle: {}, rect: { top: 100, bottom: 120, left: 20, right: 100 } })
-  await sleep(5)
-  const sbar68 = doc.body.querySelector('.wd-rich-selbar')
-  const rewrite68 = sbar68 ? btnByText(sbar68, 'AI 改写') : null
-  if (rewrite68) { fire(rewrite68, 'click', { target: rewrite68, currentTarget: rewrite68 }); await sleep(5) }
-  const menu68 = doc.body.querySelector('.wd-menu')
-  const item68 = menu68 && [...menu68.querySelectorAll('.wd-menu-item')].find(x => textOf(x).includes('按要求修订'))
-  if (item68) { fire(item68, 'click', { target: item68, currentTarget: item68 }); await sleep(20) }
-  const prompt68 = doc.body.querySelector('.wd-rich-selbar.prompt')
-  const promptInput68 = prompt68 && prompt68.querySelector('input')
-  const revCall68 = calls.slice(revBefore68).find(c => c.method === 'POST' && c.path === '/projects/p1/revise')
-  check('第 68 轮：章节已有旧补充要求时，点「按要求修订…」仍弹要求输入框、不直接拿旧要求发起修订',
-    !!prompt68 && !!promptInput68 && !revCall68,
-    { prompt: !!prompt68, input: !!promptInput68, revCall: !!revCall68 })
-  client.closeSelToolbar()
-  S.transient.aiInstruction = ''
-  S.transient.aiInstructionChapterId = ''
-  await sleep(5)
+  }
+
+  c2node = S.data.outline[1]
 
   // 查找结果切换：同一段里重复出现相同词时，选区浮窗仍须跟着最新命中移动，不能停在上一次选中的位置
   {
