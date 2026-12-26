@@ -5282,8 +5282,8 @@ html[lang="en"] .wd-modal textarea { font-family: -apple-system, BlinkMacSystemF
 .wd-aiw-diff-tag.is-del { background: var(--wd-error-soft); color: var(--wd-err); }
 .wd-aiw-diff-tag.is-add { background: var(--wd-ok-soft); color: var(--wd-ok); }
 .wd-aiw-diff-body { white-space: pre-wrap; overflow-wrap: anywhere; }
-.wd-aiw-diff-del { background: var(--wd-error-soft); color: inherit; text-decoration: line-through; }
-.wd-aiw-diff-add { background: var(--wd-ok-soft); color: inherit; text-decoration: none; }
+.wd-aiw-diff-del { background: var(--wd-error-soft); color: var(--wd-err); text-decoration: line-through; }
+.wd-aiw-diff-add { background: var(--wd-diff-add-bg); text-decoration: underline; text-underline-offset: 2px; }
 .wd-note-aiw-btn { flex: none; }
 .wd-plan-aiw-btn { flex: none; }
 @media (prefers-reduced-motion: reduce) { .wd-aiw-act { transition: none; } }
