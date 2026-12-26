@@ -11,6 +11,33 @@ export const DEFAULT_ZOTERO_MCP_URL = config.zoteroMcpUrl
 
 const REQUEST_TIMEOUT_MS = 60000
 const PING_TIMEOUT_MS = 2500
+const MAX_PAGES = 50
+
+// zotero-mcp-plugin 1.10 起 get_collection_items 的默认返回是简表（作者压成字符串、缺卷期页码等）；
+// 显式要齐 mapRef 用到的字段，新旧版本插件都支持 fields 参数。
+const COLLECTION_ITEM_FIELDS = [
+  'creators', 'date', 'abstractNote', 'publicationTitle', 'publisher', 'university', 'bookTitle',
+  'place', 'volume', 'issue', 'pages', 'DOI', 'url', 'citationKey', 'shortTitle', 'language',
+  'tags', 'attachments',
+]
+
+/** 兼容 MCP 返回的两种形态：1.9 及以前是顶层数组，1.10 起是 { pagination, results } 分页包装。 */
+function unwrapList(res, keys = []) {
+  if (Array.isArray(res)) return res
+  if (!res || typeof res !== 'object') return []
+  for (const key of [...keys, 'results', 'data', 'items', 'libraries', 'collections']) {
+    if (Array.isArray(res[key])) return res[key]
+  }
+  return []
+}
+
+function nextOffsetOf(pagination, offset) {
+  if (!pagination || typeof pagination !== 'object') return null
+  if (pagination.hasMore === false) return null
+  const next = Number(pagination.nextOffset)
+  if (!Number.isFinite(next) || next <= offset) return null
+  return next
+}
 
 function parseMcpBody(text) {
   const trimmed = String(text || '').trim()
@@ -146,9 +173,7 @@ export class ZoteroClient {
 
   async getLibraries() {
     const res = await this.callTool('get_libraries', {})
-    if (Array.isArray(res)) return res
-    if (res && Array.isArray(res.libraries)) return res.libraries
-    return []
+    return unwrapList(res, ['libraries'])
   }
 
   async defaultLibraryID() {
@@ -164,9 +189,7 @@ export class ZoteroClient {
     const args = { recursive: true }
     if (libraryID !== undefined) args.libraryID = libraryID
     const res = await this.callTool('get_collections', args)
-    if (Array.isArray(res)) return res
-    if (res && Array.isArray(res.collections)) return res.collections
-    return []
+    return unwrapList(res, ['collections'])
   }
 
   async createCollection(name, { libraryID, parentCollection } = {}) {
@@ -179,15 +202,33 @@ export class ZoteroClient {
 
   async getCollectionItems(collectionKey, { libraryID, limit = 100 } = {}) {
     const out = []
+    const seen = new Set()
     let offset = 0
-    for (let page = 0; page < 50; page++) {
-      const args = { collectionKey, limit, offset }
+    for (let page = 0; page < MAX_PAGES; page++) {
+      const args = { collectionKey, limit, offset, fields: COLLECTION_ITEM_FIELDS }
       if (libraryID !== undefined) args.libraryID = libraryID
-      const res = await this.callTool('get_collection_items', args)
-      const items = Array.isArray(res) ? res : (res?.items || res?.data || [])
-      if (!Array.isArray(items) || items.length === 0) break
-      out.push(...items)
-      if (items.length < limit) break
+      let res
+      try {
+        res = await this.callTool('get_collection_items', args)
+      } catch (error) {
+        // 更旧的插件若不认识 fields 参数，退回默认字段再试一次
+        if (page !== 0 || !args.fields) throw error
+        delete args.fields
+        res = await this.callTool('get_collection_items', args)
+      }
+      const items = unwrapList(res, ['items', 'data'])
+      if (items.length === 0) break
+      let fresh = 0
+      for (const item of items) {
+        if (!item || !item.key || seen.has(item.key)) continue
+        seen.add(item.key)
+        out.push(item)
+        fresh++
+      }
+      const pagination = res && typeof res === 'object' ? (res.pagination || (res.metadata && res.metadata.pagination)) : null
+      const next = nextOffsetOf(pagination, offset)
+      if (next !== null) { offset = next; continue }
+      if (items.length < limit || fresh === 0) break
       offset += items.length
     }
     return out
@@ -236,16 +277,53 @@ export class ZoteroClient {
     return { key, raw: res }
   }
 
+  /**
+   * 把 1.10+ 的批注 / 笔记条目规整回 1.9 时代的形状，避免升级后同步检查把既有笔记误判为「有改动」：
+   * - 笔记：1.10 的 content 是纯文本，旧版是原始 HTML；用 get_content 补回 htmlContent。
+   * - 高亮：1.10 把高亮原文放 content、评论单列 comment；旧版 content 取 comment || text。
+   */
+  async _normalizeAnnotation(entry, libraryID) {
+    if (!entry || typeof entry !== 'object') return entry
+    if (entry.type === 'note') {
+      const content = typeof entry.content === 'string' ? entry.content : ''
+      if (!content.trim() || /^\s*</.test(content)) return entry
+      try {
+        const args = { itemKey: entry.id, mode: 'complete' }
+        if (libraryID !== undefined) args.libraryID = libraryID
+        const res = await this.callTool('get_content', args)
+        const note = res && res.content && Array.isArray(res.content.notes) ? res.content.notes[0] : null
+        const html = note && typeof note.htmlContent === 'string' ? note.htmlContent : ''
+        if (html.trim()) return { ...entry, content: html }
+      } catch { /* 拿不到原始 HTML 时保留纯文本 */ }
+      return entry
+    }
+    if (entry.comment && entry.content && entry.comment !== entry.content) {
+      return { ...entry, content: entry.comment, text: entry.content }
+    }
+    return entry
+  }
+
   async getAnnotations(itemKey, { libraryID, maxTokens = 100000 } = {}) {
-    const args = { itemKey, limit: 200, mode: 'complete' }
-    // Without an explicit budget the MCP falls back to the user's default token budget and
-    // silently drops / cuts annotations (e.g. only 18 of 99 returned, notes cut to 53 chars).
-    if (maxTokens) args.maxTokens = maxTokens
-    if (libraryID !== undefined) args.libraryID = libraryID
-    const res = await this.callTool('get_annotations', args)
-    if (Array.isArray(res)) return res
-    if (res && Array.isArray(res.data)) return res.data
-    return []
+    const collected = []
+    let offset = 0
+    for (let page = 0; page < MAX_PAGES; page++) {
+      const args = { itemKey, limit: 200, mode: 'complete' }
+      if (offset > 0) args.offset = offset
+      // Without an explicit budget the MCP falls back to the user's default token budget and
+      // silently drops / cuts annotations (e.g. only 18 of 99 returned, notes cut to 53 chars).
+      if (maxTokens) args.maxTokens = maxTokens
+      if (libraryID !== undefined) args.libraryID = libraryID
+      const res = await this.callTool('get_annotations', args)
+      const list = unwrapList(res, ['data'])
+      collected.push(...list)
+      const pagination = res && typeof res === 'object' && res.metadata ? res.metadata.pagination : null
+      const next = nextOffsetOf(pagination, offset)
+      if (next === null) break
+      offset = next
+    }
+    const out = []
+    for (const entry of collected) out.push(await this._normalizeAnnotation(entry, libraryID))
+    return out
   }
 
   /** Fetch one annotation/note by id with a large budget (used to repair budget-truncated content). */
@@ -254,8 +332,8 @@ export class ZoteroClient {
     if (maxTokens) args.maxTokens = maxTokens
     if (libraryID !== undefined) args.libraryID = libraryID
     const res = await this.callTool('get_annotations', args)
-    const list = Array.isArray(res) ? res : (res && Array.isArray(res.data) ? res.data : [])
-    return list[0] || null
+    const list = unwrapList(res, ['data'])
+    return list[0] ? this._normalizeAnnotation(list[0], libraryID) : null
   }
 
   /**
