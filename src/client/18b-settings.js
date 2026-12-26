@@ -62,6 +62,7 @@
         ['style-profile', '导出格式'],
         ['terminology', '统一用词'],
         ['project-ai', 'AI 偏好'],
+        ['embedding', '语义向量库'],
       ] },
       { id: 'data', label: '数据', items: [['backup', '备份与同步']] },
       { id: 'other', label: '其他', items: [['shortcuts', '快捷键'], ['about', '关于与诊断']] },
@@ -104,7 +105,7 @@
       'export.pageNumbers': 'exportPageNumbers',
       'export.openAfter': 'exportOpenAfter',
     }
-    const SETTINGS_PROJECT_PANELS = { 'project-info': 1, 'style-profile': 1, terminology: 1, 'project-ai': 1 }
+    const SETTINGS_PROJECT_PANELS = { 'project-info': 1, 'style-profile': 1, terminology: 1, 'project-ai': 1, embedding: 1 }
     /** 设置搜索索引：面板 + 行标签 / 关键词（小写匹配用中文原串）。 */
     const SETTINGS_SEARCH_ENTRIES = [
       { panel: 'appearance', label: '界面语言', text: '语言 English 中文 界面语言 language', key: 'appearance.language' },
@@ -131,9 +132,12 @@
       { panel: 'assistant', label: '助手自动读取项目内材料', text: '助手 自动读取 延伸阅读 权限 上下文 隐私', key: 'assistant.autoRead' },
       { panel: 'assistant', label: 'AI 对话历史随项目保存', text: '对话 历史 保存 隐私', key: 'assistant.retainChats' },
       { panel: 'assistant', label: '项目级助手工作区', text: '工作区 助手 回退 旧入口', key: 'assistant.workspaceV2' },
-      { panel: 'assistant', label: '本地语义检索', text: '本地 embedding 向量 语义检索 LM Studio Ollama 模型 向量缓存 server', key: 'assistant.embeddingEnabled' },
+      { panel: 'assistant', label: '本地向量服务', text: '本地 embedding 向量 语义检索 LM Studio Ollama 模型 server', },
       { panel: 'assistant', label: '本地向量服务地址', text: 'embedding 端点 endpoint 地址 1234 LM Studio', key: 'assistant.embeddingEndpoint' },
       { panel: 'assistant', label: '向量模型名', text: 'embedding 模型 model 名称', key: 'assistant.embeddingModel' },
+      { panel: 'embedding', label: '语义向量库', text: '向量库 向量化 embedding 语义检索 建库 手动 素材 笔记 状态' },
+      { panel: 'embedding', label: '建立 / 更新向量库', text: '建立 更新 重建 重算 进度 中止' },
+      { panel: 'embedding', label: '删除向量库', text: '删除 清空 移除 向量库' },
       { panel: 'assistant', label: 'AI 任务记录', text: '任务 记录 模型调用' },
       { panel: 'export', label: '默认导出格式', text: '导出 word docx markdown md 格式', key: 'export.format' },
       { panel: 'export', label: '默认导出范围', text: '导出 范围 全稿 当前章节 所选章节', key: 'export.scope' },

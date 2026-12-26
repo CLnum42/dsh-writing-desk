@@ -2,7 +2,7 @@
  * 可再生产物的缓存管理。
  *
  * 目录：<dataDir>/derived/index/<pid>.json —— BM25 分词索引缓存；
- *       <dataDir>/derived/embeddings/<pid>.json —— 本地语义检索的来源分块向量缓存（不进项目备份、不进 Git）。
+ *       <dataDir>/derived/embeddings/<pid>.json —— 项目级语义向量库（手动建立 / 更新，不进项目备份、不进 Git）。
  * 旧版 derived/fulltext 目录不会再写入；DELETE /derived 时一并清掉。
  */
 import fs from 'node:fs'
@@ -31,7 +31,7 @@ function dirStats(dir) {
   return { bytes, files }
 }
 
-/** 统计可再生缓存：BM25 索引 + 本地向量缓存（不再报 fulltextCount）。 */
+/** 统计可再生缓存：BM25 索引 + 项目向量库（不再报 fulltextCount）。 */
 export function derivedStats(dataDir) {
   const idx = dirStats(indexCacheDir(dataDir))
   const emb = dirStats(path.join(derivedRoot(dataDir), 'embeddings'))

@@ -27,7 +27,7 @@ function keywordSearchHits(g, q) {
   return hits
 }
 
-/** 关键词 + 语义 RRF 融合（关键词权重 1.0、语义 0.8）；语义未启用 / 失败静默回退关键词。 */
+/** 关键词 + 语义 RRF 融合（关键词权重 1.0、语义 0.8）；项目没有向量库 / 语义失败静默回退关键词。 */
 export async function searchSources(g, query, deps = {}) {
   const q = cleanText(query || '').trim().slice(0, 200)
   if (!q) return { error: 'search_sources 需要 query 关键词。' }
@@ -35,14 +35,21 @@ export async function searchSources(g, query, deps = {}) {
   const kwHits = keywordSearchHits(g, q)
   let semHits = []
   let semState = 'off'
-  if (g.embedding && g.embedding.enabled) {
+  let semStale = 0
+  if (g.embedding) {
     let r
     try {
       const fn = deps.searchSourcesSemantically || searchSourcesSemantically
       r = await fn({ sources: g.sources, query: q, embedding: g.embedding, fetchImpl: deps.fetchImpl })
     } catch (e) { r = { ok: false, error: (e && e.message) || String(e) } }
-    if (r && r.ok) { semHits = Array.isArray(r.hits) ? r.hits : []; semState = 'ok' }
-    else { semState = 'error'; g.embedding.lastError = (r && r.error) || '本地语义检索不可用' }
+    if (r && r.ok) {
+      semHits = Array.isArray(r.hits) ? r.hits : []
+      semStale = Math.max(0, Number(r.stale) || 0)
+      semState = 'ok'
+    } else {
+      semState = 'error'
+      g.embedding.lastError = (r && r.error) || '本地语义检索不可用'
+    }
   }
   const kwBy = new Map()
   kwHits.forEach((h, i) => kwBy.set(h.s.idx, { h, rank: i + 1 }))
@@ -65,10 +72,15 @@ export async function searchSources(g, query, deps = {}) {
   }
   fused.sort((a, b) => b.score - a.score || b.semScore - a.semScore || b.kwScore - a.kwScore || a.s.idx - b.s.idx)
   const top = fused.slice(0, 6)
-  const semNote = semState === 'ok' ? `（关键词 ${kwHits.length} · 语义 ${semHits.length}）` : (semState === 'error' ? '（语义检索不可用，已回退关键词）' : '')
+  const semNote = semState === 'ok'
+    ? `（关键词 ${kwHits.length} · 语义 ${semHits.length}${semStale ? ` · ${semStale} 条来源索引已过期` : ''}）`
+    : (semState === 'error' ? '（语义检索不可用，已回退关键词）' : '')
   g.trace.push({ kind: 'search', text: `搜索来源：“${q}” → 命中 ${top.length} 条${semNote}`, query: q, hits: top.length })
   if (!top.length) {
-    return { text: `在已选来源里没有检索到与「${q}」相关的片段。可以换一个更具体的词，或直接 read_source 打开某条笔记。${semState === 'error' ? '（本地语义检索暂不可用，已只用关键词）' : ''}` }
+    const hint = semState === 'error'
+      ? '（本地语义检索暂不可用，已只用关键词）'
+      : (semStale > 0 ? '（部分来源索引已过期，可在「设置 → 当前项目 → 语义向量库」更新）' : '')
+    return { text: `在已选来源里没有检索到与「${q}」相关的片段。可以换一个更具体的词，或直接 read_source 打开某条笔记。${hint}` }
   }
   const lines = top.map(hit => {
     const s = hit.s

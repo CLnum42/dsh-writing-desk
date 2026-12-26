@@ -3086,6 +3086,8 @@ console.log('zotero import unit ok')
     ['POST', '/fulltext/ocr/test', {}],
     ['GET', '/embedding/settings', null],
     ['PUT', '/embedding/settings', {}],
+    ['GET', '/embedding/status', null],
+    ['DELETE', '/embedding/cache', null],
     ['GET', '/paper-cards', null],
     ['POST', '/paper-cards', {}],
   ]
@@ -3670,7 +3672,7 @@ console.log('zotero import unit ok')
   if (!stAi.settings || stAi.settings.aiTone !== '应用级默认语气') throw new Error('/data/status 未返回应用级 AI 偏好')
   const clrAi = await J('PATCH', '/data/settings', { aiTone: '', aiTerminology: '' })
   if (clrAi.settings.aiTone !== '' || clrAi.settings.aiTerminology !== '') throw new Error('应用级 AI 偏好未清空')
-  // 本地语义检索设置与检测接口（用本地假 /v1/embeddings 服务，不访问外网）
+  // 本地向量服务设置 + 项目级语义向量库接口（用本地假 /v1/embeddings 服务，不访问外网）
   {
     const embSrv = http.createServer((req, res) => {
       let body = ''
@@ -3693,18 +3695,52 @@ console.log('zotero import unit ok')
     const emptyModelRes = await fetch(`${base}/data/settings`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ embeddingModel: '   ' }) })
     if (emptyModelRes.status !== 400) throw new Error('空向量模型名应返回 400')
     const embSaved = await J('PATCH', '/data/settings', { embeddingEnabled: true, embeddingEndpoint: embUrl + '/', embeddingModel: 'fake-embed' })
-    if (!embSaved.settings.embeddingEnabled || embSaved.settings.embeddingEndpoint !== embUrl || embSaved.settings.embeddingModel !== 'fake-embed') throw new Error('向量设置未保存：' + JSON.stringify(embSaved.settings))
+    if (Object.prototype.hasOwnProperty.call(embSaved.settings, 'embeddingEnabled') || embSaved.settings.embeddingEndpoint !== embUrl || embSaved.settings.embeddingModel !== 'fake-embed') throw new Error('向量设置未保存或仍保留总开关：' + JSON.stringify(embSaved.settings))
     const stEmb = await J('GET', '/data/status')
-    if (stEmb.settings.embeddingEndpoint !== embUrl || stEmb.settings.embeddingModel !== 'fake-embed') throw new Error('/data/status 未返回向量设置')
+    if (stEmb.settings.embeddingEndpoint !== embUrl || stEmb.settings.embeddingModel !== 'fake-embed' || Object.prototype.hasOwnProperty.call(stEmb.settings, 'embeddingEnabled')) throw new Error('/data/status 未返回向量设置：' + JSON.stringify(stEmb.settings))
     const embTest = await J('POST', '/embedding/test', { endpoint: embUrl, model: 'fake-embed' })
     if (!embTest.ok || embTest.dim !== 4 || typeof embTest.latencyMs !== 'number') throw new Error('/embedding/test 失败：' + JSON.stringify(embTest))
     const embTestBad = await J('POST', '/embedding/test', { endpoint: 'http://example.com:1234', model: 'fake-embed' })
     if (embTestBad.ok !== false || !embTestBad.error) throw new Error('/embedding/test 应拒绝非本机地址')
-    const embStatus = await J('GET', '/embedding/status')
-    if (embStatus.enabled !== true || embStatus.endpoint !== embUrl || !embStatus.cache || typeof embStatus.cache.files !== 'number') throw new Error('/embedding/status 返回异常：' + JSON.stringify(embStatus))
-    const embClear = await J('DELETE', '/embedding/cache')
-    if (embClear.removed !== true || typeof embClear.bytes !== 'number') throw new Error('/embedding/cache 清理返回异常')
-    await J('PATCH', '/data/settings', { embeddingEnabled: false, embeddingEndpoint: 'http://127.0.0.1:1234', embeddingModel: 'text-embedding-qwen3-embedding-0.6b' })
+
+    // 项目级：空状态 → 手动建库（SSE 进度）→ 状态 ready → 增量更新 → 模型不一致 → 删除
+    const ep = await J('POST', '/projects', { name: '向量库接口测试项目' })
+    const epId = ep.project.id
+    const en1 = await J('POST', `/projects/${epId}/notes`, { title: '翻译笔记', content: '译者在翻译过程中做出取舍与决定。'.repeat(30) })
+    await J('POST', `/projects/${epId}/notes`, { title: '生活笔记', content: '晚餐做番茄炒蛋还是青椒鸡蛋。'.repeat(30) })
+    const es0 = await J('GET', `/projects/${epId}/embedding/status`)
+    if (es0.state !== 'empty' || es0.hasIndex !== false || es0.usable !== false || es0.totalNotes !== 2 || es0.endpoint !== embUrl) throw new Error('空项目向量库状态异常：' + JSON.stringify(es0))
+    const readSse = async res => {
+      const text = await res.text()
+      return text.split('\n\n').map(b => b.split('\n').filter(l => l.startsWith('data:')).map(l => { try { return JSON.parse(l.slice(5).trim()) } catch { return null } }).filter(Boolean)).flat()
+    }
+    const build1Res = await fetch(`${base}/projects/${epId}/embedding/build`, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'text/event-stream' }, body: '{}' })
+    if (!build1Res.ok || !/text\/event-stream/.test(build1Res.headers.get('content-type') || '')) throw new Error('建库接口应返回 SSE：' + build1Res.status)
+    const ev1 = await readSse(build1Res)
+    const start1 = ev1.find(e => e.type === 'start')
+    const progress1 = ev1.filter(e => e.type === 'progress')
+    const done1 = ev1.find(e => e.type === 'done')
+    if (!start1 || !progress1.length || !done1 || done1.ok !== true || done1.notes !== 2 || done1.embeddedNotes !== 2 || !done1.status || done1.status.state !== 'ready') throw new Error('首次建库 SSE 事件异常：' + JSON.stringify(ev1).slice(0, 400))
+    const es1 = await J('GET', `/projects/${epId}/embedding/status`)
+    if (es1.state !== 'ready' || es1.usable !== true || es1.indexedNotes !== 2 || es1.indexedChunks !== done1.chunks || es1.bytes <= 0 || es1.model !== 'fake-embed') throw new Error('建库后状态异常：' + JSON.stringify(es1))
+    const dsEmb = await J('GET', '/derived/status')
+    if (!(dsEmb.embeddingFiles >= 1) || !(dsEmb.embeddingBytes > 0)) throw new Error('derived/status 应统计项目向量库：' + JSON.stringify(dsEmb))
+    const noteId1 = en1.note.id
+    await J('PUT', `/projects/${epId}/notes/${noteId1}`, { content: '译者在翻译过程中做出取舍与决定，并补充了一段新内容。'.repeat(30) })
+    const esStale = await J('GET', `/projects/${epId}/embedding/status`)
+    if (esStale.state !== 'stale' || esStale.changedNotes !== 1 || esStale.pendingNotes !== 1 || esStale.usable !== true) throw new Error('改动笔记后应报 stale：' + JSON.stringify(esStale))
+    const build2Res = await fetch(`${base}/projects/${epId}/embedding/build`, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'text/event-stream' }, body: '{}' })
+    const ev2 = await readSse(build2Res)
+    const done2 = ev2.find(e => e.type === 'done')
+    if (!done2 || done2.ok !== true || done2.embeddedNotes !== 1 || done2.reusedNotes !== 1 || !done2.status || done2.status.state !== 'ready') throw new Error('增量更新 SSE 异常：' + JSON.stringify(ev2).slice(0, 400))
+    await J('PATCH', '/data/settings', { embeddingModel: 'fake-embed-2' })
+    const esMismatch = await J('GET', `/projects/${epId}/embedding/status`)
+    if (esMismatch.state !== 'model_mismatch' || esMismatch.usable !== false || esMismatch.model !== 'fake-embed' || esMismatch.currentModel !== 'fake-embed-2') throw new Error('模型变化后应报 model_mismatch：' + JSON.stringify(esMismatch))
+    await J('PATCH', '/data/settings', { embeddingEndpoint: 'http://127.0.0.1:1234', embeddingModel: 'text-embedding-qwen3-embedding-0.6b' })
+    const delEmb = await J('DELETE', `/projects/${epId}/embedding`)
+    if (delEmb.removed !== true || !(delEmb.bytes > 0)) throw new Error('删除项目向量库返回异常：' + JSON.stringify(delEmb))
+    const esDeleted = await J('GET', `/projects/${epId}/embedding/status`)
+    if (esDeleted.state !== 'empty' || esDeleted.hasIndex !== false) throw new Error('删除后应回到 empty：' + JSON.stringify(esDeleted))
     embSrv.closeAllConnections && embSrv.closeAllConnections()
     await new Promise(r => embSrv.close(r))
   }

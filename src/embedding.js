@@ -1,10 +1,12 @@
 /**
- * 本地向量化（embedding）：OpenAI 兼容 /v1/embeddings 客户端、设置归一化、分块与缓存。
+ * 本地向量库（embedding）：OpenAI 兼容 /v1/embeddings 客户端、设置归一化、分块、
+ * 项目级向量库文件读写与对话期语义召回。
  *
- * 只连接本机服务（默认 LM Studio http://127.0.0.1:1234），不把笔记内容发到外部；
- * 缓存是再生数据，放 <dataDir>/derived/embeddings/<pid>.json，不进备份与 Git。
- * 上层检索（assistant-grounding.js 的 search_sources）只用它做关键词之外的语义补充召回，
- * 失败 / 未启用时静默回退纯关键词；片段仍只是目录，引用必须经 read_source 打开原文。
+ * 只连接本机服务（默认 LM Studio http://127.0.0.1:1234），不把笔记内容发到外部。
+ * 向量库按项目单文件存放在 <dataDir>/derived/embeddings/<pid>.json（可再生数据，不进备份与 Git），
+ * 由用户在「设置 → 当前项目 → 语义向量库」手动建立 / 更新 / 删除（见 embedding-build.js）。
+ * 对话期只在向量库存在、模型匹配时对查询词做一次向量化，并在已选来源里做语义补充召回；
+ * 命中片段仍只是目录，引用必须经 read_source 打开原文。
  */
 import fs from 'node:fs'
 import path from 'node:path'
@@ -14,15 +16,13 @@ import { derivedRoot } from './derived-cache.js'
 
 export const EMBEDDING_DEFAULT_ENDPOINT = 'http://127.0.0.1:1234'
 export const EMBEDDING_DEFAULT_MODEL = 'text-embedding-qwen3-embedding-0.6b'
-const EMBEDDING_CACHE_SCHEMA = 1
-const EMBEDDING_REQUEST_TIMEOUT_MS = 8000
-const EMBEDDING_BATCH_SIZE = 16
-const EMBEDDING_CHUNK_CHARS = 500
-const EMBEDDING_MAX_CHARS_PER_SOURCE = 6000
-const EMBEDDING_MAX_TOTAL_CHARS = 36000
+/** 单条笔记进入向量库的防御性安全上限（全文索引，正常文献全文笔记远低于此值）。 */
+export const EMBEDDING_MAX_NOTE_CHARS = 300000
 export const EMBEDDING_MIN_SCORE = 0.5
 export const EMBEDDING_SEMANTIC_WEIGHT = 0.8
-
+const EMBEDDING_INDEX_SCHEMA = 2
+const EMBEDDING_REQUEST_TIMEOUT_MS = 8000
+const EMBEDDING_CHUNK_CHARS = 500
 const ENDPOINT_MAX = 300
 const MODEL_MAX = 160
 
@@ -134,121 +134,21 @@ export async function testEmbeddingConnection({ endpoint, model, fetchImpl } = {
   }
 }
 
-/* ───────────── 缓存 ───────────── */
+/* ───────────── 分块 / 相似度 / 哈希 ───────────── */
 
-function embeddingCacheDir(dataDir) {
-  return path.join(derivedRoot(dataDir), 'embeddings')
-}
-
-export function embeddingCacheStats(dataDir) {
-  let files = 0
-  let bytes = 0
-  let entries = []
-  try { entries = fs.readdirSync(embeddingCacheDir(dataDir), { withFileTypes: true }) } catch { return { files: 0, bytes: 0 } }
-  for (const e of entries) {
-    if (!e.isFile() || !e.name.endsWith('.json')) continue
-    try {
-      bytes += fs.statSync(path.join(embeddingCacheDir(dataDir), e.name)).size
-      files += 1
-    } catch { /* ignore */ }
-  }
-  return { files, bytes }
-}
-
-export function clearEmbeddingCache(dataDir) {
-  const before = embeddingCacheStats(dataDir)
-  fs.rmSync(embeddingCacheDir(dataDir), { recursive: true, force: true })
-  return { removed: true, ...before }
-}
-
-function cacheFile(dataDir, pid) {
-  const id = String(pid || '').replace(/[^\w-]/g, '')
-  if (!id) return ''
-  return path.join(embeddingCacheDir(dataDir), `${id}.json`)
-}
-
-function emptyCache(model) {
-  return { schema: EMBEDDING_CACHE_SCHEMA, model: String(model || ''), dim: 0, updatedAt: '', sources: {} }
-}
-
-function loadCache(dataDir, pid, model) {
-  const file = dataDir && pid ? cacheFile(dataDir, pid) : ''
-  if (!file) return emptyCache(model)
-  const read = readJsonQuarantined(file, null)
-  const raw = read.value
-  if (!raw || typeof raw !== 'object' || raw.schema !== EMBEDDING_CACHE_SCHEMA) return emptyCache(model)
-  if (String(raw.model || '') !== String(model || '')) return emptyCache(model)
-  const sources = {}
-  if (raw.sources && typeof raw.sources === 'object') {
-    for (const [id, entry] of Object.entries(raw.sources)) {
-      if (!entry || typeof entry !== 'object' || typeof entry.hash !== 'string' || !Array.isArray(entry.chunks)) continue
-      const chunks = []
-      for (const ch of entry.chunks) {
-        if (!Array.isArray(ch) || ch.length < 3) continue
-        const start = Math.max(0, Math.floor(Number(ch[0]) || 0))
-        const end = Math.max(start, Math.floor(Number(ch[1]) || start))
-        const vec = decodeVector(ch[2])
-        if (!vec || !vec.length) continue
-        chunks.push({ start, end, vec })
-      }
-      if (chunks.length) sources[String(id)] = { hash: entry.hash, chunks }
-    }
-  }
-  return { schema: EMBEDDING_CACHE_SCHEMA, model: String(model || ''), dim: Math.max(0, Math.floor(Number(raw.dim) || 0)), updatedAt: raw.updatedAt || '', sources }
-}
-
-function saveCache(dataDir, pid, cache) {
-  const file = dataDir && pid ? cacheFile(dataDir, pid) : ''
-  if (!file) return false
-  const out = { schema: EMBEDDING_CACHE_SCHEMA, model: cache.model, dim: cache.dim, updatedAt: new Date().toISOString(), sources: {} }
-  for (const [id, entry] of Object.entries(cache.sources || {})) {
-    out.sources[id] = { hash: entry.hash, chunks: entry.chunks.map(ch => [ch.start, ch.end, encodeVector(ch.vec)]) }
-  }
-  try { writeJsonAtomic(file, out); return true } catch { return false }
-}
-
-function encodeVector(vec) {
-  const arr = vec instanceof Float32Array ? vec : new Float32Array(vec)
-  return Buffer.from(arr.buffer, arr.byteOffset, arr.byteLength).toString('base64')
-}
-
-function decodeVector(text) {
-  const s = String(text || '')
-  if (!s) return null
-  let buf
-  try { buf = Buffer.from(s, 'base64') } catch { return null }
-  if (!buf.length || buf.length % 4 !== 0) return null
-  const ab = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength)
-  return new Float32Array(ab)
-}
-
-export function cosineSimilarity(a, b) {
-  if (!a || !b || a.length !== b.length || !a.length) return 0
-  let dot = 0
-  let na = 0
-  let nb = 0
-  for (let i = 0; i < a.length; i++) {
-    const x = a[i]
-    const y = b[i]
-    dot += x * y
-    na += x * x
-    nb += y * y
-  }
-  if (!na || !nb) return 0
-  return dot / Math.sqrt(na * nb)
-}
-
-/* ───────────── 分块 ───────────── */
-
-function hashText(text) {
+/** 与建库 / 召回共用的内容哈希（SHA-1）。 */
+export function hashEmbeddingText(text) {
   return crypto.createHash('sha1').update(String(text || '')).digest('hex')
 }
 
-/** 按句读 / 换行切成约 500 字的块；单条来源最多取前 6000 字（关键词检索仍覆盖全文）。 */
+/**
+ * 按句读 / 换行切成约 500 字的块；默认覆盖全文，最多到单条防御上限（30 万字）。
+ * opts.maxChars 仅用于测试或特殊需求压缩范围。
+ */
 export function chunkSourceText(content, opts = {}) {
   const text = String(content || '')
   if (!text.trim()) return []
-  const maxChars = Number(opts.maxChars) > 0 ? Number(opts.maxChars) : EMBEDDING_MAX_CHARS_PER_SOURCE
+  const maxChars = Number(opts.maxChars) > 0 ? Number(opts.maxChars) : EMBEDDING_MAX_NOTE_CHARS
   const chunkChars = Number(opts.chunkChars) > 0 ? Number(opts.chunkChars) : EMBEDDING_CHUNK_CHARS
   const covered = text.slice(0, maxChars)
   const chunks = []
@@ -277,133 +177,152 @@ export function chunkSourceText(content, opts = {}) {
   return chunks
 }
 
-/* ───────────── 语义检索 ───────────── */
-
-/**
- * 保证 sources（至多前 6000 字/条，命中 36000 字预算）的分块向量已在内存缓存里。
- * 返回 { ok, error?, state, changed }；不抛异常（调用方要静默回退关键词）。
- */
-async function ensureChunkVectors(emb, sources, { dataDir, pid, fetchImpl } = {}) {
-  if (!emb._state) emb._state = loadCache(dataDir, pid, emb.model)
-  const state = emb._state
-  const missing = []
-  let usedChars = 0
-  for (const s of sources) {
-    const covered = String(s.content || '').slice(0, EMBEDDING_MAX_CHARS_PER_SOURCE)
-    if (!covered.trim()) continue
-    const hash = hashText(covered)
-    const chunks = chunkSourceText(covered)
-    if (!chunks.length) continue
-    const cached = state.sources[String(s.id)]
-    const have = cached && cached.hash === hash && (!state.dim || cached.chunks.every(ch => ch.vec.length === state.dim))
-      ? cached.chunks
-      : []
-    const haveStarts = new Set(have.map(ch => ch.start))
-    const need = chunks.filter(ch => !haveStarts.has(ch.start))
-    if (!need.length) continue
-    const budgetLeft = EMBEDDING_MAX_TOTAL_CHARS - usedChars
-    if (budgetLeft <= 0) continue
-    // 按字数额度截取本条要新算的块，避免一次把太多内容塞给本地模型
-    const take = []
-    let taken = 0
-    for (const ch of need) {
-      const len = ch.end - ch.start
-      if (taken + len > budgetLeft) break
-      take.push(ch)
-      taken += len
-    }
-    if (!take.length) continue
-    usedChars += taken
-    missing.push({ id: String(s.id), hash, chunks: take, prev: have })
+export function cosineSimilarity(a, b) {
+  if (!a || !b || a.length !== b.length || !a.length) return 0
+  let dot = 0
+  let na = 0
+  let nb = 0
+  for (let i = 0; i < a.length; i++) {
+    const x = a[i]
+    const y = b[i]
+    dot += x * y
+    na += x * x
+    nb += y * y
   }
-  if (!missing.length) return { ok: true, state, changed: false }
-  const inputs = []
-  const slots = []
-  for (const m of missing) {
-    for (const ch of m.chunks) {
-      slots.push({ id: m.id, ch })
-      inputs.push(ch.text)
-    }
-  }
-  let dim = state.dim
-  const fresh = new Map()
-  try {
-    for (let i = 0; i < inputs.length; i += EMBEDDING_BATCH_SIZE) {
-      const batch = inputs.slice(i, i + EMBEDDING_BATCH_SIZE)
-      const r = await embedTexts({ endpoint: emb.endpoint, model: emb.model, input: batch, fetchImpl })
-      if (dim && r.dim !== dim) {
-        // 模型维度变了：旧缓存不可比，清空后重来一次
-        emb._state = emptyCache(emb.model)
-        emb._state.dim = r.dim
-        return { ok: false, error: '向量维度已变化，缓存已清空，请重试', state: emb._state, changed: false, reset: true }
-      }
-      dim = r.dim
-      for (let j = 0; j < batch.length; j++) {
-        const slot = slots[i + j]
-        if (!slot) continue
-        if (!fresh.has(slot.id)) fresh.set(slot.id, [])
-        fresh.get(slot.id).push({ start: slot.ch.start, end: slot.ch.end, vec: r.vectors[j] })
-      }
-    }
-  } catch (e) {
-    return { ok: false, error: errorText(e), state, changed: false }
-  }
-  state.dim = dim
-  for (const m of missing) {
-    const got = fresh.get(m.id) || []
-    if (!got.length) continue
-    const merged = [...m.prev, ...got].sort((a, b) => a.start - b.start)
-    state.sources[m.id] = { hash: m.hash, chunks: merged }
-  }
-  saveCache(dataDir, pid, state)
-  return { ok: true, state, changed: true }
+  if (!na || !nb) return 0
+  return dot / Math.sqrt(na * nb)
 }
 
-/** 后台预热（请求开始即启动，与首轮模型思考重叠）；结果写回 emb._state，失败只记录错误。 */
-export async function warmEmbeddingSources({ sources, embedding, fetchImpl } = {}) {
-  const emb = embedding
-  if (!emb || !emb.enabled || !Array.isArray(sources) || !sources.length) return { ok: true, changed: false }
-  const r = await ensureChunkVectors(emb, sources, { dataDir: emb.dataDir, pid: emb.projectId, fetchImpl })
-  emb.warmResult = r
-  if (!r.ok) emb.lastError = r.error || '语义检索不可用'
-  return r
+/* ───────────── 项目级向量库文件 ───────────── */
+
+function embeddingCacheDir(dataDir) {
+  return path.join(derivedRoot(dataDir), 'embeddings')
 }
 
+function cacheFile(dataDir, pid) {
+  const id = String(pid || '').replace(/[^\w-]/g, '')
+  if (!id) return ''
+  return path.join(embeddingCacheDir(dataDir), `${id}.json`)
+}
+
+function encodeVector(vec) {
+  const arr = vec instanceof Float32Array ? vec : new Float32Array(vec)
+  return Buffer.from(arr.buffer, arr.byteOffset, arr.byteLength).toString('base64')
+}
+
+function decodeVector(text) {
+  const s = String(text || '')
+  if (!s) return null
+  let buf
+  try { buf = Buffer.from(s, 'base64') } catch { return null }
+  if (!buf.length || buf.length % 4 !== 0) return null
+  const ab = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength)
+  return new Float32Array(ab)
+}
+
+/** 读取项目向量库并规整；文件不存在 / schema 不符 / 损坏时返回 null（损坏文件会被隔离为 *.corrupt-*）。 */
+export function loadProjectIndex(dataDir, pid) {
+  const file = dataDir && pid ? cacheFile(dataDir, pid) : ''
+  if (!file) return null
+  const read = readJsonQuarantined(file, null)
+  const raw = read.value
+  if (!raw || typeof raw !== 'object' || raw.schema !== EMBEDDING_INDEX_SCHEMA) return null
+  const dim = Math.max(0, Math.floor(Number(raw.dim) || 0))
+  const sources = {}
+  if (raw.sources && typeof raw.sources === 'object') {
+    for (const [id, entry] of Object.entries(raw.sources)) {
+      if (!id || id === '__proto__' || id === 'constructor' || id === 'prototype') continue
+      if (!entry || typeof entry !== 'object' || typeof entry.hash !== 'string' || !Array.isArray(entry.chunks)) continue
+      const chunks = []
+      for (const ch of entry.chunks) {
+        if (!Array.isArray(ch) || ch.length < 3) continue
+        const start = Math.max(0, Math.floor(Number(ch[0]) || 0))
+        const end = Math.max(start, Math.floor(Number(ch[1]) || start))
+        const vec = decodeVector(ch[2])
+        if (!vec || !vec.length || (dim && vec.length !== dim)) continue
+        chunks.push({ start, end, vec })
+      }
+      if (chunks.length) sources[id] = { hash: entry.hash, chunks }
+    }
+  }
+  return {
+    schema: EMBEDDING_INDEX_SCHEMA,
+    model: String(raw.model || ''),
+    dim,
+    updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : '',
+    sources,
+  }
+}
+
+/** 原子写入项目向量库（先写临时文件再 rename）；返回写入后的文件字节数。 */
+export function saveProjectIndex(dataDir, pid, index) {
+  const file = dataDir && pid ? cacheFile(dataDir, pid) : ''
+  if (!file) throw new Error('无效的数据目录或项目 ID')
+  const out = { schema: EMBEDDING_INDEX_SCHEMA, model: index.model, dim: index.dim, updatedAt: index.updatedAt || new Date().toISOString(), sources: {} }
+  for (const [id, entry] of Object.entries(index.sources || {})) {
+    out.sources[id] = { hash: entry.hash, chunks: entry.chunks.map(ch => [ch.start, ch.end, encodeVector(ch.vec)]) }
+  }
+  writeJsonAtomic(file, out)
+  try { return fs.statSync(file).size } catch { return 0 }
+}
+
+/** 项目向量库文件字节数；未建立返回 0。 */
+export function embeddingIndexBytes(dataDir, pid) {
+  const file = dataDir && pid ? cacheFile(dataDir, pid) : ''
+  if (!file) return 0
+  try { return fs.statSync(file).size } catch { return 0 }
+}
+
+/** 删除项目向量库文件；返回 { removed, bytes }。 */
+export function deleteProjectEmbedding(dataDir, pid) {
+  const file = dataDir && pid ? cacheFile(dataDir, pid) : ''
+  if (!file) return { removed: false, bytes: 0 }
+  let bytes = 0
+  try { bytes = fs.statSync(file).size } catch { return { removed: false, bytes: 0 } }
+  fs.rmSync(file, { force: true })
+  return { removed: true, bytes }
+}
+
+/** 对话期可用向量库：仅当文件存在、schema 有效、模型与当前配置一致、有向量时返回；否则返回 null。 */
+export function loadEmbeddingIndexForChat(dataDir, pid, model) {
+  const idx = loadProjectIndex(dataDir, pid)
+  if (!idx || !idx.dim || idx.model !== String(model || '')) return null
+  if (!Object.keys(idx.sources).length) return null
+  return idx
+}
+
+/* ───────────── 对话期语义召回 ───────────── */
+
 /**
- * 语义召回：对 query 与本轮已选来源分块向量做余弦相似度，每条来源取最相似的一块。
- * 返回 { ok, hits:[{ s, score, start, end }], error? }；命中只用于定位，不能直接引用。
+ * 语义召回：对 query 做一次本地向量化，与本轮已选来源在项目向量库中的分块做余弦相似度。
+ * 只使用“来源当前正文哈希 === 向量库条目哈希”的条目；已改未重建的来源跳过并计入 stale。
+ * 返回 { ok, hits:[{ s, score, start, end }], checked, stale, error? }；不抛异常，失败由调用方静默回退关键词。
  */
 export async function searchSourcesSemantically({ sources, query, embedding, fetchImpl } = {}) {
   const emb = embedding
-  if (!emb || !emb.enabled || !String(query || '').trim() || !Array.isArray(sources) || !sources.length) return { ok: true, hits: [] }
-  const q = String(query).trim()
-  // 捕获本地服务错误前先检查缓存是否有可复用向量；若请求开始时已启动预热，先等它（避免重复算分块）
+  if (!emb || !String(query || '').trim() || !Array.isArray(sources) || !sources.length) return { ok: true, hits: [], checked: 0, stale: 0 }
+  const state = emb.index || loadEmbeddingIndexForChat(emb.dataDir, emb.projectId, emb.model)
+  if (!state) return { ok: true, hits: [], checked: 0, stale: 0 }
+  const candidates = []
+  let stale = 0
+  for (const s of sources) {
+    const text = String(s && s.content || '')
+    if (!text.trim()) { stale += 1; continue }
+    const id = String(s.id)
+    const entry = Object.prototype.hasOwnProperty.call(state.sources, id) ? state.sources[id] : null
+    if (!entry || entry.hash !== hashEmbeddingText(text) || !entry.chunks.length) { stale += 1; continue }
+    candidates.push({ s, entry })
+  }
+  if (!candidates.length) return { ok: true, hits: [], checked: 0, stale }
   try {
-    if (emb.warm && typeof emb.warm.then === 'function') { try { await emb.warm } catch { /* 预热失败时下面会给出错误 */ } }
-    if (emb.warmResult && emb.warmResult.ok === false && !emb.warmResult.reset) return { ok: false, error: emb.warmResult.error || '本地语义检索不可用' }
-    let ensured = await ensureChunkVectors(emb, sources, { dataDir: emb.dataDir, pid: emb.projectId, fetchImpl })
-    if (ensured && ensured.reset && !emb._resetDone) {
-      emb._resetDone = true
-      ensured = await ensureChunkVectors(emb, sources, { dataDir: emb.dataDir, pid: emb.projectId, fetchImpl })
-    }
-    if (ensured && ensured.reset) return { ok: false, error: '向量维度与缓存不一致，已清空缓存' }
-    if (!ensured.ok) return { ok: false, error: ensured.error || '本地语义检索不可用' }
-    const state = emb._state || emptyCache(emb.model)
-    const qr = await embedTexts({ endpoint: emb.endpoint, model: emb.model, input: [q], fetchImpl })
+    const qr = await embedTexts({ endpoint: emb.endpoint, model: emb.model, input: [String(query).trim()], fetchImpl })
     const qv = qr.vectors[0]
-    if (state.dim && qv.length !== state.dim) {
-      emb._state = emptyCache(emb.model)
-      state.dim = qv.length
-      // 维度变化：恢复为仅本条查询可用，回退关键词，下次重算
-      return { ok: false, error: '向量维度与缓存不一致，已清空缓存' }
-    }
-    if (!state.dim) state.dim = qv.length
+    if (!state.dim || qv.length !== state.dim) return { ok: false, error: '向量维度与向量库不一致，请重新建立向量库', checked: candidates.length, stale }
     const hits = []
-    for (const s of sources) {
-      const entry = state.sources[String(s.id)]
-      if (!entry || !entry.chunks.length) continue
+    for (const { s, entry } of candidates) {
       let best = null
       for (const ch of entry.chunks) {
+        if (ch.vec.length !== qv.length) continue
         const score = cosineSimilarity(qv, ch.vec)
         if (!best || score > best.score) best = { score, start: ch.start, end: ch.end }
       }
@@ -412,8 +331,8 @@ export async function searchSourcesSemantically({ sources, query, embedding, fet
       }
     }
     hits.sort((a, b) => b.score - a.score || a.s.idx - b.s.idx)
-    return { ok: true, hits }
+    return { ok: true, hits, checked: candidates.length, stale }
   } catch (e) {
-    return { ok: false, error: errorText(e) }
+    return { ok: false, error: errorText(e), checked: candidates.length, stale }
   }
 }

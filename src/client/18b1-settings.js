@@ -315,15 +315,10 @@
           row('项目级助手工作区', '', assistantV2Ck, 'assistant.workspaceV2'),
         ]))
 
-        // 本地语义检索（可选）：写作台只连本机 OpenAI 兼容 /v1/embeddings 服务，不打包模型
+        // 本地向量服务（只存地址 / 模型）：写作台只连本机 OpenAI 兼容 /v1/embeddings 服务，不打包模型；
+        // 向量库改由「当前项目 → 语义向量库」手动建立 / 更新，对话不再自动触发向量化。
         const embDefaults = { endpoint: 'http://127.0.0.1:1234', model: 'text-embedding-qwen3-embedding-0.6b' }
         const embCfg = (data && data.settings) || {}
-        const embCk = sw(embCfg.embeddingEnabled === true, { appEmbeddingEnabled: '1' }, '启用本地语义检索')
-        embCk.addEventListener('change', async () => {
-          const want = !!embCk.checked
-          const ok = await patchDataSettings({ embeddingEnabled: want }, want ? '已开启本地语义检索（「搜索来源」将补充语义召回）' : '已关闭本地语义检索')
-          if (!ok) embCk.checked = !want
-        })
         const embEndpointIn = h('input', { class: 'wd-input', type: 'text', maxlength: '300', spellcheck: 'false', autocomplete: 'off', dataset: { appEmbeddingEndpoint: '1' }, placeholder: embDefaults.endpoint })
         embEndpointIn.value = embCfg.embeddingEndpoint || embDefaults.endpoint
         wireText(embEndpointIn, v => {
@@ -359,35 +354,18 @@
           }
           embTestBtn.disabled = false
         })
-        const embCacheOut = h('span', { class: 'wd-form-hint', dataset: { appEmbeddingCacheInfo: '1' } }, '向量缓存：读取中…')
-        const embClearBtn = h('button', { class: 'wd-btn wd-btn-sm wd-btn-ghost', type: 'button', dataset: { appEmbeddingClearCache: '1' } }, '清理向量缓存')
-        const refreshEmbCache = async () => {
-          try {
-            const r = await api('/embedding/status')
-            const c = (r && r.cache) || { files: 0, bytes: 0 }
-            embCacheOut.textContent = `向量缓存：${Number(c.files) || 0} 个文件 · ${fmtSize(Number(c.bytes) || 0)}`
-          } catch { embCacheOut.textContent = '向量缓存：读取失败' }
-        }
-        embClearBtn.addEventListener('click', async () => {
-          embClearBtn.disabled = true
-          try {
-            const r = await api('/embedding/cache', { method: 'DELETE' })
-            noteSaved(`已清理本地向量缓存（${fmtSize(Number(r && r.bytes) || 0)}）`)
-            await refreshEmbCache()
-          } catch (e) {
-            setStatus('清理向量缓存失败：' + ((e && e.message) || '未知错误'), 'wd-err-text')
-          }
-          embClearBtn.disabled = false
-        })
-        refreshEmbCache()
-        frag.appendChild(sec('本地语义检索', [
-          row('启用本地语义检索', '在「搜索来源」中补充语义召回；关键词仍是主检索，未启用或服务不可用时自动只用关键词', embCk, 'assistant.embeddingEnabled'),
+        const embPanelChildren = [
           h('div', { class: 'wd-set-field', dataset: { settingKey: 'assistant.embeddingEndpoint' } }, h('label', null, '本地向量服务地址（仅支持本机）'), embEndpointIn),
           h('div', { class: 'wd-set-field', dataset: { settingKey: 'assistant.embeddingModel' } }, h('label', null, '向量模型名'), embModelIn),
           h('div', { class: 'wd-set-inline' }, embTestBtn, embTestOut),
-          h('div', { class: 'wd-set-inline' }, embClearBtn, embCacheOut),
-          h('p', { class: 'wd-form-hint' }, '只连接本机 OpenAI 兼容 /v1/embeddings 服务（如 LM Studio / Ollama）；全部在本机完成，不把笔记内容发到外部。首次检索会按需计算向量并缓存到 derived/embeddings（不进备份与 Git）；单条来源最多索引前 6000 字，关键词检索仍覆盖全文。'),
-        ]))
+        ]
+        if (S.data.project) {
+          embPanelChildren.push(h('div', { class: 'wd-set-inline' },
+            h('button', { class: 'wd-btn wd-btn-sm wd-btn-ghost', type: 'button', dataset: { assistantOpenProjectEmbedding: '1' }, onClick: () => go('embedding') }, '管理本项目的向量库 →'),
+          ))
+        }
+        embPanelChildren.push(h('p', { class: 'wd-form-hint' }, '这里只保存本机 OpenAI 兼容 /v1/embeddings 服务（如 LM Studio / Ollama）的地址与模型名；全部在本机完成，不把笔记内容发到外部。向量库请在「当前项目 → 语义向量库」手动建立 / 更新：项目已有向量库且模型一致时，助手对话自动补充语义召回；没有向量库或模型已变时只用关键词检索。'))
+        frag.appendChild(sec('本地向量服务', embPanelChildren))
         frag.appendChild(sec('任务与记录', [
           h('div', { class: 'wd-set-inline' },
             h('button', { class: 'wd-btn wd-btn-sm', type: 'button', dataset: { aiOpenTasks: '1' }, onClick: () => { openAiTasksModal() } }, ic('spark', 13), '查看 AI 任务记录…'),

@@ -284,7 +284,7 @@
           try { assistantV2PrefChanged(patch.assistantWorkspaceV2 === true) } catch { /* ignore */ }
           patchDataSettings({
             aiTone: patch.aiTone || '', aiTerminology: patch.aiTerminology || '', aiRetainChats: patch.aiRetainChats !== false,
-            embeddingEnabled: false, embeddingEndpoint: 'http://127.0.0.1:1234', embeddingModel: 'text-embedding-qwen3-embedding-0.6b',
+            embeddingEndpoint: 'http://127.0.0.1:1234', embeddingModel: 'text-embedding-qwen3-embedding-0.6b',
           }, '已恢复默认设置')
         }
         renderPanel()
@@ -403,6 +403,7 @@
           case 'style-profile': return buildStyleProfilePanel()
           case 'terminology': return buildTerminology()
           case 'project-ai': return buildProjectAi()
+          case 'embedding': return buildProjectEmbeddingPanel()
           case 'backup': return buildBackup()
           case 'shortcuts': return buildShortcuts()
           case 'about': return buildAbout()

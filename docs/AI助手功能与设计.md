@@ -19,7 +19,7 @@
 | 素材详情「就这条问助手」 | 打开全屏助手，把该素材摘录放入「仅这一轮」并聚焦输入框。 |
 | 正文 / 规划选区浮条「问助手」 | 把选中文字放入「仅这一轮」并聚焦输入框（不自动切走当前写作位置）。 |
 | ②③「本节材料包」 | **新建**一段对话，写作上下文设为该章，来源设为该章挂接的研究笔记；保证写作正文开，继承上一会话的网页搜索开关。 |
-| 设置 → 助手 | 默认模型、语气 / 术语、是否随项目保存 AI 对话与内容、本地语义检索（本机 embedding 服务与模型）；关闭「项目级助手工作区」会回退旧版 AI 抽屉（不删除已有对话 / 成果，默认不使用）。 |
+| 设置 → 助手 | 默认模型、语气 / 术语、是否随项目保存 AI 对话与内容、本地向量服务（地址、模型名与测试连接；向量库在「当前项目 → 语义向量库」手动管理）；关闭「项目级助手工作区」会回退旧版 AI 抽屉（不删除已有对话 / 成果，默认不使用）。 |
 
 ## 3. 全屏工作台
 
@@ -97,7 +97,7 @@
 
 - `context` 存在即走 grounding 路径（`buildAssistantGrounding` → `runGroundingRoute`）；不带 `context` 的旧请求走旧 workspace 检索路径，仅供旧回退和兼容调用，全屏助手不使用。
 - 服务端只从 `store` 重建可读材料，不信任客户端传入的正文：
-  - `sources`：按 ID 取项目里仍存在、非批注、正文非空的笔记，上限 60；单条最多取前 120,000 字。来源标题优先一级标题，组名为文献短名。
+  - `sources`：按 ID 取项目里仍存在、非批注、正文非空的笔记，上限 60；单条最多 300,000 字（与向量库单条索引上限一致）。来源标题优先一级标题，组名为文献短名。
   - `writing`：按对象取当前章 / 指定章（`chapter` / `subtree` / `selection` 取目标章，`chapters` 取 `targetIds`，`full` 取全书目录）的正文与规划；关闭时完全不读取正文 / 规划。
   - `attachments`：最多 6 条，每条摘录截到 2,000 字，作为本轮已读固定片段分配 `[R#]`，不计入来源数、不写入 `scope`。
   - `webSearch`：只决定是否允许网页工具，默认 `false`。
@@ -109,7 +109,7 @@
 
 - **先目录后原文**：有来源时先给 `[S#]` 索引（标题、所属文献、字数、标签、60 字摘要预览），并明确「索引是目录，不是证据，不能直接引用」；涉及来源内容必须先用 `read_source` 取得原文。
 - **小语料预读**：来源数 ≤3 且总字数 ≤3,000 字时，直接把全文作为已读原文带入并分配 `[R#]`，省去首轮工具调用。
-- **本地语义检索（可选）**：设置 → 助手启用且本机向量服务可用时，在请求开始时后台为已选来源按需向量化；`search_sources` 才使用语义召回。只能连本机服务，不改变来源范围、不改变引用规则，也不用于旧 workspace 检索。
+- **本地语义向量库（可选，手动建立）**：不在对话请求时向量化或预热；只有项目已建有向量库且模型与「设置 → 助手 → 本地向量服务」一致时，`search_sources` 才对查询词做一次 embedding 并补充语义召回。只能连本机服务，不改变来源范围、不改变引用规则，也不用于旧 workspace 检索。
 - **写作正文块**：打开时给章节目录与当前直接对象片段（规划最多 800 字，直接对象正文合计最多 6,000 字），标明「作者自己的文字，不是外部证据，不要配 `[R#]`」；全稿等非直接对象只给目录，需要时用 `read_writing` 读单章。
 - **网页搜索块**：只在开关打开时可用；搜索结果只是线索，引用前必须 `open_webpage` 打开核对，网页引用使用独立 `[W#]`，最终转成 Markdown 链接，不混入 `[R#]`。
 - **历史与问题**：只带最近 8 条历史（每条压缩空白后最多 500 字）与当前问题；轨迹、旧工具结果、旧引用索引不回灌。
@@ -121,7 +121,7 @@
 
 | 工具 | 作用 | 权限 | 关键限制 |
 | --- | --- | --- | --- |
-| `search_sources` | 在已选来源里找相关片段（关键词为主，可选本地语义补充；返回 `[S#]` 片段，**不能直接引用**） | 仅已选来源 | 关键词子串匹配 + 已启用的本地 embedding 混合召回，最多返回 6 条片段；不写引用号 |
+| `search_sources` | 在已选来源里找相关片段（关键词为主，可选本地语义补充；返回 `[S#]` 片段，**不能直接引用**） | 仅已选来源 | 关键词子串匹配 + 项目已有且模型匹配的本地向量库语义补充，最多返回 6 条片段；不写引用号 |
 | `read_source` | 打开某条已选笔记原文，返回 `[R#]` | 仅已选来源 | 每次最多 2,000 字，可用 `offset` 续读；本轮累计读数上限 12,000 字、最多 12 条引用 |
 | `read_writing` | 读取写作章节目录里某章的规划与正文 | 仅写作正文开时 | 规划最多 1,200 字、正文最多 4,000 字；不分配 `[R#]` |
 | `web_search` | 联网搜索，返回线索与 `W1…` 结果编号 | 仅网页搜索开时 | 每轮最多 3 次；只发关键词；结果只是线索 |
@@ -130,13 +130,14 @@
 - **循环上限**：最多 3 轮工具调用，每轮最多执行 4 个调用；最终轮流式输出，不展示工具 JSON；前缀缓冲避免 `wd-tool` 代码块泄露进回答 delta；异常工具结果以 `{error}` 回填给模型。
 - **零可读材料**：来源为空、写作正文关或无内容、网页搜索关、无「仅这一轮」附件时，不调用模型，直接提示「当前没有可读材料……」并返回空的 `trace` / `refs`。
 
-### 4.4 本地语义检索（可选，默认关）
+### 4.4 项目级语义向量库（手动建立）
 
-- 写作台不打包模型、不调用外部 API：只连本机 OpenAI 兼容 `/v1/embeddings` 服务（默认 `http://127.0.0.1:1234`，如 LM Studio；默认模型 `text-embedding-qwen3-embedding-0.6b`），地址只接受 localhost / 127.0.0.1 / ::1。
-- 设置 → 助手 →「本地语义检索」：启用开关、服务地址（仅本机）、模型名、「测试连接」、「清理向量缓存」与缓存占用；`PATCH /data/settings` 保存，非法地址 / 空模型返回 400 `SETTING_INVALID`。设置存在 `<dataDir>.backup-settings.json`（`embeddingEnabled / embeddingEndpoint / embeddingModel`）。
-- **适用范围只有全屏助手的 `search_sources`**。启用后请求一开始就在后台按需为已选来源分块向量化（约 500 字 / 块；单条最多前 6,000 字；单次检索预算 36,000 字），与首轮模型思考并行，不阻塞首轮提示词；缓存写 `<dataDir>/derived/embeddings/<pid>.json`，按模型 + 内容哈希失效，不进备份与 Git。
-- **融合与降级**：关键词子串匹配仍是主检索（RRF 权重 1.0），语义召回（余弦阈值 0.5，权重 0.8）只做补充，每条来源取最相似块定位；未启用、服务未启动、超时（8 秒）或返回异常时静默回退纯关键词，`trace` 的搜索事件注明关键词 / 语义命中数或「语义检索不可用，已回退关键词」。语义命中仍只是目录片段，不分配 `[R#]`，引用必须 `read_source` 打开原文。
-- 接口：`GET /embedding/status`（当前设置 + 向量缓存文件数 / 字节）、`POST /embedding/test`（用传入或已保存地址 / 模型发探针，返回 `{ok, dim, latencyMs, model}` 或 `{ok:false, error}`）、`DELETE /embedding/cache`（只清 `derived/embeddings/`）。
+- **与对话解耦**：向量化只在「设置 → 当前项目 → 语义向量库」由用户手动建立 / 更新 / 删除；对话请求不触发向量化、不做后台预热。对话开始时自动检测本项目是否已有可用向量库，有且模型匹配才用，否则仍走关键词检索。
+- **本地服务设置**：写作台不打包模型、不调用外部 API：只连本机 OpenAI 兼容 `/v1/embeddings` 服务（默认 `http://127.0.0.1:1234`，如 LM Studio；默认模型 `text-embedding-qwen3-embedding-0.6b`），地址只接受 localhost / 127.0.0.1 / ::1。「设置 → 助手 → 本地向量服务」只保留服务地址、模型名和「测试连接」；`PATCH /data/settings` 保存 `embeddingEndpoint / embeddingModel`，非法地址 / 空模型返回 400 `SETTING_INVALID`。设置存在 `<dataDir>.backup-settings.json`；旧的 `embeddingEnabled` 字段读取时忽略、保存不再回写，已无总开关。
+- **索引范围**：本项目全部「研究笔记」（非批注且正文非空的笔记，含文献全文 Markdown 笔记）；不索引正文、批注和文献题录。每项目只维护一份向量库 `<dataDir>/derived/embeddings/<pid>.json`（schema 2，可再生，不进备份与 Git）。单条笔记全文索引（约 500 字 / 块），只设 300,000 字防御性安全上限，不按字数截断。
+- **建立 / 更新 / 删除**：面板状态为 `empty`（未建立）/ `ready`（可用）/ `stale`（有改动待更新）/ `model_mismatch`（模型或维度变化需重建）。更新按内容哈希复用未变动条目的向量，只重算新增 / 改动条目、移除已删条目；无改动时不发请求。建库走 SSE 上报 `start / progress / done / cancelled / error`，可中止；全部成功后一次原子覆盖，失败或中止不破坏旧向量库。
+- **对话期语义召回**：只有向量库存在、模型匹配且有索引条目时，才对查询词调用一次本机 embedding；只在已选来源内补充召回，且仅使用「来源当前正文哈希 === 索引条目哈希」的条目，已改但尚未重建的来源跳过并在 `trace` 注明索引已过期。关键词子串匹配仍是主检索（RRF 权重 1.0），语义召回（余弦阈值 0.5，权重 0.8）只做补充，每条来源取最相似块定位；没有向量库、模型不一致、服务未启动、超时（8 秒）或返回异常时静默回退纯关键词，`trace` 的搜索事件注明关键词 / 语义命中数或「语义检索不可用，已回退关键词」。语义命中只是目录片段，不分配 `[R#]`，引用必须 `read_source` 打开原文。
+- **接口**：`POST /embedding/test`（用传入或已保存地址 / 模型发探针，返回 `{ok, dim, latencyMs, model}` 或 `{ok:false, error}`）、`GET /projects/:pid/embedding/status`（项目向量库状态与统计）、`POST /projects/:pid/embedding/build`（SSE 手动建库 / 增量更新）、`DELETE /projects/:pid/embedding`（删除本项目向量库）。旧 `GET /embedding/status` 与 `DELETE /embedding/cache` 已移除。
 
 ### 4.5 流式协议与核验
 
@@ -170,7 +171,8 @@
 | `PATCH / DELETE /projects/:pid/assistant/sessions/:sid/messages/:mid` | 编辑 / 删除消息（空内容拒绝、标已编辑；带 `baseRevision`）。 |
 | `POST /projects/:pid/assistant/artifacts`、`PATCH / DELETE .../artifacts/:aid` | 成果卡的创建 / 更新 / 删除；成果类型与写回事务见架构 §8.1。 |
 | `POST /projects/:pid/assistant/web-search` | 旧的显式网页搜索接口；新全屏对话用 `web_search` 工具，不再从这里发起。 |
-| `GET /embedding/status`、`POST /embedding/test`、`DELETE /embedding/cache` | 本地语义检索：当前设置与缓存占用、设置页连接测试、清理向量缓存；开关与地址 / 模型走 `PATCH /data/settings`。 |
+| `POST /embedding/test` | 本地向量服务连接测试（用传入或已保存地址 / 模型）；服务地址与模型走 `PATCH /data/settings`。 |
+| `GET /projects/:pid/embedding/status`、`POST /projects/:pid/embedding/build`、`DELETE /projects/:pid/embedding` | 项目级语义向量库：状态与统计、SSE 手动建立 / 增量更新、删除；每项目只维护一份向量库文件。 |
 
 以下接口**不用于全屏助手对话**，只供旧回退、兼容调用、内部成果流程或测试：`POST /assistant/retrieve`、`POST /assistant/scope/preview`、`GET /assistant/context-search`、`GET /assistant/source-structure`、`POST|DELETE /assistant/presets`、`POST /assistant/read`、`PUT /assistant/threads`、`POST /assistant/digest`、`POST /assistant/draft`、`POST /assistant/relation`、`/assistant/memory`、`/assistant/reviewer-response`。旧 `wd-need` 阅读申请协议、旧四页签 `.wd-aw-picker` 与停靠抽屉任务菜单都保留为内部兼容，不再有新界面入口。
 
@@ -188,7 +190,10 @@
 | --- | --- | --- |
 | 服务端 | `src/assistant-grounding.js` | 上下文归一化、来源索引 / 预读、5 个只读工具、提示词、引用映射。 |
 | 服务端 | `src/assistant-grounding-search.js` | `search_sources` 实现：关键词子串匹配 + 可选本地语义召回的 RRF 融合与降级。 |
-| 服务端 | `src/embedding.js` | 本地 `/v1/embeddings` 客户端、设置归一化、分块、向量缓存与语义召回；不含模型、不联网外部。 |
+| 服务端 | `src/source-notes.js` | 研究笔记 → 来源正文 / 标题的统一口径（排除批注、空正文）。 |
+| 服务端 | `src/embedding.js` | 本地 `/v1/embeddings` 客户端、设置归一化、分块、项目级向量库文件读写与对话期语义召回；不含模型、不联网外部。 |
+| 服务端 | `src/embedding-build.js` | 项目向量库状态（empty / ready / stale / model_mismatch）与增量建库（按内容哈希复用、批量向量化、原子覆盖）。 |
+| 服务端 | `src/api/embedding.js` | 本地向量服务连接测试与项目向量库状态 / 建库 SSE / 删除接口处理器。 |
 | 服务端 | `src/assistant-grounding-run.js` | 工具循环、SSE `trace / refs`、最终流式输出与引用重写。 |
 | 服务端 | `src/assistant-chat.js` | 请求校验、模式分派、grounding 与旧路径准备、`finalizeAssistantChatDone`、引用修正提示。 |
 | 服务端 | `src/assistant-verify.js` | 确定性核验与未核实提示。 |
@@ -208,6 +213,6 @@
 
 ## 8. 测试与维护约定
 
-- 主要测试：`scripts/assistant-grounding-test.mjs`（上下文 / 工具 / 预算 / SSE / 核验）、`scripts/embedding-test.mjs`（本地 embedding 客户端 / 分块 / 缓存 / 混合检索 / 降级）、`scripts/assistant-workspace-test.mjs`（工作区与新建继承）、`scripts/assistant-chat-test.mjs`、`scripts/assistant-web-test.mjs`、`scripts/assistant-retrieval-test.mjs`、`scripts/assistant-p2-test.mjs`、`scripts/assistant-p3-test.mjs`、`scripts/assistant-eval.mjs`、`scripts/client-flow-test.mjs`；构建与护栏见 `npm test`。
+- 主要测试：`scripts/assistant-grounding-test.mjs`（上下文 / 工具 / 预算 / SSE / 核验）、`scripts/embedding-test.mjs`（本地 embedding 客户端 / 分块 / 项目向量库增量建库 / 原子覆盖 / 过期跳过 / 降级）、`scripts/assistant-workspace-test.mjs`（工作区与新建继承）、`scripts/assistant-chat-test.mjs`、`scripts/assistant-web-test.mjs`、`scripts/assistant-retrieval-test.mjs`、`scripts/assistant-p2-test.mjs`、`scripts/assistant-p3-test.mjs`、`scripts/assistant-eval.mjs`、`scripts/client-flow-test.mjs`；构建与护栏见 `npm test`。
 - 改动可读边界、工具名 / 参数 / 上限、提示词三段式、引用编号规则、SSE 事件或来源交互时，同步更新本文与 [架构与实现现状.md](./架构与实现现状.md) §8.1 / [../README.md](../README.md)「AI 辅助」，并补对应断言。
 - 不在全屏助手恢复「任务」菜单、阅读申请、全项目自动检索或读法 / 预算 / 预检 / 回执配置；新的写作动作走独立入口与预览写回流程。

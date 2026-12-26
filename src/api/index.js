@@ -17,6 +17,7 @@ import { createAssistantHandlers } from './assistant.js'
 import { createAcademicHandlers } from './academic.js'
 import { createReviewHandlers } from './review-list.js'
 import { createBookSearchHandlers } from './book-search.js'
+import { createEmbeddingHandlers } from './embedding.js'
 
 export function createHandlers(ctx, store, zotero) {
   const backup = createBackupService(store)
@@ -34,6 +35,7 @@ export function createHandlers(ctx, store, zotero) {
     ...createVersionHandlers(shared),
     ...createTrashHandlers(shared),
     ...createDataHandlers(shared),
+    ...createEmbeddingHandlers(shared),
     ...createHistoryHandlers(shared),
     ...createGitHandlers(shared),
     ...createTextHealthHandlers(shared),

@@ -129,7 +129,7 @@ function status(trashStats = null) {
       autoKeepRecent: settings.autoKeepRecent, autoKeepDays: settings.autoKeepDays, importantKeepDays: settings.importantKeepDays,
       healthReminder: settings.healthReminder, trashRetentionDays: settings.trashRetentionDays, encryptBackups: settings.encryptBackups,
       aiTone: settings.aiTone, aiTerminology: settings.aiTerminology, aiRetainChats: settings.aiRetainChats,
-      embeddingEnabled: settings.embeddingEnabled, embeddingEndpoint: settings.embeddingEndpoint, embeddingModel: settings.embeddingModel,
+      embeddingEndpoint: settings.embeddingEndpoint, embeddingModel: settings.embeddingModel,
     },
     lastVerify: settings.lastVerify,
     log: log.slice(-12).reverse(),

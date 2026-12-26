@@ -6,14 +6,14 @@
  * 写作正文关闭时不注入任何正文；网页搜索关闭时网页工具拒绝执行。
  * 引用编号：只有 read_source 返回的原文片段才分配 [R#]，网页 open_webpage 分配 [W#]；索引 [S#] 不能引用。
  */
-import { notePreviewText } from './util.js'
 import { flattenOutline } from './outline.js'
 import { cleanText, cleanLabel, planPlainOf } from './assistant-retrieval-index.js'
 import { normalizeContextRef } from './assistant-workspace-schema.js'
 import { searchWeb, fetchWebPage } from './assistant-web.js'
+import { noteSourceText, noteSourceTitle } from './source-notes.js'
 import {
-  warmEmbeddingSources, normalizeEmbeddingEndpoint, normalizeEmbeddingModel,
-  EMBEDDING_DEFAULT_ENDPOINT, EMBEDDING_MIN_SCORE,
+  loadEmbeddingIndexForChat, normalizeEmbeddingEndpoint, normalizeEmbeddingModel,
+  EMBEDDING_DEFAULT_ENDPOINT, EMBEDDING_MIN_SCORE, EMBEDDING_MAX_NOTE_CHARS,
 } from './embedding.js'
 import { searchSources } from './assistant-grounding-search.js'
 
@@ -27,7 +27,7 @@ const GROUNDING_SMALL_CORPUS_CHARS = 3000
 const GROUNDING_SMALL_CORPUS_NOTES = 3
 const GROUNDING_MAX_WEB_QUERIES = 3
 const GROUNDING_MAX_WEB_OPENS = 3
-const GROUNDING_MAX_NOTE_CHARS = 120000
+const GROUNDING_MAX_NOTE_CHARS = EMBEDDING_MAX_NOTE_CHARS
 const GROUNDING_MAX_WRITING_CHARS = 6000
 
 const trim = (v, n) => String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, n)
@@ -61,20 +61,6 @@ function normalizeGroundingInput(raw) {
   return { sourceIds, writing: raw.writing !== false, webSearch: raw.webSearch === true, attachments }
 }
 
-function noteText(note) {
-  const raw = note && typeof note.content === 'string' ? note.content : ''
-  try { return cleanText(notePreviewText(raw, Infinity)).replace(/\n{3,}/g, '\n\n').trim() } catch { return cleanText(raw).trim() }
-}
-
-function noteTitle(note, text) {
-  const raw = note && typeof note.content === 'string' ? note.content : ''
-  const m = /^\s*#{1,6}\s+(.+?)\s*$/m.exec(raw)
-  if (m && m[1].trim()) return cleanLabel(m[1].trim(), 100)
-  const t = cleanLabel(note && note.title, 100)
-  if (t && !/^\s*$/.test(t) && !/ · 笔记$/.test(t)) return t
-  return trim(String(text || '').replace(/^[#>*\-_\s]+/, ''), 40) || t || '未命名笔记'
-}
-
 function sourceRefLabel(note, refs) {
   const key = note && note.source && note.source.itemKey ? String(note.source.itemKey) : ''
   if (key) {
@@ -93,13 +79,13 @@ function collectSources(store, pid, sourceIds) {
   for (const id of sourceIds) {
     const note = noteById.get(String(id))
     if (!note || note.kind === 'zotero-annotation') continue
-    const full = noteText(note)
+    const full = noteSourceText(note)
     if (!full) continue
     const content = full.slice(0, GROUNDING_MAX_NOTE_CHARS)
     out.push({
       idx: out.length + 1,
       id: String(note.id),
-      title: noteTitle(note, content),
+      title: noteSourceTitle(note, content),
       group: sourceRefLabel(note, refs),
       tags: Array.isArray(note.tags) ? note.tags.filter(Boolean).map(String).slice(0, 6) : [],
       chars: content.length,
@@ -132,19 +118,26 @@ function collectWriting(store, pid, object) {
   return { enabled: true, items }
 }
 
-/** 本地语义检索运行期配置：未启用 / 未传入返回 null；地址与模型在这里归一化。 */
+/**
+ * 本地语义检索运行期配置：只有项目已有向量库、且向量库模型 = 当前配置模型时才返回配置；
+ * 没建库 / 模型不匹配 / 索引损坏时返回 null，助手自动只用关键词检索（对话本身不触发向量化）。
+ */
 function groundingEmbeddingConfig(embedding, store, pid) {
   if (!embedding || typeof embedding !== 'object') return null
-  const enabled = embedding.enabled === true || embedding.embeddingEnabled === true
-  if (!enabled) return null
+  const endpoint = normalizeEmbeddingEndpoint(embedding.endpoint ?? embedding.embeddingEndpoint) || EMBEDDING_DEFAULT_ENDPOINT
+  const model = normalizeEmbeddingModel(embedding.model ?? embedding.embeddingModel)
+  const dataDir = String(embedding.dataDir || (store && store.dataDir) || '')
+  const projectId = String(pid || '')
+  const index = loadEmbeddingIndexForChat(dataDir, projectId, model)
+  if (!index) return null
   return {
-    enabled: true,
-    endpoint: normalizeEmbeddingEndpoint(embedding.endpoint ?? embedding.embeddingEndpoint) || EMBEDDING_DEFAULT_ENDPOINT,
-    model: normalizeEmbeddingModel(embedding.model ?? embedding.embeddingModel),
-    dataDir: String(embedding.dataDir || (store && store.dataDir) || ''),
-    projectId: String(pid || ''),
+    endpoint,
+    model,
+    dataDir,
+    projectId,
     minScore: EMBEDDING_MIN_SCORE,
     lastError: '',
+    index,
   }
 }
 
@@ -176,10 +169,6 @@ export function buildAssistantGrounding({ store, pid, object, rawContext, embedd
   if (sources.length && sources.length <= GROUNDING_SMALL_CORPUS_NOTES && total <= GROUNDING_SMALL_CORPUS_CHARS) {
     prereadAll = true
     for (const s of sources) addNoteRead(g, s, 0, s.content.length, { preread: true })
-  }
-  // 本地语义检索：请求一开始就在后台按需向量化已选来源，与首轮模型思考并行，不阻塞提示词构建。
-  if (g.embedding && sources.length && !prereadAll) {
-    g.embedding.warm = warmEmbeddingSources({ sources, embedding: g.embedding }).catch(() => ({ ok: false }))
   }
   // 本轮附加（作者显式挑选的摘录，只送这一轮）：作为已读片段直接给模型，同样分配 [R#]。
   for (const a of cfg.attachments) {

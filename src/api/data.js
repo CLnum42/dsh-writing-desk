@@ -4,7 +4,6 @@ import { config } from '../config.js'
 import { str } from '../util.js'
 import { aggregateWritingActivity } from '../shared/writing-stats.js'
 import { derivedStats, cleanDerived as cleanDerivedCache } from '../derived-cache.js'
-import { testEmbeddingConnection, embeddingCacheStats as readEmbeddingCacheStats, clearEmbeddingCache as cleanEmbeddingCache } from '../embedding.js'
 
 export function createDataHandlers(shared) {
   const { store, trash, backup, history, git, mustProject } = shared
@@ -17,31 +16,6 @@ export function createDataHandlers(shared) {
     /** 清理 derived/（索引缓存 + 向量缓存 + 旧版残留的 fulltext 目录）。 */
     async cleanDerived() {
       return cleanDerivedCache(store.dataDir)
-    },
-
-    /** 本地语义检索：当前设置与向量缓存占用。 */
-    async embeddingStatus() {
-      const st = backup.settingsPublic()
-      return {
-        enabled: st.embeddingEnabled === true,
-        endpoint: st.embeddingEndpoint,
-        model: st.embeddingModel,
-        cache: readEmbeddingCacheStats(store.dataDir),
-      }
-    },
-
-    /** 设置页「测试连接」：用传入或已保存的地址 / 模型发一条探针；失败也返回 200 { ok:false, error }。 */
-    async testEmbedding(body) {
-      const st = backup.settingsPublic()
-      const b = body && typeof body === 'object' ? body : {}
-      const endpoint = Object.prototype.hasOwnProperty.call(b, 'endpoint') ? b.endpoint : st.embeddingEndpoint
-      const model = Object.prototype.hasOwnProperty.call(b, 'model') ? b.model : st.embeddingModel
-      return testEmbeddingConnection({ endpoint, model })
-    },
-
-    /** 清空本地语义检索的向量缓存（保留 BM25 索引）。 */
-    async clearEmbeddingCache() {
-      return cleanEmbeddingCache(store.dataDir)
     },
 
     /** 数据与备份面板：数据目录占用、回收站占用、备份日志、自动备份与可恢复的备份包列表。 */

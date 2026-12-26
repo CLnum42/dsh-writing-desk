@@ -1633,20 +1633,37 @@ function makeFetch() {
       server.embedTestCalls = (server.embedTestCalls || 0) + 1
       return json(server.embedTestResult || { ok: true, latencyMs: 35, model: 'bge-m3', dim: 1024, message: '连接正常（维度 1024，35 ms）' })
     }
-    if (method === 'GET' && p === '/embedding/status') {
+    if (method === 'GET' && p === '/projects/p1/embedding/status') {
+      if (server.projectEmbeddingStatus) return json(JSON.parse(JSON.stringify(server.projectEmbeddingStatus)))
       const bs = server.backupSettings || {}
-      return json({
-        enabled: bs.embeddingEnabled === true,
-        endpoint: bs.embeddingEndpoint || 'http://127.0.0.1:1234',
-        model: bs.embeddingModel || 'text-embedding-qwen3-embedding-0.6b',
-        cache: server.embeddingCache || { files: 0, bytes: 0 },
-      })
+      const model = bs.embeddingModel || 'text-embedding-qwen3-embedding-0.6b'
+      return json({ totalNotes: 2, currentModel: model, model: '', hasIndex: false, usable: false, state: 'empty', indexedNotes: 0, indexedChunks: 0, indexedChars: 0, changedNotes: 0, removedNotes: 0, pendingNotes: 2, dim: 0, updatedAt: '', bytes: 0, endpoint: bs.embeddingEndpoint || 'http://127.0.0.1:1234' })
     }
-    if (method === 'DELETE' && p === '/embedding/cache') {
-      const before = server.embeddingCache || { files: 0, bytes: 0 }
-      server.embeddingCache = { files: 0, bytes: 0 }
-      server.embeddingCacheClears = (server.embeddingCacheClears || 0) + 1
-      return json({ removed: true, bytes: before.bytes, files: before.files })
+    if (method === 'POST' && p === '/projects/p1/embedding/build') {
+      server.embeddingBuildCalls = (server.embeddingBuildCalls || 0) + 1
+      const bs = server.backupSettings || {}
+      const model = bs.embeddingModel || 'text-embedding-qwen3-embedding-0.6b'
+      const doneStatus = {
+        totalNotes: 2, currentModel: model, model, hasIndex: true, usable: true, state: 'ready',
+        indexedNotes: 2, indexedChunks: 3, indexedChars: 900, changedNotes: 0, removedNotes: 0, pendingNotes: 0,
+        dim: 1024, updatedAt: '2026-12-26T10:00:00.000Z', bytes: 2048, endpoint: bs.embeddingEndpoint || 'http://127.0.0.1:1234',
+      }
+      const events = server.embeddingBuildEvents || [
+        { type: 'start', totalNotes: 2, totalChunks: 3, reusedNotes: 0, reusedChunks: 0, toEmbedNotes: 2, toEmbedChunks: 3, removedNotes: 0, model },
+        { type: 'progress', doneNotes: 1, totalNotes: 2, doneChunks: 2, totalChunks: 3, noteTitle: '翻译笔记' },
+        { type: 'progress', doneNotes: 2, totalNotes: 2, doneChunks: 3, totalChunks: 3, noteTitle: '生活笔记' },
+        { type: 'done', ok: true, unchanged: false, model, dim: 1024, updatedAt: '2026-12-26T10:00:00.000Z', notes: 2, chunks: 3, bytes: 2048, embeddedNotes: 2, reusedNotes: 0, removedNotes: 0, status: doneStatus },
+      ]
+      if (!server.projectEmbeddingStatus) server.projectEmbeddingStatus = JSON.parse(JSON.stringify(doneStatus))
+      return sseResponse(events)
+    }
+    if (method === 'DELETE' && p === '/projects/p1/embedding') {
+      server.embeddingDeleteCalls = (server.embeddingDeleteCalls || 0) + 1
+      const prev = server.projectEmbeddingStatus || {}
+      const removed = prev.hasIndex === true
+      const bytes = removed ? (Number(prev.bytes) || 0) : 0
+      server.projectEmbeddingStatus = null
+      return json({ removed, bytes })
     }
     /* P2 第二批 D：按篇摘要卡 paper_card */
     if (method === 'POST' && p === '/projects/p1/fulltext/paper-card/generate') {
@@ -4839,38 +4856,90 @@ function cardsBeforeProjects(home) {
   client.closeModal(true)
 }
 
-/* ── 本地语义检索设置（助手面板） ── */
+/* ── 本地向量服务设置（助手面板）与项目级语义向量库面板 ── */
 {
   client.closeModal(true)
-  server.backupSettings = Object.assign({}, server.backupSettings, { embeddingEnabled: false })
-  server.embeddingCache = { files: 2, bytes: 4096 }
-  server.embeddingCacheClears = 0
+  server.backupSettings = Object.assign({}, server.backupSettings, { embeddingEndpoint: 'http://127.0.0.1:1234', embeddingModel: 'text-embedding-qwen3-embedding-0.6b' })
   await client.openSettingsPanel('assistant')
   await sleep(40)
   const sm = doc.body.querySelector('.wd-modal')
-  const ck = sm && sm.querySelector('[data-app-embedding-enabled]')
   const epIn = sm && sm.querySelector('[data-app-embedding-endpoint]')
   const mdIn = sm && sm.querySelector('[data-app-embedding-model]')
-  const cacheOut = sm && sm.querySelector('[data-app-embedding-cache-info]')
-  check('本地语义检索设置：助手面板提供开关、服务地址、模型名与缓存信息', !!ck && !!epIn && !!mdIn && epIn.value === 'http://127.0.0.1:1234' && mdIn.value === 'text-embedding-qwen3-embedding-0.6b' && /向量缓存：2 个文件/.test(textOf(cacheOut)), { ep: epIn && epIn.value, md: mdIn && mdIn.value, cache: cacheOut && textOf(cacheOut) })
-  if (ck) { ck.checked = true; fire(ck, 'change', { target: ck }); await sleep(40) }
-  check('本地语义检索开关：PATCH /data/settings 并显示已开启提示', server.backupSettings.embeddingEnabled === true && textOf(doc.body).includes('已开启本地语义检索'), server.backupSettings.embeddingEnabled)
+  check('本地向量服务设置：助手面板只保留服务地址与模型名，不再有总开关 / 向量缓存清理',
+    !!epIn && !!mdIn && epIn.value === 'http://127.0.0.1:1234' && mdIn.value === 'text-embedding-qwen3-embedding-0.6b'
+      && !sm.querySelector('[data-app-embedding-enabled]') && !sm.querySelector('[data-app-embedding-cache-info]') && !sm.querySelector('[data-app-embedding-clear-cache]')
+      && !!sm.querySelector('[data-assistant-open-project-embedding]'),
+    { ep: epIn && epIn.value, md: mdIn && mdIn.value })
   const testBtn = sm && sm.querySelector('[data-app-embedding-test]')
   const testOut = sm && sm.querySelector('[data-app-embedding-test-result]')
   server.embedTestResult = { ok: true, model: 'text-embedding-qwen3-embedding-0.6b', dim: 1024, latencyMs: 42 }
   if (testBtn) { fire(testBtn, 'click', { target: testBtn }); await sleep(40) }
-  check('本地语义检索「测试连接」：显示模型、维度和耗时', /连接正常/.test(textOf(testOut)) && /1024 维/.test(textOf(testOut)) && /42 ms/.test(textOf(testOut)), testOut && textOf(testOut))
+  check('本地向量服务「测试连接」：显示模型、维度和耗时', /连接正常/.test(textOf(testOut)) && /1024 维/.test(textOf(testOut)) && /42 ms/.test(textOf(testOut)), testOut && textOf(testOut))
   server.embedTestResult = { ok: false, error: '连接不上本地向量服务' }
   if (testBtn) { fire(testBtn, 'click', { target: testBtn }); await sleep(40) }
-  check('本地语义检索「测试连接」：失败给出可读原因', /连接失败：连接不上本地向量服务/.test(textOf(testOut)), testOut && textOf(testOut))
+  check('本地向量服务「测试连接」：失败给出可读原因', /连接失败：连接不上本地向量服务/.test(textOf(testOut)), testOut && textOf(testOut))
   if (epIn) { epIn.value = 'http://localhost:1234'; fire(epIn, 'blur', { target: epIn }); await sleep(60) }
   check('本地向量服务地址失焦自动保存', server.backupSettings.embeddingEndpoint === 'http://localhost:1234', server.backupSettings.embeddingEndpoint)
-  const clearBtn = sm && sm.querySelector('[data-app-embedding-clear-cache]')
-  if (clearBtn) { fire(clearBtn, 'click', { target: clearBtn }); await sleep(60) }
-  check('清理本地向量缓存：调用 DELETE /embedding/cache 并刷新占用', server.embeddingCacheClears === 1 && /向量缓存：0 个文件/.test(textOf(cacheOut)) && textOf(doc.body).includes('已清理本地向量缓存'), { clears: server.embeddingCacheClears, cache: cacheOut && textOf(cacheOut) })
+  const jumpBtn = sm && sm.querySelector('[data-assistant-open-project-embedding]')
+  if (jumpBtn) { fire(jumpBtn, 'click', { target: jumpBtn }); await sleep(40) }
+  check('助手面板可跳到当前项目的语义向量库面板', !!sm.querySelector('.wd-set-nav[data-settings-panel="embedding"].is-active') && !!doc.body.querySelector('[data-project-embedding-build]'))
   client.closeModal(true)
-  server.backupSettings = Object.assign({}, server.backupSettings, { embeddingEnabled: false, embeddingEndpoint: 'http://127.0.0.1:1234', embeddingModel: 'text-embedding-qwen3-embedding-0.6b' })
+  server.backupSettings = Object.assign({}, server.backupSettings, { embeddingEndpoint: 'http://127.0.0.1:1234', embeddingModel: 'text-embedding-qwen3-embedding-0.6b' })
   server.embedTestResult = null
+
+  // 项目设置 → 语义向量库：空状态 → 建立（SSE 进度）→ 可用 → 更新 → 删除
+  server.projectEmbeddingStatus = null
+  server.embeddingBuildCalls = 0
+  server.embeddingDeleteCalls = 0
+  await client.openSettingsPanel('embedding')
+  await sleep(50)
+  const om = doc.body.querySelector('.wd-modal')
+  const stOut = om && om.querySelector('[data-project-embedding-status]')
+  const detailOut = om && om.querySelector('[data-project-embedding-detail]')
+  const buildBtn = om && om.querySelector('[data-project-embedding-build]')
+  const delBtn = om && om.querySelector('[data-project-embedding-delete]')
+  check('语义向量库面板：空状态显示尚未建立、可建立、删除按钮禁用并提示可索引条数',
+    !!stOut && /尚未建立向量库/.test(textOf(stOut)) && !!buildBtn && textOf(buildBtn) === '建立向量库' && buildBtn.disabled === false
+      && !!delBtn && delBtn.disabled === true && /当前项目有 2 条研究笔记可索引/.test(textOf(detailOut)),
+    { st: stOut && textOf(stOut), build: buildBtn && textOf(buildBtn), detail: detailOut && textOf(detailOut) })
+  if (buildBtn) { fire(buildBtn, 'click', { target: buildBtn }); await sleep(80) }
+  const progOut = om && om.querySelector('[data-project-embedding-progress]')
+  check('点建立向量库：走 SSE 建库接口并显示完成进度', server.embeddingBuildCalls === 1 && /向量库已更新/.test(textOf(progOut)) && /2 条素材 \/ 3 块/.test(textOf(progOut)) && /重算 2 条/.test(textOf(progOut)), { calls: server.embeddingBuildCalls, progress: progOut && textOf(progOut) })
+  check('建库完成后状态变为可用并显示索引统计、按钮变更新、删除可用',
+    /向量库可用/.test(textOf(stOut)) && /已索引 2 条 \/ 3 块/.test(textOf(detailOut)) && /模型 text-embedding-qwen3-embedding-0.6b/.test(textOf(detailOut))
+      && textOf(buildBtn) === '更新向量库' && delBtn.disabled === false && doc.body.textContent.includes('向量库已更新'),
+    { st: stOut && textOf(stOut), detail: detailOut && textOf(detailOut) })
+  if (delBtn) { fire(delBtn, 'click', { target: delBtn }); await sleep(20) }
+  {
+    const modals = doc.body.querySelectorAll('.wd-modal')
+    const top = modals[modals.length - 1]
+    const okBtn = top && Array.from(top.querySelectorAll('button')).find(b => textOf(b) === '删除向量库')
+    check('删除向量库前弹确认框（不影响笔记与正文）', !!okBtn && /不影响笔记、正文与备份/.test(textOf(top)), top && textOf(top).slice(0, 120))
+    if (okBtn) { fire(okBtn, 'click', { target: okBtn }); await sleep(80) }
+  }
+  check('确认删除向量库：调用 DELETE 接口并回到未建立状态', server.embeddingDeleteCalls === 1 && /尚未建立向量库/.test(textOf(stOut)) && /已删除向量库/.test(textOf(progOut)) && delBtn.disabled === true && textOf(buildBtn) === '建立向量库', { calls: server.embeddingDeleteCalls, st: stOut && textOf(stOut), prog: progOut && textOf(progOut) })
+  client.closeModal(true)
+
+  // 过期 / 模型不一致状态展示
+  const readyStatus = { totalNotes: 2, currentModel: 'text-embedding-qwen3-embedding-0.6b', model: 'text-embedding-qwen3-embedding-0.6b', hasIndex: true, usable: true, state: 'ready', indexedNotes: 2, indexedChunks: 3, indexedChars: 900, changedNotes: 0, removedNotes: 0, pendingNotes: 0, dim: 1024, updatedAt: '2026-12-26T10:00:00.000Z', bytes: 2048 }
+  server.projectEmbeddingStatus = Object.assign({}, readyStatus, { state: 'stale', pendingNotes: 1, changedNotes: 1 })
+  await client.openSettingsPanel('embedding')
+  await sleep(40)
+  const smStale = doc.body.querySelector('.wd-modal')
+  check('有变动状态：提示 1 条素材有变动、按钮为更新向量库、仍说明未变动素材可用',
+    /1 条素材有变动/.test(textOf(smStale.querySelector('[data-project-embedding-status]'))) && /未变动素材的语义检索仍可用/.test(textOf(smStale.querySelector('[data-project-embedding-status]')))
+      && textOf(smStale.querySelector('[data-project-embedding-build]')) === '更新向量库', textOf(smStale.querySelector('[data-project-embedding-status]')))
+  client.closeModal(true)
+  server.projectEmbeddingStatus = Object.assign({}, readyStatus, { state: 'model_mismatch', usable: false, model: 'old-embed', currentModel: 'new-embed' })
+  await client.openSettingsPanel('embedding')
+  await sleep(40)
+  const smMis = doc.body.querySelector('.wd-modal')
+  check('模型不一致状态：提示需重建、对话只用关键词、按钮为重建向量库',
+    /模型（old-embed）与当前设置（new-embed）不一致，需要重建/.test(textOf(smMis.querySelector('[data-project-embedding-status]')))
+      && /重建前对话只用关键词检索/.test(textOf(smMis.querySelector('[data-project-embedding-status]')))
+      && textOf(smMis.querySelector('[data-project-embedding-build]')) === '重建向量库', textOf(smMis.querySelector('[data-project-embedding-status]')))
+  client.closeModal(true)
+  server.projectEmbeddingStatus = null
 }
 
 /* ── P3 补齐：逐项恢复默认 + 撤销、focusRow、窄窗 select ── */
@@ -7500,7 +7569,7 @@ function cardsBeforeProjects(home) {
   await sleep(20)
   let sm = doc.body.querySelector('.wd-modal')
   check('P1 设置中心：4 组导航 + 写作习惯默认面板（无二层域切换 / 无页签条）',
-    !!sm && sm.querySelectorAll('.wd-set-nav').length === 12
+    !!sm && sm.querySelectorAll('.wd-set-nav').length === 13
       && !!sm.querySelector('.wd-set-nav[data-settings-panel="writing"].is-active')
       && !!sm.querySelector('[data-app-startup-sel]') && !!sm.querySelector('[data-app-auto-save-sel]')
       && !!sm.querySelector('[data-app-shell-overlay-ck]') && !sm.querySelector('[data-app-focus-typewriter-ck]')
@@ -7583,12 +7652,12 @@ function cardsBeforeProjects(home) {
     metaCalls.length >= 3 && metaMerged.author === '陈林' && metaMerged.docKind === '学术论文' && metaMerged.keywords === '翻译研究；语料库'
       && S.data.project.meta && S.data.project.meta.author === '陈林',
     metaCalls.length ? JSON.stringify(metaMerged) : 'no-call')
-  // P1 设置中心：12 个面板都能渲染；旧 id 映射；上次面板
+  // P1 设置中心：13 个面板都能渲染；旧 id 映射；上次面板
   {
     const panelIds = Array.from(sm.querySelectorAll('.wd-set-nav')).map(b => b.dataset.settingsPanel)
-    check('P1 设置中心：左导航 4 组 12 面板（文献全文面板已下线，无旧的域切换 / 页签条）',
-      panelIds.length === 12 && !panelIds.includes('fulltext')
-        && ['appearance', 'writing', 'checks', 'assistant', 'export', 'project-info', 'style-profile', 'terminology', 'project-ai', 'backup', 'shortcuts', 'about'].every(x => panelIds.includes(x))
+    check('P1 设置中心：左导航 4 组 13 面板（含项目级语义向量库，无旧的域切换 / 页签条）',
+      panelIds.length === 13 && !panelIds.includes('fulltext')
+        && ['appearance', 'writing', 'checks', 'assistant', 'export', 'project-info', 'style-profile', 'terminology', 'project-ai', 'embedding', 'backup', 'shortcuts', 'about'].every(x => panelIds.includes(x))
         && !sm.querySelector('[data-settings-domain]') && !sm.querySelector('.wd-settings-tabs'),
       panelIds)
     const badPanels = []
@@ -7600,7 +7669,7 @@ function cardsBeforeProjects(home) {
       if (!mm || !mm.querySelector('.wd-settings-panel') || textOf(mm).includes('设置渲染失败')) badPanels.push(id)
       else if (!mm.querySelector(`.wd-set-nav[data-settings-panel="${id}"].is-active`)) badPanels.push(id + ':not-active')
     }
-    check('P1 设置中心：12 个面板逐一切换均可渲染（含规范档案 / 备份与同步 / 关于与诊断，不含文献全文）', badPanels.length === 0, badPanels)
+    check('P1 设置中心：13 个面板逐一切换均可渲染（含语义向量库 / 备份与同步 / 关于与诊断，不含文献全文）', badPanels.length === 0, badPanels)
   }
   client.closeModal(true)
   await client.openSettingsPanel('style')
