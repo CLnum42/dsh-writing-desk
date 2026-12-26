@@ -1872,7 +1872,7 @@ const factorySrc = `
     assistantV2TakeoverLegacyTask, prefetchNoteZoteroMedia, prefetchNoteZoteroMediaList, noteZoteroMediaCached, renderChatDetail,
     buildArgumentStructure, argumentTopicSentence, openArgumentDiagnosis, renderArgumentStructureBlock, renderBodyRightTabs, bodyRightTabKey,
     boardRightTabKey, boardChatList, boardPlanApplyMaterialDrop, annotationCitationFor, annotationQuoteText, chatSessionInsertText,
-    annotationExcerptPayload, annotationExcerptDisplayText, annotationExcerptMarkdown, insertAnnotationExcerpt, renderAnnotationBookDetail, annotationNotes,
+    annotationExcerptPayload, annotationExcerptDisplayText, annotationExcerptMarkdown, renderAnnotationBookDetail, annotationNotes,
     isZoteroSourcedNote, noteHasShotPlaceholder, newZoteroFigureId, materializeZoteroShotFile, buildNoteInsertBlocks, insertNoteFullIntoChapter, insertZoteroShotIntoChapter, insertZoteroShotAtHandle, noteDropWithZoteroShots, openZoteroShotPicker,
     loadProjects, openNewProjectModal, quickJumpCommands, SHORTCUT_HOST_TAKEN, homeWritingActivityStale, homeWcAtLabel, focusBodyForSkipLink, insertRichImageFigure,
     currentPaneLayoutKey, applyPaneLayout, savePaneLayoutSnapshot, readPaneLayouts, syncPaneLayoutForView, saveUiPrefs,
@@ -12847,17 +12847,16 @@ function cardsBeforeProjects(home) {
       client.annotationExcerptDisplayText(note91) === '异化策略保留原文的异质性。（条目 MISSING，p.5）'
         && !client.annotationExcerptMarkdown(note91).includes('[[cite:'), client.annotationExcerptDisplayText(note91))
 
-    // 批注笔记条目卡：默认主动作是「插入为摘录」（主按钮），「转为笔记」为次动作
+    // 批注笔记条目卡（素材侧）：不再提供指向正文的「插入为摘录」；提供「在 Zotero 中定位」与「转为笔记」
     S.ui.libDetail = { kind: 'note', id: 'ab90' }
     const detail90 = client.renderAnnotationBookDetail('批注笔记', book90)
     const detailBtns90 = detail90 ? [...detail90.querySelectorAll('button')] : []
     const insertBtn90 = detailBtns90.find(b => textOf(b).includes('插入为摘录'))
     const convertBtn90 = detailBtns90.find(b => textOf(b).includes('转为笔记'))
-    check('P0-2 批注笔记条目卡默认主动作是「插入为摘录」，「转为笔记」降为次动作',
-      !!insertBtn90 && insertBtn90.getAttribute('data-action') === 'insert-annotation-excerpt'
-        && insertBtn90.classList.contains('wd-btn-primary')
-        && !!convertBtn90 && !convertBtn90.classList.contains('wd-btn-primary'),
-      { insertClass: insertBtn90 && insertBtn90.className, convertClass: convertBtn90 && convertBtn90.className })
+    const locateBtn90 = detailBtns90.find(b => textOf(b).includes('在 Zotero 中定位'))
+    check('P0-2 素材批注条目卡不再有「插入为摘录」入口，保留「转为笔记」并新增「在 Zotero 中定位」',
+      !insertBtn90 && !!convertBtn90 && !!locateBtn90 && !locateBtn90.classList.contains('wd-btn-primary'),
+      { hasInsert: !!insertBtn90, convert: !!convertBtn90, locate: !!locateBtn90 })
 
     // ③ 引用弹层：新增「从批注」页签，搜索、按文献筛选、点击一条批注即插入
     globalThis.__WD_RICH_EDITOR__ = {
@@ -12901,11 +12900,6 @@ function cardsBeforeProjects(home) {
         && captured90.text === '摘录：翻译要保留声音。' && chapter90.refKeys.includes('ITEM1'),
       { captured: captured90, refKeys: chapter90.refKeys })
 
-    // 归档只读：直接入口同样拒绝
-    captured90 = null
-    S.data.project.archivedAt = '2026-12-25T00:00:00Z'
-    const archived90 = client.insertAnnotationExcerpt('ANN90', { goToChapter: false })
-    check('P0-2 归档项目只读：批注插入入口拒绝写入', archived90 === false && captured90 === null, { archived90, captured90 })
     anchor90.remove()
   } finally {
     if (savedRt90 === undefined) delete globalThis.__WD_RICH_EDITOR__

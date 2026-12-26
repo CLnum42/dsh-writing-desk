@@ -62,6 +62,26 @@ export function zoteroNoteUrl(note, ref) {
   return zoteroNoteTarget(note, ref).url
 }
 
+/**
+ * 一条批注条目（批注笔记里的 annotations[i]）在 Zotero 里的精确位置：
+ * 优先 open-pdf 跳到 PDF 页内对应批注（文字、图片、手写同一套），附件已换 / 已移除时退回文献条目页。
+ */
+export function zoteroAnnotationTarget(book, entry, ref) {
+  const src = (book && book.source) || {}
+  const e = entry || {}
+  if (!src.itemKey || !e.annotationId) return { url: '', notice: '' }
+  return zoteroNoteTarget({
+    source: {
+      kind: 'zotero-annotation',
+      itemKey: src.itemKey,
+      attachmentKey: e.attachmentKey || src.attachmentKey || '',
+      annotationId: e.annotationId,
+      annotationType: e.type || '',
+      page: e.page ?? '',
+    },
+  }, ref)
+}
+
 
 /** Prepare a local Markdown note for opening in the default app, syncing external edits back first. */
 export function prepareLocalNote(store, projectId, noteId, opts = {}) {

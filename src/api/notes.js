@@ -4,7 +4,7 @@ import { openSse } from '../sse.js'
 import { str, detachFromOutlineAndSave, notePreviewText } from '../util.js'
 import { pruneNoteRank, sanitizeNoteOrder } from '../note-order.js'
 import { flattenOutline } from '../outline.js'
-import { prepareLocalNote, runOpenCommand, zoteroRefUrl } from '../open.js'
+import { prepareLocalNote, runOpenCommand, zoteroAnnotationTarget, zoteroRefUrl } from '../open.js'
 import { loadZoteroNoteMedia, locateZoteroImage, statZoteroImage, streamZoteroImage } from '../zotero-media.js'
 import { mergeSamePageNotes } from '../note-merge.js'
 import { rankChapterNotes } from '../note-rank.js'
@@ -277,6 +277,20 @@ export function createNoteHandlers(shared) {
         if (!/^zotero:\/\/(?:note|select|open-pdf)\/[A-Za-z0-9/_.?=&%-]+$/i.test(targetId)) throw new HttpError(400, '只允许打开 Zotero 链接')
         await runOpenCommand(targetId)
         return { ok: true, mode: 'zotero', target: targetId }
+      }
+      if (kind === 'annotation') {
+        const noteId = str(body.noteId || targetId)
+        const annotationId = str(body.annotationId)
+        const book = store.getNotes(id).find(n => n && n.id === noteId && n.kind === 'zotero-annotations')
+        if (!book) throw new HttpError(404, '批注笔记不存在')
+        const entry = (Array.isArray(book.annotations) ? book.annotations : []).find(e => e && e.annotationId === annotationId)
+        if (!entry) throw new HttpError(404, '批注条目不存在')
+        const itemKey = str(book.source && book.source.itemKey)
+        const ref = (store.getEffectiveRefs(id) || []).find(r => r.key === itemKey) || null
+        const target = zoteroAnnotationTarget(book, entry, ref)
+        if (!target.url) throw new HttpError(400, '这条批注没有可定位的 Zotero 位置')
+        await runOpenCommand(target.url)
+        return { ok: true, mode: 'zotero', target: target.url, ...(target.notice ? { notice: target.notice } : {}) }
       }
       if (kind === 'ref') {
         const ref = store.getEffectiveRefs(id).find(r => r.key === targetId)

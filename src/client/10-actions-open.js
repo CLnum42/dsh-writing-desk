@@ -4,6 +4,7 @@
       if (!S.data.project) return
       try {
         const payload = { kind, id }
+        if (kind === 'annotation' && opts && opts.annotationId) payload.annotationId = String(opts.annotationId)
         if (kind === 'note' && opts && opts.defaultApp) payload.app = 'default'
         const r = await api(`/projects/${S.data.project.id}/open`, { method: 'POST', body: payload })
         if (r && r.note) {
@@ -21,17 +22,19 @@
      * 全站凡是能跳 Zotero 的地方（笔记来源胶囊 / 批注文献 / 资料详情 / 清单行尾）都用这一种外观，
      * 看到「书 + 文字 + ↗」就知道点了会在 Zotero 里打开对应原文；图标按钮形式（iconOnly）只留书 + ↗。
      */
-    function zoteroOpenBtn({ kind, id, label, title, className, icon }) {
+    function zoteroOpenBtn({ kind, id, annotationId, label, title, className, icon, disabled, ariaLabel }) {
       const cls = 'wd-zlink' + (className ? ' ' + className : '')
-      const aria = '在 Zotero 中打开' + (label ? '：' + String(label) : '')
+      const aria = ariaLabel || ('在 Zotero 中打开' + (label ? '：' + String(label) : ''))
       const btn = h('button', {
         type: 'button',
         class: cls,
+        disabled: !!disabled,
         title: title || '在 Zotero 中打开',
         'aria-label': aria,
         onClick: e => {
           if (e && e.stopPropagation) e.stopPropagation()
-          openExternal(kind, id)
+          if (disabled) return
+          openExternal(kind, id, annotationId ? { annotationId } : {})
         },
       }, ic(icon || 'book', 12))
       if (label) btn.appendChild(h('span', { class: 'wd-zlink-t' }, String(label)))

@@ -77,15 +77,17 @@ const project = { id: 'p_test', zotero: { libraryID: 1 } }
 {
   const store = fakeStore(REFS)
   const r = await listZoteroCandidates(store, fakeZotero, project, {})
-  check('候选池返回全部批注（跳过 image/ink）', r.candidates.length === 4, r.candidates.length)
+  check('候选池返回全部批注（含 image 图片批注）', r.candidates.length === 5, r.candidates.length)
   const a1 = r.candidates.find(c => c.annotationId === 'A1')
   check('候选带颜色 / 页码 / 类型 / 条目', a1 && a1.color === '#ffd400' && a1.page === 2 && a1.annotationType === 'highlight' && a1.itemKey === 'ITEM1', a1)
   check('候选 key 形如 itemKey::annotationId', a1 && a1.key === 'ITEM1::A1', a1 && a1.key)
   check('未导入的候选 noteId 为空', a1 && a1.noteId === null, a1 && a1.noteId)
   const a3 = r.candidates.find(c => c.annotationId === 'A3')
   check('Zotero 笔记型批注 kind 为 zotero-note', a3 && a3.kind === 'zotero-note', a3 && a3.kind)
+  const a4 = r.candidates.find(c => c.annotationId === 'A4')
+  check('图片批注也进入候选池（type=image，kind=zotero-annotation）', a4 && a4.annotationType === 'image' && a4.kind === 'zotero-annotation', a4)
   const item1 = r.items.find(i => i.key === 'ITEM1')
-  check('逐条目计数正确', item1 && item1.count === 3, item1)
+  check('逐条目计数正确（含图片批注）', item1 && item1.count === 4, item1)
   check('抓取失败会逐条报错而不是静默为空', (await listZoteroCandidates(fakeStore([{ key: 'BOOM', title: '坏条目' }]), fakeZotero, project, {})).items[0].error.includes('MCP 挂了'))
 }
 
@@ -132,7 +134,7 @@ const project = { id: 'p_test', zotero: { libraryID: 1 } }
   check('updateExisting=false 时已有笔记一律跳过', noUpdate.added === drafts.length - 1 && noUpdate.skipped === 1, noUpdate)
   const refreshed = await writeDrafts(store, 'p_test', drafts)
   check('默认会刷新已有笔记（未编辑过的）', refreshed.updated === 0 && refreshed.added === 0, refreshed)
-  check('全量导入仍抓多少进多少', (await importZoteroNotes(fakeStore(REFS), fakeZotero, project, {})).added === 4)
+  check('全量导入仍抓多少进多少（含图片批注）', (await importZoteroNotes(fakeStore(REFS), fakeZotero, project, {})).added === 5)
 }
 
 /* ── 5) 旧主题层的一次性迁移（主题名 → 笔记标签） ── */

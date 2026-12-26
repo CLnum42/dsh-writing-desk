@@ -116,13 +116,16 @@
           onClick: e => { e.stopPropagation() },
         })
         : null
-      const quoteEl = h('div', { class: 'wd-anno-entry-quote', style: { borderLeftColor: color || 'var(--wd-border)' } }, quote || (comment ? '（无摘录文字）' : '（这条批注没有文字内容）'))
-      const insertBtn = h('button', {
-        class: 'wd-btn wd-btn-sm wd-btn-primary wd-anno-excerpt-insert', type: 'button', disabled: archived,
-        title: archived ? '项目已归档，当前为只读' : '把这段摘录连同文献引用与页码插入当前章节正文（⌘Z 可撤销）',
-        dataset: { action: 'insert-annotation-excerpt' },
-        onClick: e => { if (e && e.stopPropagation) e.stopPropagation(); insertAnnotationExcerpt(card, { goToChapter: true }) },
-      }, ic('insert', 13), '插入为摘录')
+      const visual = typeKey === 'image' || typeKey === 'ink'
+      const visualLabel = typeKey === 'image' ? '图片批注' : '手写批注'
+      const quoteText = quote || (visual ? `〔${visualLabel}〕原图内容请在 Zotero 中查看` : (comment ? '（无摘录文字）' : '（这条批注没有文字内容）'))
+      const quoteEl = h('div', { class: 'wd-anno-entry-quote' + (visual && !quote ? ' is-visual' : ''), style: { borderLeftColor: color || 'var(--wd-border)' } }, quoteText)
+      const zoteroBtn = zoteroOpenBtn({
+        kind: 'annotation', id: book.id, annotationId: id, label: deleted ? 'Zotero 已删除' : '在 Zotero 中定位', icon: 'book',
+        className: 'wd-anno-entry-open', disabled: deleted,
+        ariaLabel: `在 Zotero 中打开并定位这条${typeLabel}的位置`,
+        title: deleted ? '这条批注在 Zotero 里已删除，无法定位' : `在 Zotero 中打开 PDF，并跳转到${page ? `第 ${page} 页` : '对应页'}这条${typeLabel}的位置`,
+      })
       const convertBtn = h('button', {
         class: 'wd-btn wd-btn-sm wd-anno-convert', type: 'button', disabled: archived,
         title: archived ? '项目已归档，当前为只读' : (prom ? `已经提炼成笔记「${prom.title || '未命名笔记'}」；点击打开它继续写` : '新建一条自己的笔记：带入这段原文、来源和页码，并留出「我的判断」供你写作'),
@@ -140,7 +143,7 @@
         class: 'wd-anno-entry' + (anchor ? ' is-anchor' : '') + (selected ? ' selected' : '') + (deleted ? ' is-deleted' : '') + (archived || deleted ? ' is-static' : ''),
         dataset: { annoEntry: id },
         draggable: archived || deleted ? null : 'true',
-        title: archived ? 'Zotero 批注（只读）' : deleted ? 'Zotero 里已删除的批注（只读；清理后才会移走）' : '可拖进 ② / ③ 的本节规划插入批注引用',
+        title: archived ? 'Zotero 批注（只读）' : deleted ? 'Zotero 里已删除的批注（只读；清理后才会移走）' : '可拖进 ② 大纲的本节规划插入批注引用',
       })
       row.appendChild(h('div', { class: 'wd-anno-entry-head' },
         cb,
@@ -155,8 +158,8 @@
       row.appendChild(quoteEl)
       if (comment && !quote.includes(comment)) row.appendChild(h('div', { class: 'wd-anno-entry-comment' }, '批注：' + comment))
       row.appendChild(h('div', { class: 'wd-anno-entry-foot' },
-        insertBtn,
         convertBtn,
+        zoteroBtn,
         prom ? h('button', {
           class: 'wd-linkbtn wd-anno-promoted-link', type: 'button', title: '打开已提炼的笔记',
           onClick: e => { if (e && e.stopPropagation) e.stopPropagation(); openLibDetail('note', prom.id) },
@@ -286,7 +289,7 @@
           selBar,
           listHost,
           h('div', { class: 'wd-form-hint wd-anno-detail-hint' },
-            '这是 Zotero 阅读痕迹的只读快照：可插入为摘录（带引用与页码进正文）、拖进规划稿作为批注引用，或挑一条「转为笔记」写自己的判断。'),
+            '这是 Zotero 阅读痕迹的只读快照：可拖进规划稿作为批注引用，或挑一条「转为笔记」写自己的判断；每条批注点「在 Zotero 中定位」可跳回原文页面并选中对应位置。'),
         ),
         h('div', { class: 'wd-lib-detail-foot wd-anno-foot' },
           materialAskButton('note', note.id, '就这篇批注笔记问助手：把文献题名与批注放进「仅这一轮」'),
@@ -305,7 +308,7 @@
             }, ic('trash', 13), `清理已删除（${st.deleted}）`)
             : null,
           h('span', { class: 'grow' }),
-          zoteroOpenBtn({ kind: 'note', id: note.id, label: '在 Zotero 中打开', title: '在 Zotero 中打开这篇文献', className: 'wd-zlink-lg wd-anno-open-btn' }),
+          zoteroOpenBtn({ kind: 'note', id: note.id, label: '在 Zotero 中打开文献', title: '在 Zotero 中打开这篇文献的条目页', className: 'wd-zlink-lg wd-anno-open-btn' }),
         ),
       )
       if (anchorId && listHost && typeof listHost.querySelector === 'function') {
@@ -384,6 +387,7 @@
           ref.status === 'missing' ? h('div', { class: 'wd-form-hint', style: { color: 'var(--wd-error)' } }, 'Zotero 里已查不到；记录与引用保留，恢复条目后下次同步自动恢复。') : null,
           ovFields.length ? h('div', { class: 'wd-form-hint' }, '本地已修正：' + ovFields.map(f => REF_OVERRIDE_LABELS[f] || f).join('、') + '；引用与导出以修正值为准，清空可恢复。') : null,
           ref.attachmentChangedAt ? h('div', { class: 'wd-form-hint' }, '附件已变更：' + (({ replaced: 'PDF 附件已更换；旧批注打开定位可能失效，建议核验已导入批注。', removed: '附件已移除；旧批注的打开链接可能失效，请核对。', modified: '附件有变，已导入批注的页码可能偏移，请核对。', added: '新增了附件；已导入的批注与截图不受影响。' })[ref.attachmentChangeKind] || '附件有变化，请核对批注位置。')) : null,
+          refAnnotationBlock(ref),
           row('标题：', ref.title),
           row('作者：', authors),
           row('年份：', fmtRefDate(ref.date)),
@@ -395,7 +399,6 @@
           row('所属集合：', collPaths.join('；')),
           row('标签：', (ref.tags || []).join('；')),
           ref.abstractNote ? h('div', { class: 'row', style: { marginTop: '8px' } }, h('span', { class: 'k' }, '摘要：'), h('div', null, ref.abstractNote)) : null,
-          refAnnotationBlock(ref),
         ),
         h('div', { class: 'wd-lib-detail-foot' },
           materialAskButton('ref', ref.key, '就这篇文献问助手：打开助手并把文献题名与摘要放进「仅这一轮」'),

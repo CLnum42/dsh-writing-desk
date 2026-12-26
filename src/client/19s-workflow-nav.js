@@ -36,16 +36,28 @@
       if (!target || (!inStudio && currentSeg() === seg)) return
       // 助手工作区里点任一步骤：先退出工作区，再进入对应步骤（生成中的回答不中断，后台继续保存）
       if (inStudio) assistantStudioClose({ skipRender: true })
-      // 离开素材页前把右栏未保存的笔记草稿存掉
-      if (S.ui.mode === 'library') flushLibDetailNote()
-      // 批注笔记是 ① / ② 素材侧的内容：切到 ③ 章节 / ④ 全文时收掉它的详情面板，避免跨进写作侧残留。
+      // 右栏详情（文献 / 普通笔记 / 批注笔记）只属于打开它的那一步：切段时统一收掉，避免跨进另一视图残留；
+      // 普通笔记有未保存草稿时先存盘，存盘成功后再收，失败则保留草稿不清。
       const curDetail = S.ui.libDetail
-      const curDetailNote = curDetail && curDetail.kind === 'note' && curDetail.id
-        ? (S.data.notes || []).find(n => n.id === curDetail.id)
-        : null
-      if (curDetailNote && isAnnotationNote(curDetailNote)) {
+      const curState = S.transient.libDetailState
+      const dirtyDetail = !!(curDetail && curState && curState.kind === 'note' && (curState.dirty || curState.isNew) && !libDetailNoteIsBlank(curState))
+      if (curDetail && !dirtyDetail) {
         resetLibDetail()
         S.ui.libDetail = null
+        S.transient.annoAnchor = null
+      }
+      if (S.ui.mode === 'library') {
+        if (curDetail && dirtyDetail) {
+          const pending = curDetail
+          flushLibDetailNote().then(ok => {
+            if (!ok) return
+            if (S.ui.libDetail !== pending) return
+            resetLibDetail()
+            S.ui.libDetail = null
+            S.transient.annoAnchor = null
+            render()
+          }).catch(() => {})
+        } else flushLibDetailNote()
       }
       const wasLib = S.ui.mode === 'library'
       const willLib = target.mode === 'library'

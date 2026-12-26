@@ -130,7 +130,7 @@ function deriveAnnotationContent({ title, entries, syncedAt } = {}) {
     const quote = str(e.quote)
     const quoteLines = quote.split(/\r?\n/).map(s => s.trim()).filter(Boolean)
     if (quoteLines.length) for (const q of quoteLines) lines.push('> ' + q.replace(/^([#>])/, '\\$1'))
-    else lines.push('> （无文字）')
+    else lines.push('> ' + (str(e.type).toLowerCase() === 'image' ? '〔图片批注〕' : str(e.type).toLowerCase() === 'ink' ? '〔手写批注〕' : '（无文字）'))
     const comment = str(e.comment).trim()
     if (comment && !quote.includes(comment)) lines.push('', `批注：${comment}`)
     if (e.state === 'sourceDeleted') lines.push('', '（Zotero 已删除）')

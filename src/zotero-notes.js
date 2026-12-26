@@ -61,16 +61,20 @@ export async function refetchAnnotation(zotero, draft, libraryID) {
 }
 
 export function annotationToNote(item, annotation, index) {
+  const type = String((annotation && annotation.type) || '').toLowerCase()
+  const visual = type === 'image' || type === 'ink'
   const content = annotationContent(annotation)
-  if (!content) return null
+  // 图片 / 手写批注在 Zotero 里本来就没有文字内容；仍要收成条目，才能点开定位到原 PDF 页面。
+  if (!content && !visual) return null
   const page = annotation.page ?? annotation.pageLabel ?? null
   const titleBase = item.shortTitle || item.title || item.key
-  const isNote = annotation.type === 'note'
+  const isNote = type === 'note'
   const kind = isNote ? 'zotero-note' : 'zotero-annotation'
-  const parentKey = str(annotation.parentKey)
+  const parentKey = str(annotation.parentKey || annotation.parentItem)
+  const label = isNote ? '笔记' : visual ? (type === 'image' ? '图片批注' : '手写批注') : '批注'
   return {
     id: null,
-    title: `${titleBase}${page ? ` · p.${page}` : ''} · ${isNote ? '笔记' : '批注'}`,
+    title: `${titleBase}${page ? ` · p.${page}` : ''} · ${label}`,
     content,
     truncated: looksTruncated(content),
     kind,
@@ -80,7 +84,7 @@ export function annotationToNote(item, annotation, index) {
       itemKey: item.key,
       attachmentKey: parentKey && parentKey !== item.key ? parentKey : '',
       annotationId: annotation.id || annotation.itemKey || `${item.key}-${index}`,
-      annotationType: annotation.type || '',
+      annotationType: type,
       page,
       color: annotation.color || '',
       comment: str(annotation.comment).trim(),
@@ -123,7 +127,7 @@ export async function collectAnnotationDrafts(zotero, project, items, hooks = {}
     }
     let idx = 0
     for (const a of annotations || []) {
-      if (!a || a.type === 'image' || a.type === 'ink') continue
+      if (!a) continue
       const draft = annotationToNote(item, a, idx++)
       if (!draft) continue
       if (looksCut(draft.content)) {

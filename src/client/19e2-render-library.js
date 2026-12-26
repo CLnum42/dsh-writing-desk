@@ -13,7 +13,9 @@
     function annoBookLead(n) {
       const entries = (Array.isArray(n && n.annotations) ? n.annotations : []).filter(e => e && e.state !== 'sourceDeleted')
       return entries.slice(0, 3).map(e => {
-        const text = String(e.quote || e.comment || '').replace(/\s+/g, ' ').trim()
+        const type = String(e.type || '').toLowerCase()
+        const visual = type === 'image' ? '〔图片批注〕' : type === 'ink' ? '〔手写批注〕' : ''
+        const text = String(e.quote || e.comment || '').replace(/\s+/g, ' ').trim() || visual
         return `${e.page ? `p.${e.page} ` : ''}${text}`
       }).join(' · ')
     }
@@ -21,7 +23,7 @@
     function annoBookPassesFilter(n, q) {
       if (!q) return true
       const entries = Array.isArray(n && n.annotations) ? n.annotations : []
-      const hay = `${(n && n.title) || ''} ${entries.map(e => `${e.quote || ''} ${e.comment || ''} ${(e.tags || []).join(' ')}`).join(' ')}`.toLowerCase()
+      const hay = `${(n && n.title) || ''} ${entries.map(e => `${e.quote || ''} ${e.comment || ''} ${(e.tags || []).join(' ')} ${e.type === 'image' ? '图片批注' : e.type === 'ink' ? '手写批注' : ''}`).join(' ')}`.toLowerCase()
       return hay.includes(q)
     }
 

@@ -863,6 +863,25 @@ fs.writeFileSync(notesFile, JSON.stringify(noteArr))
 const openZotAnn = await J('POST', `/projects/${pid}/open`, { kind: 'note', id: 'n_zot_ann_test' })
 console.log('open zotero annotation', openZotAnn.target)
 if (openZotAnn.target !== 'zotero://open-pdf/library/items/ATTACHKEY?page=12&annotation=ANNKEY') throw new Error('zotero annotation url failed')
+// 批注笔记条目逐条定位：文字批注与图片批注都走 open-pdf 深链
+noteArr.push({
+  id: 'n_anno_book_test', title: '访谈 · 批注', content: '# 访谈 · 批注', kind: 'zotero-annotations', tags: [],
+  source: { kind: 'zotero-annotations', itemKey: 'ITEMKEY', itemTitle: '访谈' },
+  annotations: [
+    { annotationId: 'HLKEY', attachmentKey: 'ATT2', type: 'highlight', page: 8, color: '#ffd400', quote: '文字批注', comment: '', tags: [], sortKey: '1', state: 'active' },
+    { annotationId: 'IMGKEY', attachmentKey: 'ATT2', type: 'image', page: 5, color: '#ffd400', quote: '', comment: '', tags: [], sortKey: '2', state: 'active' },
+  ],
+  createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+})
+fs.writeFileSync(notesFile, JSON.stringify(noteArr))
+const openAnnoText = await J('POST', `/projects/${pid}/open`, { kind: 'annotation', id: 'n_anno_book_test', annotationId: 'HLKEY' })
+console.log('open annotation entry (text)', openAnnoText.target)
+if (openAnnoText.target !== 'zotero://open-pdf/library/items/ATT2?page=8&annotation=HLKEY') throw new Error('annotation entry url failed: ' + JSON.stringify(openAnnoText))
+const openAnnoImg = await J('POST', `/projects/${pid}/open`, { kind: 'annotation', id: 'n_anno_book_test', annotationId: 'IMGKEY' })
+console.log('open annotation entry (image)', openAnnoImg.target)
+if (openAnnoImg.target !== 'zotero://open-pdf/library/items/ATT2?page=5&annotation=IMGKEY') throw new Error('image annotation entry url failed: ' + JSON.stringify(openAnnoImg))
+const openAnnoBad = await fetch(`${base}/projects/${pid}/open`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ kind: 'annotation', id: 'n_anno_book_test', annotationId: 'NOPE' }) })
+if (openAnnoBad.status !== 404) throw new Error('open missing annotation entry should 404, got ' + openAnnoBad.status)
 // 笔记卡片的「用默认应用打开」：即使 Zotero 来源笔记也强制写成本地 Markdown 交给默认应用
 const openZotLocal = await J('POST', `/projects/${pid}/open`, { kind: 'note', id: 'n_zot_ann_test', app: 'default' })
 console.log('open zotero note as default app', openZotLocal.mode, openZotLocal.path)
@@ -4896,6 +4915,16 @@ if (typeof process.getuid === 'function' && process.getuid() !== 0) {
   const bookClean = annStore.getNotes('p_ann').find(n => n.id === book.id)
   if (clean.removed !== 1 || bookClean.annotations.length !== 1 || String(bookClean.content).includes('新批注三') || String(bookClean.content).includes('Zotero 已删除')) throw new Error('清理应移除已删除条目并重派生正文：' + JSON.stringify({ clean, n: bookClean.annotations.length }).slice(0, 200))
   if (!fs.existsSync(`${annDir}/projects/p_ann/notes.json`)) throw new Error('清理后笔记仍应落盘')
+
+  // 图片批注（没有文字）也要收成条目，能定位回原 PDF 页
+  const fakeImgZotero = { async getAnnotations() { return [{ id: 'IMG1', type: 'image', page: 5, color: '#ffd400', parentKey: 'ATTA', sortIndex: 3 }] } }
+  const chkImg = await ann.checkAnnotationSync(annStore, fakeImgZotero, pA, { itemKeys: ['ITEMA'] })
+  if (chkImg.items.length !== 1 || chkImg.items[0].added.length !== 1 || chkImg.items[0].added[0].annotationId !== 'IMG1' || chkImg.items[0].added[0].type !== 'image') throw new Error('图片批注同步预检应作为新增条目：' + JSON.stringify(chkImg.items).slice(0, 400))
+  await ann.applyAnnotationSync(annStore, fakeImgZotero, pA, { decisions: [{ itemKey: 'ITEMA', add: true }] })
+  const imgBook = annStore.getNotes('p_ann').find(n => n.id === book.id)
+  const imgEntry = imgBook.annotations.find(e => e.annotationId === 'IMG1')
+  if (!imgEntry || imgEntry.type !== 'image' || imgEntry.quote !== '' || imgEntry.attachmentKey !== 'ATTA' || imgEntry.page !== 5) throw new Error('图片批注条目字段不符：' + JSON.stringify(imgEntry))
+  if (!String(imgBook.content).includes('〔图片批注〕')) throw new Error('图片批注派生正文应有占位：' + String(imgBook.content).slice(0, 300))
 
   // 接口层：listNotes?kind=zotero-annotations 只返回批注笔记；批注笔记只读（PUT 400）
   const pAnn = (await J('POST', '/projects', { name: '批注笔记接口测试', zotero: { mode: 'none' } })).project

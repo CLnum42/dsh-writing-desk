@@ -303,21 +303,39 @@ function paintFilterChips(host, chips, onRemove, opts = {}) {
         // Zotero 来源笔记：清单出来后空闲预取前几条的截图 / 回链数据，点开详情首帧即有图
         { try { prefetchNoteZoteroMediaList(visible) } catch { /* ignore */ } }
       }
+      // 切换「我的笔记 / 批注笔记」：annoScope 是本函数闭包常量，不能只改状态后局部 renderList（旧闭包仍按旧类型筛）；
+      // 等未保存草稿落盘后清掉旧详情，再整区重绘，让清单 / 标题 / 搜索提示 / 动作按钮全部按新类型重建。
+      const applyKindScopeSwitch = (next, prevDetail) => {
+        S.ui.noteKindScope = next
+        S.ui.noteFilter = ''
+        S.ui.noteScope = 'all'
+        S.transient.noteSelectMode = false
+        if (S.transient.noteSel && S.transient.noteSel.clear) S.transient.noteSel.clear()
+        S.transient.annoSelectMode = false
+        if (S.transient.annoSel && S.transient.annoSel.clear) S.transient.annoSel.clear()
+        if (prevDetail && S.ui.libDetail === prevDetail) {
+          resetLibDetail()
+          S.ui.libDetail = null
+          S.transient.annoAnchor = null
+        }
+        closeNoteNavDrawer()
+        refreshRegion('lib')
+      }
+      const switchKindScope = next => {
+        if (!next || S.ui.noteKindScope === next) return
+        const prevDetail = S.ui.libDetail
+        const st = S.transient.libDetailState
+        const dirty = !!(prevDetail && st && st.kind === 'note' && (st.dirty || st.isNew) && !libDetailNoteIsBlank(st))
+        if (prevDetail && dirty) {
+          flushLibDetailNote().then(ok => { if (ok) applyKindScopeSwitch(next, prevDetail) }).catch(() => {})
+          return
+        }
+        applyKindScopeSwitch(next, prevDetail)
+      }
       const paintNav = () => {
         setLibNavContent(navEl, buildNoteNav((kind, value) => {
-          if (kind === 'kindScope') {
-            const next = value === 'annotations' ? 'annotations' : 'mine'
-            if (S.ui.noteKindScope === next) return
-            S.ui.noteKindScope = next
-            S.ui.noteFilter = ''
-            search.value = ''
-            S.ui.noteScope = 'all'
-            S.transient.noteSelectMode = false
-            if (S.transient.noteSel && S.transient.noteSel.clear) S.transient.noteSel.clear()
-            S.transient.annoSelectMode = false
-            if (S.transient.annoSel && S.transient.annoSel.clear) S.transient.annoSel.clear()
-          }
-          else if (kind === 'scope') setNoteScope(S.ui.noteScope === value && value !== 'all' ? 'all' : value)
+          if (kind === 'kindScope') { switchKindScope(value === 'annotations' ? 'annotations' : 'mine'); return }
+          if (kind === 'scope') setNoteScope(S.ui.noteScope === value && value !== 'all' ? 'all' : value)
           else if (kind === 'tag') toggleNoteTagFilter(value)
           else if (kind === 'source') toggleNoteSourceFilter(value)
           else if (kind === 'chapter') setNoteChapterFilter(S.ui.noteChapterFilter === value ? '' : value)
