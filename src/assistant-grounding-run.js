@@ -7,9 +7,22 @@ import { formatGroundingAnswer } from './assistant-grounding.js'
 import { finalizeAssistantChatDone, buildCitationCorrectionPrompt } from './assistant-chat.js'
 
 function stripToolBlocks(text) {
-  return String(text || '').replace(/```(?:wd-tool|json)?\s*[\s\S]*?```/gi, '').replace(/^\s+|\s+$/g, '')
+  // 只去掉工具载荷：wd-tool 代码块，或内容里带 "calls" 的 json / 无语言代码块；普通回答里的代码示例保留。
+  return String(text || '').replace(/```[ \t]*([a-zA-Z0-9_-]*)[ \t]*\r?\n([\s\S]*?)```/g, (full, lang, body) => {
+    const l = String(lang || '').toLowerCase()
+    if (l === 'wd-tool') return ''
+    if ((l === '' || l === 'json') && /"calls"\s*:/.test(String(body || ''))) return ''
+    return full
+  }).replace(/\n{3,}/g, '\n\n').replace(/^\s+|\s+$/g, '')
 }
 
+function looksLikeToolPayload(raw) {
+  const s = String(raw || '').trim()
+  if (!s || !/"calls"\s*:/.test(s)) return false
+  if (/^```[ \t]*wd-tool\b/i.test(s)) return true
+  if (/^```/.test(s)) return true
+  return /^[\[{]/.test(s)
+}
 async function runAssistantGroundingChat({ ctx, streamText, sse, plan, deps = {} }) {
   const g = plan.grounding
   let prompt = plan.prompt
@@ -28,6 +41,7 @@ async function runAssistantGroundingChat({ ctx, streamText, sse, plan, deps = {}
   flush()
   let finalText = ''
   let promptUsed = prompt
+  const toolDeps = { ...deps, ...(deps.signal || (sse && sse.signal) ? { signal: deps.signal || sse.signal } : {}) }
   const maxRounds = g.maxToolRounds || 3
   for (let round = 0; round <= maxRounds; round++) {
     const allowTools = round < maxRounds
@@ -50,6 +64,11 @@ async function runAssistantGroundingChat({ ctx, streamText, sse, plan, deps = {}
           if (lead.length < 3) return
           decided = true
           isTool = /^```/.test(lead)
+          if (!isTool) {
+            // 单个 / 两个反引号开头的正常回答：确认不是代码块后立即补发已暂存内容，不等 done。
+            try { sse.send({ type: 'delta', text: pending }) } catch { /* ignore */ }
+            pending = ''
+          }
           return
         }
         if (lead[0] === '{' || lead[0] === '[') {
@@ -65,6 +84,11 @@ async function runAssistantGroundingChat({ ctx, streamText, sse, plan, deps = {}
     }) || '').trim()
     let calls = parseGroundingToolCalls(raw)
     if (!allowTools) calls = []
+    if (!calls.length && allowTools && looksLikeToolPayload(raw)) {
+      // 坏掉的 wd-tool JSON：不能当作正常回答展示，给模型一次格式纠正机会；最后一轮无工具轮由 stripToolBlocks 兜底隐藏。
+      prompt = `${prompt}\n\n【工具调用格式错误】上一轮输出的 wd-tool 代码块不是合法 JSON，系统无法执行。请直接基于已有内容回答；如果确实还需要调用工具，只输出一个合法的 wd-tool JSON 代码块。`
+      continue
+    }
     if (!calls.length) {
       finalText = allowTools ? raw : stripToolBlocks(raw)
       // 已经实时流过的不重发；开头被暂存（或整段代码块被当成工具）的补发一次，done 会再校正。
@@ -77,7 +101,7 @@ async function runAssistantGroundingChat({ ctx, streamText, sse, plan, deps = {}
     for (const call of calls) {
       if (sse.signal && sse.signal.aborted) break
       let r
-      try { r = await executeGroundingTool(g, call, deps) } catch (e) { r = { error: (e && e.message) || String(e) } }
+      try { r = await executeGroundingTool(g, call, toolDeps) } catch (e) { r = { error: (e && e.message) || String(e) } }
       results.push(r)
     }
     flush()
@@ -120,8 +144,9 @@ export async function runGroundingRoute({ ctx, streamText, sse, plan, store, id 
       if (fixed) { raw = fixed; invalidCitations = findInvalidCitations(raw, plan.sources.length) }
     } catch { /* 保留第一次回答，未核实提示兜底 */ }
   }
-  raw = formatGroundingAnswer(raw, { webRefs: result.webRefs || [] })
-  const done = finalizeAssistantChatDone(store, id, plan, raw || '（模型没有返回可用的回答。）', { invalidCitations, retried })
+  const webRefs = Array.isArray(result.webRefs) ? result.webRefs : []
+  raw = formatGroundingAnswer(raw, { webRefs })
+  const done = finalizeAssistantChatDone(store, id, plan, raw || '（模型没有返回可用的回答。）', { invalidCitations, retried, webRefs })
   done.trace = Array.isArray(result.trace) ? result.trace : []
   sse.send({ type: 'done', ...done })
 }

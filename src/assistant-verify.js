@@ -60,10 +60,39 @@ function splitSentencesRespectingQuotes(line) {
   return parts
 }
 
-/** 把句子切成「句子 + 该句引用的 [R#] 编号」；没有句号的中文句子按行处理。 */
-function sentencesWithCitations(text) {
+function normalizeWebUrl(url) {
+  const raw = String(url || '').trim()
+  if (!raw) return ''
+  try {
+    const u = new URL(raw)
+    u.hash = ''
+    return u.toString().replace(/\/$/, '')
+  } catch { return raw.replace(/#.*$/, '').replace(/\/$/, '') }
+}
+
+function webMapOf(webRefs) {
+  const byRef = new Map()
+  const byUrl = new Map()
+  for (const w of (Array.isArray(webRefs) ? webRefs : [])) {
+    if (!w || typeof w !== 'object') continue
+    const item = {
+      ref: String(w.ref || '').trim().toUpperCase(),
+      url: String(w.url || '').trim(),
+      title: String(w.title || '').trim(),
+      excerpt: String(w.excerpt || w.text || ''),
+    }
+    if (!item.excerpt) continue
+    if (item.ref) byRef.set(item.ref, item)
+    if (item.url) byUrl.set(normalizeWebUrl(item.url), item)
+  }
+  return { byRef, byUrl }
+}
+
+/** 把句子切成「句子 + 该句引用的 [R#] 编号 + 网页来源（[W#] 或转成链接后的 Markdown 链接）」。 */
+function sentencesWithCitations(text, webMap) {
   const out = []
   const cleaned = String(text == null ? '' : text).replace(/\r\n?/g, '\n')
+  const web = webMap || { byRef: new Map(), byUrl: new Map() }
   for (const line of cleaned.split('\n')) {
     const raw = line.trim()
     if (!raw) continue
@@ -75,7 +104,19 @@ function sentencesWithCitations(text) {
         const n = Number(m[1])
         if (Number.isInteger(n) && n >= 1 && !cites.includes(n)) cites.push(n)
       }
-      out.push({ text: textPart, cites })
+      const webCites = []
+      const pushWeb = item => {
+        if (!item || webCites.some(x => x.ref === item.ref || (x.url && item.url && normalizeWebUrl(x.url) === normalizeWebUrl(item.url)))) return
+        webCites.push(item)
+      }
+      for (const m of textPart.matchAll(/\[W(\d+)\]/gi)) {
+        pushWeb(web.byRef.get('W' + Number(m[1])))
+      }
+      // 最终回答里的 [W#] 已经转成 Markdown 链接；按链接 URL 找回对应的已打开网页正文参与核验。
+      for (const m of textPart.matchAll(/\[([^\]]*)\]\((https?:\/\/[^\s)]+)\)/g)) {
+        pushWeb(web.byUrl.get(normalizeWebUrl(m[2])))
+      }
+      out.push({ text: textPart, cites, webCites })
     }
   }
   return out
@@ -125,30 +166,42 @@ const FACT_RE = /《[^》]{1,80}》|\b(?:1[5-9]\d{2}|20\d{2})\b|研究表明|数
 
 /**
  * 对回答做生成后核验。
- * sources：本轮 actually included 的参考（含 excerpt 与 citeIndex）。返回：
- * { ok, quotes, numbers, uncited, unverifiedQuotes, unverifiedNumbers, uncitedFacts, total, note }
+ * sources：本轮 actually included 的笔记参考（含 excerpt 与 citeIndex）；
+ * options.webRefs：本轮 open_webpage 打开过的网页（含 ref / url / excerpt），用于核验 [W#] 或已转换的网页链接。
+ * 返回：{ ok, quotes, numbers, uncited, unverifiedQuotes, unverifiedNumbers, uncitedFacts, total, note }
  */
-export function verifyAnswerAgainstSources(answer, sources) {
+export function verifyAnswerAgainstSources(answer, sources, options = {}) {
   const map = sourceMapOf(sources)
+  const web = webMapOf(options && options.webRefs)
   const region = evidenceRegionOf(answer)
-  const sentences = sentencesWithCitations(region)
+  const sentences = sentencesWithCitations(region, web)
   const byCite = new Map(map.map(x => [x.n, x.excerpt]))
-  const allText = map.map(x => x.excerpt).join('\n')
+  const allNoteText = map.map(x => x.excerpt).join('\n')
+  const allWebText = [...web.byRef.values()].map(x => x.excerpt).join('\n')
+  const allText = [allNoteText, allWebText].filter(Boolean).join('\n')
   const quotes = []
   const numbers = []
   const uncitedFacts = []
   for (const s of sentences) {
-    const citedText = s.cites.length ? s.cites.map(n => byCite.get(n) || '').join('\n') : allText
+    const hasCitation = s.cites.length > 0 || s.webCites.length > 0
+    const citedTexts = [
+      ...s.cites.map(n => byCite.get(n) || ''),
+      ...s.webCites.map(w => w.excerpt || ''),
+    ].filter(Boolean)
+    const citedText = hasCitation ? citedTexts.join('\n') : allText
     for (const q of quotedSpans(s.text)) {
-      const hit = s.cites.length ? s.cites.every(n => byCite.has(n) && quoteInText(q, byCite.get(n) || '')) : quoteInText(q, allText)
-      quotes.push({ text: q.slice(0, 120), cites: s.cites.slice(0, 6), verified: !!hit })
+      // 同句引用多个来源时，只要其中任意一个被引来源能逐字找到即可（与数字核验口径一致）；
+      // 网页引用用 [W#] / 对应链接的网页正文参与核对，不再要求只在笔记里找到。
+      const hit = hasCitation ? citedTexts.some(t => quoteInText(q, t)) : quoteInText(q, allText)
+      quotes.push({ text: q.slice(0, 120), cites: s.cites.slice(0, 6), webCites: s.webCites.map(w => w.ref || w.url).slice(0, 6), verified: !!hit })
     }
+    const citedNorm = normalizeVerifyText(citedText)
     for (const num of numbersIn(s.text)) {
       const needle = normalizeVerifyText(num)
-      const hit = !!needle && (s.cites.length ? s.cites.some(n => normalizeVerifyText(byCite.get(n) || '').includes(needle)) : normalizeVerifyText(allText).includes(needle))
-      numbers.push({ text: num, cites: s.cites.slice(0, 6), verified: !!hit })
+      const hit = !!needle && citedNorm.includes(needle)
+      numbers.push({ text: num, cites: s.cites.slice(0, 6), webCites: s.webCites.map(w => w.ref || w.url).slice(0, 6), verified: !!hit })
     }
-    if (!s.cites.length && FACT_RE.test(s.text)) uncitedFacts.push({ text: s.text.slice(0, 200) })
+    if (!hasCitation && FACT_RE.test(s.text)) uncitedFacts.push({ text: s.text.slice(0, 200) })
   }
   const unverifiedQuotes = quotes.filter(x => !x.verified)
   const unverifiedNumbers = numbers.filter(x => !x.verified)

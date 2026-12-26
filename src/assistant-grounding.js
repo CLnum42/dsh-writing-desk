@@ -9,13 +9,13 @@
 import { flattenOutline } from './outline.js'
 import { cleanText, cleanLabel, planPlainOf } from './assistant-retrieval-index.js'
 import { normalizeContextRef } from './assistant-workspace-schema.js'
-import { searchWeb, fetchWebPage } from './assistant-web.js'
 import { noteSourceText, noteSourceTitle } from './source-notes.js'
 import {
   loadEmbeddingIndexForChat, normalizeEmbeddingEndpoint, normalizeEmbeddingModel,
   EMBEDDING_DEFAULT_ENDPOINT, EMBEDDING_MIN_SCORE, EMBEDDING_MAX_NOTE_CHARS,
 } from './embedding.js'
 import { searchSources } from './assistant-grounding-search.js'
+import { runGroundingWebSearch, runGroundingOpenWebPage } from './assistant-grounding-web.js'
 
 const GROUNDING_MAX_SOURCE_IDS = 60
 const GROUNDING_MAX_TOOL_ROUNDS = 3
@@ -153,13 +153,14 @@ export function buildAssistantGrounding({ store, pid, object, rawContext, embedd
     webSearch: cfg.webSearch,
     sources,
     refs: [],
-    webRefs: [],
     webResults: new Map(),
     trace: [],
-    stats: { readChars: 0, readCalls: 0, searchCalls: 0, webSearches: 0, webOpens: 0, refs: 0, webRefs: 0 },
+    stats: { readChars: 0, readCalls: 0, searchCalls: 0, webSearches: 0, webOpens: 0, refs: 0, webRefs: 0, writingReadChars: 0 },
     budget: { maxRefs: GROUNDING_MAX_REFS, maxReadChars: GROUNDING_MAX_READ_CHARS, chunkChars: GROUNDING_READ_CHUNK_CHARS },
     maxToolRounds: GROUNDING_MAX_TOOL_ROUNDS,
     webSeq: 0,
+    webRefs: [],
+    writingCache: new Map(),
   }
   const emb = groundingEmbeddingConfig(embedding, store, pid)
   if (emb) g.embedding = emb
@@ -172,30 +173,56 @@ export function buildAssistantGrounding({ store, pid, object, rawContext, embedd
     for (const s of sources) addNoteRead(g, s, 0, s.content.length, { preread: true })
   }
   // 本轮附加（作者显式挑选的摘录，只送这一轮）：作为已读片段直接给模型，同样分配 [R#]。
+  // 附加也必须受本轮总读取字数预算约束，不能绕过 preread / 工具读取累计的 readChars。
   for (const a of cfg.attachments) {
     if (g.refs.length >= g.budget.maxRefs) break
+    const remaining = g.budget.maxReadChars - g.stats.readChars
+    if (remaining <= 0) break
+    const excerpt = a.excerpt.length > remaining ? a.excerpt.slice(0, remaining) : a.excerpt
+    if (!excerpt) continue
     const citeIndex = g.refs.length + 1
     const ref = normalizeContextRef({
       sourceType: a.sourceType, sourceId: a.sourceId, title: a.title, locator: a.locator,
-      excerpt: a.excerpt, mode: 'fixed', included: true, citeIndex, origin: 'read',
+      excerpt, mode: 'fixed', included: true, citeIndex, origin: 'read',
+      truncated: excerpt.length < a.excerpt.length,
     })
     if (!ref) continue
     g.refs.push(ref)
-    g.stats.readChars += a.excerpt.length
+    g.stats.readChars += excerpt.length
     g.stats.refs += 1
-    g.trace.push({ kind: 'read', text: `使用本轮附加《${a.title}》 · ${a.locator}`, sourceId: a.sourceId, title: a.title, locator: a.locator, chars: a.excerpt.length, cite: 'R' + citeIndex })
+    g.trace.push({ kind: 'read', text: `使用本轮附加《${a.title}》 · ${a.locator}`, sourceId: a.sourceId, title: a.title, locator: a.locator, chars: excerpt.length, cite: 'R' + citeIndex })
   }
   return g
 }
 
 function addNoteRead(g, source, start, end, opts = {}) {
+  const from = Math.max(0, Math.floor(Number(start) || 0))
+  if (from >= source.chars) return { error: `这条笔记共 ${source.chars} 字，起始位置超出全文。` }
+  const wantLen = opts.preread ? source.chars : g.budget.chunkChars
+  const wantTo = Math.min(source.chars, Math.max(from, Math.floor(Number(end) || from + wantLen)), from + wantLen)
+  const wantLocator = `第 ${from + 1}–${wantTo} 字 / 共 ${source.chars} 字`
+  // 同一轮重复读取同一来源的同一片段：直接复用已有 [R#]，不重复占用条数 / 字数预算。
+  if (!opts.preread) {
+    const existing = g.refs.find(r => {
+      if (!r || r.sourceType !== 'note' || String(r.sourceId) !== String(source.id)) return false
+      if (r.locator === wantLocator) return true
+      const m = /^第 (\d+)–(\d+) 字/.exec(String(r.locator || ''))
+      return !!(m && Number(m[1]) <= from + 1 && Number(m[2]) >= wantTo)
+    })
+    if (existing) {
+      const m = /^第 (\d+)–(\d+) 字/.exec(String(existing.locator || ''))
+      const endAt = m ? Number(m[2]) : source.chars
+      return {
+        ref: existing, citeIndex: existing.citeIndex, excerpt: existing.excerpt, locator: existing.locator,
+        truncated: !!existing.truncated, sourceChars: source.chars,
+        nextOffset: existing.truncated ? endAt : null, reused: true,
+      }
+    }
+  }
   if (g.refs.length >= g.budget.maxRefs) return { error: `读取条数已达上限（${g.budget.maxRefs} 条），请基于已读内容回答。` }
   const remaining = g.budget.maxReadChars - g.stats.readChars
   if (remaining <= 0) return { error: `本轮读取字数已达上限（${g.budget.maxReadChars} 字），请基于已读内容回答，并说明哪些内容还没读到。` }
-  const maxLen = opts.preread ? source.chars : Math.min(g.budget.chunkChars, remaining)
-  const from = Math.max(0, Math.floor(Number(start) || 0))
-  const to = Math.min(source.chars, Math.max(from, Math.floor(Number(end) || from + maxLen)), from + maxLen)
-  if (from >= source.chars) return { error: `这条笔记共 ${source.chars} 字，起始位置超出全文。` }
+  const to = Math.min(wantTo, from + (opts.preread ? source.chars : remaining))
   const excerpt = source.content.slice(from, to)
   const citeIndex = g.refs.length + 1
   const locator = `第 ${from + 1}–${to} 字 / 共 ${source.chars} 字`
@@ -241,48 +268,26 @@ function readWriting(g, args) {
     item = g.writing.items.find(x => x.id === String(obj.targetId || '')) || null
   }
   if (!item) return { error: id ? `写作正文里没有章节 ${id}（或不在本轮写作上下文范围内）。` : '没有可读的写作正文；请指定章节目录里的 chapter_id。' }
+  if (!g.writingCache) g.writingCache = new Map()
+  const cached = g.writingCache.get(item.id)
+  if (cached) return cached
+  const remaining = GROUNDING_MAX_READ_CHARS - (Number(g.stats.writingReadChars) || 0)
+  if (remaining <= 0) return { error: `本轮读取写作正文已达上限（${GROUNDING_MAX_READ_CHARS} 字），请基于已读内容回答。` }
   const parts = []
-  if (item.plan) parts.push(`【章节规划】\n${item.plan.slice(0, 1200)}`)
-  parts.push(`【章节正文】\n${(item.content || '（这一章还没有正文）').slice(0, 4000)}`)
-  const text = parts.join('\n\n')
-  g.trace.push({ kind: 'writing', text: `读取写作正文《${item.title}》 · ${(item.content || '').length} 字`, chapterId: item.id, title: item.title, chars: (item.content || '').length })
-  return { text: `作者正文《${item.title}》（作者自己的文字，不是外部证据，不要给它配 [R#]）：\n${text}` }
-}
-
-async function runWebSearch(g, q, deps = {}) {
-  let r
-  try { r = await (deps.searchWeb || searchWeb)(q, { limit: 5 }) } catch (e) { return { error: '网页搜索失败：' + ((e && e.message) || String(e)) } }
-  const results = Array.isArray(r && r.results) ? r.results.slice(0, 5) : []
-  g.stats.webSearches += 0
-  g.trace.push({ kind: 'webSearch', text: `网页搜索：“${q}” → ${results.length} 条结果`, query: q, hits: results.length })
-  if (!results.length) return { text: `网页搜索没有返回结果（查询：“${q}”）。` }
-  const lines = results.map(item => {
-    g.webSeq += 1
-    const rid = 'W' + g.webSeq
-    g.webResults.set(rid, { title: item.title || '', url: item.url || '', snippet: item.snippet || '' })
-    return `[${rid}] ${item.title || '(无标题)'}\n${item.url}\n摘要：${item.snippet || '（无摘要）'}`
-  })
-  return { text: `网页搜索结果（只是线索，引用前请用 open_webpage 打开原文核对）：\n` + lines.join('\n') }
-}
-
-async function runOpenWebPage(g, args, deps = {}) {
-  if (!g.webSearch) return { error: '网页搜索开关未开启，不能打开网页。' }
-  if (g.stats.webOpens >= GROUNDING_MAX_WEB_OPENS) return { error: `本轮打开网页已达上限（${GROUNDING_MAX_WEB_OPENS} 次）。` }
-  let url = String((args && (args.url || args.link)) || '').trim()
-  const ridArg = String((args && (args.result_id ?? args.id)) || '').trim().toUpperCase()
-  if (!url && ridArg) {
-    const hit = g.webResults.get(ridArg)
-    if (!hit) return { error: `没有找到网页结果 ${ridArg}，请先 web_search 或直接传 url。` }
-    url = hit.url
+  let used = 0
+  if (item.plan) {
+    const planText = item.plan.slice(0, Math.min(1200, Math.max(0, remaining - 2)))
+    if (planText) { parts.push(`【章节规划】\n${planText}`); used += planText.length }
   }
-  if (!url) return { error: 'open_webpage 需要 url 或 result_id（如 W1）。' }
-  g.stats.webOpens += 1
-  let page
-  try { page = await (deps.fetchWebPage || fetchWebPage)(url, { maxChars: 5000 }) } catch (e) { return { error: (e && e.message) || String(e) } }
-  g.webRefs.push({ ref: 'W' + (g.webRefs.length + 1), url: page.url, title: page.title || url, excerpt: (page.text || '').slice(0, 2000) })
-  const ref = g.webRefs[g.webRefs.length - 1]
-  g.trace.push({ kind: 'web', text: `打开网页《${ref.title}》 · ${page.chars} 字`, url: ref.url, title: ref.title, chars: page.chars, cite: ref.ref })
-  return { text: `[${ref.ref}] 网页《${ref.title}》 ${ref.url}（外部网页，不是项目来源；引用请用 [${ref.ref}]）\n${(page.text || '').slice(0, 2000)}${page.truncated ? '\n（网页较长，这是前 2000 字摘录。）' : ''}` }
+  const bodyBudget = Math.max(0, Math.min(4000, remaining - used - 2))
+  const body = (item.content || '（这一章还没有正文）').slice(0, bodyBudget)
+  if (body) { parts.push(`【章节正文】\n${body}`); used += body.length }
+  const text = parts.join('\n\n')
+  g.stats.writingReadChars = (Number(g.stats.writingReadChars) || 0) + Math.min(remaining, text.length)
+  g.trace.push({ kind: 'writing', text: `读取写作正文《${item.title}》 · ${(item.content || '').length} 字`, chapterId: item.id, title: item.title, chars: (item.content || '').length })
+  const result = { text: `作者正文《${item.title}》（作者自己的文字，不是外部证据，不要给它配 [R#]）：\n${text}` }
+  g.writingCache.set(item.id, result)
+  return result
 }
 
 /** 解析模型输出的 wd-tool 代码块（或直接 JSON 对象）；无效/未知工具丢弃。 */
@@ -327,9 +332,9 @@ export async function executeGroundingTool(g, call, deps = {}) {
     if (!q) return { error: 'web_search 需要 query 关键词。' }
     if (g.stats.webSearches >= GROUNDING_MAX_WEB_QUERIES) return { error: `本轮网页搜索已达上限（${GROUNDING_MAX_WEB_QUERIES} 次）。` }
     g.stats.webSearches += 1
-    return runWebSearch(g, q, deps)
+    return runGroundingWebSearch(g, q, deps)
   }
-  if (name === 'open_webpage') return runOpenWebPage(g, args, deps)
+  if (name === 'open_webpage') return runGroundingOpenWebPage(g, args, deps)
   return { error: '未知工具。' }
 }
 

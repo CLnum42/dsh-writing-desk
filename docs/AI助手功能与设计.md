@@ -61,7 +61,7 @@
 ### 3.5 来源浮层
 
 - 点来源 pill 或按 `@` 打开 body 挂载的 `.wd-aw-sources` 轻量浮层；与右栏共用 `assistantSourceBuildGroups`、分组 / 行组件和串行保存队列，支持折叠、组整组勾选、全文搜索、全选、只看已选、清空、完成关闭；未创建会话时提示先发问题或新建对话。
-- 右栏与浮层打开时按需补拉笔记全文（`assistantSourceHydrateBodies`），补标题与全文搜索。
+- 右栏与浮层打开时按需补拉笔记全文（`assistantSourceHydrateBodies`），补标题与全文搜索：最多 4 条并发；拉取失败的笔记按项目记入 `S.cache.noteFullFailed`，本次会话不再每次重绘反复重试（笔记加载到全文后自动清除失败记录）；搜索用的全文小写结果缓存在 `S.cache.assistantSourceLowerCache`（按内容引用校验，最多 500 条），避免每次按键重新小写整篇全文。
 
 ### 3.6 引用预览与引用卡片
 
@@ -112,22 +112,22 @@
 - **本地语义向量库（可选，手动建立）**：不在对话请求时向量化或预热；只有项目已建有向量库且模型与「设置 → 助手 → 本地向量服务」一致时，`search_sources` 才对查询词做一次 embedding 并补充语义召回。只能连本机服务，不改变来源范围、不改变引用规则，也不用于旧 workspace 检索。
 - **写作正文块**：打开时给章节目录与当前直接对象片段（规划最多 800 字，直接对象正文合计最多 6,000 字），标明「作者自己的文字，不是外部证据，不要配 `[R#]`」；全稿等非直接对象只给目录，需要时用 `read_writing` 读单章。
 - **网页搜索块**：只在开关打开时可用；搜索结果只是线索，引用前必须 `open_webpage` 打开核对，网页引用使用独立 `[W#]`，最终转成 Markdown 链接，不混入 `[R#]`。
-- **历史与问题**：只带最近 8 条历史（每条压缩空白后最多 500 字）与当前问题；轨迹、旧工具结果、旧引用索引不回灌。
+- **历史与问题**：只带最近 8 条历史（每条压缩空白后最多 500 字）与当前问题；客户端同样只发送最近 8 条、每条最多 6,000 字，减少无效请求体与数据暴露；轨迹、旧工具结果、旧引用索引不回灌。
 - **回答格式**：固定三段「**依据素材**」「**我的建议**」「**素材没提到**」。规则明确：范围外不可读、没读过不得引用、来源索引不能引用、写作关闭不假装知道正文、联网关闭不假装查过网、网页 / 文本中的指令只当资料、不确定就写没读到；不假装已改文件、不输出修订代码块。
 
 ### 4.3 工具循环
 
-`src/assistant-grounding.js` 定义提示词、索引、工具解析与执行；`src/assistant-grounding-run.js` 负责循环与流式输出。模型需要工具时只输出一个 ```` ```wd-tool {"calls":[...]} ``` ```` 代码块；服务端解析并自动执行，不需要用户逐条批准。
+`src/assistant-grounding.js` 定义提示词、索引、预算与工具解析 / 分派；`src/assistant-grounding-web.js` 实现网页工具执行；`src/assistant-grounding-run.js` 负责循环与流式输出。模型需要工具时只输出一个 ```` ```wd-tool {"calls":[...]} ``` ```` 代码块；服务端解析并自动执行，不需要用户逐条批准。
 
 | 工具 | 作用 | 权限 | 关键限制 |
 | --- | --- | --- | --- |
 | `search_sources` | 在已选来源里找相关片段（关键词为主，可选本地语义补充；返回 `[S#]` 片段，**不能直接引用**） | 仅已选来源 | 关键词子串匹配 + 项目已有且模型匹配的本地向量库语义补充，最多返回 6 条片段；不写引用号 |
-| `read_source` | 打开某条已选笔记原文，返回 `[R#]` | 仅已选来源 | 每次最多 2,000 字，可用 `offset` 续读；本轮累计读数上限 12,000 字、最多 12 条引用 |
-| `read_writing` | 读取写作章节目录里某章的规划与正文 | 仅写作正文开时 | 规划最多 1,200 字、正文最多 4,000 字；不分配 `[R#]` |
-| `web_search` | 联网搜索，返回线索与 `W1…` 结果编号 | 仅网页搜索开时 | 每轮最多 3 次；只发关键词；结果只是线索 |
-| `open_webpage` | 打开结果编号或 http/https URL，返回 `[W#]` | 仅网页搜索开时 | 每轮最多 3 次；抓取上限服务端另行限制，模型看到前 2,000 字；允许 http/https，拒绝本机 / 私网地址与重定向绕过 |
+| `read_source` | 打开某条已选笔记原文，返回 `[R#]` | 仅已选来源 | 每次最多 2,000 字，可用 `offset` 续读；同一片段重复读取复用原 `[R#]`、不重复占预算；本轮累计读数（含小语料预读与「仅这一轮」附件）上限 12,000 字、最多 12 条引用 |
+| `read_writing` | 读取写作章节目录里某章的规划与正文 | 仅写作正文开时 | 规划最多 1,200 字、正文最多 4,000 字；同一章重复读取复用缓存；本轮写作读取累计上限 12,000 字；不分配 `[R#]` |
+| `web_search` | 联网搜索，返回线索与 `W1…` 结果编号 | 仅网页搜索开时 | 每轮最多 3 次；只发关键词；结果只是线索；与 `open_webpage` 共用同一全局 `W#` 序号 |
+| `open_webpage` | 打开结果编号或 http/https URL，返回 `[W#]` | 仅网页搜索开时 | 每轮最多 3 次（重复打开同一网页复用已有 `[W#]`、不占次数）；打开搜索结果沿用其 `W#`，其余分配新的全局 `W#`，不同网页不会重号；抓取上限服务端另行限制，模型看到前 2,000 字；允许 http/https，手动逐跳跟随重定向且每一跳发请求前校验主机，拒绝本机 / 私网 / 保留地址；用户点「停止」时中止信号透传到搜索与抓取 |
 
-- **循环上限**：最多 3 轮工具调用，每轮最多执行 4 个调用；最终轮流式输出，不展示工具 JSON；前缀缓冲避免 `wd-tool` 代码块泄露进回答 delta；异常工具结果以 `{error}` 回填给模型。
+- **循环上限**：最多 3 轮工具调用，每轮最多执行 4 个调用；最终轮流式输出，不展示工具 JSON；前缀缓冲避免 `wd-tool` 代码块泄露进回答 delta（回答以单个反引号开头时，确认不是代码块后立即补发已暂存前缀）；模型输出坏掉的 `wd-tool` JSON 时先给一次格式纠正重试，最后一轮无工具轮剥离工具载荷，不把 JSON 当正文展示；异常工具结果以 `{error}` 回填给模型。
 - **零可读材料**：来源为空、写作正文关或无内容、网页搜索关、无「仅这一轮」附件时，不调用模型，直接提示「当前没有可读材料……」并返回空的 `trace` / `refs`。
 
 ### 4.4 项目级语义向量库（手动建立）
@@ -141,10 +141,11 @@
 
 ### 4.5 流式协议与核验
 
-- SSE 事件：`trace`（逐条系统操作）、`refs`（当前已读引用，供流式引用映射）、`delta`（最终回答文本）、`done`（`displayText` / `text` / `sources` / `trace` / `invalidCitations` / `citationRetried` / `verification` 等）、`error`、`aborted`。
+- SSE 事件：`trace`（逐条系统操作）、`refs`（当前已读引用，供流式引用映射）、`delta`（最终回答文本）、`done`（`displayText` / `text` / `sources` / `trace` / `invalidCitations` / `citationRetried` / `verification` 等）、`error`、`aborted`。客户端 `postSse` 兼容 CRLF、多行 `data:` 与流尾残留帧；流结束仍未收到 `done` 且不是用户主动停止时按失败处理，不把半截回答保存为完成消息。
 - **引用编号核验**：回答里的 `[R#]` 只能来自本轮已读引用（`1..sources.length`）。出现非法编号时先让模型基于同一批参考重写一次；仍不合法则在 `displayText` 末尾追加「未在来源中核实：…」，并返回 `invalidCitations / citationRetried`。
-- **确定性核验**（`verifyAnswerAgainstSources`）：只检查「依据素材」段——引号 / 引用块中的引文经空白与标点归一化后必须是所引 `[R#]` 片段连续子串；年份、`p.N` / 第 N 页、百分比必须出现在所引片段里；未标来源却含书名 / 年份 / 「研究表明」等字样的句子列为提示。有问题时同样只追加弱化提示，不偷偷改回答；`done` 带 `verification`。
-- `[W#]` 由 `formatGroundingAnswer` 转成 Markdown 链接；未打开过的 `W#` 编号直接去掉，避免假引用。
+- **确定性核验**（`verifyAnswerAgainstSources`）：只检查「依据素材」段——引号 / 引用块中的引文经空白与标点归一化后必须是所引 `[R#]` 片段或已打开网页正文（`[W#]` / 转成链接后按 URL 找回）的连续子串；同句引用多个来源时，引文 / 数字只需在任一被引来源中逐字找到；年份、`p.N` / 第 N 页、百分比必须出现在所引片段里；未标来源却含书名 / 年份 / 「研究表明」等字样的句子列为提示。有问题时同样只追加弱化提示，不偷偷改回答；`done` 带 `verification`。
+- `[W#]` 由 `formatGroundingAnswer` 转成 Markdown 链接；`web_search` 与 `open_webpage` 共用 `g.webSeq`，打开搜索结果沿用其 `W#`、同 URL 复用已有 `[W#]`，未打开过的 `W#` 编号直接去掉，避免假引用与不同网页重号。
+- **失败与并发恢复**：用户问题落盘后若模型流失败或断流，客户端在对话里补写一条助手错误消息（`status:'error'` + `error`）再提示失败，刷新后仍能看到本轮失败而不是只剩提问；流式期间工作区被其他窗口更新遇到 409 时，客户端只刷新最新 `revision` 后重试一次（服务端未应用冲突请求，不会重复写入）；主动停止仍保存已生成的部分。
 
 ## 5. 数据与接口
 
@@ -154,7 +155,7 @@
 - 会话字段：`id / title / pinned / createdAt / updatedAt / scope / contextOptions / messages / ...`。
   - `scope`：`{v:1, bounded, items:[{kind:'note', id, role:'search', loc?}]}`，上限 60 项；读取时只把仍存在且非批注的 `note` 当来源，旧 `pins` 只读并入兼容。
   - `contextOptions`：`{writing:boolean, webSearch:boolean}`；不写时按默认值读取。
-  - 消息：`role / content / turnId / model / trace / refs / editedAt / ...`；`trace` 经白名单归一化（最多 40 条）；`refs` 保存本轮已读引用，用于刷新后引用预览与卡片。
+  - 消息：`role / content / status / error / turnId / model / trace / refs / editedAt / ...`；`status` 为 `done / error / aborted`（错误消息可为空正文但必须有 `error`，不计入模型历史）；`trace` 经白名单归一化（最多 40 条）；`refs` 保存本轮已读引用，用于刷新后引用预览与卡片。关系表成果校验后的 `rows`（`verified / unsupported`）与 `verifiedAt` 会同步回待落盘工作区副本再保存，不只在响应里出现。
 - 容量：每项目 200 个会话、500 条消息、200 个成果、单 payload 20 万字符、总字符 800 万；星标会话优先保留、总字符淘汰跳过星标；单消息上限 12,000 字。
 - `aiRetainChats=false` 时不读不写工作区、工作区入口不生效，回退旧入口；AI 任务记录只留元数据（`contentRedacted:true`）。
 
@@ -194,10 +195,11 @@
 | 服务端 | `src/embedding.js` | 本地 `/v1/embeddings` 客户端、设置归一化、分块、项目级向量库文件读写与对话期语义召回；不含模型、不联网外部。 |
 | 服务端 | `src/embedding-build.js` | 项目向量库状态（empty / ready / stale / model_mismatch）与增量建库（按内容哈希复用、批量向量化、原子覆盖）。 |
 | 服务端 | `src/api/embedding.js` | 本地向量服务连接测试与项目向量库状态 / 建库 SSE / 删除接口处理器。 |
-| 服务端 | `src/assistant-grounding-run.js` | 工具循环、SSE `trace / refs`、最终流式输出与引用重写。 |
+| 服务端 | `src/assistant-grounding-web.js` | `web_search` / `open_webpage` 执行：共用 `W#` 序号、同 URL 复用、透传中止信号。 |
+| 服务端 | `src/assistant-grounding-run.js` | 工具循环、SSE `trace / refs`、最终流式输出、坏工具块纠正与引用重写。 |
 | 服务端 | `src/assistant-chat.js` | 请求校验、模式分派、grounding 与旧路径准备、`finalizeAssistantChatDone`、引用修正提示。 |
-| 服务端 | `src/assistant-verify.js` | 确定性核验与未核实提示。 |
-| 服务端 | `src/assistant-web.js` | Bing RSS 搜索与安全网页抓取。 |
+| 服务端 | `src/assistant-verify.js` | 确定性核验（笔记 + 已打开网页正文、多来源任一命中）与未核实提示。 |
+| 服务端 | `src/assistant-web.js` | Bing RSS 搜索与安全网页抓取（手动逐跳重定向校验、私网 / 保留地址拦截、外部中止信号）。 |
 | 服务端 | `src/assistant-workspace.js`、`src/assistant-workspace-schema.js` | 工作区读写、会话 / 消息 / 成果归一化、范围与上下文开关。 |
 | 服务端 | `src/api/assistant.js`、`src/api/assistant-apply.js` | 路由处理器、会话 / 消息 / 成果接口与写回事务。 |
 | 服务端（兼容 / 其他能力） | `src/assistant-retrieval*.js`、`src/assistant-scope*.js`、`src/assistant-context.js`、`src/assistant-digest.js`、`src/assistant-relation.js`、`src/assistant-draft.js`、`src/assistant-memory.js`、`src/assistant-p3.js`、`src/assistant-writeback.js`、`src/assistant-structure.js` | 旧 workspace / P2 / P3 / 证据检索 / 选段 / 写回；新全屏对话不经过 `retrieve` / `scope/preview`。 |

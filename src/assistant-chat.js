@@ -28,8 +28,6 @@ export function prepareAssistantChat({ store, project, id, body, getAppAiPrefs, 
     .map(m => ({ role: m.role, content: String(m.content).slice(0, 6000) }))
   if (!messages.length || messages[messages.length - 1].role !== 'user') throw new HttpError(400, '请输入要问的问题')
   const question = messages[messages.length - 1].content
-  const notes = store.getNotes(id)
-  const chapters = store.getOutline(id)
   let built
   let sources = []
   let chapterId = ''
@@ -69,7 +67,10 @@ export function prepareAssistantChat({ store, project, id, body, getAppAiPrefs, 
       project, object, references, question, history: messages.slice(0, -1), memories, projectMap, allowRead: true,
     })
     sources = references
-  } else if (mode === 'chapter') {
+  } else {
+    const notes = store.getNotes(id)
+    const chapters = store.getOutline(id)
+    if (mode === 'chapter') {
     chapterId = String(b.chapterId || '')
     if (!chapterId || !findChapter(chapters, chapterId)) throw new HttpError(400, '请先打开要提问的章节')
     const refs = store.getEffectiveRefs(id)
@@ -91,6 +92,7 @@ export function prepareAssistantChat({ store, project, id, body, getAppAiPrefs, 
   } else {
     built = buildNotesAssistantPrompt({ project, notes, question, history: messages })
     sources = built.sources || []
+  }
   }
   return {
     mode, chapterId, sources, wsObject,
@@ -125,11 +127,14 @@ export function finalizeAssistantChatDone(store, id, plan, raw, meta = {}) {
   if (plan.mode === 'workspace') {
     // B2-2：拆出 wd-need 阅读申请（只认项目地图「可读取」清单里真实存在的 id），正文去掉 JSON 块
     let validIds = null
-    try {
-      const ctxData = AssistantContext.collectAssistantContextData(store, id)
-      const map = AssistantContext.buildAssistantProjectMap({ ...ctxData, object: plan.wsObject, pins: [] })
-      validIds = new Set((map.readable || []).map(x => `${x.kind}:${x.id}`))
-    } catch { validIds = null }
+    // 只有旧版 wd-need 协议才需要项目地图可读清单校验；全屏 grounding 不会输出 wd-need，跳过整份地图构建。
+    if (/```[ \t]*wd-need\b/i.test(String(raw || ''))) {
+      try {
+        const ctxData = AssistantContext.collectAssistantContextData(store, id)
+        const map = AssistantContext.buildAssistantProjectMap({ ...ctxData, object: plan.wsObject, pins: [] })
+        validIds = new Set((map.readable || []).map(x => `${x.kind}:${x.id}`))
+      } catch { validIds = null }
+    }
     const parsed = extractReadRequests(raw, { validIds })
     const invalidCitations = Array.isArray(meta.invalidCitations) ? meta.invalidCitations.map(String).filter(Boolean).slice(0, 20) : []
     let displayText = parsed.displayText || raw
@@ -137,7 +142,7 @@ export function finalizeAssistantChatDone(store, id, plan, raw, meta = {}) {
       displayText += `\n\n> 未在来源中核实：回答里有 ${invalidCitations.length} 处引用编号不在本轮参考中，不能当作依据，请对照来源核对。`
     }
     // P2 深层核验：引文逐字核对 / 数字与页码核对 / 无来源的事实句；只检查「依据素材」段
-    const verification = meta.skipVerify ? { ok: true, total: 0, regionChars: 0, quotes: [], numbers: [], uncitedFacts: [], unverifiedQuotes: [], unverifiedNumbers: [], note: '' } : verifyAnswerAgainstSources(displayText, plan.sources)
+    const verification = meta.skipVerify ? { ok: true, total: 0, regionChars: 0, quotes: [], numbers: [], uncitedFacts: [], unverifiedQuotes: [], unverifiedNumbers: [], note: '' } : verifyAnswerAgainstSources(displayText, plan.sources, { webRefs: Array.isArray(meta.webRefs) ? meta.webRefs : [] })
     if (!verification.ok) displayText += verification.note
     return {
       text: raw,

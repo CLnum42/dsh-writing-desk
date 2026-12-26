@@ -326,6 +326,8 @@
         fileText: {},             // fileId -> 提取出的文本（懒加载）
         noteFull: {},             // noteId -> 笔记全文（列表里只有 120 字预览）
         noteFullPending: new Map(), // noteId -> 进行中的全文请求，避免同一笔记并发重复拉取
+        noteFullFailed: new Set(), // noteId -> 本次会话里拉取全文失败的笔记（避免每次重绘反复重试）
+        assistantSourceLowerCache: {}, // noteId -> { raw, preview, lower }，来源面板搜索时避免每次按键都重新小写整篇全文
         writingActivity: null,    // 首页写作记录：GET /data/writing-activity 的跨项目聚合缓存
         writingActivityAt: 0,     // 上次拉取时间戳
         writingActivityError: '', // 上次拉取失败信息（有缓存时不覆盖显示）

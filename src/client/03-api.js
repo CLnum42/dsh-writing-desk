@@ -49,20 +49,37 @@
       const reader = res.body.getReader()
       const dec = new TextDecoder()
       let buf = ''
+      const processFrame = async frame => {
+        const data = []
+        for (const line of String(frame || '').split(/\r?\n/)) {
+          if (!line.startsWith('data:')) continue
+          data.push(line.slice(5).replace(/^ /, ''))
+        }
+        if (!data.length) return
+        let evt
+        try { evt = JSON.parse(data.join('\n')) } catch { return }
+        await onEvent(evt)
+      }
+      const consume = async flush => {
+        for (;;) {
+          const m = /\r?\n\r?\n/.exec(buf)
+          if (!m) break
+          const frame = buf.slice(0, m.index)
+          buf = buf.slice(m.index + m[0].length)
+          await processFrame(frame)
+        }
+        if (flush && buf.trim()) {
+          const tail = buf
+          buf = ''
+          await processFrame(tail)
+        }
+      }
       for (;;) {
         const { done, value } = await reader.read()
         if (done) break
         buf += dec.decode(value, { stream: true })
-        let idx
-        while ((idx = buf.indexOf('\n\n')) >= 0) {
-          const frame = buf.slice(0, idx)
-          buf = buf.slice(idx + 2)
-          for (const line of frame.split('\n')) {
-            if (!line.startsWith('data:')) continue
-            let evt
-            try { evt = JSON.parse(line.slice(5).trim()) } catch { continue }
-            await onEvent(evt)
-          }
-        }
+        await consume(false)
       }
+      buf += dec.decode()
+      await consume(true)
     }

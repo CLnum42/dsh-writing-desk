@@ -42,17 +42,35 @@ const ASSISTANT_MEMORY_KIND_OPTIONS = [
       const hasMaterials = context.sources.length > 0 || writingItems.length > 0 || co.webSearch || atts.length > 0
       if (hasMaterials && typeof requireModel === 'function' && !requireModel()) { st.busy = ''; render(); return }
       render()
+      let sentUser = null
+      let turnId = ''
+      // 流式期间工作区可能被其他窗口 / 标签页更新：遇 409 只刷新 revision 后重试一次（服务端未应用冲突请求，不会重复写入）。
+      const postMessageWithRefresh = async (sessionId, body) => {
+        try {
+          return await postAssistantMessageRequest(pid, sessionId, body)
+        } catch (e) {
+          if (!e || e.code !== 'ASSISTANT_WORKSPACE_CONFLICT') throw e
+          const refreshed = await fetchAssistantWorkspaceRequest(pid)
+          if (!sameProject()) return null
+          const ws = refreshed && refreshed.workspace ? refreshed.workspace : null
+          if (!ws) throw e
+          st.workspace = ws
+          return await postAssistantMessageRequest(pid, sessionId, { ...body, baseRevision: ws.revision })
+        }
+      }
       try {
         if (!session) session = await assistantV2EnsureServerSession()
         if (!sameProject()) return
         if (!session) throw new Error('没有可用的助手会话')
-        const sent = await postAssistantMessageRequest(pid, session.id, { role: 'user', content: text, turn: { object }, refs: [], baseRevision: st.workspace.revision })
+        const sent = await postMessageWithRefresh(session.id, { role: 'user', content: text, turn: { object }, refs: [], baseRevision: st.workspace.revision })
+        if (!sent) return
         if (!sameProject()) return
+        sentUser = sent.message || null
         st.workspace = sent.workspace
         st.draft = ''
         st.scrollTop = 1e9
         if (sentAttachCount) { st.attachments = []; st.scopePreview = null }
-        const turnId = sent.message && (sent.message.turnId || (sent.message.turn && sent.message.turn.id) || '')
+        turnId = sent.message && (sent.message.turnId || (sent.message.turn && sent.message.turn.id) || '')
         const payload = assistantV2ChatPayload(object, historySession || { id: session.id, messages: [] }, text, { context })
         st.busy = 'send'
         render()
@@ -65,7 +83,8 @@ const ASSISTANT_MEMORY_KIND_OPTIONS = [
           ...(Array.isArray(refs) && refs.length ? { refs } : {}),
           baseRevision: st.workspace.revision,
         }
-        const reply = await postAssistantMessageRequest(pid, session.id, replyBody)
+        const reply = await postMessageWithRefresh(session.id, replyBody)
+        if (!reply) return
         if (!sameProject()) return
         st.workspace = reply.workspace
         st.streamingText = ''
@@ -95,8 +114,22 @@ const ASSISTANT_MEMORY_KIND_OPTIONS = [
         }
       } catch (e) {
         if (!sameProject()) return
-        st.error = (e && e.message) || String(e)
+        const errText = (e && e.message) || String(e)
+        st.error = errText
         st.streamingText = ''
+        // 用户问题已落盘但回答失败时，补一条助手错误消息落进对话：刷新后仍能看到本轮失败，不会只剩一条没有回答的提问。
+        if (sentUser && session && st.workspace) {
+          try {
+            const savedErr = await postMessageWithRefresh(session.id, {
+              role: 'assistant', content: '', status: 'error', error: errText.slice(0, 1000), turnId,
+              baseRevision: st.workspace.revision,
+            })
+            if (savedErr && sameProject() && savedErr.workspace) {
+              st.workspace = savedErr.workspace
+              st.notice = '本轮回答失败已记录在对话中；可重新发送问题重试。'
+            }
+          } catch { /* 网络不可用时无法落盘错误消息，保留顶部错误提示即可 */ }
+        }
         toast('助手请求失败：' + st.error, 'err')
       } finally {
         if (sameProject()) { st.busy = ''; st.controller = null; st.liveTrace = []; st.liveRefs = []; render() }

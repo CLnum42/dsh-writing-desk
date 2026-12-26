@@ -348,6 +348,12 @@ try {
   const relOk = await J('POST', `/projects/${pid}/assistant/artifacts`, { sessionId, type: 'relation_map', title: '关联分析 · 试', payload: { kind: 'relation', rows: [{ a: '归化', b: '读者接受', relation: '互补', quote: '偏好归化，强调读者接受', refCite: 1 }, { a: '归化', b: '异化', relation: '未找到直接依据', note: '' }] }, refs: relRefs, baseRevision: ws.revision })
   check('relation_map：合法摘录通过并标 verified；「未找到直接依据」行标 unsupported',
     relOk.status === 200 && relOk.json.artifact.payload.rows[0].verified === true && relOk.json.artifact.payload.rows[1].unsupported === true && !!relOk.json.artifact.payload.verifiedAt, relOk.json)
+  const wsReload = (await J('GET', `/projects/${pid}/assistant/workspace`)).json.workspace
+  const relReload = (wsReload.artifacts || []).find(a => a.type === 'relation_map' && a.title === '关联分析 · 试')
+  const relResp = (relOk.json.workspace.artifacts || []).find(a => a.id === relOk.json.artifact.id)
+  check('relation_map：核验后的 verified / unsupported / verifiedAt 同步进工作区并真正落盘（重新读取仍在）',
+    !!relReload && relReload.payload.rows[0].verified === true && relReload.payload.rows[1].unsupported === true && !!relReload.payload.verifiedAt
+      && !!relResp && relResp.payload.rows[0].verified === true && relResp.payload.rows[1].unsupported === true, { relReload: relReload && relReload.payload, relResp: relResp && relResp.payload })
 } catch (e) {
   failed++
   console.error('FAIL (http):', e && e.stack || e)

@@ -21,6 +21,22 @@ function assistantSourceNotePreview(n) {
   return n && n.content === undefined && typeof n.preview === 'string' ? n.preview : ''
 }
 
+/** 全文小写缓存：来源面板每次按键都会重建分组，不能对整篇全文 Markdown 反复 toLowerCase。 */
+function assistantSourceRawLower(n) {
+  const raw = assistantSourceNoteRaw(n)
+  const preview = assistantSourceNotePreview(n)
+  const key = String((n && n.id) || '')
+  const cache = S.cache.assistantSourceLowerCache
+  const hit = cache && key ? cache[key] : null
+  if (hit && hit.raw === raw && hit.preview === preview) return hit.lower
+  const lower = `${raw} ${preview}`.toLowerCase()
+  if (cache && key) {
+    if (!cache[key] && Object.keys(cache).length >= 500) { for (const k of Object.keys(cache)) delete cache[k] }
+    cache[key] = { raw, preview, lower }
+  }
+  return lower
+}
+
 function assistantSourceCleanInline(s) {
   return String(s == null ? '' : s)
     .replace(/^#{1,6}\s*/, '').replace(/^[>*\-+]\s*/, '')
@@ -141,7 +157,7 @@ function assistantSourceBuildGroups(session) {
       items.push({
         key: 'note|' + id, kind: 'note', id, title, sub,
         groupKey: g.key, groupLabel: g.label,
-        search: `${title} ${g.label} ${tags.join(' ')} ${raw} ${preview}`.toLowerCase(),
+        search: `${`${title} ${g.label} ${tags.join(' ')}`.toLowerCase()} ${assistantSourceRawLower(n)}`,
         ocrNoise: !!meta.ocrNoise,
       })
     }
@@ -160,18 +176,37 @@ function assistantSourceGroupFiltered(g, qv) {
 function assistantSourceHydrateBodies(onProgress) {
   if (typeof ensureNoteFull !== 'function') return 0
   const notes = Array.isArray(S.data.notes) ? S.data.notes : []
+  const failed = S.cache.noteFullFailed
+  const keyOf = n => `${(S.data.project && S.data.project.id) || ''}:${String(n && n.id)}`
+  for (const n of notes) {
+    if (n && n.content !== undefined && failed && failed.has(keyOf(n))) failed.delete(keyOf(n))
+  }
   const queue = notes.filter(n => assistantSourceNoteEligible(n) && n.content === undefined
-    && Number(n.contentLength || 0) > 0 && !(S.cache.noteFullPending && S.cache.noteFullPending.has(n.id)))
+    && Number(n.contentLength || 0) > 0
+    && !(failed && failed.has(keyOf(n)))
+    && !(S.cache.noteFullPending && S.cache.noteFullPending.has(n.id)))
   if (!queue.length) return 0
+  const concurrency = Math.min(4, queue.length)
   ;(async () => {
+    let next = 0
     let done = 0
-    for (const n of queue) {
-      try { await ensureNoteFull(n.id) } catch { /* 单条失败不阻断其它笔记 */ }
-      done++
-      if (typeof onProgress === 'function' && (done === queue.length || done % 4 === 0)) {
-        try { onProgress(done, queue.length) } catch { /* ignore */ }
+    const worker = async () => {
+      for (;;) {
+        const i = next++
+        if (i >= queue.length) return
+        const n = queue[i]
+        let full = null
+        try { full = await ensureNoteFull(n.id) } catch { full = null }
+        const fk = keyOf(n)
+        if (full) { if (failed) failed.delete(fk) }
+        else if (failed) failed.add(fk)
+        done++
+        if (typeof onProgress === 'function') {
+          try { onProgress(done, queue.length) } catch { /* ignore */ }
+        }
       }
     }
+    await Promise.all(Array.from({ length: concurrency }, () => worker()))
   })()
   return queue.length
 }

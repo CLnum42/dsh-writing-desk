@@ -5,6 +5,8 @@ import {
 } from '../src/assistant-grounding.js'
 import { normalizeAssistantWorkspace, createAssistantSession, updateAssistantSession, appendAssistantMessage } from '../src/assistant-workspace.js'
 import { runGroundingRoute } from '../src/assistant-grounding-run.js'
+import { verifyAnswerAgainstSources } from '../src/assistant-verify.js'
+import { finalizeAssistantChatDone } from '../src/assistant-chat.js'
 
 let passed = 0
 function check(name, cond, extra) {
@@ -148,6 +150,121 @@ check('本轮打开网页最多 3 次', op2.text.includes('[W2]') && op3.text.in
   await runGroundingRoute({ ctx: {}, streamText: async () => { called++; return 'x' }, sse: { send: e => events0.push(e), signal: null }, plan: plan0, store: { ...store, getProject: () => ({}) }, id: 'p' })
   const done0 = events0.find(e => e.type === 'done')
   check('零来源 + 无写作正文 + 网页关：不调用模型，只返回固定提示（不追加引文核验说明）', called === 0 && done0 && done0.displayText === '当前没有可读材料：右侧没有勾选来源笔记，写作正文没有可读内容或已关闭，网页搜索也未开启。请先在右侧勾选来源，或在输入框下方打开「写作正文」/「网页搜索」开关后再问。' && done0.sources.length === 0 && done0.verification && done0.verification.ok === true)
+}
+
+// 10) 回归：网页编号不冲突、网页引用参与核验、多来源引文按任一命中、读取预算与去重、非法工具块与单反引号流式
+{
+  const gW = buildAssistantGrounding({ store, pid: 'p', object: { kind: 'project' }, rawContext: { sources: [], writing: false, webSearch: true } })
+  await executeGroundingTool(gW, { name: 'web_search', arguments: { query: '闵福德' } }, {
+    searchWeb: async () => ({ results: [
+      { title: 'A', url: 'https://example.com/a', snippet: 'A' },
+      { title: 'B', url: 'https://example.com/b', snippet: 'B' },
+      { title: 'C', url: 'https://example.com/c', snippet: 'C' },
+    ] }),
+  })
+  const openB = await executeGroundingTool(gW, { name: 'open_webpage', arguments: { result_id: 'W2' } }, {
+    fetchWebPage: async () => ({ url: 'https://example.com/b', title: 'B 页', text: '页面 B 原文。', chars: 9, truncated: false }),
+  })
+  const linkedB = formatGroundingAnswer('看 B [W2]，线索 [W3]。', gW)
+  check('W 编号不冲突：打开搜索结果 W2 沿用 W2，不会重号成 W1；未打开的 W3 线索不变成假链接',
+    openB.text.includes('[W2]') && !openB.text.includes('[W1]') && gW.webRefs.length === 1 && gW.webRefs[0].ref === 'W2'
+      && linkedB.includes('[B 页](https://example.com/b)') && !linkedB.includes('example.com/c') && !linkedB.includes('[W3]'), { openB, linkedB, refs: gW.webRefs })
+}
+
+{
+  const multiSources = [
+    { included: true, citeIndex: 1, excerpt: '霍克思偏好归化，强调读者接受。' },
+    { included: true, citeIndex: 2, excerpt: '另一条摘录没有那句话。' },
+  ]
+  const vMulti = verifyAnswerAgainstSources('**依据素材**\n\n他说“偏好归化，强调读者接受”[R1][R2]。\n\n**我的建议**\n\n无\n\n**素材没提到**\n\n无', multiSources)
+  check('引用核验：同句引多个来源时，引文只要能在其中任意一个被引来源逐字找到即通过',
+    vMulti.ok === true && vMulti.quotes.length === 1 && vMulti.quotes[0].verified === true && vMulti.quotes[0].cites.includes(1) && vMulti.quotes[0].cites.includes(2), vMulti)
+
+  const webRefs = [{ ref: 'W2', url: 'https://example.com/b', title: 'B 页', excerpt: '页面 B 原文：翻译是跨文化交流，2019 年提出。' }]
+  const rawWeb = '**依据素材**\n\n页面 B 说“翻译是跨文化交流”，2019 年提出 [W2]。\n\n**我的建议**\n\n无\n\n**素材没提到**\n\n无'
+  const formattedWeb = formatGroundingAnswer(rawWeb, { webRefs })
+  const vRawWeb = verifyAnswerAgainstSources(rawWeb, [], { webRefs })
+  const vLinkedWeb = verifyAnswerAgainstSources(formattedWeb, [], { webRefs })
+  check('引用核验：网页引用（[W#] 或转成 Markdown 链接后）用网页正文核对引文 / 年份，不再误报未核实',
+    vRawWeb.ok === true && vLinkedWeb.ok === true && vLinkedWeb.quotes[0].verified === true && vLinkedWeb.numbers.every(n => n.verified), { vRawWeb, vLinkedWeb })
+  const vBadWeb = verifyAnswerAgainstSources('**依据素材**\n\n页面 B 说“完全编造的引文内容”[W2]。\n\n**我的建议**\n\n无\n\n**素材没提到**\n\n无', [], { webRefs })
+  check('引用核验：网页里找不到的引文仍会标未核实', vBadWeb.ok === false && vBadWeb.unverifiedQuotes.length === 1, vBadWeb)
+  const planWeb = { mode: 'workspace', wsObject: { kind: 'project' }, sources: [], prompt: '', system: '' }
+  const doneWeb = finalizeAssistantChatDone({}, 'p', planWeb, formattedWeb, { invalidCitations: [], retried: false, webRefs })
+  check('工作区收尾：核验能拿到本轮已打开网页，不把合法网页引用写成「未在来源中核实」',
+    doneWeb.verification && doneWeb.verification.ok === true && !/未在来源中核实/.test(doneWeb.displayText), doneWeb.verification)
+}
+
+{
+  const gBudget = buildAssistantGrounding({
+    store, pid: 'p', object: { kind: 'note', targetId: 'n1' },
+    rawContext: {
+      sources: ['n1', 'n3'], writing: false, webSearch: false,
+      attachments: Array.from({ length: 6 }, (_, i) => ({ sourceType: 'note', sourceId: 'a' + i, title: '附加' + i, locator: '片段', excerpt: 'x'.repeat(2000) })),
+    },
+  })
+  const last = gBudget.refs[gBudget.refs.length - 1]
+  check('读取预算：本轮附加受 12,000 字总预算约束（最后一条按剩余额度截断）',
+    gBudget.stats.readChars === 12000 && gBudget.refs.length === 8 && last.excerpt.length < 2000 && last.truncated === true,
+    { readChars: gBudget.stats.readChars, refs: gBudget.refs.length, last: last.excerpt.length, truncated: last.truncated })
+}
+
+{
+  const gDup = buildAssistantGrounding({ store, pid: 'p', object: { kind: 'note', targetId: 'n1' }, rawContext: { sources: ['n1'], writing: false, webSearch: false } })
+  const beforeRefs = gDup.refs.length
+  const beforeChars = gDup.stats.readChars
+  const again = await executeGroundingTool(gDup, { name: 'read_source', arguments: { source: 'S1' } })
+  check('读取去重：预读过的来源再次 read_source 复用原 [R#]，不新增引用 / 不重复占用字数预算',
+    gDup.refs.length === beforeRefs && gDup.stats.readChars === beforeChars && again.citeIndex === 1 && /^\[R1\]/.test(again.text), { refs: gDup.refs.length, chars: gDup.stats.readChars, again })
+
+  const gWrite = buildAssistantGrounding({ store, pid: 'p', object: { kind: 'full' }, rawContext: { sources: [], writing: true, webSearch: false } })
+  const w1 = await executeGroundingTool(gWrite, { name: 'read_writing', arguments: { chapter_id: 'c2' } })
+  const traceN = gWrite.trace.filter(e => e.kind === 'writing').length
+  const charsN = gWrite.stats.writingReadChars
+  const w2 = await executeGroundingTool(gWrite, { name: 'read_writing', arguments: { chapter_id: 'c2' } })
+  check('写作读取去重：同一章重复 read_writing 返回缓存文本，不重复记录轨迹 / 不重复计入字数预算',
+    w2.text === w1.text && gWrite.trace.filter(e => e.kind === 'writing').length === traceN && gWrite.stats.writingReadChars === charsN, { traceN, charsN })
+}
+
+{
+  const gM = buildAssistantGrounding({ store, pid: 'p', object: { kind: 'note', targetId: 'n1' }, rawContext: { sources: ['n1'], writing: false, webSearch: false } })
+  const planM = { mode: 'workspace', provider: 'p', model: 'm', system: buildGroundingSystemPrompt(gM), prompt: buildGroundingInitialPrompt(gM, { project: {}, question: '问', history: [] }), wsObject: { kind: 'note', targetId: 'n1' }, grounding: gM, sources: [] }
+  const eventsM = []
+  const promptsM = []
+  let stepsM = 0
+  const streamM = async (ctx, { prompt, onDelta }) => {
+    promptsM.push(prompt)
+    stepsM++
+    if (stepsM === 1) {
+      const bad = '```wd-tool\n{"calls":[{"name":"read_source",'
+      onDelta(bad)
+      return bad
+    }
+    const ans = '**依据素材**\n\n直接回答。\n\n**我的建议**\n\n无\n\n**素材没提到**\n\n无'
+    onDelta(ans)
+    return ans
+  }
+  await runGroundingRoute({ ctx: {}, streamText: streamM, sse: { send: e => eventsM.push(e), signal: null }, plan: planM, store, id: 'p' })
+  const deltasM = eventsM.filter(e => e.type === 'delta').map(e => e.text).join('')
+  const doneM = eventsM.find(e => e.type === 'done')
+  check('非法 wd-tool JSON 不泄露为正文：提示模型纠正格式并重试，用户只看到最终回答',
+    stepsM === 2 && promptsM[1].includes('工具调用格式错误') && !deltasM.includes('wd-tool') && !deltasM.includes('"calls"') && doneM && doneM.displayText.includes('直接回答'), { stepsM, deltasM, doneM })
+}
+
+{
+  const gB = buildAssistantGrounding({ store, pid: 'p', object: { kind: 'note', targetId: 'n1' }, rawContext: { sources: ['n1'], writing: false, webSearch: false } })
+  const planB = { mode: 'workspace', provider: 'p', model: 'm', system: buildGroundingSystemPrompt(gB), prompt: buildGroundingInitialPrompt(gB, { project: {}, question: '问', history: [] }), wsObject: { kind: 'note', targetId: 'n1' }, grounding: gB, sources: [] }
+  const eventsB = []
+  const streamB = async (ctx, { onDelta }) => {
+    onDelta('`')
+    onDelta('单反引号开头`')
+    return '`单反引号开头`'
+  }
+  await runGroundingRoute({ ctx: {}, streamText: streamB, sse: { send: e => eventsB.push(e), signal: null }, plan: planB, store, id: 'p' })
+  const deltasB = eventsB.filter(e => e.type === 'delta').map(e => e.text).join('')
+  const doneB = eventsB.find(e => e.type === 'done')
+  check('流式边界：回答以单个反引号开头时，确认不是代码块后立即补发已暂存前缀',
+    deltasB.includes('`单反引号开头`') && doneB && doneB.displayText.includes('`单反引号开头`'), { deltasB, doneB })
 }
 
 console.log(`\nassistant grounding ok（${passed} 项）`)

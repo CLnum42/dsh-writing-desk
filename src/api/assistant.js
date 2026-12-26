@@ -452,6 +452,12 @@ export function createAssistantHandlers(shared) {
           const check = validateRelationRows(payload.rows, art.refs || [])
           if (!check.ok) throw workspaceHttpError('ASSISTANT_EXCERPT_INVALID', check.errors[0] || '关系表摘录未通过逐字校验', 400)
           art.payload = { ...payload, rows: check.rows, verifiedAt: new Date().toISOString() }
+          // createAssistantArtifact 返回的 workspace 是规范化副本，必须同步更新其中的成果副本，
+          // 否则 mutateWorkspace 落盘的是未校验 payload（重新加载后 verified / unsupported 丢失）。
+          const savedArt = Array.isArray(result.workspace && result.workspace.artifacts)
+            ? result.workspace.artifacts.find(a => a && a.id === art.id)
+            : null
+          if (savedArt) savedArt.payload = art.payload
         }
         return result
       })

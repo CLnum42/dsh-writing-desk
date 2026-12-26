@@ -228,6 +228,7 @@
       }
       if (streamError) throw new Error(streamError)
       st.error = ''
-      if (!gotDone) { gotDone = true; finalText = st.streamingText || '（没有收到回答）'; finalTrace = st.liveTrace.slice(); finalRefs = st.liveRefs.slice() }
+      // 连接被中间层 / 网络异常切断时可能没有 error 帧也没有 done：不能把半截文字当成完整回答保存。
+      if (!gotDone) throw new Error('回答流意外中断（未收到完成标记），已生成的部分未保存，请重新发送问题重试')
       return { finalText, needRequests, needQuestion, invalidCitations, trace: finalTrace, refs: finalRefs, aborted: false }
     }

@@ -406,8 +406,8 @@
     function assistantV2ApiHistory(session) {
       return (session && Array.isArray(session.messages) ? session.messages : [])
         .filter(m => m && (m.role === 'user' || m.role === 'assistant') && String(m.content || '').trim())
-        .slice(-15)
-        .map(m => ({ role: m.role, content: String(m.content) }))
+        .slice(-8)
+        .map(m => ({ role: m.role, content: String(m.content).slice(0, 6000) }))
     }
 
     /** 工作区请求：新流程只带 context（已选来源 id + 写作正文 / 网页搜索开关）；旧调用传 refs 数组时仍按 references 兼容。 */

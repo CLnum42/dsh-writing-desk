@@ -1,5 +1,5 @@
 /** P4 外部网页检索：Bing RSS 解析 + 搜索请求边界（不依赖外网：注入假 fetch）。 */
-import { parseBingRss, searchWeb, WEB_SEARCH_PROVIDER } from '../src/assistant-web.js'
+import { parseBingRss, searchWeb, fetchWebPage, isPrivateHost, WEB_SEARCH_PROVIDER } from '../src/assistant-web.js'
 
 let passed = 0
 function check(name, cond, extra) {
@@ -51,6 +51,55 @@ const xml = `<?xml version="1.0"?><rss version="2.0"><channel><title>查询：�
   let threw4 = ''
   try { await searchWeb('abc', { fetchImpl: async () => { throw new Error('ECONNREFUSED') } }) } catch (e) { threw4 = e.message }
   check('searchWeb：网络异常被包装为可读错误', threw4.includes('外部检索请求失败') && threw4.includes('ECONNREFUSED'))
+}
+
+{
+  // 内网 / 保留地址判断：IPv4 私网、CGNAT、IPv4-mapped IPv6、link-local 均拦截；公网放行。
+  check('内网判断：私网 / 回环 / CGNAT / IPv4-mapped IPv6 / .local 均拦截',
+    isPrivateHost('127.0.0.1') && isPrivateHost('10.0.0.1') && isPrivateHost('172.20.0.1')
+      && isPrivateHost('192.168.1.1') && isPrivateHost('100.64.0.1') && isPrivateHost('198.18.0.1')
+      && isPrivateHost('169.254.1.1') && isPrivateHost('::1') && isPrivateHost('::ffff:127.0.0.1')
+      && isPrivateHost('::ffff:c0a8:101') && isPrivateHost('fe80::1') && isPrivateHost('fd00::1')
+      && isPrivateHost('printer.local') && isPrivateHost('localhost.')
+      && !isPrivateHost('8.8.8.8') && !isPrivateHost('example.org'))
+}
+
+{
+  // 公网 302 跳转到 127.0.0.1：必须在第二跳发请求前拒绝（不能先发出去再检查最终地址）。
+  const calls = []
+  const fakeFetch = async url => {
+    calls.push(String(url))
+    return { ok: false, status: 302, headers: { get: key => String(key).toLowerCase() === 'location' ? 'http://127.0.0.1/admin' : '' } }
+  }
+  let err = ''
+  try { await fetchWebPage('https://example.org/start', { fetchImpl: fakeFetch }) } catch (e) { err = e.message }
+  check('fetchWebPage：公网 302 到内网地址被拦截，且没有向内网发请求', err.includes('不允许访问内网地址') && calls.length === 1 && calls[0] === 'https://example.org/start', { err, calls })
+}
+
+{
+  // 公网之间的跳转按 redirect=manual 逐跳跟随，最终使用最后一跳 URL / 正文。
+  const calls = []
+  const fakeFetch = async (url, opts) => {
+    calls.push({ url: String(url), redirect: opts && opts.redirect })
+    if (calls.length === 1) return { ok: false, status: 301, headers: { get: key => String(key).toLowerCase() === 'location' ? '/final' : '' } }
+    return { ok: true, status: 200, url: 'https://example.org/final', headers: { get: key => String(key).toLowerCase() === 'content-type' ? 'text/html; charset=utf-8' : '' }, text: async () => '<title>最终页</title><p>正文 A</p>' }
+  }
+  const page = await fetchWebPage('https://example.org/start', { fetchImpl: fakeFetch })
+  check('fetchWebPage：公网跳转逐跳手动跟随（redirect=manual），返回最终地址与提取正文',
+    calls.length === 2 && calls.every(c => c.redirect === 'manual') && calls[1].url === 'https://example.org/final'
+      && page.url === 'https://example.org/final' && page.title === '最终页' && page.text.includes('正文 A'), { calls, page })
+}
+
+{
+  // 外部 AbortSignal（用户点停止）应立即中止网页请求，不等 12 秒超时。
+  const ac = new AbortController()
+  ac.abort()
+  let fetched = 0
+  let err = ''
+  try { await fetchWebPage('https://example.org/a', { fetchImpl: async () => { fetched++; return { ok: true } }, signal: ac.signal }) } catch (e) { err = e.message }
+  let err2 = ''
+  try { await searchWeb('翻译', { fetchImpl: async () => { fetched++; return { ok: true } }, signal: ac.signal }) } catch (e) { err2 = e.message }
+  check('fetchWebPage / searchWeb：已中止的信号在发请求前直接返回「已停止」', err === '已停止' && err2 === '已停止' && fetched === 0, { err, err2, fetched })
 }
 
 console.log(`\nassistant web ok（${passed} 项）`)
