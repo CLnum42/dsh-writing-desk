@@ -137,6 +137,7 @@ function groundingEmbeddingConfig(embedding, store, pid) {
     projectId,
     minScore: EMBEDDING_MIN_SCORE,
     lastError: '',
+    queryCache: new Map(),
     index,
   }
 }

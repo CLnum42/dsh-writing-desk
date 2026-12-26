@@ -136,6 +136,10 @@ const indexFile = path.join(tmp, 'derived', 'embeddings', `${pid}.json`)
   const st1 = embeddingStatusForProject({ dataDir: tmp, pid, notes: corpusNotes, model: 'fake-model' })
   check('建库后状态：ready / 可用 / 无待更新 / 统计与文件一致', st1.state === 'ready' && st1.usable === true && st1.hasIndex === true && st1.changedNotes === 0 && st1.removedNotes === 0 && st1.pendingNotes === 0 && st1.indexedNotes === 3 && st1.indexedChunks === result.chunks && st1.bytes > 0 && st1.model === 'fake-model', st1)
   check('对话期索引按模型匹配加载：模型不同返回 null', !!loadEmbeddingIndexForChat(tmp, pid, 'fake-model') && loadEmbeddingIndexForChat(tmp, pid, 'other-model') === null && loadEmbeddingIndexForChat(tmp, 'p_none', 'fake-model') === null)
+  const lazyIdx = loadEmbeddingIndexForChat(tmp, pid, 'fake-model')
+  check('对话期索引只保留编码块、不预解码整库向量（已选来源才按需解码）',
+    lazyIdx && lazyIdx.lazy === true && Array.isArray(lazyIdx.sources.n1.encodedChunks) && lazyIdx.sources.n1.chunks === undefined
+      && Array.isArray(lazyIdx.sources.n3.encodedChunks) && loadProjectIndex(tmp, pid).sources.n1.chunks[0].vec instanceof Float32Array)
 }
 
 {
@@ -153,6 +157,9 @@ const indexFile = path.join(tmp, 'derived', 'embeddings', `${pid}.json`)
   check('关键词 0 命中时由语义召回找到相关来源并标明语义数量，不分配引用编号',
     /\[S1\]/.test(sr.text) && !/\[S2\]/.test(sr.text) && /关键词 0 · 语义 1/.test(tr.text) && g.refs.length === 0, { text: sr.text, trace: tr.text })
   check('一次搜索只向量化查询词 1 条，向量库文件未被改写', requests.length === 1 && requests[0].inputs.length === 1 && requests[0].inputs[0] === '主观能动性' && fs.readFileSync(indexFile, 'utf8') === before, { requests })
+  const reqBeforeRepeat = requests.length
+  const srRepeat = await executeGroundingTool(g, { name: 'search_sources', arguments: { query: '主观能动性' } })
+  check('同一轮内重复查询复用已算好的查询词向量，不重复请求本地服务', requests.length === reqBeforeRepeat && /\[S1\]/.test(srRepeat.text), { req: requests.length })
   const srLong = await executeGroundingTool(g, { name: 'search_sources', arguments: { query: '乐章' } })
   const trLong = g.trace.filter(e => e.kind === 'search').pop()
   check('全文笔记的后半段（>6000 字处）也能被语义召回', /\[S3\]/.test(srLong.text) && /关键词 0 · 语义 1/.test(trLong.text), { text: srLong.text, trace: trLong.text })
@@ -172,6 +179,9 @@ const indexFile = path.join(tmp, 'derived', 'embeddings', `${pid}.json`)
   const sr = await executeGroundingTool(g, { name: 'search_sources', arguments: { query: '主观能动性' } })
   const tr = g.trace.filter(e => e.kind === 'search').pop()
   check('部分来源索引过期：跳过旧向量、计入过期条数并提示更新', /1 条来源索引已过期/.test(tr.text) && g.refs.length === 0 && requests.length === 1, { trace: tr.text, req: requests.length })
+  const srStaleHit = await executeGroundingTool(g, { name: 'search_sources', arguments: { query: '番茄' } })
+  check('有命中时搜索结果也提醒模型：部分来源索引过期、未参与语义检索',
+    /\[S2\]/.test(srStaleHit.text) && /1 条索引已过期，未参与语义检索/.test(srStaleHit.text), srStaleHit.text)
   requests.length = 0
   const staleAll = corpusNotes.map(n => (n.id === 'n1' || n.id === 'n2') ? { ...n, content: n.content + '再补一句。' } : n)
   const gAll = buildAssistantGrounding({
@@ -247,6 +257,23 @@ const indexFile = path.join(tmp, 'derived', 'embeddings', `${pid}.json`)
   requests.length = 0
   const rebuilt = await buildProjectEmbedding({ dataDir: tmp, pid, notes: corpusNotes, endpoint: base, model: 'other-model' })
   check('模型变化后重建：全部重算（reusedNotes=0），新模型写入向量库', rebuilt.ok && rebuilt.reusedNotes === 0 && rebuilt.embeddedNotes === 2 && embeddingStatusForProject({ dataDir: tmp, pid, notes: corpusNotes, model: 'other-model' }).state === 'ready', rebuilt)
+}
+
+{
+  // 同一轮语义检索失败一次后短路：后续搜索不再尝试本地服务
+  const gBreak = buildAssistantGrounding({
+    store: storeFor(corpusNotes), pid, object: { kind: 'note', targetId: 'n1' },
+    rawContext: { sources: ['n1', 'n2'], writing: false, webSearch: false },
+    embedding: { endpoint: base, model: 'other-model' },
+  })
+  let semanticCalls = 0
+  const failDeps = { searchSourcesSemantically: async () => { semanticCalls++; return { ok: false, error: '模拟不可用' } } }
+  const b1 = await executeGroundingTool(gBreak, { name: 'search_sources', arguments: { query: '番茄' } }, failDeps)
+  const b2 = await executeGroundingTool(gBreak, { name: 'search_sources', arguments: { query: '翻译' } }, failDeps)
+  check('同一轮语义检索失败一次后直接走关键词，不再重复调用语义服务',
+    semanticCalls === 1 && /\[S2\]/.test(b1.text) && /\[S1\]/.test(b2.text)
+      && /语义检索不可用，已回退关键词/.test(gBreak.trace.at(-1).text) && gBreak.embedding.lastError,
+    { semanticCalls, b1: b1.text, b2: b2.text, trace: gBreak.trace.map(e => e.text) })
 }
 
 {

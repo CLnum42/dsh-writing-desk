@@ -36,7 +36,10 @@ export async function searchSources(g, query, deps = {}) {
   let semHits = []
   let semState = 'off'
   let semStale = 0
-  if (g.embedding) {
+  if (g.embedding && g.embedding.lastError) {
+    // 同一轮内语义检索失败过：后续搜索直接走关键词，避免每次重复等本地服务超时。
+    semState = 'error'
+  } else if (g.embedding) {
     let r
     try {
       const fn = deps.searchSourcesSemantically || searchSourcesSemantically
@@ -88,5 +91,8 @@ export async function searchSources(g, query, deps = {}) {
     const snippet = s.content.slice(from, from + 240).replace(/\s+/g, ' ')
     return `[S${s.idx}]《${s.title}》${s.group ? `（${s.group}）` : ''} · 摘录：${snippet}${from > 0 ? '…' : ''}`
   })
-  return { text: `搜索来源命中 ${top.length} 条（目录片段不能直接当引用；要引用请用 read_source 打开原文）：\n` + lines.join('\n') }
+  const staleNote = semState === 'ok' && semStale > 0
+    ? `\n（注意：已选来源中有 ${semStale} 条索引已过期，未参与语义检索，仅做了关键词匹配；如需覆盖这些来源，请更新向量库或直接 read_source 打开原文。）`
+    : ''
+  return { text: `搜索来源命中 ${top.length} 条（目录片段不能直接当引用；要引用请用 read_source 打开原文）：\n` + lines.join('\n') + staleNote }
 }

@@ -220,13 +220,60 @@ function decodeVector(text) {
   return new Float32Array(ab)
 }
 
-/** 读取项目向量库并规整；文件不存在 / schema 不符 / 损坏时返回 null（损坏文件会被隔离为 *.corrupt-*）。 */
-export function loadProjectIndex(dataDir, pid) {
+/* 对话期原始索引缓存：按文件 stat 签名失效、最多 4 个 / 32 MB；只缓存解析结果，不预解码向量。 */
+const EMBEDDING_RAW_CACHE_MAX_ENTRIES = 4
+const EMBEDDING_RAW_CACHE_MAX_BYTES = 32 * 1024 * 1024
+const rawIndexCache = { entries: new Map(), bytes: 0 }
+
+function rawIndexSignature(file) {
+  try {
+    const st = fs.statSync(file)
+    return { key: `${st.mtimeMs}:${st.size}:${st.ino}`, bytes: st.size }
+  } catch { return null }
+}
+
+function forgetRawIndex(file) {
+  const hit = rawIndexCache.entries.get(file)
+  if (!hit) return
+  rawIndexCache.entries.delete(file)
+  rawIndexCache.bytes = Math.max(0, rawIndexCache.bytes - hit.bytes)
+}
+
+function rememberRawIndex(file, sig, raw) {
+  forgetRawIndex(file)
+  if (sig.bytes > EMBEDDING_RAW_CACHE_MAX_BYTES) return
+  while (rawIndexCache.entries.size >= EMBEDDING_RAW_CACHE_MAX_ENTRIES || rawIndexCache.bytes + sig.bytes > EMBEDDING_RAW_CACHE_MAX_BYTES) {
+    const oldest = rawIndexCache.entries.keys().next().value
+    if (!oldest) break
+    forgetRawIndex(oldest)
+  }
+  rawIndexCache.entries.set(file, { sig: sig.key, bytes: sig.bytes, raw })
+  rawIndexCache.bytes += sig.bytes
+}
+
+function readProjectIndexRaw(dataDir, pid) {
   const file = dataDir && pid ? cacheFile(dataDir, pid) : ''
   if (!file) return null
+  const sig = rawIndexSignature(file)
+  if (!sig) { forgetRawIndex(file); return null }
+  const hit = rawIndexCache.entries.get(file)
+  if (hit && hit.sig === sig.key) {
+    rawIndexCache.entries.delete(file)
+    rawIndexCache.entries.set(file, hit)
+    return hit.raw
+  }
   const read = readJsonQuarantined(file, null)
+  if (read.corrupt) { forgetRawIndex(file); return null }
   const raw = read.value
-  if (!raw || typeof raw !== 'object' || raw.schema !== EMBEDDING_INDEX_SCHEMA) return null
+  if (!raw || typeof raw !== 'object' || raw.schema !== EMBEDDING_INDEX_SCHEMA) { forgetRawIndex(file); return null }
+  rememberRawIndex(file, sig, raw)
+  return raw
+}
+
+/** 读取项目向量库并规整；文件不存在 / schema 不符 / 损坏时返回 null（损坏文件会被隔离为 *.corrupt-*）。 */
+export function loadProjectIndex(dataDir, pid) {
+  const raw = readProjectIndexRaw(dataDir, pid)
+  if (!raw) return null
   const dim = Math.max(0, Math.floor(Number(raw.dim) || 0))
   const sources = {}
   if (raw.sources && typeof raw.sources === 'object') {
@@ -263,6 +310,7 @@ export function saveProjectIndex(dataDir, pid, index) {
     out.sources[id] = { hash: entry.hash, chunks: entry.chunks.map(ch => [ch.start, ch.end, encodeVector(ch.vec)]) }
   }
   writeJsonAtomic(file, out)
+  forgetRawIndex(file)
   try { return fs.statSync(file).size } catch { return 0 }
 }
 
@@ -280,15 +328,62 @@ export function deleteProjectEmbedding(dataDir, pid) {
   let bytes = 0
   try { bytes = fs.statSync(file).size } catch { return { removed: false, bytes: 0 } }
   fs.rmSync(file, { force: true })
+  forgetRawIndex(file)
   return { removed: true, bytes }
 }
 
-/** 对话期可用向量库：仅当文件存在、schema 有效、模型与当前配置一致、有向量时返回；否则返回 null。 */
+/**
+ * 对话期可用向量库：只读取元信息与各来源的编码块（不预解码向量），
+ * 等 searchSourcesSemantically 只对已选来源按需解码；模型不匹配 / 空库返回 null。
+ */
 export function loadEmbeddingIndexForChat(dataDir, pid, model) {
-  const idx = loadProjectIndex(dataDir, pid)
-  if (!idx || !idx.dim || idx.model !== String(model || '')) return null
-  if (!Object.keys(idx.sources).length) return null
-  return idx
+  const raw = readProjectIndexRaw(dataDir, pid)
+  if (!raw) return null
+  const dim = Math.max(0, Math.floor(Number(raw.dim) || 0))
+  const modelName = String(raw.model || '')
+  if (!dim || modelName !== String(model || '')) return null
+  const sources = {}
+  if (raw.sources && typeof raw.sources === 'object') {
+    for (const [id, entry] of Object.entries(raw.sources)) {
+      if (!id || id === '__proto__' || id === 'constructor' || id === 'prototype') continue
+      if (!entry || typeof entry !== 'object' || typeof entry.hash !== 'string' || !Array.isArray(entry.chunks) || !entry.chunks.length) continue
+      sources[id] = { hash: entry.hash, encodedChunks: entry.chunks }
+    }
+  }
+  if (!Object.keys(sources).length) return null
+  return {
+    schema: EMBEDDING_INDEX_SCHEMA,
+    model: modelName,
+    dim,
+    updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : '',
+    sources,
+    lazy: true,
+  }
+}
+
+/** 在一条来源的编码块中找与查询向量最相似的块；只逐个解码参与的块，不整库展开。 */
+function bestChunkMatch(entry, qv) {
+  const chunks = Array.isArray(entry && entry.encodedChunks) ? entry.encodedChunks : (Array.isArray(entry && entry.chunks) ? entry.chunks : [])
+  let best = null
+  for (const ch of chunks) {
+    let start = 0
+    let end = 0
+    let vec = null
+    if (Array.isArray(ch)) {
+      if (ch.length < 3) continue
+      start = Math.max(0, Math.floor(Number(ch[0]) || 0))
+      end = Math.max(start, Math.floor(Number(ch[1]) || start))
+      vec = decodeVector(ch[2])
+    } else if (ch && typeof ch === 'object') {
+      start = Math.max(0, Math.floor(Number(ch.start) || 0))
+      end = Math.max(start, Math.floor(Number(ch.end) || start))
+      vec = ch.vec || null
+    } else continue
+    if (!vec || vec.length !== qv.length) continue
+    const score = cosineSimilarity(qv, vec)
+    if (!best || score > best.score) best = { score, start, end }
+  }
+  return best
 }
 
 /* ───────────── 对话期语义召回 ───────────── */
@@ -310,22 +405,24 @@ export async function searchSourcesSemantically({ sources, query, embedding, fet
     if (!text.trim()) { stale += 1; continue }
     const id = String(s.id)
     const entry = Object.prototype.hasOwnProperty.call(state.sources, id) ? state.sources[id] : null
-    if (!entry || entry.hash !== hashEmbeddingText(text) || !entry.chunks.length) { stale += 1; continue }
+    const entryChunks = entry && (Array.isArray(entry.encodedChunks) ? entry.encodedChunks : entry.chunks)
+    if (!entry || entry.hash !== hashEmbeddingText(text) || !Array.isArray(entryChunks) || !entryChunks.length) { stale += 1; continue }
     candidates.push({ s, entry })
   }
   if (!candidates.length) return { ok: true, hits: [], checked: 0, stale }
   try {
-    const qr = await embedTexts({ endpoint: emb.endpoint, model: emb.model, input: [String(query).trim()], fetchImpl })
-    const qv = qr.vectors[0]
-    if (!state.dim || qv.length !== state.dim) return { ok: false, error: '向量维度与向量库不一致，请重新建立向量库', checked: candidates.length, stale }
+    const qKey = String(query).trim()
+    const cache = emb.queryCache && typeof emb.queryCache.get === 'function' ? emb.queryCache : null
+    let qv = cache ? cache.get(qKey) : null
+    if (!qv) {
+      const qr = await embedTexts({ endpoint: emb.endpoint, model: emb.model, input: [qKey], fetchImpl })
+      qv = qr.vectors[0]
+      if (cache && qv && cache.size < 16) cache.set(qKey, qv)
+    }
+    if (!state.dim || !qv || qv.length !== state.dim) return { ok: false, error: '向量维度与向量库不一致，请重新建立向量库', checked: candidates.length, stale }
     const hits = []
     for (const { s, entry } of candidates) {
-      let best = null
-      for (const ch of entry.chunks) {
-        if (ch.vec.length !== qv.length) continue
-        const score = cosineSimilarity(qv, ch.vec)
-        if (!best || score > best.score) best = { score, start: ch.start, end: ch.end }
-      }
+      const best = bestChunkMatch(entry, qv)
       if (best && best.score >= (Number(emb.minScore) || EMBEDDING_MIN_SCORE)) {
         hits.push({ s, score: best.score, start: best.start, end: best.end })
       }
