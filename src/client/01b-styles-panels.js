@@ -607,10 +607,9 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
 .wd-aw-art-uncited > summary { cursor: pointer; font-size: var(--wd-fs-pane); color: var(--wd-text2); line-height: 1.5; }
 .wd-aw-art-uncited[open] > summary { margin-bottom: var(--wd-s-u6); }
 
-/* ② 大纲右栏「材料」池：类型切换（我的笔记 / 批注 / 对话）与批注提示 */
+/* ② 大纲右栏「材料」池：类型切换（我的笔记 / 文献批注 / 对话） */
 .wd-board-typeseg { display: flex; margin: 0 var(--wd-s-2) var(--wd-s-u6); }
 .wd-board-typeseg .wd-seg-btn { flex: 1 1 0; min-width: 0; height: 28px; padding: 0 var(--wd-s-u6); font-size: var(--wd-fs-pane); }
-.wd-board-anno-hint { margin: 0 var(--wd-s-3) var(--wd-s-u6); }
 /* ④ 全稿「引用」页签：需处理警示徽标与分组标题 */
 .wd-mat-tab-warn { flex: none; padding: 0 var(--wd-s-u6); height: 15px; line-height: 15px; border-radius: 999px; background: var(--wd-warn-soft); color: var(--wd-warn); font-size: var(--wd-fs-micro); font-weight: 600; font-variant-numeric: tabular-nums; }
 .wd-cite-group { display: flex; align-items: center; gap: var(--wd-s-u6); margin: var(--wd-s-3) 0 var(--wd-s-u2); }

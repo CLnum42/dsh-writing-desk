@@ -1767,17 +1767,7 @@ button.wd-ac-issue-main:focus-visible { outline: 2px solid var(--wd-accent-ring)
 .wd-arg-topic { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: var(--wd-fs-micro); line-height: 1.5; color: var(--wd-text3); overflow-wrap: anywhere; }
 .wd-arg-topic.is-empty { font-style: italic; opacity: .8; }
 
-/* —— ② 大纲右栏三页签（笔记 / 批注 / 对话） —— */
-/* 批注页签：引文式卡片（摘录为主、文献 + 引用信息为辅）；拖到规划稿落点 = 摘录 + 自动引用 */
-.wd-anno-pool-row .wd-li-main { border-left: 2px solid transparent; padding-left: var(--wd-s-u5); min-width: 0; }
-.wd-anno-pool-quote { font-size: var(--wd-fs-pane); font-weight: 500; line-height: 1.5; color: var(--wd-text); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }
-.wd-anno-pool-src { display: flex; align-items: center; flex-wrap: wrap; gap: var(--wd-s-u4); margin-top: var(--wd-s-u4); font-size: var(--wd-fs-micro); color: var(--wd-text3); line-height: 1.45; }
-.wd-anno-pool-work { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
-.wd-anno-pool-cite { color: var(--wd-text2); background: var(--wd-fill-subtle); border-radius: var(--wd-r-sm); padding: 0 var(--wd-s-u4); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.wd-anno-pool-nocite { color: var(--wd-warn); }
-.wd-anno-pool-row .wd-anno-zopen { opacity: .55; }
-.wd-anno-pool-row:hover .wd-anno-zopen, .wd-anno-pool-row:focus-within .wd-anno-zopen { opacity: 1; }
-/* 对话页签：标题 + 最近一条消息预览 + 对象 / 条数 / 时间 */
+/* —— ② 大纲右栏「材料」池的对话行（文献批注复用 ③ 的 .wd-lit-* 样式） —— */
 .wd-chat-pool-row .s .wd-badge { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wd-chat-pool-preview { -webkit-line-clamp: 2; }
 /* 静态回退（无富文本运行时）拖到规划稿上的落点高亮 */

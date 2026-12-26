@@ -70,10 +70,35 @@
     }
 
     /*
-     * ③ 章节右栏「文献批注」：写作时取用文献与批注的地方（全项目文献池）。
-     *   第一层：全部文献（可筛选，拖动文献进正文 = 夹注引用；点击文献进入它的批注）；
-     *   第二层：该文献的批注列表（拖动批注进正文 = 结构化批注引用；也可点「引用」插入）。
+     * 文献批注（② 大纲右栏材料池 / ③ 章节右栏共用同一套列表与钻取；项目文献池，整本书通用）：
+     *   第一层：全部文献（可筛选，拖动文献 = 引用；点击文献进入它的批注）；
+     *   第二层：该文献的批注列表（拖动批注 = 结构化批注引用；也可点「引用」插入）。
      */
+    function litInBoard() {
+      return S.ui.mode === 'library' && S.ui.noteView === 'board'
+    }
+    function litRefresh() {
+      if (litInBoard()) refreshRegion('board-pool')
+      else refreshRegion('materials')
+    }
+    function litTargetWord() {
+      return litInBoard() ? '规划稿' : '正文'
+    }
+    function litInsertRefToHost(ref) {
+      if (!litInBoard()) { insertMaterial('ref', ref); return }
+      const entry = boardPlanActiveEntry('board')
+      const nodeId = entry ? entry.nodeId : orgChapterId()
+      if (!nodeId) { toast('请先在左侧目录选择一个章节', 'warn'); return }
+      boardPlanApplyMaterialDrop(entry, nodeId, 'board', { kind: 'ref', id: ref.key, key: ref.key }, null)
+    }
+    function litInsertAnnoToHost(card) {
+      if (!litInBoard()) { insertMaterial('annotation', card); return }
+      const entry = boardPlanActiveEntry('board')
+      const nodeId = entry ? entry.nodeId : orgChapterId()
+      if (!nodeId) { toast('请先在左侧目录选择一个章节', 'warn'); return }
+      boardPlanApplyMaterialDrop(entry, nodeId, 'board', { kind: 'annotation', id: card.id }, null)
+    }
+
     function litAnnoBookOf(ref) {
       const key = String((ref && ref.key) || '')
       if (!key) return null
@@ -95,16 +120,18 @@
 
     function litRefRow(r) {
       const key = String(r.key || '')
+      const archived = projectIsArchived()
+      const board = litInBoard()
       const workers = (r.creators || []).map(c => c.lastName || c.name || c.firstName || '').filter(Boolean)
       const book = litAnnoBookOf(r)
       const nAnno = litAnnoEntriesOf(book).length
       const sub = [workers.slice(0, 2).join(', ') || '佚名', fmtRefDate(r.date)].filter(Boolean).join(' · ')
       return h('div', { class: 'wd-lit-item', dataset: { litRef: key } },
         h('div', {
-          class: 'wd-mat-row wd-lit-row', draggable: 'true',
-          title: '拖动到正文插入夹注引用；点击查看这篇文献的批注',
-          onClick: () => { S.transient.matRefKey = key; refreshRegion('materials') },
-          onDragstart: e => startMaterialDrag(e, 'ref', r),
+          class: 'wd-mat-row wd-lit-row', draggable: archived ? null : 'true',
+          title: archived ? '项目已归档，当前为只读' : (board ? '拖动到规划稿插入引用；点击查看这篇文献的批注' : '拖动到正文插入夹注引用；点击查看这篇文献的批注'),
+          onClick: () => { S.transient.matRefKey = key; litRefresh() },
+          onDragstart: archived ? null : e => startMaterialDrag(e, 'ref', r),
         },
           h('div', { class: 't' }, r.title || r.key || '未命名文献'),
           h('div', { class: 's' },
@@ -115,8 +142,10 @@
         ),
         h('div', { class: 'wd-lit-acts', onClick: e => e.stopPropagation() },
           h('button', {
-            class: 'wd-iconbtn', type: 'button', title: '在正文光标处插入夹注引用（也可以拖进正文）', 'aria-label': '插入夹注引用',
-            onClick: e => { e.stopPropagation(); insertMaterial('ref', r) },
+            class: 'wd-iconbtn', type: 'button', disabled: archived,
+            title: archived ? '项目已归档，当前为只读' : (board ? '在规划稿光标处插入引用（也可以拖进规划稿）' : '在正文光标处插入夹注引用（也可以拖进正文）'),
+            'aria-label': '插入夹注引用',
+            onClick: e => { e.stopPropagation(); if (!archived) litInsertRefToHost(r) },
           }, ic('link', 13)),
         ),
       )
@@ -133,11 +162,12 @@
       const visual = typeKey === 'image' || typeKey === 'ink'
       const quoteText = quote || (visual ? `〔${typeKey === 'image' ? '图片批注' : '手写批注'}〕原图内容请在 Zotero 中查看` : '（这条批注没有摘录文字）')
       const archived = projectIsArchived()
+      const board = litInBoard()
       const row = h('div', {
         class: 'wd-lit-anno-entry', dataset: { litAnno: id },
         draggable: archived ? null : 'true',
         style: color ? { borderLeftColor: color } : undefined,
-        title: archived ? '项目已归档，当前为只读' : '拖动到正文插入结构化批注引用；点右侧「引用」也能插入',
+        title: archived ? '项目已归档，当前为只读' : (board ? '拖动到规划稿插入结构化批注引用；点右侧「引用」也能插入' : '拖动到正文插入结构化批注引用；点右侧「引用」也能插入'),
       },
         h('div', { class: 'wd-lit-anno-quote' }, quoteText),
         comment && !quote.includes(comment) ? h('div', { class: 'wd-lit-anno-comment' }, comment) : null,
@@ -146,8 +176,9 @@
           h('span', { class: 'wd-badge' }, typeLabel),
           h('span', { class: 'grow' }),
           h('button', {
-            class: 'wd-linkbtn', type: 'button', title: '在正文光标处插入这条批注的结构化引用',
-            onClick: e => { if (e && e.stopPropagation) e.stopPropagation(); insertMaterial('annotation', card) },
+            class: 'wd-linkbtn', type: 'button',
+            title: board ? '在规划稿光标处插入这条批注的结构化引用' : '在正文光标处插入这条批注的结构化引用',
+            onClick: e => { if (e && e.stopPropagation) e.stopPropagation(); if (!archived) litInsertAnnoToHost(card) },
           }, '引用'),
         ),
       )
@@ -167,7 +198,7 @@
         h('div', { class: 'wd-lit-anno-head' },
           h('button', {
             class: 'wd-linkbtn wd-lit-back', type: 'button', title: '返回全部文献',
-            onClick: () => { S.transient.matRefKey = ''; refreshRegion('materials') },
+            onClick: () => { S.transient.matRefKey = ''; litRefresh() },
           }, ic('left', 12), '全部文献'),
           h('div', { class: 'wd-lit-anno-title' }, ref.title || ref.key),
           h('div', { class: 'wd-lit-anno-meta' }, [workers.slice(0, 3).join(', ') || '佚名', fmtRefDate(ref.date)].filter(Boolean).join(' · ')),
@@ -178,7 +209,7 @@
             h('button', { class: 'wd-btn wd-btn-sm', type: 'button', title: '在 Zotero 中打开这篇文献', onClick: () => openExternal('ref', ref.key) }, ic('external', 12), 'Zotero'),
           ),
         ),
-        h('div', { class: 'wd-lit-hint' }, '拖动批注到正文插入结构化批注引用；点右侧「引用」也能插入。'),
+        h('div', { class: 'wd-lit-hint' }, `拖动批注到${litTargetWord()}插入结构化批注引用；点右侧「引用」也能插入。`),
       ]
       if (!rows.length) {
         out.push(emptyState({
@@ -204,19 +235,29 @@
         })]
       }
       const q = String(S.transient.matRefQuery || '')
-      const shown = refs.filter(r => r && litRefMatches(r, q))
       const search = h('input', {
         class: 'wd-input', type: 'search', value: q, placeholder: '筛选文献（标题 / 作者 / 年份）…',
         'aria-label': '筛选文献', 'data-focus-key': 'filter-lit-refs',
       })
-      search.addEventListener('input', () => { S.transient.matRefQuery = search.value; refreshRegion('materials') })
-      const out = [
+      const listHost = h('div', { class: 'wd-lit-results' })
+      const paint = () => {
+        const cur = S.data.refs || []
+        const list = cur.filter(r => r && litRefMatches(r, S.transient.matRefQuery))
+        listHost.innerHTML = ''
+        appendChildren(listHost, list.length
+          ? [h('div', { class: 'wd-lit-list' }, list.map(r => litRefRow(r)))]
+          : [emptyState({ compact: true, icon: 'search', title: '没有匹配的文献。' })])
+        if (litInBoard()) { try { boardLitUpdateCount(list.length, cur.length) } catch { /* ignore */ } }
+      }
+      search.addEventListener('input', () => { S.transient.matRefQuery = search.value; paint() })
+      paint()
+      return [
         h('div', { class: 'wd-lit-tools' }, search),
-        h('div', { class: 'wd-lit-hint' }, '拖动文献到正文插入夹注；点击文献查看它的批注，拖动批注到正文插入批注引用。'),
+        h('div', { class: 'wd-lit-hint' }, litInBoard()
+          ? '拖动文献到规划稿插入引用；点击文献查看它的批注，拖动批注到规划稿插入批注引用。'
+          : '拖动文献到正文插入夹注；点击文献查看它的批注，拖动批注到正文插入批注引用。'),
+        listHost,
       ]
-      if (!shown.length) out.push(emptyState({ compact: true, icon: 'search', title: '没有匹配的文献。' }))
-      else out.push(h('div', { class: 'wd-lit-list' }, shown.map(r => litRefRow(r))))
-      return out
     }
 
     function refAuthorsLine(r) {

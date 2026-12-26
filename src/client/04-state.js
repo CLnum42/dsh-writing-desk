@@ -74,7 +74,7 @@
         annoDetailType: '',       // 批注笔记详情卡：按类型筛条目（highlight / underline / note / text）
         noteView: 'list',         // ① 笔记 / ② 大纲呈现：list（① 笔记）| board（② 大纲：左大纲 / 中统一规划稿编辑器 / 右全部笔记）
         boardHideUsed: false,     // ② 大纲右栏：隐藏已经挂到章节的笔记（只看未归类）
-        boardPoolKind: 'notes',   // ② 大纲右栏「材料」池的类型：notes（我的笔记，默认）| annos（批注笔记，点开详情卡拖条目进规划稿）| chats（对话）
+        boardPoolKind: 'notes',   // ② 大纲右栏「材料」池的类型：notes（我的笔记，默认）| annos（文献批注，与 ③ 文献批注共用）| chats（对话）
         boardChatFilter: '',      // ② 大纲右栏「材料 → 对话」：关键词筛选
         boardChatScope: 'all',    // ② 大纲右栏「材料 → 对话」：对象范围 all | chapter | full | material | project | starred
         orgPicked: false,         // ② 大纲是否已在左栏显式点选过章节（没点过就不预设投放目标；选中项与 ③ 章节页共用 selectedChapterId）
@@ -128,8 +128,8 @@
         loadingProject: false,
         matPreview: null,         // { kind: 'note' | 'file' | 'ref', id }
         matQuery: '',             // 材料区搜索框内容（搜索即添加：筛选 + 从素材页直接关联）
-        matRefQuery: '',          // ③ 文献批注页签：文献筛选词
-        matRefKey: '',            // ③ 文献批注页签：当前展开批注的文献 key（'' = 全部文献列表）
+        matRefQuery: '',          // 文献批注（② 大纲右栏 / ③ 章节右栏共用）：文献筛选词
+        matRefKey: '',            // 文献批注（② / ③ 共用）：当前展开批注的文献 key（'' = 全部文献列表）
         noteSearchHits: null,     // 笔记清单全文搜索命中：{ q, ids }（服务端按全文筛选后回填，见 scheduleNoteSearch）
         citePinnedKeys: [],        // 刚点击正文引用跳转时临时置顶的文献键列表（章节限定范围之外也能看到）
         dragMaterial: null,        // 正在从右栏拖动的材料：{ kind, id }（供编辑器拖放指示与落点处理）

@@ -11047,7 +11047,7 @@ function cardsBeforeProjects(home) {
   S.ui.focusMode = oldArgState.focus
   await sleep(20)
 
-  // 4) ② 大纲右栏「材料」单池：类型切换 我的笔记 / 批注 / 对话（旧顶层页签 笔记 / 对话 已取消）
+  // 4) ② 大纲右栏「材料」单池：类型切换 我的笔记 / 文献批注 / 对话（旧顶层页签 笔记 / 对话 已取消）
   check('批次10 状态默认 ② 材料池类型为「我的笔记」，且保存/恢复 UI 偏好', /boardPoolKind:\s*'notes'/.test(stSrcB2))
   const boardKeyDefault = client.boardPoolKindNow()
   S.ui.boardPoolKind = 'annos'; const boardKeyAnnos = client.boardPoolKindNow()
@@ -11059,10 +11059,13 @@ function cardsBeforeProjects(home) {
     { boardKeyDefault, boardKeyAnnos, boardKeyChats, boardKeyLegacy })
   const boardSrcB2 = [readClientFile('19n0-organize-board.js'), readClientFile('19n1-organize-board.js'), readClientFile('19n-organize-board.js')].join('\n')
   const shellSrcB2 = readClientFile('19a-render-shell.js')
-  check('批次10 ② 大纲右栏单池：栏头「材料」+ 类型切换 我的笔记 / 批注 / 对话，不再用顶层页签；旧顶层层页签与「体检 / 本章」已移除',
-    /wd-board-typeseg/.test(boardSrcB2) && /kindBtn\('notes', '我的笔记'/.test(boardSrcB2) && /kindBtn\('annos', '批注'/.test(boardSrcB2) && /kindBtn\('chats', '对话'/.test(boardSrcB2)
+  check('批次10 ② 大纲右栏单池：栏头「材料」+ 类型切换 我的笔记 / 文献批注 / 对话，不再用顶层页签；旧顶层层页签与「体检 / 本章」已移除',
+    /wd-board-typeseg/.test(boardSrcB2) && /kindBtn\('notes', '我的笔记'/.test(boardSrcB2) && /kindBtn\('annos', '文献批注'/.test(boardSrcB2) && /kindBtn\('chats', '对话'/.test(boardSrcB2)
       && !/wd-board-tabs/.test(boardSrcB2) && !/function boardRightTabKey/.test(boardSrcB2)
       && !/function buildOutlineHealth|function renderBoardChecks|function renderBoardChapter|wd-board-health|wd-board-chapter/.test(boardSrcB2))
+  check('② 大纲右栏「文献批注」复用 ③ 共享组件：材料池 annos 分支调用 buildLiteratureTabBody，旧批注池实现已删除，钻取时回到全部文献',
+    /buildLiteratureTabBody\(\)/.test(boardSrcB2) && !/function boardAnnoBooks|function boardAnnoRow|function boardAnnoItems/.test(boardSrcB2)
+      && /if \(k === 'annos'\) S\.transient\.matRefKey = ''/.test(boardSrcB2) && /litTargetWord\(\)/.test(readClientFile('19d-render-materials.js')))
   check('批次10 偏好迁移：旧 boardRightTab / matTab:mats,refs,chats / bodyRightTab:chats 迁到新字段，白名单不再接受 chats 顶层页签',
     /const bpk = p\.boardPoolKind \|\| p\.boardRightTab/.test(shellSrcB2)
       && /p\.matTab === 'mats' \|\| p\.matTab === 'refs'[^\n]*S\.ui\.matTab = 'lit'/.test(shellSrcB2)
@@ -11366,9 +11369,10 @@ function cardsBeforeProjects(home) {
   check('批次10 编辑器新增 insertRichTextWithCitation：摘录段落末尾追加 citation 节点（key / locator），文档层可撤销',
     /export function insertRichTextWithCitation\(view, text, citationAttrs, rawPos\)[\s\S]*?richSchema\.nodes\.citation[\s\S]*?locator: String\(\(citationAttrs && citationAttrs\.locator\) \|\| ''\)/.test(editorSrcB10)
       && /function insertRichEditorTextWithCitation\(handle, text, citationAttrs, pos\)/.test(readClientFile('19t-rich-editor.js')))
-  check('批次10 批注 / 对话行样式：摘录 3 行截断 + 文献引用胶囊 + 对话预览 2 行截断 + 静态落点高亮',
-    /\.wd-anno-pool-quote \{[^}]*-webkit-line-clamp: 3;/.test(richCssB10)
-      && /\.wd-anno-pool-cite \{[^}]*background: var\(--wd-fill-subtle\);[^}]*font-variant-numeric: tabular-nums;/.test(richCssB10)
+  const panelsCssB10 = readClientFile('01b-styles-panels.js')
+  check('批次10 批注 / 对话行样式：共享文献批注行摘录 3 行截断 + 对话预览 2 行截断 + 静态落点高亮',
+    /\.wd-lit-anno-quote \{[^}]*-webkit-line-clamp: 3;/.test(panelsCssB10)
+      && /\.wd-lit-anno-entry \{[^}]*border-left: 2px solid var\(--wd-border-soft\);/.test(panelsCssB10)
       && /\.wd-chat-pool-preview \{[^}]*\}/.test(richCssB10)
       && /\.wd-plan-rich-host\.is-material-drop \{[^}]*box-shadow: 0 0 0 2px var\(--wd-accent-ring\);/.test(richCssB10))
   // 文档层落点（批次 12 新口径）：批注 → 规划稿 planDoc 写入带出处的行内批注引用链接（anno_ref），不再复制摘录正文

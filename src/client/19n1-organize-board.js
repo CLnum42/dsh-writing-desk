@@ -19,7 +19,7 @@ function boardPoolCol() {
       const canDrop = !!key
       const packBtn = assistantPackButton(key)
       const notesTotal = writingNoteCandidates(authorNotes()).length
-      const annoTotal = annotationBooks().length
+      const refsTotal = (S.data.refs || []).length
       const chatsTotal = boardChatUniverse().length
       const kindBtn = (k, label, n, title) => h('button', {
         class: 'wd-seg-btn' + (kind === k ? ' on' : ''), type: 'button', 'aria-pressed': String(kind === k),
@@ -29,21 +29,26 @@ function boardPoolCol() {
           if (S.ui.libDetail) flushLibDetailNote()
           S.ui.libDetail = null
           S.ui.boardPoolKind = k
+          if (k === 'annos') S.transient.matRefKey = ''
           saveUiPrefs()
           refreshRegion('board-pool')
         },
       }, h('span', null, label), h('span', { class: 'wd-seg-n' }, String(n)))
-      // ② 右栏只有一个「材料」池，用类型切换在 我的笔记 / 批注 / 对话 之间切换（不再占顶层页签）
-      const typeSeg = h('div', { class: 'wd-seg wd-board-typeseg', role: 'group', 'aria-label': tr('材料类型：我的笔记 / 批注 / 对话') },
+      // ② 右栏只有一个「材料」池，用类型切换在 我的笔记 / 文献批注 / 对话 之间切换（不再占顶层页签）
+      const typeSeg = h('div', { class: 'wd-seg wd-board-typeseg', role: 'group', 'aria-label': tr('材料类型：我的笔记 / 文献批注 / 对话') },
         kindBtn('notes', '我的笔记', notesTotal, '我的笔记：搜索 / 筛选，拖到中栏规划稿的落点插入笔记链接'),
-        kindBtn('annos', '批注', annoTotal, '批注：每篇 Zotero 文献一条批注笔记；点开详情卡，把条目拖进规划稿插入批注引用'),
+        kindBtn('annos', '文献批注', refsTotal, '文献批注：列出全部文献；拖动文献插入引用，点击文献看批注并拖动批注插入批注引用'),
         kindBtn('chats', '对话', chatsTotal, '对话：与助手的对话记录，拖到中栏规划稿的落点插入对话链接'),
       )
       const countEl = h('span', { class: 'wd-mat-count' })
-      const listEl = h('div', { class: 'wd-org-list wd-scroll', 'data-scroll-key': 'org-pool-' + kind })
-      const head = (scopeTip) => renderPaneHeader({
+      const litScrollKey = 'org-pool-lit' + (String(S.transient.matRefKey || '') ? '-anno' : '')
+      const listEl = h('div', {
+        class: kind === 'annos' ? 'wd-mat-body wd-scroll' : 'wd-org-list wd-scroll',
+        'data-scroll-key': kind === 'annos' ? litScrollKey : 'org-pool-' + kind,
+      })
+      const head = (scopeTip, scopeLabel) => renderPaneHeader({
         title: '材料', titleClass: 'wd-org-head-t', className: 'wd-org-head',
-        scope: '全部章节', scopeTitle: scopeTip,
+        scope: scopeLabel || '全部章节', scopeTitle: scopeTip,
         meta: countEl, actions: [packBtn],
       })
 
@@ -67,16 +72,14 @@ function boardPoolCol() {
       }
 
       if (kind === 'annos') {
+        // 与 ③ 章节右栏「文献批注」共用同一套组件：全部文献 → 点击看批注；拖文献 / 批注进规划稿或点行内按钮插入。
         S.transient.boardPoolEls = { kind: 'annos', list: listEl, count: countEl, key, canDrop }
-        const search = h('input', { class: 'wd-input', placeholder: '筛选批注（文献 / 引文 / 评论）…', value: S.ui.noteFilter, 'data-focus-key': 'filter-board-annos' })
-        search.addEventListener('input', () => { S.ui.noteFilter = search.value; boardPaintPool() })
         const col = h('section', {
-          class: 'wd-org-pool wd-board-side', 'aria-label': '材料 · 批注', dataset: { boardPoolKind: 'annos' },
+          class: 'wd-org-pool wd-board-side', 'aria-label': '材料 · 文献批注', dataset: { boardPoolKind: 'annos' },
           style: { width: paneWidthPx('right') + 'px', flexBasis: paneWidthPx('right') + 'px' },
         },
-          head('范围：全部章节（批注可拖进规划稿）'),
+          head('范围：项目文献池（整本书通用）', '全部文献'),
           typeSeg,
-          h('div', { class: 'wd-left-tools' }, search),
           listEl,
         )
         boardPaintPool()

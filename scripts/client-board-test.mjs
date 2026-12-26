@@ -2212,7 +2212,7 @@ function selectChapter(key) {
   check('切到 ② 大纲时自动收掉批注笔记详情', S.ui.mode === 'library' && S.ui.noteView === 'board' && S.ui.libDetail === null && !libRegion().querySelector('.wd-lib-detail[data-detail-kind="annotation-book"]'), { mode: S.ui.mode, view: S.ui.noteView, detail: S.ui.libDetail })
   const poolElAfterSeg = libRegion().querySelector('.wd-org-pool')
   const bTabs = libRegion().querySelectorAll('.wd-board-typeseg .wd-seg-btn').map(el => textOf(el).replace(/\d+$/, ''))
-  check('② 大纲右栏「笔记」池不含批注笔记与旧批注行，材料池类型切换为 我的笔记 / 批注 / 对话', !!poolElAfterSeg && !libRegion().querySelector('.wd-org-row[data-note-id="ab1"]') && !libRegion().querySelector('.wd-org-row[data-note-id="n5"]') && bTabs.join(',') === '我的笔记,批注,对话', { tabs: bTabs, pool: poolElAfterSeg && textOf(poolElAfterSeg).slice(0, 60) })
+  check('② 大纲右栏「笔记」池不含批注笔记与旧批注行，材料池类型切换为 我的笔记 / 文献批注 / 对话', !!poolElAfterSeg && !libRegion().querySelector('.wd-org-row[data-note-id="ab1"]') && !libRegion().querySelector('.wd-org-row[data-note-id="n5"]') && bTabs.join(',') === '我的笔记,文献批注,对话', { tabs: bTabs, pool: poolElAfterSeg && textOf(poolElAfterSeg).slice(0, 60) })
 
   // 还原
   S.data.outline = oldOutline
@@ -2255,7 +2255,7 @@ function selectChapter(key) {
 
   const typeSeg = libRegion().querySelector('.wd-board-typeseg')
   const tabLabels = typeSeg ? typeSeg.querySelectorAll('.wd-seg-btn').map(el => textOf(el).replace(/\d+$/, '')) : []
-  check('批次10 ② 右栏不再用顶层页签，改为材料池类型切换 我的笔记 / 批注 / 对话', !libRegion().querySelector('.wd-board-tabs') && tabLabels.join(',') === '我的笔记,批注,对话', tabLabels)
+  check('批次10 ② 右栏不再用顶层页签，改为材料池类型切换 我的笔记 / 文献批注 / 对话', !libRegion().querySelector('.wd-board-tabs') && tabLabels.join(',') === '我的笔记,文献批注,对话', tabLabels)
   check('批次10 ② 右栏不再有「体检」「本章」页签与旧结构',
     !textOf(typeSeg || libRegion()).includes('体检') && !textOf(typeSeg || libRegion()).includes('本章') && !libRegion().querySelector('.wd-board-health') && !libRegion().querySelector('.wd-board-chapter'))
   check('批次10 右栏默认仍是笔记池（批注笔记不在笔记池里，旧逐条批注也不在）', !!libRegion().querySelector('.wd-org-row[data-note-id="n1"]') && !libRegion().querySelector('.wd-org-row[data-note-id="bb1"]') && !libRegion().querySelector('.wd-org-row[data-note-id="ba1"]') && !libRegion().querySelector('.wd-org-pool[data-board-pool-kind="annos"]'))
@@ -2405,6 +2405,116 @@ function selectChapter(key) {
   S.data.notes = oldNotesB10
   S.data.refs = oldRefsB10
   Object.assign(chapterNode('c1') || {}, oldC1B10)
+  rebuild(); await sleep(20)
+}
+
+/* ── 21b) ② 大纲右栏「文献批注」复用 ③ 章节右栏共享组件：全部文献 → 批注列表，筛选 / 钻取 / 拖拽 / 行内插入 ── */
+{
+  client.setSeg('organize'); await sleep(20)
+  S.ui.mode = 'library'; S.ui.noteView = 'board'; S.ui.libTab = 'notes'; S.ui.libDetail = null
+  S.ui.selectedChapterId = 'c1'; S.ui.orgPicked = true
+  S.ui.boardHideUsed = false; S.ui.boardPoolKind = 'annos'
+  S.transient.matRefKey = ''; S.transient.matRefQuery = ''
+  const oldNotesL = JSON.parse(JSON.stringify(S.data.notes || []))
+  const oldRefsL = JSON.parse(JSON.stringify(S.data.refs || []))
+  const oldC1L = JSON.parse(JSON.stringify(chapterNode('c1') || {}))
+  S.data.notes.push({
+    id: 'bbL', kind: 'zotero-annotations', title: '访谈 · 批注', content: '# 访谈 · 批注',
+    source: { kind: 'zotero-annotations', itemKey: 'ITEM1', itemTitle: '访谈闵福德' },
+    annotations: [{ annotationId: 'ANN_L1', attachmentKey: 'ATT1', type: 'highlight', page: 5, color: '#ffd400', quote: '跨文化翻译要保留声音。', comment: '', tags: [], sortKey: '1', state: 'active' }],
+    sourceBase: { hash: 'h', syncedAt: '2026-12-20T10:00:00Z' }, createdAt: '2026-12-20T10:00:00Z', updatedAt: '2026-12-06T10:00:00Z',
+  })
+  S.data.refs = [
+    { key: 'ITEM1', title: '访谈闵福德', creators: [{ creatorType: 'author', lastName: '闵福德', firstName: '' }], date: '2017' },
+    { key: 'ITEM2', title: '红楼梦译本比较', creators: [{ creatorType: 'author', lastName: '霍克思', firstName: '' }], date: '1973' },
+  ]
+  chapterNode('c1').plan = ''; chapterNode('c1').planDoc = null
+  rebuild(); await sleep(20)
+
+  const poolL = libRegion().querySelector('.wd-org-pool[data-board-pool-kind="annos"]')
+  check('② 右栏「文献批注」：类型切换高亮、栏头范围改为全部文献，直接复用共享组件列出全部文献（含无批注）',
+    !!poolL && textOf(poolL.querySelector('.wd-board-typeseg')).includes('文献批注')
+      && textOf(poolL.querySelector('.wd-org-head')).includes('全部文献')
+      && !!poolL.querySelector('.wd-lit-list') && poolL.querySelectorAll('.wd-lit-item').length === 2
+      && textOf(poolL.querySelector('.wd-lit-item[data-lit-ref="ITEM1"]')).includes('1 条批注')
+      && textOf(poolL.querySelector('.wd-lit-item[data-lit-ref="ITEM2"]')).includes('无批注')
+      && textOf(poolL.querySelector('.wd-lit-hint')).includes('规划稿'),
+    { head: poolL && textOf(poolL.querySelector('.wd-org-head')), items: poolL && poolL.querySelectorAll('.wd-lit-item').map(x => textOf(x)) })
+
+  const filtL = poolL.querySelector('input[data-focus-key="filter-lit-refs"]')
+  check('② 文献批注带独立筛选框（不沿用我的笔记筛选词）', !!filtL && S.transient.matRefQuery === '')
+  filtL.value = '霍克思'
+  fire(filtL, 'input', { target: filtL })
+  check('② 文献批注筛选只保留匹配文献（本地重绘，输入框不被重建）并同步栏头计数',
+    poolL.querySelectorAll('.wd-lit-item').length === 1 && S.transient.matRefQuery === '霍克思'
+      && textOf(poolL.querySelector('.wd-mat-count')) === '1 / 2'
+      && poolL.querySelector('input[data-focus-key="filter-lit-refs"]') === filtL,
+    { n: poolL.querySelectorAll('.wd-lit-item').length, count: textOf(poolL.querySelector('.wd-mat-count')) })
+  filtL.value = ''; fire(filtL, 'input', { target: filtL })
+
+  // 单击文献 → 大纲右栏内直接进入批注列表（不再打开批注笔记详情卡）
+  const refRowL = poolL.querySelector('.wd-lit-item[data-lit-ref="ITEM1"] .wd-lit-row')
+  fire(refRowL, 'click', { target: refRowL })
+  await sleep(20); rebuild(); await sleep(20)
+  const poolL2 = libRegion().querySelector('.wd-org-pool[data-board-pool-kind="annos"]')
+  check('② 单击文献：直接在大纲右栏展开它的批注列表（含返回全部文献 / 文献详情 / Zotero，不再跳批注笔记详情卡）',
+    S.transient.matRefKey === 'ITEM1' && !S.ui.libDetail && !!poolL2 && !!poolL2.querySelector('.wd-lit-anno-head')
+      && textOf(poolL2.querySelector('.wd-lit-anno-head')).includes('访谈闵福德')
+      && !!poolL2.querySelector('.wd-lit-back') && textOf(poolL2.querySelector('.wd-lit-anno-actions')).includes('文献详情')
+      && textOf(poolL2.querySelector('.wd-lit-anno-actions')).includes('Zotero')
+      && poolL2.querySelectorAll('.wd-lit-anno-entry').length === 1
+      && textOf(poolL2.querySelector('.wd-lit-anno-entry')).includes('跨文化翻译要保留声音。'),
+    { key: S.transient.matRefKey, detail: S.ui.libDetail, hasPool: !!poolL2, hasHead: !!(poolL2 && poolL2.querySelector('.wd-lit-anno-head')), pool: poolL2 && textOf(poolL2).slice(0, 120), mode: S.ui.mode, noteView: S.ui.noteView, board: S.ui.libTab })
+
+  // 批注「引用」按钮 → 写进当前章规划稿 anno_ref
+  const annoCiteL = poolL2 && poolL2.querySelector('.wd-lit-anno-entry .wd-linkbtn')
+  fire(annoCiteL, 'click', { target: annoCiteL })
+  await sleep(30); rebuild(); await sleep(20)
+  const docL1 = JSON.stringify(chapterNode('c1').planDoc || {})
+  check('② 文献批注里点批注「引用」：把结构化批注引用写进当前章规划稿（anno_ref，noteId=批注笔记 + annotationId）',
+    /"type":"anno_ref"/.test(docL1) && /"noteId":"bbL"/.test(docL1) && /"annotationId":"ANN_L1"/.test(docL1),
+    { doc: docL1.slice(0, 240) })
+
+  // 返回全部文献
+  const poolL3 = libRegion().querySelector('.wd-org-pool[data-board-pool-kind="annos"]')
+  fire(poolL3.querySelector('.wd-lit-back'), 'click', { target: poolL3.querySelector('.wd-lit-back') })
+  await sleep(20); rebuild(); await sleep(20)
+  const poolL4 = libRegion().querySelector('.wd-org-pool[data-board-pool-kind="annos"]')
+  check('② 文献批注「全部文献」返回后回到文献列表', S.transient.matRefKey === '' && !!poolL4 && poolL4.querySelectorAll('.wd-lit-item').length === 2)
+
+  // 文献行拖拽负载 & 行内「引用」按钮 → 规划稿引用节点（citation）
+  const refRowL2 = poolL4.querySelector('.wd-lit-item[data-lit-ref="ITEM2"] .wd-lit-row')
+  fire(refRowL2, 'dragstart', { target: refRowL2 })
+  check('② 文献行可拖拽：负载为 ref / ITEM2（拖进规划稿走既有落点插入链路）',
+    !!S.transient.dragMaterial && S.transient.dragMaterial.kind === 'ref' && S.transient.dragMaterial.id === 'ITEM2',
+    S.transient.dragMaterial)
+  const refCiteL = poolL4.querySelector('.wd-lit-item[data-lit-ref="ITEM2"] .wd-lit-acts button')
+  fire(refCiteL, 'click', { target: refCiteL })
+  await sleep(30); rebuild(); await sleep(20)
+  const docL2 = JSON.stringify(chapterNode('c1').planDoc || {})
+  check('② 文献行点「引用」：把引用节点写进当前章规划稿（citation / ITEM2），且不会误钻进批注列表',
+    /"type":"citation"/.test(docL2) && /"key":"ITEM2"/.test(docL2) && S.transient.matRefKey === '',
+    { doc: docL2.slice(0, 260), refKey: S.transient.matRefKey })
+
+  // 无批注文献进入后是空态
+  const poolL5 = libRegion().querySelector('.wd-org-pool[data-board-pool-kind="annos"]')
+  fire(poolL5.querySelector('.wd-lit-item[data-lit-ref="ITEM2"] .wd-lit-row'), 'click', { target: poolL5.querySelector('.wd-lit-item[data-lit-ref="ITEM2"] .wd-lit-row') })
+  await sleep(20); rebuild(); await sleep(20)
+  const poolL6 = libRegion().querySelector('.wd-org-pool[data-board-pool-kind="annos"]')
+  check('② 无批注文献进入后显示「这篇文献还没有批注」空态', S.transient.matRefKey === 'ITEM2' && !!poolL6 && textOf(poolL6).includes('这篇文献还没有批注'))
+
+  // 从其他材料类型切到「文献批注」→ 回到全部文献列表
+  S.ui.boardPoolKind = 'notes'; S.transient.matRefKey = 'ITEM1'; rebuild(); await sleep(20)
+  const annosBtnL = libRegion().querySelector('.wd-seg-btn[data-board-pool-kind="annos"]')
+  fire(annosBtnL, 'click', { target: annosBtnL }); await sleep(20); rebuild(); await sleep(20)
+  check('从其他材料类型切到「文献批注」：回到全部文献列表（不沿用上次钻取的文献）',
+    S.ui.boardPoolKind === 'annos' && S.transient.matRefKey === ''
+      && !!libRegion().querySelector('.wd-org-pool[data-board-pool-kind="annos"] .wd-lit-list'), S.transient.matRefKey)
+
+  // 还原
+  S.ui.boardPoolKind = 'notes'; S.transient.matRefKey = ''; S.transient.matRefQuery = ''
+  S.data.notes = oldNotesL; S.data.refs = oldRefsL
+  Object.assign(chapterNode('c1') || {}, oldC1L)
   rebuild(); await sleep(20)
 }
 

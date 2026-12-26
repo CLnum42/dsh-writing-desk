@@ -327,9 +327,13 @@
         if (els.count) els.count.textContent = boardPoolCountText(list.length, boardChatUniverse().length)
         appendChildren(els.list, [boardChatItems(list, els.key, els.canDrop)])
       } else if (kind === 'annos') {
-        const list = boardAnnoBooks()
-        if (els.count) els.count.textContent = boardPoolCountText(list.length, annotationBooks().length)
-        appendChildren(els.list, [boardAnnoItems(list)])
+        const refs = S.data.refs || []
+        const key = String(S.transient.matRefKey || '')
+        const drilled = !!(key && refs.some(r => r && String(r.key) === key))
+        const total = refs.length
+        const shown = drilled ? total : refs.filter(r => r && litRefMatches(r, S.transient.matRefQuery)).length
+        if (els.count) els.count.textContent = boardPoolCountText(shown, total)
+        appendChildren(els.list, [buildLiteratureTabBody()])
       } else {
         const list = boardPoolNotes()
         const total = writingNoteCandidates(authorNotes()).length
@@ -340,11 +344,16 @@
       els.list.scrollTop = top
     }
 
-    /* —— ② 大纲右栏：「材料」单池 + 类型切换（我的笔记 / 批注 / 对话）；一次只列一类，不另设顶层页签 —— */
-
+    /** ② 大纲右栏「材料」池的类型：notes（我的笔记，默认）| annos（文献批注：全部文献 → 批注，与 ③ 文献批注共用同一实现）| chats（对话）。 */
     function boardPoolKindNow() {
       const k = S.ui.boardPoolKind
       return k === 'annos' || k === 'chats' ? k : 'notes'
+    }
+
+    /** 文献批注筛选时就地更新栏头计数（文献批注共享组件完成本地重绘后调用）。 */
+    function boardLitUpdateCount(shown, total) {
+      const els = S.transient.boardPoolEls
+      if (els && els.kind === 'annos' && els.count) els.count.textContent = boardPoolCountText(shown, total)
     }
 
     /* —— 材料 → 对话：助手工作区里的会话；拖到规划稿落点 = 插入对话链接 —— */
@@ -446,44 +455,5 @@
       return list.map(s => boardChatRow(s, key, canDrop))
     }
 
-    /* —— 材料 → 批注：每篇 Zotero 文献一条只读批注笔记；点开详情卡，把条目拖进规划稿插入批注引用 —— */
-
-    function boardAnnoBooks() {
-      const q = String(S.ui.noteFilter || '').trim().toLowerCase()
-      return annotationBooks()
-        .filter(n => !q || annoBookPassesFilter(n, q))
-        .sort((a, b) => String((b && b.updatedAt) || '').localeCompare(String((a && a.updatedAt) || '')))
-    }
-
-    function boardAnnoRow(n) {
-      const active = isActiveLibDetail('note', n.id)
-      const st = annoBookStats(n)
-      const src = (n && n.source) || {}
-      const ref = (S.data.refs || []).find(r => r.key === src.itemKey)
-      const work = ref ? (ref.shortTitle || ref.title || '') : ''
-      return h('div', {
-        class: 'wd-org-row wd-anno-pool-row' + (active ? ' active' : ''),
-        dataset: { noteId: n.id, annoBook: '1' },
-        title: '单击打开批注详情卡，再把条目拖进规划稿（插入批注引用）',
-        onClick: () => { void openLibDetail('note', n.id) },
-      },
-        h('div', { class: 'wd-li-main' },
-          h('div', { class: 't' }, work ? `${work} · 批注` : (n.title || '批注笔记')),
-          h('div', { class: 'x' }, st.active ? clipNoteText(annoBookLead(n), 110) : '（暂无批注）'),
-          h('div', { class: 's' },
-            h('span', null, `${st.active} 条批注${st.deleted ? ` · 已删除 ${st.deleted}` : ''}`),
-            st.fresh ? h('span', { class: 'wd-badge' }, `新增 ${st.fresh}`) : null,
-            n.updatedAt ? h('span', null, boardNoteTime(n.updatedAt)) : null,
-          ),
-        ),
-      )
-    }
-
-    function boardAnnoItems(list) {
-      if (!annotationBooks().length) return emptyState({ icon: 'comment', title: '还没有批注笔记', hint: '到「导入」里从 Zotero 同步批注：每篇文献会生成一条只读批注笔记。' })
-      if (!list.length) return emptyState({ icon: 'search', title: '没有匹配的批注。' })
-      return [
-        h('div', { class: 'wd-form-hint wd-board-anno-hint' }, '点开一篇批注，在详情卡里把条目拖进规划稿，即插入批注引用。'),
-        ...list.map(boardAnnoRow),
-      ]
-    }
+    /* ② 材料池「文献批注」直接复用 ③ 章节右栏的文献批注组件（19d 的 buildLiteratureTabBody / litRefRow / litAnnoRow）：
+     * 全部文献 → 点击看批注；拖文献 / 拖批注进规划稿，或点行内按钮插入。旧 boardAnnoBooks / boardAnnoRow / boardAnnoItems 已删除。 */
