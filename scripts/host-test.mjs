@@ -61,6 +61,13 @@ const fakeCtx = {
         ? String(options.messages[0].content[0].text || '') : ''
       lastLlmPrompt = userText
       lastLlmSystem = String((options && options.system) || '')
+      // AI 写作统一入口：笔记 / 规划 / 章节 / 选区的模拟回包
+      if (userText.includes('【当前笔记正文】') || userText.includes('【当前规划稿】') || (userText.includes('【本次要求】') && userText.includes('【硬性约束】')) || userText.includes('【修改要求】')) {
+        const text = '统一 AI 写作模拟结果。'
+        for (const ch of text.match(/[\s\S]{1,6}/g) || []) { await new Promise(r => setTimeout(r, 1)); yield { type: 'text-delta', text: ch } }
+        yield { type: 'finish', finish: { reason: { kind: 'stop' } } }
+        return
+      }
       // B2-2 延伸阅读：回答里夹带 wd-need 代码块（合法 note + chapter，另夹带不存在 id 与非法类型），验证服务端过滤与 displayText 清洗
       if (userText.includes('【B2-TEST-NEED】')) {
         const idm = userText.match(/【B2-NEED-ID】([^\s，。\n]+)/)
@@ -457,6 +464,30 @@ if (!genClampStart.scope || genClampStart.scope.lengthHint !== 4000) throw new E
 console.log('generate outline/lengthHint ok')
 const rev = await J('POST', `/projects/${pid}/revise`, { provider: 'mock', model: 'mock-fast', selection: '这是模拟', instruction: '润色', chapterTitle: '引言' })
 console.log('revise text len', rev.text.length)
+// AI 写作统一协议：preview（SSE）→ apply（写回 + 撤销）
+{
+  const nid = n1.note.id
+  const target = { kind: 'note', targetId: nid }
+  const pvRes = await fetch(`${base}/projects/${pid}/writing-ai/preview`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ provider: 'mock', model: 'mock-fast', actionId: 'note.polish', target }) })
+  const pvText = await pvRes.text()
+  if (!pvRes.ok) throw new Error('writing-ai preview should 200: ' + pvRes.status + ' ' + pvText.slice(0, 200))
+  const pvEvents = pvText.split('\n').filter(l => l.startsWith('data: ')).map(l => JSON.parse(l.slice(6)))
+  const pvStart = pvEvents.find(e => e.type === 'start')
+  const pvDone = pvEvents.find(e => e.type === 'done')
+  if (!pvStart || !pvStart.targetFingerprint || !Array.isArray(pvStart.applyOptions) || !pvStart.applyOptions.includes('append') || pvStart.outputKind !== 'markdown') throw new Error('writing-ai start 事件缺字段：' + JSON.stringify(pvStart))
+  if (!pvEvents.some(e => e.type === 'delta') || !pvDone || pvDone.text !== '统一 AI 写作模拟结果。') throw new Error('writing-ai preview 流式回包不对：' + JSON.stringify(pvEvents))
+  const applied = await J('POST', `/projects/${pid}/writing-ai/apply`, { actionId: 'note.polish', target, targetFingerprint: pvStart.targetFingerprint, text: pvDone.text, applyMode: 'append' })
+  if (!applied.applied || !applied.undo || applied.undo.kind !== 'history' || applied.undo.noteId !== nid || !applied.undo.entryId) throw new Error('writing-ai apply 回包不对：' + JSON.stringify(applied))
+  const noteAfter = await J('GET', `/projects/${pid}/notes/${nid}`)
+  if (!String(noteAfter.note.content).includes('这是笔记内容') || !String(noteAfter.note.content).includes('统一 AI 写作模拟结果')) throw new Error('writing-ai 追加写回失败：' + JSON.stringify(noteAfter.note.content))
+  const undone = await J('POST', `/projects/${pid}/history/notes/${nid}/restore`, { entryId: applied.undo.entryId })
+  const noteBack = await J('GET', `/projects/${pid}/notes/${nid}`)
+  if (String(noteBack.note.content).includes('统一 AI 写作模拟结果')) throw new Error('writing-ai 撤销失败：' + JSON.stringify(noteBack.note.content))
+  const staleApply = await fetch(`${base}/projects/${pid}/writing-ai/apply`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ actionId: 'note.polish', target, targetFingerprint: 'stale-fp', text: 'x', applyMode: 'append' }) })
+  const staleBody = await staleApply.json()
+  if (staleApply.status !== 409 || staleBody.code !== 'TARGET_STALE') throw new Error('writing-ai 指纹过期应 409 TARGET_STALE：' + staleApply.status + ' ' + JSON.stringify(staleBody))
+  console.log('writing-ai preview/apply/undo/stale ok')
+}
 // —— P0 本节 AI 检查（只读）：quote 必须逐字出现在草稿里，未知类别与定位失败的条目被丢弃 ——
 await J('PUT', `/projects/${pid}/chapters/${cid}/draft`, { draft: '这是需要检查的句子。\n\n第二句补充说明。' })
 const auditRes = await J('POST', `/projects/${pid}/chapters/${cid}/audit`, { provider: 'mock', model: 'mock-fast' })

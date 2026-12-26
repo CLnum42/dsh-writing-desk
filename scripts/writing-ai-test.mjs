@@ -1,0 +1,116 @@
+/** AI 写作：目标解析 / 选区定位 / 指纹过期 / 结构保护 / 写回快照与撤销集成测试（纯 Node）。 */
+import fs from 'node:fs'
+import { createStore } from '../src/store.js'
+import { createHistoryService } from '../src/history.js'
+import { makeChapter, findChapter, flattenOutline } from '../src/outline.js'
+import { applyWritingAi } from '../src/writing-ai-apply.js'
+import { restoreVersionPart } from '../src/versions.js'
+import { markdownToRichDoc, richDocToPlainText } from '../src/shared/rich-text.js'
+
+let passed = 0
+function check(name, cond, extra) {
+  if (!cond) throw new Error('FAIL: ' + name + (extra !== undefined ? ' :: ' + JSON.stringify(extra) : ''))
+  passed++; console.log('ok: ' + name)
+}
+function expectErr(fn, code) {
+  try { fn(); return null } catch (e) { return e.code === code ? e : null }
+}
+const dir = '/tmp/wd-writing-ai-test'
+fs.rmSync(dir, { recursive: true, force: true })
+const store = createStore(dir)
+const history = createHistoryService(store)
+const pid = 'p1'
+store.createProject({ id: pid, name: 'AI 写作测试', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), outlineRevision: 0 })
+const now = new Date().toISOString()
+store.saveNotes(pid, [
+  { id: 'n1', title: '口述笔记', content: '第一段口述。\n\n第二段口述。', tags: ['翻译'], createdAt: now, updatedAt: now },
+  { id: 'n2', title: 'Zotero 笔记', content: '来自 Zotero 的原文。', source: { kind: 'zotero-note' }, createdAt: now, updatedAt: now },
+  { id: 'n3', title: '带引用', content: '原句 [[cite:ITEM1]] 结束。', createdAt: now, updatedAt: now },
+])
+const c1 = makeChapter({ id: 'c1', title: '第一章', plan: '先交代背景。\n\n再分析材料。', draft: '开头。选段重复句。中间。选段重复句。结尾。', children: [] })
+c1.noteIds = ['n1']
+c1.planDoc = markdownToRichDoc(c1.plan)
+store.saveOutline(pid, [c1])
+store.saveChapterContent(pid, 'c1', { draft: '开头。选段重复句。中间。选段重复句。结尾。' })
+
+function state(extra) {
+  return { targetFingerprint: 'x', ...extra }
+}
+const fpOf = (target) => {
+  // 通过一次空 apply 触发 TARGET_STALE 不便于拿指纹；直接从 context 读取解析
+  return import('../src/writing-ai-context.js').then(m => m.resolveWritingTarget(store, pid, target).state.fingerprint)
+}
+
+{
+  const target = { kind: 'note', targetId: 'n1' }
+  const fp = await fpOf(target)
+  const bad = expectErr(() => applyWritingAi({ store, history, id: pid, body: { actionId: 'note.polish', target, targetFingerprint: 'stale', text: '改后正文', applyMode: 'replace' } }), 'TARGET_STALE')
+  check('笔记：指纹过期 → 409 TARGET_STALE，零写入', !!bad && store.getNotes(pid).find(n => n.id === 'n1').content.includes('第一段口述'))
+  const r = applyWritingAi({ store, history, id: pid, body: { actionId: 'note.polish', target, targetFingerprint: fp, text: '整理后的第一段。\n\n整理后的第二段。', applyMode: 'replace' } })
+  check('笔记：整篇替换写入成功，留下历史并返回 undo', r.applied && r.undo.kind === 'history' && r.undo.entryId && store.getNotes(pid).find(n => n.id === 'n1').content.startsWith('整理后的第一段'))
+  history.restoreNote(pid, 'n1', r.undo.entryId)
+  check('笔记：撤销恢复原文', store.getNotes(pid).find(n => n.id === 'n1').content === '第一段口述。\n\n第二段口述。')
+  const fpNew = await fpOf(target)
+  const r2 = applyWritingAi({ store, history, id: pid, body: { actionId: 'note.organize_outline', target, targetFingerprint: fpNew, text: '- 要点一\n- 要点二', applyMode: 'new_note' } })
+  check('笔记：新笔记模式另存，不动原文', r2.undo.kind === 'trash' && store.getNotes(pid).length === 4 && store.getNotes(pid).find(n => n.id === 'n1').content === '第一段口述。\n\n第二段口述。')
+}
+{
+  const target = { kind: 'note', targetId: 'n3' }
+  const fp = await fpOf(target)
+  const err = expectErr(() => applyWritingAi({ store, history, id: pid, body: { actionId: 'note.polish', target, targetFingerprint: fp, text: '原句 结束。', applyMode: 'replace' } }), 'APPLY_NEEDS_CONFIRM')
+  check('引用丢失：未确认 → APPLY_NEEDS_CONFIRM，零写入', !!err && store.getNotes(pid).find(n => n.id === 'n3').content.includes('[[cite:ITEM1]]'))
+  const ok = applyWritingAi({ store, history, id: pid, body: { actionId: 'note.polish', target, targetFingerprint: fp, text: '原句 结束。', applyMode: 'replace', confirmLoss: true } })
+  check('引用丢失：确认后写入', ok.applied && !store.getNotes(pid).find(n => n.id === 'n3').content.includes('cite'))
+}
+{
+  const target = { kind: 'note', targetId: 'n2' }
+  const fp = await fpOf(target)
+  const err = expectErr(() => applyWritingAi({ store, history, id: pid, body: { actionId: 'note.polish', target, targetFingerprint: fp, text: '改后', applyMode: 'replace' } }), 'APPLY_NEEDS_CONFIRM')
+  check('Zotero 笔记：整篇替换需二次确认', !!err)
+  const r = applyWritingAi({ store, history, id: pid, body: { actionId: 'note.polish', target, targetFingerprint: fp, text: '追加一句。', applyMode: 'append' } })
+  const n2 = store.getNotes(pid).find(n => n.id === 'n2')
+  check('Zotero 笔记：默认追加无需确认，并标记本地修改', r.applied && n2.edited === true && n2.content.includes('来自 Zotero 的原文。') && n2.content.includes('追加一句。'))
+  history.restoreNote(pid, 'n2', r.undo.entryId)
+}
+{
+  const target = { kind: 'plan', targetId: 'c1' }
+  const fp = await fpOf(target)
+  const r = applyWritingAi({ store, history, id: pid, body: { actionId: 'plan.polish', target, targetFingerprint: fp, text: '先交代背景。\n\n再分析材料。\n\n补充规划。', applyMode: 'append' } })
+  check('规划：追加写回并生成版本快照', r.applied && r.undo.kind === 'version' && r.undo.scope === 'plan' && findChapter(store.getOutline(pid), 'c1').node.plan.includes('补充规划'))
+  const curDraft = findChapter(store.getOutline(pid), 'c1').node.draft
+  restoreVersionPart(store, pid, r.undo.versionId, { chapterId: 'c1', scope: 'plan' })
+  const after = findChapter(store.getOutline(pid), 'c1').node
+  check('规划撤销：只恢复 plan / planDoc，正文保持不变', after.plan === '先交代背景。\n\n再分析材料。' && after.draft === curDraft)
+  const c = findChapter(store.getOutline(pid), 'c1').node
+  c.planDoc = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: '先看' }, { type: 'note_ref', attrs: { noteId: 'n1' } }] }] }
+  c.plan = '先看笔记'
+  store.saveOutline(pid, [c])
+  const tPlan2 = { kind: 'plan', targetId: 'c1' }
+  const fp3 = await fpOf(tPlan2)
+  const e2 = expectErr(() => applyWritingAi({ store, history, id: pid, body: { actionId: 'plan.polish', target: tPlan2, targetFingerprint: fp3, text: '只剩文字', applyMode: 'replace' } }), 'APPLY_NEEDS_CONFIRM')
+  check('规划：含 note_ref 的替换未确认 → APPLY_NEEDS_CONFIRM', !!e2)
+}
+{
+  const target = { kind: 'selection', sourceKind: 'chapter', targetId: 'c1', selection: { quote: '选段重复句。', offsetHint: 40, before: '', after: '' } }
+  let e = null
+  try { await fpOf(target) } catch (err) { e = err }
+  check('选区：重复出现且无上下文 → TARGET_AMBIGUOUS', !!e && e.code === 'TARGET_AMBIGUOUS')
+  const target2 = { kind: 'selection', sourceKind: 'chapter', targetId: 'c1', selection: { quote: '选段重复句。', offsetHint: 3, before: '开头。', after: '中间。' } }
+  const fp2 = await fpOf(target2)
+  const r = applyWritingAi({ store, history, id: pid, body: { actionId: 'selection.polish', target: target2, targetFingerprint: fp2, text: '改后第一处', applyMode: 'replace_selection' } })
+  const d = findChapter(store.getOutline(pid), 'c1').node.draft
+  check('选区：上下文唯一定位第一处并只替换这一处', r.applied && d === '开头。改后第一处中间。选段重复句。结尾。', d)
+  restoreVersionPart(store, pid, r.undo.versionId, { chapterId: 'c1', scope: 'chapter' })
+  check('章节选区撤销：只恢复章节', findChapter(store.getOutline(pid), 'c1').node.draft === '开头。选段重复句。中间。选段重复句。结尾。')
+}
+{
+  const target = { kind: 'chapter', targetId: 'c1' }
+  const fp = await fpOf(target)
+  const r = applyWritingAi({ store, history, id: pid, body: { actionId: 'chapter.continue', target, targetFingerprint: fp, text: '续写尾句。', applyMode: 'append' } })
+  check('章节：续写追加到末尾', r.applied && findChapter(store.getOutline(pid), 'c1').node.draft.endsWith('续写尾句。'))
+  const beforeCount = flattenOutline(store.getOutline(pid)).length
+  const fp2 = await fpOf({ kind: 'chapter', targetId: 'c1' })
+  const r2 = applyWritingAi({ store, history, id: pid, body: { actionId: 'chapter.rewrite', target: { kind: 'chapter', targetId: 'c1' }, targetFingerprint: fp2, text: '新章正文', applyMode: 'new_chapter' } })
+  check('章节：另存新章', r2.applied && r2.undo.kind === 'new_chapter' && flattenOutline(store.getOutline(pid)).length === beforeCount + 1)
+}
+console.log(`\nwriting-ai ok（${passed} 项）`)

@@ -16,20 +16,20 @@
       if (S.transient.aiPopEl) { S.transient.aiPopEl.remove(); S.transient.aiPopEl = null }
     }
 
-    /** 章节与全文共用的「✦ AI 起草」入口：点开起草卡时再解析目标章节。 */
+    /** ③ 章节顶栏「✦ AI 写作」入口：统一打开 AI 写作面板（整节动作 + 自定义要求），写入一律先预览。 */
     function buildAiTriggerButton(getChapter, extraClass) {
       const archived = projectIsArchived()
       return buildDocActionBtn({
-        tone: 'primary', icon: 'spark', label: 'AI 起草', labelClass: 'wd-ai-trigger-label',
+        tone: 'primary', icon: 'spark', label: 'AI 写作', labelClass: 'wd-ai-trigger-label',
         className: 'wd-ai-trigger' + (extraClass ? ' ' + extraClass : ''),
         disabled: archived,
-        title: archived ? '项目已归档，当前为只读；取消归档后才能使用 AI 起草' : 'AI 起草 / 改写（先预览再写入）',
-        dataset: { aiBtn: '1' }, haspopup: 'dialog',
+        title: archived ? '项目已归档，当前为只读；取消归档后才能使用 AI 写作' : 'AI 写作：按规划起草、续写、重写或润色本节（先预览再写入）',
+        dataset: { aiBtn: '1', aiwEntry: 'chapter' }, haspopup: 'dialog',
         onClick: e => {
           if (archived) return
           const chapter = typeof getChapter === 'function' ? getChapter() : null
           if (!chapter) return
-          toggleAiPopover(e.currentTarget, chapter)
+          openAiWritingPanel({ kind: 'chapter', targetId: chapter.id }, e.currentTarget)
         },
       })
     }

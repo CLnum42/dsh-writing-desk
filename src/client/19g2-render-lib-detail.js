@@ -448,7 +448,8 @@
         if (kpBusy) return
         if (await flushLibDetailNote()) generateNoteKeypoints(st.id)
       }
-      // 头部只留一枚「✦ AI ▾」菜单（生成 / 刷新摘要与要点），不再并排两枚 ✦ 按钮
+      const aiWriteBtn = buildNoteAiWriteButton(st, archived, () => flushLibDetailNote())
+      // 旧「✦ AI ▾」摘要 / 要点菜单保留到 P2 并入
       const aiMenuBtn = noteAiMenuButton({
         canSummary: canAiSummary,
         canKeypoints: canAiKeypoints,
@@ -486,7 +487,6 @@
           openMenu(e.currentTarget, items, 'right')
         },
       }, ic('more', 15)) : null
-
       // P8：Zotero 来源胶囊就是「在 Zotero 中打开」的统一入口（书 + 文献名 + ↗）；非 Zotero 来源保持静态胶囊
       const provPill = zoteroSourced && st.id
         ? h('button', {
@@ -501,7 +501,6 @@
       const shotsHost = wantMedia ? h('div', { class: 'wd-note-media-host' }) : null
       // 被引用于回链只在头部放一枚图标按钮（有回链时才渲染），不再占用正文下方的可视面积
       const headRefsHost = wantMedia ? h('div', { class: 'wd-note-headrefs' }) : null
-
       const askBtn = st.id ? materialAskButton('note', st.id, '就这条问助手：打开助手并把这条笔记放进「仅这一轮」') : null
       const headNodes = [
         h('div', { class: 'wd-note-headmeta' },
@@ -511,6 +510,7 @@
         ),
         headRefsHost,
         askBtn,
+        aiWriteBtn,
         aiMenuBtn,
         moreBtn,
       ]

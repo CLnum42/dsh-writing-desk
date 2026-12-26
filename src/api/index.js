@@ -17,6 +17,7 @@ import { createAssistantHandlers } from './assistant.js'
 import { createAcademicHandlers } from './academic.js'
 import { createReviewHandlers } from './review-list.js'
 import { createBookSearchHandlers } from './book-search.js'
+import { createWritingAiHandlers } from './writing-ai.js'
 import { createEmbeddingHandlers } from './embedding.js'
 
 export function createHandlers(ctx, store, zotero) {
@@ -43,6 +44,7 @@ export function createHandlers(ctx, store, zotero) {
     ...createAcademicHandlers(shared),
     ...createReviewHandlers(shared),
     ...createBookSearchHandlers(shared),
+    ...createWritingAiHandlers(shared),
   }
   // 路由运行期依赖显式分开，不再挂在 handlers 对象上伪装成 HTTP 处理器。
   const runtime = {

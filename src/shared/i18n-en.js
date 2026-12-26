@@ -28,6 +28,8 @@ export const I18N_EN = {
   '无可用模型': 'No models available',
   'AI 模型（用于生成与修订）': 'AI model (generation & revision)',
   '助手（⌥⌘A）· 项目级工作区': 'Assistant (⌥⌘A) · project workspace',
+  '助手（⌥⌘A）· 当前在助手工作区，点击返回写作': 'Assistant (⌥⌘A) · in Assistant workspace, click to return to writing',
+  '（点击返回该步骤）': '(click to return to this step)',
   'AI 助手（⌥⌘A）· 当前视图上下文': 'AI assistant (⌥⌘A) · current view context',
   '助手': 'Assistant',
   'AI 助手': 'AI assistant',

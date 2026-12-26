@@ -146,6 +146,7 @@
       S.transient.loadingProject = true
       S.transient.preview = null
       S.transient.sel = null
+      try { if (typeof aiwClose === 'function') aiwClose({ silent: true }) } catch { /* ignore */ }
       render()
       try {
         const [pr, refs, notes, files, versions, outline] = await Promise.all([
