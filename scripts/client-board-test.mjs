@@ -2205,7 +2205,7 @@ function selectChapter(key) {
     source: { kind: 'zotero-annotations', itemKey: 'ITEM1', itemTitle: '访谈闵福德' },
     annotations: [
       { annotationId: 'ANN_B1', attachmentKey: 'ATT1', type: 'highlight', page: 8, color: '#ffd400', quote: '第一段高亮：翻译要保留声音。', comment: '', tags: ['声音'], sortKey: '1', state: 'active' },
-      { annotationId: 'ANN_B2', attachmentKey: 'ATT1', type: 'highlight', page: 12, color: '#ffd400', quote: '同一页的第二条高亮：闵福德在序言里回忆。', comment: '', tags: [], sortKey: '2', state: 'active' },
+      { annotationId: 'ANN_B2', legacyNoteId: 'legacy_b2', attachmentKey: 'ATT1', type: 'highlight', page: 12, color: '#ffd400', quote: '同一页的第二条高亮：闵福德在序言里回忆。', comment: '', tags: [], sortKey: '2', state: 'active' },
     ],
     sourceBase: { hash: 'h', syncedAt: '2026-12-20T10:00:00Z' }, createdAt: '2026-12-20T10:00:00Z', updatedAt: '2026-12-06T10:00:00Z',
   }
@@ -2269,6 +2269,27 @@ function selectChapter(key) {
         && !!boardDetail && textOf(boardDetail).includes('同一页的第二条高亮') && S.transient.annoAnchor === 'ANN_B2'
         && !!boardDetail.querySelector('.wd-anno-entry.is-anchor[data-anno-entry="ANN_B2"]'),
       { mode: S.ui.mode, noteView: S.ui.noteView, libTab: S.ui.libTab, detail: S.ui.libDetail, anchor: S.transient.annoAnchor, hasDetail: !!boardDetail })
+  }
+
+  // 旧版 anno_ref 只存旧逐条批注笔记 id（没有 annotationId）：打开时经 legacyNoteId 反查并刷新为「批注笔记 + annotationId」
+  {
+    c1AfterAnno.planDoc = { type: 'doc', content: [{ type: 'paragraph', content: [
+      { type: 'anno_ref', attrs: { noteId: 'legacy_b2', label: '旧版批注引用', key: 'ITEM1', locator: '12' } },
+    ] }] }
+    rebuild(); await sleep(20)
+    const legacyAnno = planSection('c1').querySelector('.wd-plan-rich-host .wd-rd-anno')
+    check('旧版 anno_ref（仅旧逐条批注 noteId）打开时反查并刷新为所属批注笔记 + annotationId',
+      !!legacyAnno && legacyAnno.getAttribute('data-anno-id') === 'bb1' && legacyAnno.getAttribute('data-anno-annotation-id') === 'ANN_B2'
+        && /"annotationId":"ANN_B2"/.test(JSON.stringify(c1AfterAnno.planDoc || {})),
+      { attrs: legacyAnno && { id: legacyAnno.getAttribute('data-anno-id'), aid: legacyAnno.getAttribute('data-anno-annotation-id') }, doc: JSON.stringify(c1AfterAnno.planDoc || {}).slice(0, 220) })
+    if (legacyAnno) fire(legacyAnno, 'click', { target: legacyAnno })
+    await sleep(120); rebuild(); await sleep(20)
+    const legacyDetail = libRegion().querySelector('.wd-org-pool.detail')
+    check('旧版 anno_ref 点击后打开所属批注笔记并锚定原条目',
+      S.ui.mode === 'library' && S.ui.noteView === 'board' && S.ui.libTab === 'notes'
+        && !!S.ui.libDetail && S.ui.libDetail.kind === 'note' && S.ui.libDetail.id === 'bb1'
+        && S.transient.annoAnchor === 'ANN_B2' && !!legacyDetail && !!legacyDetail.querySelector('.wd-anno-entry.is-anchor[data-anno-entry="ANN_B2"]'),
+      { detail: S.ui.libDetail, anchor: S.transient.annoAnchor, hasDetail: !!legacyDetail })
   }
 
   // 回归：② 大纲右栏的批注笔记详情里「转为笔记」→ 新笔记直接在 ② 右栏打开，不能跳到 ① 素材清单
