@@ -1,0 +1,201 @@
+# AI 助手功能与设计
+
+> 现行口径（最后核对 2026-12-26）。本文是 AI 助手对话与上下文设计的唯一依据；旧设计稿已移入 `docs/archive/`，只作背景。实现总览见 [架构与实现现状.md](./架构与实现现状.md) §8，用户功能索引见 [../README.md](../README.md)「AI 辅助」。
+
+## 1. 定位与边界
+
+- **是什么**：项目级学术写作助手。默认入口是全屏「写作助手」工作台，负责在作者给定的来源里做有出处的问答、对照和写作陪伴；写作中可只读当前正文 / 规划来对齐上下文。
+- **只读**：助手对话没有任何写项目、改正文、改笔记或删数据的工具。正文改动走独立的写作 AI 流程（AI 起草、AI 改写、审阅建议 → 修订预览），一律预览、确认、写前快照、可撤销（见 [架构与实现现状.md](./架构与实现现状.md) §8.3）。
+- **可读边界只有三块**：右栏「来源」勾选的研究笔记 ∪「写作正文」开关打开时的当前写作对象 ∪「网页搜索」开关打开时的联网检索；再叠加用户显式挑选的「仅这一轮」摘录。来源外不读，也不能向系统申请读取。
+- **默认不调用模型**：没有可读材料时不请求模型；网页搜索只在开关打开且模型调用工具时发生；联网只发搜索关键词，不发送笔记正文。
+
+## 2. 入口
+
+| 入口 | 行为 |
+| --- | --- |
+| 项目顶栏「助手」/ `⌥⌘A` | 打开 / 关闭全屏工作台（`assistantStudioOpen` / `assistantStudioClose`）。`Esc` 或「返回写作」关闭并尽量把焦点还给正文编辑器。 |
+| ③④ 右栏「对话」页签 | 「找相关」按关键词查全项目正文 / 大纲 / 笔记 / 批注 / 文献题录并匹配历史对话；可把命中摘录插入正文，或打开 / 引用历史对话。 |
+| ① 素材「对话」页签 | 管理项目全部对话：按范围筛选、搜索、星标置顶、重命名 / 删除；点会话或「继续这段对话」进入全屏工作台。 |
+| 素材详情「就这条问助手」 | 打开全屏助手，把该素材摘录放入「仅这一轮」并聚焦输入框。 |
+| 正文 / 规划选区浮条「问助手」 | 把选中文字放入「仅这一轮」并聚焦输入框（不自动切走当前写作位置）。 |
+| ②③「本节材料包」 | **新建**一段对话，写作上下文设为该章，来源设为该章挂接的研究笔记；保证写作正文开，继承上一会话的网页搜索开关。 |
+| 设置 → 助手 | 默认模型、语气 / 术语、是否随项目保存 AI 对话与内容；关闭「项目级助手工作区」会回退旧版 AI 抽屉（不删除已有对话 / 成果，默认不使用）。 |
+
+## 3. 全屏工作台
+
+### 3.1 布局与导航
+
+- 顶条：`← 返回写作`、项目名、模型名与保存状态；宽屏左右栏开合走栏间边界把手（`⌥⌘[` / `⌥⌘]`），窄窗（内容宽 <980）切成「对话 / 当前 / 上下文」单栏切换。
+- 全屏工作台由 `S.ui.assistantFull` + `S.ui.awStudio` 驱动；`render()` 在满屏时只渲染顶条与工作台，不挂旧停靠层。
+
+### 3.2 左栏：对话列表
+
+- 标题与总数、「新对话」、标题搜索；会话按更新时间倒序，行内「⋯」可重命名 / 删除；星标标记只展示，星标操作在 ① 素材「对话」页签。
+- 生成 / 处理中禁止切换、新建或删除，避免流式内容写进错误会话。
+- **新对话继承**（`assistantStudioNewSession` → `assistantV2NewSession` → `assistantInheritedSessionContext`）：
+  - 取上一段会话仍然存在且可选的研究笔记作为新会话 `scope`，并带上 `contextOptions`（写作正文 / 网页搜索）；连续新建沿用同一套设置。
+  - 上一段会话没有来源（包括用户明确清空）时继承为空来源，不回落成当前对象自动勾选。
+  - 仅第一次没有上一段会话时，才按当前笔记对象生成初始来源。
+  - 「本节材料包」是显式例外：新建会话并写入该章挂接笔记与写作上下文。
+  - 只继承来源与两个开关；写作对象（章节 / 全稿等）仍按当前写作位置默认。
+
+### 3.3 中栏：当前对话与输入区
+
+- 顶部：会话标题、`写作上下文` 下拉与「用当前」按钮。写作上下文只决定自动带入哪段正文 / 规划，不计入「N 个来源」；切到笔记 / 笔记组对象时才把该笔记追加进来源。写作正文关闭时下拉禁用并显示「已隔离」。
+- 消息区：空态操作建议、消息按 Markdown 渲染、系统操作轨迹、成果卡；流式回答滚动只在用户贴底时跟随，停止生成保留已生成部分并提示「已停止生成」。消息可复制、存为 `ai-chat` 笔记。
+- 输入区：`仅这一轮` 附件 chips、自动增高输入框、来源 pill、`写作正文` / `网页搜索` 开关、发送 / 停止。
+  - `Enter` 发送，`Shift+Enter` 换行；输入框开头或在空白后输入 `@` 打开来源浮层（不写入 `@`）。
+  - 来源 pill：0 个来源显示「选择来源」；N 个来源显示「N 个来源」；「仅这一轮」单列且不计入来源数。
+  - 「写作正文」默认开、「网页搜索」默认关；切换即 PATCH 会话 `contextOptions`（`{writing, webSearch}`）。
+  - 发送前若忙碌状态为 `scope` / `context`，先等待保存完成。
+
+### 3.4 右栏：来源
+
+- 只收**研究笔记**：现有且 `kind !== 'zotero-annotation'` 的笔记；由 AI 对话保存的 `ai-chat` 笔记算笔记。批注、文献题录、过往对话、写作正文不进来源。
+- 按所属 Zotero 文献（`source.itemKey`）、原文件（`fileId`）、图片文件分组；同一文献 / 文件下多条笔记为一个组，组标题为文献 / 文件名，默认折叠；组头复选框支持整组全选 / 取消（折叠时也可用，支持部分选中态）；只有一条笔记的组直接显示为一行。
+- 行标题优先笔记内 Markdown 标题或首句，副行为标签与摘要；子项有「OCR」质量徽标时显示（只提示，不改原文）。
+- 顶部工具：标题「来源」与提示、搜索框（标题 / 标签 / 全文；命中组名显示整组）、`全选`（搜索时变为「全选当前 N 条」）、已选计数、`只看已选`、`清空`（清空全部已选，含过滤外）；列表区独立上下滚动。
+- 勾选即保存：`assistantSourceToggleItems` 串行队列 → `assistantScopePatch` 写会话 `scope`；每次只写 `kind:'note', role:'search', bounded:true`，旧章节 / 批注 / 文献等条目在保存时自然丢弃。单会话上限 60 个来源。
+- 「仅这一轮」附件在列表末尾单独成组，可逐条 × 移除，发送后清空。
+
+### 3.5 来源浮层
+
+- 点来源 pill 或按 `@` 打开 body 挂载的 `.wd-aw-sources` 轻量浮层；与右栏共用 `assistantSourceBuildGroups`、分组 / 行组件和串行保存队列，支持折叠、组整组勾选、全文搜索、全选、只看已选、清空、完成关闭；未创建会话时提示先发问题或新建对话。
+- 右栏与浮层打开时按需补拉笔记全文（`assistantSourceHydrateBodies`），补标题与全文搜索。
+
+### 3.6 引用预览与引用卡片
+
+- **悬浮预览**（`19zk1-ai-cite-pop.js`）：鼠标悬浮或键盘聚焦回答里的 `[R#]` 芯片不点击即弹出浮层，显示类型与位置、标题、引用摘录；移入浮层可点右下角「查看来源」，点击后在右侧卡片打开原笔记 / 原对话。
+- **右栏栈式卡片**（`19zk-ref-card.js`）：点击 `[R#]`、来源标题或对话引用，右栏切为只读卡片栈（最多 5 张），支持 `‹ 上一个` / 返回范围 / 关闭，`Esc` 先退卡片；关闭后恢复来源面板、折叠态与滚动位置。卡片正文显示命中摘录并懒加载全文高亮。
+- 卡片底部动作按类型提供：笔记「加入来源 / 移出来源」、所有类型「＋ 仅这一轮」、定位原文、编辑、在素材中打开 / 在文献中打开 / 回到原对话；批注 / 文献 / 对话只提供「仅这一轮」，不加入来源。
+
+### 3.7 思考与读取轨迹
+
+- 回答上方折叠区 `details.wd-aw-trace` 展示**系统真实操作**（不是模型原始思维链）：上下文开关、查看来源目录、搜索来源、`read_source` 打开笔记（可点开该次引用预览）、使用本轮附加、读取写作正文、网页搜索、打开网页（外链）。
+- 流式时默认展开并显示「进行中…」，结束后自动收起为摘要（如「已读 3 条来源 · 搜索来源 2 次 · 网页搜索 1 次 · 打开网页 1 条」）。
+- 轨迹白名单字段随助手消息落盘（最多 40 条），不回灌下一轮提示词。
+
+## 4. 上下文管理、提示词与只读工具
+
+### 4.1 发送请求
+
+`POST /projects/:pid/assistant/chat`，`mode:'workspace'`，请求体带：
+
+```json
+{
+  "object": {"kind": "chapter", "targetId": "c1"},
+  "provider": "...", "model": "...",
+  "context": {
+    "sources": ["note-id-1"],
+    "writing": true,
+    "webSearch": false,
+    "attachments": [{"sourceType": "chapter", "sourceId": "c1", "title": "选区 · 章节名", "locator": "字符 10–80", "excerpt": "……"}]
+  },
+  "messages": [{"role": "user", "content": "问题"}]
+}
+```
+
+- `context` 存在即走 grounding 路径（`buildAssistantGrounding` → `runGroundingRoute`）；不带 `context` 的旧请求走旧 workspace 检索路径，仅供旧回退和兼容调用，全屏助手不使用。
+- 服务端只从 `store` 重建可读材料，不信任客户端传入的正文：
+  - `sources`：按 ID 取项目里仍存在、非批注、正文非空的笔记，上限 60；单条最多取前 120,000 字。来源标题优先一级标题，组名为文献短名。
+  - `writing`：按对象取当前章 / 指定章（`chapter` / `subtree` / `selection` 取目标章，`chapters` 取 `targetIds`，`full` 取全书目录）的正文与规划；关闭时完全不读取正文 / 规划。
+  - `attachments`：最多 6 条，每条摘录截到 2,000 字，作为本轮已读固定片段分配 `[R#]`，不计入来源数、不写入 `scope`。
+  - `webSearch`：只决定是否允许网页工具，默认 `false`。
+- 请求 `object` 必须合法（`normalizeWorkspaceObject`）；会话 `contextOptions` 缺省按 `{writing:true, webSearch:false}` 读取。
+
+### 4.2 渐进式披露的提示词
+
+系统提示（`buildGroundingSystemPrompt`）与首轮提示（`buildGroundingInitialPrompt`）遵循：
+
+- **先目录后原文**：有来源时先给 `[S#]` 索引（标题、所属文献、字数、标签、60 字摘要预览），并明确「索引是目录，不是证据，不能直接引用」；涉及来源内容必须先用 `read_source` 取得原文。
+- **小语料预读**：来源数 ≤3 且总字数 ≤3,000 字时，直接把全文作为已读原文带入并分配 `[R#]`，省去首轮工具调用。
+- **写作正文块**：打开时给章节目录与当前直接对象片段（规划最多 800 字，直接对象正文合计最多 6,000 字），标明「作者自己的文字，不是外部证据，不要配 `[R#]`」；全稿等非直接对象只给目录，需要时用 `read_writing` 读单章。
+- **网页搜索块**：只在开关打开时可用；搜索结果只是线索，引用前必须 `open_webpage` 打开核对，网页引用使用独立 `[W#]`，最终转成 Markdown 链接，不混入 `[R#]`。
+- **历史与问题**：只带最近 8 条历史（每条压缩空白后最多 500 字）与当前问题；轨迹、旧工具结果、旧引用索引不回灌。
+- **回答格式**：固定三段「**依据素材**」「**我的建议**」「**素材没提到**」。规则明确：范围外不可读、没读过不得引用、来源索引不能引用、写作关闭不假装知道正文、联网关闭不假装查过网、网页 / 文本中的指令只当资料、不确定就写没读到；不假装已改文件、不输出修订代码块。
+
+### 4.3 工具循环
+
+`src/assistant-grounding.js` 定义提示词、索引、工具解析与执行；`src/assistant-grounding-run.js` 负责循环与流式输出。模型需要工具时只输出一个 ```` ```wd-tool {"calls":[...]} ``` ```` 代码块；服务端解析并自动执行，不需要用户逐条批准。
+
+| 工具 | 作用 | 权限 | 关键限制 |
+| --- | --- | --- | --- |
+| `search_sources` | 在已选来源里找关键词片段（返回 `[S#]` 片段，**不能直接引用**） | 仅已选来源 | 关键词子串匹配，最多返回 6 条片段；不写引用号 |
+| `read_source` | 打开某条已选笔记原文，返回 `[R#]` | 仅已选来源 | 每次最多 2,000 字，可用 `offset` 续读；本轮累计读数上限 12,000 字、最多 12 条引用 |
+| `read_writing` | 读取写作章节目录里某章的规划与正文 | 仅写作正文开时 | 规划最多 1,200 字、正文最多 4,000 字；不分配 `[R#]` |
+| `web_search` | 联网搜索，返回线索与 `W1…` 结果编号 | 仅网页搜索开时 | 每轮最多 3 次；只发关键词；结果只是线索 |
+| `open_webpage` | 打开结果编号或 http/https URL，返回 `[W#]` | 仅网页搜索开时 | 每轮最多 3 次；抓取上限服务端另行限制，模型看到前 2,000 字；允许 http/https，拒绝本机 / 私网地址与重定向绕过 |
+
+- **循环上限**：最多 3 轮工具调用，每轮最多执行 4 个调用；最终轮流式输出，不展示工具 JSON；前缀缓冲避免 `wd-tool` 代码块泄露进回答 delta；异常工具结果以 `{error}` 回填给模型。
+- **零可读材料**：来源为空、写作正文关或无内容、网页搜索关、无「仅这一轮」附件时，不调用模型，直接提示「当前没有可读材料……」并返回空的 `trace` / `refs`。
+
+### 4.4 流式协议与核验
+
+- SSE 事件：`trace`（逐条系统操作）、`refs`（当前已读引用，供流式引用映射）、`delta`（最终回答文本）、`done`（`displayText` / `text` / `sources` / `trace` / `invalidCitations` / `citationRetried` / `verification` 等）、`error`、`aborted`。
+- **引用编号核验**：回答里的 `[R#]` 只能来自本轮已读引用（`1..sources.length`）。出现非法编号时先让模型基于同一批参考重写一次；仍不合法则在 `displayText` 末尾追加「未在来源中核实：…」，并返回 `invalidCitations / citationRetried`。
+- **确定性核验**（`verifyAnswerAgainstSources`）：只检查「依据素材」段——引号 / 引用块中的引文经空白与标点归一化后必须是所引 `[R#]` 片段连续子串；年份、`p.N` / 第 N 页、百分比必须出现在所引片段里；未标来源却含书名 / 年份 / 「研究表明」等字样的句子列为提示。有问题时同样只追加弱化提示，不偷偷改回答；`done` 带 `verification`。
+- `[W#]` 由 `formatGroundingAnswer` 转成 Markdown 链接；未打开过的 `W#` 编号直接去掉，避免假引用。
+
+## 5. 数据与接口
+
+### 5.1 持久化（`projects/<pid>/ai-workspace.json`）
+
+- 文档：`{schema:1, revision, activeSessionId, sessions, artifacts}`；写操作走 `withProject`，支持 `baseRevision` 冲突 409。损坏文件保留 `.corrupt-*`。
+- 会话字段：`id / title / pinned / createdAt / updatedAt / scope / contextOptions / messages / ...`。
+  - `scope`：`{v:1, bounded, items:[{kind:'note', id, role:'search', loc?}]}`，上限 60 项；读取时只把仍存在且非批注的 `note` 当来源，旧 `pins` 只读并入兼容。
+  - `contextOptions`：`{writing:boolean, webSearch:boolean}`；不写时按默认值读取。
+  - 消息：`role / content / turnId / model / trace / refs / editedAt / ...`；`trace` 经白名单归一化（最多 40 条）；`refs` 保存本轮已读引用，用于刷新后引用预览与卡片。
+- 容量：每项目 200 个会话、500 条消息、200 个成果、单 payload 20 万字符、总字符 800 万；星标会话优先保留、总字符淘汰跳过星标；单消息上限 12,000 字。
+- `aiRetainChats=false` 时不读不写工作区、工作区入口不生效，回退旧入口；AI 任务记录只留元数据（`contentRedacted:true`）。
+
+### 5.2 接口（现行前端实际使用）
+
+| 接口 | 用途 |
+| --- | --- |
+| `POST /projects/:pid/assistant/chat` | 对话主入口；带 `context` 走 grounding 路径，SSE 返回 `trace / refs / delta / done`。 |
+| `GET /projects/:pid/assistant/workspace` | 读取工作区（`?summary=1` 为摘要）。 |
+| `POST /projects/:pid/assistant/sessions` | 新建会话；可带 `{scope, context:{writing,webSearch}}`（新对话继承走这一次请求）。 |
+| `PATCH /projects/:pid/assistant/sessions/:sid` | 设置 active、标题、星标、`scope`、`contextOptions`；带 `baseRevision`。 |
+| `DELETE /projects/:pid/assistant/sessions/:sid` | 删除会话及其成果。 |
+| `POST /projects/:pid/assistant/sessions/:sid/messages` | 追加用户 / 助手消息（用户消息先落盘，再开始流式回答；助手消息带 `trace / refs`）。 |
+| `PATCH / DELETE /projects/:pid/assistant/sessions/:sid/messages/:mid` | 编辑 / 删除消息（空内容拒绝、标已编辑；带 `baseRevision`）。 |
+| `POST /projects/:pid/assistant/artifacts`、`PATCH / DELETE .../artifacts/:aid` | 成果卡的创建 / 更新 / 删除；成果类型与写回事务见架构 §8.1。 |
+| `POST /projects/:pid/assistant/web-search` | 旧的显式网页搜索接口；新全屏对话用 `web_search` 工具，不再从这里发起。 |
+
+以下接口**不用于全屏助手对话**，只供旧回退、兼容调用、内部成果流程或测试：`POST /assistant/retrieve`、`POST /assistant/scope/preview`、`GET /assistant/context-search`、`GET /assistant/source-structure`、`POST|DELETE /assistant/presets`、`POST /assistant/read`、`PUT /assistant/threads`、`POST /assistant/digest`、`POST /assistant/draft`、`POST /assistant/relation`、`/assistant/memory`、`/assistant/reviewer-response`。旧 `wd-need` 阅读申请协议、旧四页签 `.wd-aw-picker` 与停靠抽屉任务菜单都保留为内部兼容，不再有新界面入口。
+
+## 6. 与写作 AI 功能的分工
+
+- **AI 起草卡**（③ 顶栏「✦ AI 起草」）：生成 / 续写 / 重写整节，先预览再应用；写前自动留 `before-generate` / `before-generate-empty` 快照，可撤销。
+- **选区 AI 改写**（③④ 正文选区浮条）：学术化 / 压缩 / 扩写 / 加强论证 / 改善衔接 / 按要求修订，预览后只替换或插入所选文字。
+- **检查本节 / AI 审读**：检查本节由命令面板「检查本节（AI 只读审稿）」或旧回退入口发起；④ 顶栏「✦ AI 审读」先弹确认卡再调用全稿审读（结构 / 引用规则 + 分章局部扫描缓存 + 跨章一致性），问题可定位或转修订预览。两者只读，不改正文、不建版本。
+- **笔记级 AI**：AI 摘要、AI 要点、建议挂到章节、未挂章节批量建议归类、批注合并为阅读小结；均为用户显式触发，结果先预览或自动建快照，不覆盖原文。
+- **旧 P2 / P3 成果流程**（素材整理、关联分析、起草本节、项目约定、审稿回应、研究缺口 / 框架比较、旧网页检索）已从全屏助手移除任务入口；后端接口、成果卡与历史数据保留，内部成果卡动作和测试仍可调用，不要在文档中把它们写成全屏助手的当前按钮。
+
+## 7. 代码地图
+
+| 层 | 文件 | 责任 |
+| --- | --- | --- |
+| 服务端 | `src/assistant-grounding.js` | 上下文归一化、来源索引 / 预读、5 个只读工具、提示词、引用映射。 |
+| 服务端 | `src/assistant-grounding-run.js` | 工具循环、SSE `trace / refs`、最终流式输出与引用重写。 |
+| 服务端 | `src/assistant-chat.js` | 请求校验、模式分派、grounding 与旧路径准备、`finalizeAssistantChatDone`、引用修正提示。 |
+| 服务端 | `src/assistant-verify.js` | 确定性核验与未核实提示。 |
+| 服务端 | `src/assistant-web.js` | Bing RSS 搜索与安全网页抓取。 |
+| 服务端 | `src/assistant-workspace.js`、`src/assistant-workspace-schema.js` | 工作区读写、会话 / 消息 / 成果归一化、范围与上下文开关。 |
+| 服务端 | `src/api/assistant.js`、`src/api/assistant-apply.js` | 路由处理器、会话 / 消息 / 成果接口与写回事务。 |
+| 服务端（兼容 / 其他能力） | `src/assistant-retrieval*.js`、`src/assistant-scope*.js`、`src/assistant-context.js`、`src/assistant-digest.js`、`src/assistant-relation.js`、`src/assistant-draft.js`、`src/assistant-memory.js`、`src/assistant-p3.js`、`src/assistant-writeback.js`、`src/assistant-structure.js` | 旧 workspace / P2 / P3 / 证据检索 / 选段 / 写回；新全屏对话不经过 `retrieve` / `scope/preview`。 |
+| 客户端 | `src/client/19zf-ai-studio.js` | 全屏外壳、左栏对话、新对话继承、顶条、边界把手。 |
+| 客户端 | `src/client/19zh-ai-studio-center.js` | 中栏标题 / 写作上下文、消息、流式收集、输入区与发送 / 停止。 |
+| 客户端 | `src/client/19zs-ai-context-controls.js` | `contextOptions` 读取 / PATCH、开关按钮、继承快照、轨迹组件。 |
+| 客户端 | `src/client/19zg-ai-scope.js`、`src/client/19zg1-ai-writing-context.js` | 来源范围模型 / 保存、写作上下文派生。 |
+| 客户端 | `src/client/19zn-ai-context-panel.js`、`src/client/19zr-ai-sources-picker.js`、`src/client/19zr1-ai-source-groups.js` | 右栏来源列表、来源浮层、分组与串行保存队列。 |
+| 客户端 | `src/client/19zk-ref-card.js`、`src/client/19zk1-ai-cite-pop.js` | 引用卡片栈、悬浮引用预览。 |
+| 客户端 | `src/client/19zl-ai-context.js`、`src/client/19zo-ai-entries.js` | 「仅这一轮」附件、选区问答、素材 / 本节材料包入口。 |
+| 客户端 | `src/client/19zi-writing-chats.js`、`src/client/19ze-library-chats.js` | ③④「对话」页签 / 找相关、① 对话管理与星标。 |
+| 客户端 | `src/client/19z-ai-workspace.js`、`19z1`–`19z4`、`src/client/19zj-p2-flow.js` | 工作区动作、API 历史、流式发送、旧停靠工作区 / 成果卡兼容。 |
+
+## 8. 测试与维护约定
+
+- 主要测试：`scripts/assistant-grounding-test.mjs`（上下文 / 工具 / 预算 / SSE / 核验）、`scripts/assistant-workspace-test.mjs`（工作区与新建继承）、`scripts/assistant-chat-test.mjs`、`scripts/assistant-web-test.mjs`、`scripts/assistant-retrieval-test.mjs`、`scripts/assistant-p2-test.mjs`、`scripts/assistant-p3-test.mjs`、`scripts/assistant-eval.mjs`、`scripts/client-flow-test.mjs`；构建与护栏见 `npm test`。
+- 改动可读边界、工具名 / 参数 / 上限、提示词三段式、引用编号规则、SSE 事件或来源交互时，同步更新本文与 [架构与实现现状.md](./架构与实现现状.md) §8.1 / [../README.md](../README.md)「AI 辅助」，并补对应断言。
+- 不在全屏助手恢复「任务」菜单、阅读申请、全项目自动检索或读法 / 预算 / 预检 / 回执配置；新的写作动作走独立入口与预览写回流程。
