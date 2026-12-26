@@ -24,11 +24,16 @@
             onClick: () => assistantStudioSetQuickObject(defObj),
           }, ic('check', 13))
         : null
+      const co = assistantSessionContextOptions(session)
+      objectSel.disabled = !co.writing
+      if (!co.writing) objectSel.title = '写作正文已隔离：助手读不到任何章节正文 / 规划；打开下方「写作正文」开关后恢复'
       return h('div', { class: 'wd-aw-st-midhead' },
         h('div', { class: 'wd-aw-st-midtitle', title: String(session && session.title || '新对话') }, String(session && session.title || '新对话')),
         h('div', { class: 'wd-aw-st-midtools' },
-          h('span', { class: 'wd-aw-kicker', title: '写作上下文：自动带入助手，不算来源、不参与引用' }, '写作上下文'),
-          objectSel, followBtn,
+          h('span', { class: 'wd-aw-kicker', title: '写作上下文：用于对齐你正在写的内容，不算来源、不参与引用；可在输入框下方「写作正文」开关里完全隔离' }, '写作上下文'),
+          co.writing ? objectSel : null,
+          co.writing ? followBtn : h('span', { class: 'wd-aw-ctx-off', dataset: { awCtxOff: '1' }, title: '写作正文开关已关闭：助手看不到任何正文 / 规划' }, '已隔离'),
+          co.writing ? null : objectSel,
         ),
       )
     }
@@ -42,7 +47,7 @@
         list.appendChild(h('div', { class: 'wd-aw-empty wd-aw-st-empty' },
           h('div', { class: 'wd-aw-empty-t' }, '从这一步的材料开始'),
           h('div', { class: 'wd-aw-suggests' }, ...assistantV2SuggestionButtons()),
-          h('div', { class: 'wd-aw-empty-hint' }, '助手会自动读上方「写作上下文」；只在右侧勾选的来源笔记里检索材料，没有命中就不调用模型。'),
+          h('div', { class: 'wd-aw-empty-hint' }, '助手只读右侧勾选的来源笔记；「写作正文」「网页搜索」在输入框下方单独开关。没勾来源就不读笔记，也不会偷偷检索全项目。'),
         ))
       }
       let turnRefs = []
@@ -58,8 +63,12 @@
       }
       if (st.busy === 'send' || st.busy === 'read' || st.busy === 'digest' || st.busy === 'draft' || st.busy === 'relation') {
         const liveTitle = st.busy === 'digest' ? '正在整理素材' : st.busy === 'draft' ? '正在起草' : st.busy === 'relation' ? '正在做关联分析' : '正在生成回答'
+        const liveTraceNode = st.busy === 'send' && Array.isArray(st.liveTrace) && st.liveTrace.length
+          ? assistantV2TraceNode(st.liveTrace, { live: true, refs: st.liveRefs })
+          : null
         list.appendChild(h('div', { class: 'wd-aw-msg is-assistant is-live', dataset: { awLiveMsg: '1' } },
-          h('div', { class: 'wd-aw-text wd-aw-md wd-aw-live-text', title: liveTitle }, st.streamingText || '正在整理回答…'),
+          liveTraceNode,
+          h('div', { class: 'wd-aw-text wd-aw-md wd-aw-live-text', title: liveTitle }, st.streamingText || (liveTraceNode ? '正在读材料…' : '正在整理回答…')),
         ))
       }
       return list
@@ -145,9 +154,11 @@
         : h('button', {
             class: 'wd-btn wd-btn-primary wd-aw-send', type: 'button', dataset: { awSend: '1' },
             disabled: !!(st.busy || st.loading), onClick: () => assistantV2Send(),
-          }, st.busy ? (st.busy === 'retrieve' ? '查找中…' : st.busy === 'send' ? '生成中…' : '处理中…') : '发送')
+          }, st.busy ? (st.busy === 'prepare' ? '准备中…' : st.busy === 'send' ? '生成中…' : '处理中…') : '发送')
+      const writingToggle = assistantStudioContextToggleNode(session, 'writing', '写作正文', '写作正文开关：开启时助手可读当前写作上下文来对齐写作；关闭后完全隔离正文 / 规划 / 章节片段')
+      const webToggle = assistantStudioContextToggleNode(session, 'webSearch', '网页搜索', '网页搜索开关：开启后助手可联网检索并打开网页核对（只发关键词，不发笔记全文；网页结果与项目来源分开）')
       return h('div', { class: 'wd-aw-st-composer-foot' },
-        h('div', { class: 'wd-aw-st-composer-left' }, sourceBtn),
+        h('div', { class: 'wd-aw-st-composer-left' }, sourceBtn, writingToggle, webToggle),
         h('div', { class: 'wd-aw-st-composer-right' }, assistantStudioTaskMenu(session, object), action),
       )
     }
@@ -223,6 +234,8 @@
       let needRequests = []
       let needQuestion = ''
       let invalidCitations = []
+      let finalTrace = []
+      let finalRefs = []
       let aborted = false
       let streamError = null
       const ctl = new AbortController()
@@ -231,12 +244,21 @@
         await streamAssistantChatRequest(pid, payload, ctl.signal, evt => {
           if (!evt || !evt.type) return
           if (evt.type === 'delta') { st.streamingText += String(evt.text || ''); assistantV2PaintLive() }
-          else if (evt.type === 'done') {
+          else if (evt.type === 'trace') {
+            if (evt.event && evt.event.text) {
+              st.liveTrace.push(evt.event)
+              try { render() } catch { /* ignore */ }
+            }
+          } else if (evt.type === 'refs') {
+            if (Array.isArray(evt.refs)) st.liveRefs = evt.refs
+          } else if (evt.type === 'done') {
             gotDone = true
             finalText = evt.displayText != null ? String(evt.displayText) : String(evt.text || st.streamingText)
             needRequests = Array.isArray(evt.requests) ? evt.requests : []
             needQuestion = String(evt.requestQuestion || '')
             invalidCitations = Array.isArray(evt.invalidCitations) ? evt.invalidCitations.map(String) : []
+            finalTrace = Array.isArray(evt.trace) ? evt.trace : (Array.isArray(st.liveTrace) ? st.liveTrace.slice() : [])
+            finalRefs = Array.isArray(evt.sources) ? evt.sources : (Array.isArray(st.liveRefs) ? st.liveRefs.slice() : [])
           } else if (evt.type === 'error') {
             streamError = String(evt.message || '模型调用失败')
           } else if (evt.type === 'aborted') {
@@ -251,10 +273,13 @@
       if (st.controller === ctl) st.controller = null
       if (aborted) {
         const partial = String(st.streamingText || '').trim()
-        return { finalText: partial || '（已停止生成）', needRequests: [], needQuestion: '', invalidCitations: [], aborted: true }
+        return {
+          finalText: partial || '（已停止生成）', needRequests: [], needQuestion: '', invalidCitations: [],
+          trace: Array.isArray(st.liveTrace) ? st.liveTrace.slice() : [], refs: Array.isArray(st.liveRefs) ? st.liveRefs.slice() : [], aborted: true,
+        }
       }
       if (streamError) throw new Error(streamError)
       st.error = ''
-      if (!gotDone) { gotDone = true; finalText = st.streamingText || '（没有收到回答）' }
-      return { finalText, needRequests, needQuestion, invalidCitations, aborted: false }
+      if (!gotDone) { gotDone = true; finalText = st.streamingText || '（没有收到回答）'; finalTrace = st.liveTrace.slice(); finalRefs = st.liveRefs.slice() }
+      return { finalText, needRequests, needQuestion, invalidCitations, trace: finalTrace, refs: finalRefs, aborted: false }
     }

@@ -405,7 +405,7 @@
         ? `没有每轮都读项：这一轮送多少取决于你的问题（上限 ${d.budget.maxTotalChars} 字 · 最多 ${d.budget.maxIncluded} 段）`
         : (items.length || t.attachments || t.includedSegments)
           ? `预计送入 ${t.includedSegments} 段 · ${t.includedChars} 字 / 上限 ${d.budget.maxTotalChars} 字 · 最多 ${d.budget.maxIncluded} 段`
-          : `未设范围：按问题在全项目检索（上限 ${d.budget.maxTotalChars} 字 · 最多 ${d.budget.maxIncluded} 段）`
+          : `未选来源：不读笔记；可改勾来源或打开写作正文 / 网页搜索开关`
       return h('div', { class: 'wd-aw-scope-pre-wrap', dataset: { awPreflight: 'ready' } },
         h('div', { class: 'wd-aw-scope-pre' + (warn ? ' is-warn' : '') },
           h('div', { class: 'wd-aw-scope-pre-main' }, main),
@@ -416,7 +416,7 @@
           : null,
         h('div', { class: 'wd-aw-scope-predet', dataset: { awPreDetail: '1' } },
           h('div', { class: 'wd-aw-scope-pre-head' }, h('span', null, '发送前预检明细'), h('span', { class: 'wd-aw-scope-pre-tag' }, `${rows.length} 行`)),
-          rows.length ? h('div', { class: 'wd-aw-scope-preetail' }, ...rows) : h('div', { class: 'wd-aw-scope-preetail' }, '当前没有额外素材：助手会按问题在允许的范围内检索。'),
+          rows.length ? h('div', { class: 'wd-aw-scope-preetail' }, ...rows) : h('div', { class: 'wd-aw-scope-preetail' }, '当前没有可读素材：请勾选来源，或打开写作正文 / 网页搜索开关。'),
         ),
       )
     }

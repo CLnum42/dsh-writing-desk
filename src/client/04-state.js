@@ -293,6 +293,8 @@
           object: null,
           scrollTop: 0,
           streamingText: '',
+          liveTrace: [],       // 本轮流式期间的「思考与读取过程」事件（系统真实操作）
+          liveRefs: [],        // 本轮流式期间已读到的引用（供实时引用 chip / 轨迹预览）
           liveStick: true,
           refsOpen: false,
           taskMenuOpen: false,

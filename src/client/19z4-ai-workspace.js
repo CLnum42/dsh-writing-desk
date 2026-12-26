@@ -117,7 +117,7 @@
         const send = h('button', {
           class: 'wd-btn wd-btn-primary wd-aw-send', type: 'button', dataset: { awSend: '1' },
           disabled: !!(st.busy || assistantV2State.loading), onClick: () => assistantV2Send(),
-        }, st.busy ? (st.busy === 'retrieve' ? '查找中…' : st.busy === 'send' ? '生成中…' : '处理中…') : '发送')
+        }, st.busy ? (st.busy === 'prepare' ? '准备中…' : st.busy === 'send' ? '生成中…' : '处理中…') : '发送')
         body.push(h('div', { class: 'wd-aw-composer' },
           assistantAttachmentChipsNode(),
           input,

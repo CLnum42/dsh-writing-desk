@@ -6,6 +6,7 @@ import * as AssistantWorkspace from './assistant-workspace.js'
 import * as AssistantRetrieval from './assistant-retrieval.js'
 import * as AssistantContext from './assistant-context.js'
 import * as AssistantMemory from './assistant-memory.js'
+import * as AssistantGrounding from './assistant-grounding.js'
 import { verifyAnswerAgainstSources } from './assistant-verify.js'
 import {
   buildChapterAssistantPrompt,
@@ -38,6 +39,19 @@ export function prepareAssistantChat({ store, project, id, body, getAppAiPrefs }
     if (!object) throw new HttpError(400, '本轮对象缺失或无效，请重新选择')
     wsObject = object
     // B2-2：read 预算模式（延伸阅读）最多送 12 条；qa 模式 retrieve 侧仍只 included ≤6
+    const grounding = AssistantGrounding.buildAssistantGrounding({ store, pid: id, object, rawContext: b.context })
+    if (grounding) {
+      built = {
+        system: AssistantGrounding.buildGroundingSystemPrompt(grounding),
+        prompt: AssistantGrounding.buildGroundingInitialPrompt(grounding, { project, question, history: messages.slice(0, -1) }),
+      }
+      wsObject = object
+      return {
+        mode, chapterId, sources: [], wsObject, grounding,
+        provider: b.provider, model: b.model,
+        system: applyAiPrefs(built.system, project, getAppAiPrefs()), prompt: built.prompt,
+      }
+    }
     const references = (Array.isArray(b.references) ? b.references : [])
       .map(AssistantWorkspace.normalizeContextRef).filter(ref => ref && ref.included === true).slice(0, AssistantRetrieval.RETRIEVAL_MAX_INCLUDED_READ)
     const memories = AssistantMemory.assistantMemoryForPrompt(AssistantMemory.normalizeAssistantMemory(store.getAssistantMemory(id)))
@@ -123,7 +137,7 @@ export function finalizeAssistantChatDone(store, id, plan, raw, meta = {}) {
       displayText += `\n\n> 未在来源中核实：回答里有 ${invalidCitations.length} 处引用编号不在本轮参考中，不能当作依据，请对照来源核对。`
     }
     // P2 深层核验：引文逐字核对 / 数字与页码核对 / 无来源的事实句；只检查「依据素材」段
-    const verification = verifyAnswerAgainstSources(displayText, plan.sources)
+    const verification = meta.skipVerify ? { ok: true, total: 0, regionChars: 0, quotes: [], numbers: [], uncitedFacts: [], unverifiedQuotes: [], unverifiedNumbers: [], note: '' } : verifyAnswerAgainstSources(displayText, plan.sources)
     if (!verification.ok) displayText += verification.note
     return {
       text: raw,

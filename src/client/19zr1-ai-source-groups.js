@@ -61,8 +61,9 @@ function assistantSourceCount(session) {
   const loc = items.filter(it => it.loc).length
   const atts = assistantV2State && Array.isArray(assistantV2State.attachments) ? assistantV2State.attachments.length : 0
   const object = typeof assistantV2CurrentObject === 'function' ? assistantV2CurrentObject() : null
-  const writing = typeof assistantWritingContextLabel === 'function' ? assistantWritingContextLabel(object) : ''
-  return { count: keys.size, loc, atts, writing }
+  const co = typeof assistantSessionContextOptions === 'function' ? assistantSessionContextOptions(session) : { writing: true, webSearch: false }
+  const writing = co.writing && typeof assistantWritingContextLabel === 'function' ? assistantWritingContextLabel(object) : ''
+  return { count: keys.size, loc, atts, writing, writingOn: co.writing, webSearch: co.webSearch }
 }
 
 /** 来源候选：只含笔记（排除 Zotero 批注），按所属文献 / 原文件分组。 */

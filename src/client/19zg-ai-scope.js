@@ -2,7 +2,7 @@
      * 范围（scope）是会话级设置：{ v: 1, bounded, items: [{ kind, id, role }] }。
      *   - role = 'read'（精读）：不依赖查询词，固定把该来源前几段送进本轮参考；
      *   - role = 'search'（可检索）：只在检索时从这一来源里找；
-     *   - bounded 为真且有条目时「只在本范围里找、只按本范围说」；空范围 = 不设范围（全项目可检索）。
+     *   - bounded 为真且有条目时「只在本范围里找、只按本范围说」；空范围 = 不读笔记（新助手发送按 context.sources 严格限定，不再回落到全项目检索）。
      * 旧会话的 pins（钉住参考）在读取时并入范围（只读兼容）；下次保存范围后服务端清掉 pins。
      * 右栏「本轮上下文」面板的模型与动作；渲染在 19zn。 */
 
@@ -92,7 +92,7 @@
     }
 
     /** 能否作为「来源」的研究笔记：批注与从对话存下来的 AI 对话摘录都不算来源。 */
-    function assistantSourceNoteEligible(n) { return !!n && n.kind !== 'zotero-annotation' && n.kind !== 'ai-chat' }
+    function assistantSourceNoteEligible(n) { return !!n && n.kind !== 'zotero-annotation' }
 
     /** 当前已选来源（只保留仍存在且可作为来源的笔记；旧版批注 / 文献 / 对话 / 写作条目不再算来源）。 */
     function assistantScopeSourceItems(session) {
@@ -104,7 +104,7 @@
       })
     }
 
-    /** 发给 /assistant/retrieve 的范围载荷 = 勾选的研究笔记 + 当前写作上下文；都没有时返回 null（沿用全项目检索）。 */
+    /** 旧版范围载荷（供 P2 检索 / 旧测试兼容）= 勾选的研究笔记 + 当前写作上下文；都没有时返回 null。新助手对话发送不再用它检索全项目。 */
     function assistantScopePayload(session) {
       const raw = session && session.scope
       const rawNotes = raw && typeof raw === 'object' && Array.isArray(raw.items)
@@ -204,7 +204,7 @@
       const atts = Array.isArray(assistantV2State.attachments) ? assistantV2State.attachments.length : 0
       const object = typeof assistantV2CurrentObject === 'function' ? assistantV2CurrentObject() : null
       const writing = typeof assistantWritingContextLabel === 'function' ? assistantWritingContextLabel(object) : ''
-      if (!items.length) return `${atts ? `仅这一轮 ${atts} 条 · ` : ''}${writing ? `写作上下文：${writing}` : '未设范围 · 全项目可检索'}`
+      if (!items.length) return `${atts ? `仅这一轮 ${atts} 条 · ` : ''}${writing ? `写作上下文：${writing}` : '未选来源 · 不读笔记'}`
       const keys = new Set(items.map(x => 'note|' + x.id))
       const locCount = items.filter(x => x.loc).length
       return `${keys.size} 个来源${locCount ? ` · 选段 ${locCount}` : ''}${atts ? ` · 仅这一轮 ${atts}` : ''}`

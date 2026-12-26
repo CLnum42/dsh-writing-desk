@@ -55,7 +55,9 @@ export function updateAssistantSession(workspace, sid, patch = {}, { now = nowIs
   const hasPins = Object.prototype.hasOwnProperty.call(patch, 'pins')
   const hasPinned = Object.prototype.hasOwnProperty.call(patch, 'pinned')
   const hasScope = Object.prototype.hasOwnProperty.call(patch, 'scope')
-  if (!hasTitle && !hasActive && !hasPins && !hasPinned && !hasScope) fail('ASSISTANT_SESSION_PATCH_EMPTY', '没有可更新的会话字段')
+  const hasContext = Object.prototype.hasOwnProperty.call(patch, 'context')
+  if (!hasTitle && !hasActive && !hasPins && !hasPinned && !hasScope && !hasContext) fail('ASSISTANT_SESSION_PATCH_EMPTY', '没有可更新的会话字段')
+  if (hasContext && (!patch.context || typeof patch.context !== 'object' || Array.isArray(patch.context))) fail('ASSISTANT_CONTEXT_INVALID', '上下文开关格式无效')
   if (hasTitle && !String(patch.title || '').trim()) fail('ASSISTANT_SESSION_TITLE_EMPTY', '会话标题不能为空')
   if (hasPinned && typeof patch.pinned !== 'boolean') fail('ASSISTANT_SESSION_PINNED_INVALID', '星标必须是布尔值')
   let pins = null
@@ -81,6 +83,13 @@ export function updateAssistantSession(workspace, sid, patch = {}, { now = nowIs
   if (hasPinned) {
     if (patch.pinned) next.sessions[i].pinned = true
     else delete next.sessions[i].pinned
+  }
+  if (hasContext) {
+    const cur = next.sessions[i].contextOptions || { writing: true, webSearch: false }
+    next.sessions[i].contextOptions = {
+      writing: Object.prototype.hasOwnProperty.call(patch.context, 'writing') ? patch.context.writing !== false : cur.writing !== false,
+      webSearch: Object.prototype.hasOwnProperty.call(patch.context, 'webSearch') ? patch.context.webSearch === true : cur.webSearch === true,
+    }
   }
   // 星标 / 切换激活不改 updatedAt（不因星标改变列表时间顺序）；改名才刷新
   if (hasTitle) next.sessions[i].updatedAt = at

@@ -186,12 +186,16 @@
       const body = []
       // B1-4：不再渲染每条消息的「谁」行；用户气泡的本次对象进 title，助手的模型 / 时间进操作按钮 title
       if (msg.error) body.push(h('div', { class: 'wd-aw-msg-error' }, msg.error))
-      // B2-2 / 批次 3 #1：延伸阅读续读出来的回答带「续读」小标签 + 可展开的已读说明；引用编号以它自己那轮的 refs 为准
-      if (!isUser && msg.origin === 'read') body.push(h('div', { class: 'wd-aw-readtag', dataset: { awReadTag: '1' }, title: '这条回答是在按需读取项目内材料后续读的（只读、有单条与总字数上限）' }, '续读 · 基于按需读取的材料'))
+      // 回答上方：可折叠的「思考与读取过程」（系统记录的真实读取 / 搜索操作，不是原始思维链）
+      if (!isUser && Array.isArray(msg.trace) && msg.trace.length) {
+        const tn = assistantV2TraceNode(msg.trace, { refs: Array.isArray(msg.refs) && msg.refs.length ? msg.refs : turnRefs })
+        if (tn) body.push(tn)
+      }
+      // 旧版延伸阅读（历史消息兼容）：续读回答带「续读」小标签 + 可展开的已读说明
+      if (!isUser && msg.origin === 'read') body.push(h('div', { class: 'wd-aw-readtag', dataset: { awReadTag: '1' }, title: '旧版按需读取项目材料后生成的续读回答' }, '续读 · 旧版按需读取'))
       if (!isUser && msg.origin === 'read') { const rs = assistantV2ReadStatus(msg); if (rs) body.push(rs) }
-      // 助手消息本身不带 refs：引用编号取同一轮（同一条 user 消息）的 refs
+      // 助手消息带本轮实际读到的 refs；旧消息取同一轮 user 的 refs
       if (msg.content) body.push(assistantV2MessageTextNode(msg, isUser, Array.isArray(msg.refs) ? msg.refs : turnRefs))
-      if (!isUser && Array.isArray(msg.readRequests) && msg.readRequests.length) body.push(assistantV2ReadCard(msg))
       // B3：消息操作行——助手回答：复制 / 存笔记；对话详情（editable）里用户与助手消息都可 编辑 / 删除
       const metaBits = []
       if (msg.editedAt) metaBits.push('已编辑 ' + (fmtTime(msg.editedAt)))
@@ -212,24 +216,6 @@
 
     /* ── B2-2 / 批次 3 #1：延伸阅读（默认自动读取项目内材料并续读；关掉开关或自动读取失败时退回「阅读申请」确认卡） ── */
     const ASSISTANT_V2_READ_KIND_LABELS = { chapter: '章节正文', plan: '章节规划', note: '笔记', annotation: '批注', ref: '文献', refFulltext: '旧全文引用', fileChunk: '旧资料引用' }
-
-    function assistantV2ReadRequestLabel(req) {
-      const kind = req && req.kind
-      const id = String((req && req.id) || '')
-      const kindLabel = ASSISTANT_V2_READ_KIND_LABELS[kind] || kind || '材料'
-      let title = ''
-      if (kind === 'chapter' || kind === 'plan') {
-        const hit = (flattenOutline(S.data.outline || [])).find(x => x && x.node && x.node.id === id)
-        title = hit && hit.node ? String(hit.node.title || '') : ''
-      } else if (kind === 'note' || kind === 'annotation') {
-        const n = (S.data.notes || []).find(x => x && x.id === id)
-        title = n ? String(n.title || '') : ''
-      } else if (kind === 'ref') {
-        const r = (S.data.refs || []).find(x => x && x.key === id)
-        title = r ? String(r.title || '') : ''
-      }
-      return `${kindLabel} · ${title || id}${req && req.locator ? ` · ${req.locator}` : ''}`
-    }
 
     /** 续读回答下的轻状态：一行「已按需读取：… · 只读 · 共 N 字（上限 8000）」，可展开逐条看来源 / 位置 / 字数。 */
     function assistantV2ReadStatus(msg) {
@@ -255,140 +241,8 @@
       )
     }
 
-    function assistantV2ReadCard(msg) {
-      const session = assistantV2ActiveSession()
-      const state = msg.readState || 'pending'
-      const requests = Array.isArray(msg.readRequests) ? msg.readRequests : []
-      const rows = requests.map((req, i) => h('div', { class: 'wd-aw-need-row', dataset: { awNeedRow: String(i) } },
-        h('span', { class: 'wd-aw-ref-kind' }, ASSISTANT_V2_READ_KIND_LABELS[req.kind] || req.kind || '材料'),
-        h('span', { class: 'wd-aw-need-title' }, assistantV2ReadRequestLabel(req).replace(/^[^·]+·\s*/, '')),
-      ))
-      const actions = state === 'pending'
-        ? h('div', { class: 'wd-aw-need-actions' },
-            h('button', {
-              class: 'wd-btn wd-btn-primary wd-btn-sm', type: 'button', dataset: { awNeedAccept: '1' }, disabled: !!assistantV2State.busy,
-              title: '允许助手读取上面这些材料（只读、有字数上限），然后继续回答',
-              onClick: () => assistantV2AcceptRead(msg, session),
-            }, '允许并继续'),
-            h('button', {
-              class: 'wd-btn wd-btn-sm', type: 'button', dataset: { awNeedDismiss: '1' }, disabled: !!assistantV2State.busy,
-              title: '跳过这次阅读申请：助手不会读取这些材料',
-              onClick: () => assistantV2DismissRead(msg, session),
-            }, '不用了'),
-          )
-        : null
-      return h('div', { class: 'wd-aw-need is-' + state, dataset: { awNeed: msg.id || '', awNeedState: state } },
-        h('div', { class: 'wd-aw-need-head' },
-          h('span', { class: 'wd-aw-need-t' }, '阅读申请'),
-          h('span', { class: 'wd-aw-need-state' }, state === 'pending' ? '等你确认：只读、有字数上限，读到的片段会作为新一轮参考' : state === 'done' ? '已读取并续读' : '已跳过：助手不会读取这些材料'),
-        ),
-        msg.readQuestion ? h('div', { class: 'wd-aw-need-q' }, '原因：' + String(msg.readQuestion)) : null,
-        h('div', { class: 'wd-aw-need-list' }, ...rows),
-        actions,
-      )
-    }
-
-    function assistantV2ReadFollowQuestion(msg) {
-      const q = String((msg && msg.readQuestion) || '').trim()
-      return `已允许你读取申请的材料（见本次参考）。请基于这些新读到的材料，补全或修正上面的回答${q ? `（你申请读取的原因：${q.slice(0, 160)}）` : ''}；引用请用新的 [R#] 编号，没读到的内容不要编造。`
-    }
-
-    async function assistantV2DismissRead(msg, session) {
-      const st = assistantV2State
-      if (!msg || !msg.id || !session || st.busy || st.loading || !S.data.project) return false
-      if (msg.readState && msg.readState !== 'pending') return false
-      const pid = S.data.project.id
-      try {
-        const r = await patchAssistantMessageRequest(pid, session.id, msg.id, { readState: 'dismissed' })
-        if (!S.data.project || S.data.project.id !== pid || st.projectId !== pid) return false
-        if (r && r.workspace) st.workspace = r.workspace
-        render()
-        toast('已跳过阅读申请：助手不会读取这些材料')
-        return true
-      } catch (e) {
-        if (S.data.project && S.data.project.id === pid && st.projectId === pid) toast('跳过阅读申请失败：' + ((e && e.message) || String(e)), 'err')
-        return false
-      }
-    }
-
-    async function assistantV2AcceptRead(msg, session, opts) {
-      const st = assistantV2State
-      const auto = !!(opts && opts.auto)
-      if (!msg || !session || st.busy || st.loading || !S.data.project) return false
-      if (msg.readState && msg.readState !== 'pending') return false
-      const requests = Array.isArray(msg.readRequests) ? msg.readRequests : []
-      if (!requests.length) return false
-      if (!requireModel()) return false
-      const pid = S.data.project.id
-      const sameProject = () => S.data.project && S.data.project.id === pid && st.projectId === pid
-      const markDone = async () => {
-        if (!msg.id) return
-        try {
-          const patched = await patchAssistantMessageRequest(pid, session.id, msg.id, { readState: 'done' })
-          if (!sameProject()) return
-          if (patched && patched.workspace) st.workspace = patched.workspace
-        } catch { /* ignore：阅读接口本身只读无损 */ }
-      }
-      st.busy = 'read'
-      st.error = ''
-      st.notice = ''
-      render()
-      let marked = false
-      try {
-        // 1) 手动确认：先把该条消息标成已处理（防重复点击 / 重复扣预算）；失败也不阻塞只读的阅读
-        //    自动读取：等 /assistant/read 成功后再标 done，读取失败时原「阅读申请」卡原样保留，可手动允许
-        if (!auto) { await markDone(); marked = true; if (!sameProject()) return false }
-        // 2) 读取申请的材料（服务端按 kind 限额、校验存在性；总 ≤8000 字，超出标 omitted）
-        const rd = await assistantReadRequest(pid, requests)
-        if (!sameProject()) return false
-        const refs = Array.isArray(rd && rd.references) ? rd.references : []
-        const included = refs.filter(r => r && r.included === true)
-        if (!included.length) throw new Error('申请读取的材料已不存在或不可读')
-        if (auto) { await markDone(); marked = true; if (!sameProject()) return false }
-        st.lastReadReceipt = rd && rd.receipt || null
-        // 3) 只送新读到的片段续读（同一 turnId），引用编号以它自己那轮 refs 为准
-        const sessionNow = (st.workspace.sessions || []).find(x => x.id === session.id) || session
-        const payload = assistantV2ChatPayload(assistantV2CurrentObject(), sessionNow, assistantV2ReadFollowQuestion(msg), included)
-        const usedModel = payload.provider && payload.model ? { provider: payload.provider, model: payload.model } : null
-        const { finalText, needRequests, needQuestion } = await assistantV2CollectChatStream(pid, payload, st)
-        if (!sameProject()) return false
-        const turnId = msg.turnId || (msg.turn && msg.turn.id) || ''
-        const reply = await postAssistantMessageRequest(pid, session.id, {
-            role: 'assistant', content: finalText, turnId, status: 'done', origin: 'read', refs,
-            ...(usedModel ? { model: usedModel } : {}),
-            ...(needRequests.length ? { readRequests: needRequests, readState: 'pending', ...(needQuestion ? { readQuestion: needQuestion } : {}) } : {}),
-            baseRevision: st.workspace.revision,
-        })
-        if (!sameProject()) return false
-        st.workspace = reply.workspace
-        st.streamingText = ''
-        st.scrollTop = 1e9
-        st.notice = ''
-        if (auto) toast(needRequests.length ? '已自动读取材料并续读；助手又提出新的阅读申请，请在下方确认' : '已自动读取项目内材料并续读回答', 'ok')
-        else toast(needRequests.length ? '已读申请材料并续读；助手又提出新的阅读申请' : '已读取申请的材料并续读回答')
-        return true
-      } catch (e) {
-        if (!sameProject()) return false
-        if (auto && !marked) {
-          // 自动读取失败：降级回原「阅读申请」确认卡（不标 done），让作者手动决定
-          st.notice = '自动读取没有成功，已保留回答下方的「阅读申请」，可手动允许并继续。'
-          toast('自动读取没有成功，已保留阅读申请，可手动允许并继续', 'warn')
-          return false
-        }
-        st.error = '延伸阅读失败：' + ((e && e.message) || String(e))
-        toast(st.error, 'err')
-        return false
-      } finally {
-        if (sameProject()) {
-          st.busy = ''
-          st.controller = null
-          render()
-        }
-      }
-    }
-
     function assistantV2BusyText() {
-      if (assistantV2State.busy === 'retrieve') return '正在检索项目材料并生成回执…'
+      if (assistantV2State.busy === 'prepare') return '正在准备上下文…'
       if (assistantV2State.busy === 'send') return '助手正在回答…'
       if (assistantV2State.busy === 'read') return '正在读取申请的材料并续读…'
       if (assistantV2State.busy === 'section') return '正在检查本节…'

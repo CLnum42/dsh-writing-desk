@@ -84,7 +84,7 @@
             onClick: () => toggle(visibleAll, !allOn),
           }, assistantSourceCheckBox(allOn, allMixed), h('span', null, topLabel)),
           h('span', { class: 'wd-aw-src-sum', dataset: { awSourceSum: '1' } },
-            info.count ? `已选 ${info.count} 个来源` + (qv ? ` · 当前 ${total} 条` : '') : (info.writing ? '未选来源 · 只读写作上下文' : '未选来源 · 按问题检索整个项目')),
+            info.count ? `已选 ${info.count} 个来源` + (qv ? ` · 当前 ${total} 条` : '') : (info.writing ? '未选来源 · 只读写作上下文' : '未选来源 · 不读笔记')),
           h('button', {
             class: 'wd-aw-src-act' + (onlySel ? ' is-on' : ''), type: 'button', dataset: { awSourceOnlySelected: '1' },
             title: onlySel ? '显示全部来源' : '只看已经勾选的来源', onClick: () => { ui.sourceOnlySelected = !onlySel; paint() },

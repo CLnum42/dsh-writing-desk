@@ -294,6 +294,31 @@ export function normalizeMessage(raw, now) {
     }
   }
   if (raw.origin === 'read') out.origin = 'read'
+  // 思考与读取过程：只存系统真实动作（上下文开关 / 工具调用），供消息折叠展示；不重复存全文。
+  if (Array.isArray(raw.trace)) {
+    const trace = []
+    for (const ev of raw.trace) {
+      if (!ev || typeof ev !== 'object') continue
+      const kind = String(ev.kind || '').slice(0, 30)
+      const text = trimText(ev.text, 300)
+      if (!kind || !text) continue
+      const item = { kind, text }
+      for (const key of ['sourceId', 'title', 'locator', 'cite', 'query', 'url', 'chapterId']) {
+        const v = trimText(ev[key], key === 'url' ? 1000 : 200)
+        if (v) item[key] = v
+      }
+      for (const key of ['chars', 'hits', 'sources']) {
+        const n = Math.floor(Number(ev[key]))
+        if (Number.isFinite(n) && n >= 0) item[key] = Math.min(n, 1000000)
+      }
+      if (typeof ev.writing === 'boolean') item.writing = ev.writing
+      if (typeof ev.webSearch === 'boolean') item.webSearch = ev.webSearch
+      if (ev.truncated === true) item.truncated = true
+      trace.push(item)
+      if (trace.length >= 40) break
+    }
+    if (trace.length) out.trace = trace
+  }
   const editedAt = cleanIso(raw.editedAt)
   if (editedAt) out.editedAt = editedAt
   if (raw.model && typeof raw.model === 'object') {
@@ -413,6 +438,12 @@ export function normalizeAssistantWorkspace(raw, { now = nowIso() } = {}) {
     if (pins.length) sessionOut.pins = pins
     const scope = normalizeScope(rs.scope)
     if (scope) sessionOut.scope = scope
+    if (rs.contextOptions && typeof rs.contextOptions === 'object' && !Array.isArray(rs.contextOptions)) {
+      sessionOut.contextOptions = {
+        writing: rs.contextOptions.writing !== false,
+        webSearch: rs.contextOptions.webSearch === true,
+      }
+    }
     if (rs.pinned === true) sessionOut.pinned = true
     sessions.push(sessionOut)
   }

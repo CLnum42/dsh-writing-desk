@@ -161,7 +161,7 @@
       const rows = list.map(p => h('div', { class: 'wd-aw-preset-row', dataset: { awPresetRow: p.id } },
         h('div', { class: 'wd-aw-preset-meta' },
           h('div', { class: 'wd-aw-preset-name' }, p.name, h('span', { class: 'wd-aw-ref-kind' }, ` ${assistantPresetItemCount(p)} 项`)),
-          h('div', { class: 'wd-aw-muted' }, `${p.scope && p.scope.bounded === false ? '不限制（全项目可检索）' : '只在本范围里找'} · 更新于 ${p.updatedAt ? fmtTime(p.updatedAt) : '—'}`)),
+          h('div', { class: 'wd-aw-muted' }, `${p.scope && p.scope.bounded === false ? '旧版不限范围（已不再全项目检索）' : '只在本范围里找'} · 更新于 ${p.updatedAt ? fmtTime(p.updatedAt) : '—'}`)),
         h('button', { class: 'wd-btn wd-btn-sm', type: 'button', dataset: { awPresetUse: p.id }, disabled: same(p.scope || {}, cur), onClick: () => { closeModal(); assistantPresetApply(assistantV2ActiveSession(), p) } }, same(p.scope || {}, cur) ? '已在用' : '套用'),
         h('button', { class: 'wd-btn wd-btn-sm', type: 'button', dataset: { awPresetDel: p.id }, title: '删除这个预设（不影响会话当前范围）', onClick: async () => { await assistantPresetDelete(session, p.id); closeModal(); assistantPresetManageDialog(assistantV2ActiveSession()) } }, '删除')))
       showModal({

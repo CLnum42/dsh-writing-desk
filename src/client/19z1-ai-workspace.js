@@ -10,7 +10,7 @@ const ASSISTANT_MEMORY_KIND_OPTIONS = [
     async function assistantV2Send() {
       const st = assistantV2State
       if (!st.workspace || !S.data.project) return
-      while (st.busy === 'scope') await new Promise(r => setTimeout(r, 15))
+      while (st.busy === 'scope' || st.busy === 'context') await new Promise(r => setTimeout(r, 15))
       if (st.busy) return
       const text = String(st.draft || '').trim()
       if (!text) { toast('先写下想问助手的问题', 'warn'); return }
@@ -19,98 +19,63 @@ const ASSISTANT_MEMORY_KIND_OPTIONS = [
       const pid = S.data.project.id
       const usedModel = S.ui.model ? { provider: S.ui.model.provider, model: S.ui.model.model } : null
       const sameProject = () => !!(S.data.project && S.data.project.id === pid && st.projectId === pid && st.workspace)
-      st.busy = 'retrieve'
+      st.busy = 'prepare'
       st.error = ''
       st.notice = ''
       st.streamingText = ''
+      st.liveTrace = []
+      st.liveRefs = []
       st.liveStick = true
       st.lastReceipt = null
       const atts = Array.isArray(st.attachments) ? st.attachments.slice() : []
       const sentAttachCount = atts.length
       let session = assistantV2ActiveSession()
-      // 批次 3 #1：默认自动读取——本轮回答若附 wd-need 阅读申请，结束后自动走一次「读取 → 续读」（单轮仅 1 次，续读再申请留在卡片上）
-      let autoReadMsg = null
-      let autoReadSession = null
+      const historySession = session
+      const sourceItems = typeof assistantScopeSourceItems === 'function' ? assistantScopeSourceItems(session) : []
+      const co = assistantSessionContextOptions(session)
+      const context = {
+        sources: sourceItems.map(it => String(it.id)).filter(Boolean),
+        writing: co.writing, webSearch: co.webSearch,
+        ...(atts.length ? { attachments: atts } : {}),
+      }
+      const writingItems = co.writing && typeof assistantWritingContextItems === 'function' ? assistantWritingContextItems(object) : []
+      const hasMaterials = context.sources.length > 0 || writingItems.length > 0 || co.webSearch || atts.length > 0
+      if (hasMaterials && typeof requireModel === 'function' && !requireModel()) { st.busy = ''; render(); return }
       render()
       try {
-        const scopePayload = assistantScopePayload(session)
-        // 旧版钉住参考只在没有显式勾选来源时随请求送出；写作上下文自动带入不算显式来源
-        const pinList = session && !(typeof assistantScopeSourceItems === 'function' && assistantScopeSourceItems(session).length) && Array.isArray(session.pins) ? session.pins : []
-        const prevUsers = session && Array.isArray(session.messages) ? session.messages.filter(m => m && m.role === 'user' && String(m.content || '').trim()) : []
-        const lastUser = prevUsers.length ? String(prevUsers[prevUsers.length - 1].content || '').slice(-500) : ''
-        const rr = await retrieveAssistantRequest(pid, {
-          query: text, object,
-          ...(scopePayload ? { scope: scopePayload } : {}),
-          ...(pinList.length ? { pins: pinList } : {}),
-          ...(atts.length ? { attachments: atts } : {}),
-          ...(lastUser ? { lastUser } : {}),
-        })
-        if (!sameProject()) return
-        const receipt = rr && rr.receipt
-        if (!receipt) throw new Error('没有收到检索回执')
-        st.lastReceipt = receipt
-        if (receipt.included && receipt.included.length && !requireModel()) return
-        const historySession = session
         if (!session) session = await assistantV2EnsureServerSession()
         if (!sameProject()) return
         if (!session) throw new Error('没有可用的助手会话')
-        const sent = await postAssistantMessageRequest(pid, session.id, { role: 'user', content: text, turn: { object }, refs: receipt.candidates,
-          ...(Array.isArray(receipt.scopeMisses) && receipt.scopeMisses.length ? { scopeMisses: receipt.scopeMisses } : {}), baseRevision: st.workspace.revision })
+        const sent = await postAssistantMessageRequest(pid, session.id, { role: 'user', content: text, turn: { object }, refs: [], baseRevision: st.workspace.revision })
         if (!sameProject()) return
         st.workspace = sent.workspace
         st.draft = ''
         st.scrollTop = 1e9
-        // 本轮附加只送这一轮：用户消息已保存进会话，立即清空（检索失败时没走到这里，附加保留可重试）
         if (sentAttachCount) { st.attachments = []; st.scopePreview = null }
         const turnId = sent.message && (sent.message.turnId || (sent.message.turn && sent.message.turn.id) || '')
-        if (!receipt.included || !receipt.included.length) {
-          const scopeNote = scopePayload && scopePayload.bounded !== false ? '当前范围内的材料里' : '当前项目材料里'
-          const noText = `在${scopeNote}没有检索到与「${text.slice(0, 80)}」相关的依据。可以换一个更具体的词，或在右栏「范围」里放宽 / 增补材料，或显式指定要我看的章节 / 笔记。`
-          const reply = await postAssistantMessageRequest(pid, session.id, { role: 'assistant', content: noText, turnId, status: 'done', baseRevision: st.workspace.revision })
-          if (!sameProject()) return
-          st.workspace = reply.workspace
-          st.notice = sentAttachCount ? `「仅这一轮」${sentAttachCount} 条已随本轮送入（发送后自动清空）` : ''
-          return
-        }
-        const payload = assistantV2ChatPayload(object, historySession, text, receipt.included)
+        const payload = assistantV2ChatPayload(object, historySession || { id: session.id, messages: [] }, text, { context })
         st.busy = 'send'
         render()
-        const { finalText, needRequests, needQuestion, invalidCitations, aborted } = await assistantV2CollectChatStream(pid, payload, st)
+        const { finalText, invalidCitations, aborted, trace, refs } = await assistantV2CollectChatStream(pid, payload, st)
         if (!sameProject()) return
-        if (aborted) {
-          // 作者主动停止：把已生成的部分留成回答，明确标注「已停止生成」，不当作错误
-          const reply = await postAssistantMessageRequest(pid, session.id, {
-            role: 'assistant', content: finalText, turnId, status: 'done',
-            ...(usedModel ? { model: usedModel } : {}),
-            baseRevision: st.workspace.revision,
-          })
-          if (!sameProject()) return
-          st.workspace = reply.workspace
-          st.streamingText = ''
-          st.scrollTop = 1e9
-          st.notice = '已停止生成（保留已生成的部分）'
-          return
+        const replyBody = {
+          role: 'assistant', content: finalText, turnId, status: 'done',
+          ...(usedModel ? { model: usedModel } : {}),
+          ...(Array.isArray(trace) && trace.length ? { trace } : {}),
+          ...(Array.isArray(refs) && refs.length ? { refs } : {}),
+          baseRevision: st.workspace.revision,
         }
-        const reply = await postAssistantMessageRequest(pid, session.id, {
-            role: 'assistant', content: finalText, turnId, status: 'done',
-            ...(usedModel ? { model: usedModel } : {}),
-            ...(needRequests.length ? { readRequests: needRequests, readState: 'pending', ...(needQuestion ? { readQuestion: needQuestion } : {}) } : {}),
-            baseRevision: st.workspace.revision,
-        })
+        const reply = await postAssistantMessageRequest(pid, session.id, replyBody)
         if (!sameProject()) return
         st.workspace = reply.workspace
         st.streamingText = ''
         st.scrollTop = 1e9
+        if (aborted) { st.notice = '已停止生成（保留已生成的部分）'; return }
         {
-          const notices = Array.isArray(receipt.notices) ? receipt.notices.filter(Boolean) : []
+          const notices = []
           if (sentAttachCount) notices.push(`「仅这一轮」${sentAttachCount} 条已随本轮送入（发送后自动清空）`)
-          if (receipt.scope && receipt.scope.applied && receipt.scope.excluded) notices.push(`已按范围过滤：范围外 ${receipt.scope.excluded} 段未送入`)
           if (Array.isArray(invalidCitations) && invalidCitations.length) notices.push(`有 ${invalidCitations.length} 处引用编号不在本轮来源中（${invalidCitations.slice(0, 3).join('、')}），已在正文标注「未在来源中核实」`)
           st.notice = notices.join(' ')
-        }
-        if (needRequests.length && reply.message && appPref('assistantAutoRead', true) !== false) {
-          autoReadMsg = reply.message
-          autoReadSession = session
         }
         const researchKind = (st.researchKind === 'gap' || st.researchKind === 'framework') ? st.researchKind : ''
         if (researchKind) st.researchKind = ''
@@ -119,9 +84,9 @@ const ASSISTANT_MEMORY_KIND_OPTIONS = [
           const artLabel = researchKind === 'gap' ? '研究缺口' : '理论框架比较'
           try {
             const created = await createAssistantArtifactRequest(pid, {
-                sessionId: session.id, type: artType, title: `${artLabel} · ${text.slice(0, 28)}`,
-                payload: { kind: artType, question: text, answer: finalText, points: assistantV2ResearchPoints(finalText), model: usedModel ? usedModel.model : '', generatedAt: new Date().toISOString() },
-                baseRevision: st.workspace.revision,
+              sessionId: session.id, type: artType, title: `${artLabel} · ${text.slice(0, 28)}`,
+              payload: { kind: artType, question: text, answer: finalText, points: assistantV2ResearchPoints(finalText), model: usedModel ? usedModel.model : '', generatedAt: new Date().toISOString() },
+              baseRevision: st.workspace.revision,
             })
             if (!sameProject()) return
             st.workspace = created.workspace
@@ -134,11 +99,7 @@ const ASSISTANT_MEMORY_KIND_OPTIONS = [
         st.streamingText = ''
         toast('助手请求失败：' + st.error, 'err')
       } finally {
-        if (sameProject()) { st.busy = ''; st.controller = null; render() }
-      }
-      // 本轮回答完成且 busy 已复位后，自动读取申请的材料并续读一轮（读取失败会自动降级回原「阅读申请」卡）
-      if (autoReadMsg) {
-        try { await assistantV2AcceptRead(autoReadMsg, autoReadSession, { auto: true }) } catch { /* 不打断本次回答 */ }
+        if (sameProject()) { st.busy = ''; st.controller = null; st.liveTrace = []; st.liveRefs = []; render() }
       }
     }
 

@@ -136,7 +136,7 @@
         bits.push(`${info.count} 个来源（研究笔记）`, '只读所选来源')
         if (info.loc) bits.push(`选段 ${info.loc}`)
       } else {
-        bits.push('未选来源', info.writing ? `只读写作上下文：${info.writing}` : '未设范围：按问题检索整个项目')
+        bits.push('未选来源', info.writing ? `只读写作上下文：${info.writing}` : '未设范围：不读笔记')
       }
       if (info.writing && info.count) bits.push(`写作上下文：${info.writing}（自动带入，不计入来源）`)
       if (info.atts) bits.push(`仅这一轮 ${info.atts} 条（不计入来源）`)
@@ -263,8 +263,8 @@
         body.replaceChildren(...bodyNodes)
 
         const footSum = info.count ? `已选 ${info.count} 个来源` : '尚未选择来源'
-        const footHint = info.count ? '只读所选来源；写作上下文自动带入'
-          : (info.writing ? `未选来源：只读写作上下文（${info.writing}）` : '未选来源时按问题检索整个项目')
+        const footHint = info.count ? `只读已勾选来源 · 写作正文${info.writingOn ? '已带入' : '已隔离'} · 网页搜索${info.webSearch ? '开' : '关'}`
+          : (info.writing ? `未选来源：不读笔记；仅写作正文（${info.writing}）` : '未选来源：不读笔记，也不会按问题检索全项目')
         foot.replaceChildren(
           h('span', { class: 'wd-aw-src-footsum', dataset: { awSourceFootSum: '1' } }, footSum),
           h('span', { class: 'wd-aw-src-foothint' }, footHint),

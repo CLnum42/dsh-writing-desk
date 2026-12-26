@@ -371,6 +371,9 @@ function makeFetch() {
         if (body.pinned) session.pinned = true
         else delete session.pinned
       }
+      if (body.context && typeof body.context === 'object') {
+        session.contextOptions = { writing: body.context.writing !== false, webSearch: body.context.webSearch === true }
+      }
       if (Array.isArray(body.pins)) {
         const seenPin = new Set(); const pins = []
         for (const p of body.pins) {
@@ -431,6 +434,7 @@ function makeFetch() {
       if (body.turnId) msg.turnId = body.turnId
       if (body.model) msg.model = JSON.parse(JSON.stringify(body.model))
       if (Array.isArray(body.refs)) msg.refs = JSON.parse(JSON.stringify(body.refs))
+      if (Array.isArray(body.trace) && body.trace.length) msg.trace = JSON.parse(JSON.stringify(body.trace))
       if (Array.isArray(body.readRequests) && body.readRequests.length) { msg.readRequests = JSON.parse(JSON.stringify(body.readRequests)); msg.readState = body.readState || 'pending'; if (body.readQuestion) msg.readQuestion = String(body.readQuestion) }
       if (body.origin) msg.origin = String(body.origin)
       if (body.error) msg.error = String(body.error)
@@ -763,6 +767,29 @@ function makeFetch() {
       const q = String((body.messages || []).slice(-1)[0]?.content || '')
       if (body.mode === 'workspace') {
         const refs = Array.isArray(body.references) ? body.references : []
+        const ctx = body.context && typeof body.context === 'object' ? body.context : null
+        if (ctx) {
+          const srcIds = Array.isArray(ctx.sources) ? ctx.sources.filter(Boolean) : []
+          const writing = ctx.writing !== false
+          const webSearch = ctx.webSearch === true
+          const trace = [{ kind: 'context', text: `来源 ${srcIds.length} 条 · 写作正文 ${writing ? '开' : '关'} · 网页搜索 ${webSearch ? '开' : '关'}`, sources: srcIds.length, writing, webSearch }]
+          const readRefs = []
+          if (srcIds.length) {
+            trace.push({ kind: 'search', text: `搜索来源：“化境” → 命中 ${q.includes('【trace】') ? 1 : 1} 条`, query: '化境', hits: 1 })
+            trace.push({ kind: 'read', text: '打开笔记《已挂的笔记》 · 第 1–10 字 / 共 10 字', sourceId: srcIds[0], title: '已挂的笔记', locator: '第 1–10 字 / 共 10 字', chars: 6, cite: 'R1', truncated: false })
+            readRefs.push({ sourceType: 'note', sourceId: srcIds[0], title: '已挂的笔记', locator: '第 1–10 字 / 共 10 字', excerpt: '霍克思偏好归化', chars: 6, included: true, citeIndex: 1, mode: 'fixed', origin: 'read', truncated: false, sourceChars: 10 })
+          }
+          const text = readRefs.length
+            ? '**依据素材**\n\n基于实际参考，建议先补证据。[R1]\n\n**我的建议**\n\n先补证据。\n\n**素材没提到**\n\n无'
+            : '**依据素材**\n\n当前材料没有提到这一点。\n\n**我的建议**\n\n先说明需求。\n\n**素材没提到**\n\n无'
+          const mid = Math.ceil(text.length / 2)
+          const events = [{ type: 'start', mode: 'workspace', sources: [] }]
+          for (const ev of trace) events.push({ type: 'trace', event: ev })
+          if (readRefs.length) events.push({ type: 'refs', refs: readRefs.slice() })
+          events.push({ type: 'delta', text: text.slice(0, mid) }, { type: 'delta', text: text.slice(mid) })
+          events.push({ type: 'done', text, displayText: text, sources: readRefs.slice(), trace })
+          return sseResponse(events)
+        }
         if (q.includes('【need-ghost】')) {
           const raw = '初步判断：这里需要核对一条读不到的材料。\n```wd-need\n' + JSON.stringify({ read: [{ kind: 'note', id: 'ghost', locator: '' }], question: '需要核对读不到的材料' }) + '\n```'
           const display = '初步判断：这里需要核对一条读不到的材料。'
@@ -1761,13 +1788,12 @@ const factorySrc = `
     nudgeAiWidth, applyAiWidthChange, renderPaneSplitter, startAiOverlayResize, applyAiOverlayWidth, onAiOverlayHandleKey,
     assistantV2FillMarkdown, assistantV2MessageTextNode, assistantV2PaintLive, assistantV2ListStuck, aiMarkdownNodes, renderChatMarkdown, assistantV2AtKeyOpensPicker,
     assistantPickerOpen, assistantPickerClose, assistantSourceOpen, assistantSourceClose, assistantSourceRepaint, assistantSourcePillNode, assistantSourceCount, assistantSourceBuildGroups, assistantSourceToggleItems, assistantScopePayload, assistantScopeSourceItems, assistantWritingContextItems, assistantWritingContextLabel, assistantAttachmentAdd, assistantAttachmentAddRef, assistantAttachmentAddExcerpt, assistantAttachmentRemoveAt, assistantAttachmentClear, assistantAttachmentChipsNode, assistantAttachmentFromRef, assistantAttachmentKey,
-    assistantScopePreviewNode, assistantScopePreviewRetry, assistantScopeSchedulePreview, assistantScopeViewKey, assistantScopeAddPicked, assistantScopeRemove,
+    assistantScopePreviewNode, assistantScopePreviewRetry, assistantScopeSchedulePreview, assistantScopeViewKey, assistantScopeAddPicked, assistantScopeRemove, assistantSourceNoteEligible, assistantSessionContextOptions,
     assistantContextPresets, assistantPresetApply, assistantPresetSaveDialog, assistantPresetManageDialog, assistantPresetDelete,
     assistantCardOpen, assistantCardClose, assistantCardBack, assistantRefCardSupports, assistantCardSurface, assistantCardRevealInLibrary, askAssistantAboutSelection,
     assistantV2DecorateCitation, assistantV2OpenRefPreview, assistantV2CiteMapFromRefs, assistantV2RefCiteNumbers,
     openMaterialPeek, materialPeekPreviewable, materialPeekPageOf, openNotePeekModal,
     assistantV2PinCandidates, assistantV2PinFromRef, assistantV2PinKey, assistantV2AddPins, assistantV2RemovePin,
-    assistantV2ReadCard, assistantV2ReadRequestLabel, assistantV2AcceptRead, assistantV2DismissRead,
     libChatsReset, libChatsWorkspace, libChatsSessions, libChatsObjectLabel, libChatsOpen, libChatsContinue,
     libChatsRename, libChatsToggleStar, libChatsDeleteSession, libChatsEditStart, libChatsEditCancel, libChatsEditSave,
     libChatsDeleteMessage, libChatsSaveNote, libChatsVisibleSessions, libChatsEnabled,
@@ -6347,7 +6373,7 @@ function cardsBeforeProjects(home) {
     applyBtn = byText(prevModal, 'button', '导入并生成新版本')
     check('勾选确认后可点击应用', !!applyBtn && applyBtn.disabled === false)
     if (applyBtn) applyBtn.click()
-    await sleep(60)
+    await sleep(250)
     const applyCalls = server.importApplyCalls || []
     check('应用回导请求携带 allowStale、文件内容与格式', applyCalls.length === 1 && applyCalls[0].allowStale === true && applyCalls[0].format === 'md' && applyCalls[0].filename === '外部修改.md', applyCalls[0])
     const bodyText = textOf(doc.body)
@@ -7911,6 +7937,7 @@ function cardsBeforeProjects(home) {
     schema: 1, revision: 2, activeSessionId: 's_r3', updatedAt: '2026-12-21T21:00:00.000Z',
     sessions: [{
       id: 's_r3', title: '章节讨论', createdAt: '2026-12-21T20:00:00.000Z', updatedAt: '2026-12-21T20:02:00.000Z',
+      scope: { v: 1, bounded: true, items: [{ kind: 'note', id: 'n1', role: 'search' }] },
       messages: [
         { id: 'm_r3_u', role: 'user', at: '2026-12-21T20:01:00.000Z', content: '这一节最薄弱处在哪？', status: 'done', turnId: 't_r3', turn: { id: 't_r3', object: { kind: 'chapter', targetId: 'c2', targetIds: [], title: '第二章', pathAtTime: '第二章', baseFingerprint: 'fp_r3' } } },
         { id: 'm_r3_a', role: 'assistant', at: '2026-12-21T20:02:00.000Z', content: '建议先补证据。', status: 'done', turnId: 't_r3' },
@@ -8039,31 +8066,28 @@ function cardsBeforeProjects(home) {
   const sendChatCall = calls.slice(beforeSendCalls).find(c => c.method === 'POST' && c.path === '/projects/p1/assistant/chat')
   const sendRetrieveCall = calls.slice(beforeSendCalls).find(c => c.method === 'POST' && c.path === '/projects/p1/assistant/retrieve')
   const afterSend = client.assistantV2State.workspace.sessions[0].messages
-  const refsRow0 = host.querySelector('[data-aw-refs]')
-  const refsToggle0 = refsRow0 && refsRow0.querySelector('[data-aw-refs-toggle]')
-  check('B1-4：本次参考默认收起为一条贴顶细行（已读 / 省略 + 字数），不占消息区；成功发送不留 notice',
-    !!refsRow0 && !!refsToggle0 && textOf(refsToggle0).includes('已读 2 段') && textOf(refsToggle0).includes('省略 1')
-      && /\d+ 字/.test(textOf(refsToggle0)) && refsToggle0.getAttribute('aria-expanded') === 'false'
-      && !refsRow0.querySelector('[data-aw-refs-panel]') && !host.querySelector('[data-aw-ref-locate]')
-      && !host.querySelector('.wd-aw-notice') && !host.querySelector('.wd-aw-who'), refsToggle0 && textOf(refsToggle0))
-  if (refsToggle0) refsToggle0.click()
-  await sleep(10)
-  const refsPanel0 = host.querySelector('[data-aw-refs-panel]')
-  check('B1-4：点细行展开内联面板（aria-expanded=true），逐条参考与「存为证据表」都在面板里',
-    !!refsPanel0 && host.querySelector('[data-aw-refs-toggle]').getAttribute('aria-expanded') === 'true'
-      && !!refsPanel0.querySelector('[data-aw-ref]') && !!refsPanel0.querySelector('[data-aw-evidence]'))
-  check('R4：发送先检索（query + 对象），只把 included 送入 /assistant/chat mode=workspace；user 消息保存完整回执',
-    !!sendRetrieveCall && sendRetrieveCall.body.query === '这段如何更有说服力？' && sendRetrieveCall.body.object.targetId === 'c1'
-      && !!sendChatCall && sendChatCall.body.mode === 'workspace' && sendChatCall.body.object.targetId === 'c1'
-      && Array.isArray(sendChatCall.body.references) && sendChatCall.body.references.length === 2
-      && sendChatCall.body.references.every(r => r.included === true) && sendChatCall.body.references.every(r => !String(r.id).endsWith('3'))
-      && afterSend.length === 4 && afterSend[2].role === 'user' && afterSend[2].turn.object.targetId === 'c1'
-      && afterSend[2].refs.length === 3 && afterSend[2].refs.filter(r => r.included).length === 2
-      && afterSend[2].refs.some(r => r.included === false && r.omitReason === 'budget')
+  const traceBox = host.querySelector('[data-aw-trace="msg"]')
+  const traceSummary = traceBox && traceBox.querySelector('.wd-aw-trace-sum')
+  check('B1-4：回答上方默认收起「思考与读取过程」细条（系统真实动作，不是思维链），成功发送不留 notice',
+    !!traceBox && !!traceSummary && !traceBox.hasAttribute('open')
+      && textOf(traceSummary).includes('思考与读取') && textOf(traceSummary).includes('已读 1 条来源') && textOf(traceSummary).includes('搜索来源 1 次')
+      && !host.querySelector('.wd-aw-notice') && !host.querySelector('.wd-aw-who'), traceSummary && textOf(traceSummary))
+  const traceRows = traceBox ? [...traceBox.querySelectorAll('.wd-aw-trace-row')] : []
+  check('B1-4：轨迹逐条记录上下文开关 / 搜索来源 / 打开笔记；打开笔记行可点开实际读到的片段预览',
+    traceRows.length === 3 && textOf(traceRows[0]).includes('来源 1 条') && textOf(traceRows[0]).includes('写作正文 开')
+      && textOf(traceRows[1]).includes('搜索来源') && textOf(traceRows[2]).includes('打开笔记《已挂的笔记》')
+      && traceRows[2].tagName === 'BUTTON' && traceRows[2].classList.contains('is-clickable'),
+    traceRows.map(r => textOf(r)))
+  check('新上下文：发送不先检索全项目；/assistant/chat 只带 context（已选来源 + 写作正文/网页搜索开关）；user 消息不带回执 refs；assistant 保存实际读取的 refs 与轨迹',
+    !sendRetrieveCall && !!sendChatCall && sendChatCall.body.mode === 'workspace' && sendChatCall.body.object.targetId === 'c1'
+      && !!sendChatCall.body.context
+      && Array.isArray(sendChatCall.body.context.sources) && sendChatCall.body.context.sources.length === 1 && sendChatCall.body.context.sources[0] === 'n1'
+      && sendChatCall.body.context.writing === true && sendChatCall.body.context.webSearch === false
+      && Array.isArray(sendChatCall.body.references) && sendChatCall.body.references.length === 0
+      && afterSend.length === 4 && afterSend[2].role === 'user' && (afterSend[2].refs || []).length === 0 && afterSend[2].turn.object.targetId === 'c1'
       && afterSend[3].role === 'assistant' && afterSend[3].turnId === afterSend[2].turnId
-      && afterSend[3].content.includes('建议先补证据')
-      && client.assistantV2State.lastReceipt && client.assistantV2State.lastReceipt.indexVersion === 'r4idx_mock_01'
-      && !!host.querySelector('[data-aw-refs-panel]') && !!host.querySelector('[data-aw-evidence]'), afterSend.slice(-2))
+      && afterSend[3].content.includes('建议先补证据') && Array.isArray(afterSend[3].refs) && afterSend[3].refs.length === 1
+      && Array.isArray(afterSend[3].trace) && afterSend[3].trace.length === 3, { chat: sendChatCall && sendChatCall.body, after: afterSend.slice(-2) })
 
   // B1-2：助手回答按 Markdown 渲染（标题降级 / 粗体 / 表格 / 引用占位清理），用户消息保持纯文本
   const mdNode = client.assistantV2MessageTextNode({ role: 'assistant', content: '## 修改建议\n\n先补 **证据** [R1]，再补一条不存在的 [R9]。\n\n| 位置 | 问题 |\n| --- | --- |\n| 第 2 段 | 重复 |', refs: [{ included: true, citeIndex: 1, id: 'r1', sourceType: 'note', title: 'r1 笔记' }] }, false)
@@ -8084,20 +8108,6 @@ function cardsBeforeProjects(home) {
   check('B1-2/B1-3：已渲染的助手消息带 wd-aw-md，[R1] 已变成 chip（不再有原始 [R1] 文本）',
     !!sentBubble && !!sentBubble.querySelector('.wd-aw-text.wd-aw-md') && textOf(sentBubble).includes('基于实际参考')
       && !textOf(sentBubble).includes('[R1]') && !!sentChip && textOf(sentChip) === 'R1', sentBubble && textOf(sentBubble))
-  // 托盘与正文编号一致：第一条 included 带 R1，标题可点（预览），未发送候选不编号
-  const trayBox = host.querySelector('[data-aw-refs]')
-  const trayCites = trayBox ? trayBox.querySelectorAll('[data-aw-ref-cite]') : []
-  const trayOpens = trayBox ? trayBox.querySelectorAll('[data-aw-ref-open]') : []
-  const trayRefs = trayBox ? trayBox.querySelectorAll('[data-aw-ref]') : []
-  check('B1-3：参考托盘给 included 编号（与正文 [R1] 一致），omitted 不编号；标题可点开预览、定位按钮保留',
-    trayCites.length === 2 && textOf(trayCites[0]) === 'R1' && textOf(trayCites[1]) === 'R2'
-      && trayRefs.length === 3 && trayRefs[2].querySelectorAll('[data-aw-ref-cite]').length === 0
-      && trayOpens.length === 3 && !!trayRefs[0].querySelector('[data-aw-ref-locate]')
-      && textOf(trayRefs[0].querySelector('[data-aw-ref-locate]')) === '定位原文', trayCites.map(c => textOf(c)).join(','))
-  const trayToggle = trayBox && trayBox.querySelector('[data-aw-refs-toggle]')
-  if (trayToggle) trayToggle.click()
-  await sleep(5)
-  check('B1-4：再次点细行收起面板（回到一条细行）', !!host.querySelector('[data-aw-refs]') && !host.querySelector('[data-aw-refs-panel]'))
   // 点 chip 打开素材预览弹窗（不离开当前视图、不关助手），Esc / 关闭按钮关掉后状态不变
   const citeRef = { sourceType: 'note', sourceId: 'n_cite_peek', title: '引文核对笔记', locator: '字符 0–12', excerpt: '语料库方法可以量化风格差异。', included: true, citeIndex: 1 }
   const oldNotes = client.S.data.notes
@@ -8928,9 +8938,9 @@ function cardsBeforeProjects(home) {
     const emptyProjectNode = client.assistantSourcePillNode({ id: 's_empty_src', scope: { v: 1, bounded: true, items: [] } })
     const emptyPayload = client.assistantScopePayload({ id: 's_empty_src', scope: { v: 1, bounded: true, items: [] } })
     client.assistantV2State.object = savedObj
-    check('来源：0 个来源时输入框显示「选择来源」；当前是章节时提示只读写作上下文，非写作对象时提示按问题检索整个项目且检索载荷为 null；右栏显示未选来源',
+    check('来源：0 个来源时输入框显示「选择来源」；当前是章节时提示只读写作上下文，非写作对象时提示未设范围·不读笔记且检索载荷为 null；右栏显示未选来源',
       textOf(emptyNode).includes('选择来源') && String(emptyNode.title || '').includes('只读写作上下文：第二章')
-        && textOf(emptyProjectNode).includes('选择来源') && String(emptyProjectNode.title || '').includes('未设范围：按问题检索整个项目')
+        && textOf(emptyProjectNode).includes('选择来源') && String(emptyProjectNode.title || '').includes('未设范围：不读笔记')
         && emptyPayload === null
         && textOf(rightPane().querySelector('[data-aw-source-sum]')).includes('未选来源'))
   }
@@ -9040,409 +9050,127 @@ function cardsBeforeProjects(home) {
   client.render()
 }
 
-/* ── R4：关键词检索回执 → 真实采用 / 省略 → 证据表成果（先确认） ── */
-{
-  const oldPref = client.appPref('assistantWorkspaceV2', false)
-  const oldRetain = client.appPref('aiRetainChats', true)
-  const oldAutoRead = client.appPref('assistantAutoRead', true)
-  const oldAiWorkspace = server.aiWorkspace
-  // 这段测「关掉自动读取 → 回到阅读申请确认卡」的手动路径（默认自动读取见下一块）
-  client.saveAppPrefs({ assistantWorkspaceV2: true, aiRetainChats: true, assistantAutoRead: false })
-  server.aiWorkspace = {
-    schema: 1, revision: 1, activeSessionId: 's_r4', updatedAt: '2026-12-21T22:00:00.000Z',
-    sessions: [{ id: 's_r4', title: '检索测试', createdAt: '2026-12-21T22:00:00.000Z', updatedAt: '2026-12-21T22:00:00.000Z', messages: [] }],
-    artifacts: [],
-  }
-  await client.selectProject('p1'); await sleep(35)
-  client.toggleAssistantV2(); await sleep(20)
-  const objSel = host.querySelector('[data-aw-object-select]')
-  if (objSel) { objSel.value = 'chapter:c2'; fire(objSel, 'change', { target: objSel }); await sleep(5) }
-  check('R4：工作区项目会话可用检索（初始无参考，不假装已带材料）',
-    client.assistantV2State.workspace.activeSessionId === 's_r4'
-      && !!host.querySelector('.wd-aw-layer') && !host.querySelector('[data-aw-refs]'),
-    { active: client.assistantV2State.workspace && client.assistantV2State.workspace.activeSessionId, layer: !!host.querySelector('[data-aw-layer]'), refs: textOf(host.querySelector('[data-aw-refs]') || host).slice(0, 150) })
-
-  const beforeNoHit = calls.length
-  client.assistantV2State.draft = '这个方向无结果的查询'
-  await client.assistantV2Send(); await sleep(20)
-  const noHitChat = calls.slice(beforeNoHit).filter(c => c.method === 'POST' && c.path === '/projects/p1/assistant/chat')
-  const noHitMsgs = client.assistantV2State.workspace.sessions[0].messages
-  check('R4：无命中 → receipt .notFound，不调用 /assistant/chat，不拿最近条目凑答案；保存为无参考的诚实回复',
-    !!client.assistantV2State.lastReceipt && client.assistantV2State.lastReceipt.notFound === true
-      && noHitChat.length === 0 && noHitMsgs.length === 2
-      && noHitMsgs[0].role === 'user' && noHitMsgs[0].refs.length === 0
-      && noHitMsgs[1].role === 'assistant' && noHitMsgs[1].content.includes('没有检索到')
-      && textOf(host.querySelector('[data-aw-refs]')).includes('本次未命中 · 0 条'))
-
-  const beforeGood = calls.length
-  client.assistantV2State.draft = '这段如何更有说服力？'
-  await client.assistantV2Send(); await sleep(20)
-  const r4Chat = calls.slice(beforeGood).find(c => c.method === 'POST' && c.path === '/projects/p1/assistant/chat')
-  const r4Toggle = host.querySelector('[data-aw-refs-toggle]')
-  if (r4Toggle) r4Toggle.click()
-  await sleep(10)
-  const r4Panel = host.querySelector('[data-aw-refs-panel]')
-  check('R4：有命中 → included 作为 references 送入 workspace 模式；omitted 不入模，但留在消息 refs / 托盘',
-    !!r4Chat && r4Chat.body.mode === 'workspace' && r4Chat.body.references.length === 2
-      && r4Chat.body.references.every(r => r.included === true)
-      && client.assistantV2State.workspace.sessions[0].messages[2].refs.length === 3
-      && !!r4Panel && !!r4Panel.querySelector('[data-aw-ref-locate]')
-      && textOf(r4Panel).includes('未发送 · 超预算')
-      && !!r4Panel.querySelector('[data-aw-evidence]'))
-
-  const evBefore = client.assistantV2State.workspace.artifacts.length
-  const beforeEvCalls = calls.length
-  const evBtn = host.querySelector('[data-aw-evidence]')
-  if (evBtn) evBtn.click()
-  await sleep(15)
-  const evModal = doc.body.querySelector('.wd-modal')
-  check('R4：证据表保存先确认——弹窗说明采用 / 省略数量和不改正文；未确认前不新增成果',
-    !!evModal && textOf(evModal).includes('保存证据表') && textOf(evModal).includes('不会修改正文')
-      && textOf(evModal).includes('2 条已采用片段') && textOf(evModal).includes('1 条省略片段')
-      && client.assistantV2State.workspace.artifacts.length === evBefore
-      && calls.slice(beforeEvCalls).filter(c => c.method === 'POST' && c.path === '/projects/p1/assistant/artifacts').length === 0,
-    evModal && textOf(evModal).slice(0, 300))
-  const evOk = evModal && [...evModal.querySelectorAll('button')].find(b => textOf(b).includes('保存证据表'))
-  if (evOk) evOk.click()
-  await sleep(30)
-  const evArt = client.assistantV2State.workspace.artifacts.slice(-1)[0]
-  check('R4：确认后保存 evidence_table 成果（逐条材料 / 来源 / 位置 / 观点 / 关系；省略只记数，不写正文）',
-    client.assistantV2State.workspace.artifacts.length === evBefore + 1
-      && !!evArt && evArt.type === 'evidence_table' && evArt.status === 'ready' && evArt.sessionId === 's_r4'
-      && evArt.payload.kind === 'evidence_table' && evArt.payload.rows.length === 2
-      && evArt.payload.rows[0].claim === '这段如何更有说服力？'
-      && evArt.payload.rows[0].material.includes('已经写了一段')
-      && evArt.payload.rows.every(row => row.locator && row.source && row.relation === '待作者判断')
-      && evArt.payload.indexVersion === 'r4idx_mock_01' && evArt.payload.omittedCount === 1
-      && calls.slice(beforeEvCalls).filter(c => c.method === 'POST' && c.path === '/projects/p1/assistant/artifacts').length === 1
-      && !!host.querySelector('[data-aw-evidence-table]') && textOf(host.querySelector('.wd-aw-layer')).includes('2 条证据')
-      && textOf(host.querySelector('[data-aw-evidence-table]')).includes('关系：待作者判断'))
-
-  const chapterRef = client.assistantV2State.lastReceipt.included.find(r => r.sourceType === 'chapter')
-  await client.assistantV2LocateReference(chapterRef); await sleep(20)
-  const locateSel = client.S.transient.sel
-  check('R4/B1-3：宽屏停靠时点参考「定位」不关助手：回到章节原文并用 locator 的字符范围恢复选区',
-    ['draft', 'body'].includes(client.currentSeg()) && client.assistantV2State.open === true && !!host.querySelector('.wd-aw-layer.is-docked')
-      && !!locateSel && locateSel.chapterId === 'c2' && locateSel.start === 0 && locateSel.end === 7,
-    { seg: client.currentSeg(), layer: !!host.querySelector('.wd-aw-layer'), open: client.assistantV2State.open, locator: chapterRef && chapterRef.locator, sel: locateSel && { chapterId: locateSel.chapterId, start: locateSel.start, end: locateSel.end } })
-  // 覆盖层（窄屏 900px）形态：定位前先收起助手
-  host.clientWidth = 900
-  client.render(); await sleep(10)
-  await client.assistantV2LocateReference(chapterRef); await sleep(20)
-  check('B1-3：窄屏覆盖层形态下点「定位」先收起助手再跳章节', client.assistantV2State.open === false && !host.querySelector('.wd-aw-layer'))
-  host.clientWidth = 1400
-  client.assistantV2State.open = true
-  client.render(); await sleep(10)
-
-  client.saveAppPrefs({ assistantWorkspaceV2: oldPref === true, aiRetainChats: oldRetain !== false })
-  client.assistantV2PrefChanged(oldPref === true); await sleep(260)
-  if (oldAiWorkspace === undefined) delete server.aiWorkspace
-  else server.aiWorkspace = oldAiWorkspace
-  client.render()
-}
-
-/* ── B2-1：钉住参考 pins（选择器 / 参考面板钉住区 / 下一轮 retrieve 自动带 pins） ── */
+/* ── 新上下文：严格来源 + 写作正文/网页搜索开关 + 思考与读取轨迹（替代旧检索回执 / 钉住 / 自动读取 / 阅读申请） ── */
 {
   const oldPref = client.appPref('assistantWorkspaceV2', false)
   const oldRetain = client.appPref('aiRetainChats', true)
   const oldAiWorkspace = server.aiWorkspace
+  const oldServerNotes = server.notes
   client.saveAppPrefs({ assistantWorkspaceV2: true, aiRetainChats: true })
+  const chatNote = { id: 'n_chat_saved', title: '对话摘录 · 化境讨论', kind: 'ai-chat', content: '# 对话摘录 · 化境讨论\n\n整理过的过往对话：化境不是逐字直译。', updatedAt: '2026-12-25T10:00:00.000Z', tags: ['对话'], source: null }
+  const annoNote = { id: 'n_anno_x', title: '批注：归化', kind: 'zotero-annotation', content: '批注内容', updatedAt: '2026-12-25T10:00:00.000Z', source: { itemKey: 'QV6FTW4B' } }
+  server.notes = [...(server.notes || []), chatNote, annoNote]
   server.aiWorkspace = {
-    schema: 1, revision: 1, activeSessionId: 's_b2', updatedAt: '2026-12-22T01:00:00.000Z',
-    sessions: [{ id: 's_b2', title: '钉住测试', createdAt: '2026-12-22T01:00:00.000Z', updatedAt: '2026-12-22T01:00:00.000Z', messages: [] }],
+    schema: 1, revision: 1, activeSessionId: 's_new_ctx', updatedAt: '2026-12-25T10:00:00.000Z',
+    sessions: [{ id: 's_new_ctx', title: '新上下文测试', createdAt: '2026-12-25T10:00:00.000Z', updatedAt: '2026-12-25T10:00:00.000Z', scope: { v: 1, bounded: true, items: [{ kind: 'note', id: 'n1', role: 'search' }] }, messages: [] }],
     artifacts: [],
   }
-  await client.selectProject('p1'); await sleep(35)
-  client.toggleAssistantV2(); await sleep(20)
-  const objSelB2 = host.querySelector('[data-aw-object-select]')
-  if (objSelB2) { objSelB2.value = 'chapter:c2'; fire(objSelB2, 'change', { target: objSelB2 }); await sleep(5) }
-  const cands = client.assistantV2PinCandidates()
-  check('B2-1：钉住选择器候选来自本项目章节正文 / 笔记 / 文献（只列真实存在的）',
-    Array.isArray(cands) && cands.length > 0 && cands.every(x => x.sourceType && x.sourceId && x.title)
-      && cands.some(x => x.sourceType === 'chapter' && x.sourceId === 'c2') && cands.some(x => x.sourceType === 'note'),
-    cands.slice(0, 6).map(x => `${x.sourceType}:${x.sourceId}`))
+  await client.selectProject('p1'); await sleep(50)
+  const oldClientNotes = client.S.data.notes
+  client.S.data.notes = [...(oldClientNotes || []), chatNote, annoNote]
+  check('来源资格：从对话存成的 ai-chat 笔记仍可选作来源；Zotero 批注不进入来源',
+    client.assistantSourceNoteEligible(chatNote) === true && client.assistantSourceNoteEligible(annoNote) === false)
+  client.S.ui.mode = 'write'; client.S.ui.selectedChapterId = 'c2'; client.render(); await sleep(10)
+  fire(host.querySelector('[data-ai-global-btn]'), 'click', {}); await sleep(60)
+  const mid = () => host.querySelector('.wd-aw-st-mid')
+  const foot = () => host.querySelector('.wd-aw-st-composer')
+  const wToggle = () => foot() && foot().querySelector('[data-aw-ctx-toggle="writing"]')
+  const webToggle = () => foot() && foot().querySelector('[data-aw-ctx-toggle="webSearch"]')
+  const sessNow = () => client.assistantV2State.workspace.sessions.find(s => s.id === 's_new_ctx')
+  check('上下文开关：输入框底部在「来源」旁有「写作正文」「网页搜索」两枚独立开关（默认写作开、网页关）',
+    !!wToggle() && !!webToggle() && wToggle().getAttribute('role') === 'switch'
+      && wToggle().getAttribute('aria-checked') === 'true' && webToggle().getAttribute('aria-checked') === 'false'
+      && textOf(mid()).includes('写作上下文') && !mid().querySelector('[data-aw-ctx-off]'),
+    { w: wToggle() && wToggle().getAttribute('aria-checked'), web: webToggle() && webToggle().getAttribute('aria-checked') })
 
-  client.assistantV2State.draft = '这段如何更有说服力？'
-  await client.assistantV2Send(); await sleep(20)
-  const b2Toggle = host.querySelector('[data-aw-refs-toggle]')
-  if (b2Toggle && !host.querySelector('[data-aw-refs-panel]')) { b2Toggle.click(); await sleep(10) }
-  const b2Panel = host.querySelector('[data-aw-refs-panel]')
-  const pinBox0 = b2Panel && b2Panel.querySelector('[data-aw-pins]')
-  check('B2-1：参考面板顶部有钉住区（0/20）与「＋ 添加参考」，未钉住时给出说明',
-    !!pinBox0 && textOf(pinBox0).includes('钉住（0/20）') && !!pinBox0.querySelector('[data-aw-pin-add]')
-      && textOf(pinBox0).includes('还没有钉住参考'))
+  // 关闭写作正文：PATCH context 持久化；顶栏写作上下文显示「已隔离」、对象选择不可用
+  const beforeCtxPatch = calls.length
+  wToggle().click(); await sleep(35)
+  const patchW = calls.slice(beforeCtxPatch).find(c => c.method === 'PATCH' && c.path === '/projects/p1/assistant/sessions/s_new_ctx' && c.body && c.body.context)
+  check('上下文开关：关「写作正文」→ PATCH context {writing:false, webSearch:false} 并回写会话；顶栏显示「已隔离」、章节选择禁用',
+    !!patchW && patchW.body.context.writing === false && patchW.body.context.webSearch === false && patchW.body.baseRevision != null
+      && sessNow().contextOptions && sessNow().contextOptions.writing === false
+      && wToggle().getAttribute('aria-checked') === 'false' && textOf(wToggle()).includes('写作正文 关')
+      && !!mid().querySelector('[data-aw-ctx-off]') && textOf(mid()).includes('已隔离')
+      && mid().querySelector('[data-aw-object-select]').disabled === true,
+    patchW && patchW.body)
 
-  const pinBtn0 = b2Panel && b2Panel.querySelector('[data-aw-ref-pin]')
-  const beforePinPatch = calls.length
-  if (pinBtn0) pinBtn0.click()
-  await sleep(25)
-  const pinPatchCall = calls.slice(beforePinPatch).find(c => c.method === 'PATCH' && c.path === '/projects/p1/assistant/sessions/s_b2' && c.body && Array.isArray(c.body.pins))
-  const pinnedSession = client.assistantV2State.workspace.sessions.find(s => s.id === 's_b2')
-  check('B2-1：点已读参考的「钉住」→ PATCH 会话 pins（带 baseRevision），面板钉住区计数变成 1/20',
-    !!pinBtn0 && !!pinPatchCall && pinPatchCall.body.pins.length === 1 && pinPatchCall.body.baseRevision != null
-      && pinnedSession && pinnedSession.pins && pinnedSession.pins.length === 1
-      && !!host.querySelector('[data-aw-pin]') && textOf(host.querySelector('[data-aw-pins]')).includes('钉住（1/20）'),
-    pinPatchCall && pinPatchCall.body.pins)
+  // 打开网页搜索
+  const beforeWebPatch = calls.length
+  webToggle().click(); await sleep(35)
+  const patchWeb = calls.slice(beforeWebPatch).find(c => c.method === 'PATCH' && c.path === '/projects/p1/assistant/sessions/s_new_ctx' && c.body && c.body.context)
+  check('上下文开关：开「网页搜索」→ PATCH context {writing:false, webSearch:true}；两开关状态持久化在会话',
+    !!patchWeb && patchWeb.body.context.writing === false && patchWeb.body.context.webSearch === true
+      && sessNow().contextOptions.webSearch === true && webToggle().getAttribute('aria-checked') === 'true'
+      && webToggle().classList.contains('is-on'), patchWeb && patchWeb.body)
 
-  if (!host.querySelector('[data-aw-refs-panel]')) { const t = host.querySelector('[data-aw-refs-toggle]'); if (t) { t.click(); await sleep(10) } }
-  const pinAddBtn = host.querySelector('[data-aw-pin-add]')
-  if (pinAddBtn) pinAddBtn.click()
-  await sleep(10)
-  const pickerList = doc.body.querySelector('[data-aw-pin-list]')
-  const pinSearch = doc.body.querySelector('[data-aw-pin-search]')
-  check('B2-1：添加参考弹窗列出可钉住材料（排除已钉住），带搜索框与「钉住所选」',
-    !!pickerList && !!pinSearch && !!doc.body.querySelector('[data-aw-pin-save]')
-      && pickerList.querySelectorAll('[data-aw-pin-pick]').length > 0
-      && pickerList.querySelectorAll('[data-aw-pin-pick]').length < cands.length)
-  const firstPinKey = pinnedSession && pinnedSession.pins && pinnedSession.pins[0] ? `${pinnedSession.pins[0].sourceType}|${pinnedSession.pins[0].sourceId}` : ''
-  const pickEls = pickerList ? pickerList.querySelectorAll('[data-aw-pin-pick]') : []
-  const pickOne = pickEls.find(x => x.dataset.awPinPick !== firstPinKey) || pickEls[0]
-  const pickKey = pickOne && pickOne.dataset.awPinPick
-  if (pinSearch) { pinSearch.value = '不存在的标题 zzz'; fire(pinSearch, 'input', { target: pinSearch }) }
-  await sleep(5)
-  check('B2-1：选择器搜索过滤（无匹配时给出说明、无勾选项）',
-    !!pickerList && pickerList.querySelectorAll('[data-aw-pin-pick]').length === 0 && textOf(pickerList).includes('没有匹配的可钉住材料'))
-  if (pinSearch) { pinSearch.value = ''; fire(pinSearch, 'input', { target: pinSearch }) }
-  await sleep(5)
-  const pickOne2 = pickerList.querySelector(`[data-aw-pin-pick="${pickKey}"]`)
-  if (pickOne2) { pickOne2.checked = true; fire(pickOne2, 'change', { target: pickOne2 }) }
-  const beforePickerSave = calls.length
-  const pinSaveBtn = doc.body.querySelector('[data-aw-pin-save]')
-  if (pinSaveBtn && pinSaveBtn.click) pinSaveBtn.click()
-  await sleep(30)
-  const pickerPatch = calls.slice(beforePickerSave).find(c => c.method === 'PATCH' && c.path === '/projects/p1/assistant/sessions/s_b2')
-  const sessionAfterPick = client.assistantV2State.workspace.sessions.find(s => s.id === 's_b2')
-  check('B2-1：选择器保存 → 合并进会话 pins（已有 + 所选，不重复），弹窗关闭',
-    !!pickerPatch && Array.isArray(pickerPatch.body.pins) && pickerPatch.body.pins.length === 2
-      && !doc.body.querySelector('[data-aw-pin-list]')
-      && sessionAfterPick.pins.length === 2
-      && sessionAfterPick.pins.some(p => `${p.sourceType}|${p.sourceId}` === pickKey),
-    pickerPatch && pickerPatch.body.pins)
+  // 发送：带 context 的具体开关状态；不先检索全项目；回答上方轨迹与引用随消息保存
+  const beforeCtxSend = calls.length
+  const inputEl = host.querySelector('[data-aw-input]')
+  inputEl.value = '【trace】请只依据来源回答'; fire(inputEl, 'input', { target: inputEl })
+  await client.assistantV2Send(); await sleep(40)
+  const ctxChat = calls.slice(beforeCtxSend).find(c => c.method === 'POST' && c.path === '/projects/p1/assistant/chat')
+  const ctxRetrieve = calls.slice(beforeCtxSend).find(c => c.method === 'POST' && c.path === '/projects/p1/assistant/retrieve')
+  const ctxMsgs = sessNow().messages
+  const ctxAsst = ctxMsgs[ctxMsgs.length - 1]
+  check('新上下文发送：不调用全项目检索 /assistant/retrieve；/assistant/chat 带 context（来源 n1、写作正文关、网页搜索开），模型只拿到允许范围',
+    !ctxRetrieve && !!ctxChat && ctxChat.body.mode === 'workspace' && ctxChat.body.context
+      && ctxChat.body.context.sources.length === 1 && ctxChat.body.context.sources[0] === 'n1'
+      && ctxChat.body.context.writing === false && ctxChat.body.context.webSearch === true
+      && (!Array.isArray(ctxChat.body.references) || ctxChat.body.references.length === 0), ctxChat && ctxChat.body)
+  check('新上下文保存：助手消息落盘实际读到的 refs 与系统操作 trace（含上下文开关 / 搜索来源 / 打开笔记）',
+    ctxMsgs.length === 2 && ctxMsgs[0].role === 'user' && (ctxMsgs[0].refs || []).length === 0
+      && ctxAsst.role === 'assistant' && Array.isArray(ctxAsst.refs) && ctxAsst.refs.length === 1 && ctxAsst.refs[0].sourceId === 'n1'
+      && Array.isArray(ctxAsst.trace) && ctxAsst.trace.length === 3
+      && ctxAsst.trace[0].kind === 'context' && ctxAsst.trace[0].writing === false && ctxAsst.trace[0].webSearch === true
+      && ctxAsst.trace.some(e => e.kind === 'search') && ctxAsst.trace.some(e => e.kind === 'read' && e.cite === 'R1')
+      && !textOf(mid()).includes('```wd-tool'), ctxAsst && { refs: ctxAsst.refs, trace: ctxAsst.trace })
+  const traceNode = mid().querySelector('[data-aw-trace="msg"]')
+  const traceSum = traceNode && traceNode.querySelector('.wd-aw-trace-sum')
+  check('思考与读取过程：回答上方默认折叠（details 无 open），摘要为系统动作计数而非模型思维链；展开内容逐条可读',
+    !!traceNode && !traceNode.hasAttribute('open') && !!traceSum
+      && textOf(traceSum).includes('思考与读取') && textOf(traceSum).includes('已读 1 条来源') && textOf(traceSum).includes('搜索来源 1 次')
+      && String(traceSum.title || '').includes('不是原始思维链')
+      && textOf(traceNode).includes('来源 1 条') && textOf(traceNode).includes('写作正文 关') && textOf(traceNode).includes('网页搜索 开')
+      && traceNode.querySelectorAll('.wd-aw-trace-row').length === 3,
+    traceSum && textOf(traceSum))
+  // 点击「打开笔记」轨迹行：打开实际读到的引用片段卡片（可再在素材中打开）
+  const readRow = [...traceNode.querySelectorAll('.wd-aw-trace-row')].find(x => x.classList.contains('is-clickable'))
+  if (readRow) readRow.click()
+  await sleep(20)
+  const traceCard = host.querySelector('[data-aw-ref-card]')
+  check('思考与读取过程：点「打开笔记」行打开这次实际读到的片段卡片；卡片可继续打开原笔记，不离开助手',
+    !!traceCard && textOf(traceCard).includes('霍克思偏好归化') && textOf(traceCard).includes('第 1–10 字')
+      && client.S.ui.assistantFull === true && !!host.querySelector('[data-assistant-studio]'),
+    traceCard && textOf(traceCard).slice(0, 160))
+  const ctxBody = textOf(mid())
+  check('引用渲染：助手回答按新流程引用 chip 渲染 [R1]，不再出现旧的「本次参考 / 回执 / 钉住 / 阅读申请」UI',
+    !!mid().querySelector('[data-aw-cite]') && !mid().querySelector('[data-aw-refs]')
+      && !ctxBody.includes('阅读申请') && !ctxBody.includes('允许并继续') && !ctxBody.includes('钉住（'),
+    ctxBody.slice(0, 200))
 
-  client.assistantV2State.draft = '再说说这一节的论证？'
-  const beforePinnedSend = calls.length
-  await client.assistantV2Send(); await sleep(25)
-  const pinnedRetrieve = calls.slice(beforePinnedSend).find(c => c.method === 'POST' && c.path === '/projects/p1/assistant/retrieve')
-  const pinnedReceipt = client.assistantV2State.lastReceipt
-  check('B2-1：下一轮 retrieve 自动带会话 pins 与上一句 lastUser；回执 included 前两条是 origin:pin（citeIndex 1–2）',
-    !!pinnedRetrieve && Array.isArray(pinnedRetrieve.body.pins) && pinnedRetrieve.body.pins.length === 2
-      && typeof pinnedRetrieve.body.lastUser === 'string' && pinnedRetrieve.body.lastUser.includes('这段如何更有说服力')
-      && pinnedReceipt && pinnedReceipt.included[0].origin === 'pin' && pinnedReceipt.included[1].origin === 'pin'
-      && pinnedReceipt.included[0].citeIndex === 1 && pinnedReceipt.included[1].citeIndex === 2,
-    { pins: pinnedRetrieve && pinnedRetrieve.body.pins && pinnedRetrieve.body.pins.length, rec: pinnedReceipt && pinnedReceipt.included.slice(0, 3).map(x => [x.citeIndex, x.origin]) })
-  const b2Row = host.querySelector('[data-aw-refs-toggle]')
-  check('B2-1：参考细行主文本显示「钉住 2」', !!b2Row && textOf(b2Row).includes('钉住 2'), b2Row && textOf(b2Row))
-  if (b2Row && !host.querySelector('[data-aw-refs-panel]')) { b2Row.click(); await sleep(10) }
-  const b2Panel3 = host.querySelector('[data-aw-refs-panel]')
-  check('B2-1：展开面板：钉住区列出 2 条（类型 + 标题 + 移除）；origin:pin 的参考带「钉住」徽章、不再重复给钉住按钮',
-    !!b2Panel3 && textOf(b2Panel3.querySelector('[data-aw-pins]')).includes('钉住（2/20）')
-      && b2Panel3.querySelectorAll('[data-aw-pin]').length === 2 && b2Panel3.querySelectorAll('[data-aw-pin-remove]').length === 2
-      && b2Panel3.querySelectorAll('[data-aw-ref-pinned]').length >= 2
-      && b2Panel3.querySelectorAll('[data-aw-ref-pin]').length === 1
-      && b2Panel3.querySelectorAll('[data-aw-ref]').filter(r => r.querySelector('[data-aw-ref-pinned]')).every(r => !r.querySelector('[data-aw-ref-pin]')),
-    b2Panel3 && { pins: b2Panel3.querySelectorAll('[data-aw-pin]').length, pinBtns: b2Panel3.querySelectorAll('[data-aw-ref-pin]').length })
-  const removeBtns = b2Panel3 ? b2Panel3.querySelectorAll('[data-aw-pin-remove]') : []
-  const beforeRemove = calls.length
-  if (removeBtns[0]) removeBtns[0].click()
-  await sleep(25)
-  const removePatch = calls.slice(beforeRemove).find(c => c.method === 'PATCH' && c.path === '/projects/p1/assistant/sessions/s_b2')
-  check('B2-1：钉住区点「移除」→ PATCH 会话 pins 去掉该条（剩 1 条）',
-    !!removePatch && Array.isArray(removePatch.body.pins) && removePatch.body.pins.length === 1
-      && client.assistantV2State.workspace.sessions.find(s => s.id === 's_b2').pins.length === 1)
+  // 再开回写作正文，发送上下文反映新状态
+  const cardClose = traceCard && traceCard.querySelector('[data-aw-card-close]')
+  if (cardClose) { cardClose.click(); await sleep(10) }
+  const beforeW2 = calls.length
+  wToggle().click(); await sleep(35)
+  const patchW2 = calls.slice(beforeW2).find(c => c.method === 'PATCH' && c.path === '/projects/p1/assistant/sessions/s_new_ctx' && c.body && c.body.context)
+  check('上下文开关：重新打开「写作正文」→ PATCH writing:true；对象选择恢复可用',
+    !!patchW2 && patchW2.body.context.writing === true && patchW2.body.context.webSearch === true
+      && sessNow().contextOptions.writing === true && mid().querySelector('[data-aw-object-select]').disabled === false
+      && !mid().querySelector('[data-aw-ctx-off]'), patchW2 && patchW2.body)
 
-  client.closeAssistantV2(); await sleep(5)
+  const srcBtn = foot() && foot().querySelector('.wd-aw-st-source-pill')
+  check('上下文开关布局：输入框底部同时有「来源」按钮与两枚开关，均可见且可点',
+    !!srcBtn && !srcBtn.disabled && !!wToggle() && !wToggle().disabled && !!webToggle() && !webToggle().disabled)
+
+  client.closeAssistantV2(); await sleep(10)
+  client.S.data.notes = oldClientNotes
   client.saveAppPrefs({ assistantWorkspaceV2: oldPref === true, aiRetainChats: oldRetain !== false })
   client.assistantV2PrefChanged(oldPref === true); await sleep(260)
-  if (oldAiWorkspace === undefined) delete server.aiWorkspace
-  else server.aiWorkspace = oldAiWorkspace
-  client.render()
-}
-
-/* ── 批次 3 #1：助手自动读取项目内材料（免确认）→ 续读 + 可展开已读说明；自动读取失败降级回确认卡 ── */
-{
-  const oldPref = client.appPref('assistantWorkspaceV2', false)
-  const oldRetain = client.appPref('aiRetainChats', true)
-  const oldAutoRead = client.appPref('assistantAutoRead', true)
-  const oldAiWorkspace = server.aiWorkspace
-  client.saveAppPrefs({ assistantWorkspaceV2: true, aiRetainChats: true, assistantAutoRead: true })
-  server.aiWorkspace = {
-    schema: 1, revision: 1, activeSessionId: 's_b4', updatedAt: '2026-12-22T03:00:00.000Z',
-    sessions: [{ id: 's_b4', title: '自动读取测试', createdAt: '2026-12-22T03:00:00.000Z', updatedAt: '2026-12-22T03:00:00.000Z', messages: [] }],
-    artifacts: [],
-  }
-  await client.selectProject('p1'); await sleep(35)
-  client.toggleAssistantV2(); await sleep(20)
-  const objSelB4 = host.querySelector('[data-aw-object-select]')
-  if (objSelB4) { objSelB4.value = 'chapter:c2'; fire(objSelB4, 'change', { target: objSelB4 }); await sleep(5) }
-
-  check('#1 默认开「助手自动读取项目内材料」，设置里不再有 aiSendNotes / aiSendFullText 两个遗留开关',
-    client.appPref('assistantAutoRead', true) === true
-      && !/aiSendNotes|aiSendFullText/.test(readClientFile('18b-settings.js'))
-      && !/默认发送挂接笔记|默认发送全稿正文/.test(readClientFile('18b-settings.js'))
-      && /assistantAutoRead/.test(readClientFile('18b-settings.js'))
-      && /'助手自动读取项目内材料'/.test(readClientFile('18b-settings.js')))
-
-  // 1) 发一条会触发 wd-need 的提问：不弹确认卡，自动 /assistant/read → 续读一轮，回答下出现「续读」标签 + 可展开已读说明
-  const beforeAuto = calls.length
-  client.assistantV2State.draft = '【need】这段还缺什么证据？'
-  await client.assistantV2Send(); await sleep(60)
-  const autoCalls = calls.slice(beforeAuto)
-  const autoReadCall = autoCalls.find(c => c.method === 'POST' && c.path === '/projects/p1/assistant/read')
-  const autoPatch = autoCalls.find(c => c.method === 'PATCH' && /\/assistant\/sessions\/s_b4\/messages\//.test(c.path) && c.body && c.body.readState === 'done')
-  const autoChatCalls = autoCalls.filter(c => c.method === 'POST' && c.path === '/projects/p1/assistant/chat' && c.body && c.body.mode === 'workspace')
-  const autoReplyPost = autoCalls.find(c => c.method === 'POST' && /\/assistant\/sessions\/s_b4\/messages$/.test(c.path) && c.body && c.body.role === 'assistant' && c.body.origin === 'read')
-  check('#1 自动读取：不渲染确认卡，直接 POST /assistant/read → PATCH readState=done → 续读 chat 只送新读到的参考 → 保存 origin:read 回答',
-    !!autoReadCall && Array.isArray(autoReadCall.body.requests) && autoReadCall.body.requests.length === 1 && autoReadCall.body.requests[0].id === 'n1'
-      && !!autoPatch && autoChatCalls.length === 2
-      && autoChatCalls[1].body.references.length === 1 && autoChatCalls[1].body.references[0].origin === 'read'
-      && String(autoChatCalls[1].body.messages.slice(-1)[0].content).startsWith('已允许你读取申请的材料')
-      && !!autoReplyPost && autoReplyPost.body.origin === 'read' && autoReplyPost.body.refs.length === 1,
-    { read: !!autoReadCall, patch: !!autoPatch, chats: autoChatCalls.length, reply: !!autoReplyPost })
-  const b4Sess = () => client.assistantV2State.workspace.sessions.find(s => s.id === 's_b4')
-  const b4Ask = b4Sess().messages.find(m => m.role === 'assistant' && Array.isArray(m.readRequests) && m.readRequests.length)
-  const b4Read = b4Sess().messages.slice(-1)[0]
-  check('#1 自动读取后：原申请消息标 done、续读回答为 origin:read，界面没有待确认阅读卡，显示「续读」与可展开已读说明',
-    b4Ask && b4Ask.readState === 'done' && b4Read && b4Read.origin === 'read'
-      && !host.querySelector('[data-aw-need].is-pending')
-      && !!host.querySelector('[data-aw-read-tag]') && textOf(host.querySelector('[data-aw-read-tag]')).includes('续读')
-      && client.assistantV2State.busy === '')
-  const rsEl = host.querySelector('[data-aw-read-status]')
-  check('#1 已读说明：一行摘要含来源 / 只读 / 共 N 字（上限 8000），展开可见逐条来源与字数',
-    !!rsEl && textOf(rsEl.querySelector('.wd-aw-readstatus-sum')).includes('已按需读取：')
-      && textOf(rsEl.querySelector('.wd-aw-readstatus-sum')).includes('笔记《延伸 n1》')
-      && textOf(rsEl.querySelector('.wd-aw-readstatus-sum')).includes('只读') && textOf(rsEl.querySelector('.wd-aw-readstatus-sum')).includes('上限 8000')
-      && rsEl.querySelectorAll('[data-aw-reads-row]').length === 1
-      && textOf(rsEl.querySelector('[data-aw-reads-row]')).includes('关键段'),
-    rsEl && textOf(rsEl))
-  check('#1 自动读取只在本轮初始回答后触发一次（续读再申请不会递归自动读，留在卡片上）',
-    /assistantV2AcceptRead\(autoReadMsg, autoReadSession, \{ auto: true \}\)/.test(readClientFile('19z-ai-workspace.js'))
-      && (readClientFile('19z-ai-workspace.js').match(/\{ auto: true \}/g) || []).length === 1)
-
-  // 2) 自动读取失败（材料读不到）→ 降级保留原「阅读申请」卡，仍可手动允许
-  const beforeGhost = calls.length
-  client.assistantV2State.draft = '【need-ghost】这条读得到吗？'
-  await client.assistantV2Send(); await sleep(50)
-  const ghostCalls = calls.slice(beforeGhost)
-  const ghostCard = host.querySelector('[data-aw-need].is-pending')
-  check('#1 自动读取失败降级：/assistant/read 失败时不标 done、不递归，原「阅读申请」卡保留（可点允许并继续），并给出轻提示',
-    ghostCalls.some(c => c.method === 'POST' && c.path === '/projects/p1/assistant/read')
-      && !ghostCalls.some(c => c.method === 'PATCH' && c.body && c.body.readState === 'done')
-      && !!ghostCard && !!ghostCard.querySelector('[data-aw-need-accept]')
-      && String(client.assistantV2State.notice || '').includes('自动读取没有成功')
-      && client.assistantV2State.busy === '',
-    { card: !!ghostCard, notice: client.assistantV2State.notice })
-
-  client.closeAssistantV2(); await sleep(5)
-  client.saveAppPrefs({ assistantWorkspaceV2: oldPref === true, aiRetainChats: oldRetain !== false, assistantAutoRead: oldAutoRead !== false })
-  client.assistantV2PrefChanged(oldPref === true); await sleep(260)
-  if (oldAiWorkspace === undefined) delete server.aiWorkspace
-  else server.aiWorkspace = oldAiWorkspace
-  client.render()
-}
-
-/* ── B2-2：渐进式披露（阅读申请卡片 → 允许并继续 / 不用了 → 续读 origin:'read'；关掉自动读取后的手动确认路径） ── */
-{
-  const oldPref = client.appPref('assistantWorkspaceV2', false)
-  const oldRetain = client.appPref('aiRetainChats', true)
-  const oldAutoRead = client.appPref('assistantAutoRead', true)
-  const oldAiWorkspace = server.aiWorkspace
-  // 这段测「关掉自动读取 → 回到阅读申请确认卡」的手动路径（默认自动读取见下一块）
-  client.saveAppPrefs({ assistantWorkspaceV2: true, aiRetainChats: true, assistantAutoRead: false })
-  server.aiWorkspace = {
-    schema: 1, revision: 1, activeSessionId: 's_b3', updatedAt: '2026-12-22T02:00:00.000Z',
-    sessions: [{ id: 's_b3', title: '延伸阅读测试', createdAt: '2026-12-22T02:00:00.000Z', updatedAt: '2026-12-22T02:00:00.000Z', messages: [] }],
-    artifacts: [],
-  }
-  await client.selectProject('p1'); await sleep(35)
-  client.toggleAssistantV2(); await sleep(20)
-  const objSelB3 = host.querySelector('[data-aw-object-select]')
-  if (objSelB3) { objSelB3.value = 'chapter:c2'; fire(objSelB3, 'change', { target: objSelB3 }); await sleep(5) }
-
-  // 1) 发一条会触发阅读申请的提问：回答里夹带 wd-need 代码块 → 保存 readRequests，界面显示卡片、不显示原始标记
-  client.assistantV2State.draft = '【need】这段还缺什么证据？'
-  await client.assistantV2Send(); await sleep(30)
-  const b3Sess1 = client.assistantV2State.workspace.sessions.find(s => s.id === 's_b3')
-  const b3AskMsg = b3Sess1.messages.find(m => m.role === 'assistant' && Array.isArray(m.readRequests) && m.readRequests.length)
-  check('B2-2：助手消息保存 readRequests / readState=pending / readQuestion（无 wd-need 原始标记）',
-    !!b3AskMsg && b3AskMsg.readState === 'pending' && b3AskMsg.readRequests.length === 1
-      && b3AskMsg.readRequests[0].kind === 'note' && b3AskMsg.readRequests[0].id === 'n1'
-      && b3AskMsg.readQuestion === '需要核对笔记原文'
-      && /^初步判断/.test(b3AskMsg.content) && !b3AskMsg.content.includes('wd-need') && !b3AskMsg.content.includes('```'),
-    b3AskMsg)
-  let needCard = host.querySelector('[data-aw-need].is-pending')
-  check('B2-2：回答下方渲染「阅读申请」卡片（原因、条目 类型 + 标题 + locator、允许并继续 / 不用了）',
-    !!needCard && needCard.dataset.awNeedState === 'pending'
-      && textOf(needCard).includes('阅读申请') && textOf(needCard).includes('原因：需要核对笔记原文')
-      && textOf(needCard).includes('笔记') && textOf(needCard).includes('笔记旧标题') && textOf(needCard).includes('关键段')
-      && !!needCard.querySelector('[data-aw-need-accept]') && !!needCard.querySelector('[data-aw-need-dismiss]')
-      && textOf(needCard.querySelector('[data-aw-need-accept]')) === '允许并继续'
-      && textOf(needCard.querySelector('[data-aw-need-dismiss]')) === '不用了',
-    needCard && textOf(needCard))
-
-  // 2) 允许并继续：PATCH readState=done → POST /assistant/read → 只拿新读到的参考续读 → 保存为同 turnId 的 origin:'read' 消息
-  const beforeAccept = calls.length
-  const acceptBtn = needCard && needCard.querySelector('[data-aw-need-accept]')
-  if (acceptBtn) fire(acceptBtn, 'click', { target: acceptBtn })
-  await sleep(120)
-  const acceptCalls = calls.slice(beforeAccept)
-  const b3PatchMsg = acceptCalls.find(c => c.method === 'PATCH' && /\/assistant\/sessions\/s_b3\/messages\//.test(c.path) && c.body && c.body.readState === 'done')
-  const b3ReadCall = acceptCalls.find(c => c.method === 'POST' && c.path === '/projects/p1/assistant/read')
-  const b3ChatCall = acceptCalls.find(c => c.method === 'POST' && c.path === '/projects/p1/assistant/chat' && c.body && c.body.mode === 'workspace')
-  const b3ReplyPost = acceptCalls.find(c => c.method === 'POST' && /\/assistant\/sessions\/s_b3\/messages$/.test(c.path) && c.body && c.body.role === 'assistant' && c.body.origin === 'read')
-  check('B2-2：点「允许并继续」→ PATCH 消息 readState=done → POST /assistant/read（带 requests）→ 续读 chat 只送新读到的参考 → 保存 origin:read 消息（同 turnId）',
-    !!b3PatchMsg && !!b3ReadCall && Array.isArray(b3ReadCall.body.requests) && b3ReadCall.body.requests.length === 1
-      && b3ReadCall.body.requests[0].kind === 'note' && b3ReadCall.body.requests[0].id === 'n1'
-      && !!b3ChatCall && Array.isArray(b3ChatCall.body.references) && b3ChatCall.body.references.length === 1
-      && b3ChatCall.body.references[0].origin === 'read' && b3ChatCall.body.references[0].included === true
-      && String(b3ChatCall.body.messages.slice(-1)[0].content).startsWith('已允许你读取申请的材料')
-      && !!b3ReplyPost && b3ReplyPost.body.refs.length === 1 && b3ReplyPost.body.refs[0].origin === 'read'
-      && b3ReplyPost.body.turnId === (b3AskMsg && (b3AskMsg.turnId || '')),
-    { patch: !!b3PatchMsg, read: !!b3ReadCall, chat: !!b3ChatCall, reply: !!b3ReplyPost, turnId: b3ReplyPost && b3ReplyPost.body.turnId })
-  const b3Sess2 = client.assistantV2State.workspace.sessions.find(s => s.id === 's_b3')
-  const b3ReadMsg = b3Sess2.messages.slice(-1)[0]
-  check('B2-2：续读回答单独保存为 origin:read 消息，自带 refs（引用编号以自己那轮为准），原申请消息标成 done',
-    b3ReadMsg && b3ReadMsg.origin === 'read' && b3ReadMsg.role === 'assistant' && b3ReadMsg.content.includes('续读补充')
-      && Array.isArray(b3ReadMsg.refs) && b3ReadMsg.refs.length === 1 && b3ReadMsg.refs[0].citeIndex === 1
-      && b3Sess2.messages.find(m => m.id === b3AskMsg.id).readState === 'done'
-      && client.assistantV2State.busy === '',
-    b3ReadMsg && { origin: b3ReadMsg.origin, refs: b3ReadMsg.refs && b3ReadMsg.refs.length })
-  const readTag = host.querySelector('[data-aw-read-tag]')
-  needCard = host.querySelector('[data-aw-need]')
-  check('B2-2：UI 显示「续读」小标签；原卡片变为已允许（无按钮）；续读回答的 [R1] 能按自己的 refs 渲染成可点引用',
-    !!readTag && textOf(readTag).includes('续读') && !!needCard && needCard.dataset.awNeedState === 'done'
-      && textOf(needCard).includes('已读取并续读') && !needCard.querySelector('[data-aw-need-accept]') && !needCard.querySelector('[data-aw-need-dismiss]')
-      && host.querySelectorAll('[data-aw-cite]').some(b => String(b.title || '').includes('延伸 n1')),
-    readTag && textOf(readTag))
-
-  // 3) 再来一次阅读申请 → 点「不用了」：PATCH readState=dismissed，不再提示，也不调用 /assistant/read
-  client.assistantV2State.draft = '【need】再核对一下出处？'
-  await client.assistantV2Send(); await sleep(30)
-  const pendingCards = host.querySelectorAll('[data-aw-need]').filter(c => c.dataset.awNeedState === 'pending')
-  const dismissCard = pendingCards[pendingCards.length - 1]
-  const beforeDismiss = calls.length
-  const dismissBtn = dismissCard && dismissCard.querySelector('[data-aw-need-dismiss]')
-  if (dismissBtn) fire(dismissBtn, 'click', { target: dismissBtn })
-  await sleep(40)
-  const dismissCalls = calls.slice(beforeDismiss)
-  const dismissPatch = dismissCalls.find(c => c.method === 'PATCH' && /\/assistant\/sessions\/s_b3\/messages\//.test(c.path) && c.body && c.body.readState === 'dismissed')
-  const afterDismissCard = host.querySelector('[data-aw-need="' + (dismissCard && dismissCard.dataset.awNeed) + '"]')
-  check('B2-2：点「不用了」→ PATCH 消息 readState=dismissed（不调用 /assistant/read），卡片显示已跳过且无按钮',
-    !!dismissPatch && !dismissCalls.some(c => c.method === 'POST' && c.path === '/projects/p1/assistant/read')
-      && !!afterDismissCard && afterDismissCard.dataset.awNeedState === 'dismissed'
-      && textOf(afterDismissCard).includes('已跳过') && !afterDismissCard.querySelector('[data-aw-need-accept]') && !afterDismissCard.querySelector('[data-aw-need-dismiss]'),
-    { patch: !!dismissPatch, read: dismissCalls.filter(c => c.path === '/projects/p1/assistant/read').length })
-  const msgCountBeforeRepeat = client.assistantV2State.workspace.sessions.find(s => s.id === 's_b3').messages.length
-  const beforeRepeat = calls.length
-  const repeatedDismiss = await client.assistantV2DismissRead({ id: afterDismissCard && afterDismissCard.dataset.awNeed, readState: 'dismissed', readRequests: [{ kind: 'note', id: 'n1' }] }, client.assistantV2State.workspace.sessions.find(s => s.id === 's_b3'))
-  check('B2-2：点了「不用了」的消息不会重复执行（再次触发 PATCH 不成立 / 无新的读取请求）',
-    repeatedDismiss === false && !calls.slice(beforeRepeat).some(c => c.method === 'POST' && c.path === '/projects/p1/assistant/read')
-      && client.assistantV2State.workspace.sessions.find(s => s.id === 's_b3').messages.length === msgCountBeforeRepeat)
-
-  client.closeAssistantV2(); await sleep(5)
-  client.saveAppPrefs({ assistantWorkspaceV2: oldPref === true, aiRetainChats: oldRetain !== false })
-  client.assistantV2PrefChanged(oldPref === true); await sleep(260)
-  if (oldAiWorkspace === undefined) delete server.aiWorkspace
-  else server.aiWorkspace = oldAiWorkspace
+  if (oldServerNotes === undefined) delete server.notes; else server.notes = oldServerNotes
+  if (oldAiWorkspace === undefined) delete server.aiWorkspace; else server.aiWorkspace = oldAiWorkspace
+  client.S.ui.assistantFull = false
   client.render()
 }
 

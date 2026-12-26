@@ -2679,6 +2679,30 @@ html[lang="en"] .wd-modal textarea { font-family: -apple-system, BlinkMacSystemF
 .wd-aw-ctx-undo-t { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wd-aw-scope-groupacts { flex: none; display: inline-flex; align-items: center; gap: var(--wd-s-u6); margin-left: auto; }
 .wd-aw-scope-grouphead .wd-aw-scope-ghint { margin-left: 0; }
+/* AI 助手：上下文开关（写作正文 / 网页搜索）与「思考与读取过程」折叠轨迹 */
+.wd-aw-ctx-toggle { flex: none; display: inline-flex; align-items: center; gap: var(--wd-s-u4); height: var(--wd-ctl-h-sm); padding: 0 var(--wd-s-2); border: 1px solid var(--wd-border-soft); border-radius: 999px; background: var(--wd-bg); color: var(--wd-text2); font: inherit; font-size: var(--wd-fs-caption); line-height: 1; white-space: nowrap; cursor: pointer; transition: var(--wd-t); }
+.wd-aw-ctx-toggle:hover { border-color: var(--wd-accent-ring); color: var(--wd-text); }
+.wd-aw-ctx-toggle.is-on { border-color: var(--wd-accent-ring); background: var(--wd-sel-bg); color: var(--wd-accent); }
+.wd-aw-ctx-toggle:disabled { opacity: .5; cursor: default; }
+.wd-aw-ctx-toggle:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--wd-accent-ring); }
+.wd-aw-ctx-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--wd-border); transition: var(--wd-t); }
+.wd-aw-ctx-toggle.is-on .wd-aw-ctx-dot { background: var(--wd-accent); }
+.wd-aw-ctx-off { display: inline-flex; align-items: center; height: var(--wd-ctl-h-sm); padding: 0 var(--wd-s-2); border: 1px dashed var(--wd-border); border-radius: 999px; font-size: var(--wd-fs-caption); color: var(--wd-text3); }
+.wd-aw-trace { margin: 0 0 var(--wd-s-2); border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-sm); background: var(--wd-bg1); font-size: var(--wd-fs-caption); }
+.wd-aw-trace-sum { display: flex; align-items: center; gap: var(--wd-s-u5); padding: var(--wd-s-u6) var(--wd-s-2); color: var(--wd-text2); cursor: pointer; list-style: none; user-select: none; }
+.wd-aw-trace-sum::-webkit-details-marker { display: none; }
+.wd-aw-trace-sum:hover { color: var(--wd-text); }
+.wd-aw-trace-caret { flex: none; display: inline-block; color: var(--wd-text3); transition: var(--wd-t); }
+.wd-aw-trace[open] .wd-aw-trace-caret { transform: rotate(90deg); }
+.wd-aw-trace-body { display: flex; flex-direction: column; gap: var(--wd-s-u3); padding: 0 var(--wd-s-2) var(--wd-s-2); }
+.wd-aw-trace-row { display: flex; align-items: baseline; gap: var(--wd-s-u5); width: 100%; padding: var(--wd-s-u4) var(--wd-s-1); border: 0; border-radius: var(--wd-r-sm); background: transparent; color: var(--wd-text2); font: inherit; font-size: var(--wd-fs-caption); line-height: 1.55; text-align: left; text-decoration: none; overflow-wrap: anywhere; }
+.wd-aw-trace-row.is-clickable { cursor: pointer; }
+.wd-aw-trace-row.is-clickable:hover { background: var(--wd-hover); color: var(--wd-accent); }
+.wd-aw-trace-row.is-web { color: var(--wd-accent); }
+.wd-aw-trace-dot { flex: none; width: 5px; height: 5px; margin-top: 0.5em; border-radius: 50%; background: var(--wd-text3); opacity: .65; }
+.wd-aw-trace-row.is-search .wd-aw-trace-dot, .wd-aw-trace-row.is-webSearch .wd-aw-trace-dot { background: var(--wd-accent); }
+.wd-aw-trace-row.is-web .wd-aw-trace-dot { background: var(--wd-accent); }
+.wd-aw-trace.is-live { border-color: var(--wd-accent-ring); }
 `
 
     /* 样式表按区域拆成 4 个源文件（01a–01d），按上面的顺序直接拼接；顺序即 CSS 级联顺序。 */

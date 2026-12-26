@@ -21,6 +21,7 @@ import * as AssistantDigest from '../assistant-digest.js'
 import * as AssistantStructure from '../assistant-structure.js'
 import * as AssistantDraft from '../assistant-draft.js'
 import * as AssistantRelation from '../assistant-relation.js'
+import { runGroundingRoute } from '../assistant-grounding-run.js'
 import { draftFingerprint } from '../outline.js'
 
 /* 第三批 #3：写作台里的 AI 对话（右栏「AI」页签）。
@@ -59,6 +60,7 @@ function validCitationCount(sources) {
   }
   return n
 }
+
 
 export function createAssistantHandlers(shared) {
   const { ctx, store, mustProject, mustWritableProject, getAppAiPrefs, backup } = shared
@@ -123,6 +125,11 @@ export function createAssistantHandlers(shared) {
       const sse = openSse(req, res)
       sse.send({ type: 'start', mode: plan.mode, chapterId: plan.chapterId, sources: plan.sources })
       try {
+        if (plan.mode === 'workspace' && plan.grounding) {
+          await runGroundingRoute({ ctx, streamText, sse, plan, store, id })
+          sse.close()
+          return
+        }
         let raw = String(await streamText(ctx, {
           provider: plan.provider, model: plan.model,
           system: plan.system, prompt: plan.prompt,
@@ -343,6 +350,7 @@ export function createAssistantHandlers(shared) {
           ...(Object.prototype.hasOwnProperty.call(b, 'pins') ? { pins: b.pins } : {}),
           ...(Object.prototype.hasOwnProperty.call(b, 'pinned') ? { pinned: b.pinned } : {}),
           ...(Object.prototype.hasOwnProperty.call(b, 'scope') ? { scope: b.scope } : {}),
+          ...(Object.prototype.hasOwnProperty.call(b, 'context') ? { context: b.context } : {}),
         })
         return { workspace, session: workspace.sessions.find(s => s.id === sid) || null }
       })

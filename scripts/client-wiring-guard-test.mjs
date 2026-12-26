@@ -196,8 +196,14 @@ function check(name, cond, extra) {
       && /is-aw-studio/.test(rootSrc) && /if \(!studioOn\)/.test(rootSrc)
       && /S\.ui\.assistantFull \|\| !assistantV2State\.open/.test(z4)
       && /assistantStudioActive\(\)\) \{ render\(\); return \}/.test(mountSrc))
-  check('P1：中栏发送带会话范围 scope（只发显式 scope，不把旧 pins 伪装成 scope）、无命中不调模型、停止生成保留已生成部分',
-    /const scopePayload = assistantScopePayload\(session\)/.test(z1) && /scope: scopePayload/.test(z1)
+  check('P1：中栏发送带显式 context（已选来源 + 写作正文/网页搜索开关）、不先检索全项目、无材料不调模型、停止生成保留已生成部分',
+    /const sourceItems = typeof assistantScopeSourceItems === 'function' \? assistantScopeSourceItems\(session\) : \[\]/.test(z1)
+      && /const co = assistantSessionContextOptions\(session\)/.test(z1)
+      && /const context = \{[\s\S]{0,260}sources: sourceItems\.map/.test(z1)
+      && /assistantV2ChatPayload\(object, .*\{ context \}\)/.test(z1)
+      && /const hasMaterials = context\.sources\.length > 0 \|\| writingItems\.length > 0 \|\| co\.webSearch \|\| atts\.length > 0/.test(z1)
+      && /if \(hasMaterials && typeof requireModel/.test(z1)
+      && !/retrieveAssistantRequest|scope:\s*scopePayload/.test(z1)
       && /aborted: true/.test(center) && /已停止生成（保留已生成的部分）/.test(z1)
       && /const raw = session && session\.scope/.test(scope)
       && /有 N 处引用编号不在本轮来源中|处引用编号不在本轮来源中/.test(z1))

@@ -405,12 +405,14 @@
         .map(m => ({ role: m.role, content: String(m.content) }))
     }
 
-    /** R4：只把 receipts 里的 included 交给 /assistant/chat mode=workspace；不再回灌旧版隐式上下文。 */
-    function assistantV2ChatPayload(object, session, text, included) {
+    /** 工作区请求：新流程只带 context（已选来源 id + 写作正文 / 网页搜索开关）；旧调用传 refs 数组时仍按 references 兼容。 */
+    function assistantV2ChatPayload(object, session, text, opts) {
       const model = S.ui.model || {}
+      const extra = Array.isArray(opts) ? { references: opts } : (opts && typeof opts === 'object' ? opts : {})
       return {
         mode: 'workspace', provider: model.provider, model: model.model, object,
-        references: Array.isArray(included) ? included : [],
+        references: Array.isArray(extra.references) ? extra.references : [],
+        ...(extra.context ? { context: extra.context } : {}),
         messages: [...assistantV2ApiHistory(session), { role: 'user', content: text }],
       }
     }
@@ -439,9 +441,11 @@
       S.transient.awLivePaintFrame = requestAnimationFrame(() => { S.transient.awLivePaintFrame = 0; assistantV2PaintLiveNow() })
     }
 
-    /** 流式期间的引用表：取最近一次回执的 included 候选。 */
+    /** 流式期间的引用表：优先用本轮服务端 refs 事件推送的已读片段；旧流程回退到最近回执。 */
     function assistantV2LiveCiteMap() {
-      const r = assistantV2State.lastReceipt
+      const st = assistantV2State
+      if (Array.isArray(st.liveRefs) && st.liveRefs.length) return assistantV2CiteMapFromRefs(st.liveRefs)
+      const r = st.lastReceipt
       const list = r && Array.isArray(r.candidates) ? r.candidates.filter(x => x && x.included === true) : []
       const map = {}
       list.forEach((x, i) => { map['R' + (Number(x.citeIndex) || (i + 1))] = x })
