@@ -365,7 +365,7 @@ const checksEl = () => host.querySelector('[data-region="body-checks"]')
   check('左栏只显示章节标题，不显示字数 / 笔记数', (() => {
     const nav = host.querySelector('.wd-body-nav')
     const row = nav.querySelector('.wd-body-nav-row')
-    return textOf(nav).includes('章节大纲') && !/\d+\s*字|笔记/.test(textOf(row)) && !row.querySelector('.wd-body-nav-w') && !row.querySelector('.wd-node-dot')
+    return textOf(nav).includes('目录') && !/\d+\s*字|笔记/.test(textOf(row)) && !row.querySelector('.wd-body-nav-w') && !row.querySelector('.wd-node-dot')
   })())
   check('保存状态圆点统一在顶栏（④ 全文），底栏不再放一份',
     !!host.querySelector('.wd-topbar .wd-savedot.compact') && !host.querySelector('.wd-editor-foot .wd-savedot'))

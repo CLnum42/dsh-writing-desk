@@ -254,7 +254,7 @@
     function buildMaterialsBody() {
       const hit = currentDraftRoot()
       const chapter = hit ? hit.node : null
-      if (!chapter) return emptyState({ icon: 'rows', title: '在左侧大纲选择一个章节', hint: '这里会显示这一节的写作规划。' })
+      if (!chapter) return emptyState({ icon: 'rows', title: '在左侧目录选择一个章节', hint: '这里会显示这一节的写作规划。' })
       const tab = matTabNow()
       if (tab === 'ai') return buildAiChatBody(chapter)
       if (tab === 'chats' && typeof buildWritingChatsBody === 'function') return buildWritingChatsBody()

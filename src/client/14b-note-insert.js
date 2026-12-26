@@ -29,7 +29,7 @@
     /** 在正文光标处插入纯文字；正文没有焦点 / 没有记录光标时插到本章末尾。 */
     function insertNoteExcerpt(note, pickedText) {
       const ch = currentChapterForLink()
-      if (!ch) { toast('请先在左侧大纲选择一个章节', 'warn'); return }
+      if (!ch) { toast('请先在左侧目录选择一个章节', 'warn'); return }
       // 批次 11：Zotero 来源笔记的整条插入交给异步助手——含 [图片批注 · p.N] 截图占位时先按需固化截图并替换为 figure 块；其余仍走纯文字
       if (!pickedText && isZoteroSourcedNote(note)) {
         insertNoteFullIntoChapter(note, { handle: richHandleForMaterial(ch) })

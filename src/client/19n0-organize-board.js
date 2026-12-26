@@ -19,7 +19,7 @@
         value: nodeTitle(rootNode, hit.depth),
         placeholder: `未命名${lvl}`,
         'aria-label': `${lvl}标题`,
-        title: archived ? '项目已归档，当前为只读；取消归档后才能修改章节标题' : '可直接修改标题，自动同步到左侧大纲',
+        title: archived ? '项目已归档，当前为只读；取消归档后才能修改章节标题' : '可直接修改标题，自动同步到左侧目录',
         spellcheck: 'false',
         maxlength: '200',
       })

@@ -265,7 +265,7 @@
      *  opts.edge：把边界把手骑在这根分隔条上（栏开着时把手的位置来源）。 */
     function renderPaneSplitter(side, opts = {}) {
       const lim = side === 'ai' ? ASSISTANT_PANE_LIMITS : PANE_LIMITS[side]
-      const name = side === 'left' ? '大纲栏' : side === 'ai' ? '助手栏' : '右栏'
+      const name = side === 'left' ? '目录栏' : side === 'ai' ? '助手栏' : '右栏'
       const edge = opts.edge === false ? null : renderPaneEdge(side === 'ai' ? 'right' : side, { onSplit: true, dragSide: side })
       const aiProps = side === 'ai' ? {
         tabindex: '0',

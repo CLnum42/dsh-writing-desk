@@ -401,7 +401,12 @@ function selectChapter(key) {
 
   const org = libRegion().querySelector('.wd-org')
   check('整理视图是左中右三栏（含统一分隔条）', !!org && Array.from(org.children).filter(c => !c.classList.contains('wd-split')).length === 3 && org.querySelectorAll(':scope > .wd-split').length === 2, org && org.children.map(c => c.className))
-  check('左栏是大纲、中栏是规划稿、右栏是全部笔记', !!libRegion().querySelector('.wd-org-outline') && !!middleEl() && !!libRegion().querySelector('.wd-org-pool'))
+  check('左栏是目录、中栏是规划稿、右栏是全部笔记', !!libRegion().querySelector('.wd-org-outline') && !!middleEl() && !!libRegion().querySelector('.wd-org-pool'))
+  check('左栏栏头叫「目录」（步骤名仍是 ② 大纲，面板叫目录）', (() => {
+    const aside = libRegion().querySelector('.wd-org-outline')
+    const head = aside.querySelector('.wd-pane-head .wd-outline-title')
+    return !!head && textOf(head) === '目录' && aside.getAttribute('aria-label') === '目录' && !textOf(aside).includes('章节大纲')
+  })())
   check('资料库主体带上 board 修饰类', !!libRegion().querySelector('.wd-lib-body.board'))
   check('不再有旧的横向卡片墙', libRegion().querySelectorAll('.wd-board-col').length === 0 && !libRegion().querySelector('.wd-board'))
 

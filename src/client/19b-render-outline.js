@@ -338,7 +338,7 @@
       items.push({ icon: 'upload', label: '导入完整稿件（Word / Markdown）', onClick: openImportManuscriptModal })
       const issues = clientIssues()
       return h('div', { class: 'wd-pane-head wd-org-head' },
-        h('span', { class: 'wd-pane-title wd-outline-title wd-org-head-t' }, '章节大纲'),
+        h('span', { class: 'wd-pane-title wd-outline-title wd-org-head-t' }, '目录'),
         h('span', { class: 'grow' }),
         h('button', {
           class: 'wd-btn wd-btn-sm',

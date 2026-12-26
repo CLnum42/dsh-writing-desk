@@ -324,7 +324,7 @@
       S.transient.panePrefs.left = true
       saveUiPrefs()
       render()
-      toast('在左侧大纲栏点「章节 ▾」可以添加章节或导入大纲')
+      toast('在左侧目录点「章节 ▾」可以添加章节或导入大纲')
     }
 
     /* —— 卡片（中栏） —— */
@@ -354,7 +354,7 @@
     }
 
     /**
-     * 左栏：章节大纲（与写作页左栏共用同一套组件与交互，见 19b-render-outline.js）。
+     * 左栏：目录（与写作页左栏共用同一套组件与交互，见 19b-render-outline.js）。
      * 整理页多出的只有一件事：每行同时是笔记的投放目标（解除全部章节关联走「挂到章节…」菜单）。
      */
     function boardOutlineCol() {
@@ -364,7 +364,7 @@
           ? renderOutlineTree(S.data.outline, 0, null, { variant: 'organize' })
           : h('div', { class: 'wd-org-empty' }, '还没有章节。点右上角「＋ 章节」手动添加或导入大纲。'),
       )
-      return h('aside', { class: 'wd-org-outline', 'aria-label': '章节大纲', style: { width: paneWidthPx('left') + 'px', flexBasis: paneWidthPx('left') + 'px' } },
+      return h('aside', { class: 'wd-org-outline', 'aria-label': '目录', style: { width: paneWidthPx('left') + 'px', flexBasis: paneWidthPx('left') + 'px' } },
         renderOutlineHead('organize'),
         renderOutlineProgress(),
         treeHost,

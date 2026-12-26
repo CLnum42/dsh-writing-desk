@@ -86,7 +86,7 @@ function insertBlocksIntoChapter(chapter, blocks, opts = {}) {
 /** 单张截图 → 插入当前章节正文（有编辑器句柄时按当前光标，否则追加到本章末尾）。 */
 async function insertZoteroShotIntoChapter(im, note, opts = {}) {
   const ch = currentChapterForLink()
-  if (!ch) { toast('请先在左侧大纲选择一个章节', 'warn'); return false }
+  if (!ch) { toast('请先在左侧目录选择一个章节', 'warn'); return false }
   if (!im || !im.exists) { toast('这张 Zotero 截图在本机找不到，无法插入', 'warn'); return false }
   try {
     toast('正在把 Zotero 截图固化到项目文件库…')
@@ -183,7 +183,7 @@ async function buildNoteInsertBlocks(note, text) {
  */
 async function insertNoteFullIntoChapter(noteArg, opts = {}) {
   const ch = opts.chapter || (currentChapterForLink())
-  if (!ch) { toast('请先在左侧大纲选择一个章节', 'warn'); return false }
+  if (!ch) { toast('请先在左侧目录选择一个章节', 'warn'); return false }
   const pid = S.data.project && S.data.project.id
   if (!pid) return false
   const sameProject = () => !!(S.data.project && S.data.project.id === pid)
