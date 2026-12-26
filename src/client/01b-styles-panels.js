@@ -642,5 +642,10 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
 .wd-lit-anno-quote { font-size: var(--wd-fs-pane); line-height: 1.6; color: var(--wd-text); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .wd-lit-anno-comment { margin-top: var(--wd-s-u2); font-size: var(--wd-fs-pane); line-height: 1.5; color: var(--wd-text2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .wd-lit-anno-foot { display: flex; align-items: center; gap: var(--wd-s-u4); margin-top: var(--wd-s-u3); }
+.wd-lit-anno-filter { padding: 0 var(--wd-s-2) var(--wd-s-u5); }
+.wd-lit-anno-chips { display: flex; flex-wrap: wrap; align-items: center; gap: var(--wd-s-u4); }
+.wd-lit-anno-chips .wd-lit-anno-q { flex: 1 1 100%; min-width: 0; }
+.wd-lit-anno-clearbtn { margin-left: auto; font-size: var(--wd-fs-micro); }
+.wd-lit-anno-clearrow { display: flex; justify-content: center; padding: var(--wd-s-1) var(--wd-s-2) var(--wd-s-2); }
 .wd-lit-anno-foot .grow { flex: 1 1 auto; }
 `

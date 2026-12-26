@@ -129,6 +129,9 @@
         matPreview: null,         // { kind: 'note' | 'file' | 'ref', id }
         matQuery: '',             // 材料区搜索框内容（搜索即添加：筛选 + 从素材页直接关联）
         matRefQuery: '',          // 文献批注（② 大纲右栏 / ③ 章节右栏共用）：文献筛选词
+        matAnnoQuery: '',         // 文献批注第二层（单篇文献的批注列表）：批注搜索词（仅本次会话）
+        matAnnoColor: '',         // 文献批注第二层：颜色筛选（'' 全部 / 'none' 无颜色 / 具体色值）
+        matAnnoType: '',          // 文献批注第二层：类型筛选（'' 全部 / highlight 等类型键）
         matRefKey: '',            // 文献批注（② / ③ 共用）：当前展开批注的文献 key（'' = 全部文献列表）
         noteSearchHits: null,     // 笔记清单全文搜索命中：{ q, ids }（服务端按全文筛选后回填，见 scheduleNoteSearch）
         citePinnedKeys: [],        // 刚点击正文引用跳转时临时置顶的文献键列表（章节限定范围之外也能看到）

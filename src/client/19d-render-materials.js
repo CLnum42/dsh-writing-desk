@@ -130,7 +130,7 @@
         h('div', {
           class: 'wd-mat-row wd-lit-row', draggable: archived ? null : 'true',
           title: archived ? '项目已归档，当前为只读' : (board ? '拖动到规划稿插入引用；点击查看这篇文献的批注' : '拖动到正文插入夹注引用；点击查看这篇文献的批注'),
-          onClick: () => { S.transient.matRefKey = key; litRefresh() },
+          onClick: () => { S.transient.matRefKey = key; resetLitAnnoFilters(); litRefresh() },
           onDragstart: archived ? null : e => startMaterialDrag(e, 'ref', r),
         },
           h('div', { class: 't' }, r.title || r.key || '未命名文献'),
@@ -189,21 +189,52 @@
       return row
     }
 
+    /* —— 文献批注第二层：批注筛选（仅本次会话 transient，切文献 / 返回列表 / 切类型时重置） —— */
+
+    function litAnnoMatches(entry, q, color, type) {
+      if (!entry) return false
+      if (color && String(entry.color || '') !== (color === 'none' ? '' : color)) return false
+      if (type && String(entry.type || 'highlight').toLowerCase() !== type) return false
+      const toks = String(q || '').toLowerCase().split(/\s+/).filter(Boolean)
+      if (!toks.length) return true
+      const typeLabel = annoTypeLabelOf(String(entry.type || 'highlight').toLowerCase())
+      const hay = [entry.quote, entry.comment, entry.page == null || entry.page === '' ? '' : String(entry.page), typeLabel].filter(Boolean).join(' ').toLowerCase()
+      return toks.every(t => hay.includes(t))
+    }
+
+    function litFilteredAnnos(entries) {
+      const q = String(S.transient.matAnnoQuery || '')
+      const color = String(S.transient.matAnnoColor || '')
+      const type = String(S.transient.matAnnoType || '')
+      return (entries || []).filter(e => litAnnoMatches(e, q, color, type))
+    }
+
+    function litAnnoFilterActive() {
+      return !!(String(S.transient.matAnnoQuery || '').trim() || S.transient.matAnnoColor || S.transient.matAnnoType)
+    }
+
+    function resetLitAnnoFilters() {
+      S.transient.matAnnoQuery = ''
+      S.transient.matAnnoColor = ''
+      S.transient.matAnnoType = ''
+    }
+
     function buildLitAnnotationsBody(ref) {
       const book = litAnnoBookOf(ref)
       const entries = litAnnoEntriesOf(book)
       const rows = entries.map(e => ({ entry: e, card: annoCardOf(book, e) })).filter(x => x.card)
       const workers = (ref.creators || []).map(c => c.lastName || c.name || c.firstName || '').filter(Boolean)
+      const countTextEl = h('span', { class: 'wd-faint wd-lit-anno-count', dataset: { litAnnoCount: '1' } }, entries.length ? `${entries.length} 条批注` : '还没有批注')
       const out = [
         h('div', { class: 'wd-lit-anno-head' },
           h('button', {
             class: 'wd-linkbtn wd-lit-back', type: 'button', title: '返回全部文献',
-            onClick: () => { S.transient.matRefKey = ''; litRefresh() },
+            onClick: () => { S.transient.matRefKey = ''; resetLitAnnoFilters(); litRefresh() },
           }, ic('left', 12), '全部文献'),
           h('div', { class: 'wd-lit-anno-title' }, ref.title || ref.key),
           h('div', { class: 'wd-lit-anno-meta' }, [workers.slice(0, 3).join(', ') || '佚名', fmtRefDate(ref.date)].filter(Boolean).join(' · ')),
           h('div', { class: 'wd-lit-anno-actions' },
-            h('span', { class: 'wd-faint' }, entries.length ? `${entries.length} 条批注` : '还没有批注'),
+            countTextEl,
             h('span', { class: 'grow' }),
             h('button', { class: 'wd-btn wd-btn-sm', type: 'button', title: '查看文献详情（题录、摘要等）', onClick: () => openRefModal(ref.key) }, ic('eye', 12), '文献详情'),
             h('button', { class: 'wd-btn wd-btn-sm', type: 'button', title: '在 Zotero 中打开这篇文献', onClick: () => openExternal('ref', ref.key) }, ic('external', 12), 'Zotero'),
@@ -216,9 +247,103 @@
           compact: true, icon: 'comment', title: '这篇文献还没有批注',
           hint: book ? '可以在 ① 素材的文献详情里同步 Zotero 批注。' : '还没生成批注笔记：在 ① 素材「文献」里打开这篇文献，可同步 Zotero 批注。',
         }))
-      } else {
-        out.push(h('div', { class: 'wd-lit-anno-list' }, rows.map(x => litAnnoRow(ref, x.entry, x.card))))
+        return out
       }
+
+      // 筛选工具行（批注多或已有筛选时显示）：搜索 + 颜色色点 + 类型下拉 + 清除筛选；输入与点选只局部重绘列表，不重建输入框
+      const listHost = h('div', { class: 'wd-lit-anno-list-host' })
+      const filterWrap = h('div', { class: 'wd-lit-anno-filter' })
+      const search = h('input', {
+        class: 'wd-input wd-lit-anno-q', type: 'search', value: S.transient.matAnnoQuery || '',
+        placeholder: '筛选引文 / 批注 / 页码…', 'aria-label': '筛选这篇文献的批注', 'data-focus-key': 'filter-lit-annos',
+      })
+      let syncChips = () => {}
+      const paintList = () => {
+        const filteredRows = rows.filter(x => litAnnoMatches(
+          x.entry, S.transient.matAnnoQuery, S.transient.matAnnoColor, S.transient.matAnnoType,
+        ))
+        const shown = filteredRows.length
+        countTextEl.textContent = litAnnoFilterActive()
+          ? `${filteredRows.length} / ${rows.length} 条批注`
+          : `${entries.length} 条批注`
+        listHost.innerHTML = ''
+        if (filteredRows.length) {
+          appendChildren(listHost, [h('div', { class: 'wd-lit-anno-list' }, filteredRows.map(x => litAnnoRow(ref, x.entry, x.card)))])
+        } else {
+          appendChildren(listHost, [h('div', { class: 'wd-lit-anno-noresult' },
+            emptyState({ compact: true, icon: 'search', title: '当前筛选下没有匹配的批注' }),
+            h('div', { class: 'wd-lit-anno-clearrow' }, h('button', {
+              class: 'wd-linkbtn', type: 'button', dataset: { litAnnoReset: '1' },
+              onClick: () => { clearFilters() },
+            }, '清除筛选条件')),
+          )])
+        }
+        if (litInBoard()) boardLitUpdateCount(shown, rows.length)
+        syncChips()
+      }
+      const clearFilters = () => {
+        resetLitAnnoFilters()
+        search.value = ''
+        paintList()
+      }
+      search.addEventListener('input', () => { S.transient.matAnnoQuery = search.value; paintList() })
+
+      const colors = [...new Set(rows.map(x => String(x.entry.color || 'none')))]
+      const types = [...new Set(rows.map(x => String(x.entry.type || 'highlight').toLowerCase()))]
+      const colorBtns = []
+      const typeChipsRow = h('div', { class: 'wd-lit-anno-chips' })
+      typeChipsRow.appendChild(search)
+      if (colors.length >= 2 || types.length >= 2) {
+        if (colors.length >= 2) {
+          const mkColorBtn = (val, label, inner) => {
+            const b = h('button', {
+              class: 'wd-colorpick', type: 'button', title: label, 'aria-label': label,
+              dataset: { litAnnoColor: val }, 'aria-pressed': 'false',
+              onClick: () => {
+                const cur = String(S.transient.matAnnoColor || '')
+                S.transient.matAnnoColor = cur === val ? '' : val
+                paintList()
+              },
+            }, ...(inner || []))
+            colorBtns.push(b)
+            return b
+          }
+          typeChipsRow.appendChild(mkColorBtn('', '看全部颜色的批注', ['全部颜色']))
+          for (const c of colors) {
+            const label = `只看${c === 'none' ? '无颜色' : colorLabel(c === 'none' ? '' : c)}的批注`
+            typeChipsRow.appendChild(mkColorBtn(c, label, c === 'none' ? [h('span', { class: 'wd-colorpick-n' }, '无色')] : [colorSwatch(c, 10)]))
+          }
+        }
+        if (types.length >= 2) {
+          typeChipsRow.appendChild(libSelect([['', '全部类型'], ...types.map(t => [t, annoTypeLabelOf(t)])], S.transient.matAnnoType || '', '按批注类型筛选', v => {
+            S.transient.matAnnoType = v
+            paintList()
+          }))
+        }
+        const clearBtn = h('button', {
+          class: 'wd-linkbtn wd-lit-anno-clearbtn', type: 'button', dataset: { litAnnoClear: '1' },
+          onClick: () => clearFilters(),
+        }, '清除筛选')
+        typeChipsRow.appendChild(clearBtn)
+        syncChips = () => {
+          const curColor = String(S.transient.matAnnoColor || '')
+          for (const b of colorBtns) {
+            const on = b.dataset.litAnnoColor === curColor
+            b.classList.toggle('on', on)
+            b.setAttribute('aria-pressed', String(on))
+          }
+          clearBtn.style.display = litAnnoFilterActive() ? '' : 'none'
+          if (types.length >= 2) {
+            const sel = typeChipsRow.querySelector('select')
+            if (sel) sel.value = S.transient.matAnnoType || ''
+          }
+        }
+        filterWrap.appendChild(typeChipsRow)
+      } else {
+        filterWrap.appendChild(typeChipsRow)
+      }
+      out.push(filterWrap, listHost)
+      paintList()
       return out
     }
 
@@ -524,7 +649,7 @@
           onClick: () => {
             if (tabKey === key) return
             S.ui.matTab = key; S.transient.citePinnedKeys = []
-            if (key === 'lit') S.transient.matRefKey = ''
+            if (key === 'lit') { S.transient.matRefKey = ''; resetLitAnnoFilters() }
             saveUiPrefs(); refreshRegion('materials-pane')
             if (key === 'plan' && typeof writingChatsKickLoad === 'function') setTimeout(() => { try { writingChatsKickLoad() } catch { /* ignore */ } }, 0)
           },

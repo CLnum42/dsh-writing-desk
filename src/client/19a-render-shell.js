@@ -64,6 +64,7 @@
       S.ui.matTab = 'plan'
       S.transient.matRefKey = ''
       S.transient.matRefQuery = ''
+      resetLitAnnoFilters()
       S.ui.bodyRightTab = 'comments'
       S.ui.inlineLint = false
       S.transient.activeCommentId = null

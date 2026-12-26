@@ -331,9 +331,9 @@
         const key = String(S.transient.matRefKey || '')
         const drillRef = key ? refs.find(r => r && String(r.key) === key) : null
         if (drillRef) {
-          // 钻取态显示当前文献的批注条数（筛选时由批注列表局部 paint 更新为「可见 / 总数」）
+          // 钻取态显示当前文献的批注条数（筛选时显示「可见 / 总数」，由批注列表局部 paint 同步）
           const entries = litAnnoEntriesOf(litAnnoBookOf(drillRef))
-          if (els.count) els.count.textContent = String(entries.length)
+          if (els.count) els.count.textContent = boardPoolCountText(litFilteredAnnos(entries).length, entries.length)
         } else {
           const total = refs.length
           const shown = refs.filter(r => r && litRefMatches(r, S.transient.matRefQuery)).length
@@ -430,8 +430,25 @@
             time ? h('span', null, time) : null,
           ),
         ),
+        key ? h('button', {
+          class: 'wd-iconbtn wd-li-link wd-chat-insert-btn', type: 'button', disabled: archived,
+          title: archived ? '项目已归档，当前为只读；取消归档后才能插入对话链接' : '在规划稿光标处插入对话链接（也可以直接拖进规划稿）',
+          'aria-label': '插入对话链接到规划稿',
+          onClick: e => {
+            e.stopPropagation()
+            if (archived) return
+            const entry = boardPlanActiveEntry('board')
+            const nodeId = entry ? entry.nodeId : orgChapterId()
+            if (!nodeId) { toast('请先在左侧目录选择一个章节', 'warn'); return }
+            boardPlanApplyMaterialDrop(entry, nodeId, 'board', { kind: 'chat', id: s.id }, null)
+          },
+        }, ic('link', 13)) : null,
       )
-      row.addEventListener('click', () => { libChatsOpen(s.id) })
+      row.addEventListener('click', e => {
+        const t = e.target
+        if (t && t.closest && t.closest('.wd-li-link')) return
+        libChatsOpen(s.id)
+      })
       if (canDropNow) {
         const orgScope = () => (row.closest ? (row.closest('.wd-org') || rootEl) : rootEl)
         row.addEventListener('dragstart', e => {

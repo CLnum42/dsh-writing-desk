@@ -30,6 +30,7 @@ function boardPoolCol() {
           S.ui.libDetail = null
           S.ui.boardPoolKind = k
           if (k === 'annos') S.transient.matRefKey = ''
+          resetLitAnnoFilters()
           saveUiPrefs()
           refreshRegion('board-pool')
         },

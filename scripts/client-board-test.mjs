@@ -285,7 +285,7 @@ const factorySrc = `
     buildMaterialsBody, inheritedMaterials, renderMaterialsPane, openDetailInBoard,
     boardPlanEnsureDoc, boardPlanMigrateDoc, boardPlanCommitDoc, boardPlanSyncAssociation, boardPlanApplyPickerResult, boardPlanDocForNode,
     buildRichCommandToolbar,
-    boardPoolKindNow, annotationCitationFor, annotationQuoteText, chatSessionInsertText,
+    boardPoolKindNow, resetLitAnnoFilters, litAnnoMatches, annotationCitationFor, annotationQuoteText, chatSessionInsertText,
     libChatsReset, libChatsEnsureLoaded, libChatsWorkspace, libChatsSessions, libChatsEnabled, saveAppPrefs,
     get libListRefresh() { return S.transient.libListRefresh },
     get noteRowEls() { return S.transient.noteRowEls },
@@ -2417,6 +2417,16 @@ function selectChapter(key) {
       && String(c1AfterChat.plan || '') === planBeforeChat && textOf(chatRefNode).includes('讨论第三章论证结构'),
     { node: chatRefNode && textOf(chatRefNode), before: planBeforeChat, after: c1AfterChat.plan })
 
+  // 对话行尾键盘可达「插入对话链接」按钮（与拖放同效写 chat_ref，且不冒泡打开对话详情）
+  const chatInsBtn = libRegion().querySelector('.wd-org-row[data-chat-id="s1"] .wd-chat-insert-btn')
+  const chatRefsBeforeBtn = (JSON.stringify(chapterNode('c1').planDoc || {}).match(/"type":"chat_ref"/g) || []).length
+  const libDetailBeforeChatBtn = JSON.stringify(S.ui.libDetail)
+  fire(chatInsBtn, 'click', { target: chatInsBtn }); await sleep(30); rebuild(); await sleep(20)
+  const chatRefsAfterBtn = (JSON.stringify(chapterNode('c1').planDoc || {}).match(/"type":"chat_ref"/g) || []).length
+  check('② 对话行尾提供「插入对话链接」按钮：点击写入 chat_ref 且不打开对话详情（键盘可达）',
+    !!chatInsBtn && chatRefsAfterBtn === chatRefsBeforeBtn + 1 && JSON.stringify(S.ui.libDetail) === libDetailBeforeChatBtn,
+    { before: chatRefsBeforeBtn, after: chatRefsAfterBtn, detail: S.ui.libDetail })
+
   // 还原
   S.ui.libDetail = null
   S.ui.boardPoolKind = 'notes'
@@ -2529,6 +2539,57 @@ function selectChapter(key) {
   await sleep(20); rebuild(); await sleep(20)
   const poolL6 = libRegion().querySelector('.wd-org-pool[data-board-pool-kind="annos"]')
   check('② 无批注文献进入后显示「这篇文献还没有批注」空态', S.transient.matRefKey === 'ITEM2' && !!poolL6 && textOf(poolL6).includes('这篇文献还没有批注'))
+
+  // 批注第二层：搜索 + 颜色 / 类型筛选（局部重绘不丢输入框焦点，计数同步，切文献重置筛选）
+  const oldAnnoListL = JSON.parse(JSON.stringify((S.data.notes.find(n => n.id === 'bbL') || {}).annotations || []))
+  const bbLRef = S.data.notes.find(n => n.id === 'bbL')
+  bbLRef.annotations = [
+    { annotationId: 'ANN_F1', attachmentKey: 'ATT1', type: 'highlight', page: 5, color: '#ffd400', quote: '跨文化翻译要保留声音。', comment: '', sortKey: '1', state: 'active' },
+    { annotationId: 'ANN_F2', attachmentKey: 'ATT1', type: 'note', page: 12, color: '#ff6666', quote: '译者主体性与归化策略', comment: '重点参考', sortKey: '2', state: 'active' },
+    { annotationId: 'ANN_F3', attachmentKey: 'ATT1', type: 'underline', page: 20, color: '#ffd400', quote: '语言节奏与句式', comment: '', sortKey: '3', state: 'active' },
+    { annotationId: 'ANN_F4', attachmentKey: 'ATT1', type: 'highlight', page: 33, color: '', quote: '意象再现的限度', comment: '', sortKey: '4', state: 'active' },
+  ]
+  S.ui.boardPoolKind = 'annos'; S.transient.matRefKey = 'ITEM1'; client.resetLitAnnoFilters(); rebuild(); await sleep(20)
+  let poolF = libRegion().querySelector('.wd-org-pool[data-board-pool-kind="annos"]')
+  const annoQInput = poolF.querySelector('input[data-focus-key="filter-lit-annos"]')
+  check('② 批注钻取层：批注 ≥2 种颜色时提供搜索框、颜色色点（含「全部颜色」）与类型筛选入口',
+    !!annoQInput && poolF.querySelectorAll('.wd-lit-anno-entry').length === 4
+      && poolF.querySelectorAll('[data-lit-anno-color]').length === 4
+      && textOf(poolF.querySelector('.wd-mat-count')) === '4',
+    { q: !!annoQInput, entries: poolF.querySelectorAll('.wd-lit-anno-entry').length, colors: poolF.querySelectorAll('[data-lit-anno-color]').length })
+  annoQInput.value = '归化'
+  fire(annoQInput, 'input', { target: annoQInput }); await sleep(10)
+  poolF = libRegion().querySelector('.wd-org-pool[data-board-pool-kind="annos"]')
+  check('② 批注搜索按引文 / 评论过滤（不重建输入框），栏头与列表头计数同步为「1 / 4」',
+    poolF.querySelectorAll('.wd-lit-anno-entry').length === 1
+      && textOf(poolF.querySelector('.wd-lit-anno-entry')).includes('归化策略')
+      && poolF.querySelector('input[data-focus-key="filter-lit-annos"]') === annoQInput
+      && textOf(poolF.querySelector('.wd-mat-count')) === '1 / 4'
+      && textOf(poolF.querySelector('[data-lit-anno-count]')) === '1 / 4 条批注',
+    { entries: poolF.querySelectorAll('.wd-lit-anno-entry').length, head: textOf(poolF.querySelector('.wd-mat-count')), cnt: textOf(poolF.querySelector('[data-lit-anno-count]')) })
+  annoQInput.value = 'zzzzz'
+  fire(annoQInput, 'input', { target: annoQInput }); await sleep(10)
+  poolF = libRegion().querySelector('.wd-org-pool[data-board-pool-kind="annos"]')
+  const resetBtn = poolF.querySelector('[data-lit-anno-reset]')
+  check('② 批注搜索无匹配时给空态与「清除筛选条件」一键恢复', poolF.querySelectorAll('.wd-lit-anno-entry').length === 0 && !!resetBtn && textOf(poolF).includes('当前筛选下没有匹配的批注'))
+  fire(resetBtn, 'click', { target: resetBtn }); await sleep(10)
+  poolF = libRegion().querySelector('.wd-org-pool[data-board-pool-kind="annos"]')
+  check('② 点「清除筛选条件」恢复全部 4 条批注与筛选词清空', S.transient.matAnnoQuery === '' && poolF.querySelectorAll('.wd-lit-anno-entry').length === 4)
+  const redChip = Array.from(poolF.querySelectorAll('[data-lit-anno-color]')).find(b => b.dataset.litAnnoColor === '#ff6666')
+  fire(redChip, 'click', { target: redChip }); await sleep(10)
+  poolF = libRegion().querySelector('.wd-org-pool[data-board-pool-kind="annos"]')
+  check('② 点颜色色点只看该颜色批注（再点取消）',
+    S.transient.matAnnoColor === '#ff6666' && poolF.querySelectorAll('.wd-lit-anno-entry').length === 1
+      && textOf(poolF.querySelector('.wd-lit-anno-entry')).includes('译者主体性'),
+    { color: S.transient.matAnnoColor, n: poolF.querySelectorAll('.wd-lit-anno-entry').length })
+  // 返回全部文献再进入：批注筛选自动重置，不带到下一篇
+  fire(poolF.querySelector('.wd-lit-back'), 'click', { target: poolF.querySelector('.wd-lit-back') }); await sleep(20); rebuild(); await sleep(20)
+  fire(libRegion().querySelector('.wd-lit-item[data-lit-ref="ITEM1"] .wd-lit-row'), 'click', { target: libRegion().querySelector('.wd-lit-item[data-lit-ref="ITEM1"] .wd-lit-row') }); await sleep(20); rebuild(); await sleep(20)
+  poolF = libRegion().querySelector('.wd-org-pool[data-board-pool-kind="annos"]')
+  check('② 离开钻取再进入后批注颜色筛选已重置（不残留上一篇筛选条件）',
+    S.transient.matAnnoColor === '' && S.transient.matAnnoQuery === '' && poolF.querySelectorAll('.wd-lit-anno-entry').length === 4)
+  bbLRef.annotations = oldAnnoListL
+  S.transient.matRefKey = 'ITEM2'; client.resetLitAnnoFilters(); rebuild(); await sleep(20)
 
   // 从其他材料类型切到「文献批注」→ 回到全部文献列表
   S.ui.boardPoolKind = 'notes'; S.transient.matRefKey = 'ITEM1'; rebuild(); await sleep(20)
