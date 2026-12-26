@@ -311,15 +311,24 @@
         updateNoteSummary(noteId, S.cache.noteFull[noteId])
         return idx >= 0 ? S.data.notes[idx] : S.cache.noteFull[noteId]
       }
-      try {
-        const r = await api(`/projects/${S.data.project.id}/notes/${noteId}`)
+      if (!S.cache.noteFullPending || typeof S.cache.noteFullPending.get !== 'function') S.cache.noteFullPending = new Map()
+      const pending = S.cache.noteFullPending.get(noteId)
+      if (pending) return pending
+      const req = api(`/projects/${S.data.project.id}/notes/${noteId}`).then(r => {
         if (r && r.note) {
           S.cache.noteFull[noteId] = r.note
           updateNoteSummary(noteId, r.note)
           return r.note
         }
-      } catch (e) { toast('读取笔记全文失败：' + e.message, 'err') }
-      return null
+        return null
+      }).catch(e => {
+        toast('读取笔记全文失败：' + e.message, 'err')
+        return null
+      }).finally(() => {
+        try { S.cache.noteFullPending.delete(noteId) } catch { /* ignore */ }
+      })
+      S.cache.noteFullPending.set(noteId, req)
+      return req
     }
 
     /**

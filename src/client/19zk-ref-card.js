@@ -1,11 +1,10 @@
 /* ───────────────────────── 19zk：助手引用卡片（右栏栈式只读预览） ─────────────────────────
      * 点对话里的 [R#] / 回执来源标题 / 引用链接 → 不弹模态，在当前右槽打开只读卡片；
-     * 全屏工作台：右栏从「范围账本」压栈成卡片，关闭后恢复账本滚动位置 / 折叠 / 折叠态；
+     * 全屏工作台：右栏从「来源列表」压栈成卡片，关闭后恢复来源列表滚动位置 / 折叠 / 折叠态；
      * 停靠 / 覆盖层助手：卡片替换助手面板，头部「‹ 返回对话」或 × 回对话；
-     * 卡片底部可直接「加入本轮」「加入范围（备查 / 必送）」「定位原文」——不用关卡片再去找。
+     * 卡片底部可直接「仅这一轮」「加入来源 / 移出来源」「定位原文」——不用关卡片再去找。
      * 右栏状态见 04-state.js（S.ui.awStudio.cardStack / cardRestore；assistantV2State.cardStack / cardOrigin）。 */
 
-    const ASSISTANT_CARD_SCOPE_KINDS = ['chapter', 'plan', 'note', 'annotation', 'ref', 'chat']
     const ASSISTANT_CARD_REF_LABELS = {
       chapter: '正文', plan: '规划', outline: '大纲', note: '笔记',
       annotation: '批注', ref: '文献', refFulltext: '文献全文', fileChunk: '文件片段', chat: '对话',
@@ -34,14 +33,14 @@
       try { if (el && el.isConnected !== false && typeof el.focus === 'function') el.focus({ preventScroll: true }) } catch { /* ignore */ }
     }
 
-    /** 工作台卡片关闭后：恢复账本滚动位置（整页 render 会丢 DOM，故从打开前快照恢复）。 */
+    /** 工作台卡片关闭后：恢复来源列表滚动位置（整页 render 会丢 DOM，故从打开前快照恢复）。 */
     function assistantCardRestoreStudio(restore) {
       const snap = restore || null
       setTimeout(() => {
         try {
           if (!rootEl || !S.ui.assistantFull) return
           if (snap && snap.right !== false && S.ui.awStudio.right !== false) {
-            const led = rootEl.querySelector('.wd-aw-led')
+            const led = rootEl.querySelector('.wd-aw-st-right .wd-aw-src-body') || rootEl.querySelector('.wd-aw-led')
             if (led && snap.ledgerTop) led.scrollTop = snap.ledgerTop
           }
         } catch { /* ignore */ }
@@ -59,7 +58,7 @@
         const stack = assistantCardStudioStack()
         if (!stack.length) {
           let ledgerTop = 0
-          try { const led = rootEl && rootEl.querySelector('.wd-aw-led'); ledgerTop = led ? Number(led.scrollTop) || 0 : 0 } catch { /* ignore */ }
+          try { const led = rootEl && (rootEl.querySelector('.wd-aw-st-right .wd-aw-src-body') || rootEl.querySelector('.wd-aw-led')); ledgerTop = led ? Number(led.scrollTop) || 0 : 0 } catch { /* ignore */ }
           ui.cardRestore = { right: ui.right !== false, narrow: ui.narrow || 'center', ledgerTop }
         }
         stack.push(ref)
@@ -344,7 +343,9 @@
     /** 卡片底部「在素材中打开」：关卡片、让停靠的助手让位、切到素材页并选中这条笔记 / 文献。 */
     function assistantCardRevealInLibrary(kind, id) {
       assistantCardClose()
-      if (assistantV2State.open) { assistantV2State.open = false; if (typeof assistantPickerClose === 'function') assistantPickerClose() }
+      if (typeof assistantPickerClose === 'function') assistantPickerClose()
+      if (S.ui.assistantFull && typeof assistantStudioClose === 'function') assistantStudioClose()
+      if (assistantV2State.open) assistantV2State.open = false
       if (S.ui.mode !== 'library' && typeof setSeg === 'function') setSeg('inbox')
       if (typeof render === 'function') render()
       try {
@@ -362,40 +363,29 @@
       return h('div', { class: 'wd-aw-card-body' }, h('div', { class: 'wd-aw-card-miss' }, '这类参考没有可预览的内容。'))
     }
 
-    /** 卡片底部动作：加入本轮 / 加入范围（备查·必送）/ 已在范围的读法切换；右侧定位 / 打开 / 编辑。 */
+    /** 卡片底部动作：仅这一轮 / 加入来源（已在来源可移出）；右侧定位 / 打开 / 编辑。 */
     function assistantCardFooter(ref, opts = {}) {
       const t = String(ref.sourceType || '')
       const kind = t === 'refFulltext' ? 'ref' : t
       const id = String(ref.sourceId || '')
       const session = (typeof assistantV2ActiveSession === 'function' ? assistantV2ActiveSession() : null)
       const left = []
-      const canScope = session && ASSISTANT_CARD_SCOPE_KINDS.includes(kind) && id
+      // 「来源」只收研究笔记；批注 / 文献 / 对话 / 写作只提供「仅这一轮」临时带入。
+      const canScope = session && kind === 'note' && id
       if (canScope) {
         const sc = assistantScopeOfSession(session)
         const item = sc.items.find(x => x.kind === kind && x.id === id)
         if (item) {
-          left.push(h('span', { class: 'wd-aw-card-in', dataset: { awCardInScope: '1' } }, '已在范围'))
-          for (const [v, label] of [['search', '备查'], ['read', '必送']]) {
-            left.push(h('button', {
-              class: 'wd-aw-rolebtn' + (item.role === v ? ' is-on' : ''), type: 'button', dataset: { awCardRole: v },
-              'aria-pressed': item.role === v ? 'true' : 'false',
-              title: v === 'read' ? '每轮固定送入（不靠关键词，受预算约束）' : '提问时在范围内按关键词找',
-              onClick: () => { if (item.role !== v) assistantScopeSetRole(session, kind, id, v) },
-            }, label))
-          }
+          left.push(h('span', { class: 'wd-aw-card-in', dataset: { awCardInScope: '1' } }, '已在来源'))
           left.push(h('button', {
-            class: 'wd-aw-ref-locate', type: 'button', dataset: { awCardScopeRemove: '1' }, title: '从这个会话的范围里移除',
+            class: 'wd-aw-ref-locate', type: 'button', dataset: { awCardScopeRemove: '1' }, title: '从这个会话的来源里移除',
             onClick: () => assistantScopeRemove(session, kind, id),
-          }, '移出范围'))
+          }, '移出来源'))
         } else {
           left.push(h('button', {
-            class: 'wd-btn wd-btn-sm', type: 'button', dataset: { awCardAddScope: 'search' }, title: '加入会话范围：提问时在范围内检索（默认）',
+            class: 'wd-btn wd-btn-sm', type: 'button', dataset: { awCardAddScope: 'search' }, title: '加入这个会话的来源，助手只读来源里的内容',
             onClick: () => assistantScopeAddPicked(session, [{ sourceType: kind, sourceId: id }], 'search'),
-          }, '＋ 加入范围'))
-          left.push(h('button', {
-            class: 'wd-btn wd-btn-sm', type: 'button', dataset: { awCardAddScope: 'read' }, title: '加入会话范围并设为必送：每轮固定送入（最多 12 项，受预算约束）',
-            onClick: () => assistantScopeAddPicked(session, [{ sourceType: kind, sourceId: id }], 'read'),
-          }, '＋ 必送'))
+          }, '＋ 加入来源'))
         }
       }
       if (typeof assistantAttachmentFromRef === 'function' && assistantAttachmentFromRef(ref) && session) {
@@ -403,9 +393,9 @@
         const attached = Array.isArray(st.attachments) && st.attachments.some(a => assistantAttachmentKey(a) === assistantAttachmentKey(assistantAttachmentFromRef(ref)))
         left.push(h('button', {
           class: 'wd-btn wd-btn-sm' + (attached ? ' is-on' : ''), type: 'button', dataset: { awCardAttach: '1' }, disabled: attached,
-          title: attached ? '这条已在「本轮附加」里，发送后自动清除' : '只给下一轮提问带上这条摘录；发送后自动清除，不改会话范围',
+          title: attached ? '这条已在「仅这一轮」里，发送后自动清除' : '只给下一轮提问带上这条摘录；发送后自动清除，不改会话范围',
           onClick: () => { assistantAttachmentAddRef(ref); render() },
-        }, attached ? '已在本轮' : '＋ 加入本轮'))
+        }, attached ? '已在仅这一轮' : '＋ 仅这一轮'))
       }
       const right = []
       const canLocate = ['chapter', 'plan', 'outline', 'note', 'annotation', 'ref', 'refFulltext'].includes(t) && !(t === 'refFulltext' && !materialPeekRefForAttachment(id))
@@ -473,7 +463,7 @@
           h('button', { class: 'wd-btn wd-btn-sm wd-aw-card-back', type: 'button', dataset: { awCardBack: '1' }, title: backLabel + '（Esc）', onClick: () => onBack() },
             ic('left', 13), h('span', null, backLabel)),
           h('span', { class: 'wd-aw-card-count', title: '右栏卡片栈' }, depth > 1 ? `${kindLabel} · 第 ${depth} 张` : `引用卡片 · ${kindLabel}`),
-          h('button', { class: 'wd-iconbtn wd-aw-card-close', type: 'button', dataset: { awCardClose: '1' }, title: '关闭卡片（回到' + (surface === 'studio' ? '范围账本' : '对话') + '）', 'aria-label': '关闭卡片', onClick: () => onClose() },
+          h('button', { class: 'wd-iconbtn wd-aw-card-close', type: 'button', dataset: { awCardClose: '1' }, title: '关闭卡片（回到' + (surface === 'studio' ? '来源列表' : '对话') + '）', 'aria-label': '关闭卡片', onClick: () => onClose() },
             ic('close', 14)),
         ),
         body,

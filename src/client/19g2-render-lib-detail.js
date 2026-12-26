@@ -502,6 +502,7 @@
       // 被引用于回链只在头部放一枚图标按钮（有回链时才渲染），不再占用正文下方的可视面积
       const headRefsHost = wantMedia ? h('div', { class: 'wd-note-headrefs' }) : null
 
+      const askBtn = st.id ? materialAskButton('note', st.id, '就这条问助手：打开助手并把这条笔记放进「仅这一轮」') : null
       const headNodes = [
         h('div', { class: 'wd-note-headmeta' },
           provPill,
@@ -509,6 +510,7 @@
           isNoteTruncated(note) ? h('span', { class: 'wd-note-flag is-err', title: '导入时只拿到一小段内容，可能被截断' }, '内容异常') : null,
         ),
         headRefsHost,
+        askBtn,
         aiMenuBtn,
         moreBtn,
       ]
@@ -519,7 +521,6 @@
         ...headNodes,
         h('button', { class: 'wd-iconbtn wd-note-close-btn', title: '关闭（Esc）', 'aria-label': '关闭笔记', onClick: () => backFn() }, ic('close', 14)),
       )
-
       const detailEl = h('div', { class: 'wd-lib-detail wd-note-detail', 'data-detail-kind': 'note', 'data-mode': 'edit' },
         headRow,
         h('div', { class: 'wd-lib-detail-body col wd-note-body' },
@@ -544,7 +545,6 @@
       if (wantMedia) hookNoteZoteroMedia(st, note, shotsHost, headRefsHost)
       return detailEl
     }
-
     /* —— 批注：右侧阅读与「转为笔记」 —— */
 
     /**

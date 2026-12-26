@@ -86,7 +86,7 @@
       return assistantStudioOpen()
     }
 
-    /** 新建对话：空会话自动把当前「在写」对象（章节 / 笔记）放进范围，作者随后可在右栏改。 */
+    /** 新建对话：写作上下文自动带入（不写来源）；当前对象是笔记时把该笔记勾进来源。 */
     async function assistantStudioNewSession() {
       const st = assistantV2State
       if (!S.data.project || !st.workspace || st.busy) return
@@ -275,7 +275,7 @@
       return renderPaneEdge(side, {
         open: assistantStudioColOpen(side),
         assist: false,
-        name: side === 'left' ? '对话列表' : '范围账本',
+        name: side === 'left' ? '对话列表' : '来源列表',
         className: 'wd-aw-st-edge',
         onClick: () => assistantStudioToggleCol(side),
       })
@@ -309,7 +309,7 @@
       }
       const btn = wrap.querySelector('.wd-aw-st-edge.is-' + side)
       if (!btn) return
-      const label = side === 'left' ? '对话列表' : '范围账本'
+      const label = side === 'left' ? '对话列表' : '来源列表'
       const key = side === 'left' ? '[' : ']'
       btn.setAttribute('aria-expanded', String(open))
       btn.setAttribute('aria-label', `${open ? '收起' : '展开'}${label}`)
@@ -321,7 +321,7 @@
       if (ico && typeof ICONS !== 'undefined' && ICONS[iconName]) ico.innerHTML = ICONS[iconName]
     }
 
-    /** 全屏工作台主体：三栏（左对话列表 / 中对话 / 右范围账本）。顶条由外层 .wd-app 单独渲染，这里不再重复渲染。
+    /** 全屏工作台主体：三栏（左对话列表 / 中对话 / 右来源列表）。顶条由外层 .wd-app 单独渲染，这里不再重复渲染。
      *  宽屏下左 / 右栏始终渲染（收起由 `.is-left-off` / `.is-right-off` 折叠宽度，保证展开 / 收起有过渡动画，边界把手在栏间与工作区边缘之间移动）；窄窗仍单栏。 */
     function renderAssistantStudio() {
       const st = assistantV2State

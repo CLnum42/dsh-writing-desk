@@ -198,16 +198,6 @@
       if (msg.model && msg.model.model) metaBits.push(String(msg.model.model))
       if (msg.at) metaBits.push(fmtTime(msg.at))
       const meta = metaBits.filter(Boolean).join(' · ')
-      // 全屏工作台：用户消息带参考时，给一个「本轮参考 N 条」入口，点开右栏回执段看那一轮
-      if (isUser && S.ui.assistantFull && Array.isArray(msg.refs) && msg.refs.length) {
-        const inc = msg.refs.filter(r => r && r.included === true).length
-        body.push(h('div', { class: 'wd-aw-msg-actions' },
-          h('button', {
-            class: 'wd-aw-msg-act', type: 'button', dataset: { awReceiptMsg: msg.id || '' }, title: '在右栏查看这一轮模型实际读到的片段',
-            onClick: () => assistantStudioPickReceipt(msg.id || ''),
-          }, `本轮参考 ${inc} 条`),
-        ))
-      }
       const showActions = editable || (!isUser && msg.content && !msg.error)
       if (showActions && String(msg.content || '').trim()) {
         const actions = [h('button', { class: 'wd-aw-msg-act', type: 'button', dataset: { awCopy: '1' }, title: '复制这条消息' + (meta ? ' · ' + meta : ''), onClick: () => assistantV2CopyMessage(msg) }, '复制')]

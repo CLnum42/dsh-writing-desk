@@ -40,7 +40,7 @@
       const inScope = scopePayload && scopePayload.bounded !== false
       const ok = await confirmDialog({
         title: '做关联分析？',
-        message: `问题：「${question.slice(0, 120)}」\n\n将只在${inScope ? '右侧「参考范围」里的素材' : '当前项目素材'}中检索片段，让模型列出「A ⇄ B + 关系 + 原文摘录」。\n\n每行摘录都会逐字核对：不是所引片段原文的行会被丢弃并计数；没有依据时写「未找到直接依据」。结果先存为成果卡，不改任何正文。`,
+        message: `问题：「${question.slice(0, 120)}」\n\n将只在${inScope ? '右侧「来源」里的素材' : '当前项目素材'}中检索片段，让模型列出「A ⇄ B + 关系 + 原文摘录」。\n\n每行摘录都会逐字核对：不是所引片段原文的行会被丢弃并计数；没有依据时写「未找到直接依据」。结果先存为成果卡，不改任何正文。`,
         confirmText: '开始分析',
       })
       if (!ok || !S.data.project) return
@@ -82,7 +82,7 @@
       if (!session || !st.workspace || st.busy || !S.data.project) return
       if (!requireModel()) return
       const items = assistantP2ScopeDigestItems(session)
-      if (!items.length) { toast('先在右侧「参考范围」里添加要整理的素材（笔记 / 批注 / 文献 / 章节 / 对话）', 'warn'); return }
+      if (!items.length) { toast('先在右侧「来源」里添加要整理的素材（笔记 / 批注 / 文献 / 章节 / 对话）', 'warn'); return }
       const curType = ASSISTANT_P2_DIGEST_TYPES.some(x => x[0] === S.ui.awStudio.digestType) ? S.ui.awStudio.digestType : 'keypoints'
       const typeSel = h('select', {
         class: 'wd-select wd-aw-digest-pick', 'aria-label': '整理方式', dataset: { awDigestType: '1' },

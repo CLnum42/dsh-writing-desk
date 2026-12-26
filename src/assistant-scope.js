@@ -101,7 +101,7 @@ export function normalizeAttachments(raw) {
     out.push({
       sourceType, sourceId,
       title: trimStr(r.title, 300) || (sourceType === 'chat' ? '对话片段' : '选中片段'),
-      locator: trimStr(r.locator, 160) || '本轮附加',
+      locator: trimStr(r.locator, 160) || '仅这一轮',
       excerpt,
       chars: excerpt.length,
     })
@@ -339,4 +339,29 @@ export function findInvalidCitations(raw, validCount) {
     if (!Number.isInteger(n) || n < 1 || n > cap) bad.push(`R${m[1]}`)
   }
   return [...new Set(bad)].slice(0, 20)
+}
+/** 范围条目未送入原因：给回执用的一句话诊断，并标明是否值得提示「改为每轮都读」。 */
+export function scopeMissesFor(sc, state, candidates, { matchedKeys = null, perSourceCapHit = null, maxIncluded = 6 } = {}) {
+  const out = []
+  if (!sc || !Array.isArray(sc.items) || !Array.isArray(candidates)) return out
+  for (const item of sc.items) {
+    const skey = `${item.kind}|${String(item.id)}`
+    if (candidates.some(c => c.included && c.sourceType === item.kind && String(c.sourceId) === String(item.id))) continue
+    const entry = state && state.byKey ? state.byKey.get(skey) : null
+    let reason = ''
+    if (!entry || entry.stale) reason = '选段定位失效'
+    else if (!entry.chunks || !entry.chunks.length) reason = '没有可读内容'
+    else {
+      const srcCands = candidates.filter(c => c.sourceType === item.kind && String(c.sourceId) === String(item.id))
+      if (srcCands.length || item.role === 'read') reason = `命中但超出 ${maxIncluded} 段上限`
+      else if (perSourceCapHit && perSourceCapHit.has(skey)) reason = `每来源已取满 ${perSourceCapHit.get(skey)} 段`
+      else if (matchedKeys && matchedKeys.has(skey)) reason = `命中但超出 ${maxIncluded} 段上限`
+      else reason = '关键词未命中'
+    }
+    out.push({
+      kind: item.kind, id: String(item.id), title: (entry && entry.title) || item.id, role: item.role, reason,
+      ...(item.loc ? { locKey: item.loc.label || '选段' } : {}),
+    })
+  }
+  return out
 }

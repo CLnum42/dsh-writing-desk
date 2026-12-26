@@ -165,6 +165,7 @@ function check(name, cond, extra) {
 {
   const studio = read('19zf-ai-studio.js')
   const scope = read('19zg-ai-scope.js')
+  const contextPanel = read('19zn-ai-context-panel.js')
   const center = read('19zh-ai-studio-center.js')
   const wchats = read('19zi-writing-chats.js')
   const rootSrc = read('20-render-root.js')
@@ -178,9 +179,10 @@ function check(name, cond, extra) {
   const ed1 = read('19u1-rich-chapter.js')
   const libChats = read('19ze-library-chats.js')
   const css4 = read('01d-styles-paper-rich.js')
-  check('P1：全屏工作台四个新模块已就位且各自职责有唯一拥有者（外壳 / 范围账本 / 中栏 / 写作对话）',
+  check('P1：全屏工作台四个新模块已就位且各自职责有唯一拥有者（外壳 / 极简来源面板 / 中栏 / 写作对话）',
     /function assistantStudioOpen\(/.test(studio) && /function renderAssistantStudio\(/.test(studio) && /function renderAssistantStudioTopbar\(/.test(studio)
-      && /function assistantScopeOfSession\(/.test(scope) && /function assistantStudioLedger\(/.test(scope) && /function assistantScopePatch\(/.test(scope)
+      && /function assistantScopeOfSession\(/.test(scope) && /function assistantScopePatch\(/.test(scope)
+      && /function assistantStudioLedger\(/.test(contextPanel) && /awSourcePane/.test(contextPanel) && !/assistantStudioContextHeader/.test(contextPanel)
       && /function assistantStudioCenter\(/.test(center) && /function assistantStudioComposer\(/.test(center) && /function assistantV2CollectChatStream\(/.test(center)
       && /function buildWritingChatsBody\(/.test(wchats) && /function writingOpenChatRef\(/.test(wchats) && /function writingFindRun\(/.test(wchats))
   check('P1：用户入口（顶栏「助手」/ ⌥⌘A）走全屏工作台；旧 toggleAssistantV2 保留为停靠层开关',

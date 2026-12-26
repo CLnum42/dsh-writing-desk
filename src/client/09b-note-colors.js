@@ -23,6 +23,22 @@
       return NOTE_COLOR_NAMES[key] || key
     }
 
+    /** 项目级批注颜色含义（项目设置里可选填写；空串表示没写）。 */
+    function noteColorMeaningOf(hex) {
+      const key = String(hex || '').trim().toLowerCase()
+      const map = S.data.project && S.data.project.colorMeanings
+      if (!key || !map || typeof map !== 'object') return ''
+      return String(map[key] || '').trim()
+    }
+
+    /** 颜色显示名 + 可选含义（给选择器筛选筹码 / 候选行副行复用）。 */
+    function noteColorDisplayOf(hex) {
+      const key = String(hex || '').trim().toLowerCase()
+      if (!key) return ''
+      const meaning = noteColorMeaningOf(key)
+      return meaning ? `${colorLabel(key)} · ${meaning}` : colorLabel(key)
+    }
+
     /** 一个纯色块（颜色只做视觉区分，不带语义）。 */
     function colorSwatch(hex, size = 10) {
       const key = String(hex || '').trim().toLowerCase()

@@ -4,7 +4,7 @@
      *   - role = 'search'（可检索）：只在检索时从这一来源里找；
      *   - bounded 为真且有条目时「只在本范围里找、只按本范围说」；空范围 = 不设范围（全项目可检索）。
      * 旧会话的 pins（钉住参考）在读取时并入范围（只读兼容）；下次保存范围后服务端清掉 pins。
-     * 右栏账本四段：范围 / 本轮实际送入 / 此前对话 / 项目约定。 */
+     * 右栏「本轮上下文」面板的模型与动作；渲染在 19zn。 */
 
     const ASSISTANT_SCOPE_KIND_LABELS = {
       chapter: '正文', plan: '规划', note: '笔记', annotation: '批注', ref: '文献', chat: '历史对话',
@@ -91,28 +91,79 @@
       return out
     }
 
-    /** 发给 /assistant/retrieve 的范围载荷；空范围返回 null（不设范围）。 */
-    function assistantScopePayload(session) {
-      // 只发会话显式保存的 scope（旧 pins 仍走 pins 参数；不把旧 pins 伪装成本轮 scope）
-      const raw = session && session.scope
-      if (!raw || typeof raw !== 'object' || !Array.isArray(raw.items)) return null
-      const sc = assistantScopeOfSession({ scope: raw })
-      if (!sc.items.length) return null
-      return { v: 1, bounded: sc.bounded !== false, items: sc.items.map(it => ({ kind: it.kind, id: it.id, role: it.role, ...(it.loc ? { loc: it.loc } : {}) })) }
+    /** 能否作为「来源」的研究笔记：批注与从对话存下来的 AI 对话摘录都不算来源。 */
+    function assistantSourceNoteEligible(n) { return !!n && n.kind !== 'zotero-annotation' && n.kind !== 'ai-chat' }
+
+    /** 当前已选来源（只保留仍存在且可作为来源的笔记；旧版批注 / 文献 / 对话 / 写作条目不再算来源）。 */
+    function assistantScopeSourceItems(session) {
+      const byId = new Map((Array.isArray(S.data.notes) ? S.data.notes : []).map(n => [String(n && n.id), n]))
+      return assistantScopeOfSession(session).items.filter(it => {
+        if (it.kind !== 'note') return false
+        const n = byId.get(String(it.id))
+        return assistantSourceNoteEligible(n)
+      })
     }
 
-    /** 由「本轮对象」生成新会话的初始范围：③ 章节带本章、笔记对象带该笔记、多节带各章；全稿 / 项目不设范围。 */
+    /** 发给 /assistant/retrieve 的范围载荷 = 勾选的研究笔记 + 当前写作上下文；都没有时返回 null（沿用全项目检索）。 */
+    function assistantScopePayload(session) {
+      const raw = session && session.scope
+      const rawNotes = raw && typeof raw === 'object' && Array.isArray(raw.items)
+        ? assistantScopeOfSession({ scope: raw }).items.filter(it => it.kind === 'note')
+        : []
+      const noteById = new Map((Array.isArray(S.data.notes) ? S.data.notes : []).map(n => [String(n && n.id), n]))
+      const notes = rawNotes.filter(it => assistantSourceNoteEligible(noteById.get(String(it.id))))
+      const object = typeof assistantV2CurrentObject === 'function' ? assistantV2CurrentObject() : null
+      const writing = typeof assistantWritingContextItems === 'function' ? assistantWritingContextItems(object) : []
+      const items = []
+      const seen = new Set()
+      const add = it => {
+        const key = it.kind + '|' + it.id
+        if (!it.id || seen.has(key) || items.length >= ASSISTANT_SCOPE_LIMIT) return
+        seen.add(key)
+        items.push(it)
+      }
+      for (const it of notes) add({ kind: 'note', id: it.id, role: it.role === 'read' ? 'read' : 'search', ...(it.loc ? { loc: it.loc } : {}) })
+      for (const it of writing) add({ kind: it.kind, id: it.id, role: 'search' })
+      if (!items.length) return null
+      // 来源只读所选笔记；写作上下文自动并入，不算来源。
+      return { v: 1, bounded: true, items }
+    }
+
+    /** 由「本轮对象」生成新会话的初始来源：只把笔记对象（或笔记组）当初选来源；章节 / 全稿的写作上下文自动带入，不写进来源。 */
     function assistantScopeFromObject(object) {
       const items = []
-      const push = (kind, id) => { if (id && !items.some(x => x.kind === kind && x.id === id)) items.push({ kind, id, role: 'search' }) }
+      const pushNote = id => {
+        const sid = String(id || '')
+        if (!sid || items.some(x => x.kind === 'note' && x.id === sid)) return
+        const n = (S.data.notes || []).find(x => x && String(x.id) === sid)
+        if (!assistantSourceNoteEligible(n)) return
+        items.push({ kind: 'note', id: sid, role: 'search' })
+      }
       if (object && typeof object === 'object') {
-        if (['chapter', 'subtree', 'selection'].includes(object.kind)) push('chapter', object.targetId)
-        else if (object.kind === 'chapters' && Array.isArray(object.targetIds)) for (const id of object.targetIds) push('chapter', id)
-        else if (object.kind === 'note') push('note', object.targetId)
-        else if (object.kind === 'note-group' && Array.isArray(object.targetIds)) for (const id of object.targetIds) push('note', id)
+        if (object.kind === 'note') pushNote(object.targetId)
+        else if (object.kind === 'note-group' && Array.isArray(object.targetIds)) for (const id of object.targetIds) pushNote(id)
       }
       if (!items.length) return null
       return { v: 1, bounded: true, items: items.slice(0, ASSISTANT_SCOPE_LIMIT) }
+    }
+
+    function assistantScopeKindLabel(kind) { return ASSISTANT_SCOPE_KIND_LABELS[kind] || '来源' }
+
+    /** 客户端统一素材显示名映射（与服务端 buildRetrievalIndex / scope preview 同一份规则）。 */
+    function assistantMaterialClientTitleMap() {
+      const flat = flattenOutline(S.data.outline || [])
+      const nums = numberingOf(S.data.outline || [])
+      const chapters = flat.map(({ node }) => ({ ...node, __num: (nums.get(node.id) || {}).number || '' }))
+      return buildMaterialTitleMap({ notes: S.data.notes || [], refs: S.data.refs || [], chapters })
+    }
+
+    /** 某个素材的统一显示名与质量元数据（OCR / 重复文献 / 颜色 / 页码）。 */
+    function assistantMaterialClientMeta(kind, id) {
+      const map = assistantMaterialClientTitleMap()
+      const key = kind === 'note' ? 'note' : kind === 'annotation' ? 'annotation' : kind === 'ref' ? 'ref' : (kind === 'chapter' || kind === 'plan') ? kind : ''
+      if (!key) return { title: '', meta: null }
+      const hit = map.get(`${key}|${String(id || '')}`) || null
+      return { title: hit ? hit.title : '', meta: hit }
     }
 
     /** 把范围条目解析成可读标题（优先用会话里旧 pins 带的标题，其次查已加载的项目数据）。 */
@@ -121,16 +172,23 @@
       if (kind === 'chapter' || kind === 'plan') {
         const hit = findChapter(S.data.outline || [], id)
         const name = hit && hit.node ? String(hit.node.title || '未命名章节') : ''
-        if (kind === 'plan') return name ? '规划 · ' + name : (title || '已删除的规划')
-        return name || title || '已删除的正文'
+        const displayed = (hit && hit.node) ? (assistantMaterialClientMeta(kind, id).title || name) : ''
+        if (kind === 'plan') return displayed ? '规划 · ' + displayed : (title || '已删除的规划')
+        return displayed || title || '已删除的正文'
       }
       if (kind === 'note' || kind === 'annotation') {
         const n = (S.data.notes || []).find(x => x && x.id === id)
-        return (n && String(n.title || '').trim()) || title || '已删除的' + (ASSISTANT_SCOPE_KIND_LABELS[kind] || '笔记')
+        if (n) {
+          const shown = assistantMaterialClientMeta(kind, id).title
+          if (shown) return shown
+          return String(n.title || '').trim() || title || '未命名' + (ASSISTANT_SCOPE_KIND_LABELS[kind] || '笔记')
+        }
+        return title || '已删除的' + (ASSISTANT_SCOPE_KIND_LABELS[kind] || '笔记')
       }
       if (kind === 'ref') {
         const r = (S.data.refs || []).find(x => x && (x.key === id || x.id === id))
-        return (r && String(r.title || '').trim()) || title || '已删除的文献'
+        if (r) return assistantMaterialClientMeta('ref', id).title || String(r.title || '').trim() || title || '已删除的文献'
+        return title || '已删除的文献'
       }
       if (kind === 'chat') {
         const list = (assistantV2State.workspace && Array.isArray(assistantV2State.workspace.sessions)) ? assistantV2State.workspace.sessions : []
@@ -140,21 +198,31 @@
       return title || String(id || '未命名')
     }
 
-    /** 范围的一行摘要（给中栏输入框下的细芯片用）。 */
+    /** 范围的一行摘要（给中栏输入框下的细芯片用）：只计研究笔记，写作上下文不计入来源。 */
     function assistantScopeSummary(session) {
-      const sc = assistantScopeOfSession(session)
-      if (!sc.items.length) return '未设范围 · 全项目可检索'
-      if (sc.bounded === false) return `范围 ${sc.items.length} 项 · 未限制（全项目可检索）`
-      const readCount = sc.items.filter(x => x.role === 'read').length
-      const locCount = sc.items.filter(x => x.loc).length
-      return `范围 ${sc.items.length} 项${readCount ? ` · 必送 ${readCount}` : ''}${locCount ? ` · 选段 ${locCount}` : ''}`
+      const items = assistantScopeSourceItems(session)
+      const atts = Array.isArray(assistantV2State.attachments) ? assistantV2State.attachments.length : 0
+      const object = typeof assistantV2CurrentObject === 'function' ? assistantV2CurrentObject() : null
+      const writing = typeof assistantWritingContextLabel === 'function' ? assistantWritingContextLabel(object) : ''
+      if (!items.length) return `${atts ? `仅这一轮 ${atts} 条 · ` : ''}${writing ? `写作上下文：${writing}` : '未设范围 · 全项目可检索'}`
+      const keys = new Set(items.map(x => 'note|' + x.id))
+      const locCount = items.filter(x => x.loc).length
+      return `${keys.size} 个来源${locCount ? ` · 选段 ${locCount}` : ''}${atts ? ` · 仅这一轮 ${atts}` : ''}`
     }
 
-    /** 保存范围到会话（PATCH）；成功后更新本地工作区并返回 true。next 为 null 表示清空范围。 */
-    async function assistantScopePatch(session, next) {
+    /** 范围改动的撤销快照（只保留最近一次；按会话 id 隔离）。 */
+    function assistantScopeCloneRawScope(session) {
+      const raw = session && session.scope && typeof session.scope === 'object' ? session.scope : null
+      return raw ? JSON.parse(JSON.stringify(raw)) : null
+    }
+
+    /** 保存范围到会话（PATCH）；成功后更新本地工作区并返回 true。next 为 null 表示清空范围。
+     *  opts.undoLabel：成功后记下本次改动前的快照，供右栏「撤销」；opts.clearUndo：撤销后清掉撤销条。 */
+    async function assistantScopePatch(session, next, opts) {
       const st = assistantV2State
       if (!session || !session.id || st.busy || !S.data.project) return false
       const pid = S.data.project.id
+      const before = assistantScopeCloneRawScope(session)
       st.busy = 'scope'
       st.error = ''
       try {
@@ -162,6 +230,12 @@
         if (!assistantV2SameProject(pid)) return false
         st.workspace = r.workspace
         st.scopePreview = null
+        if (S.ui.awStudio) {
+          if (opts && opts.clearUndo) S.ui.awStudio.scopeUndo = null
+          else if (opts && opts.undoLabel) {
+            S.ui.awStudio.scopeUndo = { sessionId: String(session.id), label: String(opts.undoLabel), scope: before }
+          }
+        }
         if (typeof assistantScopeSchedulePreview === 'function') assistantScopeSchedulePreview(assistantV2ActiveSession(), 120)
         return true
       } catch (e) {
@@ -169,7 +243,7 @@
         toast(st.error, 'err')
         return false
       } finally {
-        if (assistantV2SameProject(pid)) { st.busy = ''; render() }
+        if (assistantV2SameProject(pid)) { st.busy = ''; render(); if (typeof assistantSourceRepaint === 'function') assistantSourceRepaint() }
       }
     }
 
@@ -184,10 +258,11 @@
     function assistantScopeSetBounded(session, bounded) {
       const sc = assistantScopeOfSession(session)
       if (!sc.items.length) { toast('先添加范围条目，再开启「只在本范围检索」', 'warn'); return }
-      assistantScopePatch(session, assistantScopeNext(session, cur => ({ ...cur, bounded: !!bounded })))
+      assistantScopePatch(session, assistantScopeNext(session, cur => ({ ...cur, bounded: !!bounded })),
+        { undoLabel: bounded ? '开启只依据范围回答' : '关闭范围限定' })
     }
 
-    /** 切换某条目的读法（必送 / 备查）；必送超过上限时拒绝并提示。locKey 为空时作用于该来源的全部条目。 */
+    /** 切换某条目的读法（每轮都读 / 按问题查找）；每轮都读超过上限时拒绝并提示。locKey 为空时作用于该来源的全部条目。 */
     function assistantScopeSetRole(session, kind, id, role, locKey) {
       const sc = assistantScopeOfSession(session)
       const nextRole = role === 'read' ? 'read' : 'search'
@@ -196,11 +271,56 @@
         : locKey === '' ? !it.loc : assistantScopeItemKey(it).endsWith('|' + locKey))
       const readNow = sc.items.filter(x => x.role === 'read' && !hit(x)).length
       if (nextRole === 'read' && readNow + sc.items.filter(x => hit(x)).length > ASSISTANT_SCOPE_READ_LIMIT) {
-        toast(`必送最多 ${ASSISTANT_SCOPE_READ_LIMIT} 项，其余请设为备查`, 'warn')
+        toast(`「每轮都读」最多 ${ASSISTANT_SCOPE_READ_LIMIT} 项，其余请设为「按问题查找」`, 'warn')
         return
       }
       const next = sc.items.map(it => ({ kind: it.kind, id: it.id, role: hit(it) ? nextRole : it.role, ...(it.loc ? { loc: it.loc } : {}) }))
-      assistantScopePatch(session, { ...assistantScopePayload(session) || { v: 1, bounded: true, items: [] }, items: next })
+      assistantScopePatch(session, { ...assistantScopePayload(session) || { v: 1, bounded: true, items: [] }, items: next },
+        { undoLabel: nextRole === 'read' ? '改为每轮都读' : '改为按问题查找' })
+    }
+
+    /** 整组切换读法（每轮都读 ↔ 按问题查找）；「每轮都读」超过 12 项时拒绝并提示。 */
+    function assistantScopeSetGroupRole(session, fromRole, toRole) {
+      const sc = assistantScopeOfSession(session)
+      const from = fromRole === 'read' ? 'read' : 'search'
+      const to = toRole === 'read' ? 'read' : 'search'
+      if (from === to) return
+      const targets = sc.items.filter(it => it.role === from)
+      if (!targets.length) return
+      const readCount = sc.items.filter(it => it.role === 'read').length
+      if (to === 'read' && readCount + targets.length > ASSISTANT_SCOPE_READ_LIMIT) {
+        toast(`「每轮都读」最多 ${ASSISTANT_SCOPE_READ_LIMIT} 项，整组改为每轮都读会超出上限`, 'warn')
+        return
+      }
+      const items = sc.items.map(it => ({ kind: it.kind, id: it.id, role: it.role === from ? to : it.role, ...(it.loc ? { loc: it.loc } : {}) }))
+      assistantScopePatch(session, { v: 1, bounded: sc.bounded !== false, items },
+        { undoLabel: to === 'read' ? `整组改为每轮都读（${targets.length} 项）` : `整组改为按问题查找（${targets.length} 项）` })
+    }
+
+    /** 整组移出范围（整组为空则清空范围）；可撤销。 */
+    function assistantScopeRemoveGroup(session, role) {
+      const sc = assistantScopeOfSession(session)
+      const targetRole = role === 'read' ? 'read' : 'search'
+      const targets = sc.items.filter(it => it.role === targetRole)
+      if (!targets.length) return
+      const items = sc.items.filter(it => it.role !== targetRole).map(it => ({ kind: it.kind, id: it.id, role: it.role, ...(it.loc ? { loc: it.loc } : {}) }))
+      assistantScopePatch(session, items.length ? { v: 1, bounded: sc.bounded !== false, items } : null,
+        { undoLabel: `整组移出 ${targets.length} 项` })
+    }
+
+    /** 撤销最近一次范围改动（按当前会话隔离）。 */
+    async function assistantScopeUndoLast() {
+      const session = assistantV2ActiveSession()
+      const ui = S.ui.awStudio
+      const u = ui && ui.scopeUndo
+      if (!session || !session.id || !u || String(u.sessionId) !== String(session.id)) return
+      if (assistantV2State.busy) return
+      const label = u.label || '范围改动'
+      const ok = await assistantScopePatch(session, u.scope || null, { clearUndo: true })
+      if (ok) {
+        ui.rowMenu = ''
+        toast(`已撤销：${label}`)
+      }
     }
 
     function assistantScopeRemove(session, kind, id, locKey) {
@@ -209,7 +329,7 @@
         ? true
         : locKey === '' ? !it.loc : assistantScopeItemKey(it).endsWith('|' + locKey))
       const items = sc.items.filter(it => !isTarget(it)).map(it => ({ kind: it.kind, id: it.id, role: it.role, ...(it.loc ? { loc: it.loc } : {}) }))
-      assistantScopePatch(session, items.length ? { v: 1, bounded: sc.bounded !== false, items } : null)
+      assistantScopePatch(session, items.length ? { v: 1, bounded: sc.bounded !== false, items } : null, { undoLabel: '移出 1 项' })
     }
 
     /** 把选择器里勾选 / 选段的候选并入范围：同一来源只留一条（补选段合并 locator，读法保留原值）；超过 60 项截断。 */
@@ -241,251 +361,203 @@
         added++
       }
       if (!added) { toast('所选条目都已在范围里', 'warn'); return false }
-      const ok = await assistantScopePatch(session, { v: 1, bounded: sc.bounded !== false, items })
-      if (ok) toast(`已加入范围 ${added} 项${downgraded ? `（必送已满 ${ASSISTANT_SCOPE_READ_LIMIT} 项，其余按备查）` : ''}`)
+      const ok = await assistantScopePatch(session, { v: 1, bounded: sc.bounded !== false, items }, { undoLabel: `加入 ${added} 项` })
+      if (ok) toast(`已加入范围 ${added} 项${downgraded ? `（「每轮都读」已满 ${ASSISTANT_SCOPE_READ_LIMIT} 项，其余按「按问题查找」）` : ''}`)
       return ok
     }
 
-    /* ── 右栏账本渲染 ── */
-
-    function assistantScopeKindLabel(kind) { return ASSISTANT_SCOPE_KIND_LABELS[kind] || '来源' }
-
-    function assistantScopeAddButton(session) {
-      return h('button', {
-        class: 'wd-aw-scope-addbtn', type: 'button', dataset: { awScopeAdd: '1' },
-        title: '打开素材选择器：当前相关 / 搜索 / 选段下钻',
-        onClick: e => assistantPickerOpen(session, { anchor: e && e.currentTarget }),
-      }, '＋ 添加素材')
+    /** 选段标签拆成可逐个移除的胶囊：字符区间（ranges）与对话消息区间（msgs）统一编号。 */
+    function assistantScopeLocParts(loc) {
+      if (!loc) return []
+      const ranges = Array.isArray(loc.ranges) ? loc.ranges : []
+      const msgs = Array.isArray(loc.msgs) ? loc.msgs : []
+      const labels = String(loc.label || '').split(/[、,，]/).map(x => x.trim()).filter(Boolean)
+      const total = ranges.length + msgs.length
+      if (!total) return []
+      const exact = labels.length === total
+      return [
+        ...ranges.map((r, i) => ({ type: 'range', label: (exact && labels[i]) || `选段 ${i + 1}`, chars: Math.max(0, r.end - r.start), start: r.start, end: r.end })),
+        ...msgs.map((m, i) => ({ type: 'msg', label: (exact && labels[ranges.length + i]) || `消息 ${m[0]}–${m[1]}`, start: m[0], end: m[1] })),
+      ]
     }
 
-    function assistantStudioScopeRow(session, item) {
-      const title = assistantScopeResolveItem(item.kind, item.id, item.title)
-      const locKey = item.loc ? JSON.stringify(item.loc) : ''
-      const locLabel = item.loc ? String(item.loc.label || '已选段') : ''
-      const drillable = typeof assistantPickerDrillable === 'function' && assistantPickerDrillable(item.kind)
-      let stale = null
-      const pv = assistantV2State.scopePreview
-      if (pv && pv.key === assistantScopeViewKey(session) && pv.data && Array.isArray(pv.data.items)) {
-        const hit = pv.data.items.find(x => x.kind === item.kind && x.id === item.id && !!x.loc === !!item.loc)
-        if (hit && hit.stale) stale = hit
-      }
-      const openDrill = e => {
-        if (e && e.stopPropagation) e.stopPropagation()
-        assistantPickerOpen(session, { anchor: e && e.currentTarget, drill: { kind: item.kind, id: item.id, title } })
-      }
-      const nextRole = item.role === 'read' ? 'search' : 'read'
-      const roleBtn = h('button', {
-        class: 'wd-aw-scope-actbtn', type: 'button', dataset: { awScopeItemRole: `${item.kind}|${item.id}|${nextRole}` },
-        title: nextRole === 'read' ? '设为必送：每轮固定送入，不靠关键词（最多 12 项）' : '改为备查：提问时按关键词从这类材料里找',
-        onClick: e => { if (e && e.stopPropagation) e.stopPropagation(); assistantScopeSetRole(session, item.kind, item.id, nextRole, locKey) },
-      }, nextRole === 'read' ? '设为必送' : '改为备查')
-      const openTitle = e => {
-        if (e && e.stopPropagation) e.stopPropagation()
-        const ref = { sourceType: item.kind, sourceId: item.id, title, ...(item.loc ? { locator: locLabel } : {}) }
-        if (item.kind === 'chat') {
-          if (S.ui.assistantFull && typeof assistantStudioPickSession === 'function') assistantStudioPickSession(item.id)
-          return
-        }
-        if (typeof assistantCardOpen === 'function' && typeof assistantRefCardSupports === 'function' && assistantRefCardSupports(ref)) assistantCardOpen(ref, e && e.currentTarget)
-      }
-      return h('div', { class: 'wd-aw-scope-row' + (stale ? ' is-warn' : ''), dataset: { awScopeItem: `${item.kind}|${item.id}` } },
-        h('div', { class: 'wd-aw-scope-rowtop' },
-          h('span', { class: 'wd-aw-ref-kind' }, assistantScopeKindLabel(item.kind)),
-          h('button', { class: 'wd-aw-scope-title is-link', type: 'button', title: '在右栏看原文', onClick: openTitle }, title + (item.legacy ? '（旧钉住）' : '')),
-          h('button', {
-            class: 'wd-aw-scope-x', type: 'button', title: '移出范围', 'aria-label': `移出范围：${title}`, dataset: { awScopeRemove: `${item.kind}|${item.id}` },
-            onClick: e => { if (e && e.stopPropagation) e.stopPropagation(); assistantScopeRemove(session, item.kind, item.id, locKey) },
-          }, '×'),
-        ),
-        stale ? h('div', { class: 'wd-aw-scope-stale' },
-          `选段定位已失效${stale.staleReason ? '（' + stale.staleReason + '）' : ''}，本轮会跳过：`,
-          h('button', { class: 'wd-aw-scope-ext-btn', type: 'button', dataset: { awScopeReLoc: `${item.kind}|${item.id}` }, onClick: openDrill }, '重选段')) : null,
-        h('div', { class: 'wd-aw-scope-rowfoot' },
-          item.loc
-            ? h('span', { class: 'wd-aw-scope-rowloc', dataset: { awScopeLoc: locLabel }, title: '只把所选段落送入 / 纳入检索，其余部分不读' },
-                h('span', { class: 'wd-aw-scope-itemloc' }, `选段 · ${locLabel}`),
-                drillable ? h('button', { class: 'wd-aw-scope-linkbtn', type: 'button', title: '再选另外几节，合并进这条', dataset: { awScopeMoreLoc: `${item.kind}|${item.id}` }, onClick: openDrill }, '补选段') : null)
-            : h('span', { class: 'wd-aw-scope-rowsub' }, item.kind === 'chat' ? '所选消息' : '整篇'),
-          h('span', { class: 'wd-aw-scope-rowacts' },
-            !item.loc && drillable ? h('button', { class: 'wd-aw-scope-linkbtn', type: 'button', title: '只读这篇的某几节', dataset: { awScopePickLoc: `${item.kind}|${item.id}` }, onClick: openDrill }, '选段') : null,
-            roleBtn,
-          ),
-        ),
-      )
-    }
-
-    /** 范围列表按读法分组：必送（每轮固定送入）在上，备查（按问题关键词检索）在下。 */
-    function assistantStudioScopeGroup(session, role, items) {
-      const on = role === 'read'
-      return h('div', { class: 'wd-aw-scope-group', dataset: { awScopeGroup: role } },
-        h('div', { class: 'wd-aw-scope-grouphead' },
-          h('span', { class: 'wd-aw-scope-gname' }, on ? '必送' : '备查', h('span', { class: 'wd-aw-scope-gn' }, String(items.length))),
-          h('span', { class: 'wd-aw-scope-ghint' }, on ? '每轮固定送入' : '按问题关键词检索')),
-        h('div', { class: 'wd-aw-scope-list' }, ...items.map(it => assistantStudioScopeRow(session, it))),
-      )
-    }
-
-    function assistantStudioScopeSection(session) {
-      if (!session) {
-        return h('div', { class: 'wd-aw-led-sec-body' }, h('div', { class: 'wd-aw-led-hint' }, '还没有当前对话：新建一个对话后，再添加要参考的素材。'))
+    /** 移除某条素材的一个选段胶囊：其余选段保留重算 loc；只剩 0 段则退回「整篇」而不是删掉素材。 */
+    function assistantScopeRemoveLocPart(session, item, partIdx) {
+      if (!session || !item || !item.loc) return
+      const ranges = Array.isArray(item.loc.ranges) ? item.loc.ranges.slice() : []
+      const msgs = Array.isArray(item.loc.msgs) ? item.loc.msgs.slice() : []
+      const parts = assistantScopeLocParts(item.loc)
+      const removed = parts[partIdx]
+      if (!removed) return
+      if (removed.type === 'range') ranges.splice(partIdx, 1)
+      else msgs.splice(Math.max(0, partIdx - ranges.length), 1)
+      const remainLabels = parts.filter((_, i) => i !== partIdx).map(p => p.label)
+      let nextLoc = null
+      if (ranges.length || msgs.length) {
+        const label = remainLabels.join('、')
+        nextLoc = assistantScopeCopyLoc({
+          label: (remainLabels.length === ranges.length + msgs.length && label) ? label : (remainLabels[0] || '选段'),
+          ranges,
+          msgs: msgs.map(m => [m[0], m[1]]),
+        })
+        // assistantScopeCopyLoc 只认 {start,end,head} 对象；msgs 入参已经构造为对象形态
+        if (nextLoc) nextLoc = assistantScopeCopyLoc(nextLoc)
       }
       const sc = assistantScopeOfSession(session)
-      const items = sc.items
-      const readItems = items.filter(it => it.role === 'read')
-      const searchItems = items.filter(it => it.role !== 'read')
-      const bounded = items.length ? sc.bounded !== false : false
-      const toggle = h('label', { class: 'wd-aw-scope-bound' + (items.length ? '' : ' is-off'), title: items.length ? '开启后：只在范围里找资料，范围外的内容不会送进模型' : '还没有范围条目：当前全项目可检索' },
-        h('input', {
-          type: 'checkbox', checked: bounded, disabled: !items.length, dataset: { awScopeBound: '1' },
-          onChange: e => { if (e && e.target) assistantScopeSetBounded(session, !!e.target.checked) },
-        }),
-        h('span', null, '只在范围内检索与回答'),
-      )
-      const quick = items.length ? [] : assistantPickerQuickCandidates(session).filter(c => !assistantPickerInScope(session, c.kind, c.id))
-      const empty = !items.length ? h('div', { class: 'wd-aw-scope-empty', dataset: { awScopeEmpty: '1' } },
-        h('div', { class: 'wd-aw-scope-empty-t' }, '还没有参考材料'),
-        h('div', { class: 'wd-aw-scope-empty-s' }, '未设范围时，助手会从整个项目里检索。添加正文、笔记或文献后，只依据这些材料回答，范围外的内容不会送进模型。'),
-        quick.length ? h('button', {
-          class: 'wd-aw-scope-quick', type: 'button', dataset: { awScopeQuickAdd: '1' },
-          title: '把当前章节、规划、挂接笔记等一并加入范围（按备查）',
-          onClick: () => assistantScopeAddPicked(session, quick.map(c => ({ sourceType: c.kind, sourceId: c.id })), 'search'),
-        }, `一键加入当前相关（${quick.length} 项）`) : null,
-      ) : null
-      return h('div', { class: 'wd-aw-led-sec-body wd-aw-scope-sec' },
-        empty,
-        readItems.length ? assistantStudioScopeGroup(session, 'read', readItems) : null,
-        searchItems.length ? assistantStudioScopeGroup(session, 'search', searchItems) : null,
-        items.length ? h('div', { class: 'wd-aw-scope-optrow' }, toggle) : null,
-        items.length && sc.bounded === false ? h('div', { class: 'wd-aw-led-hint' }, '范围只作加权，仍会检索范围外的材料。') : null,
-        assistantPresetBarNode(session),
-        h('div', { class: 'wd-aw-scope-pre-head' }, h('span', null, '本轮将送入'), h('span', { class: 'wd-aw-scope-pre-tag' }, '发送前预检')),
-        h('div', { class: 'wd-aw-preflight-host', dataset: { awPreflightHost: '1' } }, assistantScopePreviewNode(session)),
-      )
-    }
-
-    /** 账本「本轮实际送入」：来自最近一条带 refs 回执的回答消息。 */
-    function assistantStudioReceiptSection(session) {
-      const latest = assistantV2RefMessage ? assistantV2RefMessage(session) : null
-      const msgs = session && Array.isArray(session.messages) ? session.messages : []
-      const pickedId = S.ui.assistantFull && S.ui.awStudio && S.ui.awStudio.receiptMsgId ? String(S.ui.awStudio.receiptMsgId) : ''
-      const picked = pickedId ? msgs.find(m => m && m.id === pickedId && Array.isArray(m.refs) && m.refs.length) || null : null
-      const target = picked || latest
-      const refs = target && Array.isArray(target.refs) ? target.refs : []
-      const included = refs.filter(r => r && r.included === true)
-      const omitted = refs.length - included.length
-      const chars = included.reduce((n, r) => n + (Number(r.chars) || 0), 0)
-      if (!refs.length) {
-        return h('div', { class: 'wd-aw-led-sec-body' }, h('div', { class: 'wd-aw-led-hint' }, '还没有发送过问题。发出后这里会列出这一轮模型实际读到的片段、字数与被省略的候选。'))
-      }
-      const cap = 8000
-      const ratio = Math.min(1, chars / cap)
-      const bar = h('div', { class: 'wd-aw-budget' + (ratio > 0.9 ? ' is-warn' : ''), role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': String(cap), 'aria-valuenow': String(chars), 'aria-label': '本轮参考预算' },
-        h('span', { class: 'wd-aw-budget-fill', style: { width: Math.round(ratio * 100) + '%' } }))
-      const citeNos = assistantV2RefCiteNumbers(refs)
-      const nodes = []
-      const attachCount = refs.filter(r => r && r.origin === 'attach').length
-      let attachHead = false
-      let normalHead = false
-      refs.forEach((r, i) => {
-        const isAttach = !!(r && r.origin === 'attach')
-        if (attachCount && isAttach && !attachHead) { attachHead = true; nodes.push(h('div', { class: 'wd-aw-ref-group' }, '本轮附加')) }
-        if (attachCount && !isAttach && !normalHead) { normalHead = true; nodes.push(h('div', { class: 'wd-aw-ref-group' }, '范围 / 检索')) }
-        nodes.push(assistantV2RefNode(r, citeNos[i]))
+      const items = sc.items.map(it => {
+        if (it.kind !== item.kind || it.id !== item.id) return { kind: it.kind, id: it.id, role: it.role, ...(it.loc ? { loc: it.loc } : {}) }
+        return { kind: it.kind, id: it.id, role: it.role, ...(nextLoc ? { loc: nextLoc } : {}) }
       })
-      return h('div', { class: 'wd-aw-led-sec-body' },
-        picked ? h('div', { class: 'wd-aw-receipt-turn' },
-          h('span', null, `正在看较早一轮的回执${target.at ? ' · ' + fmtTime(target.at) : ''}`),
-          h('button', { class: 'wd-linkbtn', type: 'button', dataset: { awReceiptBack: '1' }, onClick: () => { S.ui.awStudio.receiptMsgId = ''; render() } }, '回到最近一轮'),
-        ) : null,
-        h('div', { class: 'wd-aw-led-meta' }, `已送入 ${included.length} 段 · ${chars} 字 / 8,000${omitted ? ` · 省略 ${omitted}` : ''}`),
-        bar,
-        h('div', { class: 'wd-aw-ref-list' }, ...nodes),
-        h('div', { class: 'wd-aw-led-hint' }, '模型只看到这里标「已发送」的片段；回答里的 [R#] 与上面编号一一对应，点开可在右栏看原文。'),
-      )
+      const out = { v: 1, bounded: sc.bounded !== false, items }
+      assistantScopePatch(session, out, { undoLabel: '移除一个选段' }).then(ok => { if (ok) toast(nextLoc ? '已移除这个选段' : '已移除选段，整篇仍留在范围里') })
     }
 
-    /** 点中栏某条用户消息的「本轮参考 N 条」：右栏回到账本并显示那一轮的回执（不清空范围）。 */
-    function assistantStudioPickReceipt(msgId) {
-      if (!S.ui.assistantFull) return
-      const ui = S.ui.awStudio
-      ui.cardStack = []
-      ui.cardRestore = null
-      ui.receiptMsgId = String(msgId || '')
-      const restore = ui.cardRestore
-      void restore
+    /** 清掉预检里定位失效 / 无内容的范围条目（只清异常项，其余不动）。 */
+    function assistantScopeClearInvalid(session) {
+      if (!session) return
+      const pv = assistantV2State.scopePreview
+      if (!pv || pv.key !== assistantScopeViewKey(session) || !pv.data || !Array.isArray(pv.data.items)) {
+        toast('等预检完成后再清理', 'warn')
+        return
+      }
+      const bad = new Set(pv.data.items.filter(it => it && (it.stale || it.empty)).map(it => `${it.kind}|${it.id}`))
+      if (!bad.size) { toast('没有需要清理的异常条目'); return }
+      const sc = assistantScopeOfSession(session)
+      const items = sc.items
+        .filter(it => !bad.has(`${it.kind}|${it.id}`))
+        .map(it => ({ kind: it.kind, id: it.id, role: it.role, ...(it.loc ? { loc: it.loc } : {}) }))
+      assistantScopePatch(session, items.length ? { v: 1, bounded: sc.bounded !== false, items } : null, { undoLabel: `清理 ${bad.size} 项异常` }).then(ok => {
+        if (ok) toast(`已清理 ${bad.size} 个没有可读内容的条目`)
+      })
+    }
+
+    /* ── 右栏条目内联选段 / 「⋯」菜单 / 当前章节快捷范围 ── */
+
+    function assistantScopeRowMenuKey(session, item) {
+      if (!session || !item) return ''
+      const loc = item.loc ? JSON.stringify(item.loc) : ''
+      return `${session.id}|${item.kind}|${item.id}|${loc}`
+    }
+
+    /** 展开 / 收起某条范围的「⋯」动作菜单（一次只开一条）。 */
+    function assistantScopeRowMenuToggle(session, item) {
+      if (!session || !item || !S.ui.awStudio) return
+      const key = assistantScopeRowMenuKey(session, item)
+      S.ui.awStudio.rowMenu = S.ui.awStudio.rowMenu === key ? '' : key
       render()
     }
 
-    /** 账本「此前对话」：最近 8 轮随提问一并送入（与后端 prompt 口径一致）。 */
-    function assistantStudioHistorySection(session) {
-      const msgs = session && Array.isArray(session.messages) ? session.messages : []
-      const withContent = msgs.filter(m => m && (m.role === 'user' || m.role === 'assistant') && String(m.content || '').trim())
-      const lastQuestion = [...withContent].reverse().find(m => m.role === 'user')
-      const history = lastQuestion ? withContent.slice(0, withContent.indexOf(lastQuestion)).slice(-8) : []
-      if (!msgs.length) return h('div', { class: 'wd-aw-led-sec-body' }, h('div', { class: 'wd-aw-led-hint' }, '新会话：还没有此前的对话。'))
-      if (!history.length) {
-        return h('div', { class: 'wd-aw-led-sec-body' }, h('div', { class: 'wd-aw-led-hint' }, `这是第一轮（共 ${msgs.length} 条消息）。以后每轮会自动带上最近 8 轮对话作为上下文。`))
+    /** 右栏条目的「选段 / 补选段 / 重选段」：就地展开小节列表（不离开右栏）。 */
+    function assistantScopeInlineOpen(session, kind, id, title) {
+      if (!session || !session.id || !kind || !id || !S.data.project) return
+      const ui = S.ui.awStudio
+      const key = `${session.id}|${kind}|${id}`
+      const cur = ui.inlineLoc
+      ui.rowMenu = ''
+      if (cur && cur.key === key) { ui.inlineLoc = null; render(); return }
+      const st = {
+        key, sessionId: String(session.id), kind: String(kind), id: String(id),
+        title: String(title || assistantScopeResolveItem(kind, id) || '未命名'),
+        loading: true, error: '', sections: [], totalMessages: 0, chars: 0, page: 0,
       }
-      const rows = history.map(m => h('div', { class: 'wd-aw-led-histrow' },
-        h('span', { class: 'wd-aw-led-histrole' }, m.role === 'user' ? '作者' : '助手'),
-        h('span', { class: 'wd-aw-led-histtext' }, String(m.content || '').replace(/\s+/g, ' ').slice(0, 120)),
-      ))
-      return h('div', { class: 'wd-aw-led-sec-body' },
-        h('div', { class: 'wd-aw-led-meta' }, `最近 ${history.length} 轮对话会随本轮提问一并送入`),
-        h('div', { class: 'wd-aw-led-histlist' }, ...rows),
-        h('div', { class: 'wd-aw-led-hint' }, '只带最近 8 轮、每轮截前 500 字；更早的内容可用左栏回到那段对话，或让它重整成笔记。'),
-      )
+      ui.inlineLoc = st
+      render()
+      const pid = S.data.project.id
+      assistantSourceStructureRequest(pid, kind, id).then(r => {
+        if (ui.inlineLoc !== st || !assistantV2SameProject(pid)) return
+        const s = r && r.structure
+        if (!s) throw new Error('没有返回可选段')
+        st.sections = Array.isArray(s.sections) ? s.sections : []
+        st.totalMessages = Number(s.totalMessages) || 0
+        st.chars = Number(s.chars) || 0
+        st.loading = false
+        if (!st.sections.length) st.error = '这份材料没有可拆分的小节 / 页段，可直接整篇保留'
+        render()
+      }).catch(e => {
+        if (ui.inlineLoc !== st) return
+        st.loading = false
+        st.error = (e && e.message) || String(e)
+        render()
+      })
     }
 
-    /** 账本「项目约定」：已确认的写作约定（M#）；可打开原弹窗管理。 */
-    function assistantStudioConventionsSection() {
-      const list = Array.isArray(assistantV2State.memories) ? assistantV2State.memories.filter(m => m && String(m.text || '').trim()) : []
-      const head = h('div', { class: 'wd-aw-led-row' },
-        h('span', { class: 'wd-aw-led-meta' }, list.length ? `已确认 ${list.length} 条 · 随每轮送入` : '还没有项目约定'),
-        h('button', { class: 'wd-aw-mini-btn', type: 'button', dataset: { awMemOpen: '1' }, title: '查看 / 编辑项目约定', onClick: () => assistantV2OpenMemoryDialog() }, '管理…'))
-      return h('div', { class: 'wd-aw-led-sec-body' }, head,
-        list.length ? h('div', { class: 'wd-aw-led-histlist' }, ...list.slice(0, 12).map(m => h('div', { class: 'wd-aw-led-histrow' },
-          h('span', { class: 'wd-aw-led-histrole' }, '约定'),
-          h('span', { class: 'wd-aw-led-histtext' }, String(m.text || '').replace(/\s+/g, ' ').slice(0, 120)),
-        ))) : h('div', { class: 'wd-aw-led-hint' }, '角色、术语、写作要求等约定会随每轮送入，但它不是证据；需要改口径时写进这里。'),
-      )
+    function assistantScopeInlineClose() {
+      if (!S.ui.awStudio) return
+      S.ui.awStudio.inlineLoc = null
+      render()
     }
 
-    function assistantStudioLedgerSection(key, title, meta, body, open, headAction) {
-      const head = key === 'scope'
-        ? h('div', { class: 'wd-aw-led-sec-h wd-aw-scope-head' },
-            h('span', { class: 'wd-aw-led-sec-t' }, title),
-            h('span', { class: 'wd-aw-led-sec-n' }, meta),
-            headAction || null)
-        : h('button', {
-            class: 'wd-aw-led-sec-h', type: 'button', 'aria-expanded': open ? 'true' : 'false', dataset: { awLedToggle: key },
-            onClick: () => {
-              const st = S.ui.awStudio
-              if (key === 'receipt') st.receiptOpen = !st.receiptOpen
-              else if (key === 'history') st.historyOpen = !st.historyOpen
-              else if (key === 'conventions') st.conventionOpen = !st.conventionOpen
-              render()
-            },
-          },
-          h('span', { class: 'wd-aw-led-sec-t' }, title),
-          h('span', { class: 'wd-aw-led-sec-n' }, meta),
-          h('span', { class: 'wd-aw-led-sec-caret', 'aria-hidden': 'true' }, open ? '▴' : '▾'),
-        )
-      return h('section', { class: 'wd-aw-led-sec' + (open ? '' : ' is-closed'), dataset: { awLedSec: key } }, head, open ? body : null)
+    function assistantScopeInlinePage(delta) {
+      const st = S.ui.awStudio && S.ui.awStudio.inlineLoc
+      if (!st) return
+      const pages = Math.max(1, Math.ceil(st.sections.length / 40))
+      st.page = Math.max(0, Math.min(pages - 1, (Number(st.page) || 0) + delta))
+      render()
     }
 
-    /** 全屏工作台右栏：上下文账本（参考范围 / 本轮实际送入 / 此前对话 / 项目约定）。 */
-    function assistantStudioLedger(session) {
-      const st = S.ui.awStudio
+    /** 内联选段勾选：加入 / 移除一个选段区间并立即 PATCH 保存；全部取消 = 回到整篇。 */
+    function assistantScopeInlineToggleSection(session, item, sec) {
+      const st = S.ui.awStudio && S.ui.awStudio.inlineLoc
+      if (!session || !item || !sec || !st) return
+      if (st.sessionId !== String(session.id) || st.kind !== item.kind || st.id !== item.id) return
+      if (assistantV2State.busy) { toast('正在保存上一步，请稍候再选', 'warn'); return }
       const sc = assistantScopeOfSession(session)
-      const readCount = sc.items.filter(x => x.role === 'read').length
-      assistantScopeSchedulePreview(session, 200)
-      return h('aside', { class: 'wd-aw-st-right', dataset: { awCol: 'right' }, 'aria-label': '上下文范围与账本' },
-        h('div', { class: 'wd-aw-led' },
-          assistantStudioLedgerSection('scope', '参考范围', sc.items.length ? `${sc.items.length} 项${readCount ? ` · 必送 ${readCount}` : ''}` : '未添加', assistantStudioScopeSection(session), true, session ? assistantScopeAddButton(session) : null),
-          assistantStudioLedgerSection('receipt', '本轮实际送入', '回执', assistantStudioReceiptSection(session), st.receiptOpen !== false),
-          assistantStudioLedgerSection('history', '此前对话', '最近 8 轮', assistantStudioHistorySection(session), st.historyOpen === true),
-          assistantStudioLedgerSection('conventions', '项目约定', 'M#', assistantStudioConventionsSection(), st.conventionOpen === true),
-        ),
-      )
+      const locKey = item.loc ? JSON.stringify(item.loc) : ''
+      const cur = sc.items.find(it => it.kind === item.kind && it.id === item.id && (it.loc ? JSON.stringify(it.loc) : '') === locKey)
+      if (!cur) return
+      const isChat = cur.kind === 'chat'
+      const ranges = cur.loc && Array.isArray(cur.loc.ranges) ? cur.loc.ranges.map(r => ({ ...r })) : []
+      const msgs = cur.loc && Array.isArray(cur.loc.msgs) ? cur.loc.msgs.map(m => m.slice()) : []
+      if (isChat) {
+        const from = Math.floor(Number(sec.from) || 0)
+        const to = Math.floor(Number(sec.to) || 0)
+        const idx = msgs.findIndex(m => Number(m[0]) === from && Number(m[1]) === to)
+        if (idx >= 0) msgs.splice(idx, 1)
+        else if (from >= 1 && to >= from) msgs.push([from, to])
+      } else {
+        const start = Math.floor(Number(sec.start) || 0)
+        const end = Math.floor(Number(sec.end) || 0)
+        const idx = ranges.findIndex(r => Number(r.start) === start && Number(r.end) === end)
+        if (idx >= 0) ranges.splice(idx, 1)
+        else if (end > start) ranges.push({ start, end, head: String(sec.head || '').slice(0, 80) })
+      }
+      ranges.sort((a, b) => Number(a.start) - Number(b.start) || Number(a.end) - Number(b.end))
+      msgs.sort((a, b) => Number(a[0]) - Number(b[0]) || Number(a[1]) - Number(b[1]))
+      const titleForRange = r => { const hit = st.sections.find(s => Number(s.start) === Number(r.start) && Number(s.end) === Number(r.end)); return hit ? String(hit.title || '') : '' }
+      const titleForMsg = m => { const hit = st.sections.find(s => Number(s.from) === Number(m[0]) && Number(s.to) === Number(m[1])); return hit ? String(hit.title || '') : '' }
+      const labels = [...ranges.map(titleForRange).filter(Boolean), ...msgs.map(titleForMsg).filter(Boolean)]
+      if (ranges.some(r => !titleForRange(r)) || msgs.some(m => !titleForMsg(m))) labels.push('其他选段')
+      const nextLoc = (ranges.length || msgs.length)
+        ? assistantScopeCopyLoc({ label: labels.join('、').slice(0, 120), ranges, msgs })
+        : null
+      const items = sc.items.map(it => {
+        if (it.kind !== cur.kind || it.id !== cur.id) return { kind: it.kind, id: it.id, role: it.role, ...(it.loc ? { loc: it.loc } : {}) }
+        if ((it.loc ? JSON.stringify(it.loc) : '') !== locKey) return { kind: it.kind, id: it.id, role: it.role, ...(it.loc ? { loc: it.loc } : {}) }
+        return { kind: it.kind, id: it.id, role: it.role, ...(nextLoc ? { loc: nextLoc } : {}) }
+      })
+      assistantScopePatch(session, { v: 1, bounded: sc.bounded !== false, items }, { undoLabel: nextLoc ? '调整选段' : '取消选段，保留整篇' })
+    }
+
+    /** 「写作上下文」控件切换对象：写作对象（章节 / 全稿）不写来源（会自动带入）；只有笔记对象同步勾进来源。 */
+    async function assistantScopeSyncObject(session, object) {
+      if (!session || !session.id || !object) return false
+      const sc = assistantScopeOfSession(session)
+      const noteById = new Map((S.data.notes || []).map(x => [String(x && x.id), x]))
+      const items = sc.items.filter(it => it.kind === 'note' && assistantSourceNoteEligible(noteById.get(String(it.id))))
+        .map(it => ({ kind: 'note', id: it.id, role: it.role, ...(it.loc ? { loc: it.loc } : {}) }))
+      let changed = false
+      const add = id => {
+        const sid = String(id || '')
+        if (!sid || items.length >= ASSISTANT_SCOPE_LIMIT) return
+        if (items.some(x => x.kind === 'note' && x.id === sid)) return
+        const n = noteById.get(sid)
+        if (!assistantSourceNoteEligible(n)) return
+        items.push({ kind: 'note', id: sid, role: 'search' })
+        changed = true
+      }
+      if (object.kind === 'note') add(object.targetId)
+      else if (object.kind === 'note-group' && Array.isArray(object.targetIds)) for (const id of object.targetIds) add(id)
+      else return false
+      if (!changed) return false
+      return assistantScopePatch(session, { v: 1, bounded: true, items }, { undoLabel: '把笔记加入来源' })
     }

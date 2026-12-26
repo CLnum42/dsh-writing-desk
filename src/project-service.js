@@ -6,6 +6,7 @@ import { flattenOutline } from './outline.js'
 import { sanitizeNoteOrder, sanitizeNoteRank } from './note-order.js'
 import { normalizeTerminology } from './shared/text-health.js'
 import { normalizeStyleProfile, normalizeStyleProfileLibrary } from './shared/style-profiles.js'
+import { normalizeColorMeanings } from './shared/assistant-material-meta.js'
 
 const ROOT_COLLECTION_NAME = '写作项目'
 
@@ -59,6 +60,7 @@ export async function createProjectRecord(store, zotero, body) {
     aiTone: sanitizeAiText(body.aiTone, 500),
     aiTerminology: sanitizeAiText(body.aiTerminology, 1000),
     terminology: normalizeTerminology(body.terminology),
+    colorMeanings: normalizeColorMeanings(body.colorMeanings),
     styleProfile: normalizeStyleProfile(body.styleProfile && typeof body.styleProfile === 'object' ? body.styleProfile : { basedOn: 'zh-journal-gb7714' }),
     meta: {
       docKind: sanitizeAiText((body.meta && body.meta.docKind) || '', 40),
@@ -96,7 +98,7 @@ export async function createProjectRecord(store, zotero, body) {
 
 /** 更新项目设置：校验归档只读、字段白名单与整理顺序，直接修改 project 对象（调用方保存）。 */
 export function applyProjectPatch(store, id, project, body) {
-  const contentFields = ['name', 'docTitle', 'subtitle', 'titleEn', 'citationStyle', 'includeSubcollections', 'model', 'noteOrder', 'noteRank', 'aiTone', 'aiTerminology', 'terminology', 'styleProfile', 'styleProfilePreset', 'styleProfiles', 'meta']
+  const contentFields = ['name', 'docTitle', 'subtitle', 'titleEn', 'citationStyle', 'includeSubcollections', 'model', 'noteOrder', 'noteRank', 'aiTone', 'aiTerminology', 'terminology', 'colorMeanings', 'styleProfile', 'styleProfilePreset', 'styleProfiles', 'meta']
   const touchesContent = contentFields.some(k => Object.prototype.hasOwnProperty.call(body, k))
   const unarchiving = Object.prototype.hasOwnProperty.call(body, 'archivedAt') && body.archivedAt === null
   if (project.archivedAt && touchesContent && !unarchiving) {
@@ -128,6 +130,7 @@ export function applyProjectPatch(store, id, project, body) {
   if (typeof body.aiTone === 'string') project.aiTone = sanitizeAiText(body.aiTone, 500)
   if (typeof body.aiTerminology === 'string') project.aiTerminology = sanitizeAiText(body.aiTerminology, 1000)
   if (Object.prototype.hasOwnProperty.call(body, 'terminology')) project.terminology = normalizeTerminology(body.terminology)
+  if (Object.prototype.hasOwnProperty.call(body, 'colorMeanings')) project.colorMeanings = normalizeColorMeanings(body.colorMeanings)
   if (body.styleProfile && typeof body.styleProfile === 'object' && !Array.isArray(body.styleProfile)) {
     project.styleProfile = normalizeStyleProfile(body.styleProfile)
   } else if (body.styleProfilePreset && typeof body.styleProfilePreset === 'string') {

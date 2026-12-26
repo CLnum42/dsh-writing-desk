@@ -163,6 +163,23 @@
           ),
           h('div', { class: 'wd-set-field' }, h('label', null, '基金 / 项目资助（可选）'), fundIn),
         ]))
+        const curMeanings = proj.colorMeanings && typeof proj.colorMeanings === 'object' ? proj.colorMeanings : {}
+        const meaningInputs = MATERIAL_COLOR_MEANING_PALETTE.map(({ hex, label }) => {
+          const inp = mkInput(curMeanings[hex] || '', '可选：一句含义，如 核心证据 / 待核对（最多 40 字）', { projectColorMeaningInput: '1', colorHex: hex }, { maxlength: '40' })
+          wireText(inp, v => {
+            const next = { ...(S.data.project && S.data.project.colorMeanings || {}) }
+            const val = String(v || '').trim().slice(0, 40)
+            if (val) next[hex] = val
+            else delete next[hex]
+            return patchProject({ colorMeanings: next }, '颜色含义已保存')
+          }, { delay: 500 })
+          return h('div', { class: 'wd-set-field', dataset: { colorMeaningRow: hex } },
+            h('label', { class: 'wd-color-meaning-label' }, colorSwatch(hex, 10), label), inp)
+        })
+        frag.appendChild(sec('批注颜色含义（可选）', [
+          h('div', { class: 'wd-set-row-d' }, '给 5 种常用批注颜色各写一句含义（可不填）；写了的颜色会在助手素材选择器里显示含义并作为筛选提示，只做提示、不改变批注本身。'),
+          h('div', { class: 'wd-set-grid2' }, ...meaningInputs),
+        ]))
         frag.appendChild(sec('计划与体例', [
           h('div', { class: 'wd-set-grid2' },
             h('div', { class: 'wd-set-field' }, h('label', null, '计划完成日期'), dueIn),

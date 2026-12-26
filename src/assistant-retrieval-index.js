@@ -9,8 +9,9 @@ import { flattenOutline, numberingOf } from './outline.js'
 import { notePreviewText } from './util.js'
 import { creatorNames, refYear } from './citations.js'
 import { planningPlainText } from './shared/rich-text.js'
+import { buildMaterialTitleMap, materialTitleOf, materialMetaOf } from './shared/assistant-material-meta.js'
 
-export const RETRIEVAL_VERSION = 'r8-chat-fulltext'
+export const RETRIEVAL_VERSION = 'r9-material-meta'
 export const RETRIEVAL_CHUNK_CHARS = 600
 export const RETRIEVAL_OVERLAP_CHARS = 80
 export const RETRIEVAL_MAX_PER_SOURCE = 2
@@ -151,6 +152,12 @@ function chatDateOf(session) {
 export function buildRetrievalIndex({ chapters = [], notes = [], refs = [], sessions = [] } = {}) {
   const chunks = []
   const seen = new Set()
+  const flatForTitles = flattenOutline(chapters)
+  const numsForTitles = numberingOf(chapters)
+  const titleMap = buildMaterialTitleMap({
+    notes, refs,
+    chapters: flatForTitles.map(x => ({ ...x.node, __num: (numsForTitles.get(x.node.id) || {}).number || '' })),
+  })
   const stats = { chapter: 0, plan: 0, outline: 0, note: 0, annotation: 0, ref: 0, chat: 0, sources: 0 }
   const push = (sourceType, sourceId, title, text, locatorBase, extras = null) => {
     if (!sourceId) return
@@ -178,21 +185,27 @@ export function buildRetrievalIndex({ chapters = [], notes = [], refs = [], sess
     if (Array.isArray(note.tags) && note.tags.includes('AI 整理')) continue
     const kind = note.kind === 'zotero-annotation' ? 'annotation' : 'note'
     const fulltext = isFulltextNote(note)
+    const meta = materialMetaOf(titleMap, kind, note.id)
+    const displayTitle = materialTitleOf(titleMap, kind, note.id, note.title || '未命名笔记')
+    const quality = meta && meta.ocrNoise ? { ocrNoise: true } : null
+    const colorExtras = meta && kind === 'annotation'
+      ? { sourceColor: meta.color || '', ...(meta.page ? { page: meta.page } : {}) }
+      : null
     // 全文笔记保留原始换行 / 小标题 / [p.N] 页标（notePreviewText 会把它们压成一行，页与节就定位不到了）
     const rawText = fulltext ? cleanText(note.content) : ''
     const text = fulltext && rawText.trim() && !/^\s*</.test(rawText.trim()) ? rawText : notePreviewText(note.content, Infinity)
     if (fulltext) {
       const marks = fulltextMarks(text)
-      push(kind, note.id, note.title || '未命名笔记', text, '字符', start => {
+      push(kind, note.id, displayTitle, text, '字符', start => {
         const at = fulltextLocatorAt(marks, start)
-        const out = { fulltext: true }
+        const out = { fulltext: true, ...(quality || {}), ...(colorExtras || {}) }
         if (at.label) out.pageLabel = at.label
         if (at.page != null) out.page = at.page
         if (at.section) out.section = at.section
         return out
       })
     } else {
-      push(kind, note.id, note.title || '未命名笔记', text, '字符')
+      push(kind, note.id, displayTitle, text, '字符', { ...(quality || {}), ...(colorExtras || {}) })
     }
   }
   for (const ref of Array.isArray(refs) ? refs : []) {
@@ -200,7 +213,9 @@ export function buildRetrievalIndex({ chapters = [], notes = [], refs = [], sess
     const id = String(ref.key || ref.id || '').trim()
     if (!id) continue
     const built = refProfileOf(ref)
-    push('ref', id, built.title, built.text, ref.abstractNote ? '摘要 / 字符' : '题录 / 字符')
+    const meta = materialMetaOf(titleMap, 'ref', id)
+    const displayTitle = materialTitleOf(titleMap, 'ref', id, built.title)
+    push('ref', id, displayTitle, built.text, ref.abstractNote ? '摘要 / 字符' : '题录 / 字符', meta && meta.duplicateRef ? { duplicateRef: true } : null)
   }
   // 历史对话：最近的 ≤100 个会话；用户消息最多 600 字、助手回答最多 1,500 字；总量 ≤200 万字
   const chatSessions = (Array.isArray(sessions) ? sessions : [])
@@ -226,12 +241,11 @@ export function buildRetrievalIndex({ chapters = [], notes = [], refs = [], sess
       if (stats.chat === before) continue
     }
   }
-  const flat = flattenOutline(chapters)
-  const nums = numberingOf(chapters)
+  const flat = flatForTitles
+  const nums = numsForTitles
   for (const { node } of flat) {
     if (!node || !node.id) continue
-    const num = nums.get(node.id)
-    const name = `${num ? num.number + ' ' : ''}${node.title || '未命名章节'}`
+    const name = materialTitleOf(titleMap, 'chapter', node.id, node.title || '未命名章节')
     if (String(node.draft || '').trim()) push('chapter', node.id, name, node.draft, '字符')
     const planText = planPlainOf(node)
     if (planText) push('plan', node.id, `规划 · ${name}`, planText, '字符')

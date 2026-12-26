@@ -110,18 +110,19 @@
           left: true,             // 三栏工作台：左栏（对话列表）是否展开
           right: true,            // 三栏工作台：右栏（范围账本）是否展开
           narrow: 'center',       // 窄窗（<980）只显示一栏：'left' | 'center' | 'right'
-          scopeKind: 'all',       // 范围添加弹窗：'all' | 'chapter' | 'note' | 'annotation' | 'ref' | 'plan'
-          scopeQuery: '',         // 范围添加弹窗：搜索词
-          scopeRole: 'search',    // 范围添加弹窗：新选中条目的默认读法：'search' 可检索 | 'read' 精读
-          receiptOpen: true,      // 账本「本轮实际送入」是否展开
-          historyOpen: false,     // 账本「此前对话」是否展开
-          conventionOpen: false,  // 账本「项目约定」是否展开
+          sourceQuery: '',        // 右栏来源列表：本地搜索词（含笔记全文）
+          sourceExpanded: {},     // 右栏来源列表：已展开的笔记分组（按所属文献 / 原文件；默认折叠）
+          sourceOnlySelected: false, // 右栏来源列表：只看已选笔记
+          sourceQueue: null,      // 来源勾选串行保存队列（Promise，内部）
           focusComposer: false,   // 下一次渲染后把焦点交给中栏输入框（打开 / 新建 / 切换会话时）
           digestType: 'keypoints', // P2 素材整理类型（keypoints / group / argument / duplicate / outline）
           cardStack: [],          // 右栏引用卡片栈（栈顶显示；关闭即恢复范围账本）；元素是回执/来源 ref 对象
           cardRestore: null,      // 打开卡片前的右栏快照：{ right, narrow, ledgerTop }；关闭时原样恢复
           receiptMsgId: '',       // 账本回执当前查看的是哪一条用户消息（'' = 最近一轮）
           pickerOpen: false,      // 上下文选择器（19zl）是否打开（仅用于 aria / 焦点标记）
+          rowMenu: '',            // 右栏范围条目展开的「⋯」菜单键：sessionId|kind|id|locKey
+          inlineLoc: null,        // 右栏条目内联选段面板：{ key, sessionId, kind, id, title, loading, error, sections, totalMessages, chars, page }
+          scopeUndo: null,        // 最近一次范围改动的撤销快照：{ sessionId, label, scope }
         },
       },
       transient: {
@@ -322,6 +323,7 @@
       cache: {
         fileText: {},             // fileId -> 提取出的文本（懒加载）
         noteFull: {},             // noteId -> 笔记全文（列表里只有 120 字预览）
+        noteFullPending: new Map(), // noteId -> 进行中的全文请求，避免同一笔记并发重复拉取
         writingActivity: null,    // 首页写作记录：GET /data/writing-activity 的跨项目聚合缓存
         writingActivityAt: 0,     // 上次拉取时间戳
         writingActivityError: '', // 上次拉取失败信息（有缓存时不覆盖显示）

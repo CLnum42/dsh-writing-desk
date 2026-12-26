@@ -8,6 +8,7 @@ import { flattenOutline, numberingOf } from './outline.js'
 import { notePreviewText } from './util.js'
 import { cleanText, cleanLabel, planPlainOf } from './assistant-retrieval-index.js'
 import { rankRetrievalChunks } from './assistant-retrieval.js'
+import { buildMaterialTitleMap, materialTitleOf } from './shared/assistant-material-meta.js'
 
 const MAX_STRUCTURE_SECTIONS = 160
 const MAX_PARA_CHARS = 1500
@@ -110,6 +111,7 @@ export function buildSourceStructure(data, kind, id) {
   const chapters = Array.isArray(data && data.chapters) ? data.chapters : []
   const sessions = Array.isArray(data && data.sessions) ? data.sessions : []
   if (!sid) return null
+  const titleMap = buildMaterialTitleMap({ notes, refs: Array.isArray(data && data.refs) ? data.refs : [], chapters })
   if (k === 'note' || k === 'annotation') {
     const note = notes.find(n => n && n.id === sid)
     if (!note) return null
@@ -117,7 +119,7 @@ export function buildSourceStructure(data, kind, id) {
     const rawText = fulltext ? cleanText(note.content) : ''
     const text = fulltext && rawText.trim() && !/^\s*</.test(rawText.trim()) ? rawText : notePreviewText(note.content, Infinity)
     const sections = splitTextSections(text, { fulltext })
-    return { kind: k, id: sid, title: String(note.title || '未命名笔记'), chars: text.length, fulltext, supported: true, sections }
+    return { kind: k, id: sid, title: materialTitleOf(titleMap, k, sid, note.title || '未命名笔记'), chars: text.length, fulltext, supported: true, sections }
   }
   if (k === 'chapter' || k === 'plan' || k === 'outline') {
     const node = findChapterNode(chapters, sid)
@@ -130,7 +132,8 @@ export function buildSourceStructure(data, kind, id) {
     else if (k === 'plan') text = planPlainOf(node) || ''
     else text = [`章节：${name}`, node.requirement ? `写作要求：${node.requirement}` : '', node.targetWords ? `目标字数：${node.targetWords}` : ''].filter(Boolean).join('\n')
     const sections = k === 'outline' ? [] : splitTextSections(text, { fulltext: false })
-    return { kind: k, id: sid, title: k === 'plan' ? `规划 · ${name}` : name, chars: text.length, fulltext: false, supported: k !== 'outline', sections }
+    const title = materialTitleOf(titleMap, k, sid, name)
+    return { kind: k, id: sid, title: k === 'plan' ? `规划 · ${title}` : title, chars: text.length, fulltext: false, supported: k !== 'outline', sections }
   }
   if (k === 'chat') {
     const sess = sessions.find(s => s && s.id === sid)
@@ -168,6 +171,10 @@ export function searchContextCandidates(index, query, { limit = 30 } = {}) {
       kind, id, title: String(c.title || '未命名来源').replace(/^规划 · |^大纲 · |^对话 · /, ''),
       hint: String(c.locator || ''), snippet,
       locator: c.pageLabel || c.locator || '', fulltext: !!c.fulltext,
+      ...(c.ocrNoise ? { ocrNoise: true } : {}),
+      ...(c.duplicateRef ? { duplicateRef: true } : {}),
+      ...(c.sourceColor ? { sourceColor: c.sourceColor } : {}),
+      ...(c.page != null ? { page: c.page } : {}),
       _score: c.score,
     })
     if (bySource.size >= cap) break

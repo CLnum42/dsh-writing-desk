@@ -26,7 +26,7 @@ export function normalizeScopePatch(raw) {
     const id = cleanId(x.id ?? x.sourceId, 200)
     if (kind && id) readKeys.add(`${kind}|${id}`)
   }
-  if (readKeys.size > WORKSPACE_SCOPE_READ_LIMIT) fail('ASSISTANT_SCOPE_READ_LIMIT', `必送最多 ${WORKSPACE_SCOPE_READ_LIMIT} 项，其余请设为备查`, 409)
+  if (readKeys.size > WORKSPACE_SCOPE_READ_LIMIT) fail('ASSISTANT_SCOPE_READ_LIMIT', `「每轮都读」最多 ${WORKSPACE_SCOPE_READ_LIMIT} 项，其余请设为「按问题查找」`, 409)
   const scope = normalizeScope(raw)
   if (rawItems.length && !scope) fail('ASSISTANT_SCOPE_INVALID', '范围条目无效（类型或 id 不合法）')
   return scope

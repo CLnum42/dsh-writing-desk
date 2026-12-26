@@ -328,7 +328,6 @@ async function runArtifactMutation({ busy, confirm, requestId, artifactId, call,
         return n
       })
     }
-
     function assistantV2RefNode(ref, citeNo) {
       const omitted = ref && ref.included === false
       const pinnedOrigin = !!ref && ref.origin === 'pin'
@@ -352,6 +351,7 @@ async function runArtifactMutation({ busy, confirm, requestId, artifactId, call,
           citeNo ? h('span', { class: 'wd-aw-cite wd-aw-ref-cite', dataset: { awRefCite: '1' } }, 'R' + citeNo) : null,
           h('span', { class: 'wd-aw-ref-kind' }, ASSISTANT_V2_REF_LABELS[ref.sourceType] || ref.sourceType || '来源'),
           titleNode,
+          ...assistantContextBadgeNodes({ ocrNoise: !!ref.ocrNoise, duplicateRef: !!ref.duplicateRef }),
         ),
         h('div', { class: 'wd-aw-ref-foot' },
           h('span', { class: 'wd-aw-ref-meta' }, metaText),

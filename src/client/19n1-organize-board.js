@@ -23,6 +23,7 @@ function boardPoolCol() {
       const tab = boardRightTabKey()
       const key = orgChapterId()
       const canDrop = !!key
+      const packBtn = assistantPackButton(key)
       const tabBtn = (k, label, n, title) => h('button', {
         class: 'wd-mat-tab' + (tab === k ? ' on' : ''), type: 'button', role: 'tab', 'aria-selected': String(tab === k),
         title,
@@ -80,7 +81,7 @@ function boardPoolCol() {
           renderPaneHeader({
             title: '批注', titleClass: 'wd-org-head-t', className: 'wd-org-head',
             scope: '摘录 + 引用', scopeTitle: '范围：全部 Zotero 批注（拖进大纲时自动生成文献引用）',
-            meta: countEl,
+            meta: countEl, actions: packBtn,
           }),
           tabs,
           h('div', { class: 'wd-left-tools' }, search, srcSel, colorSel),
@@ -103,7 +104,7 @@ function boardPoolCol() {
           renderPaneHeader({
             title: '对话', titleClass: 'wd-org-head-t', className: 'wd-org-head',
             scope: '助手工作区', scopeTitle: '范围：项目的助手对话记录（可拖进大纲）',
-            meta: countEl,
+            meta: countEl, actions: packBtn,
           }),
           tabs,
           h('div', { class: 'wd-left-tools' }, search, scopeSel),
@@ -146,7 +147,7 @@ function boardPoolCol() {
           title: '笔记', titleClass: 'wd-org-head-t', className: 'wd-org-head',
           scope: '全部章节', scopeTitle: '范围：全部章节（所有章节可用的笔记）',
           meta: countEl,
-          actions: [h('label', { class: 'wd-picker-check' }, hideUsed, '只看未归类'), moreBtn],
+          actions: [packBtn, h('label', { class: 'wd-picker-check' }, hideUsed, '只看未归类'), moreBtn],
                  }),
         tabs,
         h('div', { class: 'wd-left-tools' },

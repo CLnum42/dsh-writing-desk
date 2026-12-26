@@ -342,9 +342,10 @@
             return active && active.chapter ? active.chapter : chapter
           })
       // 顶行（与全文共用 buildDocTopbar）：保存/撤销/重做 ｜ 格式工具条槽 ｜ AI 辅助 + 版本提交，并为一行
+      const packBtn = assistantPackButton(chapter.id, 'wd-btn wd-btn-sm wd-doc-btn')
       const topbar = buildDocTopbar({
         className: 'wd-chapter-actions', leftClass: 'wd-chapter-actions-left',
-        historyBar, aiTrigger, commitReady,
+        historyBar, aiTrigger, commitReady, extraRight: packBtn,
       })
       const editor = h('div', { class: 'wd-editor' },
         h('div', { class: 'wd-chapter-head wd-chapter-head-actions' }, topbar),

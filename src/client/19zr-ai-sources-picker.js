@@ -1,0 +1,351 @@
+/* ───────────────────────── 19zr：助手「来源」选择面板 ─────────────────────────
+ * 来源只收研究笔记（分组与计数在 19zr1）：按所属文献 / 原文件折叠，组头整组全选，行内复选框即时保存。
+ * 交互只保留「选 / 不选」：搜索（含笔记全文）、全选、只看已选、清空、组折叠 / 组全选。
+ * 右栏（19zn）与浮层共用这里的行 / 分组渲染、串行保存队列和来源提示按钮。 */
+
+    function assistantSourceCheckBox(on, mixed) {
+      return h('span', {
+        class: 'wd-aw-src-box' + (on ? ' is-on' : '') + (mixed ? ' is-mixed' : ''),
+        'aria-hidden': 'true',
+      }, on ? '✓' : (mixed ? '–' : ''))
+    }
+
+    /** 来源行（右栏与浮层共用）：整行可点，左边勾选框，右边标题 + 精简副行。 */
+    function assistantSourceRowNode(c, on, onToggle) {
+      const tags = []
+      if (c.ocrNoise) tags.push(h('span', { class: 'wd-aw-qbadge is-ocr', title: '来自 OCR 文本，可能有识别错误' }, 'OCR'))
+      return h('button', {
+        class: 'wd-aw-src-row' + (on ? ' is-on' : ''), type: 'button', role: 'checkbox',
+        'aria-checked': on ? 'true' : 'false', dataset: { awSourceRow: c.key }, title: c.title,
+        onClick: e => { if (e && e.stopPropagation) e.stopPropagation(); onToggle() },
+      },
+      assistantSourceCheckBox(on, false),
+      h('span', { class: 'wd-aw-src-rowm' },
+        h('span', { class: 'wd-aw-src-rowt' },
+          c.color ? colorSwatch(c.color, 9) : null,
+          h('span', { class: 'wd-aw-src-rowtitle' }, c.title),
+          ...tags),
+        c.sub ? h('span', { class: 'wd-aw-src-rows' }, c.sub) : null))
+    }
+
+    /** 一个所属文献 / 原文件分组：多条笔记可折叠、组头整组全选；单条笔记直接显示为一行。 */
+    function assistantSourceGroupSectionNode(g, visible, selected, open, onToggleOpen, onToggleItems, opts = {}) {
+      if (g.items.length <= 1) {
+        const c = (visible && visible[0]) || g.items[0]
+        if (!c) return null
+        return h('section', { class: 'wd-aw-src-group is-single', dataset: { awSourceGroupSec: g.key, awSourceWork: g.key } },
+          h('div', { class: 'wd-aw-src-rows-wrap' },
+            assistantSourceRowNode(c, selected.has(c.key), () => onToggleItems([c], !selected.has(c.key)))))
+      }
+      const gSel = visible.filter(c => selected.has(c.key)).length
+      const gOn = visible.length > 0 && gSel === visible.length
+      const gMixed = gSel > 0 && gSel < visible.length
+      const countText = gSel > 0 ? `${gSel}/${g.items.length}` : `${g.items.length} 条`
+      const section = h('section', { class: 'wd-aw-src-group' + (open ? '' : ' is-collapsed'), dataset: { awSourceGroupSec: g.key, awSourceWork: g.key } },
+        h('div', { class: 'wd-aw-src-ghead' },
+          h('button', {
+            class: 'wd-aw-src-gtoggle', type: 'button', 'aria-expanded': open ? 'true' : 'false',
+            title: open ? `收起${g.label}` : `展开${g.label}`, dataset: { awSourceGroupToggle: g.key },
+            onClick: onToggleOpen,
+          },
+          h('span', { class: 'wd-aw-src-chev' }, open ? '▾' : '▸'),
+          h('span', { class: 'wd-aw-src-gname', title: g.label }, g.label),
+          h('span', { class: 'wd-aw-src-gn' }, countText)),
+          h('button', {
+            class: 'wd-aw-src-gcheck', type: 'button', role: 'checkbox',
+            'aria-checked': gMixed ? 'mixed' : (gOn ? 'true' : 'false'), disabled: !visible.length,
+            dataset: { awSourceGroupCheck: g.key },
+            title: gOn ? `取消本组全部笔记（${g.label}）` : `全选本组笔记：${g.label}（当前 ${visible.length} 条）`,
+            onClick: e => { if (e && e.stopPropagation) e.stopPropagation(); onToggleItems(visible, !gOn) },
+          }, assistantSourceCheckBox(gOn, gMixed))))
+      if (open) {
+        if (!visible.length) section.appendChild(h('div', { class: 'wd-aw-src-empty' }, opts.emptyText || '当前搜索下没有匹配'))
+        else section.appendChild(h('div', { class: 'wd-aw-src-rows-wrap', role: 'group', 'aria-label': g.label },
+          ...visible.map(c => assistantSourceRowNode(c, selected.has(c.key), () => onToggleItems([c], !selected.has(c.key))))))
+      }
+      return section
+    }
+
+    function assistantSourceLiveSession(session) {
+      const ws = assistantV2State && assistantV2State.workspace
+      const list = ws && Array.isArray(ws.sessions) ? ws.sessions : []
+      const id = session && session.id != null ? String(session.id) : ''
+      return (id && list.find(x => x && String(x.id) === id)) || session || null
+    }
+
+    /** 一次保存：把来源笔记加入或移出 scope；只写 kind=note（统一 role=search），bounded 固定 true。 */
+    async function assistantSourceApplyToggle(session, items, wantOn) {
+      const picks = (Array.isArray(items) ? items : []).filter(c => c && (c.kind || 'note') === 'note' && (c.id || c.sourceId))
+      if (!picks.length) return false
+      const s = assistantSourceLiveSession(session)
+      if (!s || !s.id) return false
+      if (assistantV2State.busy) {
+        toast(assistantV2State.busy === 'scope' ? '正在保存上一处来源，请稍候再选' : '助手正在处理，完成后再调整来源', 'warn')
+        return false
+      }
+      const sc = assistantScopeOfSession(s)
+      let arr = sc.items.filter(it => it.kind === 'note').map(it => {
+        const next = { kind: 'note', id: it.id, role: 'search' }
+        if (it.loc) next.loc = it.loc
+        return next
+      })
+      const keys = new Set(picks.map(c => 'note|' + String(c.id || c.sourceId)))
+      let added = 0
+      let skipped = 0
+      if (wantOn) {
+        const have = new Set(arr.map(it => it.kind + '|' + it.id))
+        for (const c of picks) {
+          const id = String(c.id || c.sourceId)
+          const key = 'note|' + id
+          if (have.has(key)) continue
+          if (arr.length >= ASSISTANT_SCOPE_LIMIT) { skipped++; continue }
+          arr.push({ kind: 'note', id, role: 'search' })
+          have.add(key)
+          added++
+        }
+        if (!added) {
+          if (skipped) toast(`最多 ${ASSISTANT_SCOPE_LIMIT} 个来源，超出部分未加入`, 'warn')
+          return false
+        }
+        const ok = await assistantScopePatch(s, { v: 1, bounded: true, items: arr }, { undoLabel: `加入 ${added} 个来源` })
+        if (ok && skipped) toast(`最多 ${ASSISTANT_SCOPE_LIMIT} 个来源，另有 ${skipped} 条未加入`, 'warn')
+        return ok
+      }
+      const before = arr.length
+      arr = arr.filter(it => !keys.has('note|' + it.id))
+      if (arr.length === before) return false
+      return assistantScopePatch(s, arr.length ? { v: 1, bounded: true, items: arr } : null, { undoLabel: `移出 ${before - arr.length} 个来源` })
+    }
+
+    /** 来源勾选串行队列：右栏和浮层共用，快速连续点选不会因为 busy 丢点击。 */
+    function assistantSourceToggleItems(session, items, wantOn) {
+      const ui = S.ui && S.ui.awStudio
+      if (!ui) return assistantSourceApplyToggle(session, items, wantOn)
+      const prev = ui.sourceQueue && typeof ui.sourceQueue.then === 'function' ? ui.sourceQueue : Promise.resolve()
+      const run = prev.catch(() => {}).then(() => assistantSourceApplyToggle(session, items, wantOn))
+      ui.sourceQueue = run.catch(() => {})
+      return run
+    }
+
+    /** 输入框里的来源提示按钮（全屏与覆盖层共用）：0 个显示「选择来源」，N 个显示「N 个来源」；只计研究笔记。 */
+    function assistantSourcePillNode(session, opts = {}) {
+      const info = assistantSourceCount(session)
+      const label = info.count ? `${info.count} 个来源` : '选择来源'
+      const bits = []
+      if (info.count) {
+        bits.push(`${info.count} 个来源（研究笔记）`, '只读所选来源')
+        if (info.loc) bits.push(`选段 ${info.loc}`)
+      } else {
+        bits.push('未选来源', info.writing ? `只读写作上下文：${info.writing}` : '未设范围：按问题检索整个项目')
+      }
+      if (info.writing && info.count) bits.push(`写作上下文：${info.writing}（自动带入，不计入来源）`)
+      if (info.atts) bits.push(`仅这一轮 ${info.atts} 条（不计入来源）`)
+      const title = '来源：' + bits.join(' · ') + '（点击选择 / 调整来源）'
+      return h('button', {
+        class: 'wd-aw-scope-chip wd-aw-source-pill' + (info.count ? '' : ' is-empty') + (opts.className ? ' ' + opts.className : ''),
+        type: 'button', title, 'aria-label': `来源：${label}，点击选择来源`, 'aria-haspopup': 'dialog',
+        dataset: { awScopeChip: '1', awSourcePill: '1' },
+        onClick: e => assistantSourceOpen(session, { anchor: e && e.currentTarget }),
+      },
+      ic('bookOpen', 12),
+      h('span', { class: 'wd-aw-source-pill-main' }, label),
+      info.atts ? h('span', { class: 'wd-aw-source-pill-extra' }, `+${info.atts} 条仅这一轮`) : null)
+    }
+
+    function assistantSourceClose() {
+      if (typeof document === 'undefined' || !document.querySelectorAll) return
+      const nodes = document.querySelectorAll('.wd-aw-sources')
+      for (const el of nodes) {
+        try { if (typeof el.__wdSourceOff === 'function') el.__wdSourceOff() } catch { /* ignore */ }
+        try { el.remove() } catch { /* ignore */ }
+      }
+    }
+
+    /** 打开「来源」选择面板：body 挂载轻量浮层，勾选即时保存到当前会话 scope。 */
+    function assistantSourceOpen(session, opts = {}) {
+      if (!session || !session.id || !S.data.project) { toast('先发一个问题或新建对话，再选来源', 'warn'); return }
+      if (typeof assistantPickerClose === 'function') assistantPickerClose()
+      if (document.querySelector && document.querySelector('.wd-aw-sources')) {
+        assistantSourceClose()
+        if (opts.toggle !== false) return
+      }
+      const pid = S.data.project.id
+      const sid = String(session.id)
+      let qv = ''
+      let onlySel = false
+      let openSet = new Set()
+      let closed = false
+      let searchIn = null
+      let bar = null
+      let body = null
+      let foot = null
+      let el = null
+
+      const liveSession = () => {
+        const ws = assistantV2State && assistantV2State.workspace
+        const list = ws && Array.isArray(ws.sessions) ? ws.sessions : []
+        return list.find(s => s && String(s.id) === sid) || null
+      }
+      function close() {
+        if (closed) return
+        closed = true
+        try { if (typeof el.__wdSourceOff === 'function') el.__wdSourceOff() } catch { /* ignore */ }
+        try { el.remove() } catch { /* ignore */ }
+      }
+      function computeState() {
+        const s = liveSession()
+        if (!s) { close(); return null }
+        const info = assistantSourceCount(s)
+        const sc = assistantScopeOfSession(s)
+        const selected = new Set(sc.items.filter(it => it.kind === 'note').map(it => 'note|' + it.id))
+        const allGroups = assistantSourceBuildGroups(s)
+        const groups = allGroups.map(g => {
+          let visible = assistantSourceGroupFiltered(g, qv)
+          if (onlySel) visible = visible.filter(c => selected.has(c.key))
+          return { ...g, visible }
+        }).filter(g => (!qv && !onlySel) || g.visible.length)
+        const visibleAll = groups.flatMap(g => g.visible)
+        return { s, info, selected, groups, visibleAll, allItems: allGroups.flatMap(g => g.items) }
+      }
+      function enqueueToggle(items, wantOn) {
+        const s = liveSession()
+        if (!s) { close(); return }
+        assistantSourceToggleItems(s, items, wantOn).catch(e => {
+          if (!closed) toast('保存来源失败：' + ((e && e.message) || String(e)), 'err')
+        })
+      }
+      function emptyTextFor(state) {
+        if (qv) return '没有匹配的来源'
+        if (onlySel) return '还没有选择来源，取消「只看已选」查看全部'
+        return '还没有笔记：先从 Zotero 或本地文件导入笔记。'
+      }
+      function paint() {
+        if (closed) return
+        const state = computeState()
+        if (!state) return
+        const { info, selected, groups, visibleAll, allItems } = state
+        const total = visibleAll.length
+        const nSel = visibleAll.filter(c => selected.has(c.key)).length
+        const allOn = !onlySel && total > 0 && nSel === total
+        const allMixed = !onlySel && nSel > 0 && nSel < total
+        const topLabel = qv ? `全选当前 ${total} 条` : '全选'
+        const barNodes = [
+          h('button', {
+            class: 'wd-aw-src-all' + (allOn ? ' is-on' : '') + (allMixed ? ' is-mixed' : ''), type: 'button',
+            role: 'checkbox', 'aria-checked': allMixed ? 'mixed' : (allOn ? 'true' : 'false'),
+            disabled: !total || onlySel, dataset: { awSourceAll: '1' }, title: onlySel ? '只看已选时不能全选' : (allOn ? '取消全选当前列表' : '全选当前列表中的来源'),
+            onClick: () => enqueueToggle(visibleAll, !allOn),
+          }, assistantSourceCheckBox(allOn, allMixed), h('span', null, topLabel)),
+          h('span', { class: 'wd-aw-src-sum', dataset: { awSourceSum: '1' } }, `已选 ${info.count} 个来源`),
+          h('button', {
+            class: 'wd-aw-src-act' + (onlySel ? ' is-on' : ''), type: 'button', dataset: { awSourceOnlySelected: '1' },
+            title: onlySel ? '显示全部来源' : '只看已经勾选的来源', onClick: () => { onlySel = !onlySel; paint() },
+          }, '只看已选'),
+        ]
+        if (info.count) {
+          barNodes.push(h('button', {
+            class: 'wd-aw-src-act', type: 'button', dataset: { awSourceClear: '1' }, title: '清空已选来源（只移出来源，不删笔记）',
+            onClick: () => enqueueToggle(allItems, false),
+          }, '清空'))
+        }
+        bar.replaceChildren(...barNodes)
+
+        const bodyNodes = []
+        for (const g of groups) {
+          const open = !!qv || openSet.has(g.key)
+          const node = assistantSourceGroupSectionNode(g, g.visible, selected, open, () => {
+            if (openSet.has(g.key)) openSet.delete(g.key); else openSet.add(g.key)
+            paint()
+          }, (items, wantOn) => enqueueToggle(items, wantOn), { emptyText: '当前搜索下没有匹配' })
+          if (node) bodyNodes.push(node)
+        }
+        if (!bodyNodes.length) bodyNodes.push(h('div', { class: 'wd-aw-src-empty is-all', dataset: { awSourceEmpty: 'all' } }, emptyTextFor(state)))
+        body.replaceChildren(...bodyNodes)
+
+        const footSum = info.count ? `已选 ${info.count} 个来源` : '尚未选择来源'
+        const footHint = info.count ? '只读所选来源；写作上下文自动带入'
+          : (info.writing ? `未选来源：只读写作上下文（${info.writing}）` : '未选来源时按问题检索整个项目')
+        foot.replaceChildren(
+          h('span', { class: 'wd-aw-src-footsum', dataset: { awSourceFootSum: '1' } }, footSum),
+          h('span', { class: 'wd-aw-src-foothint' }, footHint),
+          h('button', {
+            class: 'wd-btn wd-btn-sm wd-btn-primary', type: 'button', dataset: { awSourceDone: '1' },
+            title: '关闭来源面板（已选来源已保存）', onClick: close,
+          }, '完成'))
+      }
+
+      searchIn = h('input', {
+        class: 'wd-input wd-aw-src-search', type: 'search', placeholder: '搜索来源：标题 / 标签 / 全文…',
+        'aria-label': '搜索来源', dataset: { awSourceSearch: '1' },
+        onInput: () => { qv = String(searchIn.value || '').trim().toLowerCase(); paint() },
+      })
+      bar = h('div', { class: 'wd-aw-src-bar', dataset: { awSourceBar: '1' } })
+      body = h('div', { class: 'wd-aw-src-body', dataset: { awSourceBody: '1' } })
+      foot = h('div', { class: 'wd-aw-src-foot', dataset: { awSourceFoot: '1' } })
+      el = h('div', {
+        class: 'wd-aw-sources', role: 'dialog', 'aria-modal': 'false', 'aria-label': '来源',
+        dataset: { awSources: '1', awSourceSession: sid },
+      },
+      h('div', { class: 'wd-aw-src-head' },
+        h('div', { class: 'wd-aw-src-top' },
+          h('span', { class: 'wd-aw-src-topt' }, '来源'),
+          h('span', { class: 'wd-aw-src-tophint', title: '来源只收研究笔记；写作上下文自动带入，不算来源' }, '勾选后只读所选笔记'),
+          h('button', {
+            class: 'wd-aw-picker-x wd-aw-src-x', type: 'button', title: '关闭', 'aria-label': '关闭',
+            dataset: { awSourceClose: '1' }, onClick: close,
+          }, ic('close', 12))),
+        searchIn),
+      bar, body, foot)
+
+      function onKey(e) {
+        if (closed) return
+        if (e && e.key === 'Escape') {
+          try { e.preventDefault(); e.stopPropagation() } catch { /* ignore */ }
+          close()
+        }
+      }
+      function onDown(e) {
+        if (closed) return
+        const t = e && e.target
+        if (t && el && (t === el || (el.contains && el.contains(t)))) return
+        if (t && typeof t.closest === 'function' && t.closest('[data-aw-source-pill],[data-aw-scope-add]')) return
+        close()
+      }
+      function onResize() { if (!closed) assistantSourcePosition(el, opts.anchor) }
+
+      el.__wdSourcePaint = () => { if (!closed) paint() }
+      el.__wdSourceOff = () => {
+        closed = true
+        try { document.removeEventListener('keydown', onKey, true) } catch { /* ignore */ }
+        try { document.removeEventListener('mousedown', onDown, true) } catch { /* ignore */ }
+        try { window.removeEventListener('resize', onResize) } catch { /* ignore */ }
+      }
+
+      paint()
+      document.body.appendChild(el)
+      assistantSourceHydrateBodies((done, total) => { if (!closed && (done === total || done % 4 === 0)) paint() })
+      assistantSourcePosition(el, opts.anchor)
+      try { document.addEventListener('keydown', onKey, true) } catch { /* ignore */ }
+      try { document.addEventListener('mousedown', onDown, true) } catch { /* ignore */ }
+      try { window.addEventListener('resize', onResize) } catch { /* ignore */ }
+      try { if (searchIn && typeof searchIn.focus === 'function') searchIn.focus() } catch { /* ignore */ }
+      return el
+    }
+
+    /** 外部改了会话范围后，同步重画已打开的来源面板。 */
+    function assistantSourceRepaint() {
+      if (typeof document === 'undefined' || !document.querySelectorAll) return
+      const nodes = document.querySelectorAll('.wd-aw-sources')
+      for (const el of nodes) {
+        try { if (typeof el.__wdSourcePaint === 'function') el.__wdSourcePaint() } catch { /* ignore */ }
+      }
+    }
+
+    function assistantSourcePosition(el, anchor) {
+      if (!el || !el.style) return
+      if (typeof assistantPickerPosition === 'function') { assistantPickerPosition(el, anchor); return }
+      el.style.position = 'fixed'
+      el.style.left = '24px'
+      el.style.top = '72px'
+      el.style.zIndex = '920'
+    }

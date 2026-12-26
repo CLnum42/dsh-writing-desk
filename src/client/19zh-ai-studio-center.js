@@ -3,15 +3,15 @@
      * 流式绘制沿用 assistantV2PaintLive（全局查询 .wd-aw-live-text / .wd-aw-list）；全屏时 19a/19n1/19r1/19e
      * 都不渲染工作区，页面里只有这一处消息列表，避免与右栏停靠同时命中。 */
 
-    /** 中栏顶部：会话标题 + 「在写」对象选择（与右栏停靠时的对象条同一套选项与口径）。 */
+    /** 中栏顶部：会话标题 + 写作上下文（自动带入，不算来源；只有笔记对象会顺带加入来源）。 */
     function assistantStudioCenterHead(session, object) {
       const objectOptions = assistantV2ObjectOptions()
       const objectSel = h('select', {
-        class: 'wd-aw-select wd-aw-object-select', 'aria-label': '本次对象', title: '本轮对象：决定助手回答时参照的写作范围',
-        dataset: { awObjectSelect: '1' },
+        class: 'wd-aw-select wd-aw-object-select', 'aria-label': '写作上下文', title: '写作上下文：助手会自动读它来理解你正在写的内容；不算来源，也不作为引用证据',
+        dataset: { awObjectSelect: '1', awQuickScope: '1' },
         onChange: e => {
           const picked = objectOptions.find(o => o.value === e.currentTarget.value)
-          if (picked) { assistantV2State.object = picked.object; assistantV2State.notice = ''; render() }
+          if (picked) assistantStudioSetQuickObject(picked.object)
         },
       })
       for (const o of objectOptions) objectSel.appendChild(h('option', { value: o.value }, o.label))
@@ -20,14 +20,14 @@
       const followBtn = defObj && assistantV2ObjectValue(defObj) !== assistantV2ObjectValue(object)
         ? h('button', {
             class: 'wd-iconbtn wd-aw-object-follow', type: 'button', dataset: { awObjectFollow: '1' },
-            title: `用当前：把本轮对象设为当前步骤的默认（${assistantV2ObjectLabel(defObj)}）`, 'aria-label': '用当前（把本轮对象设为当前步骤的默认）',
-            onClick: () => { assistantV2State.object = defObj; assistantV2State.notice = ''; render() },
+            title: `用当前：把写作上下文设为当前步骤的默认（${assistantV2ObjectLabel(defObj)}）`, 'aria-label': '用当前（把写作上下文设为当前步骤的默认）',
+            onClick: () => assistantStudioSetQuickObject(defObj),
           }, ic('check', 13))
         : null
       return h('div', { class: 'wd-aw-st-midhead' },
         h('div', { class: 'wd-aw-st-midtitle', title: String(session && session.title || '新对话') }, String(session && session.title || '新对话')),
         h('div', { class: 'wd-aw-st-midtools' },
-          h('span', { class: 'wd-aw-kicker' }, '在写'),
+          h('span', { class: 'wd-aw-kicker', title: '写作上下文：自动带入助手，不算来源、不参与引用' }, '写作上下文'),
           objectSel, followBtn,
         ),
       )
@@ -42,7 +42,7 @@
         list.appendChild(h('div', { class: 'wd-aw-empty wd-aw-st-empty' },
           h('div', { class: 'wd-aw-empty-t' }, '从这一步的材料开始'),
           h('div', { class: 'wd-aw-suggests' }, ...assistantV2SuggestionButtons()),
-          h('div', { class: 'wd-aw-empty-hint' }, '先按范围里的材料检索，只把采用的片段（最多 6 条）交给模型；没有命中就不调用模型。'),
+          h('div', { class: 'wd-aw-empty-hint' }, '助手会自动读上方「写作上下文」；只在右侧勾选的来源笔记里检索材料，没有命中就不调用模型。'),
         ))
       }
       let turnRefs = []
@@ -91,7 +91,7 @@
         {
           id: 'digest', label: digestCount ? `整理素材（${digestCount}）` : '整理素材',
           disabled: busy || !digestCount,
-          title: digestCount ? '把范围里的素材分批整理成条目卡片与分组摘要（不改原文）' : '先在右侧「参考范围」里添加要整理的素材',
+          title: digestCount ? '把范围里的素材分批整理成条目卡片与分组摘要（不改原文）' : '先在右侧「来源」里添加要整理的素材',
           onClick: () => assistantP2RunDigest(session),
         },
         {
@@ -136,16 +136,7 @@
     function assistantStudioComposerFoot(session, object) {
       const st = assistantV2State
       const busySend = st.busy === 'send' && st.controller
-      const addBtn = h('button', {
-        class: 'wd-aw-st-addbtn', type: 'button', dataset: { awPickerOpen: '1' },
-        title: '添加参考素材：当前相关 / 搜索 / 选段下钻（也可在输入框按 @）',
-        onClick: e => { assistantPickerOpen(session, { anchor: e.currentTarget }) },
-      }, ic('plus', 12), h('span', null, '添加素材'))
-      const scopeBtn = h('button', {
-        class: 'wd-aw-scope-chip', type: 'button', dataset: { awScopeChip: '1' },
-        title: '查看 / 调整右侧「参考范围」：限定助手能看哪些材料',
-        onClick: () => assistantStudioRevealScope(),
-      }, ic('bookOpen', 12), h('span', null, assistantScopeSummary(session)))
+      const sourceBtn = assistantSourcePillNode(session, { className: 'wd-aw-st-source-pill' })
       const action = busySend
         ? h('button', {
             class: 'wd-btn wd-aw-send wd-aw-stop', type: 'button', dataset: { awStop: '1' }, title: '停止生成（保留已经生成的部分）',
@@ -156,7 +147,7 @@
             disabled: !!(st.busy || st.loading), onClick: () => assistantV2Send(),
           }, st.busy ? (st.busy === 'retrieve' ? '查找中…' : st.busy === 'send' ? '生成中…' : '处理中…') : '发送')
       return h('div', { class: 'wd-aw-st-composer-foot' },
-        h('div', { class: 'wd-aw-st-composer-left' }, addBtn, scopeBtn),
+        h('div', { class: 'wd-aw-st-composer-left' }, sourceBtn),
         h('div', { class: 'wd-aw-st-composer-right' }, assistantStudioTaskMenu(session, object), action),
       )
     }
@@ -171,8 +162,8 @@
     function assistantStudioComposer(session, object) {
       const st = assistantV2State
       const input = h('textarea', {
-        class: 'wd-aw-input', rows: '2', placeholder: '问助手…（Enter 发送 · Shift+Enter 换行 · 输入 @ 选素材）',
-        title: 'Enter 发送 · Shift+Enter 换行 · @ 选素材',
+        class: 'wd-aw-input', rows: '2', placeholder: '问助手…（Enter 发送 · Shift+Enter 换行 · 输入 @ 选来源）',
+        title: 'Enter 发送 · Shift+Enter 换行 · @ 选来源',
         value: st.draft || '', dataset: { awInput: '1', focusKey: 'aw-input' }, 'aria-label': '给助手的消息',
         onInput: e => { st.draft = e.currentTarget.value; assistantV2AutoGrowInput(e.currentTarget) },
         onKeyDown: e => {

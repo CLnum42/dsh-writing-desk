@@ -53,6 +53,7 @@
           workEl,
           note.updatedAt ? h('span', { class: 'wd-note-updated', title: '最近更新：' + fmtTime(note.updatedAt) }, fmtDayShort(note.updatedAt) || '今天') : null,
         ),
+        materialAskButton('annotation', note.id, '就这条问助手：打开助手并把这条批注放进「仅这一轮」'),
       ]
       if (headHost) appendChildren(headHost, headNodes)
       const headRow = headHost ? null : h('div', { class: 'wd-lib-detail-head wd-anno-head' },
@@ -125,6 +126,7 @@
           ref.abstractNote ? h('div', { class: 'row', style: { marginTop: '8px' } }, h('span', { class: 'k' }, '摘要：'), h('div', null, ref.abstractNote)) : null,
         ),
         h('div', { class: 'wd-lib-detail-foot' },
+          materialAskButton('ref', ref.key, '就这篇文献问助手：打开助手并把文献题名与摘要放进「仅这一轮」'),
           h('button', { class: 'wd-btn wd-btn-sm', type: 'button', title: '修正这篇文献在写作台里的引用字段（不会写回 Zotero）', onClick: () => openRefOverrideModal(ref) }, ic('pen', 13), ovFields.length ? `修正引用字段（${ovFields.length}）` : '修正引用字段'),
           h('span', { class: 'grow' }),
           zoteroOpenBtn({ kind: 'ref', id: ref.key, label: '在 Zotero 中打开', title: '在 Zotero 中打开这篇文献', className: 'wd-zlink-lg' }),

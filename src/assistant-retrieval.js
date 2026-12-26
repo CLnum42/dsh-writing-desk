@@ -9,7 +9,7 @@
 import { createHash } from 'node:crypto'
 import { ASSISTANT_MEMORY_LABELS } from './assistant-memory.js'
 import {
-  normalizeReceiptScope, scopeReceipt, scopeReadChunks, resolveScopeState, scopeAllowsChunk,
+  normalizeReceiptScope, scopeReceipt, scopeReadChunks, resolveScopeState, scopeAllowsChunk, scopeMissesFor,
   normalizeAttachments, attachmentChunks, RETRIEVAL_SCOPE_SEGMENT_CHARS, RETRIEVAL_SCOPE_READ_CHARS, ASSISTANT_ATTACHMENT_CHARS,
 } from './assistant-scope.js'
 import {
@@ -17,6 +17,7 @@ import {
   RETRIEVAL_MAX_PER_SOURCE, RETRIEVAL_MAX_PER_SOURCE_FULLTEXT,
   cleanText, cleanLabel, retrievalTokens, chunkRetrievalText, planPlainOf, refProfileOf,
 } from './assistant-retrieval-index.js'
+import { detectOcrNoise } from './shared/assistant-material-meta.js'
 
 export {
   RETRIEVAL_VERSION, RETRIEVAL_CHUNK_CHARS, RETRIEVAL_OVERLAP_CHARS, RETRIEVAL_SOURCE_ORDER, RETRIEVAL_SOURCE_LABELS,
@@ -146,6 +147,9 @@ function candidateFromChunk(chunk, baseMode, rank, score, origin, maxChars = RET
     ...(chunk.fulltext ? { fulltext: true } : {}),
     ...(chunk.page != null ? { page: chunk.page } : {}),
     ...(chunk.section ? { section: chunk.section } : {}),
+    ...(chunk.ocrNoise ? { ocrNoise: true } : {}),
+    ...(chunk.duplicateRef ? { duplicateRef: true } : {}),
+    ...(chunk.sourceColor ? { sourceColor: chunk.sourceColor } : {}),
     ...(chunk.pageLabel && chunk.fulltext ? { locator: `p.${chunk.page != null ? chunk.page : '?'}${chunk.section ? ` · § ${chunk.section}` : ''} · ${chunk.locator}` } : {}),
   }
 }
@@ -205,9 +209,11 @@ export function buildRetrievalReceipt(index, {
     const chunkId = `pin_${sha256(`${p.sourceType}|${p.sourceId}|${p.locator || ''}|${text}`).slice(0, 20)}`
     if (pinSeen.has(chunkId)) continue
     pinSeen.add(chunkId)
+    const pinNoise = !!(p.ocrNoise || (p.sourceType === 'annotation' && detectOcrNoise(full).noisy))
     pinChunks.push({
       chunkId, sourceType: p.sourceType, sourceId: String(p.sourceId), title: cleanLabel(p.title || p.sourceId, 400),
       locator: cleanLabel(p.locator || '开头', 300), text, hash: sha256(text), start: null, end: null,
+      ...(pinNoise ? { ocrNoise: true } : {}),
       ...(p.truncated || full.length > text.length ? { truncated: true, sourceChars: Number(p.sourceChars) || full.length } : {}),
     })
   }
@@ -248,16 +254,18 @@ export function buildRetrievalReceipt(index, {
   rankedRaw.sort(sortRanked)
   // 每来源（同类型同来源）最多 2 条候选：任一长笔记 / 章节都不挤掉其它来源
   const perSource = new Map()
+  const perSourceCapHit = new Map()
   const ranked = []
   for (const c of rankedRaw) {
     const k = `${c.sourceType}|${c.sourceId}`
     const n = perSource.get(k) || 0
     // P2：全文笔记每来源最多 4 条（其余仍 2 条），总预算不变
     const maxPer = c.fulltext ? RETRIEVAL_MAX_PER_SOURCE_FULLTEXT : RETRIEVAL_MAX_PER_SOURCE
-    if (n >= maxPer) continue
+    if (n >= maxPer) { perSourceCapHit.set(k, maxPer); continue }
     perSource.set(k, n + 1)
     ranked.push(c)
   }
+  const matchedKeys = new Set(bm25List.map(c => `${c.sourceType}|${String(c.sourceId)}`))
   const mergedRaw = [
     ...attChunks.map(c => ({ chunk: c, baseMode: 'fixed', origin: 'attach', score: null, perCap: ASSISTANT_ATTACHMENT_CHARS })),
     ...pinChunks.map(c => ({ chunk: c, baseMode: 'fixed', origin: 'pin', score: null })),
@@ -293,6 +301,7 @@ export function buildRetrievalReceipt(index, {
   // 引用编号与 prompt 里的 [R1]…[Rn] 一一对应：第 1 条 included 即 [R1]；omitted 不编号。
   included.forEach((c, i) => { c.citeIndex = i + 1 })
   const omitted = candidates.filter(c => !c.included)
+  const scopeMisses = scopeMissesFor(sc, scopeState, candidates, { matchedKeys, perSourceCapHit, maxIncluded: capInc })
   const seenTypes = []
   for (const c of candidates) if (!seenTypes.includes(c.sourceType)) seenTypes.push(c.sourceType)
   const groups = RETRIEVAL_SOURCE_ORDER.filter(t => seenTypes.includes(t)).map(sourceType => ({
@@ -305,6 +314,7 @@ export function buildRetrievalReceipt(index, {
     version: RETRIEVAL_VERSION, indexVersion: index.indexVersion, query: q, queries: qList, queryTokens: queryTokens.slice(0, 40), mode: 'keyword', budgetMode: mode,
     candidates, included, omitted, groups,
     budget: { maxCandidates: capCand, maxIncluded: capInc, maxChars: capChar, maxTotalChars: capTotal, usedChars, includedCount, omittedCount: omitted.length, budgetMode: mode },
+    ...(scopeMisses.length ? { scopeMisses } : {}),
     notFound: included.length === 0,
     truncatedCount: candidates.filter(c => c.truncated).length,
     pinnedCount: candidates.filter(c => c.origin === 'pin').length,
@@ -357,8 +367,16 @@ export function previewRetrievalScope(index, { scope = null, attachments = null,
       selectedChars += Math.min(sel, plannedChars || sel)
       if (allowed.length) { poolChunks += 0; }
     }
+    const firstChunk = entry.chunks[0] || null
+    const ocrNoise = !!(firstChunk && firstChunk.ocrNoise)
+    const duplicateRef = !!(firstChunk && firstChunk.duplicateRef)
+    const color = (firstChunk && firstChunk.sourceColor) || ''
     items.push({
       kind: item.kind, id: item.id, role: item.role, title: entry.title || item.id,
+      ...(ocrNoise ? { ocrNoise: true } : {}),
+      ...(duplicateRef ? { duplicateRef: true } : {}),
+      ...(color ? { sourceColor: color } : {}),
+      ...(firstChunk && firstChunk.page != null ? { page: firstChunk.page } : {}),
       loc: isLoc, locLabel: (entry.loc && entry.loc.label) || '', stale: !!entry.stale, staleReason: entry.staleReason || '',
       sourceChars: srcChars, selectedChars: sel,
       plannedSegments: readList.length, plannedChars,
@@ -367,26 +385,31 @@ export function previewRetrievalScope(index, { scope = null, attachments = null,
       poolChunks: poolCount, poolChars: poolLen,
     })
   }
-  // 预算模拟：本轮附加优先，其次必送（顺序与 buildRetrievalReceipt 一致）
+  // 预算模拟：固定顺序「仅这一轮 → 每轮都读 → 按问题查找」；按问题查找要等提问后才筛，不占当前预检字数
   let includedSegments = 0
   let includedChars = 0
   let omittedSegments = 0
   const simSegs = [
-    ...atts.map(a => ({ chars: Math.min(a.chars, ASSISTANT_ATTACHMENT_CHARS) })),
-    ...readChunks.map(c => ({ chars: Math.min(String(c.text || '').length, RETRIEVAL_SCOPE_SEGMENT_CHARS) })),
+    ...atts.map(a => ({ kind: 'attach', chars: Math.min(a.chars, ASSISTANT_ATTACHMENT_CHARS) })),
+    ...readChunks.map(c => ({ kind: 'read', chars: Math.min(String(c.text || '').length, RETRIEVAL_SCOPE_SEGMENT_CHARS) })),
   ]
+  const occupancy = { attachSegments: 0, attachChars: 0, readSegments: 0, readChars: 0 }
   for (const seg of simSegs) {
-    if (includedSegments < capInc && includedChars + seg.chars <= capTotal) { includedSegments += 1; includedChars += seg.chars }
-    else omittedSegments += 1
+    if (includedSegments < capInc && includedChars + seg.chars <= capTotal) {
+      includedSegments += 1
+      includedChars += seg.chars
+      if (seg.kind === 'attach') { occupancy.attachSegments += 1; occupancy.attachChars += seg.chars }
+      else { occupancy.readSegments += 1; occupancy.readChars += seg.chars }
+    } else omittedSegments += 1
   }
   const warnings = []
   for (const it of items) {
     if (it.stale) warnings.push(`《${it.title}》选段定位已失效（${it.staleReason}），本轮会被跳过；请在范围里重选`)
     else if (it.empty) warnings.push(`《${it.title}》没有可读内容（可能已被删除或尚未写正文），本轮不计入`)
-    else if (it.truncated) warnings.push(`《${it.title}》${it.loc ? '所选范围' : '全文'}约 ${it.selectedChars} 字，单条必送最多 ${RETRIEVAL_SCOPE_READ_CHARS} 字，只送前 ${it.plannedChars} 字`)
+    else if (it.truncated) warnings.push(`《${it.title}》${it.loc ? '所选范围' : '全文'}约 ${it.selectedChars} 字，单条「每轮都读」最多 ${RETRIEVAL_SCOPE_READ_CHARS} 字，只送前 ${it.plannedChars} 字`)
   }
-  if (omittedSegments > 0) warnings.push(`当前预算最多送 ${capInc} 段 / ${capTotal} 字，超出 ${omittedSegments} 段会被省略；可把部分条目改为「备查」`)
-  if (atts.length && atts.some(a => String(a.excerpt || '').length >= ASSISTANT_ATTACHMENT_CHARS)) warnings.push(`单条本轮附加最多 ${ASSISTANT_ATTACHMENT_CHARS} 字，超出部分不会送入`)
+  if (omittedSegments > 0) warnings.push(`当前预算最多送 ${capInc} 段 / ${capTotal} 字，超出 ${omittedSegments} 段会被省略；可把部分条目改为「按问题查找」`)
+  if (atts.length && atts.some(a => String(a.excerpt || '').length >= ASSISTANT_ATTACHMENT_CHARS)) warnings.push(`单条「仅这一轮」最多 ${ASSISTANT_ATTACHMENT_CHARS} 字，超出部分不会送入`)
   const attItems = atts.map(a => ({ sourceType: a.sourceType, sourceId: a.sourceId, title: a.title, locator: a.locator, chars: Math.min(a.chars, ASSISTANT_ATTACHMENT_CHARS), truncated: a.chars > ASSISTANT_ATTACHMENT_CHARS }))
   return {
     applied: sc.applied, bounded: sc.bounded, budgetMode: mode,
@@ -397,6 +420,7 @@ export function previewRetrievalScope(index, { scope = null, attachments = null,
       readItems: sc.readItems.length, attachments: atts.length,
       plannedSegments: simSegs.length, plannedChars: simSegs.reduce((n, x) => n + x.chars, 0),
       includedSegments, includedChars, omittedSegments,
+      ...occupancy,
       overBudget: omittedSegments > 0,
     },
     warnings,
@@ -417,7 +441,7 @@ export function buildWorkspaceAssistantPrompt({ project, object, references, que
   const inc = (Array.isArray(references) ? references : []).filter(r => r && r.included === true && String(r.excerpt || '').trim()).slice(0, RETRIEVAL_MAX_INCLUDED_READ)
   const refs = inc.map((r, i) => {
     const kind = RETRIEVAL_SOURCE_LABELS[r.sourceType] || r.sourceType || '来源'
-    return `[R${i + 1}] ${kind} · ${String(r.title || r.sourceId || '未命名来源').replace(/\s+/g, ' ')}${r.origin === 'pin' ? '（钉住）' : r.origin === 'scope' ? '（范围内必送）' : r.origin === 'attach' ? '（本轮附加）' : r.origin === 'read' ? '（延伸阅读）' : ''}${r.truncated ? `（共 ${Number(r.sourceChars) || '?'} 字，仅送前 ${r.chars || String(r.excerpt || '').length} 字）` : ''}\n位置：${String(r.locator || '未记录').replace(/\s+/g, ' ')}（${r.chars || String(r.excerpt || '').length} 字，按预算仅为片段）\n${String(r.excerpt || '')}`
+    return `[R${i + 1}] ${kind} · ${String(r.title || r.sourceId || '未命名来源').replace(/\s+/g, ' ')}${r.origin === 'pin' ? '（钉住）' : r.origin === 'scope' ? '（每轮都读）' : r.origin === 'attach' ? '（仅这一轮）' : r.origin === 'read' ? '（延伸阅读）' : ''}${r.ocrNoise ? '（来源为 OCR 文本，可能有识别错误）' : ''}${r.truncated ? `（共 ${Number(r.sourceChars) || '?'} 字，仅送前 ${r.chars || String(r.excerpt || '').length} 字）` : ''}\n位置：${String(r.locator || '未记录').replace(/\s+/g, ' ')}（${r.chars || String(r.excerpt || '').length} 字，按预算仅为片段）\n${String(r.excerpt || '')}`
   }).join('\n\n') || '（本次没有检索到可用的项目参考。不要使用未提供的材料补齐事实。）'
   const hist = (Array.isArray(history) ? history : []).filter(m => m && (m.role === 'user' || m.role === 'assistant') && String(m.content || '').trim()).slice(-8)
     .map(m => `${m.role === 'user' ? '作者' : '助手'}：${String(m.content).replace(/\s+/g, ' ').slice(0, 500)}`).join('\n') || '（无）'
@@ -437,6 +461,7 @@ export function buildWorkspaceAssistantPrompt({ project, object, references, que
   const system = `${mapBlock ? mapBlock + '\n\n' : ''}你是写作台里的项目级学术写作助手。只能依据下面「本次实际参考」里的项目材料回答，不能用记忆、猜测或未提供的材料冒充项目证据。${readRule}
 - 关键判断在该句末尾附上对应的 [R1]、[R2] 标记；标记必须来自上面列出的编号（R1 到 R${inc.length}），不能编造，也不能写超出这个范围的编号。
 - 每条参考是检索采用的片段，不是全文；材料不足或没有覆盖时就直说，不要假装读完了全部。
+- 标有「来源为 OCR 文本」的片段可能有识别错误：只引用语义连贯的部分，遇到明显乱码不要当成作者原话或观点复述，并在用到该片段时提醒作者核对原文。
 - 回答按三段组织，小标题原样使用「**依据素材**」「**我的建议**」「**素材没提到**」：
   - 依据素材：只写「本次实际参考」里明确写到的内容，关键句带 [R#]；
   - 我的建议：基于素材的推断、写法或判断，不伪装成来源，不编 [R#]；

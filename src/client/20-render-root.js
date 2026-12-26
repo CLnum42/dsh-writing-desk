@@ -222,6 +222,7 @@
       closeCitePicker()
       closeSelToolbar()
       closeAiPopover()
+      if (typeof assistantCitePopClose === 'function') assistantCitePopClose()
       const focus = captureFocus()
       const scroll = captureScroll()
       els.previewText = null

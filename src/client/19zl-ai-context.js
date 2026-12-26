@@ -32,29 +32,29 @@
         sourceType: String(att.sourceType),
         sourceId: String(att.sourceId),
         title: String(att.title || '选中片段').slice(0, 300),
-        locator: String(att.locator || '本轮附加').slice(0, 160),
+        locator: String(att.locator || '仅这一轮').slice(0, 160),
         excerpt: String(att.excerpt || '').trim().slice(0, ASSISTANT_ATTACHMENT_CHARS),
       }
       const list = Array.isArray(st.attachments) ? st.attachments.slice() : []
       if (list.some(x => assistantAttachmentKey(x) === assistantAttachmentKey(norm))) {
-        if (!opts.quiet) toast('这条材料已在本轮附加里', 'warn')
+        if (!opts.quiet) toast('这条材料已在「仅这一轮」里', 'warn')
         return false
       }
       if (list.length >= ASSISTANT_ATTACHMENT_LIMIT) {
-        toast(`本轮附加最多 ${ASSISTANT_ATTACHMENT_LIMIT} 条，其余请加入范围`, 'warn')
+        toast(`「仅这一轮」最多 ${ASSISTANT_ATTACHMENT_LIMIT} 条，其余请加入范围`, 'warn')
         return false
       }
       list.push(norm)
       st.attachments = list
       st.scopePreview = null
-      if (!opts.quiet) toast('已加入本轮附加：下一轮提问必送，发送后清空')
+      if (!opts.quiet) toast('已加入「仅这一轮」：下一轮提问固定送入，发送后清空')
       assistantScopeSchedulePreview(assistantV2ActiveSession(), 150)
       return true
     }
 
     function assistantAttachmentAddRef(ref) {
       const att = assistantAttachmentFromRef(ref)
-      if (!att) { toast('这条引用没有摘录文本：可用「加入范围」把整篇设为备查 / 必送', 'warn'); return false }
+      if (!att) { toast('这条引用没有摘录文本：可用「加入范围」把整篇设为按问题查找或每轮都读', 'warn'); return false }
       return assistantAttachmentAdd(att)
     }
 
@@ -85,15 +85,15 @@
     function assistantAttachmentChipsNode() {
       const list = Array.isArray(assistantV2State.attachments) ? assistantV2State.attachments : []
       if (!list.length) return null
-      return h('div', { class: 'wd-aw-chips', dataset: { awChips: '1' }, 'aria-label': '本轮附加' },
-        h('span', { class: 'wd-aw-chips-lead' }, '本轮附加'),
+      return h('div', { class: 'wd-aw-chips', dataset: { awChips: '1' }, 'aria-label': '仅这一轮' },
+        h('span', { class: 'wd-aw-chips-lead' }, '仅这一轮'),
         ...list.map((a, i) => {
           const label = `${a.title || '片段'}${a.locator ? ' · ' + a.locator : ''}`
-          return h('span', { class: 'wd-aw-chip', title: `${label}\n下一轮提问必送（最多 ${ASSISTANT_ATTACHMENT_LIMIT} 条），发送后清空`, dataset: { awChip: String(i) } },
-            h('span', { class: 'wd-aw-chip-tag' }, '本轮'),
+          return h('span', { class: 'wd-aw-chip', title: `${label}\n下一条问题固定送入（最多 ${ASSISTANT_ATTACHMENT_LIMIT} 条），发送后清空`, dataset: { awChip: String(i) } },
+            h('span', { class: 'wd-aw-chip-tag' }, '仅这一轮'),
             h('span', { class: 'wd-aw-chip-t' }, label),
             h('button', {
-              class: 'wd-aw-chip-x', type: 'button', title: '移除这条本轮附加', dataset: { awChipRemove: String(i) },
+              class: 'wd-aw-chip-x', type: 'button', title: '移除这条仅这一轮的素材', dataset: { awChipRemove: String(i) },
               'aria-label': '移除 ' + label,
               onClick: e => { if (e && e.stopPropagation) e.stopPropagation(); assistantAttachmentRemoveAt(i) },
             }, '×'))
@@ -120,8 +120,15 @@
 
     function assistantPickerAllLocal() {
       const out = []
-      for (const x of (typeof assistantV2PinCandidates === 'function' ? assistantV2PinCandidates() : [])) {
-        out.push({ kind: x.sourceType, id: String(x.sourceId), title: String(x.title || '未命名'), hint: String(x.hint || '') })
+      for (const x of assistantV2PinCandidates()) {
+        const kind = String(x.sourceType || '')
+        const meta = assistantMaterialClientMeta(kind, x.sourceId).meta
+        out.push({
+          kind, id: String(x.sourceId), title: String(x.title || '未命名'), hint: String(x.hint || ''),
+          ...(meta && meta.ocrNoise ? { ocrNoise: true } : {}),
+          ...(meta && meta.duplicateRef ? { duplicateRef: true } : {}),
+          ...(meta && meta.sourceKind ? { sourceKind: meta.sourceKind } : {}),
+        })
       }
       const have = new Set(out.map(x => x.kind + '|' + x.id))
       for (const c of assistantPickerChatCandidates()) if (!have.has(c.kind + '|' + c.id)) out.push(c)
@@ -149,20 +156,23 @@
         const key = kind + '|' + sid
         if (seen.has(key)) return
         seen.add(key)
-        out.push({ kind, id: sid, title: String(title || '未命名'), hint: hint || '', tag: tag || '', snippet: String(snippet || '') })
+        const meta = assistantMaterialClientMeta(kind, sid).meta
+        out.push({
+          kind, id: sid, title: String(title || '未命名'), hint: hint || '', tag: tag || '', snippet: String(snippet || ''),
+          ...(meta && meta.ocrNoise ? { ocrNoise: true } : {}),
+          ...(meta && meta.duplicateRef ? { duplicateRef: true } : {}),
+        })
       }
       for (const it of assistantScopeOfSession(session).items) {
         const title = assistantScopeResolveItem(it.kind, it.id, it.title)
-        push(it.kind, it.id, title, it.loc ? `已在范围 · 选段：${String((it.loc && it.loc.label) || '已选')}` : `已在范围 · ${it.role === 'read' ? '必送' : '备查'}`, '已在范围')
+        push(it.kind, it.id, title, it.loc ? `已在范围 · 选段：${String((it.loc && it.loc.label) || '已选')}` : `已在范围 · ${it.role === 'read' ? '每轮都读' : '按问题查找'}`, '已在范围')
       }
       const curCh = String(S.ui.selectedChapterId || '')
       if (curCh) {
         const hit = findChapter(S.data.outline || [], curCh)
         const node = hit && hit.node
         if (node) {
-          const nums = numberingOf(S.data.outline || [])
-          const num = nums && nums.get ? nums.get(curCh) : null
-          const name = `${num ? num.number + ' ' : ''}${node.title || '当前章节'}`
+          const name = assistantScopeResolveItem('chapter', curCh).replace(/^已删除的正文$/, '当前章节')
           if (String(node.draft || '').trim()) push('chapter', curCh, name, '正在写 · 章节正文', '在写')
           if (String(node.plan || '').trim() || (node.planDoc && node.planDoc.type === 'doc')) push('plan', curCh, '规划 · ' + name, '在写章节的规划', '在写')
           const linked = Array.isArray(node.noteIds) ? node.noteIds.map(String) : []
@@ -170,8 +180,9 @@
             const n = (S.data.notes || []).find(x => x && String(x.id) === nid)
             if (!n) continue
             const isAnn = n.kind === 'zotero-annotation'
+            const k = isAnn ? 'annotation' : 'note'
             const snip = notePreviewPlain(n).slice(0, 44)
-            push(isAnn ? 'annotation' : 'note', n.id, n.title || '未命名笔记', `挂接在「${name}」`, '挂接', snip)
+            push(k, n.id, assistantScopeResolveItem(k, n.id), `挂接在「${name}」`, '挂接', snip)
           }
         }
       }
@@ -186,8 +197,9 @@
         .slice(0, 3)
       for (const n of recentNotes) {
         const isAnn = n.kind === 'zotero-annotation'
+        const k = isAnn ? 'annotation' : 'note'
         const snip = notePreviewPlain(n).slice(0, 44)
-        push(isAnn ? 'annotation' : 'note', n.id, n.title || '未命名笔记', isAnn ? '最近更新 · 批注' : '最近更新', '最近', snip)
+        push(k, n.id, assistantScopeResolveItem(k, n.id), isAnn ? '最近更新 · 批注' : '最近更新', '最近', snip)
       }
       return out.slice(0, 14)
     }
@@ -324,6 +336,15 @@
       return t.replace(/\[\[cite:[^\]]+\]\]/g, '').replace(/\[\^\d+\]/g, '').replace(/\s+/g, ' ').trim()
     }
 
+    /** 预检行上的质量徽标：OCR 可能有识别错误；文献标题疑似重复。 */
+    function assistantQualityBadgesNode(meta) {
+      const nodes = []
+      if (meta && meta.ocrNoise) nodes.push(h('span', { class: 'wd-aw-qbadge is-ocr', title: '来自 OCR 文本，可能有识别错误；引用时会保留原文并提醒核对' }, 'OCR'))
+      if (meta && meta.duplicateRef) nodes.push(h('span', { class: 'wd-aw-qbadge is-dup', title: '有另一条文献标题相同；已用年份 / 作者 / 摘要首句区分，不自动合并' }, '疑似重复'))
+      return nodes
+    }
+
+    /** 预检节点：发送前这一轮会送入什么、各读法条目与异常。 */
     function assistantScopePreviewNode(session) {
       const st = assistantV2State
       const pv = st.scopePreview
@@ -343,48 +364,48 @@
       const rows = []
       const atts = Array.isArray(d.attachments) ? d.attachments : []
       if (atts.length) {
-        rows.push(h('div', { class: 'wd-aw-ref-group' }, `本轮附加 · ${atts.length} 条（不受范围过滤）`))
+        rows.push(h('div', { class: 'wd-aw-ref-group' }, `仅这一轮 · ${atts.length} 条`))
         for (const a of atts) {
           rows.push(h('div', { class: 'wd-aw-scope-pre-row', dataset: { awPreAttach: `${a.sourceType}|${a.sourceId}` } },
-            h('span', { class: 'wd-aw-ref-kind' }, '本轮'),
+            h('span', { class: 'wd-aw-ref-kind' }, '仅这一轮'),
             h('span', { class: 'wd-aw-scope-pre-t' }, `${a.title || '片段'}${a.locator ? ' · ' + a.locator : ''}`),
-            h('span', { class: 'wd-aw-scope-pre-n' }, `${a.chars} 字${a.truncated ? '（超长已截）' : ''}`)))
+            h('span', { class: 'wd-aw-scope-pre-n' }, `${a.chars} 字${a.truncated ? '（已截）' : ''}`)))
         }
       }
       const items = Array.isArray(d.items) ? d.items : []
       const readItems = items.filter(it => it.role === 'read')
+      const readMeta = (it, label) => {
+        const meta = it.stale ? '定位失效（已跳过）' : it.empty ? '没有可读内容（已跳过）'
+          : label === 'read' ? `送 ${it.plannedSegments} 段 · ${it.plannedChars} 字${it.truncated ? `（原文 ${it.sourceChars} 字，超出单条上限）` : ''}`
+          : `${it.poolChunks} 段可查`
+        return h('div', { class: 'wd-aw-scope-pre-row' + (it.stale || it.empty ? ' is-warn' : ''), dataset: { awPreItem: `${it.kind}|${it.id}` } },
+          h('span', { class: 'wd-aw-ref-kind' }, assistantScopeKindLabel(it.kind)),
+          h('span', { class: 'wd-aw-scope-pre-t' }, `${it.title}${it.loc ? ' · ' + (it.locLabel || '选段') : ''}`),
+          ...assistantQualityBadgesNode({ ocrNoise: !!it.ocrNoise, duplicateRef: !!it.duplicateRef }),
+          h('span', { class: 'wd-aw-scope-pre-n' }, meta))
+      }
       if (readItems.length) {
-        rows.push(h('div', { class: 'wd-aw-ref-group' }, `必送 · ${readItems.length} 项`))
-        for (const it of readItems) {
-          const meta = it.stale ? '定位失效（已跳过）'
-            : it.empty ? '无内容（已跳过）'
-            : `送 ${it.plannedSegments} 段 · ${it.plannedChars} 字${it.truncated ? `（原文 ${it.sourceChars} 字，超出单条上限）` : ''}`
-          rows.push(h('div', { class: 'wd-aw-scope-pre-row' + (it.stale || it.empty ? ' is-warn' : ''), dataset: { awPreItem: `${it.kind}|${it.id}` } },
-            h('span', { class: 'wd-aw-ref-kind' }, assistantScopeKindLabel(it.kind)),
-            h('span', { class: 'wd-aw-scope-pre-t' }, `${it.title}${it.loc ? ' · ' + (it.locLabel || '选段') : ''}`),
-            h('span', { class: 'wd-aw-scope-pre-n' }, meta)))
-        }
+        rows.push(h('div', { class: 'wd-aw-ref-group' }, `每轮都读 · ${readItems.length} 项`))
+        for (const it of readItems) rows.push(readMeta(it, 'read'))
       }
       const searchItems = items.filter(it => it.role === 'search')
       if (searchItems.length) {
         const sp = d.searchPool || { items: 0, chunks: 0, chars: 0 }
-        rows.push(h('div', { class: 'wd-aw-ref-group' }, `备查 · ${searchItems.length} 项（按问题关键词从 ${sp.chunks} 段 / ${sp.chars} 字里筛）`))
-        for (const it of searchItems) {
-          rows.push(h('div', { class: 'wd-aw-scope-pre-row' + (it.stale || it.empty ? ' is-warn' : ''), dataset: { awPreItem: `${it.kind}|${it.id}` } },
-            h('span', { class: 'wd-aw-ref-kind' }, assistantScopeKindLabel(it.kind)),
-            h('span', { class: 'wd-aw-scope-pre-t' }, `${it.title}${it.loc ? ' · ' + (it.locLabel || '选段') : ''}`),
-            h('span', { class: 'wd-aw-scope-pre-n' }, it.stale ? '定位失效（已跳过）' : it.empty ? '无内容' : `${it.poolChunks} 段可检索`)))
-        }
+        rows.push(h('div', { class: 'wd-aw-ref-group' }, `按问题查找 · ${searchItems.length} 项（提问时从 ${sp.chunks} 段 / ${sp.chars} 字里筛，不是全读）`))
+        for (const it of searchItems) rows.push(readMeta(it, 'search'))
       }
       const bits = [
-        readItems.length ? `必送 ${readItems.length} 项` : '',
-        searchItems.length ? `备查 ${searchItems.length} 项` : '',
-        t.attachments ? `本轮附加 ${t.attachments} 条` : '',
-        t.omittedSegments ? `超出 ${t.omittedSegments} 段` : '',
+        t.attachments ? `仅这一轮 ${t.attachments} 条 · ${Number(t.attachSegments) || 0} 段 / ${Number(t.attachChars) || 0} 字` : '',
+        readItems.length ? `每轮都读 ${readItems.length} 项 · ${Number(t.readSegments) || 0} 段 / ${Number(t.readChars) || 0} 字` : '',
+        searchItems.length ? `按问题查找 ${searchItems.length} 项（提问时才筛）` : '',
+        t.omittedSegments ? `超出上限省略 ${t.omittedSegments} 段` : '',
       ].filter(Boolean).join(' · ')
-      const main = (items.length || t.attachments || t.includedSegments)
-        ? `预计送入 ${t.includedSegments} 段 · ${t.includedChars} 字 / 上限 ${d.budget.maxTotalChars} 字`
-        : `未设范围：按问题在全项目检索（上限 ${d.budget.maxTotalChars} 字）`
+      const noFixed = items.length > 0 && !readItems.length && !t.attachments
+      const main = noFixed
+        ? `没有每轮都读项：这一轮送多少取决于你的问题（上限 ${d.budget.maxTotalChars} 字 · 最多 ${d.budget.maxIncluded} 段）`
+        : (items.length || t.attachments || t.includedSegments)
+          ? `预计送入 ${t.includedSegments} 段 · ${t.includedChars} 字 / 上限 ${d.budget.maxTotalChars} 字 · 最多 ${d.budget.maxIncluded} 段`
+          : `未设范围：按问题在全项目检索（上限 ${d.budget.maxTotalChars} 字 · 最多 ${d.budget.maxIncluded} 段）`
       return h('div', { class: 'wd-aw-scope-pre-wrap', dataset: { awPreflight: 'ready' } },
         h('div', { class: 'wd-aw-scope-pre' + (warn ? ' is-warn' : '') },
           h('div', { class: 'wd-aw-scope-pre-main' }, main),
@@ -393,120 +414,11 @@
         warn && Array.isArray(d.warnings) && d.warnings.length
           ? h('div', { class: 'wd-aw-scope-pre-warns', dataset: { awPreWarns: '1' } }, ...d.warnings.map(w => h('div', { class: 'wd-aw-scope-pre-warn' }, '· ' + w)))
           : null,
-        h('details', { class: 'wd-aw-scope-predet' },
-          h('summary', { class: 'wd-aw-scope-presum' }, `发送前预检明细（${rows.length} 行）`),
-          rows.length ? h('div', { class: 'wd-aw-scope-preetail' }, ...rows) : h('div', { class: 'wd-aw-scope-preetail' }, '当前没有必送条目：助手会按问题在全项目里检索。'),
+        h('div', { class: 'wd-aw-scope-predet', dataset: { awPreDetail: '1' } },
+          h('div', { class: 'wd-aw-scope-pre-head' }, h('span', null, '发送前预检明细'), h('span', { class: 'wd-aw-scope-pre-tag' }, `${rows.length} 行`)),
+          rows.length ? h('div', { class: 'wd-aw-scope-preetail' }, ...rows) : h('div', { class: 'wd-aw-scope-preetail' }, '当前没有额外素材：助手会按问题在允许的范围内检索。'),
         ),
       )
-    }
-
-    /* ── 预设素材集 ── */
-
-    function assistantContextPresets() {
-      const ws = assistantV2State.workspace
-      return ws && Array.isArray(ws.contextPresets) ? ws.contextPresets : []
-    }
-
-    function assistantPresetItemCount(p) {
-      return p && p.scope && Array.isArray(p.scope.items) ? p.scope.items.length : 0
-    }
-
-    async function assistantPresetApply(session, preset) {
-      if (!session || !preset) return
-      if (!preset.scope || !assistantPresetItemCount(preset)) { toast('这个预设素材集是空的', 'warn'); return }
-      const ok = await assistantScopePatch(session, preset.scope)
-      if (ok) {
-        toast(`已套用预设「${preset.name}」：范围 ${assistantPresetItemCount(preset)} 项`)
-        assistantScopeSchedulePreview(assistantV2ActiveSession(), 80)
-        render()
-      }
-    }
-
-    async function assistantPresetDelete(session, presetId) {
-      if (!S.data.project) return
-      const pid = S.data.project.id
-      try {
-        const r = await deleteAssistantContextPresetRequest(pid, presetId, { baseRevision: assistantV2State.workspace.revision })
-        if (!assistantV2SameProject(pid)) return
-        assistantV2State.workspace = r.workspace
-        toast('已删除预设')
-        render()
-      } catch (e) {
-        toast('删除预设失败：' + ((e && e.message) || String(e)), 'err')
-      }
-    }
-
-    function assistantPresetSaveDialog(session) {
-      const sc = assistantScopePayload(session) || { v: 1, bounded: true, items: [] }
-      const items = assistantScopeOfSession(session).items
-      if (!items.length) { toast('当前范围是空的：先添加要长期参考的材料，再存为预设', 'warn'); return }
-      const nameIn = h('input', { class: 'wd-input', type: 'text', maxlength: '40', value: `素材集 ${assistantContextPresets().length + 1}`, dataset: { awPresetName: '1' }, 'aria-label': '预设名称' })
-      const doSave = async () => {
-        const name = String(nameIn.value || '').trim()
-        if (!name) { toast('先给预设起个名字', 'warn'); return }
-        if (!S.data.project) return
-        const pid = S.data.project.id
-        try {
-          const r = await saveAssistantContextPresetRequest(pid, { name, scope: sc, baseRevision: assistantV2State.workspace.revision })
-          if (!assistantV2SameProject(pid)) return
-          assistantV2State.workspace = r.workspace
-          closeModal()
-          toast(`已存为预设「${name}」`)
-          render()
-        } catch (e) {
-          toast('保存预设失败：' + ((e && e.message) || String(e)), 'err')
-        }
-      }
-      showModal({
-        title: '存为预设素材集', width: 440,
-        content: h('div', { class: 'wd-aw-memory-dialog' },
-          h('div', { class: 'wd-data-sub' }, `把当前范围（${items.length} 项，含读法与选段）存下来，之后可一键套用到其他对话；范围以后再改不影响已存的预设。`),
-          nameIn),
-        footer: [h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '取消'),
-          h('button', { class: 'wd-btn wd-btn-primary', type: 'button', dataset: { awPresetSaveOk: '1' }, onClick: () => { doSave() } }, '保存预设')],
-      })
-      try { nameIn.focus && nameIn.focus() } catch { /* ignore */ }
-    }
-
-    function assistantPresetManageDialog(session) {
-      const list = assistantContextPresets()
-      const sc = assistantScopeOfSession(session)
-      const cur = assistantScopePayload(session) || { v: 1, bounded: true, items: [] }
-      const same = (scope, scn) => JSON.stringify(scope.items || []) === JSON.stringify(scn.items || []) && (scope.bounded !== false) === (scn.bounded !== false)
-      const rows = list.map(p => h('div', { class: 'wd-aw-preset-row', dataset: { awPresetRow: p.id } },
-        h('div', { class: 'wd-aw-preset-meta' },
-          h('div', { class: 'wd-aw-preset-name' }, p.name, h('span', { class: 'wd-aw-ref-kind' }, ` ${assistantPresetItemCount(p)} 项`)),
-          h('div', { class: 'wd-aw-muted' }, `${p.scope && p.scope.bounded === false ? '不限制（全项目可检索）' : '只在本范围里找'} · 更新于 ${p.updatedAt ? fmtTime(p.updatedAt) : '—'}`)),
-        h('button', { class: 'wd-btn wd-btn-sm', type: 'button', dataset: { awPresetUse: p.id }, disabled: same(p.scope || {}, cur), onClick: () => { closeModal(); assistantPresetApply(assistantV2ActiveSession(), p) } }, same(p.scope || {}, cur) ? '已在用' : '套用'),
-        h('button', { class: 'wd-btn wd-btn-sm', type: 'button', dataset: { awPresetDel: p.id }, title: '删除这个预设（不影响会话当前范围）', onClick: async () => { await assistantPresetDelete(session, p.id); closeModal(); assistantPresetManageDialog(assistantV2ActiveSession()) } }, '删除')))
-      showModal({
-        title: '预设素材集', width: 520,
-        content: h('div', { class: 'wd-aw-memory-dialog' },
-          h('div', { class: 'wd-data-sub' }, '预设保存的是一套「范围 + 读法 + 选段」。套用后会替换当前会话的范围，可随时再改。'),
-          rows.length ? h('div', { class: 'wd-aw-preset-list' }, ...rows) : h('div', { class: 'wd-aw-muted' }, '还没有保存过预设：配好范围后点「存为预设」。')),
-        footer: [h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '关闭')],
-      })
-    }
-
-    /** 右栏范围区里的预设一行：素材集（套用下拉）+ 存为预设 + 管理；空范围也能套用已有预设。 */
-    function assistantPresetBarNode(session) {
-      const list = assistantContextPresets()
-      if (!session) return null
-      const hasItems = assistantScopeOfSession(session).items.length > 0
-      if (!list.length && !hasItems) return null
-      return h('div', { class: 'wd-aw-scope-sub wd-aw-preset-bar', dataset: { awPresetBar: '1' } },
-        h('span', { class: 'wd-aw-scope-sublabel' }, '素材集'),
-        list.length ? h('select', {
-          class: 'wd-input wd-aw-preset-sel', dataset: { awPresetSelect: '1' }, 'aria-label': '套用预设素材集',
-          onChange: e => {
-            const id = e.currentTarget.value
-            if (e.currentTarget) e.currentTarget.value = ''
-            const p = list.find(x => x.id === id)
-            if (p) assistantPresetApply(session, p)
-          },
-        }, h('option', { value: '' }, `套用预设（${list.length}）…`), ...list.map(p => h('option', { value: p.id }, `${p.name} · ${assistantPresetItemCount(p)} 项`))) : null,
-        hasItems ? h('button', { class: 'wd-aw-preset-link', type: 'button', dataset: { awPresetSave: '1' }, title: '把当前范围命名保存，之后可一键套用', onClick: () => assistantPresetSaveDialog(session) }, '存为预设') : null,
-        list.length ? h('button', { class: 'wd-aw-preset-link', type: 'button', dataset: { awPresetManage: '1' }, title: '查看 / 套用 / 删除已存预设', onClick: () => assistantPresetManageDialog(session) }, '管理') : null)
     }
 
     /* ── 编辑器选区 → 问助手 ── */
@@ -534,7 +446,7 @@
         sourceType: 'chapter', sourceId: chId, title: '选区 · ' + title,
         locator: `字符 ${start}–${end}`, excerpt: text.slice(0, ASSISTANT_ATTACHMENT_CHARS),
       }, { quiet: true })
-      if (!added) { toast('这段选区已在本轮附加里（可先发送或移除再选）', 'warn'); return }
+      if (!added) { toast('这段选区已在「仅这一轮」里（可先发送或移除再选）', 'warn'); return }
       try { if (typeof closeSelToolbar === 'function') closeSelToolbar() } catch { /* ignore */ }
       try { if (typeof hideRichSelectionBar === 'function') hideRichSelectionBar() } catch { /* ignore */ }
       const st = assistantV2State
@@ -558,8 +470,9 @@
       const before = v.slice(0, pos)
       if (before.trim() && !/\s$/.test(before)) return false
       if (!session || !session.id) return false
-      if (typeof assistantPickerOpen !== 'function') return false
+      if (typeof assistantSourceOpen !== 'function' && typeof assistantPickerOpen !== 'function') return false
       e.preventDefault()
-      assistantPickerOpen(session, { anchor: ta })
+      if (typeof assistantSourceOpen === 'function') assistantSourceOpen(session, { anchor: ta })
+      else assistantPickerOpen(session, { anchor: ta })
       return true
     }

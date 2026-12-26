@@ -3526,6 +3526,14 @@ console.log('zotero import unit ok')
   const lpp = longPref.project || longPref
   if (lpp.aiTone.length !== 500 || lpp.aiTerminology.length !== 1000) throw new Error('AI 偏好长度限制不符：' + lpp.aiTone.length + '/' + lpp.aiTerminology.length)
   await J('PATCH', `/projects/${p2}`, { aiTone: '严谨、克制的中文学术书面语', aiTerminology: '统一使用「异化 / 归化」；闵福德译名按译本版权页' })
+  // 项目级批注颜色含义：只收 5 种常用色、每条 ≤40 字、空值移除
+  const cmRes = await J('PATCH', `/projects/${p2}`, { colorMeanings: { '#FFD400': ' 核心证据 ', '#ff6666': '待核对', '#123456': '未知色', '#2ea8e5': '   ' } })
+  const cm = cmRes.project && cmRes.project.colorMeanings
+  if (!cm || cm['#ffd400'] !== '核心证据' || cm['#ff6666'] !== '待核对' || cm['#123456'] || cm['#2ea8e5'] || Object.keys(cm).length !== 2) throw new Error('批注颜色含义未按白名单 / 去空白清理：' + JSON.stringify(cm))
+  const cmLong = await J('PATCH', `/projects/${p2}`, { colorMeanings: { '#a28ae5': '长'.repeat(60) } })
+  if (cmLong.project.colorMeanings['#a28ae5'].length !== 40) throw new Error('批注颜色含义未截断到 40 字：' + JSON.stringify(cmLong.project.colorMeanings))
+  const cmClear = await J('PATCH', `/projects/${p2}`, { colorMeanings: {} })
+  if (cmClear.project.colorMeanings && Object.keys(cmClear.project.colorMeanings).length) throw new Error('批注颜色含义清空失败：' + JSON.stringify(cmClear.project.colorMeanings))
 
   // 2) 笔记 AI 要点：只写 aiKeypoints，不改正文 / updatedAt；注入项目偏好
   const beforeNotes = (await J('GET', `/projects/${p2}/notes`)).notes
@@ -3940,7 +3948,7 @@ console.log('zotero import unit ok')
 
   const rr = await J('POST', `/projects/${r4pid}/assistant/retrieve`, { query: '紫藤花架 园林叙事', object: { kind: 'project' } })
   const rec = rr.receipt
-  if (!rec || rec.version !== 'r8-chat-fulltext' || !String(rec.indexVersion || '').startsWith('r4idx_')) throw new Error('R4 retrieve 回执版本 / 索引版本不符：' + JSON.stringify(rr).slice(0, 400))
+  if (!rec || rec.version !== 'r9-material-meta' || !String(rec.indexVersion || '').startsWith('r4idx_')) throw new Error('R4 retrieve 回执版本 / 索引版本不符：' + JSON.stringify(rr).slice(0, 400))
   if (!rec.included.length || rec.included.length > 6 || rec.candidates.length > 12 || rec.budget.usedChars !== rec.included.reduce((n, r) => n + r.chars, 0)) throw new Error('R4 retrieve 预算字段不符：' + JSON.stringify(rec.budget))
   if (!rec.candidates.every(r => r.sourceType && r.sourceId && r.chunkId && r.locator && r.excerpt && String(r.excerptHash || '').length === 64)) throw new Error('R4 retrieve 回执缺定位字段：' + JSON.stringify(rec.candidates[0]))
   if (!rec.included.some(r => r.sourceType === 'note') || !rec.included.some(r => r.sourceType === 'annotation')

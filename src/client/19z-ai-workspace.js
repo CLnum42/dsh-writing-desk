@@ -503,8 +503,13 @@
         const locShort = assistantV2CiteLocShort(ref)
         const chip = h('button', {
           class: 'wd-aw-cite', type: 'button', dataset: { awCite: '1', cite: key }, title: label, 'aria-label': label,
-          onClick: e => { if (e && e.stopPropagation) e.stopPropagation(); assistantV2OpenRefPreview(ref, e && e.currentTarget) },
+          onClick: e => {
+            if (e && e.stopPropagation) e.stopPropagation()
+            if (typeof assistantCitePopClose === 'function') assistantCitePopClose()
+            assistantV2OpenRefPreview(ref, e && e.currentTarget)
+          },
         }, key, locShort ? h('span', { class: 'wd-aw-cite-loc', dataset: { awCiteLoc: '1' } }, locShort) : null)
+        if (typeof assistantCiteHoverBind === 'function') assistantCiteHoverBind(chip, ref)
         parent.insertBefore(chip, mk)
         parent.removeChild(mk)
         return true

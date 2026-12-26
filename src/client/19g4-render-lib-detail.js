@@ -13,6 +13,16 @@
       return h('div', { class: 'wd-pane-detail-acts' + extra })
     }
 
+
+    /** 素材详情头的「问助手」按钮（笔记 / 批注 / 文献统一）：把这一条放进「仅这一轮」。 */
+    function materialAskButton(kind, id, title) {
+      return h('button', {
+        class: 'wd-btn wd-btn-sm wd-aw-ask-btn', type: 'button', title,
+        dataset: { awAskMaterial: kind + '|' + id },
+        onClick: () => { void assistantAskAboutMaterial(kind, id) },
+      }, ic('spark', 12), '问助手')
+    }
+
     /** 头部「✦ AI ▾」菜单：生成 / 刷新摘要与要点，替代原来并排的两枚 ✦ 图标按钮。 */
     function noteAiMenuButton(o) {
       return h('button', {

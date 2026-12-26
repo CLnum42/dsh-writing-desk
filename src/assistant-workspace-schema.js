@@ -246,6 +246,27 @@ export function normalizeMessage(raw, now) {
     // 空数组也是一条回执：R4 无命中时用它表明「本次检索过且为 0 条」，区别于没有检索过的旧消息。
     out.refs = refs
   }
+  // 可选：本轮范围里未送进模型的条目与一句话原因（旧消息没有该字段，按无诊断展示）。
+  if (Array.isArray(raw.scopeMisses)) {
+    const misses = []
+    const seenMiss = new Set()
+    for (const m of raw.scopeMisses) {
+      if (!m || typeof m !== 'object') continue
+      const kind = String(m.kind || '')
+      const id = cleanId(m.id, 200)
+      const reason = trimText(m.reason, 120)
+      if (!WORKSPACE_READABLE_KINDS.includes(kind) || !id || !reason) continue
+      const key = `${kind}|${id}|${reason}`
+      if (seenMiss.has(key)) continue
+      seenMiss.add(key)
+      misses.push({
+        kind, id, title: trimText(m.title, 400), role: m.role === 'read' ? 'read' : 'search', reason,
+        ...(trimText(m.locKey, 80) ? { locKey: trimText(m.locKey, 80) } : {}),
+      })
+      if (misses.length >= 60) break
+    }
+    if (misses.length) out.scopeMisses = misses
+  }
   if (Array.isArray(raw.artifactIds)) {
     const ids = [...new Set(raw.artifactIds.map(x => cleanId(x, 160)).filter(Boolean))].slice(0, 50)
     if (ids.length) out.artifactIds = ids

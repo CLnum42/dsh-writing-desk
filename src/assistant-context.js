@@ -13,6 +13,7 @@ import { createHash } from 'node:crypto'
 import { flattenOutline, findChapter, numberingOf, countWords, descendantIds, ancestorIds } from './outline.js'
 import { retrievalTokens, RETRIEVAL_CHUNK_CHARS, refProfileOf, cleanText, cleanLabel, planPlainOf } from './assistant-retrieval.js'
 import { notePreviewText } from './util.js'
+import { buildMaterialTitleMap, materialTitleOf, detectOcrNoise } from './shared/assistant-material-meta.js'
 
 export const PROJECT_MAP_MAX_CHARS = 2000
 export const ASSISTANT_PINS_LIMIT = 20
@@ -258,6 +259,7 @@ export function resolvePinRefs(pins, data = {}, { maxChars = RETRIEVAL_CHUNK_CHA
   const list = (Array.isArray(pins) ? pins : []).slice(0, ASSISTANT_PINS_LIMIT)
   const { chapters = [], notes = [], refs = [], sessions = [] } = data || {}
   const flat = flattenOutline(chapters || [])
+  const titleMap = buildMaterialTitleMap({ notes, refs, chapters })
   const out = []
   let dropped = 0
   const seen = new Set()
@@ -276,7 +278,7 @@ export function resolvePinRefs(pins, data = {}, { maxChars = RETRIEVAL_CHUNK_CHA
       const hit = flat.find(x => x.node && String(x.node.id) === sourceId)
       if (!hit) { dropped += 1; continue }
       const node = hit.node
-      title = cleanLabel(node.title, 120) || sourceId
+      title = materialTitleOf(titleMap, type, sourceId, cleanLabel(node.title, 120) || sourceId)
       if (type === 'chapter') {
         text = cleanText(node.draft).trim()
         locator = locator || '正文开头'
@@ -287,18 +289,18 @@ export function resolvePinRefs(pins, data = {}, { maxChars = RETRIEVAL_CHUNK_CHA
     } else if (type === 'note' || type === 'annotation') {
       const note = (Array.isArray(notes) ? notes : []).find(n => n && String(n.id) === sourceId && noteKindOf(n) === type)
       if (!note) { dropped += 1; continue }
-      title = cleanLabel(note.title, 120) || sourceId
+      title = materialTitleOf(titleMap, type, sourceId, cleanLabel(note.title, 120) || sourceId)
       text = notePlainText(note).trim()
       locator = locator || '正文开头'
     } else if (type === 'ref') {
       const ref = (Array.isArray(refs) ? refs : []).find(r => r && r.status !== 'missing' && String(r.key || r.id) === sourceId)
       if (!ref) { dropped += 1; continue }
       const prof = refProfile(ref)
-      title = prof.title
+      title = materialTitleOf(titleMap, 'ref', sourceId, prof.title)
       text = prof.text
       locator = locator || '题录 / 摘要'
-    } else if (kind === 'chat') {
-      const session = (Array.isArray(sessions) ? sessions : []).find(x => x && String(x.id) === id)
+    } else if (type === 'chat') {
+      const session = (Array.isArray(sessions) ? sessions : []).find(x => x && String(x.id) === sourceId)
       if (!session) { dropped += 1; continue }
       title = `对话 · ${cleanLabel(session.title || '新对话', 80)}`
       text = (Array.isArray(session.messages) ? session.messages : [])
@@ -314,6 +316,7 @@ export function resolvePinRefs(pins, data = {}, { maxChars = RETRIEVAL_CHUNK_CHA
       locator: locator || '开头',
       excerpt, chars: excerpt.length,
       sourceChars: text.length, truncated: text.length > excerpt.length,
+      ...(type === 'annotation' && detectOcrNoise(excerpt).noisy ? { ocrNoise: true } : {}),
       origin: 'pin',
     })
   }
@@ -329,6 +332,7 @@ export function readAssistantMaterials(requests, data = {}) {
   const list = (Array.isArray(requests) ? requests : []).slice(0, ASSISTANT_READ_MAX_REQUESTS)
   const { chapters = [], notes = [], refs = [] } = data || {}
   const flat = flattenOutline(chapters || [])
+  const titleMap = buildMaterialTitleMap({ notes, refs, chapters })
   const out = []
   let dropped = 0
   const seen = new Set()
@@ -347,20 +351,20 @@ export function readAssistantMaterials(requests, data = {}) {
     if (kind === 'chapter' || kind === 'plan') {
       const hit = flat.find(x => x.node && String(x.node.id) === id)
       if (!hit) { dropped += 1; continue }
-      title = cleanLabel(hit.node.title, 120) || id
+      title = materialTitleOf(titleMap, kind, id, cleanLabel(hit.node.title, 120) || id)
       text = kind === 'chapter' ? cleanText(hit.node.draft).trim() : planPlainOf(hit.node)
       locator = locator || (kind === 'chapter' ? '正文' : '规划')
     } else if (kind === 'note' || kind === 'annotation') {
       const note = (Array.isArray(notes) ? notes : []).find(n => n && String(n.id) === id && noteKindOf(n) === kind)
       if (!note) { dropped += 1; continue }
-      title = cleanLabel(note.title, 120) || id
+      title = materialTitleOf(titleMap, kind, id, cleanLabel(note.title, 120) || id)
       text = notePlainText(note).trim()
       locator = locator || '正文'
     } else if (kind === 'ref') {
       const ref = (Array.isArray(refs) ? refs : []).find(r => r && r.status !== 'missing' && String(r.key || r.id) === id)
       if (!ref) { dropped += 1; continue }
       const prof = refProfile(ref)
-      title = prof.title
+      title = materialTitleOf(titleMap, 'ref', id, prof.title)
       text = prof.text
       locator = locator || '题录 / 摘要'
     }
@@ -371,7 +375,9 @@ export function readAssistantMaterials(requests, data = {}) {
     out.push({
       sourceType: kind, sourceId: id, title, locator: locator || '开头',
       excerpt: raw, chars: raw.length, sourceChars,
-      truncated: text.length > raw.length, origin: 'read',
+      truncated: text.length > raw.length,
+      ...(kind === 'annotation' && detectOcrNoise(raw).noisy ? { ocrNoise: true } : {}),
+      origin: 'read',
     })
   }
   return { refs: out, dropped }

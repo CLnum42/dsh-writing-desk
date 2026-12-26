@@ -63,6 +63,7 @@
         ),
         h('div', { class: 'wd-doc-toolbar-tools', dataset: { docTools: '1' } }, o.tools || null),
         h('span', { class: 'grow' }),
+        o.extraRight || null,
         o.aiTrigger || null,
         commitBtn,
       )

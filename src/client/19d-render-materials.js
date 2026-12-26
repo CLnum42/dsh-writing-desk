@@ -302,6 +302,7 @@
         scope: scopeLabel, scopeTitle: scopeTip,
         // 右栏所有页签都不再重复章节名：当前节在中间编辑区标题、左侧大纲高亮和正文小节标题里已经看得见。
         className: 'wd-side-head',
+        actions: isPlan && chapter ? assistantPackButton(chapter.id) : null,
       })
       const bodyCls = 'wd-mat-body wd-scroll' + (isPlan ? ' is-plan' : '') + (isAi ? ' is-ai' : '')
       const scrollKey = 'materials-' + matTab

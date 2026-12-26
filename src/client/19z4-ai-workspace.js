@@ -105,8 +105,8 @@
         if (assistantV2State.notice) body.push(h('div', { class: 'wd-aw-notice' }, assistantV2State.notice))
         if (assistantV2State.error) body.push(h('div', { class: 'wd-aw-error' }, assistantV2State.error))
         const input = h('textarea', {
-          class: 'wd-aw-input', rows: '2', placeholder: '问助手…（输入 @ 选素材）',
-          title: 'Enter 发送 · Shift+Enter 换行 · @ 选素材',
+          class: 'wd-aw-input', rows: '2', placeholder: '问助手…（输入 @ 选来源）',
+          title: 'Enter 发送 · Shift+Enter 换行 · @ 选来源',
           value: assistantV2State.draft || '', dataset: { awInput: '1' }, 'aria-label': '给助手的消息',
           onInput: e => { assistantV2State.draft = e.currentTarget.value; assistantV2AutoGrowInput(e.currentTarget) },
           onKeyDown: e => {
@@ -123,10 +123,7 @@
           input,
           h('div', { class: 'wd-aw-composer-foot' },
             assistantV2TaskMenuButton(session, object),
-            h('button', {
-              class: 'wd-aw-scope-chip', type: 'button', dataset: { awPickerOpen: '1' }, title: '选素材：当前相关 / 搜索 / 选段下钻（也可在输入框按 @）',
-              onClick: e => { assistantPickerOpen(session, { anchor: e.currentTarget }) },
-            }, ic('plus', 12), h('span', null, '素材')),
+            assistantSourcePillNode(session, { className: 'wd-aw-overlay-source-pill' }),
             h('span', { class: 'grow' }),
             send,
           ),
@@ -347,23 +344,23 @@
       }
       const nodes = S.data.outline || []
       const flat = flattenOutline(nodes)
-      const nums = numberingOf(nodes)
+      const titleMap = assistantMaterialClientTitleMap()
+      const titleOf = (kind, id, fallback) => materialTitleOf(titleMap, kind, id, fallback)
       for (const item of flat) {
         const node = item && item.node
         if (!node || !node.id) continue
-        const num = nums && nums.get ? nums.get(node.id) : null
-        const name = `${num ? num.number + ' ' : ''}${node.title || '未命名章节'}`
-        if (String(node.draft || '').trim()) push('chapter', node.id, name, '章节正文')
-        if (String(node.plan || '').trim() || (node.planDoc && node.planDoc.type === 'doc')) push('plan', node.id, '规划 · ' + name, '章节规划')
+        if (String(node.draft || '').trim()) push('chapter', node.id, titleOf('chapter', node.id, node.title || '未命名章节'), '章节正文')
+        if (String(node.plan || '').trim() || (node.planDoc && node.planDoc.type === 'doc')) push('plan', node.id, '规划 · ' + titleOf('plan', node.id, node.title || '未命名章节'), '章节规划')
       }
       for (const n of (S.data.notes || [])) {
         if (!n || !n.id) continue
         const isAnn = n.kind === 'zotero-annotation'
-        push(isAnn ? 'annotation' : 'note', n.id, n.title || '未命名笔记', isAnn ? '批注' : '笔记')
+        const kind = isAnn ? 'annotation' : 'note'
+        push(kind, n.id, titleOf(kind, n.id, n.title || '未命名笔记'), isAnn ? '批注' : '笔记')
       }
       for (const r of (S.data.refs || [])) {
         if (!r || !r.key || r.status === 'missing') continue
-        push('ref', r.key, r.title || '未命名文献', '文献')
+        push('ref', r.key, titleOf('ref', r.key, r.title || '未命名文献'), '文献')
       }
       return out
     }

@@ -7,9 +7,10 @@ import {
   RETRIEVAL_VERSION, RETRIEVAL_MAX_CANDIDATES, RETRIEVAL_MAX_INCLUDED,
   RETRIEVAL_CHUNK_CHARS, RETRIEVAL_TOTAL_CHARS, RETRIEVAL_SOURCE_ORDER,
   retrievalTokens, chunkRetrievalText, buildRetrievalIndex, rankRetrievalChunks,
-  buildRetrievalReceipt, buildWorkspaceAssistantPrompt,
+  buildRetrievalReceipt, buildWorkspaceAssistantPrompt, previewRetrievalScope,
 } from '../src/assistant-retrieval.js'
 import { findInvalidCitations } from '../src/assistant-scope.js'
+import { buildMaterialTitleMap, detectOcrNoise, materialTitleOf } from '../src/shared/assistant-material-meta.js'
 
 let passed = 0
 function check(name, cond, extra) {
@@ -193,7 +194,7 @@ let locatable = 0
 
 // ── P1：会话范围 scope 过滤 + 引用编号核验 + 三段式提示词 ──
 {
-  check('P2：RETRIEVAL_VERSION = r8-chat-fulltext', RETRIEVAL_VERSION === 'r8-chat-fulltext')
+  check('P2：RETRIEVAL_VERSION = r9-material-meta', RETRIEVAL_VERSION === 'r9-material-meta')
   const scope = { v: 1, bounded: true, items: [{ kind: 'chapter', id: 'c1', role: 'read' }, { kind: 'note', id: 'n_hedge', role: 'search' }] }
   // 查询只命中范围外的笔记（人物对白 → n_report），范围里只有 c1 精读 + n_hedge 可检索
   const r = buildRetrievalReceipt(index, { query: '人物对白 报道动词 笑道', object: null, scope })
@@ -243,8 +244,8 @@ let locatable = 0
   check('P1 提示词：system 要求三段式（**依据素材** / **我的建议** / **素材没提到**）与 [R#] 只能用本轮编号',
     pr.system.includes('**依据素材**') && pr.system.includes('**我的建议**') && pr.system.includes('**素材没提到**')
       && pr.system.includes('[R1]') && pr.system.includes('素材没提到'))
-  check('P1 提示词：refs 里 origin=scope 的条目标注「（范围内必送）」，并声明编号范围 R1–R' + r.included.length,
-    pr.prompt.includes('（范围内必送）') && pr.prompt.includes('R1') && pr.prompt.includes(String(r.included.length)),
+  check('P1 提示词：refs 里 origin=scope 的条目标注「（每轮都读）」，并声明编号范围 R1–R' + r.included.length,
+    pr.prompt.includes('（每轮都读）') && pr.prompt.includes('R1') && pr.prompt.includes(String(r.included.length)),
     pr.prompt.slice(0, 240))
 }
 // ── P2：历史对话来源 / 全文笔记 / 预算档位 ──
@@ -307,6 +308,92 @@ let locatable = 0
       && rDigest.budget.maxIncluded === 12 && rDigest.budget.maxTotalChars === 12000 && rDigest.budget.budgetMode === 'digest')
   const rUnknown = buildRetrievalReceipt(index, { query: '人物对白', object: null, budgetMode: 'anything' })
   check('P2 预算档位：未知档位回退 qa（不接受客户端自定义超限）', rUnknown.budget.budgetMode === 'qa' && rUnknown.budget.maxTotalChars === 8000)
+}
+
+// ── A：素材显示名与质量标记（§4.1） ──
+{
+  const rawNotes = [
+    { id: 'ann1', kind: 'zotero-annotation', title: '访谈 · p.6 · 批注', content: '：、我只是想和全世＾？人民－起分享美好 【ＥＢ／〇Ｌ］．□□的东西', source: { itemKey: 'KANN', page: 6, color: '#ffd400' } },
+    { id: 'ann2', kind: 'zotero-annotation', title: '访谈 · p.6 · 批注', content: '这里讨论翻译策略与读者接受。', source: { itemKey: 'KANN', page: 6, color: '#ff6666' } },
+    { id: 'zn1', kind: 'zotero-note', title: '访谈 · 笔记', content: '# 闵福德：翻译四难\n正文内容。', source: { kind: 'zotero-note', itemKey: 'KANN' } },
+    { id: 'fb1', kind: 'file-block', title: '讲义 · 段 4', content: '在英语句法中，信息结构通常遵循清晰的重心梯度。', source: { kind: 'file-block', fileName: '副词从句压缩讲义.docx', heading: '第二章›路径 A', blockIndex: 4 } },
+  ]
+  const rawRefs = [
+    { key: 'KANN', title: '访谈闵福德：翻译的艺术与选择', creators: [{ lastName: '朱' }], date: '2017', abstractNote: '本文访谈了闵福德。' },
+    { key: 'KDUP1', title: '同名文献研究', creators: [{ lastName: '甲' }], date: '2026', abstractNote: '第一篇摘要讨论统计方法。' },
+    { key: 'KDUP2', title: '同名文献研究', creators: [{ lastName: '乙' }], date: '2026', abstractNote: '第二篇摘要聚焦文本细读。' },
+  ]
+  const map = buildMaterialTitleMap({ notes: rawNotes, refs: rawRefs })
+  const t1 = materialTitleOf(map, 'annotation', 'ann1')
+  const t2 = materialTitleOf(map, 'annotation', 'ann2')
+  check('A 显示名：批注为「文献短名 · p.N · 首句」，同名不再两行完全一样',
+    t1.includes('访谈闵福德') && t1.includes('p.6') && t1 !== t2 && t2.includes('这里讨论翻译策略'), { t1, t2 })
+  check('A 显示名：Zotero 笔记取首个小标题；文档段落取文件名 + 小节',
+    materialTitleOf(map, 'note', 'zn1').includes('闵福德：翻译四难') && materialTitleOf(map, 'note', 'fb1') === '副词从句压缩讲义 · 路径 A',
+    { zn1: materialTitleOf(map, 'note', 'zn1'), fb1: materialTitleOf(map, 'note', 'fb1') })
+  check('A 显示名：文献为「短标题 · 年份 · 作者」，重复标题强制带摘要首句区分',
+    materialTitleOf(map, 'ref', 'KANN').includes('2017') && materialTitleOf(map, 'ref', 'KANN').includes('朱')
+      && materialTitleOf(map, 'ref', 'KDUP1').includes('第一篇摘要') && materialTitleOf(map, 'ref', 'KDUP2').includes('第二篇摘要')
+      && map.get('ref|KDUP1').duplicateRef === true,
+    [materialTitleOf(map, 'ref', 'KANN'), materialTitleOf(map, 'ref', 'KDUP1'), materialTitleOf(map, 'ref', 'KDUP2')])
+  check('A 质量标记：OCR 噪声检测命中全角字母 / 缺字框 / 标点连排，正常批注不误标',
+    detectOcrNoise(rawNotes[0].content).noisy === true && detectOcrNoise('正常的中文批注，讨论译本风格。').noisy === false
+      && detectOcrNoise('This is a normal English annotation.').noisy === false)
+  const aIndex = buildRetrievalIndex({ chapters: [], notes: rawNotes, refs: rawRefs })
+  const noisyChunks = aIndex.chunks.filter(c => c.sourceId === 'ann1')
+  const cleanChunks = aIndex.chunks.filter(c => c.sourceId === 'ann2')
+  check('A 索引：批注带统一显示名与 ocrNoise 标记；正常批注不标；文献带 duplicateRef',
+    noisyChunks.length > 0 && noisyChunks.every(c => c.ocrNoise === true && c.title === t1)
+      && cleanChunks.length > 0 && cleanChunks.every(c => !c.ocrNoise && c.title === t2)
+      && aIndex.chunks.filter(c => c.sourceType === 'ref' && c.sourceId === 'KDUP1').every(c => c.duplicateRef === true),
+    { noisy: noisyChunks[0], clean: cleanChunks[0] })
+  const aReceipt = buildRetrievalReceipt(aIndex, { query: '全世 人民 分享美好 翻译', object: null })
+  const noisyRef = aReceipt.included.find(r => r.sourceType === 'annotation' && r.sourceId === 'ann1')
+  check('A 回执：OCR 标记透传到候选 / included；未标 OCR 的不带该字段',
+    !!noisyRef && noisyRef.ocrNoise === true && aReceipt.included.filter(r => r.sourceId !== 'ann1').every(r => !r.ocrNoise),
+    { included: aReceipt.included.map(r => [r.sourceId, r.ocrNoise]) })
+  const prompt = buildWorkspaceAssistantPrompt({ project: { name: 'p' }, object: null, question: '访谈里说了什么', references: [{ ...noisyRef, citeIndex: 1, included: true }] })
+  check('A 提示词：OCR 片段标注「来源为 OCR 文本，可能有识别错误」，并在系统规则里要求不要复述乱码',
+    prompt.prompt.includes('来源为 OCR 文本，可能有识别错误') && prompt.system.includes('不要当成作者原话或观点复述'))
+  const pv = previewRetrievalScope(aIndex, { scope: { v: 1, bounded: true, items: [{ kind: 'annotation', id: 'ann1', role: 'read' }] } })
+  check('A 预检：条目带统一显示名、ocrNoise 与颜色 / 页码',
+    pv.items[0].title === t1 && pv.items[0].ocrNoise === true && pv.items[0].sourceColor === '#ffd400' && pv.items[0].page === 6,
+    pv.items[0])
+}
+
+// ── D：检索诚实化（未命中原因 / 预检分组占用） ──
+{
+  const dScope = {
+    v: 1, bounded: true,
+    items: [
+      { kind: 'note', id: 'n_strategy', role: 'search' },
+      { kind: 'note', id: 'n_style', role: 'search' },
+      { kind: 'note', id: 'n_review', role: 'read' },
+    ],
+  }
+  const r = buildRetrievalReceipt(index, { query: '归化异化 文化专名', object: null, scope: dScope })
+  const hit = (r.included || []).some(c => c.sourceType === 'note' && c.sourceId === 'n_strategy')
+  const readIn = (r.included || []).some(c => c.sourceType === 'note' && c.sourceId === 'n_review' && c.origin === 'scope')
+  const misses = Array.isArray(r.scopeMisses) ? r.scopeMisses : []
+  const missStyle = misses.find(m => m.kind === 'note' && m.id === 'n_style')
+  check('D 回执：未命中的范围搜索条目带一句原因（关键词未命中），已送入 / 每轮都读的不算未命中',
+    hit && readIn && !!missStyle && missStyle.reason === '关键词未命中' && missStyle.role === 'search'
+      && !misses.some(m => m.id === 'n_strategy' || m.id === 'n_review'),
+    { included: (r.included || []).map(c => [c.sourceId, c.origin]), misses })
+  const staleScope = { v: 1, bounded: true, items: [{ kind: 'note', id: 'n_style', role: 'search', loc: { label: '选段', ranges: [{ start: 0, end: 4, head: '不存在的头' }], msgs: [] } }] }
+  const rStale = buildRetrievalReceipt(index, { query: '归化异化 文化专名', object: null, scope: staleScope })
+  const missStale = (rStale.scopeMisses || []).find(m => m.id === 'n_style')
+  check('D 回执：选段定位失效的范围条目给出「选段定位失效」原因（不假装命中）',
+    !!missStale && missStale.reason === '选段定位失效', rStale.scopeMisses)
+  const pv = previewRetrievalScope(index, {
+    scope: { v: 1, bounded: true, items: [{ kind: 'note', id: 'n_strategy', role: 'read' }] },
+    attachments: [{ sourceType: 'note', sourceId: 'n_style', title: '摘录', locator: '素材详情', excerpt: '译者指纹的计量研究摘录。' }],
+  })
+  check('D 预检：分组显示「仅这一轮 / 每轮都读 / 按问题查找」各自占用（段数与字数）',
+    pv.totals.attachSegments === 1 && pv.totals.attachChars > 0
+      && pv.totals.readSegments >= 1 && pv.totals.readChars > 0
+      && pv.totals.attachSegments + pv.totals.readSegments === pv.totals.includedSegments,
+    pv.totals)
 }
 
 console.log(`\nassistant retrieval ok（${passed} 项；有答案 Top-1 ${top1Hits}/${evalQueries.length}）`)

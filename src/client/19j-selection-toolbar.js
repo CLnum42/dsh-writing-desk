@@ -113,7 +113,7 @@
         },
       }, ic('link', 13), '引用'))
       bar.appendChild(h('button', {
-        class: 'wd-btn wd-btn-sm wd-aw-selask', type: 'button', title: '把选中文字作为「本轮附加」发给助手（必送这一轮，不离开写作界面可停靠）',
+        class: 'wd-btn wd-btn-sm wd-aw-selask', type: 'button', title: '把选中文字作为「仅这一轮」发给助手（只送这一轮，不离开写作界面可停靠）',
         onMousedown: keepSel, dataset: { awSelAsk: '1' },
         onClick: () => { closeSelToolbar(); try { askAssistantAboutSelection(sel) } catch (err) { toast('加入助手失败：' + (err && err.message ? err.message : '未知错误'), 'err') } },
       }, ic('spark', 13), '问助手'))
@@ -329,7 +329,7 @@
         h('span', { class: 'wd-selbar-count', title: `已选「${sel.text.replace(/\s+/g, ' ').trim().slice(0, 24)}…」` }, `已选 ${countWords(sel.text)} 字`),
         h('button', { class: 'wd-btn wd-btn-sm', type: 'button', title: '在选区末尾插入注释标记，并打开注释卡片', onClick: () => { try { createRichChapterComment(sel.handle, selNode, bar) } catch (e) { toast('插入注释失败：' + (e && e.message ? e.message : '未知错误'), 'err') } } }, ic('comment', 13), '注释'),
         h('button', { class: 'wd-btn wd-btn-sm', type: 'button', title: '为选中的文字插入或编辑文献引用', onClick: () => { try { openRichReferencePicker(bar, sel.handle, selNode) } catch (e) { toast('插入引用失败：' + (e && e.message ? e.message : '未知错误'), 'err') } } }, ic('book', 13), '引用'),
-        h('button', { class: 'wd-btn wd-btn-sm wd-aw-selask', type: 'button', title: '把选中文字作为「本轮附加」发给助手（必送这一轮）', dataset: { awSelAsk: '1' }, onClick: () => { try { askAssistantAboutSelection(sel) } catch (e) { toast('加入助手失败：' + (e && e.message ? e.message : '未知错误'), 'err') } } }, ic('spark', 13), '问助手'),
+        h('button', { class: 'wd-btn wd-btn-sm wd-aw-selask', type: 'button', title: '把选中文字作为「仅这一轮」发给助手（只送这一轮）', dataset: { awSelAsk: '1' }, onClick: () => { try { askAssistantAboutSelection(sel) } catch (e) { toast('加入助手失败：' + (e && e.message ? e.message : '未知错误'), 'err') } } }, ic('spark', 13), '问助手'),
         h('span', { class: 'wd-selbar-sep', 'aria-hidden': 'true' }),
         h('button', { class: 'wd-btn wd-btn-sm', type: 'button', title: 'AI 润色选段：只改表达、不改原意（生成后先预览再应用）', onClick: () => runRevise('polish') }, ic('spark', 13), '润色'),
         h('button', {

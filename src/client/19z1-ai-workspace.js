@@ -7,10 +7,11 @@ const ASSISTANT_MEMORY_KIND_OPTIONS = [
   ['counterargument', '反例及拟回应'],
   ['constraint', '写作要求'],
 ]
-
     async function assistantV2Send() {
       const st = assistantV2State
-      if (!st.workspace || st.busy || !S.data.project) return
+      if (!st.workspace || !S.data.project) return
+      while (st.busy === 'scope') await new Promise(r => setTimeout(r, 15))
+      if (st.busy) return
       const text = String(st.draft || '').trim()
       if (!text) { toast('先写下想问助手的问题', 'warn'); return }
       const object = assistantV2CurrentObject()
@@ -33,8 +34,8 @@ const ASSISTANT_MEMORY_KIND_OPTIONS = [
       render()
       try {
         const scopePayload = assistantScopePayload(session)
-        // 旧版钉住参考只在新会话还没有范围时随请求送出（有范围时由范围全权决定送什么）
-        const pinList = !scopePayload && session && Array.isArray(session.pins) ? session.pins : []
+        // 旧版钉住参考只在没有显式勾选来源时随请求送出；写作上下文自动带入不算显式来源
+        const pinList = session && !(typeof assistantScopeSourceItems === 'function' && assistantScopeSourceItems(session).length) && Array.isArray(session.pins) ? session.pins : []
         const prevUsers = session && Array.isArray(session.messages) ? session.messages.filter(m => m && m.role === 'user' && String(m.content || '').trim()) : []
         const lastUser = prevUsers.length ? String(prevUsers[prevUsers.length - 1].content || '').slice(-500) : ''
         const rr = await retrieveAssistantRequest(pid, {
@@ -53,7 +54,8 @@ const ASSISTANT_MEMORY_KIND_OPTIONS = [
         if (!session) session = await assistantV2EnsureServerSession()
         if (!sameProject()) return
         if (!session) throw new Error('没有可用的助手会话')
-        const sent = await postAssistantMessageRequest(pid, session.id, { role: 'user', content: text, turn: { object }, refs: receipt.candidates, baseRevision: st.workspace.revision })
+        const sent = await postAssistantMessageRequest(pid, session.id, { role: 'user', content: text, turn: { object }, refs: receipt.candidates,
+          ...(Array.isArray(receipt.scopeMisses) && receipt.scopeMisses.length ? { scopeMisses: receipt.scopeMisses } : {}), baseRevision: st.workspace.revision })
         if (!sameProject()) return
         st.workspace = sent.workspace
         st.draft = ''
@@ -67,7 +69,7 @@ const ASSISTANT_MEMORY_KIND_OPTIONS = [
           const reply = await postAssistantMessageRequest(pid, session.id, { role: 'assistant', content: noText, turnId, status: 'done', baseRevision: st.workspace.revision })
           if (!sameProject()) return
           st.workspace = reply.workspace
-          st.notice = sentAttachCount ? `本轮附加 ${sentAttachCount} 条已随本轮送入（发送后自动清空）` : ''
+          st.notice = sentAttachCount ? `「仅这一轮」${sentAttachCount} 条已随本轮送入（发送后自动清空）` : ''
           return
         }
         const payload = assistantV2ChatPayload(object, historySession, text, receipt.included)
@@ -101,7 +103,7 @@ const ASSISTANT_MEMORY_KIND_OPTIONS = [
         st.scrollTop = 1e9
         {
           const notices = Array.isArray(receipt.notices) ? receipt.notices.filter(Boolean) : []
-          if (sentAttachCount) notices.push(`本轮附加 ${sentAttachCount} 条已随本轮送入（发送后自动清空）`)
+          if (sentAttachCount) notices.push(`「仅这一轮」${sentAttachCount} 条已随本轮送入（发送后自动清空）`)
           if (receipt.scope && receipt.scope.applied && receipt.scope.excluded) notices.push(`已按范围过滤：范围外 ${receipt.scope.excluded} 段未送入`)
           if (Array.isArray(invalidCitations) && invalidCitations.length) notices.push(`有 ${invalidCitations.length} 处引用编号不在本轮来源中（${invalidCitations.slice(0, 3).join('、')}），已在正文标注「未在来源中核实」`)
           st.notice = notices.join(' ')
