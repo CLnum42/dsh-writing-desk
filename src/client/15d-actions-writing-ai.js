@@ -435,6 +435,9 @@
           else refreshRegions(['lib', 'materials'])
         } else {
           const outline = await api(`/projects/${pid}/outline`)
+          // AI 写回会替换整棵大纲（正文 / 规划都可能变）：先释放已挂载的富文本实例，
+          // 否则局部重绘会把旧 ProseMirror DOM 原样搬回，数据已更新但界面仍显示写入前的正文。
+          releaseLiveRichChapterEditors()
           setOutlineData(outline.chapters || [])
           if (outline && typeof outline.revision === 'number') S.data.outlineRevision = outline.revision
           markOutlineSynced()

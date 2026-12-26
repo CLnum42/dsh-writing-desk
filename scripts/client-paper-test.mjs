@@ -395,6 +395,8 @@ check('CRLF 换行也能切出 2 块', crlf.length === 2 && crlf[0].text === 'a\
       && /for \(const en of Array\.from\(eds\.values\(\)\)\) \{ if \(en && en\.handle\) releaseRichEditorHandle\(en\.handle\) \}/.test(read('19t-rich-editor.js'))
       && /releaseLiveRichChapterEditors\(\)/.test(read('15-actions-ai.js'))
       && /releaseLiveRichChapterEditors\(\)/.test(read('19z2-ai-workspace.js')))
+  check('真机复核 2026-12-26：AI 写作写回后整棵大纲替换前先释放已挂载富文本实例，界面才能刷成新正文',
+    /releaseLiveRichChapterEditors\(\)\s*\n\s*setOutlineData\(outline\.chapters/.test(read('15d-actions-writing-ai.js')))
   check('真机复核 1.2：新建章节首挂富文本遇到 GET /doc 404 时按内存草稿惰性建 doc 继续挂载，不掉进纯文本回退',
     /if \(e && e\.status === 404\)/.test(read('19u1-rich-chapter.js'))
       && /chapter\.doc = normalizeRichDoc\(markdownToRichDoc\(String\(chapter\.draft \|\| ''\)\)\)/.test(read('19u1-rich-chapter.js')))
