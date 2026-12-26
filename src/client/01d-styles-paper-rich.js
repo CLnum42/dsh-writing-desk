@@ -693,9 +693,11 @@ button.wd-side-issue-btn:focus-visible { outline: 2px solid var(--wd-accent-ring
   .wd-plan-toolbar .wd-plan-aiw-btn { padding-left: var(--wd-s-2); padding-right: var(--wd-s-2); gap: 0; }
   .wd-plan-toolbar .wd-doc-toolbar-left { gap: var(--wd-s-1); }
   .wd-plan-toolbar .wd-doc-toolbar-tools { margin-left: var(--wd-s-u2); padding-left: var(--wd-s-u3); }
-  .wd-plan-toolbar .wd-doc-toolbar-tools > .wd-rich-toolbar { gap: var(--wd-s-u2); }
-  .wd-plan-toolbar .wd-rich-cmd-toolbar .wd-rich-tool { padding-left: var(--wd-s-u4); padding-right: var(--wd-s-u4); }
-  .wd-plan-toolbar .wd-rich-cmd-toolbar .wd-rich-sep { margin: 0 var(--wd-s-u2); }
+  .wd-plan-toolbar .wd-doc-toolbar-tools > .wd-rich-toolbar { gap: var(--wd-s-u1); }
+  .wd-plan-toolbar .wd-rich-cmd-toolbar .wd-rich-tool { padding-left: var(--wd-s-u2); padding-right: var(--wd-s-u2); }
+  .wd-plan-toolbar .wd-rich-cmd-toolbar .wd-rich-primary { padding-left: var(--wd-s-u4); padding-right: var(--wd-s-u4); }
+  .wd-plan-toolbar .wd-rich-cmd-toolbar .wd-rich-note-label { gap: var(--wd-s-u2); }
+  .wd-plan-toolbar .wd-rich-cmd-toolbar .wd-rich-sep { margin: 0 var(--wd-s-u1); }
 }
 .wd-plan-setpop { gap: var(--wd-s-u7); }
 .wd-plan-setpop-head { display: flex; align-items: baseline; gap: var(--wd-s-u6); min-width: 0; }

@@ -153,6 +153,8 @@
     /** 去掉摘录里的行内 Markdown 标记（加粗 **x** / 斜体 *x* / 行内代码 / 链接），与正文渲染保持一致。 */
     function commentSnippetPlainText(raw) {
       return String(raw || '')
+        // 富文本正文里的字面星号在 Markdown 草稿中会写成 \*\*；先还原转义，再去掉行内标记
+        .replace(/\\([\\`*_{}\[\]()#+\-.!])/g, '$1')
         .replace(/\*\*([^*\n]+)\*\*/g, '$1')
         .replace(/__([^_\n]+)__/g, '$1')
         .replace(/\*([^*\n]+)\*/g, '$1')

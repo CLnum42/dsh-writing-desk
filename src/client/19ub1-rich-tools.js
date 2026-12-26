@@ -29,9 +29,9 @@ function buildRichCommandToolbar(target, paintRef, extraClass, ariaLabel, opts) 
       if (insertBtn) {
         insertBtn.classList.toggle('on', inTable)
         insertBtn.setAttribute('data-rich-context', inTable ? 'table' : 'insert')
-        const tip = inTable
+        const tip = translateText(inTable
           ? '插入：表格、图片、公式（当前光标在表格内，下方出现表格工具条）'
-          : '插入：表格、图片、公式'
+          : '插入：表格、图片、公式')
         insertBtn.title = tip
         insertBtn.setAttribute('aria-label', tip)
       }
@@ -325,9 +325,9 @@ function buildRichCommandToolbar(target, paintRef, extraClass, ariaLabel, opts) 
     syncSeps()
     overflowed = overflowButtons.filter(b => hidden.has(b))
     overflowReady = true
-    const tip = overflowed.length
+    const tip = translateText(overflowed.length
       ? `更多（含工具条放不下的 ${overflowed.length} 项，以及查找 / 清除格式 / 链接 / 修订历史）`
-      : moreTitleBase
+      : moreTitleBase)
     moreBtn.setAttribute('title', tip)
     moreBtn.setAttribute('aria-label', tip)
   }
@@ -341,6 +341,8 @@ function buildRichCommandToolbar(target, paintRef, extraClass, ariaLabel, opts) 
   armRO()
   // 在第一次测量完成前，菜单仍可打开（overflowed 为空，只列固定项）
   void overflowReady
+  // 工具条可能在语言切换之后创建（或被保留编辑器挂回而未再经过根节点翻译），这里自译一次
+  try { applyI18nDom(bar) } catch { /* ignore */ }
   return { el: bar, paint, relayout }
 }
 
@@ -407,7 +409,7 @@ function paintUnifiedBodyRichToolbar() {
 function buildUnifiedBodyRichToolbar(ariaLabel, titleText, opts) {
   const paintRef = { paint: () => {} }
   const bar = buildRichCommandToolbar(() => activeRichBodyEntry(), paintRef, 'wd-body-rich-toolbar', ariaLabel || '全稿格式工具', opts).el
-  bar.title = titleText || '全稿格式工具：点击任意一节正文后可用'
+  bar.title = translateText(titleText || '全稿格式工具：点击任意一节正文后可用')
   // 未聚焦只切状态类（按钮由工具条自身的 disabled 逻辑统一禁用），骨架与位置保持不变，点进正文不跳变
   const basePaint = paintRef.paint
   bar._paint = () => {

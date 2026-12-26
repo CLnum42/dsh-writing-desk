@@ -137,6 +137,8 @@
               if (typeof tb.relayout === 'function') tb.relayout()
             }
             if (pr.entry.mode !== 'body' && pr.entry.mode !== 'subtree' && typeof pr.entry.paint === 'function') pr.entry.paint()
+            // 保留的编辑器整块挂回发生在根节点翻译之后，这里补译一次，避免英文界面残留中文提示
+            try { applyI18nDom(pr.wrap) } catch { /* ignore */ }
             if (pr.hadFocus && pr.entry.handle.focus) pr.entry.handle.focus()
           } catch { /* 移植失败则退回正常重建 */ }
         } else {

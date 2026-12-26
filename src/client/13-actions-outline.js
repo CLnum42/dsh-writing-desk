@@ -303,10 +303,10 @@
           const total = typeof r.importedTotal === 'number' ? r.importedTotal : (Array.isArray(serverChapters) ? flatten(serverChapters).length : r.imported)
           const countMsg = total > r.imported ? `已导入 ${r.imported} 个一级章节，共 ${total} 节` : `已导入 ${r.imported} 个一级章节`
           const msg = (clamped.flattened ? `${countMsg}；其中 ${clamped.flattened} 个超过三级的章节已拍平到第三层` : countMsg) + (mode === 'replace' ? '' : '')
-          toast(msg, '', beforeChapters.length ? {
+          toast(msg, '', {
             action: { label: '撤销导入', onClick: () => undoOutlineImport(beforeChapters, mode) },
             duration: 12000,
-          } : undefined)
+          })
         } catch (e) { status.textContent = e.message; status.className = 'wd-err-text'; okBtn.disabled = false }
       })
       showModal({

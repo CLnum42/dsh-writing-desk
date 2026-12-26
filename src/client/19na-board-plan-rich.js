@@ -506,7 +506,7 @@ function boardPlanPaintChrome() {
       const has = !!(String(hit.node.requirement || '').trim() || Number(hit.node.targetWords))
       chrome.metaBtn.classList.toggle('has-value', has)
       const label = has ? '写作设定：已填写（点击修改）' : '写作设定：当前小节的写作要求与目标字数（自动保存）'
-      chrome.metaBtn.title = label
+      chrome.metaBtn.title = tr(label)
     }
     if (chrome.toolbarPaint && typeof chrome.toolbarPaint.paint === 'function') chrome.toolbarPaint.paint()
     if (chrome.historyBar && typeof chrome.historyBar._paint === 'function') chrome.historyBar._paint()
@@ -532,7 +532,7 @@ function buildRichPlanToolbar(target, paintRef) {
     findDesc: '在当前规划里查找、替换（⌘F）',
     applyPlanPickerResult: (nodeId, res) => boardPlanApplyPickerResult(nodeId, res),
   })
-  try { tb.el.title = '规划格式工具：点击正文开始编辑后可用' } catch { /* ignore */ }
+  try { tb.el.title = translateText('规划格式工具：点击正文开始编辑后可用') } catch { /* ignore */ }
   return tb
 }
 

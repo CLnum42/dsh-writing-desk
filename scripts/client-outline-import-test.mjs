@@ -67,7 +67,7 @@ async function runImport(serverChapters, markdown) {
   const created = []
   const h = makeH(created)
   const calls = {
-    api: [], toast: [], modal: null, closeModal: 0, scheduleSave: 0, saveState: [],
+    api: [], toast: [], modal: null, closeModal: 0, scheduleSave: 0, saveState: [], undoToast: null,
     syncedSnapshot: null, refreshChapterView: 0, clearedCache: 0,
   }
   const S = {
@@ -77,14 +77,14 @@ async function runImport(serverChapters, markdown) {
   }
   const factory = new Function(
     'S', 'h', 'projectIsArchived', 'toast', 'showModal', 'closeModal', 'flushSave', 'api',
-    'clampOutlineDepth', 'setOutlineData', 'clearWordCountCache', 'markOutlineSynced',
+    'outlineStructureNodes', 'clampOutlineDepth', 'setOutlineData', 'clearWordCountCache', 'markOutlineSynced',
     'scheduleSave', 'setSaveState', 'findChapter', 'flatten', 'refreshChapterView',
-    `${fileSrc}\nreturn { openImportOutlineModal }`,
+    `${fileSrc}\nreturn { openImportOutlineModal, undoOutlineImport }`,
   )
   const q = factory(
     S, h,
     () => false,
-    (msg, kind) => calls.toast.push({ msg, kind }),
+    (msg, kind, opts) => { const item = { msg, kind, opts }; calls.toast.push(item); if (opts && opts.action && opts.action.label === '撤销导入') calls.undoToast = item },
     opts => { calls.modal = opts },
     () => { calls.closeModal++ },
     async () => true,
@@ -92,6 +92,7 @@ async function runImport(serverChapters, markdown) {
       calls.api.push({ method: o.method, path: p, body: JSON.parse(JSON.stringify(o.body || {})) })
       return { chapters: JSON.parse(JSON.stringify(serverChapters)), imported: 4, revision: 9 }
     },
+    nodes => JSON.parse(JSON.stringify(nodes || [])),
     clampOutlineDepth,
     nodes => { S.data.outline = nodes },
     () => { calls.clearedCache++ },
@@ -108,7 +109,7 @@ async function runImport(serverChapters, markdown) {
   ta.value = markdown
   const ret = okBtn.listeners.click[0]({})
   if (ret && typeof ret.then === 'function') await ret
-  return { S, calls }
+  return { S, calls, q }
 }
 
 /* ── 超过三级：服务端原样结构作为基线，当前结构拍平并排队保存 ── */
@@ -148,6 +149,17 @@ async function runImport(serverChapters, markdown) {
     calls.scheduleSave === 0 && treeDepth(S.data.outline) === 3 && treeDepth(calls.syncedSnapshot) === 3
       && calls.toast.some(t => String(t.msg).includes('已导入 4 个一级章节') && !String(t.msg).includes('拍平')),
     { scheduled: calls.scheduleSave, toast: calls.toast })
+  check('导入大纲：即使原大纲为空，toast 也带 12 秒「撤销导入」动作',
+    !!calls.undoToast && calls.undoToast.opts.duration === 12000 && typeof calls.undoToast.opts.action.onClick === 'function',
+    calls.undoToast)
+  if (calls.undoToast && calls.undoToast.opts.action.onClick) {
+    await calls.undoToast.opts.action.onClick()
+    const put = calls.api.find(a => a.method === 'PUT' && a.path === '/projects/p1/outline')
+    check('撤销导入：PUT 回导入前空大纲并提示已撤销',
+      !!put && Array.isArray(put.body.chapters) && put.body.chapters.length === 0
+        && calls.toast.some(t => String(t.msg).includes('已撤销导入')),
+      { put, toast: calls.toast })
+  }
 }
 
 if (fails) {

@@ -13716,5 +13716,12 @@ function cardsBeforeProjects(home) {
   }
 }
 
+{
+  const csrc = readClientFile('19pa-comments.js')
+  const unescLine = ".replace(/\\\\([\\\\`*_{}\\[\\]()#+\\-.!])/g, '$1')"
+  check('Q-13 注释摘要去 Markdown 标记前先还原富文本草稿里的反斜杠转义（如 \\*\\*）',
+    csrc.includes(unescLine) && csrc.indexOf(unescLine) < csrc.indexOf(".replace(/\\*\\*([^*\\n]+)\\*\\*/g, '$1')"))
+}
+
 console.log(fails ? `\n${fails} 项失败 / 共 ${total} 项` : `\nclient flow ok（${total} 项）`)
 process.exit(fails ? 1 : 0)
