@@ -5430,6 +5430,9 @@ html[lang="en"] .wd-modal textarea { font-family: -apple-system, BlinkMacSystemF
 .wd-rp-card .wd-rp-acts .wd-iconbtn { width: var(--wd-ctl-h-sm); height: var(--wd-ctl-h-sm); opacity: .8; }
 .wd-rp-card .wd-rp-acts .wd-iconbtn:hover { opacity: 1; }
 .wd-rp-card .wd-rp-when { margin-left: 0; white-space: nowrap; }
+.wd-lit-anno-foot.wd-rp-foot { flex-wrap: wrap; align-items: center; row-gap: var(--wd-s-u5); }
+.wd-lit-anno-foot.wd-rp-foot .wd-rp-meta { flex: 0 1 auto; }
+.wd-lit-anno-foot.wd-rp-foot .wd-rp-acts { flex: 1 1 auto; max-width: 100%; }
 .wd-org-row.wd-rp-card { gap: var(--wd-s-2); }
 .wd-org-pool .wd-org-row.wd-rp-card { margin-bottom: var(--wd-s-u7); }
 .wd-org-pool .wd-org-row.wd-rp-card:last-child { margin-bottom: 0; }
