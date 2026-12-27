@@ -4,8 +4,9 @@
 //   2) 未到底/顶：不拦不改；触控板小格起步近 1:1、鼠标大格一格不过猛、tanh 软上限 32–72px；
 //   3) 反向滚先收回拉伸，收完格按比例把剩余滚轮量手动补进 scrollTop（无跳变、不丢滚动）；
 //   4) 嵌套：内层到底只弹内层不拉外层；未溢出的 pre 不截滚轮；显式短列表（.wd-scroll）可回弹；宿主外层容器不接；
-//   5) 临界阻尼归位：全程不冲过 0 产生反向空白，保留小数位移，约 0.3s 干净归位并清掉类与变量；
-//   6) 触控板惯性尾波：衰减到峰值低比例时提前归位，冷却窗内同向小尾波被吞掉不二次拉伸；间隔拉开的新手势可立即再拉；
+//   5) Chrome 同款指数回弹：全程不冲过 0、瞬间起速、<1px 收尾归零，松手初速度按口径携带；
+//   6) 触控板惯性尾波：衰减到峰值低比例时提前归位，冷却窗内同向小尾波（含仍 ≥20px 的衰减大格）被吞掉不二次拉伸；
+//      间隔拉开或幅度回升的新手势可立即再拉；
 //   7) 外部滚动 / 切换容器 / 卸载立即归位；表单输入框、捏合缩放、系统减少动态效果不接管。
 //
 // 运行：node scripts/client-overscroll-test.mjs
@@ -335,6 +336,39 @@ function makeScroller({ clientHeight = 400, scrollHeight = 1200, scrollTop = 0, 
     { allEaten, maxAfter })
   runFrames(12, 16)
   check('长惯性尾巴散尽后：位移归零、类与变量清空', isClean(el))
+  ovs.stopOverscroll()
+}
+
+/* ───────── 6c) 惯性尾波里仍有 ≥20px 的衰减大格：不得打断回弹把位移再拉出去（回弹时间被叠长） ───────── */
+{
+  const el = makeScroller({ scrollTop: 0, clientHeight: 400 })
+  // 主动滑动 + 惯性衰减开头：90→70→55→45→36→30→25（25px 时判定惯性衰减、立即进入回弹）
+  for (const d of [90, 70, 55, 45, 36, 30, 25]) pull(el, -d, 16)
+  const tail = [22, 20.5, 19, 17.7, 16.5, 15.3, 14.2, 13.2, 12.3, 11.4, 10.6, 9.9, 9.2, 8.6, 8, 7.4, 6.9, 6.4, 6, 5.5, 5.2, 5, 4.8, 4.6]
+  let prevY = yOf(el)
+  let rose = false
+  let allEaten = true
+  let cleanFrame = -1
+  for (let i = 0; i < tail.length; i++) {
+    const ev = pull(el, -tail[i], 16)
+    runFrames(1, 0)
+    const y = yOf(el)
+    if (!ev.defaultPrevented) allEaten = false
+    if (y > prevY + 0.01) rose = true
+    prevY = y
+    if (cleanFrame < 0 && !el.classList.contains('is-overscroll')) cleanFrame = i
+  }
+  check('惯性大格尾波（22px→20.5px→…衰减）：全部被吞、不打断回弹再拉出去', allEaten && !rose, { allEaten, rose, prevY })
+  check('惯性大格尾波不再叠长回弹：从起弹起约 0.3s 内归零收尾', cleanFrame >= 0 && cleanFrame <= 20 && isClean(el), { cleanFrame, cleanFrameMs: cleanFrame * 16 })
+  ovs.stopOverscroll()
+
+  // 尾波里幅度反而回升（用户主动再拉）：仍然立即接手继续拉伸
+  const el2 = makeScroller({ scrollTop: 0, clientHeight: 400 })
+  for (const d of [90, 70, 55, 45, 36, 30, 25]) pull(el2, -d, 16)
+  pull(el2, -22, 16); pull(el2, -20.5, 16); runFrames(1, 0) // 衰减尾波被吞、回弹进行中
+  const yBeforeGrab = yOf(el2)
+  const grab = pull(el2, -48, 16) // 幅度明显回升 → 用户主动再拉
+  check('回弹中幅度回升的新拉动（48px > 尾波 20.5px×1.1）：立即接手继续拉伸', grab.defaultPrevented && yOf(el2) > yBeforeGrab, { yBeforeGrab, now: yOf(el2) })
   ovs.stopOverscroll()
 }
 

@@ -8,7 +8,7 @@
      *   - 干净归位：停手 26ms（或检测到触控板惯性余波明显衰减）后按 Chrome / Ego Lite 同款指数回弹归位
      *     y(t)=(y0+v0·t·0.31)·e^(-12.5·t)，初速度沿用松手前速度、瞬间起速、指数收敛、<1px 收尾，
      *     不越过 0 露反向空白；位移保留两位小数，不做整数取整避免小位移阶梯感；
-     *   - 惯性余波隔离：回弹期间与归位后 120ms 内，同一容器上同方向短间隔的小尾波拦下不叠加；反向滚按 1:1 像素收回拉伸，
+     *   - 惯性余波隔离：回弹期间与归位后 120ms 内，同一容器上同方向短间隔的尾波（只要幅度不反弹变大，含仍 ≥20px 的衰减大格）一律吞掉、不打断回弹；反向滚按 1:1 像素收回拉伸，
      *     收完那一格的剩余像素（dy - 原位移）直接补进 scrollTop，既不跳变也不丢滚动量；
      *   - 弹谁：弹指针下「就近的那个写作台滚动容器」本身（内容超高的 overflow 容器，或带 .wd-scroll / data-scroll-key 的短列表），
      *     内层列表到底只弹内层、不拉外层整页；自适应高度的 pre 代码块不截滚轮，继续交给外层正文；body/html 与宿主外层容器不接；
@@ -44,6 +44,7 @@
     let ovsPeakAbs = 0          // 本段拉动峰值（识别触控板惯性快速衰减）
     let ovsPeakAt = 0           // 峰值出现时刻
     let ovsVel = 0              // 最近一格显示位移速度（px/s，正=继续向外拉伸）
+    let ovsLastAbs = 0          // 同容器上一格滚轮量绝对值（px）：判定尾波是否在衰减，衰减中的大格也不打断回弹
     let ovsTailCap = 0          // 尾波隔离硬上限时刻（防止持续小格流无限顺延）
 
     function ovsNow() {
@@ -148,6 +149,7 @@
         ovsTailUntil = 0
         ovsTailCap = 0
         ovsStamp = 0
+        ovsLastAbs = 0
       }
     }
 
@@ -268,12 +270,16 @@
       const springRunning = !ovsIdleTimer && !!ovsFrame && ovsEl === src
       const inGrace = ovsTailHost === src && ovsTailUntil > now
 
-      // 惯性尾波隔离：仅作用于「正在回弹的同一容器」或其归位后 120ms，不殃及别的容器
+      // 惯性尾波隔离：仅作用于「正在回弹的同一容器」或其归位后 120ms，不殃及别的容器。
+      // 判定「尾波」= 间隔够密 +（幅度 < 20px 或 幅度没比上一格大）：触控板惯性初期仍有 20–40px 的大格，
+      // 但它们在单调衰减，必须继续吞掉；否则会打断回弹、把刚弹回的位移又拉出去，等于把回弹时间叠长。
       if ((springRunning || inGrace) && (samePullAsStretch || samePullAtEdge)) {
-        if (gap < OVS_BURST_GAP && a < OVS_REGRAB_MIN) {
+        const decaying = a <= ovsLastAbs * 1.1 + 0.01
+        if (gap < OVS_BURST_GAP && (a < OVS_REGRAB_MIN || decaying)) {
           if (e.cancelable) e.preventDefault()
           ovsStamp = now
-          // 归位后的惯性尾巴还在持续送小格时顺延隔离窗口（有 1.5s 硬上限），避免尾巴中段被当成新拉伸再弹一次
+          ovsLastAbs = a
+          // 归位后的惯性尾巴还在持续送格时顺延隔离窗口（有 1.5s 硬上限），避免尾巴中段被当成新拉伸再弹一次
           if (ovsTailHost === src && ovsTailUntil > now) ovsTailUntil = Math.min(ovsTailCap || Infinity, now + OVS_TAIL_GRACE)
           return
         }
@@ -290,7 +296,7 @@
         const sessPeakAt = sameSession ? ovsPeakAt : now
         const decayedFling = sameSession && (now - sessPeakAt) >= 40 && sessPeak >= 14 && a <= sessPeak * 0.42
         absorbOverscroll(src, dy, now)
-        if (ovsEl) { ovsPeakAbs = sessPeak; ovsPeakAt = sessPeakAt }
+        if (ovsEl === src) { ovsPeakAbs = sessPeak; ovsPeakAt = sessPeakAt; ovsLastAbs = a }
         if (decayedFling && ovsEl) springOverscroll()
         if (e.cancelable) e.preventDefault()
         return
@@ -299,10 +305,12 @@
       // 反向滚：先 1:1 像素收回拉伸，收完格余量已在 absorbOverscroll 内补滚并 preventDefault
       if (hasStretch) {
         if (absorbOverscroll(src, dy, now) && e.cancelable) e.preventDefault()
+        if (ovsEl === src) ovsLastAbs = a
         return
       }
       if (!atEdge) return
       if (absorbOverscroll(src, dy, now) && e.cancelable) e.preventDefault()
+      if (ovsEl === src) ovsLastAbs = a
     }
 
     /* 位移期间容器的 scrollTop 被外部改了（拖滚动条 / 键盘 / 程序滚动）→ 立即归位，避免错位。 */
