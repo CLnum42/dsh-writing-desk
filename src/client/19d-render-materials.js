@@ -47,7 +47,7 @@
       )
     }
 
-    /** ③ 章节右栏「规划」页：复用 ② 大纲的规划稿（各节规划正文 + 写作设定 + 行内笔记链接），顶部是找相关，下方附继承自上级的只读笔记。 */
+    /** ③ 章节右栏「规划」页：复用 ② 大纲的规划稿（各节规划正文 + 行内笔记链接），顶部是找相关，下方附继承自上级的只读笔记。 */
     function buildMaterialsPlanBody(chapter) {
       const sections = boardPlanSections(chapter.id)
       if (!sections.length) return emptyState({ icon: 'pen', title: '这一节还没有可显示的规划。' })

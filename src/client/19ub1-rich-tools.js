@@ -119,7 +119,7 @@ function buildRichCommandToolbar(target, paintRef, extraClass, ariaLabel, opts) 
     lintBtn.setAttribute('aria-pressed', S.ui.inlineLint === true ? 'true' : 'false'); lintBtn.setAttribute('data-rich-action', 'inline-lint')
   }
 
-  // 学术插入：注释 / 引用为主操作，表格、图片、公式统一收进「插入」图标菜单；大纲规划稿模式改为「笔记」链接按钮
+  // 学术插入：注释 / 引用为主操作，表格、图片、公式统一收进「插入」图标菜单；大纲规划稿模式保留「笔记」链接 +「引用」文献夹注
   if (!planMode) {
     commentBtn = richToolbarButton('注释', '在选区末尾插入注释标记，并打开注释卡片编辑内容（可引用文献）', withTarget(cur => {
       if (typeof o.createComment === 'function') o.createComment(cur.handle, cur.chapter, commentBtn)
@@ -176,6 +176,15 @@ function buildRichCommandToolbar(target, paintRef, extraClass, ariaLabel, opts) 
       })
     }, null, 'wd-rich-primary wd-rich-note-btn')
     noteBtn.setAttribute('data-rich-action', 'note-link')
+    refBtn = richToolbarButton('引用', '插入文献引用、文内交叉引用，或从批注生成引文块', () => {
+      const cur = target()
+      if (!cur || !cur.handle || projectIsArchived()) return
+      openRichReferencePicker(refBtn, cur.handle, cur.chapter)
+      refBtn.blur()
+    }, null, 'wd-rich-primary wd-rich-ref-btn')
+    refBtn.setAttribute('data-rich-action', 'cite')
+    refBtn.setAttribute('aria-haspopup', 'listbox')
+    refBtn.setAttribute('aria-expanded', 'false')
   }
 
   // 文字格式
@@ -189,7 +198,7 @@ function buildRichCommandToolbar(target, paintRef, extraClass, ariaLabel, opts) 
     richToolbarButton('1.', '有序列表', cmd('ordered'), 'ordered'),
   )
   const insertGroup = planMode
-    ? h('div', { class: 'wd-rich-group wd-rich-group-insert', role: 'group', 'aria-label': '大纲插入' }, noteBtn)
+    ? h('div', { class: 'wd-rich-group wd-rich-group-insert', role: 'group', 'aria-label': '大纲插入' }, noteBtn, refBtn)
     : h('div', { class: 'wd-rich-group wd-rich-group-insert', role: 'group', 'aria-label': '学术插入' }, commentBtn, refBtn, insertBtn)
   const toolsGroup = h('div', { class: 'wd-rich-group wd-rich-group-tools', role: 'group', 'aria-label': '编辑工具' },
     lintBtn, moreBtn)
@@ -268,7 +277,7 @@ function buildRichCommandToolbar(target, paintRef, extraClass, ariaLabel, opts) 
   const overflowButtons = Array.from(bar.querySelectorAll ? bar.querySelectorAll('.wd-rich-tool') : []).filter(b => b !== moreBtn)
   const byCmd = c => overflowButtons.find(b => b.getAttribute('data-rich-cmd') === c) || null
   const keepOrder = planMode
-    ? [byCmd('bold'), byCmd('italic'), byCmd('h2'), byCmd('h3'), noteBtn, byCmd('quote'), byCmd('bullet'), byCmd('ordered')]
+    ? [byCmd('bold'), byCmd('italic'), byCmd('h2'), byCmd('h3'), noteBtn, refBtn, byCmd('quote'), byCmd('bullet'), byCmd('ordered')]
     : [byCmd('bold'), byCmd('italic'), byCmd('h2'), byCmd('h3'), commentBtn, refBtn, insertBtn, byCmd('quote'), byCmd('bullet'), byCmd('ordered'), lintBtn]
   const hideCandidates = keepOrder.filter(Boolean).slice().reverse()
   const isOverflowedEl = el => !!(el && el.classList && el.classList.contains('is-overflowed'))

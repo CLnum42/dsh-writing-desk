@@ -10,7 +10,6 @@
  */
 
 function boardPlanResetEditors() {
-  boardPlanCloseSettingsPopover()
   S.transient.boardPlanEditors.clear()
   S.transient.boardActivePlanKey = null
   S.transient.boardPlanChrome = null
@@ -58,7 +57,7 @@ function boardPlanNoteAttrs(noteId, prevAttrs) {
 function boardPlanChatAttrs(chatId, prevAttrs) {
   const s = boardPlanFindChat(chatId)
   const rawTitle = s ? String(s.title || '').trim() : ''
-  const label = clipNoteText(rawTitle || (prevAttrs && prevAttrs.label) || '新对话', NOTE_LINK_LABEL_MAX)
+  const label = clipNoteText(rawTitle || (prevAttrs && prevAttrs.label) || '新对话', CHAT_LINK_LABEL_MAX)
   return { chatId: String(chatId || ''), label }
 }
 
@@ -348,31 +347,24 @@ function boardPlanBuildChrome(hit, sections) {
   const historyBar = buildRichHistoryBar(() => boardPlanToolbarEntry('board'))
   const toolbarPaint = { paint: () => {} }
   const toolbar = buildRichPlanToolbar(() => boardPlanToolbarEntry('board'), toolbarPaint)
-  const metaBtn = buildDocActionBtn({
-    tone: 'secondary', icon: 'settings', label: '写作设定', labelClass: 'wd-plan-setting-label',
-    className: 'wd-plan-setting-btn', title: '写作设定：当前小节的写作要求与目标字数（自动保存）',
-    ariaLabel: '写作设定', haspopup: 'dialog', expanded: false,
-    onClick: e => toggleBoardPlanSettingsPopover(e.currentTarget),
-  })
   const primaryBtn = buildDocActionBtn({
-    tone: 'primary', icon: 'pen', label: '章节正文', className: 'wd-plan-goto-btn',
+    tone: 'secondary', icon: 'pen', label: '章节正文', className: 'wd-plan-goto-btn',
     title: tr('跳到 ③ 章节，进入这一节的正文编辑'),
     onClick: () => boardPlanGoChapterBody(hit.node),
   })
   const aiwBtn = buildPlanAiWritingButton(hit.node.id)
-  // 顶行并为一行：保存/撤销/重做 + 专注（纯图标在左）｜ 格式工具条 ｜ 主按钮（章节正文）+ 描边次按钮（写作设定）
-  // 与 ③ 章节 / ④ 全稿同一槽位语法：右侧固定「主按钮（蓝底）在左、描边次按钮在右」
+  // 顶行并为一行：保存/撤销/重做 + 专注（纯图标在左）｜ 格式工具条 ｜ 主按钮（AI 写作）+ 描边次按钮（章节正文）
+  // 与 ③ 章节 / ④ 全稿同一槽位语法：右侧固定「主按钮（蓝底）在左、描边次按钮在右」，写作设定已整体移除
   const topbar = h('div', { class: 'wd-doc-toolbar wd-chapter-actions wd-plan-toolbar' },
     h('div', { class: 'wd-doc-toolbar-left wd-chapter-actions-left' },
       historyBar,
       h('span', { class: 'wd-doc-sep', 'aria-hidden': 'true' }),
       buildFocusToolbarBtn(),
-      aiwBtn,
     ),
     h('div', { class: 'wd-doc-toolbar-tools', dataset: { docTools: '1' } }, toolbar ? toolbar.el : null),
     h('span', { class: 'grow' }),
+    aiwBtn,
     primaryBtn,
-    metaBtn,
   )
   const wordEl = h('span', { class: 'wd-draft-words' }, '0 字')
   const noteEl = h('span', { class: 'wd-plan-foot-note' }, '0 条笔记')
@@ -384,7 +376,7 @@ function boardPlanBuildChrome(hit, sections) {
   )
   const chrome = {
     el: null, rootId: hit.node.id, sections: sections || [],
-    metaBtn, wordEl, noteEl, historyBar, toolbarPaint,
+    wordEl, noteEl, historyBar, toolbarPaint,
   }
   const top = h('div', { class: 'wd-plan-chrome' }, topbar)
   chrome.el = top
@@ -407,17 +399,8 @@ function boardPlanPaintChrome() {
   const chrome = S.transient.boardPlanChrome
   if (!chrome || !chrome.el) return
   try {
-    const active = boardPlanActiveEntry('board')
-    const key = active ? active.nodeId : chrome.rootId
-    const hit = findChapter(S.data.outline || [], key)
-    if (hit && chrome.metaBtn) {
-      const has = !!(String(hit.node.requirement || '').trim() || Number(hit.node.targetWords))
-      chrome.metaBtn.classList.toggle('has-value', has)
-      const label = has ? '写作设定：已填写（点击修改）' : '写作设定：当前小节的写作要求与目标字数（自动保存）'
-      chrome.metaBtn.title = tr(label)
-    }
     if (chrome.toolbarPaint && typeof chrome.toolbarPaint.paint === 'function') chrome.toolbarPaint.paint()
-    if (chrome.historyBar && typeof chrome.historyBar._paint === 'function') chrome.historyBar._paint(); try { refreshOutlineProgress() } catch { /* ignore */ }
+    if (chrome.historyBar && typeof chrome.historyBar._paint === 'function') chrome.historyBar._paint()
     let words = 0
     let notes = 0
     const seenNotes = new Set()

@@ -22,7 +22,6 @@ function boardPlanRichSection(sec, opts) {
   const lvl = levelName(sec.depth)
   const doc = boardPlanEnsureDoc(sec.node)
   const noteCount = boardPlanRefIdsFromDoc(doc).length
-  const metaDetails = inMat ? boardPlanMetaDetails(sec.node, nodeKey) : null
   const host = h('div', {
     class: 'wd-plan-rich-host',
     dataset: { planNode: nodeKey, planContext: context },
@@ -44,7 +43,7 @@ function boardPlanRichSection(sec, opts) {
   const secEl = h('section', {
     class: 'wd-plan-sec' + (sec.isRoot ? ' is-root' : '') + (sec.depth > 0 ? ' depth-' + Math.min(sec.depth, 3) : ''),
     dataset: { chapterId: nodeKey, depth: String(sec.depth) },
-  }, header, metaDetails, host)
+  }, header, host)
   // 拖到小节标题 / 空白处：把材料（笔记 / 批注 / 对话）插到本节规划稿末尾
   secEl.addEventListener('dragover', e => {
     const dm = boardPlanMaterialPayload(e)

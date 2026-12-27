@@ -83,7 +83,7 @@
       const targetWords = hit && hit.node ? Number(hit.node.targetWords) || 0 : 0
       const drafting = actionId === 'chapter.draft_from_plan' || actionId === 'chapter.continue' || actionId === 'chapter.custom'
       const lenHint = drafting && !targetWords
-        ? (actionId === 'chapter.continue' ? ' 未设目标字数，默认再写约 400 字；可在右栏「写作设定」里填写目标字数。' : ' 未设目标字数，默认约 600 字；可在右栏「写作设定」里填写目标字数。')
+        ? (actionId === 'chapter.continue' ? ' 未设目标字数，默认再写约 400 字。' : ' 未设目标字数，默认约 600 字。')
         : ''
       return '使用本节规划、写作要求、挂接笔记与文献（沿用既有预算）；不联网、不跑工具循环。' + lenHint
     }

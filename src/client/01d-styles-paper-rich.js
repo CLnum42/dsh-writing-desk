@@ -49,7 +49,7 @@
 .wd-ai-trigger:not(.wd-btn-primary) { border-color: var(--wd-comment-ring); background: var(--wd-comment-soft); color: var(--wd-ai); }
 .wd-ai-trigger:not(.wd-btn-primary) .wd-ic { color: var(--wd-ai); }
 .wd-ai-trigger:not(.wd-btn-primary):hover:not(:disabled) { border-color: var(--wd-comment); background: color-mix(in srgb, var(--wd-comment) 18%, transparent); color: var(--wd-ai); }
-/* 顶行右侧五个文字按钮（AI 起草 / AI 审读 / 章节正文 / 版本提交 / 写作设定）唯一外观：同高同字号同内边距同色调，由 buildDocActionBtn 统一产出 */
+/* 顶行右侧文字按钮（AI 起草 / AI 审读 / 章节正文 / 版本提交 / AI 写作）唯一外观：同高同字号同内边距同色调，由 buildDocActionBtn 统一产出 */
 .wd-doc-toolbar .wd-doc-btn { height: 24px; padding: 0 var(--wd-s-u9); gap: var(--wd-s-u5); font-size: var(--wd-fs-pane); font-weight: 500; line-height: 1; color: var(--wd-text); }
 .wd-doc-toolbar .wd-doc-btn.wd-btn-primary { color: var(--wd-on-accent); }
 .wd-body-totalbar { flex: none; width: 100%; max-width: calc(var(--wd-paper-max) + 28px); margin: 0 auto; box-sizing: border-box; padding: var(--wd-s-3) var(--wd-s-u14) var(--wd-s-2); font-size: var(--wd-fs-pane); color: var(--wd-text3); }
@@ -212,24 +212,6 @@ h3.wd-body-h { font-size: 1.06em; margin-top: var(--wd-s-u10); margin-bottom: va
 /* ② 大纲页中栏：一张连续的大纲规划稿（大纲框架 + 可编辑正文 + 笔记链接） */
 .wd-plan-sub { flex: none; padding: 0 var(--wd-s-3) var(--wd-s-u7); font-size: var(--wd-fs-micro); line-height: 1.55; color: var(--wd-text3); }
 .wd-plan-paper { flex: 1 1 0; min-height: 0; overflow-y: auto; padding: var(--wd-s-1) var(--wd-s-6) var(--wd-s-u36); background: var(--wd-bg); }
-.wd-plan-meta { margin: var(--wd-s-u3) 0 var(--wd-s-u2); padding: 0; font-size: var(--wd-fs-pane); color: var(--wd-text3); }
-.wd-plan-sec > .wd-plan-meta:first-child { margin-top: 0; }
-.wd-plan-meta-sum { display: flex; align-items: center; gap: var(--wd-s-u5); padding: var(--wd-s-u3) 0; color: var(--wd-text3); cursor: pointer; list-style: none; user-select: none; -webkit-user-select: none; }
-.wd-plan-meta-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.wd-plan-meta-sum::-webkit-details-marker { display: none; }
-.wd-plan-meta-sum::before { content: '▸'; flex: none; font-size: var(--wd-fs-micro); }
-.wd-plan-meta[open] .wd-plan-meta-sum::before { content: '▾'; }
-.wd-plan-meta-sum:hover { color: var(--wd-text2); }
-.wd-plan-meta-grid { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--wd-s-2) var(--wd-s-u10); margin-top: var(--wd-s-1); padding: var(--wd-s-u6) 0 var(--wd-s-u2); border-top: 1px dashed var(--wd-border-soft); }
-.wd-plan-meta-hint { flex: 1 1 100%; font-size: var(--wd-fs-micro); line-height: 1.5; color: var(--wd-text3); }
-.wd-plan-target-hint { flex: 1 1 100%; margin-top: 0; }
-.wd-plan-field { display: flex; flex-direction: column; gap: var(--wd-s-u3); min-width: 0; }
-.wd-plan-field.wide { flex: 1 1 100%; }
-.wd-plan-field.narrow { flex: 0 0 128px; }
-.wd-plan-field.grow { flex: 1 1 220px; }
-.wd-plan-field > span { font-size: var(--wd-fs-micro); font-weight: 600; color: var(--wd-text2); }
-.wd-plan-field .wd-textarea, .wd-plan-field .wd-input { font-size: var(--wd-fs-pane); }
-.wd-plan-req { min-height: 56px; resize: vertical; line-height: 1.55; }
 .wd-plan-sec { position: relative; max-width: 760px; margin: 0 auto; padding: var(--wd-s-u10) 0 var(--wd-s-3); border-bottom: 1px solid var(--wd-border-soft); transition: var(--wd-t);; }
 .wd-plan-sec:last-child { border-bottom: 0; }
 .wd-plan-sec.depth-1 { padding-left: var(--wd-s-4); }
@@ -698,10 +680,8 @@ button.wd-side-issue-btn:focus-visible { outline: 2px solid var(--wd-accent-ring
 /* 中栏变窄（约 530–650px）时，规划顶栏右侧两个文字按钮只留图标，把横向空间让给格式工具条，避免 B / I / 标题 / 列表全被收进「⋯」 */
 @container (max-width: 720px) {
   .wd-plan-toolbar .wd-plan-goto-btn .wd-doc-btn-label,
-  .wd-plan-toolbar .wd-plan-setting-label { display: none; }
-  .wd-plan-toolbar .wd-plan-goto-btn,
-  .wd-plan-toolbar .wd-plan-setting-btn { padding-left: var(--wd-s-2); padding-right: var(--wd-s-2); gap: 0; }
   .wd-plan-toolbar .wd-plan-aiw-btn .wd-doc-btn-label { display: none; }
+  .wd-plan-toolbar .wd-plan-goto-btn,
   .wd-plan-toolbar .wd-plan-aiw-btn { padding-left: var(--wd-s-2); padding-right: var(--wd-s-2); gap: 0; }
   .wd-plan-toolbar .wd-doc-toolbar-left { gap: var(--wd-s-1); }
   .wd-plan-toolbar .wd-doc-toolbar-tools { margin-left: var(--wd-s-u2); padding-left: var(--wd-s-u3); }
@@ -728,13 +708,6 @@ button.wd-side-issue-btn:focus-visible { outline: 2px solid var(--wd-accent-ring
   .wd-chapter-actions .wd-ai-trigger,
   .wd-chapter-actions .wd-commit-btn { padding-left: var(--wd-s-2); padding-right: var(--wd-s-2); gap: 0; }
 }
-.wd-plan-setpop { gap: var(--wd-s-u7); }
-.wd-plan-setpop-head { display: flex; align-items: baseline; gap: var(--wd-s-u6); min-width: 0; }
-.wd-plan-setpop-target { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--wd-fs-pane); color: var(--wd-text3); }
-.wd-plan-setpop .wd-plan-field.wide { flex: none; }
-.wd-plan-setpop .wd-plan-field.narrow { flex: none; width: 132px; }
-.wd-plan-setpop .wd-textarea { width: 100%; min-height: 68px; box-sizing: border-box; resize: vertical; font-size: var(--wd-fs-ui); line-height: 1.6; }
-.wd-plan-setpop .wd-input { width: 100%; box-sizing: border-box; height: 30px; font-size: var(--wd-fs-ui); }
 
 /* 规划小节：富文本宿主 */
 .wd-plan-rich-host { position: relative; margin-top: var(--wd-s-u5); border-radius: var(--wd-r-sm); transition: var(--wd-t);; }
@@ -763,25 +736,7 @@ button.wd-side-issue-btn:focus-visible { outline: 2px solid var(--wd-accent-ring
 .wd-plan-rich-mount .wd-rich-pm th { background: var(--wd-bg1); font-weight: 600; }
 .wd-plan-rich-mount .wd-rich-pm ::selection { background: var(--wd-accent-ring); }
 
-/* 行内笔记链接：正文同色 + 强调色下划线 + 行内浅底，区别于普通文字，又不是灰色辅助信息 */
-.wd-plan-rich-mount .wd-rd-note,
-.wd-plan-static .wd-rd-note {
-  display: inline; padding: 0 var(--wd-s-u2); border-radius: var(--wd-r-xs);
-  color: var(--wd-text); font-weight: 500; text-decoration-line: underline; text-decoration-style: solid;
-  text-decoration-color: color-mix(in srgb, var(--wd-accent) 50%, transparent); text-decoration-thickness: 1.5px; text-underline-offset: 3px; text-decoration-skip-ink: auto;
-  background: color-mix(in srgb, var(--wd-accent) 5%, transparent); cursor: pointer;
-  box-decoration-break: clone; -webkit-box-decoration-break: clone;
-  transition: var(--wd-t);;
-}
-.wd-plan-rich-mount .wd-rd-note::before,
-.wd-plan-static .wd-rd-note::before {
-  content: ''; display: inline-block; width: 5px; height: 5px; margin: 0 var(--wd-s-1) var(--wd-s-u1) var(--wd-s-u1); border-radius: 50%;
-  background: var(--wd-accent); opacity: .62; vertical-align: middle;
-}
-.wd-plan-rich-mount .wd-rd-note:hover,
-.wd-plan-static .wd-rd-note:hover { color: var(--wd-accent); background: var(--wd-accent-soft); text-decoration-color: var(--wd-accent); }
 .wd-plan-rich-host .wd-rd-note.is-dragging { opacity: .55; }
-.wd-plan-rich-mount .wd-rd-note:hover::before, .wd-plan-static .wd-rd-note:hover::before { opacity: 1; }
 .wd-plan-rich-mount .wd-rich-pm .ProseMirror-selectednode { outline: 2px solid var(--wd-accent); outline-offset: 1px; border-radius: var(--wd-r-xs); }
 
 /* ③ 章节右栏的规划页：更紧凑的字号，保留同一套富文本与行内笔记链接 */
@@ -797,45 +752,62 @@ button.wd-side-issue-btn:focus-visible { outline: 2px solid var(--wd-accent-ring
   .wd-org-board-rich { padding-left: var(--wd-s-4); padding-right: var(--wd-s-4); }
   .wd-org-board-rich .wd-plan-paper:not(.wd-mat-planpaper) { padding-left: var(--wd-s-4); padding-right: var(--wd-s-4); }
 }
-/* —— A6 ② 行内笔记链接：降为轻标记（细左线 + 极淡底、小半号字），让视觉重心回到作者自己的规划正文 —— */
+/* —— A6 ② 大纲行内层级：正文（墨色主层）> 笔记 / 批注链接（同款细左线 + 极淡底，色相区分）> 文献夹注（更小的中性轻标记） ——
+ * 三种材料标记共用「细线 + 淡底 + 次墨色」的语法，不再用高饱和蓝块压过作者自己的正文；hover 才提亮到各自强调色。 */
 .wd-plan-rich-mount .wd-rd-note,
-.wd-plan-static .wd-rd-note {
-  display: inline; padding: 0 var(--wd-s-u5) 0 var(--wd-s-u6); border-radius: 0 var(--wd-r-xs) var(--wd-r-xs) 0;
-  color: var(--wd-text2); font-weight: 400; font-size: .92em; text-decoration: none;
-  background: color-mix(in srgb, var(--wd-comment) 4%, transparent);
-  box-shadow: inset 2px 0 0 color-mix(in srgb, var(--wd-comment) 38%, transparent);
-  cursor: pointer; box-decoration-break: clone; -webkit-box-decoration-break: clone; transition: var(--wd-t);
-}
-.wd-plan-rich-mount .wd-rd-note::before,
-.wd-plan-static .wd-rd-note::before {
-  content: ''; display: inline-block; width: 4px; height: 4px; margin: 0 var(--wd-s-1) var(--wd-s-u1) 0; border-radius: 50%;
-  background: var(--wd-comment); opacity: .45; vertical-align: middle;
-}
-.wd-plan-rich-mount .wd-rd-note:hover,
-.wd-plan-static .wd-rd-note:hover { color: var(--wd-comment); background: var(--wd-comment-soft); box-shadow: inset 2px 0 0 var(--wd-comment); }
-/* 批次 12：批注引用链接（引文 + 出处，胶囊样式，与用户正文区分明显）与对话链接（右线轻标记） */
+.wd-plan-static .wd-rd-note,
 .wd-plan-rich-mount .wd-rd-anno,
-.wd-plan-static .wd-rd-anno {
-  display: inline; padding: 0 var(--wd-s-u5); border-radius: var(--wd-r-sm);
-  color: var(--wd-accent); font-size: .92em; font-weight: 450; line-height: 1.45;
-  background: var(--wd-accent-soft); border-bottom: 1px dashed color-mix(in srgb, var(--wd-accent) 45%, transparent);
-  cursor: pointer; box-decoration-break: clone; -webkit-box-decoration-break: clone; transition: var(--wd-t);
-}
-/* 批次 12 修正：引号已写进“批注内容”文案，不再用 ::before 叠加装饰引号 */
-.wd-plan-rich-mount .wd-rd-anno:hover,
-.wd-plan-static .wd-rd-anno:hover { background: color-mix(in srgb, var(--wd-accent) 16%, transparent); border-bottom-style: solid; }
+.wd-plan-static .wd-rd-anno,
 .wd-plan-rich-mount .wd-rd-chat,
 .wd-plan-static .wd-rd-chat {
-  display: inline; padding: 0 var(--wd-s-u6) 0 var(--wd-s-u5); border-radius: var(--wd-r-xs) 0 0 var(--wd-r-xs);
-  color: var(--wd-text2); font-size: .92em; font-weight: 400; text-decoration: none;
-  background: color-mix(in srgb, var(--wd-comment) 4%, transparent);
-  box-shadow: inset -2px 0 0 color-mix(in srgb, var(--wd-comment) 38%, transparent);
-  cursor: pointer; box-decoration-break: clone; -webkit-box-decoration-break: clone; transition: var(--wd-t);
+  display: inline; padding: 0 var(--wd-s-u5) 0 var(--wd-s-u6); border-radius: 0 var(--wd-r-xs) var(--wd-r-xs) 0;
+  color: var(--wd-text2); font-weight: 400; font-size: .92em; line-height: 1.55; text-decoration: none;
+  box-decoration-break: clone; -webkit-box-decoration-break: clone; cursor: pointer; transition: var(--wd-t);
 }
-.wd-plan-rich-mount .wd-rd-chat::before,
-.wd-plan-static .wd-rd-chat::before { content: ''; display: inline-block; width: 4px; height: 4px; margin: 0 var(--wd-s-1) var(--wd-s-u1) 0; border-radius: 50%; background: var(--wd-comment); opacity: .45; vertical-align: middle; }
+.wd-plan-rich-mount .wd-rd-note,
+.wd-plan-static .wd-rd-note {
+  background: color-mix(in srgb, var(--wd-comment) 4%, transparent);
+  box-shadow: inset 2px 0 0 color-mix(in srgb, var(--wd-comment) 42%, transparent);
+}
+.wd-plan-rich-mount .wd-rd-note:hover,
+.wd-plan-static .wd-rd-note:hover {
+  color: var(--wd-comment); background: var(--wd-comment-soft); box-shadow: inset 2px 0 0 var(--wd-comment);
+}
+.wd-plan-rich-mount .wd-rd-anno,
+.wd-plan-static .wd-rd-anno {
+  background: color-mix(in srgb, var(--wd-accent) 4%, transparent);
+  box-shadow: inset 2px 0 0 color-mix(in srgb, var(--wd-accent) 46%, transparent);
+}
+.wd-plan-rich-mount .wd-rd-anno:hover,
+.wd-plan-static .wd-rd-anno:hover {
+  color: var(--wd-accent); background: var(--wd-accent-soft); box-shadow: inset 2px 0 0 0 var(--wd-accent);
+}
+.wd-plan-rich-mount .wd-rd-chat,
+.wd-plan-static .wd-rd-chat {
+  background: color-mix(in srgb, var(--wd-text) 3%, transparent);
+  box-shadow: inset 2px 0 0 color-mix(in srgb, var(--wd-text3) 45%, transparent);
+}
 .wd-plan-rich-mount .wd-rd-chat:hover,
-.wd-plan-static .wd-rd-chat:hover { color: var(--wd-comment); background: var(--wd-comment-soft); box-shadow: inset -2px 0 0 var(--wd-comment); }
+.wd-plan-static .wd-rd-chat:hover {
+  color: var(--wd-text); background: var(--wd-hover); box-shadow: inset 2px 0 0 var(--wd-text3);
+}
+/* 行内链接不再加装饰圆点（::before 已移除）：左边线本身已足够标识材料标记 */
+.wd-plan-rich-mount .wd-rd-note::before,
+.wd-plan-static .wd-rd-note::before,
+.wd-plan-rich-mount .wd-rd-anno::before,
+.wd-plan-static .wd-rd-anno::before,
+.wd-plan-rich-mount .wd-rd-chat::before,
+.wd-plan-static .wd-rd-chat::before { content: none; }
+/* 文献夹注：比笔记 / 批注再轻一级——更小字号、中性淡底、无左线，像学术正文里的引文角标 */
+.wd-plan-rich-mount .wd-rd-cite,
+.wd-plan-static .wd-rd-cite {
+  display: inline; padding: 0 var(--wd-s-u4); margin: 0 var(--wd-s-u1); border-radius: var(--wd-r-xs);
+  color: var(--wd-text2); font-size: .84em; line-height: 1.35; white-space: nowrap;
+  background: color-mix(in srgb, var(--wd-text) 4%, transparent);
+  cursor: pointer; transition: var(--wd-t);
+}
+.wd-plan-rich-mount .wd-rd-cite:hover,
+.wd-plan-static .wd-rd-cite:hover { color: var(--wd-accent); background: var(--wd-accent-soft); }
 /* —— ④ 全文纸面开头的文章 / 书籍标题（= 项目名称，可就地修改，与顶栏同一数据源） —— */
 .wd-book-head { padding: var(--wd-s-u10) 0 var(--wd-s-u26); text-align: center; }
 /* 选择器带 .wd-app 前缀：压过「.wd-app button { font: inherit }」（否则书名会退回继承的 16px 正文字号） */

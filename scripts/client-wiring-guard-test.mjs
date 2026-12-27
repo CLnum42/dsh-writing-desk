@@ -148,8 +148,8 @@ function check(name, cond, extra) {
         && aboutSrc.indexOf('document.body.contains(row)') < aboutSrc.indexOf('ev.preventDefault()', aboutSrc.indexOf('const onKey = ev =>')))
     const planSrc = read('19na-board-plan-rich.js')
     const plan1Src = read('19na1-board-plan-rich.js')
-    check('规划稿：写作设定浮层 Esc 与规划编辑器 Esc 失焦都带 isComposing 守卫（中文输入法取消候选词不误关）',
-      planSrc.includes("if (e.key !== 'Escape' || e.isComposing) return")
+    check('规划稿：写作设定浮层与折叠区已移除；规划编辑器 Esc 失焦仍带 isComposing 守卫（中文输入法取消候选词不误关）',
+      !planSrc.includes('boardPlanCloseSettingsPopover') && !planSrc.includes('toggleBoardPlanSettingsPopover')
         && plan1Src.includes("if (e.key === 'Escape' && !e.isComposing) { try { handle.view.dom.blur()"))
     check('其余输入类浮层 Esc 带 isComposing 守卫：AI 起草浮层 / 选区改写浮条 / 富文本引用编辑 / 外部文献搜索',
       read('19k-ai-popover.js').includes("if (e.key === 'Escape' && !e.isComposing) { e.preventDefault(); e.stopPropagation(); closeAiPopover()")

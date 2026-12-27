@@ -164,16 +164,35 @@ function boardPoolCol() {
       return key ? [['all', '全部'], ['unused', '未归类'], ['chapter', '本章']] : [['all', '全部'], ['unused', '未归类']]
     }
 
+    /** 已挂接进大纲的笔记 id（各节点 noteIds）：即使还在收件箱、设置了「未整理不进正文候选」也保留。 */
+    function boardNoteKeptIds() {
+      const ids = new Set()
+      const walk = nodes => {
+        for (const n of Array.isArray(nodes) ? nodes : []) {
+          if (!n || typeof n !== 'object') continue
+          for (const id of n.noteIds || []) if (id) ids.add(String(id))
+          if (Array.isArray(n.children) && n.children.length) walk(n.children)
+        }
+      }
+      walk(S.data.outline || [])
+      return ids
+    }
+
+    /** 写作侧笔记候选池：应用「未整理不进正文候选」时，保留所有已经挂到大纲里的笔记（与关联弹窗口径一致）。 */
+    function boardNoteCandidatePool() {
+      return writingNoteCandidates(authorNotes(), boardNoteKeptIds())
+    }
+
     /** 只按搜索词过滤的候选池（给筛选浮层里的类型 / 颜色计数用，不受当前类型 / 颜色筛选影响）。 */
     function boardNoteSearchPool() {
       const q = String(S.ui.noteFilter || '').trim().toLowerCase()
-      return writingNoteCandidates(authorNotes()).filter(n => noteSearchPasses(n, q))
+      return boardNoteCandidatePool().filter(n => noteSearchPasses(n, q))
     }
 
     /** 搜索 + 类型 + 颜色筛选后的候选池（尚未套用「全部 / 未归类 / 本章」范围）。 */
     function boardNoteFacetPool() {
       const q = String(S.ui.noteFilter || '').trim().toLowerCase()
-      return writingNoteCandidates(authorNotes()).filter(n => notePassesBoardFilter(n, q))
+      return boardNoteCandidatePool().filter(n => notePassesBoardFilter(n, q))
     }
 
     function boardNoteInChapterScope(n, key) {

@@ -4222,7 +4222,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
       && /generateNoteSummary\(st\.id\)/.test(detailSrc) && /plainLen >= 240/.test(detailSrc)
       && !/generateNoteSummary\(/.test(fs.readFileSync(path.join(root, 'src', 'client', '11-actions-files.js'), 'utf8')))
 
-  /* ── 行内笔记 / 对话链接文案：作者标题 > 开头小标题 / 正文首句 > 未过期 AI 摘要 > 兜底；36 字上限 ── */
+  /* ── 行内笔记 / 对话链接文案：作者标题或开头小标题不足 100 字时接正文开头；对话仍 36 字 ── */
   {
     const autoTitle = '访谈闵福德 · p.12 · 笔记'
     const baseZ = {
@@ -4230,21 +4230,21 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
       kind: 'zotero-note', source: { kind: 'zotero-note', itemKey: 'ITEM1', page: 12 },
       updatedAt: '2026-12-20T10:00:00Z',
     }
-    const longSentence = '这是一段很长很长的正文开头句子用来测试行内笔记链接的字符上限不会无限拉长链接显示'.repeat(2) + '。'
-    check('行内链接文案：作者标题最优先，不被正文或 AI 摘要盖过',
-      client.noteLinkLabel({ title: '我自己的标题', content: '正文第一句。', kind: 'markdown', source: null }) === '我自己的标题'
-        && client.noteLinkLabel({ title: '我改过的标题', titleEdited: true, content: '正文第一句。', kind: 'zotero-note', source: { kind: 'zotero-note', itemKey: 'ITEM1' } }) === '我改过的标题')
-    check('行内链接文案：Zotero 自动来源标题不做标题，改取正文第一句（即使有 AI 摘要也优先正文）',
-      client.noteLinkLabel({ ...baseZ, aiSummary: { text: 'AI 摘要不该抢正文', baseUpdatedAt: '2026-12-20T10:00:00Z' } }) === '霍克思是闵福德唯一的老师。')
-    check('行内链接文案：正文开头 Markdown / HTML 小标题优先于首句',
-      client.noteLinkLabel({ ...baseZ, content: '# 论证结构\n正文首句不该盖过小标题。' }) === '论证结构'
-        && client.noteLinkLabel({ ...baseZ, content: '<h1>研究问题</h1><p>正文段落。</p>', source: { kind: 'zotero-note', itemKey: 'ITEM1' } }) === '研究问题')
+    const longSentence = '这是一段很长很长的正文开头句子用来测试行内笔记链接的字符上限不会无限拉长链接显示'.repeat(3) + '。'
+    check('笔记链接文案：作者标题最优先，后接正文开头；自动来源标题不占主位',
+      client.noteLinkLabel({ title: '我自己的标题', content: '正文第一句。', kind: 'markdown', source: null }) === '我自己的标题 正文第一句。'
+        && client.noteLinkLabel({ title: '我改过的标题', titleEdited: true, content: '正文第一句。', kind: 'zotero-note', source: { kind: 'zotero-note', itemKey: 'ITEM1' } }) === '我改过的标题 正文第一句。')
+    check('笔记链接文案：Zotero 自动来源标题不做标题，直接显示正文开头（即使有 AI 摘要也优先正文）',
+      client.noteLinkLabel({ ...baseZ, aiSummary: { text: 'AI 摘要不该抢正文', baseUpdatedAt: '2026-12-20T10:00:00Z' } }) === '霍克思是闵福德唯一的老师。这句是第二句。')
+    check('笔记链接文案：正文开头 Markdown / HTML 小标题优先，不足 100 字时接正文开头',
+      client.noteLinkLabel({ ...baseZ, content: '# 论证结构\n正文首句不该盖过小标题。' }) === '论证结构 正文首句不该盖过小标题。'
+        && client.noteLinkLabel({ ...baseZ, content: '<h1>研究问题</h1><p>正文段落。</p>', source: { kind: 'zotero-note', itemKey: 'ITEM1' } }) === '研究问题 正文段落。')
     const clipped = client.noteLinkLabel({ ...baseZ, content: longSentence })
-    check('行内链接文案：笔记正文首句超过 36 字截断并加「…」，36 字以内原样显示',
-      clipped.length === 37 && clipped.endsWith('…') && clipped.startsWith(longSentence.slice(0, 36))
-        && client.noteLinkLabel({ ...baseZ, content: '一'.repeat(35) + '。' }) === '一'.repeat(35) + '。',
+    check('笔记链接文案：默认 100 字，超过 100 字在 100 字处截断并加「…」，100 字以内原样显示',
+      clipped.length === 101 && clipped.endsWith('…') && clipped.startsWith(longSentence.slice(0, 100))
+        && client.noteLinkLabel({ ...baseZ, content: '一'.repeat(99) + '。' }) === '一'.repeat(99) + '。',
       { clipped, len: clipped.length })
-    check('行内链接文案：正文为空时用未过期 AI 摘要；摘要过期则退回来源标题；纯截图 / 图片 / 空笔记各有兜底',
+    check('笔记链接文案：正文为空时用未过期 AI 摘要；摘要过期则退回来源标题；纯截图 / 图片 / 空笔记各有兜底',
       client.noteLinkLabel({ ...baseZ, content: '', aiSummary: { text: '新鲜 AI 摘要', baseUpdatedAt: '2026-12-20T10:00:00Z' } }) === '新鲜 AI 摘要'
         && client.noteLinkLabel({ ...baseZ, content: '', aiSummary: { text: '过期 AI 摘要', baseUpdatedAt: '2026-12-19T10:00:00Z' }, updatedAt: '2026-12-20T10:00:00Z' }) === autoTitle
         && client.noteLinkLabel({ ...baseZ, content: '<p>[图片批注 · p.2]</p>' }) === '［Zotero 截图 ×1］'
@@ -4259,8 +4259,8 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     S.data.notes = [...oldNotes, { ...baseZ, id: 'ln1', title: autoTitle, content: longSentence }]
     const noteAttrs = client.boardPlanNoteAttrs('ln1')
     const chatAttrs = client.boardPlanChatAttrs('lc1')
-    check('笔记 / 对话节点属性统一使用新文案与 36 字上限',
-      noteAttrs.label === client.noteLinkLabel(S.data.notes[S.data.notes.length - 1]) && noteAttrs.label.length === 37
+    check('笔记链接属性用 100 字新文案，对话链接仍保持 36 字上限（两者不再共用同一常量）',
+      noteAttrs.label === client.noteLinkLabel(S.data.notes[S.data.notes.length - 1]) && noteAttrs.label.length === 101
         && chatAttrs.label === longChatTitle.slice(0, 36) + '…' && chatAttrs.label.length === 37,
       { note: noteAttrs.label, chat: chatAttrs.label })
     const oldPlanDoc = { type: 'doc', content: [{ type: 'paragraph', content: [
@@ -4269,7 +4269,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     ] }] }
     const refreshed = client.boardPlanDocForNode({ id: 'tmp-doc', planDoc: oldPlanDoc, noteIds: [] }, { persist: false })
     const refs = JSON.parse(JSON.stringify(refreshed)).content[0].content
-    check('打开旧规划稿时：旧的超长笔记 / 对话链接文案一并刷新为 36 字新规则',
+    check('打开旧规划稿时：旧的超长笔记链接刷新为 100 字规则、对话链接仍刷新为 36 字规则',
       refs[0].attrs.label === noteAttrs.label && refs[1].attrs.label === chatAttrs.label,
       { note: refs[0].attrs.label, chat: refs[1].attrs.label })
     check('拖拽气泡也走同一套行内链接文案（统一截到 18 字以内）',
@@ -6737,11 +6737,14 @@ function cardsBeforeProjects(home) {
     client.render()
     await sleep(40)
     const planToolbar = rootP1.querySelector('.wd-plan-toolbar')
-    check('#13 ② 大纲顶栏：不再有「AI 规划 / 检查大纲」按钮，只留写作设定 / 章节正文等人工入口',
+    check('#13 ② 大纲顶栏：不再有「AI 规划 / 检查大纲」与写作设定，右侧为 AI 写作主按钮 + 章节正文描边按钮',
       !!planToolbar
         && !rootP1.querySelector('.wd-plan-ai-btn') && !rootP1.querySelector('.wd-plan-audit-btn')
-        && !btnByText(planToolbar, 'AI 规划') && !btnByText(planToolbar, '检查大纲')
-        && !!planToolbar.querySelector('.wd-plan-setting-btn') && !!planToolbar.querySelector('.wd-plan-goto-btn'),
+        && !btnByText(planToolbar, 'AI 规划') && !btnByText(planToolbar, '检查大纲') && !btnByText(planToolbar, '写作设定')
+        && !planToolbar.querySelector('.wd-plan-setting-btn') && !planToolbar.querySelector('.wd-plan-meta')
+        && !!planToolbar.querySelector('.wd-plan-aiw-btn') && !!planToolbar.querySelector('.wd-plan-goto-btn')
+        && planToolbar.querySelector('.wd-plan-aiw-btn').classList.contains('wd-btn-primary')
+        && !planToolbar.querySelector('.wd-plan-goto-btn').classList.contains('wd-btn-primary'),
       planToolbar && Array.from(planToolbar.children).map(x => x.className + ':' + textOf(x)))
     check('#13 旧入口清理：大纲页不再有「AI 相关性排序 / 核心观点」，脚本里不再有 AI 规划 / 大纲检查弹窗入口',
       !btnByText(rootP1, 'AI 相关性排序') && !btnByText(rootP1, '核心观点') && !rootP1.querySelector('.wd-board-rank-ai, .wd-insight-btn')
@@ -9315,9 +9318,11 @@ function cardsBeforeProjects(home) {
         && src19zn.includes('assistantChapterLinkedItems') && src19zn.includes('awSourceBringChapter')
         && !readClientFile('01d-styles-paper-rich.js').includes('.wd-aw-pack-btn'))
     const src19na = readClientFile('19na-board-plan-rich.js')
-    const src19b = readClientFile('19b-render-outline.js')
-    check('② 写作设定改目标字数后就地刷新目录顶部进度条（不靠切视图才出现）',
-      src19b.includes('function refreshOutlineProgress()') && src19na.includes('refreshOutlineProgress()') && readClientFile('19n-organize-board.js').includes('refreshOutlineProgress()'))
+    check('② 写作设定入口与浮层已整体移除：源码不再含设置按钮 / 浮层 / 折叠设定，AI 写作提示不再引导去写作设定改目标字数',
+      !src19na.includes("label: '写作设定'") && !src19na.includes('wd-plan-setting') && !src19na.includes('boardPlanCloseSettingsPopover') && !src19na.includes('toggleBoardPlanSettingsPopover')
+        && !readClientFile('19n-organize-board.js').includes('boardPlanMetaDetails') && !readClientFile('19n-organize-board.js').includes('bindTargetWordsInput')
+        && !readClientFile('19na2-board-plan-rich.js').includes('boardPlanMetaDetails')
+        && !readClientFile('19q-ai-writing.js').includes('写作设定') && readClientFile('19q-ai-writing.js').includes('未设目标字数，默认约 600 字。'))
     const cssToolSrc = readClientFile('01d-styles-paper-rich.js')
     check('③ 章节顶栏自适应静态：中栏变窄时收紧间距并把 AI 写作 / 版本提交收成图标，把宽度让给格式工具条',
       /@container \(max-width: 900px\)[\s\S]*\.wd-chapter-actions \.wd-doc-toolbar-tools/.test(cssToolSrc)
@@ -13046,6 +13051,40 @@ function cardsBeforeProjects(home) {
       { captured: captured90, refKeys: chapter90.refKeys })
 
     anchor90.remove()
+
+    // ② 大纲规划稿工具栏「引用」：与章节共用同一引用选择器，确认后插入 citation 并记到章节 refKeys
+    let capturedPlan90 = null
+    globalThis.__WD_RICH_EDITOR__ = {
+      insertRichMarker: (view, type, attrs) => { capturedPlan90 = { type, attrs }; return true },
+      hydrateRichMedia: () => {},
+    }
+    const planChapter90 = { id: 'c90plan', title: '大纲引用测试', requirement: '', targetWords: 0, draft: '', noteIds: [], fileIds: [], refKeys: [], storyboard: [], children: [] }
+    S.data.outline = [planChapter90]
+    const planHandle90 = { view: { dom: new El('div') }, focus() {} }
+    const planEntry90 = { handle: planHandle90, chapter: planChapter90, nodeId: 'c90plan' }
+    const planTb90 = client.buildRichCommandToolbar(() => planEntry90, {}, '', '大纲规划工具', { planMode: true })
+    doc.body.appendChild(planTb90.el)
+    planTb90.paint()
+    const noteBtn90 = planTb90.el.querySelector('.wd-rich-note-btn')
+    const refBtn90 = planTb90.el.querySelector('.wd-rich-ref-btn')
+    const planInsertBtns90 = [...planTb90.el.querySelectorAll('.wd-rich-group-insert .wd-rich-tool')]
+    check('② 大纲规划稿工具栏：「引用」按钮在「笔记」右侧且可用，点击弹出与章节相同的引用选择器',
+      !!noteBtn90 && !!refBtn90 && !refBtn90.hasAttribute('disabled') && textOf(refBtn90) === '引用'
+        && planInsertBtns90.indexOf(refBtn90) === planInsertBtns90.indexOf(noteBtn90) + 1,
+      { note: noteBtn90 && textOf(noteBtn90), ref: refBtn90 && textOf(refBtn90), order: planInsertBtns90.map(textOf) })
+    refBtn90.click()
+    const planPop90 = doc.body.querySelector('.wd-rich-ref-pop')
+    check('② 大纲规划稿：引用选择器打开为「插入引用」面板', !!planPop90 && textOf(planPop90).includes('插入引用') && textOf(planPop90).includes('文献引用'))
+    const planItem90 = planPop90 && planPop90.querySelector('.wd-rich-cite-item')
+    if (planItem90) planItem90.click()
+    const planConfirm90 = planPop90 && planPop90.querySelector('.wd-rich-cite-foot .wd-btn-primary')
+    check('② 大纲规划稿：选中文献后确认按钮可用', !!planConfirm90 && !planConfirm90.hasAttribute('disabled'))
+    if (planConfirm90) planConfirm90.click()
+    check('② 大纲规划稿：确认后在光标处插入 citation 标记并把文献加入本章 refKeys',
+      !!capturedPlan90 && capturedPlan90.type === 'citation' && capturedPlan90.attrs && capturedPlan90.attrs.key === 'ITEM1'
+        && planChapter90.refKeys.includes('ITEM1') && !doc.body.querySelector('.wd-rich-ref-pop'),
+      { captured: capturedPlan90, refKeys: planChapter90.refKeys })
+    planTb90.el.remove()
   } finally {
     if (savedRt90 === undefined) delete globalThis.__WD_RICH_EDITOR__
     else globalThis.__WD_RICH_EDITOR__ = savedRt90

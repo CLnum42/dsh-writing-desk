@@ -271,8 +271,6 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
 .wd-mat-plan-tools-bar { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; }
 .wd-mat-plan-tools-bar .wd-rich-cmd-toolbar { flex: 1 1 auto; width: 100%; min-width: 0; padding: 0; border: 0; background: transparent; }
 .wd-mat-plan-empty-tip { margin: 0 var(--wd-s-3) var(--wd-s-u6); padding: var(--wd-s-u6) var(--wd-s-2); border-radius: var(--wd-r-sm); background: var(--wd-bg1); color: var(--wd-text2); font-size: var(--wd-fs-pane); line-height: 1.6; }
-.wd-mat-planpaper .wd-plan-meta { margin: var(--wd-s-u2) 0 var(--wd-s-u1); }
-.wd-mat-planpaper .wd-plan-field.narrow { flex: 1 1 100%; }
 .wd-mat-planpaper .wd-plan-sec { padding: var(--wd-s-u9) 0 var(--wd-s-u11); }
 .wd-mat-planpaper .wd-plan-sec.depth-1 { padding-left: var(--wd-s-u10); }
 .wd-mat-planpaper .wd-plan-sec.depth-2 { padding-left: var(--wd-s-5); }

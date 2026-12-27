@@ -2,7 +2,7 @@
 
 function buildPlanAiWritingButton(fallbackId) {
   return buildDocActionBtn({
-    tone: 'secondary', icon: 'spark', label: 'AI 写作', className: 'wd-plan-aiw-btn', dataset: { aiwEntry: 'plan' },
+    tone: 'primary', icon: 'spark', label: 'AI 写作', className: 'wd-plan-aiw-btn wd-ai-trigger', dataset: { aiwEntry: 'plan' },
     title: 'AI 写作：根据笔记起草规划、补写、整理或润色本节规划（先预览再写入）',
     haspopup: 'dialog',
     onClick: e => {

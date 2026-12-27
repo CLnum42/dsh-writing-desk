@@ -577,14 +577,6 @@ body.wd-col-resizing iframe, body.wd-col-resizing textarea { pointer-events: non
 .wd-chapter-title-editor::placeholder { color: var(--wd-text3); }
 /* 章节大纲题目框：位于左栏顶部，默认项目名称，独立于 project.name */
 /* 文章标题（= 项目名称）已改到顶栏与 ④ 纸面：大纲左栏不再放题目 / 副标题输入框 */
-/* 写作设定 / AI 辅助折叠区（默认收起） */
-.wd-helper { flex: none; display: flex; flex-direction: column; gap: var(--wd-s-2); padding: var(--wd-s-2) var(--wd-s-u10) var(--wd-s-u10); border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-md); background: var(--wd-bg1); }
-.wd-helper-group { display: flex; flex-direction: column; gap: var(--wd-s-u6); }
-.wd-helper-group + .wd-helper-group { padding-top: var(--wd-s-2); border-top: 1px dashed var(--wd-border-soft); }
-.wd-helper-title { display: flex; align-items: baseline; gap: var(--wd-s-u6); font-size: var(--wd-fs-pane); font-weight: 600; color: var(--wd-text2); }
-.wd-helper-title .wd-faint { font-weight: 400; font-size: var(--wd-fs-micro); }
-.wd-helper .wd-ai-bar { padding: 0; flex-wrap: wrap; }
-.wd-helper .wd-ai-instruction { flex: 1 1 220px; min-width: 150px; }
 .wd-chapter-title { flex: 1; min-width: 0; font-size: var(--wd-fs-stat); font-weight: 600; border: 1px solid transparent; border-radius: var(--wd-r-sm); padding: var(--wd-s-1) var(--wd-s-u7); background: transparent; color: var(--wd-text); outline: none; }
 .wd-chapter-title:hover { background: var(--wd-hover); }
 .wd-chapter-title:focus { border-color: var(--wd-accent); background: var(--wd-bg); }

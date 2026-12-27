@@ -247,7 +247,7 @@
         if (modeSel.value === 'replace' && flat.length) {
           const planWords = flat.reduce((sum, x) => sum + countWords(String(x.node.plan || '')), 0)
           status.className = 'wd-form-hint'
-          status.textContent = `替换会清空现有 ${flat.length} 个章节${planWords ? `（含规划稿约 ${planWords} 字）` : ''}、写作设定与材料挂接；点导入后还会再确认一次。`
+          status.textContent = `替换会清空现有 ${flat.length} 个章节${planWords ? `（含规划稿约 ${planWords} 字）` : ''}、旧写作要求 / 目标字数与材料挂接；点导入后还会再确认一次。`
         } else if (modeSel.value === 'replace') {
           status.className = 'wd-form-hint'
           status.textContent = '当前还没有章节，替换与追加效果相同。'
@@ -268,7 +268,7 @@
           const planWords = flat.reduce((sum, x) => sum + countWords(String(x.node.plan || '')), 0)
           const sure = await confirmDialog({
             title: '替换现有大纲？',
-            message: `将用导入内容替换现有全部 ${flat.length} 个章节${planWords ? `（含规划稿约 ${planWords} 字）` : ''}，同时清空写作设定与材料挂接。被替换的章节会进入回收站可从那里找回；导入前也会自动留一份版本备份。`,
+            message: `将用导入内容替换现有全部 ${flat.length} 个章节${planWords ? `（含规划稿约 ${planWords} 字）` : ''}，同时清空旧写作要求 / 目标字数与材料挂接。被替换的章节会进入回收站可从那里找回；导入前也会自动留一份版本备份。`,
             confirmText: '替换现有大纲',
             danger: true,
           })
@@ -323,7 +323,7 @@
       })
     }
 
-    /** 导入大纲后的「撤销导入」：用导入前的大纲结构（含规划稿 / 写作设定 / 材料挂接）覆盖回去。 */
+    /** 导入大纲后的「撤销导入」：用导入前的大纲结构（含规划稿 / 旧写作要求与目标字数 / 材料挂接）覆盖回去。 */
     async function undoOutlineImport(beforeChapters, mode) {
       if (!S.data.project) return
       if (projectIsArchived()) { toast('项目已归档，当前为只读；无法撤销导入', 'warn'); return }

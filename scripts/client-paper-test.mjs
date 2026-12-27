@@ -474,11 +474,11 @@ check('CRLF 换行也能切出 2 块', crlf.length === 2 && crlf[0].text === 'a\
   check('第四批 4.2：弹窗脏检查按当前值 vs 初值（isDirty），回到原值不再拦截关闭',
     /entry\.isDirty = \(\) =>/.test(read('05-modal.js')) && /const baseline = new Map\(\)/.test(read('05-modal.js'))
       && /m\.guard && m\.dirty && \(!\(typeof m\.isDirty === 'function'\) \|\| m\.isDirty\(\)\)/.test(read('05-modal.js')))
-  check('第四批 4.3：目标字数输入改文本 + inputmode=numeric，非法输入失焦清空并说明（不静默写 0）',
-    /function bindTargetWordsInput/.test(read('19n-organize-board.js')) && /目标字数需为数字，已清空/.test(read('19n-organize-board.js'))
-      && /bindTargetWordsInput\(targetInput, targetHint/.test(read('19n-organize-board.js')) && /bindTargetWordsInput\(targetInput, targetHint/.test(readFamily('19na-board-plan-rich.js'))
-      && !/type: 'number', min: '0', step: '100',\s*\n\s*placeholder: '如 3000', 'aria-label': '目标字数'/.test(readFamily('19na-board-plan-rich.js'))
-      && /inputmode: 'numeric'/.test(readFamily('19na-board-plan-rich.js')))
+  check('写作设定移除：目标字数输入辅助、折叠区、浮层与相关死样式一并清理（旧字段只读保留）',
+    !/function bindTargetWordsInput/.test(read('19n-organize-board.js')) && !/function boardPlanMetaDetails/.test(read('19n-organize-board.js'))
+      && !readFamily('19na-board-plan-rich.js').includes('bindTargetWordsInput') && !readFamily('19na-board-plan-rich.js').includes('wd-plan-setpop')
+      && !read('01d-styles-paper-rich.js').includes('.wd-plan-meta') && !read('01d-styles-paper-rich.js').includes('.wd-plan-setpop')
+      && !read('01b-styles-panels.js').includes('.wd-plan-meta') && !read('04-state.js').includes('boardPlanSetPop'))
   check('第四批 4.4：文献空态有主按钮「同步 Zotero 集合」，与栏头「同步」共用 runRefSyncFromZotero',
     /function runRefSyncFromZotero/.test(read('19e3-render-library.js')) && /dataset: \{ refEmptySync: '1' \}/.test(read('19e3-render-library.js'))
       && /onClick: \(\) => runRefSyncFromZotero\(syncBtn\)/.test(read('19e3-render-library.js')) && /emptyState\(\{/.test(read('19e3-render-library.js')))
@@ -487,10 +487,12 @@ check('CRLF 换行也能切出 2 块', crlf.length === 2 && crlf[0].text === 'a\
       && /chapterTitleLen\(next\) > CHAPTER_TITLE_MAX\) return false/.test(read('13-actions-outline.js'))
       && /wd-node-edit-count/.test(read('19b-render-outline.js')) && /if \(paintCount\(\)\) return; close\(true\)/.test(read('19b-render-outline.js'))
       && /maxLength: CHAPTER_TITLE_MAX/.test(read('19n-organize-board.js')) && /maxlength: String\(CHAPTER_TITLE_MAX\)/.test(read('19q-paper-flow.js')))
-  check('第四批 4.6：「写作设定」浮层下移到当前小节标题栏以下（.wd-plan-sec-head / ② 根小节的 .wd-board-head），不压住章节标题',
-    /secEl\.querySelector\('\.wd-plan-sec-head'\)/.test(readFamily('19na-board-plan-rich.js')) && /hr\.bottom > top\) top = hr\.bottom \+ 6/.test(readFamily('19na-board-plan-rich.js'))
-      && /anchor\.closest\('\.wd-org-board'\)/.test(readFamily('19na-board-plan-rich.js')) && /querySelector\('\.wd-board-head'\)/.test(readFamily('19na-board-plan-rich.js'))
-      && /br\.bottom > top && br\.top >= r\.top\) top = br\.bottom \+ 6/.test(readFamily('19na-board-plan-rich.js')))
+  check('大纲行内层级：正文主层，笔记 / 批注共用细左线 + 极淡底并按色相区分（批注不再是亮蓝块），文献夹注更小更轻；样式只保留一套 A6 定义',
+    /\.wd-plan-rich-mount \.wd-rd-note,[\s\S]*?\.wd-plan-static \.wd-rd-anno,[\s\S]*?padding: 0 var\(--wd-s-u5\) 0 var\(--wd-s-u6\);/.test(read('01d-styles-paper-rich.js'))
+      && /\.wd-plan-rich-mount \.wd-rd-anno,[\s\S]*?box-shadow: inset 2px 0 0 color-mix\(in srgb, var\(--wd-accent\) 46%, transparent\);/.test(read('01d-styles-paper-rich.js'))
+      && /\.wd-plan-rich-mount \.wd-rd-cite,[\s\S]*?font-size: \.84em;[\s\S]*?background: color-mix\(in srgb, var\(--wd-text\) 4%, transparent\);/.test(read('01d-styles-paper-rich.js'))
+      && !/\.wd-plan-rich-mount \.wd-rd-note\s*\{[^}]*text-decoration-line: underline/.test(read('01d-styles-paper-rich.js')) && (read('01d-styles-paper-rich.js').match(/\.wd-plan-rich-mount \.wd-rd-anno,\n\.wd-plan-static \.wd-rd-anno \{/g) || []).length === 1
+      && !/::before\s*\{[^}]*background: var\(--wd-comment\)/.test(read('01d-styles-paper-rich.js')))
   check('第四批 4.7：改名 toast 带「撤销」写回旧标题；长文案 toast 限宽 + 任意处折行 + 行高 1.5',
     /label: '撤销'/.test(read('19b-render-outline.js')) && /h2\.node\.title = oldTitle/.test(read('19n-organize-board.js'))
       && /label: '撤销'/.test(read('19n-organize-board.js'))
@@ -504,18 +506,18 @@ check('CRLF 换行也能切出 2 块', crlf.length === 2 && crlf[0].text === 'a\
       && /\.wd-mat-tab\.on \{ background: var\(--wd-sel-bg\);[\s\S]*?box-shadow: inset 0 0 0 2px var\(--wd-sel-ring\); \}/.test(read('01b-styles-panels.js'))
       && /\.wd-flowseg-btn\.on \{ background: var\(--wd-sel-bg\); box-shadow: inset 0 0 0 2px var\(--wd-sel-ring\);/.test(read('01d-styles-paper-rich.js'))
       && !/inset [23]px 0 0 var\(--wd-accent\)/.test(read('01a-styles.js') + read('01b-styles-panels.js') + read('01c-styles-notes-board.js') + read('01d-styles-paper-rich.js')))
-  check('第五批 5.2：工具行固定主次槽位——③ AI 起草 / ④ AI 审读是主按钮，版本提交降为描边；②③④ 顶行五个文字按钮统一由 buildDocActionBtn 产出',
+  check('第五批 5.2：工具行固定主次槽位——② AI 写作 / ③ AI 起草 / ④ AI 审读是主按钮，章节正文与版本提交降为描边；顶行文字按钮统一由 buildDocActionBtn 产出',
     /function buildDocActionBtn\(opts\)/.test(read('19q-editor-chrome.js'))
       && /buildDocActionBtn\(\{[\s\S]*?tone: 'secondary'[\s\S]*?className: 'wd-commit-btn'/.test(read('19q-editor-chrome.js'))
-      && /buildDocActionBtn\(\{[\s\S]*?tone: 'secondary'[\s\S]*?className: 'wd-plan-setting-btn'/.test(read('19na-board-plan-rich.js'))
-      && /buildDocActionBtn\(\{[\s\S]*?tone: 'primary'[\s\S]*?className: 'wd-plan-goto-btn'/.test(read('19na-board-plan-rich.js'))
+      && /buildDocActionBtn\(\{[\s\S]*?tone: 'secondary'[\s\S]*?className: 'wd-plan-goto-btn'/.test(read('19na-board-plan-rich.js'))
+      && /buildDocActionBtn\(\{[\s\S]*?tone: 'primary'[\s\S]*?className: 'wd-plan-aiw-btn wd-ai-trigger'/.test(read('19na3-board-plan-rich.js'))
       && /buildDocActionBtn\(\{[\s\S]*?tone: 'primary'[\s\S]*?className: 'wd-ai-trigger'/.test(read('19k-ai-popover.js'))
       && /buildDocActionBtn\(\{[\s\S]*?tone: 'primary'[\s\S]*?className: 'wd-ai-trigger wd-body-ai-trigger'/.test(read('15a-actions-ai-p1.js'))
       && !/class: 'wd-btn wd-btn-sm wd-commit-btn'/.test(read('19q-editor-chrome.js'))
-      && !/class: 'wd-btn wd-btn-sm wd-plan-setting-btn'/.test(read('19na-board-plan-rich.js'))
+      && !/wd-plan-setting-btn/.test(read('19na-board-plan-rich.js'))
       && !/class: 'wd-btn wd-btn-sm wd-btn-primary wd-ai-trigger'/.test(read('19k-ai-popover.js'))
       && !/class: 'wd-btn wd-btn-sm wd-btn-primary wd-ai-trigger wd-body-ai-trigger'/.test(read('15a-actions-ai-p1.js')))
-  check('顶行按钮同一外观：.wd-doc-btn 统一字号 / 内边距 / 颜色，.wd-app .wd-btn 显式取文字色（不再随全稿底栏变浅），写作设定已填写时不再变色，紧凑密度不缩小顶行按钮',
+  check('顶行按钮同一外观：.wd-doc-btn 统一字号 / 内边距 / 颜色，.wd-app .wd-btn 显式取文字色（不再随全稿底栏变浅），写作设定已移除，紧凑密度不缩小顶行按钮',
     /\.wd-doc-toolbar \.wd-doc-btn \{[^}]*height: 24px;[^}]*font-size: var\(--wd-fs-pane\);[^}]*color: var\(--wd-text\);/.test(read('01d-styles-paper-rich.js'))
       && /\.wd-doc-toolbar \.wd-doc-btn\.wd-btn-primary \{[^}]*color: var\(--wd-on-accent\);/.test(read('01d-styles-paper-rich.js'))
       && /\.wd-app \.wd-btn \{ color: var\(--wd-text\); \}/.test(read('01a-styles.js'))

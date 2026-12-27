@@ -5,7 +5,7 @@
      *   · 左栏 = 大纲章节：只显示标题与层级，既是「看哪一章」的选择器，也是投放目标
      *           （拖到章节行 = 挂到这一章；从选中节点拖来 = 改挂过去；解除全部章节关联走菜单）；
      *   · 中栏 = 选中节点及其全部后代合并成的一张连续规划稿（先序展开，每个节点一节）：
-     *           - 顶栏（保存 / 撤销 / 重做 + 写作设定浮层 + 章节正文跳转）、工具栏（含「笔记」插入）、ProseMirror 编辑面与底栏，
+     *           - 顶栏（保存 / 撤销 / 重做 + AI 写作 + 章节正文跳转）、工具栏（含「笔记」插入）、ProseMirror 编辑面与底栏，
      *             由 19na-board-plan-rich.js 统一构建；每节正文绑定 node.planDoc（不进入章节 / 全文）；
      *           - 每节笔记是规划正文中的行内原子节点 note_ref（点击右栏打开、可拖动、可退格解除），
      *             node.noteIds 由文档中的链接同步派生；旧 plan / noteGaps 由 boardPlanEnsureDoc 迁移；
@@ -476,89 +476,4 @@
     /** 规划稿的一节：统一富文本规划稿（实现在 19na-board-plan-rich.js），② 中栏与 ③ 右栏共用。 */
     function boardPlanSection(sec, opts) {
       return boardPlanRichSection(sec, opts)
-    }
-
-    /** 4.3 目标字数输入：只接受非负整数；输入非法字符当场标红，失焦时清空并给一句说明（不静默写 0）。 */
-    function bindTargetWordsInput(input, hintEl, getVal, setVal) {
-      const clearErr = () => { input.classList.remove('is-invalid'); input.removeAttribute('aria-invalid'); if (hintEl) hintEl.textContent = '' }
-      let last = Math.max(0, Math.round(Number(getVal()) || 0))
-      input.addEventListener('input', () => {
-        if (projectIsArchived()) return
-        const raw = String(input.value || '').trim()
-        if (raw === '') return
-        if (!/^\d+$/.test(raw)) { input.classList.add('is-invalid'); input.setAttribute('aria-invalid', 'true'); return }
-        clearErr()
-        const v = Math.round(Number(raw)) || 0
-        if (v !== last) { last = v; setVal(v) }
-      })
-      input.addEventListener('blur', () => {
-        if (projectIsArchived()) { clearErr(); return }
-        const raw = String(input.value || '').trim()
-        if (raw === '') { if (last !== 0) { last = 0; setVal(0) } clearErr(); return }
-        if (!/^\d+$/.test(raw)) {
-          input.value = ''
-          input.classList.add('is-invalid'); input.setAttribute('aria-invalid', 'true')
-          if (hintEl) hintEl.textContent = '目标字数需为数字，已清空'
-          if (last !== 0) { last = 0; setVal(0) }
-          return
-        }
-        const v = Math.round(Number(raw)) || 0
-        if (v !== last) { last = v; setVal(v) }
-        clearErr()
-      })
-    }
-
-    /** 每节规划正文下方折叠的「写作设定」：该节点的写作要求 / 目标字数（② 中栏与 ③ 右栏「规划」页共用；供 AI 起草与进度参考）。 */
-    function boardPlanMetaDetails(node, key) {
-      const archived = projectIsArchived()
-      const hit = findChapter(S.data.outline || [], key)
-      const lvl = levelName(hit ? hit.depth : 0)
-      const nodeNow = () => {
-        const h2 = findChapter(S.data.outline || [], key)
-        return h2 ? h2.node : null
-      }
-      const targetHint = h('div', { class: 'wd-field-err wd-plan-target-hint', dataset: { targetHint: '1' }, role: 'alert' })
-      const targetInput = h('input', {
-        class: 'wd-input', type: 'text', inputmode: 'numeric', pattern: '[0-9]*', autocomplete: 'off',
-        placeholder: '如 3000', 'aria-label': '目标字数', disabled: archived,
-        value: node.targetWords ? String(node.targetWords) : '',
-      })
-      bindTargetWordsInput(targetInput, targetHint, () => { const n = nodeNow(); return n ? n.targetWords : 0 }, v => {
-        const n = nodeNow()
-        if (!n) return
-        n.targetWords = v
-        scheduleSave()
-        { try { refreshDraftMeta() } catch { /* ignore */ } }
-        { try { refreshOutlineProgress() } catch { /* ignore */ } }
-      })
-      const reqArea = h('textarea', {
-        class: 'wd-textarea wd-plan-req', rows: 2,
-        placeholder: `本${lvl}要回应什么问题、侧重什么、哪些不展开（可选，供 AI 起草参考）`,
-        'aria-label': '写作要求',
-      })
-      reqArea.value = node.requirement || ''
-      if (archived) reqArea.readOnly = true
-      reqArea.addEventListener('input', () => {
-        if (archived) return
-        const n = nodeNow()
-        if (!n) return
-        n.requirement = reqArea.value.slice(0, 5000)
-        scheduleSave()
-      })
-      const metaBits = []
-      if (node.targetWords) metaBits.push(`目标 ${node.targetWords} 字`)
-      if (node.requirement) metaBits.push('已填写作要求')
-      const metaLabel = metaBits.length ? metaBits.join(' · ') : '写作要求 / 目标字数（可选）'
-      const field = (label, control, cls) => h('label', { class: 'wd-plan-field' + (cls ? ' ' + cls : '') }, h('span', null, label), control)
-      const hasChildren = Array.isArray(node.children) && node.children.length > 0
-      return h('details', { class: 'wd-plan-meta' },
-        h('summary', { class: 'wd-plan-meta-sum', title: '本节写作要求与目标字数（可选，供 AI 起草参考）' },
-          h('span', { class: 'wd-plan-meta-label' }, metaLabel)),
-        h('div', { class: 'wd-plan-meta-grid' },
-          field('写作要求', reqArea, 'wide'),
-          field('目标字数', targetInput, 'narrow'),
-          targetHint,
-          hasChildren ? h('div', { class: 'wd-plan-meta-hint' }, '有子节时，建议只在本节或子节填目标字数。') : null,
-        ),
-      )
     }

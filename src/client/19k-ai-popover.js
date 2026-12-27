@@ -165,7 +165,7 @@
       }
       chips.push(h('span', { class: 'wd-dc-chip', dataset: { dcChip: 'notes' }, title: '本节及下级小节挂接的笔记' }, `笔记 ${ctx.notesTotal || 0} 条`))
       chips.push(h('span', { class: 'wd-dc-chip', dataset: { dcChip: 'refs' }, title: '本章可用的项目文献' }, `文献 ${ctx.refsTotal || 0} 篇`))
-      chips.push(h('span', { class: 'wd-dc-chip', dataset: { dcChip: 'target' }, title: '可在 ② 大纲修改本节目标字数' }, chapter.targetWords ? `目标 ${chapter.targetWords} 字` : '未设目标'))
+      chips.push(h('span', { class: 'wd-dc-chip', dataset: { dcChip: 'target' }, title: '本节目标字数（历史设定只读）' }, chapter.targetWords ? `目标 ${chapter.targetWords} 字` : '未设目标'))
       const detailLines = (ctxInfo ? ctxInfo.lines : []).filter(l => !/^模型：/.test(l) && !/^章节：/.test(l))
 
       // 3) 本节提纲：空章自动带入规划要点（可改）；已有正文续写时不预填

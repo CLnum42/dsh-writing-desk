@@ -66,7 +66,7 @@
         refSort: 'year',          // 资料页签：year | yearAsc | title
         versionFilter: 'all',     // 历史版本筛选
         libDetail: null,          // ① 笔记右栏正在阅读/编辑的条目：{ kind: 'note'|'file'|'ref', id }
-        helperOpen: false,        // 写作模式「写作设定 / AI 辅助」折叠区：默认收起，按项目记住
+        helperOpen: false,        // 旧版写作辅助折叠区偏好：仅兼容读取，界面已不再使用
         rightWidth: 320,          // 右栏宽度（px，材料面板 / 整理池 / 正文检查共用，可拖动分隔条调整，按项目记住）
         outlineWidth: 260,        // 大纲栏宽度（px，可拖动分隔条调整，按项目记住）
         refsShowAll: false,       // 材料区「可引文献」是否已展开全部（默认只列前 10 条）
@@ -213,8 +213,6 @@
         boardPlanEditors: new Map(),
         boardActivePlanKey: null,
         boardPlanChrome: null,
-        boardPlanSetPop: null,
-        boardPlanSetPopOff: null,
         pendingNewCommentId: null,
         currentPaper: { chapterId: null, blocks: [] },
         bodyMounted: new Set(),

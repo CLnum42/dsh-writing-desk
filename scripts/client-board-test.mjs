@@ -420,22 +420,25 @@ function selectChapter(key) {
     !!mid.querySelector('.wd-plan-paper') && !mid.querySelector('.wd-org-tab') && !mid.querySelector('.wd-claim') &&
     !mid.querySelector('.wd-bcard') && !mid.querySelector('.wd-plan-card') && !textOf(mid).includes('核心观点'),
     mid.querySelector('.wd-plan-paper') && mid.querySelector('.wd-plan-paper').className)
-  check('中栏带与章节一致的顶栏：保存/撤销/重做 ｜ 格式工具条 ｜ 主按钮 章节正文 + 描边次按钮 写作设定（与 ③④ 同一主次槽位），并为一行',
+  check('中栏顶栏与 ③④ 同一主次槽位：AI 写作（主按钮）在右、章节正文（描边）在旁，写作设定入口已移除',
     !!mid.querySelector('.wd-plan-chrome .wd-doc-toolbar.wd-plan-toolbar') &&
     !!mid.querySelector('.wd-plan-toolbar-left, .wd-plan-toolbar .wd-chapter-actions-left') &&
     !!mid.querySelector('.wd-plan-toolbar .wd-doc-toolbar-tools') &&
     !!(mid.querySelector('.wd-plan-rich-toolbar') && mid.querySelector('.wd-plan-rich-toolbar').parentElement && mid.querySelector('.wd-plan-rich-toolbar').parentElement.classList.contains('wd-doc-toolbar-tools')) &&
     mid.querySelector('.wd-plan-chrome').children.length === 1 &&
-    !!mid.querySelector('.wd-plan-setting-btn') && mid.querySelector('.wd-plan-setting-btn').getAttribute('aria-label') === '写作设定' && textOf(mid.querySelector('.wd-plan-setting-btn')) === '写作设定' &&
+    !mid.querySelector('.wd-plan-setting-btn') && !textOf(mid).includes('写作设定') && !textOf(mid).includes('AI 辅助') &&
+    !!mid.querySelector('.wd-plan-aiw-btn') && textOf(mid.querySelector('.wd-plan-aiw-btn')).includes('AI 写作') &&
     !!mid.querySelector('.wd-plan-goto-btn') && textOf(mid.querySelector('.wd-plan-goto-btn')).includes('章节正文') &&
-    !textOf(mid).includes('AI 辅助') &&
-    (() => { const bar = mid.querySelector('.wd-plan-toolbar'); return !!bar && bar.children[bar.children.length - 2] === bar.querySelector('.wd-plan-goto-btn') && bar.children[bar.children.length - 1] === bar.querySelector('.wd-plan-setting-btn') && bar.querySelector('.wd-plan-goto-btn').classList.contains('wd-btn-primary') && !bar.querySelector('.wd-plan-setting-btn').classList.contains('wd-btn-primary') })(),
+    (() => { const bar = mid.querySelector('.wd-plan-toolbar'); const aiw = bar.querySelector('.wd-plan-aiw-btn'); const goto = bar.querySelector('.wd-plan-goto-btn'); return !!bar && bar.children[bar.children.length - 2] === aiw && bar.children[bar.children.length - 1] === goto && aiw.classList.contains('wd-btn-primary') && !goto.classList.contains('wd-btn-primary') && bar.querySelector('.wd-chapter-actions-left').contains(aiw) === false })(),
     textOf(mid.querySelector('.wd-plan-chrome')))
-  check('中栏工具条与章节同款，并带「笔记」链接插入按钮；查找 / 清除格式 / 修订历史收进 ⋯',
+  check('中栏工具条与章节同款：笔记按钮右侧紧跟引用按钮（复用同一引用选择器）；查找 / 清除格式 / 修订历史收进 ⋯',
     !!mid.querySelector('.wd-plan-rich-toolbar.wd-rich-toolbar') &&
     !!mid.querySelector('.wd-plan-rich-toolbar [data-rich-cmd="bold"]') &&
     !!mid.querySelector('.wd-plan-rich-toolbar .wd-rich-note-btn[data-rich-action="note-link"]') &&
     textOf(mid.querySelector('.wd-plan-rich-toolbar .wd-rich-note-btn')).includes('笔记') &&
+    !!mid.querySelector('.wd-plan-rich-toolbar .wd-rich-ref-btn[data-rich-action="cite"]') &&
+    textOf(mid.querySelector('.wd-plan-rich-toolbar .wd-rich-ref-btn')).includes('引用') &&
+    (() => { const g = mid.querySelector('.wd-plan-rich-toolbar .wd-rich-group-insert'); const btns = g ? Array.from(g.querySelectorAll('.wd-rich-tool')) : []; const iNote = btns.indexOf(mid.querySelector('.wd-plan-rich-toolbar .wd-rich-note-btn')); const iRef = btns.indexOf(mid.querySelector('.wd-plan-rich-toolbar .wd-rich-ref-btn')); return iNote >= 0 && iRef === iNote + 1 })(),
     !mid.querySelector('.wd-plan-rich-toolbar [data-rich-action="find"]') &&
     !mid.querySelector('.wd-plan-rich-toolbar [data-rich-action="clear"]') &&
     !!mid.querySelector('.wd-plan-rich-toolbar [data-rich-action="more"]') &&
@@ -631,27 +634,11 @@ function selectChapter(key) {
     textOf(planSection('c1a').querySelector('.wd-plan-rich-host')).includes('子节规划：先列文献。'))
   check('笔记链接挂在各自小节下', JSON.stringify(planNotesIn('c1')) === JSON.stringify(['n1', 'n4']) && JSON.stringify(planNotesIn('c1a')) === JSON.stringify(['n2']), { c1: planNotesIn('c1'), c1a: planNotesIn('c1a') })
   check('中栏笔记总数含下级（只显示在底栏，标题旁不再重复）', textOf(middleEl().querySelector('.wd-plan-foot .wd-plan-foot-note')) === '3 条笔记' && !middleEl().querySelector('.wd-mat-count'), textOf(middleEl().querySelector('.wd-plan-foot')))
-  check('写作设定收进顶栏按钮，不再在每节标题下展开；已填写时按钮高亮',
-    !!middleEl().querySelector('.wd-plan-setting-btn.has-value') && !middleEl().querySelector('.wd-plan-meta'),
-    middleEl().querySelector('.wd-plan-setting-btn') && middleEl().querySelector('.wd-plan-setting-btn').className)
+  check('写作设定入口移除：顶栏无设置按钮、每节下无折叠设定，旧数据里的写作要求 / 目标字数只读保留',
+    !middleEl().querySelector('.wd-plan-setting-btn') && !middleEl().querySelector('.wd-plan-meta') &&
+    !textOf(middleEl()).includes('写作设定') && chapterNode('c1').requirement === '重点说明合译研究空白' && chapterNode('c1').targetWords === 3000)
 
-  const setBtn = middleEl().querySelector('.wd-plan-setting-btn')
-  fire(setBtn, 'click', { target: setBtn, currentTarget: setBtn })
-  await sleep(10)
-  const pop = doc.body.querySelector('.wd-plan-setpop')
-  check('点「写作设定」打开浮层：显示当前小节标题，可编辑写作要求与目标字数',
-    !!pop && textOf(pop).includes('写作设定') && textOf(pop).includes('第一章') &&
-    !!pop.querySelector('textarea[aria-label="写作要求"]') && pop.querySelector('textarea[aria-label="写作要求"]').value === '重点说明合译研究空白' &&
-    !!pop.querySelector('input[aria-label="目标字数"]') && pop.querySelector('input[aria-label="目标字数"]').value === '3000' &&
-    !pop.querySelector('input[aria-label="主旨"]'), pop && textOf(pop))
-  const reqArea = pop.querySelector('textarea[aria-label="写作要求"]')
-  reqArea.value = '聚焦合译项目的研究空白'
-  fire(reqArea, 'input', { target: reqArea })
-  check('浮层里改写作要求直接写回节点', chapterNode('c1').requirement === '聚焦合译项目的研究空白', chapterNode('c1').requirement)
   const goBtn = middleEl().querySelector('.wd-plan-goto-btn')
-  fire(setBtn, 'click', { target: setBtn, currentTarget: setBtn })
-  await sleep(10)
-  check('再点一次关闭写作设定浮层', !doc.body.querySelector('.wd-plan-setpop'))
   try { fire(goBtn, 'click', { target: goBtn, currentTarget: goBtn }) } catch { /* 写作页整树重绘在假 DOM 里可能缺浏览器 API */ }
   await sleep(20)
   check('点「章节正文」跳到 ③ 章节页并选中这一节', S.ui.mode === 'write' && S.ui.selectedChapterId === 'c1', { mode: S.ui.mode, sel: S.ui.selectedChapterId })
@@ -702,11 +689,7 @@ function selectChapter(key) {
   S.ui.noteView = keepView
   S.ui.leftOpen = keepLeft
   rebuild(); await sleep(20)
-  const setBtn = middleEl().querySelector('.wd-plan-setting-btn')
-  fire(setBtn, 'click', { target: setBtn, currentTarget: setBtn })
-  await sleep(10)
-  const toastText = doc.body.querySelectorAll('.wd-toast-msg').map(textOf).join(' | ')
-  check('归档只读：点写作设定被拦截并提示取消归档', !doc.body.querySelector('.wd-plan-setpop') && toastText.includes('项目已归档') && toastText.includes('取消归档后才能修改写作设定'), toastText)
+  check('归档只读：写作设定入口已移除，不再提供写作要求 / 目标字数编辑', !middleEl().querySelector('.wd-plan-setting-btn') && !doc.body.querySelector('.wd-plan-setpop') && !middleEl().querySelector('.wd-plan-meta'))
   const rowA = outlineRow('c1')
   fire(rowA, 'keydown', { key: 'F2', target: rowA })
   await sleep(10)
@@ -953,6 +936,18 @@ function selectChapter(key) {
   const rowsOn = poolRows()
   check('开启「未整理不进正文候选」：② 大纲笔记池只列已整理笔记，收件箱笔记（n3）不进入候选',
     rowsOn.length === 3 && ['n1', 'n2', 'n4'].every(id => rowsOn.includes(id)) && !rowsOn.includes('n3'), rowsOn)
+  // 回归：已挂到章节的收件箱笔记不能被隐藏设置漏掉（否则「本章」看不到已挂笔记）
+  const chKeep = chapterNode('c1')
+  const snapCh1 = JSON.stringify(chKeep || {})
+  if (chKeep) chKeep.noteIds = (chKeep.noteIds || []).concat('n3')
+  S.ui.boardNoteScope = 'chapter'; S.ui.selectedChapterId = 'c1'; S.ui.orgPicked = true
+  rebuild(); await sleep(20)
+  const rowsChapter = poolRows()
+  check('已挂本章的收件箱笔记仍出现在「本章」候选（隐藏未整理设置只跳过未挂接的收件箱笔记）',
+    rowsChapter.includes('n3'), rowsChapter)
+  const chKeepClean = chapterNode('c1'); if (chKeepClean) Object.assign(chKeepClean, JSON.parse(snapCh1))
+  S.ui.boardNoteScope = 'all'; S.ui.selectedChapterId = 'c1'; S.ui.orgPicked = true
+  rebuild(); await sleep(20)
   S.ui.noteFilter = '未归类'
   rebuild(); await sleep(20)
   check('写作侧候选被隐藏时不再显示旧的长隐藏提示与「去整理」入口，只给普通空态',
@@ -1986,15 +1981,13 @@ function selectChapter(key) {
   check('每节下方显示该节的行内笔记链接', (secs[0] ? secs[0].querySelectorAll('.wd-plan-rich-host .wd-rd-note').map(x => x.getAttribute('data-note-id')).join(',') : '') === 'n1,n2' &&
     (secs[1] ? secs[1].querySelectorAll('.wd-plan-rich-host .wd-rd-note').map(x => x.getAttribute('data-note-id')).join(',') : '') === 'n4')
   check('右栏规划也保留旧 noteGaps 迁移出的分组文字', !!secs[0] && textOf(secs[0].querySelector('.wd-plan-rich-host')).includes('重点二：方法依据'))
-  check('右栏每节标题下、规划正文前带入折叠的写作设定（写作要求 / 目标字数，无主旨）',
+  check('右栏每节只保留标题与规划正文：折叠写作设定（写作要求 / 目标字数）与主旨输入均已移除',
     paper.children[0] === secs[0] && !!secs[0] && !!secs[0].querySelector('.wd-plan-sec-head') &&
     textOf(secs[0].querySelector('.wd-plan-sec-title')) === '第一章' &&
-    !!secs[0].querySelector('details.wd-plan-meta') &&
-    secs[0].children.indexOf(secs[0].querySelector('details.wd-plan-meta')) < secs[0].children.indexOf(secs[0].querySelector('.wd-plan-rich-host')) &&
-    secs[0].querySelector('details.wd-plan-meta textarea').value === '交代背景' &&
-    !!secs[0].querySelector('details.wd-plan-meta input[aria-label="目标字数"]') &&
-    !!secs[1] && !!secs[1].querySelector('details.wd-plan-meta') &&
-    !paper.querySelector('input[aria-label="主旨"]'))
+    !secs[0].querySelector('details.wd-plan-meta') && secs[0].children.indexOf(secs[0].querySelector('.wd-plan-sec-head')) < secs[0].children.indexOf(secs[0].querySelector('.wd-plan-rich-host')) &&
+    !paper.querySelector('details.wd-plan-meta') && !paper.querySelector('textarea.wd-plan-req') && !paper.querySelector('input[aria-label="目标字数"]') &&
+    !paper.querySelector('input[aria-label="主旨"]') &&
+    chapterNode('c1').requirement === '交代背景')
   check('每节都有「插入笔记链接」入口（空节显示按钮，有笔记时也显示 ＋）', secs[0] && !!secs[0].querySelector('.wd-plan-addbtn') && !!secs[1].querySelector('.wd-plan-addbtn'))
   check('右栏不再渲染旧的笔记卡片墙与 AI 排序条', !body.some(g => g.classList && g.classList.contains('wd-mat-board')) && !paper.querySelector('.wd-bcard') && !paper.querySelector('.wd-board-ai'))
 
@@ -2089,8 +2082,8 @@ function selectChapter(key) {
   check('父节点一张稿里依次显示自身与下级小节', planSections().map(x => x.getAttribute('data-chapter-id')).join(',') === 'c1,c11')
   check('每节下方各自挂着自己的行内笔记链接', JSON.stringify(planNotesIn('c1')) === JSON.stringify(['n1', 'n2']) && JSON.stringify(planNotesIn('c11')) === JSON.stringify(['n3']), { c1: planNotesIn('c1'), c11: planNotesIn('c11') })
   check('没有「核心观点」卡片与旧内容规划卡片', !libRegion().querySelector('.wd-claims-card') && !libRegion().querySelector('.wd-set-card') && !libRegion().querySelector('.wd-plan-card') && !textOf(middleEl()).includes('核心观点'))
-  check('大纲中栏不再每节带折叠写作设定，统一收到顶栏「写作设定」按钮',
-    !libRegion().querySelector('.wd-plan-meta') && !!middleEl().querySelector('.wd-plan-setting-btn') && !libRegion().querySelector('input[aria-label="主旨"]'))
+  check('大纲中栏每节与顶栏都不再有写作设定入口，顶栏只留 AI 写作主按钮',
+    !libRegion().querySelector('.wd-plan-meta') && !middleEl().querySelector('.wd-plan-setting-btn') && !!middleEl().querySelector('.wd-plan-aiw-btn') && !libRegion().querySelector('input[aria-label="主旨"]'))
 
   check('规划正文直接可编辑且保留已有内容（旧 plan 迁移显示）',
     textOf(planSection('c1').querySelector('.wd-plan-rich-host')).includes('总述：从合译现象切入。') &&

@@ -1,7 +1,9 @@
     /* ───────────────────────── actions: notes ───────────────────────── */
 
-    /** 行内笔记 / 对话链接文案上限：③ 右栏宽约 320px、字号约 12px，36 字约 1–2 行。 */
-    const NOTE_LINK_LABEL_MAX = 36
+    /** 大纲行内笔记链接文案上限：默认 100 字（标题不足时接正文开头），给读者足够上下文辨认来源。 */
+    const NOTE_LINK_LABEL_MAX = 100
+    /** 对话链接文案上限：保持短标题（36 字），不随笔记链接一起变长。 */
+    const CHAT_LINK_LABEL_MAX = 36
 
     /** Mirrors the server-side check so legacy notes imported before the flag existed still get a warning. */
     function noteLooksTruncated(content) {
@@ -242,23 +244,36 @@
     }
 
     /**
-     * 大纲行内笔记链接文案：作者标题 > 开头小标题 / 正文首句 > 未过期 AI 摘要 > 来源标题或图形兜底。
+     * 大纲行内笔记链接文案：作者标题 / 开头小标题 / 正文首句 / 未过期 AI 摘要作为主标题；
+     * 主标题不足 max 时，在标题后接笔记正文开头，合起来到 max 字截断（默认 100 字）。
      * 自动生成的来源标题（`书名 · p.3 · 笔记`）不占主位；正文开头永远优先于 AI 摘要，摘要过期时跳过。
      */
     function noteLinkLabel(n, max = NOTE_LINK_LABEL_MAX) {
       if (!n) return '未命名笔记'
-      if (noteHasUserTitle(n)) return clipNoteText(n.title, max)
-      const heading = noteLeadHeading(n)
-      if (heading) return clipNoteText(heading, max)
+      const limit = Math.max(1, Number(max) || NOTE_LINK_LABEL_MAX)
       const plain = notePreviewPlain(n)
-      if (plain) return noteFirstSentence(plain, max)
-      const ai = noteAiSummaryText(n)
-      if (ai && !noteAiSummaryStale(n)) return clipNoteText(ai, max)
-      const shots = noteEmbeddedShotCount(n)
-      if (shots) return `［Zotero 截图 ×${shots}］`
-      if (n.kind === 'image-note') return '［图片］'
-      const title = String(n.title || '').trim()
-      return clipNoteText(title && title !== '未命名笔记' ? title : '', max) || '未命名笔记'
+      // 没有用户标题也没有开头小标题：正文本身就是标题，直接按上限截取正文开头
+      if (!noteHasUserTitle(n) && !noteLeadHeading(n) && plain) return clipNoteText(plain, limit)
+      let lead = noteHasUserTitle(n) ? String(n.title || '').trim() : noteLeadHeading(n)
+      if (!lead) {
+        const ai = noteAiSummaryText(n)
+        if (ai && !noteAiSummaryStale(n)) lead = ai
+      }
+      if (!lead) {
+        const shots = noteEmbeddedShotCount(n)
+        if (shots) return `［Zotero 截图 ×${shots}］`
+        if (n.kind === 'image-note') return '［图片］'
+        const title = String(n.title || '').trim()
+        return clipNoteText(title && title !== '未命名笔记' ? title : '', limit) || '未命名笔记'
+      }
+      lead = clipNoteText(lead, limit)
+      if (lead.length >= limit) return lead
+      if (!plain) return lead
+      // 标题不足上限：在标题后接笔记开头正文（开头正文若以标题本身起头，先剥掉避免重复）
+      let rest = plain
+      if (rest.startsWith(lead)) rest = rest.slice(lead.length).replace(/^[\s:：·,，.。;；\-—]+/, '')
+      if (!rest) return lead
+      return clipNoteText(lead + ' ' + rest, limit)
     }
 
     /**
