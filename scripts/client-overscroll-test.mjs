@@ -166,26 +166,44 @@ function makeScroller({ clientHeight = 400, scrollHeight = 1200, scrollTop = 0, 
   check('pending 攒够 12px 后起步：拉伸 = round(12 / 20) = 1px', yOf(gate) === 1 && gate.classList.contains('is-overscroll'), yOf(gate))
   ovs.stopOverscroll()
 
-  // 固定硬度线性折算：100px 过界 → 5px；连拉不衰减、无 tanh 软上限
+  // 固定硬度线性折算：100px 过界 → 5px；线性段照常，接近容器高度比例上限时平滑收向 30px
   const mouse = makeScroller({ scrollTop: 0, clientHeight: 400 })
   pull(mouse, -100)
   check('100px 过界按刚度 20 线性折算：位移 5px（与 Ego Lite 原生一致）', yOf(mouse) === 5, yOf(mouse))
   const ys = [yOf(mouse)]
   for (let i = 0; i < 30; i++) { pull(mouse, -100); ys.push(yOf(mouse)) }
-  let linearStep = true
-  for (let i = 1; i < ys.length; i++) if (ys[i] - ys[i - 1] !== 5) linearStep = false
-  check('连拉无软上限、每格固定 +5px（30 格累计 3100px → 155px），不做饱和衰减', linearStep && yOf(mouse) === 155, { yMax: yOf(mouse), tail: ys.slice(-4) })
+  let nonDec = true
+  for (let i = 1; i < ys.length; i++) if (ys[i] < ys[i - 1]) nonDec = false
+  check('线性段每格 +5px、接近上限后平滑收敛到 30px（400px 高视口），不再无限拉高',
+    nonDec && ys[0] === 5 && ys[4] === 25 && ys[ys.length - 1] === 30 && Math.max(...ys) === 30,
+    { yMax: yOf(mouse), tail: ys.slice(-4) })
   ovs.stopOverscroll()
 
-  // 不随容器高度分档：小面板与大面板同样折算
+  // 高度协调：橡皮筋上限随可滚动区域高度收紧（约 10%，封顶 30px、极矮至少 8px）
+  const short = makeScroller({ clientHeight: 129, scrollHeight: 7067, scrollTop: 0, cls: 'wd-lit-anno-scroll wd-scroll' })
   const small = makeScroller({ clientHeight: 200, scrollHeight: 600, scrollTop: 0 })
   const tall = makeScroller({ clientHeight: 1200, scrollHeight: 2400, scrollTop: 0 })
+  for (let i = 0; i < 10; i++) pull(short, -100)
+  const shortY = yOf(short)
+  ovs.stopOverscroll()
   for (let i = 0; i < 10; i++) pull(small, -100)
   const smallY = yOf(small)
   ovs.stopOverscroll()
   for (let i = 0; i < 10; i++) pull(tall, -100)
   const tallY = yOf(tall)
-  check('小面板与大面板拉伸相同（1000px 过界 → 50px），无高度软上限分档', smallY === 50 && tallY === 50, { smallY, tallY })
+  check('高度协调：129px 批注清单上限 13px、200px 面板上限 20px、1200px 大面板上限 30px（1000px 过界）',
+    shortY === 13 && smallY === 20 && tallY === 30, { shortY, smallY, tallY })
+  ovs.stopOverscroll()
+
+  // 矮列表快速甩到边界：初速度余势也不得把视觉高度顶破 13px 上限
+  const shortAnim = makeScroller({ clientHeight: 129, scrollHeight: 7067, scrollTop: 0, cls: 'wd-lit-anno-scroll wd-scroll' })
+  pull(shortAnim, -120, 16); pull(shortAnim, -120, 16)
+  const shortStretch = yOf(shortAnim)
+  ovs.springOverscroll()
+  let shortPeak = shortStretch
+  for (let i = 0; i < 45; i++) { runFrames(1, 16); shortPeak = Math.max(shortPeak, Math.abs(yOf(shortAnim))) }
+  check('矮容器快速回弹：拉伸与余势全程不超过高度上限 13px，随后正常归零',
+    shortStretch === 12 && shortPeak <= 13 && isClean(shortAnim), { shortStretch, shortPeak })
   ovs.stopOverscroll()
 
   // 每步取整到整数像素，不保留两位小数
@@ -298,8 +316,8 @@ function makeScroller({ clientHeight = 400, scrollHeight = 1200, scrollTop = 0, 
   ovs.stopOverscroll()
   check('松手初速度：快速向外甩动携带原始过界速度余势（先多探一点再回收），停住后松手则纯指数回落',
     ya > stretchedA && ya > yb && yb > 0, { stretchedA, withVel: ya, noVel: yb })
-  check('回弹节奏定档：Chromium 同款默认参数（刚度 20 / period 1.6 / amp 0.31 / 起步门槛 10 / <1px 收尾，停手 60ms/上限 85ms/尾波隔离 120ms）',
-    /const OVS_MIN_DELTA = 10\b/.test(src) && /const OVS_HOLD = 60\b/.test(src) && /const OVS_HOLD_MAX = 85\b/.test(src) && /const OVS_STIFFNESS = 20\b/.test(src) && /const OVS_PERIOD = 1\.6\b/.test(src) && /const OVS_AMP = 0\.31\b/.test(src) && /const OVS_END_PX = 1\b/.test(src) && /const OVS_BURST_GAP = 90\b/.test(src) && /const OVS_NOTCH_GAP = 55\b/.test(src) && !/Math\.tanh|OVS_KNEE|OVS_MAX_PX|OVS_TAIL_RATIO/.test(src))
+  check('回弹节奏与高度协调定档：Chromium 默认参数（刚度 20 / period 1.6 / amp 0.31 / 门槛 10 / <1px 收尾，停手 60ms/上限 85ms/尾波隔离 120ms）+ 高度上限 10%/30px/8px',
+    /const OVS_MIN_DELTA = 10\b/.test(src) && /const OVS_HOLD = 60\b/.test(src) && /const OVS_HOLD_MAX = 85\b/.test(src) && /const OVS_STIFFNESS = 20\b/.test(src) && /const OVS_PERIOD = 1\.6\b/.test(src) && /const OVS_AMP = 0\.31\b/.test(src) && /const OVS_END_PX = 1\b/.test(src) && /const OVS_BURST_GAP = 90\b/.test(src) && /const OVS_NOTCH_GAP = 55\b/.test(src) && /const OVS_MAX_RATIO = 0\.10\b/.test(src) && /const OVS_MAX_PX = 30\b/.test(src) && /const OVS_MIN_CAP = 8\b/.test(src) && /function ovsCapOf/.test(src) && /function ovsStretchSlope/.test(src))
   // 纯指数节奏：拉满 25px（5×100px）停稳后起弹，约 0.27s 内归零收尾
   const elFast = makeScroller({ scrollTop: 0 })
   for (let i = 0; i < 5; i++) pull(elFast, -100)
@@ -572,9 +590,10 @@ function makeScroller({ clientHeight = 400, scrollHeight = 1200, scrollTop = 0, 
       ys.push(yOf(el))
       if (i < gaps.length) T.advance(gaps[i])
     }
-    const want = Array.from({ length: gaps.length + 1 }, (_, i) => 6 * (i + 1))
-    check('顶部起手稳定等幅连拖（仅事件间隔抖动）：逐格线性跟手，不被误判成抬手提前起弹',
-      allPrevented && ys.every((y, i) => Math.abs(y - want[i]) <= 0.01) && el.classList.contains('is-overscroll'),
+    let nonDec = true
+    for (let i = 1; i < ys.length; i++) if (ys[i] < ys[i - 1]) nonDec = false
+    check('顶部起手稳定等幅连拖（仅事件间隔抖动）：逐格跟手并平滑收向 13px 高度上限，不被误判成抬手提前起弹',
+      allPrevented && nonDec && ys[0] === 6 && ys[ys.length - 1] === 13 && el.classList.contains('is-overscroll'),
       { ys })
     T.advance(1200)
     check('顶部起手等幅连拖：停手后正常回弹归零', isClean(el))
@@ -601,9 +620,8 @@ function makeScroller({ clientHeight = 400, scrollHeight = 1200, scrollTop = 0, 
       prev = y
       T.advance(gaps[i % gaps.length])
     }
-    const wantY = Math.round(total / 20)
-    check('顶部起手主动拖拽（间隔抖动 + ±5% 幅度噪声）：全程不提前起弹，位移随拖动单调累加',
-      allPrevented && mono && !mid && Math.abs(prev - wantY) <= 1, { finalY: prev, wantY })
+    check('顶部起手主动拖拽（间隔抖动 + ±5% 幅度噪声）：全程不提前起弹，位移随拖动单调加到 13px 高度上限',
+      allPrevented && mono && !mid && prev === 13, { finalY: prev, heightCap: 13 })
     T.advance(1000)
     check('顶部起手主动拖拽：停手后正常回弹归零', isClean(el))
     T.api.stopOverscroll()
