@@ -9637,13 +9637,48 @@ function cardsBeforeProjects(home) {
   check('上下文开关：关「写作正文」→ PATCH context {writing:false, webSearch:false} 并回写会话；顶栏显示「已隔离」、章节选择禁用',
     !!patchW && patchW.body.context.writing === false && patchW.body.context.webSearch === false && patchW.body.baseRevision != null
       && sessNow().contextOptions && sessNow().contextOptions.writing === false
-      && wToggle().getAttribute('aria-checked') === 'false' && textOf(wToggle()).includes('写作正文 关')
+      && wToggle().getAttribute('aria-checked') === 'false' && textOf(wToggle()).includes('写作正文') && !textOf(wToggle()).includes('写作正文 关') && !!wToggle().querySelector('.wd-aw-ctx-track .wd-aw-ctx-thumb')
       && !!mid().querySelector('[data-aw-ctx-off]') && textOf(mid()).includes('已隔离')
       // 位置不跳：关闭后下拉仍在中栏头同一个位置，只是禁用
       && !!mid().querySelector('.wd-aw-st-midhead [data-aw-object-select]')
       && mid().querySelector('.wd-aw-st-midhead [data-aw-object-select]').disabled === true
       && mid().querySelector('[data-aw-object-select]').disabled === true,
     patchW && patchW.body)
+
+  // AI 助手页视觉与交互统一（新对话通栏主按钮、时间分组与预览、悬停 ⋯、图标按钮、高优先级样式）
+  const leftCol = host.querySelector('.wd-aw-st-left')
+  const newBtn = leftCol && leftCol.querySelector('.wd-aw-st-new')
+  const searchWrap = leftCol && leftCol.querySelector('.wd-aw-st-searchwrap')
+  const newIsPrimaryBeforeSearch = !!(leftCol && newBtn && newBtn.classList.contains('wd-btn-primary') && newBtn.dataset.awNew === '1' && !!newBtn.querySelector('.wd-ic')
+    && leftCol.children[0].className === 'wd-aw-st-lefthead' && leftCol.children[1] === newBtn && leftCol.children[2] === searchWrap)
+  check('助手左栏：对话标题下方为通栏主按钮「新对话」，紧接带搜索图标的输入框',
+    newIsPrimaryBeforeSearch && !!searchWrap.querySelector('.wd-aw-st-search-ic .wd-ic') && !!searchWrap.querySelector('[data-aw-sess-search]'))
+  const sessRowsInit = leftCol.querySelectorAll('.wd-aw-st-sess')
+  check('助手左栏：会话按时间分组（有分组标题），行内带纯文字预览 + 条数 + 完整 title，选中态保留 aria-current',
+    sessRowsInit.length === 1 && leftCol.querySelectorAll('.wd-aw-st-grouphead').length >= 1
+      && !!leftCol.querySelector('.wd-aw-st-sess-preview') && textOf(leftCol.querySelector('.wd-aw-st-sess-count')) === '0 条'
+      && !!leftCol.querySelector('.wd-aw-st-sess.is-on [data-aw-sess][aria-current="true"]'))
+  const searchInput = leftCol.querySelector('[data-aw-sess-search]')
+  searchInput.value = '新上下文'; fire(searchInput, 'input', { target: searchInput })
+  const groupHiddenInSearch = leftCol.querySelectorAll('.wd-aw-st-grouphead').length === 0 && leftCol.querySelectorAll('.wd-aw-st-sess').length === 1
+  searchInput.value = '不存在的标题xyz'; fire(searchInput, 'input', { target: searchInput })
+  const emptyFiltered = leftCol.querySelectorAll('.wd-aw-st-sess').length === 0 && textOf(leftCol).includes('没有匹配的对话')
+  searchInput.value = ''; fire(searchInput, 'input', { target: searchInput })
+  check('助手左栏：搜索筛选本地即时生效（搜索态收起时间分组、无匹配给提示、清空后恢复分组）',
+    groupHiddenInSearch && emptyFiltered && leftCol.querySelectorAll('.wd-aw-st-grouphead').length >= 1)
+  const footLeftNodes = foot().querySelectorAll('.wd-aw-ctx-toggle')
+  const pillChev = foot().querySelector('.wd-aw-source-pill .wd-aw-source-pill-chev')
+  const sendBtnNow = foot().querySelector('[data-aw-send]')
+  const footDiag = [footLeftNodes.length, !!pillChev, !!sendBtnNow, !!(sendBtnNow && sendBtnNow.querySelector('.wd-ic')), textOf(wToggle()), textOf(webToggle())]
+  check('输入框底栏：来源胶囊带下拉小箭头、开关为标签 + 轨道滑块（无「关」字后缀）、发送钮带纸飞机图标',
+    footDiag[0] === 2 && footDiag[1] && footDiag[2] && footDiag[3] && footDiag[4] === '写作正文' && footDiag[5] === '网页搜索', footDiag)
+  const cssAw = fs.readFileSync(path.join(root, 'src/client/01d-styles-paper-rich.js'), 'utf8')
+  check('助手页样式收口：压过 .wd-app button 的引用 chip 与消息操作按钮样式、30px 同高底栏控件、开关滑块规则齐全',
+    /\.wd-app \.wd-aw-cite \{[^}]*font-size: var\(--wd-fs-caption\)/.test(cssAw) && /\.wd-app \.wd-aw-cite \{[^}]*color: var\(--wd-accent\)/.test(cssAw)
+      && /\.wd-app \.wd-aw-msg-act \{[^}]*height: var\(--wd-ctl-h-sm\)/.test(cssAw)
+      && /\.wd-root \.wd-aw-st \.wd-aw-composer \.wd-aw-send\.wd-btn \{[^}]*height: var\(--wd-ctl-h\)/.test(cssAw)
+      && /\.wd-aw-ctx-toggle\.is-on \.wd-aw-ctx-thumb \{ transform: translateX/.test(cssAw)
+      && !/\.wd-aw-ctx-dot/.test(cssAw) && !/\.wd-aw-st-top/.test(cssAw))
 
   // 打开网页搜索
   const beforeWebPatch = calls.length

@@ -105,11 +105,11 @@
         ? h('button', {
             class: 'wd-btn wd-aw-send wd-aw-stop', type: 'button', dataset: { awStop: '1' }, title: '停止生成（保留已经生成的部分）',
             onClick: () => assistantStudioStopGeneration(),
-          }, '停止')
+          }, ic('stop', 11), h('span', null, '停止'))
         : h('button', {
-            class: 'wd-btn wd-btn-primary wd-aw-send', type: 'button', dataset: { awSend: '1' },
+            class: 'wd-btn wd-btn-primary wd-aw-send', type: 'button', dataset: { awSend: '1' }, title: '发送（Enter 发送，Shift+Enter 换行）',
             disabled: !!(st.busy || st.loading), onClick: () => assistantV2Send(),
-          }, st.busy ? (st.busy === 'prepare' ? '准备中…' : st.busy === 'send' ? '生成中…' : '处理中…') : '发送')
+          }, ic('send', 13), h('span', null, st.busy ? (st.busy === 'prepare' ? '准备中…' : st.busy === 'send' ? '生成中…' : '处理中…') : '发送'))
       const writingToggle = assistantStudioContextToggleNode(session, 'writing', '写作正文', '写作正文开关：开启时助手可读当前写作上下文来对齐写作；关闭后完全隔离正文 / 规划 / 章节片段')
       const webToggle = assistantStudioContextToggleNode(session, 'webSearch', '网页搜索', '网页搜索开关：开启后助手可联网检索并打开网页核对（只发关键词，不发笔记全文；网页结果与项目来源分开）')
       return h('div', { class: 'wd-aw-st-composer-foot' },

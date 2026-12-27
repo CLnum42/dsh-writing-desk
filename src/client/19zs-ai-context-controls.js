@@ -54,7 +54,9 @@ function assistantStudioContextToggleNode(session, key, label, help) {
     dataset: { awCtxToggle: key }, title: help,
     disabled: !!assistantV2State.busy,
     onClick: () => assistantContextToggle(session, key),
-  }, h('span', { class: 'wd-aw-ctx-dot', 'aria-hidden': 'true' }), h('span', null, label + (on ? '' : ' 关')))
+  },
+  h('span', { class: 'wd-aw-ctx-label' }, label),
+  h('span', { class: 'wd-aw-ctx-track', 'aria-hidden': 'true' }, h('span', { class: 'wd-aw-ctx-thumb' })))
 }
 
 function assistantV2TraceSummary(trace) {

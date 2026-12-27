@@ -204,19 +204,21 @@
       if (msg.at) metaBits.push(fmtTime(msg.at))
       const meta = metaBits.filter(Boolean).join(' · ')
       const longAnswer = !isUser && !msg.error && String(msg.content || '').length >= ASSISTANT_V2_LONG_ANSWER
+      const makeActionBtn = (cls, dataset, title, icon, text, onClick) => h('button', {
+        class: cls, type: 'button', dataset, title, onClick,
+      },
+        ic(icon, 12),
+        h('span', null, text))
       if (longAnswer) body.push(h('div', { class: 'wd-aw-msg-help' },
-        h('button', {
-          class: 'wd-aw-msg-act', type: 'button', dataset: { awCopyTop: '1' },
-          title: '复制这条回答' + (meta ? ' · ' + meta : ''), onClick: () => assistantV2CopyMessage(msg),
-        }, '复制')))
+        makeActionBtn('wd-aw-msg-act', { awCopyTop: '1' }, '复制这条回答' + (meta ? ' · ' + meta : ''), 'copy', '复制', () => assistantV2CopyMessage(msg))))
       // 助手消息带本轮实际读到的 refs；旧消息取同一轮 user 的 refs
       if (msg.content) body.push(assistantV2MessageTextNode(msg, isUser, Array.isArray(msg.refs) ? msg.refs : turnRefs))
       const showActions = editable || (!isUser && msg.content && !msg.error)
       if (showActions && String(msg.content || '').trim()) {
-        const actions = [h('button', { class: 'wd-aw-msg-act', type: 'button', dataset: { awCopy: '1' }, title: '复制这条消息' + (meta ? ' · ' + meta : ''), onClick: () => assistantV2CopyMessage(msg) }, '复制')]
-        if (!isUser && !msg.error) actions.push(h('button', { class: 'wd-aw-msg-act', type: 'button', dataset: { awSaveNote: '1' }, title: '把这条回答存为一条「对话摘录」笔记（收件箱）' + (meta ? ' · ' + meta : ''), onClick: () => assistantV2SaveMessageAsNote(msg, opts && opts.session) }, '存笔记'))
-        if (editable && onEdit) actions.push(h('button', { class: 'wd-aw-msg-act', type: 'button', dataset: { awMsgEdit: msg.id || '' }, title: '编辑这条消息正文' + (meta ? ' · ' + meta : ''), onClick: () => onEdit(msg) }, '编辑'))
-        if (editable && onDelete) actions.push(h('button', { class: 'wd-aw-msg-act is-danger', type: 'button', dataset: { awMsgDelete: msg.id || '' }, title: '删除这条消息' + (meta ? ' · ' + meta : ''), onClick: () => onDelete(msg) }, '删除'))
+        const actions = [makeActionBtn('wd-aw-msg-act', { awCopy: '1' }, '复制这条消息' + (meta ? ' · ' + meta : ''), 'copy', '复制', () => assistantV2CopyMessage(msg))]
+        if (!isUser && !msg.error) actions.push(makeActionBtn('wd-aw-msg-act', { awSaveNote: '1' }, '把这条回答存为一条「对话摘录」笔记（收件箱）' + (meta ? ' · ' + meta : ''), 'note', '存笔记', () => assistantV2SaveMessageAsNote(msg, opts && opts.session)))
+        if (editable && onEdit) actions.push(makeActionBtn('wd-aw-msg-act', { awMsgEdit: msg.id || '' }, '编辑这条消息正文' + (meta ? ' · ' + meta : ''), 'pen', '编辑', () => onEdit(msg)))
+        if (editable && onDelete) actions.push(makeActionBtn('wd-aw-msg-act is-danger', { awMsgDelete: msg.id || '' }, '删除这条消息' + (meta ? ' · ' + meta : ''), 'trash', '删除', () => onDelete(msg)))
         body.push(h('div', { class: 'wd-aw-msg-actions' }, ...actions))
       }
       const title = isUser && object ? '本次对象：' + assistantV2ObjectLabel(object) : (meta || undefined)
@@ -339,7 +341,7 @@
           render()
           setTimeout(() => { try { const inp = rootEl && rootEl.querySelector('[data-aw-input]'); if (inp) inp.focus() } catch { /* ignore */ } }, 20)
         },
-      }, text))
+      }, h('span', { class: 'wd-aw-suggest-t' }, text), h('span', { class: 'wd-aw-suggest-arrow', 'aria-hidden': 'true' }, ic('right', 12))))
     }
 
     /**

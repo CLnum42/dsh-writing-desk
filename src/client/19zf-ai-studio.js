@@ -191,10 +191,45 @@
       return `${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
     }
 
-    /** 左侧对话列表的一行：标题 + 条数 / 时间 + 「…」菜单（重命名 / 删除）。 */
+    /** 会话副行预览：取最近一条非空消息，剥掉 Markdown 记号只留纯文字；只读不写。 */
+    function assistantSessionPreview(session) {
+      const msgs = session && Array.isArray(session.messages) ? session.messages : []
+      for (let i = msgs.length - 1; i >= 0; i--) {
+        const m = msgs[i]
+        if (!m || !String(m.content || '').trim()) continue
+        const clean = String(m.content)
+          .replace(/```[\s\S]*?```/g, ' ')
+          .replace(/^\s*>\s?/gm, '')
+          .replace(/[#*_`|]+/g, ' ')
+          .replace(/\s+/g, ' ')
+          .trim()
+        if (clean) return clean
+      }
+      return ''
+    }
+
+    /** 左栏时间分组：今天 / 昨天 / 近 7 天 / 更早（按本地日历日分桶，不改会话数据与排序）。 */
+    function assistantSessionGroupLabel(updatedAt) {
+      const t = Date.parse(String(updatedAt || '')) || 0
+      if (!t) return '更早'
+      const now = new Date()
+      const startToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
+      const d = new Date(t)
+      const startDay = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
+      const days = Math.round((startToday - startDay) / 86400000)
+      if (days <= 0) return '今天'
+      if (days === 1) return '昨天'
+      if (days < 7) return '近 7 天'
+      return '更早'
+    }
+
+    /** 左侧对话列表的一行：标题（可带星标图标）+ 最近内容预览与条数 + 悬停「⋯」菜单（重命名 / 删除）。 */
     function assistantStudioSessionRow(s, active) {
       const count = Array.isArray(s.messages) ? s.messages.length : 0
-      const meta = `${count} 条${s.pinned ? ' · 星标' : ''}${assistantStudioDateLabel(s.updatedAt) ? ' · ' + assistantStudioDateLabel(s.updatedAt) : ''}`
+      const timeLabel = assistantStudioDateLabel(s.updatedAt)
+      const titleText = String(s.title || '新对话')
+      const preview = assistantSessionPreview(s)
+      const fullTitle = titleText + (timeLabel ? ' · ' + timeLabel : '') + (preview ? '\n最近：' + preview.slice(0, 90) : '')
       const moreBtn = h('button', {
         class: 'wd-iconbtn wd-aw-st-sess-more', type: 'button', title: '重命名 / 删除这段对话', 'aria-label': '对话操作', 'aria-haspopup': 'menu',
         dataset: { awSessMore: s.id },
@@ -209,11 +244,15 @@
       return h('div', { class: 'wd-aw-st-sess' + (active ? ' is-on' : ''), dataset: { awSessRow: s.id } },
         h('button', {
           class: 'wd-aw-st-sess-main', type: 'button', dataset: { awSess: s.id },
-          'aria-current': active ? 'true' : 'false', title: String(s.title || '新对话'),
+          'aria-current': active ? 'true' : 'false', title: fullTitle,
           onClick: () => assistantStudioPickSession(s.id),
         },
-          h('span', { class: 'wd-aw-st-sess-title' }, String(s.title || '新对话')),
-          h('span', { class: 'wd-aw-st-sess-meta' }, meta),
+          h('div', { class: 'wd-aw-st-sess-headline' },
+            s.pinned ? h('span', { class: 'wd-aw-st-pin', title: '已星标', 'aria-hidden': 'true' }, ic('pin', 11)) : null,
+            h('span', { class: 'wd-aw-st-sess-title' }, titleText)),
+          h('div', { class: 'wd-aw-st-sess-meta' },
+            h('span', { class: 'wd-aw-st-sess-preview' }, count ? (preview || '（无文本预览）') : '尚未开始对话'),
+            h('span', { class: 'wd-aw-st-sess-count' }, count + ' 条')),
         ),
         moreBtn,
       )
@@ -227,21 +266,31 @@
       const paint = () => {
         const q = String(qIn.value || '').trim().toLowerCase()
         const rows = sorted.filter(s => !q || String(s && s.title || '新对话').toLowerCase().includes(q))
-        listBox.replaceChildren(...(rows.length
-          ? rows.map(s => assistantStudioSessionRow(s, s.id === activeId))
-          : [h('div', { class: 'wd-aw-led-hint' }, q ? '没有匹配的对话' : '还没有对话；点上方「新对话」开始。')]))
+        listBox.replaceChildren()
+        if (!rows.length) {
+          listBox.appendChild(h('div', { class: 'wd-aw-led-hint' }, q ? '没有匹配的对话' : '还没有对话；点上方「新对话」开始。'))
+          return
+        }
+        let lastGroup = ''
+        for (const s of rows) {
+          if (!q) {
+            const gl = assistantSessionGroupLabel(s.updatedAt)
+            if (gl !== lastGroup) { listBox.appendChild(h('div', { class: 'wd-aw-st-grouphead' }, gl)); lastGroup = gl }
+          }
+          listBox.appendChild(assistantStudioSessionRow(s, s.id === activeId))
+        }
       }
       qIn.addEventListener('input', paint)
       paint()
       return h('aside', { class: 'wd-aw-st-left', dataset: { awCol: 'left' }, 'aria-label': '对话列表' },
         h('div', { class: 'wd-aw-st-lefthead' },
-          h('span', { class: 'wd-aw-st-lefttitle' }, '对话', h('span', { class: 'wd-aw-st-count' }, String(sorted.length))),
-          h('button', {
-            class: 'wd-aw-mini-btn wd-aw-st-new', type: 'button', dataset: { awNew: '1' }, disabled: !ws || !!st.busy || st.loading,
-            title: '新建对话（继承当前来源与写作正文 / 网页搜索开关）', onClick: () => assistantStudioNewSession(),
-          }, ic('plus', 12), '新对话'),
-        ),
-        qIn, listBox,
+          h('span', { class: 'wd-aw-st-lefttitle' }, '对话', h('span', { class: 'wd-aw-st-count' }, String(sorted.length)))),
+        h('button', {
+          class: 'wd-btn wd-btn-primary wd-aw-st-new', type: 'button', dataset: { awNew: '1' }, disabled: !ws || !!st.busy || st.loading,
+          title: '新建对话（继承当前来源与写作正文 / 网页搜索开关）', onClick: () => assistantStudioNewSession(),
+        }, ic('plus', 14), h('span', null, '新对话')),
+        h('div', { class: 'wd-aw-st-searchwrap' }, h('span', { class: 'wd-aw-st-search-ic', 'aria-hidden': 'true' }, ic('search', 12)), qIn),
+        listBox,
       )
     }
 

@@ -149,7 +149,8 @@
       },
       ic('bookOpen', 12),
       h('span', { class: 'wd-aw-source-pill-main' }, label),
-      info.atts ? h('span', { class: 'wd-aw-source-pill-extra' }, `+${info.atts} 条仅这一轮`) : null)
+      info.atts ? h('span', { class: 'wd-aw-source-pill-extra' }, `+${info.atts} 条仅这一轮`) : null,
+      h('span', { class: 'wd-aw-source-pill-chev', 'aria-hidden': 'true' }, ic('down', 11)))
     }
 
     function assistantSourceClose() {
