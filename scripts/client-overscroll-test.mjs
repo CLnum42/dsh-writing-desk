@@ -5,8 +5,8 @@
 //   3) 反向滚先收回拉伸，收完格按比例把剩余滚轮量手动补进 scrollTop（无跳变、不丢滚动）；
 //   4) 嵌套：内层到底只弹内层不拉外层；未溢出的 pre 不截滚轮；显式短列表（.wd-scroll）可回弹；宿主外层容器不接；
 //   5) Chrome 同款指数回弹：全程不冲过 0、瞬间起速、<1px 收尾归零，松手初速度按口径携带；
-//   6) 触控板惯性尾波：抬手后惯性衰减即提前起弹（不等长尾巴跑完），冷却窗内同向衰减尾波（含仍 ≥20px 的衰减大格）被吞掉不二次拉伸；
-//      间隔拉开或幅度回升的新手势可立即再拉；6e 用假时钟按真实事件节奏（30Hz / 抖动 / 稀疏 / 慢拖 / 鼠标等幅连格）验证只弹一次；
+//   6) 触控板惯性尾波：抬手后惯性衰减即提前起弹（不等长尾巴跑完）；回弹中与归位后同向尾波一律吞掉、不因幅度噪声/回升重新拉开（一次手势只弹一次）；
+//      只有间隔 ≥90ms 的新手势，或孤立一格后 ≥55ms 再来幅度相当的一格（鼠标逐格连滚）才放行；6e 用假时钟按真实事件节奏（30Hz / 抖动 / 稀疏 / 慢拖 / 鼠标等幅连格 / 噪声 / 长尾）验证只弹一次；
 //   7) 外部滚动 / 切换容器 / 卸载立即归位；表单输入框、捏合缩放、系统减少动态效果不接管。
 //
 // 运行：node scripts/client-overscroll-test.mjs
@@ -280,8 +280,8 @@ function makeScroller({ clientHeight = 400, scrollHeight = 1200, scrollTop = 0, 
   ovs.stopOverscroll()
   check('松手初速度：向外甩动松手时携带余势（初速度项生效），停住后松手则纯指数回弹',
     ya > yb && yb > 0, { withVel: ya, noVel: yb })
-  check('回弹节奏定档：Chrome 同款指数回弹并略加快（停手 26ms/慢节奏自适应上限 64ms + stiffness 20 / period 1.3 / amp 0.31，<1px 收尾）',
-    /const OVS_HOLD = 26\b/.test(src) && /const OVS_HOLD_MAX = 64\b/.test(src) && /const OVS_STIFFNESS = 20\b/.test(src) && /const OVS_PERIOD = 1\.3\b/.test(src) && /const OVS_AMP = 0\.31\b/.test(src) && /const OVS_END_PX = 1\b/.test(src) && /const OVS_BURST_GAP = 90\b/.test(src))
+  check('回弹节奏定档：Chrome 同款指数回弹并略加快（停手 60ms/慢节奏自适应上限 85ms + stiffness 20 / period 1.3 / amp 0.31，<1px 收尾）',
+    /const OVS_HOLD = 60\b/.test(src) && /const OVS_HOLD_MAX = 85\b/.test(src) && /const OVS_STIFFNESS = 20\b/.test(src) && /const OVS_PERIOD = 1\.3\b/.test(src) && /const OVS_AMP = 0\.31\b/.test(src) && /const OVS_END_PX = 1\b/.test(src) && /const OVS_BURST_GAP = 90\b/.test(src) && /const OVS_NOTCH_GAP = 55\b/.test(src))
   // 比 Chrome 原始 12.5/s 略快：拉满 48px 后起弹，约 0.27s 内归零收尾（原口径约 0.32s）
   const elFast = makeScroller({ scrollTop: 0 })
   for (let i = 0; i < 5; i++) pull(elFast, -100)
@@ -309,10 +309,10 @@ function makeScroller({ clientHeight = 400, scrollHeight = 1200, scrollTop = 0, 
     if (!tail.defaultPrevented) maxAfter = -999
   }
   check('归位中同方向惯性尾波全部被吞掉、不二次拉高位移', maxAfter >= 0 && maxAfter <= yAtRelease + 0.01, { yAtRelease, maxAfter })
-  // 拉开间隔（45ms）且幅度回升的新拉动：立即打断归位接着拉
+  // 真正停手 ≥90ms 后的新手势：立即打断归位接着拉
   const yBeforeRegrab = yOf(el)
-  const regrab = pull(el, -45, 45)
-  check('用户在冷却期主动再拉（幅度回升到 45px）：立即接手继续拉伸、不被误吞', regrab.defaultPrevented && yOf(el) > yBeforeRegrab, { yBeforeRegrab, now: yOf(el) })
+  const regrab = pull(el, -45, 95)
+  check('用户停手 ≥90ms 后主动再拉（45px）：立即接手继续拉伸、不被误吞', regrab.defaultPrevented && yOf(el) > yBeforeRegrab, { yBeforeRegrab, now: yOf(el) })
   ovs.stopOverscroll()
 
   // 完整余波落完后不留残余位移
@@ -369,13 +369,19 @@ function makeScroller({ clientHeight = 400, scrollHeight = 1200, scrollTop = 0, 
   check('惯性大格尾波不再叠长回弹：从起弹起约 0.3s 内归零收尾', cleanFrame >= 0 && cleanFrame <= 20 && isClean(el), { cleanFrame, cleanFrameMs: cleanFrame * 16 })
   ovs.stopOverscroll()
 
-  // 尾波里幅度反而回升（用户主动再拉）：仍然立即接手继续拉伸
+  // 回弹中尾波幅度有噪声回升（16ms 连发、幅度 48px > 上一格 20.5px×2）：仍算同一段惯性尾巴，必须吞掉、不重新拉开（否则就是“回弹两次”）
   const el2 = makeScroller({ scrollTop: 0, clientHeight: 400 })
   for (const d of [90, 70, 55, 45, 36, 30, 25]) pull(el2, -d, 16)
   pull(el2, -22, 16); pull(el2, -20.5, 16); runFrames(1, 0) // 衰减尾波被吞、回弹进行中
-  const yBeforeGrab = yOf(el2)
-  const grab = pull(el2, -48, 16) // 幅度明显回升 → 用户主动再拉
-  check('回弹中幅度回升的新拉动（48px > 尾波 20.5px×1.1）：立即接手继续拉伸', grab.defaultPrevented && yOf(el2) > yBeforeGrab, { yBeforeGrab, now: yOf(el2) })
+  const yBeforeNoise = yOf(el2)
+  const noiseEv = pull(el2, -48, 16)
+  runFrames(1, 0)
+  check('回弹中尾波幅度噪声回升（48px，间隔 16ms）不再当成新拉动：吞掉、位移继续回落不重新拉出',
+    noiseEv.defaultPrevented && yOf(el2) < yBeforeNoise, { yBeforeNoise, now: yOf(el2) })
+  // 真正停手 ≥90ms 后的新拉动才接手
+  const yBeforeNew = yOf(el2)
+  const grab = pull(el2, -48, 95)
+  check('回弹中停手 ≥90ms 的新手势（48px）：立即接手继续拉伸', grab.defaultPrevented && yOf(el2) > yBeforeNew, { yBeforeNew, now: yOf(el2) })
   ovs.stopOverscroll()
 }
 
@@ -483,17 +489,70 @@ function makeScroller({ clientHeight = 400, scrollHeight = 1200, scrollTop = 0, 
     T.api.stopOverscroll()
   }
 
-  // ③ 鼠标滚轮等幅连格（每格 100px、约 70ms 一格）：不算衰减尾波，每格照常接手继续拉伸，不被回弹吞掉
+  // ③ 鼠标滚轮等幅连格（每格 100px、约 70ms 一格）：属于孤立一格后 ≥55ms 的同幅接续，每格照常接手继续拉伸，不被回弹吞掉
   {
     const T = makeTimed()
     const el = makeScroller({ scrollTop: 0, clientHeight: 400, scrollHeight: 1200 })
     const ys = []
     let allPrevented = true
     for (let i = 0; i < 4; i++) { const ev = T.fire(el, -100); if (!ev.defaultPrevented) allPrevented = false; T.advance(70); ys.push(yOf(el)) }
-    check('鼠标滚轮等幅连格（约 70ms 一格）不算衰减尾波：每格照常接手拉伸、不被回弹吞掉',
+    check('鼠标滚轮等幅连格（约 70ms 一格）按逐格接续放行：每格照常接手拉伸、不被回弹吞掉',
       allPrevented && ys[1] > ys[0] + 1 && ys[2] > ys[1] + 1, { ys: ys.map(v => +v.toFixed(1)) })
     T.advance(600)
     check('鼠标滚轮停止后归零收尾', isClean(el))
+    T.api.stopOverscroll()
+  }
+
+  // ④ 真实触控板惯性不是光滑衰减：掉帧（间隔 33/40ms）会让单格幅度变大，手指/惯性幅度本身有 ±5–6% 噪声。
+  //    旧逻辑要求「每格必须比上一格小 ≥0.5%」，噪声回升会被误判成新手势，把已回弹的位移再拉出去 → “回弹两次”。现在一律吞掉。
+  const withNoise = (v, i, f) => v * (1 + f * Math.sin(i * 2.7 + 1.3))
+  const noisyCases = [
+    { name: '16ms + 偶发掉帧(33/40ms) + 缓降抖动', gaps: [16, 16, 16, 33, 16, 16, 40, 16, 16, 33, 16, 16, 16, 33, 16, 40], seq: [25, 50, 75, 80, 75, 70, 68, 67, 66, 65, 64, 63, 62, 61, 60, 58, 56, 54, 52, 50, 48, 46, 44, 42, 40, 38, 36, 34, 32, 30, 28, 26, 24, 22, 20, 18, 16, 14, 12, 10] },
+    { name: '16ms + ±6% 幅度噪声（不单调衰减）', gaps: [16], seq: [25, 50, 75, 80, 75, 70, 68, 67, ...Array.from({ length: 28 }, (_, i) => withNoise(68 * Math.pow(0.985, i), i, 0.06))] },
+    { name: '间隔 16–40ms 抖动 + ±5% 噪声 + 0.99 慢衰减', gaps: [16, 16, 16, 33, 16, 16, 40, 16, 16, 33, 16, 16, 16, 33, 16, 40], seq: [...Array.from({ length: 8 }, (_, i) => 30 + i * 5), ...Array.from({ length: 26 }, (_, i) => withNoise(60 * Math.pow(0.99, i), i + 3, 0.05))] },
+  ]
+  for (const c of noisyCases) {
+    const T = makeTimed()
+    const el = makeScroller({ scrollTop: 0, clientHeight: 129, scrollHeight: 7067, cls: 'wd-lit-anno-scroll wd-scroll' })
+    const ys = []
+    let allPrevented = true
+    for (let i = 0; i < c.seq.length; i++) {
+      const ev = T.fire(el, -c.seq[i]); if (!ev.defaultPrevented) allPrevented = false
+      T.advance(c.gaps[i % c.gaps.length]); ys.push(yOf(el))
+    }
+    const peak = Math.max(...ys)
+    const peakIdx = ys.indexOf(peak)
+    const dropIdx = ys.findIndex((y, i) => i > peakIdx && y < peak - 0.5)
+    let rose = false
+    for (let i = dropIdx + 1; i < ys.length; i++) if (ys[i] > ys[i - 1] + 0.3) rose = true
+    const cleanIdx = ys.findIndex((y, i) => i > dropIdx && y === 0)
+    T.advance(600)
+    check(`回弹只弹一次（${c.name}）：起弹后位移单调回落，不被噪声尾波再拉出去`, allPrevented && dropIdx > peakIdx && !rose, { peakIdx, dropIdx, rose, around: ys.slice(Math.max(0, peakIdx), peakIdx + 12).map(v => +v.toFixed(1)) })
+    check(`回弹只弹一次（${c.name}）：惯性流未结束前已归零、之后一直为 0`, cleanIdx > dropIdx && cleanIdx < c.seq.length - 4 && isClean(el), { cleanIdx, total: c.seq.length })
+    T.api.stopOverscroll()
+  }
+
+  // ⑤ 超长惯性尾巴（约 2.6 秒，跨过旧 1.5s 硬上限）：一直吞到尾巴自然停止，不重新拉起再弹第二次
+  {
+    const T = makeTimed()
+    const el = makeScroller({ scrollTop: 0, clientHeight: 129, scrollHeight: 7067, cls: 'wd-lit-anno-scroll wd-scroll' })
+    const seq = [30, 55, 75, 70, 60, 50, ...Array.from({ length: 160 }, (_, i) => withNoise(48 * Math.pow(0.991, i), i, 0.05))]
+    const ys = []
+    let allPrevented = true
+    for (let i = 0; i < seq.length; i++) {
+      const ev = T.fire(el, -seq[i]); if (!ev.defaultPrevented) allPrevented = false
+      T.advance(16); ys.push(yOf(el))
+    }
+    const peak = Math.max(...ys)
+    const peakIdx = ys.indexOf(peak)
+    const dropIdx = ys.findIndex((y, i) => i > peakIdx && y < peak - 0.5)
+    let rose = false
+    for (let i = dropIdx + 1; i < ys.length; i++) if (ys[i] > ys[i - 1] + 0.3) rose = true
+    const cleanIdx = ys.findIndex((y, i) => i > dropIdx && y === 0)
+    let tailZero = true
+    for (let i = cleanIdx + 1; i < ys.length; i++) if (ys[i] > 0.01) tailZero = false
+    T.advance(600)
+    check('超长惯性尾巴（约 2.6s，跨旧 1.5s 上限）：只弹一次、归零后尾巴全程吞掉不再次拉起', allPrevented && !rose && cleanIdx > dropIdx && cleanIdx < 60 && tailZero && isClean(el), { peakIdx, dropIdx, cleanIdx, rose, tailZero, total: seq.length })
     T.api.stopOverscroll()
   }
 }
