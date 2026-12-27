@@ -1,7 +1,7 @@
 /**
  * 研究笔记 → 助手来源文本（与向量库共用的唯一口径）。
  *
- * 来源 = 项目里除批注（zotero-annotation）以外、提取文本非空的笔记；
+ * 来源 = 项目里的「我的笔记」（排除旧逐条批注 zotero-annotation 与文献批注快照 zotero-annotations）、提取文本非空的笔记；
  * 具体文本清洗 / 标题规则在这里统一，保证 assistant-grounding 的 [S#] 内容
  * 与 derived/embeddings 向量库按同一份文本、同一套偏移建库和比对哈希。
  */
@@ -29,6 +29,6 @@ export function noteSourceTitle(note, text) {
 /** 是否属于助手来源 / 向量库收录范围：非批注且有可提取正文。 */
 export function isSourceNote(note) {
   if (!note || typeof note !== 'object' || !note.id) return false
-  if (note.kind === 'zotero-annotation') return false
+  if (note.kind === 'zotero-annotation' || note.kind === 'zotero-annotations') return false
   return !!noteSourceText(note)
 }

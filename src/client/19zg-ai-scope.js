@@ -12,7 +12,6 @@
     const ASSISTANT_SCOPE_LIMIT = 60
     const ASSISTANT_SCOPE_READ_LIMIT = 12
     const ASSISTANT_SCOPE_LOC_LIMIT = 12
-
     /** 选段定位的归一化副本（ranges：字符区间 + 指纹头；msgs：对话消息序号闭区间）；无有效定位返回 null。 */
     function assistantScopeCopyLoc(loc) {
       if (!loc || typeof loc !== 'object' || Array.isArray(loc)) return null
@@ -30,7 +29,6 @@
       if (!ranges.length && !msgs.length) return null
       return { label, ranges, msgs }
     }
-
     /** 同一来源的选段并集（补选段时合并 ranges / msgs，label 去重拼接）。 */
     function assistantScopeMergeLoc(a, b) {
       if (!a) return b
@@ -46,44 +44,37 @@
         msgs: [...mmap.values()].sort((x, y) => x[0] - y[0] || x[1] - y[1]),
       })
     }
-
     /** 条目的唯一键：同一来源带不同选段算两条。 */
     function assistantScopeItemKey(it) {
       if (!it) return ''
       const loc = it.loc && typeof it.loc === 'object' ? it.loc : null
       return `${it.kind || it.sourceType || ''}|${it.id || it.sourceId || ''}|${loc ? JSON.stringify(loc) : ''}`
     }
-
-    /** 旧逐条批注笔记 id → 批注笔记（zotero-annotations）id：旧会话 scope / pins / 章节挂接里可能还存着前者。 */
-    function assistantLegacyAnnotationMap() {
-      const map = new Map()
-      for (const n of Array.isArray(S.data.notes) ? S.data.notes : []) {
-        if (!n || n.kind !== 'zotero-annotations' || !Array.isArray(n.annotations)) continue
-        for (const e of n.annotations) {
-          if (e && e.legacyNoteId) map.set(String(e.legacyNoteId), String(n.id))
-        }
-      }
-      return map
-    }
-
-    /** 范围条目的旧口径归一：旧 kind:'annotation' 若对应到批注笔记，按普通笔记来源；找不到的旧批注仍按旧 kind 留存、不进来源。 */
+    /** 范围条目的旧口径归一：旧 kind:'annotation' 留在旧口径（不再算来源）；笔记条目按 id 对齐。 */
     function assistantScopeNormalizeTarget(kind, id) {
       const sid = String(id || '')
       if (!sid) return { kind, id: '' }
       if (kind !== 'annotation' && kind !== 'note') return { kind, id: sid }
-      const notes = Array.isArray(S.data.notes) ? S.data.notes : []
-      const direct = notes.find(n => n && String(n.id) === sid)
-      if (kind === 'annotation') {
-        if (direct && assistantSourceNoteEligible(direct)) return { kind: 'note', id: sid }
-        const mapped = assistantLegacyAnnotationMap().get(sid)
-        if (mapped) return { kind: 'note', id: mapped }
-        return { kind: 'annotation', id: sid }
-      }
-      if (direct) return { kind: 'note', id: sid }
-      const mapped = assistantLegacyAnnotationMap().get(sid)
-      return mapped ? { kind: 'note', id: mapped } : { kind: 'note', id: sid }
+      if (kind === 'annotation') return { kind: 'annotation', id: sid }
+      return { kind: 'note', id: sid }
     }
-
+    /** 历史会话里被自动剔除的文献批注来源数（kind=note 但指向 zotero-annotations，或旧 kind=annotation）。 */
+    function assistantScopePrunedAnnotationCount(session) {
+      const raw = session && session.scope && Array.isArray(session.scope.items) ? session.scope.items : []
+      const notes = Array.isArray(S.data.notes) ? S.data.notes : []
+      let n = 0
+      for (const it of raw) {
+        if (!it) continue
+        const kind = String(it.kind || it.sourceType || '')
+        const id = String(it.id || it.sourceId || '')
+        if (!id) continue
+        if (kind === 'annotation') { n += 1; continue }
+        if (kind !== 'note') continue
+        const note = notes.find(x => x && String(x.id) === id)
+        if (note && !assistantSourceNoteEligible(note)) n += 1
+      }
+      return n
+    }
     /** 会话当前范围（含旧版 pins 的只读并入）；旧 pins 并入时条目带 legacy 标记。 */
     function assistantScopeOfSession(session) {
       const out = { v: 1, bounded: true, items: [] }
@@ -99,6 +90,11 @@
           const kind = norm.kind
           const id = norm.id
           if (!ASSISTANT_SCOPE_KIND_LABELS[kind] || !id) continue
+          if (kind === 'annotation') continue
+          if (kind === 'note') {
+            const note = (Array.isArray(S.data.notes) ? S.data.notes : []).find(x => x && String(x.id) === id)
+            if (note && !assistantSourceNoteEligible(note)) continue
+          }
           const loc = assistantScopeCopyLoc(it && it.loc)
           const next = { kind, id, role: it.role === 'read' ? 'read' : 'search', ...(loc ? { loc } : {}) }
           const key = assistantScopeItemKey(next)
@@ -119,6 +115,11 @@
         const kind = norm.kind
         const id = norm.id
         if (!ASSISTANT_SCOPE_KIND_LABELS[kind] || !id) continue
+        if (kind === 'annotation') continue
+        if (kind === 'note') {
+          const note = (Array.isArray(S.data.notes) ? S.data.notes : []).find(x => x && String(x.id) === id)
+          if (note && !assistantSourceNoteEligible(note)) continue
+        }
         const key = kind + '|' + id
         if (seen.has(key)) continue
         seen.add(key)
@@ -126,9 +127,8 @@
       }
       return out
     }
-
-    /** 能否作为「来源」的笔记：只排除旧逐条批注（zotero-annotation）；合并后的批注笔记 zotero-annotations 按普通笔记参与来源。 */
-    function assistantSourceNoteEligible(n) { return !!n && n.kind !== 'zotero-annotation' }
+    /** 能否作为「来源」的笔记：只收「我的笔记」，排除旧逐条批注（zotero-annotation）与文献批注快照（zotero-annotations）。 */
+    function assistantSourceNoteEligible(n) { return !!n && n.kind !== 'zotero-annotation' && n.kind !== 'zotero-annotations' }
 
     /** 当前已选来源（只保留仍存在且可作为来源的笔记；旧版批注 / 文献 / 对话 / 写作条目不再算来源）。 */
     function assistantScopeSourceItems(session) {

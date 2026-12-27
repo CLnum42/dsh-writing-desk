@@ -652,4 +652,17 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
 .wd-lit-anno-clearbtn { margin-left: auto; font-size: var(--wd-fs-micro); }
 .wd-lit-anno-clearrow { display: flex; justify-content: center; padding: var(--wd-s-1) var(--wd-s-2) var(--wd-s-2); }
 .wd-lit-anno-foot .grow { flex: 1 1 auto; }
+
+/* ① 素材「文献批注」：中栏文献列表可选（不拖拽）+ 右栏批注清单（多选 / 定位 / 转为笔记） */
+.wd-lit-row.is-static { padding-right: var(--wd-s-2); cursor: pointer; }
+.wd-lit-row.is-static:active { cursor: pointer; }
+.wd-lit-row.is-static.active { background: var(--wd-sel-bg); box-shadow: inset 0 0 0 2px var(--wd-sel-ring); }
+.wd-anno-lib-row { cursor: default; }
+.wd-anno-lib-row.selected { background: var(--wd-accent-soft); }
+.wd-anno-lib-row.is-deleted { opacity: .55; }
+.wd-anno-lib-row.is-deleted .wd-lit-anno-quote { text-decoration: line-through; }
+.wd-anno-lib-row.is-anchor { border-color: var(--wd-accent); box-shadow: 0 0 0 2px var(--wd-accent-soft); }
+.wd-annolib-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--wd-s-u5); padding: 0 var(--wd-s-2) var(--wd-s-u6); }
+.wd-annolib-selbar { margin: 0 var(--wd-s-2) var(--wd-s-u6); }
+.wd-lit-anno-noresult { padding: var(--wd-s-3) var(--wd-s-2); font-size: var(--wd-fs-caption); color: var(--wd-text3); }
 `

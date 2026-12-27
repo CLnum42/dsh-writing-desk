@@ -100,10 +100,21 @@
       if (!ref) return
       const authors = (ref.creators || []).map(refCreatorDisplayLine).filter(Boolean).join('; ')
       const row = (k, v) => (v ? h('div', { class: 'row' }, h('span', { class: 'k' }, k), String(v)) : null)
+      const ovFields = ref.localOverrides ? Object.keys(ref.localOverrides) : []
+      let collPaths = []
+      try {
+        const nodes = refTreeNodes()
+        collPaths = (Array.isArray(ref.collectionKeys) ? ref.collectionKeys : []).map(k => refCollectionPath(k, nodes)).filter(Boolean)
+      } catch { collPaths = [] }
+      const archived = projectIsArchived()
       showModal({
         title: '文献详情',
         width: 620,
         content: h('div', { class: 'wd-refdetail' },
+          ref.status === 'leftProject' ? h('div', { class: 'wd-form-hint' }, '已移出项目集合；记录与引用保留，移回后下次同步自动恢复。') : null,
+          ref.status === 'missing' ? h('div', { class: 'wd-form-hint', style: { color: 'var(--wd-error)' } }, 'Zotero 里已查不到；记录与引用保留，恢复条目后下次同步自动恢复。') : null,
+          ovFields.length ? h('div', { class: 'wd-form-hint' }, '本地已修正：' + ovFields.map(f => REF_OVERRIDE_LABELS[f] || f).join('、') + '；引用与导出以修正值为准，清空可恢复。') : null,
+          ref.attachmentChangedAt ? h('div', { class: 'wd-form-hint' }, '附件有变化，已导入批注的页码或定位可能需要核对。') : null,
           row('标题：', ref.title),
           row('作者：', authors),
           row('年份：', fmtRefDate(ref.date)),
@@ -112,11 +123,18 @@
           row('类型：', refTypeLabel(ref.itemType)),
           row('DOI：', ref.DOI),
           row('Zotero 键：', ref.key),
+          collPaths.length ? row('所属集合：', collPaths.join('；')) : null,
           row('标签：', (ref.tags || []).join('；')),
           ref.abstractNote ? h('div', { class: 'row', style: { marginTop: '8px' } }, h('span', { class: 'k' }, '摘要：'), h('div', null, ref.abstractNote)) : null,
         ),
         footer: [
           h('button', { class: 'wd-btn', onClick: () => closeModal() }, '知道了'),
+          h('button', {
+            class: 'wd-btn', type: 'button', disabled: archived,
+            title: archived ? '项目已归档，当前为只读' : '修正这篇文献在写作台里的引用字段（不会写回 Zotero）',
+            onClick: () => { closeModal(); setTimeout(() => { try { openRefOverrideModal(ref) } catch { /* ignore */ } }, 0) },
+          }, ic('pen', 13), ovFields.length ? `修正引用字段（${ovFields.length}）` : '修正引用字段'),
+          h('span', { class: 'grow' }),
           h('button', { class: 'wd-btn wd-btn-primary', onClick: () => openExternal('ref', ref.key) }, ic('external', 13), '在 Zotero 中打开'),
         ],
       })

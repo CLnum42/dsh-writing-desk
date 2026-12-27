@@ -1,5 +1,20 @@
 /* English UI dictionary (batch 6). Keys are the Chinese source strings used by t() / translateText(). */
 export const I18N_EN = {
+  // ① 素材三类与三栏文献批注
+  '空键': 'Empty key',
+  '【摘录 · ': '[Excerpt · ',
+  ' · 内容异常': ' · abnormal content',
+  '点击打开这条笔记的详情（切到 ② 大纲）；拖到正文里可插入整条笔记文字': 'Click to open this note\'s details (switches to ② Outline); drag into the body to insert the full note text',
+  '打开这条笔记的详情': 'Open note details',
+  'AI 对话：带当前章节与笔记上下文。': 'AI chat: with the current section and note context.',
+  '章节右栏：本节规划 / 文献批注 / 注释': 'Section sidebar: Section plan / References & Annotations / Notes',
+  '本节规划：找相关 + 规划正文与行内链接（当前范围已挂 ': 'Section plan: Find related + plan text and inline links (currently linked ',
+  ' 项笔记材料）': ' note items)',
+  '文献批注：文献池共 ': 'References & Annotations: ',
+  ' 篇；拖动文献插入夹注，点击文献看批注': ' references; drag a reference to insert a citation, click to view its annotations',
+  '本节注释（当前范围 ': 'Section notes (current scope ',
+  ' 条）': ')',
+  'AI 对话：问这一节 / 问我的笔记': 'AI chat: ask this section / my notes',
   // 批注笔记化与 AI 写作合并后的素材 / 笔记详情常用短词
   '佚名': 'Anon.',
   '素材导航': 'Materials',

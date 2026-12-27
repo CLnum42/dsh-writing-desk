@@ -82,8 +82,8 @@ export function collectDigestItems(items, data = {}) {
       if (!hit) { skipped.push(`${req.kind}:${req.id}`); continue }
       title = cleanLabel(hit.node.title, 120) || req.id
       text = req.kind === 'chapter' ? cleanText(hit.node.draft) : planPlainOf(hit.node)
-    } else if (req.kind === 'note' || req.kind === 'annotation') {
-      const note = notes.find(n => n && String(n.id) === req.id && (req.kind === 'annotation' ? n.kind === 'zotero-annotation' : n.kind !== 'zotero-annotation'))
+    } else if (req.kind === 'note') {
+      const note = notes.find(n => n && String(n.id) === req.id && n.kind !== 'zotero-annotation' && n.kind !== 'zotero-annotations')
       if (!note) { skipped.push(`${req.kind}:${req.id}`); continue }
       title = cleanLabel(note.title, 120) || req.id
       text = notePlainOf(note)

@@ -125,8 +125,8 @@ const store = makeStore()
 // ── 批注检查增量 ────────────────────────────────────────────────────────────
 {
   const znote = {
-    id: 'n1', title: '旧笔记', content: '旧内容', tags: [],
-    source: { kind: 'zotero-annotation', itemKey: 'A', annotationId: 'ANN1', page: 3, color: '#ffd400' },
+    id: 'n1', title: '旧笔记', content: '旧内容', kind: 'zotero-note', tags: [],
+    source: { kind: 'zotero-note', itemKey: 'A', annotationId: 'ANN1', annotationType: 'note' },
   }
   store.notes = [znote]
   store.project.zoteroSync.incremental.notesVersion = 103
@@ -150,12 +150,12 @@ const store = makeStore()
   local.version = 105
   local.events.push({ version: 105, item: { key: 'ANN3', version: 105, data: { itemType: 'annotation', parentItem: 'ATT1', annotationText: '另一条高亮' } } })
   store.notes = [
-    { id: 'nA', title: '新标题 · p.3 · 批注', content: '旧的 A', tags: [], sourceTags: [], source: { kind: 'zotero-annotation', itemKey: 'A', annotationId: 'A1', annotationType: 'highlight', page: 3, color: '#ffd400' } },
-    { id: 'nB', title: '新标题 · p.3 · 批注', content: '旧的 B', tags: [], sourceTags: [], source: { kind: 'zotero-annotation', itemKey: 'A', annotationId: 'A2', annotationType: 'highlight', page: 3, color: '#ffd400' } },
+    { id: 'nA', title: '新标题 · p.3 · 批注', content: '旧的 A', kind: 'zotero-note', tags: [], sourceTags: [], source: { kind: 'zotero-note', itemKey: 'A', annotationId: 'A1', annotationType: 'note' } },
+    { id: 'nB', title: '新标题 · p.3 · 批注', content: '旧的 B', kind: 'zotero-note', tags: [], sourceTags: [], source: { kind: 'zotero-note', itemKey: 'A', annotationId: 'A2', annotationType: 'note' } },
   ]
   zotero.getAnnotations = async () => [
-    { id: 'A1', type: 'highlight', content: '新的 A', page: 3, color: '#ffd400' },
-    { id: 'A2', type: 'highlight', content: '新的 B', page: 3, color: '#ffd400' },
+    { id: 'A1', type: 'note', content: '<p>新的 A</p>' },
+    { id: 'A2', type: 'note', content: '<p>新的 B</p>' },
   ]
   const before = await checkZoteroSync(store, zotero, store.project)
   check('两条笔记都有待更新改动', before.changed.map(r => r.noteId).sort().join(',') === 'nA,nB', before.changed.map(r => r.noteId))

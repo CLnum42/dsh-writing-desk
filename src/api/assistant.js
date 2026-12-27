@@ -307,6 +307,7 @@ export function createAssistantHandlers(shared) {
       const index = ProjectRetrievalIndex.buildProjectRetrievalIndex(store, id, { includeChats: withChats })
       const receipt = AssistantRetrieval.buildRetrievalReceipt(index, {
         query, queries, object, pins: resolvedPins, budgetMode, scope, attachments,
+        includeAnnotationBooks: b.forWritingFind === true,
         ...(b.maxCandidates != null ? { maxCandidates: b.maxCandidates } : {}),
         ...(b.maxIncluded != null ? { maxIncluded: b.maxIncluded } : {}),
         ...(b.maxChars != null ? { maxChars: b.maxChars } : {}),

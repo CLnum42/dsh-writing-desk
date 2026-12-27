@@ -27,9 +27,10 @@ export function createAssistantContextReadHandlers(shared) {
       const get = k => (query && typeof query.get === 'function' ? query.get(k) : query && query[k]) || ''
       const q = String(get('q') || '').trim().slice(0, 200)
       if (!q) return { query: '', results: [] }
-      const index = ProjectRetrievalIndex.buildProjectRetrievalIndex(store, id, { includeChats: aiRetainChats() })
+      const full = ProjectRetrievalIndex.buildProjectRetrievalIndex(store, id, { includeChats: aiRetainChats() })
+      // 助手选源搜索不列文献批注快照（assistant-structure 同样跳过 annotationBook）
       const limit = Math.max(1, Math.min(50, Math.floor(Number(get('limit')) || 30)))
-      return { query: q, results: AssistantStructure.searchContextCandidates(index, q, { limit }) }
+      return { query: q, results: AssistantStructure.searchContextCandidates(full, q, { limit }) }
     },
 
     async getAssistantSourceStructure(id, query) {
@@ -37,7 +38,7 @@ export function createAssistantContextReadHandlers(shared) {
       const get = k => (query && typeof query.get === 'function' ? query.get(k) : query && query[k]) || ''
       const kind = String(get('kind') || '')
       const sourceId = String(get('id') || '')
-      if (!['note', 'annotation', 'chapter', 'plan', 'outline', 'chat'].includes(kind) || !sourceId) throw new HttpError(400, '缺少或非法的 kind / id')
+      if (!['note', 'chapter', 'plan', 'outline', 'chat'].includes(kind) || !sourceId) throw new HttpError(400, '缺少或非法的 kind / id')
       const data = AssistantContext.collectAssistantContextData(store, id, { includeChats: aiRetainChats() })
       const structure = AssistantStructure.buildSourceStructure(data, kind, sourceId)
       if (!structure) throw new HttpError(404, '这份材料已不存在')

@@ -119,10 +119,12 @@
     async function openDetailInBoard(kind, id, opts = {}) {
       if (!S.data.project || !id) return false
       const detailKind = kind === 'anno' ? 'note' : kind
+      let annoBookTarget = null
       if (kind === 'note' || kind === 'anno') {
         const n = (S.data.notes || []).find(x => x && x.id === id)
         if (!n) { toast(kind === 'anno' ? '这条批注已不存在' : '这条笔记已不存在', 'warn'); return false }
-        S.ui.boardPoolKind = isAnnotationNote(n) ? 'annos' : 'notes'
+        if (isAnnotationNote(n)) annoBookTarget = n
+        S.ui.boardPoolKind = annoBookTarget ? 'annos' : 'notes'
       } else if (kind === 'chat') {
         S.ui.boardPoolKind = 'chats'
       } else if (kind === 'ref') {
@@ -137,6 +139,22 @@
       if (typeof S.transient.panePrefs === 'object' && S.transient.panePrefs) S.transient.panePrefs.right = true
       if (S.ui.mode === 'write' || S.ui.mode === 'body') { try { flushSave() } catch { /* ignore */ } }
       S.ui.mode = 'library'; S.ui.libTab = 'notes'; S.ui.noteView = 'board'
+      if (annoBookTarget) {
+        // 文献批注不再有独立的「批注笔记详情卡」：在 ② 大纲右栏切到「文献批注」，选中所属文献并定位到那条批注
+        const itemKey = String((annoBookTarget.source && annoBookTarget.source.itemKey) || '')
+        if (!itemKey || !(S.data.refs || []).some(r => String(r.key) === itemKey)) { toast('这篇文献批注所属的文献已不在项目文献池里', 'warn'); return false }
+        if (!(await flushLibDetailNote())) return false
+        resetLibDetail()
+        S.ui.libDetail = null
+        S.ui.boardPoolKind = 'annos'
+        S.transient.matRefKey = itemKey
+        S.transient.annoAnchor = String(opts.anchor || '')
+        resetLitAnnoFilters()
+        openAnnotationBookPrep(annoBookTarget)
+        saveUiPrefs()
+        render()
+        return true
+      }
       if (kind === 'chat') {
         if (!(await flushLibDetailNote())) return false
         resetLibDetail()
@@ -169,6 +187,13 @@
       }
       if (!(await flushLibDetailNote())) return false
       if (!S.data.project) return false
+      // 文献不再有独立详情卡：统一转到「文献批注」并选中这篇文献
+      if (kind === 'ref') return openRefInLibrary(targetId)
+      // 批注笔记 / 文献批注快照不再是笔记详情：统一转到 ① 文献批注（选文献 + 锚定这条批注）
+      if (kind === 'note' && targetId) {
+        const tn = (S.data.notes || []).find(n => n && n.id === targetId)
+        if (tn && isAnnotationNote(tn)) return openAnnotationBookInLibrary(tn, opts)
+      }
       const pid = S.data.project.id
       const seq = ++S.transient.libDetailReqSeq
       if (kind === 'note' && targetId) {
@@ -177,8 +202,6 @@
         // 等待全文期间当前详情仍可编辑：又输了字就再落盘一次，保存失败则留在原处，不能直接换掉状态丢字
         if (!(await flushLibDetailNote())) return false
         if (seq !== S.transient.libDetailReqSeq || !S.data.project || S.data.project.id !== pid) return false
-      } else if (kind === 'ref') {
-        if (!S.data.refs.find(r => r.key === targetId)) return false
       }
       closeNoteNavDrawer()
       // 助手停靠右轨时让位，否则详情会被助手栏挡住（看起来像点了没反应）
@@ -193,16 +216,6 @@
         S.ui.noteFilter = ''
         S.ui.noteColorFilter = ''
         resetNoteSearch()
-      }
-      // ① 素材里打开笔记详情时让左栏「类型」跟着所开笔记对齐（我的笔记 ↔ 批注笔记），清单与详情才不打架
-      if (!keepLibTab && kind === 'note' && targetId) {
-        const tn = (S.data.notes || []).find(n => n && n.id === targetId)
-        if (tn) S.ui.noteKindScope = isAnnotationNote(tn) ? 'annotations' : 'mine'
-      }
-      // 打开另一篇批注笔记：清掉上一篇的条目筛选 / 多选态；打开时顺手把「新增」标记清掉并刷新本地数据
-      if (kind === 'note' && targetId && !(cur && cur.kind === 'note' && cur.id === targetId)) {
-        const targetNote = (S.data.notes || []).find(n => n.id === targetId)
-        if (targetNote && isAnnotationBook(targetNote)) openAnnotationBookPrep(targetNote)
       }
       S.ui.libDetail = { kind, id: targetId }
       S.ui.libTab = keepLibTab ? S.ui.libTab : nextTab
@@ -285,13 +298,6 @@
       )
     }
 
-    /** 文献右栏空状态：三栏布局始终保留右侧文献详情区。 */
-    function renderRefDetailEmpty() {
-      return h('section', { class: 'wd-lib-detail wd-lib-detail-empty', 'aria-label': '文献详情' },
-        emptyState({ icon: 'book', title: '从中间选一篇文献', block: true }),
-      )
-    }
-
     function renderLibDetail(opts = {}) {
       if (!syncLibDetailState()) return null
       const d = S.ui.libDetail
@@ -302,11 +308,10 @@
       if (d.kind === 'chat') return renderChatDetail(d.id)
       if (d.kind === 'note') {
         const note = d.id ? (S.data.notes || []).find(n => n.id === d.id) : null
-        if (note && isAnnotationBook(note)) return renderAnnotationBookDetail(backLabel, note, headHost, onBack)
-        if (note && isAnnotationNote(note)) return renderAnnotationBookDetail(backLabel, note, headHost, onBack)
+        if (note && isAnnotationNote(note)) return null   // 文献批注统一走 ① 文献批注右栏，不再有笔记详情卡
         return renderNoteDetail(backLabel, headHost, onBack)
       }
-      return renderRefDetail(d.id, backLabel, headHost, onBack)
+      return null
     }
 
     /** ② 大纲右栏：详情在右栏里，右栏原本是「全部笔记」清单。 */

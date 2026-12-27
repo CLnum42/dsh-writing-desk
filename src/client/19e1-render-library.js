@@ -21,15 +21,7 @@
       )
       // 左栏骨架（栏头 / 三类导航）由 setLibNavContent 统一装配，这里只返回当前类别的筛选区
       const out = []
-      // 整理状态（全部 / 收件箱 / 已整理）在清单栏头做成三段开关，不再占左栏「视图」组
-      // 类型：我的笔记（默认）/ 批注笔记（每篇 Zotero 文献一条只读派生笔记，默认不混入我的笔记）
-      const annoBookCount = annotationBooks().length
-      const kindScope = S.ui.noteKindScope === 'annotations' ? 'annotations' : 'mine'
-      out.push(sec('类型', [
-        navBtn({ label: '我的笔记', n: notes.length, on: kindScope === 'mine', class: 'wd-note-nav-scope', title: '我的笔记：自己写的、导入的、由批注提炼出来的笔记（不含批注笔记）', onClick: () => onPick('kindScope', 'mine') }),
-        navBtn({ label: '批注笔记', n: annoBookCount, on: kindScope === 'annotations', class: 'wd-note-nav-scope', title: '批注笔记：每篇 Zotero 文献一条只读派生笔记，点开可看该文献全部批注', onClick: () => onPick('kindScope', 'annotations') }),
-      ]))
-      if (kindScope === 'annotations') return out
+      // 整理状态（全部 / 收件箱 / 已整理）在清单栏头做成三段开关；「我的笔记」只列可编辑笔记，批注在 ① 文献批注
 
       // 主题标签：沿用 note.tags，可多选（同时含有选中的标签）
       const tagMap = new Map()
@@ -179,9 +171,8 @@
       // ② 大纲：左章节树 / 中统一规划稿编辑器 / 右全部笔记（19n-organize-board.js），自己登记局部重绘
       if (S.ui.noteView === 'board') { S.transient.libNavRefresh = null; return buildNoteOrganize() }
       boardResetHosts()
-      const annoScope = S.ui.noteKindScope === 'annotations'
       const navEl = h('aside', { class: 'wd-note-nav wd-scroll', 'aria-label': '笔记分类' })
-      const search = h('input', { class: 'wd-input', placeholder: annoScope ? '筛选批注笔记（文献 / 摘录 / 批注 / 标签）…' : '筛选笔记（标题 / 内容 / 标签）…', style: { flex: 1, minWidth: '110px' }, value: S.ui.noteFilter, 'data-focus-key': 'filter-notes' })
+      const search = h('input', { class: 'wd-input', placeholder: '筛选笔记（标题 / 内容 / 标签）…', style: { flex: 1, minWidth: '110px' }, value: S.ui.noteFilter, 'data-focus-key': 'filter-notes' })
       const sortSel = libSelect([['updated', '最近更新'], ['title', '标题'], ['page', '页码']], S.ui.noteSort, '排序', v => { S.ui.noteSort = v; renderList() })
       const barHost = h('div', { class: 'wd-batch-host' })
       const stateHost = h('div', { class: 'wd-note-state-host' })
@@ -193,7 +184,6 @@
       // 整理状态三段开关（全部 / 收件箱 / 已整理）：放在清单栏头，一眼可见、一键切换
       const paintStateSeg = () => {
         stateHost.innerHTML = ''
-        if (annoScope) return   // 批注笔记是只读派生快照：不参与收件箱 / 已整理
         const pool = authorNotes()
         const c0 = inboxCounts()
         const sc = S.ui.noteScope
@@ -221,10 +211,8 @@
         'aria-haspopup': 'dialog',
         onClick: () => openImportCenter('zotero'),
       }, ic('download', 13), '导入')
-      const showHeadActions = annoScope || authorNotes().length > 0
-      const noteActions = !showHeadActions ? null : annoScope
-        ? h('div', { class: 'wd-note-actions' }, importBtn)
-        : h('div', { class: 'wd-note-actions' },
+      const showHeadActions = authorNotes().length > 0
+      const noteActions = !showHeadActions ? null : h('div', { class: 'wd-note-actions' },
         h('button', {
           class: 'wd-btn wd-btn-sm wd-note-select-btn',
           type: 'button', disabled: archived,
@@ -255,10 +243,9 @@
       )
       const shown = () => {
         const q = S.ui.noteFilter.trim().toLowerCase()
-        if (annoScope) return sortedNotes(annotationBooks().filter(n => annoBookPassesFilter(n, q)))
         return sortedNotes((authorNotes()).filter(n => notePassesFilter(n, q)))
       }
-      const paintChips = () => paintFilterChips(chipsHost, annoScope ? [] : noteFilterChips(), () => { paintNav(); renderList(); closeNoteNavDrawer() }, { noteChip: true })
+      const paintChips = () => paintFilterChips(chipsHost, noteFilterChips(), () => { paintNav(); renderList(); closeNoteNavDrawer() }, { noteChip: true })
       const renderList = () => {
         const top = listEl.scrollTop
         const left = listEl.scrollLeft
@@ -266,15 +253,15 @@
         S.transient.noteRowEls = new Map()
         S.transient.noteGroupEls = new Map()
         const visible = shown()
-        S.transient.noteShownIds = annoScope ? [] : visible.map(n => n.id)
-        const active = annoScope ? !!S.ui.noteFilter.trim() : noteHasPrimaryFilter()
-        appendChildren(listEl, [annoScope ? buildAnnoBookItems(visible) : buildNoteItems(visible, active)])
+        S.transient.noteShownIds = visible.map(n => n.id)
+        const active = noteHasPrimaryFilter()
+        appendChildren(listEl, [buildNoteItems(visible, active)])
         listEl.scrollTop = top
         listEl.scrollLeft = left
-        scopeTitle.textContent = annoScope ? '批注笔记' : noteScopeLabel()
+        scopeTitle.textContent = noteScopeLabel()
         // 整理状态由栏头三段开关常驻表达（每段自带计数）；只有标签 / 章节 / 来源 / 颜色等筛选生效时才显示筛出条数与「清除筛选」
-        const facet = annoScope ? !!S.ui.noteFilter.trim() : noteFilterCount() > 0
-        scopeCount.textContent = facet ? (annoScope ? `共 ${visible.length} 篇` : `共 ${visible.length} 条`) : ''
+        const facet = noteFilterCount() > 0
+        scopeCount.textContent = facet ? `共 ${visible.length} 条` : ''
         clearBtn.style.display = facet ? 'inline-flex' : 'none'
         paintChips()
         paintStateSeg()
@@ -292,38 +279,8 @@
         // Zotero 来源笔记：清单出来后空闲预取前几条的截图 / 回链数据，点开详情首帧即有图
         { try { prefetchNoteZoteroMediaList(visible) } catch { /* ignore */ } }
       }
-      // 切换「我的笔记 / 批注笔记」：annoScope 是本函数闭包常量，不能只改状态后局部 renderList（旧闭包仍按旧类型筛）；
-      // 等未保存草稿落盘后清掉旧详情，再整区重绘，让清单 / 标题 / 搜索提示 / 动作按钮全部按新类型重建。
-      const applyKindScopeSwitch = (next, prevDetail) => {
-        S.ui.noteKindScope = next
-        S.ui.noteFilter = ''
-        S.ui.noteScope = 'all'
-        S.transient.noteSelectMode = false
-        if (S.transient.noteSel && S.transient.noteSel.clear) S.transient.noteSel.clear()
-        S.transient.annoSelectMode = false
-        if (S.transient.annoSel && S.transient.annoSel.clear) S.transient.annoSel.clear()
-        if (prevDetail && S.ui.libDetail === prevDetail) {
-          resetLibDetail()
-          S.ui.libDetail = null
-          S.transient.annoAnchor = null
-        }
-        closeNoteNavDrawer()
-        refreshRegion('lib')
-      }
-      const switchKindScope = next => {
-        if (!next || S.ui.noteKindScope === next) return
-        const prevDetail = S.ui.libDetail
-        const st = S.transient.libDetailState
-        const dirty = !!(prevDetail && st && st.kind === 'note' && (st.dirty || st.isNew) && !libDetailNoteIsBlank(st))
-        if (prevDetail && dirty) {
-          flushLibDetailNote().then(ok => { if (ok) applyKindScopeSwitch(next, prevDetail) }).catch(() => {})
-          return
-        }
-        applyKindScopeSwitch(next, prevDetail)
-      }
       const paintNav = () => {
         setLibNavContent(navEl, buildNoteNav((kind, value) => {
-          if (kind === 'kindScope') { switchKindScope(value === 'annotations' ? 'annotations' : 'mine'); return }
           if (kind === 'scope') setNoteScope(S.ui.noteScope === value && value !== 'all' ? 'all' : value)
           else if (kind === 'tag') toggleNoteTagFilter(value)
           else if (kind === 'source') toggleNoteSourceFilter(value)

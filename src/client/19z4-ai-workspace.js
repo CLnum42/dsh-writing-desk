@@ -354,7 +354,7 @@
       }
       for (const n of (S.data.notes || [])) {
         if (!n || !n.id || !assistantSourceNoteEligible(n)) continue
-        push('note', n.id, titleOf('note', n.id, n.title || '未命名笔记'), n.kind === 'zotero-annotations' ? '批注笔记' : '笔记')
+        push('note', n.id, titleOf('note', n.id, n.title || '未命名笔记'), n.kind === 'zotero-annotations' ? '文献批注' : '笔记')
       }
       for (const r of (S.data.refs || [])) {
         if (!r || !r.key || r.status === 'missing') continue

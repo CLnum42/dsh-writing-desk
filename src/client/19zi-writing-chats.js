@@ -118,7 +118,8 @@ async function writingFindRun() {
   f.busy = true; f.error = ''
   try { refreshWritingFindPane() } catch { /* ignore */ }
   try {
-    const r = await retrieveAssistantRequest(pid, { query: q, object: writingFindObject() })
+    // 「找相关」是作者的显式素材查找：允许检索文献批注（AI 助手对话默认不读批注）
+    const r = await retrieveAssistantRequest(pid, { query: q, object: writingFindObject(), forWritingFind: true })
     if (!S.data.project || S.data.project.id !== pid) return
     const receipt = r && r.receipt ? r.receipt : null
     const mats = receipt && Array.isArray(receipt.included) ? receipt.included.filter(x => x && x.excerpt) : []

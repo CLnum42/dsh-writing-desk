@@ -250,24 +250,42 @@
             })
           : emptyState({ icon: 'book', title: '暂无文献。' })
       }
-      const chapterTitle = ctx.hit && ctx.hit.node ? (ctx.hit.node.title || '未命名章节') : '所选章节'
-      return list.map(r => {
-        const workers = (r.creators || []).map(c => c.lastName || c.name || c.firstName || '').filter(Boolean)
-        return h('div', {
-          class: 'wd-listitem' + (isActiveLibDetail('ref', r.key) ? ' active' : ''),
-          dataset: { refKey: r.key },
-          onClick: () => openLibDetail('ref', r.key),
-        },
-          h('div', { class: 't' }, r.title || r.key),
-          h('div', { class: 's' },
-            h('span', null, `${workers.slice(0, 2).join(', ') || '佚名'} · ${fmtRefDate(r.date)}`),
-            h('span', { class: 'wd-badge', title: r.itemType || '' }, refTypeLabel(r.itemType)),
-            r.status === 'leftProject' ? h('span', { class: 'wd-badge wd-badge-warn', title: '仍在 Zotero 文献库，只是不在本项目集合中；移回后同步恢复' }, '已移出项目集合') : null,
-            r.status === 'missing' ? h('span', { class: 'wd-badge wd-badge-err', title: 'Zotero 里已查不到；记录与引用保留，恢复条目后同步恢复' }, '已不在 Zotero') : null,
-            r.attachmentChangedAt ? h('span', { class: 'wd-badge wd-badge-warn', title: ({ replaced: 'PDF 附件已更换：旧批注的打开链接会改为打开文献条目，不再跳旧 PDF', removed: '有附件被移除：旧批注的打开链接可能改为打开文献条目，请核对', modified: '附件大小或类型有变，可能已重新识别或增删页：已导入的批注页码可能偏移，请核对', added: '新增了附件；已导入的批注与截图不受影响' })[r.attachmentChangeKind] || '附件有变化，请核对附件与批注位置' }, r.attachmentChangeKind === 'modified' ? '附件可能有变' : '附件已变更') : null,
-            ctx.cited.has(r.key) ? h('span', { class: 'wd-badge wd-badge-ok', title: `所选章节「${chapterTitle}」正文已引用这条文献` }, '已引用') : null,
-            ctx.chapterKeys.has(r.key) ? h('span', { class: 'wd-badge wd-badge-accent', title: `已加入所选章节「${chapterTitle}」的可引范围` }, '章节可引') : null,
-          ),
+      // 中栏文献清单与 ②③ 文献批注共用同一套行（批注数徽标 / 状态徽标）；点击只在右栏切换批注，不再打开独立文献详情卡
+      return h('div', { class: 'wd-lit-list' }, list.map(r => litRefRow(r)))
+    }
+
+    /** ① 文献批注：点中栏某篇文献 → 右栏列出它的批注（标记已读「新增」并重置这一篇的筛选 / 多选）。 */
+    function openLibraryAnnoRef(refKey) {
+      const key = String(refKey || '')
+      if (!key) return
+      if (String(S.transient.matRefKey || '') === key) return
+      S.transient.matRefKey = key
+      S.transient.annoAnchor = ''
+      resetLitAnnoFilters()
+      const book = (annotationBooks() || []).find(b => b && b.source && String(b.source.itemKey) === key) || null
+      if (book) openAnnotationBookPrep(book)
+      else {
+        S.transient.annoSelectMode = false
+        if (S.transient.annoSel && S.transient.annoSel.clear) S.transient.annoSel.clear()
+      }
+      refreshRegion('lib')
+    }
+
+    /** ① 文献批注右栏正文：未选文献给空态；选中后复用 ②③ 的文献批注组件（无返回键、多同步/多选/转为笔记）。 */
+    function renderLibraryAnnoBody() {
+      const refs = S.data.refs || []
+      const key = String(S.transient.matRefKey || '')
+      const ref = key ? refs.find(r => r && String(r.key) === key) : null
+      if (!ref) {
+        return h('section', { class: 'wd-lib-detail wd-lib-detail-empty wd-refanno-empty', 'aria-label': '文献批注' },
+          emptyState({
+            icon: 'book', block: true,
+            title: refs.length ? '从中间选一篇文献看批注' : '文献池里还没有文献',
+            hint: refs.length ? '右栏会列出这篇文献的 Zotero 批注；题录与摘要收在「文献详情」按钮里。' : '先在中间栏点「同步」拉取 Zotero 集合里的文献。',
+          }),
         )
-      })
+      }
+      const sec = h('section', { class: 'wd-lib-detail wd-refanno-pane', 'data-detail-kind': 'lit-annos', 'aria-label': '文献批注' })
+      appendChildren(sec, buildLitAnnotationsBody(ref))
+      return sec
     }

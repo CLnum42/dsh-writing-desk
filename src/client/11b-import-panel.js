@@ -99,19 +99,19 @@
       return [tabs, body]
     }
 
-    /* ① Zotero：同步批注（整篇文献一键）/ 挑选 Zotero 独立笔记 / 全部导入批注（低频） */
+    /* ① Zotero：同步批注（整篇文献一键，进 ① 文献批注）/ 挑选 Zotero 子笔记（进 ① 我的笔记） */
     function buildImportZoteroTab() {
       const refCount = (S.data.refs || []).length
       const pending = S.cache.candidateCount
       const annoBooks = annotationBooks().length
       return h('div', { class: 'wd-import-tabbody', dataset: { importSection: 'zotero' } },
         h('div', { class: 'wd-import-lead' },
-          `项目文献池里有 ${refCount} 篇文献。` + (pending != null ? `当前有 ${pending} 条尚未导入的批注 / 笔记。` : '')
-            + (annoBooks ? `批注已归并成 ${annoBooks} 篇只读「批注笔记」（每篇文献一条，在 ① 笔记左栏「类型 → 批注笔记」里看）。` : '')),
+          `项目文献池里有 ${refCount} 篇文献。` + (pending != null ? `当前有 ${pending} 条尚未导入的 Zotero 笔记。` : '')
+            + (annoBooks ? `已有 ${annoBooks} 篇文献的批注可从 ① 素材「文献批注」查看、定位与转为笔记。` : '')),
         h('div', { class: 'wd-import-cards' },
           h('div', { class: 'wd-import-card' },
             h('div', { class: 'wd-import-card-t' }, h('span', { class: 'wd-import-kind is-sync' }, '同步'), '同步批注'),
-            h('div', { class: 'wd-import-card-d' }, '把 Zotero 里批注的新增 / 修改 / 删除对所有文献核对一遍；确认后写入各自文献的批注笔记，写前自动备份。'),
+            h('div', { class: 'wd-import-card-d' }, '把 Zotero 里批注的新增 / 修改 / 删除对所有文献核对一遍；确认后写入 ① 素材「文献批注」，写前自动备份。'),
             h('div', { class: 'wd-import-card-a' },
               h('button', {
                 class: 'wd-btn wd-btn-primary wd-btn-sm', type: 'button', dataset: { importAnnoSync: '1' },
@@ -121,33 +121,19 @@
             ),
           ),
           h('div', { class: 'wd-import-card' },
-            h('div', { class: 'wd-import-card-t' }, h('span', { class: 'wd-import-kind is-import' }, '导入'), '挑选 Zotero 独立笔记'),
-            h('div', { class: 'wd-import-card-d' }, '逐条挑选 Zotero 里的独立笔记或个别批注导入（批注会归并进对应文献的批注笔记）；整篇同步改用「同步批注…」。'),
+            h('div', { class: 'wd-import-card-t' }, h('span', { class: 'wd-import-kind is-import' }, '导入'), '挑选 Zotero 笔记'),
+            h('div', { class: 'wd-import-card-d' }, '只导入真正的 Zotero 子笔记（进入 ① 素材「我的笔记」）；高亮批注、下划线和批注评论不算笔记，统一在「文献批注」里同步与查看。'),
             h('div', { class: 'wd-import-card-a' },
               h('button', {
                 class: 'wd-btn wd-btn-sm', type: 'button', dataset: { importZoteroPick: '1' },
-                title: '挑选要导入的 Zotero 笔记或批注',
+                title: '挑选要导入的 Zotero 子笔记',
                 onClick: () => { closeModal(true); openZoteroPicker() },
               }, ic('download', 13), '挑选笔记…'),
             ),
           ),
         ),
         h('div', { class: 'wd-import-sub' },
-          h('span', { class: 'wd-form-hint' }, '不需要逐条挑选：批注会按文献自动归并成只读批注笔记。'),
-          h('button', {
-            class: 'wd-linkbtn', type: 'button', dataset: { importZoteroAll: '1' },
-            title: '导入全部 Zotero 批注',
-            onClick: async () => {
-              const ok = await confirmDialog({
-                title: '全部导入 Zotero 批注？',
-                message: '会导入所有文献的批注，不做挑选。\n批注较多时建议改用「同步批注…」按文献看差异，或用「挑选笔记…」逐条挑选。',
-                confirmText: '仍然全部导入', cancelText: '返回',
-              })
-              if (!ok) return
-              closeModal(true)
-              importZoteroNotes()
-            },
-          }, '全部导入 Zotero 批注…'),
+          h('span', { class: 'wd-form-hint' }, '导入的笔记默认进入「收件箱」，可被 AI 助手选为来源；文献批注不会进入笔记，也不会被 AI 助手读取。'),
         ),
       )
     }
@@ -202,7 +188,7 @@
       const closeBtn = h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal(true) }, '关闭')
       const applyBtn = h('button', {
         class: 'wd-btn wd-btn-primary', type: 'button', disabled: true, dataset: { annoSyncApply: '1' },
-        title: '把勾选的文献的批注差异写入各自批注笔记（写前自动备份）',
+        title: '把勾选的文献的批注差异写入文献批注（写前自动备份）',
         onClick: async () => {
           if (st.busy || !st.res || !st.picked.size) return
           st.busy = true
@@ -238,7 +224,7 @@
         if (st.error && !st.res) { body.appendChild(h('div', { class: 'wd-form-hint', style: { color: 'var(--wd-error)' } }, st.error)); applyBtn.disabled = true; return }
         const items = st.res && Array.isArray(st.res.items) ? st.res.items : []
         if (!items.length) {
-          const emptyText = opts.emptyHint || `已核对 ${Number(st.res && st.res.checked) || 0} 篇文献，批注笔记都是最新的，没有需要同步的改动。`
+          const emptyText = opts.emptyHint || `已核对 ${Number(st.res && st.res.checked) || 0} 篇文献，文献批注都是最新的，没有需要同步的改动。`
           body.appendChild(h('div', { class: 'wd-form-hint' }, emptyText))
           applyBtn.disabled = true
           return
@@ -257,7 +243,7 @@
             h('span', { class: 'wd-anno-sync-diff' }, parts.join(' · ')),
           )
         })
-        body.appendChild(h('div', { class: 'wd-form-hint' }, `共 ${st.res.checked || items.length} 篇已核对，${items.length} 篇有差异。已删除的批注会先标为「Zotero 已删除」，可在批注笔记详情里再清理。`))
+        body.appendChild(h('div', { class: 'wd-form-hint' }, `共 ${st.res.checked || items.length} 篇已核对，${items.length} 篇有差异。已删除的批注会先标为「Zotero 已删除」，可在 ① 素材「文献批注」里再清理。`))
         if (st.error) body.appendChild(h('div', { class: 'wd-form-hint', style: { color: 'var(--wd-error)' } }, '上次应用失败：' + st.error))
         body.appendChild(h('div', { class: 'wd-anno-sync-list' }, lines))
         applyBtn.disabled = st.busy || !st.picked.size
@@ -281,10 +267,10 @@
       }
     }
 
-    /** 同步批注后刷新笔记清单（批注笔记的条目与时间以服务端为准）。 */
+    /** 同步批注后刷新笔记清单（文献批注的条目与时间以服务端为准）。 */
     async function refreshNotesAfterAnnoSync() {
       if (!S.data.project) return
-      // 批注笔记条目 / 发布时间以服务端为准：丢掉旧的全文缓存，避免详情仍显示同步前的条目
+      // 文献批注条目 / 发布时间以服务端为准：丢掉旧的全文缓存，避免详情仍显示同步前的条目
       S.cache.noteFull = {}
       try { if (S.cache.noteFullPending && S.cache.noteFullPending.clear) S.cache.noteFullPending.clear() } catch { /* ignore */ }
       try {

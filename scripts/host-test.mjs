@@ -1751,7 +1751,7 @@ console.log('trash project restore ok')
   await J('DELETE', '/trash')
 }
 // —— Zotero 笔记导入：截断检测 + 预算截断自愈 + 保留手动修改（确定性单测，使用假 zotero，不依赖本机 Zotero） ——
-const { importZoteroNotes, looksTruncated, looksCut, fetchAnnotationById, refetchAnnotation } = await import('../src/zotero-sync.js')
+const { importZoteroNotes, collectAnnotationDrafts, looksTruncated, looksCut, fetchAnnotationById, refetchAnnotation } = await import('../src/zotero-sync.js')
 const { zoteroHtmlToText, tidyExtractedText } = await import('../src/zotero-html.js')
 // Zotero 笔记 HTML → 文本 / 轻 Markdown（只保留文字与结构）
 const sampleHtml = '<div data-citation-items="%5B%7B%22uris%22%3A%5B%22http%3A%2F%2Fzotero.org%2Fitems%2FQV6FTW4B%22%5D%7D%5D" data-schema-version="9"><h1>闵福德：不在乎学术成就</h1>\n<p></p>\n<blockquote>\n<p><span class="highlight" data-annotation="%7B%22pageLabel%22%3A%223%22%7D">“我不在乎<strong>学术成就</strong>。”</span></p>\n<p><span style="color: #B0B0B0">📍 引自：</span><span class="citation" data-citation="%7B%7D">(<span class="citation-item">朱振武 和 闵福德, 2017, p. 3</span>)</span></p>\n</blockquote>\n<p>这段话突出了两个特质：</p>\n<ul><li>其一</li><li>其二</li></ul>\n<p><img alt="" data-attachment-key="YN6TUMI4" data-annotation="%7B%22pageLabel%22%3A%224%22%7D" width="401"><br><span class="citation">(<span class="citation-item">朱振武 和 闵福德, 2017, p. 4</span>)</span></p>\n<p>Referred in <a href="zotero://note/u/UGGPGZWW/?ignore=1&amp;line=47" rel="noopener noreferrer nofollow">第三章 闵福德的多元观念</a> &amp; <a href="https://example.com/a">来源</a></p>\n</div>'
@@ -1843,10 +1843,11 @@ const fakeZotero = {
 }
 unitStore.saveRefs('p_unit_zotero', [{ key: 'ITEM1', title: '测试条目' }])
 const imp1 = await importZoteroNotes(unitStore, fakeZotero, unitProject, {})
-if (imp1.added !== 6) throw new Error('unit import added ' + imp1.added)
-const pdfNote = imp1.notes.find(n => n.source.annotationId === 'ANN_PDF')
+if (imp1.added !== 3) throw new Error('unit import added ' + imp1.added + ' (only zotero-note candidates)')
+const allDrafts = (await collectAnnotationDrafts(fakeZotero, unitProject, [{ key: 'ITEM1', title: '测试条目' }])).drafts
+const pdfNote = allDrafts.find(d => d.source.annotationId === 'ANN_PDF')
 if (!pdfNote || pdfNote.content !== '教授获涵籠译奖，，□□的东西而已。\n(朱振武 和 闵福德, 2017, p. 6)') {
-  throw new Error('pdf text layer was not tidied on import, got ' + JSON.stringify(pdfNote && pdfNote.content))
+  throw new Error('pdf text layer was not tidied on collect, got ' + JSON.stringify(pdfNote && pdfNote.content))
 }
 const noteItem = imp1.notes.find(n => n.source.annotationId === 'ANN_NOTE')
 if (!noteItem) throw new Error('note annotation missing')
@@ -1859,7 +1860,7 @@ if (healed.content !== '完整内容') throw new Error('repaired note should be 
 const stillCut = imp1.notes.find(n => n.source.annotationId === 'ANN_CUT2')
 if (!stillCut || stillCut.truncated !== true) throw new Error('unrepairable note should stay flagged')
 if (!String(stillCut.content).startsWith('<div')) throw new Error('truncated fragment must stay raw for the repair flow')
-const healedText = imp1.notes.find(n => n.source.annotationId === 'ANN_SHORT')
+const healedText = allDrafts.find(d => d.source.annotationId === 'ANN_SHORT')
 if (!healedText || healedText.content !== '被预算截断的高亮完整内容') throw new Error('budget-cut highlight was not repaired')
 const listCalls = fakeZotero.calls.filter(c => c.fn === 'getAnnotations')
 if (!listCalls.length || !listCalls.every(c => c.opts && c.opts.maxTokens > 0)) throw new Error('getAnnotations must pass an explicit token budget')
@@ -1877,20 +1878,20 @@ const longer = await refetchAnnotation(fallbackZotero, { content: '条目级高�
 if (longer !== '只在条目级返回的完整高亮') throw new Error('refetchAnnotation fallback failed')
 const notLonger = await refetchAnnotation(fallbackZotero, { content: '这是一段已经完整并且明显更长的笔记内容，不需要再替换', source: { annotationId: 'ANN_ITEMONLY', itemKey: 'ITEM1' } }, 1)
 if (notLonger !== null) throw new Error('refetchAnnotation must not replace with shorter content')
-const okNote = imp1.notes.find(n => n.source.annotationId === 'ANN_OK')
+const okNote = imp1.notes.find(n => n.source.annotationId === 'ANN_NOTE')
 okNote.edited = true
 okNote.content = '我改过的内容'
 unitStore.saveNotes('p_unit_zotero', imp1.notes)
 const imp2 = await importZoteroNotes(unitStore, fakeZotero, unitProject, {})
 if (imp2.skipped !== 1) throw new Error('edited note should be skipped, got ' + imp2.skipped)
-if (imp2.notes.find(n => n.source.annotationId === 'ANN_OK').content !== '我改过的内容') throw new Error('edited note was overwritten')
+if (imp2.notes.find(n => n.source.annotationId === 'ANN_NOTE').content !== '我改过的内容') throw new Error('edited note was overwritten')
 // 第 4 期：导入进度与取消（isAborted 后停止抓取，已抓到的照常入库）
 unitStore.saveRefs('p_unit_zotero', [{ key: 'ITEM1', title: '条目一' }, { key: 'ITEM2', title: '条目二' }, { key: 'ITEM3', title: '条目三' }])
 const cancelZotero = {
   calls: 0,
   async getAnnotations() {
     this.calls++
-    return [{ id: 'ANN_CANCEL_' + this.calls, type: 'highlight', content: '取消前抓到的内容 ' + this.calls, page: this.calls }]
+    return [{ id: 'ANN_CANCEL_' + this.calls, type: 'note', content: '<p>取消前抓到的内容 ' + this.calls + '</p>' }]
   },
 }
 let progressCalls = 0
@@ -1949,11 +1950,11 @@ console.log('zotero import unit ok')
   syncStore.saveRefs(sp, [{ key: 'IT1', title: '条目一' }, { key: 'IT2', title: '条目二' }])
   const mk = (nid, ann, content, o = {}) => ({
     id: nid,
-    title: `条目一 · p.${o.page ?? 3} · 批注`,
+    title: `条目一 · p.${o.page ?? 3} · 笔记`,
     content,
-    kind: 'zotero-annotation',
+    kind: 'zotero-note',
     tags: [],
-    source: { kind: 'zotero-annotation', itemKey: o.itemKey || 'IT1', attachmentKey: '', annotationId: ann, annotationType: 'highlight', page: o.page ?? 3, color: o.color || '#ffd400' },
+    source: { kind: 'zotero-note', itemKey: o.itemKey || 'IT1', attachmentKey: '', annotationId: ann, annotationType: 'note', page: o.page ?? 3 },
     createdAt: t0, updatedAt: t0,
     ...(o.edited ? { edited: true } : {}),
   })
@@ -1971,10 +1972,10 @@ console.log('zotero import unit ok')
     async getAnnotations(itemKey) {
       if (itemKey === 'IT2') throw new Error('抓取失败')
       return [
-        { id: 'A1', type: 'highlight', content: '保持不变的高亮', page: 3, color: '#ffd400' },
-        { id: 'A2', type: 'highlight', content: '新的高亮内容', page: 3, color: '#ffd400' },
-        { id: 'A3', type: 'highlight', content: '换个颜色的高亮', page: 5, color: '#5fb236' },
-        { id: 'A4', type: 'highlight', content: 'Zotero 里改过但我手动改过', page: 3, color: '#ffd400' },
+        { id: 'A1', type: 'note', content: '<p>保持不变的高亮</p>', page: 3 },
+        { id: 'A2', type: 'note', content: '<p>新的高亮内容</p>', page: 3 },
+        { id: 'A3', type: 'note', content: '<p>换个颜色的高亮</p>', page: 5 },
+        { id: 'A4', type: 'note', content: '<p>Zotero 里改过但我手动改过</p>', page: 3 },
       ]
     },
   }
@@ -1987,7 +1988,7 @@ console.log('zotero import unit ok')
   const rowChg = chk.changed.find(r => r.noteId === 'n_chg')
   const rowMeta = chk.changed.find(r => r.noteId === 'n_meta')
   if (!rowChg || JSON.stringify(rowChg.changes) !== JSON.stringify(['content']) || rowChg.from.content !== '旧的高亮内容' || rowChg.to.content !== '新的高亮内容') throw new Error('内容改动行不符：' + JSON.stringify(rowChg))
-  if (!rowMeta || JSON.stringify(rowMeta.changes) !== JSON.stringify(['title', 'color', 'page']) || rowMeta.from.color !== '#ffd400' || rowMeta.to.color !== '#5fb236' || rowMeta.to.page !== 5 || rowMeta.to.title !== '条目一 · p.5 · 批注') throw new Error('标题+颜色+页码改动行不符：' + JSON.stringify(rowMeta))
+  if (!rowMeta || JSON.stringify(rowMeta.changes) !== JSON.stringify(['title', 'page']) || rowMeta.to.page !== 5 || rowMeta.to.title !== '条目一 · p.5 · 笔记') throw new Error('标题+页码改动行不符：' + JSON.stringify(rowMeta))
   if (chk.edited.length !== 1 || chk.edited[0].noteId !== 'n_edit' || chk.edited[0].changes[0] !== 'content') throw new Error('手动改过的应单列：' + JSON.stringify(chk.edited))
   if (chk.deleted.length !== 1 || chk.deleted[0].noteId !== 'n_gone') throw new Error('Zotero 里已找不到的应单列（抓取失败的文献不能算进去）：' + JSON.stringify(chk.deleted))
   // 应用：只更新勾选的、没手动改过的
@@ -1998,12 +1999,12 @@ console.log('zotero import unit ok')
   if (byId('n_chg').content !== '新的高亮内容' || byId('n_chg').updatedAt === t0) throw new Error('勾选的内容改动应更新')
   if (byId('n_edit').content !== '我手动改过的内容' || !byId('n_edit').edited) throw new Error('手动改过的不能被覆盖')
   if (!byId('n_gone')) throw new Error('Zotero 里已找不到的笔记不能被自动删')
-  if (byId('n_meta').source.color !== '#ffd400') throw new Error('没勾选的笔记不能被改')
+  if (byId('n_meta').source.page !== 3 || byId('n_meta').title !== '条目一 · p.3 · 笔记') throw new Error('没勾选的笔记不能被改')
   const ap2 = await applyZoteroSync(syncStore, syncZot, proj, { noteIds: ['n_meta'] })
   if (ap2.updated !== 1) throw new Error('标题/颜色/页码改动应更新：' + JSON.stringify(ap2))
   aft = syncStore.getNotes(sp)
   const meta2 = aft.find(n => n.id === 'n_meta')
-  if (meta2.source.color !== '#5fb236' || meta2.source.page !== 5 || meta2.title !== '条目一 · p.5 · 批注') throw new Error('来源元数据未更新：' + JSON.stringify(meta2).slice(0, 200))
+  if (meta2.source.page !== 5 || meta2.title !== '条目一 · p.5 · 笔记') throw new Error('来源元数据未更新：' + JSON.stringify(meta2).slice(0, 200))
   const ap3 = await applyZoteroSync(syncStore, syncZot, proj, { noteIds: ['n_meta'] })
   if (ap3.updated !== 0 || ap3.skipped !== 1) throw new Error('已一致的笔记再同步应 skipped：' + JSON.stringify(ap3))
   fs.rmSync(syncDir, { recursive: true, force: true })
@@ -2081,11 +2082,11 @@ console.log('zotero import unit ok')
   st.createProject({ id: np, name: 'P0 笔记测试', createdAt: t0, updatedAt: t0 })
   st.saveRefs(np, [{ key: 'IT1', title: '条目一' }])
   const mkNote = (nid, content, extra = {}) => {
-    const title = extra.title || '条目一 · p.3 · 批注'
+    const title = extra.title || '条目一 · p.3 · 笔记'
     return {
-      id: nid, title, content, kind: 'zotero-annotation', tags: ['甲', '乙'], sourceTags: ['甲', '乙'],
+      id: nid, title, content, kind: 'zotero-note', tags: ['甲', '乙'], sourceTags: ['甲', '乙'],
       sourceBase: { hash: noteBaseHash(title, extra.baseContent ?? content), syncedAt: t0 },
-      source: { kind: 'zotero-annotation', itemKey: 'IT1', attachmentKey: '', annotationId: extra.ann || nid, annotationType: 'highlight', page: 3, color: '#ffd400' },
+      source: { kind: 'zotero-note', itemKey: 'IT1', attachmentKey: '', annotationId: extra.ann || nid, annotationType: 'note', page: 3 },
       createdAt: t0, updatedAt: t0, ...(extra.more || {}),
     }
   }
@@ -2100,11 +2101,11 @@ console.log('zotero import unit ok')
   const nz = {
     async getAnnotations() {
       return [
-        { id: 'A1', type: 'highlight', content: 'Zotero 原文 v2', page: 3, color: '#ffd400', tags: ['甲', '乙'] },
-        { id: 'A2', type: 'highlight', content: 'Zotero 原文 v2', page: 3, color: '#ffd400', tags: ['甲', '乙'] },
-        { id: 'A3', type: 'highlight', content: 'Zotero 原文 v2', page: 3, color: '#ffd400', tags: ['甲', '乙'] },
-        { id: 'A4', type: 'highlight', content: 'Zotero 原文 v2', page: 3, color: '#ffd400', tags: ['甲', '乙'] },
-        { id: 'A8', type: 'highlight', content: '将被转为独立的批注', page: 3, color: '#ffd400', tags: ['甲', '乙'] },
+        { id: 'A1', type: 'note', content: '<p>Zotero 原文 v2</p>', page: 3, tags: ['甲', '乙'] },
+        { id: 'A2', type: 'note', content: '<p>Zotero 原文 v2</p>', page: 3, tags: ['甲', '乙'] },
+        { id: 'A3', type: 'note', content: '<p>Zotero 原文 v2</p>', page: 3, tags: ['甲', '乙'] },
+        { id: 'A4', type: 'note', content: '<p>Zotero 原文 v2</p>', page: 3, tags: ['甲', '乙'] },
+        { id: 'A8', type: 'note', content: '<p>将被转为独立的批注</p>', page: 3, tags: ['甲', '乙'] },
       ]
     },
   }
@@ -2299,9 +2300,9 @@ console.log('zotero import unit ok')
     st.createProject({ id: np, name: 'P1 笔记测试', createdAt: t0, updatedAt: t0 })
     st.saveRefs(np, [{ key: 'IT1', title: '条目一' }])
     const mk = (nid, ann, content, base) => ({
-      id: nid, title: '条目一 · p.3 · 批注', content, kind: 'zotero-annotation', tags: ['甲'], sourceTags: ['甲'],
-      sourceBase: { hash: noteBaseHash('条目一 · p.3 · 批注', base ?? content), syncedAt: t0 },
-      source: { kind: 'zotero-annotation', itemKey: 'IT1', attachmentKey: '', annotationId: ann, annotationType: 'highlight', page: 3, color: '#ffd400' },
+      id: nid, title: '条目一 · p.3 · 笔记', content, kind: 'zotero-note', tags: ['甲'], sourceTags: ['甲'],
+      sourceBase: { hash: noteBaseHash('条目一 · p.3 · 笔记', base ?? content), syncedAt: t0 },
+      source: { kind: 'zotero-note', itemKey: 'IT1', attachmentKey: '', annotationId: ann, annotationType: 'note', page: 3 },
       createdAt: t0, updatedAt: t0,
     })
     st.saveNotes(np, [
@@ -2316,7 +2317,7 @@ console.log('zotero import unit ok')
       A3: 'Zotero 新版 v2',
       A4: 'Zotero 新版 v2',
     }
-    let nz = { async getAnnotations() { return Object.entries(remote).map(([id, content]) => ({ id, type: 'highlight', content, page: 3, color: '#ffd400', tags: ['甲'] })) } }
+    let nz = { async getAnnotations() { return Object.entries(remote).map(([id, content]) => ({ id, type: 'note', content: '<p>' + content + '</p>', page: 3, tags: ['甲'] })) } }
     const proj = st.getProject(np)
     const c0 = await checkZoteroSync(st, nz, proj)
     if (c0.changed.some(r => r.noteId === 'n_ws') || c0.edited.some(r => r.noteId === 'n_ws')) throw new Error('只差空格的笔记不应出现在改动或冲突列表：' + JSON.stringify({ changed: c0.changed.map(r => r.noteId), edited: c0.edited.map(r => r.noteId) }))
@@ -2365,14 +2366,14 @@ console.log('zotero import unit ok')
       const mp = 'p_p1_merged'
       st.createProject({ id: mp, name: 'P1 合并笔记', createdAt: t0, updatedAt: t0 })
       st.saveRefs(mp, [{ key: 'IT2', title: '条目二' }])
-      const snap = (id, content) => ({ annotationId: id, title: '条目二 · p.2 · 批注', content, tags: ['旧源标签'], color: '#ffd400', page: 2, annotationType: 'highlight', attachmentKey: '' })
+      const snap = (id, content) => ({ annotationId: id, title: '条目二 · p.2 · 笔记', content, tags: ['旧源标签'], page: 2, annotationType: 'note', attachmentKey: '' })
       const mergedSrc = id => ({
-        kind: 'zotero-annotation', itemKey: 'IT2', attachmentKey: '', annotationId: id, annotationIds: [id, id + 'b'],
-        annotationType: 'highlight', page: 2, color: '#ffd400', merged: true,
+        kind: 'zotero-note', itemKey: 'IT2', attachmentKey: '', annotationId: id, annotationIds: [id, id + 'b'],
+        annotationType: 'note', page: 2, merged: true,
         memberSnapshots: [snap(id, '旧 M1'), snap(id + 'b', '旧 M2')],
       })
       const mergedNote = (nid, id) => ({
-        id: nid, title: '条目二 · p.2 · 合并批注（2 条）', content: '旧 M1\n\n旧 M2', kind: 'zotero-annotation',
+        id: nid, title: '条目二 · p.2 · 合并笔记（2 条）', content: '旧 M1\n\n旧 M2', kind: 'zotero-note',
         tags: ['本地标签', '旧源标签'], sourceTags: ['旧源标签'], edited: true,
         source: mergedSrc(id), doc: { type: 'doc', content: [{ type: 'paragraph' }] }, docVersion: 1,
         createdAt: t0, updatedAt: t0,
@@ -2381,10 +2382,10 @@ console.log('zotero import unit ok')
       const zmock = {
         async getAnnotations() {
           return [
-            { id: 'M1', type: 'highlight', content: '新 M1', page: 2, color: '#ffd400', tags: ['新源标签'] },
-            { id: 'M1b', type: 'highlight', content: '新 M2', page: 2, color: '#ffd400', tags: ['新源标签'] },
-            { id: 'M2', type: 'highlight', content: '新 M1', page: 2, color: '#ffd400', tags: ['新源标签'] },
-            { id: 'M2b', type: 'highlight', content: '新 M2', page: 2, color: '#ffd400', tags: ['新源标签'] },
+            { id: 'M1', type: 'note', content: '<p>新 M1</p>', page: 2, tags: ['新源标签'] },
+            { id: 'M1b', type: 'note', content: '<p>新 M2</p>', page: 2, tags: ['新源标签'] },
+            { id: 'M2', type: 'note', content: '<p>新 M1</p>', page: 2, tags: ['新源标签'] },
+            { id: 'M2b', type: 'note', content: '<p>新 M2</p>', page: 2, tags: ['新源标签'] },
           ]
         },
       }
@@ -2662,19 +2663,19 @@ console.log('zotero import unit ok')
   st.createProject({ id: sp, name: '合并同步', createdAt: t0, updatedAt: t0 })
   st.saveRefs(sp, [{ key: 'IT1', title: '条目一' }])
   st.saveNotes(sp, [{
-    id: 'nm', title: '条目一 · p.3 · 合并批注（2 条）', content: '第一条\n\n第二条', kind: 'zotero-annotation', tags: [],
-    source: { kind: 'zotero-annotation', itemKey: 'IT1', attachmentKey: '', annotationId: 'A1', annotationIds: ['A1', 'A2'], annotationType: 'highlight', page: 3, color: '#ffd400', merged: true,
+    id: 'nm', title: '条目一 · p.3 · 合并批注（2 条）', content: '第一条\n\n第二条', kind: 'zotero-note', tags: [],
+    source: { kind: 'zotero-note', itemKey: 'IT1', attachmentKey: '', annotationId: 'A1', annotationIds: ['A1', 'A2'], annotationType: 'note', page: 3, merged: true,
       memberSnapshots: [
-        { annotationId: 'A1', title: '条目一 · p.3 · 批注', content: '第一条', tags: [], color: '#ffd400', page: 3, annotationType: 'highlight', attachmentKey: '' },
-        { annotationId: 'A2', title: '条目一 · p.3 · 批注', content: '第二条', tags: [], color: '#ffd400', page: 3, annotationType: 'highlight', attachmentKey: '' },
+        { annotationId: 'A1', title: '条目一 · p.3 · 笔记', content: '第一条', tags: [], page: 3, annotationType: 'note', attachmentKey: '' },
+        { annotationId: 'A2', title: '条目一 · p.3 · 笔记', content: '第二条', tags: [], page: 3, annotationType: 'note', attachmentKey: '' },
       ] },
     edited: true, createdAt: t0, updatedAt: t0,
   }])
-  const zmap = { A1: { type: 'highlight', content: '第一条', page: 3, color: '#ffd400' }, A2: { type: 'highlight', content: '第二条', page: 3, color: '#ffd400' } }
+  const zmap = { A1: { type: 'note', content: '<p>第一条</p>', page: 3 }, A2: { type: 'note', content: '<p>第二条</p>', page: 3 } }
   const zmock = { async getAnnotations() { return Object.keys(zmap).map(id => ({ id, ...zmap[id] })) } }
   const c1 = await checkZoteroSync(st, zmock, st.getProject(sp))
   if (c1.checked !== 1 || c1.unchanged !== 1 || c1.changed.length || c1.edited.length || c1.deleted.length) throw new Error('合并笔记与 Zotero 一致时应算 unchanged：' + JSON.stringify({ ck: c1.checked, u: c1.unchanged, ch: c1.changed, ed: c1.edited, de: c1.deleted }))
-  zmap.A2.content = '第二条（Zotero 里改过）'
+  zmap.A2.content = '<p>第二条（Zotero 里改过）</p>'
   const c2 = await checkZoteroSync(st, zmock, st.getProject(sp))
   if (c2.edited.length !== 1 || c2.edited[0].noteId !== 'nm' || c2.edited[0].changes[0] !== 'content') throw new Error('成员内容变了：合并笔记只对照、归入「手动改过」保护：' + JSON.stringify(c2.edited))
   if (!Array.isArray(c2.edited[0].memberDiffs) || c2.edited[0].memberDiffs.length !== 1 || c2.edited[0].memberDiffs[0].annotationId !== 'A2'
@@ -2683,13 +2684,7 @@ console.log('zotero import unit ok')
   }
   const ap = await applyZoteroSync(st, zmock, st.getProject(sp), { noteIds: ['nm'] })
   if (ap.updated !== 0 || ap.skipped !== 1 || st.getNotes(sp).find(n => n.id === 'nm').content !== '第一条\n\n第二条') throw new Error('合并笔记不能被同步覆盖：' + JSON.stringify(ap))
-  zmap.A2.content = '第二条'
-  zmap.A2.color = '#5fb236'
-  const cColor = await checkZoteroSync(st, zmock, st.getProject(sp))
-  if (cColor.edited.length !== 1 || !Array.isArray(cColor.edited[0].memberDiffs) || !cColor.edited[0].memberDiffs[0].changes.includes('color')) {
-    throw new Error('仅非首位成员的颜色有变，也应由成员级 diff 检出：' + JSON.stringify(cColor.edited))
-  }
-  zmap.A2.color = '#ffd400'
+  zmap.A2.content = '<p>第二条</p>'
   delete zmap.A2
   const c3 = await checkZoteroSync(st, zmock, st.getProject(sp))
   if (c3.deleted.length !== 1 || c3.deleted[0].noteId !== 'nm' || !st.getNotes(sp).some(n => n.id === 'nm')) throw new Error('某个成员批注在 Zotero 里找不到：应列入已找不到、不自动删：' + JSON.stringify(c3.deleted))

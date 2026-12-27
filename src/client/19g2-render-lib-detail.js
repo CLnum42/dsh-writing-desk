@@ -577,20 +577,11 @@ async function convertAnnotationToNote(annoId) {
         prependNoteSummary(note)
         S.cache.noteFull = S.cache.noteFull || {}
         S.cache.noteFull[note.id] = note
-        resetLibDetail()
-        if (!inOrganizeView()) {
-          // ① 素材里提炼：停在「笔记」页签并打开新笔记；② 大纲右栏里提炼则留在大纲右栏（不跳回素材清单）
-          S.ui.libTab = 'notes'
-          S.ui.noteView = 'list'
-          S.ui.noteKindScope = 'mine'   // 新提炼的是「我的笔记」，左栏类型跟着切过去，清单里才看得到它
-          S.ui.noteFilter = ''
-          S.ui.noteColorFilter = ''
-          resetNoteSearch()
-        }
-        S.ui.libDetail = { kind: 'note', id: note.id }
-        syncLibDetailState()
-        refreshRegion('lib')
-        toast('已转为笔记——在右栏「我的判断」处写下自己的观点')
+        // 原地停留：不跳页签、不改当前详情（锚点与滚动位置都保留），只刷新当前区域让按钮变成「打开已提炼的笔记」
+        if (S.ui.mode === 'library' && S.ui.noteView === 'board') refreshRegion('board-pool')
+        else if (S.ui.mode === 'library') refreshRegion('lib')
+        else { try { render() } catch { /* ignore */ } }
+        toast('已转为笔记——在 ① 我的笔记 里可以继续写「我的判断」')
         return true
       } catch (e) {
         toast('转为笔记失败：' + (e && e.message ? e.message : String(e)), 'err')

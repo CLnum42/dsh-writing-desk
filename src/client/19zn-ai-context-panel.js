@@ -108,6 +108,8 @@
         )
 
         const bodyNodes = []
+        const pruned = s && typeof assistantScopePrunedAnnotationCount === 'function' ? assistantScopePrunedAnnotationCount(s) : 0
+        if (pruned) bodyNodes.push(h('div', { class: 'wd-form-hint wd-aw-src-pruned', dataset: { awSourcePruned: '1' } }, `已自动移除 ${pruned} 条文献批注：AI 来源只收「我的笔记」。`))
         for (const g of groups) {
           const open = !!qv || onlySel || !!expanded[g.key]
           const node = assistantSourceGroupSectionNode(g, g.visible, selected, open, () => {

@@ -35,8 +35,11 @@ function refProfile(ref) {
   return refProfileOf(ref, { titleMax: 200, whereMax: 120, collapse: true })
 }
 
+/** 助手只读「我的笔记」：旧逐条批注（zotero-annotation）与文献批注快照（zotero-annotations）都不进上下文、地图与可读清单。 */
 function noteKindOf(note) {
-  return note && note.kind === 'zotero-annotation' ? 'annotation' : 'note'
+  if (!note) return ''
+  if (note.kind === 'zotero-annotation' || note.kind === 'zotero-annotations') return ''
+  return 'note'
 }
 
 function notePlainText(note) {
@@ -82,7 +85,7 @@ export function buildAssistantProjectMap({
 
   const allNotes = (Array.isArray(notes) ? notes : []).filter(n => n && n.id)
   const noteOnly = allNotes.filter(n => noteKindOf(n) === 'note')
-  const annotations = allNotes.filter(n => noteKindOf(n) === 'annotation')
+  const annotations = []
   const allRefs = (Array.isArray(refs) ? refs : []).filter(r => r && r.status !== 'missing' && String(r.key || r.id || '').trim())
 
   // 当前对象落点（章节 / 子树 / 选区 → 章节；笔记 → 挂接它的章节）
@@ -172,9 +175,8 @@ export function buildAssistantProjectMap({
     readable.push({ kind: 'chapter', id: String(node.id), label: `章节 · ${cleanLabel(node.title, 40) || node.id}` })
     if (planPlainOf(node)) readable.push({ kind: 'plan', id: String(node.id), label: `规划 · ${cleanLabel(node.title, 40) || node.id}` })
   }
-  for (const n of allNotes) {
-    const kind = noteKindOf(n)
-    readable.push({ kind, id: String(n.id), label: `${kind === 'annotation' ? '批注' : '笔记'} · ${cleanLabel(n.title, 40) || n.id}` })
+  for (const n of noteOnly) {
+    readable.push({ kind: 'note', id: String(n.id), label: `笔记 · ${cleanLabel(n.title, 40) || n.id}` })
   }
   for (const r of allRefs) readable.push({ kind: 'ref', id: String(r.key || r.id), label: `文献 · ${cleanLabel(r.title, 50) || r.key}` })
   const readableLine = `可读取（kind:id）：${readable.map(x => `${x.kind}:${x.id}`).join(' · ') || '（无）'}`

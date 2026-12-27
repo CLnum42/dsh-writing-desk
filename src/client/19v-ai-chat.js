@@ -159,24 +159,19 @@
       }
     }
 
-    /** 笔记与 Zotero 批注分开计数：S.data.notes 是两类记录的总和，不能整包叫「笔记库」。 */
+    /** AI 只读「我的笔记」：文献批注不再计入助手可读范围。 */
     function aiNoteScopeCountText() {
-      const mine = authorNotes().length
-      const books = annotationBooks()
-      const legacy = (S.data.notes || []).filter(n => n && n.kind === 'zotero-annotation').length
-      const entries = books.reduce((sum, b) => sum + (Array.isArray(b.annotations) ? b.annotations.filter(e => e && e.state !== 'sourceDeleted').length : 0), 0) + legacy
-      if (!entries) return `${mine} 条笔记`
-      return `${mine} 条笔记 · ${books.length ? `${books.length} 篇批注笔记（${entries} 条批注）` : `${entries} 条批注`}`
+      return `${authorNotes().length} 条笔记`
     }
 
-    /** 右栏停靠页签的「问我的笔记」作用域（在作者笔记与 Zotero 批注中检索，不带章节上下文）。 */
+    /** 右栏停靠页签的「问我的笔记」作用域（只在我的笔记中检索，不带章节上下文、不读文献批注）。 */
     function aiNotesScope() {
       const projectTitle = S.data.project ? (S.data.project.title || S.data.project.name || '未命名项目') : ''
       return {
         key: aiThreadKey('notes'), surface: 'dock',
         mode: 'notes', chapterId: '', chapterNode: null, note: null,
         label: '笔记 · 全部笔记', shortLabel: '笔记',
-        chips: [{ label: '当前项目', value: projectTitle }, { label: '笔记与批注', value: `${aiNoteScopeCountText()}，按问题检索` }],
+        chips: [{ label: '当前项目', value: projectTitle }, { label: '我的笔记', value: `${aiNoteScopeCountText()}，按问题检索` }],
         ctx: { notesCount: (S.data.notes || []).length },
       }
     }

@@ -184,6 +184,8 @@ export function buildRetrievalIndex({ chapters = [], notes = [], refs = [], sess
     // P2：AI 整理生成的笔记（标签「AI 整理」）不作为原始证据入索引，避免模型拿自己的整理结果当来源
     if (Array.isArray(note.tags) && note.tags.includes('AI 整理')) continue
     const kind = note.kind === 'zotero-annotation' ? 'annotation' : 'note'
+    // 文献批注快照（zotero-annotations）仍进项目索引供「找相关」检索，但 AI 助手检索默认排除（annotationBook 标记）
+    const annoBook = note.kind === 'zotero-annotations'
     const fulltext = isFulltextNote(note)
     const meta = materialMetaOf(titleMap, kind, note.id)
     const displayTitle = materialTitleOf(titleMap, kind, note.id, note.title || '未命名笔记')
@@ -198,14 +200,14 @@ export function buildRetrievalIndex({ chapters = [], notes = [], refs = [], sess
       const marks = fulltextMarks(text)
       push(kind, note.id, displayTitle, text, '字符', start => {
         const at = fulltextLocatorAt(marks, start)
-        const out = { fulltext: true, ...(quality || {}), ...(colorExtras || {}) }
+        const out = { fulltext: true, ...(quality || {}), ...(colorExtras || {}), ...(annoBook ? { annotationBook: true } : {}) }
         if (at.label) out.pageLabel = at.label
         if (at.page != null) out.page = at.page
         if (at.section) out.section = at.section
         return out
       })
     } else {
-      push(kind, note.id, displayTitle, text, '字符', { ...(quality || {}), ...(colorExtras || {}) })
+      push(kind, note.id, displayTitle, text, '字符', { ...(quality || {}), ...(colorExtras || {}), ...(annoBook ? { annotationBook: true } : {}) })
     }
   }
   for (const ref of Array.isArray(refs) ? refs : []) {

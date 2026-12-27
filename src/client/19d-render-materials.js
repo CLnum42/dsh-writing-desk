@@ -86,7 +86,7 @@
     }
 
     function noteKindLabel(n) {
-      return n.kind === 'zotero-annotations' ? '批注笔记' : n.kind === 'zotero-annotation' ? 'Zotero 批注' : n.kind === 'zotero-note' ? 'Zotero 笔记' : n.kind === 'file-block' ? '文件段落' : n.kind === 'ai-chat' ? 'AI 对话' : '笔记'
+      return n.kind === 'zotero-annotations' ? '文献批注' : n.kind === 'zotero-annotation' ? 'Zotero 批注' : n.kind === 'zotero-note' ? 'Zotero 笔记' : n.kind === 'file-block' ? '文件段落' : n.kind === 'ai-chat' ? 'AI 对话' : '笔记'
     }
 
     function unlinkMaterial(kind, id) {

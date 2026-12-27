@@ -6,7 +6,7 @@ import { incrementalOf, refKeySets, withIncremental } from './zotero-refs.js'
 import { zoteroLocalBase, fetchLocalVersion, fetchLocalChangedSince, localItemTouchesRefs, localItemTouchesNotes } from './zotero-local.js'
 import {
   applyDraftToExisting, baseOfDraft, collectAnnotationDrafts, diffDraftAgainstNote,
-  isNoteLocallyDirty, isZoteroSource, mergedMemberDiffs, mergeNoteTags, noteBaseHash, sourceKeyOf, writeDrafts,
+  isNoteLocallyDirty, isZoteroSource, mergedMemberDiffs, mergeNoteTags, noteBaseHash, noteDraftsOnly, sourceKeyOf, writeDrafts,
 } from './zotero-notes.js'
 
 export async function importZoteroNotes(store, zotero, project, body, hooks = {}) {
@@ -15,7 +15,9 @@ export async function importZoteroNotes(store, zotero, project, body, hooks = {}
     const wanted = new Set(body.itemKeys)
     items = items.filter(r => wanted.has(r.key))
   }
-  const { drafts, errors, cancelled } = await collectAnnotationDrafts(zotero, project, items, hooks)
+  const collected = await collectAnnotationDrafts(zotero, project, items, hooks)
+  const drafts = noteDraftsOnly(collected.drafts)
+  const { errors, cancelled } = collected
   const result = await writeDrafts(store, project.id, drafts)
   return { ...result, cancelled, errors, processed: cancelled ? drafts.length : undefined }
 }
@@ -30,7 +32,9 @@ export async function listZoteroCandidates(store, zotero, project, body = {}) {
     const wanted = new Set(body.itemKeys.filter(k => typeof k === 'string'))
     items = items.filter(r => wanted.has(r.key))
   }
-  const { drafts, errors, itemTitles } = await collectAnnotationDrafts(zotero, project, items)
+  const all = await collectAnnotationDrafts(zotero, project, items)
+  const drafts = noteDraftsOnly(all.drafts)
+  const { errors, itemTitles } = all
   const bySource = new Map()
   for (const n of store.getNotes(project.id)) {
     if (!isZoteroSource(n)) continue
@@ -80,7 +84,7 @@ export async function listZoteroCandidates(store, zotero, project, body = {}) {
  * 返回 { checkedAt, checked, unchanged, changed, edited, deleted, orphaned, failed, errors }
  */
 export async function checkZoteroSync(store, zotero, project) {
-  const znotes = store.getNotes(project.id).filter(isZoteroSource)
+  const znotes = store.getNotes(project.id).filter(n => isZoteroSource(n) && n.kind === 'zotero-note')
   const out = { checkedAt: new Date().toISOString(), checked: 0, unchanged: 0, changed: [], edited: [], deleted: [], orphaned: 0, failed: 0, errors: [] }
   if (!znotes.length) return out
 
@@ -121,7 +125,9 @@ export async function checkZoteroSync(store, zotero, project) {
     else out.orphaned++
   }
   const items = refs.filter(r => itemKeys.has(r.key))
-  const { drafts, errors } = await collectAnnotationDrafts(zotero, project, items)
+  const collected = await collectAnnotationDrafts(zotero, project, items)
+  const drafts = noteDraftsOnly(collected.drafts)
+  const { errors } = collected
   const errKeys = new Set(errors.map(e => e.key))
   const byKey = new Map(drafts.map(d => [sourceKeyOf(d), d]))
   out.errors = errors.map(e => ({ key: e.key, title: e.title || '', message: e.message }))
@@ -189,13 +195,15 @@ export async function applyZoteroSync(store, zotero, project, body = {}) {
   const wanted = new Set((Array.isArray(body.noteIds) ? body.noteIds : []).filter(x => typeof x === 'string'))
   if (!wanted.size) return { updated: 0, skipped: 0, errors: [] }
   const notes = store.getNotes(project.id)
-  const targets = notes.filter(n => wanted.has(n.id) && isZoteroSource(n))
+  const targets = notes.filter(n => wanted.has(n.id) && isZoteroSource(n) && n.kind === 'zotero-note')
   if (!targets.length) return { updated: 0, skipped: 0, errors: [] }
   const refs = store.getRefs(project.id)
   const refKeys = new Set(refs.map(r => r.key))
   const itemKeys = new Set(targets.map(n => n.source.itemKey).filter(k => refKeys.has(k)))
   const items = refs.filter(r => itemKeys.has(r.key))
-  const { drafts, errors } = await collectAnnotationDrafts(zotero, project, items)
+  const collected = await collectAnnotationDrafts(zotero, project, items)
+  const drafts = noteDraftsOnly(collected.drafts)
+  const { errors } = collected
   const byKey = new Map(drafts.map(d => [sourceKeyOf(d), d]))
   const res = await store.withProject(project.id, async () => {
     const cur = store.getNotes(project.id)
@@ -240,7 +248,8 @@ export async function adoptZoteroNotes(store, zotero, project, body = {}) {
     if (idx > 0) itemKeys.add(k.slice(0, idx))
   }
   const items = store.getRefs(project.id).filter(r => itemKeys.has(r.key))
-  const { drafts } = await collectAnnotationDrafts(zotero, project, items)
+  const collected = await collectAnnotationDrafts(zotero, project, items)
+  const drafts = noteDraftsOnly(collected.drafts)
   const picked = drafts.filter(d => wanted.has(sourceKeyOf(d)))
   const result = await writeDrafts(store, project.id, picked, { updateExisting: false })
   return { added: result.added, skipped: result.skipped, ignored: wanted.size - picked.length, notes: result.notes }
@@ -308,10 +317,11 @@ export async function resolveZoteroConflict(store, zotero, project, noteId, acti
   const notes = store.getNotes(project.id)
   const target = notes.find(n => n && n.id === noteId)
   if (!target) return { action, changed: false, reason: 'not-found' }
-  if (!isZoteroSource(target)) return { action, changed: false, reason: 'not-zotero' }
+  if (!isZoteroSource(target) || target.kind !== 'zotero-note') return { action, changed: false, reason: 'not-zotero' }
   const ref = store.getRefs(project.id).find(r => r.key === target.source.itemKey)
   if (!ref) return { action, changed: false, reason: 'item-gone' }
-  const { drafts } = await collectAnnotationDrafts(zotero, project, [ref])
+  const collected = await collectAnnotationDrafts(zotero, project, [ref])
+  const drafts = noteDraftsOnly(collected.drafts)
   const src = target.source || {}
   let d = null
   if (isMergedNote(target)) {

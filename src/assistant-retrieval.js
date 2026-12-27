@@ -163,10 +163,12 @@ function candidateFromChunk(chunk, baseMode, rank, score, origin, maxChars = RET
 export function buildRetrievalReceipt(index, {
   query = '', queries = null, object = null, pins = null, budgetMode = 'qa', scope = null, attachments = null,
   maxCandidates = RETRIEVAL_MAX_CANDIDATES, maxIncluded = null, maxChars = RETRIEVAL_CHUNK_CHARS,
-  maxTotalChars = null,
+  maxTotalChars = null, includeAnnotationBooks = false,
 } = {}) {
   const sc = normalizeReceiptScope(scope)
-  const scopeState = resolveScopeState(index, sc)
+  // AI 助手默认不读文献批注快照（「找相关」显式传 includeAnnotationBooks: true 才会检索）
+  const view = includeAnnotationBooks ? index : { ...index, chunks: (Array.isArray(index && index.chunks) ? index.chunks : []).filter(c => c && !c.annotationBook) }
+  const scopeState = resolveScopeState(view, sc)
   const attachList = normalizeAttachments(attachments)
   const attChunks = attachmentChunks(attachments)
   const mode = Object.prototype.hasOwnProperty.call(RETRIEVAL_BUDGET_MODES, budgetMode) ? budgetMode : 'qa'
@@ -217,17 +219,17 @@ export function buildRetrievalReceipt(index, {
       ...(p.truncated || full.length > text.length ? { truncated: true, sourceChars: Number(p.sourceChars) || full.length } : {}),
     })
   }
-  const fixed = fixedChunksForObject(index, object)
+  const fixed = fixedChunksForObject(view, object)
     .filter(c => !pinSeen.has(c.chunkId) && !attachSeen.has(c.chunkId) && (!sc.applied || scopeAllowsChunk(scopeState, c)))
   // 范围里标为「必送」的来源：不依赖查询词，按选段 / 整篇分段固定送入（单条 ≤6000 字），排在钉住之后、检索命中之前
-  const scopeRead = scopeReadChunks(index, sc, new Set([...attachSeen, ...pinSeen, ...fixed.map(c => c.chunkId)]), { state: scopeState })
+  const scopeRead = scopeReadChunks(view, sc, new Set([...attachSeen, ...pinSeen, ...fixed.map(c => c.chunkId)]), { state: scopeState })
   const skipIds = new Set([...attachSeen, ...pinSeen, ...fixed.map(c => c.chunkId), ...scopeRead.map(c => c.chunkId)])
   // 多查询：各自 BM25 取候选，按 chunkId 去重保留最高分；范围生效时范围外命中直接丢弃并计数（不再给范围外机会）
   const bestByChunk = new Map()
   const excludedChunkIds = new Set()
   const rankLimit = sc.applied ? Math.max(capCand * 6, 120) : capCand * 3
   for (const qq of qList) {
-    for (const c of rankRetrievalChunks(index, qq, { limit: rankLimit })) {
+    for (const c of rankRetrievalChunks(view, qq, { limit: rankLimit })) {
       if (skipIds.has(c.chunkId)) continue
       if (sc.applied && !scopeAllowsChunk(scopeState, c)) { excludedChunkIds.add(c.chunkId); continue }
       const prev = bestByChunk.get(c.chunkId)
@@ -328,16 +330,17 @@ export function buildRetrievalReceipt(index, {
  * 发送前预检（不调模型、不检索）：按真实预算档位模拟「本轮附加 + 必送」会送几段 / 多少字、会不会被省略，
  * 以及备查池有多大。与 buildRetrievalReceipt 共用同一套 scope / 预算函数，数字口径一致。
  */
-export function previewRetrievalScope(index, { scope = null, attachments = null, budgetMode = 'qa' } = {}) {
+export function previewRetrievalScope(index, { scope = null, attachments = null, budgetMode = 'qa', includeAnnotationBooks = false } = {}) {
   const sc = normalizeReceiptScope(scope)
+  const view = includeAnnotationBooks ? index : { ...index, chunks: (Array.isArray(index && index.chunks) ? index.chunks : []).filter(c => c && !c.annotationBook) }
   const mode = Object.prototype.hasOwnProperty.call(RETRIEVAL_BUDGET_MODES, budgetMode) ? budgetMode : 'qa'
   const cfg = RETRIEVAL_BUDGET_MODES[mode]
   const capInc = cfg.maxIncluded
   const capTotal = cfg.maxTotalChars
-  const scopeState = resolveScopeState(index, sc)
+  const scopeState = resolveScopeState(view, sc)
   const atts = normalizeAttachments(attachments)
   const taken = new Set(attachmentChunks(attachments).map(c => c.chunkId))
-  const readChunks = scopeReadChunks(index, sc, taken, { state: scopeState })
+  const readChunks = scopeReadChunks(view, sc, taken, { state: scopeState })
   const byKey = new Map()
   for (const c of readChunks) {
     const k = String(c.scopeKey || '')

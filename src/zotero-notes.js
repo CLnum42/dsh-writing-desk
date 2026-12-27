@@ -111,6 +111,11 @@ export function annotationToNote(item, annotation, index) {
 export const isZoteroSource = n => !!(n && n.source && (n.source.kind === 'zotero-annotation' || n.source.kind === 'zotero-note'))
 export const sourceKeyOf = draft => `${draft.source.itemKey}::${draft.source.annotationId}`
 
+/** 只保留真正的 Zotero 子笔记草稿（type === 'note'）：笔记导入 / 再同步 / 候选池都不收高亮批注。 */
+export function noteDraftsOnly(drafts) {
+  return (Array.isArray(drafts) ? drafts : []).filter(d => d && d.kind === 'zotero-note')
+}
+
 /**
  * 抓取一批文献条目的批注并整形成草稿（不落盘）。
  * 取消粒度是「一条文献」：这条已经抓回来的批注照常处理完，只在下一条开始前检查。

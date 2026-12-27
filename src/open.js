@@ -28,8 +28,16 @@ export function runOpenCommand(target) {
   })
 }
 
+/**
+ * 文献的 Zotero 打开链接：有 PDF 附件就直接在 Zotero 阅读器里打开这份 PDF；
+ * 没有 PDF 附件（或附件尚未同步到本地记录）时退回文献库条目页。
+ */
 export function zoteroRefUrl(ref) {
-  return `zotero://select/library/items/${encodeURIComponent(ref.key)}`
+  const key = ref && ref.key ? String(ref.key) : ''
+  if (!key) return ''
+  const pdfKey = ref && typeof ref.pdfKey === 'string' ? ref.pdfKey.trim() : ''
+  if (pdfKey) return `zotero://open-pdf/library/items/${encodeURIComponent(pdfKey)}`
+  return `zotero://select/library/items/${encodeURIComponent(key)}`
 }
 
 /**
@@ -41,7 +49,11 @@ export function zoteroRefUrl(ref) {
 export function zoteroNoteTarget(note, ref) {
   const s = note && note.source
   if (!s) return { url: '', notice: '' }
-  if (s.kind === 'zotero-annotations') return { url: s.itemKey ? zoteroRefUrl({ key: s.itemKey }) : '', notice: '' }
+  if (s.kind === 'zotero-annotations') {
+    if (!s.itemKey) return { url: '', notice: '' }
+    const targetRef = ref && String(ref.key || '') === String(s.itemKey) ? ref : { key: s.itemKey }
+    return { url: zoteroRefUrl(targetRef), notice: '' }
+  }
   if (s.kind !== 'zotero-annotation' && s.kind !== 'zotero-note' && s.kind !== 'zotero') return { url: '', notice: '' }
   if (s.kind === 'zotero-annotation') {
     const itemUrl = s.itemKey ? `zotero://select/library/items/${encodeURIComponent(s.itemKey)}` : ''

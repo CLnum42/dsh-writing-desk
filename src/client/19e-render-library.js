@@ -10,19 +10,21 @@
     function buildLibraryInner() {
       // 旧偏好 / 旧状态里的 libTab='files'（已下线的「资料」页签）统一回落到笔记页。
       if (!['notes', 'refs', 'chats'].includes(S.ui.libTab)) S.ui.libTab = 'notes'
-      // ① 素材分三类：笔记（我的笔记 + 批注笔记）| 文献（Zotero 文献池）| 对话（助手会话记录）。批注笔记化后不再有顶层「批注」类别。
+      // ① 素材分三类：我的笔记（Zotero 子笔记 + 本地笔记）| 文献批注（文献池 + 每篇的 Zotero 批注）| AI 对话。
       // 项目内部附件（正文插图 / 图片笔记的原图）仍存于 files/，不再作为对外的「资料」素材类别露出。
       const board = S.ui.libTab === 'notes' && S.ui.noteView === 'board'
       const onRefs = S.ui.libTab === 'refs'
       const onChats = S.ui.libTab === 'chats'
       const notesList = S.ui.libTab === 'notes' && !board
-      const rightLabel = onChats ? '对话' : onRefs ? '文献' : '笔记'
-      const detailHeadHost = !board && S.ui.libDetail && S.ui.libDetail.kind !== 'chat' ? libDetailHeadHost(S.ui.libDetail) : null
-      const detail = !board && S.ui.libDetail ? renderLibDetail({ headHost: detailHeadHost, backLabel: rightLabel, onBack: () => { void closeLibDetail() } }) : null
-      const detailEmpty = !board && !S.ui.libDetail
-        ? (onChats ? renderChatDetailEmpty() : onRefs ? renderRefDetailEmpty() : renderNoteDetailEmpty())
+      const rightLabel = onChats ? 'AI 对话' : onRefs ? '文献批注' : '我的笔记'
+      const detailHeadHost = !board && !onRefs && S.ui.libDetail && S.ui.libDetail.kind !== 'chat' ? libDetailHeadHost(S.ui.libDetail) : null
+      const detail = !board && !onRefs && S.ui.libDetail ? renderLibDetail({ headHost: detailHeadHost, backLabel: rightLabel, onBack: () => { void closeLibDetail() } }) : null
+      // ① 文献批注的右栏常驻：未选文献时给空态；选中后列这篇文献的批注（不再单独渲染文献详情卡）
+      const refsAnnoBody = onRefs ? renderLibraryAnnoBody() : null
+      const detailEmpty = !board && !onRefs && !S.ui.libDetail
+        ? (onChats ? renderChatDetailEmpty() : renderNoteDetailEmpty())
         : null
-      // 批次 12：素材页四个页签左栏统一由同一份状态驱动（旧字段 noteNavOpen / refNavOpen 仅保留兼容）
+      // 批次 12：素材页三个类别左栏统一由同一份状态驱动（旧字段 noteNavOpen / refNavOpen 仅保留兼容）
       // 开关已按组（① 素材 / ②③④）：旧字段只属于素材组，② 大纲不参与这个与运算，否则素材收起的左栏会连累大纲
       if (currentPaneLayoutKey() === 'lib') {
         const leftOpen = S.ui.leftOpen !== false && S.ui.noteNavOpen !== false && S.ui.refNavOpen !== false
@@ -52,12 +54,12 @@
             ? h('div', { class: 'wd-lib-right wd-pane-right', style: { width: paneWidthPx('right') + 'px', flexBasis: paneWidthPx('right') + 'px' } },
                 renderPaneHeader({
                   title: rightLabel, className: 'wd-lib-right-head',
-                  // 详情打开时，栏头标题「笔记 / 文献 / 对话」本身就是返回列表的按钮（不再另设返回箭头）
-                  onTitleClick: S.ui.libDetail ? () => { void closeLibDetail() } : null,
-                  titleTitle: S.ui.libDetail ? ('返回' + rightLabel + '列表') : rightLabel,
+                  // 笔记 / 对话详情打开时，栏头标题本身就是返回列表的按钮（不再另设返回箭头）；文献批注右栏常驻清单
+                  onTitleClick: (!onRefs && S.ui.libDetail) ? () => { void closeLibDetail() } : null,
+                  titleTitle: (!onRefs && S.ui.libDetail) ? ('返回' + rightLabel + '列表') : (onRefs ? '文献批注：在中间选一篇文献，右栏列出它的 Zotero 批注' : rightLabel),
                   actions: detailHeadHost,
                 }),
-                detail || detailEmpty,
+                onRefs ? refsAnnoBody : (detail || detailEmpty),
               )
             : null
         // 宽屏：栏开着就骑分隔条、收起就贴边；窄窗下分隔条被 CSS 隐藏（左栏改抽屉），把手一律贴边
@@ -72,8 +74,8 @@
           rightPane,
         ]
       }
-      // 顶部不再有水平页签行：四类导航在左栏顶部（.wd-lib-cats），笔记导入在笔记清单栏头，① 与 ②③④ 第一行对齐
-      return h('div', { class: 'wd-lib-body' + ((awDock || (rightOpen && (detail || detailEmpty))) ? ' has-detail' : '') + (board ? ' board' : '') + ((notesList || onRefs || onChats) ? ' notes3' : '') + (navCollapsed ? ' nav-collapsed' : '') + (!rightOpen ? ' right-collapsed' : '') },
+      // 顶部不再有水平页签行：三类导航在左栏顶部（.wd-lib-cats），笔记导入在笔记清单栏头，① 与 ②③④ 第一行对齐
+      return h('div', { class: 'wd-lib-body' + ((awDock || (rightOpen && (onRefs || detail || detailEmpty))) ? ' has-detail' : '') + (board ? ' board' : '') + ((notesList || onRefs || onChats) ? ' notes3' : '') + (navCollapsed ? ' nav-collapsed' : '') + (!rightOpen ? ' right-collapsed' : '') },
         bodyChildren,
       )
     }
@@ -85,18 +87,16 @@
       return renderPaneHeader({ title: '素材', className: 'wd-note-nav-head-u' })
     }
 
-    /** 左栏三类导航：笔记 / 文献 / 对话（图标 + 名称 + 计数）。批注笔记算在「笔记」里，用类型筛选切换。 */
+    /** 左栏三类导航：我的笔记 / 文献批注 / AI 对话（图标 + 名称 + 计数）。 */
     function libCategoryNav() {
       const notePool = authorNotes()
-      const annoPool = annotationBooks()
       const counts = inboxCounts()
-      // 导航「笔记」计数只计可编辑的「我的笔记」（与设计口径一致）；批注笔记篇数放在悬停提示里
       const defs = [
-        ['notes', '笔记', notePool.length, 'note', `我的笔记 ${notePool.length} 条（收件箱 ${counts.inbox} · 已整理 ${counts.processed} · 已挂章节 ${counts.linked}）；另有批注笔记 ${annoPool.length} 篇，在笔记内切换「类型」查看`],
-        ['refs', '文献', (S.data.refs || []).length, 'book', '项目文献池：同步、引用范围、检查与导出。'],
-        ['chats', '对话', (libChatsEnabled() && libChatsWorkspace()) ? (libChatsWorkspace().sessions || []).length : 0, 'spark', '与 AI 的对话记录；可继续对话或存为笔记，不作引用证据。'],
+        ['notes', '我的笔记', notePool.length, 'note', `我的笔记 ${notePool.length} 条（收件箱 ${counts.inbox} · 已整理 ${counts.processed} · 已挂章节 ${counts.linked}）：Zotero 子笔记与本地笔记，也是 AI 助手的唯一来源。`],
+        ['refs', '文献批注', (S.data.refs || []).length, 'book', '文献池与每篇文献的 Zotero 批注：中间选文献，右栏看批注、定位到 Zotero 或转为笔记。'],
+        ['chats', 'AI 对话', (libChatsEnabled() && libChatsWorkspace()) ? (libChatsWorkspace().sessions || []).length : 0, 'spark', '与 AI 的对话记录；可继续对话或存为笔记，不作引用证据。'],
       ]
-      return h('div', { class: 'wd-lib-cats', role: 'tablist', 'aria-label': '素材类别：笔记 / 文献 / 对话', 'aria-orientation': 'vertical' },
+      return h('div', { class: 'wd-lib-cats', role: 'tablist', 'aria-label': '素材类别：我的笔记 / 文献批注 / AI 对话', 'aria-orientation': 'vertical' },
         defs.map(([key, label, count, icon, tip]) => h('button', {
           class: 'wd-note-nav-item wd-lib-cat wd-lib-cat-' + key + (S.ui.libTab === key ? ' active' : ''),
           type: 'button', role: 'tab', dataset: { libCat: key },

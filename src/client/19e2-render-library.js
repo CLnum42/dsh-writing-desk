@@ -10,54 +10,7 @@
       return { total: entries.length, active: active.length, fresh, deleted: entries.length - active.length, syncedAt }
     }
 
-    function annoBookLead(n) {
-      const entries = (Array.isArray(n && n.annotations) ? n.annotations : []).filter(e => e && e.state !== 'sourceDeleted')
-      return entries.slice(0, 3).map(e => {
-        const type = String(e.type || '').toLowerCase()
-        const visual = type === 'image' ? '〔图片批注〕' : type === 'ink' ? '〔手写批注〕' : ''
-        const text = String(e.quote || e.comment || '').replace(/\s+/g, ' ').trim() || visual
-        return `${e.page ? `p.${e.page} ` : ''}${text}`
-      }).join(' · ')
-    }
-
-    function annoBookPassesFilter(n, q) {
-      if (!q) return true
-      const entries = Array.isArray(n && n.annotations) ? n.annotations : []
-      const hay = `${(n && n.title) || ''} ${entries.map(e => `${e.quote || ''} ${e.comment || ''} ${(e.tags || []).join(' ')} ${e.type === 'image' ? '图片批注' : e.type === 'ink' ? '手写批注' : ''}`).join(' ')}`.toLowerCase()
-      return hay.includes(q)
-    }
-
-    function annoBookRow(n) {
-      const active = isActiveLibDetail('note', n.id)
-      const st = annoBookStats(n)
-      const src = (n && n.source) || {}
-      const ref = (S.data.refs || []).find(r => r.key === src.itemKey)
-      const work = ref ? (ref.shortTitle || ref.title || '') : ''
-      const when = fmtDayShort(n.updatedAt)
-      const metaKids = [
-        h('span', { class: 'wd-note-source', title: `共 ${st.total} 条批注${st.deleted ? `，其中 ${st.deleted} 条 Zotero 已删除` : ''}` }, `${st.active} 条批注${st.deleted ? ` · 已删除 ${st.deleted}` : ''}`),
-        st.fresh ? h('span', { class: 'wd-note-flag is-ai', title: '上次同步新增、还没看过的批注' }, `新增 ${st.fresh}`) : null,
-        when ? h('span', { class: 'wd-note-when', title: fmtTime(n.updatedAt) }, when) : null,
-      ].filter(Boolean)
-      return h('div', { class: 'wd-listitem' + (active ? ' active' : ''), dataset: { noteId: n.id, annoBook: '1' } },
-        h('div', { class: 'wd-li-main', onClick: () => openLibDetail('note', n.id) },
-          h('div', { class: 'wd-li-head' }, h('div', { class: 't' }, work ? `${work} · 批注` : (n.title || '批注笔记'))),
-          h('div', { class: 'x wd-note-preview' }, st.active ? clipNoteText(annoBookLead(n), 110) : '（暂无批注）'),
-          h('div', { class: 's wd-note-meta' }, ...metaKids),
-        ),
-        zoteroOpenIconBtn({ kind: 'note', id: n.id, title: '在 Zotero 中打开这篇文献', className: 'wd-anno-zopen' }),
-      )
-    }
-
-    function buildAnnoBookItems(list) {
-      if (!list.length) {
-        if (annotationBooks().length) return emptyState({ icon: 'search', title: '没有匹配的批注笔记。' })
-        return emptyState({ icon: 'comment', title: '还没有批注笔记', hint: '到「导入」里从 Zotero 同步批注：每篇文献会生成一条只读批注笔记。' })
-      }
-      return h('div', null, list.map(n => annoBookRow(n)))
-    }
-
-    /** 批注笔记详情卡的多选（合并为阅读小结用）：集合里存的是批注条目的 annotationId。 */
+    /** 文献批注的多选（合并为阅读小结用）：集合里存的是批注条目的 annotationId。 */
     function annoSelSet() {
       if (!S.transient.annoSel || !S.transient.annoSel.add) S.transient.annoSel = new Set()
       return S.transient.annoSel

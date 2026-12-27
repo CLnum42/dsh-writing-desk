@@ -10,7 +10,7 @@ import { flattenOutline } from './outline.js'
 import { annotateDraftCitations } from './citations.js'
 import { cleanText, cleanLabel, planPlainOf } from './assistant-retrieval-index.js'
 import { normalizeContextRef } from './assistant-workspace-schema.js'
-import { noteSourceText, noteSourceTitle } from './source-notes.js'
+import { noteSourceText, noteSourceTitle, isSourceNote } from './source-notes.js'
 import {
   loadEmbeddingIndexForChat, normalizeEmbeddingEndpoint, normalizeEmbeddingModel,
   EMBEDDING_DEFAULT_ENDPOINT, EMBEDDING_MIN_SCORE, EMBEDDING_MAX_NOTE_CHARS,
@@ -79,7 +79,7 @@ function collectSources(store, pid, sourceIds) {
   const out = []
   for (const id of sourceIds) {
     const note = noteById.get(String(id))
-    if (!note || note.kind === 'zotero-annotation') continue
+    if (!isSourceNote(note)) continue
     const full = noteSourceText(note)
     if (!full) continue
     const content = full.slice(0, GROUNDING_MAX_NOTE_CHARS)

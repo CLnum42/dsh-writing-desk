@@ -112,8 +112,8 @@ export function buildSourceStructure(data, kind, id) {
   const sessions = Array.isArray(data && data.sessions) ? data.sessions : []
   if (!sid) return null
   const titleMap = buildMaterialTitleMap({ notes, refs: Array.isArray(data && data.refs) ? data.refs : [], chapters })
-  if (k === 'note' || k === 'annotation') {
-    const note = notes.find(n => n && n.id === sid)
+  if (k === 'note') {
+    const note = notes.find(n => n && n.id === sid && n.kind !== 'zotero-annotation' && n.kind !== 'zotero-annotations')
     if (!note) return null
     const fulltext = isFulltext(note)
     const rawText = fulltext ? cleanText(note.content) : ''
@@ -160,7 +160,7 @@ export function searchContextCandidates(index, query, { limit = 30 } = {}) {
   const hits = rankRetrievalChunks(index, q, { limit: Math.max(cap * 4, 80) })
   const bySource = new Map()
   for (const c of hits) {
-    if (!c || c.sourceType === 'outline') continue
+    if (!c || c.sourceType === 'outline' || c.annotationBook) continue
     const kind = c.sourceType
     const id = String(c.sourceId || '')
     if (!id) continue

@@ -17,6 +17,7 @@ import {
   syncRefs,
   projectCollectionTree,
 } from '../src/zotero-sync.js'
+import { noteDraftsOnly } from '../src/zotero-notes.js'
 import { sanitizeNoteOrder, sanitizeNoteRank, pruneNoteOrder, pruneNoteRank, UNCLASSIFIED_KEY } from '../src/note-order.js'
 import { legacyTopics, migrateTopicsToTags } from '../src/legacy-topics.js'
 
@@ -28,6 +29,8 @@ function check(name, cond, detail) {
   fails++
   console.error('FAIL ' + name + (detail !== undefined ? '\n     got: ' + JSON.stringify(detail) : ''))
 }
+
+function textOfHtml(h) { return String(h || '').replace(/<[^>]+>/g, '') }
 
 /* ── 假 store / 假 zotero ── */
 function fakeStore(refs, notes = [], project = null) {
@@ -60,6 +63,7 @@ const ANNOTATIONS = {
   ],
   ITEM2: [
     { id: 'B1', type: 'highlight', content: '语料库方法可以量化风格。', color: '#ff6666', page: 11 },
+    { id: 'B2', type: 'note', content: '<p>红楼梦译本比较的读书笔记</p>', parentKey: 'ITEM2' },
   ],
   ITEM3: [],
 }
@@ -73,68 +77,65 @@ const fakeZotero = {
 
 const project = { id: 'p_test', zotero: { libraryID: 1 } }
 
-/* ── 1) 候选池 ── */
+/* ── 1) 候选池：只收真正的 Zotero 子笔记（高亮 / 图片批注归文献批注，不进导入候选） ── */
 {
   const store = fakeStore(REFS)
   const r = await listZoteroCandidates(store, fakeZotero, project, {})
-  check('候选池返回全部批注（含 image 图片批注）', r.candidates.length === 5, r.candidates.length)
-  const a1 = r.candidates.find(c => c.annotationId === 'A1')
-  check('候选带颜色 / 页码 / 类型 / 条目', a1 && a1.color === '#ffd400' && a1.page === 2 && a1.annotationType === 'highlight' && a1.itemKey === 'ITEM1', a1)
-  check('候选 key 形如 itemKey::annotationId', a1 && a1.key === 'ITEM1::A1', a1 && a1.key)
-  check('未导入的候选 noteId 为空', a1 && a1.noteId === null, a1 && a1.noteId)
+  check('候选池只返回 Zotero 子笔记（高亮 / 图片批注不进导入候选）', r.candidates.length === 2 && r.candidates.every(c => c.kind === 'zotero-note'), r.candidates.map(c => c.kind + ':' + c.annotationId))
   const a3 = r.candidates.find(c => c.annotationId === 'A3')
-  check('Zotero 笔记型批注 kind 为 zotero-note', a3 && a3.kind === 'zotero-note', a3 && a3.kind)
-  const a4 = r.candidates.find(c => c.annotationId === 'A4')
-  check('图片批注也进入候选池（type=image，kind=zotero-annotation）', a4 && a4.annotationType === 'image' && a4.kind === 'zotero-annotation', a4)
-  const item1 = r.items.find(i => i.key === 'ITEM1')
-  check('逐条目计数正确（含图片批注）', item1 && item1.count === 4, item1)
+  check('候选带条目 / 类型 / 笔记内容', a3 && a3.itemKey === 'ITEM1' && a3.annotationType === 'note' && a3.kind === 'zotero-note' && textOfHtml(a3.content).includes('自己的读书笔记'), a3)
+  check('候选 key 形如 itemKey::annotationId', a3 && a3.key === 'ITEM1::A3', a3 && a3.key)
+  check('未导入的候选 noteId 为空', a3 && a3.noteId === null, a3 && a3.noteId)
+  check('逐条目计数只计子笔记（ITEM1=1, ITEM2=1）', r.items.find(i => i.key === 'ITEM1').count === 1 && r.items.find(i => i.key === 'ITEM2').count === 1, r.items)
   check('抓取失败会逐条报错而不是静默为空', (await listZoteroCandidates(fakeStore([{ key: 'BOOM', title: '坏条目' }]), fakeZotero, project, {})).items[0].error.includes('MCP 挂了'))
 }
 
 /* ── 2) 采纳 ── */
 {
   const store = fakeStore(REFS)
-  const r = await adoptZoteroNotes(store, fakeZotero, project, { keys: ['ITEM1::A1', 'ITEM2::B1', 'ITEM1::NOPE'] })
-  check('只入库勾选的候选', r.added === 2 && store.state.notes.length === 2, { added: r.added, n: store.state.notes.length })
-  check('勾选了但 Zotero 里找不到的计入 ignored', r.ignored === 1, r.ignored)
-  const n1 = store.state.notes.find(n => n.source.annotationId === 'A1')
+  const r = await adoptZoteroNotes(store, fakeZotero, project, { keys: ['ITEM1::A3', 'ITEM2::B2', 'ITEM1::NOPE', 'ITEM1::A1'] })
+  check('只入库勾选的子笔记候选（高亮 / 图片批注即使被勾选也不入库）', r.added === 2 && store.state.notes.length === 2, { added: r.added, n: store.state.notes.length })
+  check('勾选了但在 Zotero 子笔记里找不到的计入 ignored', r.ignored === 2, r.ignored)
+  const n1 = store.state.notes.find(n => n.source.annotationId === 'A3')
   check('采纳不再写主题字段', n1 && !('topics' in n1), n1 && n1.topics)
-  check('入库笔记保留来源定位', n1 && n1.source.itemKey === 'ITEM1' && n1.source.color === '#ffd400' && n1.source.page === 2, n1 && n1.source)
+  check('入库笔记保留来源定位', n1 && n1.kind === 'zotero-note' && n1.source.itemKey === 'ITEM1' && n1.source.annotationId === 'A3', n1 && n1.source)
   check('入库笔记有 id 与时间戳', n1 && typeof n1.id === 'string' && n1.createdAt && n1.updatedAt, n1 && n1.id)
 
-  const again = await adoptZoteroNotes(store, fakeZotero, project, { keys: ['ITEM1::A1', 'ITEM2::B1'], topics: ['tp_9'] })
+  const again = await adoptZoteroNotes(store, fakeZotero, project, { keys: ['ITEM1::A3', 'ITEM2::B2'], topics: ['tp_9'] })
   check('重复采纳不产生重复笔记', again.added === 0 && again.skipped === 2 && store.state.notes.length === 2, again)
-  check('重复采纳不会改已有笔记（传入的 topics 被忽略）', !('topics' in store.state.notes.find(n => n.source.annotationId === 'A1')))
+  check('重复采纳不会改已有笔记（传入的 topics 被忽略）', !('topics' in store.state.notes.find(n => n.source.annotationId === 'A3')))
   check('空选择直接返回 0', (await adoptZoteroNotes(store, fakeZotero, project, { keys: [] })).added === 0)
 }
 
 /* ── 3) 已存在的笔记不被采纳覆盖 ── */
 {
   const existing = {
-    id: 'n_keep', title: '我自己改过的标题', content: '我自己改过的内容', kind: 'zotero-annotation', tags: [],
-    source: { kind: 'zotero-annotation', itemKey: 'ITEM1', annotationId: 'A1', annotationType: 'highlight', page: 2, color: '#ffd400' },
+    id: 'n_keep', title: '我自己改过的标题', content: '我自己改过的内容', kind: 'zotero-note', tags: [],
+    source: { kind: 'zotero-note', itemKey: 'ITEM1', annotationId: 'A3', annotationType: 'note' },
     edited: true, createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z',
   }
   const store = fakeStore(REFS, [existing])
   const cand = await listZoteroCandidates(store, fakeZotero, project, { itemKeys: ['ITEM1'] })
-  check('候选池标出已导入的候选', cand.candidates.find(c => c.annotationId === 'A1').noteId === 'n_keep')
-  const r = await adoptZoteroNotes(store, fakeZotero, project, { keys: ['ITEM1::A1'] })
+  check('候选池标出已导入的子笔记候选', cand.candidates.find(c => c.annotationId === 'A3').noteId === 'n_keep')
+  const r = await adoptZoteroNotes(store, fakeZotero, project, { keys: ['ITEM1::A3'] })
   check('采纳跳过已存在的笔记', r.added === 0 && r.skipped === 1, r)
   const kept = store.state.notes.find(n => n.id === 'n_keep')
   check('已存在笔记内容不被覆盖', kept.content === '我自己改过的内容' && kept.title === '我自己改过的标题', kept)
 }
 
-/* ── 4) writeDrafts 语义 ── */
+/* ── 4) writeDrafts 语义（只拿子笔记草稿） ── */
 {
   const store = fakeStore(REFS)
-  const { drafts } = await collectAnnotationDrafts(fakeZotero, project, REFS)
-  const onlyYellow = await writeDrafts(store, 'p_test', drafts, { pick: d => d.source.color === '#ffd400' })
-  check('pick 过滤掉不采纳的草稿', onlyYellow.added === 1 && onlyYellow.ignored === drafts.length - 1, onlyYellow)
+  const { drafts: allDrafts } = await collectAnnotationDrafts(fakeZotero, project, REFS)
+  const drafts = noteDraftsOnly(allDrafts)
+  check('collectAnnotationDrafts 仍产出全部批注草稿，noteDraftsOnly 只留子笔记', drafts.length === 2 && drafts.every(d => d.kind === 'zotero-note'), drafts.map(d => d.kind))
+  const onlyItem1 = await writeDrafts(store, 'p_test', drafts, { pick: d => d.source.itemKey === 'ITEM1' })
+  check('pick 过滤掉不采纳的草稿', onlyItem1.added === 1 && onlyItem1.ignored === drafts.length - 1, onlyItem1)
   const noUpdate = await writeDrafts(store, 'p_test', drafts, { updateExisting: false })
   check('updateExisting=false 时已有笔记一律跳过', noUpdate.added === drafts.length - 1 && noUpdate.skipped === 1, noUpdate)
   const refreshed = await writeDrafts(store, 'p_test', drafts)
   check('默认会刷新已有笔记（未编辑过的）', refreshed.updated === 0 && refreshed.added === 0, refreshed)
-  check('全量导入仍抓多少进多少（含图片批注）', (await importZoteroNotes(fakeStore(REFS), fakeZotero, project, {})).added === 5)
+  check('全量导入只入库 Zotero 子笔记（高亮 / 图片批注不进我的笔记）', (await importZoteroNotes(fakeStore(REFS), fakeZotero, project, {})).added === 2)
 }
 
 /* ── 5) 旧主题层的一次性迁移（主题名 → 笔记标签） ── */

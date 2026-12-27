@@ -18,7 +18,7 @@ import { checkAnnotationSync as checkAnnotationChanges, applyAnnotationSync as a
 /** 笔记来源相关处理器：本地文件转笔记、Zotero 导入/候选/再同步/发布与冲突处置。 */
 export function createNoteZoteroHandlers(shared) {
   const { store, zotero, trash, mustProject, mustWritableProject } = shared
-  /** 旧导入 / 采纳入口仍按逐条草稿落盘：写完立刻把新产生的旧格式批注折叠进批注笔记（单篇文献一条）。 */
+  /** 导入 / 采纳入口只落 Zotero 子笔记（批注走「同步批注」进入文献批注）；写完顺手折叠遗留的旧格式批注（幂等）。 */
   const foldAnnotations = id => store.withProject(id, async () => {
     const p = store.getProject(id)
     if (p) foldLegacyAnnotations(store, p, { trash })
@@ -52,7 +52,7 @@ export function createNoteZoteroHandlers(shared) {
     return { note }
   })
   return {
-    /** 导入 Zotero 批注/笔记。body.stream=true 时走 SSE：逐条文献汇报进度，客户端断开即停止抓取（已抓到的仍会入库）。 */
+    /** 导入 Zotero 子笔记（不含高亮批注）。body.stream=true 时走 SSE：逐条文献汇报进度，客户端断开即停止抓取（已抓到的仍会入库）。 */
     async importZoteroNotes(req, res, id, body) {
       const project = mustWritableProject(id)
       if (!body || body.stream !== true) {
@@ -72,7 +72,7 @@ export function createNoteZoteroHandlers(shared) {
     },
 
     /**
-     * 候选池：抓取所选文献条目的批注（不落盘），供「从 Zotero 挑选笔记」面板筛选。
+     * 候选池：抓取所选文献条目的 Zotero 子笔记（不落盘，不含高亮批注），供「挑选笔记」面板筛选。
      * body: { itemKeys?: string[] }（不传 = 项目全部文献）。
      */
     async zoteroCandidates(id, body) {
@@ -87,7 +87,7 @@ export function createNoteZoteroHandlers(shared) {
     async adoptZoteroNotes(id, body) {
       const project = mustWritableProject(id)
       const keys = (Array.isArray(body && body.keys) ? body.keys : []).filter(k => typeof k === 'string')
-      if (!keys.length) throw new HttpError(400, '没有选择任何批注')
+      if (!keys.length) throw new HttpError(400, '没有选择任何笔记')
       const result = await adoptZoteroDrafts(store, zotero, project, { keys })
       await foldAnnotations(id)
       return { added: result.added, skipped: result.skipped, ignored: result.ignored }
