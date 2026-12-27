@@ -3375,6 +3375,10 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
 
   // 右栏注释卡片：单击只定位；编辑通过独立的「编辑」按钮或双击进入
   const cardEl = host.querySelector('.wd-materials .wd-comment-card')
+  check('③ 注释右栏统一：工具行冻结在 .wd-rp-tools，注释卡套 .wd-rp-card，编辑用标准小按钮',
+    !!host.querySelector('.wd-mat-body.wd-rp-host .wd-rp-tools.wd-comments-summary') && !!host.querySelector('.wd-mat-body.wd-rp-host .wd-rp-scroll .wd-comments-list')
+      && !!cardEl && cardEl.classList.contains('wd-rp-card') && !!cardEl.querySelector('.wd-comment-foot.wd-rp-foot .wd-rp-acts .wd-btn.wd-btn-sm.wd-comment-editbtn'),
+    '')
   const closePop = () => { const x = doc.body.querySelector('.wd-comment-pop .wd-comment-pop-x'); if (x) fire(x, 'click', { target: x }) }
   closePop(); await sleep(30)
   check('新建注释保存后可关闭编辑卡片', !doc.body.querySelector('.wd-comment-pop'))
@@ -5203,7 +5207,9 @@ function cardsBeforeProjects(home) {
       && citeRows[0].querySelector('.wd-cite-no').textContent === '3'
       && citeRows[1].querySelector('.wd-cite-no').textContent === '2'
       && citeRows[2].querySelector('.wd-cite-no').textContent === '1'
-      && !!citeBox.querySelector('.wd-cite-item[data-cite-key="R3"] .wd-cite-badge.is-note'),
+      && !!citeBox.querySelector('.wd-cite-item[data-cite-key="R3"] .wd-cite-badge.is-note')
+      && !!citeBox.querySelector('.wd-cite-item.wd-rp-card[data-cite-key="RX"]')
+      && !textOf(citeBox).includes('需处理项（文献池缺失') && /需处理项（文献池缺失/.test(citeBox.querySelector('.wd-cite-summary').title || ''),
     textOf(citeBox).slice(0, 140))
   check('全稿引用页分组：需处理置顶（含「去总览处理」）→ 其余参考文献分组，正文按组内顺序排列',
     !!citeBox.querySelector('.wd-cite-group .wd-cite-grouplink')

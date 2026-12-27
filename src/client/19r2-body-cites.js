@@ -157,7 +157,12 @@
     /** 全稿右栏「引用」页：需处理（文献池缺失 / 章节未分配）置顶 + 其余参考文献清单；点条目定位首次引用，展开查看每一处出现位置。 */
     function buildBodyCitationsBody(modelArg) {
       const model = modelArg || buildBodyCitationsModel()
-      const head = h('div', { class: 'wd-cite-summary' },
+      const apa = S.data.project && S.data.project.citationStyle === 'apa'
+      // 常驻长说明收进工具行的悬停提示，右栏只留一行统计 + 文献池入口，给清单让出空间
+      const hintText = apa
+        ? tr('需处理项（文献池缺失 / 章节未分配）置顶，其余按全稿首次引用顺序排列（含正文与注释）；APA 导出参考文献由 CSL 按作者—年份排序。点条目跳到首次引用，点「展开全部」查看每一处。')
+        : tr('需处理项（文献池缺失 / 章节未分配）置顶，其余按全稿首次引用顺序排列（含正文与注释），序号与 GB/T 7714 参考文献编号一致。点条目跳到首次引用，点「展开全部」查看每一处。')
+      const head = h('div', { class: 'wd-cite-summary', title: hintText },
         h('span', { class: 'wd-cite-summary-t' }, tr('全稿共引 {refs} 篇 · 正文 {body} 处 · 注释 {comments} 处 · {issues} 处需处理', { refs: model.totalRefs, body: model.totalBodyMarks, comments: model.totalCommentMarks, issues: model.issueCount })),
         h('span', { class: 'grow' }),
         h('button', {
@@ -165,13 +170,8 @@
           onClick: () => openMaterialRefsView(),
         }, tr('文献池')),
       )
-      const apa = S.data.project && S.data.project.citationStyle === 'apa'
-      const hint = h('div', { class: 'wd-side-hint' },
-        apa
-          ? tr('需处理项（文献池缺失 / 章节未分配）置顶，其余按全稿首次引用顺序排列（含正文与注释）；APA 导出参考文献由 CSL 按作者—年份排序。点条目跳到首次引用，点「展开全部」查看每一处。')
-          : tr('需处理项（文献池缺失 / 章节未分配）置顶，其余按全稿首次引用顺序排列（含正文与注释），序号与 GB/T 7714 参考文献编号一致。点条目跳到首次引用，点「展开全部」查看每一处。'))
       if (!model.entries.length) {
-        return [head, hint, emptyState({ compact: true, icon: 'book', title: tr('全稿还没有引用文献'), hint: tr('在正文输入 [[ 或 @ 选择要引用的文献，正文或注释中的引用都会自动列在这里。') })]
+        return [head, emptyState({ compact: true, icon: 'book', title: tr('全稿还没有引用文献'), hint: tr('在正文输入 [[ 或 @ 选择要引用的文献，正文或注释中的引用都会自动列在这里。') })]
       }
       const jumpFirst = e => {
         const first = e.firstOccurrence
@@ -230,7 +230,7 @@
           )
         })) : null
         const rowNode = h('div', {
-          class: 'wd-cite-item' + (e.missing ? ' is-missing' : e.unassignedChapters.length ? ' is-unassigned' : '') + (open ? ' is-open' : ''),
+          class: 'wd-cite-item wd-rp-card' + (e.missing ? ' is-missing' : e.unassignedChapters.length ? ' is-unassigned' : '') + (open ? ' is-open' : ''),
           dataset: { citeKey: e.key },
         },
           h('button', {
@@ -274,7 +274,7 @@
         )
         ;(need ? needRows : restRows).push(rowNode)
       })
-      const out = [head, hint]
+      const out = [head]
       if (needRows.length) {
         out.push(h('div', { class: 'wd-cite-group' },
           h('span', { class: 'wd-cite-group-t' }, tr('需处理 · {n} 处', { n: model.issueCount })),

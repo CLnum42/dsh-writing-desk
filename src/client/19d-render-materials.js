@@ -324,12 +324,15 @@
         // 右栏所有页签都不再重复章节名：当前节在中间编辑区标题、左侧大纲高亮和正文小节标题里已经看得见。
         className: 'wd-side-head',
       })
-      // 文献批注与 ② 素材池共用固定头部 + 内部滚动列表（wd-lit-host），其余页签仍整块滚动
-      const bodyCls = 'wd-mat-body' + (isLit ? ' wd-lit-host' : ' wd-scroll') + (isPlan ? ' is-plan' : '') + (isAi ? ' is-ai' : '')
+      // 文献批注与 ② 素材池共用固定头部 + 内部滚动列表（wd-lit-host）；注释页签用通用固定工具区 + 独立滚动列表（wd-rp-host）；其余页签仍整块滚动
+      const isComments = matTab === 'comments'
+      const bodyCls = 'wd-mat-body' + (isLit ? ' wd-lit-host' : isComments ? ' wd-rp-host' : ' wd-scroll') + (isPlan ? ' is-plan' : '') + (isAi ? ' is-ai' : '')
       const scrollKey = 'materials-' + matTab + (isLit && S.transient.matRefKey ? '-anno' : '')
+      // 注释页签的滚动宿主在内部 .wd-rp-scroll 上（工具行冻结在外），外层不再重复挂滚动键
+      const outerScroll = isComments ? {} : { 'data-scroll-key': scrollKey }
       const body = chapter
-        ? h('div', { class: bodyCls, 'data-scroll-key': scrollKey, 'data-region': 'materials' }, buildMaterialsBody())
-        : h('div', { class: bodyCls, 'data-scroll-key': scrollKey }, buildMaterialsBody())
+        ? h('div', { class: bodyCls, ...outerScroll, 'data-region': 'materials' }, buildMaterialsBody())
+        : h('div', { class: bodyCls, ...outerScroll }, buildMaterialsBody())
       // 页签：本节规划（默认：找相关 + 规划稿）/ 文献批注（文献列表与批注引用）/ 注释
       let tabs = null
       if (chapter) {

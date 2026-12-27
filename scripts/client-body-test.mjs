@@ -486,6 +486,9 @@ const checksEl = () => host.querySelector('[data-region="body-checks"]')
   client.refreshRegion('body-checks')
   check('body-checks 只重建右栏内容（外层宿主不动，正文编辑面不受影响）',
     checksEl() === hostBefore && checksEl().querySelector('.wd-cite-summary') !== cardBefore && !!taOf('c1'))
+  check('④ 全稿引用右栏统一：固定工具行（统计 + 文献池）+ 独立滚动引用列表，引用卡套 .wd-rp-card',
+    !!checksEl().querySelector('.wd-pane-body.wd-rp-host') && !!checksEl().querySelector('.wd-rp-tools.wd-rp-tools-cites .wd-cite-summary')
+      && !!checksEl().querySelector('.wd-rp-scroll[data-scroll-key="body-cites"] .wd-cite-item.wd-rp-card'))
   S.ui.focusMode = false
 }
 
@@ -639,6 +642,8 @@ const checksEl = () => host.querySelector('[data-region="body-checks"]')
     checksEl().querySelectorAll('.wd-comment-card').length === 1
       && !checksEl().querySelector('.wd-comment-card.orphan'))
   const commentsPaneText = textOf(checksEl())
+  check('④ 全稿注释右栏统一：工具行固定「+ 添加注释」，注释卡在独立滚动区并套 .wd-rp-card',
+    !!checksEl().querySelector('.wd-rp-tools.wd-side-actionrow') && !!checksEl().querySelector('.wd-rp-scroll .wd-comment-card.wd-rp-card'), '')
   check('右栏卡片总数与正文标记一致，无孤注残留（计数只在页签 badge，不再重复一行「N 条注释」）',
     checksEl().querySelectorAll('.wd-comment-card').length === 1 && !commentsPaneText.includes('标记已丢失') && !commentsPaneText.includes('正文标记已移除') && !commentsPaneText.includes('插回正文')
       && !commentsPaneText.includes('全稿 1 条注释'),

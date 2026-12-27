@@ -2872,6 +2872,44 @@ html[lang="en"] .wd-modal textarea { font-family: -apple-system, BlinkMacSystemF
 .wd-pool-filterrow .wd-pool-filter-btn { flex: 1 1 0; min-width: 0; height: var(--wd-ctl-h-sm); padding: 0 var(--wd-s-u7); gap: var(--wd-s-u4); justify-content: center; font-size: var(--wd-fs-pane); }
 .wd-pool-filterrow .wd-select { flex: 1 1 0; min-width: 0; height: var(--wd-ctl-h-sm); font-size: var(--wd-fs-pane); }
 
+/* —— ③ 章节 / ④ 全稿右栏统一（第三批）：分段页签下 = 固定工具行 + 独立滚动卡片列表；注释与引用卡套 .wd-rp-card —— */
+.wd-mat-body.wd-rp-host, .wd-side-body.wd-rp-host { padding: 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
+.wd-rp-host > .wd-rp-tools { flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: var(--wd-s-2); min-width: 0; padding: 0 var(--wd-s-3) var(--wd-s-2); border-bottom: 1px solid var(--wd-border-soft); }
+.wd-mat-body.wd-rp-host > .wd-rp-tools { padding-left: var(--wd-s-u10); padding-right: var(--wd-s-u10); }
+.wd-side-body.wd-rp-host > .wd-rp-tools { padding: var(--wd-s-u2) var(--wd-s-3) var(--wd-s-u6); }
+.wd-rp-host > .wd-rp-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: var(--wd-s-u7); padding: var(--wd-s-1) var(--wd-s-3) var(--wd-s-u14); }
+.wd-mat-body.wd-rp-host > .wd-rp-scroll { padding-left: var(--wd-s-u10); padding-right: var(--wd-s-u10); padding-bottom: var(--wd-s-2); }
+.wd-side-body.wd-rp-host > .wd-rp-scroll { padding: var(--wd-s-2) var(--wd-s-3) var(--wd-s-u18); gap: var(--wd-s-u14); }
+.wd-rp-host .wd-comments-summary.wd-rp-tools { padding: 0; font-size: var(--wd-fs-pane); }
+.wd-rp-host .wd-comments-summary .wd-linkbtn { font-size: var(--wd-fs-pane); }
+.wd-rp-tools-cites .wd-cite-summary { flex: 1 1 100%; flex-wrap: nowrap; align-items: center; gap: var(--wd-s-2); padding-bottom: 0; border-bottom: 0; }
+.wd-rp-tools-cites .wd-cite-summary-t { flex: 1 1 auto; min-width: 0; }
+.wd-rp-tools-cites .wd-cite-poolbtn { flex: 0 0 auto; }
+.wd-rp-tools-cites .wd-cite-summary-t { font-size: var(--wd-fs-pane); }
+.wd-rp-tools-cites .wd-cite-poolbtn { font-size: var(--wd-fs-pane); }
+/* 注释卡：与 ② 我的笔记 / 文献批注同壳（左色条 + 浅底圆角），引文在上作为定位线索，注释正文为主行，底部右侧统一按钮 */
+.wd-comment-card.wd-rp-card { gap: var(--wd-s-u6); padding: var(--wd-s-2) var(--wd-s-3); border: 1px solid transparent; border-left: 2px solid var(--wd-border-soft); border-radius: var(--wd-r-sm); background: var(--wd-panel); }
+.wd-comment-card.wd-rp-card:hover { border-color: transparent; border-left-color: var(--wd-border); background: var(--wd-hover); }
+.wd-comment-card.wd-rp-card.on { border-color: transparent; border-left-color: var(--wd-accent); background: var(--wd-sel-bg); box-shadow: inset 0 0 0 2px var(--wd-sel-ring); }
+.wd-comment-card.wd-rp-card.on:hover { background: var(--wd-sel-bg); }
+.wd-comment-card.wd-rp-card.orphan { border-left-color: var(--wd-warn); }
+.wd-comment-card.wd-rp-card .wd-comment-top { align-items: center; gap: var(--wd-s-u5); }
+.wd-comment-card.wd-rp-card .wd-comment-quote { font-size: var(--wd-fs-pane); line-height: 1.45; color: var(--wd-text3); }
+.wd-comment-card.wd-rp-card .wd-comment-text.wd-comment-rendered { padding: 0; border-left: 0; font-size: var(--wd-fs-ui); font-weight: 500; line-height: 1.5; color: var(--wd-text); }
+.wd-comment-card.wd-rp-card .wd-comment-text.wd-comment-rendered:hover { background: transparent; color: var(--wd-text); }
+.wd-comment-card.wd-rp-card .wd-comment-text.wd-comment-rendered.is-empty { color: var(--wd-text3); font-style: italic; font-weight: 400; }
+.wd-comment-card.wd-rp-card .wd-comment-foot.wd-rp-foot { margin-top: 0; align-items: center; min-height: 0; }
+.wd-comment-card.wd-rp-card .wd-rp-acts .wd-btn { height: var(--wd-ctl-h-sm); padding: 0 var(--wd-s-u9); gap: var(--wd-s-u4); font-size: var(--wd-fs-pane); }
+/* 引用卡：套统一卡片外壳，字号 / 间距与笔记、批注卡一致；需处理项用左侧警示色条区分 */
+.wd-cite-item.wd-rp-card { border: 1px solid transparent; border-left: 2px solid var(--wd-border-soft); border-radius: var(--wd-r-sm); background: var(--wd-panel); box-shadow: none; overflow: hidden; }
+.wd-cite-item.wd-rp-card:hover { border-color: transparent; border-left-color: var(--wd-border); background: var(--wd-hover); box-shadow: none; }
+.wd-cite-item.wd-rp-card.is-missing, .wd-cite-item.wd-rp-card.is-unassigned { border-left-color: var(--wd-warn); }
+.wd-cite-item.wd-rp-card.is-cite-target { border-color: transparent; border-left-color: var(--wd-accent); background: var(--wd-sel-bg); box-shadow: 0 0 0 2px var(--wd-sel-ring); }
+.wd-cite-item.wd-rp-card .wd-cite-row { padding: var(--wd-s-2) var(--wd-s-3); }
+.wd-cite-item.wd-rp-card .wd-cite-title { font-size: var(--wd-fs-ui); font-weight: 500; line-height: 1.5; }
+.wd-cite-item.wd-rp-card .wd-cite-meta, .wd-cite-item.wd-rp-card .wd-cite-chapters { font-size: var(--wd-fs-pane); line-height: 1.45; }
+.wd-cite-item.wd-rp-card .wd-cite-toggle { padding: var(--wd-s-u6) var(--wd-s-3); font-size: var(--wd-fs-pane); }
+
 `
 
     /* 样式表按区域拆成 4 个源文件（01a–01d），按上面的顺序直接拼接；顺序即 CSS 级联顺序。 */

@@ -314,28 +314,32 @@
         className: 'wd-side-head',
       })
       const tabs = renderBodyRightTabs(citeModel)
-      let content
+      // 与 ② 大纲右栏同一结构：固定工具行（统计 / 文献池 / 添加注释）+ 独立滚动的卡片列表
+      let tools, scrollKids
       if (tab === 'cites') {
-        content = buildBodyCitationsBody(citeModel)
+        const parts = buildBodyCitationsBody(citeModel)
+        tools = h('div', { class: 'wd-rp-tools wd-rp-tools-cites' }, ...parts.slice(0, 1))
+        scrollKids = parts.slice(1)
       } else {
         const activeId = bodyActiveId() || (flat.length ? flat[0].node.id : null)
-        content = [
-          h('div', { class: 'wd-side-actionrow' },
-            h('span', { class: 'grow' }),
-            h('button', {
-              class: 'wd-linkbtn wd-mat-action', type: 'button',
-              title: projectIsArchived() ? '项目已归档，当前为只读；取消归档后才能添加注释' : '在当前节光标处插入注释标记（也可在正文选中文字后用浮条「注释」）',
-              disabled: !activeId || projectIsArchived(),
-              onClick: () => { if (activeId) createCommentAtCurrentPosition(activeId) },
-            }, '+ 添加注释'),
-          ),
-          buildBookCommentsInner(),
-        ]
+        tools = h('div', { class: 'wd-side-actionrow wd-rp-tools' },
+          h('span', { class: 'grow' }),
+          h('button', {
+            class: 'wd-linkbtn wd-mat-action', type: 'button',
+            title: projectIsArchived() ? '项目已归档，当前为只读；取消归档后才能添加注释' : '在当前节光标处插入注释标记（也可在正文选中文字后用浮条「注释」）',
+            disabled: !activeId || projectIsArchived(),
+            onClick: () => { if (activeId) createCommentAtCurrentPosition(activeId) },
+          }, '+ 添加注释'),
+        )
+        scrollKids = [buildBookCommentsInner()]
       }
       return [
         header,
         tabs,
-        h('div', { class: 'wd-pane-body wd-scroll wd-side-body', 'data-scroll-key': 'body-' + tab }, content),
+        h('div', { class: 'wd-pane-body wd-rp-host wd-side-body' },
+          tools,
+          h('div', { class: 'wd-rp-scroll', 'data-scroll-key': 'body-' + tab }, ...scrollKids),
+        ),
       ]
     }
 

@@ -104,7 +104,7 @@
       })
 
       const card = h('div', {
-        class: 'wd-comment-card' + (active ? ' on' : '') + (orphan ? ' orphan' : ''),
+        class: 'wd-comment-card wd-rp-card' + (active ? ' on' : '') + (orphan ? ' orphan' : ''),
         dataset: { commentId: comment.id, chapterId: chapter.id },
         onMousedown: () => setActiveCommentCard(comment.id),
         onClick: e => {
@@ -122,20 +122,22 @@
           }, `注 ${badge}`),
           h('div', { class: 'wd-comment-quote', title: quote }, quote),
         ),
-        bodyBox,
-        h('div', { class: 'wd-comment-foot' },
-          h('span', { class: 'grow' }),
-          orphan
-            ? h('button', { class: 'wd-linkbtn', type: 'button', disabled: projectIsArchived(), title: projectIsArchived() ? '项目已归档，当前为只读；取消归档后才能修改注释' : '在当前光标处（或本章末尾）重新插入注释标记', onClick: e => { e.stopPropagation(); reinsertCommentMarker(chapter, comment.id) } }, '插回正文')
-            : null,
-          h('button', {
-            class: 'wd-linkbtn wd-comment-editbtn', type: 'button', disabled: projectIsArchived(), title: projectIsArchived() ? '项目已归档，当前为只读；取消归档后才能编辑注释' : '编辑注释内容（可插入结构化文献引用）', 'aria-label': `编辑注释 [${badge}]`,
-            onClick: e => { e.stopPropagation(); openEditor(e.currentTarget) },
-          }, '编辑'),
-          h('button', {
-            class: 'wd-iconbtn wd-danger', type: 'button', disabled: projectIsArchived(), title: projectIsArchived() ? '项目已归档，当前为只读；取消归档后才能删除注释' : '删除注释（同时移除正文标记）', 'aria-label': '删除注释',
-            onClick: e => { e.stopPropagation(); deleteComment(chapter.id, comment.id) },
-          }, ic('trash', 12)),
+        h('div', { class: 'wd-rp-main' }, bodyBox),
+        h('div', { class: 'wd-comment-foot wd-rp-foot' },
+          h('div', { class: 'wd-rp-meta' }, orphan ? '正文标记已丢失' : ''),
+          h('div', { class: 'wd-rp-acts' },
+            orphan
+              ? h('button', { class: 'wd-btn wd-btn-sm', type: 'button', disabled: projectIsArchived(), title: projectIsArchived() ? '项目已归档，当前为只读；取消归档后才能修改注释' : '在当前光标处（或本章末尾）重新插入注释标记', onClick: e => { e.stopPropagation(); reinsertCommentMarker(chapter, comment.id) } }, '插回正文')
+              : null,
+            h('button', {
+              class: 'wd-btn wd-btn-sm wd-comment-editbtn', type: 'button', disabled: projectIsArchived(), title: projectIsArchived() ? '项目已归档，当前为只读；取消归档后才能编辑注释' : '编辑注释内容（可插入结构化文献引用）', 'aria-label': `编辑注释 [${badge}]`,
+              onClick: e => { e.stopPropagation(); openEditor(e.currentTarget) },
+            }, ic('pen', 12), '编辑'),
+            h('button', {
+              class: 'wd-iconbtn wd-danger', type: 'button', disabled: projectIsArchived(), title: projectIsArchived() ? '项目已归档，当前为只读；取消归档后才能删除注释' : '删除注释（同时移除正文标记）', 'aria-label': '删除注释',
+              onClick: e => { e.stopPropagation(); deleteComment(chapter.id, comment.id) },
+            }, ic('trash', 12)),
+          ),
         ),
       )
       return card
@@ -160,18 +162,23 @@
       )
     }
 
-    /** 章节右栏「注释」页签内容。 */
+    /** 章节右栏「注释」页签内容：固定工具行 + 独立滚动的注释卡片列表（与 ② 右栏同一结构）。 */
     function buildChapterCommentsBody(chapter) {
       const info = chapterCommentInfo(chapter)
       scheduleFitCommentAreas()
-      if (!info.list.length) return emptyCommentsBlock(chapter.id)
+      const scrollKey = 'materials-comments'
+      if (!info.list.length) {
+        return h('div', { class: 'wd-rp-scroll', dataset: { scrollKey } }, emptyCommentsBlock(chapter.id))
+      }
       return [
-        h('div', { class: 'wd-comments-summary wd-comments-actionrow' },
+        h('div', { class: 'wd-comments-summary wd-comments-actionrow wd-rp-tools' },
           h('span', null, `共 ${info.list.length} 条`, info.orphans.length ? h('span', { class: 'wd-comments-orphan-n' }, ` · ${info.orphans.length} 条标记已丢失`) : null),
           h('span', { class: 'grow' }),
           h('button', { class: 'wd-linkbtn wd-mat-action', type: 'button', disabled: projectIsArchived(), title: projectIsArchived() ? '项目已归档，当前为只读；取消归档后才能添加注释' : '在正文当前光标处插入注释标记', onClick: () => createCommentAtCurrentPosition(chapter.id) }, '+ 添加注释'),
         ),
-        h('div', { class: 'wd-comments-list' }, commentListItems(chapter, info)),
+        h('div', { class: 'wd-rp-scroll', dataset: { scrollKey } },
+          h('div', { class: 'wd-comments-list' }, commentListItems(chapter, info)),
+        ),
       ]
     }
 
