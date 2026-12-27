@@ -42,8 +42,11 @@ function materialPlainContent(content) {
   return raw
     .replace(/\r\n?/g, '\n')
     .replace(/\[图片批注(?:\s*·\s*p\.[^\]]*)?\]/g, ' ')
+    // 列表摘要按字符数截断时可能停在占位符 / 引文括号中间，尾部残片一并清掉
+    .replace(/\[图片批注[^\]]*$/g, ' ')
     .replace(/\[\[(?:cite|xref|note|chat|anno|figure|tablecap|tablenote):[^\]\n]*\]\]/g, ' ')
     .replace(/[（(][^()（）]{0,90}?(?:19|20)\d{2}[a-z]?,\s*pp?\.\s*[\d\-–—]+[^()（）]{0,24}[)）]/g, ' ')
+    .replace(/[（(][^()（）]{0,90}?(?:19|20)\d{2}[a-z]?(?:,[^()（）]{0,24})?$/g, ' ')
     .replace(/(?:^|\s)Referred in\s[\s\S]*?(?=\sReferred in\s|$)/g, ' ')
     .replace(/[ \t]+/g, ' ')
     .replace(/\s*\n\s*/g, '\n')

@@ -4289,6 +4289,16 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
         && client.noteLinkLabel({ ...baseZ, content: '<p>[图片批注 · p.2]</p>' }) === '［Zotero 截图 ×1］'
         && client.noteLinkLabel({ id: 'nimg', title: '研究证据图片', content: '', kind: 'image-note', source: { kind: 'image-file', fileName: '研究证据图片.png' } }) === '［图片］'
         && client.noteLinkLabel({ id: 'nempty', title: '未命名笔记', content: '', kind: 'markdown', source: null }) === '未命名笔记')
+    // 列表接口只带 120 字 preview：截断点可能落在 Zotero 引文括号中间，链接文案不能露出半截引用
+    const cutPreviewLabel = client.noteLinkLabel({
+      ...baseZ,
+      title: '拿出“最好的中国”——朱振武访谈闵福德 · 笔记',
+      content: undefined,
+      preview: '# 闵福德：“化境”的含义：重铸\n\n闵福德对“翻译四难”的解释：\n\n[图片批注 · p.5]\n(朱振武 和 闵福德, 2017, p. 5)\n\n译者“首先要让自己成为一名作家”。\n\n[图片批注 · p.6]\n(朱振武 和 闵福德, 2017, p. 6',
+    })
+    check('笔记链接文案：列表 preview 截断在引文括号中间时，不露出半截引文 / 占位符',
+      cutPreviewLabel === '闵福德：“化境”的含义：重铸 闵福德对“翻译四难”的解释： 译者“首先要让自己成为一名作家”。'
+        && !/朱振武|2017|p\.\s*6|图片批注/.test(cutPreviewLabel), cutPreviewLabel)
 
     const oldNotes = S.data.notes
     const oldLibChats = S.transient.libChatsState
