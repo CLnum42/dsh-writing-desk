@@ -3453,6 +3453,20 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   if (typeof client.updateReviseBtn === 'function') client.updateReviseBtn()
   const bar = doc.body.querySelector('.wd-selbar')
   if (bar) check('选区工具条有「注释」与「引用」按钮', textOf(bar).includes('注释') && textOf(bar).includes('引用'), textOf(bar))
+  // 注释卡片上下文的引文线索不露出 [[cite:KEY]] 内部标记（真实项目讨论章常见：注释紧跟合引之后）
+  {
+    const draftKeep = c2.draft, commentsKeep = c2.comments
+    const nowIso = new Date().toISOString()
+    c2.draft = '前文已有引文[[cite:ABCD1234]]；此处已有注释[^1]；后续正文继续讨论。'
+    c2.comments = [{ id: 'c_test_quote', marker: 1, body: '注释', quote: '', createdAt: nowIso, updatedAt: nowIso }]
+    client.render(); await sleep(10)
+    const quoteEl = host.querySelector('.wd-materials .wd-comment-card .wd-comment-quote')
+    const qt = quoteEl ? textOf(quoteEl) : ''
+    check('注释卡片引文线索剔除 [[cite:KEY]] 结构标记、不露出半截 token',
+      !!quoteEl && qt.includes('此处已有注释') && qt.includes('后续正文') && !/\[\[|\]\]|cite:|ABCD1234/.test(qt), qt)
+    c2.draft = draftKeep; c2.comments = commentsKeep
+    client.render(); await sleep(10)
+  }
 }
 
 /* ── 6.5) ③ 章节右栏「大纲」：点行内笔记链接先就地弹只读参考浮层；点「打开详情」再切到 ② 大纲右栏 ── */

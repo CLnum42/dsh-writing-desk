@@ -160,15 +160,18 @@
         .replace(/\*([^*\n]+)\*/g, '$1')
         .replace(/`([^`\n]+)`/g, '$1')
         .replace(/\[([^\]\n]+)\]\([^)\n]+\)/g, '$1')
+        // 结构标记（引用 / 笔记链接 / 批注链接 / 图表题注等）不是正文文字，摘录时整段剔除，避免露出 [[cite:KEY]] 这类内部语法
+        .replace(/\[\[(?:cite|note|chat|anno|xref|figure|tablecap|tablenote):[^\]]*\]\]/g, '')
     }
 
     /** 取注释对应的上下文摘录：优先取标记前后的当前正文，其次用创建时保存的 quote。 */
     function commentContextQuote(chapter, comment, item) {
       const text = String((chapter && chapter.draft) || '')
       if (item) {
-        const before = commentSnippetPlainText(text.slice(Math.max(0, item.start - 40), item.start)).replace(/\[\^\d{1,4}\]/g, '').replace(/\s+/g, ' ').trim()
-        const after = commentSnippetPlainText(text.slice(item.end, item.end + 24)).replace(/\[\^\d{1,4}\]/g, '').replace(/\s+/g, ' ').trim()
-        const ctx = [before.slice(-28), after].filter(Boolean).join(' ').trim()
+        // 先清洗完整前后文再截取首尾，避免从结构标记中间切断后残留半截 token
+        const before = commentSnippetPlainText(text.slice(0, item.start)).replace(/\[\^\d{1,4}\]/g, '').replace(/\s+/g, ' ').trim().slice(-28)
+        const after = commentSnippetPlainText(text.slice(item.end)).replace(/\[\^\d{1,4}\]/g, '').replace(/\s+/g, ' ').trim().slice(0, 24)
+        const ctx = [before, after].filter(Boolean).join(' ').trim()
         if (ctx) return (before ? '…' : '') + ctx + (after ? '' : '…')
       }
       return commentSnippetPlainText(comment.quote) || '正文标记已移除'
@@ -195,7 +198,7 @@
         if (pos > p.start && pos < p.end) { pos = p.end; break }
       }
       if (!quote) {
-        const before = commentSnippetPlainText(text.slice(Math.max(0, pos - 36), pos)).replace(/\[\^\d{1,4}\]/g, '').replace(/\s+/g, ' ').trim()
+        const before = commentSnippetPlainText(text.slice(0, pos)).replace(/\[\^\d{1,4}\]/g, '').replace(/\s+/g, ' ').trim()
         if (before) quote = before.slice(-36)
       }
       const list = commentsOf(chapter)

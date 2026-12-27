@@ -2064,12 +2064,17 @@ function selectChapter(key) {
     const subTree = []
     const collect = n => { if (!n) return; subTree.push(n); (n.children || []).forEach(collect) }
     collect(chapterNode('c1'))
-    const backup = subTree.map(n => ({ n, planDoc: n.planDoc, plan: n.plan }))
-    for (const b of backup) { b.n.planDoc = { type: 'doc', content: [{ type: 'paragraph' }] }; b.n.plan = '' }
+    const backup = subTree.map(n => ({ n, planDoc: n.planDoc, plan: n.plan, noteIds: n.noteIds }))
+    for (const b of backup) { b.n.planDoc = { type: 'doc', content: [{ type: 'paragraph' }] }; b.n.plan = ''; b.n.noteIds = [] }
     const emptyPane = client.renderMaterialsPane()
     check('③ 当前范围规划文字均为空时显示只读引导（提示去 ② 大纲编辑）',
       !!emptyPane.querySelector('[data-plan-empty-tip]') && textOf(emptyPane.querySelector('[data-plan-empty-tip]')).includes('去 ② 大纲编辑本节'))
-    for (const b of backup) { b.n.planDoc = b.planDoc; b.n.plan = b.plan }
+    // 规划稿只有行内笔记链接 / 引用、没有正文字符时也不算空规划（否则会误显示引导）
+    for (const b of backup) { b.n.planDoc = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'note_ref', attrs: { noteId: 'n1', label: '访谈笔记', source: '访谈闵福德' } }] }] }; b.n.plan = ''; b.n.noteIds = [] }
+    const linkOnlyPane = client.renderMaterialsPane()
+    check('③ 规划稿只有行内笔记链接时不算空规划，不显示「还没有规划文字」引导',
+      !linkOnlyPane.querySelector('[data-plan-empty-tip]'))
+    for (const b of backup) { b.n.planDoc = b.planDoc; b.n.plan = b.plan; b.n.noteIds = b.noteIds }
   }
   check('父节点时右栏范围标为「含 1 个小节」', textOf(pane.querySelector('.wd-scope-chip')) === '含 1 个小节', textOf(pane.querySelector('.wd-scope-chip')))
   check('③ 右栏规划头不重复章节名，小节头也没有笔记数与编辑操作',

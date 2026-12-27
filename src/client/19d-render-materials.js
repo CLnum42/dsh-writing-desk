@@ -61,7 +61,8 @@
       // 本节（含下级）规划正文文字均为空时给一句引导：编辑入口只在 ② 大纲，这里只读查看
       const planEmpty = sections.every(sec => {
         try {
-          return !String(richDocToPlainText(boardPlanEnsureDoc(sec.node)) || '').trim()
+          const doc = boardPlanEnsureDoc(sec.node)
+          return !String(richDocToPlainText(doc) || '').trim() && !boardPlanHasInlineRef(doc)
         } catch { return !String(sec.node.plan || '').trim() }
       })
       const out = []
