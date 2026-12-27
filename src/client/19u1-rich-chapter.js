@@ -95,7 +95,7 @@ async function mountRichChapterEditor(chapter, host, opts = {}) {
         onPaste(payload, oldMarker) { try { return materializePastedComment(current, cid, payload, oldMarker) } catch { return 0 } },
       },
       onChatRefClick: (attrs) => { try { writingOpenChatRef(attrs && attrs.chatId) } catch { /* ignore */ } },
-      onAnnoRefClick: (attrs, _pos, ev) => { try { writingOpenAnnoRef(attrs, ev) } catch { /* ignore */ } },
+      onAnnoRefClick: (attrs, pos, ev) => { try { writingOpenAnnoRef(attrs, ev, { pos, getHandle: () => handle }) } catch { /* ignore */ } },
       onXrefClick: (attrs) => {
         if (!attrs || !attrs.targetId) return
         try { jumpToXrefTarget(attrs.targetId, attrs.label || '') } catch { /* ignore */ }
@@ -400,6 +400,7 @@ async function mountRichChapterEditor(chapter, host, opts = {}) {
         openCitationPeek(cite, {
           key: rawKey,
           label: cite.textContent || '',
+          onOpenDetail: k => { openDetailDrawer('ref', String(k || rawKey.split(/[;,]/)[0] || '').trim()) },
           onEdit: () => {
             const openPicker = (anchorEl, h2) => {
               const pos = locateRichEditorMarker(h2, anchorEl, 'citation')
@@ -428,8 +429,14 @@ async function mountRichChapterEditor(chapter, host, opts = {}) {
       if (!el) return
       const markerNum = Number(el.getAttribute('data-comment-marker'))
       const cmt = commentsOf(current).find(x => Number(x.marker) === markerNum)
-      if (cmt) openRichCommentPopover(el, handle, current, cmt, { renumberChapter: renumberRichChapter })
-      else activateRichCommentMarker(current, markerNum)
+      if (cmt) {
+        // 点一下先只读看注释原文；要改再点浮层里的「改注释」（与夹注「改这条引用」同层级）
+        openCommentPeek(el, {
+          chapter: current,
+          comment: cmt,
+          onEdit: () => openRichCommentPopover(el, handle, current, cmt, { renumberChapter: renumberRichChapter }),
+        })
+      } else activateRichCommentMarker(current, markerNum)
     })
     if (toolbar) toolbar.paint()
     else paintUnifiedBodyRichToolbar()
@@ -559,5 +566,10 @@ function onRichCiteClick(e) {
   const t = e.target
   const cite = t && t.closest ? t.closest('.wd-rd-cite[data-cite-key]') : null
   if (!cite || cite.closest('.wd-rich-pm') || cite.closest('.wd-comment-pop') || cite.closest('.wd-rich-ref-pop') || cite.closest('.wd-comment-cite-pop')) return
-  openCitationPeek(cite, { key: cite.getAttribute('data-cite-key') || '', label: cite.textContent || '' })
+  const rawKey = cite.getAttribute('data-cite-key') || ''
+  openCitationPeek(cite, {
+    key: rawKey,
+    label: cite.textContent || '',
+    onOpenDetail: k => { openDetailDrawer('ref', String(k || rawKey.split(/[;,]/)[0] || '').trim()) },
+  })
 }

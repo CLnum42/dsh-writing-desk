@@ -76,12 +76,12 @@ function boardPlanOpenNoteLink(attrs, context, event, fallbackEl) {
   const n = boardPlanFindNote(id)
   if (!n) { toast('这条笔记已不存在', 'warn'); return }
   if (context === 'material') {
-    // ③ 章节右栏：只读参考浮层就地预览，不切到 ②、不卸载编辑器；点「打开详情」才走原来的切页逻辑
     const anno = (() => { try { return isAnnotationNote(n) } catch { return false } })()
+    // ③ 章节右栏：只读参考浮层就地预览，不切到 ②、不卸载编辑器；「打开详情」进详情抽屉（仍在写作现场）
     openReferencePeek({
       kind: anno ? 'annotation' : 'note', attrs, note: n,
       anchorEl: boardPlanRefAnchor(event, fallbackEl),
-      onOpenDetail: () => openDetailInBoard('note', id),
+      onOpenDetail: () => openDetailDrawer(anno ? 'annotation' : 'note', id, { note: n }),
     })
     return
   }
@@ -89,7 +89,7 @@ function boardPlanOpenNoteLink(attrs, context, event, fallbackEl) {
 }
 
 /** 点击批注引用链接：在右栏打开它所属文献的批注笔记详情并定位到那一条（③ 章节右栏为只读参考浮层）。 */
-function boardPlanOpenAnnoLink(attrs, context, event, fallbackEl) {
+function boardPlanOpenAnnoLink(attrs, context, event, fallbackEl, edit) {
   const a = attrs || {}
   const lookupId = String(a.annotationId || a.noteId || '')
   if (!lookupId) return
@@ -99,10 +99,16 @@ function boardPlanOpenAnnoLink(attrs, context, event, fallbackEl) {
   const bookId = String(card.bookId || a.noteId || '')
   const annotationId = String(card.id || a.annotationId || '')
   if (context === 'material') {
+    const pickPos = edit && typeof edit.pos === 'number' ? edit.pos : -1
+    const pickHandle = edit && typeof edit.getHandle === 'function' ? edit.getHandle() : null
     openReferencePeek({
       kind: 'annotation', attrs, note: card,
       anchorEl: boardPlanRefAnchor(event, fallbackEl),
-      onOpenDetail: () => { openDetailInBoard('note', bookId, { anchor: annotationId }) },
+      onOpenDetail: () => openDetailDrawer('annotation', annotationId, { note: card }),
+      onSwap: pickPos >= 0 && pickHandle
+        ? () => { openAnnoRefPicker(boardPlanRefAnchor(event, fallbackEl), pickHandle, { pos: pickPos, attrs: a, buildAttrs: id => boardPlanAnnoAttrs(id, a) }) }
+        : null,
+      swapTitle: '在这条文献的其它批注里换一条（⌘Z 可撤销）',
     })
     return
   }
@@ -121,7 +127,7 @@ function boardPlanOpenChatLink(attrs, context, event, fallbackEl) {
     openReferencePeek({
       kind: 'chat', attrs, session: s,
       anchorEl: boardPlanRefAnchor(event, fallbackEl),
-      onOpenDetail: () => openDetailInBoard('chat', id),
+      onOpenDetail: () => openDetailDrawer('chat', id, { session: s }),
     })
     return
   }
@@ -508,7 +514,7 @@ function boardPlanMountHost(host, context) {
     },
     onNoteRefClick(attrs, nodePos, ev) { boardPlanOpenNoteLink(attrs, ctx, ev) },
     onChatRefClick(attrs, nodePos, ev) { boardPlanOpenChatLink(attrs, ctx, ev) },
-    onAnnoRefClick(attrs, nodePos, ev) { boardPlanOpenAnnoLink(attrs, ctx, ev) },
+    onAnnoRefClick(attrs, nodePos, ev) { boardPlanOpenAnnoLink(attrs, ctx, ev, null, { pos: nodePos, getHandle: () => entry && entry.handle }) },
     onCitationClick(attrs, nodePos, ev) { boardPlanOpenCitationLink(attrs, ctx, ev) },
   })
   if (!handle) {

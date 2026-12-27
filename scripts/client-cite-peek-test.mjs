@@ -77,14 +77,14 @@ const peekSrc = fs.readFileSync(path.join(clientDir, '19zd-reference-peek.js'), 
 const peekFactory = new Function(
   'S', 'h', 'ic', 'document', 'window', 'installRichPopoverDismiss', 'openExternal',
   'noteReadableText', 'noteSourceLabel', 'isZoteroSourcedNote', 'projectIsArchived', 'refTypeLabel',
-  'splitCiteKeys', 'openRefModal',
+  'splitCiteKeys', 'openRefModal', 'openDetailDrawer',
   peekSrc + '\nreturn { openReferencePeek, openCitationPeek, closeRefPeek };',
 )
 
 const splitKeys = raw => String(raw || '').split(/[;,]/).map(s => s.trim()).filter(Boolean)
 
 function makePeekHarness(refs) {
-  const calls = { ext: [], modal: [] }
+  const calls = { ext: [], modal: [], drawer: [] }
   const S = { data: { refs: refs || [] }, transient: { activeRefPeekCloser: null } }
   const doc = {
     body: { appendChild() {} },
@@ -97,6 +97,7 @@ function makePeekHarness(refs) {
     (kind, key) => { calls.ext.push({ kind, key }) },
     () => '', () => '', () => false, () => false, t => t || '文献',
     splitKeys, key => calls.modal.push(key),
+    (kind, id) => { calls.drawer.push({ kind, id }) },
   )
   return { S, api, calls }
 }
@@ -160,14 +161,14 @@ const REF_B = {
 const citeSrc = fs.readFileSync(path.join(clientDir, '19na2-board-plan-rich.js'), 'utf8')
 const citeFactory = new Function(
   'S', 'toast', 'splitCiteKeys', 'activateCitationReference', 'openReferencePeek', 'boardPlanRefAnchor',
-  'openRefModal', 'resetLibDetail', 'saveUiPrefs', 'render', 'refreshRegion', 'rootEl', 'flushLibDetailNote',
+  'openRefModal', 'resetLibDetail', 'saveUiPrefs', 'render', 'refreshRegion', 'rootEl', 'flushLibDetailNote', 'openDetailDrawer',
   citeSrc + '\nreturn { boardPlanOpenCitationLink };',
 )
 const REFS = [REF_A, REF_B]
 const splitCiteKeys = raw => String(raw || '').split(/[;,]/).map(s => s.trim()).filter(Boolean)
 
 function makeCiteHarness({ mode = 'write', noteView = 'board' } = {}) {
-  const calls = { peek: [], activate: [], modal: [], toast: [] }
+  const calls = { peek: [], activate: [], modal: [], drawer: [], toast: [] }
   const S = { data: { refs: REFS, project: { id: 'p1' } }, ui: { mode, noteView, libDetail: null, boardPoolKind: 'notes', rightOpen: true }, transient: { panePrefs: { right: true } } }
   const api = citeFactory(
     S,
@@ -178,6 +179,7 @@ function makeCiteHarness({ mode = 'write', noteView = 'board' } = {}) {
     (ev, fallback) => fallback || (ev && ev.target) || null,
     key => calls.modal.push(key),
     () => {}, () => {}, () => {}, () => {}, null, () => {},
+    (kind, id) => { calls.drawer.push({ kind, id }) },
   )
   return { S, api, calls }
 }
@@ -194,8 +196,8 @@ function makeCiteHarness({ mode = 'write', noteView = 'board' } = {}) {
       && Array.isArray(p.refs) && p.refs.length === 1 && p.refs[0].key === 'FREUD1923'
       && p.label === '（Freud, 1923）' && p.anchorEl === citeEl
       && calls.activate.length === 0 && calls.modal.length === 0)
-  check('③ 右栏：浮层「打开详情」落到文献详情弹窗（只在这里弹整窗）',
-    typeof p.onOpenDetail === 'function' && (p.onOpenDetail(), calls.modal.length === 1 && calls.modal[0] === 'FREUD1923'))
+  check('③ 右栏：浮层「打开详情」就地开详情抽屉（不换视图、不弹整窗）',
+    typeof p.onOpenDetail === 'function' && (p.onOpenDetail(), calls.modal.length === 0 && calls.drawer.length === 1 && calls.drawer[0].kind === 'ref' && calls.drawer[0].id === 'FREUD1923'))
 }
 
 {
@@ -240,12 +242,16 @@ function makeCiteHarness({ mode = 'write', noteView = 'board' } = {}) {
 
 {
   const { api, calls } = makePeekHarness([REF_A, REF_B])
-  const el = api.openCitationPeek(makeEl('span'), { key: 'FREUD1923, VENUTI1995', label: '(Freud 1923; Venuti 1995)' })
+  const el = api.openCitationPeek(makeEl('span'), {
+    key: 'FREUD1923, VENUTI1995', label: '(Freud 1923; Venuti 1995)',
+    onOpenDetail: k => calls.drawer.push({ kind: 'ref', id: k || 'FREUD1923' }),
+  })
   check('正文夹注统一入口：合引按逗号 / 分号拆成多篇，浮层逐篇列出',
     findByClass(el, 'wd-ref-peek-citerow').length === 2 && textOf(el).includes('合引 2 篇'))
   const open = findByClass(el, 'wd-ref-peek-open')[0]
   open.onClick({ stopPropagation() {} })
-  check('正文夹注浮层「打开详情」：默认落到文献详情弹窗（传首篇 key）', calls.modal.length === 1 && calls.modal[0] === 'FREUD1923')
+  check('正文夹注浮层「打开详情」：默认就地开文献详情抽屉（传首篇 key，不弹整窗）',
+    calls.modal.length === 0 && calls.drawer.length === 1 && calls.drawer[0].kind === 'ref' && calls.drawer[0].id === 'FREUD1923')
 }
 
 {

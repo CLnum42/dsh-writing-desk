@@ -20,7 +20,7 @@ function boardPlanOpenCitationLink(attrs, context, event, fallbackEl) {
       refs: valid.map(k => refs.find(r => String(r.key) === k)).filter(Boolean),
       label,
       anchorEl,
-      onOpenDetail: key => openRefModal(String(key || valid[0])),
+      onOpenDetail: key => openDetailDrawer('ref', String(key || valid[0])),
     })
     return
   }

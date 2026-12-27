@@ -3524,15 +3524,25 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   const refOpenBtn = refPop && refPop.querySelector('[data-ref-peek-detail]')
   if (refOpenBtn) fire(refOpenBtn, 'click', { target: refOpenBtn })
   await sleep(80)
+  const refDrawer = doc.body.querySelector('.wd-ddrawer-wrap')
+  check('点参考浮层「打开详情」：就地侧滑笔记详情抽屉（不换视图、不丢章节现场）',
+    !doc.body.querySelector('.wd-ref-peek') && !!refDrawer
+      && S.ui.mode === 'write' && S.ui.matTab === 'plan' && !S.ui.libDetail
+      && !!host.querySelector('.wd-materials') && !host.querySelector('.wd-org-pool.detail')
+      && textOf(refDrawer).includes('已挂的笔记'),
+    { drawer: !!refDrawer, mode: S.ui.mode, detail: S.ui.libDetail })
+  client.closeDetailDrawer && client.closeDetailDrawer(); await sleep(20)
+  // ② 大纲右栏的统一详情卡仍由 ② 自己的入口打开，这里直接开它来核对页面细节
+  S.ui.mode = 'library'; S.ui.noteView = 'board'; S.ui.boardPoolKind = 'notes'
+  await client.openLibDetail('note', 'n1'); await sleep(80); client.render(); await sleep(20)
   const noteDetail = host.querySelector('.wd-org-pool.detail .wd-lib-detail[data-detail-kind="note"]')
   const noteTitle = noteDetail && noteDetail.querySelector('.wd-note-title-input')
-  check('点参考浮层「打开详情」：离开章节切到 ② 大纲，把统一笔记详情卡打开在右栏材料池（③ 不再内嵌详情）',
-    !doc.body.querySelector('.wd-ref-peek')
-      && S.ui.mode === 'library' && S.ui.noteView === 'board' && S.ui.boardPoolKind === 'notes'
+  check('② 大纲右栏统一详情卡：在右栏材料池里打开笔记详情（③ 不再内嵌详情）',
+    S.ui.mode === 'library' && S.ui.noteView === 'board' && S.ui.boardPoolKind === 'notes'
       && !!S.ui.libDetail && S.ui.libDetail.kind === 'note' && S.ui.libDetail.id === 'n1'
       && !!host.querySelector('.wd-org-pool.detail') && !host.querySelector('.wd-materials')
       && !!noteDetail && !!noteTitle && String(noteTitle.value || '').includes('已挂的笔记'),
-    { mode: S.ui.mode, matTab: S.ui.matTab, detail: S.ui.libDetail, detailEl: !!noteDetail })
+    { mode: S.ui.mode, detail: S.ui.libDetail, detailEl: !!noteDetail })
   const backBtn = host.querySelector('.wd-org-pool.detail .wd-pane-title.wd-pane-back')
   check('② 右栏详情：栏头最左边的「素材」本身就是返回按钮（带 ← 图标、提示返回素材列表），不再有单独的返回箭头',
     !!backBtn && textOf(backBtn) === '素材' && /返回素材列表/.test(backBtn.getAttribute('aria-label') || '')
@@ -3655,13 +3665,14 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   const refOpen3 = refPop3 && refPop3.querySelector('[data-ref-peek-detail]')
   if (refOpen3) fire(refOpen3, 'click', { target: refOpen3 })
   await sleep(120)
-  const detailFull = host.querySelector('.wd-org-pool.detail .wd-lib-detail[data-detail-kind="note"]')
-  const detailFullBody = detailFull && detailFull.querySelector('.wd-note-body')
+  const detailDrawer = doc.body.querySelector('.wd-ddrawer-wrap')
+  const detailFullBody = detailDrawer && detailDrawer.querySelector('.wd-ddrawer-body')
   const n1AfterFull = S.data.notes.find(x => x.id === 'n1')
-  check('R5 C5：点「打开详情」才按需取回全文，在 ② 大纲右栏详情卡渲染全文（无「正在读取全文…」占位）',
-    S.ui.mode === 'library' && S.ui.noteView === 'board' && S.ui.libDetail && S.ui.libDetail.id === 'n1' && n1AfterFull.content === '从章节链接打开时按需加载的整条全文。'
-      && !!detailFullBody && !host.querySelector('.wd-empty') && !/正在读取全文/.test(textOf(host)),
-    { mode: S.ui.mode, detail: S.ui.libDetail, content: n1AfterFull.content, body: !!detailFullBody, empty: /正在读取全文/.test(textOf(host)) })
+  check('R5 C5：点「打开详情」才按需取回全文，就地侧滑详情抽屉渲染全文（不换视图、无「正在读取全文…」占位）',
+    !!detailDrawer && S.ui.mode === 'write' && !S.ui.libDetail && n1AfterFull.content === '从章节链接打开时按需加载的整条全文。'
+      && !!detailFullBody && textOf(detailDrawer).includes('从章节链接打开时按需加载的整条全文。') && !/正在读取全文/.test(textOf(detailDrawer)),
+    { mode: S.ui.mode, detail: S.ui.libDetail, content: n1AfterFull.content, body: !!detailFullBody, empty: /正在读取全文/.test(textOf(detailDrawer)) })
+  client.closeDetailDrawer && client.closeDetailDrawer(); await sleep(20)
   S.ui.libDetail = null
   S.ui.mode = 'write'; S.ui.matTab = 'plan'
   S.transient.libDetailState = null
@@ -5224,11 +5235,12 @@ function cardsBeforeProjects(home) {
       && !/btn\('refs'/.test(bodySrc) && !/btn\('checks'/.test(bodySrc))
   const actMatSrc = readClientFile('14-actions-materials.js')
   const chRichSrc = readClientFile('19u1-rich-chapter.js')
-  const litSrc = readClientFile('19d-render-materials.js')
+  // 素材右栏实现已被拆分：文献条目 / 拖拽 / 点开详情在 19d1，页签壳仍在 19d，两处合并核对
+  const litSrc = readClientFile('19d-render-materials.js') + '\n' + readClientFile('19d1-render-materials.js')
   check('P13 正文引用批注走结构化 anno_ref：行内「引用」与拖入都插 anno_ref，正文批注引用点击接 writingOpenAnnoRef；文献批注页拖文献插夹注、点文献看批注',
     /insertRichEditorMarker\(handle, 'anno_ref', attrs\)/.test(actMatSrc)
       && /insertRichEditorMarker\(handle, 'anno_ref', attrs, pos\)/.test(chRichSrc)
-      && /onAnnoRefClick: \(attrs, _pos, ev\) => \{ try \{ writingOpenAnnoRef\(attrs, ev\) \}/.test(chRichSrc)
+      && /onAnnoRefClick: \(attrs, pos, ev\) => \{ try \{ writingOpenAnnoRef\(attrs, ev, \{ pos, getHandle: \(\) => handle \}\) \}/.test(chRichSrc)
       && /function writingOpenAnnoRef\(/.test(readClientFile('19zi-writing-chats.js'))
       && /startMaterialDrag\(e, 'ref', r\)/.test(litSrc) && /startMaterialDrag\(e, 'annotation', card\)/.test(litSrc)
       && /S\.transient\.matRefKey = key/.test(litSrc) && /openRefModal\(ref\.key\)/.test(litSrc))
@@ -9385,7 +9397,8 @@ function cardsBeforeProjects(home) {
   {
     const cssScopeSrc = ['01a-styles.js', '01d-styles-paper-rich.js'].map(n => fs.readFileSync(path.join(dir, n), 'utf8')).join('\n')
     check('选择器 / 来源面板 / 引用悬浮预览 / AI 写作 body 浮层纳入 WD_TOKEN_SCOPE 并补盒模型 / 字体继承（否则背景透明、排版散架）',
-      /WD_TOKEN_SCOPE = '[^']*\.wd-aw-picker[^']*\.wd-aw-sources[^']*\.wd-aw-cite-pop[^']*\.wd-aiw-backdrop'/.test(cssScopeSrc)
+      /WD_TOKEN_SCOPE = '[^']*\.wd-aw-picker[^']*\.wd-aw-sources[^']*\.wd-aw-cite-pop[^']*\.wd-aiw-backdrop[^']*'/.test(cssScopeSrc)
+        && /\.wd-ddrawer-wrap, \.wd-anno-picker'$/.test(cssScopeSrc.trim().split('\n').find(l => l.includes('WD_TOKEN_SCOPE =')) || '')
         && /\.wd-aw-picker, \.wd-aw-picker \* \{ box-sizing: border-box; \}/.test(cssScopeSrc)
         && /\.wd-aw-sources, \.wd-aw-sources \* \{ box-sizing: border-box; \}/.test(cssScopeSrc)
         && /\.wd-aw-cite-pop, \.wd-aw-cite-pop \* \{ box-sizing: border-box; \}/.test(cssScopeSrc)

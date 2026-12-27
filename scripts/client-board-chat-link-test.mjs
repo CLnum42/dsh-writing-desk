@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url'
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const fileSrc = fs.readFileSync(path.join(root, 'src', 'client', '19na1-board-plan-rich.js'), 'utf8')
 const factory = new Function(
-  'S', 'libChatsWorkspace', 'openDetailInBoard', 'openLibDetail', 'saveUiPrefs', 'refreshRegion', 'toast', 'openReferencePeek',
+  'S', 'libChatsWorkspace', 'openDetailDrawer', 'openLibDetail', 'saveUiPrefs', 'refreshRegion', 'toast', 'openReferencePeek',
   `${fileSrc}\nreturn { boardPlanOpenChatLink }`,
 )
 
@@ -23,7 +23,7 @@ function check(name, cond, detail) {
 }
 
 function makeHarness() {
-  const calls = { openLib: [], openInBoard: [], refPeek: [], toast: [], savePrefs: 0, refresh: 0 }
+  const calls = { openLib: [], drawer: [], refPeek: [], toast: [], savePrefs: 0, refresh: 0 }
   const S = {
     data: { project: { id: 'p1' } },
     ui: {
@@ -35,7 +35,7 @@ function makeHarness() {
   const api = factory(
     S,
     () => ({ sessions: [{ id: 's1', title: '讨论提纲' }] }),
-    (kind, id) => { calls.openInBoard.push({ kind, id }) },
+    (kind, id, opts) => { calls.drawer.push({ kind, id, opts }) },
     async (kind, id, opts) => {
       // openLibDetail 内部会先 flushLibDetailNote() 再换详情；这里记录调用时旧详情仍在，证明没被绕过
       calls.openLib.push({ kind, id, opts, prev: S.ui.libDetail && S.ui.libDetail.kind + ':' + S.ui.libDetail.id })
@@ -71,12 +71,12 @@ function makeHarness() {
   const peek = calls.refPeek[0]
   check('章节右栏规划点对话链接：先弹只读参考浮层（不直接走详情）',
     calls.refPeek.length === 1 && !!peek && peek.kind === 'chat' && peek.session && peek.session.id === 's1'
-      && calls.openInBoard.length === 0 && calls.openLib.length === 0 && S.ui.libDetail.kind === 'note',
+      && calls.drawer.length === 0 && calls.openLib.length === 0 && S.ui.libDetail.kind === 'note',
     calls)
   if (peek && typeof peek.onOpenDetail === 'function') peek.onOpenDetail()
-  check('浮层里点「打开详情」：走 openDetailInBoard（③ 就地开在右栏 / ④ 切到 ② 右栏对话池）',
-    calls.openInBoard.length === 1 && calls.openInBoard[0].kind === 'chat' && calls.openInBoard[0].id === 's1'
-      && calls.openLib.length === 0,
+  check('浮层里点「打开详情」：就地侧滑对话详情抽屉（不换视图、不开 ② 详情卡）',
+    calls.drawer.length === 1 && calls.drawer[0].kind === 'chat' && calls.drawer[0].id === 's1'
+      && calls.openLib.length === 0 && S.ui.libDetail.kind === 'note',
     calls)
 }
 
@@ -95,7 +95,7 @@ function makeHarness() {
   const { S, api, calls } = makeHarness()
   api.boardPlanOpenChatLink({}, 'board')
   check('缺 chatId：忽略且不产生任何调用',
-    calls.toast.length === 0 && calls.openLib.length === 0 && calls.openInBoard.length === 0
+    calls.toast.length === 0 && calls.openLib.length === 0 && calls.drawer.length === 0
       && S.ui.libDetail.kind === 'note',
     calls)
 }

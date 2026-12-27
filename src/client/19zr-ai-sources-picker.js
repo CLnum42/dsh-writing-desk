@@ -347,5 +347,5 @@
       el.style.position = 'fixed'
       el.style.left = '24px'
       el.style.top = '72px'
-      el.style.zIndex = '920'
+      el.style.zIndex = String(WD_Z.aiInner)
     }

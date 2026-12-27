@@ -2,7 +2,7 @@
 
     /* 令牌作用域：凡是挂在 document.body 上的浮层（菜单 / 引用选择器 / 选中工具条 / AI 浮层 / 弹层 / 提示条）
        都必须列在这里，否则 var(--wd-*) 解析失败 → 背景透明、边框消失、字号回退（浮层会「透字」）。 */
-    const WD_TOKEN_SCOPE = '.wd-root, .wd-app, .wd-overlay, .wd-toasts, .wd-menu, .wd-citepicker, .wd-selbar, .wd-aipop, .wd-rich-cite-pop, .wd-inline-cite, .wd-comment-cite-pop, .wd-comment-pop, .wd-table-menu, .wd-rich-tool-menu, .wd-drop-caret, .wd-drop-hint, .wd-drag-ghost, .wd-caption-editor, .wd-filter-pop, .wd-lint-pop, .wd-ref-peek, .wd-aw-picker, .wd-aw-sources, .wd-aw-cite-pop, .wd-aiw-backdrop'
+    const WD_TOKEN_SCOPE = '.wd-root, .wd-app, .wd-overlay, .wd-toasts, .wd-menu, .wd-citepicker, .wd-selbar, .wd-aipop, .wd-rich-cite-pop, .wd-inline-cite, .wd-comment-cite-pop, .wd-comment-pop, .wd-table-menu, .wd-rich-tool-menu, .wd-drop-caret, .wd-drop-hint, .wd-drag-ghost, .wd-caption-editor, .wd-filter-pop, .wd-lint-pop, .wd-ref-peek, .wd-aw-picker, .wd-aw-sources, .wd-aw-cite-pop, .wd-aiw-backdrop, .wd-ddrawer-wrap, .wd-anno-picker'
     const WD_SCOPE_LIST = WD_TOKEN_SCOPE.split(',').map(s => s.trim()).filter(Boolean)
     /* 深色「灯下墨」：只覆盖基础令牌；soft / ring / fill 等派生色用 color-mix() 自动跟随。
        两处引用同一份令牌：宿主判定为深色时走 [data-wd-theme="dark"]，宿主未提供 --dsw-alias-* 时退回系统偏好。 */
@@ -183,6 +183,23 @@ ${WD_TOKEN_SCOPE} {
   --wd-paper-px: 56px;
   --wd-paper-pt: 40px;
   --wd-paper-pb: 60px;
+  /* 层序令牌：跨区域的浮层 / 弹窗 / 面板只按语义取令牌，不再写数字（数值与 01-constants.js 的 WD_Z 同步，护栏测试比对）。
+     内容区内部的局部堆叠（定位父容器里的 1–9）不进这张表，也不参与比较。 */
+  --wd-z-panel: 40;      /* 贴边面板 / 抽屉外壳（修订历史） */
+  --wd-z-ai: 50;         /* AI 浮层外壳（写作 AI 面板 / AI 抽屉 / 助手工作区） */
+  --wd-z-ai-inner: 52;   /* AI 浮层内部面板（来源选择器、任务菜单） */
+  --wd-z-modal: 60;      /* 整窗弹窗；叠加时每层 +2（05-modal.js） */
+  --wd-z-filter: 70;     /* 筛选浮层 */
+  --wd-z-menu: 72;       /* 菜单 */
+  --wd-z-selbar: 74;     /* 选区工具条 / AI 小浮层 */
+  --wd-z-picker: 76;     /* 引用选择器 / 批注选择器 */
+  --wd-z-caption: 80;    /* 题注编辑 */
+  --wd-z-comment: 82;    /* 注释浮层 */
+  --wd-z-subpop: 84;     /* 浮层里的浮层（引用编辑、表格菜单、拖拽影子） */
+  --wd-z-inline: 86;     /* 行内引用 / 拖拽落点 */
+  --wd-z-peek: 88;       /* 只读参考浮层 / 详情抽屉 */
+  --wd-z-lint: 90;       /* 检查浮层 / AI 引用浮层 */
+  --wd-z-toast: 96;      /* 提示条，永远最上 */
   /* 间距标尺：元素内 padding 用 s-2/s-3，组间 gap 用 s-2/s-3，分区之间 s-4/s-6，页面留白 s-8 以上。 */
   --wd-s-1: 4px;
   --wd-s-2: 8px;
@@ -232,7 +249,7 @@ ${WD_DARK_SCOPE} {${WD_DARK_TOKENS}}
 }
 .wd-app { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--wd-canvas); }
 /* 3.1 跳到正文：skip link 平时移出视口，首次 Tab 聚焦时出现在顶栏中央；回车把焦点交给当前章节正文 */
-.wd-skip-link { position: fixed; top: var(--wd-s-u6); left: 50%; z-index: 200; transform: translate(-50%, -300%); padding: var(--wd-s-u6) var(--wd-s-u14); border-radius: var(--wd-r-sm); background: var(--wd-accent); color: var(--wd-on-accent); font-size: var(--wd-fs-sm); font-weight: 600; text-decoration: none; box-shadow: var(--wd-shadow-menu); }
+.wd-skip-link { position: fixed; top: var(--wd-s-u6); left: 50%; z-index: var(--wd-z-toast); transform: translate(-50%, -300%); padding: var(--wd-s-u6) var(--wd-s-u14); border-radius: var(--wd-r-sm); background: var(--wd-accent); color: var(--wd-on-accent); font-size: var(--wd-fs-sm); font-weight: 600; text-decoration: none; box-shadow: var(--wd-shadow-menu); }
 .wd-skip-link:focus, .wd-skip-link:focus-visible { transform: translate(-50%, 0); outline: 2px solid var(--wd-accent); outline-offset: 2px; }
 .wd-iconbtn.on { color: var(--wd-accent); background: var(--wd-accent-soft); }
 .wd-app * { box-sizing: border-box; }
@@ -595,14 +612,14 @@ body.wd-col-resizing iframe, body.wd-col-resizing textarea { pointer-events: non
 /* 纸面：白底 + 1px 细边 + 极轻阴影，与两侧浅灰侧栏分出层级；宽度上限由 --wd-paper-max 控制，超出居中留白。 */
 .wd-draft-wrap { position: relative; flex: 1; min-height: 120px; width: 100%; max-width: var(--wd-paper-max); margin: 0 auto; display: flex; flex-direction: column; border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-md); overflow: hidden; background: var(--wd-bg); box-shadow: var(--wd-shadow-paper); }
 /* 选中文字浮动工具条：跟着选区走，不占正文上方的高度。 */
-.wd-selbar { position: fixed; z-index: 10072; display: flex; align-items: center; gap: var(--wd-s-1); padding: var(--wd-s-1) var(--wd-s-u5); background: var(--wd-panel); border: 1px solid var(--wd-border); border-radius: var(--wd-r-md); box-shadow: var(--wd-shadow-pop); }
+.wd-selbar { position: fixed; z-index: var(--wd-z-selbar); display: flex; align-items: center; gap: var(--wd-s-1); padding: var(--wd-s-1) var(--wd-s-u5); background: var(--wd-panel); border: 1px solid var(--wd-border); border-radius: var(--wd-r-md); box-shadow: var(--wd-shadow-pop); }
 .wd-selbar .wd-btn { white-space: nowrap; }
 .wd-selbar-count { padding: 0 var(--wd-s-u5); font-size: var(--wd-fs-micro); color: var(--wd-text3); white-space: nowrap; }
 .wd-selbar.prompt { padding: var(--wd-s-u5) var(--wd-s-u6); }
 .wd-selbar.prompt > svg { flex: none; margin-left: var(--wd-s-u3); color: var(--wd-text3); }
 .wd-selbar-input { width: 320px; max-width: 46vw; height: 28px; font-size: var(--wd-fs-pane); }
 /* 章节头 ✦ AI 浮层：模型 + 要求 + 生成 / 续写，点完即收。 */
-.wd-aipop { position: fixed; z-index: 10072; width: 368px; max-width: 92vw; display: flex; flex-direction: column; gap: var(--wd-s-2); padding: var(--wd-s-u10); background: var(--wd-panel); border: 1px solid var(--wd-border); border-radius: var(--wd-r-md); box-shadow: var(--wd-shadow-pop); }
+.wd-aipop { position: fixed; z-index: var(--wd-z-selbar); width: 368px; max-width: 92vw; display: flex; flex-direction: column; gap: var(--wd-s-2); padding: var(--wd-s-u10); background: var(--wd-panel); border: 1px solid var(--wd-border); border-radius: var(--wd-r-md); box-shadow: var(--wd-shadow-pop); }
 .wd-aipop-row { display: flex; align-items: center; gap: var(--wd-s-2); }
 .wd-aipop-row .wd-select { flex: 1; min-width: 0; max-width: none; width: auto; }
 .wd-aipop-label { flex: none; font-size: var(--wd-fs-pane); color: var(--wd-text2); }

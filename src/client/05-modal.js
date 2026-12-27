@@ -63,7 +63,7 @@
       const titleId = 'wd-modal-title-' + (++S.transient.modalSeq)
       const overlay = h('div', {
         class: 'wd-overlay',
-        style: { zIndex: String(10050 + modalStack.length * 2) },
+        style: { zIndex: String(WD_Z.modal + modalStack.length * 2) },
         onMousedown: e => { if (e.target === overlay) closeModal() },
       },
         h('div', { class: 'wd-modal', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': titleId, tabindex: '-1', style: { width: width + 'px' } },

@@ -230,7 +230,7 @@ function check(name, cond, extra) {
       && !/buildWritingChatsBody/.test(mats) && !/tabBtn\('chats'/.test(mats)
       && !/btn\('chats'/.test(bodyFlow) && /btn\('cites', '引用'/.test(bodyFlow) && /btn\('comments', '注释'/.test(bodyFlow)
       && /onChatRefClick: \(attrs\) => \{ try \{ writingOpenChatRef\(attrs && attrs\.chatId\) \}/.test(ed1)
-      && /onAnnoRefClick: \(attrs, _pos, ev\) => \{ try \{ writingOpenAnnoRef\(attrs, ev\) \}/.test(ed1)
+      && /onAnnoRefClick: \(attrs, pos, ev\) => \{ try \{ writingOpenAnnoRef\(attrs, ev, \{ pos, getHandle: \(\) => handle \}\) \}/.test(ed1)
       && /await assistantStudioOpen\(sid\)/.test(libChats) && !/if \(!assistantV2State\.open\) assistantV2State\.open = true/.test(libChats)
       && /boardPoolKind/.test(shell))
   check('B2：规划搜索跳到命中处时，脉冲加在编辑器真实的查找高亮（.wd-find-hit.is-active）或本节外框上，不引用不存在的类名',
@@ -291,7 +291,7 @@ function check(name, cond, extra) {
         && /const cite = e\.target && e\.target\.closest \? e\.target\.closest\('\.wd-rd-cite\[data-cite-key\]'\) : null[\s\S]{0,400}openCitationPeek\(cite, \{/.test(ch)
         && !/openRichReferencePicker\(cite, handle, current, \{ pos, key: rawKey/.test(ch))
     check('正文夹注浮层：有「改这条引用」才进编辑引用选择器（先关浮层，按 DOM 重新定位）',
-      /kind === 'citation' && typeof o\.onEdit === 'function'/.test(peek) && peek.includes('改这条引用')
+      /typeof o\.onEdit === 'function'/.test(peek) && peek.includes('改这条引用')
         && /onEdit: \(\) => \{[\s\S]{0,900}openRichReferencePicker\(anchorEl, h2, current/.test(ch)
         && /locateRichEditorMarker\(h2, anchorEl, 'citation'\)/.test(ch))
     check('编辑器外的文献引用（注释卡片 / 只读摘要）：也走 openCitationPeek，不再整窗弹文献详情',

@@ -11,7 +11,7 @@ function writingOpenChatRef(chatId) {
 }
 
 /** 正文档内的批注引用链接：点击弹只读参考预览，「打开详情」切到 ② 大纲右栏的批注详情卡。 */
-function writingOpenAnnoRef(attrs, ev) {
+function writingOpenAnnoRef(attrs, ev, edit) {
   const a = attrs || {}
   const aid = String(a.annotationId || '')
   const bid = String(a.noteId || '')
@@ -22,10 +22,18 @@ function writingOpenAnnoRef(attrs, ev) {
   const bookId = String(card.bookId || bid || '')
   const anchorId = String(card.id || aid || '')
   const anchorEl = ev && ev.target && ev.target.closest ? ev.target.closest('.wd-rd-anno') : null
+  // 「换一条批注」需要节点位置与该编辑器：正文直接给，规划稿经 getHandle 延迟取
+  const pickPos = edit && typeof edit.pos === 'number' ? edit.pos : -1
+  const pickHandle = edit && typeof edit.getHandle === 'function' ? edit.getHandle() : null
   try {
     openReferencePeek({
       kind: 'annotation', attrs: a, note: card, anchorEl,
-      onOpenDetail: () => { try { void openDetailInBoard('note', bookId, { anchor: anchorId }) } catch { /* ignore */ } },
+      onOpenDetail: () => openDetailDrawer('annotation', anchorId, { note: card }),
+      onSwap: pickPos >= 0 && pickHandle
+        ? () => { openAnnoRefPicker(anchorEl, pickHandle, { pos: pickPos, attrs: a, buildAttrs: id => boardPlanAnnoAttrs(id, a) }) }
+        : null,
+      swapLabel: '换一条批注',
+      swapTitle: '在这条文献的其它批注里换一条（⌘Z 可撤销）',
     })
   } catch { try { void openDetailInBoard('note', bookId, { anchor: anchorId }) } catch { /* ignore */ } }
 }

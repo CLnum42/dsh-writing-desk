@@ -11,6 +11,26 @@
     const MODEL_KEY = 'wd:model'
     const MODELS_CACHE_KEY = 'wd:models'
 
+    /* 层序数值的唯一 JS 出处：z-index 不接受 calc()，需要动态叠加的脚本（整窗弹窗、兜底定位）用这里的数字。
+       数值必须与 01a-styles.js 的 --wd-z-* 一致（scripts/client-layer-test.mjs 比对）。 */
+    const WD_Z = {
+      panel: 40,
+      ai: 50,
+      aiInner: 52,
+      modal: 60,
+      filter: 70,
+      menu: 72,
+      selbar: 74,
+      picker: 76,
+      caption: 80,
+      comment: 82,
+      subpop: 84,
+      inline: 86,
+      peek: 88,
+      lint: 90,
+      toast: 96,
+    }
+
     /** 4.5 章节标题上限 60 字（按字符计）；chapterTitleLen 先把折行空白归一。 */
     const CHAPTER_TITLE_MAX = 60
     const chapterTitleLen = str => Array.from(String(str || '').replace(/\s+/g, ' ').trim()).length

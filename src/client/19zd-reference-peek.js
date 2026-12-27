@@ -103,18 +103,30 @@ function refPeekCiteTitle(refs, attrs) {
   return raw ? `未匹配的文献（${raw}）` : '文献引用'
 }
 
+/** 注释浮层的标题：优先「注释 N」，再挂注释首行，便于分辨。 */
+function refPeekCommentTitle(o) {
+  const c = (o && o.comment) || null
+  const num = Number(c && c.marker)
+  const head = Number.isFinite(num) && num > 0 ? `注释 ${num}` : '注释'
+  const text = String((o && o.commentText) || '').replace(/\s+/g, ' ').trim()
+  if (!text) return head
+  return `${head} · ${text.length > 40 ? text.slice(0, 40) + '…' : text}`
+}
+
 function openReferencePeek(opts) {
   const o = opts || {}
-  const kind = o.kind === 'chat' || o.kind === 'annotation' || o.kind === 'citation' ? o.kind : 'note'
+  const kind = o.kind === 'chat' || o.kind === 'annotation' || o.kind === 'citation' || o.kind === 'comment' ? o.kind : 'note'
   const attrs = o.attrs || {}
   const n = o.note || null
   const session = o.session || null
   closeRefPeek()
 
   const citeRefs = kind === 'citation' && Array.isArray(o.refs) ? o.refs.filter(Boolean) : []
-  const kindLabel = kind === 'chat' ? '对话' : kind === 'annotation' ? '批注'
+  const kindLabel = kind === 'chat' ? '对话' : kind === 'annotation' ? '批注' : kind === 'comment' ? '注释'
     : kind === 'citation' ? (citeRefs.length > 1 ? `合引 ${citeRefs.length} 篇` : '文献') : '笔记'
-  const title = kind === 'citation' ? refPeekCiteTitle(citeRefs, attrs) : refPeekNodeTitle(kind, n, attrs, session)
+  const title = kind === 'citation' ? refPeekCiteTitle(citeRefs, attrs)
+    : kind === 'comment' ? refPeekCommentTitle(o)
+    : refPeekNodeTitle(kind, n, attrs, session)
   const meta = []
   const sections = []
   let hint = ''
@@ -217,6 +229,18 @@ function openReferencePeek(opts) {
       ))
       hint = '合引的每一篇都可以单独打开详情'
     }
+  } else if (kind === 'comment') {
+    // 注释上标：点一下先只读看，改注释走浮层里的「改注释」（与夹注「改这条引用」同一口径）
+    const c = o.comment || null
+    const num = Number(c && c.marker)
+    meta.push(h('span', { class: 'wd-ref-peek-pill' }, kindLabel))
+    if (Number.isFinite(num) && num > 0) meta.push(h('span', { class: 'wd-ref-peek-page' }, `第 ${num} 条`))
+    const ex = refPeekClip(String(o.commentText || ''), 520)
+    sections.push(h('div', { class: 'wd-ref-peek-sec' },
+      h('div', { class: 'wd-ref-peek-k' }, '注释原文'),
+      h('div', { class: 'wd-ref-peek-text' }, ex.text || '（这条注释还没有内容）'),
+    ))
+    if (ex.clipped) hint = '已截断 · 点「改注释」看全文并编辑'
   } else {
     meta.push(h('span', { class: 'wd-ref-peek-pill' }, kindLabel))
     let source = ''
@@ -272,20 +296,31 @@ function openReferencePeek(opts) {
     ),
     h('div', { class: 'wd-ref-peek-foot' },
       external,
-      kind === 'citation' && typeof o.onEdit === 'function' ? h('button', {
-        type: 'button', class: 'wd-btn wd-btn-sm wd-ref-peek-edit',
-        title: '修改这条夹注引用的文献 / 页码 / 前后文字',
+      // 「改」永远是浮层里的显式按钮：夹注 → 改这条引用；批注引用 → 换一条批注；注释 → 改注释
+      typeof o.onEdit === 'function' ? h('button', {
+        type: 'button', class: 'wd-btn wd-btn-sm wd-ref-peek-edit' + (kind === 'comment' ? ' wd-btn-primary' : ''),
+        title: String(o.editTitle || ''),
         dataset: { refPeekEdit: '1' },
         onClick: e => {
           if (e && e.stopPropagation) e.stopPropagation()
           closeRefPeek()
           try { o.onEdit() } catch { /* ignore */ }
         },
-      }, ic('pen', 12), '改这条引用') : null,
+      }, ic('pen', 12), String(o.editLabel || '修改')) : null,
+      typeof o.onSwap === 'function' ? h('button', {
+        type: 'button', class: 'wd-btn wd-btn-sm wd-ref-peek-edit',
+        title: String(o.swapTitle || '换一条批注'),
+        dataset: { refPeekSwap: '1' },
+        onClick: e => {
+          if (e && e.stopPropagation) e.stopPropagation()
+          closeRefPeek()
+          try { o.onSwap() } catch { /* ignore */ }
+        },
+      }, ic('refresh', 12), String(o.swapLabel || '换一条批注')) : null,
       h('span', { class: 'grow' }),
-      h('button', {
+      kind === 'comment' || typeof o.onOpenDetail !== 'function' ? null : h('button', {
         type: 'button', class: 'wd-btn wd-btn-sm wd-btn-primary wd-ref-peek-open',
-        title: kind === 'citation' ? '打开完整文献详情' : '到 ② 大纲右栏打开完整详情',
+        title: kind === 'citation' ? '就地打开文献详情抽屉（不离开当前视图）' : '就地打开详情抽屉（不离开当前视图）',
         dataset: { refPeekDetail: '1' },
         onClick: e => {
           if (e && e.stopPropagation) e.stopPropagation()
@@ -375,8 +410,9 @@ function openCitationPeek(anchorEl, opts = {}) {
     anchorEl: anchorEl || null,
     prefer: o.prefer || 'side',
     onEdit: typeof o.onEdit === 'function' ? o.onEdit : null,
-    onOpenDetail: typeof o.onOpenDetail === 'function'
-      ? o.onOpenDetail
-      : (key => { try { openRefModal(String(key || (refs[0] && refs[0].key) || raw)) } catch { /* ignore */ } }),
+    editLabel: '改这条引用',
+    editTitle: '修改这条夹注引用的文献 / 页码 / 前后文字',
+    // 「打开详情」的落点由调用方决定（详情抽屉 openDetailDrawer），本模块不反向依赖它
+    onOpenDetail: typeof o.onOpenDetail === 'function' ? o.onOpenDetail : null,
   })
 }

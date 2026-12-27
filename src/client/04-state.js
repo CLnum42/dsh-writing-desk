@@ -230,6 +230,8 @@
         activeCommentCitePopCloser: null,
         activeRichCiteCloser: null,
         activeRefPeekCloser: null,
+        activeDetailDrawerCloser: null,
+        activeAnnoPickerCloser: null,
         wdDropCaretEl: null,
         wdDropHintEl: null,
         richToolbarMenuCleanup: null,
