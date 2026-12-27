@@ -1,6 +1,6 @@
 // 滚动回弹（rubber band）行为测试（纯 Node，无需浏览器）：
 // 把 src/client/19zz-overscroll.js 装进最小假 DOM（可滚容器 / 滚轮事件 / rAF 队列）里直接驱动，覆盖：
-//   1) 只位移内容（写 --wd-overscroll-y + .is-overscroll），从不改滚动容器 style.transform（滚动条与框不动）；
+//   1) 只位移内容（直接子元素内联 translate + 容器 .is-overscroll，不走继承 CSS 变量），从不改滚动容器 style.transform；
 //   2) 未到底/顶：不拦不改；拉伸与 Ego Lite / Chromium 原生一致：过界量 /20 线性折算、无软上限、<10px 先存 pending；
 //   3) 反向滚先收回拉伸，收完格按比例把剩余滚轮量手动补进 scrollTop（无跳变、不丢滚动）；
 //   4) 嵌套：内层到底只弹内层不拉外层；未溢出的 pre 不截滚轮；显式短列表（.wd-scroll）可回弹；宿主外层容器不接；
@@ -44,6 +44,7 @@ class FakeEl {
     this.scrollHeight = 1200
     this.scrollTop = 0
     this.parentElement = null
+    this.children = []
     this.isConnected = true
     this._classes = new Set(cls ? cls.split(/\s+/).filter(Boolean) : [])
     this.classList = {
@@ -106,11 +107,15 @@ function runFrames(n = 1, step = 16) {
   }
 }
 function yOf(el) {
-  const v = parseFloat(el.style.getPropertyValue('--wd-overscroll-y'))
+  const c = el.children && el.children[0]
+  const tr = c ? c.style.getPropertyValue('translate') : ''
+  if (!tr) return 0
+  const a = tr.trim().split(/\s+/)
+  const v = parseFloat(a[a.length - 1])
   return Number.isFinite(v) ? v : 0
 }
 function isClean(el) {
-  return !el.classList.contains('is-overscroll') && el.style.getPropertyValue('--wd-overscroll-y') === ''
+  return !el.classList.contains('is-overscroll') && (el.children || []).every(c => c.style.getPropertyValue('translate') === '')
 }
 function wheelEvent(target, deltaY, extra = {}) {
   return { target, deltaY, deltaMode: 0, ctrlKey: false, metaKey: false, cancelable: true, defaultPrevented: false,
@@ -127,6 +132,7 @@ function makeScroller({ clientHeight = 400, scrollHeight = 1200, scrollTop = 0, 
   el.clientHeight = clientHeight
   el.scrollHeight = scrollHeight
   el.scrollTop = scrollTop
+  el.children = [new FakeEl('div', 'wd-inner', 'visible')]
   return el
 }
 
@@ -136,12 +142,13 @@ function makeScroller({ clientHeight = 400, scrollHeight = 1200, scrollTop = 0, 
   el.style.transform = 'scale(1)' // 容器自身若已有 transform 也绝不能被覆盖
   const ev = pull(el, -100)
   check('顶部同向再滚：preventDefault 拦下原生硬停', ev.defaultPrevented === true)
-  check('顶部上拉：--wd-overscroll-y 为正位移，直接子元素由 CSS translate 承载',
-    yOf(el) > 0 && el.classList.contains('is-overscroll'), el.style.getPropertyValue('--wd-overscroll-y'))
+  check('顶部上拉：为正位移，直接子元素内联 translate 承载（不走会继承的 CSS 变量）',
+    yOf(el) > 0 && el.classList.contains('is-overscroll') && el.style.getPropertyValue('--wd-overscroll-y') === ''
+      && el.children[0].style.getPropertyValue('translate') === '0 ' + yOf(el) + 'px', el.children[0].style.getPropertyValue('translate'))
   check('容器自身 style.transform 完全不被改写（滚动条跟着容器框固定）', el.style.transform === 'scale(1)')
   check('拉伸不改变 scrollTop', el.scrollTop === 0)
   ovs.stopOverscroll()
-  check('stopOverscroll 后变量与类清空、原 transform 保留', isClean(el) && el.style.transform === 'scale(1)')
+  check('stopOverscroll 后子元素 translate 与类清空、原 transform 保留', isClean(el) && el.style.transform === 'scale(1)')
 }
 
 /* ───────── 2) 未到边界 / Chromium 原生拉伸：过界量÷20、无软上限、10px 起步门槛 ───────── */
@@ -291,8 +298,8 @@ function makeScroller({ clientHeight = 400, scrollHeight = 1200, scrollTop = 0, 
   ovs.stopOverscroll()
   check('松手初速度：快速向外甩动携带原始过界速度余势（先多探一点再回收），停住后松手则纯指数回落',
     ya > stretchedA && ya > yb && yb > 0, { stretchedA, withVel: ya, noVel: yb })
-  check('回弹节奏定档：Chromium 同款参数（刚度 20 / period 1.3 / amp 0.31 / 起步门槛 10 / <1px 收尾，停手 60ms/上限 85ms/尾波隔离 120ms）',
-    /const OVS_MIN_DELTA = 10\b/.test(src) && /const OVS_HOLD = 60\b/.test(src) && /const OVS_HOLD_MAX = 85\b/.test(src) && /const OVS_STIFFNESS = 20\b/.test(src) && /const OVS_PERIOD = 1\.3\b/.test(src) && /const OVS_AMP = 0\.31\b/.test(src) && /const OVS_END_PX = 1\b/.test(src) && /const OVS_BURST_GAP = 90\b/.test(src) && /const OVS_NOTCH_GAP = 55\b/.test(src) && !/Math\.tanh|OVS_KNEE|OVS_MAX_PX|OVS_TAIL_RATIO/.test(src))
+  check('回弹节奏定档：Chromium 同款默认参数（刚度 20 / period 1.6 / amp 0.31 / 起步门槛 10 / <1px 收尾，停手 60ms/上限 85ms/尾波隔离 120ms）',
+    /const OVS_MIN_DELTA = 10\b/.test(src) && /const OVS_HOLD = 60\b/.test(src) && /const OVS_HOLD_MAX = 85\b/.test(src) && /const OVS_STIFFNESS = 20\b/.test(src) && /const OVS_PERIOD = 1\.6\b/.test(src) && /const OVS_AMP = 0\.31\b/.test(src) && /const OVS_END_PX = 1\b/.test(src) && /const OVS_BURST_GAP = 90\b/.test(src) && /const OVS_NOTCH_GAP = 55\b/.test(src) && !/Math\.tanh|OVS_KNEE|OVS_MAX_PX|OVS_TAIL_RATIO/.test(src))
   // 纯指数节奏：拉满 25px（5×100px）停稳后起弹，约 0.27s 内归零收尾
   const elFast = makeScroller({ scrollTop: 0 })
   for (let i = 0; i < 5; i++) pull(elFast, -100)
@@ -300,7 +307,7 @@ function makeScroller({ clientHeight = 400, scrollHeight = 1200, scrollTop = 0, 
   ovs.springOverscroll()
   let fastFrames = 0
   while (elFast.classList.contains('is-overscroll') && fastFrames < 40) { runFrames(1, 16); fastFrames++ }
-  check('拉满 25px 停稳后起弹：约 0.27s 内（≤17 帧）归零（保留上一轮略快一档）', isClean(elFast) && fastFrames > 0 && fastFrames <= 17, { fastFrames, ms: fastFrames * 16 })
+  check('拉满 25px 停稳后起弹：约 0.32s 内（≤21 帧）归零（Ego Lite / Chromium 默认 1.6）', isClean(elFast) && fastFrames > 0 && fastFrames <= 21, { fastFrames, ms: fastFrames * 16 })
 }
 
 /* ───────── 6) 触控板惯性余波隔离与新手势接手 ───────── */
@@ -380,8 +387,8 @@ function makeScroller({ clientHeight = 400, scrollHeight = 1200, scrollTop = 0, 
   for (let i = 1; i < vals.length; i++) if (vals[i - 1] > 0 && vals[i] === 0) cleanFrame = i
   check('惯性大格尾波（22px→20.5px→…衰减）：全部被吞、不打断回弹再拉出去',
     allEaten && peakIdx <= 6 && !roseAfterPeak && isClean(el), { allEaten, peakIdx, roseAfterPeak, around: vals.slice(0, 8) })
-  check('惯性大格尾波不再叠长回弹：随松手余势自然收敛（约 0.45s 内归零），尾波全程不再拉起',
-    cleanFrame >= 0 && cleanFrame <= 28 && isClean(el), { cleanFrame, cleanFrameMs: cleanFrame * 16 })
+  check('惯性大格尾波不再叠长回弹：随松手余势自然收敛（约 0.55s 内归零），尾波全程不再拉起',
+    cleanFrame >= 0 && cleanFrame <= 36 && isClean(el), { cleanFrame, cleanFrameMs: cleanFrame * 16 })
   ovs.stopOverscroll()
 
   // 回弹中尾波幅度有噪声回升（16ms 连发、幅度 48px > 上一格 20.5px×2）：仍算同一段惯性尾巴，必须吞掉、不重新拉开（否则就是“回弹两次”）
@@ -541,10 +548,13 @@ function makeScroller({ clientHeight = 400, scrollHeight = 1200, scrollTop = 0, 
     const dropIdx = ys.findIndex((y, i) => i > peakIdx && y < peak - 0.5)
     let rose = false
     for (let i = dropIdx + 1; i < ys.length; i++) if (ys[i] > ys[i - 1] + 0.3) rose = true
+    for (let j = 0; j < 40; j++) { T.advance(16); ys.push(yOf(el)) }
     const cleanIdx = ys.findIndex((y, i) => i > dropIdx && y === 0)
+    let tailZero = cleanIdx >= 0
+    for (let i = cleanIdx + 1; i < ys.length; i++) if (ys[i] > 0.01) tailZero = false
     T.advance(600)
     check(`回弹只弹一次（${c.name}）：起弹后位移单调回落，不被噪声尾波再拉出去`, allPrevented && dropIdx > peakIdx && !rose, { peakIdx, dropIdx, rose, around: ys.slice(Math.max(0, peakIdx), peakIdx + 12).map(v => +v.toFixed(1)) })
-    check(`回弹只弹一次（${c.name}）：回弹后归零、尾流全程不再拉起`, cleanIdx > dropIdx && cleanIdx <= c.seq.length && isClean(el), { cleanIdx, total: c.seq.length })
+    check(`回弹只弹一次（${c.name}）：回弹后归零、尾流全程不再拉起`, cleanIdx > dropIdx && tailZero && isClean(el), { cleanIdx, total: c.seq.length })
     T.api.stopOverscroll()
   }
 

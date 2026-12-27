@@ -2910,13 +2910,14 @@ html[lang="en"] .wd-modal textarea { font-family: -apple-system, BlinkMacSystemF
 
 /* ═══ 本轮统一：滚动边界回弹 / 右栏节奏 / 目录左栏视觉 ═══ */
 /* 滚动回弹：回弹只位移「内容子元素」，滚动容器与滚动条始终固定在原位。
- * 用独立 CSS translate 属性（不受 --wd-t 里 transform 过渡拖累，也不覆盖子元素自身的 transform），
+ * 位移由 JS 直接写直接子元素的内联 translate（独立属性，不进 --wd-t 里 transform 过渡、不覆盖子元素自身 transform；
+ * 不走会向下继承的 CSS 变量，避免 85 条批注这类重列表每帧重算整棵子树样式而掉到 30Hz），
  * 不写死作用域在 .wd-app 内：挂在 body 上的弹窗 / 抽屉 / 浮层滚动区共用同一套回弹。 */
 .wd-app .wd-scroll, .wd-app .wd-tree, .wd-app .wd-paper-scroll, .wd-app .wd-body-scroll, .wd-app .wd-plan-paper,
 .wd-app .wd-org-list, .wd-app .wd-lit-anno-scroll, .wd-app .wd-lit-results, .wd-app .wd-rp-scroll,
 .wd-app .wd-settings-panel, .wd-app .wd-aw-src-body { overscroll-behavior: auto; }
-.is-overscroll { overscroll-behavior-y: none; --wd-overscroll-y: 0px; }
-.is-overscroll > * { translate: 0 var(--wd-overscroll-y, 0px); will-change: transform; }
+.is-overscroll { overscroll-behavior-y: none; }
+.is-overscroll > * { will-change: transform; }
 .wd-paper-scroll.is-overscroll,
 .wd-body-scroll.is-overscroll { scrollbar-color: var(--wd-border) transparent; }
 .wd-paper-scroll.is-overscroll::-webkit-scrollbar-thumb,

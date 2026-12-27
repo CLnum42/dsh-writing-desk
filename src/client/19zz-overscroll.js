@@ -1,14 +1,15 @@
 /* ───────────────────────── 滚动回弹（rubber band） ─────────────────────────
      * 桌面版 Chromium 只给「根滚动器」做橡皮筋，内部 overflow 容器滚到边界会硬停。
      * 这里用全局滚轮监听给写作台所有内部滚动区补上统一、克制的边界回弹：
-     *   - 滚动容器本身与滚动条不动：只给容器加 .is-overscroll 并写 CSS 变量 --wd-overscroll-y，
-     *     由样式对直接子元素施加独立 translate（不进 --wd-t 的 transform 过渡，也不覆盖子元素自身 transform）；
+     *   - 滚动容器本身与滚动条不动：只给容器加 .is-overscroll，并直接给它的直接子元素写内联独立 translate
+     *     （不进 --wd-t 的 transform 过渡、不覆盖子元素自身 transform；不走会向下继承的 CSS 变量——变量每帧会让
+     *     整棵子树重算样式，85 条批注这类重列表会被拖到约 30Hz，跟其他视图手感不一致）；
      *   - 拉伸与 Ego Lite / Chromium 原生橡皮筋一致（ElasticOverscrollControllerExponential + kRubberbandStiffness=20）：
      *     累计过界量 stretch_force 按固定硬度线性折算，显示位移 = 过界量 / 20 取整像素（拉到 100px 只位移 5px）；
      *     没有软上限、没有触控板/鼠标分档，单格过界 ≥10px 才开始拉伸（不足 10px 先存 pending，攒够再起步）；
      *   - 干净归位：停手 60ms 即弹（慢节奏滚轮流/掉帧按实际间隔自适应放宽，最高 85ms，避免连发中每一格间隔都起弹再被下一格拉回）；触控板一抬手（连续 ≥3 格滚轮幅度不回升且已低于本段峰值 94%，或单格降到峰值 42% 以下）立刻起弹，不等整条惯性尾巴跑完、不把拉伸停在最大处干等
-     *     y(t)=(y0+v0·t·0.31)·e^(-15.38·t)，v0 是松手前原始过界速度（px/s，与 Chromium 同口径，不是位移速度），瞬间起速、指数收敛、每帧取整、<1px 收尾，
-     *     不越过 0 露反向空白；回弹快慢沿用上一轮略快一档的 period 1.3（Chromium 原始 1.6）；
+     *     y(t)=(y0+v0·t·0.31)·e^(-12.5·t)，v0 是松手前原始过界速度（px/s，与 Chromium 同口径，不是位移速度），瞬间起速、指数收敛、每帧取整、<1px 收尾，
+     *     不越过 0 露反向空白；回弹快慢用 Chromium / Ego Lite 默认 period 1.6；
      *   - 一次手势只弹一次：正在回弹或归位后 120ms 内，同一容器上同方向的后续滚轮一律吞掉，不因幅度抖动/回升重新拉开（真实触控板的惯性格幅度有噪声，靠「每格必须衰减」判断会在中途误判成新手势 → 弹两次）；
      *     只有两种例外放行：间隔 ≥90ms（真正停手后的新手势），或孤立的一格后 ≥55ms 再来幅度相当的一格（鼠标滚轮逐格等幅连滚）；反向滚按 1:1 像素收回拉伸，
      *     收完那一格的剩余像素（dy - 原位移）直接补进 scrollTop，既不跳变也不丢滚动量；
@@ -20,9 +21,9 @@
     const OVS_HOLD = 60         // 停手判定（ms）：首格或快节奏连发（≤20ms）时的等待，覆盖 30–50ms 的偶发掉帧，避免两格之间先起弹
     const OVS_HOLD_MAX = 85     // 慢节奏/已确认连续流的停手判定上限：须大于同段事件间隔，否则每两格之间都先起弹再被下一格拉回
     // 归位曲线对齐 Chrome / Ego Lite（Chromium ElasticOverscrollControllerExponential，源自 Apple 橡皮筋）：
-    //   y(t) = (y0 + v0·t·amp)·e^(-(stiffness/period)·t)，衰减系数 20/1.3 = 15.38/s（比 Chrome 原始 12.5/s 略快约 20%）
+    //   y(t) = (y0 + v0·t·amp)·e^(-(stiffness/period)·t)，默认衰减系数 20/1.6 = 12.5/s
     const OVS_STIFFNESS = 20    // 橡皮筋刚度：拉伸 = 累计过界量 / 20（Chromium kRubberbandStiffness，同时用于动画衰减 k=20/period）
-    const OVS_PERIOD = 1.3      // 橡皮筋周期（s）
+    const OVS_PERIOD = 1.6      // 橡皮筋周期（s，Chromium / Ego Lite 默认 kRubberbandPeriod）
     const OVS_AMP = 0.31        // 松手初速度叠加系数（向外甩得越快，余势多探一点再回收）
     const OVS_VEL_ZERO = 100    // 距上次滚轮 ≥100ms 时初速度视为 0（Chromium kScrollVelocityZeroingTimeout）
     const OVS_END_PX = 1        // 位移 <1px 直接归零收尾（Chromium 同款阈值）
@@ -106,19 +107,37 @@
       return ovsRound(raw / OVS_STIFFNESS)
     }
 
+    /* 只写直接子元素自己的 translate（非继承属性，不触发整棵子树样式重算）；清理时把 translate 属性整个摘掉。 */
+    function ovsShift(el, y) {
+      const kids = el && el.children
+      if (!kids) return
+      for (let i = 0; i < kids.length; i++) {
+        const c = kids[i]
+        if (!c || !c.style) continue
+        if (y) {
+          if (c.style.setProperty) c.style.setProperty('translate', '0 ' + y + 'px')
+          else if ('translate' in c.style) c.style.translate = '0 ' + y + 'px'
+        } else if (c.style.removeProperty) {
+          c.style.removeProperty('translate')
+        } else if ('translate' in c.style) {
+          c.style.translate = ''
+        }
+      }
+    }
+
     function ovsPaint() {
       const el = ovsEl
       if (!el || !el.isConnected) return
       if (!ovsY) {
         el.classList.remove('is-overscroll')
-        if (el.style.removeProperty) el.style.removeProperty('--wd-overscroll-y')
+        ovsShift(el, 0)
         return
       }
       el.classList.add('is-overscroll')
-      if (el.style.setProperty) el.style.setProperty('--wd-overscroll-y', ovsY + 'px')
+      ovsShift(el, ovsY)
     }
 
-    /* 立刻归位：只清理我们自己写的类与 CSS 变量，从不改容器的 style.transform（滚动条与容器框不动）。
+    /* 立刻归位：只清理我们自己加的类与直接子元素内联 translate，从不改容器的 style.transform（滚动条与容器框不动）。
      * keepTail=true 仅用于回弹动画自然播完：保留刚设置的尾波隔离窗口。 */
     function stopOverscroll(keepTail = false) {
       clearTimeout(ovsIdleTimer)
@@ -132,7 +151,7 @@
       if (el) {
         try {
           el.classList.remove('is-overscroll')
-          if (el.style.removeProperty) el.style.removeProperty('--wd-overscroll-y')
+          ovsShift(el, 0)
         } catch { /* ignore */ }
       }
       ovsEl = null
@@ -151,7 +170,7 @@
     }
 
     /* Chrome / Ego Lite 同款指数回弹（Chromium ElasticOverscrollControllerExponential，源自 Apple 橡皮筋）：
-     *   y(t) = (y0 + v0·t·0.31)·e^(-15.38·t)，初速度 v0 沿用松手前最后一格「原始过界速度」（≥100ms 无滚动则归 0）。
+     *   y(t) = (y0 + v0·t·0.31)·e^(-12.5·t)，初速度 v0 沿用松手前最后一格「原始过界速度」（≥100ms 无滚动则归 0）。
      * 一松手就是最大速度、随后指数收敛，没有临界阻尼 v0=0 那种「先顿一下再起身」的 S 形起步；
      * 向外甩得快时按 Chrome 口径允许先多探一点再回收；全程不越过 0；|y|<1px 直接收尾归零。
      * 起弹后到来的同向滚轮由 onOverscrollWheel 按「一次手势只弹一次」吞掉，这里只管把拉伸收回 0。 */
