@@ -242,13 +242,14 @@ function makeScroller({ clientHeight = 400, scrollHeight = 1200, scrollTop = 0, 
     ovs.springOverscroll()
     const vals = []
     let maxOut = Math.abs(stretched)
+    let cleanAtFrame = -1
     for (let i = 0; i < 30; i++) {
       runFrames(1, 16)
       if (el.classList.contains('is-overscroll')) {
         const y = yOf(el)
         vals.push(y)
         maxOut = Math.max(maxOut, Math.abs(y))
-      }
+      } else if (cleanAtFrame < 0) cleanAtFrame = i + 1
     }
     const signOk = dir === -1 ? vals.every(y => y > 0) : vals.every(y => y < 0)
     const absVals = vals.map(v => Math.abs(v))
@@ -256,12 +257,18 @@ function makeScroller({ clientHeight = 400, scrollHeight = 1200, scrollTop = 0, 
     for (let i = 1; i < absVals.length; i++) if (absVals[i] > absVals[i - 1] + 1e-6) monotonic = false
     check(`临界阻尼归位（${dir === -1 ? '顶部' : '底部'}）：严格单调收敛、全程不冲过 0 露反向空白`,
       signOk && monotonic, { vals: vals.slice(0, 5) })
-    check(`临界阻尼归位（${dir === -1 ? '顶部' : '底部'}）：0.48s 内干净归零`,
-      maxOut <= Math.abs(stretched) + 0.01 && isClean(el), { stretched, maxOut, clean: isClean(el) })
+    check(`临界阻尼归位（${dir === -1 ? '顶部' : '底部'}）：0.24s 内利落归零（不再拖到 0.4s+）`,
+      cleanAtFrame > 0 && cleanAtFrame <= 15 && maxOut <= Math.abs(stretched) + 0.01 && isClean(el),
+      { cleanAtMs: cleanAtFrame * 16, stretched, maxOut, clean: isClean(el) })
+    check(`临界阻尼归位（${dir === -1 ? '顶部' : '底部'}）：0.112s 时已回落九成以上（w=38 快弹）`,
+      vals.length === 0 || Math.abs(vals[6] ?? 0) <= Math.abs(stretched) * 0.10 + 0.01,
+      { at112ms: vals[6], stretched })
     if (dir === -1) {
       check('位移保留两位小数（非整数取整，回弹尾段不阶梯跳）', vals.some(v => !Number.isInteger(v)))
     }
   }
+  check('回弹节奏定档：停手 40ms 起弹 + w=38 临界阻尼（最长 0.24s），保证跟手不拖沓',
+    /const OVS_HOLD = 40\b/.test(src) && /const OVS_W = 38\b/.test(src) && /const OVS_SETTLE_T = 0\.24\b/.test(src))
 }
 
 /* ───────── 6) 触控板惯性余波隔离与新手势接手 ───────── */

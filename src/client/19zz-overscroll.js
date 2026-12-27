@@ -5,7 +5,7 @@
      *     由样式对直接子元素施加独立 translate（不进 --wd-t 的 transform 过渡，也不覆盖子元素自身 transform）；
      *   - 跟手拉伸：显示位移 = max · tanh(raw / max)，起步接近 1:1、越拉越硬；软上限随容器高度 12%（32–72px）。
      *     触控板小格原样跟手，鼠标大格（>8px 部分按 18% 折算）一格只拉约 20px，不一格拉满；
-     *   - 干净归位：停手 75ms（或检测到触控板惯性余波明显衰减）后用纯临界阻尼解析解归位（w=22，约 0.3s 回零），
+     *   - 干净归位：停手 40ms（或检测到触控板惯性余波明显衰减）后用纯临界阻尼解析解归位（w=38，约 0.2s 回零），
      *     不继承甩尾速度、严格单调收敛，绝不冲过 0 露反向空白；位移保留两位小数，不做整数取整避免小位移阶梯感；
      *   - 惯性余波隔离：回弹期间与归位后 120ms 内，同一容器上同方向短间隔的小尾波拦下不叠加；反向滚按 1:1 像素收回拉伸，
      *     收完那一格的剩余像素（dy - 原位移）直接补进 scrollTop，既不跳变也不丢滚动量；
@@ -18,9 +18,9 @@
     const OVS_MIN_MAX = 32      // 软上限下限（px）
     const OVS_MAX_PX = 72       // 软上限上限（px）
     const OVS_MAX_RATIO = 0.12  // 软上限占容器高度的比例
-    const OVS_HOLD = 75         // 停手判定（ms）
-    const OVS_W = 22            // 临界阻尼角频率（rad/s），约 0.3s 收敛
-    const OVS_SETTLE_T = 0.36   // 临界阻尼解析解最长播放时间（s），到点精确归零
+    const OVS_HOLD = 40         // 停手判定（ms）：约两帧，既合并惯性强连发又几乎无感等待
+    const OVS_W = 38            // 临界阻尼角频率（rad/s），约 0.2s 收敛、利落不拖沓
+    const OVS_SETTLE_T = 0.24   // 临界阻尼解析解最长播放时间（s），到点精确归零
     const OVS_BURST_GAP = 32    // 滚轮连发最大间隔（ms）：小于它视为同一段惯性流，大于它视为新手势
     const OVS_REGRAB_MIN = 20   // 冷却期里幅度达到该值的滚轮视为用户主动再拉，立即退出冷却
     const OVS_TAIL_GRACE = 120  // 归位完成后额外保留的尾波隔离时间（ms，固定不续期）
@@ -266,7 +266,7 @@
         const sameSession = !!ovsEl && now - ovsPeakAt <= 120
         const sessPeak = sameSession ? Math.max(ovsPeakAbs, a) : a
         const sessPeakAt = sameSession ? ovsPeakAt : now
-        const decayedFling = sameSession && (now - sessPeakAt) >= 70 && sessPeak >= 14 && a <= sessPeak * 0.42
+        const decayedFling = sameSession && (now - sessPeakAt) >= 55 && sessPeak >= 14 && a <= sessPeak * 0.42
         absorbOverscroll(src, dy, now)
         if (ovsEl) { ovsPeakAbs = sessPeak; ovsPeakAt = sessPeakAt }
         if (decayedFling && ovsEl) springOverscroll()
