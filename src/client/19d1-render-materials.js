@@ -187,7 +187,7 @@
           ),
         ),
       )
-      const fixedKids = [h('div', { class: 'wd-lit-anno-head' }, ...headKids)]
+      const fixedKids = [h('div', { class: 'wd-lit-anno-head', dataset: { litRef: String(ref.key || '') } }, ...headKids)]
       const scrollEl = h('div', {
         class: 'wd-lit-anno-scroll wd-scroll', dataset: { litAnnoScroll: '1' },
         'data-scroll-key': litPaneScrollKeyOf(host, String(ref.key || '')),

@@ -1,3 +1,46 @@
+/** 点击文献引用夹注：② 大纲在右栏切到「文献批注」并钻进这篇文献的批注清单；③ 章节右栏只读规划弹出文献引用信息。 */
+function boardPlanOpenCitationLink(attrs, context, event, fallbackEl) {
+  const raw = String((attrs && attrs.key) || '')
+  const keys = splitCiteKeys(raw)
+  const refs = S.data.refs || []
+  const valid = keys.filter(k => k && refs.some(r => r && String(r.key) === k))
+  if (!valid.length) { toast(`文献池里找不到这篇文献（${keys.join('、') || '空键'}）`, 'warn'); return }
+  if (context === 'material') { activateCitationReference(raw); return }
+  const inBoard = S.ui.mode === 'library' && S.ui.noteView === 'board'
+  if (!inBoard) { activateCitationReference(raw); return }
+  const key = valid[0]
+  const go = () => {
+    if (!S.data.project) return
+    try { resetLibDetail() } catch { /* ignore */ }
+    S.ui.libDetail = null
+    S.ui.boardPoolKind = 'annos'
+    S.transient.matRefKey = key
+    resetLitAnnoFilters()
+    if (S.ui.rightOpen === false) {
+      S.ui.rightOpen = true
+      if (typeof S.transient.panePrefs === 'object' && S.transient.panePrefs) S.transient.panePrefs.right = true
+    }
+    saveUiPrefs()
+    if (rootEl && rootEl.querySelector('[data-region="board-pool"]')) refreshRegion('board-pool')
+    else render()
+    setTimeout(() => {
+      try {
+        if (!rootEl || !S.data.project) return
+        const safe = key.replace(/["\\]/g, '')
+        const card = rootEl.querySelector(`.wd-lit-anno-head[data-lit-ref="${safe}"], .wd-lit-row[data-lit-ref="${safe}"]`)
+        if (!card) return
+        card.classList.add('is-cite-target')
+        setTimeout(() => { try { card.classList.remove('is-cite-target') } catch { /* ignore */ } }, 2100)
+      } catch { /* ignore */ }
+    }, 50)
+  }
+  if (S.ui.libDetail && typeof flushLibDetailNote === 'function') {
+    Promise.resolve(flushLibDetailNote()).then(ok => { if (ok) go() }).catch(() => { /* 保存失败留在原处 */ })
+    return
+  }
+  go()
+}
+
 function boardPlanRichSection(sec, opts) {
   const inMat = !!(opts && opts.inMaterial)
   const readOnly = !!(opts && opts.readOnly)

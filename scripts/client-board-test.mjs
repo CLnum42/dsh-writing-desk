@@ -2085,6 +2085,31 @@ function selectChapter(key) {
   S.ui.mode = 'write'; S.ui.matTab = 'plan'
   rebuild(); await sleep(20)
 
+  // ③ 章节右栏只读大纲规划：点文献夹注 → 弹出文献引用信息弹窗
+  {
+    const ref0 = (S.data.refs || [])[0]
+    const c1n = chapterNode('c1')
+    const docBackup = JSON.stringify(c1n.planDoc || null)
+    const planBackup = c1n.plan || ''
+    if (ref0) {
+      c1n.planDoc = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'citation', attrs: { key: ref0.key } }] }] }
+      c1n.plan = ''
+      const paneCite = client.renderMaterialsPane()
+      await sleep(30)
+      const citeEl = paneCite.querySelector('.wd-plan-rich-host .wd-rd-cite')
+      check('③ 只读大纲规划渲染文献夹注链接', !!citeEl && citeEl.getAttribute('data-cite-key') === ref0.key, { key: ref0.key, refs: (S.data.refs || []).length, tab: S.ui.matTab, mode: S.ui.mode, selected: S.ui.selectedChapterId, text: textOf(paneCite).slice(0, 240) })
+      if (citeEl) fire(citeEl, 'click', { target: citeEl })
+      const modal = doc.body.querySelector('.wd-modal')
+      check('③ 章节右栏只读规划点击文献夹注：弹出文献引用弹窗（标题为文献题名）',
+        !!modal && textOf(modal).includes(String(ref0.title || ref0.key)) && textOf(modal).includes('文献详情'),
+        modal && textOf(modal).slice(0, 160))
+      client.closeAllModals(); await sleep(10)
+    }
+    c1n.planDoc = docBackup ? JSON.parse(docBackup) : null
+    c1n.plan = planBackup
+    rebuild(); await sleep(20)
+  }
+
   // 还原
   S.data.outline = JSON.parse(JSON.stringify(outline))
   S.data.notes = JSON.parse(JSON.stringify(notes))
@@ -2432,6 +2457,31 @@ function selectChapter(key) {
         && !S.ui.libDetail && S.transient.matRefKey === 'ITEM1'
         && S.transient.annoAnchor === 'ANN_B2' && !!legacyDetail && !!legacyDetail.querySelector('.wd-lit-anno-entry.is-anchor[data-lit-anno="ANN_B2"]'),
       { detail: S.ui.libDetail, key: S.transient.matRefKey, anchor: S.transient.annoAnchor, hasDetail: !!legacyDetail })
+  }
+
+  // ② 大纲点击文献引用夹注 → 右栏切到「文献批注」并直接钻进这篇文献的批注清单
+  {
+    const c1n = chapterNode('c1')
+    const docBackup = JSON.stringify(c1n.planDoc || null)
+    const planBackup = c1n.plan || ''
+    c1n.planDoc = { type: 'doc', content: [
+      { type: 'paragraph', content: [{ type: 'text', text: '看这篇：' }, { type: 'citation', attrs: { key: 'ITEM1' } }] },
+    ] }
+    c1n.plan = ''
+    rebuild(); await sleep(20)
+    const citeLink = planSection('c1').querySelector('.wd-plan-rich-host .wd-rd-cite')
+    check('② 规划稿行内夹注渲染为可点击链接（带文献键）', !!citeLink && citeLink.getAttribute('data-cite-key') === 'ITEM1' && textOf(citeLink).includes('['),
+      citeLink && { key: citeLink.getAttribute('data-cite-key'), text: textOf(citeLink) })
+    if (citeLink) fire(citeLink, 'click', { target: citeLink })
+    await sleep(120); rebuild(); await sleep(20)
+    const citePool = libRegion().querySelector('.wd-org-pool[data-board-pool-kind="annos"]')
+    check('② 大纲点击文献引用夹注：停留在大纲、右栏切到文献批注并打开这篇文献的批注卡片（不再无反应）',
+      S.ui.mode === 'library' && S.ui.noteView === 'board' && S.ui.boardPoolKind === 'annos' && S.transient.matRefKey === 'ITEM1'
+        && !!citePool && textOf(citePool).includes('访谈闵福德') && !!citePool.querySelector('.wd-lit-back'),
+      { mode: S.ui.mode, view: S.ui.noteView, kind: S.ui.boardPoolKind, key: S.transient.matRefKey, text: citePool && textOf(citePool).slice(0, 120) })
+    c1n.planDoc = docBackup ? JSON.parse(docBackup) : null
+    c1n.plan = planBackup
+    rebuild(); await sleep(20)
   }
 
   // 对话页签

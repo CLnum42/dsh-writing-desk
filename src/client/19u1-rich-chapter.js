@@ -22,6 +22,7 @@ async function mountRichChapterEditor(chapter, host, opts = {}) {
       chapter.doc = normalizeRichDoc(res && res.doc)
       // 磁盘上的 draft 可能比 JSON 更新（例如刚保存的旧文本入口）：以更新的一方为准
       reconcileRichChapterDoc(chapter)
+      try { refreshOutlineXrefLabels() } catch { /* ignore */ }
       markChapterDocLoaded(chapter, res && (res.baseHash || res.hash))
     } else {
       reconcileRichChapterDoc(chapter)

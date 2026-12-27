@@ -23,7 +23,7 @@ const src = shared() + '\nconst appPref = () => 0\nconst projectIsArchived = () 
     findChapter, flatten, newChapter, isDescendantOrSelf,
     addChapter, addSiblingChapter, moveChapter, moveChapterTo, deleteChapter,
     selectAdjacentChapter, adjacentChapterUnitId, selectAdjacentChapterUnit, chapterStatus, chapterHash, latestCommitVersion,
-    OUTLINE_MAX_DEPTH, levelName, nodeTitle, numberingOf, subtreeHeight, clampOutlineDepth,
+    OUTLINE_MAX_DEPTH, levelName, nodeTitle, numberingOf, subtreeHeight, clampOutlineDepth, refreshOutlineXrefLabels,
   }
 `
 
@@ -166,6 +166,25 @@ function check(name, cond, detail) {
   const flat = api.flatten(S.data.outline)
   const flatIds = flat.map(x => x.node.id).sort()
   check('拖拽后：节点不丢不重（a、b、c、x、y 都在）', r === true && flat.length === 5 && eq(flatIds, ['a', 'b', 'c', 'x', 'y']), flat.map(x => x.node.id))
+}
+
+/* ── 目录改序后交叉引用标签同步 ── */
+{
+  const { S, api, calls } = load()
+  S.data.outline = tree()
+  const xref = (targetId, label) => ({ type: 'xref', attrs: { targetId, label } })
+  const doc = (...items) => ({ type: 'doc', content: [{ type: 'paragraph', content: items }] })
+  // b 里同时引用章节 a 与 a 中的表格 t1；改序后 c 成为第 1 章、a 成为第 2 章
+  S.data.outline[1].doc = doc(xref('a', '第 1 节'), xref('t1', '表 9'))
+  S.data.outline[1].planDoc = doc(xref('a', '第 1 节'))
+  S.data.outline[0].draft = '[[tablecap:t1|表一]]\n正文'
+  api.moveChapterTo('c', 'a', 'before')
+  api.refreshOutlineXrefLabels()
+  const b = S.data.outline[2]
+  check('改序后章节交叉引用重算为新编号（a 变为第 2 节）', b.doc.content[0].content[0].attrs.label === '第 2 节', b.doc.content[0].content[0].attrs)
+  check('改序后表格交叉引用重算（a 的表变表 1）', b.doc.content[0].content[1].attrs.label === '表 1', b.doc.content[0].content[1].attrs)
+  check('改序后规划稿交叉引用同步', b.planDoc.content[0].content[0].attrs.label === '第 2 节', b.planDoc.content[0].content[0].attrs)
+  check('标签改写触发保存', calls.saves > 0, calls.saves)
 }
 
 /* ── 删除 ── */

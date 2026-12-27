@@ -182,7 +182,12 @@
 
     /** 章节相关的变化（选中、增删、移动、定稿、导入、恢复、挂接材料）会波及的分区。 */
     function refreshChapterView() {
-      refreshRegions(['outline', 'center', 'materials', 'lib'])
+      // 目录结构变化先重写交叉引用标签，再重绘受影响的区域
+      try { refreshOutlineXrefLabels() } catch { /* ignore */ }
+      // body-checks 是 ④ 全稿右栏（注释 / 引用）：目录顺序变也会改变引用编号，必须一起重绘
+      refreshRegions(['outline', 'center', 'materials', 'lib', 'body-checks'])
+      // ③ 章节富文本编辑面刷新时沿用已挂载的 DOM，不会重新挂载引用节点：补刷一次引用编号，确保章节移动后编号立刻跟新顺序一致
+      try { refreshRichCitationsInDom() } catch { /* ignore */ }
       // 章节增删 / 移动 / 空章变化也会改变顶部步骤条的待写、未归类与未提交计数；这里只更新既有节点，不整页重绘
       try { refreshFlowNavBadges() } catch { /* ignore */ }
     }

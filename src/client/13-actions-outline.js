@@ -127,6 +127,63 @@
       return true
     }
 
+    /** 目录结构变化后，按最新章节顺序重写所有交叉引用标签（章节「第 N 节」与表格「表 N」），并同步内存文档 / 活动编辑器。 */
+    function refreshOutlineXrefLabels() {
+      const flat = flatten(S.data.outline || [])
+      const labels = new Map()
+      const nums = numberingOf(S.data.outline || [])
+      for (const [id, v] of nums) labels.set(id, `第 ${v.number} 节`)
+      let tableSeq = 0
+      for (const x of flat) {
+        const n = x.node || {}
+        let md = String(n.draft || '')
+        if (!md && n.doc) { try { md = richDocToMarkdown(n.doc) } catch { /* ignore */ } }
+        const re = /^\s*\[\[tablecap:([^|\]\n]+)\|/gm
+        let m
+        while ((m = re.exec(md))) labels.set(m[1], `表 ${++tableSeq}`)
+      }
+      const patchDoc = doc => {
+        let changed = false
+        const walk = list => {
+          for (const n of Array.isArray(list) ? list : []) {
+            if (!n || typeof n !== 'object') continue
+            if (n.type === 'xref' && n.attrs) {
+              const next = labels.get(String(n.attrs.targetId || ''))
+              if (next && n.attrs.label !== next) { n.attrs.label = next; changed = true }
+            }
+            if (Array.isArray(n.content)) walk(n.content)
+          }
+        }
+        walk(doc && doc.content)
+        return changed
+      }
+      let dataChanged = false
+      for (const x of flat) {
+        const n = x.node || {}
+        if (n.planDoc && patchDoc(n.planDoc)) dataChanged = true
+        if (n.doc && patchDoc(n.doc)) { try { n.draft = richDocToMarkdown(n.doc) } catch { /* ignore */ } dataChanged = true }
+      }
+      const patchView = view => {
+        if (!view || !view.state || !view.state.doc) return
+        let tr = null
+        view.state.doc.descendants((node, pos) => {
+          if (!node || node.type.name !== 'xref') return
+          const attrs = node.attrs || {}
+          const next = labels.get(String(attrs.targetId || ''))
+          if (!next || attrs.label === next) return
+          if (!tr) tr = view.state.tr
+          tr.setNodeMarkup(pos, undefined, { ...attrs, label: next })
+        })
+        if (tr) { try { view.dispatch(tr) } catch { /* ignore */ } }
+      }
+      const maps = [S.transient && S.transient.richChapterEditors, S.transient && S.transient.boardPlanEditors]
+      for (const map of maps) {
+        if (!map || typeof map.values !== 'function') continue
+        for (const e of map.values()) patchView(e && e.handle && e.handle.view)
+      }
+      if (dataChanged) { try { scheduleSave() } catch { /* ignore */ } }
+    }
+
     function addSiblingChapter(chapterId) {
       if (!S.data.project) return null
       if (projectIsArchived()) { toast('项目已归档，当前为只读；取消归档后才能修改章节结构', 'warn'); return null }

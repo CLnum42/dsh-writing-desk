@@ -223,10 +223,10 @@
           onClick: e => { e.stopPropagation(); S.ui.collapsed[node.id] = !collapsed; outlineRerender() },
         }, ic(collapsed ? 'right' : 'down', 12))
         const rowTip = isOrg
-          ? tr('单击选中；双击 / F2 重命名；Enter 去 ③ 章节；⇧Enter 新建同级；可拖笔记到这一章')
+          ? tr('拖动改章节顺序；单击选中；双击 / F2 重命名；Enter 去 ③ 章节；⇧Enter 新建同级；可拖笔记到这一章')
           : isBody
-            ? tr('单击跳到这一节；双击 / F2 重命名；Enter 进入正文；⇧Enter 新建同级')
-            : tr('单击选中；双击 / F2 重命名；Enter 进入正文；⇧Enter 新建同级')
+            ? tr('拖动改章节顺序；单击跳到这一节；双击 / F2 重命名；Enter 进入正文；⇧Enter 新建同级')
+            : tr('拖动改章节顺序；单击选中；双击 / F2 重命名；Enter 进入正文；⇧Enter 新建同级')
         const titleEl = h('span', { class: 'wd-node-title', title: nodeTitle(node, depth) }, nodeTitle(node, depth))
         const row = h('div', {
           class: 'wd-node-row' + (active ? ' active' : '') + (isOrg ? ' wd-org-ch' : '') + (isBody ? ' wd-body-nav-row' : ''),
@@ -431,7 +431,13 @@
       if (e.dataTransfer) e.dataTransfer.dropEffect = 'move'
       const rect = row.getBoundingClientRect()
       const ratio = (e.clientY - rect.top) / Math.max(1, rect.height)
-      row.dataset.dropPos = ratio < 0.25 ? 'before' : ratio > 0.75 ? 'after' : 'inside'
+      // 默认按上下半区排到目标前 / 后，避免想换顺序却总是被吸成子章节；要降级为子章节时拖到行的右半区中部。
+      let pos
+      if (ratio < 0.35) pos = 'before'
+      else if (ratio > 0.65) pos = 'after'
+      else if ((e.clientX - rect.left) > rect.width * 0.55) pos = 'inside'
+      else pos = ratio < 0.5 ? 'before' : 'after'
+      row.dataset.dropPos = pos
     }
 
     function dropChapterDrag(e, row, targetId) {

@@ -190,7 +190,7 @@ function richEditorBlankClick(view, event) {
   return false
 }
 
-export function createRichEditor({ mount, doc, readOnly = false, ariaLabel = '笔记正文', focusKey = 'lib-detail-content', placeholder = '', onChange, onSelectionChange, onSave, onEscape, onFocus, onBlur, onPasteImage, onPasted, onPasteError, onPasteStart, onMathEdit, onNoteRefClick, onChatRefClick, onAnnoRefClick, onXrefClick, noteZotero, smartQuotes }) {
+export function createRichEditor({ mount, doc, readOnly = false, ariaLabel = '笔记正文', focusKey = 'lib-detail-content', placeholder = '', onChange, onSelectionChange, onSave, onEscape, onFocus, onBlur, onPasteImage, onPasted, onPasteError, onPasteStart, onMathEdit, onNoteRefClick, onChatRefClick, onAnnoRefClick, onCitationClick, onXrefClick, noteZotero, smartQuotes }) {
   const initial = docFromJSON(doc)
   const noteZHolder = noteZotero ? { data: null } : null
   const pluginOpts = { onSave, onEscape, onPasteImage, onPasted, onPasteError, onPasteStart, noteZotero, noteZHolder, smartQuotes }
@@ -261,6 +261,7 @@ export function createRichEditor({ mount, doc, readOnly = false, ariaLabel = '�
         if (onAnnoRefClick) onAnnoRefClick(node.attrs || {}, nodePos, event)
         return true
       }
+      if (node && node.type.name === 'citation' && onCitationClick) { try { if (event && typeof event.preventDefault === 'function') event.preventDefault() } catch { /* ignore */ } onCitationClick(node.attrs || {}, nodePos, event); return true }
       if (node && node.type.name === 'xref' && onXrefClick) {
         if (event && typeof event.preventDefault === 'function') { try { event.preventDefault() } catch { /* ignore */ } }
         onXrefClick(node.attrs || {}, nodePos, event)

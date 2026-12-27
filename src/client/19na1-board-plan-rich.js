@@ -214,8 +214,10 @@ function boardPlanStaticBlock(doc, context, nodeId, opts) {
         const el = h('span', {
           class: 'wd-rd-cite', 'data-cite-key': attrs.key || '',
           'data-cite-locator': attrs.locator || '',
-          title: `文献引用：${attrs.key || ''}`,
+          title: `文献引用：${attrs.key || ''}（${context === 'material' ? '点击查看文献引用信息' : '点击在右栏打开文献批注'}）`,
+          role: 'link', tabindex: '0',
         }, `[${attrs.key || ''}]`)
+        el.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); boardPlanOpenCitationLink(attrs, context, e, el) })
         into.appendChild(el)
       } else if (Array.isArray(n.content)) renderInline(n.content, into)
     }
@@ -507,6 +509,7 @@ function boardPlanMountHost(host, context) {
     onNoteRefClick(attrs, nodePos, ev) { boardPlanOpenNoteLink(attrs, ctx, ev) },
     onChatRefClick(attrs, nodePos, ev) { boardPlanOpenChatLink(attrs, ctx, ev) },
     onAnnoRefClick(attrs, nodePos, ev) { boardPlanOpenAnnoLink(attrs, ctx, ev) },
+    onCitationClick(attrs, nodePos, ev) { boardPlanOpenCitationLink(attrs, ctx, ev) },
   })
   if (!handle) {
     host.dataset.planMounted = ''
@@ -544,6 +547,9 @@ function boardPlanMountHost(host, context) {
 /** ③ 右栏只读规划：把行内链接 DOM 的拖拽与提示改成只读预览口径（节点渲染不区分上下文，挂载后统一处理）。 */
 function boardPlanDecorateReadonlyLinks(host) {
   if (!host || typeof host.querySelectorAll !== 'function') return
+  for (const el of host.querySelectorAll('.wd-rd-cite')) {
+    try { el.setAttribute('title', `文献引用：${el.textContent || ''}（点击查看文献引用信息，只读）`) } catch { /* ignore */ }
+  }
   for (const el of host.querySelectorAll('.wd-rd-note, .wd-rd-anno, .wd-rd-chat')) {
     try { el.setAttribute('draggable', 'false') } catch { /* ignore */ }
     const label = el.getAttribute('data-note-label') || el.getAttribute('data-anno-label') || el.getAttribute('data-chat-label') || el.textContent || ''
