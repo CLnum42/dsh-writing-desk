@@ -7,11 +7,11 @@
      *   - 拉伸与 Ego Lite / Chromium 原生橡皮筋一致（ElasticOverscrollControllerExponential + kRubberbandStiffness=20）：
      *     累计过界量 stretch_force 按固定硬度线性折算，显示位移 = 过界量 / 20 取整像素（拉到 100px 只位移 5px）；
      *     没有软上限、没有触控板/鼠标分档，单格过界 ≥10px 才开始拉伸（不足 10px 先存 pending，攒够再起步）；
-     *   - 干净归位：停手 60ms 即弹（慢节奏滚轮流/掉帧按实际间隔自适应放宽，最高 85ms，避免连发中每一格间隔都起弹再被下一格拉回）；触控板一抬手（连续 ≥3 格滚轮幅度不回升且已低于本段峰值 94%，或单格降到峰值 42% 以下）立刻起弹，不等整条惯性尾巴跑完、不把拉伸停在最大处干等
+     *   - 干净归位：停手 60ms 即弹（慢节奏滚轮流/掉帧按实际间隔自适应放宽，最高 85ms，避免连发中每一格间隔都起弹再被下一格拉回）；触控板一抬手（滚轮幅度指数平滑值比本段峰值回落 ≥10%，或单格降到峰值 42% 以下）立刻起弹，不等整条惯性尾巴跑完、不把拉伸停在最大处干等
      *     y(t)=(y0+v0·t·0.31)·e^(-12.5·t)，v0 是松手前原始过界速度（px/s，与 Chromium 同口径，不是位移速度），瞬间起速、指数收敛、每帧取整、<1px 收尾，
      *     不越过 0 露反向空白；回弹快慢用 Chromium / Ego Lite 默认 period 1.6；
      *   - 一次手势只弹一次：正在回弹或归位后 120ms 内，同一容器上同方向的后续滚轮一律吞掉，不因幅度抖动/回升重新拉开（真实触控板的惯性格幅度有噪声，靠「每格必须衰减」判断会在中途误判成新手势 → 弹两次）；
-     *     只有两种例外放行：间隔 ≥90ms（真正停手后的新手势），或孤立的一格后 ≥55ms 再来幅度相当的一格（鼠标滚轮逐格等幅连滚）；反向滚按 1:1 像素收回拉伸，
+     *     三种例外放行：间隔 ≥90ms（真正停手后的新手势）；孤立的一格后 ≥55ms 再来幅度相当的一格（鼠标滚轮逐格等幅连滚）；尾波隔离期内连续两格幅度都明显高于尾波平滑基线（≥1.35 倍且 ≥10px）的快速再次起手（先缓冲、确认后连同前两格过界量一起兑现，单格噪声尖峰仍吞掉，避免第二次/第三次快速起手整段不回弹）；反向滚按 1:1 像素收回拉伸，
      *     收完那一格的剩余像素（dy - 原位移）直接补进 scrollTop，既不跳变也不丢滚动量；
      *   - 弹谁：弹指针下「就近的那个写作台滚动容器」本身（内容超高的 overflow 容器，或带 .wd-scroll / data-scroll-key 的短列表），
      *     内层列表到底只弹内层、不拉外层整页；自适应高度的 pre 代码块不截滚轮，继续交给外层正文；body/html 与宿主外层容器不接；
@@ -47,7 +47,10 @@
     let ovsVel = 0              // 最近一格原始过界速度（px/s，正=继续向外拉伸；Chromium 同口径，20 倍于显示位移速度）
     let ovsEvSmooth = 0         // 滚轮幅度指数平滑（只看幅度、不看事件间隔抖动，避免正常连拖被误判成抬手）
     let ovsEvSmoothPeak = 0     // 平滑幅度的本段峰值
-    let ovsStreamLen = 0        // 本段手势已处理的滚轮格数（1 = 孤立的一格，用于识别鼠标逐格连滚；≥2 = 连续流，回弹中一律当尾巴吞）
+    let ovsStreamLen = 0        // 本段手势已处理的滚轮格数（1 = 孤立的一格，用于识别鼠标逐格连滚；≥2 = 连续流，回弹中按尾波吞）
+    let ovsTailRise = 0         // 回弹/尾波隔离期内连续「明显高于尾波基线」的滚轮格数（≥2 确认为快速新手势，避免单格噪声误判）
+    let ovsTailPend = 0         // 疑似快速新手势已缓冲的过界力（确认后一次性兑现，前几格不丢）
+    let ovsTailPeak = 0         // 疑似快速新手势的峰值幅度
 
     function ovsNow() {
       return typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now()
@@ -162,6 +165,9 @@
         ovsEvSmooth = 0
         ovsEvSmoothPeak = 0
         ovsStreamLen = 0
+        ovsTailRise = 0
+        ovsTailPend = 0
+        ovsTailPeak = 0
       }
     }
 
@@ -205,7 +211,7 @@
     /* 吸收一次滚轮（仅在外层确认边界或已有拉伸时调用）；返回 true 表示应 preventDefault。
      * 拉伸模型完全照 Chromium ElasticOverscrollController：过界量累计到 ovsRaw，显示位移 = 取整(ovsRaw / 20)；
      * 首次拉伸前单格不足 10px 先存 pending 攒够再起步；反向滚 1:1 像素收回拉伸，余量补进 scrollTop。 */
-    function absorbOverscroll(host, dy, now) {
+    function absorbOverscroll(host, dy, now, carry = 0) {
       if (ovsEl !== host) {
         stopOverscroll()
         ovsEl = host
@@ -239,7 +245,7 @@
       } else {
         // 同向拉伸（或从归位动画中被接手）：与 Chromium 一样按原始过界量线性累计，不再做 tanh 软饱和
         const baseRaw = wasSpring ? ovsY * OVS_STIFFNESS : ovsRaw
-        const eff = -dy + ovsPending
+        const eff = -dy + ovsPending + (carry || 0)
         ovsPending = 0
         if (!baseRaw && Math.abs(eff) < OVS_MIN_DELTA) {
           // 起步门槛：不足 10px 先存着，不产生位移也不起停手定时器
@@ -303,21 +309,62 @@
       // 不再要求「每格幅度/速度必须衰减」——真实触控板惯性格有噪声、掉帧还会让单格幅度变大，那种判定会把尾巴误判成新手势 → 弹第二次。
       // 只放行两类真正的新输入：① 间隔 ≥90ms（停手后重新滚）；② 孤立的一格之后 ≥55ms 再来一格幅度相当（鼠标滚轮逐格连滚，不是连续流）。
       let freshStream = false
+      let carryForce = 0
+      let candPeak = 0
+      let confirmedNew = false
       if ((springRunning || inGrace) && (samePullAsStretch || samePullAtEdge)) {
         const newGesture = gap >= OVS_BURST_GAP
         const isolatedNotch = !newGesture && gap >= OVS_NOTCH_GAP && ovsStreamLen <= 1 && a >= ovsPeakAbs * 0.97
         if (!newGesture && !isolatedNotch) {
-          if (e.cancelable) e.preventDefault()
-          ovsStamp = now
-          ovsStreamLen++
-          if (a > ovsPeakAbs) ovsPeakAbs = a
-          // 尾巴还在持续到达：顺延归位后的隔离窗口（停满 120ms 自然结束，不再设硬上限，避免长惯性尾巴后段被当成新拉伸再弹一次）
-          if (ovsTailHost === src && ovsTailUntil > now) ovsTailUntil = now + OVS_TAIL_GRACE
-          return
+          // 尾波隔离期内不能把「整段新起手」都当尾巴吞掉：尾波幅度在衰减，真正快速再甩一格会连续两格
+          // 明显高过尾波基线（≥1.35 倍且 ≥10px）。先缓冲第一格，第二格仍明显升高就承认是新手势，
+          // 把缓冲的过界力一起兑现（不丢前几格）：第二次/第三次快速起手照常拉伸回弹；
+          // 单格噪声尖峰（如尾波里突然一格 48px 后马上回落）只有一格，仍被吞掉，不会把回弹拉第二次。
+          const tailBase = ovsEvSmooth > 0 ? ovsEvSmooth : Math.max(ovsPeakAbs, 1)
+          const strong = a >= OVS_MIN_DELTA && a >= tailBase * 1.35
+          if (strong) {
+            if (ovsTailRise === 0) { ovsTailPend = 0; ovsTailPeak = 0 }
+            ovsTailPend += -dy
+            ovsTailPeak = Math.max(ovsTailPeak, a)
+            ovsTailRise++
+            if (ovsTailRise >= 2) {
+              carryForce = ovsTailPend + dy // 当前格由下面的 absorb 吃，carry 只带前面缓冲的格
+              candPeak = ovsTailPeak
+              confirmedNew = true
+              freshStream = true
+              ovsTailHost = null
+              ovsTailUntil = 0
+              ovsTailRise = 0
+              ovsTailPend = 0
+              ovsTailPeak = 0
+            } else {
+              if (e.cancelable) e.preventDefault()
+              ovsStamp = now
+              ovsStreamLen++
+              if (ovsTailHost === src && ovsTailUntil > now) ovsTailUntil = now + OVS_TAIL_GRACE
+              return
+            }
+          } else {
+            // 继续是尾波：清掉未成立的候选；平滑基线只轻微跟一格（不让单格尖峰把基线抬高）
+            ovsTailRise = 0
+            ovsTailPend = 0
+            ovsTailPeak = 0
+            ovsEvSmooth = ovsEvSmooth > 0 ? ovsEvSmooth * 0.5 + Math.min(a, ovsEvSmooth * 1.2) * 0.5 : a
+            if (e.cancelable) e.preventDefault()
+            ovsStamp = now
+            ovsStreamLen++
+            if (a > ovsPeakAbs) ovsPeakAbs = a
+            // 尾巴还在持续到达：顺延归位后的隔离窗口（停满 120ms 自然结束，不再设硬上限，避免长惯性尾巴后段被当成新拉伸再弹一次）
+            if (ovsTailHost === src && ovsTailUntil > now) ovsTailUntil = now + OVS_TAIL_GRACE
+            return
+          }
         }
         freshStream = true
         ovsTailHost = null
         ovsTailUntil = 0
+        ovsTailRise = 0
+        ovsTailPend = 0
+        ovsTailPeak = 0
       }
 
       if (!atEdge && !hasStretch) return
@@ -334,10 +381,15 @@
         const smoothPeak = cont ? Math.max(ovsEvSmoothPeak, smooth) : smooth
         const decayedFling = cont && (now - sessPeakAt) >= 40 && sessPeak >= 14 && a <= sessPeak * 0.42
         const amplitudeDecay = cont && smoothPeak >= 14 && smooth <= smoothPeak * 0.90
-        absorbOverscroll(src, dy, now)
+        absorbOverscroll(src, dy, now, carryForce)
         if (ovsEl === src) {
-          ovsPeakAbs = sessPeak; ovsPeakAt = sessPeakAt
-          ovsEvSmooth = smooth; ovsEvSmoothPeak = smoothPeak
+          if (confirmedNew) {
+            ovsPeakAbs = Math.max(candPeak, a); ovsPeakAt = now
+            ovsEvSmooth = Math.max(candPeak, a); ovsEvSmoothPeak = Math.max(candPeak, a)
+          } else {
+            ovsPeakAbs = sessPeak; ovsPeakAt = sessPeakAt
+            ovsEvSmooth = smooth; ovsEvSmoothPeak = smoothPeak
+          }
           ovsStreamLen = freshStream ? 1 : (cont ? ovsStreamLen + 1 : 1)
         }
         if ((decayedFling || amplitudeDecay) && ovsEl) springOverscroll()

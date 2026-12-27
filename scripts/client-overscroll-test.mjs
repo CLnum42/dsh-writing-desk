@@ -609,6 +609,40 @@ function makeScroller({ clientHeight = 400, scrollHeight = 1200, scrollTop = 0, 
     T.api.stopOverscroll()
   }
 
+  // ④b 回弹归位后尾波还在（尾波隔离期内）快速再次起手：第二次、第三次也要能重新拉伸并回弹，
+  //    旧逻辑会把新手势的第一格当尾波吞掉并顺延隔离窗口，导致整段快速再滚都不回弹。
+  {
+    const T = makeTimed()
+    const el = makeScroller({ scrollTop: 0, clientHeight: 129, scrollHeight: 7067, cls: 'wd-lit-anno-scroll wd-scroll' })
+    const flick = vals => {
+      let max = 0
+      for (const d of vals) {
+        T.fire(el, -d)
+        max = Math.max(max, Math.abs(yOf(el)))
+        T.advance(16)
+      }
+      return max
+    }
+    const tail = (start, n) => {
+      for (let i = 0; i < n; i++) {
+        T.fire(el, -Math.max(8, start * Math.pow(0.95, i)))
+        T.advance(16)
+      }
+    }
+    const firstMax = flick([90, 130, 160])
+    T.api.springOverscroll()
+    tail(60, 34) // 尾波跨过回弹结束，并继续进入归位后的隔离窗口
+    const secondMax = flick([45, 105, 175, 190])
+    T.api.springOverscroll()
+    tail(60, 34)
+    const thirdMax = flick([50, 110, 180, 200])
+    T.advance(1200)
+    check('尾波未停的隔离期内快速第二次/第三次起手：每次都能重新拉伸并回弹归零，不被尾波吞掉',
+      firstMax > 10 && secondMax > 10 && thirdMax > 10 && isClean(el),
+      { firstMax, secondMax, thirdMax })
+    T.api.stopOverscroll()
+  }
+
   // ⑤ 超长惯性尾巴（约 2.6 秒，跨过旧 1.5s 硬上限）：一直吞到尾巴自然停止，不重新拉起再弹第二次
   {
     const T = makeTimed()

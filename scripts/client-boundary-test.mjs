@@ -65,7 +65,7 @@ const MODULE_LET_WHITELIST = {
   },
   '19zz-overscroll.js': {
     reason: '滚动回弹的瞬时动画句柄：当前拉伸容器 / 显示位移与 raw 过界量 / 起始 scrollTop / 时间戳 / 定时器与 rAF 句柄 / 滚轮余波识别（不承载界面数据，归位即清空）',
-    names: ['ovsEl', 'ovsY', 'ovsRaw', 'ovsPending', 'ovsTop', 'ovsStamp', 'ovsIdleTimer', 'ovsFrame', 'ovsTailHost', 'ovsTailUntil', 'ovsPeakAbs', 'ovsPeakAt', 'ovsVel', 'ovsEvSmooth', 'ovsEvSmoothPeak', 'ovsStreamLen'],
+    names: ['ovsEl', 'ovsY', 'ovsRaw', 'ovsPending', 'ovsTop', 'ovsStamp', 'ovsIdleTimer', 'ovsFrame', 'ovsTailHost', 'ovsTailUntil', 'ovsPeakAbs', 'ovsPeakAt', 'ovsVel', 'ovsEvSmooth', 'ovsEvSmoothPeak', 'ovsStreamLen', 'ovsTailRise', 'ovsTailPend', 'ovsTailPeak'],
   },
   'src/editor/caption-edit.js': {
     reason: '编辑器浮层挂载句柄：当前打开的 caption 编辑浮层',
