@@ -1,7 +1,7 @@
-/* ───────────────────────── 19zo：跨页面入口（素材详情「问助手」/ 章节「本节材料包」） ─────────────────────────
+/* ───────────────────────── 19zo：跨页面入口（素材详情「问助手」/ 本章挂接笔记带入来源） ─────────────────────────
  * 素材详情：把当前这一条作为「仅这一轮」附件带入助手，直接提问。
- * 章节页：新建一轮对话并把本节正文、规划、挂接笔记/批注与限定引用文献收成范围。
- * 两个入口都只走既有动作函数：不在这里调接口、不改写业务数据。 */
+ * 章节：助手右栏来源面板把本节挂接的「我的笔记」一键加入来源（正文 / 规划仍由写作上下文自动带入）。
+ * 只走既有动作函数：不在这里调接口、不改写业务数据。 */
 
     /** 素材详情可带入的纯文本（截到附件上限；没有正文时用标题兜底）。 */
     function assistantMaterialAskExcerpt(kind, id, title) {
@@ -46,69 +46,21 @@
       assistantStudioFocusInput()
     }
 
-    /** 本节材料包来源：只收本节挂接的笔记（批注 / 文献不进来源；正文与规划由写作上下文自动带入）。 */
-    function assistantChapterPackScope(chapterId) {
+    /** 本章挂接的「我的笔记」来源条目：只收可进 AI 来源的我的笔记；正文与规划由写作上下文自动带入。 */
+    function assistantChapterLinkedItems(chapterId) {
       const hit = findChapter(S.data.outline || [], chapterId)
-      if (!hit || !hit.node) return null
+      if (!hit || !hit.node) return []
       const node = hit.node
       const items = []
       const notes = S.data.notes || []
       for (const noteId of (Array.isArray(node.noteIds) ? node.noteIds : [])) {
         const n = notes.find(x => x && x.id === noteId)
-        if (!n || isAnnotationNote(n)) continue
+        if (!n || !assistantSourceNoteEligible(n)) continue
         if (items.some(x => x.kind === 'note' && x.id === n.id)) continue
         if (items.length >= ASSISTANT_SCOPE_LIMIT) break
         items.push({ kind: 'note', id: n.id, role: 'search' })
       }
-      if (!items.length) return null
-      return { v: 1, bounded: true, items }
-    }
-
-    /** 右栏 / 章节顶栏共用的「本节材料包」按钮（样式走 .wd-aw-pack-btn；chapterId 为空时不渲染）。 */
-    function assistantPackButton(chapterId, extraClass) {
-      if (!chapterId) return null
-      return h('button', {
-        class: 'wd-aw-pack-btn' + (extraClass ? ' ' + extraClass : ''),
-        type: 'button',
-        title: tr('本节材料包：新建一轮对话，把本节写作上下文与挂接笔记带入助手'),
-        dataset: { awChapterPack: chapterId },
-        onClick: () => { void assistantOpenSectionPack(chapterId) },
-      }, ic('spark', 12), h('span', null, tr('本节材料包')))
-    }
-
-    /** 章节页「本节材料包」：新建对话，写作上下文设为该章（正文 + 规划自动带入），并把挂接笔记收进来源。 */
-    async function assistantOpenSectionPack(chapterId) {
-      if (!assistantV2Enabled()) { toast('先在「设置 → AI」里打开写作助手', 'warn'); return }
-      const hit = findChapter(S.data.outline || [], chapterId)
-      if (!hit || !hit.node) { toast('当前没有可用的章节', 'warn'); return }
-      const scope = assistantChapterPackScope(chapterId)
-      const chapterTitle = String(hit.node.title || '未命名章节').slice(0, 60)
-      const pid = S.data.project.id
-      await assistantStudioOpen()
-      if (!S.data.project || S.data.project.id !== pid || !S.ui.assistantFull) return
-      const prevCo = assistantSessionContextOptions(assistantV2ActiveSession())
-      await assistantV2NewSession()
-      if (!assistantV2SameProject(pid) || !S.ui.assistantFull) return
-      const packObject = assistantV2ChapterObject(chapterId)
-      assistantV2State.object = packObject
-      const s = assistantV2ActiveSession()
-      if (!s) return
-      try {
-        const patch = {
-          title: tr('本节材料包 · {title}', { title: chapterTitle }),
-          baseRevision: assistantV2State.workspace.revision,
-          context: { writing: true, webSearch: prevCo.webSearch },
-          object: packObject,
-          ...(scope ? { scope } : {}),
-        }
-        const r = await updateAssistantSessionRequest(pid, s.id, patch)
-        if (assistantV2SameProject(pid) && !assistantV2State.busy && r && r.workspace) assistantV2State.workspace = r.workspace
-      } catch (e) {
-        toast('带入本节材料失败：' + ((e && e.message) || e), 'err')
-      }
-      toast(scope ? '已带入本节写作上下文，并把挂接笔记加入来源' : '已带入本节写作上下文；这一节还没有挂接笔记')
-      render()
-      assistantStudioFocusInput()
+      return items
     }
 
     /** 写作上下文控件：章节 / 全稿只改当前写作上下文（自动带入，不写来源）；选到笔记对象时才把该笔记勾进来源。 */

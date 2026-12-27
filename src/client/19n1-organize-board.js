@@ -1,11 +1,11 @@
 function boardPoolCol() {
       if (S.ui.libDetail) {
         const d = S.ui.libDetail
-        const backLabel = '材料'
+        const backLabel = '素材'
         // 非对话详情：来源胶囊 / AI / ⋯ 直接挂进外层面板头同一行，卡片内不再重复一层头部
         const detailActs = d.kind === 'chat' ? null : libDetailHeadHost(d)
         const backToList = () => { void closeLibDetail() }
-        // 栏头标题就是列表名（材料）：详情态下它本身就是返回列表的按钮，不再另设返回箭头
+        // 栏头标题就是列表名（素材）：详情态下它本身就是返回列表的按钮，不再另设返回箭头
         return h('section', { class: 'wd-org-pool detail wd-pane-right', 'aria-label': '阅读 / 编辑', style: { width: paneWidthPx('right') + 'px', flexBasis: paneWidthPx('right') + 'px' } },
           renderPaneHeader({
             title: backLabel, titleTitle: '返回' + backLabel + '列表', onTitleClick: backToList,
@@ -17,11 +17,10 @@ function boardPoolCol() {
       const kind = boardPoolKindNow()
       const key = orgChapterId()
       const canDrop = !!key
-      const packBtn = assistantPackButton(key)
       const notesTotal = writingNoteCandidates(authorNotes()).length
       const refsTotal = (S.data.refs || []).length
       const chatsTotal = boardChatUniverse().length
-      const kindBtn = (k, label, n, title) => h('button', {
+      const kindBtn = (k, label, shortLabel, n, title) => h('button', {
         class: 'wd-seg-btn' + (kind === k ? ' on' : ''), type: 'button', 'aria-pressed': String(kind === k),
         dataset: { boardPoolKind: k }, title,
         onClick: () => {
@@ -34,12 +33,12 @@ function boardPoolCol() {
           saveUiPrefs()
           refreshRegion('board-pool')
         },
-      }, h('span', null, label), h('span', { class: 'wd-seg-n' }, String(n)))
-      // ② 右栏只有一个「材料」池，用类型切换在 我的笔记 / 文献批注 / 对话 之间切换（不再占顶层页签）
-      const typeSeg = h('div', { class: 'wd-seg wd-board-typeseg', role: 'group', 'aria-label': tr('材料类型：我的笔记 / 文献批注 / 对话') },
-        kindBtn('notes', '我的笔记', notesTotal, '我的笔记：搜索 / 筛选，拖到中栏规划稿的落点插入笔记链接'),
-        kindBtn('annos', '文献批注', refsTotal, '文献批注：列出全部文献；拖动文献插入引用，点击文献看批注并拖动批注插入批注引用'),
-        kindBtn('chats', '对话', chatsTotal, '对话：与助手的对话记录，拖到中栏规划稿的落点插入对话链接'),
+      }, h('span', { class: 'wd-seg-long' }, label), h('span', { class: 'wd-seg-short' }, shortLabel), h('span', { class: 'wd-seg-n' }, String(n)))
+      // ② 右栏只有一个「素材」池，用类型切换在 我的笔记 / 文献批注 / AI 对话 之间切换（不再占顶层页签）
+      const typeSeg = h('div', { class: 'wd-seg wd-board-typeseg', role: 'group', 'aria-label': tr('素材类型：我的笔记 / 文献批注 / AI 对话') },
+        kindBtn('notes', '我的笔记', '笔记', notesTotal, '我的笔记：搜索 / 筛选，拖到中栏规划稿的落点插入笔记链接'),
+        kindBtn('annos', '文献批注', '文献', refsTotal, '文献批注：列出全部文献；拖动文献插入引用，点击文献看批注并拖动批注插入批注引用'),
+        kindBtn('chats', 'AI 对话', '对话', chatsTotal, 'AI 对话：与助手的对话记录，拖到中栏规划稿的落点插入对话链接'),
       )
       // 新建 / 导入低频收进栏头 ⋯，但在我的笔记 / 文献批注 / 对话三种类型下都常驻，切到文献或对话也能随手新建笔记
       const moreBtn = h('button', {
@@ -54,15 +53,13 @@ function boardPoolCol() {
         ], 'right'),
       }, ic('more', 14))
       const countEl = h('span', { class: 'wd-mat-count' })
-      const litScrollKey = 'org-pool-lit' + (String(S.transient.matRefKey || '') ? '-anno' : '')
-      const listEl = h('div', {
-        class: kind === 'annos' ? 'wd-mat-body wd-scroll' : 'wd-org-list wd-scroll',
-        'data-scroll-key': kind === 'annos' ? litScrollKey : 'org-pool-' + kind,
-      })
+      const listEl = h('div', kind === 'annos'
+        ? { class: 'wd-mat-body wd-lit-host' }
+        : { class: 'wd-org-list wd-scroll', 'data-scroll-key': 'org-pool-' + kind })
       const head = (scopeTip, scopeLabel, extraActions) => renderPaneHeader({
-        title: '材料', titleClass: 'wd-org-head-t', className: 'wd-org-head',
+        title: '素材', titleClass: 'wd-org-head-t', className: 'wd-org-head',
         scope: scopeLabel || '全部章节', scopeTitle: scopeTip,
-        meta: countEl, actions: [packBtn, ...(extraActions || []), moreBtn],
+        meta: countEl, actions: [...(extraActions || []), moreBtn],
       })
 
       if (kind === 'chats') {
@@ -72,7 +69,7 @@ function boardPoolCol() {
         search.addEventListener('input', () => { S.ui.boardChatFilter = search.value; boardPaintPool() })
         const scopeSel = libSelect([['all', '全部对话'], ['starred', '已星标'], ['chapter', '章节'], ['full', '全稿'], ['material', '素材'], ['project', '项目']], S.ui.boardChatScope || 'all', '按对象筛选对话', v => { S.ui.boardChatScope = v; boardPaintPool() })
         const col = h('section', {
-          class: 'wd-org-pool wd-board-side', 'aria-label': '材料 · 对话', dataset: { boardPoolKind: 'chats' },
+          class: 'wd-org-pool wd-board-side', 'aria-label': '素材 · 对话', dataset: { boardPoolKind: 'chats' },
           style: { width: paneWidthPx('right') + 'px', flexBasis: paneWidthPx('right') + 'px' },
         },
           head('范围：全项目有效对话（可拖进规划稿插入对话链接）', '全项目'),
@@ -91,7 +88,7 @@ function boardPoolCol() {
         const drillRef = drillKey ? (S.data.refs || []).find(r => r && String(r.key) === drillKey) : null
         S.transient.boardPoolEls = { kind: 'annos', list: listEl, count: countEl, key, canDrop }
         const col = h('section', {
-          class: 'wd-org-pool wd-board-side', 'aria-label': '材料 · 文献批注', dataset: { boardPoolKind: 'annos' },
+          class: 'wd-org-pool wd-board-side', 'aria-label': '素材 · 文献批注', dataset: { boardPoolKind: 'annos' },
           style: { width: paneWidthPx('right') + 'px', flexBasis: paneWidthPx('right') + 'px' },
         },
           head(drillRef ? `当前文献：${drillRef.title || drillRef.key}（点列表上方「全部文献」返回文献列表）` : '范围：项目文献池（整本书通用）', drillRef ? '文献批注' : '全部文献'),
@@ -115,10 +112,10 @@ function boardPoolCol() {
         if (S.transient.libListRefresh) S.transient.libListRefresh()
       })
       const col = h('section', {
-        class: 'wd-org-pool wd-board-side', 'aria-label': '材料 · 我的笔记', dataset: { boardPoolKind: 'notes' },
+        class: 'wd-org-pool wd-board-side', 'aria-label': '素材 · 我的笔记', dataset: { boardPoolKind: 'notes' },
         style: { width: paneWidthPx('right') + 'px', flexBasis: paneWidthPx('right') + 'px' },
       },
-        head('范围：全部章节（所有章节可用的材料）', '全部章节'),
+        head('范围：全部章节（所有章节可用的素材）', '全部章节'),
         typeSeg,
         h('div', { class: 'wd-left-tools' },
           search,

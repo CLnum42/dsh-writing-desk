@@ -1098,7 +1098,7 @@ function selectChapter(key) {
   check('整理页右栏点「导入笔记…」打开同一个统一导入中心', !!doc.body.querySelector('.wd-modal .wd-import-panel'))
   client.closeAllModals()
   // 整理页右栏标题统一为「材料」（单池，类型切换 我的笔记 / 批注 / 对话），范围写「全部章节」
-  check('整理页右栏标题是「材料」、范围是「全部章节」', textOf(libRegion().querySelector('.wd-org-pool .wd-org-head-t')) === '材料' && libRegion().querySelector('.wd-org-pool').getAttribute('aria-label') === '材料 · 我的笔记' && textOf(libRegion().querySelector('.wd-org-pool .wd-scope-chip')) === '全部章节')
+  check('整理页右栏标题是「素材」、范围是「全部章节」', textOf(libRegion().querySelector('.wd-org-pool .wd-org-head-t')) === '素材' && libRegion().querySelector('.wd-org-pool').getAttribute('aria-label') === '素材 · 我的笔记' && textOf(libRegion().querySelector('.wd-org-pool .wd-scope-chip')) === '全部章节')
   S.ui.noteView = 'list'
   rebuild()
 
@@ -2110,6 +2110,7 @@ function selectChapter(key) {
     detail && textOf(detail).slice(0, 220))
   const seenPost = calls.filter(c => c.method === 'POST' && c.path === '/projects/p1/notes/ab1/annotations/seen').length > 0
   check('打开文献批注即上报 seen 清除「新增」标记', seenPost && !textOf(detail).includes('新增'))
+  check('① 文献批注右栏复用同一文献批注壳：固定头部与筛选，只有批注列表滚动', !!(detail.querySelector('.wd-lit-pane .wd-lit-fixed .wd-lit-anno-head') && detail.querySelector('.wd-lit-pane .wd-lit-fixed .wd-lit-anno-filter') && detail.querySelector('.wd-lit-pane .wd-lit-anno-scroll .wd-lit-anno-list') && !detail.querySelector('.wd-lit-anno-scroll .wd-lit-anno-head') && !detail.querySelector('.wd-lit-anno-scroll .wd-lit-anno-filter')))
   const entryEls = detail.querySelectorAll('.wd-anno-lib-row')
   check('右栏列出全部 4 条批注（含图片批注与已删除条目，按服务端顺序）', entryEls.length === 4 && entryEls.map(e => e.getAttribute('data-anno-entry')).join(',') === 'ANN_A1,ANN_A2,ANN_A3,ANN_A4', entryEls.map(e => e.getAttribute('data-anno-entry')))
   const e1 = detail.querySelector('.wd-anno-lib-row[data-anno-entry="ANN_A1"]')
@@ -2206,8 +2207,9 @@ function selectChapter(key) {
   client.setSeg('organize'); await sleep(20); rebuild(); await sleep(20)
   check('从普通笔记详情切到 ② 大纲：自动收掉普通笔记详情，不残留', S.ui.mode === 'library' && S.ui.noteView === 'board' && S.ui.libDetail === null && !libRegion().querySelector('.wd-lib-detail[data-detail-kind="note"]'), { mode: S.ui.mode, view: S.ui.noteView, detail: S.ui.libDetail })
   const poolElAfterSeg = libRegion().querySelector('.wd-org-pool')
-  const bTabs = libRegion().querySelectorAll('.wd-board-typeseg .wd-seg-btn').map(el => textOf(el).replace(/\d+$/, ''))
-  check('② 大纲右栏「我的笔记」池不含文献批注与旧批注行，材料池类型切换为 我的笔记 / 文献批注 / 对话', !!poolElAfterSeg && !libRegion().querySelector('.wd-org-row[data-note-id="ab1"]') && !libRegion().querySelector('.wd-org-row[data-note-id="n5"]') && bTabs.join(',') === '我的笔记,文献批注,对话', { tabs: bTabs, pool: poolElAfterSeg && textOf(poolElAfterSeg).slice(0, 60) })
+  const bTabs = libRegion().querySelectorAll('.wd-board-typeseg .wd-seg-btn .wd-seg-long').map(textOf)
+  const bTabsShort = libRegion().querySelectorAll('.wd-board-typeseg .wd-seg-btn .wd-seg-short').map(textOf)
+  check('② 大纲右栏「我的笔记」池不含文献批注与旧批注行，素材池类型切换宽屏为 我的笔记 / 文献批注 / AI 对话（窄屏短标签 笔记 / 文献 / 对话）', !!poolElAfterSeg && !libRegion().querySelector('.wd-org-row[data-note-id="ab1"]') && !libRegion().querySelector('.wd-org-row[data-note-id="n5"]') && bTabs.join(',') === '我的笔记,文献批注,AI 对话' && bTabsShort.join(',') === '笔记,文献,对话' && !!poolElAfterSeg.querySelector('.wd-board-typeseg .wd-seg-short') && !poolElAfterSeg.querySelector('.wd-pool-more-btn[data-aw-chapter-pack]'), { tabs: bTabs, short: bTabsShort, pool: poolElAfterSeg && textOf(poolElAfterSeg).slice(0, 60) })
 
   // 还原
   S.data.outline = oldOutline
@@ -2250,8 +2252,8 @@ function selectChapter(key) {
   rebuild(); await sleep(20)
 
   const typeSeg = libRegion().querySelector('.wd-board-typeseg')
-  const tabLabels = typeSeg ? typeSeg.querySelectorAll('.wd-seg-btn').map(el => textOf(el).replace(/\d+$/, '')) : []
-  check('批次10 ② 右栏不再用顶层页签，改为材料池类型切换 我的笔记 / 文献批注 / 对话', !libRegion().querySelector('.wd-board-tabs') && tabLabels.join(',') === '我的笔记,文献批注,对话', tabLabels)
+  const tabLabels = typeSeg ? [...typeSeg.querySelectorAll('.wd-seg-btn .wd-seg-long')].map(textOf) : []
+  check('批次10 ② 右栏不再用顶层页签，改为素材池类型切换 我的笔记 / 文献批注 / AI 对话', !libRegion().querySelector('.wd-board-tabs') && tabLabels.join(',') === '我的笔记,文献批注,AI 对话', tabLabels)
   check('批次10 ② 右栏不再有「体检」「本章」页签与旧结构',
     !textOf(typeSeg || libRegion()).includes('体检') && !textOf(typeSeg || libRegion()).includes('本章') && !libRegion().querySelector('.wd-board-health') && !libRegion().querySelector('.wd-board-chapter'))
   check('批次10 右栏默认仍是笔记池（批注笔记不在笔记池里，旧逐条批注也不在）', !!libRegion().querySelector('.wd-org-row[data-note-id="n1"]') && !libRegion().querySelector('.wd-org-row[data-note-id="bb1"]') && !libRegion().querySelector('.wd-org-row[data-note-id="ba1"]') && !libRegion().querySelector('.wd-org-pool[data-board-pool-kind="annos"]'))
@@ -2437,7 +2439,8 @@ function selectChapter(key) {
       && !!poolL.querySelector('.wd-lit-list') && poolL.querySelectorAll('.wd-lit-item').length === 2
       && textOf(poolL.querySelector('.wd-lit-item[data-lit-ref="ITEM1"]')).includes('1 条批注')
       && textOf(poolL.querySelector('.wd-lit-item[data-lit-ref="ITEM2"]')).includes('无批注')
-      && textOf(poolL.querySelector('.wd-lit-hint')).includes('规划稿'),
+      && !poolL.querySelector('.wd-lit-hint') && !poolL.querySelector('.wd-lit-anno-head')
+      && !!poolL.querySelector('.wd-lit-pane .wd-lit-fixed .wd-lit-tools') && !!poolL.querySelector('.wd-lit-pane .wd-lit-results .wd-lit-list') && !poolL.querySelector('.wd-lit-results .wd-lit-tools'),
     { head: poolL && textOf(poolL.querySelector('.wd-org-head')), items: poolL && poolL.querySelectorAll('.wd-lit-item').map(x => textOf(x)) })
 
   const filtL = poolL.querySelector('input[data-focus-key="filter-lit-refs"]')
@@ -2464,6 +2467,20 @@ function selectChapter(key) {
       && poolL2.querySelectorAll('.wd-lit-anno-entry').length === 1
       && textOf(poolL2.querySelector('.wd-lit-anno-entry')).includes('跨文化翻译要保留声音。'),
     { key: S.transient.matRefKey, detail: S.ui.libDetail, hasPool: !!poolL2, hasHead: !!(poolL2 && poolL2.querySelector('.wd-lit-anno-head')), pool: poolL2 && textOf(poolL2).slice(0, 120), mode: S.ui.mode, noteView: S.ui.noteView, board: S.ui.libTab })
+  check('② 文献批注释义：返回 / 文献信息 / 筛选冻结在固定区，只有批注列表在滚动容器里', !!poolL2 && (() => {
+    const pane = poolL2.querySelector('.wd-lit-pane')
+    const fixed = pane && pane.querySelector('.wd-lit-fixed')
+    const scroller = pane && pane.querySelector('.wd-lit-anno-scroll.wd-scroll')
+    return !!(pane && fixed && scroller
+      && fixed.contains(pane.querySelector('.wd-lit-back'))
+      && fixed.contains(pane.querySelector('.wd-lit-anno-head'))
+      && fixed.contains(pane.querySelector('.wd-lit-anno-filter'))
+      && scroller.contains(pane.querySelector('.wd-lit-anno-list'))
+      && !scroller.contains(pane.querySelector('.wd-lit-anno-head'))
+      && !scroller.contains(pane.querySelector('.wd-lit-anno-filter'))
+      && pane.querySelector('.wd-lit-back').classList.contains('wd-btn')
+      && pane.querySelector('.wd-lit-back').classList.contains('wd-btn-sm'))
+  })(), poolL2 && poolL2.querySelector('.wd-lit-pane') && textOf(poolL2.querySelector('.wd-lit-anno-head')))
   check('② 文献批注钻取态：栏头范围胶囊改为「文献批注」（带文献全名 title）、计数显示批注条数、⋯ 入口仍在',
     textOf(poolL2.querySelector('.wd-scope-chip')) === '文献批注'
       && (poolL2.querySelector('.wd-scope-chip').title || '').includes('访谈闵福德')
@@ -2472,7 +2489,8 @@ function selectChapter(key) {
     { chip: textOf(poolL2.querySelector('.wd-scope-chip')), count: textOf(poolL2.querySelector('.wd-mat-count')) })
 
   // 批注「引用」按钮 → 写进当前章规划稿 anno_ref
-  const annoCiteL = poolL2 && poolL2.querySelector('.wd-lit-anno-entry .wd-linkbtn')
+  const annoCiteL = poolL2 && poolL2.querySelector('.wd-lit-anno-entry .wd-lit-cite-btn')
+  check('② 批注卡标题与「引用」「在 Zotero 中定位」按钮字号统一（同一组 .wd-lit-anno-acts，均带 .wd-btn-sm / .wd-zlink）', !!poolL2 && !!annoCiteL && !!poolL2.querySelector('.wd-lit-anno-entry .wd-anno-locate-btn') && !!annoCiteL.closest('.wd-lit-anno-acts') && !!poolL2.querySelector('.wd-lit-anno-entry .wd-anno-locate-btn').closest('.wd-lit-anno-acts'), poolL2 && textOf(poolL2.querySelector('.wd-lit-anno-entry')))
   fire(annoCiteL, 'click', { target: annoCiteL })
   await sleep(30); rebuild(); await sleep(20)
   const docL1 = JSON.stringify(chapterNode('c1').planDoc || {})

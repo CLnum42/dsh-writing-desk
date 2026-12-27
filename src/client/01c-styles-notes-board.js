@@ -268,7 +268,7 @@
 .wd-org-gate-t { font-size: var(--wd-fs-title); font-weight: 600; color: var(--wd-text); }
 .wd-org-gate-s { margin: var(--wd-s-2) 0 var(--wd-s-u14); font-size: var(--wd-fs-ui); line-height: 1.7; color: var(--wd-text2); }
 /* 右栏：全部笔记清单（或正在阅读 / 编辑的那一条） */
-.wd-org-pool { flex: 0 0 340px; min-width: 280px; min-height: 0; display: flex; flex-direction: column; background: var(--wd-bg1); border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-md); overflow: hidden; }
+.wd-org-pool { flex: 0 0 340px; min-width: 280px; min-height: 0; display: flex; flex-direction: column; background: var(--wd-bg1); border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-md); overflow: hidden; container-type: inline-size; container-name: wd-org-pool; }
 .wd-org-pool .wd-left-tools { padding: 0 var(--wd-s-2) var(--wd-s-u6); }
 .wd-org-pool .wd-left-tools .wd-input { flex: 1 1 100%; min-width: 0; }
 .wd-org-pool .wd-left-tools .wd-pool-hideused { margin-left: auto; align-self: center; }

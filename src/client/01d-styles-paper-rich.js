@@ -951,6 +951,7 @@ button.wd-side-issue-btn:focus-visible { outline: 2px solid var(--wd-accent-ring
 
 /* ── 第三批 #3：右栏 AI 对话抽屉 ── */
 .wd-mat-body.is-ai { padding: 0; overflow: hidden; display: flex; flex-direction: column; }
+.wd-mat-body.wd-lit-host { padding: var(--wd-s-u6) var(--wd-s-u10) var(--wd-s-u4); overflow: hidden; display: flex; flex-direction: column; }
 .wd-ai-chat { display: flex; flex-direction: column; min-height: 0; flex: 1; width: 100%; }
 .wd-ai-modes { display: flex; gap: var(--wd-s-1); padding: var(--wd-s-2) var(--wd-s-u10) var(--wd-s-u6); border-bottom: 1px solid var(--wd-border-soft); flex: 0 0 auto; }
 .wd-ai-mode { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: var(--wd-s-u5); height: 28px; border: 1px solid transparent; border-radius: var(--wd-r-sm, 7px); background: transparent; color: var(--wd-text2); font: inherit; font-size: var(--wd-fs-sm); cursor: pointer; }
@@ -2583,9 +2584,6 @@ html[lang="en"] .wd-modal textarea { font-family: -apple-system, BlinkMacSystemF
 .wd-aw-picker-in { flex: none; padding: 0 var(--wd-s-u4); border-radius: var(--wd-r-xs); background: var(--wd-bg2); font-size: var(--wd-fs-tiny); color: var(--wd-text3); }
 .wd-aw-picker-picked { flex: none; padding: 0 var(--wd-s-u4); border-radius: var(--wd-r-xs); background: var(--wd-sel-bg); font-size: var(--wd-fs-tiny); color: var(--wd-accent); font-weight: 600; }
 .wd-aw-picker-scopesum { display: flex; align-items: center; padding: 0 var(--wd-s-u3) var(--wd-s-u4); font-size: var(--wd-fs-tiny); }
-.wd-aw-pack-btn { flex: none; display: inline-flex; align-items: center; gap: var(--wd-s-u3); border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-sm); background: var(--wd-bg); color: var(--wd-accent); font: inherit; font-size: var(--wd-fs-micro); line-height: 1.2; padding: 0 var(--wd-s-2); height: var(--wd-ctl-h-sm); white-space: nowrap; cursor: pointer; }
-.wd-aw-pack-btn:hover { border-color: var(--wd-accent-ring); background: var(--wd-sel-bg); }
-.wd-aw-pack-btn.wd-doc-btn { height: auto; padding: 0 var(--wd-s-3); border-radius: var(--wd-r-sm); }
 .wd-aw-picker-filters { display: flex; flex-wrap: wrap; gap: var(--wd-s-u4); padding: 0 var(--wd-s-u3) var(--wd-s-u5); }
 .wd-aw-picker-filter { flex: none; display: inline-flex; align-items: center; gap: var(--wd-s-u3); padding: var(--wd-s-u3) var(--wd-s-u7); border: 1px solid var(--wd-border-soft); border-radius: 999px; background: var(--wd-bg); color: var(--wd-text2); font: inherit; font-size: var(--wd-fs-tiny); cursor: pointer; }
 .wd-aw-picker-filter:hover { border-color: var(--wd-accent-ring); color: var(--wd-accent); }
@@ -2661,7 +2659,7 @@ html[lang="en"] .wd-modal textarea { font-family: -apple-system, BlinkMacSystemF
 .wd-aw-st-right-count { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; font-size: var(--wd-fs-micro); color: var(--wd-text2); font-variant-numeric: tabular-nums; }
 .wd-aw-st-right-count.is-empty { color: var(--wd-text3); }
 .wd-aw-st-right .wd-aw-src-search { height: var(--wd-ctl-h-sm); }
-.wd-aw-st-right .wd-aw-src-bar { justify-content: space-between; flex-wrap: nowrap; padding: var(--wd-s-u5) var(--wd-s-3); background: transparent; border-bottom: 1px solid var(--wd-border-soft); }
+.wd-aw-st-right .wd-aw-src-bar { justify-content: space-between; flex-wrap: wrap; row-gap: var(--wd-s-u3); padding: var(--wd-s-u5) var(--wd-s-3); background: transparent; border-bottom: 1px solid var(--wd-border-soft); }
 .wd-aw-src-acts { flex: none; display: inline-flex; align-items: center; gap: var(--wd-s-u2); margin-left: auto; }
 .wd-aw-st-right .wd-aw-src-body { padding: var(--wd-s-2) var(--wd-s-3) var(--wd-s-3); }
 .wd-aw-st-right .wd-aw-src-group { border-radius: var(--wd-r-sm); }

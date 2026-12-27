@@ -23,9 +23,6 @@
       else if (host === 'library') refreshRegion('lib')
       else refreshRegion('materials')
     }
-    function litTargetWord() {
-      return litInBoard() ? '规划稿' : '正文'
-    }
     function litInsertRefToHost(ref) {
       if (!litInBoard()) { insertMaterial('ref', ref); return }
       const entry = boardPlanActiveEntry('board')
@@ -116,107 +113,14 @@
       return /^[-–—?？]+$/.test(raw) ? '' : raw
     }
 
-    /** ① 素材的批注行：不拖不引用，只留「转为笔记」与「在 Zotero 中定位」；可多选供合并为阅读小结。 */
+    /** ① 素材的批注行：不拖不引用，动作是「转为笔记」+「在 Zotero 中定位」；可多选供合并为阅读小结。 */
     function litLibraryAnnoRow(ref, entry, card) {
-      const id = String(entry.annotationId || (card && card.id) || '')
-      const deleted = entry.state === 'sourceDeleted'
-      const book = litAnnoBookOf(ref)
-      const bookId = book ? String(book.id) : ''
-      const page = annoPageTextOf(entry)
-      const typeKey = String(entry.type || 'highlight').toLowerCase()
-      const typeLabel = typeof annoTypeLabelOf === 'function' ? annoTypeLabelOf(typeKey) : '批注'
-      const color = entry.color || ''
-      const quote = String(entry.quote || '').trim()
-      const comment = String(entry.comment || '').trim()
-      const visual = typeKey === 'image' || typeKey === 'ink'
-      const quoteText = quote || (visual ? `〔${typeKey === 'image' ? '图片批注' : '手写批注'}〕原图内容请在 Zotero 中查看` : '（这条批注没有摘录文字）')
-      const archived = projectIsArchived()
-      const selectMode = !!S.transient.annoSelectMode
-      const selected = selectMode && annoSelSet().has(id)
-      const promoted = typeof promotedNoteOfAnnotation === 'function' ? promotedNoteOfAnnotation(id) : null
-      const stop = e => { if (e && e.stopPropagation) e.stopPropagation() }
-      const checkbox = selectMode ? h('input', {
-        type: 'checkbox', checked: selected, disabled: deleted,
-        'aria-label': '选择这条批注（用于合并为阅读小结）',
-        onChange: () => { toggleAnnoSelected(id, !selected); litRefresh() },
-        onClick: stop,
-      }) : null
-      const convertBtn = h('button', {
-        class: 'wd-btn wd-btn-sm wd-anno-convert', type: 'button', disabled: archived,
-        dataset: { annoConvert: id },
-        title: archived ? '项目已归档，当前为只读' : (promoted ? '打开之前从这条批注提炼的笔记' : '把这条批注提炼为一条「我的笔记」（引文 + 出处已带好，可原地继续写）'),
-        onClick: async e => {
-          stop(e)
-          if (archived || convertBtn.disabled) return
-          convertBtn.disabled = true
-          const ok = await convertAnnotationToNote(id)
-          if (!ok) convertBtn.disabled = false
-        },
-      }, ic('note', 12), promoted ? '打开已提炼的笔记' : '转为笔记')
-      const zoteroBtn = zoteroOpenBtn({
-        kind: 'annotation', id: bookId, annotationId: id, label: '在 Zotero 中定位',
-        title: deleted ? 'Zotero 里已删除这条批注，无法定位' : `在 Zotero 中打开 PDF，并跳到${page ? `第 ${page} 页` : '对应页'}这条${typeLabel}的位置`,
-        className: 'wd-anno-locate-btn', disabled: deleted || archived || !bookId,
-      })
-      const anchor = String(S.transient.annoAnchor || '') === id
-      return h('div', {
-        class: 'wd-lit-anno-entry wd-anno-lib-row' + (selected ? ' selected' : '') + (deleted ? ' is-deleted' : '') + (anchor ? ' is-anchor' : ''),
-        dataset: { litAnno: id, annoEntry: id },
-        style: color ? { borderLeftColor: color } : undefined,
-      },
-        h('div', { class: 'wd-lit-anno-quote' }, quoteText),
-        comment && !quote.includes(comment) ? h('div', { class: 'wd-lit-anno-comment' }, comment) : null,
-        h('div', { class: 'wd-lit-anno-foot' },
-          checkbox,
-          page ? h('span', { class: 'wd-badge' }, `p.${page}`) : null,
-          h('span', { class: 'wd-badge' }, typeLabel),
-          entry.isNew ? h('span', { class: 'wd-badge wd-badge-accent' }, '新增') : null,
-          deleted ? h('span', { class: 'wd-badge wd-badge-err', title: 'Zotero 里已经删掉这条批注；清理前先保留在这里' }, 'Zotero 已删除') : null,
-          h('span', { class: 'grow' }),
-          convertBtn,
-          zoteroBtn,
-        ),
-      )
+      return litAnnoCardNode(ref, entry, card, 'library')
     }
 
+    /** ②③ 的批注行：「引用」插入规划稿 / 正文 +「在 Zotero 中定位」；卡片视觉与 ① 共用同一模板。 */
     function litAnnoRow(ref, entry, card) {
-      if (litHost() === 'library') return litLibraryAnnoRow(ref, entry, card)
-      const id = String(entry.annotationId || (card && card.id) || '')
-      const page = annoPageTextOf(entry)
-      const typeKey = String(entry.type || 'highlight').toLowerCase()
-      const typeLabel = typeof annoTypeLabelOf === 'function' ? annoTypeLabelOf(typeKey) : '批注'
-      const color = entry.color || ''
-      const quote = String(entry.quote || '').trim()
-      const comment = String(entry.comment || '').trim()
-      const visual = typeKey === 'image' || typeKey === 'ink'
-      const quoteText = quote || (visual ? `〔${typeKey === 'image' ? '图片批注' : '手写批注'}〕原图内容请在 Zotero 中查看` : '（这条批注没有摘录文字）')
-      const archived = projectIsArchived()
-      const board = litInBoard()
-      const anchor = String(S.transient.annoAnchor || '') === id
-      const row = h('div', {
-        class: 'wd-lit-anno-entry' + (anchor ? ' is-anchor' : ''), dataset: { litAnno: id },
-        draggable: archived ? null : 'true',
-        style: color ? { borderLeftColor: color } : undefined,
-        title: archived ? '项目已归档，当前为只读' : (board ? '拖动到规划稿插入结构化批注引用；点右侧「引用」也能插入' : '拖动到正文插入结构化批注引用；点右侧「引用」也能插入'),
-      },
-        h('div', { class: 'wd-lit-anno-quote' }, quoteText),
-        comment && !quote.includes(comment) ? h('div', { class: 'wd-lit-anno-comment' }, comment) : null,
-        h('div', { class: 'wd-lit-anno-foot' },
-          page ? h('span', { class: 'wd-badge' }, `p.${page}`) : null,
-          h('span', { class: 'wd-badge' }, typeLabel),
-          h('span', { class: 'grow' }),
-          h('button', {
-            class: 'wd-linkbtn', type: 'button',
-            title: board ? '在规划稿光标处插入这条批注的结构化引用' : '在正文光标处插入这条批注的结构化引用',
-            onClick: e => { if (e && e.stopPropagation) e.stopPropagation(); if (!archived) litInsertAnnoToHost(card) },
-          }, '引用'),
-        ),
-      )
-      if (!archived) {
-        row.addEventListener('dragstart', e => { try { row.classList.add('dragging'); startMaterialDrag(e, 'annotation', card) } catch { /* ignore */ } })
-        row.addEventListener('dragend', () => { try { row.classList.remove('dragging') } catch { /* ignore */ } })
-      }
-      return row
+      return litAnnoCardNode(ref, entry, card, litHost() === 'library' ? 'library' : 'cite')
     }
 
     /* —— 文献批注第二层：批注筛选（仅本次会话 transient，切文献 / 返回列表 / 切类型时重置） —— */
@@ -264,7 +168,7 @@
       const headKids = []
       if (!inLib) {
         headKids.push(h('button', {
-          class: 'wd-linkbtn wd-lit-back', type: 'button', title: '返回全部文献',
+          class: 'wd-btn wd-btn-sm wd-lit-back', type: 'button', title: '返回全部文献', 'aria-label': '返回全部文献',
           onClick: () => { S.transient.matRefKey = ''; resetLitAnnoFilters(); litRefresh() },
         }, ic('left', 12), '全部文献'))
       }
@@ -274,14 +178,20 @@
         h('div', { class: 'wd-lit-anno-actions' },
           countTextEl,
           h('span', { class: 'grow' }),
-          h('button', { class: 'wd-btn wd-btn-sm', type: 'button', title: '查看文献详情（题录、摘要等）', onClick: () => openRefModal(ref.key) }, ic('eye', 12), '文献详情'),
-          h('button', { class: 'wd-btn wd-btn-sm', type: 'button', title: '在 Zotero 阅读器中打开这篇文献', onClick: () => openExternal('ref', ref.key) }, ic('external', 12), 'Zotero'),
+          h('div', { class: 'wd-lit-anno-btns' },
+            h('button', { class: 'wd-btn wd-btn-sm', type: 'button', title: '查看文献详情（题录、摘要等）', onClick: () => openRefModal(ref.key) }, ic('eye', 12), '文献详情'),
+            h('button', { class: 'wd-btn wd-btn-sm', type: 'button', title: '在 Zotero 阅读器中打开这篇文献', onClick: () => openExternal('ref', ref.key) }, ic('external', 12), 'Zotero'),
+          ),
         ),
       )
-      const out = [h('div', { class: 'wd-lit-anno-head' }, ...headKids)]
+      const fixedKids = [h('div', { class: 'wd-lit-anno-head' }, ...headKids)]
+      const scrollEl = h('div', {
+        class: 'wd-lit-anno-scroll wd-scroll', dataset: { litAnnoScroll: '1' },
+        'data-scroll-key': litPaneScrollKeyOf(host, String(ref.key || '')),
+      })
 
-      const selectMode = !!S.transient.annoSelectMode
-      const sel = annoSelSet()
+      const selectMode = inLib && !!S.transient.annoSelectMode
+      const sel = inLib ? annoSelSet() : null
       if (inLib) {
         const syncBtn = h('button', {
           class: 'wd-btn wd-btn-sm wd-anno-sync-btn', type: 'button', disabled: archived, dataset: { litAnnoSync: '1' },
@@ -299,7 +209,7 @@
             title: selectMode ? '退出多选' : '勾选多条批注，合并成一条阅读小结笔记',
             onClick: () => {
               S.transient.annoSelectMode = !S.transient.annoSelectMode
-              if (!S.transient.annoSelectMode && sel.clear) sel.clear()
+              if (!S.transient.annoSelectMode && sel && sel.clear) sel.clear()
               litRefresh()
             },
           }, ic('select', 12), selectMode ? '退出选择' : '选择条目'))
@@ -312,9 +222,9 @@
             onClick: () => { void cleanupAnnotationBook(book) },
           }, ic('trash', 12), `清理已删除（${st.deleted}）`))
         }
-        out.push(h('div', { class: 'wd-annolib-tools' }, ...tools))
+        fixedKids.push(h('div', { class: 'wd-annolib-tools' }, ...tools))
         if (selectMode) {
-          out.push(h('div', { class: 'wd-anno-selbar wd-annolib-selbar' },
+          fixedKids.push(h('div', { class: 'wd-anno-selbar wd-annolib-selbar' },
             h('span', { class: 'wd-anno-selcount' }, `已选 ${sel.size} 条`),
             h('span', { class: 'grow' }),
             h('button', {
@@ -324,22 +234,19 @@
             }, ic('sparkles', 12), '合并为阅读小结'),
           ))
         }
-        out.push(h('div', { class: 'wd-lit-hint' }, '「在 Zotero 中定位」回到原文页面并选中这条批注；「转为笔记」把它提炼成你自己的笔记。'))
-      } else {
-        out.push(h('div', { class: 'wd-lit-hint' }, `拖动批注到${litTargetWord()}插入结构化批注引用；点右侧「引用」也能插入。`))
       }
 
       if (!rows.length) {
-        out.push(emptyState({
+        appendChildren(scrollEl, [emptyState({
           compact: true, icon: 'comment', title: '这篇文献还没有批注',
           hint: inLib
             ? (book ? '这篇文献的批注清单是空的。' : '点上方「读取此篇批注」从 Zotero 读取这篇文献的批注（确认后写入）。')
             : (book ? '可以在 ① 文献批注里同步这篇文献的 Zotero 批注。' : '还没生成文献批注：在 ① 素材「文献批注」里选中这篇文献，可同步 Zotero 批注。'),
-        }))
-        return out
+        })])
+        return litPaneView(fixedKids, scrollEl)
       }
 
-      // 筛选工具行（批注多或已有筛选时显示）：搜索 + 颜色色点 + 类型下拉 + 清除筛选；输入与点选只局部重绘列表，不重建输入框
+      // 筛选工具行固定在头部（不随批注列表滚动）：搜索 + 颜色色点 + 类型下拉 + 清除筛选；输入与点选只局部重绘列表，不重建输入框
       const listHost = h('div', { class: 'wd-lit-anno-list-host' })
       const filterWrap = h('div', { class: 'wd-lit-anno-filter' })
       const search = h('input', {
@@ -427,11 +334,10 @@
             if (selEl) selEl.value = S.transient.matAnnoType || ''
           }
         }
-        filterWrap.appendChild(typeChipsRow)
-      } else {
-        filterWrap.appendChild(typeChipsRow)
       }
-      out.push(filterWrap, listHost)
+      filterWrap.appendChild(typeChipsRow)
+      fixedKids.push(filterWrap)
+      appendChildren(scrollEl, [listHost])
       paintList()
       if (String(S.transient.annoAnchor || '')) {
         setTimeout(() => {
@@ -441,7 +347,7 @@
           } catch { /* ignore */ }
         }, 30)
       }
-      return out
+      return litPaneView(fixedKids, scrollEl)
     }
 
     function buildLiteratureTabBody() {
@@ -450,18 +356,23 @@
       const ref = key ? refs.find(r => r && String(r.key) === key) : null
       if (ref) return buildLitAnnotationsBody(ref)
       if (!refs.length) {
-        return [emptyState({
+        const scrollEl = h('div', {
+          class: 'wd-lit-anno-scroll wd-scroll', 'data-scroll-key': litPaneScrollKeyOf(litHost(), ''),
+        }, emptyState({
           icon: 'book', title: '文献池里还没有文献',
           hint: '在 ① 素材「文献批注」同步 Zotero 集合或导入文献后，这里会自动列出全部文献。',
           action: h('button', { class: 'wd-btn wd-btn-sm', type: 'button', onClick: () => openMaterialRefsView() }, '去 ① 文献批注'),
-        })]
+        }))
+        return litPaneView([], scrollEl)
       }
       const q = String(S.transient.matRefQuery || '')
       const search = h('input', {
         class: 'wd-input', type: 'search', value: q, placeholder: '筛选文献（标题 / 作者 / 年份）…',
         'aria-label': '筛选文献', 'data-focus-key': 'filter-lit-refs',
       })
-      const listHost = h('div', { class: 'wd-lit-results' })
+      const listHost = h('div', {
+        class: 'wd-lit-results wd-scroll', 'data-scroll-key': litPaneScrollKeyOf(litHost(), ''),
+      })
       const paint = () => {
         const cur = S.data.refs || []
         const list = cur.filter(r => r && litRefMatches(r, S.transient.matRefQuery))
@@ -473,12 +384,5 @@
       }
       search.addEventListener('input', () => { S.transient.matRefQuery = search.value; paint() })
       paint()
-      return [
-        h('div', { class: 'wd-lit-tools' }, search),
-        h('div', { class: 'wd-lit-hint' }, litInBoard()
-          ? '拖动文献到规划稿插入引用；点击文献查看它的批注，拖动批注到规划稿插入批注引用。'
-          : '拖动文献到正文插入夹注；点击文献查看它的批注，拖动批注到正文插入批注引用。'),
-        listHost,
-      ]
+      return litPaneView([h('div', { class: 'wd-lit-tools' }, search)], listHost)
     }
-

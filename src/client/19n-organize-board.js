@@ -211,8 +211,8 @@
       refreshChapterView()
       if (had) {
         const msg = before.hadPlanRef
-          ? `已从「${boardColTitle(key)}」的材料里移出（同时移除了规划稿里的笔记链接）`
-          : `已从「${boardColTitle(key)}」的材料里移出`
+          ? `已从「${boardColTitle(key)}」的素材里移出（同时移除了规划稿里的笔记链接）`
+          : `已从「${boardColTitle(key)}」的素材里移出`
         toast(msg, '', {
           action: {
             label: '撤销',
@@ -223,13 +223,13 @@
               if (before.planDoc) { cur.node.planDoc = before.planDoc; cur.node.plan = before.plan }
               scheduleSave()
               refreshChapterView()
-              toast('已撤销移出，材料与规划稿链接已恢复')
+              toast('已撤销移出，素材与规划稿链接已恢复')
             },
           },
           duration: 10000,
         })
       } else {
-        toast(`已挂到「${boardColTitle(key)}」的材料，并同步在规划稿补上笔记链接（不写入正文）`)
+        toast(`已挂到「${boardColTitle(key)}」的素材，并同步在规划稿补上笔记链接（不写入正文）`)
       }
     }
 

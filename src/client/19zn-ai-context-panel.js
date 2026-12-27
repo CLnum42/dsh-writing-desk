@@ -65,6 +65,10 @@
         const onlySel = !!ui.sourceOnlySelected
         const info = s ? assistantSourceCount(s) : { count: 0, loc: 0, atts: 0, writing: '' }
         const selected = new Set(s ? assistantScopeSourceItems(s).map(it => 'note|' + it.id) : [])
+        const curObj = s ? assistantV2CurrentObject() : null
+        const linkedChapterId = curObj && curObj.kind === 'chapter' && curObj.targetId ? String(curObj.targetId) : ''
+        const linkedNew = (s && linkedChapterId && typeof assistantChapterLinkedItems === 'function' ? assistantChapterLinkedItems(linkedChapterId) : [])
+          .filter(it => !selected.has('note|' + String(it.id)))
         const allGroups = s ? assistantSourceBuildGroups(s) : []
         const groups = allGroups.map(g => {
           let visible = assistantSourceGroupFiltered(g, qv)
@@ -91,6 +95,13 @@
             title: onlySel ? '显示全部来源' : '只看已经勾选的来源', onClick: () => { ui.sourceOnlySelected = !onlySel; paint() },
           }, '只看已选'),
         ]
+        if (s && linkedNew.length) {
+          acts.push(h('button', {
+            class: 'wd-aw-src-act', type: 'button', dataset: { awSourceBringChapter: linkedChapterId },
+            title: `把本节挂接的 ${linkedNew.length} 条我的笔记加入来源（正文与规划仍由写作上下文自动带入）`,
+            onClick: () => toggle(linkedNew, true),
+          }, `带入本节笔记（${linkedNew.length}）`))
+        }
         if (info.count) {
           acts.push(h('button', {
             class: 'wd-aw-src-act', type: 'button', dataset: { awSourceClear: '1' }, title: '清空已选来源（只移出来源，不删笔记）',

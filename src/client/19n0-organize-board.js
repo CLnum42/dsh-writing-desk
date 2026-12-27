@@ -269,8 +269,8 @@
         key ? h('button', {
           class: 'wd-iconbtn wd-li-link' + (inChapter ? ' linked' : ''),
           type: 'button', disabled: archived,
-          title: archived ? '项目已归档，当前为只读；取消归档后才能修改章节关联' : (inChapter ? `已挂在「${boardColTitle(key)}」，点击移出材料（同时移除规划稿里的笔记链接，可撤销）` : `挂到「${boardColTitle(key)}」的材料（会同时在规划稿补上笔记链接，不写入正文）`),
-          'aria-label': inChapter ? '从本章材料移出（同时移除规划稿链接）' : '挂到本章材料',
+          title: archived ? '项目已归档，当前为只读；取消归档后才能修改章节关联' : (inChapter ? `已挂在「${boardColTitle(key)}」，点击移出素材（同时移除规划稿里的笔记链接，可撤销）` : `挂到「${boardColTitle(key)}」的素材（会同时在规划稿补上笔记链接，不写入正文）`),
+          'aria-label': inChapter ? '从本章素材移出（同时移除规划稿链接）' : '挂到本章素材',
           onClick: e => { e.stopPropagation(); boardToggleChapter(n.id, key) },
         }, ic(inChapter ? 'check' : 'plus', 13)) : (boardColumns().length ? (() => {
           const titles = linkedChapterTitles(n.id)
@@ -311,7 +311,7 @@
       return row
     }
 
-    /** 右栏「材料」池的局部重绘（类型 / 搜索 / 筛选 / 排序 / 颜色只影响右栏，中栏与左栏不动）。 */
+    /** 右栏「素材」池的局部重绘（类型 / 搜索 / 筛选 / 排序 / 颜色只影响右栏，中栏与左栏不动）。 */
     function boardPoolCountText(visible, total) {
       return visible === total ? String(total) : `${visible} / ${total}`
     }
@@ -350,7 +350,7 @@
       els.list.scrollTop = top
     }
 
-    /** ② 大纲右栏「材料」池的类型：notes（我的笔记，默认）| annos（文献批注：全部文献 → 批注，与 ③ 文献批注共用同一实现）| chats（对话）。 */
+    /** ② 大纲右栏「素材」池的类型：notes（我的笔记，默认）| annos（文献批注：全部文献 → 批注，与 ③ 文献批注共用同一实现）| chats（对话）。 */
     function boardPoolKindNow() {
       const k = S.ui.boardPoolKind
       return k === 'annos' || k === 'chats' ? k : 'notes'
@@ -362,9 +362,9 @@
       if (els && els.kind === 'annos' && els.count) els.count.textContent = boardPoolCountText(shown, total)
     }
 
-    /* —— 材料 → 对话：助手工作区里的会话；拖到规划稿落点 = 插入对话链接 —— */
+    /* —— 素材 → 对话：助手工作区里的会话；拖到规划稿落点 = 插入对话链接 —— */
 
-    /** 点了「本节材料包」但没提问留下的 0 消息空会话：不进 ② 的材料池，避免污染列表。 */
+    /** 旧「本节材料包」入口遗留的 0 消息空会话：不进 ② 的素材池，避免污染列表。 */
     function boardChatIsEmptyPack(s) {
       const msgs = Array.isArray(s && s.messages) ? s.messages : []
       return msgs.length === 0 && /^\s*本节材料包/.test(String((s && s.title) || ''))
@@ -478,5 +478,5 @@
       return list.map(s => boardChatRow(s, key, canDrop))
     }
 
-    /* ② 材料池「文献批注」直接复用 ③ 章节右栏的文献批注组件（19d 的 buildLiteratureTabBody / litRefRow / litAnnoRow）：
+    /* ② 素材池「文献批注」直接复用 ③ 章节右栏的文献批注组件（19d 的 buildLiteratureTabBody / litRefRow / litAnnoRow）：
      * 全部文献 → 点击看批注；拖文献 / 拖批注进规划稿，或点行内按钮插入。旧 boardAnnoBooks / boardAnnoRow / boardAnnoItems 已删除。 */

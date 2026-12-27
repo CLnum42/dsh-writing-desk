@@ -2706,6 +2706,7 @@ export const I18N_EN = {
   '素材类别：笔记 / 文献 / 对话': 'Material type: notes / references / chats',
   '项目文献池：同步、引用范围、检查与导出。': 'Project reference pool: sync, citation scope, checks and export.',
   '与 AI 的对话记录；可继续对话或存为笔记，不作引用证据。': 'Chat history with the AI; continue chatting or save as a note — not citable evidence.',
+  '素材类型：我的笔记 / 文献批注 / AI 对话': 'Material type: My Notes / Reference Annotations / AI Chats',
   '我的笔记：自己写的、导入的、由批注提炼出来的笔记（不含批注笔记）': 'My notes: notes you wrote, imported, or distilled from annotations (excludes annotation notes)',
   '批注笔记：每篇 Zotero 文献一条只读派生笔记，点开可看该文献全部批注': 'Annotation notes: one read-only derived note per Zotero reference; open it to see all annotations',
   '筛选批注笔记（文献 / 摘录 / 批注 / 标签）…': 'Filter annotation notes (reference / excerpt / annotation / tag)…',

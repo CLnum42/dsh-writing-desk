@@ -323,9 +323,9 @@
         scope: scopeLabel, scopeTitle: scopeTip,
         // 右栏所有页签都不再重复章节名：当前节在中间编辑区标题、左侧大纲高亮和正文小节标题里已经看得见。
         className: 'wd-side-head',
-        actions: isPlan && chapter ? assistantPackButton(chapter.id) : null,
       })
-      const bodyCls = 'wd-mat-body wd-scroll' + (isPlan ? ' is-plan' : '') + (isAi ? ' is-ai' : '')
+      // 文献批注与 ② 素材池共用固定头部 + 内部滚动列表（wd-lit-host），其余页签仍整块滚动
+      const bodyCls = 'wd-mat-body' + (isLit ? ' wd-lit-host' : ' wd-scroll') + (isPlan ? ' is-plan' : '') + (isAi ? ' is-ai' : '')
       const scrollKey = 'materials-' + matTab + (isLit && S.transient.matRefKey ? '-anno' : '')
       const body = chapter
         ? h('div', { class: bodyCls, 'data-scroll-key': scrollKey, 'data-region': 'materials' }, buildMaterialsBody())

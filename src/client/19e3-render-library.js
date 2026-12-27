@@ -286,6 +286,6 @@
         )
       }
       const sec = h('section', { class: 'wd-lib-detail wd-refanno-pane', 'data-detail-kind': 'lit-annos', 'aria-label': '文献批注' })
-      appendChildren(sec, buildLitAnnotationsBody(ref))
+      appendChildren(sec, [buildLitAnnotationsBody(ref)])
       return sec
     }
