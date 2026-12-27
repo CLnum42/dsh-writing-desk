@@ -3,12 +3,13 @@
 // 直接驱动滚轮与弹簧动画，覆盖：
 //   1) 边界同向滚：拦下原生滚动（preventDefault）并产生位移，位移只朝「滚过头」的方向；
 //   2) 未到边界：一律不拦不改，正常滚动不受影响；
-//   3) 越拉越硬：同样滚轮量在接近上限时产生的位移明显变小，且总位移有上限；
-//   4) 反向滚：先把拉伸收回 0（仍拦），归零后立刻交还原生滚动（不再拦）；
-//   5) 外层还能滚：交还原生滚动链，不在内层回弹；
-//   6) 停手后：弹簧动画把位移收回 0，并清掉内联 transform 与 .is-overscroll；
+//   3) 越拉越硬：tanh 软饱和（没有硬墙），软上限随容器高度缩放（16%，夹在 28–92px）；
+//   4) 反向滚：先把拉伸收回 0（仍拦），归零的那一格立刻交还原生滚动（不再拦）；
+//   5) 嵌套：外层还能滚走原生滚动链；都滚不动时弹「最外层那个可滚容器」；
+//   6) 停手后：阻尼弹簧把位移收回 0（有过冲、约 0.3s 归位），并清掉内联 transform 与 .is-overscroll；
 //   7) 位移期间容器被外部滚动（拖滚动条 / 键盘）：立刻归位；
-//   8) 挂载 / 卸载：滚轮监听挂在 document 捕获阶段且 passive:false，卸载后全部摘除并归位。
+//   8) 挂载 / 卸载：滚轮监听挂在 document 捕获阶段且 passive:false，卸载后全部摘除并归位；
+//   9) 文本输入框（textarea）里的滚轮不接管；捏合缩放不接管。
 //
 // 运行：node scripts/client-overscroll-test.mjs
 import fs from 'node:fs'
@@ -147,7 +148,13 @@ function makeScroller({ clientHeight = 400, scrollHeight = 1200, scrollTop = 0, 
   for (let i = 0; i < 40; i++) { ovs.onOverscrollWheel(wheelEvent(el, -100)); last = el.style.transform }
   const yMax = Math.abs(Number(last.match(/,(-?\d+)px/)[1]))
   check('同样滚轮量在接近上限时位移变小（越拉越硬）', yMax - y1 < first ? true : (yMax - y1) / 40 < y1, { y1, yMax })
-  check('总位移有上限（不超过 92px）', yMax <= 92, yMax)
+  check('总位移有软上限（400px 高容器 → 64px，不超过 92px）', yMax <= 64 && yMax <= 92, yMax)
+  // 软上限随容器高度走：200px 高的小面板上限 32px，不会一拉就弹一大截
+  const small = makeScroller({ clientHeight: 200, scrollHeight: 600, scrollTop: 0 })
+  for (let i = 0; i < 60; i++) ovs.onOverscrollWheel(wheelEvent(small, -100))
+  const smallY = Math.abs(Number(small.style.transform.match(/,(-?\d+)px/)[1]))
+  check('软上限随容器高度缩放：200px 高容器拉满 ≈ 32px', smallY <= 32 && smallY >= 30, smallY)
+  ovs.stopOverscroll()
   // 一口气拉到底，最后一格新增位移应明显小于第一格
   const el2 = makeScroller({ scrollTop: 0 })
   ovs.onOverscrollWheel(wheelEvent(el2, -100))
@@ -195,6 +202,14 @@ function makeScroller({ clientHeight = 400, scrollHeight = 1200, scrollTop = 0, 
   const ev2 = wheelEvent(inner, -120)
   ovs.onOverscrollWheel(ev2)
   check('内外都到顶：内层自己回弹', ev2.defaultPrevented === true && inner.style.transform !== '')
+  ovs.stopOverscroll()
+  // 外层也是可滚容器、同样到顶 → 弹最外层（整块列表），不弹内层小容器
+  const outer3 = makeScroller({ clientHeight: 400, scrollHeight: 1200, scrollTop: 0 })
+  inner.parentElement = outer3
+  const ev3 = wheelEvent(inner, -120)
+  ovs.onOverscrollWheel(ev3)
+  check('内外都到顶且外层也是滚动容器：回弹施加在最外层容器上（内层不动）',
+    ev3.defaultPrevented === true && outer3.style.transform !== '' && inner.style.transform === '')
   ovs.stopOverscroll()
 }
 
@@ -247,7 +262,11 @@ function makeScroller({ clientHeight = 400, scrollHeight = 1200, scrollTop = 0, 
   const el = makeScroller({ scrollTop: 0 })
   const ev = wheelEvent(el, -120, { ctrlKey: true })
   ovs.onOverscrollWheel(ev)
-  check('ctrl + wheel（触控板捏合缩放）：不接管、不产生位移', ev.defaultPrevented === false && el.style.transform === '')
+  const ta = makeScroller({ scrollTop: 0, cls: 'composer' })
+  ta.closest = sel => (/textarea|input|select/.test(sel) ? ta : null)
+  const evTa = wheelEvent(ta, -120)
+  ovs.onOverscrollWheel(evTa)
+  check('textarea / input / select 里的滚轮：不接管（不弹输入框）', evTa.defaultPrevented === false && ta.style.transform === '')
 }
 
 if (fails > 0) {

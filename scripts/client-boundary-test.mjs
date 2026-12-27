@@ -64,8 +64,8 @@ const MODULE_LET_WHITELIST = {
     names: ['accentObserver', 'themeObserver', 'timeThemeTimer', 'onTimeThemeVisibility', 'hostThemeMediaQuery', 'onHostThemeMediaChange', 'accentMediaQuery', 'onAccentMediaChange', 'hostLayout', 'autoCollapsedHostSidebar', 'hostSidebarObserver', 'resizeTimer', 'resizeObserver', 'bodyScrollActiveEl', 'bodyScrollCleanupTimer'],
   },
   '19zz-overscroll.js': {
-    reason: '滚动回弹的瞬时动画句柄：当前被拉伸的容器 / 位移 / 速度 / 起始 scrollTop / 内联 transform 备份 / 帧与停手定时器（不承载界面数据，归位即清空）',
-    names: ['ovsEl', 'ovsY', 'ovsV', 'ovsTop', 'ovsBackup', 'ovsStamp', 'ovsIdleTimer', 'ovsFrame'],
+    reason: '滚动回弹的瞬时动画句柄：当前被拉伸的容器 / 显示位移 / raw 过界量 / 速度 / 起始 scrollTop / 内联 transform 备份 / 帧时间与停手定时器（不承载界面数据，归位即清空）',
+    names: ['ovsEl', 'ovsY', 'ovsRaw', 'ovsV', 'ovsTop', 'ovsBackup', 'ovsStamp', 'ovsIdleTimer', 'ovsFrame', 'ovsFrameAt'],
   },
   'src/editor/caption-edit.js': {
     reason: '编辑器浮层挂载句柄：当前打开的 caption 编辑浮层',
