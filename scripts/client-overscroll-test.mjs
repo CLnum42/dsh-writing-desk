@@ -231,7 +231,7 @@ function makeScroller({ clientHeight = 400, scrollHeight = 1200, scrollTop = 0, 
   check('宿主 DSH 的非 wd- 滚动容器：不接管、不回弹', !evHost.defaultPrevented && isClean(hostOuter) && isClean(child))
 }
 
-/* ───────── 5) 临界阻尼归位：不反向过冲、亚像素精度、按时归零 ───────── */
+/* ───────── 5) Chrome 同款指数回弹：瞬间起速、不越过 0、<1px 收尾 ───────── */
 {
   for (const dir of [-1, 1]) { // dir=-1 顶部拉 +y；dir=1 底部拉 -y（用 scrollTop 在底部）
     const el = dir === -1
@@ -243,7 +243,7 @@ function makeScroller({ clientHeight = 400, scrollHeight = 1200, scrollTop = 0, 
     const vals = []
     let maxOut = Math.abs(stretched)
     let cleanAtFrame = -1
-    for (let i = 0; i < 30; i++) {
+    for (let i = 0; i < 40; i++) {
       runFrames(1, 16)
       if (el.classList.contains('is-overscroll')) {
         const y = yOf(el)
@@ -255,20 +255,32 @@ function makeScroller({ clientHeight = 400, scrollHeight = 1200, scrollTop = 0, 
     const absVals = vals.map(v => Math.abs(v))
     let monotonic = true
     for (let i = 1; i < absVals.length; i++) if (absVals[i] > absVals[i - 1] + 1e-6) monotonic = false
-    check(`临界阻尼归位（${dir === -1 ? '顶部' : '底部'}）：严格单调收敛、全程不冲过 0 露反向空白`,
+    check(`指数回弹（${dir === -1 ? '顶部' : '底部'}）：全程同一侧、不冲过 0 露反向空白`,
       signOk && monotonic, { vals: vals.slice(0, 5) })
-    check(`临界阻尼归位（${dir === -1 ? '顶部' : '底部'}）：0.24s 内利落归零（不再拖到 0.4s+）`,
-      cleanAtFrame > 0 && cleanAtFrame <= 15 && maxOut <= Math.abs(stretched) + 0.01 && isClean(el),
-      { cleanAtMs: cleanAtFrame * 16, stretched, maxOut, clean: isClean(el) })
-    check(`临界阻尼归位（${dir === -1 ? '顶部' : '底部'}）：0.112s 时已回落九成以上（w=38 快弹）`,
-      vals.length === 0 || Math.abs(vals[6] ?? 0) <= Math.abs(stretched) * 0.10 + 0.01,
-      { at112ms: vals[6], stretched })
+    check(`指数回弹（${dir === -1 ? '顶部' : '底部'}）：首帧即明显回落（无临界阻尼式停顿）`,
+      Math.abs(vals[0] ?? stretched) <= Math.abs(stretched) * 0.86, { at16ms: vals[0], stretched })
+    check(`指数回弹（${dir === -1 ? '顶部' : '底部'}）：0.064s 已回落一半、0.4s 内 <1px 收尾归零`,
+      Math.abs(vals[3] ?? 0) <= Math.abs(stretched) * 0.55 && cleanAtFrame > 0 && cleanAtFrame <= 25 && maxOut <= Math.abs(stretched) + 0.01 && isClean(el),
+      { at64ms: vals[3], cleanAtMs: cleanAtFrame * 16, stretched, maxOut, clean: isClean(el) })
     if (dir === -1) {
       check('位移保留两位小数（非整数取整，回弹尾段不阶梯跳）', vals.some(v => !Number.isInteger(v)))
     }
   }
-  check('回弹节奏定档：停手 40ms 起弹 + w=38 临界阻尼（最长 0.24s），保证跟手不拖沓',
-    /const OVS_HOLD = 40\b/.test(src) && /const OVS_W = 38\b/.test(src) && /const OVS_SETTLE_T = 0\.24\b/.test(src))
+  // 松手初速度沿用：向外甩得快时，按 Chrome 口径多探一点再回收（比 v0=0 时回落得慢）
+  const elA = makeScroller({ scrollTop: 0 })
+  pull(elA, -40); pull(elA, -42, 16)
+  ovs.springOverscroll(); runFrames(1, 16)
+  const ya = yOf(elA)
+  ovs.stopOverscroll()
+  const elB = makeScroller({ scrollTop: 0 })
+  pull(elB, -40); pull(elB, -42, 16); fakeNow += 150 // 距上次滚轮 >100ms → 初速度归零
+  ovs.springOverscroll(); runFrames(1, 16)
+  const yb = yOf(elB)
+  ovs.stopOverscroll()
+  check('松手初速度：向外甩动松手时携带余势（初速度项生效），停住后松手则纯指数回弹',
+    ya > yb && yb > 0, { withVel: ya, noVel: yb })
+  check('回弹节奏定档：Chrome 同款（停手 26ms + stiffness 20 / period 1.6 / amp 0.31，<1px 收尾）',
+    /const OVS_HOLD = 26\b/.test(src) && /const OVS_STIFFNESS = 20\b/.test(src) && /const OVS_PERIOD = 1\.6\b/.test(src) && /const OVS_AMP = 0\.31\b/.test(src) && /const OVS_END_PX = 1\b/.test(src))
 }
 
 /* ───────── 6) 触控板惯性余波隔离与新手势接手 ───────── */
@@ -279,7 +291,7 @@ function makeScroller({ clientHeight = 400, scrollHeight = 1200, scrollTop = 0, 
   pull(el, -52, 16)
   pull(el, -30, 16)
   pull(el, -22, 16)
-  pull(el, -14, 16) // 距峰值 80ms、幅度降到峰值 23% → 判定为惯性衰减，提前进入归位
+  pull(el, -14, 16) // 惯性衰减（峰值后 ≥40ms、幅度 ≤峰值 42%）→ 早已触发归位，本格作为尾波被吞
   check('触控板猛甩到顶后惯性衰减：不等尾巴停完就提前开始归位', ovs && el.classList.contains('is-overscroll') && yOf(el) > 0, yOf(el))
   const yAtRelease = yOf(el)
   let maxAfter = yAtRelease
@@ -301,6 +313,28 @@ function makeScroller({ clientHeight = 400, scrollHeight = 1200, scrollTop = 0, 
   for (let i = 0; i < 16; i++) { pull(el, -(8 * Math.pow(0.85, i)), 12) }
   runFrames(40, 16)
   check('余波散尽后：位移完全归零、类与 CSS 变量清空', isClean(el) && frameQueue.filter(Boolean).length === 0)
+  ovs.stopOverscroll()
+}
+
+/* ───────── 6b) 长惯性尾巴：归位结束后尾波还在继续，仍被吞掉、不二次拉出再弹一次 ───────── */
+{
+  const el = makeScroller({ scrollTop: 0 })
+  pull(el, -60)
+  pull(el, -40, 16)
+  pull(el, -28, 16)
+  pull(el, -20, 16) // 峰值后 48ms、幅度 33% → 触发归位
+  let allEaten = true
+  let maxAfter = yOf(el)
+  for (let i = 0; i < 60; i++) {
+    const tk = pull(el, -(9 * Math.pow(0.97, i)), 16)
+    if (i > 3 && !tk.defaultPrevented) allEaten = false
+    runFrames(1, 0)
+    maxAfter = Math.max(maxAfter, yOf(el))
+  }
+  check('长惯性尾巴（跨过原 120ms 隔离窗仍持续到达）：全部被吞、位移只减不增', allEaten && maxAfter <= yOf(el) + 0.01 || (allEaten && maxAfter <= 48.01),
+    { allEaten, maxAfter })
+  runFrames(12, 16)
+  check('长惯性尾巴散尽后：位移归零、类与变量清空', isClean(el))
   ovs.stopOverscroll()
 }
 

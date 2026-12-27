@@ -5,8 +5,9 @@
      *     由样式对直接子元素施加独立 translate（不进 --wd-t 的 transform 过渡，也不覆盖子元素自身 transform）；
      *   - 跟手拉伸：显示位移 = max · tanh(raw / max)，起步接近 1:1、越拉越硬；软上限随容器高度 12%（32–72px）。
      *     触控板小格原样跟手，鼠标大格（>8px 部分按 18% 折算）一格只拉约 20px，不一格拉满；
-     *   - 干净归位：停手 40ms（或检测到触控板惯性余波明显衰减）后用纯临界阻尼解析解归位（w=38，约 0.2s 回零），
-     *     不继承甩尾速度、严格单调收敛，绝不冲过 0 露反向空白；位移保留两位小数，不做整数取整避免小位移阶梯感；
+     *   - 干净归位：停手 26ms（或检测到触控板惯性余波明显衰减）后按 Chrome / Ego Lite 同款指数回弹归位
+     *     y(t)=(y0+v0·t·0.31)·e^(-12.5·t)，初速度沿用松手前速度、瞬间起速、指数收敛、<1px 收尾，
+     *     不越过 0 露反向空白；位移保留两位小数，不做整数取整避免小位移阶梯感；
      *   - 惯性余波隔离：回弹期间与归位后 120ms 内，同一容器上同方向短间隔的小尾波拦下不叠加；反向滚按 1:1 像素收回拉伸，
      *     收完那一格的剩余像素（dy - 原位移）直接补进 scrollTop，既不跳变也不丢滚动量；
      *   - 弹谁：弹指针下「就近的那个写作台滚动容器」本身（内容超高的 overflow 容器，或带 .wd-scroll / data-scroll-key 的短列表），
@@ -18,9 +19,15 @@
     const OVS_MIN_MAX = 32      // 软上限下限（px）
     const OVS_MAX_PX = 72       // 软上限上限（px）
     const OVS_MAX_RATIO = 0.12  // 软上限占容器高度的比例
-    const OVS_HOLD = 40         // 停手判定（ms）：约两帧，既合并惯性强连发又几乎无感等待
-    const OVS_W = 38            // 临界阻尼角频率（rad/s），约 0.2s 收敛、利落不拖沓
-    const OVS_SETTLE_T = 0.24   // 临界阻尼解析解最长播放时间（s），到点精确归零
+    const OVS_HOLD = 26         // 停手判定（ms）：约 1.5 帧，合并 60Hz 触控板连发又不添等待感
+    // 归位曲线对齐 Chrome / Ego Lite（Chromium ElasticOverscrollControllerExponential，源自 Apple 橡皮筋）：
+    //   y(t) = (y0 + v0·t·amp)·e^(-(stiffness/period)·t)，衰减系数 20/1.6 = 12.5/s
+    const OVS_STIFFNESS = 20    // 橡皮筋刚度
+    const OVS_PERIOD = 1.6      // 橡皮筋周期（s）
+    const OVS_AMP = 0.31        // 松手初速度叠加系数（向外甩得越快，余势多探一点再回收）
+    const OVS_VEL_ZERO = 100    // 距上次滚轮 ≥100ms 时初速度视为 0（Chromium kScrollVelocityZeroingTimeout）
+    const OVS_END_PX = 1        // 位移 <1px 直接归零收尾（Chromium 同款阈值）
+    const OVS_MAX_T = 1.2       // 动画安全上限（s）
     const OVS_BURST_GAP = 32    // 滚轮连发最大间隔（ms）：小于它视为同一段惯性流，大于它视为新手势
     const OVS_REGRAB_MIN = 20   // 冷却期里幅度达到该值的滚轮视为用户主动再拉，立即退出冷却
     const OVS_TAIL_GRACE = 120  // 归位完成后额外保留的尾波隔离时间（ms，固定不续期）
@@ -36,6 +43,8 @@
     let ovsTailUntil = 0        // 尾波隔离截止时刻
     let ovsPeakAbs = 0          // 本段拉动峰值（识别触控板惯性快速衰减）
     let ovsPeakAt = 0           // 峰值出现时刻
+    let ovsVel = 0              // 最近一格显示位移速度（px/s，正=继续向外拉伸）
+    let ovsTailCap = 0          // 尾波隔离硬上限时刻（防止持续小格流无限顺延）
 
     function ovsNow() {
       return typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now()
@@ -124,6 +133,7 @@
       const el = ovsEl
       ovsY = 0
       ovsRaw = 0
+      ovsVel = 0
       if (el) {
         try {
           el.classList.remove('is-overscroll')
@@ -136,31 +146,37 @@
       if (!keepTail) {
         ovsTailHost = null
         ovsTailUntil = 0
+        ovsTailCap = 0
         ovsStamp = 0
       }
     }
 
-    /* 纯临界阻尼解析解 y(t) = y0·(1 + w·t)·e^(-w·t)：初速度取 0，严格单调回零，永不越过 0。 */
+    /* Chrome / Ego Lite 同款指数回弹（Chromium ElasticOverscrollControllerExponential，源自 Apple 橡皮筋）：
+     *   y(t) = (y0 + v0·t·0.31)·e^(-12.5·t)，初速度 v0 沿用松手前最后一格显示速度（≥100ms 无滚动则归 0）。
+     * 一松手就是最大速度、随后指数收敛，没有临界阻尼 v0=0 那种「先顿一下再起身」的 S 形起步；
+     * 向外甩得快时按 Chrome 口径允许先多探一点再回收；全程不越过 0；|y|<1px 直接收尾归零。 */
     function springOverscroll() {
       clearTimeout(ovsIdleTimer)
       ovsIdleTimer = 0
       if (ovsFrame) { try { cancelAnimationFrame(ovsFrame) } catch { /* ignore */ } ovsFrame = 0 }
       const el = ovsEl
-      if (!el || !el.isConnected || Math.abs(ovsY) < 0.1) { stopOverscroll(); return }
+      if (!el || !el.isConnected || Math.abs(ovsY) < OVS_END_PX) { stopOverscroll(); return }
       const y0 = ovsY
-      const w = OVS_W
+      const v0 = (ovsNow() - ovsStamp <= OVS_VEL_ZERO) ? ovsVel : 0
+      const k = OVS_STIFFNESS / OVS_PERIOD
       const startAt = ovsNow()
       const finish = () => {
         ovsTailHost = el
         ovsTailUntil = ovsNow() + OVS_TAIL_GRACE
+        ovsTailCap = ovsNow() + 1500
         stopOverscroll(true)
       }
       const frame = () => {
         ovsFrame = 0
         if (ovsEl !== el || !el.isConnected) { stopOverscroll(); return }
-        const t = Math.min(0.5, Math.max(0, (ovsNow() - startAt) / 1000))
-        const y = y0 * (1 + w * t) * Math.exp(-w * t)
-        if (t >= OVS_SETTLE_T || Math.abs(y) < 0.12) {
+        const t = Math.min(OVS_MAX_T, Math.max(0, (ovsNow() - startAt) / 1000))
+        const y = (y0 + v0 * t * OVS_AMP) * Math.exp(-k * t)
+        if (t >= OVS_MAX_T || Math.abs(y) < OVS_END_PX || y * y0 <= 0) {
           finish()
           return
         }
@@ -183,6 +199,8 @@
       clearTimeout(ovsIdleTimer)
       ovsIdleTimer = 0
       const max = ovsMaxStretch(host)
+      const prevY = ovsY
+      const prevStamp = ovsStamp
 
       // 反向收回：1:1 像素抵消当前显示位移，收完那一格的剩余像素直接补进 scrollTop
       if ((ovsY > 0 && dy > 0) || (ovsY < 0 && dy < 0)) {
@@ -211,6 +229,8 @@
         ovsY = next
         ovsRaw = next === 0 ? 0 : nextRaw
       }
+      const dt = prevStamp ? now - prevStamp : 0
+      ovsVel = (dt > 0 && dt < OVS_VEL_ZERO) ? (ovsY - prevY) / (dt / 1000) : 0
       ovsStamp = now
       if (Math.abs(ovsY) < 0.05) {
         stopOverscroll()
@@ -253,6 +273,8 @@
         if (gap < OVS_BURST_GAP && a < OVS_REGRAB_MIN) {
           if (e.cancelable) e.preventDefault()
           ovsStamp = now
+          // 归位后的惯性尾巴还在持续送小格时顺延隔离窗口（有 1.5s 硬上限），避免尾巴中段被当成新拉伸再弹一次
+          if (ovsTailHost === src && ovsTailUntil > now) ovsTailUntil = Math.min(ovsTailCap || Infinity, now + OVS_TAIL_GRACE)
           return
         }
         ovsTailUntil = 0
@@ -266,7 +288,7 @@
         const sameSession = !!ovsEl && now - ovsPeakAt <= 120
         const sessPeak = sameSession ? Math.max(ovsPeakAbs, a) : a
         const sessPeakAt = sameSession ? ovsPeakAt : now
-        const decayedFling = sameSession && (now - sessPeakAt) >= 55 && sessPeak >= 14 && a <= sessPeak * 0.42
+        const decayedFling = sameSession && (now - sessPeakAt) >= 40 && sessPeak >= 14 && a <= sessPeak * 0.42
         absorbOverscroll(src, dy, now)
         if (ovsEl) { ovsPeakAbs = sessPeak; ovsPeakAt = sessPeakAt }
         if (decayedFling && ovsEl) springOverscroll()
