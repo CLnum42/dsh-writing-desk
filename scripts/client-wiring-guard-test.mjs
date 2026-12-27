@@ -148,6 +148,9 @@ function check(name, cond, extra) {
         && aboutSrc.indexOf('document.body.contains(row)') < aboutSrc.indexOf('ev.preventDefault()', aboutSrc.indexOf('const onKey = ev =>')))
     const planSrc = read('19na-board-plan-rich.js')
     const plan1Src = read('19na1-board-plan-rich.js')
+    check('只读富文本（③ 右栏大纲规划 / 归档项目）不挂公式双击编辑',
+      /const readOnly = opts\.readOnly === true \|\| !!\(S\.data\.project && S\.data\.project\.archivedAt\)/.test(read('19t-rich-editor.js'))
+        && /onMathEdit: readOnly \? undefined/.test(read('19t-rich-editor.js')))
     check('规划稿：写作设定浮层与折叠区已移除；规划编辑器 Esc 失焦仍带 isComposing 守卫（中文输入法取消候选词不误关）',
       !planSrc.includes('boardPlanCloseSettingsPopover') && !planSrc.includes('toggleBoardPlanSettingsPopover')
         && plan1Src.includes("if (e.key === 'Escape' && !e.isComposing) { try { handle.view.dom.blur()"))
@@ -168,6 +171,7 @@ function check(name, cond, extra) {
   const contextPanel = read('19zn-ai-context-panel.js')
   const center = read('19zh-ai-studio-center.js')
   const wchats = read('19zi-writing-chats.js')
+  const planFindSrc = read('19zj-plan-find.js')
   const rootSrc = read('20-render-root.js')
   const mountSrc = read('21-mount.js')
   const zSrc = read('19z-ai-workspace.js')
@@ -184,7 +188,7 @@ function check(name, cond, extra) {
       && /function assistantScopeOfSession\(/.test(scope) && /function assistantScopePatch\(/.test(scope)
       && /function assistantStudioLedger\(/.test(contextPanel) && /awSourcePane/.test(contextPanel) && !/assistantStudioContextHeader/.test(contextPanel)
       && /function assistantStudioCenter\(/.test(center) && /function assistantStudioComposer\(/.test(center) && /function assistantV2CollectChatStream\(/.test(center)
-      && /function writingFindBlock\(/.test(wchats) && /function writingOpenChatRef\(/.test(wchats) && /function writingFindRun\(/.test(wchats))
+      && /function planFindBlock\(/.test(planFindSrc) && /function planFindRun\(/.test(planFindSrc) && /function writingOpenChatRef\(/.test(wchats))
   check('P1：用户入口（顶栏「助手」/ ⌥⌘A）走全屏工作台；旧 toggleAssistantV2 保留为停靠层开关',
     /onClick:[\s\S]{0,160}toggleAssistantV2OrDrawer\(\)/.test(shell)
       && /function toggleAssistantV2OrDrawer\(\)[\s\S]{0,120}toggleAssistantStudioV2\(\)/.test(zSrc)
@@ -216,13 +220,13 @@ function check(name, cond, extra) {
   check('P1：助手工作区共享顶栏选中态与三栏样式走 --wd-* 令牌（共享顶栏 / 窄窗栏位切换 / 账本 / 对话页签）',
     ['.wd-app.is-aw-studio', '.wd-aw-st-narrowbar', '.wd-aw-st-body', '.wd-aw-st-left', '.wd-aw-st-mid', '.wd-aw-st-right', '.wd-aw-st.is-narrow .wd-aw-st-body',
       '.wd-ai-global-btn.is-on', '.wd-aw-st-midhead', '.wd-aw-st-model', '.wd-aw-st-midtools .wd-aw-kicker, .wd-aw-st-midtools .wd-aw-ctx-off { white-space: nowrap; }', '.wd-aw-st-right-count',
-      '.wd-aw-led', '.wd-aw-scope-row', '.wd-aw-rolebtn', '.wd-aw-budget', '.wd-aw-budget-fill', '.wd-wchat-find', '.wd-wchat-row'].every(c => css4.includes(c))
+      '.wd-aw-led', '.wd-aw-scope-row', '.wd-aw-rolebtn', '.wd-aw-budget', '.wd-aw-budget-fill', '.wd-planfind', '.wd-planfind-hit'].every(c => css4.includes(c))
       && /\.wd-app\.is-aw-studio \{ background: var\(--wd-canvas\)/.test(css4)
       && /\.wd-ai-global-btn\.is-on \{[^}]*background: var\(--wd-sel-bg\)/.test(css4)
       && !/\.wd-aw-st-top\b/.test(css4) && !/renderAssistantStudioTopbar/.test(studio))
-  check('B1：③ 章节右栏改为 本节规划（含找相关）/ 文献批注 / 注释；④ 全稿右栏只留 注释 / 引用；编辑器接 onChatRefClick 与 onAnnoRefClick；① 素材对话「继续这段对话」进全屏',
-    /tabBtn\('plan', '本节规划'/.test(mats) && /tabBtn\('lit', '文献批注'/.test(mats) && /buildLiteratureTabBody\(\)/.test(mats)
-      && /writingFindBlock\(\)/.test(mats) && !/tabBtn\('mats', '本节参考'/.test(mats) && !/buildChapterRefsBody/.test(mats)
+  check('B1：③ 章节右栏改为 大纲规划（只读 + 范围搜索）/ 文献批注 / 正文注释；④ 全稿右栏只留 注释 / 引用；编辑器接 onChatRefClick 与 onAnnoRefClick；① 素材对话「继续这段对话」进全屏',
+    /tabBtn\('plan', '大纲规划'/.test(mats) && /tabBtn\('lit', '文献批注'/.test(mats) && /tabBtn\('comments', '正文注释'/.test(mats) && /buildLiteratureTabBody\(\)/.test(mats)
+      && /planFindBlock\(chapter\)/.test(mats) && !/writingFindBlock/.test(mats) && !/tabBtn\('mats', '本节参考'/.test(mats) && !/buildChapterRefsBody/.test(mats)
       && !/buildWritingChatsBody/.test(mats) && !/tabBtn\('chats'/.test(mats)
       && !/btn\('chats'/.test(bodyFlow) && /btn\('cites', '引用'/.test(bodyFlow) && /btn\('comments', '注释'/.test(bodyFlow)
       && /onChatRefClick: \(attrs\) => \{ try \{ writingOpenChatRef\(attrs && attrs\.chatId\) \}/.test(ed1)
@@ -231,7 +235,7 @@ function check(name, cond, extra) {
       && /boardPoolKind/.test(shell))
   const built = fs.readFileSync(path.join(root, 'client.js'), 'utf8')
   check('P1：构建产物 client.js 含全屏工作台 / 范围模型 / 找相关与文献批注函数',
-    ['renderAssistantStudio', 'assistantScopeOfSession', 'assistantStudioLedger', 'writingFindBlock', 'writingOpenChatRef', 'writingOpenAnnoRef', 'buildLiteratureTabBody'].every(n => built.includes(n)))
+    ['renderAssistantStudio', 'assistantScopeOfSession', 'assistantStudioLedger', 'planFindBlock', 'writingOpenChatRef', 'writingOpenAnnoRef', 'buildLiteratureTabBody'].every(n => built.includes(n)))
 }
 
 if (fails > 0) {

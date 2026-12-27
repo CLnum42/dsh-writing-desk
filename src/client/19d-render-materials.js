@@ -1,6 +1,6 @@
     /* ───────────────────────── render: chapter materials (right pane) ───────────────────────── */
 
-    /** ③ 章节右栏的页签：本节规划（默认）| 文献批注 | 注释（旧偏好里的 refs / mats 落到文献批注；旧 notes / chats 落到本节规划；旧 AI 仅在旧助手模式保留）。 */
+    /** ③ 章节右栏的页签：大纲规划（默认）| 文献批注 | 正文注释（旧偏好里的 refs / mats 落到文献批注；旧 notes / chats 落到大纲规划；旧 AI 仅在旧助手模式保留）。 */
     function matTabNow() {
       const legacyAi = assistantV2Enabled()
       if (S.ui.matTab === 'ai' && !legacyAi) return 'ai'
@@ -32,7 +32,7 @@
       return out
     }
 
-    /** 继承自上级的只读材料块：本节规划与本节日参考共用（解除关联要去原节点）。 */
+    /** 继承自上级的只读材料块：大纲规划与文献批注共用（解除关联要去原节点）。 */
     function inheritedMaterialsBlock(inherited) {
       if (!inherited || !inherited.length) return null
       return h('details', { class: 'wd-mat-inh wd-plan-inherited' },
@@ -47,35 +47,33 @@
       )
     }
 
-    /** ③ 章节右栏「规划」页：复用 ② 大纲的规划稿（各节规划正文 + 行内笔记链接），顶部是找相关，下方附继承自上级的只读笔记。 */
+    /** ③ 章节右栏「大纲规划」页：只读复用 ② 大纲的规划稿（各节规划正文 + 行内笔记链接），顶部是范围搜索，下方附继承自上级的只读笔记。 */
     function buildMaterialsPlanBody(chapter) {
       const sections = boardPlanSections(chapter.id)
       if (!sections.length) return emptyState({ icon: 'pen', title: '这一节还没有可显示的规划。' })
       const paper = h('div', { class: 'wd-plan-paper wd-mat-planpaper' },
-        sections.map(sec => boardPlanSection(sec, { inMaterial: true })),
+        sections.map(sec => boardPlanSection(sec, { inMaterial: true, readOnly: true })),
       )
       // 继承自上级的笔记（只读）：排除当前范围（自己 + 下级）已经展示的笔记
       const inScope = new Set()
       for (const sec of sections) for (const id of (sec.node.noteIds || [])) inScope.add(id)
       const inherited = inheritedMaterials(chapter).filter(x => !inScope.has(x.it.id))
-      // 本节（含下级）规划正文文字均为空时给一句引导，避免大片空白让人以为这里只能看不能写
+      // 本节（含下级）规划正文文字均为空时给一句引导：编辑入口只在 ② 大纲，这里只读查看
       const planEmpty = sections.every(sec => {
         try {
           return !String(richDocToPlainText(boardPlanEnsureDoc(sec.node)) || '').trim()
         } catch { return !String(sec.node.plan || '').trim() }
       })
       const out = []
-      if (typeof writingFindBlock === 'function') out.push(h('div', { class: 'wd-mat-planfind' }, writingFindBlock()))
-      out.push(buildMaterialPlanTools(), paper)
+      out.push(h('div', { class: 'wd-mat-planfind' }, planFindBlock(chapter)))
+      out.push(paper)
       if (planEmpty) {
         out.push(h('div', { class: 'wd-mat-plan-empty-tip', dataset: { planEmptyTip: '1' } },
-          '这一节还没有规划文字：点上方规划区直接写思路（工具条可排版、插笔记链接），或从 ② 大纲右栏拖笔记过来。'))
+          '这一节还没有规划文字：点上方「去 ② 大纲编辑本节」补写思路，写好后会显示在这里。'))
       }
       const inh = inheritedMaterialsBlock(inherited)
       if (inh) out.push(inh)
       boardPlanQueueMount(paper)
-      // 「找相关」会顺带搜历史对话：对话工作区没加载时按需踢一次（加载完成后就地刷新当前页）
-      if (typeof writingChatsKickLoad === 'function') { try { setTimeout(() => { writingChatsKickLoad() }, 0) } catch { /* ignore */ } }
       return out
     }
 
@@ -270,7 +268,7 @@
       )
     }
 
-    /** 章节右栏主体（可由 refreshRegion('materials') 就地重绘）：本节规划（默认）/ 文献批注 / 注释。 */
+    /** 章节右栏主体（可由 refreshRegion('materials') 就地重绘）：大纲规划（默认）/ 文献批注 / 正文注释。 */
     function buildMaterialsBody() {
       const hit = currentDraftRoot()
       const chapter = hit ? hit.node : null
@@ -285,14 +283,14 @@
     function materialsHeadTitle(tab) {
       if (tab === 'ai') return 'AI 助手'
       if (tab === 'lit') return '文献批注'
-      if (tab === 'plan') return '本节规划'
-      return '注释'
+      if (tab === 'plan') return '大纲规划'
+      return '正文注释'
     }
     function materialsHeadTip(tab) {
       if (tab === 'ai') return 'AI 对话：带当前章节与笔记上下文。'
       if (tab === 'lit') return '文献批注：拖动文献插入夹注；点击文献看批注，拖动批注插入结构化批注引用。'
-      if (tab === 'plan') return '本节规划：找相关 + 规划正文与行内链接。'
-      return '当前范围的注释'
+      if (tab === 'plan') return '大纲规划：查看本节规划正文与行内链接；搜索只查规划文字和其中链接的笔记全文。'
+      return '正文注释（当前范围）'
     }
     function materialsScopeLabel(chapter, tab) {
       if (tab === 'lit') return '全部文献'
@@ -333,10 +331,10 @@
       const body = chapter
         ? h('div', { class: bodyCls, ...outerScroll, 'data-region': 'materials' }, buildMaterialsBody())
         : h('div', { class: bodyCls, ...outerScroll }, buildMaterialsBody())
-      // 页签：本节规划（默认：找相关 + 规划稿）/ 文献批注（文献列表与批注引用）/ 注释
+      // 页签：大纲规划（默认：只读规划稿 + 范围搜索）/ 文献批注（文献列表与批注引用）/ 正文注释
       let tabs = null
       if (chapter) {
-        // 「本节规划」是规划稿而非清单，不挂数字徽标（旧徽标取挂接笔记数，易被误读成规划条数）；挂接材料数写进 title 说明
+        // 「大纲规划」是规划稿而非清单，不挂数字徽标（旧徽标取挂接笔记数，易被误读成规划条数）；挂接材料数写进 title 说明
         const planN = boardPlanSections(chapter.id).reduce((sum, sec) => sum + boardColumnAll(sec.node.id).length, 0)
         const tabKey = matTab
         const commentN = commentsOf(chapter).length
@@ -349,14 +347,13 @@
             S.ui.matTab = key; S.transient.citePinnedKeys = []
             if (key === 'lit') { S.transient.matRefKey = ''; resetLitAnnoFilters() }
             saveUiPrefs(); refreshRegion('materials-pane')
-            if (key === 'plan' && typeof writingChatsKickLoad === 'function') setTimeout(() => { try { writingChatsKickLoad() } catch { /* ignore */ } }, 0)
           },
         }, h('span', null, label), (n === '' || n === null || n === undefined) ? null : h('span', { class: 'wd-mat-tab-n' }, String(n)))
         const showLegacyAi = !(assistantV2Enabled())
-        tabs = h('div', { class: 'wd-mat-tabs', role: 'tablist', 'aria-label': '章节右栏：本节规划 / 文献批注 / 注释' + (showLegacyAi ? ' / AI' : '') },
-          tabBtn('plan', '本节规划', '', '本节规划：找相关 + 规划正文与行内链接（当前范围已挂 ' + planN + ' 项笔记材料）'),
+        tabs = h('div', { class: 'wd-mat-tabs', role: 'tablist', 'aria-label': '章节右栏：大纲规划 / 文献批注 / 正文注释' + (showLegacyAi ? ' / AI' : '') },
+          tabBtn('plan', '大纲规划', '', '大纲规划：只读查看规划正文与行内链接；搜索只查当前大纲规划与其中链接的笔记（当前范围已挂 ' + planN + ' 项笔记材料）'),
           tabBtn('lit', '文献批注', refsN, '文献批注：文献池共 ' + refsN + ' 篇；拖动文献插入夹注，点击文献看批注'),
-          tabBtn('comments', '注释', commentN, '本节注释（当前范围 ' + commentN + ' 条）'),
+          tabBtn('comments', '正文注释', commentN, '正文注释（当前范围 ' + commentN + ' 条）'),
           showLegacyAi ? tabBtn('ai', 'AI', '', 'AI 对话：问这一节 / 问我的笔记') : null,
         )
       }
@@ -382,7 +379,7 @@
         if (!Object.prototype.hasOwnProperty.call(counts, k)) continue
         const n = btn.querySelector('.wd-mat-tab-n')
         if (n) n.textContent = String(counts[k])
-        if (k === 'plan') btn.title = '本节规划：找相关 + 规划正文与行内链接（当前范围已挂 ' + counts.plan + ' 项笔记材料）'
+        if (k === 'plan') btn.title = '大纲规划：只读查看规划正文与行内链接；搜索只查当前大纲规划与其中链接的笔记（当前范围已挂 ' + counts.plan + ' 项笔记材料）'
       }
       const tabNow = matTabNow()
       const titleEl = rootEl.querySelector('.wd-materials .wd-mat-title')

@@ -176,10 +176,6 @@ function deleteAssistantSessionRequest(pid, sessionId, body) {
   return api(`/projects/${pid}/assistant/sessions/${sessionId}`, { method: 'DELETE', body: body || {} })
 }
 
-function retrieveAssistantRequest(pid, body) {
-  return api(`/projects/${pid}/assistant/retrieve`, { method: 'POST', body })
-}
-
 function previewAssistantScopeRequest(pid, body) {
   return api(`/projects/${pid}/assistant/scope/preview`, { method: 'POST', body })
 }

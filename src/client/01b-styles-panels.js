@@ -267,9 +267,6 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
 /* ③ 章节右栏「规划」页：复用大纲规划稿，按右栏宽度收窄留白与缩进 */
 .wd-mat-body.is-plan { padding: 0 0 var(--wd-s-u18); }
 .wd-plan-paper.wd-mat-planpaper { flex: none; min-height: 0; overflow: visible; padding: var(--wd-s-1) var(--wd-s-3) var(--wd-s-u18); }
-.wd-mat-plan-tools { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: var(--wd-s-u3); margin: var(--wd-s-2) var(--wd-s-3) var(--wd-s-u5); padding: var(--wd-s-u3) var(--wd-s-u4); background: var(--wd-bg); border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-md); box-shadow: var(--wd-shadow-1); }
-.wd-mat-plan-tools-bar { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; }
-.wd-mat-plan-tools-bar .wd-rich-cmd-toolbar { flex: 1 1 auto; width: 100%; min-width: 0; padding: 0; border: 0; background: transparent; }
 .wd-mat-plan-empty-tip { margin: 0 var(--wd-s-3) var(--wd-s-u6); padding: var(--wd-s-u6) var(--wd-s-2); border-radius: var(--wd-r-sm); background: var(--wd-bg1); color: var(--wd-text2); font-size: var(--wd-fs-pane); line-height: 1.6; }
 .wd-mat-planpaper .wd-plan-sec { padding: var(--wd-s-u9) 0 var(--wd-s-u11); }
 .wd-mat-planpaper .wd-plan-sec.depth-1 { padding-left: var(--wd-s-u10); }

@@ -284,6 +284,7 @@ const factorySrc = `
     closeMenus, switchLibTab, openImportPanel, setSeg,
     buildMaterialsBody, inheritedMaterials, renderMaterialsPane, openDetailInBoard,
     boardPlanEnsureDoc, boardPlanMigrateDoc, boardPlanCommitDoc, boardPlanSyncAssociation, boardPlanApplyPickerResult, boardPlanDocForNode,
+    planFindRun, planFindBlock, planFindResetResults, planFindGoOutline,
     buildRichCommandToolbar,
     boardPoolKindNow, resetLitAnnoFilters, litAnnoMatches, annotationCitationFor, annotationQuoteText, chatSessionInsertText,
     libChatsReset, libChatsEnsureLoaded, libChatsWorkspace, libChatsSessions, libChatsEnabled, saveAppPrefs,
@@ -1988,37 +1989,62 @@ function selectChapter(key) {
     !paper.querySelector('details.wd-plan-meta') && !paper.querySelector('textarea.wd-plan-req') && !paper.querySelector('input[aria-label="目标字数"]') &&
     !paper.querySelector('input[aria-label="主旨"]') &&
     chapterNode('c1').requirement === '交代背景')
-  check('每节都有「插入笔记链接」入口（空节显示按钮，有笔记时也显示 ＋）', secs[0] && !!secs[0].querySelector('.wd-plan-addbtn') && !!secs[1].querySelector('.wd-plan-addbtn'))
+  check('③ 大纲规划只读后每节都没有「插入笔记链接」入口（编辑在 ② 大纲）', secs[0] && !secs[0].querySelector('.wd-plan-addbtn') && secs[1] && !secs[1].querySelector('.wd-plan-addbtn'))
   check('右栏不再渲染旧的笔记卡片墙与 AI 排序条', !body.some(g => g.classList && g.classList.contains('wd-mat-board')) && !paper.querySelector('.wd-bcard') && !paper.querySelector('.wd-board-ai'))
 
-  const planDoc = {
-    type: 'doc',
-    content: [
-      { type: 'paragraph', content: [{ type: 'text', text: '在章节页也能改规划。' }] },
-      { type: 'paragraph', content: [{ type: 'note_ref', attrs: { noteId: 'n1', label: '访谈笔记', source: '访谈闵福德' } }] },
-    ],
-  }
-  const draftBefore = chapterNode('c1').draft
-  client.boardPlanCommitDoc('c1', planDoc)
-  await sleep(30)
-  check('右栏改规划稿直接写回 node.plan / planDoc，不改动本章草稿', chapterNode('c1').plan === '在章节页也能改规划。' && !!chapterNode('c1').planDoc && chapterNode('c1').draft === draftBefore, { plan: chapterNode('c1').plan, draft: chapterNode('c1').draft })
+  // ③ 右栏「大纲规划」只读：不提供工具条 / 插入笔记链接 / 拖拽，编辑入口统一在 ② 大纲
+  const host0 = secs[0].querySelector('.wd-plan-rich-host')
+  const static0 = host0 && host0.querySelector('.wd-plan-static')
+  const staticLink = host0 && host0.querySelector('.wd-rd-note')
+  check('③ 大纲规划只读挂载：宿主标 data-plan-readonly，小节带 is-readonly，静态回退 article + aria-readonly=true',
+    !!host0 && host0.getAttribute('data-plan-readonly') === '1' && secs[0].classList.contains('is-readonly') &&
+    !!static0 && static0.getAttribute('role') === 'article' && static0.getAttribute('aria-readonly') === 'true',
+    { hostRo: host0 && host0.getAttribute('data-plan-readonly'), secCls: secs[0] && secs[0].className, staticAttrs: static0 && static0.attributes })
+  check('③ 大纲规划只读：无插入笔记链接按钮、小节头无操作区，笔记链接不标可拖到正文',
+    !paper.querySelector('.wd-plan-addbtn') && !paper.querySelector('.wd-plan-sec-head-acts') &&
+    !!staticLink && staticLink.getAttribute('draggable') === 'false' && !/拖到正文/.test(String(staticLink.getAttribute('title') || '')),
+    staticLink && staticLink.attributes)
+  const beforePlan = chapterNode('c1').plan
+  const beforePlanDoc = JSON.stringify(chapterNode('c1').planDoc || null)
+  client.buildMaterialsBody()
+  check('③ 大纲规划渲染不会改写规划数据', chapterNode('c1').plan === beforePlan && JSON.stringify(chapterNode('c1').planDoc || null) === beforePlanDoc)
 
   const pane = client.renderMaterialsPane()
   const tabs = pane.querySelectorAll('.wd-mat-tabs .wd-mat-tab')
-  check('章节右栏页签改为「本节规划 / 文献批注 / 注释」（旧 AI 页签仅在旧助手模式出现），不再有本节参考与对话页签',
-    tabs.length >= 3 && tabs.length <= 4 && textOf(tabs[0]).startsWith('本节规划') && textOf(tabs[1]).startsWith('文献批注') && textOf(tabs[2]).startsWith('注释')
-      && !tabs.some(t => textOf(t).includes('本节参考') || textOf(t).includes('对话')) && tabs[0].classList.contains('on'), tabs.map(textOf))
-  check('本节规划页默认不显示笔记搜索框（搜索已随文献页签下线）', !pane.querySelector('.wd-mat-searchrow'))
-  check('③「本节规划」页签不挂数字徽标（挂接材料数写入 title，不与规划条数混淆），文献批注 / 注释保留计数徽标',
+  check('章节右栏页签改为「大纲规划 / 文献批注 / 正文注释」（旧 AI 页签仅在旧助手模式出现），不再有本节参考与对话页签',
+    tabs.length >= 3 && tabs.length <= 4 && textOf(tabs[0]).startsWith('大纲规划') && textOf(tabs[1]).startsWith('文献批注') && textOf(tabs[2]).startsWith('正文注释')
+      && !tabs.some(t => textOf(t).includes('本节参考') || textOf(t).includes('本节规划') || textOf(t).includes('对话')) && tabs[0].classList.contains('on'), tabs.map(textOf))
+  check('大纲规划页默认不显示笔记搜索框（搜索已随文献页签下线）', !pane.querySelector('.wd-mat-searchrow'))
+  check('③「大纲规划」页签不挂数字徽标（挂接材料数写入 title，不与规划条数混淆），文献批注 / 正文注释保留计数徽标',
     !tabs[0].querySelector('.wd-mat-tab-n') && /已挂 \d+ 项笔记材料/.test(tabs[0].title || '')
       && !!tabs[1].querySelector('.wd-mat-tab-n') && !!tabs[2].querySelector('.wd-mat-tab-n'),
     { planTitle: tabs[0].title, tabs: tabs.map(textOf) })
-  check('③ 本节规划页在规划稿上方提供紧凑格式工具条（撤销重做 + 粗体等格式按钮 + 笔记链接插入），规划非空时不显示空态提示',
-    !!pane.querySelector('.wd-mat-plan-tools .wd-history-bar')
-      && !!pane.querySelector('.wd-mat-plan-tools [data-rich-cmd="bold"]')
-      && !!pane.querySelector('.wd-mat-plan-tools [data-rich-action="note-link"]')
-      && !pane.querySelector('[data-plan-empty-tip]'),
-    { hasTools: !!pane.querySelector('.wd-mat-plan-tools') })
+  const pf = pane.querySelector('.wd-mat-planfind')
+  check('③ 大纲规划顶部提供当前规划范围搜索与「去 ② 大纲编辑本节」入口，不显示旧全项目找相关与提示语',
+    !!pf && !!pf.querySelector('.wd-planfind-input') && !!pf.querySelector('.wd-planfind-editbtn') &&
+    textOf(pf.querySelector('.wd-planfind-editbtn')) === '去 ② 大纲编辑本节' &&
+    !pane.querySelector('.wd-mat-plan-tools') && !pane.querySelector('.wd-plan-tools') && !pane.querySelector('.wd-wchat-find') &&
+    !textOf(pane).includes('搜全项目的正文、素材与历史对话') && !pane.querySelector('[data-rich-cmd="bold"]'),
+    textOf(pane).slice(0, 160))
+  {
+    S.transient.planFind.query = '语料库'
+    const r1 = await client.planFindRun()
+    check('大纲规划范围搜索：命中规划中链接的笔记全文（笔记 n2 只在规划里链接，正文不在规划稿中）',
+      !!r1 && r1.planHits.length === 0 && r1.noteHits.length === 1 && r1.noteHits[0].noteId === 'n2',
+      r1 && { plan: r1.planHits.length, notes: r1.noteHits.map(x => x.noteId) })
+    S.transient.planFind.query = '合译现象'
+    const r2 = await client.planFindRun()
+    check('大纲规划范围搜索：命中规划正文并给出节号 / 标题 / 片段',
+      !!r2 && r2.planHits.length === 1 && r2.planHits[0].sectionId === 'c1' && r2.planHits[0].count >= 1 && /合译现象/.test(r2.planHits[0].snippet),
+      r2 && r2.planHits)
+    S.transient.planFind.query = '还没想好'
+    const r3 = await client.planFindRun()
+    check('大纲规划范围搜索：不搜未链接到规划的笔记 n3，也不搜章节正文',
+      !!r3 && r3.planHits.length === 0 && r3.noteHits.length === 0,
+      r3 && { plan: r3.planHits.length, notes: r3.noteHits.map(x => x.noteId) })
+    S.transient.planFind.query = ''
+    client.planFindResetResults()
+  }
   {
     const subTree = []
     const collect = n => { if (!n) return; subTree.push(n); (n.children || []).forEach(collect) }
@@ -2026,29 +2052,18 @@ function selectChapter(key) {
     const backup = subTree.map(n => ({ n, planDoc: n.planDoc, plan: n.plan }))
     for (const b of backup) { b.n.planDoc = { type: 'doc', content: [{ type: 'paragraph' }] }; b.n.plan = '' }
     const emptyPane = client.renderMaterialsPane()
-    check('③ 当前范围规划文字均为空时显示就地写作引导条（不再只有大片空白）', !!emptyPane.querySelector('[data-plan-empty-tip]'))
+    check('③ 当前范围规划文字均为空时显示只读引导（提示去 ② 大纲编辑）',
+      !!emptyPane.querySelector('[data-plan-empty-tip]') && textOf(emptyPane.querySelector('[data-plan-empty-tip]')).includes('去 ② 大纲编辑本节'))
     for (const b of backup) { b.n.planDoc = b.planDoc; b.n.plan = b.plan }
   }
   check('父节点时右栏范围标为「含 1 个小节」', textOf(pane.querySelector('.wd-scope-chip')) === '含 1 个小节', textOf(pane.querySelector('.wd-scope-chip')))
-  check('③ 右栏规划头不重复章节名（小节头与中间编辑区已有），小节头也不重复「N 条笔记」（页签已带计数）',
-    !pane.querySelector('.wd-side-context') && !!secs[0].querySelector('.wd-plan-sec-head-acts')
-      && !textOf(secs[0].querySelector('.wd-plan-sec-head-acts')).includes('条笔记')
-      && !secs[0].querySelector('.wd-plan-sec-note-n'),
-    secs[0] && textOf(secs[0].querySelector('.wd-plan-sec-head-acts')))
-
-  // 拖出规划里的行内笔记链接：可拖进章节正文插入整条笔记纯文本
-  const host = secs[0].querySelector('.wd-plan-rich-host')
-  const link = host && host.querySelector('.wd-rd-note')
-  check('右栏规划笔记链接的提示写明可拖到正文插入整条笔记文字，不再写「摘录」',
-    !!link && /拖到正文可插入整条笔记文字/.test(String(link.title || '')) && !/摘录/.test(String(link.title || '')), link && link.title)
-  const dtDrag = { effectAllowed: '', types: [], data: {}, setData(k, v) { this.data[k] = String(v); this.types = Object.keys(this.data) } }
-  fire(host, 'dragstart', { target: link, dataTransfer: dtDrag })
-  check('右栏规划笔记拖拽同时允许 copy（插入正文）与 move（规划内调序）', dtDrag.effectAllowed === 'copyMove', dtDrag.effectAllowed)
-  check('拖拽载荷包含笔记 id 与整条笔记纯文本（不是 id 占位、不是截断预览）',
-    dtDrag.data['application/x-wd-material'] === JSON.stringify({ kind: 'note', id: 'n1' })
-      && dtDrag.data['text/plain'] === '霍克思是闵福德唯一的老师。这句是第二句。', dtDrag.data)
-  fire(host, 'dragend', { target: link })
-  check('拖拽结束后清除链接拖动态', !link.classList.contains('is-dragging'))
+  check('③ 右栏规划头不重复章节名，小节头也没有笔记数与编辑操作',
+    !pane.querySelector('.wd-side-context') && !secs[0].querySelector('.wd-plan-sec-head-acts') && !secs[0].querySelector('.wd-plan-sec-note-n'))
+  check('点「去 ② 大纲编辑本节」切到 ② 大纲并选中当前章节',
+    client.planFindGoOutline(chapterNode('c1')) && S.ui.mode === 'library' && S.ui.libTab === 'notes' && S.ui.noteView === 'board' && S.ui.selectedChapterId === 'c1',
+    { mode: S.ui.mode, libTab: S.ui.libTab, noteView: S.ui.noteView, selected: S.ui.selectedChapterId })
+  S.ui.mode = 'write'; S.ui.matTab = 'plan'
+  rebuild(); await sleep(20)
 
   // 还原
   S.data.outline = JSON.parse(JSON.stringify(outline))

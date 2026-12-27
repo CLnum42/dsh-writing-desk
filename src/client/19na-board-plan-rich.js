@@ -316,7 +316,6 @@ function boardPlanActiveEntry(context) {
 function boardPlanSetActive(entry) {
   if (!entry) return
   S.transient.boardActivePlanKey = boardPlanKey(entry.context, entry.nodeId)
-  if (entry.context === 'material') { try { boardPaintMaterialPlanTools() } catch { /* ignore */ } }
   if (entry.context === 'board') {
     try {
       if (rootEl && typeof rootEl.querySelectorAll === 'function') {
@@ -384,18 +383,7 @@ function boardPlanBuildChrome(hit, sections) {
   return { top, foot, chrome }
 }
 
-/** 就地刷新 ③ 右栏规划工具条状态（不依赖 ② 中栏 chrome 是否存在）。 */
-function boardPaintMaterialPlanTools() {
-  try {
-    if (typeof document === 'undefined' || !document.querySelectorAll) return
-    for (const el of Array.from(document.querySelectorAll('.wd-mat-plan-tools'))) {
-      if (el && el.isConnected !== false && typeof el._paint === 'function') el._paint()
-    }
-  } catch { /* ignore */ }
-}
-
 function boardPlanPaintChrome() {
-  boardPaintMaterialPlanTools()
   const chrome = S.transient.boardPlanChrome
   if (!chrome || !chrome.el) return
   try {

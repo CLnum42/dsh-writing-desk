@@ -1845,7 +1845,7 @@ const factorySrc = `
     assistantV2State, assistantV2Enabled, assistantV2HydrateProject, assistantV2RunReport, assistantV2Send,
     toggleAssistantV2, toggleAssistantV2OrDrawer, closeAssistantV2, renderAssistantWorkspaceLayer, assistantV2ActiveSession, assistantV2CurrentObject,
     assistantStudioOpen, assistantStudioClose, assistantStudioActive, assistantStudioNewSession, assistantContextBadgeNodes, assistantAskAboutMaterial, assistantChapterLinkedItems, assistantScopeOfSession, assistantScopeSummary, assistantScopeSetBounded, assistantScopeSetRole,
-    writingOpenChatRef, writingFindRun, writingChatsKickLoad,
+    writingOpenChatRef, planFindRun, planFindBlock, planFindResetResults, planFindGoOutline,
     assistantV2PrefChanged, assistantV2SetActiveSession, assistantV2NewSession, assistantV2RunPlan,
     assistantV2SaveEvidenceTable, assistantV2LocateReference,
     assistantV2RecheckReview, assistantV2SetReviewItem, assistantV2MakeRevisionProposal, assistantV2MakePlanProposal,
@@ -3347,11 +3347,11 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   client.render()
   await sleep(10)
   const tabs = host.querySelectorAll('.wd-mat-tabs .wd-mat-tab')
-  check('章节右栏三个常用页签（本节规划 / 文献批注 / 注释；旧 AI 页签仅在旧助手模式出现），不再有本节参考与对话页签',
-    tabs.length >= 3 && tabs.length <= 4 && textOf(tabs[0]).includes('本节规划') && textOf(tabs[1]).includes('文献批注') && textOf(tabs[2]).includes('注释')
+  check('章节右栏三个常用页签（大纲规划 / 文献批注 / 正文注释；旧 AI 页签仅在旧助手模式出现），不再有本节参考与对话页签',
+    tabs.length >= 3 && tabs.length <= 4 && textOf(tabs[0]).includes('大纲规划') && textOf(tabs[1]).includes('文献批注') && textOf(tabs[2]).includes('正文注释')
       && !tabs.some(t => textOf(t).includes('本节参考') || textOf(t).includes('对话')),
     tabs.map(textOf))
-  check('「本节规划」是默认页签，右栏显示当前章节的规划稿', tabs[0].classList.contains('on') && !!host.querySelector('.wd-materials .wd-plan-paper.wd-mat-planpaper') && !!host.querySelector('.wd-materials .wd-plan-sec[data-chapter-id="c2"]'))
+  check('「大纲规划」是默认页签，右栏显示当前章节的规划稿', tabs[0].classList.contains('on') && !!host.querySelector('.wd-materials .wd-plan-paper.wd-mat-planpaper') && !!host.querySelector('.wd-materials .wd-plan-sec[data-chapter-id="c2"]'))
   const centerBeforeTab = host.querySelector('.wd-center')
   fire(tabs[2], 'click', { target: tabs[2] })
   await sleep(10)
@@ -3546,18 +3546,19 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     client.render(); await sleep(20)
   }
 
-  // ③ 右栏「找相关」已挪到本节规划顶部；文献批注页签可拖文献 / 点文献看批注
-  check('③ 本节规划顶部有「找相关」搜索块；正文与行内笔记链接（n1）同在规划页',
-    !!host.querySelector('.wd-materials .wd-mat-body .wd-mat-planfind .wd-wchat-find')
-      && !!host.querySelector('.wd-materials .wd-plan-rich-host .wd-rd-note[data-note-id="n1"]')
+  // ③ 右栏「大纲规划」顶部只做当前规划范围搜索；文献批注页签可拖文献 / 点文献看批注
+  check('③ 大纲规划顶部是当前规划范围搜索块；行内笔记链接（n1）同在只读规划页',
+    !!host.querySelector('.wd-materials .wd-mat-body .wd-mat-planfind .wd-planfind-input')
+      && !!host.querySelector('.wd-materials .wd-mat-body .wd-mat-planfind .wd-planfind-editbtn')
+      && !!host.querySelector('.wd-materials .wd-plan-rich-host[data-plan-readonly="1"] .wd-rd-note[data-note-id="n1"]')
       && !host.querySelector('.wd-materials [data-mat-tab="mats"]'),
     textOf(host.querySelector('.wd-materials') || host).slice(0, 160))
   S.transient.matRefKey = ''
   S.ui.matTab = 'lit'
   client.render(); await sleep(20)
   const litTabs = host.querySelectorAll('.wd-materials .wd-mat-tab')
-  check('③ 右栏三个常用页签为「本节规划 / 文献批注 / 注释」，「文献批注」页列出全部文献（筛选固定、列表滚动）且不再有常驻提示',
-    litTabs.length >= 3 && litTabs.length <= 4 && textOf(litTabs[0]).includes('本节规划') && textOf(litTabs[1]).includes('文献批注') && textOf(litTabs[2]).includes('注释')
+  check('③ 右栏三个常用页签为「大纲规划 / 文献批注 / 正文注释」，「文献批注」页列出全部文献（筛选固定、列表滚动）且不再有常驻提示',
+    litTabs.length >= 3 && litTabs.length <= 4 && textOf(litTabs[0]).includes('大纲规划') && textOf(litTabs[1]).includes('文献批注') && textOf(litTabs[2]).includes('正文注释')
       && !!host.querySelector('.wd-materials .wd-lit-pane .wd-lit-fixed .wd-lit-tools')
       && !!host.querySelector('.wd-materials .wd-lit-pane .wd-lit-results .wd-lit-list .wd-lit-item')
       && !host.querySelector('.wd-materials .wd-lit-hint') && !host.querySelector('.wd-materials .wd-aw-pack-btn'),
@@ -5167,8 +5168,8 @@ function cardsBeforeProjects(home) {
 {
   const matSrc = readClientFile('19d-render-materials.js')
   const bodySrc = readClientFile('19r-body-flow.js')
-  check('P13 章节右栏页签：只保留 本节规划 / 文献批注 / 注释，不再有本节参考 / 独立文献 / 对话页签',
-    /tabBtn\('plan', '本节规划'/.test(matSrc) && /tabBtn\('comments', '注释'/.test(matSrc) && /tabBtn\('lit', '文献批注'/.test(matSrc)
+  check('P13 章节右栏页签：只保留 大纲规划 / 文献批注 / 正文注释，不再有本节参考 / 独立文献 / 对话页签',
+    /tabBtn\('plan', '大纲规划'/.test(matSrc) && /tabBtn\('comments', '正文注释'/.test(matSrc) && /tabBtn\('lit', '文献批注'/.test(matSrc)
       && !/tabBtn\('mats'/.test(matSrc) && !/tabBtn\('chats'/.test(matSrc) && !/tabBtn\('refs'/.test(matSrc) && !matSrc.includes('matTab === \'refs\'') && !matSrc.includes('本章节参考'))
   check('P13 全稿右栏页签：只保留 注释 / 引用，不再有「对话」页签，规范检查与文献页签已迁出',
     /btn\('comments', '注释'/.test(bodySrc) && /btn\('cites', '引用'/.test(bodySrc) && !/btn\('chats'/.test(bodySrc)
@@ -8724,27 +8725,29 @@ function cardsBeforeProjects(home) {
   await sleep(40)
   check('P1：共享顶栏「助手」按钮再次点击可返回写作，不残留选中态',
     reopen && !host.querySelector('[data-assistant-studio]') && !client.S.ui.assistantFull && !host.querySelector('.wd-ai-global-btn.is-on'))
-  // ③ 章节右栏「本节规划（含找相关）/ 文献批注 / 注释」
+  // ③ 章节右栏「大纲规划（只读 + 当前范围搜索）/ 文献批注 / 正文注释」
   client.S.ui.mode = 'write'; client.S.ui.selectedChapterId = 'c2'; client.S.ui.matTab = 'plan'
   client.render(); await sleep(30)
   const litTab = host.querySelector('.wd-materials [data-mat-tab="lit"]')
   check('B1：③ 章节右栏有「文献批注」页签（没有本节参考 / 对话页签）',
     !!litTab && textOf(litTab).includes('文献批注') && !host.querySelector('.wd-materials [data-mat-tab="mats"]') && !host.querySelector('.wd-materials [data-mat-tab="chats"]'))
   const matPane = host.querySelector('.wd-materials')
-  check('B1：③「本节规划」默认页里有找相关输入框（项目对话列表不再占页签）',
-    !!matPane && !!matPane.querySelector('.wd-wchat-findinput')
-      && !matPane.querySelector('.wd-wchat-row')
-      && textOf(matPane).includes('本节规划') && !!matPane.querySelector('.wd-plan-rich-host'),
+  check('B1：③「大纲规划」默认页只有当前规划范围搜索框（不再有全项目找相关输入框与对话列表）',
+    !!matPane && !!matPane.querySelector('.wd-planfind-input')
+      && !matPane.querySelector('.wd-wchat-findinput') && !matPane.querySelector('.wd-wchat-row')
+      && textOf(matPane).includes('大纲规划') && !!matPane.querySelector('.wd-plan-rich-host[data-plan-readonly="1"]'),
     textOf(matPane || host).slice(0, 160))
   {
-    // 找相关：输入后回车 → POST /assistant/retrieve；结果区渲染命中（mock 服务端按 retrieve 回执返回）
-    const fIn = host.querySelector('.wd-wchat-findinput')
-    fIn.value = '论据'
+    // 大纲规划范围搜索：只搜当前规划正文 + 规划中链接的笔记全文，不调用全项目 retrieve
+    const beforeFindCalls = calls.length
+    const fIn = host.querySelector('.wd-planfind-input')
+    fIn.value = '当前规划里不存在的词'
     fire(fIn, 'input', {})
     fire(fIn, 'keydown', { key: 'Enter', isComposing: false })
-    await sleep(120)
-    const retCalls = calls.filter(c => c.method === 'POST' && c.path === '/projects/p1/assistant/retrieve')
-    check('B1：「找相关」回车发起 retrieve（带当前章对象，不带范围）', retCalls.length >= 1)
+    await sleep(150)
+    const retCalls = calls.slice(beforeFindCalls).filter(c => c.method === 'POST' && c.path === '/projects/p1/assistant/retrieve')
+    check('B1：③「大纲规划」搜索只查当前规划与链接笔记，不再调用全项目 /assistant/retrieve', retCalls.length === 0)
+    client.planFindResetResults()
   }
   // ④ 全稿右栏与 chat_ref 点击的静态接线
   const src19r = readClientFile('19r-body-flow.js')

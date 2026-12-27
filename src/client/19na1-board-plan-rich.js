@@ -172,8 +172,9 @@ function boardPlanInstallNoteRefDrag(host, context) {
   })
 }
 
-function boardPlanStaticBlock(doc, context, nodeId) {
-  const wrap = h('div', { class: 'wd-plan-static wd-rich-pm', role: 'textbox', 'aria-label': '规划正文', 'aria-multiline': 'true' })
+function boardPlanStaticBlock(doc, context, nodeId, opts) {
+  const readOnly = !!(opts && opts.readOnly)
+  const wrap = h('div', { class: 'wd-plan-static wd-rich-pm', role: readOnly ? 'article' : 'textbox', 'aria-label': '规划正文', 'aria-multiline': readOnly ? 'false' : 'true', 'aria-readonly': readOnly ? 'true' : null })
   const renderInline = (nodes, into) => {
     for (const n of Array.isArray(nodes) ? nodes : []) {
       if (!n) continue
@@ -184,8 +185,8 @@ function boardPlanStaticBlock(doc, context, nodeId) {
         const el = h('span', {
           class: 'wd-rd-note', 'data-note-ref': '1', 'data-note-id': attrs.noteId || '', 'data-note-label': attrs.label || '',
           'data-note-source': attrs.source || '',
-          title: `笔记链接：${attrs.label || '笔记'}${attrs.source ? ` · ${attrs.source}` : ''}（${context === 'material' ? '点击预览笔记（只读浮层，不离开本章节）' : '点击打开笔记'}；拖到正文可插入整条笔记文字）`,
-          role: 'link', tabindex: '0', draggable: 'true',
+          title: `笔记链接：${attrs.label || '笔记'}${attrs.source ? ` · ${attrs.source}` : ''}（${context === 'material' ? '点击预览笔记（只读浮层，不离开本章节）' : '点击打开笔记'}${context === 'material' && readOnly ? '' : '；拖到正文可插入整条笔记文字'}）`,
+          role: 'link', tabindex: '0', draggable: readOnly ? 'false' : 'true',
         }, attrs.label || '笔记')
         el.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); boardPlanOpenNoteLink(attrs, context, e, el) })
         into.appendChild(el)
@@ -194,7 +195,7 @@ function boardPlanStaticBlock(doc, context, nodeId) {
         const el = h('span', {
           class: 'wd-rd-chat', 'data-chat-ref': '1', 'data-chat-id': attrs.chatId || '', 'data-chat-label': attrs.label || '',
           title: `对话链接：${attrs.label || '对话'}（${context === 'material' ? '点击预览对话（只读浮层）' : '点击在右栏打开'}）`,
-          role: 'link', tabindex: '0', draggable: 'true',
+          role: 'link', tabindex: '0', draggable: readOnly ? 'false' : 'true',
         }, attrs.label || '对话')
         el.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); boardPlanOpenChatLink(attrs, context, e, el) })
         into.appendChild(el)
@@ -204,7 +205,7 @@ function boardPlanStaticBlock(doc, context, nodeId) {
           class: 'wd-rd-anno', 'data-anno-ref': '1', 'data-anno-id': attrs.noteId || '', 'data-anno-label': attrs.label || '',
           'data-anno-key': attrs.key || '', 'data-anno-locator': attrs.locator || '', 'data-anno-annotation-id': attrs.annotationId || '',
           title: `批注引用：${attrs.label || '批注'}（${context === 'material' ? '点击预览批注与引用（只读浮层）' : '点击在右栏打开批注卡片'}）`,
-          role: 'link', tabindex: '0', draggable: 'true',
+          role: 'link', tabindex: '0', draggable: readOnly ? 'false' : 'true',
         }, attrs.label || '批注')
         el.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); boardPlanOpenAnnoLink(attrs, context, e, el) })
         into.appendChild(el)
@@ -475,13 +476,14 @@ function boardPlanMountHost(host, context) {
   const doc = boardPlanEnsureDoc(node)
   host.dataset.planMounted = '1'
   const ctx = context || host.dataset.planContext || 'board'
+  const readOnly = host.dataset.planReadonly === '1'
   if (!richEditorAvailable()) {
-    boardPlanInstallNoteRefDrag(host, ctx)
-    host.appendChild(boardPlanStaticBlock(doc, ctx, nodeId))
-    boardPlanInstallStaticDrop(host, ctx, nodeId)
+    if (!readOnly) boardPlanInstallNoteRefDrag(host, ctx)
+    host.appendChild(boardPlanStaticBlock(doc, ctx, nodeId, { readOnly }))
+    if (!readOnly) boardPlanInstallStaticDrop(host, ctx, nodeId)
     return null
   }
-  // ③ 右栏「本节规划」已有小节标题，空规划再显示占位文案既重复又与其他文字的字号 / 行距不协调；只在 ② 大纲整页保留占位提示
+  // ③ 右栏「大纲规划」已有小节标题，空规划再显示占位文案既重复又与其他文字的字号 / 行距不协调；只在 ② 大纲整页保留占位提示
   const placeholderText = ctx === 'material' ? '' : `写本${levelName(hit.depth)}主旨与思路：先写什么、分几步、每步用哪些材料…`
   const mountEl = h('div', { class: 'wd-plan-rich-mount' })
   host.appendChild(mountEl)
@@ -489,16 +491,18 @@ function boardPlanMountHost(host, context) {
   const handle = mountRichEditor(mountEl, {
     onRelease: boardPlanForgetHandle,
     doc,
+    readOnly,
     placeholder: placeholderText,
     ariaLabel: `${nodeTitle(node, hit.depth)}内容规划`,
     focusKey: `org-plan-${ctx}-${nodeId}`,
     onChange(nextDoc) {
+      if (readOnly) return
       boardPlanCommitDoc(nodeId, nextDoc)
       boardPlanPaintChrome()
     },
-    onFocus() { boardPlanSetActive(entry) },
+    onFocus() { if (!readOnly) boardPlanSetActive(entry) },
     onSelectionChange() {
-      if (S.transient.boardActivePlanKey === boardPlanKey(ctx, nodeId)) boardPlanPaintChrome()
+      if (!readOnly && S.transient.boardActivePlanKey === boardPlanKey(ctx, nodeId)) boardPlanPaintChrome()
     },
     onNoteRefClick(attrs, nodePos, ev) { boardPlanOpenNoteLink(attrs, ctx, ev) },
     onChatRefClick(attrs, nodePos, ev) { boardPlanOpenChatLink(attrs, ctx, ev) },
@@ -506,17 +510,22 @@ function boardPlanMountHost(host, context) {
   })
   if (!handle) {
     host.dataset.planMounted = ''
-    host.appendChild(boardPlanStaticBlock(doc, ctx, nodeId))
+    host.appendChild(boardPlanStaticBlock(doc, ctx, nodeId, { readOnly }))
     return null
   }
   const chapter = findChapter(S.data.outline || [], nodeId)
   entry = {
-    handle, nodeId, context: ctx, host, mountEl,
+    handle, nodeId, context: ctx, host, mountEl, readOnly,
     chapter: chapter ? chapter.node : node,
     mode: 'plan',
     focus() { try { handle.focus() } catch { /* ignore */ } },
   }
   S.transient.boardPlanEditors.set(boardPlanKey(ctx, nodeId), entry)
+  if (readOnly) {
+    // 只读查看：行内链接仍可点击预览，但不提供拖拽起手（不渲染浏览器拖影，也不接编辑/投放）
+    try { boardPlanDecorateReadonlyLinks(host) } catch { /* ignore */ }
+    return entry
+  }
   // 与章节 / 全稿一致：⌘F 打开本节规划稿的查找替换条（工具条 ⋯ → 查找 / 替换… 也从这里打开）
   {
     try {
@@ -530,6 +539,23 @@ function boardPlanMountHost(host, context) {
   boardPlanInstallHostEvents(entry)
   boardPlanInstallNoteRefDrag(host, ctx)
   return entry
+}
+
+/** ③ 右栏只读规划：把行内链接 DOM 的拖拽与提示改成只读预览口径（节点渲染不区分上下文，挂载后统一处理）。 */
+function boardPlanDecorateReadonlyLinks(host) {
+  if (!host || typeof host.querySelectorAll !== 'function') return
+  for (const el of host.querySelectorAll('.wd-rd-note, .wd-rd-anno, .wd-rd-chat')) {
+    try { el.setAttribute('draggable', 'false') } catch { /* ignore */ }
+    const label = el.getAttribute('data-note-label') || el.getAttribute('data-anno-label') || el.getAttribute('data-chat-label') || el.textContent || ''
+    if (el.classList && el.classList.contains('wd-rd-note')) {
+      const src = el.getAttribute('data-note-source') || ''
+      el.setAttribute('title', `笔记链接：${label || '笔记'}${src ? ` · ${src}` : ''}（点击预览笔记，只读）`)
+    } else if (el.classList && el.classList.contains('wd-rd-anno')) {
+      el.setAttribute('title', `批注引用：${label || '批注'}（点击预览批注与引用，只读）`)
+    } else if (el.classList && el.classList.contains('wd-rd-chat')) {
+      el.setAttribute('title', `对话链接：${label || '对话'}（点击预览对话，只读）`)
+    }
+  }
 }
 
 /** DOM 挂载后再初始化编辑器；rootEl 在 render 完成后才包含 host。 */

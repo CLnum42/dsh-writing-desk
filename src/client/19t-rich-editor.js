@@ -62,17 +62,19 @@ function mountRichEditor(mount, opts) {
   try {
     let handle = null
     const { onRelease, ...editorOpts } = opts || {}
+    const readOnly = opts.readOnly === true || !!(S.data.project && S.data.project.archivedAt)
     handle = rt.createRichEditor({
       mount,
       ...editorOpts,
       // #8 智能引号：默认跟随应用偏好（可在 设置 → 编辑器 关闭）；调用方显式传入时优先
       smartQuotes: opts.smartQuotes === undefined ? (() => { try { return appPref('smartQuotes', true) !== false } catch { return true } }) : opts.smartQuotes,
-      readOnly: opts.readOnly === true || !!(S.data.project && S.data.project.archivedAt),
+      readOnly,
       onChange(...args) {
         if (handle && handle.view) ensureKatexCssIfMath(handle.view.dom)
         if (typeof opts.onChange === 'function') return opts.onChange(...args)
       },
-      onMathEdit: opts.onMathEdit || ((node, pos) => editRichMathAt(handle, node, pos)),
+      // 只读（归档项目 / ③ 右栏大纲规划只读查看）下双击公式也不进入编辑
+      onMathEdit: readOnly ? undefined : (opts.onMathEdit || ((node, pos) => editRichMathAt(handle, node, pos))),
       // 富文本内按 Esc：ProseMirror 会 preventDefault（document 冒泡监听会跳过），因此由键位直接交给专注模式分层退出
       onEscape: typeof editorOpts.onEscape === 'function' ? editorOpts.onEscape : (() => { try { focusHandleEscape({}) } catch { /* ignore */ } }),
     })

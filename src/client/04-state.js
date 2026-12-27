@@ -29,7 +29,7 @@
         rightOpen: true,
         focusMode: false,
         historyOpen: false,
-        matTab: 'plan',            // ③ 章节右栏页签：plan（本节规划，默认：复用大纲规划稿 + 笔记链接 + 找相关）| lit（文献批注：文献列表 / 批注列表）| comments（注释）
+        matTab: 'plan',            // ③ 章节右栏页签：plan（大纲规划，默认：只读复用大纲规划稿 + 笔记链接 + 范围搜索）| lit（文献批注：文献列表 / 批注列表）| comments（正文注释）
         nextStepDismissed: false,
         selectedChapterId: null,
         collapsed: {},            // 大纲折叠状态：chapterId -> true
@@ -297,7 +297,7 @@
           pickerSessionId: '', // 上下文选择器当前会话（关闭清空）
         },
         acUiState: { projectId: '', ignored: {}, collapsed: {}, checked: {}, profileName: '' },
-        writingFind: { query: '', busy: false, results: null, error: '', chapterId: '', at: 0 }, // ③ 右栏「本节参考 → 找相关」最近一次检索：{ query, busy, results, error, chapterId, at }
+        planFind: { chapterId: '', query: '', results: null, busy: false, open: false, error: '', token: 0, timer: 0 }, // ③ 右栏「大纲规划」范围内搜索：只搜规划正文与规划中链接的笔记全文
         inlineLintPop: null,      // P0-3 行内体检悬停卡片：{ el, timer, handle }
         modalSeq: 0,
         lastSaveOk: true,
