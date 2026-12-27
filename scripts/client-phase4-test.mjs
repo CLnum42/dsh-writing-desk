@@ -49,6 +49,9 @@ function check(name, cond, detail) {
   const scoped = api.clientIssues([S.data.outline[0]])
   check('clientIssues 范围：只统计所选章节', scoped.missing === 2 && scoped.unassigned === 0 && scoped.total === 2, scoped)
   check('clientIssues 详情带章节名与键', scoped.details.length === 2 && scoped.details.every(d => d.includes('a') && /C|X/.test(d)), scoped.details)
+  const comboCh = ch('combo', { draft: '合引 [[cite:A, B]]，一篇也不欠分配。', refKeys: ['A,B'] })
+  const comboIss = api.clientIssues([comboCh])
+  check('clientIssues 兼容旧合引整串 refKeys：A、B 都已分配，不误报未分配', comboIss.total === 0 && comboIss.unassigned === 0, comboIss)
 
   check('scopeChapters 空范围返回 null（整书）', api.scopeChapters(null) === null && api.scopeChapters([]) === null && api.scopeChapters(undefined) === null)
   const sel = api.scopeChapters(['c'])

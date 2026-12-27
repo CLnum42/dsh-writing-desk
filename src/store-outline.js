@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { createHash, randomBytes } from 'node:crypto'
 import { richDocToMarkdown } from './shared/rich-text.js'
+import { expandCitationKeys } from './shared/citations-format.js'
 import { countWords } from './shared/outline-core.js'
 import { recordWritingDelta } from './shared/writing-stats.js'
 
@@ -120,7 +121,9 @@ export function createOutlineStore({ fileOf, readJson, writeJson, writeJsonText 
       }
       if (text === null && draftHash) console.warn(`[writing-desk] 章节草稿文件缺失（${chapterFile(n.id)}），已按空草稿处理`)
       const hasDoc = fs.existsSync(chapterDocPath(id, n.id))
-      return { ...rest, ...(hasDoc ? { hasDoc: true } : {}), draft: text || '', children: hydrate(children) }
+      // 旧数据里可能把合引整串（"A,B"）写进 refKeys；读入时展平为单个键，避免引用检查误报「未分配给本章」
+      const refKeys = Array.isArray(rest.refKeys) ? expandCitationKeys(rest.refKeys) : rest.refKeys
+      return { ...rest, ...(Array.isArray(rest.refKeys) ? { refKeys } : {}), ...(hasDoc ? { hasDoc: true } : {}), draft: text || '', children: hydrate(children) }
     })
     return hydrate(structure)
   }

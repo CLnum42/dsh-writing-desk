@@ -1,5 +1,5 @@
 import { flattenOutline } from './outline.js'
-import { citationMarkerParts, formatCommentCitationMarkers, formatCitationLocator, commentCitationKeysOf, resolveAllCommentCitations } from './shared/citations-format.js'
+import { citationMarkerParts, expandCitationKeys, formatCommentCitationMarkers, formatCitationLocator, commentCitationKeysOf, resolveAllCommentCitations } from './shared/citations-format.js'
 
 export const MARKER_RE = /\[\[cite:([^\]]+)\]\]/g
 /** 每次取一枚新的全局正则：模块级 /g 正则带 lastIndex，异步循环里 await 期间会被并发导出重置而漏扫或串位。 */
@@ -85,8 +85,11 @@ export function collectIssues(chapters, refs) {
       for (const key of parseMarkerKeys(m[1])) {
         if (!pool.has(key)) {
           issues.push({ chapterId: node.id, chapterTitle: node.title, key, reason: 'missing' })
-        } else if (Array.isArray(node.refKeys) && node.refKeys.length > 0 && !node.refKeys.includes(key)) {
-          issues.push({ chapterId: node.id, chapterTitle: node.title, key, reason: 'unassigned' })
+        } else {
+          const assigned = expandCitationKeys(node.refKeys)
+          if (assigned.length > 0 && !assigned.includes(key)) {
+            issues.push({ chapterId: node.id, chapterTitle: node.title, key, reason: 'unassigned' })
+          }
         }
       }
     }

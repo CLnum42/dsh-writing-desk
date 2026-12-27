@@ -1868,7 +1868,7 @@ const factorySrc = `
     libChatsReset, libChatsWorkspace, libChatsSessions, libChatsObjectLabel, libChatsOpen, libChatsContinue,
     libChatsRename, libChatsToggleStar, libChatsDeleteSession, libChatsEditStart, libChatsEditCancel, libChatsEditSave,
     libChatsDeleteMessage, libChatsSaveNote, libChatsVisibleSessions, libChatsEnabled,
-    onBodyScrollCapture, renderMaterialsPane, clientIssues, acIssueRow, acIssueActionLabel, openAcademicIssueDetail, citeIssueRow, openCiteIssueDetail,
+    onBodyScrollCapture, renderMaterialsPane, clientIssues, acIssueRow, acIssueActionLabel, openAcademicIssueDetail, citeIssueRow, checkIssuesDialog,
     assistantV2TakeoverLegacyTask, prefetchNoteZoteroMedia, prefetchNoteZoteroMediaList, noteZoteroMediaCached, renderChatDetail,
     buildArgumentStructure, argumentTopicSentence, openArgumentDiagnosis, renderArgumentStructureBlock, renderBodyRightTabs, bodyRightTabKey,
     boardPoolKindNow, boardChatIsEmptyPack, boardChatList, boardPlanApplyMaterialDrop, annotationCitationFor, annotationQuoteText, chatSessionInsertText,
@@ -10954,17 +10954,24 @@ function cardsBeforeProjects(home) {
     iss.total === 2 && Array.isArray(iss.items) && iss.items.length === 2 && iss.items[0].chapterId === 'c_ui_1' && iss.items[0].key === 'GHOSTKEY' && iss.items[0].reason === 'missing'
       && iss.items[1].key === 'MISSINGKEY' && iss.items[1].reason === 'unassigned' && iss.details.length === 2, iss)
   const citeRow = client.citeIssueRow(iss.items[0])
-  check('引用问题条目是按钮（.wd-side-issue-btn），带 › 提示可点，不再是纯文本 div',
-    citeRow.tagName === 'BUTTON' && citeRow.classList.contains('wd-side-issue-btn') && textOf(citeRow).includes('GHOSTKEY') && !!citeRow.querySelector('.wd-ic'))
-  fire(citeRow, 'click', { target: citeRow }); await sleep(10)
+  check('引用问题条目是按钮（.wd-side-issue-btn），带 › 与原因 / 处理提示，不再是纯文本 div',
+    citeRow.tagName === 'BUTTON' && citeRow.classList.contains('wd-side-issue-btn') && textOf(citeRow).includes('GHOSTKEY') && !!citeRow.querySelector('.wd-ic')
+      && String(citeRow.title || citeRow.getAttribute('title') || '').includes('文献池里没有这个引用键') && String(citeRow.title || citeRow.getAttribute('title') || '').includes('点击直接定位到正文'),
+    citeRow.title || citeRow.getAttribute('title'))
+  client.checkIssuesDialog(); await sleep(10)
   dlg = doc.body.querySelector('.wd-modal')
-  check('点引用问题：弹出说明弹窗（原因 + 怎么处理 + 去这一节定位）',
-    !!dlg && textOf(dlg).includes('GHOSTKEY') && textOf(dlg).includes('文献池里没有这个引用键') && textOf(dlg).includes('到 ① 素材的「文献」页签补上') && !!findBtn(dlg, '去这一节定位'), dlg && textOf(dlg).slice(0, 260))
-  const goBtn = findBtn(dlg, '去这一节定位')
-  if (goBtn) { fire(goBtn, 'click', { target: goBtn }); await sleep(140) }
-  check('点「去这一节定位」：切到 ③ 编辑视图并选中该章（右栏不再有独立文献页签）',
-    S.ui.mode === 'write' && S.ui.selectedChapterId === 'c_ui_1' && S.ui.matTab !== 'refs',
-    { mode: S.ui.mode, sel: S.ui.selectedChapterId, matTab: S.ui.matTab })
+  check('引用体检清单打开即列出实时问题，并提示点击条目直接定位正文',
+    !!dlg && textOf(dlg).includes('引用检查（2 处）') && textOf(dlg).includes('GHOSTKEY') && textOf(dlg).includes('直接定位到正文'), dlg && textOf(dlg).slice(0, 260))
+  const dlgRow = dlg ? dlg.querySelector('.wd-side-issue-btn') : null
+  if (dlgRow) { fire(dlgRow, 'click', { target: dlgRow }); await sleep(160) }
+  check('在体检清单点击问题：关闭清单直接切到 ③ 目标章节，不再叠一层说明弹窗',
+    !doc.body.querySelector('.wd-modal') && S.ui.mode === 'write' && S.ui.selectedChapterId === 'c_ui_1' && S.ui.matTab !== 'refs',
+    { modal: !!doc.body.querySelector('.wd-modal'), mode: S.ui.mode, sel: S.ui.selectedChapterId, matTab: S.ui.matTab })
+  S.data.outline[0].draft = '正文引用已修正。'
+  client.checkIssuesDialog(); await sleep(10)
+  const dlgFresh = doc.body.querySelector('.wd-modal')
+  check('正文修正后再次打开体检清单：按当前草稿实时算，旧问题消失并显示空态',
+    !!dlgFresh && textOf(dlgFresh).includes('没有发现引用问题') && !textOf(dlgFresh).includes('GHOSTKEY'), dlgFresh && textOf(dlgFresh).slice(0, 160))
   client.closeModal(true); await sleep(5)
 
   // 5) 「AI 统稿」→「AI 审读」：④ 顶栏按钮与助手任务文案统一
@@ -13348,19 +13355,15 @@ function cardsBeforeProjects(home) {
     const host = new El('div'); host.setAttribute('data-region', 'body-checks'); fakeRoot.appendChild(host)
     client.setRoot(fakeRoot)
 
-    const findBtnIn = (root, txt) => (root ? root.querySelectorAll('button') : []).find(b => textOf(b).includes(txt))
     const item = { chapterId: 'c1', chapterTitle: '第一章', key: 'MISSINGKEY', reason: 'missing', text: '「第一章」引用了不在文献池中的键 MISSINGKEY' }
-    client.openCiteIssueDetail(item); await sleep(10)
-    const dlg = doc.body.querySelector('.wd-modal')
-    const go = dlg ? findBtnIn(dlg, '在全稿定位并处理') : null
-    check('④ 全稿打开引用问题弹窗：主按钮文案为「在全稿定位并处理」，不再写「去这一节处理」',
-      !!dlg && !!go && !findBtnIn(dlg, '去这一节处理'), dlg ? textOf(dlg).slice(0, 200) : null)
-    if (go) { go.click(); await sleep(80) }
+    const citeIssueEl = client.citeIssueRow(item)
+    citeIssueEl.click(); await sleep(80)
     const start = draft.indexOf('[[cite:MISSINGKEY]]')
-    check('④ 全稿点「在全稿定位并处理」：留在 ④ 全稿、右栏切到「引用」并在正文文本框选中该引用标记',
-      S.ui.mode === 'body' && S.ui.bodyRightTab === 'cites' && !!taSel && taSel.start === start && taSel.end === start + '[[cite:MISSINGKEY]]'.length
+    check('④ 全稿点击引用体检条目：不弹二次说明窗，直接留在全稿、右栏切到「引用」并选中正文引用标记',
+      !doc.body.querySelector('.wd-modal') && S.ui.mode === 'body' && S.ui.bodyRightTab === 'cites'
+        && !!taSel && taSel.start === start && taSel.end === start + '[[cite:MISSINGKEY]]'.length
         && secScrolled && taScrolled && S.transient.sel && S.transient.sel.chapterId === 'c1',
-      { mode: S.ui.mode, tab: S.ui.bodyRightTab, taSel, secScrolled, taScrolled, sel: S.transient.sel })
+      { modal: !!doc.body.querySelector('.wd-modal'), mode: S.ui.mode, tab: S.ui.bodyRightTab, taSel, secScrolled, taScrolled, sel: S.transient.sel })
 
     // 修订清单里的引用条目同样走全稿内定位
     S.ui.bodyRightTab = 'checks'; taSel = null; secScrolled = false; taScrolled = false

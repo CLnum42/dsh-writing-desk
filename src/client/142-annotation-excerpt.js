@@ -17,7 +17,7 @@ function annotationExcerptPayload(n) {
 function annotationExcerptAddRefKey(chapter, key) {
   if (!chapter || !key) return
   const pool = Array.isArray(chapter.refKeys) ? chapter.refKeys : []
-  if (pool.length && !pool.includes(key)) chapter.refKeys = [...pool, key]
+  if (pool.length && !expandCitationKeys(pool).includes(key)) chapter.refKeys = [...pool, key]
 }
 
 /** 无正式文献键时，把来源与页码作为摘录末尾的括注文本；有 key 时交给结构化 citation。 */

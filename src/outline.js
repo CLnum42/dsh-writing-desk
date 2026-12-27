@@ -1,7 +1,7 @@
 import { genId } from './store.js'
 import { countWords, flattenOutline, findChapter, draftFingerprint, OUTLINE_MAX_DEPTH, levelName, nodeTitle, numberingOf, subtreeHeight, clampOutlineDepth, ancestorNodes, ancestorIds, descendantIds, scopeNodes, scopeNoteIds, scopeFileIds, effectiveRequirement, commentMarkerPositions, stripCommentMarkers, commentFingerprint, cloneOutline, selectChapters } from './shared/outline-core.js'
 import { normalizeRichDoc, richDocToMarkdown } from './shared/rich-text.js'
-import { normalizeCommentDoc, commentDocMarkerText } from './shared/citations-format.js'
+import { normalizeCommentDoc, commentDocMarkerText, expandCitationKeys } from './shared/citations-format.js'
 
 // 章节树的纯函数与客户端共用同一份实现（src/shared/outline-core.js），这里只做再导出，调用方不变。
 export { countWords, flattenOutline, findChapter, draftFingerprint, OUTLINE_MAX_DEPTH, levelName, nodeTitle, numberingOf, subtreeHeight, clampOutlineDepth, ancestorNodes, ancestorIds, descendantIds, scopeNodes, scopeNoteIds, scopeFileIds, effectiveRequirement, commentMarkerPositions, stripCommentMarkers, commentFingerprint, cloneOutline, selectChapters }
@@ -133,7 +133,7 @@ export function makeChapter(partial = {}) {
     noteIds,
     ...(Object.keys(noteGaps).length ? { noteGaps } : {}),
     fileIds: Array.isArray(partial.fileIds) ? partial.fileIds.filter(x => typeof x === 'string') : [],
-    refKeys: Array.isArray(partial.refKeys) ? partial.refKeys.filter(x => typeof x === 'string') : [],
+    refKeys: Array.isArray(partial.refKeys) ? expandCitationKeys(partial.refKeys) : [],
     storyboard: normalizeStoryboard(partial.storyboard),
     // 注释：只在有内容时写出，旧数据保持原样
     ...(comments.length ? { comments } : {}),

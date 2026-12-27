@@ -41,6 +41,18 @@ function citationKeysOf(raw) {
   return citationMarkerParts(raw).keys
 }
 
+/** 把章节 refKeys 里的旧混合键（"A,B" / "A;B" / "A|…"）展平成单个文献键，去重保序。 */
+export function expandCitationKeys(list) {
+  const out = []
+  const seen = new Set()
+  for (const raw of (Array.isArray(list) ? list : [])) {
+    for (const key of citationKeysOf(raw)) {
+      if (key && !seen.has(key)) { seen.add(key); out.push(key) }
+    }
+  }
+  return out
+}
+
 function citationCreatorNames(ref) {
   const creators = Array.isArray(ref && ref.creators) ? ref.creators : []
   return creators.map(c => (c.lastName && c.firstName ? `${c.lastName} ${c.firstName}` : c.lastName || c.name || c.firstName || '')).map(s => s.trim()).filter(Boolean)

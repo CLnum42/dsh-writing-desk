@@ -12,10 +12,11 @@
         let m
         re.lastIndex = 0
         while ((m = re.exec(draft))) {
+          const assigned = expandCitationKeys(node.refKeys)
           for (const key of splitCiteKeys(m[1])) {
             let reason = ''
             if (!pool.has(key)) reason = 'missing'
-            else if (node.refKeys?.length && !node.refKeys.includes(key)) reason = 'unassigned'
+            else if (assigned.length && !assigned.includes(key)) reason = 'unassigned'
             if (!reason) continue
             const sig = `${node.id}|${key}|${reason}`
             if (seen.has(sig)) continue

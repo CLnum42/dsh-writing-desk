@@ -289,7 +289,7 @@ async function mountRichChapterEditor(chapter, host, opts = {}) {
               const res = appendRichEditorCitationKey(handle, cpos, key)
               if (res === 'exists') { toast('这篇文献已经在这条引用中', 'warn'); return }
               if (res === 'added') {
-                if (Array.isArray(current.refKeys) && current.refKeys.length && !current.refKeys.includes(key)) current.refKeys = [...current.refKeys, key]
+                if (Array.isArray(current.refKeys) && current.refKeys.length && !expandCitationKeys(current.refKeys).includes(key)) current.refKeys = [...current.refKeys, key]
                 scheduleSave()
                 if (handle && handle.view) { try { hydrateRichMedia(handle.view.dom) } catch { /* ignore */ } }
                 try { handle.focus() } catch { /* ignore */ }
@@ -299,7 +299,7 @@ async function mountRichChapterEditor(chapter, host, opts = {}) {
             }
           }
           if (!insertRichEditorMarker(handle, 'citation', { key }, pos)) { toast('插入引用失败', 'err'); return }
-          if (Array.isArray(current.refKeys) && current.refKeys.length && !current.refKeys.includes(key)) {
+          if (Array.isArray(current.refKeys) && current.refKeys.length && !expandCitationKeys(current.refKeys).includes(key)) {
             current.refKeys = [...current.refKeys, key]
           }
           scheduleSave()
@@ -341,7 +341,7 @@ async function mountRichChapterEditor(chapter, host, opts = {}) {
           const attrs = card && card.kind === 'zotero-annotation' && typeof boardPlanAnnoAttrs === 'function' ? boardPlanAnnoAttrs(id) : null
           if (attrs && insertRichEditorMarker(handle, 'anno_ref', attrs, pos)) {
             const key = String(attrs.key || '')
-            if (key && Array.isArray(current.refKeys) && current.refKeys.length && !current.refKeys.includes(key)) current.refKeys = [...current.refKeys, key]
+            if (key && Array.isArray(current.refKeys) && current.refKeys.length && !expandCitationKeys(current.refKeys).includes(key)) current.refKeys = [...current.refKeys, key]
             scheduleSave()
             try { handle.focus() } catch { /* ignore */ }
             toast(`已插入批注引用（${attrs.label || '批注'}）· ⌘Z 可撤销`)

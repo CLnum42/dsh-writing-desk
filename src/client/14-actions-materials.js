@@ -134,7 +134,7 @@
         const attrs = boardPlanAnnoAttrs(it.id)
         if (handle && insertRichEditorMarker(handle, 'anno_ref', attrs)) {
           const key = String(attrs.key || '')
-          if (key && Array.isArray(chapter.refKeys) && chapter.refKeys.length && !chapter.refKeys.includes(key)) chapter.refKeys = [...chapter.refKeys, key]
+          if (key && Array.isArray(chapter.refKeys) && chapter.refKeys.length && !expandCitationKeys(chapter.refKeys).includes(key)) chapter.refKeys = [...chapter.refKeys, key]
           scheduleSave()
           try { handle.focus() } catch { /* ignore */ }
           toast(`已插入批注引用（${attrs.label || '批注'}）· ⌘Z 可撤销`)
@@ -290,7 +290,7 @@
       const hit = findChapter(S.data.outline, chapterId || S.ui.selectedChapterId)
       if (!hit) return
       const chapter = hit.node
-      const selected = new Set(chapter.refKeys || [])
+      const selected = new Set(expandCitationKeys(chapter.refKeys))
       const filter = h('input', { class: 'wd-input', placeholder: '搜索文献（标题 / 作者 / 年份 / 键）…', style: { flex: 1, minWidth: 0 } })
       const countEl = h('span', { class: 'wd-faint', style: { fontSize: '11.5px', whiteSpace: 'nowrap' } })
       const listEl = h('div', { class: 'wd-pick-list wd-scroll' })

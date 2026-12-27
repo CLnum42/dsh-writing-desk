@@ -325,8 +325,9 @@ function syncRichChapterDerived(chapter, handle, entry) {
       entry.lastCiteSig = citeSig
       const keys = richCitationKeysOfDoc(chapter.doc)
       if (Array.isArray(chapter.refKeys) && chapter.refKeys.length) {
-        const missing = keys.filter(k => k && !chapter.refKeys.includes(k))
-        if (missing.length) { chapter.refKeys = [...new Set([...chapter.refKeys, ...missing])]; try { scheduleSave() } catch { /* ignore */ } }
+        const existing = expandCitationKeys(chapter.refKeys)
+        const missing = keys.filter(k => k && !existing.includes(k))
+        if (missing.length) { chapter.refKeys = expandCitationKeys([...chapter.refKeys, ...missing]); try { scheduleSave() } catch { /* ignore */ } }
       }
       citesChanged = true
     }

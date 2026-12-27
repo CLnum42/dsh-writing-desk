@@ -280,7 +280,7 @@
       const chapter = hit.node
       const marker = `[[cite:${key}]]`
       let addedToPool = false
-      if (Array.isArray(chapter.refKeys) && chapter.refKeys.length && !chapter.refKeys.includes(key)) {
+      if (Array.isArray(chapter.refKeys) && chapter.refKeys.length && !expandCitationKeys(chapter.refKeys).includes(key)) {
         chapter.refKeys = [...chapter.refKeys, key]
         addedToPool = true
       }

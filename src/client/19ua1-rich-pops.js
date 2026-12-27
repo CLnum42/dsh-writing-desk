@@ -107,8 +107,9 @@ function openRichReferencePicker(anchorEl, handle, chapter, edit = null) {
       if (!insertRichEditorMarker(handle, 'citation', attrs)) return
     }
     const pool = Array.isArray(chapter.refKeys) ? chapter.refKeys : []
-    const missing = keys.filter(k => k && !pool.includes(k))
-    if (missing.length) chapter.refKeys = [...new Set([...pool, ...missing])]
+    const existing = expandCitationKeys(pool)
+    const missing = keys.filter(k => k && !existing.includes(k))
+    if (missing.length) chapter.refKeys = expandCitationKeys([...pool, ...missing])
     close()
     scheduleSave()
     if (handle && handle.view) { try { hydrateRichMedia(handle.view.dom) } catch { /* ignore */ } }

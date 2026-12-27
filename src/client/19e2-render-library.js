@@ -50,7 +50,7 @@
       const hit = findChapter(S.data.outline, S.ui.selectedChapterId)
       return {
         hit,
-        chapterKeys: new Set(hit ? (hit.node.refKeys || []) : []),
+        chapterKeys: new Set(expandCitationKeys(hit && hit.node && hit.node.refKeys)),
         cited: hit ? citedKeysOf(hit.node) : new Set(),
         nodes: refTreeNodes(),
       }

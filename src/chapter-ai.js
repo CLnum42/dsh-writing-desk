@@ -3,6 +3,7 @@ import { str } from './util.js'
 import { findChapter, countWords, scopeNoteIds, scopeFileIds, effectiveRequirement } from './outline.js'
 import { buildAuditPrompt, parseAuditSuggestion, buildPlanPrompt, parsePlanText } from './prompts.js'
 import { runAiText } from './ai-run.js'
+import { expandCitationKeys } from './shared/citations-format.js'
 
 /* ── AI 检查（本节审稿，只读；不写回任何数据） ── */
 export async function runChapterAudit({ store, ctx, project, id, cid, body, getAppAiPrefs }) {
@@ -52,7 +53,7 @@ export async function runChapterPlan({ store, ctx, project, id, cid, body, getAp
     if (!wantedFileIds.has(f.id) || !f.hasText) return f
     try { return { ...f, text: store.getFileText(id, f.id) } } catch { return f }
   })
-  const assigned = Array.isArray(found.node.refKeys) ? found.node.refKeys : []
+  const assigned = expandCitationKeys(found.node.refKeys)
   let allowedRefs = refs
   if (assigned.length) {
     const set = new Set(assigned)

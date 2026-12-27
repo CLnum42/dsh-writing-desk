@@ -107,6 +107,7 @@
           totalBodyMarks++
           markerSeq++
           const snippet = bodyCiteSnippet(draft, m.index, m[0].length)
+          const assignedKeys = expandCitationKeys(node.refKeys)
           for (const key of keys) {
             const entry = ensure(key, node, title)
             const chapterSig = `${node.id}|${key}`
@@ -119,8 +120,8 @@
             pushOccurrence(entry, occ, node, nums)
             entry.bodyCount++
             totalBodyOccurrences++
-            const limited = Array.isArray(node.refKeys) && node.refKeys.length > 0
-            const reason = !entry.ref ? 'missing' : (limited && !node.refKeys.includes(key) ? 'unassigned' : '')
+            const limited = assignedKeys.length > 0
+            const reason = !entry.ref ? 'missing' : (limited && !assignedKeys.includes(key) ? 'unassigned' : '')
             flagIssue(node, key, entry, reason, title)
           }
         }

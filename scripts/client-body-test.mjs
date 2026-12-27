@@ -775,12 +775,8 @@ const checksEl = () => host.querySelector('[data-region="body-checks"]')
   fire(tab, 'click', { target: tab }); await sleep(5)
   const issueBtn = ov.querySelector('[data-region="overview-checks"] .wd-side-issue-btn')
   check('总览规范检查列出可点的引用问题条目', !!issueBtn && textOf(issueBtn).includes('NOPE'), issueBtn && textOf(issueBtn))
-  if (issueBtn) { fire(issueBtn, 'click', { target: issueBtn }); await sleep(10) }
-  const dlg = doc.body.querySelectorAll('.wd-modal').slice(-1)[0]
-  const go = dlg ? dlg.querySelectorAll('button').find(b => textOf(b).includes('在全稿定位并处理')) : null
-  check('从总览点引用问题打开说明弹窗（叠在总览上）', !!dlg && !!go, dlg && textOf(dlg).slice(0, 120))
-  if (go) { fire(go, 'click', { target: go }); await sleep(140) }
-  check('点「在全稿定位并处理」：嵌套弹窗与总览一起关闭，留在 ④ 全稿定位到缺失键并切右栏「引用」',
+  if (issueBtn) { fire(issueBtn, 'click', { target: issueBtn }); await sleep(140) }
+  check('从总览点引用问题：不再叠说明弹窗，总览直接关闭并留在 ④ 全稿定位缺失键、切右栏「引用」',
     doc.body.querySelectorAll('.wd-modal').length === 0 && S.ui.mode === 'body' && S.ui.bodyRightTab === 'cites'
       && navRow('c2').classList.contains('active') && S.transient.sel && S.transient.sel.chapterId === 'c2' && S.transient.sel.text === '[[cite:NOPE]]',
     { modals: doc.body.querySelectorAll('.wd-modal').length, mode: S.ui.mode, tab: S.ui.bodyRightTab, sel: S.transient.sel && S.transient.sel.text })

@@ -138,8 +138,9 @@
         noteCount = ids.filter(id => knownNotes.has(id)).length
       } catch { noteCount = ((node && node.noteIds) || []).length }
       const refs = (S.data.refs || []).filter(r => r && r.status !== 'missing')
-      const restricted = !!(node && Array.isArray(node.refKeys) && node.refKeys.length > 0)
-      const refCount = restricted ? refs.filter(r => node.refKeys.includes(r.key)).length : refs.length
+      const assignedKeys = expandCitationKeys(node && node.refKeys)
+      const restricted = assignedKeys.length > 0
+      const refCount = restricted ? refs.filter(r => assignedKeys.includes(r.key)).length : refs.length
       const adjacent = aiAdjacentSections(cid)
       const adjChip = adjacent.count
         ? `上一节 ${adjacent.prev ? adjacent.prev.title : '—'} · 下一节 ${adjacent.next ? adjacent.next.title : '—'}`

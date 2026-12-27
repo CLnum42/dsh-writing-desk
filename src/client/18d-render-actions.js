@@ -7,10 +7,6 @@ function restoreArchivedProjectRequest(pid) {
   return api(`/projects/${pid}`, { method: 'PATCH', body: { archivedAt: null } })
 }
 
-function checkProjectCitationsRequest(pid) {
-  return api(`/projects/${pid}/citations/check`)
-}
-
 function updateNoteProcessedRequest(pid, noteId, processedAt) {
   return api(`/projects/${pid}/notes/${noteId}`, { method: 'PUT', body: { processedAt } })
 }

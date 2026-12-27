@@ -58,7 +58,8 @@
       const refs = (S.data.refs || []).filter(r => r && r.status !== 'missing')
       const pool = new Set(refs.map(r => r.key))
       const hit = findChapter(S.data.outline || [], chapterId)
-      const assigned = hit && Array.isArray(hit.node.refKeys) && hit.node.refKeys.length ? new Set(hit.node.refKeys) : null
+      const assignedKeys = expandCitationKeys(hit && hit.node && hit.node.refKeys)
+      const assigned = assignedKeys.length ? new Set(assignedKeys) : null
       const unknown = []
       for (const key of after.keys()) {
         if (!pool.has(key) || (assigned && !assigned.has(key))) unknown.push(key)
@@ -137,8 +138,9 @@
         if (String(flat[i].node.draft || '').trim()) { prevTail = true; break }
       }
       const refs = (S.data.refs || []).filter(r => r && r.status !== 'missing')
-      const restricted = Array.isArray(node.refKeys) && node.refKeys.length > 0
-      const refsAvail = restricted ? refs.filter(r => node.refKeys.includes(r.key)).length : refs.length
+      const assignedKeys = expandCitationKeys(node && node.refKeys)
+      const restricted = assignedKeys.length > 0
+      const refsAvail = restricted ? refs.filter(r => assignedKeys.includes(r.key)).length : refs.length
       return {
         planIncluded: !!(String(node.plan || '').trim() || String(node.planDoc ? 'doc' : '').trim() || String(node.gist || '').trim()),
         requirementIncluded: !!String(eff.requirement || '').trim(),

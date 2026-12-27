@@ -2,6 +2,7 @@ import { HttpError } from './http.js'
 import { str } from './util.js'
 import { findChapter, scopeFileIds } from './outline.js'
 import { buildChapterPrompt } from './prompts.js'
+import { expandCitationKeys } from './shared/citations-format.js'
 
 /** 组装章节草稿生成所需的资料范围、文献范围与提示词。 */
 export function prepareChapterGeneration(store, id, project, cid, body) {
@@ -16,7 +17,7 @@ export function prepareChapterGeneration(store, id, project, cid, body) {
     if (!wantedFileIds.has(f.id) || !f.hasText) return f
     try { return { ...f, text: store.getFileText(id, f.id) } } catch { return f }
   })
-  const assigned = Array.isArray(found.node.refKeys) ? found.node.refKeys : []
+  const assigned = expandCitationKeys(found.node.refKeys)
   let allowedRefs = refs
   if (assigned.length) {
     const set = new Set(assigned)

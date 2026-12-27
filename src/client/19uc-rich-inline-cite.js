@@ -235,8 +235,9 @@
       const node = hit && hit.node
       if (node) {
         const pool = Array.isArray(node.refKeys) ? node.refKeys : []
-        const add = keys.filter(k => !pool.includes(k))
-        if (pool.length && add.length) node.refKeys = [...pool, ...add]
+        const existing = expandCitationKeys(pool)
+        const add = keys.filter(k => !existing.includes(k))
+        if (pool.length && add.length) node.refKeys = expandCitationKeys([...pool, ...add])
       }
       try { scheduleSave() } catch { /* ignore */ }
       { try { refreshRichCitationsInDom() } catch { /* ignore */ } }

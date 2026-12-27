@@ -225,8 +225,8 @@ check('循环结构不抛异常（深度保护）', survived)
   const pd = nodes => ({ type: 'doc', content: [{ type: 'paragraph', content: nodes }] })
   const citeNode = key => ({ type: 'citation', attrs: { key } })
   const cmt = marker => ({ type: 'comment_ref', attrs: { marker } })
-  const doc = pd([citeNode('A; B'), { type: 'text', text: ' x ' }, citeNode('B; C')])
-  check('引用键提取支持多文献夹注并按出现顺序去重', richCitationKeysOfDoc(doc).join(',') === 'A,B,C', richCitationKeysOfDoc(doc).join(','))
+  const doc = pd([citeNode('A; B'), { type: 'text', text: ' x ' }, citeNode('B, C'), { type: 'text', text: ' y ' }, citeNode('D；E|参见|')])
+  check('引用键提取支持分号 / 逗号 / 定位分隔的多文献夹注并按出现顺序去重', richCitationKeysOfDoc(doc).join(',') === 'A,B,C,D,E', richCitationKeysOfDoc(doc).join(','))
   const comments = [
     { id: 'c1', marker: 1 }, { id: 'c2', marker: 2 }, { id: 'c3', marker: 3 },
   ]

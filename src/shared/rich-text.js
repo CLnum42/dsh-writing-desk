@@ -1,4 +1,5 @@
 import { splitPipeTableRow } from './table-row.js'
+import { citationMarkerParts } from './citations-format.js'
 /* ── 富文本文档模型（服务端与客户端共用，不依赖 ProseMirror 运行时） ──
  * 持久化格式是 ProseMirror 兼容的 JSON：{ type:'doc', content:[block...] }。
  * 这里提供规范化、Markdown / HTML 互转、纯文本派生与指纹；ProseMirror Schema 只负责交互编辑。
@@ -376,7 +377,7 @@ export function richCitationKeysOfDoc(doc) {
   const out = []
   const seen = new Set()
   const addCell = raw => {
-    for (const k of String(raw == null ? '' : raw).split(/[;；]/).map(x => x.trim()).filter(Boolean)) {
+    for (const k of citationMarkerParts(raw).keys) {
       if (!seen.has(k)) { seen.add(k); out.push(k) }
     }
   }

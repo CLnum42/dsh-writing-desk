@@ -198,7 +198,8 @@
       if (hit) {
         hit.node.draft = next
         const pool = Array.isArray(hit.node.refKeys) ? hit.node.refKeys : []
-        if (pool.length && keys.some(k => !pool.includes(k))) hit.node.refKeys = [...new Set([...pool, ...keys])]
+        const existing = expandCitationKeys(pool)
+        if (pool.length && keys.some(k => !existing.includes(k))) hit.node.refKeys = expandCitationKeys([...pool, ...keys])
         scheduleSave()
       }
       ta.value = next

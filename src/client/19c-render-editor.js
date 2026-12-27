@@ -446,57 +446,35 @@
       setTimeout(() => tryLocate(10), changed ? 80 : 0)
     }
 
-    function openCiteIssueDetail(item) {
-      if (!item) return
-      const where = `「${item.chapterTitle || '未命名章节'}」 · 引用键 ${item.key}`
-      showModal({
-        title: item.reason === 'missing' ? '引用问题 · 文献池里没有这个键' : '引用提示 · 未分配给本章',
-        width: 540,
-        content: h('div', { class: 'wd-ac-detail' },
-          h('div', { class: 'wd-ac-detail-title' }, where),
-          h('div', { class: 'wd-ac-detail-body' }, citeIssueReasonText(item.reason)),
-          h('div', { class: 'wd-ac-detail-body wd-ac-detail-howto' }, citeIssueHowtoText(item.reason)),
-        ),
-        footer: [
-          h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '知道了'),
-          item.chapterId
-            ? h('button', { class: 'wd-btn wd-btn-primary', type: 'button', onClick: () => { closeAllModals(); gotoCiteIssueFix(item) } }, S.ui.mode === 'body' ? '在全稿定位并处理' : '去这一节定位')
-            : null,
-        ],
-      })
-    }
-
-    /** 引用问题条目：整行可点——打开说明弹窗（讲清原因 + 怎么处理 + 一键去这一节）。 */
+    /** 引用问题条目：整行可点——不再二次弹窗，直接关闭列表并定位到正文里的引用标记；原因与处理方式收进悬停提示。 */
     function citeIssueRow(item) {
+      const why = citeIssueReasonText(item.reason)
+      const howto = citeIssueHowtoText(item.reason)
       return h('button', {
         class: 'wd-side-issue wd-side-issue-btn', type: 'button',
         dataset: { citeKey: item.key || '', citeReason: item.reason || '', chapterId: item.chapterId || '' },
-        title: '查看这条引用问题的说明与处理方式',
-        onClick: () => openCiteIssueDetail(item),
+        title: `${why} ${howto} 点击直接定位到正文。`,
+        onClick: () => { try { gotoCiteIssueFix(item) } catch { /* ignore */ } },
       },
         h('span', { class: 'wd-side-issue-text' }, item.text || ''),
         ic('right', 11),
       )
     }
 
-    async function checkIssuesDialog() {
-      try {
-        const r = await checkProjectCitationsRequest(S.data.project.id)
-        const issues = r.issues || []
-        showModal({
-          title: `引用检查（${issues.length} 处）`,
-          width: 600,
-          content: issues.length
-            ? h('div', { class: 'wd-dialog-text' },
-                h('div', { class: 'wd-cite-issues-list' }, issues.map(i => citeIssueRow({
-                  chapterId: i.chapterId || '', chapterTitle: i.chapterTitle || '', key: i.key, reason: i.reason,
-                  text: `「${i.chapterTitle}」${i.reason === 'missing' ? '引用了不在文献池中的键' : '引用了未分配给本章的文献'} ${i.key}`,
-                }))),
-                h('div', { class: 'wd-form-hint', style: { marginTop: '8px' } }, '点击条目查看原因并去对应章节处理；「缺失」导出时显示为 [?缺失文献:键]。'),
-              )
-            : h('div', { class: 'wd-dialog-text' }, '没有发现引用问题。'),
-          footer: [h('button', { class: 'wd-btn', onClick: () => closeModal() }, '知道了')],
-        })
-      } catch (e) { toast(e.message, 'err') }
+    /** 底栏「⚠ N 处引用需检查」/大纲菜单的引用检查列表：直接读当前内存草稿（clientIssues），打开即是最新状态。 */
+    function checkIssuesDialog() {
+      const iss = clientIssues()
+      const issues = Array.isArray(iss.items) ? iss.items : []
+      showModal({
+        title: `引用检查（${issues.length} 处）`,
+        width: 600,
+        content: issues.length
+          ? h('div', { class: 'wd-dialog-text' },
+              h('div', { class: 'wd-cite-issues-list' }, issues.map(i => citeIssueRow(i))),
+              h('div', { class: 'wd-form-hint', style: { marginTop: '8px' } }, '点击条目直接定位到正文并高亮引用；正文修正后底栏计数和此清单会自动更新。「缺失」导出时显示为 [?缺失文献:键]。'),
+            )
+          : h('div', { class: 'wd-dialog-text' }, '没有发现引用问题。'),
+        footer: [h('button', { class: 'wd-btn', onClick: () => closeModal() }, '知道了')],
+      })
     }
 

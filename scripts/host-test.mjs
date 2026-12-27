@@ -2061,6 +2061,14 @@ console.log('zotero import unit ok')
   const chaps = [{ id: 'c1', title: '一', draft: '[[cite:R2]] [[cite:R3]] [[cite:R4]] [[cite:R5]]', refKeys: ['R2', 'R3', 'R4', 'R5'], children: [] }]
   const iss = collectIssues(chaps, p2.refs)
   if (iss.length !== 1 || iss[0].key !== 'R4' || iss[0].reason !== 'missing') throw new Error('引用检查应只对 missing 报错：' + JSON.stringify(iss))
+  // 旧数据把合引整串（"R1,R2"）写进 refKeys：正文里两篇都有效，不能误报「未分配给本章」
+  const combined = [{ id: 'c_combo', title: '合引章', draft: '合引[[cite:R1,R2]]。', refKeys: ['R1,R2'], children: [] }]
+  const issCombo = collectIssues(combined, p2.refs)
+  if (issCombo.length !== 0) throw new Error('合引整串 refKeys 不应误报未分配：' + JSON.stringify(issCombo))
+  // 归一化后 refKeys 不应再把合引整串写成新键
+  const { richCitationKeysOfDoc } = await import('../src/shared/rich-text.js')
+  const comboDoc = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'citation', attrs: { key: 'R1,R2' } }] }] }
+  if (richCitationKeysOfDoc(comboDoc).join(',') !== 'R1,R2') throw new Error('富文本引用键应按逗号展开：' + JSON.stringify(richCitationKeysOfDoc(comboDoc)))
   // 第 3 轮：R2 与 R3 回来 → restored；R4 仍 missing 不重复计
   items.ROOT = [{ key: 'R1', itemType: 'journalArticle', title: '甲（修订）', date: '2021' }, { key: 'R5', title: '戊', date: '2024' }, { key: 'R3', title: '丙', date: '2020' }]
   const p3 = await syncRefs(st, fz, st.getProject(pid))

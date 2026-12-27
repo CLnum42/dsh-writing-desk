@@ -3,6 +3,7 @@ import { annotateDraftCitations } from './citations.js'
 import { findChapter, flattenOutline, numberingOf, nodeTitle, scopeNoteIds, effectiveRequirement, countWords } from './outline.js'
 import { richDocToPlainText } from './shared/rich-text.js'
 import { rankNotesForQuery } from './shared/assistant-format.js'
+import { expandCitationKeys } from './shared/citations-format.js'
 
 const clipText = (s, max) => {
   const t = String(s || '').trim()
@@ -145,8 +146,9 @@ export function buildChapterAssistantPrompt({ project, chapters, chapterId, note
     }
   }
   if (inc.refs !== false && Array.isArray(refs)) {
-    const restricted = !!(node && Array.isArray(node.refKeys) && node.refKeys.length)
-    let pool = restricted ? refs.filter(r => node.refKeys.includes(r.key)) : refs
+    const assignedRefKeys = expandCitationKeys(node && node.refKeys)
+    const restricted = assignedRefKeys.length > 0
+    let pool = restricted ? refs.filter(r => assignedRefKeys.includes(r.key)) : refs
     pool = pool.filter(r => r && r.key && r.status !== 'missing').slice(0, 14)
     if (pool.length) parts.push(`【可引文献】\n${clipText(pool.map(r => briefRef(r, 120)).join('\n'), 3500)}`)
   }
