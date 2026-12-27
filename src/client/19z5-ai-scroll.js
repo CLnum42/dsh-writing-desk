@@ -53,7 +53,33 @@
       assistantV2SyncJumpPill(list)
     }
 
-    /** 用户手势：往上滚立刻停跟；滚回底部（阈值内）自动续跟；「跳到最新」按钮跟着出现 / 消失。 */
+    /** 用户主动滚动的痕迹（滚轮 / 触摸 / 按住滚动条 / 键盘翻页）。
+     *  没有这层标记时，浏览器因为内容变短（收起右栏宽窄变化、隐藏「跳到最新」本身少一行）把 scrollTop
+     *  夹紧产生的 scroll 事件会被当成用户上滚 —— 刚点完「跳到最新」或刚收右栏，胶囊又立刻亮起来。 */
+    function assistantV2NoteScrollGesture() {
+      assistantV2State.scrollGestureAt = Date.now()
+    }
+
+    function assistantV2UserScrollGesture() {
+      const at = Number(assistantV2State.scrollGestureAt) || 0
+      return at > 0 && (Date.now() - at) < 900
+    }
+
+    /** 列表上的滚动手势接线：只挂一次（每个列表节点一次）。 */
+    function assistantV2WireListGesture(list) {
+      if (!list || typeof list.addEventListener !== 'function') return
+      if (list.dataset && list.dataset.awScrollGestureWired) return
+      if (list.dataset) list.dataset.awScrollGestureWired = '1'
+      list.addEventListener('wheel', assistantV2NoteScrollGesture, { passive: true })
+      list.addEventListener('touchstart', assistantV2NoteScrollGesture, { passive: true })
+      list.addEventListener('touchmove', assistantV2NoteScrollGesture, { passive: true })
+      list.addEventListener('pointerdown', assistantV2NoteScrollGesture, { passive: true })
+      list.addEventListener('pointermove', assistantV2NoteScrollGesture, { passive: true })
+      list.addEventListener('keydown', assistantV2NoteScrollGesture)
+    }
+
+    /** 用户手势：往上滚立刻停跟；滚回底部（阈值内）自动续跟；「跳到最新」按钮跟着出现 / 消失。
+     *  不是用户手势的 scroll（内容 / 栏宽变化把 scrollTop 夹紧）：仍在跟随时贴回底部，已经停跟就按是否贴底重判。 */
     function assistantV2OnListScroll(list) {
       if (!list) return
       const st = assistantV2State
@@ -61,8 +87,14 @@
       const external = st.scrollWrote < 0 || Math.abs(t - st.scrollWrote) > 2
       st.scrollTop = t
       if (external) {
-        const up = t < st.scrollWrote - 2
-        st.liveStick = up ? false : assistantV2ListStuck(list)
+        if (assistantV2UserScrollGesture()) {
+          const up = t < st.scrollWrote - 2
+          st.liveStick = up ? false : assistantV2ListStuck(list)
+        } else if (st.liveStick !== false) {
+          assistantV2SetScrollTop(list, Number(list.scrollHeight) || 0)
+        } else {
+          st.liveStick = assistantV2ListStuck(list)
+        }
       }
       assistantV2SyncJumpPill(list)
     }
@@ -80,6 +112,8 @@
     function assistantV2JumpToLatest() {
       const st = assistantV2State
       st.liveStick = true
+      // 清掉上一把手势痕迹：胶囊一隐藏，列表内容短了 8px，浏览器夹紧 scrollTop 的那次 scroll 不能被当成用户上滚
+      st.scrollGestureAt = 0
       const list = assistantV2ListEl()
       if (list) assistantV2SetScrollTop(list, Number(list.scrollHeight) || 0)
       assistantV2SyncJumpPill(list)

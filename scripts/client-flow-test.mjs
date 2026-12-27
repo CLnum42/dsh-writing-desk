@@ -1858,7 +1858,7 @@ const factorySrc = `
     ASSISTANT_PANE_LIMITS, ASSISTANT_OVERLAY_LIMITS, aiWidthPref, setAiWidth, aiPaneWidthPx, aiOverlayWidthPx, aiOverlayEditable,
     nudgeAiWidth, applyAiWidthChange, renderPaneSplitter, startAiOverlayResize, applyAiOverlayWidth, onAiOverlayHandleKey,
     assistantV2FillMarkdown, assistantV2MessageTextNode, assistantV2PaintLive, assistantV2ListStuck, aiMarkdownNodes, renderChatMarkdown, splitMdTopBlocks, assistantV2AtKeyOpensPicker,
-    assistantV2FillMarkdownStreaming, assistantV2RenderMessage, assistantV2TraceNode, assistantV2PaintTraceLiveNow, assistantV2SetScrollTop, assistantV2OnListScroll, assistantV2JumpToLatest, assistantV2PositionList, assistantV2StickNow, assistantV2SyncJumpPill,
+    assistantV2FillMarkdownStreaming, assistantV2RenderMessage, assistantV2TraceNode, assistantV2PaintTraceLiveNow, assistantV2SetScrollTop, assistantV2OnListScroll, assistantV2NoteScrollGesture, assistantV2JumpToLatest, assistantV2PositionList, assistantV2StickNow, assistantV2SyncJumpPill,
     assistantPickerOpen, assistantPickerClose, assistantSourceOpen, assistantSourceClose, assistantSourceRepaint, assistantSourcePillNode, assistantSourceCount, assistantSourceBuildGroups, assistantSourceToggleItems, assistantScopePayload, assistantScopeSourceItems, assistantWritingContextItems, assistantWritingContextLabel, assistantAttachmentAdd, assistantAttachmentAddRef, assistantAttachmentAddExcerpt, assistantAttachmentRemoveAt, assistantAttachmentClear, assistantAttachmentChipsNode, assistantAttachmentFromRef, assistantAttachmentKey,
     assistantScopePreviewNode, assistantScopePreviewRetry, assistantScopeSchedulePreview, assistantScopeViewKey, assistantScopeAddPicked, assistantScopeRemove, assistantSourceNoteEligible, assistantSessionContextOptions, assistantInheritedSessionContext,
     assistantContextPresets, assistantPresetApply, assistantPresetSaveDialog, assistantPresetManageDialog, assistantPresetDelete,
@@ -8423,7 +8423,7 @@ function cardsBeforeProjects(home) {
       && calls.filter(c => c.method === 'POST' && c.path === '/projects/p1/assistant/chat').length === chatBeforeOpen)
 
   const scroller = host.querySelector('.wd-aw-list')
-  if (scroller) { scroller.scrollTop = 137; fire(scroller, 'scroll', { target: scroller }) }
+  if (scroller) { client.assistantV2NoteScrollGesture(); scroller.scrollTop = 137; fire(scroller, 'scroll', { target: scroller }) }
   client.render(); await sleep(5)
   const scroller2 = host.querySelector('.wd-aw-list')
   check('R3：重绘后助手消息区滚动位置保留', !!scroller2 && scroller2.scrollTop === 137, scroller2 && scroller2.scrollTop)
@@ -8608,6 +8608,7 @@ function cardsBeforeProjects(home) {
   jumpList.scrollHeight = 1000
   jumpList.clientHeight = 300
   jumpList.scrollTop = 100
+  client.assistantV2NoteScrollGesture()
   client.assistantV2OnListScroll(jumpList)
   check('读感 A2：用户往上滚立刻停跟（不再被下一帧拽回底部），并露出「跳到最新」',
     client.assistantV2State.liveStick === false && jumpPill.classList.contains('is-on'), { stick: client.assistantV2State.liveStick })
@@ -8631,6 +8632,37 @@ function cardsBeforeProjects(home) {
   check('读感 A6：回答收尾与进入工作区都按「贴底才落到底部」处理（用户上滚不再被拽回底部）',
     /if \(st\.liveStick !== false\) st\.scrollTop = 1e9/.test(src19z1)
       && /assistantV2State\.scrollTop = 1e9[\s\S]{0,80}assistantV2State\.liveStick = true/.test(src19zf))
+  // 实机验收（12-27）：收起 / 展开右栏、隐藏「跳到最新」本身让列表变短时，浏览器夹紧 scrollTop 也会发 scroll 事件；
+  // 之前一律当成「用户上滚」→ 刚收右栏 / 刚点完「跳到最新」，胶囊立刻又亮。现在只有真实手势才算上滚。
+  client.assistantV2State.busy = 'send'
+  client.assistantV2State.liveStick = true
+  client.assistantV2State.scrollGestureAt = 0
+  jumpList.scrollHeight = 1000
+  jumpList.clientHeight = 300
+  client.assistantV2SetScrollTop(jumpList, 700)
+  jumpList.scrollHeight = 900
+  jumpList.scrollTop = 600
+  client.assistantV2OnListScroll(jumpList)
+  check('读感 A7：非手势的夹紧 scroll（收起右栏等重排）不当作上滚：仍续跟、贴回底部，胶囊不亮',
+    client.assistantV2State.liveStick === true && jumpList.scrollTop === 600 && !jumpPill.classList.contains('is-on'),
+    { stick: client.assistantV2State.liveStick, top: jumpList.scrollTop })
+  jumpList.scrollHeight = 1000
+  client.assistantV2SetScrollTop(jumpList, 700)
+  client.assistantV2NoteScrollGesture()
+  jumpList.scrollTop = 300
+  client.assistantV2OnListScroll(jumpList)
+  const upLit = jumpPill.classList.contains('is-on') && client.assistantV2State.liveStick === false
+  jumpPill.click()
+  jumpList.scrollHeight = 992
+  jumpList.scrollTop = 692
+  client.assistantV2OnListScroll(jumpList)
+  check('读感 A8：点完「跳到最新」后胶囊隐藏让列表短 8px 的夹紧，不再被当成上滚把胶囊又点亮',
+    upLit && client.assistantV2State.liveStick === true && jumpList.scrollTop === 692 && !jumpPill.classList.contains('is-on'),
+    { upLit, stick: client.assistantV2State.liveStick, top: jumpList.scrollTop })
+  const src19z3 = fs.readFileSync(path.join(root, 'src/client/19z3-ai-workspace.js'), 'utf8')
+  check('读感 A9：列表滚动接线同时挂手势接线（滚轮 / 触摸 / 按住 / 键盘只算用户手势）',
+    /assistantV2WireListGesture\(list\)/.test(src19z3)
+      && ['wheel', 'touchstart', 'pointerdown', 'keydown'].every(ev => new RegExp(`addEventListener\\('${ev}'`).test(fs.readFileSync(path.join(root, 'src/client/19z5-ai-scroll.js'), 'utf8'))))
 
   /* ── 读感 B：流式增量绘制，已完成的段落原地保留（生成中也能选中复制） ── */
   const mdBox = doc.createElement('div')

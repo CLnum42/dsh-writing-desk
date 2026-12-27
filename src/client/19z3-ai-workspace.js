@@ -354,6 +354,7 @@
           if (!list.dataset.awScrollWired) {
             list.dataset.awScrollWired = '1'
             list.addEventListener('scroll', () => assistantV2OnListScroll(list), { passive: true })
+            assistantV2WireListGesture(list)
           }
           assistantV2PositionList(list)
         } catch { /* ignore */ }

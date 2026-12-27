@@ -282,6 +282,7 @@
           liveTrace: [],       // 本轮流式期间的「思考与读取过程」事件（系统真实操作）
           liveRefs: [],        // 本轮流式期间已读到的引用（供实时引用 chip / 轨迹预览）
           liveStick: true,
+          scrollGestureAt: 0,    // 最近一次用户滚动意图（滚轮 / 触摸 / 按住滚动条 / 键盘）的时间戳；0 = 没有
           refsOpen: false,
           taskMenuOpen: false,
           expandedArtifactId: '',
