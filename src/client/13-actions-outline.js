@@ -50,7 +50,6 @@
       if (S.ui.mode !== 'library') return
       S.ui.selectedChapterId = chapterId
       S.ui.orgPicked = true
-      S.ui.boardHideUsed = false   // 换章默认按当前章材料优先，不沿用上一章的「只看未归类」
       S.transient.sel = null
       saveUiPrefs()
     }

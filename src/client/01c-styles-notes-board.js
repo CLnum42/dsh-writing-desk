@@ -271,7 +271,6 @@
 .wd-org-pool { flex: 0 0 340px; min-width: 280px; min-height: 0; display: flex; flex-direction: column; background: var(--wd-bg1); border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-md); overflow: hidden; container-type: inline-size; container-name: wd-org-pool; }
 .wd-org-pool .wd-left-tools { padding: 0 var(--wd-s-2) var(--wd-s-u6); }
 .wd-org-pool .wd-left-tools .wd-input { flex: 1 1 100%; min-width: 0; }
-.wd-org-pool .wd-left-tools .wd-pool-hideused { margin-left: auto; align-self: center; }
 .wd-org-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 0 var(--wd-s-u6) var(--wd-s-u10); }
 .wd-org-row { display: flex; align-items: flex-start; gap: var(--wd-s-2); padding: var(--wd-s-u7) var(--wd-s-2); border: 1px solid transparent; border-radius: var(--wd-r-sm); cursor: pointer; }
 .wd-org-row:hover { background: var(--wd-hover); }

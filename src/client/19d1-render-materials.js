@@ -71,7 +71,7 @@
       const badge = nAnno ? `${nAnno} 条批注` : '无批注'
       const ctx = inLib ? refContext() : null
       const rowProps = {
-        class: (inLib ? 'wd-listitem ' : 'wd-mat-row ') + 'wd-lit-row' + (inLib ? ' is-static' : '') + (selected ? ' active' : ''),
+        class: (inLib ? 'wd-listitem ' : 'wd-mat-row wd-rp-card ') + 'wd-lit-row' + (inLib ? ' is-static' : '') + (selected ? ' active' : ''),
         dataset: { litRef: key, refKey: key },
         title: archived ? '项目已归档，当前为只读'
           : inLib ? '点击在右栏查看这篇文献的批注'
@@ -84,8 +84,10 @@
       if (!inLib && !archived) rowProps.onDragstart = e => startMaterialDrag(e, 'ref', r)
       if (!inLib) rowProps.draggable = archived ? null : 'true'
       const row = h('div', rowProps,
-        h('div', { class: 't' }, r.title || r.key || '未命名文献'),
-        h('div', { class: 's' },
+        !inLib && !archived ? h('span', { class: 'wd-drag-handle', 'aria-hidden': 'true' }, ic('grip', 14)) : null,
+        h('div', { class: 'wd-rp-main' },
+          h('div', { class: 't' }, r.title || r.key || '未命名文献'),
+          h('div', { class: 's' },
           h('span', { class: 'wd-lit-sub' }, sub),
           h('span', { class: 'wd-badge' + (nAnno ? ' wd-badge-accent' : '') }, badge),
           inLib && r.itemType ? h('span', { class: 'wd-badge', title: r.itemType || '' }, refTypeLabel(r.itemType)) : null,
@@ -94,10 +96,11 @@
           r.status === 'leftProject' ? h('span', { class: 'wd-badge wd-badge-warn', title: '仍在 Zotero 文献库，只是不在本项目集合中；移回后同步恢复' }, '已移出项目集合') : null,
           r.status === 'missing' ? h('span', { class: 'wd-badge wd-badge-err', title: 'Zotero 里已查不到；记录与引用保留，恢复条目后同步恢复' }, '已不在 Zotero') : null,
           r.attachmentChangedAt ? h('span', { class: 'wd-badge wd-badge-warn', title: ({ replaced: 'PDF 附件已更换：旧批注的打开链接会改为打开文献条目，不再跳旧 PDF', removed: '有附件被移除：旧批注的打开链接可能改为打开文献条目，请核对', modified: '附件大小或类型有变，可能已重新识别或增删页：已导入的批注页码可能偏移，请核对', added: '新增了附件；已导入的批注与截图不受影响' })[r.attachmentChangeKind] || '附件有变化，请核对附件与批注位置' }, r.attachmentChangeKind === 'modified' ? '附件可能有变' : '附件已变更') : null,
+          ),
         ),
         inLib ? null : h('div', { class: 'wd-lit-acts', onClick: e => e.stopPropagation() },
           h('button', {
-            class: 'wd-iconbtn', type: 'button', disabled: archived,
+            class: 'wd-iconbtn wd-rp-iconbtn', type: 'button', disabled: archived,
             title: archived ? '项目已归档，当前为只读' : (board ? '在规划稿光标处插入引用（也可以拖进规划稿）' : '在正文光标处插入夹注引用（也可以拖进正文）'),
             'aria-label': '插入夹注引用',
             onClick: e => { e.stopPropagation(); if (!archived) litInsertRefToHost(r) },

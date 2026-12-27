@@ -147,12 +147,14 @@
     /* —— 右栏：全部笔记清单（或正在阅读 / 编辑的那一条） —— */
 
     function boardPoolNotes() {
-      const q = S.ui.noteFilter.trim().toLowerCase()
       // ② 大纲右栏「全部笔记」只放写作者的笔记；Zotero 批注留在 ① 批注页，提炼为笔记后才进入这里
       // 设置里开启「未整理不进正文候选」时，收件箱笔记不进入写作侧候选
-      const pool = writingNoteCandidates(authorNotes())
-      const list = sortedNotes(pool.filter(n => notePassesBoardFilter(n, q)))
-      return S.ui.boardHideUsed ? list.filter(n => !usageOf('note', n.id).length) : list
+      const key = orgChapterId()
+      const scope = boardNoteScopeNow(key)
+      let list = boardNoteFacetPool()
+      if (scope === 'unused') list = list.filter(n => !usageOf('note', n.id).length)
+      else if (scope === 'chapter') list = list.filter(n => boardNoteInChapterScope(n, key))
+      return sortedNotes(list)
     }
 
     /** ② 右栏卡片时间：今天写「今天 HH:mm」，更早用短日期（与 ① 清单同一口径，不再每条都顶着一串数字）。 */
@@ -168,64 +170,30 @@
       return fmtTime(iso)
     }
 
-    /** 未整理笔记被「未整理不进正文候选」隐藏时的常驻说明：默认态也显示，带「去整理」入口。 */
-    function boardHiddenInboxHint(count) {
-      if (!count) return null
-      const hidden = writingHideInboxEnabled() ? authorNotes().filter(noteInInbox) : []
-      const first = hidden[0]
-      return h('div', { class: 'wd-form-hint wd-board-hidden-hint', dataset: { boardHiddenHint: '1' } },
-        `已隐藏 ${count} 条未整理笔记（只影响 ② 大纲候选，① 素材仍显示全部）。在「设置 → 写作习惯」关闭「未整理不进正文候选」可全部显示。`,
-        first ? h('button', {
-          class: 'wd-linkbtn', type: 'button', style: { marginLeft: '6px' },
-          title: `打开未整理笔记「${first.title || '未命名笔记'}」，在这里标为已整理`,
-          onClick: e => { e.stopPropagation(); openLibDetail('note', first.id) },
-        }, '去整理') : null,
-      )
-    }
-
-    /** 「只看未归类」开启时，当前章已挂笔记被隐藏的说明 + 一键显示全部。 */
-    function boardHideUsedHereHint() {
-      const curId = orgChapterId()
-      if (!S.ui.boardHideUsed || !curId) return null
-      const n = authorNotes().filter(x => usageOf('note', x.id).some(u => u.node && u.node.id === curId)).length
-      if (!n) return null
-      return h('div', { class: 'wd-form-hint wd-board-hidden-hint', dataset: { boardHideUsedHint: '1' } },
-        `当前章已挂 ${n} 条笔记，正被「只看未归类」隐藏。`,
-        h('button', {
-          class: 'wd-linkbtn', type: 'button', style: { marginLeft: '6px' },
-          onClick: e => {
-            e.stopPropagation()
-            S.ui.boardHideUsed = false
-            if (S.transient.libListRefresh) S.transient.libListRefresh()
-          },
-        }, '显示全部笔记'),
-      )
-    }
-
     function boardPoolItems(list, key, canDrop) {
       const poolHasNotes = (authorNotes().length) > 0
       if (!poolHasNotes) return emptyState({ icon: 'note', title: '还没有笔记', hint: '点右上角 ⋯ 新建笔记，或从 ① 素材导入 / 把批注转为笔记。' })
-      const hiddenInbox = writingHideInboxEnabled() ? authorNotes().filter(noteInInbox).length : 0
-      const hideUsedHint = boardHideUsedHereHint()
       if (!list.length) {
-        const hint = hiddenInbox
-          ? `已隐藏 ${hiddenInbox} 条未整理笔记；在「设置 → 写作习惯」关闭「未整理不进正文候选」可显示。`
-          : (S.ui.boardHideUsed ? '关闭上方「只看未归类」可显示已挂章节的笔记。' : undefined)
-        return [hideUsedHint, hiddenInbox ? boardHiddenInboxHint(hiddenInbox) : null, emptyState({ icon: S.ui.boardHideUsed ? 'check' : 'search', title: S.ui.boardHideUsed ? '没有未归类的笔记。' : '没有匹配的笔记。', hint })]
+        const scope = boardNoteScopeNow(key)
+        const emptyScoped = (boardNoteScopeCounts(key)[scope] || 0) === 0
+        const icon = scope === 'unused' && emptyScoped ? 'check' : 'search'
+        const title = !emptyScoped ? '没有匹配的笔记。'
+          : scope === 'unused' ? '没有未归类的笔记。'
+            : scope === 'chapter' ? '本章还没有挂接笔记。' : '没有匹配的笔记。'
+        const hint = scope === 'chapter' && emptyScoped ? '在「全部」里把笔记拖到左侧章节，或点卡片上的「挂到本章」。' : undefined
+        return emptyState({ icon, title, hint })
       }
       // 同一来源连续出现时，后续卡片不再重复来源行（与 ① 素材清单同一套去重口径）
       let prevSrc = null
-      const rows = list.map(n => {
+      return list.map(n => {
         const src = boardSourceLabel(n) || ''
         const hideSource = !!src && src === prevSrc
         prevSrc = src || null
         return boardPoolRow(n, key, canDrop, { hideSource })
       })
-      // 被隐藏的未整理 / 本章已挂笔记提示放在列表顶部，不必滚到末尾才发现「为什么少了几条」
-      return [hideUsedHint, boardHiddenInboxHint(hiddenInbox), ...rows]
     }
 
-    /** 右栏的一行：可拖到中栏对应小节（= 挂到该节点），行尾 ＋ / ✓ 是键盘可达的同一动作（挂到当前选中节点）。 */
+    /** 右栏的一行：统一右栏卡片（.wd-rp-card）；整卡可拖到中栏对应小节，页脚「挂到本章」是键盘可达的同一动作。 */
     function boardPoolRow(n, key, canDrop, opts) {
       const o = opts || {}
       const archived = projectIsArchived()
@@ -237,53 +205,59 @@
       const others = usageOf('note', n.id).filter(x => !scopeSet.has(x.node.id))
       const lead = noteCardLead(n, 90)
       const preview = noteCardPreview(n, 110)
+      const chapterBtn = key ? h('button', {
+        class: 'wd-btn wd-btn-sm wd-li-link' + (inChapter ? ' linked' : ''),
+        type: 'button', disabled: archived,
+        title: archived ? '项目已归档，当前为只读；取消归档后才能修改章节关联' : (inChapter ? `已挂在「${boardColTitle(key)}」，点击移出素材（同时移除规划稿里的笔记链接，可撤销）` : `挂到「${boardColTitle(key)}」的素材（会同时在规划稿补上笔记链接，不写入正文）`),
+        'aria-label': inChapter ? '从本章素材移出（同时移除规划稿链接）' : '挂到本章素材',
+        onClick: e => { e.stopPropagation(); boardToggleChapter(n.id, key) },
+      }, ic(inChapter ? 'check' : 'plus', 12), inChapter ? '已挂本章' : '挂到本章') : (boardColumns().length ? (() => {
+        const titles = linkedChapterTitles(n.id)
+        return h('button', {
+          class: 'wd-btn wd-btn-sm wd-li-link' + (titles.length ? ' linked' : ''),
+          type: 'button', disabled: archived,
+          title: archived ? '项目已归档，当前为只读；取消归档后才能修改章节关联' : (titles.length ? `已挂在：${titles.join('、')}。点击选择要挂的章节` : '挂到章节…（不写入正文）'),
+          'aria-label': '挂到章节…',
+          'aria-haspopup': 'menu',
+          onClick: e => { e.stopPropagation(); openMenu(e.currentTarget, noteChapterMenuItems(n.id), 'right') },
+        }, ic(titles.length ? 'check' : 'plus', 12), titles.length ? '已挂章节' : '挂到章节…')
+      })() : null)
       const row = h('div', {
-        class: 'wd-org-row' + (isActiveLibDetail('note', n.id) ? ' active' : '') + (inScope ? ' in-chapter' : ''),
+        class: 'wd-org-row wd-rp-card' + (isActiveLibDetail('note', n.id) ? ' active' : '') + (inScope ? ' in-chapter' : ''),
+        style: color && !inScope ? { borderLeftColor: color } : undefined,
         draggable: canDropNow ? 'true' : null,
         dataset: { noteId: n.id },
         title: canDropNow ? `单击打开；拖到中间规划稿的落点 = 在该处插入笔记链接（当前选的是「${boardColTitle(key)}」）` : '单击打开',
       },
         canDropNow ? h('span', { class: 'wd-drag-handle', 'aria-hidden': 'true' }, ic('grip', 14)) : null,
-        h('div', { class: 'wd-li-main' },
+        h('div', { class: 'wd-li-main wd-rp-main' },
           h('div', { class: 't' }, lead),
           preview ? h('div', { class: 'x wd-note-preview' }, preview) : null,
           o.hideSource ? null : noteCardSourceLine(n),
-          h('div', { class: 's' },
-            color ? colorSwatch(color, 9) : null,
-            noteAiSummaryText(n) ? h('span', { class: 'wd-badge wd-badge-accent', title: '主行是 AI 生成的内容摘要' }, 'AI 摘要') : null,
-            noteAiSummaryStale(n) ? h('span', { class: 'wd-badge wd-badge-warn', title: '笔记内容在生成摘要后改过，可重新生成摘要' }, '摘要待更新') : null,
-            n.kind === 'zotero-annotation' ? h('span', { class: 'wd-badge wd-badge-accent' }, 'Zotero 批注')
-              : n.kind === 'zotero-note' ? h('span', { class: 'wd-badge wd-badge-accent' }, 'Zotero 笔记')
-                : n.kind === 'file-block' ? h('span', { class: 'wd-badge wd-badge-accent', title: (n.source && n.source.fileName) || '' }, '文件段落')
-                  : n.kind === 'image-note' ? h('span', { class: 'wd-badge wd-badge-accent', title: (n.source && n.source.fileName) || '' }, '图片')
-                    : n.source && n.source.kind === 'local-file' ? h('span', { class: 'wd-badge wd-badge-accent', title: n.source.fileName || '' }, '导入文档')
-                      : null,
-            isNoteTruncated(n) ? h('span', { class: 'wd-badge wd-badge-err', title: '导入时只拿到一小段内容，可能被截断' }, '内容异常') : null,
-            n.edited ? h('span', { class: 'wd-badge wd-badge-warn', title: '你手动修改过，重新导入 Zotero 时会保留你的修改' }, '已修改') : null,
-            inScope ? h('span', { class: 'wd-badge wd-badge-ok', title: inChapter ? `已经挂在「${boardColTitle(key)}」` : '已经挂在当前大纲范围内的小节下' }, inChapter ? '在本章' : '在本节') : null,
-            others.length ? h('span', { class: 'wd-badge', title: '已挂在：' + others.map(x => x.node.title || '未命名章节').join('、') }, `已用于 ${others.length} 节`) : null,
-            (n.tags || []).slice(0, 2).map(t => h('span', null, '#' + t)),
-            h('span', null, boardNoteTime(n.updatedAt)),
+          h('div', { class: 's wd-rp-foot' },
+            h('div', { class: 'wd-rp-meta' },
+              color ? colorSwatch(color, 9) : null,
+              noteAiSummaryText(n) ? h('span', { class: 'wd-badge wd-badge-accent', title: '主行是 AI 生成的内容摘要' }, 'AI 摘要') : null,
+              noteAiSummaryStale(n) ? h('span', { class: 'wd-badge wd-badge-warn', title: '笔记内容在生成摘要后改过，可重新生成摘要' }, '摘要待更新') : null,
+              n.kind === 'zotero-annotation' ? h('span', { class: 'wd-badge wd-badge-accent' }, 'Zotero 批注')
+                : n.kind === 'zotero-note' ? h('span', { class: 'wd-badge wd-badge-accent' }, 'Zotero 笔记')
+                  : n.kind === 'file-block' ? h('span', { class: 'wd-badge wd-badge-accent', title: (n.source && n.source.fileName) || '' }, '文件段落')
+                    : n.kind === 'image-note' ? h('span', { class: 'wd-badge wd-badge-accent', title: (n.source && n.source.fileName) || '' }, '图片')
+                      : n.source && n.source.kind === 'local-file' ? h('span', { class: 'wd-badge wd-badge-accent', title: n.source.fileName || '' }, '导入文档')
+                        : null,
+              isNoteTruncated(n) ? h('span', { class: 'wd-badge wd-badge-err', title: '导入时只拿到一小段内容，可能被截断' }, '内容异常') : null,
+              n.edited ? h('span', { class: 'wd-badge wd-badge-warn', title: '你手动修改过，重新导入 Zotero 时会保留你的修改' }, '已修改') : null,
+              inScope ? h('span', { class: 'wd-badge wd-badge-ok', title: inChapter ? `已经挂在「${boardColTitle(key)}」` : '已经挂在当前大纲范围内的小节下' }, inChapter ? '在本章' : '在本节') : null,
+              others.length ? h('span', { class: 'wd-badge', title: '已挂在：' + others.map(x => x.node.title || '未命名章节').join('、') }, `已用于 ${others.length} 节`) : null,
+              (n.tags || []).slice(0, 2).map(t => h('span', null, '#' + t)),
+              h('span', { class: 'wd-rp-when' }, boardNoteTime(n.updatedAt)),
+            ),
+            h('div', { class: 'wd-rp-acts' },
+              chapterBtn,
+              noteOpenDefaultBtn(n, 'wd-li-open'),
+            ),
           ),
         ),
-        key ? h('button', {
-          class: 'wd-iconbtn wd-li-link' + (inChapter ? ' linked' : ''),
-          type: 'button', disabled: archived,
-          title: archived ? '项目已归档，当前为只读；取消归档后才能修改章节关联' : (inChapter ? `已挂在「${boardColTitle(key)}」，点击移出素材（同时移除规划稿里的笔记链接，可撤销）` : `挂到「${boardColTitle(key)}」的素材（会同时在规划稿补上笔记链接，不写入正文）`),
-          'aria-label': inChapter ? '从本章素材移出（同时移除规划稿链接）' : '挂到本章素材',
-          onClick: e => { e.stopPropagation(); boardToggleChapter(n.id, key) },
-        }, ic(inChapter ? 'check' : 'plus', 13)) : (boardColumns().length ? (() => {
-          const titles = linkedChapterTitles(n.id)
-          return h('button', {
-            class: 'wd-iconbtn wd-li-link' + (titles.length ? ' linked' : ''),
-            type: 'button', disabled: archived,
-            title: archived ? '项目已归档，当前为只读；取消归档后才能修改章节关联' : (titles.length ? `已挂在：${titles.join('、')}。点击选择要挂的章节` : '挂到章节…（不写入正文）'),
-            'aria-label': '挂到章节…',
-            'aria-haspopup': 'menu',
-            onClick: e => { e.stopPropagation(); openMenu(e.currentTarget, noteChapterMenuItems(n.id), 'right') },
-          }, ic(titles.length ? 'check' : 'plus', 13))
-        })() : null),
-        noteOpenDefaultBtn(n, 'wd-li-open'),
       )
       row.addEventListener('click', e => {
         const t = e.target
@@ -345,7 +319,7 @@
         const total = writingNoteCandidates(authorNotes()).length
         if (els.count) els.count.textContent = boardPoolCountText(list.length, total)
         appendChildren(els.list, [boardPoolItems(list, els.key, els.canDrop)])
-        if (els.colorHost) noteColorBar(els.colorHost, boardPaintPool)
+        if (els.paintTools) els.paintTools()
       }
       els.list.scrollTop = top
     }
@@ -414,35 +388,38 @@
       const archived = projectIsArchived()
       const canDropNow = canDrop && !archived
       const preview = boardChatPreview(s)
+      const insertBtn = key ? h('button', {
+        class: 'wd-btn wd-btn-sm wd-li-link wd-chat-insert-btn', type: 'button', disabled: archived,
+        title: archived ? '项目已归档，当前为只读；取消归档后才能插入对话链接' : '在规划稿光标处插入对话链接（也可以直接拖进规划稿）',
+        'aria-label': '插入对话链接到规划稿',
+        onClick: e => {
+          e.stopPropagation()
+          if (archived) return
+          const entry = boardPlanActiveEntry('board')
+          const nodeId = entry ? entry.nodeId : orgChapterId()
+          if (!nodeId) { toast('请先在左侧目录选择一个章节', 'warn'); return }
+          boardPlanApplyMaterialDrop(entry, nodeId, 'board', { kind: 'chat', id: s.id }, null)
+        },
+      }, ic('link', 12), '插入') : null
       const row = h('div', {
-        class: 'wd-org-row wd-chat-pool-row' + (active ? ' active' : ''),
+        class: 'wd-org-row wd-chat-pool-row wd-rp-card' + (active ? ' active' : ''),
         dataset: { chatId: s.id },
         draggable: canDropNow ? 'true' : null,
         title: canDropNow ? '单击查看；拖到规划稿即插入对话链接' : '单击查看',
       },
         canDropNow ? h('span', { class: 'wd-drag-handle', 'aria-hidden': 'true' }, ic('grip', 14)) : null,
-        h('div', { class: 'wd-li-main' },
+        h('div', { class: 'wd-li-main wd-rp-main' },
           h('div', { class: 't' }, (s.pinned === true ? '★ ' : '') + (String(s.title || '').trim() || '新对话')),
           preview ? h('div', { class: 'x wd-chat-pool-preview' }, preview) : null,
-          h('div', { class: 's' },
-            objLabel ? h('span', { class: 'wd-badge' }, objLabel) : null,
-            h('span', null, `${count} 条消息`),
-            time ? h('span', null, time) : null,
+          h('div', { class: 's wd-rp-foot' },
+            h('div', { class: 'wd-rp-meta' },
+              objLabel ? h('span', { class: 'wd-badge' }, objLabel) : null,
+              h('span', null, `${count} 条消息`),
+              time ? h('span', { class: 'wd-rp-when' }, time) : null,
+            ),
+            insertBtn ? h('div', { class: 'wd-rp-acts' }, insertBtn) : null,
           ),
         ),
-        key ? h('button', {
-          class: 'wd-iconbtn wd-li-link wd-chat-insert-btn', type: 'button', disabled: archived,
-          title: archived ? '项目已归档，当前为只读；取消归档后才能插入对话链接' : '在规划稿光标处插入对话链接（也可以直接拖进规划稿）',
-          'aria-label': '插入对话链接到规划稿',
-          onClick: e => {
-            e.stopPropagation()
-            if (archived) return
-            const entry = boardPlanActiveEntry('board')
-            const nodeId = entry ? entry.nodeId : orgChapterId()
-            if (!nodeId) { toast('请先在左侧目录选择一个章节', 'warn'); return }
-            boardPlanApplyMaterialDrop(entry, nodeId, 'board', { kind: 'chat', id: s.id }, null)
-          },
-        }, ic('link', 13)) : null,
       )
       row.addEventListener('click', e => {
         const t = e.target

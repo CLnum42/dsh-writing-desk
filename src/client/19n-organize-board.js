@@ -10,8 +10,9 @@
      *           - 每节笔记是规划正文中的行内原子节点 note_ref（点击右栏打开、可拖动、可退格解除），
      *             node.noteIds 由文档中的链接同步派生；旧 plan / noteGaps 由 boardPlanEnsureDoc 迁移；
      *           - 不再设「核心观点」编辑区（storyboard 数据与旧后端接口仅保留兼容，② 无入口）；
-     *   · 右栏 = 笔记清单（范围「全部章节」）：搜索 / 类型 / 颜色 / 排序 / 只看未归类；
-     *           拖到中栏规划稿按落点插入笔记链接；行尾 ＋ / ✓ 只切换当前选中根节点的挂接；
+     *   · 右栏 = 「素材」单池（我的笔记 / 文献批注 / AI 对话）：搜索 / 范围分段（全部 / 未归类 / 本章）/
+     *           筛选浮层（类型 + 颜色）/ 排序；卡片统一 .wd-rp-card 与页脚动作；
+     *           拖到中栏规划稿按落点插入笔记链接；页脚「挂到本章 / 挂到章节…」切换当前选中根节点的挂接；
      *           点开某条笔记时右栏换成阅读 / 编辑区。
      * 还没有大纲时：中栏提示先在大纲里搭章节，右栏仍可浏览，但不提供投放目标。
      * 一条笔记可以同时挂在多章（chapter.noteIds）；顺序存 project.noteOrder，保存走 PATCH /projects/:id。
@@ -90,7 +91,6 @@
       if (S.ui.selectedChapterId === key && S.ui.orgPicked) return
       S.ui.selectedChapterId = key
       S.ui.orgPicked = true
-      S.ui.boardHideUsed = false   // 换章默认按当前章材料优先，不沿用上一章的「只看未归类」
       S.transient.sel = null
       if (S.transient.preview && !S.transient.preview.streaming) S.transient.preview = null
       expandAncestors(key)

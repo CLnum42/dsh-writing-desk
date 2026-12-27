@@ -147,7 +147,10 @@
       }
     }
 
-    function openLibFilterPop(anchor, renderBody) {
+    function openLibFilterPop(anchor, renderBody, opts) {
+      const o = opts || {}
+      const popTitle = o.title || '筛选文献'
+      const popLabel = o.ariaLabel || popTitle
       const same = !!(S.transient.libFilterPopEl && S.transient.libFilterPopAnchor === anchor)
       closeLibFilterPop()
       if (same) return false
@@ -155,9 +158,9 @@
       const body = h('div', { class: 'wd-filter-pop-body' })
       // 页脚（已选 N 项 / 清除类型与标签）固定在浮层底部，不随标签列表滚动
       const foot = h('div', { class: 'wd-filter-pop-foot' })
-      const pop = h('div', { class: 'wd-filter-pop', role: 'dialog', 'aria-label': '筛选文献' },
+      const pop = h('div', { class: 'wd-filter-pop', role: 'dialog', 'aria-label': popLabel },
         h('div', { class: 'wd-filter-pop-head' },
-          h('span', { class: 'wd-filter-pop-title' }, '筛选文献'),
+          h('span', { class: 'wd-filter-pop-title' }, popTitle),
           h('button', { class: 'wd-iconbtn', type: 'button', title: '关闭', 'aria-label': '关闭筛选', onClick: () => closeLibFilterPop() }, ic('close', 12)),
         ),
         body,

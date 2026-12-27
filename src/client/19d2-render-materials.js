@@ -51,7 +51,7 @@
       const anchor = String(S.transient.annoAnchor || '') === m.id
       const board = litInBoard()
       const rowProps = {
-        class: 'wd-lit-anno-entry' + (inLib ? ' wd-anno-lib-row' : '')
+        class: 'wd-lit-anno-entry wd-rp-card' + (inLib ? ' wd-anno-lib-row' : '')
           + (selected ? ' selected' : '') + (inLib && m.deleted ? ' is-deleted' : '') + (anchor ? ' is-anchor' : ''),
         dataset: inLib ? { litAnno: m.id, annoEntry: m.id } : { litAnno: m.id },
         style: m.color ? { borderLeftColor: m.color } : undefined,
@@ -103,11 +103,14 @@
       actKids.push(litAnnoLocateBtn(m))
 
       const row = h('div', rowProps,
-        h('div', { class: 'wd-lit-anno-quote' }, m.quoteText),
-        m.comment && !m.quote.includes(m.comment) ? h('div', { class: 'wd-lit-anno-comment' }, m.comment) : null,
-        h('div', { class: 'wd-lit-anno-foot' },
-          metaKids.length ? h('div', { class: 'wd-lit-anno-badges' }, ...metaKids) : h('span', { class: 'grow' }),
-          h('div', { class: 'wd-lit-anno-acts' }, ...actKids),
+        !inLib && !m.archived ? h('span', { class: 'wd-drag-handle', 'aria-hidden': 'true' }, ic('grip', 14)) : null,
+        h('div', { class: 'wd-rp-main' },
+          h('div', { class: 'wd-lit-anno-quote' }, m.quoteText),
+          m.comment && !m.quote.includes(m.comment) ? h('div', { class: 'wd-lit-anno-comment' }, m.comment) : null,
+          h('div', { class: 'wd-lit-anno-foot wd-rp-foot' },
+            metaKids.length ? h('div', { class: 'wd-lit-anno-badges wd-rp-meta' }, ...metaKids) : h('span', { class: 'grow' }),
+            h('div', { class: 'wd-lit-anno-acts wd-rp-acts' }, ...actKids),
+          ),
         ),
       )
       if (!inLib && !m.archived) {

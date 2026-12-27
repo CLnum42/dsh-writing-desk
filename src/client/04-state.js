@@ -56,7 +56,7 @@
         noteGroupBy: 'source',     // ① 笔记「全部」时的分组：none | source（按来源文献）| color（按颜色）；选中任一主分类后自动平铺
         noteColorFilter: '',       // ① 笔记左栏「颜色」/ ② 大纲右栏：只看某个颜色（hex）或 'none'（无颜色）；'' = 全部
         noteView: 'list',         // ① 笔记 / ② 大纲呈现：list（① 笔记）| board（② 大纲：左大纲 / 中统一规划稿编辑器 / 右全部笔记）
-        boardHideUsed: false,     // ② 大纲右栏：隐藏已经挂到章节的笔记（只看未归类）
+        boardNoteScope: 'all',     // ② 大纲右栏我的笔记范围：all 全部 | unused 未归类 | chapter 已挂本章
         boardPoolKind: 'notes',   // ② 大纲右栏「材料」池的类型：notes（我的笔记，默认）| annos（文献批注，与 ③ 文献批注共用）| chats（对话）
         boardChatFilter: '',      // ② 大纲右栏「材料 → 对话」：关键词筛选
         boardChatScope: 'all',    // ② 大纲右栏「材料 → 对话」：对象范围 all | chapter | full | material | project | starred

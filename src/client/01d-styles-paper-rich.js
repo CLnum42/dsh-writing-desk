@@ -2833,6 +2833,42 @@ html[lang="en"] .wd-modal textarea { font-family: -apple-system, BlinkMacSystemF
 .wd-note-aiw-btn { flex: none; }
 .wd-plan-aiw-btn { flex: none; }
 @media (prefers-reduced-motion: reduce) { .wd-aiw-act { transition: none; } }
+
+/* —— 右栏统一卡片与工具区（② 我的笔记 / 文献批注 / AI 对话、①③ 文献批注共享；见 docs/视觉规范.md） —— */
+.wd-rp-card { padding: var(--wd-s-2) var(--wd-s-3); border: 1px solid transparent; border-left: 2px solid var(--wd-border-soft); border-radius: var(--wd-r-sm); background: var(--wd-panel); transition: var(--wd-t); }
+.wd-rp-card:hover { background: var(--wd-hover); }
+.wd-rp-main { flex: 1 1 auto; min-width: 0; }
+.wd-rp-card .t, .wd-rp-card .wd-lit-anno-quote { font-size: var(--wd-fs-ui); font-weight: 500; line-height: 1.5; color: var(--wd-text); word-break: break-word; }
+.wd-rp-card .x, .wd-rp-card .wd-lit-anno-comment { font-size: var(--wd-fs-pane); line-height: 1.5; color: var(--wd-text2); margin-top: var(--wd-s-u3); word-break: break-word; }
+.wd-rp-card .wd-rp-foot { display: flex; align-items: flex-end; flex-wrap: wrap; gap: var(--wd-s-u5); margin-top: var(--wd-s-u7); }
+.wd-rp-card .wd-rp-meta { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; flex-wrap: wrap; gap: var(--wd-s-u4); font-size: var(--wd-fs-pane); color: var(--wd-text3); line-height: 1.45; }
+.wd-rp-card .wd-rp-acts { flex: none; display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: var(--wd-s-u5); margin-left: auto; }
+.wd-rp-card .wd-rp-acts .wd-btn { height: var(--wd-ctl-h-sm); padding: 0 var(--wd-s-u9); gap: var(--wd-s-u4); font-size: var(--wd-fs-pane); }
+.wd-rp-card .wd-rp-acts .wd-zlink { height: var(--wd-ctl-h-sm); padding: 0 var(--wd-s-2); border-radius: var(--wd-r-sm); font-size: var(--wd-fs-pane); gap: var(--wd-s-u4); }
+.wd-rp-card .wd-rp-acts .wd-iconbtn { width: var(--wd-ctl-h-sm); height: var(--wd-ctl-h-sm); opacity: .8; }
+.wd-rp-card .wd-rp-acts .wd-iconbtn:hover { opacity: 1; }
+.wd-rp-card .wd-rp-when { margin-left: auto; white-space: nowrap; }
+.wd-org-row.wd-rp-card { gap: var(--wd-s-2); }
+.wd-org-pool .wd-org-row.wd-rp-card { margin-bottom: var(--wd-s-u5); }
+.wd-org-pool .wd-org-row.wd-rp-card:last-child { margin-bottom: 0; }
+.wd-org-row.in-chapter.wd-rp-card { border-left-color: var(--wd-accent); box-shadow: none; }
+.wd-org-row.active.wd-rp-card { background: var(--wd-sel-bg); box-shadow: inset 0 0 0 2px var(--wd-sel-ring); }
+.wd-rp-card .wd-li-link { opacity: 1; }
+.wd-lit-anno-entry.wd-rp-card { display: flex; align-items: flex-start; gap: var(--wd-s-2); }
+.wd-rp-card.wd-lit-row { padding-right: var(--wd-s-u30); }
+.wd-rp-card .wd-lit-acts { top: var(--wd-s-u5); right: var(--wd-s-u7); opacity: .85; background: transparent; }
+.wd-rp-card:hover .wd-lit-acts, .wd-rp-card:focus-within .wd-lit-acts { opacity: 1; }
+.wd-rp-card .wd-lit-anno-acts .wd-btn, .wd-rp-card .wd-lit-anno-acts .wd-zlink { font-size: var(--wd-fs-pane); }
+.wd-rp-card .wd-lit-anno-acts .wd-btn { height: var(--wd-ctl-h-sm); padding: 0 var(--wd-s-u9); gap: var(--wd-s-u4); }
+.wd-rp-card .wd-lit-anno-acts .wd-zlink { height: var(--wd-ctl-h-sm); padding: 0 var(--wd-s-2); gap: var(--wd-s-u4); }
+/* ② 我的笔记工具区：搜索 → 范围分段（全部 / 未归类 / 本章）→ 筛选浮层 + 排序 */
+.wd-org-pool .wd-pool-tools { row-gap: var(--wd-s-u5); }
+.wd-pool-scope { flex: 1 1 100%; width: 100%; }
+.wd-pool-scope .wd-seg-btn { flex: 1 1 0; min-width: 0; height: var(--wd-ctl-h-sm); padding: 0 var(--wd-s-u5); gap: var(--wd-s-u4); font-size: var(--wd-fs-pane); }
+.wd-pool-filterrow { flex: 1 1 100%; display: flex; align-items: center; gap: var(--wd-s-u5); min-width: 0; }
+.wd-pool-filterrow .wd-pool-filter-btn { flex: 1 1 0; min-width: 0; height: var(--wd-ctl-h-sm); padding: 0 var(--wd-s-u7); gap: var(--wd-s-u4); justify-content: center; font-size: var(--wd-fs-pane); }
+.wd-pool-filterrow .wd-select { flex: 1 1 0; min-width: 0; height: var(--wd-ctl-h-sm); font-size: var(--wd-fs-pane); }
+
 `
 
     /* 样式表按区域拆成 4 个源文件（01a–01d），按上面的顺序直接拼接；顺序即 CSS 级联顺序。 */

@@ -56,7 +56,7 @@
       S.ui.noteView = 'list'
       S.ui.noteNavOpen = true
       S.ui.refNavOpen = true
-      S.ui.boardHideUsed = false
+      S.ui.boardNoteScope = 'all'
       S.ui.boardPoolKind = 'notes'
       S.ui.boardChatFilter = ''
       S.ui.boardChatScope = 'all'

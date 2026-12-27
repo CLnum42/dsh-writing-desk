@@ -3315,7 +3315,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
 
 /* ── 步骤条：不挂待办红点，待办数只在悬停提示与读屏标签里；点步骤名切段 ── */
 {
-  S.ui.mode = 'library'; S.ui.noteView = 'list'; S.ui.libTab = 'notes'; S.ui.noteScope = 'all'; S.ui.boardHideUsed = false
+  S.ui.mode = 'library'; S.ui.noteView = 'list'; S.ui.libTab = 'notes'; S.ui.noteScope = 'all'; S.ui.boardNoteScope = 'all'
   client.refreshRegion('lib'); await sleep(10)
   const dots = host.querySelectorAll('.wd-flowseg-dot')
   check('步骤条不渲染待办红点（.wd-flowseg-dot）', dots.length === 0, dots.length)
