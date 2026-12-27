@@ -1252,32 +1252,42 @@ button.wd-ac-issue-main:focus-visible { outline: 2px solid var(--wd-accent-ring)
 .wd-aw-msg { max-width: 90%; padding: var(--wd-s-u10) var(--wd-s-2); border-radius: var(--wd-r-md); }
 .wd-aw-msg.is-user { align-self: flex-end; background: var(--wd-accent-soft); }
 .wd-aw-msg.is-assistant { align-self: stretch; max-width: 100%; padding-left: var(--wd-s-2); border-left: 2px solid var(--wd-accent-ring); background: var(--wd-bg); }
-.wd-aw-msg.is-assistant.is-live { border-left-color: var(--wd-accent); color: var(--wd-text2); }
+.wd-aw-msg.is-assistant.is-live { border-left-color: var(--wd-accent); }
 .wd-aw-msg.is-error { border-left-color: var(--wd-error); }
 .wd-aw-who { display: flex; align-items: center; flex-wrap: wrap; gap: var(--wd-s-u5); margin-bottom: var(--wd-s-u3); color: var(--wd-text3); font-size: var(--wd-fs-caption); font-weight: 600; }
 .wd-aw-object-tag, .wd-aw-model-tag { padding: 0 var(--wd-s-u5); border-radius: 999px; background: var(--wd-bg); color: var(--wd-text2); font-size: var(--wd-fs-caption); font-weight: 400; line-height: 1.7; }
 .wd-aw-text { white-space: pre-wrap; word-break: break-word; line-height: 1.65; color: var(--wd-text); }
 /* 助手回答的 Markdown 排版（shared/markdown-lite.js 渲染；用户消息仍是 pre-wrap 纯文本） */
-.wd-aw-text.wd-aw-md { white-space: normal; }
+.wd-aw-text.wd-aw-md { white-space: normal; line-break: strict; overflow-wrap: break-word; }
 .wd-aw-md > :first-child { margin-top: 0; }
 .wd-aw-md > :last-child { margin-bottom: 0; }
-.wd-aw-md p { margin: 0 0 var(--wd-s-u6); }
-.wd-aw-md h3, .wd-aw-md h4 { margin: var(--wd-s-2) 0 var(--wd-s-u5); font-weight: 700; line-height: 1.45; color: var(--wd-text); }
-.wd-aw-md h3 { font-size: var(--wd-fs-lead); }
-.wd-aw-md h4 { font-size: var(--wd-fs-ui); }
-.wd-aw-md ul, .wd-aw-md ol { margin: 0 0 var(--wd-s-u6); padding-left: 1.4em; }
-.wd-aw-md li { margin: 0 0 var(--wd-s-u2); }
-.wd-aw-md li > ul, .wd-aw-md li > ol { margin: var(--wd-s-u2) 0 0; }
-.wd-aw-md blockquote { margin: 0 0 var(--wd-s-u6); padding: var(--wd-s-u2) var(--wd-s-2); border-left: 2px solid var(--wd-border-soft); color: var(--wd-text2); }
+.wd-aw-md p { margin: 0 0 var(--wd-s-u10); }
+.wd-aw-md h3, .wd-aw-md h4 { margin: var(--wd-s-4) 0 var(--wd-s-2); line-height: 1.4; color: var(--wd-text); }
+.wd-aw-md h3 { font-weight: 600; }
+.wd-aw-md h4 { font-weight: 650; }
+.wd-aw-md h3 { font-size: var(--wd-fs-h3); }
+.wd-aw-md h4 { font-size: var(--wd-fs-h4); }
+.wd-aw-md ul, .wd-aw-md ol { margin: 0 0 var(--wd-s-u10); padding-left: 1.4em; }
+.wd-aw-md li { margin: 0 0 var(--wd-s-u5); }
+.wd-aw-md li > ul, .wd-aw-md li > ol { margin: var(--wd-s-u5) 0 0; }
+.wd-aw-md blockquote { margin: 0 0 var(--wd-s-u10); padding: var(--wd-s-u2) var(--wd-s-2); border-left: 2px solid var(--wd-border-soft); color: var(--wd-text2); }
 .wd-aw-md hr { margin: var(--wd-s-2) 0; border: 0; border-top: 1px solid var(--wd-border-soft); }
 .wd-aw-md code { padding: 0 var(--wd-s-u3); border-radius: var(--wd-r-xs); background: var(--wd-bg1); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .92em; }
-.wd-aw-md .wd-md-pre { margin: 0 0 var(--wd-s-u6); padding: var(--wd-s-u10) var(--wd-s-2); border-radius: var(--wd-r-sm); background: var(--wd-bg1); overflow-x: auto; }
+.wd-aw-md .wd-md-pre { position: relative; margin: 0 0 var(--wd-s-u6); padding: var(--wd-s-u10) var(--wd-s-2) var(--wd-s-2); border-radius: var(--wd-r-sm); background: var(--wd-bg1); overflow: auto; max-height: 40vh; }
+.wd-aw-md .wd-md-pre[data-lang]::before { content: attr(data-lang); position: absolute; top: var(--wd-s-u5); left: var(--wd-s-2); color: var(--wd-text3); font-size: var(--wd-fs-micro); font-family: var(--wd-font-ui); pointer-events: none; }
+.wd-aw-md .wd-md-pre[data-lang] { padding-top: var(--wd-s-4); }
+.wd-aw-md .wd-md-copy { position: absolute; top: var(--wd-s-u3); right: var(--wd-s-u3); padding: 0 var(--wd-s-u6); height: var(--wd-s-5); border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-sm); background: var(--wd-bg); color: var(--wd-text3); font: inherit; font-family: var(--wd-font-ui); font-size: var(--wd-fs-micro); cursor: pointer; }
 .wd-aw-md .wd-md-pre code { padding: 0; background: transparent; white-space: pre; }
+.wd-aw-md .wd-md-copy:hover { border-color: var(--wd-accent-ring); color: var(--wd-accent); }
 .wd-aw-md .wd-md-tablewrap { margin: 0 0 var(--wd-s-u6); overflow-x: auto; }
 .wd-aw-md .wd-md-table { border-collapse: collapse; width: 100%; font-size: var(--wd-fs-pane); }
 .wd-aw-md .wd-md-table th, .wd-aw-md .wd-md-table td { padding: var(--wd-s-u5) var(--wd-s-u10); border: 1px solid var(--wd-border-soft); text-align: left; vertical-align: top; }
 .wd-aw-md .wd-md-table th { background: var(--wd-bg1); font-weight: 650; }
 .wd-aw-md a { color: var(--wd-accent); text-decoration: underline; }
+/* 流式生成中：只让最后一行尾部有一根光标，正文颜色不整体变灰 */
+.wd-aw-md.is-streaming > :last-child::after { content: ''; display: inline-block; width: 2px; height: 1em; margin-left: var(--wd-s-u2); vertical-align: -.12em; background: var(--wd-accent); animation: wd-aw-caret 1s steps(1, end) infinite; }
+@keyframes wd-aw-caret { 0%, 55% { opacity: 1; } 56%, 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .wd-aw-md.is-streaming > :last-child::after { animation: none; } }
 .wd-aw-md del { color: var(--wd-text3); }
 .wd-aw-msg-error, .wd-aw-error, .wd-aw-state.is-error { color: var(--wd-error); font-size: var(--wd-fs-pane); line-height: 1.6; }
 .wd-aw-msg-refs { margin-top: var(--wd-s-u6); display: flex; flex-wrap: wrap; gap: var(--wd-s-u5); }
@@ -1583,7 +1593,10 @@ button.wd-ac-issue-main:focus-visible { outline: 2px solid var(--wd-accent-ring)
 .wd-aw-suggest { text-align: left; padding: var(--wd-s-u6) var(--wd-s-2); border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-md); background: var(--wd-bg); color: var(--wd-text2); font: inherit; font-size: var(--wd-fs-pane); line-height: 1.45; cursor: pointer; }
 .wd-aw-suggest:hover { border-color: var(--wd-accent-ring); color: var(--wd-text); }
 .wd-aw-msg-actions { display: flex; align-items: center; gap: var(--wd-s-u6); margin-top: var(--wd-s-u5); }
-.wd-aw-msg-act { padding: 0; border: 0; background: transparent; color: var(--wd-text3); font: inherit; font-size: var(--wd-fs-caption); cursor: pointer; }
+.wd-aw-msg-act { display: inline-flex; align-items: center; min-height: var(--wd-s-6); padding: 0; border: 0; background: transparent; color: var(--wd-text3); font: inherit; font-size: var(--wd-fs-caption); cursor: pointer; }
+/* 长回答顶部的就地操作（只有复制）：读到一半也能复制，不必滚到底 */
+.wd-aw-msg-help { display: flex; align-items: center; justify-content: flex-end; margin-bottom: var(--wd-s-u3); }
+.wd-aw-msg-help .wd-aw-msg-act { gap: var(--wd-s-u4); }
 .wd-aw-msg-act:hover { color: var(--wd-accent); }
 /* ── B1-4：助手窗口放大与精简（去 who / 去常驻提示 / 约定芯片 / 贴顶参考细行 / 任务菜单 / 输入区收紧） ── */
 .wd-aw-head { padding: var(--wd-s-u5) var(--wd-s-3); }
@@ -1599,7 +1612,7 @@ button.wd-ac-issue-main:focus-visible { outline: 2px solid var(--wd-accent-ring)
 .wd-aw-msg.is-user { align-self: flex-end; max-width: 90%; padding: var(--wd-s-2) var(--wd-s-3); background: var(--wd-accent-soft); }
 .wd-aw-msg.is-assistant { align-self: stretch; max-width: 100%; padding: 0 var(--wd-s-u2) 0 var(--wd-s-2); border-left: 2px solid var(--wd-accent-ring); background: transparent; line-height: 1.7; }
 .wd-aw-msg.is-assistant .wd-aw-text { line-height: 1.7; }
-.wd-aw-msg-actions { display: flex; align-items: center; gap: var(--wd-s-2); margin-top: var(--wd-s-u6); opacity: .55; transition: var(--wd-t); }
+.wd-aw-msg-actions { display: flex; align-items: center; gap: var(--wd-s-2); margin-top: var(--wd-s-u6); opacity: .75; transition: var(--wd-t); }
 .wd-aw-msg:hover .wd-aw-msg-actions, .wd-aw-msg-actions:focus-within { opacity: 1; }
 /* 本次参考：消息区顶部贴顶细行（有回执才出现），点开才是内联面板 */
 .wd-aw-refrow { position: sticky; top: 0; z-index: 3; flex: none; margin: calc(-1 * var(--wd-s-u10)) calc(-1 * var(--wd-s-u10)) 0; border-bottom: 1px solid var(--wd-border-soft); background: var(--wd-bg); }
@@ -2127,7 +2140,7 @@ html[lang="en"] .wd-modal textarea { font-family: -apple-system, BlinkMacSystemF
 .wd-root[data-narrow="2"] .wd-vcmp-colheads { display: none; }
 /* ── P1：AI 助手工作区（共享写作台顶栏 + 三栏：左对话列表 / 中对话纸面 / 右来源列表） ── */
 .wd-app.is-aw-studio { background: var(--wd-canvas); }
-.wd-aw-st { --wd-aw-st-left-w: 256px; --wd-aw-st-right-w: 332px; --wd-aw-st-read-w: 760px; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; color: var(--wd-text); }
+.wd-aw-st { --wd-aw-st-left-w: 256px; --wd-aw-st-right-w: 332px; --wd-aw-st-read-w: 672px; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; color: var(--wd-text); }
 .wd-aw-st-model { flex: none; max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-left: var(--wd-s-u6); border-left: 1px solid var(--wd-border-soft); font-size: var(--wd-fs-micro); color: var(--wd-text3); }
 .wd-aw-st-narrowbar { flex: none; display: flex; justify-content: center; padding: var(--wd-s-2) var(--wd-s-2) 0; }
 .wd-aw-st-narrowseg { display: inline-flex; gap: var(--wd-s-u3); padding: var(--wd-s-u3); border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-sm); background: var(--wd-bg1); }
@@ -2183,7 +2196,7 @@ html[lang="en"] .wd-modal textarea { font-family: -apple-system, BlinkMacSystemF
 .wd-aw-st-jump { display: none; position: sticky; bottom: var(--wd-s-2); align-self: center; width: auto; max-width: none; margin-top: calc(-1 * var(--wd-ctl-h-sm)); z-index: 1; height: var(--wd-ctl-h-sm); padding: 0 var(--wd-s-3); border: 1px solid var(--wd-border-soft); border-radius: 999px; background: var(--wd-bg); color: var(--wd-accent); font: inherit; font-size: var(--wd-fs-caption); cursor: pointer; box-shadow: var(--wd-shadow-paper); }
 .wd-aw-st-jump.is-on { display: inline-flex; align-items: center; }
 .wd-aw-st-jump:hover { border-color: var(--wd-accent-ring); background: var(--wd-sel-bg); }
-.wd-aw-st .wd-aw-msg.is-user { align-self: flex-end; width: fit-content; max-width: 78%; margin-left: auto; margin-right: 0; padding: var(--wd-s-2) var(--wd-s-3); border-radius: var(--wd-r-md) var(--wd-r-md) var(--wd-r-sm) var(--wd-r-md); background: var(--wd-bg1); font-size: var(--wd-fs-ui); line-height: 1.65; }
+.wd-aw-st .wd-aw-msg.is-user { align-self: flex-end; width: fit-content; max-width: 78%; margin-left: auto; margin-right: 0; padding: var(--wd-s-2) var(--wd-s-3); border-radius: var(--wd-r-md) var(--wd-r-md) var(--wd-r-sm) var(--wd-r-md); background: var(--wd-bg1); font-size: var(--wd-fs-title); line-height: 1.65; }
 .wd-aw-st .wd-aw-msg.is-assistant { border-left: 0; padding: 0; background: transparent; font-size: var(--wd-fs-body); line-height: 1.8; }
 .wd-aw-st .wd-aw-msg.is-assistant .wd-aw-text { font-size: var(--wd-fs-body); line-height: 1.8; }
 .wd-aw-st-welcome { max-width: 440px; margin: auto; }
@@ -2609,7 +2622,7 @@ html[lang="en"] .wd-modal textarea { font-family: -apple-system, BlinkMacSystemF
 .wd-aw-attach-group { border-style: dashed; background: var(--wd-bg2); }
 .wd-aw-attach-group .wd-aw-src-rows-wrap { background: var(--wd-bg); }
 /* 19zk1：助手引用悬浮预览（借鉴 Gemini Notebook） */
-.wd-aw-cite-pop { position: fixed; z-index: var(--wd-z-lint); display: flex; flex-direction: column; gap: var(--wd-s-u6); width: 352px; max-width: calc(100vw - 16px); padding: var(--wd-s-3); border: 1px solid var(--wd-border); border-radius: var(--wd-r-md); background: var(--wd-panel); box-shadow: var(--wd-shadow-menu); color: var(--wd-text); font-family: var(--wd-font-ui); font-size: var(--wd-fs-pane); line-height: 1.5; }
+.wd-aw-cite-pop { position: fixed; z-index: var(--wd-z-subpop); display: flex; flex-direction: column; gap: var(--wd-s-u6); width: 352px; max-width: calc(100vw - 16px); padding: var(--wd-s-3); border: 1px solid var(--wd-border); border-radius: var(--wd-r-md); background: var(--wd-panel); box-shadow: var(--wd-shadow-menu); color: var(--wd-text); font-family: var(--wd-font-ui); font-size: var(--wd-fs-pane); line-height: 1.5; }
 .wd-aw-cite-pop-head { display: flex; flex-direction: column; gap: var(--wd-s-u3); }
 .wd-aw-cite-pop-kicker { font-size: var(--wd-fs-micro); color: var(--wd-text3); }
 .wd-aw-cite-pop-title { font-size: var(--wd-fs-sub); font-weight: 600; line-height: 1.45; color: var(--wd-text); overflow-wrap: anywhere; }

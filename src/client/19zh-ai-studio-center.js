@@ -28,13 +28,12 @@
       objectSel.disabled = !co.writing
       if (!co.writing) objectSel.title = '写作正文已隔离：助手读不到任何章节正文 / 规划；打开下方「写作正文」开关后恢复'
       const modelLabel = (S.ui.model && (S.ui.model.model || S.ui.model.provider)) || '未选择模型'
+      // 下拉永远占同一个位置（关闭时只是禁用 + 后缀「已隔离」），开关本身只在输入框下方说一次，避免同一件事说两遍、也不让下拉左右跳
       return h('div', { class: 'wd-aw-st-midhead' },
         h('div', { class: 'wd-aw-st-midtitle', title: String(session && session.title || '新对话') }, String(session && session.title || '新对话')),
         h('div', { class: 'wd-aw-st-midtools' },
-          h('span', { class: 'wd-aw-kicker', title: '写作上下文：用于对齐你正在写的内容，不算来源、不参与引用；可在输入框下方「写作正文」开关里完全隔离' }, '写作上下文'),
-          co.writing ? objectSel : null,
+          objectSel,
           co.writing ? followBtn : h('span', { class: 'wd-aw-ctx-off', dataset: { awCtxOff: '1' }, title: '写作正文开关已关闭：助手看不到任何正文 / 规划' }, '已隔离'),
-          co.writing ? null : objectSel,
           h('span', { class: 'wd-aw-st-model', title: '当前使用的模型（在设置 → AI 里切换）', dataset: { awStudioModel: '1' } }, modelLabel),
         ),
       )

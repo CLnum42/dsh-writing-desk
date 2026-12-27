@@ -359,7 +359,9 @@
         assistantV2State.workspace = r.workspace
         assistantV2State.draft = ''
         assistantV2State.object = null
-        assistantV2State.scrollTop = 0
+        // 切 / 新建会话后落到最新一条（1e9 = 「到底」，由 assistantV2SetScrollTop 夹到真实高度）
+        assistantV2State.scrollTop = 1e9
+        assistantV2State.liveStick = true
         assistantV2State.expandedArtifactId = ''
         assistantV2State.lastReceipt = null
         assistantV2EnsureObject()

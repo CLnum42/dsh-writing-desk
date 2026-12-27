@@ -172,6 +172,8 @@ ${WD_TOKEN_SCOPE} {
   --wd-fs-lead: 15px;
   --wd-fs-stat: 17px;
   --wd-fs-mid: 18px;
+  --wd-fs-h3: 19px;
+  --wd-fs-h4: 16.5px;
   --wd-fs-h2: 24px;
   --wd-fs-book: 26px;
   --wd-fs-display: 28px;

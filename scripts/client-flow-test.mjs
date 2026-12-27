@@ -1858,7 +1858,7 @@ const factorySrc = `
     ASSISTANT_PANE_LIMITS, ASSISTANT_OVERLAY_LIMITS, aiWidthPref, setAiWidth, aiPaneWidthPx, aiOverlayWidthPx, aiOverlayEditable,
     nudgeAiWidth, applyAiWidthChange, renderPaneSplitter, startAiOverlayResize, applyAiOverlayWidth, onAiOverlayHandleKey,
     assistantV2FillMarkdown, assistantV2MessageTextNode, assistantV2PaintLive, assistantV2ListStuck, aiMarkdownNodes, renderChatMarkdown, splitMdTopBlocks, assistantV2AtKeyOpensPicker,
-    assistantV2FillMarkdownStreaming, assistantV2TraceNode, assistantV2PaintTraceLiveNow, assistantV2SetScrollTop, assistantV2OnListScroll, assistantV2JumpToLatest, assistantV2PositionList, assistantV2StickNow,
+    assistantV2FillMarkdownStreaming, assistantV2RenderMessage, assistantV2TraceNode, assistantV2PaintTraceLiveNow, assistantV2SetScrollTop, assistantV2OnListScroll, assistantV2JumpToLatest, assistantV2PositionList, assistantV2StickNow,
     assistantPickerOpen, assistantPickerClose, assistantSourceOpen, assistantSourceClose, assistantSourceRepaint, assistantSourcePillNode, assistantSourceCount, assistantSourceBuildGroups, assistantSourceToggleItems, assistantScopePayload, assistantScopeSourceItems, assistantWritingContextItems, assistantWritingContextLabel, assistantAttachmentAdd, assistantAttachmentAddRef, assistantAttachmentAddExcerpt, assistantAttachmentRemoveAt, assistantAttachmentClear, assistantAttachmentChipsNode, assistantAttachmentFromRef, assistantAttachmentKey,
     assistantScopePreviewNode, assistantScopePreviewRetry, assistantScopeSchedulePreview, assistantScopeViewKey, assistantScopeAddPicked, assistantScopeRemove, assistantSourceNoteEligible, assistantSessionContextOptions, assistantInheritedSessionContext,
     assistantContextPresets, assistantPresetApply, assistantPresetSaveDialog, assistantPresetManageDialog, assistantPresetDelete,
@@ -8657,6 +8657,36 @@ function cardsBeforeProjects(home) {
     liveMsg.querySelector('[data-aw-trace="live"]') === liveTraceNode
       && liveTraceNode.querySelectorAll('.wd-aw-trace-row').length === 2
       && textOf(liveTraceNode.querySelector('.wd-aw-trace-label')).includes('已读 1 条来源'))
+  /* ── 读感 D：排版层级与生成中的动静（标题比正文大、正文不变灰、长回答顶部可复制） ── */
+  client.assistantV2FillMarkdown(mdBox, '正文一段', mdOpts)
+  const streamingClass = mdBox.classList.contains('is-streaming')
+  client.assistantV2FillMarkdown(mdBox, '正文一段', { streaming: false, citeMap: {}, memMap: {}, decorateCite: () => false })
+  check('读感 D1：只有流式绘制时挂 is-streaming（行尾光标），结束后撤掉', streamingClass && !mdBox.classList.contains('is-streaming'))
+  const cssRich = fs.readFileSync(path.join(root, 'src/client/01d-styles-paper-rich.js'), 'utf8')
+  const cssTokens = fs.readFileSync(path.join(root, 'src/client/01a-styles.js'), 'utf8')
+  check('读感 D2：回答里的 h3 / h4 比正文大（19px / 16.5px 走令牌），段落与条目留出呼吸',
+    /--wd-fs-h3: 19px/.test(cssTokens) && /--wd-fs-h4: 16\.5px/.test(cssTokens)
+      && /\.wd-aw-md h3 \{ font-size: var\(--wd-fs-h3\); \}/.test(cssRich)
+      && /\.wd-aw-md h4 \{ font-size: var\(--wd-fs-h4\); \}/.test(cssRich)
+      && /\.wd-aw-md p \{ margin: 0 0 var\(--wd-s-u10\); \}/.test(cssRich))
+  check('读感 D3：生成中不再整块灰字（只留左侧强调边），光标只在最后一行尾部',
+    /\.wd-aw-msg\.is-assistant\.is-live \{ border-left-color: var\(--wd-accent\); \}/.test(cssRich)
+      && /\.wd-aw-md\.is-streaming > :last-child::after/.test(cssRich))
+  /* ── 读感 E：代码块可复制 / 引用浮层不越级 / 中文断行 / 切会话落到底部 ── */
+  client.assistantV2FillMarkdown(mdBox, '```js\nlet a = 1\n```', { streaming: false, citeMap: {}, memMap: {}, decorateCite: () => false })
+  const preNode = mdBox.querySelector('pre.wd-md-pre')
+  check('读感 E1：代码块右上角有「复制」，带语言标签（data-lang 透传到 pre）',
+    !!preNode && preNode.getAttribute('data-lang') === 'js' && !!preNode.querySelector('.wd-md-copy'))
+  check('读感 E2：引用悬浮预览走次级浮层层级（不再压过批注浮层 / 详情抽屉）',
+    /\.wd-aw-cite-pop \{ position: fixed; z-index: var\(--wd-z-subpop\);/.test(cssRich))
+  check('读感 E3：中文按严格断行（句读不落行首），只有超长英文 / URL 才硬断',
+    /\.wd-aw-text\.wd-aw-md \{ white-space: normal; line-break: strict; overflow-wrap: break-word; \}/.test(cssRich))
+  check('读感 E4：切 / 新建会话后落到最新一条（不是停在最老的一条）',
+    /assistantV2State\.scrollTop = 1e9/.test(fs.readFileSync(path.join(root, 'src/client/19z-ai-workspace.js'), 'utf8')))
+  const longMsg = client.assistantV2RenderMessage({ id: 'm_long', role: 'assistant', content: '字'.repeat(1300) }, [])
+  const shortMsg = client.assistantV2RenderMessage({ id: 'm_short', role: 'assistant', content: '短回答' }, [])
+  check('读感 D4：长回答顶部给一份「复制」，短回答不加（避免每条都多一行）',
+    !!longMsg.querySelector('[data-aw-copy-top]') && !shortMsg.querySelector('[data-aw-copy-top]'))
   client.assistantV2State.liveTrace = []
   client.assistantV2State.busy = ''
   client.assistantV2State.streamingText = ''
@@ -9547,7 +9577,10 @@ function cardsBeforeProjects(home) {
   check('上下文开关：输入框底部在「来源」旁有「写作正文」「网页搜索」两枚独立开关（默认写作开、网页关）',
     !!wToggle() && !!webToggle() && wToggle().getAttribute('role') === 'switch'
       && wToggle().getAttribute('aria-checked') === 'true' && webToggle().getAttribute('aria-checked') === 'false'
-      && textOf(mid()).includes('写作上下文') && !mid().querySelector('[data-aw-ctx-off]'),
+      && !!mid().querySelector('[data-aw-object-select]') && !mid().querySelector('[data-aw-ctx-off]')
+      // 去重：中栏头不再重复一遍「写作上下文」字样，开关只在输入框下方说一次
+      && !textOf(mid().querySelector('.wd-aw-st-midhead')).includes('写作上下文')
+      && !textOf(mid().querySelector('.wd-aw-st-midhead')).includes('写作正文'),
     { w: wToggle() && wToggle().getAttribute('aria-checked'), web: webToggle() && webToggle().getAttribute('aria-checked') })
 
   // 关闭写作正文：PATCH context 持久化；顶栏写作上下文显示「已隔离」、对象选择不可用
@@ -9559,6 +9592,9 @@ function cardsBeforeProjects(home) {
       && sessNow().contextOptions && sessNow().contextOptions.writing === false
       && wToggle().getAttribute('aria-checked') === 'false' && textOf(wToggle()).includes('写作正文 关')
       && !!mid().querySelector('[data-aw-ctx-off]') && textOf(mid()).includes('已隔离')
+      // 位置不跳：关闭后下拉仍在中栏头同一个位置，只是禁用
+      && !!mid().querySelector('.wd-aw-st-midhead [data-aw-object-select]')
+      && mid().querySelector('.wd-aw-st-midhead [data-aw-object-select]').disabled === true
       && mid().querySelector('[data-aw-object-select]').disabled === true,
     patchW && patchW.body)
 

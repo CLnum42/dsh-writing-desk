@@ -177,6 +177,9 @@
       } catch (e) { if (sameProject()) toast('存为笔记失败：' + ((e && e.message) || String(e)), 'err') }
     }
 
+    /** 长回答（≥1200 字）在顶部也给一份「复制」：读到一半想复用，不用滚到底。 */
+    const ASSISTANT_V2_LONG_ANSWER = 1200
+
     function assistantV2RenderMessage(msg, turnRefs, opts = {}) {
       const isUser = msg.role === 'user'
       const editable = !!(opts && opts.editable)
@@ -194,14 +197,20 @@
       // 旧版延伸阅读（历史消息兼容）：续读回答带「续读」小标签 + 可展开的已读说明
       if (!isUser && msg.origin === 'read') body.push(h('div', { class: 'wd-aw-readtag', dataset: { awReadTag: '1' }, title: '旧版按需读取项目材料后生成的续读回答' }, '续读 · 旧版按需读取'))
       if (!isUser && msg.origin === 'read') { const rs = assistantV2ReadStatus(msg); if (rs) body.push(rs) }
-      // 助手消息带本轮实际读到的 refs；旧消息取同一轮 user 的 refs
-      if (msg.content) body.push(assistantV2MessageTextNode(msg, isUser, Array.isArray(msg.refs) ? msg.refs : turnRefs))
       // B3：消息操作行——助手回答：复制 / 存笔记；对话详情（editable）里用户与助手消息都可 编辑 / 删除
       const metaBits = []
       if (msg.editedAt) metaBits.push('已编辑 ' + (fmtTime(msg.editedAt)))
       if (msg.model && msg.model.model) metaBits.push(String(msg.model.model))
       if (msg.at) metaBits.push(fmtTime(msg.at))
       const meta = metaBits.filter(Boolean).join(' · ')
+      const longAnswer = !isUser && !msg.error && String(msg.content || '').length >= ASSISTANT_V2_LONG_ANSWER
+      if (longAnswer) body.push(h('div', { class: 'wd-aw-msg-help' },
+        h('button', {
+          class: 'wd-aw-msg-act', type: 'button', dataset: { awCopyTop: '1' },
+          title: '复制这条回答' + (meta ? ' · ' + meta : ''), onClick: () => assistantV2CopyMessage(msg),
+        }, '复制')))
+      // 助手消息带本轮实际读到的 refs；旧消息取同一轮 user 的 refs
+      if (msg.content) body.push(assistantV2MessageTextNode(msg, isUser, Array.isArray(msg.refs) ? msg.refs : turnRefs))
       const showActions = editable || (!isUser && msg.content && !msg.error)
       if (showActions && String(msg.content || '').trim()) {
         const actions = [h('button', { class: 'wd-aw-msg-act', type: 'button', dataset: { awCopy: '1' }, title: '复制这条消息' + (meta ? ' · ' + meta : ''), onClick: () => assistantV2CopyMessage(msg) }, '复制')]

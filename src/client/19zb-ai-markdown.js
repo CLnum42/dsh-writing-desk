@@ -52,6 +52,32 @@
       return keys.sort().join(',')
     }
 
+    /** 代码块右上角「复制」：读 code 的纯文本，复制成功给一次轻提示。 */
+    function aiMdWireCodeCopy(pre) {
+      if (!pre || !pre.appendChild) return
+      const code = (pre.children && pre.children[0]) || null
+      const btn = document.createElement('button')
+      btn.className = 'wd-md-copy'
+      btn.type = 'button'
+      btn.textContent = '复制'
+      btn.setAttribute('aria-label', '复制这段代码')
+      btn.addEventListener('click', e => {
+        if (e && e.stopPropagation) e.stopPropagation()
+        const text = code ? String(code.textContent || '') : ''
+        try {
+          if (typeof navigator !== 'undefined' && navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(text).then(
+              () => { if (typeof toast === 'function') toast('已复制代码') },
+              () => { if (typeof toast === 'function') toast('复制失败', 'warn') },
+            )
+            return
+          }
+        } catch { /* ignore */ }
+        if (typeof toast === 'function') toast('当前环境不支持复制', 'warn')
+      })
+      pre.appendChild(btn)
+    }
+
     /** 解析一块 HTML → 顶层节点数组，并把 [R#] / [M#] 占位换成 chip（未知编号清掉，不给假链接）。 */
     function aiMdBlockNodes(html, o) {
       const frag = aiMarkdownNodes(html)
@@ -61,6 +87,8 @@
         if (typeof o.decorateCite === 'function') replaced = !!o.decorateCite(mk, o)
         if (!replaced) { const p = mk.parentElement; if (p && p.removeChild) p.removeChild(mk); else if (mk.remove) mk.remove() }
       }
+      const pres = frag.querySelectorAll ? Array.from(frag.querySelectorAll('pre.wd-md-pre')) : []
+      for (const pre of pres) aiMdWireCodeCopy(pre)
       return frag.children ? Array.from(frag.children) : []
     }
 
@@ -70,6 +98,8 @@
      * 引用表变大时整篇重画一次（早期块里被删掉的占位要补回 chip），这种情况一轮最多发生几次。
      */
     function assistantV2FillMarkdownStreaming(el, text, o) {
+      // 生成中的唯一动静是行尾光标（CSS 认这个类），正文颜色不变灰
+      if (el.classList) el.classList.add('is-streaming')
       const html = renderChatMarkdown(text, { mode: 'chat', streaming: true })
       const blocks = splitMdTopBlocks(html)
       const citeSig = aiMdCiteSig(o)
@@ -104,6 +134,7 @@
       if (!el) return
       const o = opts || {}
       if (o.streaming === true) { assistantV2FillMarkdownStreaming(el, text, o); return }
+      if (el.classList) el.classList.remove('is-streaming')
       const nodes = aiMdBlockNodes(renderChatMarkdown(text, { mode: 'chat', streaming: false }), o)
       if (typeof el.replaceChildren === 'function') el.replaceChildren(...nodes)
       else { el.textContent = ''; for (const n of nodes) el.appendChild(n) }
