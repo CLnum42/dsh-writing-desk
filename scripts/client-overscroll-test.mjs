@@ -5,7 +5,7 @@
 //   3) 反向滚先收回拉伸，收完格按比例把剩余滚轮量手动补进 scrollTop（无跳变、不丢滚动）；
 //   4) 嵌套：内层到底只弹内层不拉外层；未溢出的 pre 不截滚轮；显式短列表（.wd-scroll）可回弹；宿主外层容器不接；
 //   5) Chrome 同款指数回弹：全程不冲过 0、瞬间起速、<1px 收尾归零，松手初速度按口径携带；
-//   6) 触控板惯性尾波：衰减到峰值低比例时提前归位，冷却窗内同向小尾波（含仍 ≥20px 的衰减大格）被吞掉不二次拉伸；
+//   6) 触控板惯性尾波：抬手后惯性速度连续衰减即提前起弹（不等长尾巴跑完），冷却窗内同向尾波（含仍 ≥20px 的衰减大格）被吞掉不二次拉伸；
 //      间隔拉开或幅度回升的新手势可立即再拉；
 //   7) 外部滚动 / 切换容器 / 卸载立即归位；表单输入框、捏合缩放、系统减少动态效果不接管。
 //
@@ -369,6 +369,39 @@ function makeScroller({ clientHeight = 400, scrollHeight = 1200, scrollTop = 0, 
   const yBeforeGrab = yOf(el2)
   const grab = pull(el2, -48, 16) // 幅度明显回升 → 用户主动再拉
   check('回弹中幅度回升的新拉动（48px > 尾波 20.5px×1.1）：立即接手继续拉伸', grab.defaultPrevented && yOf(el2) > yBeforeGrab, { yBeforeGrab, now: yOf(el2) })
+  ovs.stopOverscroll()
+}
+
+/* ───────── 6d) 慢衰减的长惯性流（真实触控板）：抬手后几帧内起弹，不把拉伸停在最大处干等惯性流跑完 ───────── */
+{
+  const el = makeScroller({ scrollTop: 0, clientHeight: 400 })
+  for (const d of [40, 60, 80]) { pull(el, -d, 16); runFrames(1, 0) } // 主动滑到顶，峰值 80px/格
+  let runningMax = yOf(el)
+  let dropIdx = -1
+  let prevY = runningMax
+  let roseAfterDrop = false
+  let allEaten = true
+  let cleanIdx = -1
+  for (let i = 1; i <= 44; i++) { // 慢衰减惯性：每格 ×0.97，1 秒多才衰减到峰值 26%
+    const ev = pull(el, -(80 * Math.pow(0.97, i)), 16)
+    runFrames(1, 0)
+    const y = yOf(el)
+    if (!ev.defaultPrevented) allEaten = false
+    runningMax = Math.max(runningMax, y)
+    if (dropIdx < 0) {
+      if (y < runningMax - 0.5) dropIdx = i
+      prevY = y
+      continue
+    }
+    if (y > prevY + 0.01) roseAfterDrop = true
+    prevY = y
+    if (cleanIdx < 0 && !el.classList.contains('is-overscroll')) cleanIdx = i
+  }
+  check('慢衰减长惯性：抬手后 6 帧内起弹，不再停在最大拉伸处干等惯性跑完',
+    dropIdx > 0 && dropIdx <= 6, { dropIdx, peakY: runningMax, decayAtTrigger: Math.pow(0.97, dropIdx) })
+  check('慢衰减长惯性：起弹后位移单调回落、后续尾波全部吞掉不回拉、流未结束就已归零',
+    dropIdx > 0 && !roseAfterDrop && allEaten && cleanIdx > dropIdx && cleanIdx < 44 && isClean(el),
+    { roseAfterDrop, allEaten, cleanIdx })
   ovs.stopOverscroll()
 }
 

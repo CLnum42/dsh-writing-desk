@@ -5,7 +5,7 @@
      *     由样式对直接子元素施加独立 translate（不进 --wd-t 的 transform 过渡，也不覆盖子元素自身 transform）；
      *   - 跟手拉伸：显示位移 = max · tanh(raw / max)，起步接近 1:1、越拉越硬；软上限随容器高度 12%（32–72px）。
      *     触控板小格原样跟手，鼠标大格（>8px 部分按 18% 折算）一格只拉约 20px，不一格拉满；
-     *   - 干净归位：停手 26ms（或检测到触控板惯性余波明显衰减）后按 Chrome / Ego Lite 同款指数回弹归位
+     *   - 干净归位：停手 26ms 即弹；触控板一抬手（连续 ≥3 格滚轮速度不回升且已低于本段峰值速度 94%，或单格降到峰值 42% 以下）立刻起弹，不等整条惯性尾巴跑完、不把拉伸停在最大处干等
      *     y(t)=(y0+v0·t·0.31)·e^(-12.5·t)，初速度沿用松手前速度、瞬间起速、指数收敛、<1px 收尾，
      *     不越过 0 露反向空白；位移保留两位小数，不做整数取整避免小位移阶梯感；
      *   - 惯性余波隔离：回弹期间与归位后 120ms 内，同一容器上同方向短间隔的尾波（只要幅度不反弹变大，含仍 ≥20px 的衰减大格）一律吞掉、不打断回弹；反向滚按 1:1 像素收回拉伸，
@@ -45,6 +45,9 @@
     let ovsPeakAt = 0           // 峰值出现时刻
     let ovsVel = 0              // 最近一格显示位移速度（px/s，正=继续向外拉伸）
     let ovsLastAbs = 0          // 同容器上一格滚轮量绝对值（px）：判定尾波是否在衰减，衰减中的大格也不打断回弹
+    let ovsEvVel = 0            // 上一格滚轮速度（px/s，滚轮像素量 / 间隔）：识别“抬手后惯性开始衰减”
+    let ovsEvPeakVel = 0        // 本段手势滚轮峰值速度（px/s）
+    let ovsEvStreak = 0         // 连续几格滚轮速度不回升
     let ovsTailCap = 0          // 尾波隔离硬上限时刻（防止持续小格流无限顺延）
 
     function ovsNow() {
@@ -150,6 +153,9 @@
         ovsTailCap = 0
         ovsStamp = 0
         ovsLastAbs = 0
+        ovsEvVel = 0
+        ovsEvPeakVel = 0
+        ovsEvStreak = 0
       }
     }
 
@@ -267,6 +273,7 @@
       const samePullAtEdge = !hasStretch && atEdge
       const gap = ovsStamp ? Math.max(0, now - ovsStamp) : 999
       const a = Math.abs(dy)
+      const evVel = gap > 0 && gap < OVS_VEL_ZERO ? a / (gap / 1000) : 0 // 本格滚轮速度（px/s）
       const springRunning = !ovsIdleTimer && !!ovsFrame && ovsEl === src
       const inGrace = ovsTailHost === src && ovsTailUntil > now
 
@@ -274,11 +281,12 @@
       // 判定「尾波」= 间隔够密 +（幅度 < 20px 或 幅度没比上一格大）：触控板惯性初期仍有 20–40px 的大格，
       // 但它们在单调衰减，必须继续吞掉；否则会打断回弹、把刚弹回的位移又拉出去，等于把回弹时间叠长。
       if ((springRunning || inGrace) && (samePullAsStretch || samePullAtEdge)) {
-        const decaying = a <= ovsLastAbs * 1.1 + 0.01
+        const decaying = a <= ovsLastAbs * 1.1 + 0.01 || (evVel > 0 && ovsEvVel > 0 && evVel <= ovsEvVel * 1.05)
         if (gap < OVS_BURST_GAP && (a < OVS_REGRAB_MIN || decaying)) {
           if (e.cancelable) e.preventDefault()
           ovsStamp = now
           ovsLastAbs = a
+          ovsEvVel = evVel
           // 归位后的惯性尾巴还在持续送格时顺延隔离窗口（有 1.5s 硬上限），避免尾巴中段被当成新拉伸再弹一次
           if (ovsTailHost === src && ovsTailUntil > now) ovsTailUntil = Math.min(ovsTailCap || Infinity, now + OVS_TAIL_GRACE)
           return
@@ -291,13 +299,20 @@
       // 同向拉伸（或未拉伸但在边界同向）：累计拉动，并识别触控板惯性快速衰减
       // 注意：新宿主的 absorbOverscroll 内部会 stopOverscroll 清模块态，峰值先在局部变量算好再写回
       if (samePullAsStretch || (!hasStretch && atEdge)) {
-        const sameSession = !!ovsEl && now - ovsPeakAt <= 120
-        const sessPeak = sameSession ? Math.max(ovsPeakAbs, a) : a
-        const sessPeakAt = sameSession ? ovsPeakAt : now
-        const decayedFling = sameSession && (now - sessPeakAt) >= 40 && sessPeak >= 14 && a <= sessPeak * 0.42
+        const cont = !!ovsEl && gap < OVS_BURST_GAP && ovsEvVel > 0 && evVel > 0
+        const sessPeak = cont ? Math.max(ovsPeakAbs, a) : a
+        const sessPeakAt = cont ? ovsPeakAt : now
+        const velPeak = cont ? Math.max(ovsEvPeakVel, evVel) : evVel
+        const streak = cont ? (evVel <= ovsEvVel * 1.005 ? ovsEvStreak + 1 : 0) : 0
+        const decayedFling = cont && (now - sessPeakAt) >= 40 && sessPeak >= 14 && a <= sessPeak * 0.42
+        // 抬手判定：连续 ≥3 格速度不回升且已比峰值慢 6% 以上，说明惯性已开始衰减 → 立即起弹（不等尾巴跑完）
+        const velocityDecay = cont && sessPeak >= 14 && streak >= 3 && evVel <= velPeak * 0.94
         absorbOverscroll(src, dy, now)
-        if (ovsEl === src) { ovsPeakAbs = sessPeak; ovsPeakAt = sessPeakAt; ovsLastAbs = a }
-        if (decayedFling && ovsEl) springOverscroll()
+        if (ovsEl === src) {
+          ovsPeakAbs = sessPeak; ovsPeakAt = sessPeakAt; ovsLastAbs = a
+          ovsEvPeakVel = velPeak; ovsEvStreak = streak; ovsEvVel = evVel
+        }
+        if ((decayedFling || velocityDecay) && ovsEl) springOverscroll()
         if (e.cancelable) e.preventDefault()
         return
       }
