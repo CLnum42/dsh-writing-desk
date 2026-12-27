@@ -2108,8 +2108,17 @@ function selectChapter(key) {
       const citeEl = paneCite.querySelector('.wd-plan-rich-host .wd-rd-cite')
       check('③ 只读大纲规划渲染文献夹注链接', !!citeEl && citeEl.getAttribute('data-cite-key') === ref0.key, { key: ref0.key, refs: (S.data.refs || []).length, tab: S.ui.matTab, mode: S.ui.mode, selected: S.ui.selectedChapterId, text: textOf(paneCite).slice(0, 240) })
       if (citeEl) fire(citeEl, 'click', { target: citeEl })
+      const peek = doc.body.querySelector('.wd-ref-peek')
+      const peekText = peek ? textOf(peek) : ''
+      check('③ 章节右栏只读规划点击文献夹注：就地弹只读参考浮窗（标题为文献题名，不整窗弹文献详情）',
+        !!peek && peek.classList.contains('is-citation') && !doc.body.querySelector('.wd-modal') &&
+        peekText.includes(String(ref0.title || ref0.key)) && peekText.includes('正文夹注'),
+        { modal: !!doc.body.querySelector('.wd-modal'), text: peekText.slice(0, 160) })
+      const openBtn = peek && Array.from(peek.querySelectorAll('button')).find(b => textOf(b).includes('打开详情'))
+      if (openBtn) fire(openBtn, 'click', { target: openBtn })
+      await sleep(10)
       const modal = doc.body.querySelector('.wd-modal')
-      check('③ 章节右栏只读规划点击文献夹注：弹出文献引用弹窗（标题为文献题名）',
+      check('③ 文献夹注浮窗点「打开详情」才弹整窗文献详情（标题为文献题名）',
         !!modal && textOf(modal).includes(String(ref0.title || ref0.key)) && textOf(modal).includes('文献详情'),
         modal && textOf(modal).slice(0, 160))
       client.closeAllModals(); await sleep(10)

@@ -266,6 +266,22 @@ function check(name, cond, extra) {
         && /--wd-text3\) 55%/.test(css4) && /--wd-text3\) 68%/.test(css4) && /--wd-text3\) 85%/.test(css4)
         && /wd-outline wd-body-nav/.test(bodyFlow))
   }
+  /* ③ 右栏「大纲规划」：文献夹注与笔记 / 批注 / 对话链接同一层级——就地参考浮层，不整窗弹文献详情 */
+  {
+    const peek = read('19zd-reference-peek.js')
+    const cite = read('19na2-board-plan-rich.js')
+    check('③ 右栏大纲规划：点文献夹注先弹就地参考浮层（kind=citation），不再调 activateCitationReference 弹整窗详情',
+      /kind === 'chat' \|\| o\.kind === 'annotation' \|\| o\.kind === 'citation'/.test(peek)
+        && /else if \(kind === 'citation'\)/.test(peek)
+        && /openReferencePeek\(\{[\s\S]{0,200}kind: 'citation'/.test(cite)
+        && /if \(context === 'material'\) \{\s*\n\s*\/\/ ③ 章节右栏/.test(cite)
+        && !/if \(context === 'material'\) \{ activateCitationReference\(raw\); return \}/.test(cite))
+    check('文献夹注浮层：正文夹注 / 文献信息 / 合引逐篇 / 打开详情 / 在 Zotero 中打开，类型色与列表样式走 --wd-* 令牌',
+      ['正文夹注', '文献信息', '合引', '打开详情', '在 Zotero 中打开'].every(k => peek.includes(k))
+        && /\.wd-ref-peek\.is-citation \.wd-ref-peek-kind/.test(css4) && /\.wd-ref-peek-citerow \{/.test(css4) && /\.wd-ref-peek-refrow \{/.test(css4))
+    check('参考浮层锚点：点文献夹注时浮层贴在夹注本身上（.wd-rd-cite 纳入锚点选择）',
+      /\.wd-rd-note, \.wd-rd-anno, \.wd-rd-chat, \.wd-rd-cite/.test(read('19na1-board-plan-rich.js')))
+  }
 }
 
 if (fails > 0) {

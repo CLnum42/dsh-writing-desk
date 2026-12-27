@@ -63,7 +63,7 @@ function boardPlanApplyPickerResult(nodeId, res) {
 function boardPlanRefAnchor(ev, fallbackEl) {
   const t = ev && ev.target
   if (t && typeof t.closest === 'function') {
-    const hit = t.closest('.wd-rd-note, .wd-rd-anno, .wd-rd-chat')
+    const hit = t.closest('.wd-rd-note, .wd-rd-anno, .wd-rd-chat, .wd-rd-cite')
     if (hit) return hit
   }
   if (fallbackEl) return fallbackEl
@@ -548,7 +548,7 @@ function boardPlanMountHost(host, context) {
 function boardPlanDecorateReadonlyLinks(host) {
   if (!host || typeof host.querySelectorAll !== 'function') return
   for (const el of host.querySelectorAll('.wd-rd-cite')) {
-    try { el.setAttribute('title', `文献引用：${el.textContent || ''}（点击查看文献引用信息，只读）`) } catch { /* ignore */ }
+    try { el.setAttribute('title', `文献引用：${el.textContent || ''}（点击就地预览这篇文献，只读）`) } catch { /* ignore */ }
   }
   for (const el of host.querySelectorAll('.wd-rd-note, .wd-rd-anno, .wd-rd-chat')) {
     try { el.setAttribute('draggable', 'false') } catch { /* ignore */ }

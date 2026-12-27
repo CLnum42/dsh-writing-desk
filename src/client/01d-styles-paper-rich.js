@@ -2036,6 +2036,18 @@ html[lang="en"] .wd-modal textarea { font-family: -apple-system, BlinkMacSystemF
 .wd-ref-peek-hint { color: var(--wd-text3); font-size: var(--wd-fs-caption); line-height: 1.45; }
 .wd-ref-peek-foot { flex: none; display: flex; align-items: center; gap: var(--wd-s-u5); padding: var(--wd-s-u5) var(--wd-s-2); border-top: 1px solid var(--wd-border-soft); background: var(--wd-panel); }
 .wd-ref-peek-foot .wd-btn { flex: none; }
+/* 文献夹注浮层：与笔记 / 批注 / 对话浮层同壳，信息按「夹注 → 文献信息」两段排；合引逐篇列出可单点 */
+.wd-ref-peek.is-citation .wd-ref-peek-kind { background: var(--wd-bg2); color: var(--wd-text2); }
+.wd-ref-peek-refrows { display: flex; flex-direction: column; gap: var(--wd-s-u4); }
+.wd-ref-peek-refrow { display: flex; align-items: baseline; gap: var(--wd-s-u6); font-size: var(--wd-fs-pane); line-height: 1.5; }
+.wd-ref-peek-refk { flex: none; width: 48px; color: var(--wd-text3); font-size: var(--wd-fs-caption); }
+.wd-ref-peek-refv { flex: 1 1 auto; min-width: 0; color: var(--wd-text); overflow-wrap: anywhere; }
+.wd-ref-peek-citelist { display: flex; flex-direction: column; gap: var(--wd-s-u4); }
+.wd-ref-peek-citerow { display: flex; flex-direction: column; align-items: flex-start; gap: var(--wd-s-u2); width: 100%; padding: var(--wd-s-u5) var(--wd-s-2); border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-sm); background: var(--wd-bg1); color: var(--wd-text); text-align: left; cursor: pointer; transition: var(--wd-t); }
+.wd-ref-peek-citerow:hover { border-color: var(--wd-border); background: var(--wd-hover); }
+.wd-ref-peek-citerow:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--wd-accent-ring); }
+.wd-ref-peek-citerow-t { width: 100%; font-size: var(--wd-fs-pane); line-height: 1.45; overflow-wrap: anywhere; }
+.wd-ref-peek-citerow-m { width: 100%; color: var(--wd-text3); font-size: var(--wd-fs-caption); line-height: 1.4; overflow-wrap: anywhere; }
 
 /* ── 版本对比 2.0（16b）：词级/行级、并排、差异章导航、按章/按段恢复 ── */
 .wd-vcmp { display: flex; flex-direction: column; height: min(70vh, 660px); min-height: 360px; min-width: 0; }

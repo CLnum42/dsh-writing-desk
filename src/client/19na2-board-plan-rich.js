@@ -5,7 +5,25 @@ function boardPlanOpenCitationLink(attrs, context, event, fallbackEl) {
   const refs = S.data.refs || []
   const valid = keys.filter(k => k && refs.some(r => r && String(r.key) === k))
   if (!valid.length) { toast(`文献池里找不到这篇文献（${keys.join('、') || '空键'}）`, 'warn'); return }
-  if (context === 'material') { activateCitationReference(raw); return }
+  if (context === 'material') {
+    // ③ 章节右栏「大纲规划」：与笔记 / 批注 / 对话链接同层级——先就地弹只读参考浮层，
+    // 不再整窗弹「文献详情」；点浮层里的「打开详情」才落到文献详情弹窗（与正文其他地方一致）。
+    const anchorEl = boardPlanRefAnchor(event, fallbackEl)
+    const label = String(
+      (fallbackEl && fallbackEl.textContent)
+      || (event && event.target && event.target.textContent)
+      || '',
+    ).trim()
+    openReferencePeek({
+      kind: 'citation',
+      attrs,
+      refs: valid.map(k => refs.find(r => String(r.key) === k)).filter(Boolean),
+      label,
+      anchorEl,
+      onOpenDetail: key => openRefModal(String(key || valid[0])),
+    })
+    return
+  }
   const inBoard = S.ui.mode === 'library' && S.ui.noteView === 'board'
   if (!inBoard) { activateCitationReference(raw); return }
   const key = valid[0]

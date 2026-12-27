@@ -61,22 +61,60 @@ function refPeekNodeTitle(kind, n, attrs, session) {
 
 /**
  * 打开只读参考浮层。参数：
- *   kind: 'note' | 'annotation' | 'chat'
+ *   kind: 'note' | 'annotation' | 'chat' | 'citation'
  *   attrs: 行内链接节点属性（兜底标题）
  *   note / session: 已解析的摘要对象（只用清单已有字段，不读全文）
+ *   refs / label: kind='citation' 时用——文献池里解析到的文献记录与正文夹注原文
  *   anchorEl: 被点的行内链接 DOM（浮层贴在它下方，空间不足翻到上方）
  *   onOpenDetail: 点「打开详情」时调用（由调用方决定切到 ② 右栏打开哪一类详情）
  */
+/* 文献夹注浮层用的最小元数据格式化：只用文献池清单已有字段，不读 PDF、不查 Zotero。 */
+function refPeekRefAuthors(r) {
+  const names = (r && Array.isArray(r.creators) ? r.creators : [])
+    .map(c => String((c && (c.lastName || c.name || c.firstName)) || '').trim())
+    .filter(Boolean)
+  if (!names.length) return ''
+  return names.slice(0, 3).join('; ') + (names.length > 3 ? ' 等' : '')
+}
+
+function refPeekRefYear(r) {
+  const raw = String((r && (r.date || r.year)) || '').trim()
+  const m = raw.match(/(?:^|\D)(1[5-9]\d{2}|20\d{2})(?:\D|$)/)
+  return m ? m[1] : raw
+}
+
+function refPeekRefSource(r) {
+  return String((r && (r.publication || r.publisher || r.university || r.proceedingsTitle || r.websiteTitle)) || '').trim()
+}
+
+function refPeekRefShort(r) {
+  return [refPeekRefAuthors(r), refPeekRefYear(r)].filter(Boolean).join(' · ') || String((r && r.key) || '')
+}
+
+/** 文献夹注浮层的标题：单篇给题名，合引给「N 篇文献合引」。 */
+function refPeekCiteTitle(refs, attrs) {
+  const list = Array.isArray(refs) ? refs : []
+  if (list.length === 1) {
+    const t = String((list[0] && list[0].title) || '').trim()
+    if (t) return t
+  }
+  if (list.length > 1) return `${list.length} 篇文献合引`
+  const raw = String((attrs && attrs.key) || '').trim()
+  return raw ? `未匹配的文献（${raw}）` : '文献引用'
+}
+
 function openReferencePeek(opts) {
   const o = opts || {}
-  const kind = o.kind === 'chat' || o.kind === 'annotation' ? o.kind : 'note'
+  const kind = o.kind === 'chat' || o.kind === 'annotation' || o.kind === 'citation' ? o.kind : 'note'
   const attrs = o.attrs || {}
   const n = o.note || null
   const session = o.session || null
   closeRefPeek()
 
-  const kindLabel = kind === 'chat' ? '对话' : kind === 'annotation' ? '批注' : '笔记'
-  const title = refPeekNodeTitle(kind, n, attrs, session)
+  const citeRefs = kind === 'citation' && Array.isArray(o.refs) ? o.refs.filter(Boolean) : []
+  const kindLabel = kind === 'chat' ? '对话' : kind === 'annotation' ? '批注'
+    : kind === 'citation' ? (citeRefs.length > 1 ? `合引 ${citeRefs.length} 篇` : '文献') : '笔记'
+  const title = kind === 'citation' ? refPeekCiteTitle(citeRefs, attrs) : refPeekNodeTitle(kind, n, attrs, session)
   const meta = []
   const sections = []
   let hint = ''
@@ -121,6 +159,64 @@ function openReferencePeek(opts) {
     const truncatedList = !(n && n.content !== undefined) && Number((n && n.contentLength) || 0) > String((n && n.preview) || '').length
     if (truncatedList) hint = '当前仅显示摘要 · 打开详情查看全文'
     else if (ex.clipped) hint = '已截断 · 打开详情查看全文'
+  } else if (kind === 'citation') {
+    // 文献夹注：与笔记 / 批注 / 对话链接同一层级——就地只读预览，弹整窗「文献详情」只在点「打开详情」时发生
+    const label = String(o.label || '').replace(/\s+/g, ' ').trim()
+    const citeText = label || citeRefs.map(refPeekRefShort).filter(Boolean).join('；')
+    sections.push(h('div', { class: 'wd-ref-peek-sec' },
+      h('div', { class: 'wd-ref-peek-k' }, '正文夹注'),
+      h('div', { class: 'wd-ref-peek-cite', dataset: { refPeekCite: '1' } }, citeText || '（未填写文献）'),
+    ))
+    if (!citeRefs.length) {
+      hint = '文献池里找不到这篇文献 · 打开详情可核对引用键'
+    } else if (citeRefs.length === 1) {
+      const r = citeRefs[0]
+      const typeLabel = (() => {
+        const t = String(r.itemType || '')
+        if (!t) return ''
+        try { return typeof refTypeLabel === 'function' ? refTypeLabel(t) : t } catch { return t }
+      })()
+      if (refPeekRefShort(r)) meta.push(h('span', { class: 'wd-ref-peek-meta-t' }, refPeekRefShort(r)))
+      if (typeLabel) meta.push(h('span', { class: 'wd-ref-peek-pill' }, typeLabel))
+      const rows = [
+        ['作者', refPeekRefAuthors(r)],
+        ['年份', refPeekRefYear(r)],
+        ['来源', refPeekRefSource(r)],
+        ['卷期页', [r.volume, r.issue, r.pages].filter(Boolean).join(' / ')],
+        ['DOI', String(r.DOI || '').trim()],
+      ].filter(row => row[1])
+      if (rows.length) {
+        sections.push(h('div', { class: 'wd-ref-peek-sec' },
+          h('div', { class: 'wd-ref-peek-k' }, '文献信息'),
+          h('div', { class: 'wd-ref-peek-refrows' }, rows.map(([k, v]) => h('div', { class: 'wd-ref-peek-refrow' },
+            h('span', { class: 'wd-ref-peek-refk' }, k), h('span', { class: 'wd-ref-peek-refv' }, String(v))))),
+        ))
+      }
+      if (r.abstractNote) hint = '打开详情可看摘要、所属集合与本地修正字段'
+      external = h('button', {
+        type: 'button', class: 'wd-btn wd-btn-sm wd-ref-peek-ext',
+        title: '在 Zotero 中打开这篇文献',
+        dataset: { refPeekExt: 'ref' },
+        onClick: e => { if (e && e.stopPropagation) e.stopPropagation(); openExternal('ref', r.key) },
+      }, ic('external', 12), '在 Zotero 中打开')
+    } else {
+      // 合引（一个夹注挂多篇）：逐篇列出，点某篇单独看它的详情
+      sections.push(h('div', { class: 'wd-ref-peek-sec' },
+        h('div', { class: 'wd-ref-peek-k' }, `合引 ${citeRefs.length} 篇`),
+        h('div', { class: 'wd-ref-peek-citelist' }, citeRefs.map(r => h('button', {
+          type: 'button', class: 'wd-ref-peek-citerow',
+          title: String(r.title || r.key || ''),
+          dataset: { refPeekCiteKey: String(r.key || '') },
+          onClick: e => {
+            if (e && e.stopPropagation) e.stopPropagation()
+            closeRefPeek()
+            if (typeof o.onOpenDetail === 'function') { try { o.onOpenDetail(r.key) } catch { /* ignore */ } }
+          },
+        }, h('span', { class: 'wd-ref-peek-citerow-t' }, String(r.title || r.key || '未命名文献')),
+          h('span', { class: 'wd-ref-peek-citerow-m' }, refPeekRefShort(r))))),
+      ))
+      hint = '合引的每一篇都可以单独打开详情'
+    }
   } else {
     meta.push(h('span', { class: 'wd-ref-peek-pill' }, kindLabel))
     let source = ''
@@ -155,7 +251,7 @@ function openReferencePeek(opts) {
   }
 
   const el = h('div', {
-    class: 'wd-ref-peek' + (kind === 'annotation' ? ' is-annotation' : kind === 'chat' ? ' is-chat' : ' is-note'),
+    class: 'wd-ref-peek' + (kind === 'annotation' ? ' is-annotation' : kind === 'chat' ? ' is-chat' : kind === 'citation' ? ' is-citation' : ' is-note'),
     role: 'dialog', 'aria-label': `参考预览：${title}`,
     dataset: { refPeek: '1', refPeekKind: kind },
   },
