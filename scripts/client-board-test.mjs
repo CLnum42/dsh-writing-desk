@@ -946,6 +946,15 @@ function selectChapter(key) {
   const rowsChapter = poolRows()
   check('已挂本章的收件箱笔记仍出现在「本章」候选（隐藏未整理设置只跳过未挂接的收件箱笔记）',
     rowsChapter.includes('n3'), rowsChapter)
+  // 计数口径：右栏「我的笔记」总数与列表本体同一候选池（含已挂到大纲的收件箱笔记），不会「可见数 > 总数」
+  const notesCol8b = libRegion().querySelector('.wd-org-pool[data-board-pool-kind="notes"]')
+  const seg8b = notesCol8b && notesCol8b.querySelector('.wd-seg-btn.on .wd-seg-n') ? textOf(notesCol8b.querySelector('.wd-seg-btn.on .wd-seg-n')) : ''
+  const cnt8b = notesCol8b && notesCol8b.querySelector('.wd-mat-count') ? textOf(notesCol8b.querySelector('.wd-mat-count')) : ''
+  const total8b = Number(seg8b)
+  check('右栏「我的笔记」总数与类型徽标同口径：已挂章节的收件箱笔记计入总数（不会出现「可见数 > 总数」）',
+    Number.isFinite(total8b) && total8b >= 4 && total8b >= rowsChapter.length
+      && (cnt8b === String(total8b) || cnt8b === `${rowsChapter.length} / ${total8b}`),
+    { seg: seg8b, cnt: cnt8b, visible: rowsChapter.length })
   const chKeepClean = chapterNode('c1'); if (chKeepClean) Object.assign(chKeepClean, JSON.parse(snapCh1))
   S.ui.boardNoteScope = 'all'; S.ui.selectedChapterId = 'c1'; S.ui.orgPicked = true
   rebuild(); await sleep(20)
@@ -2244,6 +2253,22 @@ function selectChapter(key) {
   const e3 = detail.querySelector('.wd-anno-lib-row[data-anno-entry="ANN_A3"]')
   check('Zotero 已删除的条目标「Zotero 已删除」并置灰（.is-deleted），定位按钮禁用', !!e3 && e3.classList.contains('is-deleted') && textOf(e3).includes('Zotero 已删除') && !!e3.querySelector('.wd-anno-locate-btn') && e3.querySelector('.wd-anno-locate-btn').disabled, e3 && textOf(e3))
   check('工具栏有「同步此篇批注」与「清理已删除（1）」', !!detail.querySelector('[data-lit-anno-sync]') && textOf(detail.querySelector('[data-lit-anno-sync]')).includes('同步此篇批注') && !!detail.querySelector('[data-lit-anno-cleanup]') && textOf(detail.querySelector('[data-lit-anno-cleanup]')).includes('清理已删除'), detail && textOf(detail.querySelector('.wd-annolib-tools')))
+
+  // 计数口径：只数未删除条目（与中栏「3 条批注」徽标一致），已删除的那条靠 title 说明
+  const cntEl0 = libRegion().querySelector('[data-lit-anno-count]')
+  check('① 批注清单计数只数未删除条目（3 条 / 列表 4 行），并在 title 说明另有 1 条已删除待清理',
+    !!cntEl0 && textOf(cntEl0) === '3 条批注' && String(cntEl0.title || '').includes('另有 1 条'), cntEl0 && { t: textOf(cntEl0), title: cntEl0.title })
+  const annoQ0 = libRegion().querySelector('input[data-focus-key="filter-lit-annos"]')
+  if (annoQ0) {
+    annoQ0.value = '已删高亮'
+    fire(annoQ0, 'input', { target: annoQ0 }); await sleep(10)
+    const cntEl1 = libRegion().querySelector('[data-lit-anno-count]')
+    const rows1 = libRegion().querySelectorAll('.wd-anno-lib-row')
+    check('只筛到「Zotero 已删除」那一条时计数是「0 / 3」而不是超过满格的「1 / 1」（分子分母同口径）',
+      rows1.length === 1 && !!cntEl1 && textOf(cntEl1) === '0 / 3 条批注', { rows: rows1.length, cnt: cntEl1 && textOf(cntEl1) })
+    annoQ0.value = ''
+    fire(annoQ0, 'input', { target: annoQ0 }); await sleep(10)
+  }
 
   // 颜色筛选（就地重绘列表）
   const blueBtn = detail.querySelector('.wd-colorpick[data-lit-anno-color="#2ea8e5"]')

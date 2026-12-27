@@ -167,7 +167,13 @@
       const rows = listed.map(e => ({ entry: e, card: annoCardOf(book, e) })).filter(x => x.card)
       const st = book ? annoBookStats(book) : { total: 0, active: 0, fresh: 0, deleted: 0, syncedAt: '' }
       const workers = (ref.creators || []).map(c => c.lastName || c.name || c.firstName || '').filter(Boolean)
-      const countTextEl = h('span', { class: 'wd-faint wd-lit-anno-count', dataset: { litAnnoCount: '1' } }, entries.length ? `${entries.length} 条批注` : '还没有批注')
+      // 计数口径与列表行徽标一致：只数「未删除」的批注；① 里另列出的 Zotero 已删除条目走「清理已删除（N）」按钮，
+      // 这里用 title 说明，避免列表比数字多时看不出原因。
+      const countTextEl = h('span', {
+        class: 'wd-faint wd-lit-anno-count',
+        dataset: { litAnnoCount: '1' },
+        title: inLib && st.deleted ? `另有 ${st.deleted} 条 Zotero 已删除的批注列在下面，可用「清理已删除」移除` : null,
+      }, entries.length ? `${entries.length} 条批注` : '还没有批注')
       const headKids = []
       if (!inLib) {
         headKids.push(h('button', {
@@ -262,8 +268,11 @@
           x.entry, S.transient.matAnnoQuery, S.transient.matAnnoColor, S.transient.matAnnoType,
         ))
         const shown = filteredRows.length
+        // 分子与分母同口径（都只数未删除的批注）：① 的列表里还会列出「Zotero 已删除」的条目，
+        // 若分子含它们、分母不含，筛选后会算出「3 / 1」这种大于满格的比值。
+        const validShown = filteredRows.filter(x => !(x.entry && x.entry.state === 'sourceDeleted')).length
         countTextEl.textContent = litAnnoFilterActive()
-          ? `${filteredRows.length} / ${entries.length} 条批注`
+          ? `${validShown} / ${entries.length} 条批注`
           : `${entries.length} 条批注`
         listHost.innerHTML = ''
         if (filteredRows.length) {

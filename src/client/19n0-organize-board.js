@@ -319,7 +319,9 @@
         appendChildren(els.list, [buildLiteratureTabBody()])
       } else {
         const list = boardPoolNotes()
-        const total = writingNoteCandidates(authorNotes()).length
+        // 分母与列表本体同一口径：候选池 = 写作侧候选 + 已挂到大纲的收件箱笔记（boardNoteCandidatePool），
+        // 否则「收件箱但已挂章节」的笔记会让可见数大于总数（如 6 / 5）
+        const total = boardNoteCandidatePool().length
         if (els.count) els.count.textContent = boardPoolCountText(list.length, total)
         appendChildren(els.list, [boardPoolItems(list, els.key, els.canDrop)])
         if (els.paintTools) els.paintTools()

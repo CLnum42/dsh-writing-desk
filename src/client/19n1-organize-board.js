@@ -17,7 +17,8 @@ function boardPoolCol() {
       const kind = boardPoolKindNow()
       const key = orgChapterId()
       const canDrop = !!key
-      const notesTotal = writingNoteCandidates(authorNotes()).length
+      // 与右栏列表同口径：含「已挂到大纲的收件箱笔记」，避免类型徽标比实际可列出的条目少
+      const notesTotal = boardNoteCandidatePool().length
       const refsTotal = (S.data.refs || []).length
       const chatsTotal = boardChatUniverse().length
       const kindBtn = (k, label, shortLabel, n, title) => h('button', {
