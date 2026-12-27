@@ -269,7 +269,6 @@
           },
             h('span', { class: 'wd-cite-caret' }, ic('right', 10)),
             h('span', { class: 'wd-cite-toggle-label' }, open ? '收起出现位置' : `展开全部 ${total} 处`),
-            h('span', { class: 'wd-cite-toggle-split' }, countText),
           ),
           occList,
         )

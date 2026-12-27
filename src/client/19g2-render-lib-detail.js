@@ -32,7 +32,7 @@
         try {
           titleInput.style.height = 'auto'
           const sh = titleInput.scrollHeight
-          if (sh) titleInput.style.height = Math.min(sh, 132) + 'px'
+          if (sh) titleInput.style.height = sh + 'px'
         } catch { /* ignore */ }
       }
 
@@ -363,16 +363,11 @@
         },
       }, ic('external', 12), zoteroSourced ? '在 Zotero 中打开' : '默认应用打开') : null
       const footer = [
-        inboxBtn,
-        chapterBtn,
-        h('span', { class: 'grow' }),
-        conflictBtn,
-        stateHint,
-        detailExtBtn,
-        footMoreBtn,
+        h('div', { class: 'wd-note-foot-left' }, inboxBtn, chapterBtn),
+        h('div', { class: 'wd-note-foot-right' }, conflictBtn, stateHint, detailExtBtn, footMoreBtn),
         h('span', { class: 'wd-note-foot-overflow', style: { display: 'none' } }, ...overflow),
       ]
-      st._postCreateBtns = footer.filter(b => b && (b.textContent === '标为已整理' || b.textContent === '移回收件箱' || /挂到章节|已挂/.test(b.textContent || '')))
+      st._postCreateBtns = [inboxBtn, chapterBtn]
 
       const editorMount = richAvail ? h('div', { class: 'wd-rich-editor wd-lib-detail-editor' }) : null
       const richTools = richAvail ? buildRichNoteToolbar(st, { readOnly: archived }) : null
@@ -501,20 +496,15 @@
       // 被引用于回链只在头部放一枚图标按钮（有回链时才渲染），不再占用正文下方的可视面积
       const headRefsHost = wantMedia ? h('div', { class: 'wd-note-headrefs' }) : null
       const askBtn = st.id ? materialAskButton('note', st.id, '就这条问助手：打开助手并把这条笔记放进「仅这一轮」') : null
-      const headNodes = [
-        h('div', { class: 'wd-note-headmeta' },
-          provPill,
-          note && note.edited ? h('span', { class: 'wd-note-flag is-warn', title: '手动修改过；再次导入时不会覆盖' }, '已修改') : null,
-          isNoteTruncated(note) ? h('span', { class: 'wd-note-flag is-err', title: '导入时只拿到一小段内容，可能被截断' }, '内容异常') : null,
-        ),
-        headRefsHost,
-        askBtn,
-        aiWriteBtn,
-        aiMenuBtn,
-        moreBtn,
-      ]
-      // 合并两层头部：有外层面板头的宿主时，把来源胶囊 / AI / ⋯ 挂进那一行（返回已并入外层栏头标题）；没有宿主时退回旧的内层头部
-      if (headHost) appendChildren(headHost, headNodes)
+      const provMeta = h('div', { class: 'wd-note-headmeta' },
+        provPill,
+        note && note.edited ? h('span', { class: 'wd-note-flag is-warn', title: '手动修改过；再次导入时不会覆盖' }, '已修改') : null,
+        isNoteTruncated(note) ? h('span', { class: 'wd-note-flag is-err', title: '导入时只拿到一小段内容，可能被截断' }, '内容异常') : null,
+      )
+      const headActions = [headRefsHost, askBtn, aiWriteBtn, aiMenuBtn, moreBtn]
+      const headNodes = [provMeta, ...headActions]
+      // 合并两层头部：有外层面板头的宿主时，只把动作按钮挂进那一行（来源胶囊放回卡内标题上方，避免被挤成碎片）；没有宿主时退回旧的内层头部
+      if (headHost) appendChildren(headHost, headActions)
       const headRow = headHost ? null : h('div', { class: 'wd-lib-detail-head wd-note-head' },
         renderPaneTitleBack(backLabel, () => backFn()),
         ...headNodes,
@@ -524,6 +514,7 @@
         headRow,
         h('div', { class: 'wd-lib-detail-body col wd-note-body' },
           isImageNote(note) ? h('div', { class: 'wd-note-imagerow' }, buildNoteImage(note, 'wd-note-image-edit')) : null,
+          headHost ? h('div', { class: 'wd-note-srcrow' }, provMeta) : null,
           h('div', { class: 'wd-note-titlerow' },
             h('div', { class: 'wd-note-titlewrap' }, titleInput),
             tagToggle,

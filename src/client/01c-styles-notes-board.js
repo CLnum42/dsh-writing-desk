@@ -422,7 +422,7 @@
 
 /* ── P7/P10 笔记右栏：内容优先的文档式编辑面板（紧凑头部 / 标题 / 标签 / 可折叠 AI 摘要 / 编辑区填满剩余高度 / 精简页脚） ── */
 /* 批次 13：详情操作挂进外层面板头同一行（合并两层头部）；没有外层宿主时旧的内层头部仍可用 */
-.wd-pane-detail-acts { flex: 0 1 auto; min-width: 0; display: flex; align-items: center; gap: var(--wd-s-1); }
+.wd-pane-detail-acts { flex: 0 1 auto; min-width: 0; display: flex; align-items: center; gap: var(--wd-s-u5); }
 .wd-pane-detail-acts .wd-note-headmeta { flex: 0 1 auto; }
 .wd-note-detail .wd-note-head { min-height: 36px; padding: var(--wd-s-1) var(--wd-s-2) var(--wd-s-1) var(--wd-s-3); gap: var(--wd-s-1); }
 .wd-note-headmeta { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: var(--wd-s-u6); overflow: hidden; }
@@ -431,9 +431,9 @@
 .wd-note-prov-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wd-note-updated { flex: none; font-size: var(--wd-fs-pane); color: var(--wd-text3); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .wd-note-headmeta .wd-note-flag { flex: none; font-size: var(--wd-fs-micro); }
-.wd-iconbtn.wd-note-ai-menu-btn { flex: none; width: auto; height: 24px; padding: 0 var(--wd-s-1); gap: var(--wd-s-u2); color: var(--wd-text2); }
+.wd-iconbtn.wd-note-ai-menu-btn { flex: none; width: auto; height: var(--wd-ctl-h-sm); padding: 0 var(--wd-s-u7); gap: var(--wd-s-u4); color: var(--wd-text2); border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-sm); background: var(--wd-panel); font-size: var(--wd-fs-pane); }
 .wd-iconbtn.wd-note-ai-menu-btn:hover { color: var(--wd-accent); background: var(--wd-hover); }
-.wd-note-ai-menu-t { font-size: var(--wd-fs-micro); font-weight: 600; letter-spacing: .01em; line-height: 1; }
+.wd-note-ai-menu-t { font-size: var(--wd-fs-pane); font-weight: 500; letter-spacing: 0; line-height: 1; }
 .wd-note-ai-menu-btn .wd-ic:last-child { width: 9px; height: 9px; opacity: .7; }
 .wd-note-more-btn, .wd-note-close-btn { flex: none; width: 24px; height: 24px; }
 /* P10：被引用于回链收成头部一枚「链环 + 条数」图标按钮，点开弹窗列出（无回链时不占位） */
@@ -445,14 +445,17 @@
 .wd-note-refs-n { font-size: var(--wd-fs-micro); line-height: 1; color: inherit; font-variant-numeric: tabular-nums; }
 .wd-note-body { padding: var(--wd-s-2) var(--wd-s-3) var(--wd-s-2); overflow-x: hidden; overflow-y: auto; }
 /* 批次 13：标题行与标签开关同一行；标签折叠（有标签最多 3 枚 chip，其余收进「+N」；无标签只在标题右侧留小按钮） */
-.wd-note-titlerow { flex: none; display: flex; align-items: flex-start; gap: var(--wd-s-1); }
-.wd-note-titlerow .wd-note-titlewrap { flex: 1 1 0; min-width: 0; }
-.wd-note-tag-toggle { flex: none; display: inline-flex; align-items: center; gap: var(--wd-s-u1); height: 22px; margin-top: var(--wd-s-u3); padding: 0 var(--wd-s-u5); border: 1px solid transparent; border-radius: 999px; background: transparent; color: var(--wd-text3); font: inherit; font-size: var(--wd-fs-micro); line-height: 1; white-space: nowrap; cursor: pointer; transition: var(--wd-t); }
+.wd-note-titlerow { flex: none; display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--wd-s-1); }
+.wd-note-titlerow .wd-note-titlewrap { flex: 1 1 100%; min-width: 0; }
+.wd-note-srcrow { flex: none; display: flex; align-items: center; min-width: 0; margin-bottom: var(--wd-s-2); }
+.wd-note-srcrow .wd-note-headmeta { flex: 0 1 auto; overflow: visible; }
+.wd-note-srcrow .wd-note-prov { max-width: 100%; }
+.wd-note-tag-toggle { flex: none; display: inline-flex; align-items: center; gap: var(--wd-s-u1); height: 22px; margin-left: auto; margin-top: 0; padding: 0 var(--wd-s-u5); border: 1px solid transparent; border-radius: 999px; background: transparent; color: var(--wd-text3); font: inherit; font-size: var(--wd-fs-micro); line-height: 1; white-space: nowrap; cursor: pointer; transition: var(--wd-t); }
 .wd-note-tag-toggle:hover { color: var(--wd-accent); background: var(--wd-accent-soft); }
 .wd-note-tag-toggle.on { color: var(--wd-accent); background: var(--wd-accent-soft); border-color: var(--wd-accent-soft); }
 .wd-note-tag-toggle .wd-ic { width: 11px; height: 11px; }
 .wd-note-titlewrap { flex: none; margin-bottom: 0; }
-.wd-note-detail .wd-note-title-input { display: block; width: 100%; height: auto; min-height: 24px; max-height: calc(1.4em * 2 + 6px); margin-left: calc(-1 * var(--wd-s-u6)); padding: var(--wd-s-u1) var(--wd-s-u5) var(--wd-s-u3); border: 1px solid transparent; border-radius: var(--wd-r-sm); background: transparent; box-shadow: none; font-size: var(--wd-fs-lead); font-weight: 600; line-height: 1.4; color: var(--wd-text); resize: none; overflow: hidden; transition: var(--wd-t); }
+.wd-note-detail .wd-note-title-input { display: block; width: 100%; height: auto; min-height: 24px; max-height: calc(1.4em * 4 + 6px); margin-left: calc(-1 * var(--wd-s-u6)); padding: var(--wd-s-u1) var(--wd-s-u5) var(--wd-s-u3); border: 1px solid transparent; border-radius: var(--wd-r-sm); background: transparent; box-shadow: none; font-size: var(--wd-fs-lead); font-weight: 600; line-height: 1.4; color: var(--wd-text); resize: none; overflow: hidden; transition: var(--wd-t); }
 .wd-note-detail .wd-note-title-input:hover { background: var(--wd-bg1); }
 .wd-note-detail .wd-note-title-input:focus { background: var(--wd-bg1); border-color: var(--wd-accent); box-shadow: 0 0 0 3px var(--wd-accent-soft); }
 .wd-note-detail .wd-note-title-input::placeholder { font-size: var(--wd-fs-title); font-weight: 400; color: var(--wd-text3); }

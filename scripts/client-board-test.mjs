@@ -1443,17 +1443,31 @@ function selectChapter(key) {
   check('P7 右栏根节点带 wd-note-detail；页脚留「整理状态 + 挂章节 + 默认应用打开 + ⋯」，其余动作收进更多菜单',
     !!p7Detail && p7VisibleBtns.length === 3 && p7VisibleBtns.some(b => textOf(b) === '默认应用打开') && !!foot.querySelector('.wd-note-foot-more') && footText.includes('建议挂到…') && footText.includes('插入笔记全文') && !/删除/.test(footText),
     { btns: p7FootBtns.map(b => [textOf(b), b.style.display]) })
-  // 批次 13：头部合并——返回 / 来源胶囊 / AI 菜单 / ⋯ 挂进外层面板头一行，卡片内不再重复一层头部
+  // 头部合并：AI 菜单 / ⋯ 等动作挂进外层面板头一行；来源胶囊放回卡内标题上方 .wd-note-srcrow，不再被动作按钮挤成碎片
   const p7Head = libRegion().querySelector('.wd-pane-detail-acts.wd-note-head')
-  const p7Prov = p7Head && p7Head.querySelector('.wd-note-prov')
+  const p7Prov = p7Detail && p7Detail.querySelector('.wd-note-srcrow .wd-note-prov')
   const p7More = p7Head && p7Head.querySelector('.wd-note-more-btn')
-  check('P7/P10 头部合并：来源胶囊（+ 编辑/异常旗标）+ 回链图标 + AI 菜单 + 溢出菜单都在外层面板头一行；卡片内不再有内层头部与重复关闭按钮',
-    !!p7Head && !!p7Prov && textOf(p7Prov).length > 0 && !!p7More && !!p7Head.querySelector('.wd-note-ai-menu-btn') && !p7Detail.querySelector('.wd-lib-detail-head') && !p7Detail.querySelector('.wd-note-close-btn') && !p7Head.querySelector('.wd-note-updated') && !textOf(p7Head).includes('笔记\n笔记'),
+  check('P7/P10 头部合并：回链图标 + 问助手 + AI 菜单 + 溢出菜单在外层面板头一行（不混入来源胶囊挤压）；来源胶囊在卡内标题上方来源行；卡片内不再有内层头部与重复关闭按钮',
+    !!p7Head && !p7Head.querySelector('.wd-note-prov') && !!p7Prov && textOf(p7Prov).length > 0 && !!(p7Prov.closest('.wd-note-srcrow') && p7Prov.closest('.wd-note-detail') === p7Detail) && !!p7More && !!p7Head.querySelector('.wd-note-ai-menu-btn') && !p7Detail.querySelector('.wd-lib-detail-head') && !p7Detail.querySelector('.wd-note-close-btn') && !p7Head.querySelector('.wd-note-updated'),
     p7Head && textOf(p7Head))
   const p7Back = libRegion().querySelector('.wd-pane-title.wd-pane-back')
   check('P10 返回入口并入栏头标题：列表名「笔记」即返回按钮（左箭头 + 列表名 + title / aria「返回笔记列表」），不再有独立返回箭头',
     !!p7Back && textOf(p7Back).includes('笔记') && p7Back.querySelectorAll('.wd-ic').length === 1 && /返回.*笔记列表/.test(p7Back.getAttribute('aria-label') || '') && !libRegion().querySelector('.wd-lib-detail-back'), p7Back && { cls: p7Back.className, aria: p7Back.getAttribute('aria-label'), txt: textOf(p7Back) })
   const p7Title = p7Detail && p7Detail.querySelector('.wd-note-title-input')
+  check('右栏统一护栏：笔记详情页脚分左右原子按钮组；引用卡计数只渲染一次（无重复 split）；文献行卡为横向 flex 且手柄不叠行；紧凑密度下右栏卡片按钮仍统一 26px 等高',
+    (() => {
+      const cssD = fs.readFileSync(path.join(dir, '01d-styles-paper-rich.js'), 'utf8')
+      const citeSrc = fs.readFileSync(path.join(dir, '19r2-body-cites.js'), 'utf8')
+      return !!foot.querySelector('.wd-note-foot-left') && !!foot.querySelector('.wd-note-foot-right')
+        && !!foot.querySelector('.wd-note-foot-left button')
+        && !citeSrc.includes('wd-cite-toggle-split')
+        && !cssD.includes('.wd-cite-toggle-split')
+        && /\.wd-rp-card\.wd-lit-row \{[^}]*display: flex/.test(cssD)
+        && /\.wd-lit-fixed \{ padding: 0 var\(--wd-s-3\); \}/.test(cssD)
+        && /\.wd-cite-item\.wd-rp-card \{ padding: 0;/.test(cssD)
+        && cssD.includes('.wd-root[data-density="compact"] .wd-rp-card .wd-rp-acts .wd-btn')
+        && /\.wd-root\[data-density="compact"\] \.wd-note-foot \.wd-btn/.test(cssD)
+    })(), ''),
   check('P7 标题是无边框自动增高文本域（长 Zotero 标题可换行完整显示），占位提示仍引导写观点',
     !!p7Title && String(p7Title.tagName || '').toLowerCase() === 'textarea' && /观点|结论/.test(p7Title.placeholder || ''),
     p7Title && { tag: p7Title.tagName, ph: p7Title.placeholder })
@@ -1463,7 +1477,7 @@ function selectChapter(key) {
     !!p7Detail.querySelector('.wd-note-editorwrap')
       && (!p7Detail.querySelector('.wd-note-richbox') || (!!p7Detail.querySelector('.wd-note-richbox .wd-rich-toolbar') && !!p7Detail.querySelector('.wd-note-richbox .wd-rich-editor') && p7Detail.querySelectorAll('.wd-note-richbox .wd-rich-toolbar .wd-rich-sep').length === 4)),
     !!p7Detail.querySelector('.wd-note-richbox'))
-  check('P7 来源说明默认收成头部胶囊（长句不再常驻正文下方）',
+  check('P7 来源说明收在卡内标题上方胶囊（长句不再常驻正文下方）',
     !textOf(p7Detail).includes('重新导入 Zotero 时会保留你的修改') && !!p7Prov && textOf(p7Prov).length > 0)
   // 溢出菜单：只留修订历史 / 删除；外部打开统一走页脚右侧按钮，不再在菜单里重复一份
   fire(p7More, 'click', { target: p7More, currentTarget: p7More })
@@ -1560,7 +1574,7 @@ function selectChapter(key) {
   S.ui.libDetail = { kind: 'note', id: 'n_p8_zot' }
   rebuild(); await sleep(40)
   const p8Detail = libRegion().querySelector('.wd-lib-detail.wd-note-detail')
-  const p8Prov = libRegion().querySelector('.wd-pane-detail-acts.wd-note-head .wd-note-prov')
+  const p8Prov = libRegion().querySelector('.wd-note-detail .wd-note-srcrow .wd-note-prov')
   check('P8 笔记右栏 Zotero 来源胶囊是可点击的 .wd-zlink 按钮（书图标 + 外部箭头）', !!p8Prov && String(p8Prov.tagName).toLowerCase() === 'button' && p8Prov.classList.contains('wd-zlink') && p8Prov.querySelectorAll('.wd-ic').length === 2, p8Prov && { tag: p8Prov.tagName, cls: p8Prov.className, ics: p8Prov.querySelectorAll('.wd-ic').length })
   check('P8 笔记右栏截图带：按原文顺序 3 张（2 张可点、1 张未找到），带 p.N 角标与 zotero-image 图片地址', !!p8Detail.querySelector('.wd-note-shots .wd-shots-label') && textOf(p8Detail.querySelector('.wd-shots-label')).includes('Zotero 截图 · 3 张') && p8Detail.querySelectorAll('.wd-note-shots .wd-shot').length === 3 && p8Detail.querySelectorAll('.wd-note-shots .wd-shot.is-missing').length === 1 && textOf(p8Detail.querySelector('.wd-note-shots .wd-shot.is-missing')).includes('p.7 未找到') && !!p8Detail.querySelector('.wd-note-shots .wd-shot img') && /zotero-image\?key=ANN5&(amp;)?att=ATT5/.test(p8Detail.querySelector('.wd-note-shots .wd-shot img').getAttribute('src') || '') && textOf(p8Detail.querySelector('.wd-note-shots .wd-shot .wd-shot-page')) === 'p.5', p8Detail.querySelector('.wd-note-shots') && textOf(p8Detail.querySelector('.wd-note-shots')))
   check('P8 截图带位于正文编辑器之前', !!(p8Detail.querySelector('.wd-note-shots') && p8Detail.querySelector('.wd-note-editorwrap')) && p8Detail.querySelector('.wd-note-body').children.indexOf(p8Detail.querySelector('.wd-note-shots-host')) < p8Detail.querySelector('.wd-note-body').children.indexOf(p8Detail.querySelector('.wd-note-editorwrap')))
@@ -1606,7 +1620,7 @@ function selectChapter(key) {
   S.ui.libDetail = { kind: 'note', id: 'n3' }
   rebuild(); await sleep(30)
   const p8Local = libRegion().querySelector('.wd-lib-detail.wd-note-detail')
-  const p8LocalProv = libRegion().querySelector('.wd-pane-detail-acts.wd-note-head .wd-note-prov')
+  const p8LocalProv = libRegion().querySelector('.wd-note-detail .wd-note-srcrow .wd-note-prov')
   check('P8 本地笔记来源胶囊仍是静态 span，不出现 Zotero 跳转样式；无截图带 / 回链宿主', !!p8LocalProv && String(p8LocalProv.tagName).toLowerCase() !== 'button' && !p8LocalProv.classList.contains('wd-zlink') && !p8Local.querySelector('.wd-note-shots') && !libRegion().querySelector('.wd-pane-detail-acts .wd-note-headrefs') && !p8Local.querySelector('.wd-note-media-host'), p8LocalProv && p8LocalProv.tagName)
   S.data.notes = S.data.notes.filter(n => n.id !== 'n_p8_zot' && n.id !== 'n_p8_shot')
   server.notes = server.notes.filter(n => n.id !== 'n_p8_zot' && n.id !== 'n_p8_shot')

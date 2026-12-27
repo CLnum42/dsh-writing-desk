@@ -4416,8 +4416,8 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
       && /\.wd-note-list-col\.is-selecting \.wd-group-cb \{ display: inline-block;/.test(css1a)
       && /\.wd-note-list-col\.is-selecting \.wd-listitem\.wd-li-sel > input\[type=checkbox\] \{ width: 14px; margin-right: 0; opacity: 1; pointer-events: auto; \}/.test(css1a)
       && /\.wd-note-select-btn\[aria-pressed="true"\] \{ background: var\(--wd-accent-soft\);/.test(css1a))
-  check('P7/P10/P13 笔记右栏样式：标题两行封顶、标签行无底线且默认折叠、头部合并进外层面板头、工具条与编辑器合一且编辑区有最低高度保底、引用块强调色左边线、AI 摘要与要点合成单行信息条、回链收进头部弹窗',
-    /\.wd-note-detail \.wd-note-title-input \{[^}]*min-height: 24px; max-height: calc\(1\.4em \* 2 \+ 6px\);[^}]*font-size: var\(--wd-fs-lead\); font-weight: 600;/.test(css1c)
+  check('P7/P10/P13 笔记右栏样式：标题四行整数封顶不切断行、标签行无底线且默认折叠、头部合并进外层面板头、工具条与编辑器合一且编辑区有最低高度保底、引用块强调色左边线、AI 摘要与要点合成单行信息条、回链收进头部弹窗',
+    /\.wd-note-detail \.wd-note-title-input \{[^}]*min-height: 24px; max-height: calc\(1\.4em \* 4 \+ 6px\);[^}]*font-size: var\(--wd-fs-lead\); font-weight: 600;/.test(css1c)
       && !/\.wd-note-titlewrap:focus-within \.wd-note-title-input/.test(css1c)
       && /\.wd-note-titlerow \{[^}]*display: flex;/.test(css1c)
       && /\.wd-note-tag-toggle \{[^}]*border-radius: 999px;/.test(css1c)

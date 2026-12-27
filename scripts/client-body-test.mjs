@@ -489,6 +489,11 @@ const checksEl = () => host.querySelector('[data-region="body-checks"]')
   check('④ 全稿引用右栏统一：固定工具行（统计 + 文献池）+ 独立滚动引用列表，引用卡套 .wd-rp-card',
     !!checksEl().querySelector('.wd-pane-body.wd-rp-host') && !!checksEl().querySelector('.wd-rp-tools.wd-rp-tools-cites .wd-cite-summary')
       && !!checksEl().querySelector('.wd-rp-scroll[data-scroll-key="body-cites"] .wd-cite-item.wd-rp-card'))
+  check('④ 引用卡计数与展开行不重复：每张卡只有一枚 .wd-cite-count，页脚不再重复渲染计数',
+    (() => {
+      const items = Array.from(checksEl().querySelectorAll('.wd-cite-item.wd-rp-card'))
+      return items.length > 0 && items.every(it => it.querySelectorAll('.wd-cite-count').length === 1 && !it.querySelector('.wd-cite-toggle-split'))
+    })(), '')
   S.ui.focusMode = false
 }
 
