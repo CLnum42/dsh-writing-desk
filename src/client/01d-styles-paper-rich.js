@@ -3039,13 +3039,13 @@ html[lang="en"] .wd-modal textarea { font-family: -apple-system, BlinkMacSystemF
 .wd-aw-st-left .wd-aw-st-sess-meta { display: flex; align-items: center; gap: var(--wd-s-2); min-width: 0; font-size: var(--wd-fs-caption); color: var(--wd-text3); line-height: 1.35; font-variant-numeric: tabular-nums; }
 .wd-aw-st-sess-preview { flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .wd-aw-st-sess-count { flex: 0 0 auto; font-size: var(--wd-fs-micro); color: var(--wd-text3); white-space: nowrap; }
-.wd-aw-st-left .wd-aw-st-sess-more.wd-iconbtn { flex: 0 0 auto; align-self: center; width: calc(var(--wd-ctl-h-sm) - var(--wd-s-u2)); height: calc(var(--wd-ctl-h-sm) - var(--wd-s-u2)); margin: 0 var(--wd-s-u1) 0 calc(-1 * var(--wd-s-2)); padding: 0; border: 0; border-radius: var(--wd-r-xs); background: transparent; color: var(--wd-text3); opacity: 0; transition: var(--wd-t); }
+.wd-aw-st-left .wd-aw-st-sess-more.wd-iconbtn { flex: 0 0 auto; align-self: center; width: calc(var(--wd-ctl-h-sm) - var(--wd-s-u2)); height: calc(var(--wd-ctl-h-sm) - var(--wd-s-u2)); margin: 0 var(--wd-s-u1) 0 var(--wd-s-u1); padding: 0; border: 0; border-radius: var(--wd-r-xs); background: transparent; color: var(--wd-text3); opacity: 0; transition: var(--wd-t); }
 .wd-aw-st-sess:hover .wd-aw-st-sess-more, .wd-aw-st-sess:focus-within .wd-aw-st-sess-more, .wd-aw-st-sess-more:focus-visible { opacity: 1; }
 .wd-aw-st-left .wd-aw-st-sess.is-on .wd-aw-st-sess-more { opacity: .85; }
 .wd-app .wd-aw-st-sess-more:hover { background: var(--wd-bg2); color: var(--wd-accent); }
 
 /* 2) 中栏消息流：回合呼吸感、纸感标题层级、列表 / 引用 / 表格 / 代码排版 */
-.wd-aw-st .wd-aw-list { gap: var(--wd-s-5); padding: var(--wd-s-4) var(--wd-s-4) var(--wd-s-6); }
+.wd-aw-st .wd-aw-list { gap: var(--wd-s-5); padding-top: var(--wd-s-4); padding-bottom: var(--wd-s-6); }
 .wd-aw-st .wd-aw-msg.is-user + .wd-aw-msg.is-assistant { margin-top: calc(-1 * var(--wd-s-2)); }
 .wd-aw-st .wd-aw-msg.is-user { padding: var(--wd-s-2) var(--wd-s-3); border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-md); background: var(--wd-bg1); }
 .wd-aw-st .wd-aw-msg.is-assistant .wd-aw-text { color: var(--wd-text); }
