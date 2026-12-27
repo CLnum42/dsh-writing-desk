@@ -45,10 +45,8 @@
     let ovsPeakAbs = 0          // 本段拉动峰值（识别触控板惯性快速衰减）
     let ovsPeakAt = 0           // 峰值出现时刻
     let ovsVel = 0              // 最近一格原始过界速度（px/s，正=继续向外拉伸；Chromium 同口径，20 倍于显示位移速度）
-    let ovsLastAbs = 0          // 同容器上一格滚轮量绝对值（px）：判定尾波是否在衰减，衰减中的大格也不打断回弹
-    let ovsEvVel = 0            // 上一格滚轮速度（px/s，滚轮像素量 / 间隔）：识别“抬手后惯性开始衰减”
-    let ovsEvPeakVel = 0        // 本段手势滚轮峰值速度（px/s）
-    let ovsEvStreak = 0         // 连续几格滚轮速度不回升
+    let ovsEvSmooth = 0         // 滚轮幅度指数平滑（只看幅度、不看事件间隔抖动，避免正常连拖被误判成抬手）
+    let ovsEvSmoothPeak = 0     // 平滑幅度的本段峰值
     let ovsStreamLen = 0        // 本段手势已处理的滚轮格数（1 = 孤立的一格，用于识别鼠标逐格连滚；≥2 = 连续流，回弹中一律当尾巴吞）
 
     function ovsNow() {
@@ -161,10 +159,8 @@
         ovsTailHost = null
         ovsTailUntil = 0
         ovsStamp = 0
-        ovsLastAbs = 0
-        ovsEvVel = 0
-        ovsEvPeakVel = 0
-        ovsEvStreak = 0
+        ovsEvSmooth = 0
+        ovsEvSmoothPeak = 0
         ovsStreamLen = 0
       }
     }
@@ -300,7 +296,6 @@
       const samePullAtEdge = !hasStretch && atEdge
       const gap = ovsStamp ? Math.max(0, now - ovsStamp) : 999
       const a = Math.abs(dy)
-      const evVel = gap > 0 && gap < OVS_VEL_ZERO ? a / (gap / 1000) : 0 // 本格滚轮速度（px/s）
       const springRunning = !ovsIdleTimer && !!ovsFrame && ovsEl === src
       const inGrace = ovsTailHost === src && ovsTailUntil > now
 
@@ -314,8 +309,6 @@
         if (!newGesture && !isolatedNotch) {
           if (e.cancelable) e.preventDefault()
           ovsStamp = now
-          ovsLastAbs = a
-          ovsEvVel = evVel
           ovsStreamLen++
           if (a > ovsPeakAbs) ovsPeakAbs = a
           // 尾巴还在持续到达：顺延归位后的隔离窗口（停满 120ms 自然结束，不再设硬上限，避免长惯性尾巴后段被当成新拉伸再弹一次）
@@ -332,23 +325,22 @@
       // 同向拉伸（或未拉伸但在边界同向）：累计拉动，并识别触控板惯性快速衰减
       // 注意：新宿主的 absorbOverscroll 内部会 stopOverscroll 清模块态，峰值先在局部变量算好再写回
       if (samePullAsStretch || (!hasStretch && atEdge)) {
-        const cont = !!ovsEl && gap < OVS_BURST_GAP && ovsEvVel > 0 && evVel > 0
+        const cont = !!ovsEl && gap < OVS_BURST_GAP
         const sessPeak = cont ? Math.max(ovsPeakAbs, a) : a
         const sessPeakAt = cont ? ovsPeakAt : now
-        const velPeak = cont ? Math.max(ovsEvPeakVel, evVel) : evVel
-        // 连发节奏里幅度和速度同时明显回升才算“还在加速”；否则记一格不回升（以幅度为主，避免事件间隔抖动把衰减判定一直打断）
-        const rising = cont && a > ovsLastAbs * 1.02 + 0.01 && evVel > ovsEvVel * 1.05
-        const streak = cont ? (rising ? 0 : ovsEvStreak + 1) : 0
+        // 抬手判定只看“平滑幅度”：幅度均值已比峰值回落 ≥10%（平滑掉 ±6% 单格噪声，且不看事件间隔算出的速度——
+        // 事件间隔 15/17ms 的正常抖动会让速度忽高忽低，稳定连拖会被误判成惯性衰减，在半路提前起弹并吞掉后续拖动。
+        const smooth = cont && ovsEvSmooth > 0 ? ovsEvSmooth * 0.4 + a * 0.6 : a
+        const smoothPeak = cont ? Math.max(ovsEvSmoothPeak, smooth) : smooth
         const decayedFling = cont && (now - sessPeakAt) >= 40 && sessPeak >= 14 && a <= sessPeak * 0.42
-        // 抬手判定：连续 ≥3 格不回升且幅度或速度已比峰值低 6% 以上，说明惯性已开始衰减 → 立即起弹（不等尾巴跑完）
-        const velocityDecay = cont && sessPeak >= 14 && streak >= 3 && (a <= sessPeak * 0.94 || evVel <= velPeak * 0.94)
+        const amplitudeDecay = cont && smoothPeak >= 14 && smooth <= smoothPeak * 0.90
         absorbOverscroll(src, dy, now)
         if (ovsEl === src) {
-          ovsPeakAbs = sessPeak; ovsPeakAt = sessPeakAt; ovsLastAbs = a
-          ovsEvPeakVel = velPeak; ovsEvStreak = streak; ovsEvVel = evVel
+          ovsPeakAbs = sessPeak; ovsPeakAt = sessPeakAt
+          ovsEvSmooth = smooth; ovsEvSmoothPeak = smoothPeak
           ovsStreamLen = freshStream ? 1 : (cont ? ovsStreamLen + 1 : 1)
         }
-        if ((decayedFling || velocityDecay) && ovsEl) springOverscroll()
+        if ((decayedFling || amplitudeDecay) && ovsEl) springOverscroll()
         if (e.cancelable) e.preventDefault()
         return
       }
@@ -356,12 +348,12 @@
       // 反向滚：先 1:1 像素收回拉伸，收完格余量已在 absorbOverscroll 内补滚并 preventDefault
       if (hasStretch) {
         if (absorbOverscroll(src, dy, now) && e.cancelable) e.preventDefault()
-        if (ovsEl === src) { ovsLastAbs = a; ovsStreamLen = 1 }
+        if (ovsEl === src) ovsStreamLen = 1
         return
       }
       if (!atEdge) return
       if (absorbOverscroll(src, dy, now) && e.cancelable) e.preventDefault()
-      if (ovsEl === src) { ovsLastAbs = a; ovsStreamLen = 1 }
+      if (ovsEl === src) ovsStreamLen = 1
     }
 
     /* 位移期间容器的 scrollTop 被外部改了（拖滚动条 / 键盘 / 程序滚动）→ 立即归位，避免错位。 */

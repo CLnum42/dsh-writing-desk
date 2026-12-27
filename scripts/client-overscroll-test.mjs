@@ -418,7 +418,7 @@ function makeScroller({ clientHeight = 400, scrollHeight = 1200, scrollTop = 0, 
   let roseAfterDrop = false
   let allEaten = true
   let cleanIdx = -1
-  for (let i = 1; i <= 44; i++) { // 慢衰减惯性：每格 ×0.97，1 秒多才衰减到峰值 26%
+  for (let i = 1; i <= 48; i++) { // 慢衰减惯性：每格 ×0.97，1 秒多才衰减到峰值 26%
     const ev = pull(el, -(80 * Math.pow(0.97, i)), 16)
     runFrames(1, 0)
     const y = yOf(el)
@@ -434,9 +434,9 @@ function makeScroller({ clientHeight = 400, scrollHeight = 1200, scrollTop = 0, 
     if (cleanIdx < 0 && !el.classList.contains('is-overscroll')) cleanIdx = i
   }
   check('慢衰减长惯性：抬手后随即起弹（先随余势略探再回落），不再停在最大拉伸处干等惯性跑完',
-    dropIdx > 0 && dropIdx <= 10, { dropIdx, peakY: runningMax, decayAtTrigger: Math.pow(0.97, dropIdx) })
+    dropIdx > 0 && dropIdx <= 12, { dropIdx, peakY: runningMax, decayAtTrigger: Math.pow(0.97, dropIdx) })
   check('慢衰减长惯性：起弹后位移单调回落、后续尾波全部吞掉不回拉、流未结束就已归零',
-    dropIdx > 0 && !roseAfterDrop && allEaten && cleanIdx > dropIdx && cleanIdx < 44 && isClean(el),
+    dropIdx > 0 && !roseAfterDrop && allEaten && cleanIdx > dropIdx && cleanIdx < 48 && isClean(el),
     { roseAfterDrop, allEaten, cleanIdx })
   ovs.stopOverscroll()
 }
@@ -555,6 +555,57 @@ function makeScroller({ clientHeight = 400, scrollHeight = 1200, scrollTop = 0, 
     T.advance(600)
     check(`回弹只弹一次（${c.name}）：起弹后位移单调回落，不被噪声尾波再拉出去`, allPrevented && dropIdx > peakIdx && !rose, { peakIdx, dropIdx, rose, around: ys.slice(Math.max(0, peakIdx), peakIdx + 12).map(v => +v.toFixed(1)) })
     check(`回弹只弹一次（${c.name}）：回弹后归零、尾流全程不再拉起`, cleanIdx > dropIdx && tailZero && isClean(el), { cleanIdx, total: c.seq.length })
+    T.api.stopOverscroll()
+  }
+
+  // ⑤ 顶部起点重新起手：等幅连续拖拽，但事件间隔带真实抖动（0/6/16/17/32/33ms）。
+  //    旧逻辑用「幅度/间隔」算单格速度并和本段峰值比，15ms 与 17ms 的正常抖动就会被误判为惯性衰减：
+  //    手指还在拖时就提前起弹，吞掉后续拖动，原始过界速度还把位移甩到 70px 左右 → 手感“不对”。
+  {
+    const T = makeTimed()
+    const el = makeScroller({ scrollTop: 0, clientHeight: 129, scrollHeight: 7067, cls: 'wd-lit-anno-scroll wd-scroll' })
+    const gaps = [32, 6, 16, 17, 16, 33, 16, 16, 17, 16, 6]
+    const ys = []
+    let allPrevented = true
+    for (let i = 0; i <= gaps.length; i++) {
+      const ev = T.fire(el, -120); if (!ev.defaultPrevented) allPrevented = false
+      ys.push(yOf(el))
+      if (i < gaps.length) T.advance(gaps[i])
+    }
+    const want = Array.from({ length: gaps.length + 1 }, (_, i) => 6 * (i + 1))
+    check('顶部起手稳定等幅连拖（仅事件间隔抖动）：逐格线性跟手，不被误判成抬手提前起弹',
+      allPrevented && ys.every((y, i) => Math.abs(y - want[i]) <= 0.01) && el.classList.contains('is-overscroll'),
+      { ys })
+    T.advance(1200)
+    check('顶部起手等幅连拖：停手后正常回弹归零', isClean(el))
+    T.api.stopOverscroll()
+  }
+
+  // ⑥ 顶部起手主动拖拽：事件间隔抖动 + ±5% 单格幅度噪声，手指一直在拖 → 不能中途起弹，位移只能随拖动增加
+  {
+    const T = makeTimed()
+    const el = makeScroller({ scrollTop: 0, clientHeight: 129, scrollHeight: 7067, cls: 'wd-lit-anno-scroll wd-scroll' })
+    const gaps = [16, 16, 16, 33, 16, 16, 40, 16, 16, 33]
+    let total = 0
+    let allPrevented = true
+    let mono = true
+    let prev = 0
+    let mid = false
+    for (let i = 0; i < 32; i++) {
+      const d = 100 * (1 + 0.05 * Math.sin(i * 2.7 + 1.3))
+      total += d
+      const ev = T.fire(el, -d); if (!ev.defaultPrevented) allPrevented = false
+      const y = yOf(el)
+      if (y < prev - 0.01) mono = false
+      if (i < 31 && !el.classList.contains('is-overscroll')) mid = true
+      prev = y
+      T.advance(gaps[i % gaps.length])
+    }
+    const wantY = Math.round(total / 20)
+    check('顶部起手主动拖拽（间隔抖动 + ±5% 幅度噪声）：全程不提前起弹，位移随拖动单调累加',
+      allPrevented && mono && !mid && Math.abs(prev - wantY) <= 1, { finalY: prev, wantY })
+    T.advance(1000)
+    check('顶部起手主动拖拽：停手后正常回弹归零', isClean(el))
     T.api.stopOverscroll()
   }
 
