@@ -88,7 +88,8 @@ const ASSISTANT_MEMORY_KIND_OPTIONS = [
         if (!sameProject()) return
         st.workspace = reply.workspace
         st.streamingText = ''
-        st.scrollTop = 1e9
+        // 用户若在生成中上滚看历史（liveStick=false），回答收尾不再把人拽回底部；仍贴底时才落下到最新
+        if (st.liveStick !== false) st.scrollTop = 1e9
         if (aborted) { st.notice = '已停止生成（保留已生成的部分）'; return }
         {
           const notices = []

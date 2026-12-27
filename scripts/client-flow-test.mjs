@@ -1858,7 +1858,7 @@ const factorySrc = `
     ASSISTANT_PANE_LIMITS, ASSISTANT_OVERLAY_LIMITS, aiWidthPref, setAiWidth, aiPaneWidthPx, aiOverlayWidthPx, aiOverlayEditable,
     nudgeAiWidth, applyAiWidthChange, renderPaneSplitter, startAiOverlayResize, applyAiOverlayWidth, onAiOverlayHandleKey,
     assistantV2FillMarkdown, assistantV2MessageTextNode, assistantV2PaintLive, assistantV2ListStuck, aiMarkdownNodes, renderChatMarkdown, splitMdTopBlocks, assistantV2AtKeyOpensPicker,
-    assistantV2FillMarkdownStreaming, assistantV2RenderMessage, assistantV2TraceNode, assistantV2PaintTraceLiveNow, assistantV2SetScrollTop, assistantV2OnListScroll, assistantV2JumpToLatest, assistantV2PositionList, assistantV2StickNow,
+    assistantV2FillMarkdownStreaming, assistantV2RenderMessage, assistantV2TraceNode, assistantV2PaintTraceLiveNow, assistantV2SetScrollTop, assistantV2OnListScroll, assistantV2JumpToLatest, assistantV2PositionList, assistantV2StickNow, assistantV2SyncJumpPill,
     assistantPickerOpen, assistantPickerClose, assistantSourceOpen, assistantSourceClose, assistantSourceRepaint, assistantSourcePillNode, assistantSourceCount, assistantSourceBuildGroups, assistantSourceToggleItems, assistantScopePayload, assistantScopeSourceItems, assistantWritingContextItems, assistantWritingContextLabel, assistantAttachmentAdd, assistantAttachmentAddRef, assistantAttachmentAddExcerpt, assistantAttachmentRemoveAt, assistantAttachmentClear, assistantAttachmentChipsNode, assistantAttachmentFromRef, assistantAttachmentKey,
     assistantScopePreviewNode, assistantScopePreviewRetry, assistantScopeSchedulePreview, assistantScopeViewKey, assistantScopeAddPicked, assistantScopeRemove, assistantSourceNoteEligible, assistantSessionContextOptions, assistantInheritedSessionContext,
     assistantContextPresets, assistantPresetApply, assistantPresetSaveDialog, assistantPresetManageDialog, assistantPresetDelete,
@@ -8616,6 +8616,21 @@ function cardsBeforeProjects(home) {
     jumpList.scrollTop === 100 && client.assistantV2State.liveStick === false, jumpList.scrollTop)
   jumpPill.click()
   check('读感 A4：点「跳到最新」重新贴底并续跟', client.assistantV2State.liveStick === true && jumpList.scrollTop === 700 && !jumpPill.classList.contains('is-on'), jumpList.scrollTop)
+  // 生成结束后（busy 已清）用户还停在上面：这枚按钮继续亮着，不因生成结束就消失；回到底部才灭
+  client.assistantV2State.busy = ''
+  client.assistantV2State.liveStick = false
+  client.assistantV2SyncJumpPill(jumpList)
+  const pillAfterDone = jumpPill.classList.contains('is-on')
+  client.assistantV2State.liveStick = true
+  client.assistantV2SyncJumpPill(jumpList)
+  check('读感 A5：生成结束后停在原处时「跳到最新」仍然亮着，回到贴底才灭',
+    pillAfterDone && !jumpPill.classList.contains('is-on'))
+  // 回答落盘收尾：只有仍贴底才落到底部，用户已上滚看历史时不拽回；进入工作区默认从最新看起
+  const src19z1 = fs.readFileSync(path.join(root, 'src/client/19z1-ai-workspace.js'), 'utf8')
+  const src19zf = fs.readFileSync(path.join(root, 'src/client/19zf-ai-studio.js'), 'utf8')
+  check('读感 A6：回答收尾与进入工作区都按「贴底才落到底部」处理（用户上滚不再被拽回底部）',
+    /if \(st\.liveStick !== false\) st\.scrollTop = 1e9/.test(src19z1)
+      && /assistantV2State\.scrollTop = 1e9[\s\S]{0,80}assistantV2State\.liveStick = true/.test(src19zf))
 
   /* ── 读感 B：流式增量绘制，已完成的段落原地保留（生成中也能选中复制） ── */
   const mdBox = doc.createElement('div')

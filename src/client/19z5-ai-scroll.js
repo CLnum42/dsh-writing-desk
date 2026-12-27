@@ -67,11 +67,12 @@
       assistantV2SyncJumpPill(list)
     }
 
-    /** 「跳到最新」只在流式期间出现；按钮常驻 DOM，靠 class 显隐，避免滚动中再触发整树重绘。 */
+    /** 「跳到最新」：只要离开了底部（liveStick=false）就亮——生成中、生成完了都算（用户上滚看历史时不能被拽走）。
+     *  按钮常驻 DOM、只切 class 显隐，避免滚动中再触发整树重绘。 */
     function assistantV2SyncJumpPill(list) {
       const pill = list && list.querySelector ? list.querySelector('.wd-aw-st-jump') : null
       if (!pill) return
-      const on = assistantV2State.busy === 'send' && assistantV2State.liveStick === false
+      const on = assistantV2State.liveStick === false
       if (pill.classList) pill.classList.toggle('is-on', on)
     }
 

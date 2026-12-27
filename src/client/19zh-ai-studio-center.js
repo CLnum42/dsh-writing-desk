@@ -73,13 +73,11 @@
         ))
       }
       // 用户上滚看历史时给一个「跳到最新」：不抢滚动，但一键能回到生成中的那一行
-      if (st.busy === 'send') {
-        list.appendChild(h('button', {
-          class: 'wd-aw-st-jump' + (st.liveStick === false ? ' is-on' : ''), type: 'button', dataset: { awJumpLatest: '1' },
-          title: '回到正在生成的最新内容', 'aria-label': '跳到最新',
-          onClick: () => assistantV2JumpToLatest(),
-        }, '跳到最新 ↓'))
-      }
+      list.appendChild(h('button', {
+        class: 'wd-aw-st-jump' + (st.liveStick === false ? ' is-on' : ''), type: 'button', dataset: { awJumpLatest: '1' },
+        title: st.busy === 'send' ? '回到正在生成的最新内容' : '回到最新一条回答', 'aria-label': '跳到最新',
+        onClick: () => assistantV2JumpToLatest(),
+      }, '跳到最新 ↓'))
       return list
     }
 

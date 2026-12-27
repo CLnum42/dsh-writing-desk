@@ -51,6 +51,9 @@
       S.ui.awStudio.receiptMsgId = ''
       assistantV2State.cardStack = []
       assistantV2State.cardOrigin = ''
+      // 每次进入助手工作区都从最新一条看起（1e9 = 「到底」，由 assistantV2SetScrollTop 夹到真实高度）
+      assistantV2State.scrollTop = 1e9
+      assistantV2State.liveStick = true
       const pid = S.data.project.id
       render()
       if (assistantV2State.projectId !== pid || !assistantV2State.workspace) {
