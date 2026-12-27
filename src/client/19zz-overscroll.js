@@ -1,79 +1,88 @@
 /* ───────────────────────── 滚动回弹（rubber band） ─────────────────────────
-     * 桌面版 Chromium 只给「根滚动器」做橡皮筋：应用内部任何 overflow 容器滚到边界都是硬停。
-     * 这里用一个全局滚轮监听补上「跟手回弹」：
-     *   - 边界同向再滚（含触控板惯性）：不滚动内容，按阻尼位移整块容器。内部累计 raw 过界量，
-     *     显示位移 = max · tanh(raw / max)：起步 1:1 跟手，越拉越硬，渐近软上限（没有硬墙）；
-     *     max 随容器高度走（16%，夹在 28–92px），小面板不会一拉就弹一大截；
-     *   - 停手 70ms 立刻弹回：阻尼振子数值积分（w=18、zeta≈0.58）→ 约 0.13s 过零、约 10% 过冲、0.3s 归位；
-     *   - 位移只出现在「滚过头」的方向：还能滚的方向一律压回 0；反向滚先把拉伸收回，收完那一格不拦（交还原生）；
-     *   - 嵌套滚动：外层还能滚就交还原生滚动链；外内都滚不动时弹「最外层那个可滚容器」（不是里面的小代码块）；
-     *   - 文本输入框（textarea / input / select）里的滚轮不接管；捏合缩放（ctrl / meta + wheel）不接管；
-     *   - 根滚动器（body / html）不接，沿用系统自带橡皮筋。
+     * 桌面版 Chromium 只给「根滚动器」做橡皮筋，内部 overflow 容器滚到边界会硬停。
+     * 这里用全局滚轮监听给写作台所有内部滚动区补上统一、克制的边界回弹：
+     *   - 滚动容器本身与滚动条不动：只给容器加 .is-overscroll 并写 CSS 变量 --wd-overscroll-y，
+     *     由样式对直接子元素施加独立 translate（不进 --wd-t 的 transform 过渡，也不覆盖子元素自身 transform）；
+     *   - 跟手拉伸：显示位移 = max · tanh(raw / max)，起步接近 1:1、越拉越硬；软上限随容器高度 12%（32–72px）。
+     *     触控板小格原样跟手，鼠标大格（>8px 部分按 18% 折算）一格只拉约 20px，不一格拉满；
+     *   - 干净归位：停手 75ms（或检测到触控板惯性余波明显衰减）后用纯临界阻尼解析解归位（w=22，约 0.3s 回零），
+     *     不继承甩尾速度、严格单调收敛，绝不冲过 0 露反向空白；位移保留两位小数，不做整数取整避免小位移阶梯感；
+     *   - 惯性余波隔离：回弹期间与归位后 120ms 内，同一容器上同方向短间隔的小尾波拦下不叠加；反向滚按 1:1 像素收回拉伸，
+     *     收完那一格的剩余像素（dy - 原位移）直接补进 scrollTop，既不跳变也不丢滚动量；
+     *   - 弹谁：弹指针下「就近的那个写作台滚动容器」本身（内容超高的 overflow 容器，或带 .wd-scroll / data-scroll-key 的短列表），
+     *     内层列表到底只弹内层、不拉外层整页；自适应高度的 pre 代码块不截滚轮，继续交给外层正文；body/html 与宿主外层容器不接；
+     *   - 不接管 textarea / input / select 内滚轮、ctrl/meta 捏合缩放与系统「减少动态效果」模式。
      */
-    const OVS_GAIN = 0.6        // 滚轮量 → raw 过界量的起步比例（起步接近 1:1 跟手）
-    const OVS_KNEE = 12         // 单次滚轮量超过这个像素数后，超出部分只按 1/3 折算（触控板事件碎、鼠标一格很大）
-    const OVS_MIN_MAX = 28      // 软上限下限（px）：小容器也有一点弹性
-    const OVS_MAX_PX = 92       // 软上限上限（px）
-    const OVS_MAX_RATIO = 0.16  // 软上限占容器高度的比例
-    const OVS_HOLD = 70         // 停手判定（ms）：上一格滚轮到这时还没下一格就开始弹回
-    const OVS_W = 18            // 弹簧角频率（rad/s）
-    const OVS_ZETA = 0.58       // 阻尼比：欠阻尼 → 过零后约 10% 过冲，有「弹一下」但不晃
-    const OVS_V_MAX = 600       // 初速度上限（px/s），防止甩飞
+    const OVS_KNEE = 8          // 触控板小格（≤8px/次）1:1 跟手的拐点（px）
+    const OVS_TAIL_RATIO = 0.18 // 超过拐点的滚轮量折算比例（鼠标一格 100px → raw 约 24.6px）
+    const OVS_MIN_MAX = 32      // 软上限下限（px）
+    const OVS_MAX_PX = 72       // 软上限上限（px）
+    const OVS_MAX_RATIO = 0.12  // 软上限占容器高度的比例
+    const OVS_HOLD = 75         // 停手判定（ms）
+    const OVS_W = 22            // 临界阻尼角频率（rad/s），约 0.3s 收敛
+    const OVS_SETTLE_T = 0.36   // 临界阻尼解析解最长播放时间（s），到点精确归零
+    const OVS_BURST_GAP = 32    // 滚轮连发最大间隔（ms）：小于它视为同一段惯性流，大于它视为新手势
+    const OVS_REGRAB_MIN = 20   // 冷却期里幅度达到该值的滚轮视为用户主动再拉，立即退出冷却
+    const OVS_TAIL_GRACE = 120  // 归位完成后额外保留的尾波隔离时间（ms，固定不续期）
 
     let ovsEl = null            // 当前被拉伸的容器
-    let ovsY = 0                // 当前显示位移（px，正=下移）
-    let ovsRaw = 0              // 累计 raw 过界量（tanh 前的量；显示位移由它算出）
-    let ovsV = 0                // 当前速度（px/s）
+    let ovsY = 0                // 当前显示位移（px，正=下移/顶部拉伸）
+    let ovsRaw = 0              // 累计 raw 过界量（tanh 前）
     let ovsTop = 0              // 开始拉伸时的 scrollTop，用来识别「外部滚动」
-    let ovsBackup = ''          // 容器原有内联 transform
-    let ovsStamp = 0            // 上一次吸收滚轮的时间
-    let ovsIdleTimer = 0
-    let ovsFrame = 0
-    let ovsFrameAt = 0          // 上一帧时间（弹簧积分用）
+    let ovsStamp = 0            // 上一次吸收/吞掉滚轮的时间戳
+    let ovsIdleTimer = 0        // 停手定时器（非 0 表示仍在手指/主动拉动阶段）
+    let ovsFrame = 0            // 归位 rAF 句柄
+    let ovsTailHost = null      // 归位结束后仍处于尾波隔离期的容器（仅它自己受隔离，不殃及其他容器）
+    let ovsTailUntil = 0        // 尾波隔离截止时刻
+    let ovsPeakAbs = 0          // 本段拉动峰值（识别触控板惯性快速衰减）
+    let ovsPeakAt = 0           // 峰值出现时刻
 
-    /* 从事件目标向上找「当前真正能滚」的容器；body / html 交给系统。 */
+    function ovsNow() {
+      return typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now()
+    }
+
+    function ovsReducedMotion() {
+      try {
+        return !!(typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+      } catch { return false }
+    }
+
+    function ovsIsDeskNode(el) {
+      if (!el || typeof el.getAttribute !== 'function') return true
+      const cls = el.getAttribute('class') || ''
+      if (/(^|\s)wd-/.test(cls)) return true
+      return !!(typeof el.closest === 'function' && el.closest('.wd-app'))
+    }
+
+    function ovsExplicitScroller(el) {
+      if (el.hasAttribute && el.hasAttribute('data-scroll-key')) return true
+      return !!(el.classList && typeof el.classList.contains === 'function' && el.classList.contains('wd-scroll'))
+    }
+
+    /* 从事件目标向上找就近的写作台纵向滚动容器：内容超高的 overflow 容器，或显式滚动列表（短内容也可回弹）。
+     * 自适应高度、并未溢出的 pre / div（overflow:auto 但不滚动）跳过，把滚轮留给外层正文。 */
     function ovsScrollHost(node) {
       let el = node && node.nodeType === 1 ? node : (node && node.parentElement) || null
       while (el && el.nodeType === 1 && el !== document.body && el !== document.documentElement) {
-        if (el.clientHeight > 0 && el.scrollHeight - el.clientHeight > 1) {
+        if (el.clientHeight > 0) {
           const oy = getComputedStyle(el).overflowY
-          if (oy === 'auto' || oy === 'scroll' || oy === 'overlay') return el
+          if (oy === 'auto' || oy === 'scroll' || oy === 'overlay') {
+            const overflows = el.scrollHeight - el.clientHeight > 1
+            if (overflows || ovsExplicitScroller(el)) return ovsIsDeskNode(el) ? el : null
+          }
         }
         el = el.parentElement
       }
       return null
     }
 
-    /* 该方向上外层还有能滚的容器 → 返回 null（交还原生滚动链）；
-     * 外层也都滚不动 → 返回「最外层那个可滚容器」，回弹由它来弹（弹整块列表，不弹里面的小代码块）。 */
-    function ovsBounceHost(el, down) {
-      let outer = el
-      let p = el && el.parentElement
-      while (p && p.nodeType === 1 && p !== document.body && p !== document.documentElement) {
-        if (p.clientHeight > 0 && p.scrollHeight - p.clientHeight > 1) {
-          const oy = getComputedStyle(p).overflowY
-          if (oy === 'auto' || oy === 'scroll' || oy === 'overlay') {
-            const canMove = down
-              ? p.scrollTop + p.clientHeight < p.scrollHeight - 1
-              : p.scrollTop > 0.5
-            if (canMove) return null
-            outer = p
-          }
-        }
-        p = p.parentElement
-      }
-      return outer
-    }
-
-    /* 单次滚轮量 → 过界量的折算：触控板每次只有几像素（照原样线性跟手），
-     * 鼠标一格 100~120px（超出拐点的部分压缩到 1/3），避免一格就拉满、看起来像跳动而不是回弹。 */
+    /* 单次滚轮量折算：小格照原样（1:1 跟手），大格只取超出拐点部分的 18%。 */
     function ovsPullCurve(dy) {
       const a = Math.abs(dy)
-      const pull = Math.min(a, OVS_KNEE) + Math.max(0, a - OVS_KNEE) / 3
+      const pull = Math.min(a, OVS_KNEE) + Math.max(0, a - OVS_KNEE) * OVS_TAIL_RATIO
       return dy < 0 ? -pull : pull
     }
 
-    /* 滚轮量归一化：行 / 页模式换算成像素，否则不同设备手感差一个量级。 */
     function ovsWheelDelta(e) {
       const dy = Number(e && e.deltaY) || 0
       if (!dy) return 0
@@ -81,17 +90,11 @@
       return dy * unit
     }
 
-    function ovsNow() {
-      return typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now()
-    }
-
-    /* 软上限：随容器高度缩放（16%，夹在 28–92px）。 */
     function ovsMaxStretch(el) {
       const h = Number(el && el.clientHeight) || 0
       return Math.max(OVS_MIN_MAX, Math.min(OVS_MAX_PX, Math.round(h * OVS_MAX_RATIO)))
     }
 
-    /* raw 过界量 ↔ 显示位移（tanh 软饱和：起步斜率 1，越接近上限越拉不动）。 */
     function ovsDisplay(raw, max) {
       return max * Math.tanh(raw / max)
     }
@@ -103,136 +106,181 @@
     function ovsPaint() {
       const el = ovsEl
       if (!el || !el.isConnected) return
-      if (!ovsY) {
-        el.style.transform = ovsBackup
+      if (Math.abs(ovsY) < 0.05) {
         el.classList.remove('is-overscroll')
+        if (el.style.removeProperty) el.style.removeProperty('--wd-overscroll-y')
         return
       }
-      // 取整像素：文字在非整数偏移下会发虚，回弹位移本身不大，取整不影响手感
       el.classList.add('is-overscroll')
-      el.style.transform = 'translate3d(0,' + Math.round(ovsY) + 'px,0)'
+      if (el.style.setProperty) el.style.setProperty('--wd-overscroll-y', (Math.round(ovsY * 100) / 100) + 'px')
     }
 
-    /* 立刻归位（换容器 / 卸载 / 外部滚动 / 反向收完）：不留残余位移和监听。 */
-    function stopOverscroll() {
+    /* 立刻归位：只清理我们自己写的类与 CSS 变量，从不改容器的 style.transform（滚动条与容器框不动）。
+     * keepTail=true 仅用于回弹动画自然播完：保留刚设置的尾波隔离窗口。 */
+    function stopOverscroll(keepTail = false) {
       clearTimeout(ovsIdleTimer)
       ovsIdleTimer = 0
       if (ovsFrame) { try { cancelAnimationFrame(ovsFrame) } catch { /* ignore */ } ovsFrame = 0 }
       const el = ovsEl
       ovsY = 0
       ovsRaw = 0
-      ovsV = 0
-      if (el && el.isConnected) {
+      if (el) {
         try {
-          el.style.transform = ovsBackup
           el.classList.remove('is-overscroll')
+          if (el.style.removeProperty) el.style.removeProperty('--wd-overscroll-y')
         } catch { /* ignore */ }
       }
       ovsEl = null
-      ovsBackup = ''
+      ovsPeakAbs = 0
+      ovsPeakAt = 0
+      if (!keepTail) {
+        ovsTailHost = null
+        ovsTailUntil = 0
+        ovsStamp = 0
+      }
     }
 
-    /* 弹回：停手后从当前位移 + 速度起算的阻尼振子（半隐式欧拉，逐帧积分）。
-     * 比旧版「等 110ms 再走解析解」更快接手：过零约 0.13s、过冲约 10%、0.3s 左右归位。 */
+    /* 纯临界阻尼解析解 y(t) = y0·(1 + w·t)·e^(-w·t)：初速度取 0，严格单调回零，永不越过 0。 */
     function springOverscroll() {
       clearTimeout(ovsIdleTimer)
       ovsIdleTimer = 0
+      if (ovsFrame) { try { cancelAnimationFrame(ovsFrame) } catch { /* ignore */ } ovsFrame = 0 }
       const el = ovsEl
-      if (!el || !el.isConnected) { stopOverscroll(); return }
-      if (!ovsY && Math.abs(ovsV) < 40) { stopOverscroll(); return }
-      ovsFrameAt = ovsNow()
+      if (!el || !el.isConnected || Math.abs(ovsY) < 0.1) { stopOverscroll(); return }
+      const y0 = ovsY
+      const w = OVS_W
+      const startAt = ovsNow()
+      const finish = () => {
+        ovsTailHost = el
+        ovsTailUntil = ovsNow() + OVS_TAIL_GRACE
+        stopOverscroll(true)
+      }
       const frame = () => {
         ovsFrame = 0
         if (ovsEl !== el || !el.isConnected) { stopOverscroll(); return }
-        const now = ovsNow()
-        const dt = Math.min(0.032, Math.max(0.001, (now - ovsFrameAt) / 1000))
-        ovsFrameAt = now
-        const max = ovsMaxStretch(el)
-        // 半隐式欧拉：先更新速度，再用新速度推进位置
-        const a = -OVS_W * OVS_W * ovsY - 2 * OVS_ZETA * OVS_W * ovsV
-        ovsV += a * dt
-        ovsY += ovsV * dt
-        if (ovsY > max) { ovsY = max; if (ovsV > 0) ovsV = 0 }
-        if (ovsY < -max) { ovsY = -max; if (ovsV < 0) ovsV = 0 }
-        // 收尾：贴近 0 且速度很小 → 直接抹平，避免无限动画
-        if (Math.abs(ovsY) < 0.35 && Math.abs(ovsV) < 30) { stopOverscroll(); return }
+        const t = Math.min(0.5, Math.max(0, (ovsNow() - startAt) / 1000))
+        const y = y0 * (1 + w * t) * Math.exp(-w * t)
+        if (t >= OVS_SETTLE_T || Math.abs(y) < 0.12) {
+          finish()
+          return
+        }
+        ovsY = y
         ovsPaint()
         ovsFrame = requestAnimationFrame(frame)
       }
       ovsFrame = requestAnimationFrame(frame)
     }
 
-    /* 吸收一次滚轮：raw 过界量累加，显示位移按 tanh 软饱和。
-     * 返回 false = 这一格把拉伸反向收完了：已归位、不拦，余量交还原生滚动。 */
-    function absorbOverscroll(host, dy) {
-      const now = ovsNow()
+    /* 吸收一次滚轮（仅在外层确认边界或已有拉伸时调用）；返回 true 表示应 preventDefault。 */
+    function absorbOverscroll(host, dy, now) {
       if (ovsEl !== host) {
         stopOverscroll()
         ovsEl = host
-        ovsBackup = (host.style && host.style.transform) || ''
         ovsTop = host.scrollTop
       }
+      const wasSpring = !!ovsFrame
       if (ovsFrame) { try { cancelAnimationFrame(ovsFrame) } catch { /* ignore */ } ovsFrame = 0 }
-      const max = ovsMaxStretch(host)
-      // 弹簧已经接管（停手定时器已清）时又被滚轮接住：把当前显示位移换算回 raw，接着拉
-      if (!ovsIdleTimer) ovsRaw = ovsRawOf(ovsY, max)
-      const was = ovsY
-      const raw = ovsRaw - ovsPullCurve(dy) * OVS_GAIN
-      // 反向把拉伸收完 → 归零，这一格不拦
-      if (ovsRaw !== 0 && raw * ovsRaw <= 0) { stopOverscroll(); return false }
-      let next = ovsDisplay(raw, max)
-      const canUp = host.scrollTop > 0.5
-      const canDown = host.scrollTop + host.clientHeight < host.scrollHeight - 1
-      // 只在「滚过头」的方向留位移：还能滚的方向一律压回 0
-      if (canUp && next > 0) next = 0
-      if (canDown && next < 0) next = 0
-      const dt = Math.max(8, now - ovsStamp) / 1000
-      const vNow = (next - was) / dt
-      ovsV = Math.max(-OVS_V_MAX, Math.min(OVS_V_MAX, ovsV * 0.4 + vNow * 0.6))
-      ovsRaw = next === 0 ? 0 : raw
-      ovsStamp = now
-      ovsY = next
-      ovsPaint()
       clearTimeout(ovsIdleTimer)
+      ovsIdleTimer = 0
+      const max = ovsMaxStretch(host)
+
+      // 反向收回：1:1 像素抵消当前显示位移，收完那一格的剩余像素直接补进 scrollTop
+      if ((ovsY > 0 && dy > 0) || (ovsY < 0 && dy < 0)) {
+        const next = ovsY - dy
+        if (next === 0 || (next > 0) !== (ovsY > 0) || Math.abs(next) < 0.25) {
+          const remainDy = dy - ovsY
+          stopOverscroll()
+          if (Math.abs(remainDy) > 0.01) {
+            const maxScroll = Math.max(0, host.scrollHeight - host.clientHeight)
+            host.scrollTop = Math.max(0, Math.min(maxScroll, host.scrollTop + remainDy))
+          }
+          return true
+        }
+        ovsY = next
+        ovsRaw = ovsRawOf(next, max)
+      } else {
+        // 同向拉伸（或从归位动画中被接手）：raw 累计后过 tanh 软饱和，起步不跳变
+        const baseRaw = wasSpring ? ovsRawOf(ovsY, max) : ovsRaw
+        const nextRaw = baseRaw - ovsPullCurve(dy)
+        let next = ovsDisplay(nextRaw, max)
+        const canUp = host.scrollTop > 0.5
+        const canDown = host.scrollTop + host.clientHeight < host.scrollHeight - 1
+        // 只在「滚过头」的方向留位移：还能滚的方向一律压回 0
+        if (canUp && next > 0) next = 0
+        if (canDown && next < 0) next = 0
+        ovsY = next
+        ovsRaw = next === 0 ? 0 : nextRaw
+      }
+      ovsStamp = now
+      if (Math.abs(ovsY) < 0.05) {
+        stopOverscroll()
+        return true
+      }
+      ovsPaint()
       ovsIdleTimer = setTimeout(springOverscroll, OVS_HOLD)
       return true
     }
 
-    /* 滚轮入口：必须挂在 document 捕获阶段且 passive:false，才拦得住原生滚动。 */
+    /* 滚轮入口：document 捕获阶段 + passive:false。 */
     function onOverscrollWheel(e) {
-      if (!e || e.ctrlKey || e.metaKey || e.defaultPrevented) return   // 触控板捏合缩放（ctrl+wheel）不接管
+      if (!e || e.ctrlKey || e.metaKey || e.defaultPrevented) return
+      if (ovsReducedMotion()) { if (ovsEl) stopOverscroll(); return }
       const dy = ovsWheelDelta(e)
       if (!dy) return
       const tgt = e.target
-      // 文本输入框自己滚：不接管（不弹输入框）
       if (tgt && typeof tgt.closest === 'function' && tgt.closest('textarea, input, select')) {
         if (ovsEl) stopOverscroll()
         return
       }
       const src = ovsScrollHost(tgt)
       if (!src) { if (ovsEl) stopOverscroll(); return }
-      const atTop = src.scrollTop <= 0.5
-      const atBottom = src.scrollTop + src.clientHeight >= src.scrollHeight - 1
-      const live = !!ovsEl && Math.abs(ovsY) > 0.01 && (ovsEl === src || (typeof ovsEl.contains === 'function' && ovsEl.contains(src)))
-      // 弹的是外层、而滚轮落在里面一个还能原生滚的容器上 → 先归位，交还原生滚动
-      if (live && ovsEl !== src && !((dy < 0 && atTop) || (dy > 0 && atBottom))) {
-        stopOverscroll()
+      if (ovsEl && ovsEl !== src) stopOverscroll()
+
+      const now = ovsNow()
+      const canUp = src.scrollTop > 0.5
+      const canDown = src.scrollTop + src.clientHeight < src.scrollHeight - 1
+      const atEdge = (dy < 0 && !canUp) || (dy > 0 && !canDown)
+      const hasStretch = !!ovsEl && Math.abs(ovsY) > 0.01
+      const samePullAsStretch = hasStretch && ((ovsY > 0 && dy < 0) || (ovsY < 0 && dy > 0))
+      const samePullAtEdge = !hasStretch && atEdge
+      const gap = ovsStamp ? Math.max(0, now - ovsStamp) : 999
+      const a = Math.abs(dy)
+      const springRunning = !ovsIdleTimer && !!ovsFrame && ovsEl === src
+      const inGrace = ovsTailHost === src && ovsTailUntil > now
+
+      // 惯性尾波隔离：仅作用于「正在回弹的同一容器」或其归位后 120ms，不殃及别的容器
+      if ((springRunning || inGrace) && (samePullAsStretch || samePullAtEdge)) {
+        if (gap < OVS_BURST_GAP && a < OVS_REGRAB_MIN) {
+          if (e.cancelable) e.preventDefault()
+          ovsStamp = now
+          return
+        }
+        ovsTailUntil = 0
+      }
+
+      if (!atEdge && !hasStretch) return
+
+      // 同向拉伸（或未拉伸但在边界同向）：累计拉动，并识别触控板惯性快速衰减
+      // 注意：新宿主的 absorbOverscroll 内部会 stopOverscroll 清模块态，峰值先在局部变量算好再写回
+      if (samePullAsStretch || (!hasStretch && atEdge)) {
+        const sameSession = !!ovsEl && now - ovsPeakAt <= 120
+        const sessPeak = sameSession ? Math.max(ovsPeakAbs, a) : a
+        const sessPeakAt = sameSession ? ovsPeakAt : now
+        const decayedFling = sameSession && (now - sessPeakAt) >= 70 && sessPeak >= 14 && a <= sessPeak * 0.42
+        absorbOverscroll(src, dy, now)
+        if (ovsEl) { ovsPeakAbs = sessPeak; ovsPeakAt = sessPeakAt }
+        if (decayedFling && ovsEl) springOverscroll()
+        if (e.cancelable) e.preventDefault()
         return
       }
-      // 不在边界（也没有正在进行的拉伸）→ 完全交给原生滚动
-      if (!live && !((dy < 0 && atTop) || (dy > 0 && atBottom))) {
-        if (ovsEl && ovsEl !== src) stopOverscroll()
+
+      // 反向滚：先 1:1 像素收回拉伸，收完格余量已在 absorbOverscroll 内补滚并 preventDefault
+      if (hasStretch) {
+        if (absorbOverscroll(src, dy, now) && e.cancelable) e.preventDefault()
         return
       }
-      let host = live ? ovsEl : src
-      if (!live) {
-        // 外层还有能滚的 → 原生滚动链；全滚不动 → 回弹最外层那个滚动容器
-        const bounce = ovsBounceHost(src, dy > 0)
-        if (!bounce) { if (ovsEl && ovsEl !== src) stopOverscroll(); return }
-        host = bounce
-      }
-      if (!absorbOverscroll(host, dy)) return
-      if (e.cancelable) e.preventDefault()
+      if (!atEdge) return
+      if (absorbOverscroll(src, dy, now) && e.cancelable) e.preventDefault()
     }
 
     /* 位移期间容器的 scrollTop 被外部改了（拖滚动条 / 键盘 / 程序滚动）→ 立即归位，避免错位。 */

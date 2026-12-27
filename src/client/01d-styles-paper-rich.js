@@ -2909,13 +2909,18 @@ html[lang="en"] .wd-modal textarea { font-family: -apple-system, BlinkMacSystemF
 .wd-cite-item.wd-rp-card .wd-cite-toggle { padding: var(--wd-s-u6) var(--wd-s-3); font-size: var(--wd-fs-pane); }
 
 /* ═══ 本轮统一：滚动边界回弹 / 右栏节奏 / 目录左栏视觉 ═══ */
-/* 滚动回弹：桌面版 Chromium 只给根滚动器做橡皮筋，内部容器滚到边界会硬停；overscroll-behavior 只影响
- * 滚动链接与下拉刷新提示，不会产生跟手位移，所以回弹改由 19zz-overscroll.js 在滚到边界时用 transform 施加。
- * 这里只负责解除 contain（避免滚动链在边界处被截断）和给拉伸中的容器提升合成层。 */
+/* 滚动回弹：回弹只位移「内容子元素」，滚动容器与滚动条始终固定在原位。
+ * 用独立 CSS translate 属性（不受 --wd-t 里 transform 过渡拖累，也不覆盖子元素自身的 transform），
+ * 不写死作用域在 .wd-app 内：挂在 body 上的弹窗 / 抽屉 / 浮层滚动区共用同一套回弹。 */
 .wd-app .wd-scroll, .wd-app .wd-tree, .wd-app .wd-paper-scroll, .wd-app .wd-body-scroll, .wd-app .wd-plan-paper,
 .wd-app .wd-org-list, .wd-app .wd-lit-anno-scroll, .wd-app .wd-lit-results, .wd-app .wd-rp-scroll,
 .wd-app .wd-settings-panel, .wd-app .wd-aw-src-body { overscroll-behavior: auto; }
-.wd-app .is-overscroll { will-change: transform; }
+.is-overscroll { overscroll-behavior-y: none; --wd-overscroll-y: 0px; }
+.is-overscroll > * { translate: 0 var(--wd-overscroll-y, 0px); will-change: transform; }
+.wd-paper-scroll.is-overscroll,
+.wd-body-scroll.is-overscroll { scrollbar-color: var(--wd-border) transparent; }
+.wd-paper-scroll.is-overscroll::-webkit-scrollbar-thumb,
+.wd-body-scroll.is-overscroll::-webkit-scrollbar-thumb { background: var(--wd-border); background-clip: padding-box; }
 
 /* 右栏统一节奏：栏头 12 / 12 / 8；页签与工具行左右各 12、底部 8；滚动列表左右 12；卡片纵向间距 8。 */
 .wd-mat-head.wd-side-head.wd-pane-head-u,

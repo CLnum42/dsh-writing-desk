@@ -257,8 +257,10 @@ function check(name, cond, extra) {
         && /document\.addEventListener\('scroll', onOverscrollScroll, true\)/.test(ovs)
         && /document\.removeEventListener\('scroll', onOverscrollScroll, true\)/.test(ovs)
         && /stopOverscroll\(\)\n\s*\/\/ 助手全屏工作台/.test(mountSrc.replace(/\r/g, '')))
-    check('滚动回弹：拉伸期间提升合成层，位移只在 .is-overscroll 上（样式与模块同一开关）',
-      /\.wd-app \.is-overscroll \{ will-change: transform; \}/.test(css4) && /classList\.add\('is-overscroll'\)/.test(ovs) && /classList\.remove\('is-overscroll'\)/.test(ovs))
+    check('滚动回弹：位移只落在内容子元素的独立 translate 上（滚动容器与滚动条不动、不改 style.transform，全局生效含 body 弹层）',
+      /\.is-overscroll > \* \{ translate: 0 var\(--wd-overscroll-y, 0px\); will-change: transform; \}/.test(css4)
+        && /style\.setProperty\('--wd-overscroll-y'/.test(ovs) && !/style\.transform\s*=/.test(ovs)
+        && /classList\.add\('is-overscroll'\)/.test(ovs) && /classList\.remove\('is-overscroll'\)/.test(ovs))
     /* 目录左栏滚动条：11px 槽 + 55/68/85 三档拇指，三个左栏（② 大纲 / ③ 章节 / ④ 全稿）共用 */
     check('目录左栏：滚动条常显（11px 槽 / 55→68→85 三档拇指 / gutter 稳定），②③④ 三个目录树共用同一套',
       /\.wd-outline \.wd-tree, \.wd-org-outline \.wd-tree \{[^}]*overflow-y: auto; scrollbar-gutter: stable/.test(css4)

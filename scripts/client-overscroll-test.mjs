@@ -1,15 +1,12 @@
 // 滚动回弹（rubber band）行为测试（纯 Node，无需浏览器）：
-// 把 src/client/19zz-overscroll.js 装进一个最小假 DOM（可滚容器 / 滚轮事件 / rAF 队列）里，
-// 直接驱动滚轮与弹簧动画，覆盖：
-//   1) 边界同向滚：拦下原生滚动（preventDefault）并产生位移，位移只朝「滚过头」的方向；
-//   2) 未到边界：一律不拦不改，正常滚动不受影响；
-//   3) 越拉越硬：tanh 软饱和（没有硬墙），软上限随容器高度缩放（16%，夹在 28–92px）；
-//   4) 反向滚：先把拉伸收回 0（仍拦），归零的那一格立刻交还原生滚动（不再拦）；
-//   5) 嵌套：外层还能滚走原生滚动链；都滚不动时弹「最外层那个可滚容器」；
-//   6) 停手后：阻尼弹簧把位移收回 0（有过冲、约 0.3s 归位），并清掉内联 transform 与 .is-overscroll；
-//   7) 位移期间容器被外部滚动（拖滚动条 / 键盘）：立刻归位；
-//   8) 挂载 / 卸载：滚轮监听挂在 document 捕获阶段且 passive:false，卸载后全部摘除并归位；
-//   9) 文本输入框（textarea）里的滚轮不接管；捏合缩放不接管。
+// 把 src/client/19zz-overscroll.js 装进最小假 DOM（可滚容器 / 滚轮事件 / rAF 队列）里直接驱动，覆盖：
+//   1) 只位移内容（写 --wd-overscroll-y + .is-overscroll），从不改滚动容器 style.transform（滚动条与框不动）；
+//   2) 未到底/顶：不拦不改；触控板小格起步近 1:1、鼠标大格一格不过猛、tanh 软上限 32–72px；
+//   3) 反向滚先收回拉伸，收完格按比例把剩余滚轮量手动补进 scrollTop（无跳变、不丢滚动）；
+//   4) 嵌套：内层到底只弹内层不拉外层；未溢出的 pre 不截滚轮；显式短列表（.wd-scroll）可回弹；宿主外层容器不接；
+//   5) 临界阻尼归位：全程不冲过 0 产生反向空白，保留小数位移，约 0.3s 干净归位并清掉类与变量；
+//   6) 触控板惯性尾波：衰减到峰值低比例时提前归位，冷却窗内同向小尾波被吞掉不二次拉伸；间隔拉开的新手势可立即再拉；
+//   7) 外部滚动 / 切换容器 / 卸载立即归位；表单输入框、捏合缩放、系统减少动态效果不接管。
 //
 // 运行：node scripts/client-overscroll-test.mjs
 import fs from 'node:fs'
@@ -30,14 +27,20 @@ function check(name, cond, extra) {
 
 /* ── 假 DOM ── */
 class FakeEl {
-  constructor(tag = 'div', cls = '', overflowY = 'visible') {
+  constructor(tag = 'div', cls = 'wd-box', overflowY = 'visible') {
     this.nodeType = 1
     this.tagName = tag.toUpperCase()
     this.className = cls
     this.overflowY = overflowY
-    this.style = { transform: '' }
+    this._props = new Map()
+    this.style = {
+      transform: '',
+      setProperty: (k, v) => { this._props.set(k, String(v)) },
+      getPropertyValue: k => this._props.get(k) || '',
+      removeProperty: k => { this._props.delete(k) },
+    }
     this.clientHeight = 400
-    this.scrollHeight = 400
+    this.scrollHeight = 1200
     this.scrollTop = 0
     this.parentElement = null
     this.isConnected = true
@@ -47,15 +50,22 @@ class FakeEl {
       remove: c => { this._classes.delete(c) },
       contains: c => this._classes.has(c),
     }
+    this.closest = sel => {
+      if (sel === '.wd-app') return this._inDesk ? this : null
+      if (sel === 'textarea, input, select') return /^(TEXTAREA|INPUT|SELECT)$/.test(this.tagName) ? this : null
+      return null
+    }
   }
-  get classListArr() { return [...this._classes] }
+  getAttribute(name) { return name === 'class' ? this.className : null }
+  hasAttribute(name) { return name === 'data-scroll-key' ? !!this._scrollKey : false }
 }
 
 const frameQueue = []
-let fakeNow = 0
+let fakeNow = 10000 // 故意从非 0 起步：验证首格 dt 不受页面已运行时长影响
+let reducedMotion = false
 const documentStub = {
-  body: new FakeEl('body'),
-  documentElement: new FakeEl('html'),
+  body: new FakeEl('body', ''),
+  documentElement: new FakeEl('html', ''),
   _wheel: [],
   _scroll: [],
   addEventListener(type, fn, opts) {
@@ -69,28 +79,24 @@ const documentStub = {
     if (type === 'scroll') documentStub._scroll = documentStub._scroll.filter(h => !(h.fn === fn && h.capture === capture))
   },
 }
-
-const sandboxGlobals = {
-  document: documentStub,
-  getComputedStyle: el => ({ overflowY: el.overflowY || 'visible' }),
-  requestAnimationFrame: fn => { frameQueue.push(fn); return frameQueue.length },
-  cancelAnimationFrame: id => { if (id > 0) frameQueue[id - 1] = null },
-  performance: { now: () => fakeNow },
-  setTimeout: (fn, ms) => setTimeout(fn, ms),
-  clearTimeout: id => clearTimeout(id),
+const windowStub = {
+  matchMedia: q => ({ matches: /prefers-reduced-motion/.test(q) ? reducedMotion : false }),
 }
 
-/* 把模块源码装进一个函数作用域，暴露内部实现给测试（源码本身仍是一段普通声明）。 */
 const factory = new Function(
-  'document', 'getComputedStyle', 'requestAnimationFrame', 'cancelAnimationFrame', 'performance',
-  src + '\nreturn { onOverscrollWheel, onOverscrollScroll, springOverscroll, stopOverscroll, ovsScrollHost, mountOverscroll, unmountOverscroll };',
+  'document', 'window', 'getComputedStyle', 'requestAnimationFrame', 'cancelAnimationFrame', 'performance',
+  'setTimeout', 'clearTimeout',
+  src + '\nreturn { onOverscrollWheel, onOverscrollScroll, springOverscroll, stopOverscroll, ovsScrollHost, ovsMaxStretch, mountOverscroll, unmountOverscroll };',
 )
 const ovs = factory(
-  sandboxGlobals.document, sandboxGlobals.getComputedStyle, sandboxGlobals.requestAnimationFrame,
-  sandboxGlobals.cancelAnimationFrame, sandboxGlobals.performance,
+  documentStub, windowStub, el => ({ overflowY: el.overflowY || 'visible' }),
+  fn => { frameQueue.push(fn); return frameQueue.length },
+  id => { if (id > 0) frameQueue[id - 1] = null },
+  { now: () => fakeNow },
+  (fn, ms) => setTimeout(fn, ms),
+  id => clearTimeout(id),
 )
 
-/* 跑 N 帧动画（每帧推进 16ms），用于观察弹簧归位。 */
 function runFrames(n = 1, step = 16) {
   for (let i = 0; i < n; i++) {
     fakeNow += step
@@ -98,175 +104,234 @@ function runFrames(n = 1, step = 16) {
     for (const fn of batch) fn()
   }
 }
-
+function yOf(el) {
+  const v = parseFloat(el.style.getPropertyValue('--wd-overscroll-y'))
+  return Number.isFinite(v) ? v : 0
+}
+function isClean(el) {
+  return !el.classList.contains('is-overscroll') && el.style.getPropertyValue('--wd-overscroll-y') === ''
+}
 function wheelEvent(target, deltaY, extra = {}) {
   return { target, deltaY, deltaMode: 0, ctrlKey: false, metaKey: false, cancelable: true, defaultPrevented: false,
     preventDefault() { this.defaultPrevented = true }, ...extra }
 }
-
-function makeScroller({ clientHeight = 400, scrollHeight = 1200, scrollTop = 0, cls = 'wd-tree', overflowY = 'auto' } = {}) {
-  const el = new FakeEl('div', cls, overflowY)
+function pull(el, dy, step = 16) {
+  fakeNow += step
+  const ev = wheelEvent(el, dy)
+  ovs.onOverscrollWheel(ev)
+  return ev
+}
+function makeScroller({ clientHeight = 400, scrollHeight = 1200, scrollTop = 0, cls = 'wd-tree', overflowY = 'auto', tag = 'div' } = {}) {
+  const el = new FakeEl(tag, cls, overflowY)
   el.clientHeight = clientHeight
   el.scrollHeight = scrollHeight
   el.scrollTop = scrollTop
   return el
 }
 
-/* ───────── 1) 边界同向滚：拦下并产生位移 ───────── */
+/* ───────── 1) 只动内容位移，容器 transform 与滚动条不动 ───────── */
 {
   const el = makeScroller({ scrollTop: 0 })
-  const ev = wheelEvent(el, -120)
-  ovs.onOverscrollWheel(ev)
-  check('到顶部后继续向上滚：拦下原生滚动（preventDefault）', ev.defaultPrevented === true)
-  check('到顶部后继续向上滚：容器被向下拉伸（translate3d 正位移）',
-    /^translate3d\(0,\d+px,0\)$/.test(el.style.transform) && Number(el.style.transform.match(/,(-?\d+)px/)[1]) > 0, el.style.transform)
-  check('拉伸期间加 .is-overscroll（合成层 + 样式联动）', el.classList.contains('is-overscroll'))
-  check('拉伸不改变容器 scrollTop（内容位置只靠 transform）', el.scrollTop === 0)
+  el.style.transform = 'scale(1)' // 容器自身若已有 transform 也绝不能被覆盖
+  const ev = pull(el, -100)
+  check('顶部同向再滚：preventDefault 拦下原生硬停', ev.defaultPrevented === true)
+  check('顶部上拉：--wd-overscroll-y 为正位移，直接子元素由 CSS translate 承载',
+    yOf(el) > 0 && el.classList.contains('is-overscroll'), el.style.getPropertyValue('--wd-overscroll-y'))
+  check('容器自身 style.transform 完全不被改写（滚动条跟着容器框固定）', el.style.transform === 'scale(1)')
+  check('拉伸不改变 scrollTop', el.scrollTop === 0)
   ovs.stopOverscroll()
-  check('归位后清掉内联 transform 与 .is-overscroll', el.style.transform === '' && !el.classList.contains('is-overscroll'))
+  check('stopOverscroll 后变量与类清空、原 transform 保留', isClean(el) && el.style.transform === 'scale(1)')
 }
 
-/* ───────── 2) 未到边界：不管 ───────── */
+/* ───────── 2) 未到边界 / 手感曲线 / 软上限 ───────── */
 {
   const el = makeScroller({ scrollTop: 300 })
-  const ev = wheelEvent(el, -120)
-  ovs.onOverscrollWheel(ev)
-  check('未到边界时向上滚：不拦（preventDefault 未被调用）', ev.defaultPrevented === false)
-  check('未到边界时向上滚：不动 transform', el.style.transform === '' && !el.classList.contains('is-overscroll'))
-  const ev2 = wheelEvent(el, 120)
-  ovs.onOverscrollWheel(ev2)
-  check('未到边界时向下滚同样不拦', ev2.defaultPrevented === false)
-}
+  const up = pull(el, -120)
+  const down = pull(el, 120)
+  check('未到边界：上下滚都不拦也不加位移', !up.defaultPrevented && !down.defaultPrevented && isClean(el))
 
-/* ───────── 3) 越拉越硬 + 上限 ───────── */
-{
-  const el = makeScroller({ scrollTop: 0 })
-  const first = wheelEvent(el, -100)
-  ovs.onOverscrollWheel(first)
-  const y1 = Math.abs(Number(el.style.transform.match(/,(-?\d+)px/)[1]))
-  let last = el.style.transform
-  for (let i = 0; i < 40; i++) { ovs.onOverscrollWheel(wheelEvent(el, -100)); last = el.style.transform }
-  const yMax = Math.abs(Number(last.match(/,(-?\d+)px/)[1]))
-  check('同样滚轮量在接近上限时位移变小（越拉越硬）', yMax - y1 < first ? true : (yMax - y1) / 40 < y1, { y1, yMax })
-  check('总位移有软上限（400px 高容器 → 64px，不超过 92px）', yMax <= 64 && yMax <= 92, yMax)
-  // 软上限随容器高度走：200px 高的小面板上限 32px，不会一拉就弹一大截
+  const track = makeScroller({ scrollTop: 0, clientHeight: 400 })
+  pull(track, -6)
+  const trackY = yOf(track) // 400px 容器软上限 48，6px raw → 约 5.9px
+  check('触控板小格起步近 1:1 跟手（6px 拉动产生约 5.9px 位移）', trackY > 5.5 && trackY <= 6, trackY)
+  ovs.stopOverscroll()
+
+  const mouse = makeScroller({ scrollTop: 0, clientHeight: 400 })
+  pull(mouse, -100)
+  const notchY = yOf(mouse)
+  check('鼠标一格 100px 不过猛（单格位移约 20px、不超过 26px）', notchY > 15 && notchY < 26, notchY)
+  const y1 = notchY
+  for (let i = 0; i < 30; i++) pull(mouse, -100)
+  const yMax = yOf(mouse)
+  check('tanh 软饱和：拉满软上限 48px（400px×12%）且不越界', yMax <= 48 && yMax > 44, yMax)
+  pull(mouse, -100)
+  check('接近软上限后单格新增位移明显衰减（不足首格 1/4）', (yOf(mouse) - yMax) < y1 / 4)
+  ovs.stopOverscroll()
+
   const small = makeScroller({ clientHeight: 200, scrollHeight: 600, scrollTop: 0 })
-  for (let i = 0; i < 60; i++) ovs.onOverscrollWheel(wheelEvent(small, -100))
-  const smallY = Math.abs(Number(small.style.transform.match(/,(-?\d+)px/)[1]))
-  check('软上限随容器高度缩放：200px 高容器拉满 ≈ 32px', smallY <= 32 && smallY >= 30, smallY)
+  for (let i = 0; i < 30; i++) pull(small, -100)
+  check('小面板软上限下限 32px', yOf(small) <= 32 && yOf(small) >= 31, yOf(small))
   ovs.stopOverscroll()
-  // 一口气拉到底，最后一格新增位移应明显小于第一格
-  const el2 = makeScroller({ scrollTop: 0 })
-  ovs.onOverscrollWheel(wheelEvent(el2, -100))
-  const a = Math.abs(Number(el2.style.transform.match(/,(-?\d+)px/)[1]))
-  for (let i = 0; i < 25; i++) ovs.onOverscrollWheel(wheelEvent(el2, -100))
-  const before = Math.abs(Number(el2.style.transform.match(/,(-?\d+)px/)[1]))
-  ovs.onOverscrollWheel(wheelEvent(el2, -100))
-  const after = Math.abs(Number(el2.style.transform.match(/,(-?\d+)px/)[1]))
-  check('拉满后单格位移明显衰减（不足首格的 1/4）', (after - before) < a / 4, { a, step: after - before })
+  const tall = makeScroller({ clientHeight: 1200, scrollHeight: 2400, scrollTop: 0 })
+  for (let i = 0; i < 40; i++) pull(tall, -100)
+  check('大面板软上限封顶 72px', yOf(tall) <= 72 && yOf(tall) >= 70, yOf(tall))
   ovs.stopOverscroll()
 }
 
-/* ───────── 4) 反向滚：先收回，归零后交还原生 ───────── */
+/* ───────── 3) 反向滚：先收回拉伸，收完格剩余量手动补进 scrollTop ───────── */
 {
   const el = makeScroller({ scrollTop: 0 })
-  for (let i = 0; i < 4; i++) ovs.onOverscrollWheel(wheelEvent(el, -100))
-  const stretched = Math.abs(Number(el.style.transform.match(/,(-?\d+)px/)[1]))
-  const back = wheelEvent(el, 100)
-  ovs.onOverscrollWheel(back)
-  const afterBack = Number(el.style.transform.match(/,(-?\d+)px/)[1])
-  check('反向滚：仍然拦下（把拉伸收回，不让内容先跑）', back.defaultPrevented === true)
-  check('反向滚：位移确实变小', Math.abs(afterBack) < stretched, { stretched, afterBack })
-  let guard = 0
-  while (ovs && el.style.transform && Math.abs(Number(el.style.transform.match(/,(-?\d+)px/)[1] || 0)) > 0 && guard++ < 20) {
-    ovs.onOverscrollWheel(wheelEvent(el, 100))
+  for (let i = 0; i < 4; i++) pull(el, -100)
+  const stretchedY = yOf(el)
+  const back1 = pull(el, 40)
+  check('反向小格：收回一部分拉伸（不瞬间归零）', back1.defaultPrevented && yOf(el) > 0 && yOf(el) < stretchedY, { stretchedY, now: yOf(el) })
+  const beforeTop = el.scrollTop
+  let crossed = false
+  for (let i = 0; i < 10 && !isClean(el); i++) {
+    const ev = pull(el, 120)
+    crossed = ev.defaultPrevented && isClean(el)
   }
-  const pass = wheelEvent(el, 100)
-  ovs.onOverscrollWheel(pass)
-  check('拉伸收回到 0 之后：交还原生滚动（不再拦）', pass.defaultPrevented === false)
+  check('反向收完那一格：仍 preventDefault（余量由模块手动滚入，避免原生再走整格）', crossed && el.scrollTop > beforeTop, { crossed, top: el.scrollTop })
+  check('收完归位后容器无任何回弹残留', isClean(el) && el.style.transform === '')
   ovs.stopOverscroll()
 }
 
-/* ───────── 5) 外层还能滚：走原生滚动链 ───────── */
+/* ───────── 4) 嵌套、短列表、代码块与宿主边界 ───────── */
 {
-  const outer = makeScroller({ clientHeight: 400, scrollHeight: 1200, scrollTop: 200 })
-  const inner = makeScroller({ clientHeight: 300, scrollHeight: 900, scrollTop: 0, cls: 'wd-tree' })
+  // 内层列表到底、外层正文还能滚：统一弹「内层自己」，不拉着外层整页一起动
+  const outer = makeScroller({ clientHeight: 500, scrollHeight: 2000, scrollTop: 200, cls: 'wd-paper-scroll' })
+  const inner = makeScroller({ clientHeight: 300, scrollHeight: 900, scrollTop: 600, cls: 'wd-rp-scroll' })
   inner.parentElement = outer
-  const ev = wheelEvent(inner, -120)
-  ovs.onOverscrollWheel(ev)
-  check('内层到顶但外层还能向上滚：不拦、不回弹（交还原生滚动链）', ev.defaultPrevented === false && inner.style.transform === '')
-  // 外层也到顶了，才轮到内层回弹
-  outer.scrollTop = 0
-  const outer2 = makeScroller({ clientHeight: 400, scrollHeight: 400, scrollTop: 0 })
-  inner.parentElement = outer2
-  const ev2 = wheelEvent(inner, -120)
-  ovs.onOverscrollWheel(ev2)
-  check('内外都到顶：内层自己回弹', ev2.defaultPrevented === true && inner.style.transform !== '')
+  const ev = pull(inner, 100)
+  check('内层到底：只回弹内层滚动容器，外层不动', ev.defaultPrevented && yOf(inner) < 0 && isClean(outer) && inner.scrollTop === 600)
   ovs.stopOverscroll()
-  // 外层也是可滚容器、同样到顶 → 弹最外层（整块列表），不弹内层小容器
-  const outer3 = makeScroller({ clientHeight: 400, scrollHeight: 1200, scrollTop: 0 })
-  inner.parentElement = outer3
-  const ev3 = wheelEvent(inner, -120)
-  ovs.onOverscrollWheel(ev3)
-  check('内外都到顶且外层也是滚动容器：回弹施加在最外层容器上（内层不动）',
-    ev3.defaultPrevented === true && outer3.style.transform !== '' && inner.style.transform === '')
+
+  // 自适应高度 pre（overflow:auto 但 scrollHeight==clientHeight）不应截滚轮
+  const pre = makeScroller({ clientHeight: 120, scrollHeight: 120, scrollTop: 0, cls: 'wd-code', overflowY: 'auto', tag: 'pre' })
+  pre.parentElement = outer
+  outer.scrollTop = 0 // 外层也到顶
+  const evPre = pull(pre, -100)
+  check('未溢出的 pre 代码块：不被误判成滚动宿主，滚轮交给外层正文回弹', evPre.defaultPrevented && yOf(outer) > 0 && isClean(pre))
   ovs.stopOverscroll()
+
+  // 内容未超高的显式滚动列表 .wd-scroll：仍有本地回弹
+  const shortList = makeScroller({ clientHeight: 400, scrollHeight: 260, scrollTop: 0, cls: 'wd-left-list wd-scroll' })
+  const evShort = pull(shortList, -60)
+  check('显式短列表（.wd-scroll 未溢出）：也有本地回弹且不外溢', evShort.defaultPrevented && yOf(shortList) > 0 && shortList.scrollTop === 0)
+  ovs.stopOverscroll()
+
+  // 非写作台的宿主外层滚动容器：不接（避免改动 DSH 自身界面）
+  const hostOuter = makeScroller({ clientHeight: 500, scrollHeight: 1500, scrollTop: 0, cls: 'host-scroll' })
+  hostOuter._inDesk = false
+  hostOuter.closest = () => null
+  const child = makeScroller({ clientHeight: 100, scrollHeight: 100, scrollTop: 0, cls: 'plain' })
+  child.parentElement = hostOuter
+  child._inDesk = false
+  const evHost = pull(child, -80)
+  check('宿主 DSH 的非 wd- 滚动容器：不接管、不回弹', !evHost.defaultPrevented && isClean(hostOuter) && isClean(child))
 }
 
-/* ───────── 6) 停手后弹簧归位 ───────── */
+/* ───────── 5) 临界阻尼归位：不反向过冲、亚像素精度、按时归零 ───────── */
 {
-  const el = makeScroller({ scrollTop: 0 })
-  for (let i = 0; i < 5; i++) ovs.onOverscrollWheel(wheelEvent(el, -100))
-  const stretched = Math.abs(Number(el.style.transform.match(/,(-?\d+)px/)[1]))
-  ovs.springOverscroll()
-  runFrames(1)
-  const afterOne = el.style.transform ? Math.abs(Number(el.style.transform.match(/,(-?\d+)px/)[1] || 0)) : 0
-  check('弹簧回收：不会瞬间跳回 0（有位移的过程）', afterOne > 0, { stretched, afterOne })
-  let maxSeen = afterOne
-  for (let i = 0; i < 60; i++) {
-    runFrames(1)
-    const v = el.style.transform ? Math.abs(Number(el.style.transform.match(/,(-?\d+)px/)[1] || 0)) : 0
-    if (v > maxSeen) maxSeen = v
+  for (const dir of [-1, 1]) { // dir=-1 顶部拉 +y；dir=1 底部拉 -y（用 scrollTop 在底部）
+    const el = dir === -1
+      ? makeScroller({ scrollTop: 0 })
+      : makeScroller({ scrollTop: 800, scrollHeight: 1200, clientHeight: 400 })
+    for (let i = 0; i < 5; i++) pull(el, dir === -1 ? -100 : 100)
+      const stretched = yOf(el)
+    ovs.springOverscroll()
+    const vals = []
+    let maxOut = Math.abs(stretched)
+    for (let i = 0; i < 30; i++) {
+      runFrames(1, 16)
+      if (el.classList.contains('is-overscroll')) {
+        const y = yOf(el)
+        vals.push(y)
+        maxOut = Math.max(maxOut, Math.abs(y))
+      }
+    }
+    const signOk = dir === -1 ? vals.every(y => y > 0) : vals.every(y => y < 0)
+    const absVals = vals.map(v => Math.abs(v))
+    let monotonic = true
+    for (let i = 1; i < absVals.length; i++) if (absVals[i] > absVals[i - 1] + 1e-6) monotonic = false
+    check(`临界阻尼归位（${dir === -1 ? '顶部' : '底部'}）：严格单调收敛、全程不冲过 0 露反向空白`,
+      signOk && monotonic, { vals: vals.slice(0, 5) })
+    check(`临界阻尼归位（${dir === -1 ? '顶部' : '底部'}）：0.48s 内干净归零`,
+      maxOut <= Math.abs(stretched) + 0.01 && isClean(el), { stretched, maxOut, clean: isClean(el) })
+    if (dir === -1) {
+      check('位移保留两位小数（非整数取整，回弹尾段不阶梯跳）', vals.some(v => !Number.isInteger(v)))
+    }
   }
-  check('弹簧回收：惯性甩出也不会越过最大拉伸 92px', maxSeen <= 92, { stretched, maxSeen })
-  runFrames(60)
-  check('弹簧回收完成：位移归零、内联 transform 与 .is-overscroll 都清掉',
-    el.style.transform === '' && !el.classList.contains('is-overscroll'), el.style.transform)
 }
 
-/* ───────── 7) 位移期间被外部滚动 → 立刻归位 ───────── */
+/* ───────── 6) 触控板惯性余波隔离与新手势接手 ───────── */
 {
   const el = makeScroller({ scrollTop: 0 })
-  for (let i = 0; i < 4; i++) ovs.onOverscrollWheel(wheelEvent(el, -100))
-  el.scrollTop = 240 // 模拟拖滚动条 / 键盘滚动
-  ovs.onOverscrollScroll({ target: el })
-  check('位移期间容器被外部滚动：立刻归位（不错位）', el.style.transform === '' && !el.classList.contains('is-overscroll'))
+  pull(el, -60)
+  pull(el, -58, 16)
+  pull(el, -52, 16)
+  pull(el, -30, 16)
+  pull(el, -22, 16)
+  pull(el, -14, 16) // 距峰值 80ms、幅度降到峰值 23% → 判定为惯性衰减，提前进入归位
+  check('触控板猛甩到顶后惯性衰减：不等尾巴停完就提前开始归位', ovs && el.classList.contains('is-overscroll') && yOf(el) > 0, yOf(el))
+  const yAtRelease = yOf(el)
+  let maxAfter = yAtRelease
+  for (let i = 0; i < 20; i++) {
+    const tail = pull(el, -(10 * Math.pow(0.88, i)), 12)
+    maxAfter = Math.max(maxAfter, yOf(el))
+    if (!tail.defaultPrevented) maxAfter = -999
+  }
+  check('归位中同方向惯性尾波全部被吞掉、不二次拉高位移', maxAfter >= 0 && maxAfter <= yAtRelease + 0.01, { yAtRelease, maxAfter })
+  // 拉开间隔的新拉动（gap 45ms > 32ms 或幅度 ≥20）：立即打断归位接着拉
+  const yBeforeRegrab = yOf(el)
+  const regrab = pull(el, -45, 45)
+  check('用户在冷却期主动再拉（间隔 45ms）：立即接手继续拉伸、不被误吞', regrab.defaultPrevented && yOf(el) > yBeforeRegrab, { yBeforeRegrab, now: yOf(el) })
+  ovs.stopOverscroll()
+
+  // 完整余波落完后不留残余位移
+  pull(el, -60)
+  ovs.springOverscroll()
+  for (let i = 0; i < 16; i++) { pull(el, -(8 * Math.pow(0.85, i)), 12) }
+  runFrames(40, 16)
+  check('余波散尽后：位移完全归零、类与 CSS 变量清空', isClean(el) && frameQueue.filter(Boolean).length === 0)
+  ovs.stopOverscroll()
 }
 
-/* ───────── 8) 挂载 / 卸载 ───────── */
+/* ───────── 7) 外部滚动、容器切换、卸载、表单与减少动态效果 ───────── */
 {
+  const a = makeScroller({ scrollTop: 0 })
+  pull(a, -100)
+  a.scrollTop = 180
+  ovs.onOverscrollScroll({ target: a })
+  check('拉伸期间被外部滚动（拖滚动条 / 键盘 / 程序滚动）：立即归位', isClean(a))
+
+  const b = makeScroller({ scrollTop: 0 })
+  pull(a, -80) // a 此刻 scrollTop=180，未到顶，先滚回顶测试切容器
+  a.scrollTop = 0
+  pull(a, -80)
+  const evB = pull(b, -80)
+  check('滚轮移到另一个滚动容器：旧容器立即归位，新容器独立拉伸', isClean(a) && evB.defaultPrevented && yOf(b) > 0)
+  ovs.stopOverscroll()
+
   ovs.mountOverscroll()
-  const wheel = documentStub._wheel
-  check('挂载：wheel 监听挂在 document 捕获阶段且 passive:false（才拦得住原生滚动）',
-    wheel.length === 1 && wheel[0].capture === true && wheel[0].passive === false, wheel.map(h => ({ c: h.capture, p: h.passive })))
-  check('挂载：scroll 捕获监听（识别外部滚动）', documentStub._scroll.length === 1 && documentStub._scroll[0].capture === true)
-  const el = makeScroller({ scrollTop: 0 })
-  for (let i = 0; i < 3; i++) ovs.onOverscrollWheel(wheelEvent(el, -100))
+  check('挂载：wheel 捕获 passive:false + scroll 捕获监听各一枚',
+    documentStub._wheel.length === 1 && documentStub._wheel[0].capture && !documentStub._wheel[0].passive && documentStub._scroll.length === 1)
+  pull(a, -60)
   ovs.unmountOverscroll()
-  check('卸载：滚轮 / scroll 监听全部摘除', documentStub._wheel.length === 0 && documentStub._scroll.length === 0)
-  check('卸载：进行中的拉伸归位（不留位移）', el.style.transform === '' && !el.classList.contains('is-overscroll'))
-}
+  check('卸载：监听全部摘除并立即归位', documentStub._wheel.length === 0 && documentStub._scroll.length === 0 && isClean(a))
 
-/* ───────── 9) 不接管捏合缩放 ───────── */
-{
-  const el = makeScroller({ scrollTop: 0 })
-  const ev = wheelEvent(el, -120, { ctrlKey: true })
-  ovs.onOverscrollWheel(ev)
-  const ta = makeScroller({ scrollTop: 0, cls: 'composer' })
-  ta.closest = sel => (/textarea|input|select/.test(sel) ? ta : null)
-  const evTa = wheelEvent(ta, -120)
-  ovs.onOverscrollWheel(evTa)
-  check('textarea / input / select 里的滚轮：不接管（不弹输入框）', evTa.defaultPrevented === false && ta.style.transform === '')
+  const ta = makeScroller({ tag: 'textarea', cls: 'wd-input', overflowY: 'auto' })
+  const evTa = pull(ta, -120)
+  check('textarea / input / select 内滚轮不接管', !evTa.defaultPrevented && isClean(ta))
+  const pinch = wheelEvent(a, -120, { ctrlKey: true })
+  fakeNow += 16
+  ovs.onOverscrollWheel(pinch)
+  check('ctrl/meta 捏合缩放不接管', !pinch.defaultPrevented && isClean(a))
+
+  reducedMotion = true
+  const evRm = pull(a, -120)
+  reducedMotion = false
+  check('系统开启「减少动态效果」：不做回弹拉伸，沿用原生边界', !evRm.defaultPrevented && isClean(a))
 }
 
 if (fails > 0) {
