@@ -644,6 +644,15 @@ const checksEl = () => host.querySelector('[data-region="body-checks"]')
   const commentsPaneText = textOf(checksEl())
   check('④ 全稿注释右栏统一：工具行固定「+ 添加注释」，注释卡在独立滚动区并套 .wd-rp-card',
     !!checksEl().querySelector('.wd-rp-tools.wd-side-actionrow') && !!checksEl().querySelector('.wd-rp-scroll .wd-comment-card.wd-rp-card'), '')
+  const commentCardStruct = (() => {
+    const main = checksEl().querySelector('.wd-comment-card.wd-rp-card .wd-rp-main')
+    if (!main) return { ok: false, why: 'no main' }
+    const cls = Array.from(main.children).map(el => (el.className || '').split(' ')[0])
+    return { ok: cls[0] === 'wd-comment-top' && cls[1] === 'wd-comment-text' && cls[2] === 'wd-comment-quote' && cls[3] === 'wd-comment-foot'
+      && textOf(main.children[0].querySelector('.wd-comment-badge')) === '注 1'
+      && !!main.children[3].querySelector('.wd-rp-acts .wd-comment-editbtn'), cls, badge: main.children[0].querySelector('.wd-comment-badge') && textOf(main.children[0].querySelector('.wd-comment-badge')), edit: !!main.children[3].querySelector('.wd-rp-acts .wd-comment-editbtn') }
+  })()
+  check('④ 全稿注释卡片复用 ③ 章节同款结构（注号 → 正文 → 引文 → 页脚）', commentCardStruct.ok, commentCardStruct)
   check('右栏卡片总数与正文标记一致，无孤注残留（计数只在页签 badge，不再重复一行「N 条注释」）',
     checksEl().querySelectorAll('.wd-comment-card').length === 1 && !commentsPaneText.includes('标记已丢失') && !commentsPaneText.includes('正文标记已移除') && !commentsPaneText.includes('插回正文')
       && !commentsPaneText.includes('全稿 1 条注释'),

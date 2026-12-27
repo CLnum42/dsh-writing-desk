@@ -2848,18 +2848,27 @@ html[lang="en"] .wd-modal textarea { font-family: -apple-system, BlinkMacSystemF
 .wd-rp-tools-cites .wd-cite-summary-t { font-size: var(--wd-fs-pane); }
 .wd-rp-tools-cites .wd-cite-poolbtn { font-size: var(--wd-fs-pane); }
 /* 注释卡：与 ② 我的笔记 / 文献批注同壳（左色条 + 浅底圆角），引文在上作为定位线索，注释正文为主行，底部右侧统一按钮 */
-.wd-comment-card.wd-rp-card { gap: var(--wd-s-u6); padding: var(--wd-s-2) var(--wd-s-3); border: 1px solid transparent; border-left: 2px solid var(--wd-border-soft); border-radius: var(--wd-r-sm); background: var(--wd-panel); }
+.wd-comment-card.wd-rp-card { gap: 0; padding: var(--wd-s-2) var(--wd-s-3); border: 1px solid transparent; border-left: 2px solid var(--wd-border-soft); border-radius: var(--wd-r-sm); background: var(--wd-panel); }
 .wd-comment-card.wd-rp-card:hover { border-color: transparent; border-left-color: var(--wd-border); background: var(--wd-hover); }
 .wd-comment-card.wd-rp-card.on { border-color: transparent; border-left-color: var(--wd-accent); background: var(--wd-sel-bg); box-shadow: inset 0 0 0 2px var(--wd-sel-ring); }
 .wd-comment-card.wd-rp-card.on:hover { background: var(--wd-sel-bg); }
 .wd-comment-card.wd-rp-card.orphan { border-left-color: var(--wd-warn); }
-.wd-comment-card.wd-rp-card .wd-comment-top { align-items: center; gap: var(--wd-s-u5); }
-.wd-comment-card.wd-rp-card .wd-comment-quote { font-size: var(--wd-fs-pane); line-height: 1.45; color: var(--wd-text3); }
-.wd-comment-card.wd-rp-card .wd-comment-text.wd-comment-rendered { padding: 0; border-left: 0; font-size: var(--wd-fs-ui); font-weight: 500; line-height: 1.5; color: var(--wd-text); }
+/* 卡片层次：注号徽标 → 注释正文（主行）→ 引文线索（辅助）→ 元信息 + 动作页脚 */
+.wd-comment-card.wd-rp-card .wd-comment-top { display: flex; align-items: center; justify-content: space-between; gap: var(--wd-s-u5); margin-bottom: var(--wd-s-u5); }
+.wd-comment-card.wd-rp-card .wd-comment-badge { display: inline-flex; align-items: center; height: 18px; padding: 0 var(--wd-s-u6); border: 0; border-radius: var(--wd-r-xs); background: var(--wd-bg2); color: var(--wd-text2); font: inherit; font-size: var(--wd-fs-micro); font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1; white-space: nowrap; cursor: pointer; }
+.wd-comment-card.wd-rp-card .wd-comment-badge:hover { background: var(--wd-accent-soft); color: var(--wd-accent); text-decoration: none; }
+.wd-comment-card.wd-rp-card .wd-comment-badge.orphan { background: var(--wd-warn-soft); color: var(--wd-warn); cursor: default; }
+.wd-comment-card.wd-rp-card .wd-comment-text.wd-comment-rendered { display: block; min-height: 0; padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--wd-text); font-size: var(--wd-fs-ui); font-weight: 500; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; cursor: pointer; }
 .wd-comment-card.wd-rp-card .wd-comment-text.wd-comment-rendered:hover { background: transparent; color: var(--wd-text); }
+.wd-comment-card.wd-rp-card .wd-comment-text.wd-comment-rendered:focus, .wd-comment-card.wd-rp-card .wd-comment-text.wd-comment-rendered:focus-visible { border: 0; background: transparent; box-shadow: none; outline: none; }
+.wd-comment-card.wd-rp-card .wd-comment-text.wd-comment-rendered:focus-visible { outline: 2px solid var(--wd-accent); outline-offset: 1px; }
 .wd-comment-card.wd-rp-card .wd-comment-text.wd-comment-rendered.is-empty { color: var(--wd-text3); font-style: italic; font-weight: 400; }
-.wd-comment-card.wd-rp-card .wd-comment-foot.wd-rp-foot { margin-top: 0; align-items: center; min-height: 0; }
+.wd-comment-card.wd-rp-card .wd-comment-quote { flex: none; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: var(--wd-s-u5); padding: 0 0 0 var(--wd-s-u6); border: 0; border-left: 2px solid var(--wd-border-soft); font-size: var(--wd-fs-pane); line-height: 1.5; color: var(--wd-text3); overflow-wrap: anywhere; }
+.wd-comment-card.wd-rp-card .wd-comment-foot.wd-rp-foot { margin-top: var(--wd-s-u7); align-items: center; min-height: 0; }
+.wd-comment-card.wd-rp-card .wd-comment-markmeta { font-size: var(--wd-fs-pane); color: var(--wd-text3); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .wd-comment-card.wd-rp-card .wd-rp-acts .wd-btn { height: var(--wd-ctl-h-sm); padding: 0 var(--wd-s-u9); gap: var(--wd-s-u4); font-size: var(--wd-fs-pane); }
+.wd-comment-card.wd-rp-card .wd-rp-acts .wd-iconbtn.wd-comment-delbtn { flex: none; width: var(--wd-ctl-h-sm); height: var(--wd-ctl-h-sm); opacity: .68; pointer-events: auto; color: var(--wd-text2); border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-sm); background: var(--wd-panel); }
+.wd-comment-card.wd-rp-card .wd-rp-acts .wd-iconbtn.wd-comment-delbtn:hover, .wd-comment-card.wd-rp-card .wd-rp-acts .wd-iconbtn.wd-comment-delbtn:focus-visible { opacity: 1; color: var(--wd-error); background: var(--wd-error-soft); border-color: transparent; }
 /* 引用卡：套统一卡片外壳，字号 / 间距与笔记、批注卡一致；需处理项用左侧警示色条区分 */
 .wd-cite-item.wd-rp-card { border: 1px solid transparent; border-left: 2px solid var(--wd-border-soft); border-radius: var(--wd-r-sm); background: var(--wd-panel); box-shadow: none; overflow: hidden; }
 .wd-cite-item.wd-rp-card:hover { border-color: transparent; border-left-color: var(--wd-border); background: var(--wd-hover); box-shadow: none; }

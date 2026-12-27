@@ -31,7 +31,6 @@
           orgPicked: S.ui.orgPicked === true,
           matTab: ['plan', 'lit', 'comments', 'ai'].includes(S.ui.matTab) ? S.ui.matTab : 'plan',
           bodyRightTab: ['comments', 'cites'].includes(S.ui.bodyRightTab) ? S.ui.bodyRightTab : 'comments',
-          inlineLint: S.ui.inlineLint === true,
         }))
       } catch { /* ignore */ }
     }
@@ -66,7 +65,6 @@
       S.transient.matRefQuery = ''
       resetLitAnnoFilters()
       S.ui.bodyRightTab = 'comments'
-      S.ui.inlineLint = false
       S.transient.activeCommentId = null
       S.transient.bodyCiteOpen = ''
       S.transient.writingCaret = { projectId: S.data.project ? S.data.project.id : '', chapterId: '', offset: 0, pos: null, via: '' }
@@ -102,7 +100,6 @@
             if (p.bodyRightTab === 'comments' || p.bodyRightTab === 'cites') S.ui.bodyRightTab = p.bodyRightTab
             else if (p.bodyRightTab === 'refs' || p.bodyRightTab === 'checks') S.ui.bodyRightTab = 'cites'
             else if (p.bodyRightTab === 'chats') S.ui.bodyRightTab = 'comments'
-            if (p.inlineLint === true) S.ui.inlineLint = true
             // P0-6：恢复上次所在章节与光标（只存 localStorage 项目 UI 偏好，不写入项目数据）
             { try { applyWritingPrefsFromSaved(p) } catch { /* ignore */ } }
             // 旧偏好里的整理页选中项（boardChapterId）并入共享选中项：节点还在就沿用，并视为已显式点选过

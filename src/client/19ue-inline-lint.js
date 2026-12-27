@@ -1,7 +1,7 @@
 /* ───────────────────────── P0-3 行内体检：③ 正文细下划线 + 悬停小卡片 ─────────────────────────
      * 只读提示，不自动改稿：按当前章节本地重算 lintChapterText（不请求服务端、不调用 AI），
      * 用 ProseMirror Decoration 在句内画细下划线；悬停浮出规则、原因与「定位 / 忽略 / 已解决」。
-     * 开关默认关闭（S.ui.inlineLint），按项目记在 uiPrefs；关闭时不计算也不挂任何标记。 */
+     * 始终开启：打开编辑区即本地重算并显示标记，不再提供工具栏总开关。 */
 
     function inlineLintChapterIssues(chapter) {
       if (!chapter) return []
@@ -25,10 +25,6 @@
     function inlineLintApplyToEntry(entry) {
       if (!entry || !entry.handle || !entry.handle.view || typeof entry.handle.setLintMarks !== 'function') return
       inlineLintBindHover(entry)
-      if (!S.ui.inlineLint) {
-        try { entry.handle.setLintMarks({ enabled: false }) } catch { /* ignore */ }
-        return
-      }
       const chapter = entry.chapter || {}
       const issues = inlineLintChapterIssues(chapter)
       try {
@@ -38,7 +34,6 @@
 
     /** 等编辑停顿后重算本章标记（默认 420ms），避免每个按键都全章扫描。 */
     function scheduleInlineLintRefreshForChapter(cid, delay) {
-      if (!S.ui.inlineLint) return
       const entry = S.transient.richChapterEditors && S.transient.richChapterEditors.get ? S.transient.richChapterEditors.get(cid) : null
       const handle = entry && entry.handle
       if (!handle) return
@@ -64,7 +59,6 @@
       handle.__wdLintHoverBound = true
       const dom = handle.view.dom
       dom.addEventListener('mouseover', e => {
-        if (!S.ui.inlineLint) return
         const mark = e.target && e.target.closest ? e.target.closest('.wd-lint-mark') : null
         if (!mark || !dom.contains(mark)) return
         const idx = Number(mark.getAttribute('data-wd-lint-idx'))
@@ -148,12 +142,4 @@
       })
       el.addEventListener('mouseleave', () => inlineLintHidePopoverSoon())
       S.transient.inlineLintPop = { el, timer: 0, handle }
-    }
-
-    function toggleInlineLintMarks() {
-      S.ui.inlineLint = !S.ui.inlineLint
-      try { saveUiPrefs() } catch { /* ignore */ }
-      refreshInlineLintMarksForEditors()
-      toast(S.ui.inlineLint ? '已开启体检标记（细下划线只提示，不改稿）' : '已关闭体检标记')
-      return S.ui.inlineLint
     }

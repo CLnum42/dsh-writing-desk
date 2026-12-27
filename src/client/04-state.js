@@ -80,7 +80,6 @@
         focusPane: '',             // #17 专注模式覆盖面板：'' | 'left' | 'right'
         lastSettingsPanel: '',
         textLintFilter: 'all',
-        inlineLint: false,        // P0-3 行内体检标记：默认关闭；开启后 ③ 正文用细下划线标出术语 / 标点 / 用字问题
         aiChatMode: 'chapter',
         assistantFull: false,     // AI 助手全屏工作台：true 时工作区整屏换成三栏工作台（左对话 / 中对话 / 右范围账本）
         aiw: { open: false, target: null, targetKey: '', actionId: '', requirement: '', customInstruction: '', applyMode: '', drafts: {} }, // 统一 AI 写作面板配置与按目标草稿

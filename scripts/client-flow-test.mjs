@@ -1877,7 +1877,7 @@ const factorySrc = `
     loadProjects, openNewProjectModal, quickJumpCommands, SHORTCUT_HOST_TAKEN, homeWritingActivityStale, homeWcAtLabel, focusBodyForSkipLink, insertRichImageFigure,
     currentPaneLayoutKey, applyPaneLayout, savePaneLayoutSnapshot, readPaneLayouts, syncPaneLayoutForView, saveUiPrefs,
     revisionChecklistBuild, renderRevisionChecklistBlock, openRevisionChecklistModal, revisionItemLocate, revisionSetItemStatus, revisionRecordOfLint, revisionSetLintStatus,
-    runClientAcademicChecks, runTextLint, textLintRawResult, textLintVisibleResult, toggleInlineLintMarks, inlineLintChapterIssues, inlineLintApplyToEntry, refreshInlineLintMarksForEditors, jumpToTextLintIssue,
+    runClientAcademicChecks, runTextLint, textLintRawResult, textLintVisibleResult, inlineLintChapterIssues, inlineLintApplyToEntry, refreshInlineLintMarksForEditors, jumpToTextLintIssue,
   }
 `
 const client = new Function('require', 'window', 'document', 'localStorage', 'fetch', 'console', factorySrc)(
@@ -3379,6 +3379,30 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     !!host.querySelector('.wd-mat-body.wd-rp-host .wd-rp-tools.wd-comments-summary') && !!host.querySelector('.wd-mat-body.wd-rp-host .wd-rp-scroll .wd-comments-list')
       && !!cardEl && cardEl.classList.contains('wd-rp-card') && !!cardEl.querySelector('.wd-comment-foot.wd-rp-foot .wd-rp-acts .wd-btn.wd-btn-sm.wd-comment-editbtn'),
     '')
+  check('③ 注释卡片层次清晰：注号徽标 → 正文主行 → 引文线索 → 页脚元信息 + 动作',
+    !!cardEl && cardEl.children.length === 1 && cardEl.children[0].classList.contains('wd-rp-main')
+      && (() => {
+        const main = cardEl.children[0]
+        const cls = Array.from(main.children).map(el => (el.className || '').split(' ')[0])
+        return cls[0] === 'wd-comment-top' && cls[1] === 'wd-comment-text' && cls[2] === 'wd-comment-quote' && cls[3] === 'wd-comment-foot'
+          && main.children[0].querySelector('.wd-comment-badge') && textOf(main.children[0].querySelector('.wd-comment-badge')) === '注 1'
+          && main.children[1].classList.contains('wd-comment-rendered')
+          && !!main.children[3].querySelector('.wd-rp-meta') && textOf(main.children[3].querySelector('.wd-rp-meta')).includes('正文标记 [^1]')
+      })(),
+    cardEl ? cardEl.innerHTML : '')
+  check('③ 注释卡片视觉复用右栏层级：注号用统一浅底徽标，引文退为正文下方线索，正文 / 页脚 / 删除钮同一套规格',
+    (() => {
+      const cssC = readClientFile('01d-styles-paper-rich.js')
+      const badge = (cssC.match(/\.wd-comment-card\.wd-rp-card \.wd-comment-badge \{[^}]+\}/) || [''])[0]
+      const quote = (cssC.match(/\.wd-comment-card\.wd-rp-card \.wd-comment-quote \{[^}]+\}/) || [''])[0]
+      const body = (cssC.match(/\.wd-comment-card\.wd-rp-card \.wd-comment-text\.wd-comment-rendered \{[^}]+\}/) || [''])[0]
+      const del = (cssC.match(/\.wd-comment-card\.wd-rp-card \.wd-rp-acts \.wd-iconbtn\.wd-comment-delbtn \{[^}]+\}/) || [''])[0]
+      return badge.includes('background: var(--wd-bg2)') && badge.includes('border-radius: var(--wd-r-xs)')
+        && quote.includes('margin-top: var(--wd-s-u5)') && quote.includes('border-left: 2px solid var(--wd-border-soft)')
+        && body.includes('font-size: var(--wd-fs-ui)') && body.includes('font-weight: 500') && body.includes('line-height: 1.55')
+        && del.includes('width: var(--wd-ctl-h-sm)') && del.includes('border: 1px solid var(--wd-border-soft)')
+    })(),
+    '')
   const closePop = () => { const x = doc.body.querySelector('.wd-comment-pop .wd-comment-pop-x'); if (x) fire(x, 'click', { target: x }) }
   closePop(); await sleep(30)
   check('新建注释保存后可关闭编辑卡片', !doc.body.querySelector('.wd-comment-pop'))
@@ -3925,9 +3949,9 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     textOf(ins))
   const iconButtons = tools.querySelectorAll('.wd-rich-icon')
   const moreBtnEl = tools.querySelector('[data-rich-action="more"]')
-  check('编辑工具组只留 1 个「⋯」按钮 + P0-3 体检标记开关：查找 / 清除格式 / 链接 / 修订历史都收进菜单，不再排一串小图标',
-    textOf(tools) === '体检标记'
-      && !!tools.querySelector('[data-rich-action="inline-lint"]') && tools.querySelector('[data-rich-action="inline-lint"]').getAttribute('aria-pressed') === 'false'
+  check('编辑工具组只留 1 个「⋯」按钮：查找 / 清除格式 / 链接 / 修订历史都收进菜单；体检标记默认常显，不再占工具栏按钮',
+    textOf(tools).trim() === ''
+      && !tools.querySelector('[data-rich-action="inline-lint"]')
       && iconButtons.length === 1
       && !!moreBtnEl && iconButtons[0] === moreBtnEl
       && !tools.querySelector('[data-rich-action="find"]')
@@ -13109,7 +13133,7 @@ function cardsBeforeProjects(home) {
 {
   const saved = {
     project: S.data.project, outline: S.data.outline, refs: S.data.refs, notes: S.data.notes, reviewList: S.data.reviewList,
-    mode: S.ui.mode, view: S.ui.view, selected: S.ui.selectedChapterId, inlineLint: S.ui.inlineLint, bodyRightTab: S.ui.bodyRightTab,
+    mode: S.ui.mode, view: S.ui.view, selected: S.ui.selectedChapterId, bodyRightTab: S.ui.bodyRightTab,
     textLint: S.cache.textLintState, richEds: S.transient.richChapterEditors, activeRich: S.transient.activeRichBodyId,
     serverOutline: server.outline, serverProject: server.project, serverRL: server.reviewList,
   }
@@ -13118,7 +13142,7 @@ function cardsBeforeProjects(home) {
     S.data.project = { id: 'p1', name: 'P0-3 修订清单测试', archivedAt: null, terminology: [] }
     S.data.outline = [ch1]; S.data.refs = []; S.data.notes = []
     S.data.reviewList = { schema: 1, items: {} }
-    S.ui.view = 'project'; S.ui.mode = 'write'; S.ui.selectedChapterId = 'c1'; S.ui.bodyRightTab = 'checks'; S.ui.inlineLint = false
+    S.ui.view = 'project'; S.ui.mode = 'write'; S.ui.selectedChapterId = 'c1'; S.ui.bodyRightTab = 'checks'
     server.outline = [JSON.parse(JSON.stringify(ch1))]
     server.project = { id: 'p1', name: 'P0-3 修订清单测试', archivedAt: null, terminology: [] }
     server.reviewList = { schema: 1, items: {} }
@@ -13174,7 +13198,7 @@ function cardsBeforeProjects(home) {
     rmBtn.click(); await sleep(25)
     check('P0-3 移出清单后旧记录从 reviewList 删除，待复核清零', !S.data.reviewList.items[staleFp] && !server.reviewList.items[staleFp] && client.revisionChecklistBuild().counts.stale === 0, S.data.reviewList.items)
 
-    // 行内体检：默认关；开启后本地重算并画标记；悬停卡片忽略后清标记并写持久化
+    // 行内体检：默认常显（无总开关）；本地重算并画标记；悬停卡片忽略后清标记并写持久化
     S.data.reviewList = { schema: 1, items: {} }; server.reviewList = { schema: 1, items: {} }
     const dom = new El('div'); const mark = new El('span')
     mark.setAttribute('class', 'wd-lint-mark'); mark.setAttribute('data-wd-lint-idx', '0'); dom.appendChild(mark)
@@ -13188,15 +13212,17 @@ function cardsBeforeProjects(home) {
     const entry = { chapter: ch1, handle, mode: 'chapter', toolbar: { paint() {} } }
     S.transient.richChapterEditors = new Map([['c1', entry]])
     S.transient.activeRichBodyId = 'c1'
-    S.ui.inlineLint = false
+    const callsBeforeLint = calls.length
     client.inlineLintApplyToEntry(entry)
-    check('P0-3 体检标记默认关：不计算问题、不挂标记', !!lastMarks && lastMarks.enabled === false && lastMarks.issues === undefined)
+    check('P0-3 体检标记默认常显：打开编辑区即按当前章节草稿计算并挂标记（不调用 AI / 不改稿）',
+      !!lastMarks && lastMarks.enabled === true && lastMarks.issues.length === 1 && lastMarks.draft === ch1.draft
+        && calls.length === callsBeforeLint, { lastMarks: { enabled: lastMarks && lastMarks.enabled, n: lastMarks && lastMarks.issues && lastMarks.issues.length }, newCalls: calls.slice(callsBeforeLint) })
     check('P0-3 行内体检本地重算结果不含已忽略项', client.inlineLintChapterIssues(ch1).length === 1)
-    const callsBeforeToggle = calls.length
-    const toggledOn = client.toggleInlineLintMarks()
-    check('P0-3 工具栏开关开启：按当前章节草稿传问题给编辑器标记（不调用 AI / 不改稿）',
-      toggledOn === true && S.ui.inlineLint === true && !!lastMarks && lastMarks.enabled === true && lastMarks.issues.length === 1 && lastMarks.draft === ch1.draft
-        && calls.length === callsBeforeToggle, { lastMarks: { enabled: lastMarks && lastMarks.enabled, n: lastMarks && lastMarks.issues && lastMarks.issues.length }, newCalls: calls.slice(callsBeforeToggle) })
+    check('P0-3 不再保留体检总开关：状态无 inlineLint、工具栏无 inline-lint 按钮、旧项目偏好不会被读取',
+      !('inlineLint' in S.ui) && !/data-rich-action', 'inline-lint'/.test(readClientFile('19ub1-rich-tools.js'))
+        && !/toggleInlineLintMarks/.test(readClientFile('19ue-inline-lint.js'))
+        && !readClientFile('19a-render-shell.js').includes('inlineLint')
+        && !readClientFile('19ue-inline-lint.js').includes('S.ui.inlineLint'), '')
     const popIssue = curIssues[0]
     const popFp = popIssue ? client.revisionRecordOfLint(popIssue).fingerprint : ''
     fire(dom, 'mouseover', { target: mark }); await sleep(5)
@@ -13212,13 +13238,13 @@ function cardsBeforeProjects(home) {
       doc.body.querySelector('.wd-lint-pop') === null && curIssues.length === 0 && lastMarks.enabled === true
         && server.reviewList.items[popFp] && server.reviewList.items[popFp].status === 'ignored',
       { pop: !!doc.body.querySelector('.wd-lint-pop'), left: curIssues.length, fp: popFp, server: server.reviewList.items })
-    const toggledOff = client.toggleInlineLintMarks()
-    check('P0-3 再次点击开关关闭体检标记', toggledOff === false && S.ui.inlineLint === false && lastMarks && lastMarks.enabled === false, { toggledOff, marks: lastMarks })
-    check('P0-3 打开项目加载 reviewList、工具栏开关在 19ub1 接线', /S\.data\.reviewList = normalizeReviewList\(pr\.reviewList\)/.test(readClientFile('07-bootstrap.js')) && /data-rich-action', 'inline-lint'/.test(readClientFile('19ub1-rich-tools.js')))
+    client.inlineLintApplyToEntry(entry)
+    check('P0-3 忽略后刷新仍保持不标记（默认常显不会把已忽略项重新报出）',
+      !!lastMarks && lastMarks.enabled === true && curIssues.length === 0, { marks: lastMarks && { enabled: lastMarks.enabled, n: curIssues.length } })
+    check('P0-3 打开项目加载 reviewList', /S\.data\.reviewList = normalizeReviewList\(pr\.reviewList\)/.test(readClientFile('07-bootstrap.js')))
   } finally {
     try { client.closeModal() } catch { /* ignore */ }
     const popStop = doc.body.querySelector('.wd-lint-pop'); if (popStop) popStop.remove()
-    S.ui.inlineLint = false
     S.data.project = saved.project; S.data.outline = saved.outline; S.data.refs = saved.refs; S.data.notes = saved.notes; S.data.reviewList = saved.reviewList
     S.ui.mode = saved.mode; S.ui.view = saved.view; S.ui.selectedChapterId = saved.selected; S.ui.bodyRightTab = saved.bodyRightTab
     S.cache.textLintState = saved.textLint

@@ -5,7 +5,6 @@ function buildRichCommandToolbar(target, paintRef, extraClass, ariaLabel, opts) 
   let refBtn = null
   let commentBtn = null
   let noteBtn = null
-  let lintBtn = null
   let ctxBar = null
   let barEl = null
   const paint = () => {
@@ -45,11 +44,6 @@ function buildRichCommandToolbar(target, paintRef, extraClass, ariaLabel, opts) 
         const sBtn = ctxBar.querySelector('[data-table-ctx="split"]')
         if (mBtn) mBtn.disabled = projectIsArchived() || !info.canMerge
         if (sBtn) sBtn.disabled = projectIsArchived() || !info.canSplit
-      }
-      if (lintBtn) {
-        const on = S.ui.inlineLint === true
-        lintBtn.classList.toggle('on', on)
-        lintBtn.setAttribute('aria-pressed', on ? 'true' : 'false')
       }
       // 顶行历史按钮与工具栏共享同一份编辑器状态
       paintRichHistoryBars()
@@ -112,12 +106,6 @@ function buildRichCommandToolbar(target, paintRef, extraClass, ariaLabel, opts) 
   moreBtn.setAttribute('data-rich-action', 'more')
   moreBtn.setAttribute('aria-haspopup', 'menu')
   moreBtn.setAttribute('aria-expanded', 'false')
-
-  // P0-3 行内体检标记开关：默认关；开启后用细下划线标出术语 / 标点 / 用字问题，只提示不改稿。
-  if (!planMode) {
-    lintBtn = richToolbarButton('体检标记', '体检标记：开启后用细下划线标出术语、标点与用字问题（默认关；只提示，不改稿）', withTarget(() => toggleInlineLintMarks(), { focus: false }), null, 'wd-rich-lint-toggle')
-    lintBtn.setAttribute('aria-pressed', S.ui.inlineLint === true ? 'true' : 'false'); lintBtn.setAttribute('data-rich-action', 'inline-lint')
-  }
 
   // 学术插入：注释 / 引用为主操作，表格、图片、公式统一收进「插入」图标菜单；大纲规划稿模式保留「笔记」链接 +「引用」文献夹注
   if (!planMode) {
@@ -201,7 +189,7 @@ function buildRichCommandToolbar(target, paintRef, extraClass, ariaLabel, opts) 
     ? h('div', { class: 'wd-rich-group wd-rich-group-insert', role: 'group', 'aria-label': '大纲插入' }, noteBtn, refBtn)
     : h('div', { class: 'wd-rich-group wd-rich-group-insert', role: 'group', 'aria-label': '学术插入' }, commentBtn, refBtn, insertBtn)
   const toolsGroup = h('div', { class: 'wd-rich-group wd-rich-group-tools', role: 'group', 'aria-label': '编辑工具' },
-    lintBtn, moreBtn)
+    moreBtn)
 
   // #9 表格上下文工具条：光标进入表格才出现，把最常用的列 / 行 / 合并 / 拆分 / 表头 / 更多摆在手边
   const runTableCmd = cmdName => () => {
@@ -273,12 +261,11 @@ function buildRichCommandToolbar(target, paintRef, extraClass, ariaLabel, opts) 
   tagOv(refBtn, '引用', '插入文献引用、文内交叉引用，或从批注生成引文块')
   tagOv(insertBtn, '插入', '表格 / 图片 / 公式 / Zotero 截图')
   tagOv(noteBtn, '笔记链接', '从项目笔记中勾选并插入笔记链接')
-  tagOv(lintBtn, '体检标记', '开启 / 关闭行内体检细下划线（只提示，不改稿）')
   const overflowButtons = Array.from(bar.querySelectorAll ? bar.querySelectorAll('.wd-rich-tool') : []).filter(b => b !== moreBtn)
   const byCmd = c => overflowButtons.find(b => b.getAttribute('data-rich-cmd') === c) || null
   const keepOrder = planMode
     ? [byCmd('bold'), byCmd('italic'), byCmd('h2'), byCmd('h3'), noteBtn, refBtn, byCmd('quote'), byCmd('bullet'), byCmd('ordered')]
-    : [byCmd('bold'), byCmd('italic'), byCmd('h2'), byCmd('h3'), commentBtn, refBtn, insertBtn, byCmd('quote'), byCmd('bullet'), byCmd('ordered'), lintBtn]
+    : [byCmd('bold'), byCmd('italic'), byCmd('h2'), byCmd('h3'), commentBtn, refBtn, insertBtn, byCmd('quote'), byCmd('bullet'), byCmd('ordered')]
   const hideCandidates = keepOrder.filter(Boolean).slice().reverse()
   const isOverflowedEl = el => !!(el && el.classList && el.classList.contains('is-overflowed'))
   const sepsOf = () => (bar.children ? Array.from(bar.children) : []).filter(el => el && el.classList && el.classList.contains('wd-rich-sep'))

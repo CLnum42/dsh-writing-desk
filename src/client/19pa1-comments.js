@@ -114,29 +114,35 @@
           scrollCommentToEditor(chapter, comment)
         },
       },
-        h('div', { class: 'wd-comment-top' },
-          h('button', {
-            class: 'wd-comment-badge' + (orphan ? ' orphan' : ''), type: 'button',
-            title: orphan ? '正文里已找不到对应标记；可点下方「插回正文」' : `定位到正文标记 [^${comment.marker}]`,
-            onClick: e => { e.stopPropagation(); if (!orphan) locateComment(chapter.id, comment.id) },
-          }, `注 ${badge}`),
+        h('div', { class: 'wd-rp-main' },
+          h('div', { class: 'wd-comment-top' },
+            h('button', {
+              class: 'wd-comment-badge' + (orphan ? ' orphan' : ''), type: 'button',
+              title: orphan ? '正文里已找不到对应标记；可点下方「插回正文」' : `定位到正文标记 [^${comment.marker}]`,
+              onClick: e => { e.stopPropagation(); if (!orphan) locateComment(chapter.id, comment.id) },
+            }, `注 ${badge}`),
+          ),
+          bodyBox,
           h('div', { class: 'wd-comment-quote', title: quote }, quote),
-        ),
-        h('div', { class: 'wd-rp-main' }, bodyBox),
-        h('div', { class: 'wd-comment-foot wd-rp-foot' },
-          h('div', { class: 'wd-rp-meta' }, orphan ? '正文标记已丢失' : ''),
-          h('div', { class: 'wd-rp-acts' },
-            orphan
-              ? h('button', { class: 'wd-btn wd-btn-sm', type: 'button', disabled: projectIsArchived(), title: projectIsArchived() ? '项目已归档，当前为只读；取消归档后才能修改注释' : '在当前光标处（或本章末尾）重新插入注释标记', onClick: e => { e.stopPropagation(); reinsertCommentMarker(chapter, comment.id) } }, '插回正文')
-              : null,
-            h('button', {
-              class: 'wd-btn wd-btn-sm wd-comment-editbtn', type: 'button', disabled: projectIsArchived(), title: projectIsArchived() ? '项目已归档，当前为只读；取消归档后才能编辑注释' : '编辑注释内容（可插入结构化文献引用）', 'aria-label': `编辑注释 [${badge}]`,
-              onClick: e => { e.stopPropagation(); openEditor(e.currentTarget) },
-            }, ic('pen', 12), '编辑'),
-            h('button', {
-              class: 'wd-iconbtn wd-danger', type: 'button', disabled: projectIsArchived(), title: projectIsArchived() ? '项目已归档，当前为只读；取消归档后才能删除注释' : '删除注释（同时移除正文标记）', 'aria-label': '删除注释',
-              onClick: e => { e.stopPropagation(); deleteComment(chapter.id, comment.id) },
-            }, ic('trash', 12)),
+          h('div', { class: 'wd-comment-foot wd-rp-foot' },
+            h('div', { class: 'wd-rp-meta' },
+              orphan
+                ? h('span', { class: 'wd-badge wd-badge-warn' }, '正文标记已丢失')
+                : h('span', { class: 'wd-comment-markmeta' }, `正文标记 [^${comment.marker}]`),
+            ),
+            h('div', { class: 'wd-rp-acts' },
+              orphan
+                ? h('button', { class: 'wd-btn wd-btn-sm wd-rp-action', type: 'button', disabled: projectIsArchived(), title: projectIsArchived() ? '项目已归档，当前为只读；取消归档后才能修改注释' : '在当前光标处（或本章末尾）重新插入注释标记', onClick: e => { e.stopPropagation(); reinsertCommentMarker(chapter, comment.id) } }, '插回正文')
+                : null,
+              h('button', {
+                class: 'wd-btn wd-btn-sm wd-rp-action wd-comment-editbtn', type: 'button', disabled: projectIsArchived(), title: projectIsArchived() ? '项目已归档，当前为只读；取消归档后才能编辑注释' : '编辑注释内容（可插入结构化文献引用）', 'aria-label': `编辑注释 [${badge}]`,
+                onClick: e => { e.stopPropagation(); openEditor(e.currentTarget) },
+              }, ic('pen', 12), '编辑'),
+              h('button', {
+                class: 'wd-iconbtn wd-danger wd-comment-delbtn', type: 'button', disabled: projectIsArchived(), title: projectIsArchived() ? '项目已归档，当前为只读；取消归档后才能删除注释' : '删除注释（同时移除正文标记）', 'aria-label': '删除注释',
+                onClick: e => { e.stopPropagation(); deleteComment(chapter.id, comment.id) },
+              }, ic('trash', 12)),
+            ),
           ),
         ),
       )
