@@ -133,7 +133,7 @@
       const label = info.count ? `${info.count} 个来源` : '选择来源'
       const bits = []
       if (info.count) {
-        bits.push(`${info.count} 个来源（研究笔记）`, '只读所选来源')
+        bits.push(`${info.count} 个来源（我的笔记）`, '只读所选来源')
         if (info.loc) bits.push(`选段 ${info.loc}`)
       } else {
         bits.push('未选来源', info.writing ? `只读写作上下文：${info.writing}` : '未设范围：不读笔记')
@@ -289,7 +289,7 @@
       h('div', { class: 'wd-aw-src-head' },
         h('div', { class: 'wd-aw-src-top' },
           h('span', { class: 'wd-aw-src-topt' }, '来源'),
-          h('span', { class: 'wd-aw-src-tophint', title: '来源只收研究笔记；写作上下文自动带入，不算来源' }, '勾选后只读所选笔记'),
+          h('span', { class: 'wd-aw-src-tophint', title: '来源只收我的笔记；写作上下文自动带入，不算来源' }, '勾选后只读所选笔记'),
           h('button', {
             class: 'wd-aw-picker-x wd-aw-src-x', type: 'button', title: '关闭', 'aria-label': '关闭',
             dataset: { awSourceClose: '1' }, onClick: close,

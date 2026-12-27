@@ -44,10 +44,10 @@ function buildProjectEmbeddingPanel() {
       detailOut.textContent = ''
       return
     }
-    const total = `当前项目有 ${Number(st.totalNotes) || 0} 条研究笔记可索引（不含正文）。`
+    const total = `当前项目有 ${Number(st.totalNotes) || 0} 条我的笔记可索引（不含正文）。`
     if (!hasNotes) {
       statusOut.className = 'wd-form-hint'
-      statusOut.textContent = '这个项目还没有可索引的研究笔记（正文、批注、文献题录不进入向量库）。'
+      statusOut.textContent = '这个项目还没有可索引的我的笔记（正文、批注、文献题录不进入向量库）。'
       buildBtn.textContent = '建立向量库'
       detailOut.textContent = st.hasIndex ? detailLine(st) : ''
       return
@@ -195,7 +195,7 @@ function buildProjectEmbeddingPanel() {
         if (navBtn) { if (typeof navBtn.click === 'function') navBtn.click(); else if (typeof fire === 'function') fire(navBtn, 'click') }
       } }, '配置本地向量服务 →'),
     ),
-    h('p', { class: 'wd-form-hint' }, '索引范围：本项目全部研究笔记（含文献全文 Markdown 笔记）；不索引正文、批注和文献题录。每个项目只维护一份向量库，更新只重算改动的笔记，成功后整体替换；失败或中止不影响旧向量库。单条笔记全文索引，仅设 30 万字安全上限。'),
+    h('p', { class: 'wd-form-hint' }, '索引范围：本项目全部我的笔记（含文献全文 Markdown 笔记，不含文献批注）；不索引正文、批注和文献题录。每个项目只维护一份向量库，更新只重算改动的笔记，成功后整体替换；失败或中止不影响旧向量库。单条笔记全文索引，仅设 30 万字安全上限。'),
     h('p', { class: 'wd-form-hint' }, '对话时自动检测：项目已有向量库且模型与「设置 → 助手 → 本地向量服务」一致时，才在已选来源内补充语义召回；没有向量库、模型不一致或本机服务不可用时只用关键词检索。语义命中也只是目录，引用仍必须打开原文。只连接本机服务，向量文件放在 derived/embeddings，不进备份与 Git。'),
   ))
   loadStatus()

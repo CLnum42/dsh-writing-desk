@@ -5018,7 +5018,7 @@ function cardsBeforeProjects(home) {
   const delBtn = om && om.querySelector('[data-project-embedding-delete]')
   check('语义向量库面板：空状态显示尚未建立、可建立、删除按钮禁用并提示可索引条数',
     !!stOut && /尚未建立向量库/.test(textOf(stOut)) && !!buildBtn && textOf(buildBtn) === '建立向量库' && buildBtn.disabled === false
-      && !!delBtn && delBtn.disabled === true && /当前项目有 2 条研究笔记可索引/.test(textOf(detailOut)),
+      && !!delBtn && delBtn.disabled === true && /当前项目有 2 条我的笔记可索引/.test(textOf(detailOut)),
     { st: stOut && textOf(stOut), build: buildBtn && textOf(buildBtn), detail: detailOut && textOf(detailOut) })
   if (buildBtn) { fire(buildBtn, 'click', { target: buildBtn }); await sleep(80) }
   const progOut = om && om.querySelector('[data-project-embedding-progress]')

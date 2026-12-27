@@ -2062,7 +2062,7 @@ function selectChapter(key) {
       { annotationId: 'ANN_A1', attachmentKey: 'ATT1', type: 'highlight', page: 8, color: '#ffd400', quote: '第一段高亮：翻译要保留声音。', comment: '这句直指朗读感', tags: ['声音'], sortKey: '1', state: 'active', isNew: true },
       { annotationId: 'ANN_A2', attachmentKey: 'ATT2', type: 'comment', page: 3, color: '#2ea8e5', quote: '', comment: '风格可以量化。', tags: [], sortKey: '2', state: 'active' },
       { annotationId: 'ANN_A3', attachmentKey: 'ATT1', type: 'underline', page: 9, color: '#ffd400', quote: '已删高亮：这句在 Zotero 里已删。', comment: '', tags: [], sortKey: '3', state: 'sourceDeleted' },
-      { annotationId: 'ANN_A4', attachmentKey: 'ATT1', type: 'image', page: 5, color: '#ffd400', quote: '', comment: '', tags: [], sortKey: '4', state: 'active' },
+      { annotationId: 'ANN_A4', attachmentKey: 'ATT1', type: 'image', page: '-', color: '#ffd400', quote: '', comment: '', tags: [], sortKey: '4', state: 'active' },
     ],
     sourceBase: { hash: 'h1', syncedAt: '2026-12-20T10:00:00Z' }, createdAt: '2026-12-20T10:00:00Z', updatedAt: '2026-12-20T10:00:00Z',
   }
@@ -2121,6 +2121,8 @@ function selectChapter(key) {
   check('点「在 Zotero 中定位」调用 open(kind=annotation, id=ab1, annotationId=ANN_A1)', !!locateCall && locateCall.body.kind === 'annotation' && locateCall.body.id === 'ab1' && locateCall.body.annotationId === 'ANN_A1', locateCall && locateCall.body)
   const e4 = detail.querySelector('.wd-anno-lib-row[data-anno-entry="ANN_A4"]')
   check('图片批注条目显示「〔图片批注〕」占位并可点「在 Zotero 中定位」（非禁用）', !!e4 && textOf(e4).includes('〔图片批注〕') && !!e4.querySelector('.wd-anno-locate-btn') && !e4.querySelector('.wd-anno-locate-btn').disabled, e4 && textOf(e4))
+  const badPage = e4 && (textOf(e4).includes('p.-') || /第\s*[-–—?？]+\s*页/.test(e4.querySelector('.wd-anno-locate-btn')?.getAttribute('title') || ''))
+  check('页码为 - / ? 占位时批注卡不显示「p.-」，定位提示不说「第 - 页」', !!e4 && !badPage, e4 && { text: textOf(e4), title: e4.querySelector('.wd-anno-locate-btn')?.getAttribute('title') })
   const e3 = detail.querySelector('.wd-anno-lib-row[data-anno-entry="ANN_A3"]')
   check('Zotero 已删除的条目标「Zotero 已删除」并置灰（.is-deleted），定位按钮禁用', !!e3 && e3.classList.contains('is-deleted') && textOf(e3).includes('Zotero 已删除') && !!e3.querySelector('.wd-anno-locate-btn') && e3.querySelector('.wd-anno-locate-btn').disabled, e3 && textOf(e3))
   check('工具栏有「同步此篇批注」与「清理已删除（1）」', !!detail.querySelector('[data-lit-anno-sync]') && textOf(detail.querySelector('[data-lit-anno-sync]')).includes('同步此篇批注') && !!detail.querySelector('[data-lit-anno-cleanup]') && textOf(detail.querySelector('[data-lit-anno-cleanup]')).includes('清理已删除'), detail && textOf(detail.querySelector('.wd-annolib-tools')))

@@ -142,7 +142,7 @@
       assistantSourceHydrateBodies((done, total) => { if (done === total || done % 4 === 0) paint() })
       return h('aside', { class: 'wd-aw-st-right', dataset: { awCol: 'right', awSourcePane: '1' }, 'aria-label': '来源' },
         h('div', { class: 'wd-aw-src-head', dataset: { awSourcePaneHead: '1' } },
-          h('div', { class: 'wd-aw-src-top', title: '来源只收研究笔记；写作上下文自动带入，不算来源' },
+          h('div', { class: 'wd-aw-src-top', title: '来源只收我的笔记；写作上下文自动带入，不算来源' },
             h('span', { class: 'wd-aw-src-topt' }, '来源'),
             countEl),
           searchIn),

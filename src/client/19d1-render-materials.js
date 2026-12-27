@@ -110,13 +110,19 @@
       return h('div', { class: 'wd-lit-item', dataset: { litRef: key } }, row)
     }
 
+    /** 批注页码：Zotero 偶尔返回 '-' / '?' 这类未知页码占位，统一当作没有页码，避免出现「p.-」和「跳到第 - 页」。 */
+    function annoPageTextOf(entry) {
+      const raw = entry && entry.page != null ? String(entry.page).trim() : ''
+      return /^[-–—?？]+$/.test(raw) ? '' : raw
+    }
+
     /** ① 素材的批注行：不拖不引用，只留「转为笔记」与「在 Zotero 中定位」；可多选供合并为阅读小结。 */
     function litLibraryAnnoRow(ref, entry, card) {
       const id = String(entry.annotationId || (card && card.id) || '')
       const deleted = entry.state === 'sourceDeleted'
       const book = litAnnoBookOf(ref)
       const bookId = book ? String(book.id) : ''
-      const page = entry.page == null || entry.page === '' ? '' : String(entry.page)
+      const page = annoPageTextOf(entry)
       const typeKey = String(entry.type || 'highlight').toLowerCase()
       const typeLabel = typeof annoTypeLabelOf === 'function' ? annoTypeLabelOf(typeKey) : '批注'
       const color = entry.color || ''
@@ -176,7 +182,7 @@
     function litAnnoRow(ref, entry, card) {
       if (litHost() === 'library') return litLibraryAnnoRow(ref, entry, card)
       const id = String(entry.annotationId || (card && card.id) || '')
-      const page = entry.page == null || entry.page === '' ? '' : String(entry.page)
+      const page = annoPageTextOf(entry)
       const typeKey = String(entry.type || 'highlight').toLowerCase()
       const typeLabel = typeof annoTypeLabelOf === 'function' ? annoTypeLabelOf(typeKey) : '批注'
       const color = entry.color || ''
@@ -222,7 +228,7 @@
       const toks = String(q || '').toLowerCase().split(/\s+/).filter(Boolean)
       if (!toks.length) return true
       const typeLabel = annoTypeLabelOf(String(entry.type || 'highlight').toLowerCase())
-      const hay = [entry.quote, entry.comment, entry.page == null || entry.page === '' ? '' : String(entry.page), typeLabel].filter(Boolean).join(' ').toLowerCase()
+      const hay = [entry.quote, entry.comment, annoPageTextOf(entry), typeLabel].filter(Boolean).join(' ').toLowerCase()
       return toks.every(t => hay.includes(t))
     }
 
