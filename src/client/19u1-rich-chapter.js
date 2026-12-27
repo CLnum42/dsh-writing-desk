@@ -396,26 +396,32 @@ async function mountRichChapterEditor(chapter, host, opts = {}) {
       const cite = e.target && e.target.closest ? e.target.closest('.wd-rd-cite[data-cite-key]') : null
       if (cite) {
         const rawKey = cite.getAttribute('data-cite-key') || ''
-        const prefix = cite.getAttribute('data-cite-prefix') || ''
-        const suffix = cite.getAttribute('data-cite-suffix') || ''
-        const locator = cite.getAttribute('data-cite-locator') || ''
-        const pos = locateRichEditorMarker(handle, cite, 'citation')
-        if (pos >= 0) {
-          if (host.isConnected) openRichReferencePicker(cite, handle, current, { pos, key: rawKey, prefix, suffix, locator })
-          else setTimeout(() => {
-            const entry = S.transient.richChapterEditors.get(cid)
-            if (!entry || !entry.handle || !entry.host) return
-            const again = Array.from(entry.host.querySelectorAll('.wd-rd-cite[data-cite-key]')).find(el => el.getAttribute('data-cite-key') === rawKey)
-            if (!again) return
-            const p2 = locateRichEditorMarker(entry.handle, again, 'citation')
-            if (p2 >= 0) openRichReferencePicker(again, entry.handle, current, {
-              pos: p2, key: rawKey,
-              prefix: again.getAttribute('data-cite-prefix') || '',
-              suffix: again.getAttribute('data-cite-suffix') || '',
-              locator: again.getAttribute('data-cite-locator') || '',
-            })
-          }, 120)
-        }
+        // 与 ③ 右栏规划稿、批注引用同一层级：点一下先给只读预览，要改这条引用再点浮层里的「改这条引用」
+        openCitationPeek(cite, {
+          key: rawKey,
+          label: cite.textContent || '',
+          onEdit: () => {
+            const openPicker = (anchorEl, h2) => {
+              const pos = locateRichEditorMarker(h2, anchorEl, 'citation')
+              if (pos < 0) { toast('找不到这条引用的位置，请滚动到它附近再点一次', 'warn'); return }
+              openRichReferencePicker(anchorEl, h2, current, {
+                pos,
+                key: anchorEl.getAttribute('data-cite-key') || '',
+                prefix: anchorEl.getAttribute('data-cite-prefix') || '',
+                suffix: anchorEl.getAttribute('data-cite-suffix') || '',
+                locator: anchorEl.getAttribute('data-cite-locator') || '',
+              })
+            }
+            if (host.isConnected) { openPicker(cite, handle); return }
+            setTimeout(() => {
+              const entry = S.transient.richChapterEditors.get(cid)
+              if (!entry || !entry.handle || !entry.host) return
+              const again = Array.from(entry.host.querySelectorAll('.wd-rd-cite[data-cite-key]')).find(el => el.getAttribute('data-cite-key') === rawKey)
+              if (!again) return
+              openPicker(again, entry.handle)
+            }, 120)
+          },
+        })
         return
       }
       const el = e.target && e.target.closest ? e.target.closest('[data-comment-marker]') : null
@@ -546,11 +552,12 @@ function scheduleRichBodyMount(chapter, host) {
   }, 0)
 }
 
-/* 注释等非编辑器区域的文献引用：点击交给 activateCitationReference 定位（③ 打开文献池/引用浮层，④ 切到右栏「引用」并高亮条目；编辑器内由 ProseMirror 容器监听处理）。
+/* 编辑器之外（注释卡片、只读摘要等）渲染的文献引用：与编辑器内一致，先弹只读参考浮层。
+   编辑器内由 ProseMirror 容器自己的监听处理；注释编辑浮层里另有注释引用选择器，这里都跳过。
    监听器随 mountApp 挂载 / 卸载，不再挂在模块加载期或 window 上。 */
 function onRichCiteClick(e) {
   const t = e.target
   const cite = t && t.closest ? t.closest('.wd-rd-cite[data-cite-key]') : null
-  if (!cite || cite.closest('.wd-rich-pm') || cite.closest('.wd-rich-ref-pop') || cite.closest('.wd-comment-cite-pop')) return
-  activateCitationReference(cite.getAttribute('data-cite-key'))
+  if (!cite || cite.closest('.wd-rich-pm') || cite.closest('.wd-comment-pop') || cite.closest('.wd-rich-ref-pop') || cite.closest('.wd-comment-cite-pop')) return
+  openCitationPeek(cite, { key: cite.getAttribute('data-cite-key') || '', label: cite.textContent || '' })
 }

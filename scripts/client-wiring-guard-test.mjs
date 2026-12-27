@@ -282,6 +282,25 @@ function check(name, cond, extra) {
     check('参考浮层锚点：点文献夹注时浮层贴在夹注本身上（.wd-rd-cite 纳入锚点选择）',
       /\.wd-rd-note, \.wd-rd-anno, \.wd-rd-chat, \.wd-rd-cite/.test(read('19na1-board-plan-rich.js')))
   }
+  /* 正文 / 注释区的文献夹注：与右栏规划稿、批注引用同一层级——点开先只读预览，要改再进编辑选择器 */
+  {
+    const peek = read('19zd-reference-peek.js')
+    const ch = read('19u1-rich-chapter.js')
+    check('正文夹注：点开走统一入口 openCitationPeek（只读浮层），不再点开即弹编辑引用选择器',
+      /function openCitationPeek\(/.test(peek)
+        && /const cite = e\.target && e\.target\.closest \? e\.target\.closest\('\.wd-rd-cite\[data-cite-key\]'\) : null[\s\S]{0,400}openCitationPeek\(cite, \{/.test(ch)
+        && !/openRichReferencePicker\(cite, handle, current, \{ pos, key: rawKey/.test(ch))
+    check('正文夹注浮层：有「改这条引用」才进编辑引用选择器（先关浮层，按 DOM 重新定位）',
+      /kind === 'citation' && typeof o\.onEdit === 'function'/.test(peek) && peek.includes('改这条引用')
+        && /onEdit: \(\) => \{[\s\S]{0,900}openRichReferencePicker\(anchorEl, h2, current/.test(ch)
+        && /locateRichEditorMarker\(h2, anchorEl, 'citation'\)/.test(ch))
+    check('编辑器外的文献引用（注释卡片 / 只读摘要）：也走 openCitationPeek，不再整窗弹文献详情',
+      /function onRichCiteClick\(e\)[\s\S]{0,400}openCitationPeek\(cite, \{/.test(ch)
+        && !/function onRichCiteClick\(e\)[\s\S]{0,400}activateCitationReference\(/.test(ch)
+        && /cite\.closest\('\.wd-comment-pop'\)/.test(ch))
+    check('正文夹注浮层定位：正文宽栏优先贴在胶囊右侧，右栏等窄面板仍用默认「贴下方」',
+      /if \(o\.prefer === 'side'\)/.test(peek) && /prefer: o\.prefer \|\| 'side'/.test(peek))
+  }
 }
 
 if (fails > 0) {

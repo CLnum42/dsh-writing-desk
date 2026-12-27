@@ -3,7 +3,9 @@
 // 覆盖：
 //   1) 浮层本体（19zd）：文献夹注的标题 / 正文夹注 / 文献信息 / 合引逐篇 / 在 Zotero 中打开 / 打开详情；
 //   2) 接线（19na2）：context='material' 走 openReferencePeek 且不再调 activateCitationReference；
-//      ② 大纲（context='board'）行为不变；文献池缺失时只 toast 不弹层。
+//      ② 大纲（context='board'）行为不变；文献池缺失时只 toast 不弹层；
+//   3) 统一入口（openCitationPeek）：正文 / 注释区的夹注点击先只读预览，浮层里「改这条引用」才进编辑选择器，
+//      正文宽栏用 prefer:'side' 贴到胶囊右侧（不压正在读的下一行）。
 //
 // 运行：node scripts/client-cite-peek-test.mjs
 import fs from 'node:fs'
@@ -75,12 +77,15 @@ const peekSrc = fs.readFileSync(path.join(clientDir, '19zd-reference-peek.js'), 
 const peekFactory = new Function(
   'S', 'h', 'ic', 'document', 'window', 'installRichPopoverDismiss', 'openExternal',
   'noteReadableText', 'noteSourceLabel', 'isZoteroSourcedNote', 'projectIsArchived', 'refTypeLabel',
-  peekSrc + '\nreturn { openReferencePeek, closeRefPeek };',
+  'splitCiteKeys', 'openRefModal',
+  peekSrc + '\nreturn { openReferencePeek, openCitationPeek, closeRefPeek };',
 )
 
-function makePeekHarness() {
-  const calls = { ext: [] }
-  const S = { transient: { activeRefPeekCloser: null } }
+const splitKeys = raw => String(raw || '').split(/[;,]/).map(s => s.trim()).filter(Boolean)
+
+function makePeekHarness(refs) {
+  const calls = { ext: [], modal: [] }
+  const S = { data: { refs: refs || [] }, transient: { activeRefPeekCloser: null } }
   const doc = {
     body: { appendChild() {} },
     querySelectorAll: () => [],
@@ -91,6 +96,7 @@ function makePeekHarness() {
     () => ({ attach() {}, detach() {} }),
     (kind, key) => { calls.ext.push({ kind, key }) },
     () => '', () => '', () => false, () => false, t => t || '文献',
+    splitKeys, key => calls.modal.push(key),
   )
   return { S, api, calls }
 }
@@ -211,6 +217,53 @@ function makeCiteHarness({ mode = 'write', noteView = 'board' } = {}) {
   api.boardPlanOpenCitationLink({ key: 'NOPE' }, 'material', { target: makeEl('span') }, null)
   check('文献池里没有这篇：只给 toast 提示，不弹任何浮层 / 弹窗',
     calls.toast.length === 1 && calls.toast[0].kind === 'warn' && calls.peek.length === 0 && calls.modal.length === 0 && calls.activate.length === 0)
+}
+
+/* ── 3) 统一入口：openCitationPeek（正文 / 注释区的夹注点击） ── */
+{
+  const { api, calls } = makePeekHarness([REF_A, REF_B])
+  const anchor = makeEl('span')
+  anchor.textContent = '（Freud, 1923, p.12）'
+  let edited = 0
+  const el = api.openCitationPeek(anchor, { key: 'FREUD1923', onEdit: () => { edited++ } })
+  const text = textOf(el)
+  check('正文夹注统一入口：用文献池解析 key，夹注原文取胶囊文字，弹的是只读浮层',
+    el.classList.contains('wd-ref-peek') && el.classList.contains('is-citation')
+      && text.includes('The Ego and the Id') && text.includes('（Freud, 1923, p.12）') && text.includes('文献信息'))
+  const editBtn = findByClass(el, 'wd-ref-peek-edit')[0]
+  check('正文夹注浮层：传了 onEdit 才出现「改这条引用」按钮', !!editBtn && text.includes('改这条引用'))
+  editBtn.onClick({ stopPropagation() {} })
+  check('「改这条引用」：先关浮层（不留两层浮层）再进编辑引用选择器', edited === 1 && el.removed === true)
+  const other = api.openCitationPeek(makeEl('span'), { key: 'VENUTI1995' })
+  check('没传 onEdit（只读场景）：不显示「改这条引用」', findByClass(other, 'wd-ref-peek-edit').length === 0)
+}
+
+{
+  const { api, calls } = makePeekHarness([REF_A, REF_B])
+  const el = api.openCitationPeek(makeEl('span'), { key: 'FREUD1923, VENUTI1995', label: '(Freud 1923; Venuti 1995)' })
+  check('正文夹注统一入口：合引按逗号 / 分号拆成多篇，浮层逐篇列出',
+    findByClass(el, 'wd-ref-peek-citerow').length === 2 && textOf(el).includes('合引 2 篇'))
+  const open = findByClass(el, 'wd-ref-peek-open')[0]
+  open.onClick({ stopPropagation() {} })
+  check('正文夹注浮层「打开详情」：默认落到文献详情弹窗（传首篇 key）', calls.modal.length === 1 && calls.modal[0] === 'FREUD1923')
+}
+
+{
+  const { api } = makePeekHarness([REF_A])
+  const el = api.openCitationPeek(makeEl('span'), { key: 'NOPE' })
+  const text = textOf(el)
+  check('正文夹注：文献池里没有这条时仍弹浮层给夹注原文与提示（不静默、不整窗）',
+    !!el && text.includes('未匹配的文献') && /找不到这篇文献/.test(text) && findByClass(el, 'wd-modal').length === 0)
+}
+
+{
+  const { api } = makePeekHarness([REF_A])
+  const side = api.openCitationPeek(makeEl('span'), { key: 'FREUD1923' })
+  check('正文夹注浮层：默认贴到胶囊右侧（prefer=side），不压在正在读的下一行',
+    side.style.left === '170px' && side.style.top === '94px')
+  const below = api.openReferencePeek({ kind: 'citation', attrs: { key: 'FREUD1923' }, refs: [REF_A], anchorEl: makeEl('span') })
+  check('右栏等窄面板仍走默认「贴下方」定位（未被正文侧挂影响）',
+    below.style.left === '40px' && below.style.top === '128px')
 }
 
 if (fails > 0) {

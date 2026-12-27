@@ -272,10 +272,20 @@ function openReferencePeek(opts) {
     ),
     h('div', { class: 'wd-ref-peek-foot' },
       external,
+      kind === 'citation' && typeof o.onEdit === 'function' ? h('button', {
+        type: 'button', class: 'wd-btn wd-btn-sm wd-ref-peek-edit',
+        title: '修改这条夹注引用的文献 / 页码 / 前后文字',
+        dataset: { refPeekEdit: '1' },
+        onClick: e => {
+          if (e && e.stopPropagation) e.stopPropagation()
+          closeRefPeek()
+          try { o.onEdit() } catch { /* ignore */ }
+        },
+      }, ic('pen', 12), '改这条引用') : null,
       h('span', { class: 'grow' }),
       h('button', {
         type: 'button', class: 'wd-btn wd-btn-sm wd-btn-primary wd-ref-peek-open',
-        title: '到 ② 大纲右栏打开完整详情',
+        title: kind === 'citation' ? '打开完整文献详情' : '到 ② 大纲右栏打开完整详情',
         dataset: { refPeekDetail: '1' },
         onClick: e => {
           if (e && e.stopPropagation) e.stopPropagation()
@@ -318,9 +328,17 @@ function openReferencePeek(opts) {
     const w = br.width || 340
     const hgt = br.height || 260
     let left = Number.isFinite(ar.left) ? ar.left : 24
+    let top = (Number.isFinite(ar.bottom) ? ar.bottom : (Number.isFinite(ar.top) ? ar.top : 80)) + 8
+    // 正文里的行内胶囊（prefer: 'side'）优先贴到它右侧：正文行很宽，浮层压在下一行会挡住正在读的句子
+    if (o.prefer === 'side') {
+      const atRight = (Number.isFinite(ar.right) ? ar.right : left) + 10
+      const atLeft = (Number.isFinite(ar.left) ? ar.left : left) - 10 - w
+      const topAligned = Math.max(8, Math.min((Number.isFinite(ar.top) ? ar.top : top) - 6, vh - hgt - 8))
+      if (atRight + w <= vw - 8) { left = atRight; top = topAligned }
+      else if (atLeft >= 8) { left = atLeft; top = topAligned }
+    }
     if (left + w > vw - 8) left = (Number.isFinite(ar.right) ? ar.right : left) - w
     left = Math.max(8, Math.min(left, vw - w - 8))
-    let top = (Number.isFinite(ar.bottom) ? ar.bottom : (Number.isFinite(ar.top) ? ar.top : 80)) + 8
     if (top + hgt > vh - 8) {
       const above = (Number.isFinite(ar.top) ? ar.top : top) - hgt - 8
       top = above >= 8 ? above : Math.max(8, vh - hgt - 8)
@@ -332,4 +350,33 @@ function openReferencePeek(opts) {
     document.addEventListener('keydown', onKey, true)
   } catch { /* 定位失败 / 测试环境能力缺失时仍保留浮层 */ }
   return el
+}
+
+/**
+ * 文献夹注点开的统一入口（正文编辑器内 / 注释区 / 任何渲染了 .wd-rd-cite 的位置）：
+ * 先给只读参考浮层（与 ③ 右栏规划稿、批注引用同一层级），要改引用再点浮层里的「改这条引用」。
+ *   opts: { key: 夹注上的 data-cite-key（可多篇 'K1,K2'）, label: 夹注原文, anchorEl,
+ *           prefer: 'side'（正文宽栏用，贴右侧）, onEdit: 进入编辑引用选择器, onOpenDetail }
+ */
+function openCitationPeek(anchorEl, opts = {}) {
+  const o = opts || {}
+  const raw = String(o.key == null ? '' : o.key).trim()
+  let keys = []
+  try { keys = splitCiteKeys(raw) } catch { keys = raw ? [raw] : [] }
+  const pool = Array.isArray(S.data.refs) ? S.data.refs : []
+  const refs = keys.map(k => pool.find(r => r && String(r.key) === k)).filter(Boolean)
+  const label = String(o.label || '').trim()
+    || (anchorEl && typeof anchorEl.textContent === 'string' ? anchorEl.textContent.trim() : '')
+  return openReferencePeek({
+    kind: 'citation',
+    attrs: { key: raw },
+    refs,
+    label,
+    anchorEl: anchorEl || null,
+    prefer: o.prefer || 'side',
+    onEdit: typeof o.onEdit === 'function' ? o.onEdit : null,
+    onOpenDetail: typeof o.onOpenDetail === 'function'
+      ? o.onOpenDetail
+      : (key => { try { openRefModal(String(key || (refs[0] && refs[0].key) || raw)) } catch { /* ignore */ } }),
+  })
 }
