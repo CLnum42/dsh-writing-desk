@@ -1857,7 +1857,8 @@ const factorySrc = `
     setShellOverlay, appPref, saveAppPrefs, focusEscHandler, migrateR6AssistantDefaultOn,
     ASSISTANT_PANE_LIMITS, ASSISTANT_OVERLAY_LIMITS, aiWidthPref, setAiWidth, aiPaneWidthPx, aiOverlayWidthPx, aiOverlayEditable,
     nudgeAiWidth, applyAiWidthChange, renderPaneSplitter, startAiOverlayResize, applyAiOverlayWidth, onAiOverlayHandleKey,
-    assistantV2FillMarkdown, assistantV2MessageTextNode, assistantV2PaintLive, assistantV2ListStuck, aiMarkdownNodes, renderChatMarkdown, assistantV2AtKeyOpensPicker,
+    assistantV2FillMarkdown, assistantV2MessageTextNode, assistantV2PaintLive, assistantV2ListStuck, aiMarkdownNodes, renderChatMarkdown, splitMdTopBlocks, assistantV2AtKeyOpensPicker,
+    assistantV2FillMarkdownStreaming, assistantV2TraceNode, assistantV2PaintTraceLiveNow, assistantV2SetScrollTop, assistantV2OnListScroll, assistantV2JumpToLatest, assistantV2PositionList, assistantV2StickNow,
     assistantPickerOpen, assistantPickerClose, assistantSourceOpen, assistantSourceClose, assistantSourceRepaint, assistantSourcePillNode, assistantSourceCount, assistantSourceBuildGroups, assistantSourceToggleItems, assistantScopePayload, assistantScopeSourceItems, assistantWritingContextItems, assistantWritingContextLabel, assistantAttachmentAdd, assistantAttachmentAddRef, assistantAttachmentAddExcerpt, assistantAttachmentRemoveAt, assistantAttachmentClear, assistantAttachmentChipsNode, assistantAttachmentFromRef, assistantAttachmentKey,
     assistantScopePreviewNode, assistantScopePreviewRetry, assistantScopeSchedulePreview, assistantScopeViewKey, assistantScopeAddPicked, assistantScopeRemove, assistantSourceNoteEligible, assistantSessionContextOptions, assistantInheritedSessionContext,
     assistantContextPresets, assistantPresetApply, assistantPresetSaveDialog, assistantPresetManageDialog, assistantPresetDelete,
@@ -8592,10 +8593,75 @@ function cardsBeforeProjects(home) {
   client.assistantV2State.busy = ''
   client.assistantV2State.streamingText = ''
   client.render()
-  check('B1-2：贴底判断（无高度信息按贴底；离底 >40px 不贴底）',
+  check('B1-2：贴底判断（无高度信息按贴底；离底 >96px 不再算贴底）',
     client.assistantV2ListStuck(null) === true && client.assistantV2ListStuck({ scrollHeight: 0, scrollTop: 0, clientHeight: 0 }) === true
-      && client.assistantV2ListStuck({ scrollHeight: 500, scrollTop: 260, clientHeight: 200 }) === true
-      && client.assistantV2ListStuck({ scrollHeight: 500, scrollTop: 100, clientHeight: 200 }) === false)
+      && client.assistantV2ListStuck({ scrollHeight: 560, scrollTop: 280, clientHeight: 200 }) === true
+      && client.assistantV2ListStuck({ scrollHeight: 560, scrollTop: 240, clientHeight: 200 }) === false)
+
+  /* ── 读感 A：滚动只有一个所有者（贴底跟随 / 上滚停跟 / 跳到最新） ── */
+  client.assistantV2State.busy = 'send'
+  client.assistantV2State.liveStick = true
+  client.render()
+  const jumpPill = host.querySelector('.wd-aw-st-jump')
+  const jumpList = host.querySelector('.wd-aw-list')
+  check('读感 A1：生成中挂一个「跳到最新」，贴着底时先不显示', !!jumpPill && !jumpPill.classList.contains('is-on'))
+  jumpList.scrollHeight = 1000
+  jumpList.clientHeight = 300
+  jumpList.scrollTop = 100
+  client.assistantV2OnListScroll(jumpList)
+  check('读感 A2：用户往上滚立刻停跟（不再被下一帧拽回底部），并露出「跳到最新」',
+    client.assistantV2State.liveStick === false && jumpPill.classList.contains('is-on'), { stick: client.assistantV2State.liveStick })
+  client.assistantV2StickNow()
+  check('读感 A3：停跟之后内容继续长高也不抢滚动（停在用户看的那一行）',
+    jumpList.scrollTop === 100 && client.assistantV2State.liveStick === false, jumpList.scrollTop)
+  jumpPill.click()
+  check('读感 A4：点「跳到最新」重新贴底并续跟', client.assistantV2State.liveStick === true && jumpList.scrollTop === 700 && !jumpPill.classList.contains('is-on'), jumpList.scrollTop)
+
+  /* ── 读感 B：流式增量绘制，已完成的段落原地保留（生成中也能选中复制） ── */
+  const mdBox = doc.createElement('div')
+  const mdOpts = { streaming: true, citeMap: {}, memMap: {}, decorateCite: () => false }
+  client.assistantV2FillMarkdown(mdBox, '第一段已经写完\n\n第二段正在长', mdOpts)
+  const firstParaNode = mdBox.children[0]
+  client.assistantV2FillMarkdown(mdBox, '第一段已经写完\n\n第二段正在长大', mdOpts)
+  check('读感 B1：流式只重画还在长的最后一段，已完成的段落节点原地保留',
+    mdBox.children.length === 2 && mdBox.children[0] === firstParaNode && textOf(mdBox.children[1]) === '第二段正在长大', textOf(mdBox))
+  client.assistantV2FillMarkdown(mdBox, '第一段已经写完\n\n第二段正在长大\n\n第三段', mdOpts)
+  check('读感 B2：新起一段时前面两段都不动，只追加新段',
+    mdBox.children.length === 3 && mdBox.children[0] === firstParaNode && textOf(mdBox.children[2]) === '第三段')
+  client.assistantV2FillMarkdown(mdBox, '# 标题\n\n正文', mdOpts)
+  check('读感 B3：引用表 / 结构整体变化时整篇重画，不留半截旧块',
+    mdBox.children.length === 2 && mdBox.children[0].tagName === 'H3' && textOf(mdBox.children[1]) === '正文')
+  check('读感 B4：顶层块切分与 Markdown 输出一一对应',
+    JSON.stringify(client.splitMdTopBlocks('<h3>一</h3><p>二</p><ul><li>三</li></ul><hr><pre class="wd-md-pre"><code>x</code></pre>'))
+      === JSON.stringify(['<h3>一</h3>', '<p>二</p>', '<ul><li>三</li></ul>', '<hr>', '<pre class="wd-md-pre"><code>x</code></pre>']))
+
+  /* ── 读感 C：读取事件只更新过程块，不整窗重绘、不把正文往下推 ── */
+  client.assistantV2State.busy = 'send'
+  client.assistantV2State.liveTrace = []
+  client.assistantV2State.streamingText = ''
+  client.render()
+  const liveMsg = host.querySelector('[data-aw-live-msg]')
+  const liveTextBefore = host.querySelector('.wd-aw-live-text')
+  client.assistantV2State.liveTrace.push({ kind: 'read', text: '读了《第二章 文献综述》', cite: 'R1' })
+  client.assistantV2PaintTraceLiveNow()
+  const liveTraceNode = liveMsg && liveMsg.querySelector('[data-aw-trace="live"]')
+  check('读感 C1：第一条读取记录就地插在正文前，正文节点没被重建（没有整窗重绘）',
+    !!liveTraceNode && !!liveTextBefore && liveMsg.querySelector('.wd-aw-live-text') === liveTextBefore
+      && (liveMsg.children || [])[0] === liveTraceNode
+      && !!liveTraceNode.querySelector('.wd-aw-trace-body .wd-aw-trace-row'))
+  check('读感 C2：生成中的过程块默认折叠成一行（行数变多不会把正文往下推）',
+    liveTraceNode.getAttribute('open') === null && textOf(liveTraceNode.querySelector('.wd-aw-trace-label')).includes('进行中'))
+  client.assistantV2State.liveTrace.push({ kind: 'writing', text: '读了本节写作正文' })
+  client.assistantV2PaintTraceLiveNow()
+  check('读感 C3：后续读取记录只往后追加一行，过程块本体复用',
+    liveMsg.querySelector('[data-aw-trace="live"]') === liveTraceNode
+      && liveTraceNode.querySelectorAll('.wd-aw-trace-row').length === 2
+      && textOf(liveTraceNode.querySelector('.wd-aw-trace-label')).includes('已读 1 条来源'))
+  client.assistantV2State.liveTrace = []
+  client.assistantV2State.busy = ''
+  client.assistantV2State.streamingText = ''
+  client.render()
+  await sleep(5)
   client.assistantV2State.streamingText = ''
   const artifactCountBefore = client.assistantV2State.workspace.artifacts.length
   await client.assistantV2RunReport('section'); await sleep(10)

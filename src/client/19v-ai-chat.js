@@ -346,8 +346,9 @@
       if (!msgEl) return
       const textEl = msgEl.querySelector('.wd-ai-text')
       if (textEl) textEl.textContent = String(live.content || '')
+      // 只在「还贴着底」时跟随：用户上滚看历史时不能再被每个 delta 拽回底部
       const list = rootEl.querySelector(`${scopeSel} .wd-ai-list`)
-      if (list) list.scrollTop = list.scrollHeight
+      if (list && assistantV2ListStuck(list)) list.scrollTop = list.scrollHeight
     }
 
     function aiStopThread(thread) {

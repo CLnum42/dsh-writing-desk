@@ -101,6 +101,13 @@
             h('div', { class: 'wd-aw-text wd-aw-md wd-aw-live-text', title: '正在生成回答' }, st.streamingText || '正在整理回答…'),
           ))
         }
+        if (st.busy === 'send') {
+          list.appendChild(h('button', {
+            class: 'wd-aw-st-jump' + (st.liveStick === false ? ' is-on' : ''), type: 'button', dataset: { awJumpLatest: '1' },
+            title: '回到正在生成的最新内容', 'aria-label': '跳到最新',
+            onClick: () => assistantV2JumpToLatest(),
+          }, '跳到最新 ↓'))
+        }
         body.push(list)
         if (assistantV2State.notice) body.push(h('div', { class: 'wd-aw-notice' }, assistantV2State.notice))
         if (assistantV2State.error) body.push(h('div', { class: 'wd-aw-error' }, assistantV2State.error))

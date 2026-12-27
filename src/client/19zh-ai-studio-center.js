@@ -43,7 +43,7 @@
     /** 中栏消息列表：空态 / 消息 / 成果卡 / 流式占位（不重复放回执细行，回执在右栏账本）。 */
     function assistantStudioMessageList(session, ws) {
       const st = assistantV2State
-      const list = h('div', { class: 'wd-aw-list wd-aw-st-list', dataset: { awList: '1' }, 'data-scroll-key': 'aw-st-list' })
+      const list = h('div', { class: 'wd-aw-list wd-aw-st-list', dataset: { awList: '1' } })
       const msgs = Array.isArray(session.messages) ? session.messages : []
       if (!msgs.length) {
         list.appendChild(h('div', { class: 'wd-aw-empty wd-aw-st-empty' },
@@ -72,6 +72,14 @@
           liveTraceNode,
           h('div', { class: 'wd-aw-text wd-aw-md wd-aw-live-text', title: liveTitle }, st.streamingText || (liveTraceNode ? '正在读材料…' : '正在整理回答…')),
         ))
+      }
+      // 用户上滚看历史时给一个「跳到最新」：不抢滚动，但一键能回到生成中的那一行
+      if (st.busy === 'send') {
+        list.appendChild(h('button', {
+          class: 'wd-aw-st-jump' + (st.liveStick === false ? ' is-on' : ''), type: 'button', dataset: { awJumpLatest: '1' },
+          title: '回到正在生成的最新内容', 'aria-label': '跳到最新',
+          onClick: () => assistantV2JumpToLatest(),
+        }, '跳到最新 ↓'))
       }
       return list
     }
@@ -197,7 +205,8 @@
           else if (evt.type === 'trace') {
             if (evt.event && evt.event.text) {
               st.liveTrace.push(evt.event)
-              try { render() } catch { /* ignore */ }
+              // 只更新过程块这一小块：整窗 render() 会把流式正文节点和滚动位置一起冲掉
+              assistantV2PaintTraceLive()
             }
           } else if (evt.type === 'refs') {
             if (Array.isArray(evt.refs)) st.liveRefs = evt.refs

@@ -2176,9 +2176,13 @@ html[lang="en"] .wd-modal textarea { font-family: -apple-system, BlinkMacSystemF
 .wd-aw-st-midtools { flex: 0 1 auto; display: flex; align-items: center; justify-content: flex-end; gap: var(--wd-s-u5); min-width: 0; }
 .wd-aw-st-midtools .wd-aw-object-select { max-width: 200px; }
 .wd-aw-st-midtools .wd-aw-kicker, .wd-aw-st-midtools .wd-aw-ctx-off { white-space: nowrap; }
-.wd-aw-st-list { padding: var(--wd-s-4) max(var(--wd-s-6), calc((100% - var(--wd-aw-st-read-w)) / 2)); gap: var(--wd-s-4); background: var(--wd-bg); }
+.wd-aw-st-list { padding: var(--wd-s-4) max(var(--wd-s-6), calc((100% - var(--wd-aw-st-read-w)) / 2)) var(--wd-s-6); gap: var(--wd-s-4); background: var(--wd-bg); }
 .wd-aw-st-list > * { width: 100%; max-width: var(--wd-aw-st-read-w); margin-left: 0; margin-right: 0; }
 .wd-aw-st-list > .wd-aw-empty { max-width: var(--wd-aw-st-read-w); }
+/* 用户上滚看历史时的「跳到最新」：贴在列表底边、不占布局高度，点一下回到正在生成的那一行 */
+.wd-aw-st-jump { display: none; position: sticky; bottom: var(--wd-s-2); align-self: center; width: auto; max-width: none; margin-top: calc(-1 * var(--wd-ctl-h-sm)); z-index: 1; height: var(--wd-ctl-h-sm); padding: 0 var(--wd-s-3); border: 1px solid var(--wd-border-soft); border-radius: 999px; background: var(--wd-bg); color: var(--wd-accent); font: inherit; font-size: var(--wd-fs-caption); cursor: pointer; box-shadow: var(--wd-shadow-paper); }
+.wd-aw-st-jump.is-on { display: inline-flex; align-items: center; }
+.wd-aw-st-jump:hover { border-color: var(--wd-accent-ring); background: var(--wd-sel-bg); }
 .wd-aw-st .wd-aw-msg.is-user { align-self: flex-end; width: fit-content; max-width: 78%; margin-left: auto; margin-right: 0; padding: var(--wd-s-2) var(--wd-s-3); border-radius: var(--wd-r-md) var(--wd-r-md) var(--wd-r-sm) var(--wd-r-md); background: var(--wd-bg1); font-size: var(--wd-fs-ui); line-height: 1.65; }
 .wd-aw-st .wd-aw-msg.is-assistant { border-left: 0; padding: 0; background: transparent; font-size: var(--wd-fs-body); line-height: 1.8; }
 .wd-aw-st .wd-aw-msg.is-assistant .wd-aw-text { font-size: var(--wd-fs-body); line-height: 1.8; }

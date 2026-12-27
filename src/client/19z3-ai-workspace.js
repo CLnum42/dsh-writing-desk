@@ -333,18 +333,24 @@
       }, text))
     }
 
-    /** 助手面板的滚动位置记忆（侧层和右栏接管两种形态共用）。 */
+    /**
+     * 助手面板的列表挂载（停靠 / 覆盖层 / 全屏工作台三种形态共用）：
+     * 滚动监听只接一次；定位排进微任务 —— 在浏览器绘制前完成，整树重绘后不会先闪到顶部再跳回底部。
+     */
     function assistantV2WireListScroll() {
-      setTimeout(() => {
+      const run = () => {
         try {
-          if (!rootEl) return
-          const list = rootEl.querySelector('.wd-aw-list')
-          if (list) {
-            list.scrollTop = assistantV2State.scrollTop || 0
-            list.addEventListener('scroll', () => { assistantV2State.scrollTop = list.scrollTop; assistantV2State.liveStick = assistantV2ListStuck(list) }, { passive: true })
+          const list = assistantV2ListEl()
+          if (!list) return
+          if (!list.dataset.awScrollWired) {
+            list.dataset.awScrollWired = '1'
+            list.addEventListener('scroll', () => assistantV2OnListScroll(list), { passive: true })
           }
+          assistantV2PositionList(list)
         } catch { /* ignore */ }
-      }, 0)
+      }
+      if (typeof queueMicrotask === 'function') queueMicrotask(run)
+      else setTimeout(run, 0)
     }
 
     /** 助手工作区的面板主体：头部 / 上下文 / 消息 / 参考 / 任务 / 输入。 */

@@ -76,8 +76,11 @@
       assistantV2State.draft = ''
       assistantV2State.object = null
       assistantV2State.scrollTop = 0
+      assistantV2State.scrollWrote = -1
       assistantV2State.streamingText = ''
       assistantV2State.liveStick = true
+      assistantV2State.paintFrame = 0
+      assistantV2State.traceFrame = 0
       assistantV2State.refsOpen = false
       assistantV2State.taskMenuOpen = false
       assistantV2State.expandedArtifactId = ''
@@ -437,27 +440,19 @@
     }
 
 
-    /** 列表是否贴底（用户上滚看历史时不抢滚动）。 */
-    function assistantV2ListStuck(list) {
-      if (!list) return true
-      const h = Number(list.scrollHeight), t = Number(list.scrollTop), c = Number(list.clientHeight)
-      if (!(h > 0) || !isFinite(h) || !isFinite(c)) return true
-      return h - t - c <= 40
-    }
-
     function assistantV2PaintLiveNow() {
       if (!rootEl) return
       const el = rootEl.querySelector('.wd-aw-live-text')
       if (el) assistantV2FillMarkdown(el, assistantV2State.streamingText || '正在整理回答…', { streaming: true, citeMap: assistantV2LiveCiteMap(), memMap: assistantV2MemCiteMap(), decorateCite: assistantV2DecorateCitation })
-      const list = rootEl.querySelector('.wd-aw-list')
-      if (list && assistantV2State.liveStick !== false) list.scrollTop = list.scrollHeight
+      assistantV2StickNow()
     }
 
     /** 流式增量合并到下一帧再重绘（一帧最多一次），避免每个 delta 都重建 DOM。没有 rAF 的环境（测试）同步重绘。 */
     function assistantV2PaintLive() {
       if (typeof requestAnimationFrame !== 'function') { assistantV2PaintLiveNow(); return }
-      if (S.transient.awLivePaintFrame) return
-      S.transient.awLivePaintFrame = requestAnimationFrame(() => { S.transient.awLivePaintFrame = 0; assistantV2PaintLiveNow() })
+      const st = assistantV2State
+      if (st.paintFrame) return
+      st.paintFrame = requestAnimationFrame(() => { st.paintFrame = 0; assistantV2PaintLiveNow() })
     }
 
     /** 流式期间的引用表：优先用本轮服务端 refs 事件推送的已读片段；旧流程回退到最近回执。 */

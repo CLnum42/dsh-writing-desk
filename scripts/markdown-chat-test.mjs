@@ -6,7 +6,7 @@
  *     [R#] / [M#] 引用占位、原始 HTML 一律转义。
  */
 import {
-  escapeMdHtml, mdLiteInline, renderChatMarkdown,
+  escapeMdHtml, mdLiteInline, renderChatMarkdown, splitMdTopBlocks,
 } from '../src/shared/markdown-lite.js'
 
 let passed = 0
@@ -81,5 +81,19 @@ const sample = [
 ].join('\n')
 const sampleHtml = chat(sample)
 check('组合：标题降级 + 引用占位 + 嵌套列表 + 表格 + 任务清单', sampleHtml.includes('<h3>修改建议</h3>') && sampleHtml.includes('<span data-cite="R1"></span>') && sampleHtml.includes('<ul><li>注释说明</li></ul>') && sampleHtml.includes('<table class="wd-md-table">') && sampleHtml.includes('<li>☐ 删重复句</li><li>☑ 补引文</li>'), sampleHtml)
+
+/* ── 顶层块切分（流式增量绘制只重画尾巴） ── */
+const blocksOf = src => splitMdTopBlocks(chat(src, { streaming: true }))
+check('顶层块：段落 / 标题 / 列表 / 引用 / 代码 / 表格各成一块',
+  JSON.stringify(blocksOf('# 标题\n\n段落\n\n- 甲\n- 乙\n\n> 引文\n\n```js\nx\n```')) === JSON.stringify(['<h3>标题</h3>', '<p>段落</p>', '<ul><li>甲</li><li>乙</li></ul>', '<blockquote>引文</blockquote>', '<pre class="wd-md-pre" data-lang="js"><code>x</code></pre>']),
+  blocksOf('# 标题\n\n段落\n\n- 甲\n- 乙\n\n> 引文\n\n```js\nx\n```'))
+check('顶层块：hr 是独立块且不算深度', JSON.stringify(blocksOf('甲\n\n---\n\n乙')) === JSON.stringify(['<p>甲</p>', '<hr>', '<p>乙</p>']), blocksOf('甲\n\n---\n\n乙'))
+check('顶层块：表格整块（不按 tr 拆）', blocksOf('| a | b |\n| --- | --- |\n| 1 | 2 |').length === 1, blocksOf('| a | b |\n| --- | --- |\n| 1 | 2 |'))
+check('顶层块：块内嵌套不影响切分', blocksOf('1. 甲\n   - 子项\n2. 乙').length === 1, blocksOf('1. 甲\n   - 子项\n2. 乙'))
+check('顶层块：空输入 → 空数组', splitMdTopBlocks('').length === 0 && splitMdTopBlocks(null).length === 0)
+const prefixBlocks = blocksOf('第一段\n\n第二段正在长')
+const nextBlocks = blocksOf('第一段\n\n第二段正在长大')
+check('顶层块：追加文字时只有最后一块变（前缀稳定）',
+  prefixBlocks.length === 2 && nextBlocks.length === 2 && prefixBlocks[0] === nextBlocks[0] && prefixBlocks[1] !== nextBlocks[1])
 
 console.log(`\nmarkdown-chat-test: ${passed} passed`)

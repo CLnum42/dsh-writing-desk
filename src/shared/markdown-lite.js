@@ -37,6 +37,48 @@ export function mdLiteInline(escaped, chat) {
   return s
 }
 
+/** 我们自己产出的空元素（不占深度）：分隔线与换行。 */
+const MD_VOID_TAGS = new Set(['br', 'hr'])
+
+/**
+ * 把 renderChatMarkdown() 的输出按「顶层块」切开（每块正好对应一个顶层元素）。
+ * 流式绘制靠它做增量：已经画完的块原样留着，只重画最后那几块还在长的。
+ * 只适用于本文件自己产出的白名单标签（不处理注释 / CDATA / 裸文本标签）。
+ */
+export function splitMdTopBlocks(html) {
+  const src = String(html == null ? '' : html)
+  const out = []
+  const re = /<(\/?)([a-zA-Z][\w-]*)((?:"[^"]*"|'[^']*'|[^>"'])*)>/g
+  let depth = 0
+  let start = 0
+  let m
+  while ((m = re.exec(src))) {
+    const closing = m[1] === '/'
+    const tag = m[2].toLowerCase()
+    const voidTag = MD_VOID_TAGS.has(tag) || /\/\s*$/.test(m[3] || '')
+    if (closing) {
+      if (depth > 0) depth--
+      if (depth === 0) { out.push(src.slice(start, re.lastIndex)); start = re.lastIndex }
+      continue
+    }
+    if (voidTag) {
+      if (depth === 0) {
+        if (m.index > start) out.push(src.slice(start, m.index))
+        out.push(m[0])
+        start = re.lastIndex
+      }
+      continue
+    }
+    if (depth === 0) {
+      if (m.index > start) out.push(src.slice(start, m.index))
+      start = m.index
+    }
+    depth++
+  }
+  if (start < src.length) out.push(src.slice(start))
+  return out.filter(Boolean)
+}
+
 const MD_TABLE_SEP_RE = /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)+\|?\s*$/
 const MD_HR_RE = /^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/
 const MD_LIST_RE = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/

@@ -252,7 +252,6 @@
         focusFullscreenFallback: false,
         aiTasksModalState: null,
         aiTasksBodyEl: null,
-        awLivePaintFrame: 0,
         lastWebQuery: '',
         libChatsState: { pid: '', workspace: null, loading: false, error: '', loadedAt: '', editingId: '', editDraft: '', editError: '', saving: '' },
         noteSummaryBusy: null,
@@ -276,6 +275,9 @@
           researchKind: '',
           object: null,
           scrollTop: 0,
+          scrollWrote: -1,       // 最近一次「程序写入」的 scrollTop（用来区分用户滚动与程序滚动）
+          paintFrame: 0,         // 流式重绘的 rAF 句柄（一帧最多画一次）
+          traceFrame: 0,         // 过程块局部更新的 rAF 句柄
           streamingText: '',
           liveTrace: [],       // 本轮流式期间的「思考与读取过程」事件（系统真实操作）
           liveRefs: [],        // 本轮流式期间已读到的引用（供实时引用 chip / 轨迹预览）
