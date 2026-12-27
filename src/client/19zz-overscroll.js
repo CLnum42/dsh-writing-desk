@@ -3,11 +3,12 @@
      * 这里用全局滚轮监听给写作台所有内部滚动区补上统一、克制的边界回弹：
      *   - 滚动容器本身与滚动条不动：只给容器加 .is-overscroll 并写 CSS 变量 --wd-overscroll-y，
      *     由样式对直接子元素施加独立 translate（不进 --wd-t 的 transform 过渡，也不覆盖子元素自身 transform）；
-     *   - 跟手拉伸：显示位移 = max · tanh(raw / max)，起步接近 1:1、越拉越硬；软上限随容器高度 12%（32–72px）。
-     *     触控板小格原样跟手，鼠标大格（>8px 部分按 18% 折算）一格只拉约 20px，不一格拉满；
+     *   - 拉伸与 Ego Lite / Chromium 原生橡皮筋一致（ElasticOverscrollControllerExponential + kRubberbandStiffness=20）：
+     *     累计过界量 stretch_force 按固定硬度线性折算，显示位移 = 过界量 / 20 取整像素（拉到 100px 只位移 5px）；
+     *     没有软上限、没有触控板/鼠标分档，单格过界 ≥10px 才开始拉伸（不足 10px 先存 pending，攒够再起步）；
      *   - 干净归位：停手 60ms 即弹（慢节奏滚轮流/掉帧按实际间隔自适应放宽，最高 85ms，避免连发中每一格间隔都起弹再被下一格拉回）；触控板一抬手（连续 ≥3 格滚轮幅度不回升且已低于本段峰值 94%，或单格降到峰值 42% 以下）立刻起弹，不等整条惯性尾巴跑完、不把拉伸停在最大处干等
-     *     y(t)=(y0+v0·t·0.31)·e^(-15.38·t)，初速度沿用松手前速度、瞬间起速、指数收敛、<1px 收尾，
-     *     不越过 0 露反向空白；位移保留两位小数，不做整数取整避免小位移阶梯感；
+     *     y(t)=(y0+v0·t·0.31)·e^(-15.38·t)，v0 是松手前原始过界速度（px/s，与 Chromium 同口径，不是位移速度），瞬间起速、指数收敛、每帧取整、<1px 收尾，
+     *     不越过 0 露反向空白；回弹快慢沿用上一轮略快一档的 period 1.3（Chromium 原始 1.6）；
      *   - 一次手势只弹一次：正在回弹或归位后 120ms 内，同一容器上同方向的后续滚轮一律吞掉，不因幅度抖动/回升重新拉开（真实触控板的惯性格幅度有噪声，靠「每格必须衰减」判断会在中途误判成新手势 → 弹两次）；
      *     只有两种例外放行：间隔 ≥90ms（真正停手后的新手势），或孤立的一格后 ≥55ms 再来幅度相当的一格（鼠标滚轮逐格等幅连滚）；反向滚按 1:1 像素收回拉伸，
      *     收完那一格的剩余像素（dy - 原位移）直接补进 scrollTop，既不跳变也不丢滚动量；
@@ -15,16 +16,12 @@
      *     内层列表到底只弹内层、不拉外层整页；自适应高度的 pre 代码块不截滚轮，继续交给外层正文；body/html 与宿主外层容器不接；
      *   - 不接管 textarea / input / select 内滚轮、ctrl/meta 捏合缩放与系统「减少动态效果」模式。
      */
-    const OVS_KNEE = 8          // 触控板小格（≤8px/次）1:1 跟手的拐点（px）
-    const OVS_TAIL_RATIO = 0.18 // 超过拐点的滚轮量折算比例（鼠标一格 100px → raw 约 24.6px）
-    const OVS_MIN_MAX = 32      // 软上限下限（px）
-    const OVS_MAX_PX = 72       // 软上限上限（px）
-    const OVS_MAX_RATIO = 0.12  // 软上限占容器高度的比例
+    const OVS_MIN_DELTA = 10    // 单格过界 ≥10px 才开始拉伸；不足的存 pending 攒够再起步（Chromium kRubberbandMinimumRequiredDeltaBeforeStretch）
     const OVS_HOLD = 60         // 停手判定（ms）：首格或快节奏连发（≤20ms）时的等待，覆盖 30–50ms 的偶发掉帧，避免两格之间先起弹
     const OVS_HOLD_MAX = 85     // 慢节奏/已确认连续流的停手判定上限：须大于同段事件间隔，否则每两格之间都先起弹再被下一格拉回
     // 归位曲线对齐 Chrome / Ego Lite（Chromium ElasticOverscrollControllerExponential，源自 Apple 橡皮筋）：
     //   y(t) = (y0 + v0·t·amp)·e^(-(stiffness/period)·t)，衰减系数 20/1.3 = 15.38/s（比 Chrome 原始 12.5/s 略快约 20%）
-    const OVS_STIFFNESS = 20    // 橡皮筋刚度
+    const OVS_STIFFNESS = 20    // 橡皮筋刚度：拉伸 = 累计过界量 / 20（Chromium kRubberbandStiffness，同时用于动画衰减 k=20/period）
     const OVS_PERIOD = 1.3      // 橡皮筋周期（s）
     const OVS_AMP = 0.31        // 松手初速度叠加系数（向外甩得越快，余势多探一点再回收）
     const OVS_VEL_ZERO = 100    // 距上次滚轮 ≥100ms 时初速度视为 0（Chromium kScrollVelocityZeroingTimeout）
@@ -36,7 +33,8 @@
 
     let ovsEl = null            // 当前被拉伸的容器
     let ovsY = 0                // 当前显示位移（px，正=下移/顶部拉伸）
-    let ovsRaw = 0              // 累计 raw 过界量（tanh 前）
+    let ovsRaw = 0              // 累计过界力 stretch_scroll_force（px，显示位移 = ovsRaw / 20 取整）
+    let ovsPending = 0          // 尚未达到 10px 起步门槛的零头过界量（px）
     let ovsTop = 0              // 开始拉伸时的 scrollTop，用来识别「外部滚动」
     let ovsStamp = 0            // 上一次吸收/吞掉滚轮的时间戳
     let ovsIdleTimer = 0        // 停手定时器（非 0 表示仍在手指/主动拉动阶段）
@@ -45,7 +43,7 @@
     let ovsTailUntil = 0        // 尾波隔离截止时刻
     let ovsPeakAbs = 0          // 本段拉动峰值（识别触控板惯性快速衰减）
     let ovsPeakAt = 0           // 峰值出现时刻
-    let ovsVel = 0              // 最近一格显示位移速度（px/s，正=继续向外拉伸）
+    let ovsVel = 0              // 最近一格原始过界速度（px/s，正=继续向外拉伸；Chromium 同口径，20 倍于显示位移速度）
     let ovsLastAbs = 0          // 同容器上一格滚轮量绝对值（px）：判定尾波是否在衰减，衰减中的大格也不打断回弹
     let ovsEvVel = 0            // 上一格滚轮速度（px/s，滚轮像素量 / 间隔）：识别“抬手后惯性开始衰减”
     let ovsEvPeakVel = 0        // 本段手势滚轮峰值速度（px/s）
@@ -91,13 +89,6 @@
       return null
     }
 
-    /* 单次滚轮量折算：小格照原样（1:1 跟手），大格只取超出拐点部分的 18%。 */
-    function ovsPullCurve(dy) {
-      const a = Math.abs(dy)
-      const pull = Math.min(a, OVS_KNEE) + Math.max(0, a - OVS_KNEE) * OVS_TAIL_RATIO
-      return dy < 0 ? -pull : pull
-    }
-
     function ovsWheelDelta(e) {
       const dy = Number(e && e.deltaY) || 0
       if (!dy) return 0
@@ -105,29 +96,26 @@
       return dy * unit
     }
 
-    function ovsMaxStretch(el) {
-      const h = Number(el && el.clientHeight) || 0
-      return Math.max(OVS_MIN_MAX, Math.min(OVS_MAX_PX, Math.round(h * OVS_MAX_RATIO)))
+    /* 取整到整数像素（半数远离 0，等价 Chromium gfx::ToRoundedInt）：原生橡皮筋每次折算与每帧动画都取整，杜绝 0.5px 残留。 */
+    function ovsRound(v) {
+      const r = Math.round(Math.abs(v))
+      return v < 0 ? -r : r
     }
-
-    function ovsDisplay(raw, max) {
-      return max * Math.tanh(raw / max)
-    }
-    function ovsRawOf(y, max) {
-      const r = Math.max(-0.98, Math.min(0.98, y / max))
-      return max * Math.atanh(r)
+    /* 累计过界量 → 拉伸像素：固定刚度 20 线性折算，与 Chromium StretchAmountForAccumulatedOverscroll 一致。 */
+    function ovsStretch(raw) {
+      return ovsRound(raw / OVS_STIFFNESS)
     }
 
     function ovsPaint() {
       const el = ovsEl
       if (!el || !el.isConnected) return
-      if (Math.abs(ovsY) < 0.05) {
+      if (!ovsY) {
         el.classList.remove('is-overscroll')
         if (el.style.removeProperty) el.style.removeProperty('--wd-overscroll-y')
         return
       }
       el.classList.add('is-overscroll')
-      if (el.style.setProperty) el.style.setProperty('--wd-overscroll-y', (Math.round(ovsY * 100) / 100) + 'px')
+      if (el.style.setProperty) el.style.setProperty('--wd-overscroll-y', ovsY + 'px')
     }
 
     /* 立刻归位：只清理我们自己写的类与 CSS 变量，从不改容器的 style.transform（滚动条与容器框不动）。
@@ -139,6 +127,7 @@
       const el = ovsEl
       ovsY = 0
       ovsRaw = 0
+      ovsPending = 0
       ovsVel = 0
       if (el) {
         try {
@@ -162,7 +151,7 @@
     }
 
     /* Chrome / Ego Lite 同款指数回弹（Chromium ElasticOverscrollControllerExponential，源自 Apple 橡皮筋）：
-     *   y(t) = (y0 + v0·t·0.31)·e^(-15.38·t)，初速度 v0 沿用松手前最后一格显示速度（≥100ms 无滚动则归 0）。
+     *   y(t) = (y0 + v0·t·0.31)·e^(-15.38·t)，初速度 v0 沿用松手前最后一格「原始过界速度」（≥100ms 无滚动则归 0）。
      * 一松手就是最大速度、随后指数收敛，没有临界阻尼 v0=0 那种「先顿一下再起身」的 S 形起步；
      * 向外甩得快时按 Chrome 口径允许先多探一点再回收；全程不越过 0；|y|<1px 直接收尾归零。
      * 起弹后到来的同向滚轮由 onOverscrollWheel 按「一次手势只弹一次」吞掉，这里只管把拉伸收回 0。 */
@@ -185,7 +174,8 @@
         ovsFrame = 0
         if (ovsEl !== el || !el.isConnected) { stopOverscroll(); return }
         const t = Math.min(OVS_MAX_T, Math.max(0, (ovsNow() - startAt) / 1000))
-        const y = (y0 + v0 * t * OVS_AMP) * Math.exp(-k * t)
+        // 与 Chromium StretchAmountForTimeDelta 一致：算完先取整到整数像素，再判 <1px 收尾
+        const y = ovsRound((y0 + v0 * t * OVS_AMP) * Math.exp(-k * t))
         if (t >= OVS_MAX_T || Math.abs(y) < OVS_END_PX || y * y0 <= 0) {
           finish()
           return
@@ -197,7 +187,9 @@
       ovsFrame = requestAnimationFrame(frame)
     }
 
-    /* 吸收一次滚轮（仅在外层确认边界或已有拉伸时调用）；返回 true 表示应 preventDefault。 */
+    /* 吸收一次滚轮（仅在外层确认边界或已有拉伸时调用）；返回 true 表示应 preventDefault。
+     * 拉伸模型完全照 Chromium ElasticOverscrollController：过界量累计到 ovsRaw，显示位移 = 取整(ovsRaw / 20)；
+     * 首次拉伸前单格不足 10px 先存 pending 攒够再起步；反向滚 1:1 像素收回拉伸，余量补进 scrollTop。 */
     function absorbOverscroll(host, dy, now) {
       if (ovsEl !== host) {
         stopOverscroll()
@@ -208,14 +200,15 @@
       if (ovsFrame) { try { cancelAnimationFrame(ovsFrame) } catch { /* ignore */ } ovsFrame = 0 }
       clearTimeout(ovsIdleTimer)
       ovsIdleTimer = 0
-      const max = ovsMaxStretch(host)
-      const prevY = ovsY
       const prevStamp = ovsStamp
+      const dt = prevStamp ? now - prevStamp : 0
+      // 真正的停手后再滚（≥90ms）算新手势：零头 pending 与旧初速度不带过来
+      if (!prevStamp || dt >= OVS_BURST_GAP) ovsPending = 0
 
       // 反向收回：1:1 像素抵消当前显示位移，收完那一格的剩余像素直接补进 scrollTop
       if ((ovsY > 0 && dy > 0) || (ovsY < 0 && dy < 0)) {
         const next = ovsY - dy
-        if (next === 0 || (next > 0) !== (ovsY > 0) || Math.abs(next) < 0.25) {
+        if (next === 0 || (next > 0) !== (ovsY > 0)) {
           const remainDy = dy - ovsY
           stopOverscroll()
           if (Math.abs(remainDy) > 0.01) {
@@ -225,31 +218,40 @@
           return true
         }
         ovsY = next
-        ovsRaw = ovsRawOf(next, max)
+        ovsRaw = next * OVS_STIFFNESS
+        ovsPending = 0
+        ovsVel = (dt > 0 && dt < OVS_VEL_ZERO) ? (-dy) / (dt / 1000) : 0
       } else {
-        // 同向拉伸（或从归位动画中被接手）：raw 累计后过 tanh 软饱和，起步不跳变
-        const baseRaw = wasSpring ? ovsRawOf(ovsY, max) : ovsRaw
-        const nextRaw = baseRaw - ovsPullCurve(dy)
-        let next = ovsDisplay(nextRaw, max)
+        // 同向拉伸（或从归位动画中被接手）：与 Chromium 一样按原始过界量线性累计，不再做 tanh 软饱和
+        const baseRaw = wasSpring ? ovsY * OVS_STIFFNESS : ovsRaw
+        const eff = -dy + ovsPending
+        ovsPending = 0
+        if (!baseRaw && Math.abs(eff) < OVS_MIN_DELTA) {
+          // 起步门槛：不足 10px 先存着，不产生位移也不起停手定时器
+          ovsPending = eff
+          ovsRaw = 0
+          ovsY = 0
+          ovsVel = (dt > 0 && dt < OVS_VEL_ZERO) ? (-dy) / (dt / 1000) : 0
+          ovsStamp = now
+          ovsPaint()
+          return true
+        }
+        let nextRaw = baseRaw + eff
+        const nextY = ovsStretch(nextRaw)
         const canUp = host.scrollTop > 0.5
         const canDown = host.scrollTop + host.clientHeight < host.scrollHeight - 1
         // 只在「滚过头」的方向留位移：还能滚的方向一律压回 0
-        if (canUp && next > 0) next = 0
-        if (canDown && next < 0) next = 0
-        ovsY = next
-        ovsRaw = next === 0 ? 0 : nextRaw
+        if ((canUp && nextY > 0) || (canDown && nextY < 0)) nextRaw = 0
+        ovsRaw = nextRaw
+        ovsY = nextRaw ? ovsStretch(nextRaw) : 0
+        ovsVel = (dt > 0 && dt < OVS_VEL_ZERO) ? (-dy) / (dt / 1000) : 0
       }
-      const dt = prevStamp ? now - prevStamp : 0
-      ovsVel = (dt > 0 && dt < OVS_VEL_ZERO) ? (ovsY - prevY) / (dt / 1000) : 0
       ovsStamp = now
-      if (Math.abs(ovsY) < 0.05) {
-        stopOverscroll()
-        return true
-      }
       ovsPaint()
+      if (!ovsY) return true
       // 停手判定按本段实际连发间隔自适应：首格/快节奏（≤20ms）等 60ms；慢节奏（30–50ms）放宽到间隔的 1.8 倍再加 20ms（上限 85ms），
       // 先保证事件流不被打断（中途误起弹会把后面整段拖动都当尾巴吞掉）；抬手衰减判定仍会在确认惯性衰减的那一格立即起弹。
-      const holdGap = prevStamp ? now - prevStamp : 0
+      const holdGap = prevStamp ? dt : 0
       const holdMs = holdGap > 20 && holdGap < OVS_BURST_GAP ? Math.min(OVS_HOLD_MAX, Math.max(OVS_HOLD, Math.round(holdGap * 1.8) + 20)) : OVS_HOLD
       ovsIdleTimer = setTimeout(() => { ovsIdleTimer = 0; springOverscroll() }, holdMs)
       return true

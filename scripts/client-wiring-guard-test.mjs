@@ -246,7 +246,7 @@ function check(name, cond, extra) {
     const ovs = read('19zz-overscroll.js')
     check('滚动回弹：通用实现（就近找可滚祖先 / 只在滚过头的方向产生位移 / 弹簧归位 / 不接管捏合缩放）',
       /function ovsScrollHost\(/.test(ovs) && /overflowY/.test(ovs)
-        && /if \(canUp && next > 0\) next = 0/.test(ovs) && /if \(canDown && next < 0\) next = 0/.test(ovs)
+        && /if \(\(canUp && nextY > 0\) \|\| \(canDown && nextY < 0\)\) nextRaw = 0/.test(ovs)
         && /function springOverscroll\(/.test(ovs) && /requestAnimationFrame/.test(ovs)
         && /e\.ctrlKey \|\| e\.metaKey/.test(ovs)
         && /passive: false, capture: true/.test(ovs))
