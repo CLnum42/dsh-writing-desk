@@ -233,6 +233,11 @@ function check(name, cond, extra) {
       && /onAnnoRefClick: \(attrs, _pos, ev\) => \{ try \{ writingOpenAnnoRef\(attrs, ev\) \}/.test(ed1)
       && /await assistantStudioOpen\(sid\)/.test(libChats) && !/if \(!assistantV2State\.open\) assistantV2State\.open = true/.test(libChats)
       && /boardPoolKind/.test(shell))
+  check('B2：规划搜索跳到命中处时，脉冲加在编辑器真实的查找高亮（.wd-find-hit.is-active）或本节外框上，不引用不存在的类名',
+    /querySelector\('\.wd-find-hit\.is-active'\)/.test(planFindSrc)
+      && /function planFindPlanSectionEl\(/.test(planFindSrc)
+      && !/wd-planfind-active-match/.test(planFindSrc)
+      && /\.wd-planfind-pulse \{/.test(css4))
   const built = fs.readFileSync(path.join(root, 'client.js'), 'utf8')
   check('P1：构建产物 client.js 含全屏工作台 / 范围模型 / 找相关与文献批注函数',
     ['renderAssistantStudio', 'assistantScopeOfSession', 'assistantStudioLedger', 'planFindBlock', 'writingOpenChatRef', 'writingOpenAnnoRef', 'buildLiteratureTabBody'].every(n => built.includes(n)))

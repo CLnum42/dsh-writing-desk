@@ -336,6 +336,14 @@ function planFindPulseEl(el) {
   try { setTimeout(() => { try { el.classList.remove('wd-planfind-pulse') } catch { /* ignore */ } }, 1400) } catch { /* ignore */ }
 }
 
+/** ② 中栏某节的规划稿外框（脉冲 / 兜底滚动都用它；找不到就是没渲染出来）。 */
+function planFindPlanSectionEl(sectionId) {
+  try {
+    const root = typeof rootEl !== 'undefined' ? rootEl : null
+    return root && root.querySelector ? root.querySelector(`.wd-mat-planpaper .wd-plan-sec[data-chapter-id="${sectionId}"]`) : null
+  } catch { return null }
+}
+
 function planFindJumpPlanHit(sectionId, query) {
   const f = S.transient.planFind
   const q = String(query || (f && f.results && f.results.query) || '').trim()
@@ -347,16 +355,20 @@ function planFindJumpPlanHit(sectionId, query) {
     if (matches && matches.length) {
       try { highlightRichEditorSearch(entry.handle, q, 0, matches) } catch { /* ignore */ }
       try { selectRichEditorRange(entry.handle, matches[0].from, matches[0].to, !!matches[0].isAtom) } catch { /* ignore */ }
+      // 编辑器里的查找高亮真实类名是 .wd-find-hit（当前项再加 .is-active）；脉冲打在命中处，
+      // 万一编辑器还没渲染出装饰，就把脉冲打到这一节的外框上，别整块编辑器乱闪。
+      let pulsed = false
       try {
         const dom = entry.handle.view && entry.handle.view.dom
-        planFindPulseEl(dom && dom.querySelector ? dom.querySelector('.wd-planfind-active-match') : null)
+        const hitEl = dom && dom.querySelector ? dom.querySelector('.wd-find-hit.is-active') : null
+        if (hitEl) { planFindPulseEl(hitEl); pulsed = true }
       } catch { /* ignore */ }
+      if (!pulsed) planFindPulseEl(planFindPlanSectionEl(sectionId))
       return true
     }
   }
   try {
-    const root = typeof rootEl !== 'undefined' ? rootEl : null
-    const sec = root && root.querySelector ? root.querySelector(`.wd-mat-planpaper .wd-plan-sec[data-chapter-id="${sectionId}"]`) : null
+    const sec = planFindPlanSectionEl(sectionId)
     if (sec) {
       try { if (typeof sec.scrollIntoView === 'function') sec.scrollIntoView({ block: 'center' }) } catch { /* ignore */ }
       planFindPulseEl(sec)
@@ -385,8 +397,7 @@ function planFindJumpNoteHit(hit) {
     }
   }
   try {
-    const root = typeof rootEl !== 'undefined' ? rootEl : null
-    const sec = root && root.querySelector ? root.querySelector(`.wd-mat-planpaper .wd-plan-sec[data-chapter-id="${sectionId}"]`) : null
+    const sec = planFindPlanSectionEl(sectionId)
     const link = sec && sec.querySelector ? sec.querySelector(`.wd-rd-note[data-note-id="${String(hit.noteId).replace(/"/g, '')}"]`) : null
     if (link) {
       try { if (typeof link.scrollIntoView === 'function') link.scrollIntoView({ block: 'center' }) } catch { /* ignore */ }
