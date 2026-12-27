@@ -5,8 +5,8 @@
 //   3) 反向滚先收回拉伸，收完格按比例把剩余滚轮量手动补进 scrollTop（无跳变、不丢滚动）；
 //   4) 嵌套：内层到底只弹内层不拉外层；未溢出的 pre 不截滚轮；显式短列表（.wd-scroll）可回弹；宿主外层容器不接；
 //   5) Chrome 同款指数回弹：全程不冲过 0、瞬间起速、<1px 收尾归零，松手初速度按口径携带；
-//   6) 触控板惯性尾波：抬手后惯性速度连续衰减即提前起弹（不等长尾巴跑完），冷却窗内同向尾波（含仍 ≥20px 的衰减大格）被吞掉不二次拉伸；
-//      间隔拉开或幅度回升的新手势可立即再拉；
+//   6) 触控板惯性尾波：抬手后惯性衰减即提前起弹（不等长尾巴跑完），冷却窗内同向衰减尾波（含仍 ≥20px 的衰减大格）被吞掉不二次拉伸；
+//      间隔拉开或幅度回升的新手势可立即再拉；6e 用假时钟按真实事件节奏（30Hz / 抖动 / 稀疏 / 慢拖 / 鼠标等幅连格）验证只弹一次；
 //   7) 外部滚动 / 切换容器 / 卸载立即归位；表单输入框、捏合缩放、系统减少动态效果不接管。
 //
 // 运行：node scripts/client-overscroll-test.mjs
@@ -280,8 +280,15 @@ function makeScroller({ clientHeight = 400, scrollHeight = 1200, scrollTop = 0, 
   ovs.stopOverscroll()
   check('松手初速度：向外甩动松手时携带余势（初速度项生效），停住后松手则纯指数回弹',
     ya > yb && yb > 0, { withVel: ya, noVel: yb })
-  check('回弹节奏定档：Chrome 同款（停手 26ms + stiffness 20 / period 1.6 / amp 0.31，<1px 收尾）',
-    /const OVS_HOLD = 26\b/.test(src) && /const OVS_STIFFNESS = 20\b/.test(src) && /const OVS_PERIOD = 1\.6\b/.test(src) && /const OVS_AMP = 0\.31\b/.test(src) && /const OVS_END_PX = 1\b/.test(src))
+  check('回弹节奏定档：Chrome 同款指数回弹并略加快（停手 26ms/慢节奏自适应上限 64ms + stiffness 20 / period 1.3 / amp 0.31，<1px 收尾）',
+    /const OVS_HOLD = 26\b/.test(src) && /const OVS_HOLD_MAX = 64\b/.test(src) && /const OVS_STIFFNESS = 20\b/.test(src) && /const OVS_PERIOD = 1\.3\b/.test(src) && /const OVS_AMP = 0\.31\b/.test(src) && /const OVS_END_PX = 1\b/.test(src) && /const OVS_BURST_GAP = 90\b/.test(src))
+  // 比 Chrome 原始 12.5/s 略快：拉满 48px 后起弹，约 0.27s 内归零收尾（原口径约 0.32s）
+  const elFast = makeScroller({ scrollTop: 0 })
+  for (let i = 0; i < 5; i++) pull(elFast, -100)
+  ovs.springOverscroll()
+  let fastFrames = 0
+  while (elFast.classList.contains('is-overscroll') && fastFrames < 40) { runFrames(1, 16); fastFrames++ }
+  check('回弹比 Chrome 原始参数略快一档：软上限拉满后 0.27s 内（≤17 帧）归零', isClean(elFast) && fastFrames > 0 && fastFrames <= 17, { fastFrames, ms: fastFrames * 16 })
 }
 
 /* ───────── 6) 触控板惯性余波隔离与新手势接手 ───────── */
@@ -302,10 +309,10 @@ function makeScroller({ clientHeight = 400, scrollHeight = 1200, scrollTop = 0, 
     if (!tail.defaultPrevented) maxAfter = -999
   }
   check('归位中同方向惯性尾波全部被吞掉、不二次拉高位移', maxAfter >= 0 && maxAfter <= yAtRelease + 0.01, { yAtRelease, maxAfter })
-  // 拉开间隔的新拉动（gap 45ms > 32ms 或幅度 ≥20）：立即打断归位接着拉
+  // 拉开间隔（45ms）且幅度回升的新拉动：立即打断归位接着拉
   const yBeforeRegrab = yOf(el)
   const regrab = pull(el, -45, 45)
-  check('用户在冷却期主动再拉（间隔 45ms）：立即接手继续拉伸、不被误吞', regrab.defaultPrevented && yOf(el) > yBeforeRegrab, { yBeforeRegrab, now: yOf(el) })
+  check('用户在冷却期主动再拉（幅度回升到 45px）：立即接手继续拉伸、不被误吞', regrab.defaultPrevented && yOf(el) > yBeforeRegrab, { yBeforeRegrab, now: yOf(el) })
   ovs.stopOverscroll()
 
   // 完整余波落完后不留残余位移
@@ -403,6 +410,92 @@ function makeScroller({ clientHeight = 400, scrollHeight = 1200, scrollTop = 0, 
     dropIdx > 0 && !roseAfterDrop && allEaten && cleanIdx > dropIdx && cleanIdx < 44 && isClean(el),
     { roseAfterDrop, allEaten, cleanIdx })
   ovs.stopOverscroll()
+}
+
+/* ───────── 6e) 真实事件节奏（约 30Hz / 间隔 30–50ms，章节右栏批注列表实测节奏）：回弹只弹一次，不出现“回弹两次” ─────────
+ * 线上复现：真实触控板/掉帧时滚轮间隔约 33ms，旧口径停手 26ms 会在两格中间先起弹、连发最大间隔 32ms 又把下一格当新手势 → 弹回一半又被拉出去。
+ * 这里用假时钟（可触发停手定时器与 rAF）单独装一份模块实例，按事件间隔推进时间验证。 */
+{
+  const makeTimed = () => {
+    const fq = []; let nowT = 50000; const timers = new Map(); let tid2 = 0; let nextFrame = 50016
+    const doc = { body: new FakeEl('body', ''), documentElement: new FakeEl('html', ''), addEventListener() {}, removeEventListener() {} }
+    const win = { matchMedia: () => ({ matches: false }) }
+    const api = new Function('document', 'window', 'getComputedStyle', 'requestAnimationFrame', 'cancelAnimationFrame', 'performance', 'setTimeout', 'clearTimeout',
+      src + '\nreturn { onOverscrollWheel, springOverscroll, stopOverscroll };')(
+      doc, win, el => ({ overflowY: el.overflowY || 'visible' }),
+      fn => { fq.push(fn); return fq.length },
+      id => { if (id > 0) fq[id - 1] = null },
+      { now: () => nowT },
+      (fn, ms) => { const id = ++tid2; timers.set(id, { at: nowT + ms, fn }); return id },
+      id => { timers.delete(id) },
+    )
+    const advance = ms => {
+      const end = nowT + ms
+      while (nowT < end) {
+        nowT += 1
+        for (const [id, t] of [...timers]) { if (t.at <= nowT) { timers.delete(id); t.fn() } }
+        if (nextFrame <= nowT) { nextFrame += 16; for (const fn of fq.splice(0, fq.length).filter(Boolean)) fn() }
+      }
+    }
+    const fire = (el, dy) => { const ev = wheelEvent(el, dy); api.onOverscrollWheel(ev); return ev }
+    return { api, advance, fire }
+  }
+
+  // ① 甩到顶 + 惯性尾流：30Hz（33ms 一格）、间隔抖动 16–40ms、稀疏 50ms 三种节奏都只弹一次、单调归零、不等尾巴跑完
+  const momentumCases = [
+    { name: '30Hz 触控板（间隔 33ms，×0.975 慢衰减）', gaps: [33], ratio: 0.975, tail: 36 },
+    { name: '间隔抖动 16–40ms（×0.97 衰减）', gaps: [16, 33, 25, 40, 16, 33, 20, 35], ratio: 0.97, tail: 36 },
+    { name: '稀疏惯性（间隔 50ms，×0.95 衰减）', gaps: [50], ratio: 0.95, tail: 20 },
+  ]
+  for (const c of momentumCases) {
+    const T = makeTimed()
+    const el = makeScroller({ scrollTop: 0, clientHeight: 129, scrollHeight: 7067, cls: 'wd-lit-anno-scroll wd-scroll' })
+    const seq = [30, 55, 75, 70, 60, 50]
+    for (let i = 0; i < c.tail; i++) seq.push(48 * Math.pow(c.ratio, i))
+    const ys = []
+    for (let i = 0; i < seq.length; i++) { T.fire(el, -seq[i]); T.advance(c.gaps[i % c.gaps.length]); ys.push(yOf(el)) }
+    const peak = Math.max(...ys)
+    const peakIdx = ys.indexOf(peak)
+    const dropIdx = ys.findIndex((y, i) => i > peakIdx && y < peak - 0.5)
+    let rose = false
+    for (let i = dropIdx + 1; i < ys.length; i++) if (ys[i] > ys[i - 1] + 0.3) rose = true
+    const cleanIdx = ys.findIndex((y, i) => i > dropIdx && y === 0)
+    T.advance(600)
+    check(`回弹只弹一次（${c.name}）：起弹后位移单调回落，不被后续惯性格再拉出去`,
+      dropIdx > peakIdx && !rose, { peakIdx, dropIdx, rose, around: ys.slice(Math.max(0, dropIdx - 2), dropIdx + 8).map(v => +v.toFixed(1)) })
+    check(`回弹只弹一次（${c.name}）：惯性流还没结束就已归零，不等尾巴跑完`,
+      cleanIdx > dropIdx && cleanIdx < seq.length - 8 && isClean(el), { cleanIdx, total: seq.length })
+    T.api.stopOverscroll()
+  }
+
+  // ② 慢节奏持续拖动（等幅或小幅起伏，不是衰减）：定时器不得在两格之间误起弹，全程跟手拉伸，停手后才弹一次
+  for (const d of [30, 12]) {
+    const T = makeTimed()
+    const el = makeScroller({ scrollTop: 0, clientHeight: 129, scrollHeight: 7067, cls: 'wd-lit-anno-scroll wd-scroll' })
+    const ys = []
+    for (let i = 0; i < 8; i++) { T.fire(el, -d); T.advance(33); ys.push(yOf(el)) }
+    let monotonic = true
+    for (let i = 1; i < ys.length; i++) if (ys[i] < ys[i - 1] - 0.01) monotonic = false
+    const kept = el.classList.contains('is-overscroll') && ys[7] > ys[2]
+    T.advance(600)
+    check(`慢节奏持续拖动（33ms 一格、每格 ${d}px）不在两格之间误起弹：全程跟手拉伸、停手后只回弹一次`,
+      monotonic && kept && isClean(el), { ys: ys.map(v => +v.toFixed(1)), kept, clean: isClean(el) })
+    T.api.stopOverscroll()
+  }
+
+  // ③ 鼠标滚轮等幅连格（每格 100px、约 70ms 一格）：不算衰减尾波，每格照常接手继续拉伸，不被回弹吞掉
+  {
+    const T = makeTimed()
+    const el = makeScroller({ scrollTop: 0, clientHeight: 400, scrollHeight: 1200 })
+    const ys = []
+    let allPrevented = true
+    for (let i = 0; i < 4; i++) { const ev = T.fire(el, -100); if (!ev.defaultPrevented) allPrevented = false; T.advance(70); ys.push(yOf(el)) }
+    check('鼠标滚轮等幅连格（约 70ms 一格）不算衰减尾波：每格照常接手拉伸、不被回弹吞掉',
+      allPrevented && ys[1] > ys[0] + 1 && ys[2] > ys[1] + 1, { ys: ys.map(v => +v.toFixed(1)) })
+    T.advance(600)
+    check('鼠标滚轮停止后归零收尾', isClean(el))
+    T.api.stopOverscroll()
+  }
 }
 
 /* ───────── 7) 外部滚动、容器切换、卸载、表单与减少动态效果 ───────── */
