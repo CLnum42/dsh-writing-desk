@@ -100,7 +100,11 @@ function boardPoolCol() {
       }
 
       const search = h('input', { class: 'wd-input', placeholder: '筛选笔记（标题 / 内容 / 标签）…', value: S.ui.noteFilter, 'data-focus-key': 'filter-notes' })
-      const scopeHost = h('div', { class: 'wd-seg wd-pool-scope', role: 'group', 'aria-label': tr('笔记范围') })
+      const scopeBtn = h('button', {
+        class: 'wd-btn wd-btn-sm wd-pool-scope-btn', type: 'button', dataset: { boardNoteScopeBtn: '1' },
+        'aria-haspopup': 'menu', 'aria-expanded': 'false',
+        onClick: () => openBoardNoteScopeMenu(scopeBtn, key),
+      }, h('span', { class: 'wd-pool-scope-label' }), h('span', { class: 'wd-ref-filter-n wd-pool-scope-n' }), ic('down', 11))
       const filterBadge = h('span', { class: 'wd-ref-filter-n', style: { display: 'none' } }, '0')
       const filterBtn = h('button', {
         class: 'wd-btn wd-btn-sm wd-pool-filter-btn', type: 'button', dataset: { boardNoteFilterBtn: '1' },
@@ -108,7 +112,7 @@ function boardPoolCol() {
         onClick: () => openLibFilterPop(filterBtn, (box, refresh, foot) => renderBoardNoteFilterPop(box, refresh, foot), { title: tr('筛选我的笔记'), ariaLabel: tr('筛选我的笔记') }),
       }, ic('select', 13), tr('筛选'), filterBadge, ic('down', 11))
       const sortSel = libSelect([['updated', '最近更新'], ['title', '标题'], ['page', '页码']], S.ui.noteSort, '排序', v => { S.ui.noteSort = v; boardPaintPool() })
-      S.transient.boardPoolEls = { kind: 'notes', list: listEl, count: countEl, key, canDrop, paintTools: () => paintBoardNoteTools(scopeHost, filterBadge, key) }
+      S.transient.boardPoolEls = { kind: 'notes', list: listEl, count: countEl, key, canDrop, paintTools: () => paintBoardNoteTools(scopeBtn, filterBadge, key) }
       search.addEventListener('input', () => { S.ui.noteFilter = search.value; scheduleNoteSearch(search.value); boardPaintPool() })
       const col = h('section', {
         class: 'wd-org-pool wd-board-side', 'aria-label': '素材 · 我的笔记', dataset: { boardPoolKind: 'notes' },
@@ -118,8 +122,7 @@ function boardPoolCol() {
         typeSeg,
         h('div', { class: 'wd-left-tools wd-pool-tools' },
           search,
-          scopeHost,
-          h('div', { class: 'wd-pool-filterrow' }, filterBtn, sortSel),
+          h('div', { class: 'wd-pool-filterrow' }, scopeBtn, filterBtn, sortSel),
         ),
         listEl,
       )
@@ -193,23 +196,44 @@ function boardPoolCol() {
       return (S.ui.noteKindFilter && S.ui.noteKindFilter !== 'all' ? 1 : 0) + (S.ui.noteColorFilter ? 1 : 0)
     }
 
-    /** 刷新范围分段（带随搜索 / 筛选联动的计数）与「筛选」按钮上的生效筛选项数；不重建搜索框，输入焦点不丢。 */
-    function paintBoardNoteTools(scopeHost, filterBadge, key) {
-      if (!scopeHost) return
+    /** 范围菜单：把「全部 / 未归类 / 本章」收进一个与「筛选」「排序」同排的下拉按钮，不再和顶部素材类型分段抢层级。 */
+    function openBoardNoteScopeMenu(anchor, key) {
       const cur = boardNoteScopeNow(key)
       const counts = boardNoteScopeCounts(key)
       const tips = { all: tr('全部写作候选笔记'), unused: tr('还没挂到任何章节的笔记'), chapter: tr('已挂到当前章节或其小节的笔记') }
-      scopeHost.innerHTML = ''
-      for (const [val, label] of boardNoteScopeOptions(key)) {
-        scopeHost.appendChild(h('button', {
-          class: 'wd-seg-btn' + (cur === val ? ' on' : ''), type: 'button', dataset: { boardNoteScope: val },
-          title: tips[val], 'aria-pressed': String(cur === val),
-          onClick: () => {
-            if (S.ui.boardNoteScope === val) return
-            S.ui.boardNoteScope = val
-            boardPaintPool()
-          },
-        }, label, h('span', { class: 'wd-seg-n' }, String(counts[val] || 0))))
+      const items = boardNoteScopeOptions(key).map(([val, label]) => ({
+        label, hint: String(counts[val] || 0), checked: cur === val,
+        onClick: () => {
+          if (S.ui.boardNoteScope === val) return
+          S.ui.boardNoteScope = val
+          boardPaintPool()
+        },
+      }))
+      // openMenu 只认 label/hint，不把每项 title 透出；这里把范围说明挂到菜单项上，悬停可读
+      openMenu(anchor, items, 'right')
+      const menu = document.body.querySelector('.wd-menu')
+      if (menu) {
+        const rows = [...menu.querySelectorAll('.wd-menu-item')]
+        boardNoteScopeOptions(key).forEach(([val], i) => { if (rows[i]) rows[i].title = tips[val] })
+      }
+    }
+
+    /** 刷新范围下拉（当前范围 + 计数，随搜索 / 筛选联动）与「筛选」按钮上的生效筛选项数；不重建搜索框，输入焦点不丢。 */
+    function paintBoardNoteTools(scopeBtn, filterBadge, key) {
+      const cur = boardNoteScopeNow(key)
+      const counts = boardNoteScopeCounts(key)
+      const tips = { all: tr('全部写作候选笔记'), unused: tr('还没挂到任何章节的笔记'), chapter: tr('已挂到当前章节或其小节的笔记') }
+      const label = (boardNoteScopeOptions(key).find(([v]) => v === cur) || ['all', '全部'])[1]
+      if (scopeBtn) {
+        const lab = scopeBtn.querySelector('.wd-pool-scope-label')
+        const num = scopeBtn.querySelector('.wd-pool-scope-n')
+        if (lab) lab.textContent = label
+        if (num) {
+          num.textContent = String(counts[cur] || 0)
+          num.style.display = counts[cur] ? '' : 'none'
+        }
+        scopeBtn.title = tr('当前范围：{label}（{n} 条）。{tip}', { label, n: counts[cur] || 0, tip: tips[cur] })
+        scopeBtn.setAttribute('aria-label', tr('笔记范围：{label}', { label }))
       }
       if (filterBadge) {
         const n = boardNoteFacetCount()

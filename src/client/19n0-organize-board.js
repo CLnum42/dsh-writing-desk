@@ -206,7 +206,7 @@
       const lead = noteCardLead(n, 90)
       const preview = noteCardPreview(n, 110)
       const chapterBtn = key ? h('button', {
-        class: 'wd-btn wd-btn-sm wd-li-link' + (inChapter ? ' linked' : ''),
+        class: 'wd-btn wd-btn-sm wd-rp-action' + (inChapter ? ' linked' : ''),
         type: 'button', disabled: archived,
         title: archived ? '项目已归档，当前为只读；取消归档后才能修改章节关联' : (inChapter ? `已挂在「${boardColTitle(key)}」，点击移出素材（同时移除规划稿里的笔记链接，可撤销）` : `挂到「${boardColTitle(key)}」的素材（会同时在规划稿补上笔记链接，不写入正文）`),
         'aria-label': inChapter ? '从本章素材移出（同时移除规划稿链接）' : '挂到本章素材',
@@ -214,7 +214,7 @@
       }, ic(inChapter ? 'check' : 'plus', 12), inChapter ? '已挂本章' : '挂到本章') : (boardColumns().length ? (() => {
         const titles = linkedChapterTitles(n.id)
         return h('button', {
-          class: 'wd-btn wd-btn-sm wd-li-link' + (titles.length ? ' linked' : ''),
+          class: 'wd-btn wd-btn-sm wd-rp-action' + (titles.length ? ' linked' : ''),
           type: 'button', disabled: archived,
           title: archived ? '项目已归档，当前为只读；取消归档后才能修改章节关联' : (titles.length ? `已挂在：${titles.join('、')}。点击选择要挂的章节` : '挂到章节…（不写入正文）'),
           'aria-label': '挂到章节…',
@@ -234,21 +234,24 @@
           h('div', { class: 't' }, lead),
           preview ? h('div', { class: 'x wd-note-preview' }, preview) : null,
           o.hideSource ? null : noteCardSourceLine(n),
+          // 状态徽标独占一行（徽标多时只在本行内自然换行），页脚只留「颜色 / 标签 / 时间」+ 右侧动作，避免和按钮挤在同一行
+          h('div', { class: 'wd-rp-badges' },
+            noteAiSummaryText(n) ? h('span', { class: 'wd-badge wd-badge-accent', title: '主行是 AI 生成的内容摘要' }, 'AI 摘要') : null,
+            noteAiSummaryStale(n) ? h('span', { class: 'wd-badge wd-badge-warn', title: '笔记内容在生成摘要后改过，可重新生成摘要' }, '摘要待更新') : null,
+            n.kind === 'zotero-annotation' ? h('span', { class: 'wd-badge wd-badge-accent' }, 'Zotero 批注')
+              : n.kind === 'zotero-note' ? h('span', { class: 'wd-badge wd-badge-accent' }, 'Zotero 笔记')
+                : n.kind === 'file-block' ? h('span', { class: 'wd-badge wd-badge-accent', title: (n.source && n.source.fileName) || '' }, '文件段落')
+                  : n.kind === 'image-note' ? h('span', { class: 'wd-badge wd-badge-accent', title: (n.source && n.source.fileName) || '' }, '图片')
+                    : n.source && n.source.kind === 'local-file' ? h('span', { class: 'wd-badge wd-badge-accent', title: n.source.fileName || '' }, '导入文档')
+                      : null,
+            isNoteTruncated(n) ? h('span', { class: 'wd-badge wd-badge-err', title: '导入时只拿到一小段内容，可能被截断' }, '内容异常') : null,
+            n.edited ? h('span', { class: 'wd-badge wd-badge-warn', title: '你手动修改过，重新导入 Zotero 时会保留你的修改' }, '已修改') : null,
+            inScope ? h('span', { class: 'wd-badge wd-badge-ok', title: inChapter ? `已经挂在「${boardColTitle(key)}」` : '已经挂在当前大纲范围内的小节下' }, inChapter ? '在本章' : '在本节') : null,
+            others.length ? h('span', { class: 'wd-badge', title: '已挂在：' + others.map(x => x.node.title || '未命名章节').join('、') }, `已用于 ${others.length} 节`) : null,
+          ),
           h('div', { class: 's wd-rp-foot' },
             h('div', { class: 'wd-rp-meta' },
               color ? colorSwatch(color, 9) : null,
-              noteAiSummaryText(n) ? h('span', { class: 'wd-badge wd-badge-accent', title: '主行是 AI 生成的内容摘要' }, 'AI 摘要') : null,
-              noteAiSummaryStale(n) ? h('span', { class: 'wd-badge wd-badge-warn', title: '笔记内容在生成摘要后改过，可重新生成摘要' }, '摘要待更新') : null,
-              n.kind === 'zotero-annotation' ? h('span', { class: 'wd-badge wd-badge-accent' }, 'Zotero 批注')
-                : n.kind === 'zotero-note' ? h('span', { class: 'wd-badge wd-badge-accent' }, 'Zotero 笔记')
-                  : n.kind === 'file-block' ? h('span', { class: 'wd-badge wd-badge-accent', title: (n.source && n.source.fileName) || '' }, '文件段落')
-                    : n.kind === 'image-note' ? h('span', { class: 'wd-badge wd-badge-accent', title: (n.source && n.source.fileName) || '' }, '图片')
-                      : n.source && n.source.kind === 'local-file' ? h('span', { class: 'wd-badge wd-badge-accent', title: n.source.fileName || '' }, '导入文档')
-                        : null,
-              isNoteTruncated(n) ? h('span', { class: 'wd-badge wd-badge-err', title: '导入时只拿到一小段内容，可能被截断' }, '内容异常') : null,
-              n.edited ? h('span', { class: 'wd-badge wd-badge-warn', title: '你手动修改过，重新导入 Zotero 时会保留你的修改' }, '已修改') : null,
-              inScope ? h('span', { class: 'wd-badge wd-badge-ok', title: inChapter ? `已经挂在「${boardColTitle(key)}」` : '已经挂在当前大纲范围内的小节下' }, inChapter ? '在本章' : '在本节') : null,
-              others.length ? h('span', { class: 'wd-badge', title: '已挂在：' + others.map(x => x.node.title || '未命名章节').join('、') }, `已用于 ${others.length} 节`) : null,
               (n.tags || []).slice(0, 2).map(t => h('span', null, '#' + t)),
               h('span', { class: 'wd-rp-when' }, boardNoteTime(n.updatedAt)),
             ),
@@ -261,7 +264,7 @@
       )
       row.addEventListener('click', e => {
         const t = e.target
-        if (t && t.closest && (t.closest('.wd-li-link') || t.closest('.wd-note-open'))) return
+        if (t && t.closest && (t.closest('button') || t.closest('.wd-note-open'))) return
         openLibDetail('note', n.id)
       })
       // 悬停即开始预取 Zotero 截图 / 回链，点开右栏详情时首帧直接显示
@@ -389,7 +392,7 @@
       const canDropNow = canDrop && !archived
       const preview = boardChatPreview(s)
       const insertBtn = key ? h('button', {
-        class: 'wd-btn wd-btn-sm wd-li-link wd-chat-insert-btn', type: 'button', disabled: archived,
+        class: 'wd-btn wd-btn-sm wd-rp-action wd-chat-insert-btn', type: 'button', disabled: archived,
         title: archived ? '项目已归档，当前为只读；取消归档后才能插入对话链接' : '在规划稿光标处插入对话链接（也可以直接拖进规划稿）',
         'aria-label': '插入对话链接到规划稿',
         onClick: e => {
@@ -400,7 +403,7 @@
           if (!nodeId) { toast('请先在左侧目录选择一个章节', 'warn'); return }
           boardPlanApplyMaterialDrop(entry, nodeId, 'board', { kind: 'chat', id: s.id }, null)
         },
-      }, ic('link', 12), '插入') : null
+      }, ic('plus', 12), '插入') : null
       const row = h('div', {
         class: 'wd-org-row wd-chat-pool-row wd-rp-card' + (active ? ' active' : ''),
         dataset: { chatId: s.id },
@@ -411,9 +414,9 @@
         h('div', { class: 'wd-li-main wd-rp-main' },
           h('div', { class: 't' }, (s.pinned === true ? '★ ' : '') + (String(s.title || '').trim() || '新对话')),
           preview ? h('div', { class: 'x wd-chat-pool-preview' }, preview) : null,
+          objLabel ? h('div', { class: 'wd-rp-badges' }, h('span', { class: 'wd-badge' }, objLabel)) : null,
           h('div', { class: 's wd-rp-foot' },
             h('div', { class: 'wd-rp-meta' },
-              objLabel ? h('span', { class: 'wd-badge' }, objLabel) : null,
               h('span', null, `${count} 条消息`),
               time ? h('span', { class: 'wd-rp-when' }, time) : null,
             ),
@@ -423,7 +426,7 @@
       )
       row.addEventListener('click', e => {
         const t = e.target
-        if (t && t.closest && t.closest('.wd-li-link')) return
+        if (t && t.closest && t.closest('button')) return
         libChatsOpen(s.id)
       })
       if (canDropNow) {

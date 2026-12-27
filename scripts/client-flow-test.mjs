@@ -3397,6 +3397,17 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
       && /\.wd-org-pool \.wd-li-link \{ opacity: \.[0-9]+; \}/.test(readClientFile('01a-styles.js'))
       && /\.wd-lit-acts \{[^}]*opacity: \.65/.test(readClientFile('01b-styles-panels.js')),
     '')
+  check('第四批右栏卡片页脚：文字动作 .wd-rp-action 随内容定宽（不继承 .wd-li-link 22px 定宽），打开按钮常显；我的笔记范围收进工具行下拉',
+    (() => {
+      const css4 = readClientFile('01d-styles-paper-rich.js')
+      return !!css4.match(/\.wd-rp-card \.wd-rp-acts \.wd-btn\.wd-rp-action \{[^}]*width: auto/)
+        && /width: auto[^}]*white-space: nowrap/.test((css4.match(/\.wd-rp-card \.wd-rp-acts \.wd-btn\.wd-rp-action \{[^}]+\}/) || [''])[0])
+        && /\.wd-rp-card \.wd-rp-acts \.wd-iconbtn\.wd-note-open \{[^}]*pointer-events: auto/.test(css4)
+        && /\.wd-rp-card \.wd-rp-badges \{/.test(css4)
+        && /\.wd-pool-filterrow \.wd-pool-scope-btn/.test(css4)
+        && !/\.wd-pool-scope \.wd-seg-btn/.test(css4)
+    })(),
+    '')
   if (bodyEl) fire(bodyEl, 'click', { target: bodyEl })
   await sleep(30)
   check('点击右栏注释正文只定位，不自动打开编辑卡片', !doc.body.querySelector('.wd-comment-pop') && cardEl.classList.contains('on'))

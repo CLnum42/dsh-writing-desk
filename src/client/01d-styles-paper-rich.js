@@ -2840,13 +2840,23 @@ html[lang="en"] .wd-modal textarea { font-family: -apple-system, BlinkMacSystemF
 .wd-rp-main { flex: 1 1 auto; min-width: 0; }
 .wd-rp-card .t, .wd-rp-card .wd-lit-anno-quote { font-size: var(--wd-fs-ui); font-weight: 500; line-height: 1.5; color: var(--wd-text); word-break: break-word; }
 .wd-rp-card .x, .wd-rp-card .wd-lit-anno-comment { font-size: var(--wd-fs-pane); line-height: 1.5; color: var(--wd-text2); margin-top: var(--wd-s-u3); word-break: break-word; }
-.wd-rp-card .wd-rp-foot { display: flex; align-items: flex-end; flex-wrap: nowrap; gap: var(--wd-s-2); margin-top: var(--wd-s-u7); }
+.wd-rp-card .wd-rp-badges { display: flex; align-items: center; flex-wrap: wrap; gap: var(--wd-s-u5); margin-top: var(--wd-s-u6); }
+.wd-rp-card .wd-rp-badges:empty { display: none; }
+.wd-rp-card .wd-rp-foot { display: flex; align-items: center; flex-wrap: nowrap; gap: var(--wd-s-2); margin-top: var(--wd-s-u7); }
 .wd-rp-card .wd-rp-meta { flex: 1 1 0; min-width: 0; display: flex; align-items: center; flex-wrap: wrap; gap: var(--wd-s-u5); font-size: var(--wd-fs-pane); color: var(--wd-text3); line-height: 1.45; }
-.wd-rp-card .wd-rp-acts { flex: 0 0 auto; display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: var(--wd-s-u5); margin-left: auto; }
+.wd-rp-card .wd-rp-acts { flex: 0 0 auto; display: flex; align-items: center; justify-content: flex-end; flex-wrap: nowrap; gap: var(--wd-s-2); margin-left: auto; }
 .wd-rp-card .wd-rp-acts .wd-btn { height: var(--wd-ctl-h-sm); padding: 0 var(--wd-s-u9); gap: var(--wd-s-u4); font-size: var(--wd-fs-pane); }
+/* 右栏页脚文字按钮（挂到本章 / 插入）：宽度随内容，不再继承旧列表行尾图标钮 .wd-li-link 的 22px 定宽；描边小钮 + 已挂状态浅蓝胶囊 */
+.wd-rp-card .wd-rp-acts .wd-btn.wd-rp-action { flex: none; width: auto; height: var(--wd-ctl-h-sm); margin: 0; padding: 0 var(--wd-s-u9); gap: var(--wd-s-u4); border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-sm); background: var(--wd-panel); color: var(--wd-text2); font-size: var(--wd-fs-pane); font-weight: 500; line-height: 1; white-space: nowrap; opacity: 1; }
+.wd-rp-card .wd-rp-acts .wd-btn.wd-rp-action:hover { color: var(--wd-text); background: var(--wd-hover); }
+.wd-rp-card .wd-rp-acts .wd-btn.wd-rp-action.linked { color: var(--wd-accent); background: var(--wd-accent-soft); border-color: transparent; }
+.wd-rp-card .wd-rp-acts .wd-btn.wd-rp-action.linked:hover { background: var(--wd-sel-bg); }
 .wd-rp-card .wd-rp-acts .wd-zlink { height: var(--wd-ctl-h-sm); padding: 0 var(--wd-s-2); border-radius: var(--wd-r-sm); font-size: var(--wd-fs-pane); gap: var(--wd-s-u4); }
 .wd-rp-card .wd-rp-acts .wd-iconbtn { width: var(--wd-ctl-h-sm); height: var(--wd-ctl-h-sm); opacity: .8; }
 .wd-rp-card .wd-rp-acts .wd-iconbtn:hover { opacity: 1; }
+/* 右栏卡片里的「用默认应用打开」小钮：常显、与文字按钮同高描边，不再靠 hover 才出现 */
+.wd-rp-card .wd-rp-acts .wd-iconbtn.wd-note-open { flex: none; width: var(--wd-ctl-h-sm); height: var(--wd-ctl-h-sm); margin-top: 0; opacity: .68; pointer-events: auto; color: var(--wd-text2); border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-sm); background: var(--wd-panel); }
+.wd-rp-card .wd-rp-acts .wd-iconbtn.wd-note-open:hover, .wd-rp-card .wd-rp-acts .wd-iconbtn.wd-note-open:focus-visible { opacity: 1; color: var(--wd-accent); background: var(--wd-hover); }
 .wd-rp-card .wd-rp-when { margin-left: 0; white-space: nowrap; }
 .wd-lit-anno-foot.wd-rp-foot { flex-wrap: wrap; align-items: center; row-gap: var(--wd-s-u5); }
 .wd-lit-anno-foot.wd-rp-foot .wd-rp-meta { flex: 0 1 auto; }
@@ -2864,12 +2874,13 @@ html[lang="en"] .wd-modal textarea { font-family: -apple-system, BlinkMacSystemF
 .wd-rp-card .wd-lit-anno-acts .wd-btn, .wd-rp-card .wd-lit-anno-acts .wd-zlink { font-size: var(--wd-fs-pane); }
 .wd-rp-card .wd-lit-anno-acts .wd-btn { height: var(--wd-ctl-h-sm); padding: 0 var(--wd-s-u9); gap: var(--wd-s-u4); }
 .wd-rp-card .wd-lit-anno-acts .wd-zlink { height: var(--wd-ctl-h-sm); padding: 0 var(--wd-s-2); gap: var(--wd-s-u4); }
-/* ② 我的笔记工具区：搜索 → 范围分段（全部 / 未归类 / 本章）→ 筛选浮层 + 排序 */
+/* ② 我的笔记工具区：搜索 → 范围下拉 + 筛选浮层 + 排序（同一行三枚等宽小钮，不再用第二行分段按钮与顶部素材类型抢层级） */
 .wd-org-pool .wd-pool-tools { row-gap: var(--wd-s-u5); }
-.wd-pool-scope { flex: 1 1 100%; width: 100%; }
-.wd-pool-scope .wd-seg-btn { flex: 1 1 0; min-width: 0; height: var(--wd-ctl-h-sm); padding: 0 var(--wd-s-u5); gap: var(--wd-s-u4); font-size: var(--wd-fs-pane); }
 .wd-pool-filterrow { flex: 1 1 100%; display: flex; align-items: center; gap: var(--wd-s-u5); min-width: 0; }
-.wd-pool-filterrow .wd-pool-filter-btn { flex: 1 1 0; min-width: 0; height: var(--wd-ctl-h-sm); padding: 0 var(--wd-s-u7); gap: var(--wd-s-u4); justify-content: center; font-size: var(--wd-fs-pane); }
+.wd-pool-filterrow .wd-pool-scope-btn,
+.wd-pool-filterrow .wd-pool-filter-btn { flex: 1 1 0; min-width: 0; height: var(--wd-ctl-h-sm); padding: 0 var(--wd-s-u7); gap: var(--wd-s-u4); justify-content: center; font-size: var(--wd-fs-pane); white-space: nowrap; }
+.wd-pool-scope-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.wd-pool-scope-n { background: var(--wd-bg3); color: var(--wd-text2); }
 .wd-pool-filterrow .wd-select { flex: 1 1 0; min-width: 0; height: var(--wd-ctl-h-sm); font-size: var(--wd-fs-pane); }
 
 /* —— ③ 章节 / ④ 全稿右栏统一（第三批）：分段页签下 = 固定工具行 + 独立滚动卡片列表；注释与引用卡套 .wd-rp-card —— */

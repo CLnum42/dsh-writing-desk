@@ -2,6 +2,8 @@
 export const I18N_EN = {
   // ② 大纲右栏：我的笔记范围分段与筛选浮层
   '笔记范围': 'Note scope',
+  '笔记范围：{label}': 'Note scope: {label}',
+  '当前范围：{label}（{n} 条）。{tip}': 'Current scope: {label} ({n}). {tip}',
   '按类型、颜色筛选我的笔记': 'Filter my notes by type and color',
   '筛选我的笔记': 'Filter my notes',
   '筛选': 'Filter',
