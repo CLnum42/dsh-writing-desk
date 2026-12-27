@@ -29,6 +29,31 @@ function planFindNormalize(s) {
   return String(s == null ? '' : s).replace(/\r\n?/g, '\n').replace(/\s+/g, ' ').trim()
 }
 
+/** 规划稿里「看得见 / 可搜」的文字：正文 + 行内链接标签（笔记 / 批注 / 对话 / 交叉引用）+ 公式 / 图表题注。 */
+function planFindCollectText(node, out) {
+  if (!node) return
+  if (typeof node === 'string') { out.push(node); return }
+  if (Array.isArray(node)) { for (const n of node) planFindCollectText(n, out); return }
+  const t = node.type
+  if (t === 'text') { out.push(String(node.text || '')); return }
+  if (t === 'hard_break') { out.push(' '); return }
+  if (t === 'note_ref' || t === 'anno_ref' || t === 'chat_ref' || t === 'xref') {
+    const a = node.attrs || {}
+    out.push(String(a.label || a.quote || a.text || ''))
+    return
+  }
+  if (t === 'math_inline' || t === 'math_block') { out.push(String((node.attrs && node.attrs.tex) || '')); return }
+  if (t === 'figure' || t === 'table_caption') { out.push(String((node.attrs && node.attrs.caption) || '')); return }
+  if (t === 'table_note') { out.push(String((node.attrs && node.attrs.note) || '')); return }
+  if (Array.isArray(node.content)) for (const c of node.content) planFindCollectText(c, out)
+}
+
+function planFindDocText(doc) {
+  const out = []
+  planFindCollectText(doc && doc.content, out)
+  return out.join(' ')
+}
+
 function planFindDocNoteIds(doc) {
   const out = []
   const seen = new Set()
@@ -237,7 +262,7 @@ async function planFindRun() {
   const noteIds = []
   for (const sec of sections) {
     const doc = boardPlanEnsureDoc(sec.node)
-    const plain = richDocToPlainText(doc)
+    const plain = planFindDocText(doc)
     packs.push({ sec, doc, plain })
     for (const id of planFindDocNoteIds(doc)) {
       if (!noteIds.includes(id)) noteIds.push(id)

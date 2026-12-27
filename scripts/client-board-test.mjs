@@ -2027,16 +2027,31 @@ function selectChapter(key) {
     !textOf(pane).includes('搜全项目的正文、素材与历史对话') && !pane.querySelector('[data-rich-cmd="bold"]'),
     textOf(pane).slice(0, 160))
   {
-    S.transient.planFind.query = '语料库'
-    const r1 = await client.planFindRun()
-    check('大纲规划范围搜索：命中规划中链接的笔记全文（笔记 n2 只在规划里链接，正文不在规划稿中）',
-      !!r1 && r1.planHits.length === 0 && r1.noteHits.length === 1 && r1.noteHits[0].noteId === 'n2',
-      r1 && { plan: r1.planHits.length, notes: r1.noteHits.map(x => x.noteId) })
+    {
+      const n2 = S.data.notes.find(n => n.id === 'n2')
+      const oldContent = n2.content
+      n2.content = '填充文字'.repeat(30) + '深层独有词。'
+      S.transient.planFind.query = '深层独有词'
+      const r1 = await client.planFindRun()
+      check('大纲规划范围搜索：命中规划中链接的笔记全文（超过链接标签 100 字上限的正文也能搜到）',
+        !!r1 && r1.planHits.length === 0 && r1.noteHits.length === 1 && r1.noteHits[0].noteId === 'n2' && r1.noteHits[0].count >= 1,
+        r1 && { plan: r1.planHits.length, notes: r1.noteHits.map(x => x.noteId) })
+      n2.content = oldContent
+    }
     S.transient.planFind.query = '合译现象'
     const r2 = await client.planFindRun()
     check('大纲规划范围搜索：命中规划正文并给出节号 / 标题 / 片段',
       !!r2 && r2.planHits.length === 1 && r2.planHits[0].sectionId === 'c1' && r2.planHits[0].count >= 1 && /合译现象/.test(r2.planHits[0].snippet),
       r2 && r2.planHits)
+    {
+      const c1n = chapterNode('c1')
+      const doc0 = client.boardPlanEnsureDoc(c1n)
+      doc0.content.push({ type: 'paragraph', content: [{ type: 'note_ref', attrs: { noteId: 'nX', label: '专属链接标签甲', source: '' } }] })
+      S.transient.planFind.query = '专属链接标签甲'
+      const rl = await client.planFindRun()
+      check('大纲规划范围搜索：规划里可见的行内链接标签也能搜到', !!rl && rl.planHits.length === 1 && rl.planHits[0].sectionId === 'c1')
+      doc0.content.pop()
+    }
     S.transient.planFind.query = '还没想好'
     const r3 = await client.planFindRun()
     check('大纲规划范围搜索：不搜未链接到规划的笔记 n3，也不搜章节正文',
