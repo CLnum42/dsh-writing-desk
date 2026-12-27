@@ -279,6 +279,8 @@
     function onWindowResize() {
       clearTimeout(resizeTimer)
       resizeTimer = setTimeout(() => {
+        // 尺寸变化会改变可滚高度：进行中的回弹位移立刻归位，避免留在错位状态
+        stopOverscroll()
         // 助手全屏工作台：窄窗 / 宽窗切换需要重画三栏（不跑写作区面板的窄窗与纸面预算）
         if (typeof assistantStudioActive === 'function' && assistantStudioActive()) { render(); return }
         applyNarrowLayout()
@@ -334,6 +336,8 @@
       document.addEventListener('visibilitychange', onVisibilityHide)
       // ③/④ 正文滚动条：仅在滚动时短暂出现（捕获阶段监听不冒泡的 scroll 事件）
       document.addEventListener('scroll', onBodyScrollCapture, true)
+      // 所有内部滚动容器的「跟手回弹」（模块 19zz-overscroll，全局滚轮监听，无需逐容器绑定）
+      mountOverscroll()
       // 注释等非编辑器区域的文献引用点击（处理器在 19u-rich-chapter.js）
       document.addEventListener('click', onRichCiteClick)
       // 面板从隐藏变为显示、或宿主改动了面板宽度时不会触发 window resize，这里一并监听。
@@ -389,6 +393,7 @@
           window.removeEventListener('pagehide', emergencyBackupPending)
           document.removeEventListener('visibilitychange', onVisibilityHide)
           document.removeEventListener('scroll', onBodyScrollCapture, true)
+          unmountOverscroll()
           document.removeEventListener('click', onRichCiteClick)
           if (resizeObserver) { try { resizeObserver.disconnect() } catch { /* ignore */ } resizeObserver = null }
           releaseHostSidebarIfNeeded()

@@ -2880,10 +2880,13 @@ html[lang="en"] .wd-modal textarea { font-family: -apple-system, BlinkMacSystemF
 .wd-cite-item.wd-rp-card .wd-cite-toggle { padding: var(--wd-s-u6) var(--wd-s-3); font-size: var(--wd-fs-pane); }
 
 /* ═══ 本轮统一：滚动边界回弹 / 右栏节奏 / 目录左栏视觉 ═══ */
-/* 所有滚动容器保留系统橡皮筋回弹：滚到边界后继续滑不再硬停（此前两处 overscroll-behavior: contain 已解除）。 */
+/* 滚动回弹：桌面版 Chromium 只给根滚动器做橡皮筋，内部容器滚到边界会硬停；overscroll-behavior 只影响
+ * 滚动链接与下拉刷新提示，不会产生跟手位移，所以回弹改由 19zz-overscroll.js 在滚到边界时用 transform 施加。
+ * 这里只负责解除 contain（避免滚动链在边界处被截断）和给拉伸中的容器提升合成层。 */
 .wd-app .wd-scroll, .wd-app .wd-tree, .wd-app .wd-paper-scroll, .wd-app .wd-body-scroll, .wd-app .wd-plan-paper,
 .wd-app .wd-org-list, .wd-app .wd-lit-anno-scroll, .wd-app .wd-lit-results, .wd-app .wd-rp-scroll,
 .wd-app .wd-settings-panel, .wd-app .wd-aw-src-body { overscroll-behavior: auto; }
+.wd-app .is-overscroll { will-change: transform; }
 
 /* 右栏统一节奏：栏头 12 / 12 / 8；页签与工具行左右各 12、底部 8；滚动列表左右 12；卡片纵向间距 8。 */
 .wd-mat-head.wd-side-head.wd-pane-head-u,
@@ -2924,15 +2927,18 @@ html[lang="en"] .wd-modal textarea { font-family: -apple-system, BlinkMacSystemF
 .wd-lit-anno-noresult { padding: var(--wd-s-3) 0; }
 .wd-lib-detail-body { padding: var(--wd-s-3); }
 
-/* 目录左栏：顶部进度卡留出呼吸空间；目录树增加清晰可辨的滚动条，拖拽手柄常显淡态。 */
+/* 目录左栏（③ 章节目录 / ② 大纲目录 / ④ 全稿目录共用）：顶部进度卡留出呼吸空间；
+ * 目录树给一条常显、看得见也点得着的滚动条——11px 槽 + 7px 拇指，默认 55% 文字灰，
+ * 鼠标进左栏加深到 68%，直接悬停拇指 85%；scrollbar-gutter 稳定保留槽宽，出现 / 消失不抖字。 */
 .wd-outline-progress { margin: 0 var(--wd-s-3) var(--wd-s-3); padding: var(--wd-s-2) var(--wd-s-3); border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-sm); background: var(--wd-panel); gap: var(--wd-s-2); }
 .wd-outline-progress-text { max-width: 68%; font-size: var(--wd-fs-pane); color: var(--wd-text2); }
 .wd-outline-progress b { font-size: var(--wd-fs-micro); color: var(--wd-text2); }
-.wd-outline .wd-tree, .wd-org-outline .wd-tree { padding: var(--wd-s-1) var(--wd-s-2) var(--wd-s-4); overflow-y: auto; scrollbar-gutter: stable; scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--wd-text3) 38%, transparent) transparent; }
-.wd-outline .wd-tree::-webkit-scrollbar, .wd-org-outline .wd-tree::-webkit-scrollbar { width: 8px; }
+.wd-outline .wd-tree, .wd-org-outline .wd-tree { padding: var(--wd-s-1) var(--wd-s-2) var(--wd-s-4); overflow-y: auto; scrollbar-gutter: stable; scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--wd-text3) 55%, transparent) transparent; }
+.wd-outline .wd-tree::-webkit-scrollbar, .wd-org-outline .wd-tree::-webkit-scrollbar { width: 11px; }
 .wd-outline .wd-tree::-webkit-scrollbar-track, .wd-org-outline .wd-tree::-webkit-scrollbar-track { background: transparent; }
-.wd-outline .wd-tree::-webkit-scrollbar-thumb, .wd-org-outline .wd-tree::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--wd-text3) 38%, transparent); border-radius: 999px; border: 2px solid transparent; background-clip: padding-box; }
-.wd-outline .wd-tree::-webkit-scrollbar-thumb:hover, .wd-org-outline .wd-tree::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--wd-text3) 58%, transparent); background-clip: padding-box; }
+.wd-outline .wd-tree::-webkit-scrollbar-thumb, .wd-org-outline .wd-tree::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--wd-text3) 55%, transparent); border-radius: 999px; border: 2px solid transparent; background-clip: padding-box; }
+.wd-outline:hover .wd-tree::-webkit-scrollbar-thumb, .wd-org-outline:hover .wd-tree::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--wd-text3) 68%, transparent); background-clip: padding-box; }
+.wd-outline .wd-tree::-webkit-scrollbar-thumb:hover, .wd-org-outline .wd-tree::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--wd-text3) 85%, transparent); background-clip: padding-box; }
 .wd-tree .wd-node-grip { opacity: .28; }
 .wd-tree .wd-node-row:hover .wd-node-grip, .wd-tree .wd-node-row:focus-within .wd-node-grip { opacity: .85; }
 

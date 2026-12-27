@@ -241,6 +241,31 @@ function check(name, cond, extra) {
   const built = fs.readFileSync(path.join(root, 'client.js'), 'utf8')
   check('P1：构建产物 client.js 含全屏工作台 / 范围模型 / 找相关与文献批注函数',
     ['renderAssistantStudio', 'assistantScopeOfSession', 'assistantStudioLedger', 'planFindBlock', 'writingOpenChatRef', 'writingOpenAnnoRef', 'buildLiteratureTabBody'].every(n => built.includes(n)))
+  /* 滚动回弹：必须是「就近找可滚祖先 + 边界判断 + 位移/弹回」的通用实现，且挂在挂载 / 卸载两端 */
+  {
+    const ovs = read('19zz-overscroll.js')
+    check('滚动回弹：通用实现（就近找可滚祖先 / 只在滚过头的方向产生位移 / 弹簧归位 / 不接管捏合缩放）',
+      /function ovsScrollHost\(/.test(ovs) && /overflowY/.test(ovs)
+        && /if \(canUp && next > 0\) next = 0/.test(ovs) && /if \(canDown && next < 0\) next = 0/.test(ovs)
+        && /function springOverscroll\(/.test(ovs) && /requestAnimationFrame/.test(ovs)
+        && /e\.ctrlKey \|\| e\.metaKey/.test(ovs)
+        && /passive: false, capture: true/.test(ovs))
+    check('滚动回弹：挂载时挂上滚轮 + scroll 捕获监听，卸载时全部摘除并归位',
+      /mountOverscroll\(\)/.test(mountSrc) && /unmountOverscroll\(\)/.test(mountSrc)
+        && /document\.addEventListener\('wheel', onOverscrollWheel, \{ passive: false, capture: true \}\)/.test(ovs)
+        && /document\.removeEventListener\('wheel', onOverscrollWheel, \{ capture: true \}\)/.test(ovs)
+        && /document\.addEventListener\('scroll', onOverscrollScroll, true\)/.test(ovs)
+        && /document\.removeEventListener\('scroll', onOverscrollScroll, true\)/.test(ovs)
+        && /stopOverscroll\(\)\n\s*\/\/ 助手全屏工作台/.test(mountSrc.replace(/\r/g, '')))
+    check('滚动回弹：拉伸期间提升合成层，位移只在 .is-overscroll 上（样式与模块同一开关）',
+      /\.wd-app \.is-overscroll \{ will-change: transform; \}/.test(css4) && /classList\.add\('is-overscroll'\)/.test(ovs) && /classList\.remove\('is-overscroll'\)/.test(ovs))
+    /* 目录左栏滚动条：11px 槽 + 55/68/85 三档拇指，三个左栏（② 大纲 / ③ 章节 / ④ 全稿）共用 */
+    check('目录左栏：滚动条常显（11px 槽 / 55→68→85 三档拇指 / gutter 稳定），②③④ 三个目录树共用同一套',
+      /\.wd-outline \.wd-tree, \.wd-org-outline \.wd-tree \{[^}]*overflow-y: auto; scrollbar-gutter: stable/.test(css4)
+        && /\.wd-outline \.wd-tree::-webkit-scrollbar, \.wd-org-outline \.wd-tree::-webkit-scrollbar \{ width: 11px; \}/.test(css4)
+        && /--wd-text3\) 55%/.test(css4) && /--wd-text3\) 68%/.test(css4) && /--wd-text3\) 85%/.test(css4)
+        && /wd-outline wd-body-nav/.test(bodyFlow))
+  }
 }
 
 if (fails > 0) {
