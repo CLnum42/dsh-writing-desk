@@ -158,6 +158,11 @@ check('第三步：英文日期 / 相对日期规则',
   translateText('12 月 28 日') === 'Dec 28' && translateText('12 月') === 'Dec' &&
   translateText('今天 09:01') === 'Today 09:01' && translateText('昨天 23:59') === 'Yesterday 23:59',
   [translateText('2026 年 12 月 28 日'), translateText('12 月'), translateText('今天 09:01')])
+check('确认补漏：范围提示与大纲 aria 层级名翻译（All (18) / Current chapter outline plan）',
+  t('节') === 'section' && t('章') === 'chapter' && t('小节').toLowerCase() === 'subsection' &&
+  t('当前范围：{label}（{n} 条）。{tip}', { label: t('全部'), n: 18, tip: t('全部写作候选笔记') }) === 'Current scope: All (18). All notes eligible for writing' &&
+  t('本{level}大纲规划：{title}', { level: t('章'), title: 'X' }).includes('Current chapter outline plan: X'),
+  [t('节'), t('章'), t('本{level}大纲规划：{title}', { level: t('章'), title: 'X' })])
 check('第三步：确认修正已落地（大纲底部统计走 tr、日历首列不标残缺月份）',
   fs.readFileSync(path.join(root, 'src/client/19na-board-plan-rich.js'), 'utf8').includes("tr('{n} 条笔记', { n: notes })") &&
   fs.readFileSync(path.join(root, 'src/client/19wa-writing-calendar.js'), 'utf8').includes('if (w === 0) { lastMonth = mon; continue }'),

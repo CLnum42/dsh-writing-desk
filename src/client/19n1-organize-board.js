@@ -239,7 +239,7 @@ function boardPoolCol() {
       if (filterBtn && filterBtn.btn) {
         const cur = boardNoteScopeNow(key)
         const counts = boardNoteScopeCounts(key)
-        const base = tr('当前范围：{label}（{n} 条）。{tip}', { label: boardNoteScopeLabelOf(key, cur), n: counts[cur] || 0, tip: boardNoteScopeTipOf(cur) })
+        const base = tr('当前范围：{label}（{n} 条）。{tip}', { label: tr(boardNoteScopeLabelOf(key, cur)), n: counts[cur] || 0, tip: boardNoteScopeTipOf(cur) })
         filterBtn.btn.title = n ? base + tr(' · 筛选排序已生效 {n} 项', { n }) : base
       }
     }
