@@ -112,6 +112,7 @@
         healthPending: false,
         backupHealthDismissed: false, // 首页备份健康细条「忽略本次」（仅本次会话）
         loadingProject: false,
+        projectReqSeq: 0,         // 项目选择请求序号：只让最后一次 selectProject 生效
         matPreview: null,         // { kind: 'note' | 'file' | 'ref', id }
         matQuery: '',             // 材料区搜索框内容（搜索即添加：筛选 + 从素材页直接关联）
         matRefQuery: '',          // 文献批注（② 大纲右栏 / ③ 章节右栏共用）：文献筛选词
@@ -268,6 +269,7 @@
         libChatsState: { pid: '', workspace: null, loading: false, error: '', loadedAt: '', editingId: '', editDraft: '', editError: '', saving: '' },
         noteSummaryBusy: null,
         noteTagEditing: '',
+        noteTagRenaming: false,   // 左栏标签重命名（逐条 PUT）是否在途：防重入
         noteSearchTimer: null,
         noteSearchSeq: 0,
         importPanelRepaint: null,
@@ -570,9 +572,7 @@
       return [700, 1500, 3000].includes(Number(ap.autoSaveDelay)) ? Number(ap.autoSaveDelay) : 700
     }
 
-    function modelValue(m) {
-      return m ? `${m.provider}\u0000${m.model}` : ''
-    }
+    function modelValue(m) { return m ? `${m.provider}\u0000${m.model}` : '' }
 
     function requireModel() {
       if (S.ui.model && S.ui.model.provider && S.ui.model.model) return true

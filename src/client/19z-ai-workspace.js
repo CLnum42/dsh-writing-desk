@@ -66,6 +66,10 @@
     }
 
     function assistantV2ClearState() {
+      // 换项目 / 退回首页 / 关闭工作区：先中止在途流，并让旧流持有的 runToken 失效（迟到帧不得写进新项目的单例状态）
+      if (assistantV2State.controller) { try { assistantV2State.controller.abort() } catch { /* ignore */ } }
+      assistantV2State.controller = null
+      assistantV2State.runToken = null
       assistantV2State.open = false
       S.ui.assistantFull = false
       assistantV2State.projectId = ''

@@ -89,7 +89,8 @@
 
       const scheduleAutoSave = () => {
         if (saveTimer) clearTimeout(saveTimer)
-        saveTimer = setTimeout(() => { saveTimer = null; saveNow() }, 550)
+        saveTimer = setTimeout(() => { if (st._saveTimer === saveTimer) st._saveTimer = 0; saveTimer = null; saveNow() }, 550)
+        st._saveTimer = saveTimer
       }
 
       const markDirty = () => {
@@ -167,7 +168,7 @@
       }
 
       const saveNow = async () => {
-        if (saveTimer) { clearTimeout(saveTimer); saveTimer = null }
+        if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; st._saveTimer = 0 }
         if (st._richEditor) {
           st.doc = st._richEditor.getDoc()
           st.content = richDocToMarkdown(st.doc)

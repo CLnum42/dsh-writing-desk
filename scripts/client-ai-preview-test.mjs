@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const fileSrc = fs.readFileSync(path.join(root, 'src', 'client', '15-actions-ai.js'), 'utf8')
-const src = `${fileSrc}\nreturn { startGenerate, reviseSelection, stopGeneration }`
+const src = `${fileSrc}\nreturn { startGenerate, reviseSelection, stopGeneration, applyPreview }`
 
 let fails = 0
 let total = 0
@@ -32,17 +32,31 @@ function makeHarness() {
   const postSse = (p, body, signal, onEvent) => new Promise((resolve, reject) => {
     calls.push({ p, body, signal, onEvent, resolve, reject })
   })
+  const apiCalls = []
+  let apiImpl = async () => ({ version: { id: 'v1' }, versions: [] })
+  const findChapter = (outline, id) => {
+    const walk = list => {
+      for (let i = 0; i < (list || []).length; i++) {
+        const node = list[i]
+        if (node && node.id === id) return { node, parent: null, siblings: list, index: i, depth: 0 }
+        if (node && node.children && node.children.length) { const hit = walk(node.children); if (hit) return hit }
+      }
+      return null
+    }
+    return walk(outline) || { node: { id, title: '章节' + id, draft: '这是正文内容' }, parent: null, siblings: [], index: 0, depth: 0 }
+  }
   const factory = new Function(
     'S', 'requireModel', 'toast', 'findChapter', 'chapterWords', 'confirmDialog', 'aiModelLabel',
     'refreshRegions', 'postSse', 'countWords', 'els', 'getAiInstructionForChapter', 'openRevisePrompt',
     'citationMarkerParts', 'formatCitationPreviewText', 'previewFullDraft', 'snapshotPrev',
+    'api', 'flushSave', 'newChapter', 'saveOutlineNow', 'refreshChapterView', 'refreshRichCitationsInDom', 'syncRichToolbarForChapter',
     src,
   )
   const q = factory(
     S,
     () => true,
-    (msg, kind) => { toasts.push({ msg, kind }) },
-    (outline, id) => ({ node: { id, title: '章节' + id, draft: '这是正文内容' } }),
+    (msg, kind, opts) => { toasts.push({ msg, kind, opts }) },
+    findChapter,
     node => String(node.draft || '').length,
     async () => true,
     () => '模型',
@@ -56,8 +70,15 @@ function makeHarness() {
     s => String(s || ''),
     () => ({}),
     () => null,
+    (p, o = {}) => { apiCalls.push({ p, o }); return apiImpl(p, o) },
+    async () => true,
+    (title) => ({ id: 'c_new_' + (apiCalls.length + 1), title, draft: '', children: [] }),
+    async () => true,
+    () => {},
+    () => {},
+    () => {},
   )
-  return { S, q, calls, toasts }
+  return { S, q, calls, toasts, apiCalls, setApi: fn => { apiImpl = fn } }
 }
 
 /* ── 1）旧生成请求在预览被放弃后迟到失败：不能改新预览、不能清掉新 abort 控制器 ── */
@@ -145,6 +166,70 @@ function makeHarness() {
     { text: p2.text, streaming: p2.streaming, aborted: p2.aborted, ctrlSame: S.transient.abort === ctrl2 })
   calls[1].resolve()
   await pr2
+}
+
+/* ── 4）BE-2：应用预览期间同步上锁，双击 / 重入不会应用两次 ── */
+{
+  const { S, q, apiCalls, toasts, setApi } = makeHarness()
+  S.data.outline = [{ id: 'c1', title: '第一章', draft: '原正文', children: [] }]
+  let releaseSnap = null
+  setApi(async () => {
+    await new Promise(r => { releaseSnap = r })
+    return { version: { id: 'v1' }, versions: [] }
+  })
+  S.transient.preview = { chapterId: 'c1', kind: 'generate', mode: 'continue', text: '新内容', streaming: false, showPrev: false }
+  const p = S.transient.preview
+  const first = q.applyPreview('append')
+  await tick()
+  check('BE-2：应用开始后立即置 _applying 锁，并已发出快照请求', p._applying === true && apiCalls.length === 1, { applying: p._applying, api: apiCalls.length })
+  const t0 = toasts.length
+  await q.applyPreview('append')   // 模拟双击 / 连点
+  check('BE-2：写入在途时再次点击直接返回，不重复发快照、不重复写入',
+    apiCalls.length === 1 && p._applying === true && toasts.length === t0 && S.data.outline[0].draft === '原正文',
+    { api: apiCalls.length, toasts: toasts.slice(t0), draft: S.data.outline[0].draft })
+  releaseSnap()
+  await first
+  check('BE-2：首个应用完成后只写一次并解锁 _applying',
+    p._applying === false && S.data.outline[0].draft === '原正文\n\n新内容' && apiCalls.length === 1 && S.transient.preview === null,
+    { applying: p._applying, draft: S.data.outline[0].draft, preview: S.transient.preview })
+}
+
+/* ── 5）BE-5：快照在途时用户继续编辑 / 章节被换掉，写入前重新采样并校验节点同一性 ── */
+{
+  const { S, q, toasts, setApi } = makeHarness()
+  S.data.outline = [{ id: 'c1', title: '第一章', draft: '原正文', children: [] }]
+  let releaseSnap = null
+  setApi(async () => {
+    await new Promise(r => { releaseSnap = r })
+    return { version: { id: 'v2' }, versions: [] }
+  })
+  S.transient.preview = { chapterId: 'c1', kind: 'generate', mode: 'continue', text: '追加段', streaming: false, showPrev: false }
+  const first = q.applyPreview('append')
+  await tick()
+  S.data.outline[0].draft = '快照期间用户手改的正文'
+  releaseSnap()
+  await first
+  check('BE-5：快照返回后用最新正文重新拼装，不覆盖快照期间的手改内容',
+    S.data.outline[0].draft === '快照期间用户手改的正文\n\n追加段', { draft: S.data.outline[0].draft })
+}
+{
+  const { S, q, toasts, setApi } = makeHarness()
+  S.data.outline = [{ id: 'c1', title: '第一章', draft: '原正文', children: [] }]
+  let releaseSnap = null
+  setApi(async () => {
+    await new Promise(r => { releaseSnap = r })
+    return { version: { id: 'v3' }, versions: [] }
+  })
+  S.transient.preview = { chapterId: 'c1', kind: 'generate', mode: 'continue', text: '不该写入', streaming: false, showPrev: false }
+  const first = q.applyPreview('append')
+  await tick()
+  S.data.outline[0] = { id: 'c1', title: '第一章', draft: '被别处恢复的新节点', children: [] }   // 节点被移走 / 替换
+  const t0 = toasts.length
+  releaseSnap()
+  await first
+  check('BE-5：快照在途时章节节点被替换，写入前校验失败，不写入新节点并提示重新生成',
+    S.data.outline[0].draft === '被别处恢复的新节点' && toasts.slice(t0).some(t => /章节已发生变化/.test(t.msg)),
+    { draft: S.data.outline[0].draft, toasts: toasts.slice(t0) })
 }
 
 if (fails) {

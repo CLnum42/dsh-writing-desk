@@ -25,11 +25,11 @@ function load({ createNoteImpl, saveNoteImpl } = {}) {
     transient: { libDetailState: null },
     cache: { noteFull: {} },
   }
-  const calls = { create: [], save: [], prepend: 0, replace: 0, toast: [], refresh: 0, fetch: 0, update: 0 }
+  const calls = { create: [], save: [], prepend: 0, replace: 0, toast: [], refresh: 0, fetch: 0, update: 0, cleared: [] }
   const factory = new Function(
     'S', 'libDetailNoteIsBlank', 'createNoteRequest', 'saveNoteFromDetailRequest', 'prependNoteSummary', 'replaceNoteSummary',
     'normalizeRichDoc', 'legacyContentToRichDoc', 'toast', 'refreshDetailAfterCreate',
-    'fetchNoteDetailRequest', 'updateNoteSummary', 'refreshRegion',
+    'fetchNoteDetailRequest', 'updateNoteSummary', 'refreshRegion', 'clearLibDetailEmergency',
     src,
   )
   const q = factory(
@@ -54,6 +54,7 @@ function load({ createNoteImpl, saveNoteImpl } = {}) {
     async () => { calls.fetch++; return { note: null } },
     () => { calls.update++ },
     () => {},
+    (pid, id) => { calls.cleared.push([pid, id]) },
   )
   return { S, q, calls }
 }
@@ -170,6 +171,30 @@ function newState(over = {}) {
   check('flush 期间切项目：返回 false、不抛错、不弹保存失败提示',
     ok === false && !err && calls.toast.length === 0 && S.ui.libDetail === null && S.data.notes.length === 0,
     { ok, err: err && err.message, toast: calls.toast, ui: S.ui.libDetail, notes: S.data.notes })
+}
+
+/* ── 6）BE-6：保存请求在途时详情被卸载（resetLibDetail 标 _disposed）：成功后不回写旧编辑态、不弹提示、清应急槽 ── */
+{
+  let release = null
+  const { S, q, calls } = load({
+    saveNoteImpl: async (pid, id, payload) => {
+      await new Promise(r => { release = r })
+      return { note: { id, title: payload.title, content: payload.content, tags: payload.tags || [], updatedAt: 't9' } }
+    },
+  })
+  const st = newState({ id: 'n1', isNew: false, title: '原标题', content: '旧正文', baseUpdatedAt: 't1' })
+  S.transient.libDetailState = st
+  S.ui.libDetail = { kind: 'note', id: 'n1' }
+  const p = q.saveLibDetailNote()
+  await new Promise(r => setTimeout(r, 0))
+  st._disposed = true
+  S.transient.libDetailState = null
+  release()
+  const ok = await p
+  check('卸载后在途保存：成功后不回写已丢弃编辑态、不弹提示、清掉应急槽',
+    ok === true && st.title === '原标题' && st.content === '旧正文' && st.dirty === false && calls.toast.length === 0
+      && calls.cleared.length === 1 && calls.cleared[0][0] === 'p1' && calls.cleared[0][1] === 'n1',
+    { ok, title: st.title, dirty: st.dirty, toast: calls.toast, cleared: calls.cleared })
 }
 
 if (fails) {

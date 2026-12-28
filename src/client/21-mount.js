@@ -364,6 +364,9 @@
           try { closeAiPopover() } catch { /* ignore */ }
           try { closeCitePicker() } catch { /* ignore */ }
           try { closeMenus() } catch { /* ignore */ }
+          // 笔记详情里 550ms 防抖窗口内的草稿：先把保存请求发出去（不 await，请求在首个 await 前已发出），
+          // 再把当前草稿同步写进应急槽（保存失败或立刻被杀进程都还能恢复）
+          try { if (S.transient.libDetailState && S.transient.libDetailState.dirty) flushLibDetailNote() } catch { /* ignore */ }
           try { emergencyBackupPending() } catch { /* ignore */ }
           try { if (saveDirty) flushSave() } catch { /* ignore */ }
           // 销毁 ProseMirror 实例并清掉跨挂载的模块级缓存，避免重新挂载后编辑器句柄 / 占位高度残留
@@ -417,6 +420,15 @@
           clearTimeout(saveTimer)
           saveTimer = null
           clearTimeout(toastTimer)
+          // 中止所有在途流与后台任务：卸载后回调不能再改状态或弹提示
+          try { assistantV2ClearState() } catch { /* ignore */ }
+          try {
+            const aw = S.transient.aiwTask
+            if (aw && aw.abortController && aw.status === 'streaming') { try { aw.abortController.abort() } catch { /* ignore */ } }
+            if (!aw || aw.status !== 'applying') S.transient.aiwTask = null   // applying 的写入已在服务端执行，留着结果与撤销入口
+          } catch { /* ignore */ }
+          try { if (S.cache.aiThreads && S.cache.aiThreads.forEach) S.cache.aiThreads.forEach(t => { if (t && t.controller) { try { t.controller.abort() } catch { /* ignore */ } } }) } catch { /* ignore */ }
+          try { if (S.transient.importProgress && S.transient.importProgress.cancel) S.transient.importProgress.cancel() } catch { /* ignore */ }
           if (S.transient.abort) { try { S.transient.abort.abort() } catch { /* ignore */ } S.transient.abort = null }
           closeAllModals()
           const host = document.getElementById('wd-toasts')

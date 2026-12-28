@@ -120,10 +120,13 @@
       if (!S.data.project) return true
       let ok = true
       try { ok = await flushSave() } catch { ok = false }
-      if (ok || !saveDirty) return true
+      // 素材页右栏正在编辑的笔记草稿同样要落盘：resetLibDetail 会直接丢弃编辑态
+      let noteOk = true
+      try { noteOk = typeof flushLibDetailNote === 'function' ? await flushLibDetailNote() : true } catch { noteOk = false }
+      if (noteOk && (ok || !saveDirty)) return true
       return confirmDialog({
         title: '当前修改尚未保存',
-        message: '当前大纲保存失败，继续离开会丢失尚未保存的修改。',
+        message: noteOk ? '当前大纲保存失败，继续离开会丢失尚未保存的修改。' : '当前笔记保存失败，继续离开会丢失尚未保存的修改。',
         confirmText: '仍然离开',
         cancelText: '留在当前项目',
       })
@@ -131,7 +134,11 @@
 
     async function selectProject(id, opts = {}) {
       if (!id) return
-      if (!(await flushBeforeLeave())) return
+      // 请求序号：快速连点两个项目（或先点的请求后回来 / 失败）时，只让最后一次选择生效
+      const seq = ++S.transient.projectReqSeq
+      const isCurrent = () => !disposed && seq === S.transient.projectReqSeq
+      if (!(await flushBeforeLeave())) return false
+      if (!isCurrent()) return false
       // 共享顶栏在助手工作区里也能切项目：换项目先退出助手，避免旧项目工作区带进新项目
       if (S.ui.assistantFull && typeof assistantStudioClose === 'function') assistantStudioClose()
       // #16 对话保留策略：关闭「切换项目保留对话」时清掉旧项目的内存线程
@@ -142,7 +149,7 @@
           if (typeof aiChatThreads !== 'undefined' && aiChatThreads && aiChatThreads.clear) aiChatThreads.clear()
         }
       } catch { /* ignore */ }
-      if (disposed) return
+      if (!isCurrent()) return false
       S.transient.loadingProject = true
       S.transient.preview = null
       S.transient.sel = null
@@ -157,7 +164,7 @@
           api(`/projects/${id}/versions`),
           api(`/projects/${id}/outline`),
         ])
-        if (disposed) return
+        if (!isCurrent()) return false
         S.data.project = pr.project
         S.data.stats = pr.stats
         S.data.refs = refs.refs || []
@@ -260,13 +267,15 @@
         {
           try { await assistantV2HydrateProject(id) } catch { /* R3 工作区读取失败不阻塞项目打开 */ }
         }
-        if (disposed) return
+        if (!isCurrent()) return false
         render()
         if (opts && opts.resume) { try { beginResumeWriting() } catch { /* ignore */ } }
         // 批次 5 #10：文献全文功能已下线，项目打开后不再后台准备全文 / OCR / 向量检索。
         if (prunedOrphans > 0) { try { scheduleSave() } catch { /* ignore */ } }
-        { try { await recoverEmergencyBackups(S.data.project.id) } catch { /* ignore */ } }
+        if (isCurrent()) { try { await recoverEmergencyBackups(S.data.project.id) } catch { /* ignore */ } }
       } catch (e) {
+        // 已经被更晚的选择取代：错误与「回首页」都不能覆盖当前项目
+        if (!isCurrent()) return false
         S.transient.loadingProject = false
         S.ui.view = 'home'
         render()
@@ -276,6 +285,8 @@
 
     async function backHome() {
       if (!(await flushBeforeLeave())) return
+      S.transient.projectReqSeq++
+      S.transient.loadingProject = false
       S.ui.view = 'home'
       S.ui.libDetail = null
       resetLibDetail()

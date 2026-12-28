@@ -90,6 +90,7 @@
             }))
           } catch { /* 配额不足时退回正常保存队列，不阻塞关闭 */ }
         }
+        emergencyBackupLibDetail()
       } catch { /* 应急备份失败不影响主流程 */ }
     }
 
@@ -98,6 +99,41 @@
         if (typeof localStorage === 'undefined') return
         localStorage.removeItem(emergencyKey(projectId, chapterId))
       } catch { /* ignore */ }
+    }
+
+    /* —— 笔记详情（右栏就地编辑）的应急槽：卸载 / 关窗时 550ms 防抖窗口里没来得及保存的输入同样不能丢 —— */
+    const LIB_DETAIL_EMERGENCY_PREFIX = 'wd_unsaved_note::'
+
+    function libDetailEmergencyKey(projectId, noteId) { return `${LIB_DETAIL_EMERGENCY_PREFIX}${projectId}::${noteId || 'new'}` }
+
+    function emergencyBackupLibDetail() {
+      try {
+        const st = S.transient.libDetailState
+        const pid = S.data.project && S.data.project.id
+        if (!st || st.kind !== 'note' || !st.id || !pid || typeof localStorage === 'undefined') return
+        if (!st.dirty) return
+        if (typeof libDetailNoteIsBlank === 'function' && libDetailNoteIsBlank(st)) return
+        localStorage.setItem(libDetailEmergencyKey(pid, st.id), JSON.stringify({
+          title: st.title || '', content: st.content || '', tags: st.tags || '', doc: st.doc || null, at: Date.now(),
+        }))
+      } catch { /* 配额不足时退回正常保存 */ }
+    }
+
+    function clearLibDetailEmergency(projectId, noteId) {
+      try { if (typeof localStorage !== 'undefined') localStorage.removeItem(libDetailEmergencyKey(projectId, noteId)) } catch { /* ignore */ }
+    }
+
+    /** 打开一条笔记详情时取走它的应急稿（取走即删；是否采用由调用方按当前服务端内容决定）。 */
+    function takeLibDetailEmergency(projectId, noteId) {
+      try {
+        if (!projectId || typeof localStorage === 'undefined') return null
+        const key = libDetailEmergencyKey(projectId, noteId)
+        const raw = localStorage.getItem(key)
+        if (!raw) return null
+        localStorage.removeItem(key)
+        const p = JSON.parse(raw)
+        return p && typeof p === 'object' ? p : null
+      } catch { return null }
     }
 
     /** 打开项目后检查应急备份；能确认磁盘没有更新过就静默恢复，否则询问，绝不静默覆盖新内容。 */

@@ -48,6 +48,12 @@
             replaceNoteSummary(st.id, r.note)
             if (S.cache.noteFull && S.cache.noteFull[st.id]) S.cache.noteFull[st.id] = r.note
           }
+          if (st._disposed) {
+            // 保存请求发出后详情已被卸载：只要服务端已收下这版，就不必再往已丢弃的编辑态回写，也不再弹提示
+            st.dirty = false
+            if (typeof clearLibDetailEmergency === 'function') clearLibDetailEmergency(pid, st.id)
+            return true
+          }
           st.baseUpdatedAt = note && note.updatedAt ? note.updatedAt : st.baseUpdatedAt
           S.cache.noteFull = S.cache.noteFull || {}
           S.cache.noteFull[st.id] = note
@@ -66,7 +72,9 @@
           st.conflict = false
           st._conflictNotified = false
           st.templateUntouched = false
-          if (!silent) toast(created ? '笔记已创建' : '笔记已保存')
+          // 已落盘到服务端：清掉卸载 / 关窗时留下的应急草稿，下次打开不再弹恢复提示
+          if (typeof clearLibDetailEmergency === 'function') clearLibDetailEmergency(pid, st.id)
+          if (!silent && !st._disposed) toast(created ? '笔记已创建' : '笔记已保存')
           return true
         } catch (e) {
           if (!sameProject()) return false

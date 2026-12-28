@@ -305,6 +305,33 @@ function check(name, cond, extra) {
   }
 }
 
+/* ───── 异步竞态修复（BE-1 ~ BE-10）接线护栏：不便直接跑 DOM 的卸载 / 恢复接线 ───── */
+{
+  const mount = read('21-mount.js')
+  const queue = read('06-save-queue.js')
+  const det = read('19g-render-lib-detail.js')
+  const det2 = read('19g2-render-lib-detail.js')
+  const det5 = read('19g5-render-lib-detail.js')
+  const stateSrc = read('04-state.js')
+  check('BE-7 dispose：卸载时中止全部在途流与后台任务（助手工作区 / 写作 AI / 对话线程 / 文件导入）',
+    /dispose\(\) \{[\s\S]*?assistantV2ClearState\(\)/.test(mount)
+      && /S\.cache\.aiThreads[\s\S]{0,160}controller\.abort\(\)/.test(mount)
+      && /importProgress[\s\S]{0,80}cancel\(\)/.test(mount)
+      && /aw\.status === 'streaming'[\s\S]{0,120}abortController\.abort\(\)/.test(mount)
+      && /aw\.status !== 'applying'/.test(mount))
+  check('BE-6 dispose：卸载前先发笔记保存并写应急槽（独立前缀），恢复时取走即删、保存成功清理、定时器随编辑态释放',
+    /libDetailState\.dirty\) flushLibDetailNote\(\)/.test(mount) && /emergencyBackupPending\(\)/.test(mount)
+      && /wd_unsaved_note::/.test(queue) && /LIB_DETAIL_EMERGENCY_PREFIX/.test(queue)
+      && /takeLibDetailEmergency/.test(det) && /_disposed = true/.test(det) && /clearTimeout\(prev\._saveTimer\)/.test(det)
+      && /_saveTimer/.test(det2)
+      && /clearLibDetailEmergency/.test(det5) && /st\._disposed/.test(det5))
+  check('BE-1 / BE-9：请求序号与重命名锁登记进 S.transient（状态表同步登记）',
+    /projectReqSeq/.test(stateSrc) && /noteTagRenaming/.test(stateSrc)
+      && /projectReqSeq/.test(read('07-bootstrap.js')) && /noteTagRenaming/.test(read('14a-actions-note-tags.js'))
+      && /projectReqSeq/.test(fs.readFileSync(path.join(root, 'scripts', 'client-state-test.mjs'), 'utf8'))
+      && /noteTagRenaming/.test(fs.readFileSync(path.join(root, 'scripts', 'client-state-test.mjs'), 'utf8')))
+}
+
 if (fails > 0) {
   console.error(`\n${fails} 项失败 / 共 ${total} 项`)
   process.exit(1)

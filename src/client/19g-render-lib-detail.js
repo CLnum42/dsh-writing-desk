@@ -26,9 +26,11 @@
 
     function resetLibDetail() {
       S.transient.libDetailReqSeq++
-      if (S.transient.libDetailState && S.transient.libDetailState._richEditor) {
-        releaseRichEditorHandle(S.transient.libDetailState._richEditor)
-        S.transient.libDetailState._richEditor = null
+      const prev = S.transient.libDetailState
+      if (prev) {
+        prev._disposed = true   // 在途保存回来后不再回写已丢弃的编辑态
+        if (prev._saveTimer) { try { clearTimeout(prev._saveTimer) } catch { /* ignore */ } prev._saveTimer = 0 }
+        if (prev._richEditor) { releaseRichEditorHandle(prev._richEditor); prev._richEditor = null }
       }
       S.transient.libDetailState = null
       releaseLibDetailBlob()
@@ -71,7 +73,7 @@
       if (n && isAnnotationNote(n)) { S.transient.libDetailState = null; return true }   // 批注笔记只读：没有可编辑草稿
       const content = n && n.content !== undefined ? n.content : ''
       const doc = n && n.doc ? normalizeRichDoc(n.doc) : legacyContentToRichDoc(content)
-      S.transient.libDetailState = {
+      const st = {
         kind: 'note',
         id: d.id,
         isNew: !d.id,
@@ -89,6 +91,13 @@
         templateUntouched: false,
         _richEditor: null,
       }
+      // 上次卸载 / 关窗时 550ms 防抖窗口里没来得及落盘的草稿，打开时恢复成待保存状态（交由用户确认或继续编辑）
+      const em = d.id && S.data.project && typeof takeLibDetailEmergency === 'function' ? takeLibDetailEmergency(S.data.project.id, d.id) : null
+      if (em && (em.title || em.content || em.tags)) {
+        st.title = String(em.title || ''); st.tags = String(em.tags || ''); st.content = String(em.content || ''); st.dirty = true; st.error = ''
+        try { st.doc = em.doc ? normalizeRichDoc(em.doc) : legacyContentToRichDoc(st.content) } catch { st.doc = legacyContentToRichDoc(st.content) }
+      }
+      S.transient.libDetailState = st
       return true
     }
 

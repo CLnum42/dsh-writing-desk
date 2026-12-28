@@ -431,7 +431,7 @@
      */
     async function applyPreview(how = 'replace') {
       const p = S.transient.preview
-      if (!p || p.streaming || !p.text) return
+      if (!p || p.streaming || !p.text || p._applying) return
       const text = p.showPrev && p.prev ? p.prev.text : p.text
       if (!text) return
       const hit = findChapter(S.data.outline, p.chapterId)
@@ -443,6 +443,9 @@
         toast('原选段已变化，不能直接替换；请改用插入、追加或另存。', 'warn')
         return
       }
+      // 同步上锁：flushSave / 引用确认 / 快照 POST 期间按钮仍可点，双击不能应用两次
+      p._applying = true
+      try {
       if (isRevise) {
         const delta = citationDeltaStats(p.selection, text, p.chapterId)
         if (delta.lost.length || delta.unknown.length) {
@@ -460,8 +463,10 @@
       const sourceChapterId = p.chapterId
       try { await flushSave() } catch { /* ignore */ }
       try {
-        const cur = String(node.draft || '')
-        const hadContent = cur.trim().length > 0
+        // 等 flushSave / 引用确认期间，章节可能已被恢复、导入替换或换了项目：节点必须是当前大纲里的同一个对象
+        const hitBefore = findChapter(S.data.outline, sourceChapterId)
+        if (!hitBefore || hitBefore.node !== node || !S.data.project) { toast('章节已发生变化，请重新生成预览后再应用', 'warn'); return }
+        const hadContent = String(node.draft || '').trim().length > 0
         // 统一快照：所有应用方式写前都先留一份版本（空章首次写入也留，保证提示条始终能撤销）
         // 快照失败即中止写入——宁可让用户重试，也不能交出没有回退路径的正文
         const reason = isRevise ? 'before-revise' : (how === 'newChapter' || hadContent ? 'before-generate' : 'before-generate-empty')
@@ -475,12 +480,16 @@
           return
         }
         if (!snapshotId) { toast('未能保存历史版本，已取消写入', 'err'); return }
+        // 快照请求在途时用户可能继续输入，或大纲被别的操作换掉：写入前一刻重新定位节点并重新采样最新正文
+        const hitNow = findChapter(S.data.outline, sourceChapterId)
+        if (!hitNow || hitNow.node !== node || !S.data.project) { toast('应用前章节已发生变化，未写入；请重新生成预览后再应用', 'warn'); return }
+        const cur = String(node.draft || '')
         const undoToast = () => ({ duration: 9000, action: { label: '撤销', onClick: () => { undoAiApply(snapshotId, sourceChapterId) } } })
         if (how === 'newChapter') {
           const suffix = isRevise ? '修订稿' : p.mode === 'continue' ? '续写' : 'AI 稿'
           const created = newChapter(`${node.title}（${suffix}）`)
           aiWriteChapterDraft(created, text)
-          hit.siblings.splice(hit.index + 1, 0, created)
+          hitNow.siblings.splice(hitNow.index + 1, 0, created)
           S.ui.selectedChapterId = created.id
           S.transient.preview = null
           S.transient.sel = null
@@ -545,6 +554,7 @@
       } catch (e) {
         toast('应用失败：' + e.message, 'err')
       }
+      } finally { p._applying = false }
     }
 
     /** 撤销一次 AI 应用：恢复到应用前创建的快照（版本恢复本身会再留一份 before-restore 记录）。 */

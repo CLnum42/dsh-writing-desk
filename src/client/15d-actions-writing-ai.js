@@ -182,9 +182,12 @@
     function aiwClose(opts = {}) {
       const task = S.transient.aiwTask
       if (task && task.abortController && task.status === 'streaming') { try { task.abortController.abort() } catch { /* ignore */ } }
+      // 正在写入（applying）时不能把 task 丢掉：请求已经在服务端执行，丢了之后成功没有撤销入口、失败也没有任何提示
+      const applying = !!(task && task.status === 'applying')
+      if (applying && !opts.silent) { try { toast('正在写入，完成后会提示；也可在历史记录里撤销') } catch { /* ignore */ } }
       if (S.ui.aiw) S.ui.aiw.open = false
       if (S.ui.aiw) S.ui.aiw.target = null
-      S.transient.aiwTask = null
+      if (!applying) S.transient.aiwTask = null
       S.transient.aiwAnchor = null
       const focusBack = S.transient.aiwFocusBack
       S.transient.aiwFocusBack = null
@@ -407,10 +410,10 @@
         task.result = r.result || null
         task.targetFingerprint = ''
         await aiwReloadProjectData(task.target, r)
-        toast('AI 写作内容已写入，可在面板里撤销', 'ok')
-        renderAiWritingPanel()
+        toast('AI 写作内容已写入，可在面板里撤销', 'ok', { duration: 9000, action: { label: '撤销', onClick: () => { try { void aiwUndo() } catch { /* ignore */ } } } })
+        if (S.transient.aiwTask === task) renderAiWritingPanel()
       } catch (err) {
-        if (S.transient.aiwTask !== task) return
+        const current = S.transient.aiwTask === task
         if (err && err.code === 'TARGET_STALE') {
           task.status = 'stale'
           task.targetFingerprint = ''
@@ -420,8 +423,8 @@
           task.status = 'done'
         }
         task.error = err && err.message ? err.message : String(err)
-        renderAiWritingPanel()
-        toast(task.error, 'err')
+        if (current) { renderAiWritingPanel(); toast(task.error, 'err') }
+        else toast('AI 写作写入失败：' + task.error, 'err')
       }
     }
 

@@ -403,9 +403,12 @@
         return
       }
       S.transient._syncingRefs = true
+      const pid = S.data.project.id
       toast('正在同步 Zotero 文献…')
       try {
-        const r = await api(`/projects/${S.data.project.id}/sync`, { method: 'POST', body: {} })
+        const r = await api(`/projects/${pid}/sync`, { method: 'POST', body: {} })
+        // 远程同步可能要几十秒：返回时已经换了项目 / 回到首页，就不能把旧项目的文献写进当前项目（或对 null 赋值报「同步失败」）
+        if (!S.data.project || S.data.project.id !== pid) return
         S.data.refs = r.refs || []
         S.data.project.lastSyncAt = r.lastSyncAt
         if (Array.isArray(r.zoteroTree)) S.data.project.zoteroTree = r.zoteroTree
@@ -413,5 +416,5 @@
         refreshChapterView()
         if (refSyncChangeTotal(r.changes)) openRefSyncResultModal(r)
         else toast(`已同步 ${r.count} 条文献${r.incremental ? '（增量检查：无改动）' : (r.changes ? '，没有变化' : '')}`)
-      } catch (e) { toast('同步失败：' + e.message, 'err') } finally { S.transient._syncingRefs = false }
+      } catch (e) { if (S.data.project && S.data.project.id === pid) toast('同步失败：' + e.message, 'err') } finally { S.transient._syncingRefs = false }
     }

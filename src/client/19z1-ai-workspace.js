@@ -18,7 +18,9 @@ const ASSISTANT_MEMORY_KIND_OPTIONS = [
       if (!object) { toast('还没有可用的本次对象，请先选择章节或笔记', 'warn'); return }
       const pid = S.data.project.id
       const usedModel = S.ui.model ? { provider: S.ui.model.provider, model: S.ui.model.model } : null
-      const sameProject = () => !!(S.data.project && S.data.project.id === pid && st.projectId === pid && st.workspace)
+      // 本轮流令牌：切走再切回同一项目时 projectId 会重新相等，旧流不能凭这个继续收尾 / 清掉新一轮的 busy
+      const runToken = {}
+      const sameProject = () => !!(S.data.project && S.data.project.id === pid && st.projectId === pid && st.workspace && st.runToken === runToken)
       st.busy = 'prepare'
       st.error = ''
       st.notice = ''
@@ -41,6 +43,7 @@ const ASSISTANT_MEMORY_KIND_OPTIONS = [
       const writingItems = co.writing && typeof assistantWritingContextItems === 'function' ? assistantWritingContextItems(object) : []
       const hasMaterials = context.sources.length > 0 || writingItems.length > 0 || co.webSearch || atts.length > 0
       if (hasMaterials && typeof requireModel === 'function' && !requireModel()) { st.busy = ''; render(); return }
+      st.runToken = runToken
       render()
       let sentUser = null
       let turnId = ''
@@ -133,7 +136,7 @@ const ASSISTANT_MEMORY_KIND_OPTIONS = [
         }
         toast('助手请求失败：' + st.error, 'err')
       } finally {
-        if (sameProject()) { st.busy = ''; st.controller = null; st.liveTrace = []; st.liveRefs = []; render() }
+        if (st.runToken === runToken) { st.busy = ''; st.controller = null; st.runToken = null; st.liveTrace = []; st.liveRefs = []; render() }
       }
     }
 

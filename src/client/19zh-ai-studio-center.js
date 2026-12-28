@@ -198,6 +198,8 @@
       try {
         await streamAssistantChatRequest(pid, payload, ctl.signal, evt => {
           if (!evt || !evt.type) return
+          // 只认自己这一路流：被清空 / 换项目 / 被新一轮发送顶掉后，迟到帧不得写进共享的 assistantV2State
+          if (st.controller !== ctl || !assistantV2SameProject(pid)) return
           if (evt.type === 'delta') { st.streamingText += String(evt.text || ''); assistantV2PaintLive() }
           else if (evt.type === 'trace') {
             if (evt.event && evt.event.text) {

@@ -13,7 +13,7 @@ import { draftFingerprint } from '../src/shared/outline-core.js'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const src = sharedSources(root).join('\n') + '\nconst flatten = flattenOutline\nconst appPrefAutoSaveMs = () => 700\nconst setOutlineData = chapters => { S.data.outline = Array.isArray(chapters) ? chapters : [] }\n' + fs.readFileSync(path.join(root, 'src', 'client', '06-save-queue.js'), 'utf8') + `
-  return { createSerialQueue, scheduleSave, saveOutlineNow, flushSave, mutateChapter, markOutlineSynced, emergencyBackupPending, recoverEmergencyBackups }
+  return { createSerialQueue, scheduleSave, saveOutlineNow, flushSave, mutateChapter, markOutlineSynced, emergencyBackupPending, recoverEmergencyBackups, emergencyBackupLibDetail, clearLibDetailEmergency, takeLibDetailEmergency }
 `
 
 const tick = () => new Promise(r => setTimeout(r, 0))
@@ -403,6 +403,32 @@ function load({ api, confirm, storage } = {}) {
   const restored = await r.q.recoverEmergencyBackups('p1')
   check('应急恢复：草稿未变但注释未落盘 → 恢复注释内容',
     restored === 1 && r.S.data.outline[0].comments[0].body === '未落盘的新注释' && r.S.data.outline[0].draft === '正文[^1]', { restored, comments: r.S.data.outline[0].comments })
+}
+
+/* BE-6：笔记详情 550ms 防抖窗口内的草稿，卸载时同样写进应急槽（独立前缀，不干扰章节恢复） */
+{
+  const storage = makeStorage()
+  const { S, q } = load({ storage })
+  q.markOutlineSynced()
+  S.transient.libDetailState = { kind: 'note', id: 'n1', isNew: false, dirty: true, title: '标题', content: '没来得及保存的笔记正文', tags: '甲, 乙', doc: null }
+  q.emergencyBackupPending()
+  let payload = null
+  try { payload = JSON.parse(storage.getItem('wd_unsaved_note::p1::n1')) } catch { payload = null }
+  check('笔记应急备份：未落盘笔记草稿写入 wd_unsaved_note:: 槽位', payload && payload.title === '标题' && payload.content === '没来得及保存的笔记正文' && payload.tags === '甲, 乙', payload)
+  // 章节应急恢复不能把笔记的应急槽当成「找不到章节」而删掉
+  await q.recoverEmergencyBackups('p1')
+  check('笔记应急备份：recoverEmergencyBackups 不碰笔记应急槽', storage.getItem('wd_unsaved_note::p1::n1') !== null)
+  const taken = q.takeLibDetailEmergency('p1', 'n1')
+  check('笔记应急恢复：取走应急稿并删除槽位（取走即删）', taken && taken.content === '没来得及保存的笔记正文' && storage.getItem('wd_unsaved_note::p1::n1') === null, taken)
+  check('笔记应急恢复：槽位取空后再次读取返回 null', q.takeLibDetailEmergency('p1', 'n1') === null)
+  S.transient.libDetailState = { kind: 'note', id: 'n2', isNew: false, dirty: true, title: 't', content: 'c', tags: '', doc: null }
+  q.emergencyBackupPending()
+  check('笔记应急备份：第二条笔记写入各自槽位', storage.getItem('wd_unsaved_note::p1::n2') !== null)
+  q.clearLibDetailEmergency('p1', 'n2')
+  check('笔记应急备份：保存成功后 clearLibDetailEmergency 清槽', storage.getItem('wd_unsaved_note::p1::n2') === null)
+  S.transient.libDetailState = { kind: 'note', id: 'n3', isNew: false, dirty: false, title: 't', content: 'c', tags: '', doc: null }
+  q.emergencyBackupPending()
+  check('笔记应急备份：无未保存改动不写槽', storage.getItem('wd_unsaved_note::p1::n3') === null)
 }
 
 if (fails) {

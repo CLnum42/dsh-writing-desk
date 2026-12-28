@@ -774,6 +774,7 @@ function makeFetch() {
       return json({ rows: [{ a: '归化', b: '读者接受', relation: '互补', quote: '霍克思偏好归化', refCite: 1, verified: true, unsupported: false }, { a: '归化', b: '异化', relation: '未找到直接依据', quote: '', refCite: 0, note: '', verified: false, unsupported: true }], dropped: 1, droppedReasons: ['第 2 行摘录不是 R1 片段里的原文（逐字核对未通过）'], parsed: true, needsReview: false, refs: [relRef], receipt: { included: [relRef] }, model: body.model || 'mock-fast', note: '' })
     }
     if (method === 'POST' && p === '/projects/p1/assistant/chat') {
+      if (server.assistantChatGate) await server.assistantChatGate
       const q = String((body.messages || []).slice(-1)[0]?.content || '')
       if (body.mode === 'workspace') {
         const refs = Array.isArray(body.references) ? body.references : []
@@ -956,7 +957,7 @@ function makeFetch() {
       const statsBody = { projectId: stHit[1], generatedAt: '2026-12-22T10:00:00.000Z', todayKey: '2026-12-22', todayWords: 25, streakDays: 3, days30, totalWords30: 25, activeDays30: 1, hours: [], slotTotals: {}, preferredSlot: '', preferredHour: -1, bestHourWords: 0, totalDays: 1, totalWords: 3703, targetWords: 0, chapters: [{ id: 'c1', title: '第一章', depth: 0, words: 3703, targetWords: 0 }] }
       return json(server.statsOverride ? Object.assign(statsBody, JSON.parse(JSON.stringify(server.statsOverride))) : statsBody)
     }
-    if (method === 'GET' && p === '/projects/p1') return json({ project: JSON.parse(JSON.stringify(server.project)), stats: { chapterCount: 3, wordCount: 3703, noteCount: 3, fileCount: 0, refCount: 1 }, assistantThreads: { schema: 1, threads: JSON.parse(JSON.stringify(server.aiThreads || [])) }, reviewList: JSON.parse(JSON.stringify(server.reviewList || { schema: 1, items: {} })) })
+    if (method === 'GET' && p === '/projects/p1') { if (server.projectGetGate) await server.projectGetGate; return json({ project: JSON.parse(JSON.stringify(server.project)), stats: { chapterCount: 3, wordCount: 3703, noteCount: 3, fileCount: 0, refCount: 1 }, assistantThreads: { schema: 1, threads: JSON.parse(JSON.stringify(server.aiThreads || [])) }, reviewList: JSON.parse(JSON.stringify(server.reviewList || { schema: 1, items: {} })) }) }
     if (method === 'GET' && p === '/projects/p1/review-list') return json({ reviewList: JSON.parse(JSON.stringify(server.reviewList || { schema: 1, items: {} })) })
     const rvHit = p.match(/^\/projects\/p1\/review-list\/(rv[a-f0-9]{16})$/)
     if (method === 'PATCH' && rvHit) {
@@ -1803,7 +1804,7 @@ const factorySrc = `
   ${body}
   return {
     S, h, ic, appendChildren, promptDialog,
-    setRoot(el) { rootEl = el }, refreshChapterView, selectProject,
+    setRoot(el) { rootEl = el }, refreshChapterView, selectProject, backHome,
     render, currentSeg, setSeg, segCounts, inboxCounts, renderSegNav, refreshFlowNavBadges, noteInInbox,
     buildLibraryInner, refreshRegion, notePassesFilter, noteFilterCount, noteFilterChips, resetNoteFilters, usageOf, WORKFLOW_SEGS,
     commitHasChanges, chapterHash, commitChangeSummary,
@@ -6636,6 +6637,22 @@ function cardsBeforeProjects(home) {
     check('版本对比 2.0：当前章节已改动时提示冲突并重新载入对比（不盲目覆盖）',
       conflictTxt.includes('当前章节内容已被改动') && !!compareEl(),
       conflictTxt)
+
+    // BE-8：连点两次恢复按钮：确认框弹出前已同步上锁，不会叠出两个确认框 / 两次恢复
+    const beforeDblCalls = (server.versionPartCalls || []).length
+    const restoreDbl = compareEl().querySelector('.wd-vcmp-restore')
+    const overlaysBeforeDbl = doc.body.querySelectorAll('.wd-overlay').length
+    if (restoreDbl) { fire(restoreDbl, 'click', { target: restoreDbl }); fire(restoreDbl, 'click', { target: restoreDbl }) }
+    await sleep(30)
+    const overlaysAfterDbl = doc.body.querySelectorAll('.wd-overlay').length
+    check('BE-8：连点两次「恢复这段」只弹出一个确认框（in-flight 守卫在 confirmDialog 前同步上锁）',
+      !!restoreDbl && overlaysAfterDbl === overlaysBeforeDbl + 1, { before: overlaysBeforeDbl, after: overlaysAfterDbl })
+    const dblModals = doc.body.querySelectorAll('.wd-modal')
+    const cancelDbl = byText(dblModals[dblModals.length - 1], 'button', '取消')
+    if (cancelDbl) fire(cancelDbl, 'click', { target: cancelDbl })
+    await sleep(40)
+    check('BE-8：取消确认框后不发恢复请求（也不会留下卡死的 busy）',
+      (server.versionPartCalls || []).length === beforeDblCalls, (server.versionPartCalls || []).length)
     client.closeModal(true)
 
     // 版本命名 / 备注编辑：PATCH 更新并回写版本列表
@@ -14219,6 +14236,29 @@ function cardsBeforeProjects(home) {
   const unescLine = ".replace(/\\\\([\\\\`*_{}\\[\\]()#+\\-.!])/g, '$1')"
   check('Q-13 注释摘要去 Markdown 标记前先还原富文本草稿里的反斜杠转义（如 \\*\\*）',
     csrc.includes(unescLine) && csrc.indexOf(unescLine) < csrc.indexOf(".replace(/\\*\\*([^*\\n]+)\\*\\*/g, '$1')"))
+}
+
+/* ── BE-1：项目加载在途时退回首页，迟到响应不能再把首页拉回项目 ── */
+{
+  await client.selectProject('p1')
+  await sleep(50)
+  check('BE-1 前置：已进入项目', !!S.data.project && S.ui.view === 'project', { view: S.ui.view, project: S.data.project && S.data.project.id })
+  let releaseGate = null
+  server.projectGetGate = new Promise(r => { releaseGate = r })
+  const pSelect = client.selectProject('p1')
+  await sleep(30)
+  await client.backHome()
+  await sleep(20)
+  check('BE-1：退回首页后立即清空项目并复位加载态',
+    S.data.project === null && S.ui.view === 'home' && S.transient.loadingProject === false,
+    { view: S.ui.view, project: S.data.project && S.data.project.id, loading: S.transient.loadingProject })
+  releaseGate()
+  server.projectGetGate = null
+  const selRes = await pSelect
+  await sleep(30)
+  check('BE-1：迟到的项目响应被丢弃：不覆盖首页、不写回项目数据',
+    selRes === false && S.data.project === null && S.ui.view === 'home' && S.transient.loadingProject === false,
+    { selRes, view: S.ui.view, project: S.data.project && S.data.project.id, loading: S.transient.loadingProject })
 }
 
 console.log(fails ? `\n${fails} 项失败 / 共 ${total} 项` : `\nclient flow ok（${total} 项）`)

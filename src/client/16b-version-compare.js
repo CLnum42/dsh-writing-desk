@@ -111,16 +111,22 @@
           return
         }
         const isPara = scope === 'paragraph'
-        const ok = await confirmDialog({
-          title: isPara ? '恢复这一段？' : '恢复这一章？',
-          message: isPara
-            ? `将用「${sourceLabel}」中的这一段替换当前对应段落，其余段落与章节保持不动。\n恢复前会自动保存一份「恢复前自动备份」快照，之后可在历史记录里整书回滚。`
-            : `将用「${sourceLabel}」中的「${chapterTitle}」替换当前这一章（含标题、正文、写作要求与注释；子章节保持当前不变）。\n恢复前会自动保存一份「恢复前自动备份」快照，之后可在历史记录里整书回滚。`,
-          confirmText: isPara ? '恢复这段' : '恢复这一章',
-          cancelText: '取消',
-        })
-        if (!ok) return
+        // 确认框弹出前就同步上锁：双击按钮不会叠出两个确认框、发出两次恢复
         state.busy = true
+        let ok = false
+        try {
+          ok = await confirmDialog({
+            title: isPara ? '恢复这一段？' : '恢复这一章？',
+            message: isPara
+              ? `将用「${sourceLabel}」中的这一段替换当前对应段落，其余段落与章节保持不动。\n恢复前会自动保存一份「恢复前自动备份」快照，之后可在历史记录里整书回滚。`
+              : `将用「${sourceLabel}」中的「${chapterTitle}」替换当前这一章（含标题、正文、写作要求与注释；子章节保持当前不变）。\n恢复前会自动保存一份「恢复前自动备份」快照，之后可在历史记录里整书回滚。`,
+            confirmText: isPara ? '恢复这段' : '恢复这一章',
+            cancelText: '取消',
+          })
+        } finally {
+          if (!ok) state.busy = false   // 取消 / 确认框异常关闭：立刻解锁
+        }
+        if (!ok) return
         try {
           if (!(await flushSave())) { toast('当前大纲尚未保存成功，已取消恢复', 'err'); return }
           const latest = currentChapter(chapterId)
@@ -148,13 +154,20 @@
       }
 
       const restoreWholeBase = async () => {
+        if (state.busy) return
         const bm = metaOf(state.baseId)
         if (!bm) return
-        const ok = await confirmDialog({
-          title: '恢复历史版本',
-          message: `确定将大纲与草稿恢复到「${bm.label}」（${fmtTime(bm.createdAt)}）吗？\n当前状态会先自动备份（若与最新提交相同则复用已有记录），恢复后的内容会记为一次新的提交，不会删除任何历史版本。`,
-          confirmText: '恢复此版本',
-        })
+        state.busy = true
+        let ok = false
+        try {
+          ok = await confirmDialog({
+            title: '恢复历史版本',
+            message: `确定将大纲与草稿恢复到「${bm.label}」（${fmtTime(bm.createdAt)}）吗？\n当前状态会先自动备份（若与最新提交相同则复用已有记录），恢复后的内容会记为一次新的提交，不会删除任何历史版本。`,
+            confirmText: '恢复此版本',
+          })
+        } finally {
+          if (!ok) state.busy = false
+        }
         if (!ok) return
         try {
           if (!(await flushSave())) { toast('当前大纲尚未保存成功，已取消恢复版本', 'err'); return }
@@ -177,6 +190,8 @@
           else toast('已恢复到该版本，并记录为一次新的提交')
         } catch (e) {
           toast('恢复失败：' + (e.message || e), 'err')
+        } finally {
+          state.busy = false
         }
       }
 
