@@ -1015,7 +1015,7 @@ button.wd-side-issue-btn:focus-visible { outline: 2px solid var(--wd-accent-ring
 .wd-pane-back:hover .wd-ic { color: var(--wd-accent); }
 .wd-pane-back:focus-visible { outline: 2px solid var(--wd-accent); outline-offset: 1px; }
 .wd-lib-body.notes3 { gap: var(--wd-s-u10); padding: var(--wd-s-3); align-items: stretch; }
-.wd-lib-body.notes3 > .wd-note-nav { flex: 0 0 auto; min-width: 220px; max-width: 340px; padding: 0; overflow: hidden; display: flex; flex-direction: column; }
+.wd-lib-body.notes3 > .wd-note-nav { flex: 0 0 auto; min-width: 0; max-width: none; padding: 0; overflow: hidden; display: flex; flex-direction: column; }
 .wd-lib-body.notes3 > .wd-note-nav > .wd-note-nav-head-u { margin: 0; padding: var(--wd-s-u10) var(--wd-s-2) var(--wd-s-2) var(--wd-s-3); border-bottom: 1px solid var(--wd-border-soft); }
 .wd-lib-body.notes3 > .wd-note-nav > .wd-note-nav-sec, .wd-lib-body.notes3 > .wd-note-nav > .wd-note-nav-list, .wd-lib-body.notes3 > .wd-note-nav > div:not(.wd-note-nav-head-u) { padding-left: var(--wd-s-u10); padding-right: var(--wd-s-u10); }
 /* 素材左栏公共骨架：四类导航（替掉顶部水平页签）→ 可滚动筛选区 */
@@ -1025,7 +1025,7 @@ button.wd-side-issue-btn:focus-visible { outline: 2px solid var(--wd-accent-ring
 .wd-lib-cats .wd-note-nav-item.active > svg { opacity: 1; }
 .wd-lib-body.notes3 > .wd-note-nav > .wd-note-nav-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; padding-top: var(--wd-s-u6); padding-bottom: var(--wd-s-u6); }
 .wd-lib-body.notes3 > .wd-left-col { flex: 1 1 auto; min-width: 280px; max-width: none; }
-.wd-lib-body.notes3 > .wd-lib-right { flex: 0 0 auto; min-width: 280px; max-width: 480px; min-height: 0; display: flex; flex-direction: column; background: var(--wd-bg1); border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-md); overflow: hidden; }
+.wd-lib-body.notes3 > .wd-lib-right { flex: 0 0 auto; min-width: 0; max-width: none; min-height: 0; display: flex; flex-direction: column; background: var(--wd-bg1); border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-md); overflow: hidden; }
 .wd-lib-right > .wd-lib-right-head { padding: var(--wd-s-u10) var(--wd-s-2) var(--wd-s-2) var(--wd-s-3); border-bottom: 1px solid var(--wd-border-soft); }
 .wd-lib-right > .wd-lib-detail { flex: 1 1 auto; min-height: 0; border: 0; border-radius: 0; }
 .wd-lib-right > .wd-lib-detail-empty { flex: 1 1 auto; }

@@ -80,7 +80,7 @@ const factorySrc = `
   return {
     S, h,
     solveWidthBudget, applyWidthBudget, resetPaneBudget, paneWidthPx, paperFloor, paperDragFloor, sbBudgetWidth, paperPadPx, scrollPadPx, shellChromeX,
-    paneDragMax, paneDragOtherFit, finishPaneDragLayout, notePaneToggled, clearPaneManual,
+    paneDragMax, paneDragOtherFit, finishPaneDragLayout, notePaneToggled, clearPaneManual, paneDefaultWidth,
     assistantStudioDragMax, assistantStudioColWidth, clearAssistantStudioFit,
     setRoot(el) { rootEl = el },
     get paneFit() { return S.transient.paneFit },
@@ -406,6 +406,73 @@ function at(W, { chapterId = 'c1' } = {}) {
   S.ui.awStudio.rightW = 332
   S.transient.awFit.left = 0
   S.transient.awFit.right = 0
+}
+
+/* ── 16) 素材页：默认宽度 / 手动放宽 / 清理临时让位与其余视图同口径 ── */
+{
+  const mode0 = S.ui.mode, view0 = S.ui.noteView
+  S.ui.mode = 'library'; S.ui.noteView = 'notes'
+  check('素材页（我的笔记/文献批注/AI 对话）双击默认宽度按视图取 240 / 420',
+    client.paneDefaultWidth('left') === 240 && client.paneDefaultWidth('right') === 420,
+    [client.paneDefaultWidth('left'), client.paneDefaultWidth('right')])
+  S.ui.noteView = 'board'
+  check('素材页看板（笔记大纲视图）双击默认宽度取 248 / 380',
+    client.paneDefaultWidth('left') === 248 && client.paneDefaultWidth('right') === 380,
+    [client.paneDefaultWidth('left'), client.paneDefaultWidth('right')])
+  S.ui.mode = 'write'; S.ui.noteView = view0
+  check('②/③ 写作视图双击默认宽度仍是 260 / 320',
+    client.paneDefaultWidth('left') === 260 && client.paneDefaultWidth('right') === 320)
+  S.ui.mode = 'body'
+  check('④ 全稿双击默认宽度仍是 260 / 320',
+    client.paneDefaultWidth('left') === 260 && client.paneDefaultWidth('right') === 320)
+  S.ui.mode = 'library'; S.ui.noteView = 'notes'
+  hostEl.clientWidth = 1250
+  S.ui.leftOpen = true; S.ui.rightOpen = true
+  S.ui.outlineWidth = 500; S.ui.rightWidth = 420
+  client.resetPaneBudget()
+  const manual = client.finishPaneDragLayout('left', 1250)
+  check('素材页三栏全开拖左栏到 500：保留 500，右栏临时让位到 230',
+    manual === false && S.transient.paneManual.side === 'left'
+      && client.paneWidthPx('left') === 500 && client.paneWidthPx('right') === 230 && client.paneFit.right === 230,
+    { pm: S.transient.paneManual, l: client.paneWidthPx('left'), r: client.paneWidthPx('right'), fit: client.paneFit })
+  const same = client.applyWidthBudget()
+  check('素材页同宽重复预算不覆盖手动拖动结果',
+    same === false && client.paneWidthPx('left') === 500 && client.paneWidthPx('right') === 230)
+  hostEl.clientWidth = 1700
+  const grown = client.applyWidthBudget()
+  check('素材页窗口放宽到 1700：保留左 500，右栏恢复偏好 420',
+    grown === true && client.paneWidthPx('left') === 500 && client.paneWidthPx('right') === 420 && client.paneFit.right === 0,
+    { grown, l: client.paneWidthPx('left'), r: client.paneWidthPx('right'), fit: client.paneFit })
+  S.ui.outlineWidth = 240; S.ui.rightWidth = 420
+  client.clearPaneManual(); S.transient.paneFit = { left: 0, right: 0 }; S.transient.aiFit = 0; S.transient.budgetKey = ''
+  const reset = client.applyWidthBudget()
+  check('素材页双击复位默认宽度后不会残留另一侧的临时压窄',
+    reset === false && client.paneWidthPx('left') === 240 && client.paneWidthPx('right') === 420)
+  S.transient.paneFit.right = 230
+  const cleaned = client.applyWidthBudget()
+  check('素材页不跑纸面预算，但会清掉拖宽遗留的 paneFit 并重绘恢复偏好',
+    cleaned === true && S.transient.paneFit.right === 0 && client.paneWidthPx('right') === 420)
+  hostEl.clientWidth = 1250
+  S.ui.outlineWidth = 593; S.ui.rightWidth = 420
+  client.resetPaneBudget()
+  const fitChanged = client.applyWidthBudget()
+  check('素材页重开 / 换视图后两组超宽偏好不挤爆中栏：右栏让到 233，左 593 + 右 233 + 外壳 64 + 中栏 360 = 1250',
+    fitChanged === true && client.paneWidthPx('left') === 593 && client.paneWidthPx('right') === 233
+      && 593 + 233 + client.shellChromeX(1250, true, true) + 360 === 1250,
+    { changed: fitChanged, l: client.paneWidthPx('left'), r: client.paneWidthPx('right'), fit: client.paneFit })
+  hostEl.clientWidth = 1700
+  client.applyWidthBudget()
+  check('素材页窗口放大后让位归零，右栏回到 420 偏好',
+    client.paneWidthPx('right') === 420 && client.paneFit.right === 0, { r: client.paneWidthPx('right'), fit: client.paneFit })
+  S.ui.mode = mode0; S.ui.noteView = view0
+  S.ui.outlineWidth = 260; S.ui.rightWidth = 320
+  client.resetPaneBudget()
+}
+{
+  const cssPaper = fs.readFileSync(path.join(dir, '01d-styles-paper-rich.js'), 'utf8')
+  check('素材页三栏：左导航 / 右栏不再被 CSS 固定 min/max-width 锁死',
+    /\.wd-lib-body\.notes3 > \.wd-note-nav \{[^}]*min-width: 0;[^}]*max-width: none;/.test(cssPaper)
+      && /\.wd-lib-body\.notes3 > \.wd-lib-right \{[^}]*min-width: 0;[^}]*max-width: none;/.test(cssPaper))
 }
 
 console.log(`\n${total - fails}/${total} 通过`)

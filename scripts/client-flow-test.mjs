@@ -10731,10 +10731,9 @@ function cardsBeforeProjects(home) {
       client.render(); await sleep(10)
       const wsEl = host.querySelector('.wd-ws')
       wsEl.getBoundingClientRect = () => ({ top: 0, left: 0, bottom: 800, right: 1400, width: 1400, height: 800 })
-      const sp = host.querySelector('.wd-ws .wd-split-ai')
-      fire(sp, 'pointerdown', { button: 0, pointerId: 1 })
       // 1400 宽手动拖动上限 = min(半窗 668, 1400 − 外壳 64 − 纸面可写底线 440 − 左栏最小 200) = 668；拖到 650 不再被旧 480 舒适线压回 456
-      fire(host.querySelector('.wd-ws .wd-split-ai'), 'pointerdown', { button: 0, pointerId: 1 })
+      // 拖动按「按下时的实际栏宽 + 指针位移」计算：初始宽 420，从栏缝 980 拖到 750 → 宽 650
+      fire(host.querySelector('.wd-ws .wd-split-ai'), 'pointerdown', { button: 0, pointerId: 1, clientX: 1400 - 420 })
       wfire('pointermove', { clientX: 1400 - 650 })
       wfire('pointerup', { clientX: 1400 - 650 })
       await sleep(10)
