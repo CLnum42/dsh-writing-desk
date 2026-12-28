@@ -330,18 +330,23 @@ ${WD_DARK_SCOPE} {${WD_DARK_TOKENS}}
 .wd-savedot.err i { background: var(--wd-error); }
 .wd-savedot-txt { font-size: var(--wd-fs-micro); color: var(--wd-error); white-space: nowrap; }
 .wd-topbar .wd-select { max-width: 200px; }
-/* 文章标题 = 项目名称：顶栏单行省略（完整题名在题名弹窗里编辑，不再把顶栏撑成两行）；切换项目收进右侧小箭头菜单 */
+/* 自动保存圆点：已保存时不在顶栏常驻显示，只在保存中 / 失败时出现（成功状态不再占用标题旁位置） */
+.wd-topbar .wd-savedot.compact { display: none; }
+.wd-topbar .wd-savedot.compact.saving, .wd-topbar .wd-savedot.compact.err { display: inline-flex; }
+/* 文章标题 = 项目名称：顶栏单行省略（完整题名在题名弹窗里编辑）；返回首页由左侧「写作台」按钮承担 */
 .wd-proj-title-wrap { display: flex; align-items: center; gap: var(--wd-s-u2); min-width: 0; flex: 0 1 auto; }
 /* 选择器带 .wd-app 前缀：压过「.wd-app button { font: inherit }」（否则标题会退回继承的 13px 界面字体） */
 .wd-app .wd-proj-title { display: block; flex: 0 1 auto; min-width: 0; max-width: 100%; margin: 0; padding: var(--wd-s-u3) var(--wd-s-2); border: 0; border-radius: var(--wd-r-sm); background: transparent; color: var(--wd-text); font-family: var(--wd-font-body); font-size: var(--wd-fs-h); font-weight: 600; line-height: 1.4; letter-spacing: .2px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
 .wd-app .wd-proj-title:hover { background: var(--wd-hover); }
 .wd-app .wd-proj-title:focus-visible { outline: 2px solid var(--wd-accent); outline-offset: 1px; }
-.wd-app .wd-proj-switch { flex: none; width: 22px; height: 22px; color: var(--wd-text3); }
-.wd-app .wd-proj-switch:hover { color: var(--wd-accent); }
 
 /* home（P11 首页改版：标题 + Zotero 状态胶囊 / 项目工具条 / 信息更完整的项目卡片） */
-.wd-brand-home { border: 0; padding: 0; background: transparent; color: inherit; cursor: pointer; border-radius: var(--wd-r-sm); }
-.wd-brand-home:hover { color: var(--wd-accent); }
+.wd-brand-home { display: inline-flex; align-items: center; gap: var(--wd-s-u5); height: 28px; padding: 0 var(--wd-s-u10) 0 var(--wd-s-u7); border: 1px solid var(--wd-border-soft); border-radius: 999px; background: var(--wd-panel); color: var(--wd-text2); font-size: var(--wd-fs-pane); font-weight: 600; letter-spacing: 0; cursor: pointer; box-shadow: var(--wd-shadow-1); transition: var(--wd-t); }
+.wd-brand-home > .wd-ic { flex: none; color: var(--wd-text3); transition: transform .16s var(--wd-ease), color .16s var(--wd-ease); }
+.wd-brand-home:hover { color: var(--wd-accent); border-color: color-mix(in srgb, var(--wd-accent) 35%, var(--wd-border-soft)); background: var(--wd-accent-soft); }
+.wd-brand-home:hover > .wd-ic { color: var(--wd-accent); transform: translateX(-2px); }
+.wd-brand-home:active { transform: translateY(0.5px); }
+.wd-brand-home:focus-visible { outline: none; border-color: var(--wd-accent); box-shadow: 0 0 0 3px var(--wd-accent-ring); }
 .wd-home { flex: 1; min-height: 0; overflow: auto; padding: var(--wd-s-u48) var(--wd-s-12) var(--wd-s-u72); background: linear-gradient(180deg, var(--wd-bg1) 0, transparent 260px); }
 .wd-home-inner { max-width: 1040px; margin: 0 auto; }
 .wd-home-hero { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--wd-s-4); margin-bottom: var(--wd-s-u22); }
@@ -355,6 +360,17 @@ ${WD_DARK_SCOPE} {${WD_DARK_TOKENS}}
 .wd-home-status.pending .dot { background: var(--wd-accent); box-shadow: 0 0 0 3px var(--wd-accent-soft); }
 .wd-home-status.off { color: var(--wd-error); border-color: color-mix(in srgb, var(--wd-error) 28%, transparent); }
 .wd-home-status.off .dot { background: var(--wd-error); box-shadow: 0 0 0 3px var(--wd-error-soft); }
+/* 设置中心 → 项目信息 → Zotero：MCP 连接状态卡片 */
+.wd-zotero-card { display: flex; align-items: center; justify-content: space-between; gap: var(--wd-s-3); flex-wrap: wrap; padding: var(--wd-s-u10) var(--wd-s-3); border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-md); background: var(--wd-bg1); }
+.wd-zotero-info { display: flex; align-items: flex-start; gap: var(--wd-s-u9); min-width: 0; flex: 1 1 260px; }
+.wd-zotero-dot { flex: none; width: 8px; height: 8px; margin-top: var(--wd-s-u5); border-radius: 50%; background: var(--wd-ok); box-shadow: 0 0 0 3px var(--wd-ok-soft); }
+.wd-zotero-card[data-zotero-status="pending"] .wd-zotero-dot { background: var(--wd-accent); box-shadow: 0 0 0 3px var(--wd-accent-soft); }
+.wd-zotero-card[data-zotero-status="off"] .wd-zotero-dot { background: var(--wd-error); box-shadow: 0 0 0 3px var(--wd-error-soft); }
+.wd-zotero-main { min-width: 0; }
+.wd-zotero-title { font-size: var(--wd-fs-ui); font-weight: 600; color: var(--wd-text); line-height: 1.45; }
+.wd-zotero-card[data-zotero-status="off"] .wd-zotero-title { color: var(--wd-error); }
+.wd-zotero-sub { margin-top: var(--wd-s-u1); font-size: var(--wd-fs-pane); color: var(--wd-text3); line-height: 1.55; word-break: break-word; }
+.wd-zotero-acts { display: flex; align-items: center; gap: var(--wd-s-u6); flex: none; flex-wrap: wrap; }
 .wd-home-notice { display: flex; align-items: flex-start; gap: var(--wd-s-u9); margin: calc(-1 * var(--wd-s-2)) 0 var(--wd-s-u18); padding: var(--wd-s-u10) var(--wd-s-3); border-radius: var(--wd-r-md); background: var(--wd-error-soft); border: 1px solid color-mix(in srgb, var(--wd-error) 22%, transparent); color: var(--wd-text2); font-size: var(--wd-fs-pane); line-height: 1.6; }
 .wd-home-notice .wd-ic { flex: none; margin-top: var(--wd-s-u2); color: var(--wd-error); }
 .wd-home-notice-main { min-width: 0; }

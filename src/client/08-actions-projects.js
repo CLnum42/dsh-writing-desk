@@ -315,7 +315,7 @@
       return true
     }
 
-    /** 顶栏的文章标题（= 项目名称，完整显示、可就地修改）+ 切换项目菜单。 */
+    /** 顶栏的文章标题（= 项目名称，完整显示、可就地修改）；返回首页统一走左侧「写作台」按钮，不再保留下拉箭头。 */
     function renderProjectTitle() {
       const proj = S.data.project
       if (!proj) return null
@@ -328,23 +328,5 @@
         dataset: { projTitle: '1' },
         onClick: () => openProjectTitleModal(),
       }, proj.name)
-      const switchBtn = h('button', {
-        class: 'wd-iconbtn wd-proj-switch',
-        type: 'button',
-        title: '切换项目 / 返回写作台首页',
-        'aria-label': '切换项目',
-        'aria-haspopup': 'menu',
-        onClick: e => {
-          const items = (S.data.projects || []).map(p => ({
-            icon: 'book',
-            label: p.name + (p.archivedAt ? '（已归档）' : ''),
-            checked: p.id === proj.id,
-            onClick: () => { if (p.id !== proj.id) selectProject(p.id) },
-          }))
-          items.push({ divider: true })
-          items.push({ icon: 'folder', label: '返回写作台首页', onClick: () => backHome() })
-          openMenu(e.currentTarget, items, 'left')
-        },
-      }, ic('down', 12))
-      return h('div', { class: 'wd-proj-title-wrap' }, titleEl, switchBtn)
+      return h('div', { class: 'wd-proj-title-wrap' }, titleEl)
     }

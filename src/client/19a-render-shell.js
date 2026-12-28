@@ -316,11 +316,10 @@
     }
 
     function renderTopbar() {
-      // 文章标题 = 项目名称：完整显示、可就地修改（同步首页项目名）；切换项目收进标题右侧的小箭头菜单
+      // 文章标题 = 项目名称：完整显示、可就地修改（同步首页项目名）；返回首页由左侧「写作台」按钮承担
       const projSel = renderProjectTitle()
 
-      // 保存状态用一枚圆点表达（绿 = 已保存 · 橙 = 保存中 · 红 = 失败），时间与说明只在悬停提示里；失败时才带文字。
-      // ① 素材 / ② 大纲 / ③ 章节 / ④ 全文 统一放在顶栏，位置保持一致
+      // 自动保存状态：已保存时不在顶栏常驻圆点（避免被误当成 Zotero 连接状态）；仅在保存中 / 失败时出现。
       const savedot = S.data.project ? renderSaveDot({ compact: true }) : null
 
       // 四段流程导航（设计稿 §3；现文案为 ① 素材 → ② 大纲 → ③ 章节 → ④ 全文），带派生待办计数
@@ -390,10 +389,10 @@
         if (anchor) openMenu(anchor, moreItems)
       } }, ic('more', 15))
 
-      const brandInner = [ic('logo', 22), h('span', null, tr('写作台'))]
+      // 项目内最左入口是「返回写作台首页」按钮：用左箭头 + 轻胶囊底，区别于首页静态品牌标
       const brandEl = S.data.project
-        ? h('button', { class: 'wd-brand wd-brand-home', type: 'button', title: tr('返回写作台首页（项目列表）'), 'aria-label': tr('返回写作台首页'), onClick: () => backHome() }, ...brandInner)
-        : h('div', { class: 'wd-brand' }, ...brandInner)
+        ? h('button', { class: 'wd-brand wd-brand-home', type: 'button', title: tr('返回写作台首页（项目列表）'), 'aria-label': tr('返回写作台首页'), dataset: { brandHome: '1' }, onClick: () => backHome() }, ic('left', 15), h('span', null, tr('写作台')))
+        : h('div', { class: 'wd-brand' }, ic('logo', 22), h('span', null, tr('写作台')))
       return h('header', {
         class: 'wd-topbar',
         onKeyDown: aiActive && typeof assistantStudioTopbarEscape === 'function' ? assistantStudioTopbarEscape : undefined,

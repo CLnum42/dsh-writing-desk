@@ -1789,6 +1789,7 @@ function makeFetch() {
       { name: '实验结果', rows: [['指标', '均值'], ['准确率', '0.92']], rowCount: 2, colCount: 2, truncated: false },
       { name: '原始数据', rows: [['样本', '值'], ['S1', '1']], rowCount: 2, colCount: 2, truncated: false },
     ] })
+    if (method === 'GET' && p === '/health') return json(server.health || { ok: true })
     return json({ ok: true })
   }
 }
@@ -4885,13 +4886,23 @@ function cardsBeforeProjects(home) {
       && !textOf(emptyHome.querySelector('.wd-home-empty')).includes('会自动在 Zotero'),
     textOf(emptyHome.querySelector('.wd-home-empty')))
   S.data.project = { id: 'p1', name: '闵福德研究' }
+  const tbSaveState0 = S.transient.saveState
+  S.transient.saveState = 'saved'
   const tb = client.renderTopbar()
   check('P11 顶栏：项目内品牌「写作台」变成返回首页按钮，首页本身不再是按钮',
     !!tb.querySelector('.wd-brand-home') && tb.querySelector('.wd-brand-home').tagName === 'BUTTON'
-      && tb.querySelector('.wd-brand-home').title.includes('返回写作台首页'))
+      && tb.querySelector('.wd-brand-home').title.includes('返回写作台首页')
+      && tb.querySelector('.wd-brand-home').dataset.brandHome === '1'
+      && !!tb.querySelector('.wd-brand-home .wd-ic') && textOf(tb.querySelector('.wd-brand-home')).includes('写作台'))
+  check('顶栏精简：项目标题右侧不再有下拉箭头，返回首页只走左侧按钮；自动保存绿点不在已保存态常驻顶栏',
+    !!tb.querySelector('[data-proj-title]') && !tb.querySelector('.wd-proj-switch')
+      && !!tb.querySelector('.wd-topbar .wd-savedot.compact')
+      && !tb.querySelector('.wd-topbar .wd-savedot.compact').classList.contains('saving')
+      && !tb.querySelector('.wd-topbar .wd-savedot.compact').classList.contains('err'))
   const homeTb = (() => { const keep = S.data.project; S.data.project = null; const r = client.renderTopbar(); S.data.project = keep; return r })()
   check('P11 顶栏：首页不渲染返回按钮，品牌保持静态标题',
     !homeTb.querySelector('.wd-brand-home') && !!homeTb.querySelector('.wd-brand'))
+  S.transient.saveState = tbSaveState0
   S.data.health = saveHealth; S.data.projects = saveProj; S.data.dataDir = saveDir; S.transient.healthPending = savePending
 
   const keepRoot = S.data.project
@@ -7898,6 +7909,10 @@ function cardsBeforeProjects(home) {
   }
   sm = doc.body.querySelector('.wd-modal')
   const navProjectInfo = sm && sm.querySelector('.wd-set-nav[data-settings-panel="project-info"]')
+  const zOldHealth = S.data.health
+  const zOldPending = S.transient.healthPending
+  S.data.health = { ok: true, zotero: true }
+  S.transient.healthPending = false
   if (navProjectInfo) fire(navProjectInfo, 'click', { target: navProjectInfo })
   await sleep(5)
   sm = doc.body.querySelector('.wd-modal')
@@ -7908,6 +7923,27 @@ function cardsBeforeProjects(home) {
       && !!sm.querySelector('[data-project-keywords-input]') && !!sm.querySelector('[data-project-target-words-input]')
       && !!sm.querySelector('[data-project-due-date-input]'),
     sm && textOf(sm).slice(0, 240))
+  check('设置中心 → 项目信息 → Zotero：展示 MCP 连接状态与重新检测入口',
+    !!sm && !!sm.querySelector('[data-zotero-conn-row][data-zotero-status="ok"]')
+      && textOf(sm.querySelector('[data-zotero-conn-row]')).includes('Zotero MCP 已连接')
+      && !!sm.querySelector('[data-zotero-recheck-btn]'))
+  {
+    const row = sm && sm.querySelector('[data-zotero-conn-row]')
+    const recheck = sm && sm.querySelector('[data-zotero-recheck-btn]')
+    server.health = { ok: true, zotero: false, error: 'ECONNREFUSED' }
+    if (recheck) fire(recheck, 'click', { target: recheck })
+    await sleep(30)
+    check('设置中心 → Zotero「重新检测」：刷新健康状态为未连接并显示原因',
+      !!row && row.dataset.zoteroStatus === 'off'
+        && textOf(row).includes('Zotero MCP 未连接') && textOf(row).includes('ECONNREFUSED')
+        && !!S.data.health && S.data.health.zotero === false)
+    server.health = { ok: true, zotero: true }
+    if (recheck) fire(recheck, 'click', { target: recheck })
+    await sleep(30)
+    check('设置中心 → Zotero「重新检测」：恢复连接后回到已连接态',
+      !!row && row.dataset.zoteroStatus === 'ok' && textOf(row).includes('Zotero MCP 已连接'))
+  }
+  S.data.health = zOldHealth; S.transient.healthPending = zOldPending
   const authorIn = sm && sm.querySelector('[data-project-author-input]')
   const kindIn = sm && sm.querySelector('[data-project-doc-kind-sel]')
   const kwIn = sm && sm.querySelector('[data-project-keywords-input]')

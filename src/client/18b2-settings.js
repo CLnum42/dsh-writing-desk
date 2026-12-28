@@ -204,7 +204,32 @@
           }
           btn.disabled = false
         } }, ic('refresh', 13), '立即同步文献')
-        frag.appendChild(sec('Zotero', [h('div', { class: 'wd-set-inline' }, syncBtn)]))
+
+        let zChecking = false
+        const zInfo = h('div', { class: 'wd-zotero-info' })
+        const zCard = h('div', { class: 'wd-zotero-card', dataset: { zoteroConnRow: '1', zoteroStatus: 'pending' } }, zInfo)
+        const paintZoteroConn = () => {
+          const hh = S.data.health, pending = zChecking || (!hh && S.transient.healthPending), ok = !!(hh && hh.zotero)
+          const st = pending ? 'pending' : ok ? 'ok' : 'off'
+          const label = pending ? '正在检查 Zotero MCP…' : ok ? 'Zotero MCP 已连接' : 'Zotero MCP 未连接'
+          const detail = pending ? '正在确认本地服务状态' : ok ? '本地服务 127.0.0.1:23120，可创建项目并同步文献' : '未检测到本地服务 127.0.0.1:23120' + (hh && hh.error ? '（' + hh.error + '）' : '') + '；请确认 Zotero 与 Zotero MCP 插件正在运行'
+          zInfo.innerHTML = ''
+          zInfo.appendChild(h('span', { class: 'wd-zotero-dot', 'aria-hidden': 'true' }))
+          zInfo.appendChild(h('div', { class: 'wd-zotero-main' }, h('div', { class: 'wd-zotero-title' }, label), h('div', { class: 'wd-zotero-sub' }, detail)))
+          zCard.dataset.zoteroStatus = st
+          zRecheck.disabled = zChecking
+        }
+        const zRecheck = h('button', { class: 'wd-btn wd-btn-sm', type: 'button', dataset: { zoteroRecheckBtn: '1' }, title: '重新检测本地 Zotero MCP 连接', onClick: async () => {
+          if (zChecking) return
+          zChecking = true; paintZoteroConn(); setStatus('正在检测 Zotero MCP 连接…')
+          try { S.data.health = await api('/health', { timeout: 6000 }) } catch (err) { S.data.health = { ok: false, zotero: false, error: err && err.name === 'TimeoutError' ? '连接超时' : (err && err.message) || '连接失败' } }
+          zChecking = false; paintZoteroConn()
+          const ok = !!(S.data.health && S.data.health.zotero)
+          setStatus(ok ? 'Zotero MCP 已连接' : 'Zotero MCP 未连接', ok ? 'wd-ok-text' : 'wd-err-text')
+        } }, ic('refresh', 13), '重新检测')
+        zCard.appendChild(h('div', { class: 'wd-zotero-acts' }, zRecheck, syncBtn))
+        paintZoteroConn()
+        frag.appendChild(sec('Zotero', [zCard]))
 
         const archiveBtn = h('button', { class: 'wd-btn wd-btn-sm', type: 'button', dataset: { projectArchiveBtn: '1' }, onClick: async () => {
           if (!archived) {
