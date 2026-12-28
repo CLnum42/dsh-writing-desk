@@ -452,50 +452,19 @@ function planFindGoOutline(chapter) {
 
 function planFindBlock(chapter) {
   const f = planFindSync(chapter)
-  const input = h('input', {
-    class: 'wd-input wd-planfind-input', type: 'search', value: f.query || '',
-    placeholder: '搜索当前大纲规划与其中链接的笔记…',
-    'aria-label': '搜索当前大纲规划', 'data-focus-key': 'plan-find',
-  })
-  input.addEventListener('input', () => {
-    const cur = planFindSync(chapter)
-    cur.query = input.value
-    planFindSchedule()
-  })
-  input.addEventListener('keydown', e => {
-    if (e.key === 'Enter' && !e.isComposing) {
-      e.preventDefault()
-      const cur = planFindSync(chapter)
-      cur.query = input.value
-      void planFindRun()
-    } else if (e.key === 'Escape' && !e.isComposing) {
-      if (input.value) {
-        e.stopPropagation()
-        input.value = ''
-        const cur = planFindSync(chapter)
-        cur.query = ''
-        planFindResetResults()
-        planFindPaintResults()
-      } else { try { input.blur() } catch { /* ignore */ } }
-    }
-  })
-  const btn = h('button', {
-    class: 'wd-aw-mini-btn wd-planfind-btn', type: 'button',
-    onClick: () => {
-      const cur = planFindSync(chapter)
-      cur.query = input.value
-      void planFindRun()
-    },
-  }, f.busy ? '搜索中…' : '搜索')
-  const results = h('div', { class: 'wd-planfind-results', dataset: { planFindResults: '1' } }, planFindResultsNodes(f))
   const editBtn = h('button', {
-    class: 'wd-linkbtn wd-planfind-editbtn', type: 'button',
-    title: '切到 ② 大纲编辑这一节',
+    class: 'wd-btn wd-btn-sm wd-planfind-editbtn', type: 'button',
+    title: '去 ② 大纲编辑本节',
     onClick: () => { planFindGoOutline(chapter) },
-  }, '去 ② 大纲编辑本节')
-  return h('div', { class: 'wd-planfind' },
-    h('div', { class: 'wd-planfind-row' }, input, btn),
-    h('div', { class: 'wd-planfind-editrow' }, editBtn),
-    results,
-  )
+  }, '去 ② 编辑')
+  const bar = paneSearchBar({
+    value: f.query || '', focusKey: 'plan-find', inputClass: 'wd-planfind-input',
+    placeholder: '搜索本节规划 / 链接笔记…', ariaLabel: '搜索当前大纲规划',
+    trailing: [editBtn],
+    setValue: v => { planFindSync(chapter).query = v },
+    onChange: () => { planFindSchedule() },
+    onEnter: () => { void planFindRun() },
+  })
+  const results = h('div', { class: 'wd-planfind-results', dataset: { planFindResults: '1' } }, planFindResultsNodes(f))
+  return h('div', { class: 'wd-planfind' }, bar.root, results)
 }

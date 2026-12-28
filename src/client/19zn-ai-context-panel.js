@@ -140,12 +140,15 @@
         body.replaceChildren(...bodyNodes)
       }
 
-      searchIn = h('input', {
-        class: 'wd-input wd-aw-src-search', type: 'search', placeholder: '搜索来源：标题 / 标签 / 全文…',
-        'aria-label': '搜索来源', dataset: { awSourceSearch: '1' },
-        onInput: () => { query = String(searchIn.value || ''); ui.sourceQuery = query; paint() },
+      const srcSearchBar = paneSearchBar({
+        value: query, focusKey: 'filter-aw-sources', inputClass: 'wd-aw-src-search',
+        extraRowClass: 'wd-aw-src-searchrow',
+        placeholder: '搜索来源标题 / 正文…', ariaLabel: '搜索来源',
+        dataset: { awSourceSearch: '1' },
+        setValue: v => { query = String(v || ''); ui.sourceQuery = query },
+        onChange: () => paint(),
       })
-      if (query) searchIn.value = query
+      searchIn = srcSearchBar.input
       bar = h('div', { class: 'wd-aw-src-bar', dataset: { awSourceBar: '1' } })
       body = h('div', { class: 'wd-aw-src-body', dataset: { awSourceBody: '1' } })
       countEl = h('span', { class: 'wd-aw-st-right-count', dataset: { awSourceSum: '1' } })
@@ -156,6 +159,6 @@
           h('div', { class: 'wd-aw-src-top', title: '来源只收我的笔记；写作上下文自动带入，不算来源' },
             h('span', { class: 'wd-aw-src-topt' }, '来源'),
             countEl),
-          searchIn),
+          srcSearchBar.root),
         bar, body)
     }

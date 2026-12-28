@@ -279,6 +279,8 @@ const factorySrc = `
   ${body}
   return {
     S, h, ic, appendChildren,
+    paneSearchMatches, paneSearchPreviewText, paneSearchMarkChildren, bindPaneSearchInput,
+    buildChapterCommentsBody, buildBookCommentsView, buildBodyCitationsBody, planFindBlock,
     buildLibraryInner, buildNoteOrganize, boardDrop, boardFullOrder, boardColumns, boardColumnAll, orgChapterId, noteGist,
     closeAllModals, refreshRegion, openLibDetail,
     closeMenus, switchLibTab, openImportPanel, setSeg,
@@ -2046,7 +2048,7 @@ function selectChapter(key) {
   const pf = pane.querySelector('.wd-mat-planfind')
   check('③ 大纲规划顶部提供当前规划范围搜索与「去 ② 大纲编辑本节」入口，不显示旧全项目找相关与提示语',
     !!pf && !!pf.querySelector('.wd-planfind-input') && !!pf.querySelector('.wd-planfind-editbtn') &&
-    textOf(pf.querySelector('.wd-planfind-editbtn')) === '去 ② 大纲编辑本节' &&
+    textOf(pf.querySelector('.wd-planfind-editbtn')) === '去 ② 编辑' &&
     !pane.querySelector('.wd-mat-plan-tools') && !pane.querySelector('.wd-plan-tools') && !pane.querySelector('.wd-wchat-find') &&
     !textOf(pane).includes('搜全项目的正文、素材与历史对话') && !pane.querySelector('[data-rich-cmd="bold"]'),
     textOf(pane).slice(0, 160))
@@ -2862,6 +2864,122 @@ function selectChapter(key) {
   S.data.notes = JSON.parse(JSON.stringify(notes))
   server.notes = JSON.parse(JSON.stringify(notes))
   rebuild(); await sleep(20)
+}
+
+
+/* ── 24) 右栏统一搜索规范：分词匹配、命中片段、高亮、拼音保护、Esc 两段式与各右栏接入 ── */
+{
+  // 1. 纯函数：多关键词「且」匹配、深处命中截取片段、<mark> 高亮不改文本
+  check('统一搜索：多关键词分词为「且」关系且不分先后',
+    client.paneSearchMatches(['霍克思翻译风格研究', 'The Translator'], '风格 霍克思') === true &&
+    client.paneSearchMatches(['霍克思翻译风格研究', 'The Translator'], '风格 拉伊尔') === false &&
+    client.paneSearchMatches(['Miner'], 'miner') === true)
+  const deep = client.paneSearchPreviewText('甲'.repeat(100) + '专属锚点词' + '乙'.repeat(100), '专属锚点词', { minVisible: 40, radius: 20, windowLen: 80 })
+  const near = client.paneSearchPreviewText('开头就是专属锚点词', '专属锚点词', { minVisible: 40 })
+  check('统一搜索：命中点靠前显示完整原文，命中深处只截上下文片段且保留命中词',
+    near.text === '开头就是专属锚点词' && deep.isSnippet === true && deep.text.includes('专属锚点词') && deep.text.length < 100 && deep.text.includes('…'), { deep })
+  const marked = client.paneSearchMarkChildren('翻译风格比较', '翻译')
+  const markEls = marked.filter(x => x && x.tagName === 'MARK')
+  check('统一搜索：命中词用 mark.wd-rp-mark 包裹且 textContent 不变',
+    markEls.length === 1 && markEls[0].classList.contains('wd-rp-mark') && marked.map(x => x.textContent !== undefined ? x.textContent : String(x)).join('') === '翻译风格比较',
+    marked.map(x => x.textContent))
+
+  // 2. bindPaneSearchInput：拼音组词期不筛选、组词结束触发一次；Esc 两段式；Enter 拦截默认行为
+  const inp = doc.createElement('input')
+  inp.value = ''
+  let blurred = 0
+  inp.blur = () => { blurred++ }
+  const st = { v: '', changes: 0, enters: 0 }
+  client.bindPaneSearchInput(inp, { setValue: v => { st.v = v }, onChange: () => { st.changes++ }, onEnter: () => { st.enters++ } })
+  fire(inp, 'compositionstart')
+  inp.value = 'pin'
+  fire(inp, 'input', { isComposing: true })
+  const midComposeUnchanged = st.v === '' && st.changes === 0
+  inp.value = '品'
+  fire(inp, 'compositionend', { data: '品' })
+  const composeDoneFired = st.v === '品' && st.changes === 1
+  inp.value = '组词中'
+  fire(inp, 'input', { isComposing: true })
+  const composingFlagGuarded = st.v === '品' && st.changes === 1
+  let escPrevented = false, escStopped = false
+  fire(inp, 'keydown', { key: 'Escape', preventDefault() { escPrevented = true }, stopPropagation() { escStopped = true } })
+  const escFirstClears = inp.value === '' && st.v === '' && escPrevented && escStopped && blurred === 0
+  fire(inp, 'keydown', { key: 'Escape', preventDefault() {}, stopPropagation() {} })
+  const escSecondBlurs = blurred === 1
+  // 组词态按 Esc 不清空候选词
+  inp.value = 'pin'
+  fire(inp, 'keydown', { key: 'Escape', isComposing: true, preventDefault() {}, stopPropagation() {} })
+  const escComposingIgnored = inp.value === 'pin'
+  fire(inp, 'keydown', { key: 'Enter', preventDefault() { escPrevented = true }, stopPropagation() {} })
+  check('统一搜索键盘交互：拼音组词期间不筛选、上屏后触发；Esc 先清空词再 blur；Enter 调定位回调',
+    midComposeUnchanged && composeDoneFired && composingFlagGuarded && escFirstClears && escSecondBlurs && escComposingIgnored && st.enters === 1,
+    { st, blurred })
+
+  // 3. ③ 正文注释列表：有数据出搜索行、输入过滤局部重绘保焦、计数「M / N 条」、0 命中给清空按钮、空列表隐藏搜索行、词随页签保留
+  const prevCommentQ = S.transient.matCommentQuery
+  S.transient.matCommentQuery = ''
+  const ch = {
+    id: 'c-rs-search', title: '搜索测试章', draft: '正文甲[^1]正文乙[^2]',
+    comments: [
+      { id: 'cm-rs-1', marker: 1, body: '普通注释内容' },
+      { id: 'cm-rs-2', marker: 2, body: '独特术语牛磺酸代谢' },
+    ],
+  }
+  const parts = client.buildChapterCommentsBody(ch)
+  const inputEl = Array.isArray(parts) ? parts[1].querySelector('.wd-rp-search-input') : null
+  check('③ 正文注释：有批注时返回「工具行 + 搜索行 + 滚动列表」，搜索框带统一占位提示且紧贴列表上方',
+    Array.isArray(parts) && parts.length === 3 && !!inputEl && inputEl.placeholder === '搜索本节注释 / 引文…' &&
+    parts[2].classList.contains('wd-rp-scroll') && textOf(parts[0]).includes('共 2 条'), parts && parts.length)
+  inputEl.value = '牛磺酸'
+  fire(inputEl, 'input')
+  check('③ 正文注释：输入搜索词后只重绘列表卡片（输入框节点不重建），计数变「1 / 2 条」且命中词高亮',
+    parts[1].querySelector('.wd-rp-search-input') === inputEl && S.transient.matCommentQuery === '牛磺酸' &&
+    parts[2].querySelectorAll('.wd-comment-card').length === 1 && parts[2].querySelectorAll('mark.wd-rp-mark').length >= 1 &&
+    textOf(parts[0]).includes('1 / 2 条'), textOf(parts[0]))
+  inputEl.value = '绝不存在词XYZ'
+  fire(inputEl, 'input')
+  const noHitBlock = parts[2].querySelector('[data-rp-no-result]')
+  const resetBtn = noHitBlock && noHitBlock.querySelector('[data-rp-search-reset]')
+  check('③ 正文注释：0 命中时显示「没有找到匹配…」提示与「清空搜索」按钮，点击后恢复完整列表',
+    !!noHitBlock && textOf(noHitBlock).includes('没有找到匹配「绝不存在词XYZ」') && !!resetBtn && textOf(resetBtn).includes('清空搜索'))
+  if (resetBtn) fire(resetBtn, 'click')
+  check('③ 正文注释：点「清空搜索」后输入框、计数与 2 条卡片同步恢复',
+    inputEl.value === '' && S.transient.matCommentQuery === '' && parts[2].querySelectorAll('.wd-comment-card').length === 2 && textOf(parts[0]).includes('共 2 条'))
+  S.transient.matCommentQuery = '牛磺酸'
+  const partsAgain = client.buildChapterCommentsBody(ch)
+  check('③ 正文注释：各页签独立记住搜索词——重绘后恢复上次词与对应过滤结果',
+    partsAgain[1].querySelector('.wd-rp-search-input').value === '牛磺酸' && partsAgain[2].querySelectorAll('.wd-comment-card').length === 1)
+  S.transient.matCommentQuery = prevCommentQ
+  const emptyParts = client.buildChapterCommentsBody({ id: 'c-rs-empty', title: '空注释章', draft: '', comments: [] })
+  check('③ 正文注释：列表本身 0 条时不渲染搜索框，只保留原空态',
+    !Array.isArray(emptyParts) && !emptyParts.querySelector('.wd-rp-search-input'))
+
+  // 4. ④ 全稿引用搜索：M / N 篇计数、结果平铺保留真实 refNo 编号并高亮标题、0 命中给清空按钮
+  const fakeCiteModel = {
+    totalRefs: 2, totalBodyMarks: 2, totalCommentMarks: 0, issueCount: 0,
+    entries: [
+      { key: 'REF_ALPHA', refNo: 1, ref: { title: '翻译与权力', creators: [{ lastName: '闵福德' }], publication: '译本' }, chapters: [{ number: '1', title: '导论' }], occurrences: [], bodyCount: 1, commentCount: 0, missing: false, unassignedChapters: [] },
+      { key: 'REF_BETA', refNo: 2, ref: { title: '文体学概论', creators: [{ lastName: '拉伊尔' }], publication: '学刊' }, chapters: [{ number: '2', title: '方法' }], occurrences: [], bodyCount: 1, commentCount: 0, missing: false, unassignedChapters: [] },
+    ],
+  }
+  const allCites = client.buildBodyCitationsBody(fakeCiteModel, { query: '' })
+  const hitCites = client.buildBodyCitationsBody(fakeCiteModel, { query: '权力' })
+  const noCites = client.buildBodyCitationsBody(fakeCiteModel, { query: '不存在的书名' })
+  check('④ 全稿引用：搜索命中时工具行显示「1 / 2 篇」、只渲染命中条目、原编号 data-cite-index 不变且标题含高亮',
+    textOf(allCites[0]).includes('共 2 篇') && textOf(hitCites[0]).includes('1 / 2 篇') &&
+    hitCites.flatMap(r => r.querySelectorAll('.wd-cite-item')).length === 1 &&
+    hitCites[1].querySelector('.wd-cite-row').getAttribute('data-cite-index') === '1' &&
+    hitCites[1].querySelectorAll('mark.wd-rp-mark').length >= 1,
+    hitCites.map(textOf))
+  check('④ 全稿引用：搜索 0 命中时给出带「清空搜索」按钮的无结果块',
+    noCites[1].getAttribute('data-rp-no-result') === '1' && !!noCites[1].querySelector('[data-rp-search-reset]'))
+
+  // 5. ③ 大纲规划搜索：统一搜索行（放大镜+输入+右侧去编辑按钮），旧独立「搜索」按钮移除，滚动容器内无搜索框
+  const pfRoot = client.planFindBlock(ch)
+  check('③ 大纲规划：搜索输入、右侧「去 ② 编辑」按钮与结果区收进同一条固定搜索行，不再单列旧「搜索」按钮',
+    !!pfRoot.querySelector('.wd-rp-search .wd-planfind-input') && pfRoot.querySelector('.wd-planfind-input').placeholder === '搜索本节规划 / 链接笔记…' &&
+    !pfRoot.querySelector('.wd-planfind-btn') && textOf(pfRoot.querySelector('.wd-planfind-editbtn')) === '去 ② 编辑' &&
+    !!pfRoot.querySelector('[data-plan-find-results]'))
 }
 
 client.closeAllModals()

@@ -70,7 +70,7 @@
       out.push(paper)
       if (planEmpty) {
         out.push(h('div', { class: 'wd-mat-plan-empty-tip', dataset: { planEmptyTip: '1' } },
-          '这一节还没有规划文字：点上方「去 ② 大纲编辑本节」补写思路，写好后会显示在这里。'))
+          '这一节还没有规划文字：点上方「去 ② 编辑」去 ② 大纲编辑本节，写好后会显示在这里。'))
       }
       const inh = inheritedMaterialsBlock(inherited)
       if (inh) out.push(inh)
@@ -325,13 +325,18 @@
       })
       // 文献批注与 ② 素材池共用固定头部 + 内部滚动列表（wd-lit-host）；注释页签用通用固定工具区 + 独立滚动列表（wd-rp-host）；其余页签仍整块滚动
       const isComments = matTab === 'comments'
-      const bodyCls = 'wd-mat-body' + (isLit ? ' wd-lit-host' : isComments ? ' wd-rp-host' : ' wd-scroll') + (isPlan ? ' is-plan' : '') + (isAi ? ' is-ai' : '')
+      const isFixedHost = isComments || isPlan
+      const bodyCls = 'wd-mat-body' + (isLit ? ' wd-lit-host' : isFixedHost ? ' wd-rp-host' : ' wd-scroll') + (isPlan ? ' is-plan' : '') + (isAi ? ' is-ai' : '')
       const scrollKey = 'materials-' + matTab + (isLit && S.transient.matRefKey ? '-anno' : '')
-      // 注释页签的滚动宿主在内部 .wd-rp-scroll 上（工具行冻结在外），外层不再重复挂滚动键
-      const outerScroll = isComments ? {} : { 'data-scroll-key': scrollKey }
+      // 注释与规划页签的滚动宿主在内部（工具行 / 搜索行冻结在外），外层不再重复挂滚动键
+      const outerScroll = isFixedHost ? {} : { 'data-scroll-key': scrollKey }
+      let bodyKids = buildMaterialsBody()
+      if (isPlan && Array.isArray(bodyKids)) {
+        bodyKids = [bodyKids[0], h('div', { class: 'wd-mat-plan-scroll wd-scroll', 'data-scroll-key': scrollKey }, bodyKids.slice(1))]
+      }
       const body = chapter
-        ? h('div', { class: bodyCls, ...outerScroll, 'data-region': 'materials' }, buildMaterialsBody())
-        : h('div', { class: bodyCls, ...outerScroll }, buildMaterialsBody())
+        ? h('div', { class: bodyCls, ...outerScroll, 'data-region': 'materials' }, bodyKids)
+        : h('div', { class: bodyCls, ...outerScroll }, bodyKids)
       // 页签：大纲规划（默认：只读规划稿 + 范围搜索）/ 文献批注（文献列表与批注引用）/ 正文注释
       let tabs = null
       if (chapter) {

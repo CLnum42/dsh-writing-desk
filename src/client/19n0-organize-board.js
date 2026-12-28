@@ -189,7 +189,19 @@
         const src = boardSourceLabel(n) || ''
         const hideSource = !!src && src === prevSrc
         prevSrc = src || null
-        return boardPoolRow(n, key, canDrop, { hideSource })
+        const rowNode = boardPoolRow(n, key, canDrop, { hideSource })
+        const q = String(S.ui.noteFilter || '').trim()
+        if (q && rowNode && typeof rowNode.querySelector === 'function') {
+          paneSearchMarkEl(rowNode.querySelector('.t'), q)
+          const prevEl = rowNode.querySelector('.wd-note-preview')
+          if (prevEl) {
+            let full = ''
+            try { full = notePlainText(noteText(n)) || '' } catch { full = '' }
+            if (full && paneSearchMatches([full], q)) paneSearchFillPreview(prevEl, full, q, { minVisible: 40, windowLen: 112 })
+            else paneSearchMarkEl(prevEl, q)
+          }
+        }
+        return rowNode
       })
     }
 
@@ -365,8 +377,7 @@
           if (g !== scope) return false
         }
         if (!q) return true
-        if (String(s.title || '').toLowerCase().includes(q)) return true
-        return Array.isArray(s.messages) && s.messages.some(m => String(m && m.content || '').toLowerCase().includes(q))
+        return paneSearchMatches([s.title, ...(Array.isArray(s.messages) ? s.messages.map(m => String(m && m.content || '')) : [])], q)
       })
     }
 
@@ -457,7 +468,23 @@
       const all = boardChatUniverse()
       if (!all.length) return emptyState({ icon: 'spark', title: '还没有对话', hint: '在助手面板发起对话后显示，可拖进大纲。' })
       if (!list.length) return emptyState({ icon: 'search', title: '没有匹配的对话。' })
-      return list.map(s => boardChatRow(s, key, canDrop))
+      const q = String(S.ui.boardChatFilter || '').trim()
+      return list.map(s => {
+        const rowNode = boardChatRow(s, key, canDrop)
+        if (q && rowNode && typeof rowNode.querySelector === 'function') {
+          paneSearchMarkEl(rowNode.querySelector('.t'), q)
+          const prevEl = rowNode.querySelector('.wd-chat-pool-preview')
+          const hitMsg = q && Array.isArray(s.messages)
+            ? s.messages.find(m => m && String(m.content || '').toLowerCase().includes(paneSearchTokens(q)[0] || q.toLowerCase()))
+            : null
+          if (prevEl && hitMsg) {
+            let text = String(hitMsg.content || '')
+            try { text = notePlainText(text) || text } catch { /* ignore */ }
+            paneSearchFillPreview(prevEl, `${hitMsg.role === 'user' ? '我' : '助手'}：${text}`, q, { minVisible: 22, windowLen: 96 })
+          }
+        }
+        return rowNode
+      })
     }
 
     /* ② 素材池「文献批注」直接复用 ③ 章节右栏的文献批注组件（19d 的 buildLiteratureTabBody / litRefRow / litAnnoRow）：

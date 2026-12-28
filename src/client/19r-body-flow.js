@@ -314,36 +314,58 @@
         className: 'wd-side-head',
       })
       const tabs = renderBodyRightTabs(citeModel)
-      // 注释与引用页签共用同一结构：固定工具行（左短统计 + 右操作小钮）+ 独立滚动的卡片列表
-      let tools, scrollKids
+      // 注释与引用页签共用同一结构：固定工具行（左短统计 + 右操作小钮）+ 紧贴列表上方的固定搜索行（有数据时显示）+ 独立滚动卡片列表
+      // 输入只局部更新工具行计数与列表节点，不重建搜索框，中文输入法组词与光标位置均不中断。
       if (tab === 'cites') {
-        const parts = buildBodyCitationsBody(citeModel)
-        tools = h('div', { class: 'wd-side-actionrow wd-rp-tools wd-rp-tools-cites' }, ...parts.slice(0, 1))
-        scrollKids = parts.slice(1)
-      } else {
-        const activeId = bodyActiveId() || (flat.length ? flat[0].node.id : null)
-        let totalCm = 0
-        for (const x of flat) totalCm += chapterCommentInfo(x.node).list.length
-        tools = h('div', { class: 'wd-side-actionrow wd-comments-summary wd-rp-tools' },
-          h('span', { class: 'wd-comments-sum' }, `共 ${totalCm} 条`),
-          h('span', { class: 'grow' }),
-          h('button', {
-            class: 'wd-btn wd-btn-sm wd-rp-action wd-comment-add', type: 'button',
-            title: projectIsArchived() ? '项目已归档，当前为只读；取消归档后才能添加注释' : '在正文当前光标处插入注释标记（也可选中文字后用浮条「注释」）',
-            disabled: !activeId || projectIsArchived(),
-            onClick: () => { if (activeId) createCommentAtCurrentPosition(activeId) },
-          }, ic('plus', 12), '添加注释'),
-        )
-        scrollKids = [buildBookCommentsInner()]
+        const tools = h('div', { class: 'wd-side-actionrow wd-rp-tools wd-rp-tools-cites' }, buildBodyCitationsBody(citeModel)[0])
+        const scrollEl = h('div', { class: 'wd-rp-scroll', 'data-scroll-key': 'body-' + tab })
+        const paintList = () => {
+          const parts = buildBodyCitationsBody(citeModel, { query: S.transient.bodyCiteQuery || '', onClearSearch: () => bar.clear() })
+          tools.innerHTML = ''
+          appendChildren(tools, parts.slice(0, 1))
+          scrollEl.innerHTML = ''
+          appendChildren(scrollEl, parts.slice(1))
+        }
+        const bar = paneSearchBar({
+          value: S.transient.bodyCiteQuery || '', focusKey: 'filter-body-cites',
+          placeholder: '搜索作者 / 标题 / 章节…', ariaLabel: '搜索全稿引用文献',
+          setValue: v => { S.transient.bodyCiteQuery = v }, onChange: () => paintList(),
+        })
+        paintList()
+        return [header, tabs, h('div', { class: 'wd-pane-body wd-rp-host wd-side-body' },
+          tools, citeModel.totalRefs ? bar.root : null, scrollEl)]
       }
-      return [
-        header,
-        tabs,
-        h('div', { class: 'wd-pane-body wd-rp-host wd-side-body' },
-          tools,
-          h('div', { class: 'wd-rp-scroll', 'data-scroll-key': 'body-' + tab }, ...scrollKids),
-        ),
-      ]
+      const activeId = bodyActiveId() || (flat.length ? flat[0].node.id : null)
+      let totalCm = 0
+      for (const x of flat) totalCm += chapterCommentInfo(x.node).list.length
+      const countSpan = h('span', { class: 'wd-comments-sum', dataset: { rpBodyCommentSum: '1' } }, `共 ${totalCm} 条`)
+      const tools = h('div', { class: 'wd-side-actionrow wd-comments-summary wd-rp-tools' },
+        countSpan,
+        h('span', { class: 'grow' }),
+        h('button', {
+          class: 'wd-btn wd-btn-sm wd-rp-action wd-comment-add', type: 'button',
+          title: projectIsArchived() ? '项目已归档，当前为只读；取消归档后才能添加注释' : '在正文当前光标处插入注释标记（也可选中文字后用浮条「注释」）',
+          disabled: !activeId || projectIsArchived(),
+          onClick: () => { if (activeId) createCommentAtCurrentPosition(activeId) },
+        }, ic('plus', 12), '添加注释'),
+      )
+      const scrollEl = h('div', { class: 'wd-rp-scroll', 'data-scroll-key': 'body-' + tab })
+      const paintList = () => {
+        const q = String(S.transient.bodyCommentQuery || '').trim()
+        const view = buildBookCommentsView(q, () => bar.clear())
+        countSpan.textContent = q ? `${view.shown} / ${totalCm} 条` : `共 ${totalCm} 条`
+        scrollEl.innerHTML = ''
+        appendChildren(scrollEl, [view.el])
+      }
+      const bar = paneSearchBar({
+        value: S.transient.bodyCommentQuery || '', focusKey: 'filter-body-comments',
+        placeholder: '搜索注释 / 引文 / 章节…', ariaLabel: '搜索全稿注释',
+        setValue: v => { S.transient.bodyCommentQuery = v }, onChange: () => paintList(),
+      })
+      paintList()
+      return [header, tabs, h('div', { class: 'wd-pane-body wd-rp-host wd-side-body' },
+        tools, totalCm ? bar.root : null, scrollEl)]
+
     }
 
     /* —— 规范检查（项目总览「规范检查」页签内容）：修订清单 / 论证结构 / 规范检查 / 文字体检 / 引用需处理 / 各节状态 —— */

@@ -204,6 +204,10 @@
         S.transient.aiAudit = null
         S.ui.noteFilter = ''
         resetNoteSearch()
+        S.ui.boardChatFilter = ''
+        S.transient.matCommentQuery = ''
+        S.transient.bodyCommentQuery = ''
+        S.transient.bodyCiteQuery = ''
         S.ui.fileFilter = ''
         S.ui.refFilter = ''
         S.ui.refCollectionKey = ''

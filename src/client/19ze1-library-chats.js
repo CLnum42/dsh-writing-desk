@@ -93,7 +93,7 @@
       S.transient.libListRefresh = renderList
       S.transient.libNavRefresh = paintNav
       S.transient.libBarRefresh = null
-      search.addEventListener('input', () => { S.ui.chatFilter = search.value; renderList() })
+      bindPaneSearchInput(search, { setValue: v => { S.ui.chatFilter = v }, onChange: () => renderList() })
 
       if (libChatsEnabled()) libChatsEnsureLoaded()
       paintNav()

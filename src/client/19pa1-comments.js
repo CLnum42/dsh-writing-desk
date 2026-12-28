@@ -84,6 +84,10 @@
         title: orphan ? '双击编辑注释（可插入结构化文献引用）' : '点击定位到正文标记；双击编辑注释',
         'aria-label': orphan ? `注释 ${badge} 的内容，双击编辑` : `注释 ${badge} 的内容，点击定位到正文标记`,
       }, bodyText)
+      const q = String(opts.query || '').trim()
+      if (q && commentDisplayText(chapter, comment)) {
+        paneSearchFillPreview(bodyBox, bodyText, q, { minVisible: 40, windowLen: 150 })
+      }
       bodyBox.addEventListener('click', e => {
         e.stopPropagation()
         setActiveCommentCard(comment.id)
@@ -103,6 +107,9 @@
         }
       })
 
+      const quoteBox = h('div', { class: 'wd-comment-quote', title: quote }, quote)
+      if (q && quote) paneSearchFillPreview(quoteBox, quote, q, { minVisible: 14, windowLen: 64 })
+      quoteBox.title = quote
       const card = h('div', {
         class: 'wd-comment-card wd-rp-card' + (active ? ' on' : '') + (orphan ? ' orphan' : ''),
         dataset: { commentId: comment.id, chapterId: chapter.id },
@@ -123,7 +130,7 @@
             }, `注 ${badge}`),
           ),
           bodyBox,
-          h('div', { class: 'wd-comment-quote', title: quote }, quote),
+          quoteBox,
           h('div', { class: 'wd-comment-foot wd-rp-foot' },
             h('div', { class: 'wd-rp-meta' },
               orphan
@@ -149,10 +156,23 @@
       return card
     }
 
-    function commentListItems(chapter, info) {
+    function commentItemMatches(chapter, comment, item, query, chapTitle = '') {
+      const q = String(query || '').trim()
+      if (!q) return true
+      return paneSearchMatches([
+        commentDisplayText(chapter, comment),
+        commentContextQuote(chapter, comment, item),
+        chapTitle,
+      ], q)
+    }
+
+    function commentListItems(chapter, info, query = '', chapTitle = '') {
+      const q = String(query || '').trim()
+      const items = info.items.filter(it => commentItemMatches(chapter, it.comment, it, q, chapTitle))
+      const orphans = info.orphans.filter(c => commentItemMatches(chapter, c, null, q, chapTitle))
       return [
-        ...info.items.map(it => renderCommentCard(chapter, it.comment, { item: it })),
-        ...info.orphans.map(c => renderCommentCard(chapter, c, { item: null })),
+        ...items.map(it => renderCommentCard(chapter, it.comment, { item: it, query: q })),
+        ...orphans.map(c => renderCommentCard(chapter, c, { item: null, query: q })),
       ]
     }
 
@@ -168,24 +188,37 @@
       )
     }
 
-    /** 章节右栏「注释」页签内容：固定工具行 + 独立滚动的注释卡片列表（与 ② 右栏同一结构）。 */
     function buildChapterCommentsBody(chapter) {
       const info = chapterCommentInfo(chapter)
       scheduleFitCommentAreas()
+      const total = info.list.length
       const scrollKey = 'materials-comments'
-      if (!info.list.length) {
+      if (!total) {
         return h('div', { class: 'wd-rp-scroll', dataset: { scrollKey } }, emptyCommentsBlock(chapter.id))
       }
-      return [
-        h('div', { class: 'wd-comments-summary wd-comments-actionrow wd-rp-tools' },
-          h('span', null, `共 ${info.list.length} 条`, info.orphans.length ? h('span', { class: 'wd-comments-orphan-n' }, ` · ${info.orphans.length} 条标记已丢失`) : null),
-          h('span', { class: 'grow' }),
-          h('button', { class: 'wd-btn wd-btn-sm wd-rp-action wd-comment-add', type: 'button', disabled: projectIsArchived(), title: projectIsArchived() ? '项目已归档，当前为只读；取消归档后才能添加注释' : '在正文当前光标处插入注释标记', onClick: () => createCommentAtCurrentPosition(chapter.id) }, ic('plus', 12), '添加注释'),
-        ),
-        h('div', { class: 'wd-rp-scroll', dataset: { scrollKey } },
-          h('div', { class: 'wd-comments-list' }, commentListItems(chapter, info)),
-        ),
-      ]
+      const countSpan = h('span', { dataset: { rpCommentSum: '1' } }, `共 ${total} 条`)
+      const listHost = h('div', { class: 'wd-comments-list', dataset: { rpSearchList: 'mat-comments' } })
+      const paintList = () => {
+        const q = String(S.transient.matCommentQuery || '').trim()
+        const shownNodes = commentListItems(chapter, chapterCommentInfo(chapter), q)
+        const shown = shownNodes.length
+        countSpan.textContent = q ? `${shown} / ${total} 条` : `共 ${total} 条`
+        listHost.innerHTML = ''
+        if (shown) appendChildren(listHost, shownNodes)
+        else appendChildren(listHost, [paneSearchEmptyBlock('本节注释', q, () => bar.clear())])
+      }
+      const bar = paneSearchBar({
+        value: S.transient.matCommentQuery || '', focusKey: 'filter-mat-comments',
+        placeholder: '搜索本节注释 / 引文…', ariaLabel: '搜索本节注释或引文',
+        setValue: v => { S.transient.matCommentQuery = v }, onChange: () => paintList(),
+      })
+      const tools = h('div', { class: 'wd-comments-summary wd-comments-actionrow wd-rp-tools' },
+        h('span', null, countSpan, info.orphans.length ? h('span', { class: 'wd-comments-orphan-n' }, ` · ${info.orphans.length} 条标记已丢失`) : null),
+        h('span', { class: 'grow' }),
+        h('button', { class: 'wd-btn wd-btn-sm wd-rp-action wd-comment-add', type: 'button', disabled: projectIsArchived(), title: projectIsArchived() ? '项目已归档，当前为只读；取消归档后才能添加注释' : '在正文当前光标处插入注释标记', onClick: () => createCommentAtCurrentPosition(chapter.id) }, ic('plus', 12), '添加注释'),
+      )
+      paintList()
+      return [tools, bar.root, h('div', { class: 'wd-rp-scroll', dataset: { scrollKey } }, listHost)]
     }
 
     function bookCommentsCount() {
@@ -194,45 +227,38 @@
       return n
     }
 
-    /** 全文右栏「全稿注释」页签内容：按大纲顺序分组，支持跨章定位。 */
-    function buildBookCommentsInner() {
-      const groups = []
+    /** ④ 全稿右栏「注释」卡片列表：按大纲章节分组；query 非空时只留含命中的章节与注释，组头计数为命中数。 */
+    function buildBookCommentsView(query = '', onClear = null) {
+      const q = String(query || '').trim()
       const nums = numberingOf(S.data.outline || [])
-      let orphanTotal = 0
-      let totalCount = 0
+      const groups = []
+      let total = 0
+      let shown = 0
       for (const x of bodyFlat()) {
         const info = chapterCommentInfo(x.node)
         if (!info.list.length) continue
-        groups.push({ x, info })
-        orphanTotal += info.orphans.length
-        totalCount += info.list.length
+        total += info.list.length
+        const chapTitle = nodeTitle(x.node, x.depth)
+        const items = info.items.filter(it => commentItemMatches(x.node, it.comment, it, q, chapTitle))
+        const orphans = info.orphans.filter(c => commentItemMatches(x.node, c, null, q, chapTitle))
+        const matchedCount = items.length + orphans.length
+        if (matchedCount) {
+          shown += matchedCount
+          groups.push(h('div', { class: 'wd-comment-group' },
+            h('button', { class: 'wd-comment-grouphead', type: 'button', title: '跳到这一节', onClick: () => bodyJumpTo(x.node.id) },
+              h('span', { class: 'wd-node-num' }, (nums.get(x.node.id) || {}).number || ''),
+              h('span', { class: 'wd-comment-group-t' }, chapTitle),
+              h('span', { class: 'wd-comment-group-n' }, String(matchedCount)),
+            ),
+            ...items.map(it => renderCommentCard(x.node, it.comment, { item: it, query: q })),
+            ...orphans.map(c => renderCommentCard(x.node, c, { item: null, query: q })),
+          ))
+        }
       }
       scheduleFitCommentAreas()
-      if (!groups.length) return emptyCommentsBlock(bodyActiveId())
-      const nodes = []
-      for (const g of groups) {
-        const node = g.x.node
-        const num = nums.get(node.id)
-        nodes.push(h('div', { class: 'wd-comment-group' },
-          h('button', {
-            class: 'wd-comment-grouphead', type: 'button', title: '跳到这一节',
-            onClick: () => bodyJumpTo(node.id),
-          },
-            h('span', { class: 'wd-node-num' }, num ? num.number : ''),
-            h('span', { class: 'wd-comment-group-t' }, nodeTitle(node, g.x.depth)),
-            h('span', { class: 'wd-comment-group-n' }, String(g.info.list.length)),
-          ),
-          g.info.items.map(it => renderCommentCard(node, it.comment, { item: it })),
-          g.info.orphans.map(c => renderCommentCard(node, c, { item: null })),
-        ))
+      if (!total) return { el: emptyCommentsBlock(bodyActiveId()), shown: 0, total: 0 }
+      if (q && !shown) {
+        return { el: h('div', { class: 'wd-comments-list wd-comments-book' }, paneSearchEmptyBlock('全稿注释', q, onClear)), shown: 0, total }
       }
-      const listEl = h('div', { class: 'wd-comments-list wd-comments-book' }, nodes)
-      if (!orphanTotal) return listEl
-      return [
-        h('div', { class: 'wd-comments-summary' },
-          `共 ${totalCount} 条`,
-          h('span', { class: 'wd-comments-orphan-n' }, ` · ${orphanTotal} 条标记已丢失`),
-        ),
-        listEl,
-      ]
+      return { el: h('div', { class: 'wd-comments-list wd-comments-book' }, groups), shown, total }
     }

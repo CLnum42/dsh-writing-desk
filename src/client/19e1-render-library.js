@@ -299,7 +299,7 @@
       S.transient.libListRefresh = renderList
       S.transient.libNavRefresh = paintNav
       S.transient.libBarRefresh = updateBar
-      search.addEventListener('input', () => { S.ui.noteFilter = search.value; scheduleNoteSearch(search.value); renderList() })
+      bindPaneSearchInput(search, { setValue: v => { S.ui.noteFilter = v }, onChange: () => { scheduleNoteSearch(S.ui.noteFilter); renderList() } })
       paintNav()
       renderList()
       const navBackdrop = h('div', {

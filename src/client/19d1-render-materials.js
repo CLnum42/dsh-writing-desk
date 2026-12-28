@@ -86,9 +86,9 @@
       const row = h('div', rowProps,
         !inLib && !archived ? h('span', { class: 'wd-drag-handle', 'aria-hidden': 'true' }, ic('grip', 14)) : null,
         h('div', { class: 'wd-rp-main' },
-          h('div', { class: 't' }, r.title || r.key || '未命名文献'),
+          h('div', { class: 't' }, paneSearchMarkChildren(r.title || r.key || '未命名文献', S.transient.matRefQuery)),
           h('div', { class: 's' },
-          h('span', { class: 'wd-lit-sub' }, sub),
+          h('span', { class: 'wd-lit-sub' }, paneSearchMarkChildren(sub, S.transient.matRefQuery)),
           h('span', { class: 'wd-badge' + (nAnno ? ' wd-badge-accent' : '') }, badge),
           inLib && r.itemType ? h('span', { class: 'wd-badge', title: r.itemType || '' }, refTypeLabel(r.itemType)) : null,
           inLib && ctx && ctx.cited.has(key) ? h('span', { class: 'wd-badge wd-badge-ok', title: '所选章节正文已引用这条文献' }, '已引用') : null,
@@ -257,10 +257,10 @@
 
       // 筛选工具行固定在头部（不随批注列表滚动）：搜索 + 颜色色点 + 类型下拉 + 清除筛选；输入与点选只局部重绘列表，不重建输入框
       const listHost = h('div', { class: 'wd-lit-anno-list-host' })
-      const filterWrap = h('div', { class: 'wd-lit-anno-filter' })
-      const search = h('input', {
-        class: 'wd-input wd-lit-anno-q', type: 'search', value: S.transient.matAnnoQuery || '',
-        placeholder: '筛选引文 / 批注 / 页码…', 'aria-label': '筛选这篇文献的批注', 'data-focus-key': 'filter-lit-annos',
+      const bar = paneSearchBar({
+        value: S.transient.matAnnoQuery || '', focusKey: 'filter-lit-annos', inputClass: 'wd-lit-anno-q',
+        placeholder: '搜索引文 / 批注 / 页码…', ariaLabel: '搜索这篇文献的批注',
+        setValue: v => { S.transient.matAnnoQuery = v }, onChange: () => paintList(),
       })
       let syncChips = () => {}
       const paintList = () => {
@@ -276,7 +276,18 @@
           : `${entries.length} 条批注`
         listHost.innerHTML = ''
         if (filteredRows.length) {
-          appendChildren(listHost, [h('div', { class: 'wd-lit-anno-list' }, filteredRows.map(x => litAnnoRow(ref, x.entry, x.card)))])
+          const qText = String(S.transient.matAnnoQuery || '').trim()
+          const rowNodes = filteredRows.map(x => {
+            const node = litAnnoRow(ref, x.entry, x.card)
+            if (qText && node && typeof node.querySelector === 'function') {
+              const qEl = node.querySelector('.wd-lit-anno-quote')
+              const cEl = node.querySelector('.wd-lit-anno-comment')
+              if (qEl) paneSearchFillPreview(qEl, qEl.textContent, qText, { minVisible: 20, windowLen: 84 })
+              if (cEl) paneSearchFillPreview(cEl, cEl.textContent, qText, { minVisible: 20, windowLen: 84 })
+            }
+            return node
+          })
+          appendChildren(listHost, [h('div', { class: 'wd-lit-anno-list' }, rowNodes)])
         } else {
           appendChildren(listHost, [h('div', { class: 'wd-lit-anno-noresult' },
             emptyState({ compact: true, icon: 'search', title: '当前筛选下没有匹配的批注' }),
@@ -291,16 +302,14 @@
       }
       const clearFilters = () => {
         resetLitAnnoFilters()
-        search.value = ''
-        paintList()
+        bar.clear(false)
       }
-      search.addEventListener('input', () => { S.transient.matAnnoQuery = search.value; paintList() })
 
       const colors = [...new Set(entries.map(x => String(x.color || 'none')))]
       const types = [...new Set(entries.map(x => String(x.type || 'highlight').toLowerCase()))]
       const colorBtns = []
       const typeChipsRow = h('div', { class: 'wd-lit-anno-chips' })
-      typeChipsRow.appendChild(search)
+      const filterWrap = h('div', { class: 'wd-lit-anno-filter' })
       if (colors.length >= 2 || types.length >= 2) {
         if (colors.length >= 2) {
           const mkColorBtn = (val, label, inner) => {
@@ -347,8 +356,9 @@
           }
         }
       }
-      filterWrap.appendChild(typeChipsRow)
+      if (colors.length >= 2 || types.length >= 2) filterWrap.appendChild(typeChipsRow)
       fixedKids.push(filterWrap)
+      fixedKids.push(h('div', { class: 'wd-lit-tools wd-lit-search-tools' }, bar.root))
       appendChildren(scrollEl, [listHost])
       paintList()
       if (String(S.transient.annoAnchor || '')) {
@@ -377,24 +387,24 @@
         }))
         return litPaneView([], scrollEl)
       }
-      const q = String(S.transient.matRefQuery || '')
-      const search = h('input', {
-        class: 'wd-input', type: 'search', value: q, placeholder: '筛选文献（标题 / 作者 / 年份）…',
-        'aria-label': '筛选文献', 'data-focus-key': 'filter-lit-refs',
-      })
       const listHost = h('div', {
         class: 'wd-lit-results wd-scroll', 'data-scroll-key': litPaneScrollKeyOf(litHost(), ''),
       })
       const paint = () => {
         const cur = S.data.refs || []
-        const list = cur.filter(r => r && litRefMatches(r, S.transient.matRefQuery))
+        const q = String(S.transient.matRefQuery || '')
+        const list = cur.filter(r => r && litRefMatches(r, q))
         listHost.innerHTML = ''
         appendChildren(listHost, list.length
           ? [h('div', { class: 'wd-lit-list' }, list.map(r => litRefRow(r)))]
-          : [emptyState({ compact: true, icon: 'search', title: '没有匹配的文献。' })])
+          : [q.trim() ? paneSearchEmptyBlock('文献', q, () => bar.clear()) : emptyState({ compact: true, icon: 'search', title: '没有匹配的文献。' })])
         if (litInBoard()) { try { boardLitUpdateCount(list.length, cur.length) } catch { /* ignore */ } }
       }
-      search.addEventListener('input', () => { S.transient.matRefQuery = search.value; paint() })
+      const bar = paneSearchBar({
+        value: S.transient.matRefQuery || '', focusKey: 'filter-lit-refs',
+        placeholder: '搜索文献标题 / 作者 / 年份…', ariaLabel: '搜索文献',
+        setValue: v => { S.transient.matRefQuery = v }, onChange: () => paint(),
+      })
       paint()
-      return litPaneView([h('div', { class: 'wd-lit-tools' }, search)], listHost)
+      return litPaneView([h('div', { class: 'wd-lit-tools wd-lit-search-tools' }, bar.root)], listHost)
     }

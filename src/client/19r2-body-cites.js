@@ -156,7 +156,17 @@
     }
 
     /** 全稿右栏「引用」页：需处理（文献池缺失 / 章节未分配）置顶 + 其余参考文献清单；点条目定位首次引用，展开查看每一处出现位置。 */
-    function buildBodyCitationsBody(modelArg) {
+    function bodyCiteEntryMatches(e, q) {
+      const ref = e.ref || {}
+      const authors = (ref.creators || []).map(c => [c.lastName, c.firstName, c.name].filter(Boolean).join(' ')).join(' ')
+      return paneSearchMatches([
+        ref.title, ref.shortTitle, authors, ref.publication, ref.publisher,
+        ref.date, ref.year, e.key,
+        (e.chapters || []).map(c => `${c.number || ''} ${c.title || ''}`).join(' '),
+      ], q)
+    }
+
+    function buildBodyCitationsBody(modelArg, opts = {}) {
       const model = modelArg || buildBodyCitationsModel()
       const apa = S.data.project && S.data.project.citationStyle === 'apa'
       // 与注释工具行同款：左「共 N 篇」短统计（详细计数与排序说明收进悬停 title）+ 右侧「添加引用」描边小钮
@@ -164,8 +174,10 @@
       const hintText = apa
         ? tr('需处理项（文献池缺失 / 章节未分配）置顶，其余按全稿首次引用顺序排列（含正文与注释）；APA 导出参考文献由 CSL 按作者—年份排序。点条目跳到首次引用，点「展开全部」查看每一处。')
         : tr('需处理项（文献池缺失 / 章节未分配）置顶，其余按全稿首次引用顺序排列（含正文与注释），序号与 GB/T 7714 参考文献编号一致。点条目跳到首次引用，点「展开全部」查看每一处。')
-      const head = h('div', { class: 'wd-cite-summary', title: statsText + '。' + hintText },
-        h('span', { class: 'wd-comments-sum wd-cite-sum' }, `共 ${model.totalRefs} 篇`),
+      const q = String(opts.query || '').trim()
+      const entries = q ? model.entries.filter(e => bodyCiteEntryMatches(e, q)) : model.entries
+      const head = h('div', { class: 'wd-cite-summary', title: (q ? `搜索「${q}」：命中 ${entries.length} / ${model.totalRefs} 篇。` : '') + statsText + '。' + hintText },
+        h('span', { class: 'wd-comments-sum wd-cite-sum' }, q ? `${entries.length} / ${model.totalRefs} 篇` : `共 ${model.totalRefs} 篇`),
         model.issueCount > 0
           ? h('button', {
             class: 'wd-mat-tab-warn wd-cite-sum-warn', type: 'button',
@@ -184,6 +196,7 @@
       if (!model.entries.length) {
         return [head, emptyState({ compact: true, icon: 'book', title: tr('全稿还没有引用文献'), hint: tr('在正文输入 [[ 或 @ 选择要引用的文献，正文或注释中的引用都会自动列在这里。') })]
       }
+      if (q && !entries.length) return [head, paneSearchEmptyBlock('引用文献', q, opts.onClearSearch)]
       const jumpFirst = e => {
         const first = e.firstOccurrence
         if (!first) return
@@ -192,7 +205,7 @@
       }
       const needRows = []
       const restRows = []
-      model.entries.forEach(e => {
+      entries.forEach(e => {
         const ref = e.ref || {}
         const authors = e.missing ? '未收录到文献池' : refAuthorsLine(ref)
         const meta = e.missing
@@ -253,14 +266,14 @@
             h('span', { class: 'wd-cite-no' }, String(e.refNo)),
             h('span', { class: 'wd-cite-main' },
               h('span', { class: 'wd-cite-titleline' },
-                h('span', { class: 'wd-cite-title' }, e.missing ? `未收录文献：${e.key}` : (ref.title || e.key)),
+                h('span', { class: 'wd-cite-title' }, paneSearchMarkChildren(e.missing ? `未收录文献：${e.key}` : (ref.title || e.key), q)),
                 e.missing ? h('span', { class: 'wd-cite-badge is-missing' }, '文献池缺失') : null,
                 e.unassignedChapters.length ? h('span', { class: 'wd-cite-badge is-unassigned', title: '这些章节限定了可引文献，但未把这篇加入范围' }, `${e.unassignedChapters.length} 节未分配`) : null,
                 e.commentCount ? h('span', { class: 'wd-cite-badge is-note', title: '该文献在注释中也被引用' }, `注释 ${e.commentCount}`) : null,
               ),
-              h('span', { class: 'wd-cite-meta' }, meta),
+              h('span', { class: 'wd-cite-meta' }, paneSearchMarkChildren(meta, q)),
               h('span', { class: 'wd-cite-chapters' },
-                h('span', { class: 'wd-cite-chapnames' }, chaps),
+                h('span', { class: 'wd-cite-chapnames' }, paneSearchMarkChildren(chaps, q)),
                 h('span', { class: 'wd-cite-count' }, countText),
               ),
             ),
@@ -284,6 +297,7 @@
         )
         ;(need ? needRows : restRows).push(rowNode)
       })
+      if (q) return [head, h('div', { class: 'wd-cite-list wd-cite-search-list' }, ...needRows, ...restRows)]
       const out = [head]
       if (needRows.length) {
         out.push(h('div', { class: 'wd-cite-group' },

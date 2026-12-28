@@ -66,8 +66,11 @@ function boardPoolCol() {
       if (kind === 'chats') {
         S.transient.boardPoolEls = { kind: 'chats', list: listEl, count: countEl, key, canDrop }
         { try { libChatsEnsureLoaded() } catch { /* ignore */ } }
-        const search = h('input', { class: 'wd-input', placeholder: '筛选对话（标题 / 消息内容）…', value: S.ui.boardChatFilter || '', 'data-focus-key': 'filter-board-chats' })
-        search.addEventListener('input', () => { S.ui.boardChatFilter = search.value; boardPaintPool() })
+        const bar = paneSearchBar({
+          value: S.ui.boardChatFilter || '', focusKey: 'filter-board-chats',
+          placeholder: '搜索对话标题 / 内容…', ariaLabel: '搜索对话',
+          setValue: v => { S.ui.boardChatFilter = v }, onChange: () => boardPaintPool(),
+        })
         const scopeSel = libSelect([['all', '全部对话'], ['starred', '已星标'], ['chapter', '章节'], ['full', '全稿'], ['material', '素材'], ['project', '项目']], S.ui.boardChatScope || 'all', '按对象筛选对话', v => { S.ui.boardChatScope = v; boardPaintPool() })
         const col = h('section', {
           class: 'wd-org-pool wd-board-side', 'aria-label': '素材 · 对话', dataset: { boardPoolKind: 'chats' },
@@ -75,7 +78,10 @@ function boardPoolCol() {
         },
           head('范围：全项目有效对话（可拖进规划稿插入对话链接）', '全项目'),
           typeSeg,
-          h('div', { class: 'wd-left-tools' }, search, scopeSel),
+          h('div', { class: 'wd-left-tools wd-pool-tools' },
+            h('div', { class: 'wd-pool-filterrow' }, scopeSel),
+            bar.root,
+          ),
           listEl,
         )
         boardPaintPool()
@@ -100,7 +106,11 @@ function boardPoolCol() {
         return col
       }
 
-      const search = h('input', { class: 'wd-input', placeholder: '筛选笔记（标题 / 内容 / 标签）…', value: S.ui.noteFilter, 'data-focus-key': 'filter-notes' })
+      const searchBar = paneSearchBar({
+        value: S.ui.noteFilter || '', focusKey: 'filter-notes',
+        placeholder: '搜索笔记标题 / 正文 / 标签…', ariaLabel: '搜索我的笔记',
+        setValue: v => { S.ui.noteFilter = v }, onChange: () => { scheduleNoteSearch(S.ui.noteFilter); boardPaintPool() },
+      })
       const scopeBtn = h('button', {
         class: 'wd-btn wd-btn-sm wd-pool-scope-btn', type: 'button', dataset: { boardNoteScopeBtn: '1' },
         'aria-haspopup': 'menu', 'aria-expanded': 'false',
@@ -114,7 +124,6 @@ function boardPoolCol() {
       }, ic('select', 13), tr('筛选'), filterBadge, ic('down', 11))
       const sortSel = libSelect([['updated', '最近更新'], ['title', '标题'], ['page', '页码']], S.ui.noteSort, '排序', v => { S.ui.noteSort = v; boardPaintPool() })
       S.transient.boardPoolEls = { kind: 'notes', list: listEl, count: countEl, key, canDrop, paintTools: () => paintBoardNoteTools(scopeBtn, filterBadge, key) }
-      search.addEventListener('input', () => { S.ui.noteFilter = search.value; scheduleNoteSearch(search.value); boardPaintPool() })
       const col = h('section', {
         class: 'wd-org-pool wd-board-side', 'aria-label': '素材 · 我的笔记', dataset: { boardPoolKind: 'notes' },
         style: { width: paneWidthPx('right') + 'px', flexBasis: paneWidthPx('right') + 'px' },
@@ -122,8 +131,8 @@ function boardPoolCol() {
         head('范围：全部章节（所有章节可用的素材）', '全部章节'),
         typeSeg,
         h('div', { class: 'wd-left-tools wd-pool-tools' },
-          search,
           h('div', { class: 'wd-pool-filterrow' }, scopeBtn, filterBtn, sortSel),
+          searchBar.root,
         ),
         listEl,
       )
