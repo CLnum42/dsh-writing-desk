@@ -314,13 +314,25 @@
       const n = Number(side === 'left' ? ui.leftW : ui.rightW)
       return isFinite(n) && n > 0 ? n : AW_STUDIO_COL_DEFAULT[side]
     }
-    /** 某一侧栏可拖到的最大宽度：另一侧收起时放宽到「扣掉留白与栏距后的一半」，与中栏等宽对照。 */
+    /** 某一侧栏可拖到的最大宽度：另一侧收起时放宽到「扣掉留白与两条栏缝后的一半」，与中栏等宽对照。
+     *  栏间距为「左栏 margin-right 10 + 中栏 / 右栏左右 margin 各 10」，每条缝实占 2×AW_STUDIO_GAP。 */
     function assistantStudioColMax(side, otherOpen, otherW, W) {
       const vw = W || assistantStudioViewportW()
       const inner = Math.max(320, vw - AW_STUDIO_PAD)
-      const half = Math.max(AW_STUDIO_COL_MIN[side], Math.floor((inner - AW_STUDIO_GAP) / 2))
+      const half = Math.max(AW_STUDIO_COL_MIN[side], Math.floor((inner - 2 * AW_STUDIO_GAP) / 2))
       if (!otherOpen) return half
-      return Math.max(AW_STUDIO_COL_MIN[side], Math.min(half, inner - otherW - 2 * AW_STUDIO_GAP - AW_STUDIO_MID_MIN))
+      return Math.max(AW_STUDIO_COL_MIN[side], Math.min(half, inner - otherW - 4 * AW_STUDIO_GAP - AW_STUDIO_MID_MIN))
+    }
+    /** 把当前两栏偏好按现有工作台几何夹紧后写回 CSS 变量（不重绘 DOM，保留输入框草稿）。 */
+    function applyAssistantStudioWidths(wrap) {
+      if (!wrap) return
+      const leftOn = assistantStudioColOpen('left')
+      const rightOn = assistantStudioColOpen('right')
+      const vw = wrap.clientWidth || assistantStudioViewportW()
+      const leftW = assistantStudioColWidth('left', leftOn, rightOn, vw)
+      const rightW = assistantStudioColWidth('right', leftOn, rightOn, vw)
+      wrap.style.setProperty('--wd-aw-st-left-w', leftW + 'px')
+      wrap.style.setProperty('--wd-aw-st-right-w', rightW + 'px')
     }
     function assistantStudioColWidth(side, leftOn, rightOn, W) {
       const pref = assistantStudioColPref(side)
@@ -353,10 +365,11 @@
       const otherW = otherOpen ? assistantStudioColWidth(otherSide, leftOn, rightOn, vw) : 0
       const min = AW_STUDIO_COL_MIN[side]
       const max = assistantStudioColMax(side, otherOpen, otherW, vw)
-      const padHalf = AW_STUDIO_PAD / 2
+      // 指针落在栏缝中线（工作区留白 12 + 两侧各 10 的栏距一半）
+      const seamOffset = AW_STUDIO_PAD / 2 + AW_STUDIO_GAP
       document.body.classList.add('wd-col-resizing')
       const onMove = ev => {
-        const raw = side === 'left' ? ev.clientX - rect.left - padHalf : rect.right - ev.clientX - padHalf
+        const raw = side === 'left' ? ev.clientX - rect.left - seamOffset : rect.right - ev.clientX - seamOffset
         const w = Math.round(Math.max(min, Math.min(max, raw)))
         if (side === 'left') S.ui.awStudio.leftW = w
         else S.ui.awStudio.rightW = w
@@ -367,11 +380,36 @@
         window.removeEventListener('pointerup', onUp)
         window.removeEventListener('pointercancel', onUp)
         document.body.classList.remove('wd-col-resizing')
+        applyAssistantStudioWidths(wrap)
         saveAssistantStudioWidths()
       }
       window.addEventListener('pointermove', onMove)
       window.addEventListener('pointerup', onUp)
       window.addEventListener('pointercancel', onUp)
+    }
+
+    /** 双击栏缝复位该侧默认宽度（与四步骤分隔条双击复位同一口径），不整页重绘。 */
+    function resetAssistantStudioColWidth(side) {
+      if (side !== 'left' && side !== 'right') return
+      S.ui.awStudio[side === 'left' ? 'leftW' : 'rightW'] = AW_STUDIO_COL_DEFAULT[side]
+      saveAssistantStudioWidths()
+      const wrap = rootEl && rootEl.querySelector ? rootEl.querySelector('[data-assistant-studio]') : null
+      applyAssistantStudioWidths(wrap)
+    }
+
+    /** 全屏工作台整条栏缝的拖拽热区：从顶到底覆盖左右栏与中栏之间的留白，悬停 / 双击 / 按住拖动与四步骤分隔条一致。
+     *  边界把手（.wd-aw-st-edge）是它的兄弟节点，z-index 更高，按住把手拖动仍走同一套位移阈值判定。 */
+    function assistantStudioSplit(side) {
+      const name = side === 'left' ? tr('对话列表') : tr('来源列表')
+      return h('div', {
+        class: 'wd-aw-st-split is-' + side,
+        role: 'separator',
+        'aria-orientation': 'vertical',
+        'aria-label': tr('拖动调整{pane}宽度', { pane: name }),
+        title: tr('拖动调整{pane}宽度（最宽至窗口约一半）；双击恢复默认 {def}px', { pane: name, def: AW_STUDIO_COL_DEFAULT[side] }),
+        onPointerdown: e => startAssistantStudioColResize(e, side),
+        onDblclick: () => resetAssistantStudioColWidth(side),
+      })
     }
 
     /** 全屏工作台边界把手：与 ② 大纲 / ④ 全稿同一枚 `.wd-pane-edge`（开时骑在栏间留白上、收起后贴工作区边缘，chevron 随状态反向）。
@@ -467,7 +505,9 @@
         h('div', { class: 'wd-aw-st-body' },
           narrow
             ? (col === 'left' ? leftCol : col === 'right' ? rightCol : assistantStudioCenter(session, ws, object))
-            : [leftCol, assistantStudioCenter(session, ws, object), rightCol, assistantStudioEdge('left'), assistantStudioEdge('right')],
+            : [leftCol, assistantStudioCenter(session, ws, object), rightCol,
+                assistantStudioSplit('left'), assistantStudioSplit('right'),
+                assistantStudioEdge('left'), assistantStudioEdge('right')],
         ),
       )
       assistantV2WireListScroll()

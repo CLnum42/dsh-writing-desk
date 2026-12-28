@@ -2162,6 +2162,13 @@ html[lang="en"] .wd-modal textarea { font-family: -apple-system, BlinkMacSystemF
 .wd-aw-st-body > .wd-pane-edge.is-right { right: calc(var(--wd-aw-st-right-w) + var(--wd-s-u5)); }
 .wd-aw-st.is-left-off .wd-aw-st-body > .wd-pane-edge.is-left { left: var(--wd-s-1); }
 .wd-aw-st.is-right-off .wd-aw-st-body > .wd-pane-edge.is-right { right: var(--wd-s-1); }
+/* 整条栏缝拖拽热区：从顶到底覆盖栏间 20px 留白的中线，悬停显细强调线，双击复位（与四步骤 .wd-split 同一口径） */
+.wd-aw-st-split { position: absolute; top: 0; bottom: 0; width: var(--wd-s-4); z-index: 6; cursor: col-resize; touch-action: none; }
+.wd-aw-st-split.is-left { left: calc(var(--wd-aw-st-left-w) + var(--wd-s-3) + var(--wd-s-u5)); margin-left: calc(-1 * var(--wd-s-2)); }
+.wd-aw-st-split.is-right { right: calc(var(--wd-aw-st-right-w) + var(--wd-s-3) + var(--wd-s-u5)); margin-right: calc(-1 * var(--wd-s-2)); }
+.wd-aw-st-split::after { content: ''; position: absolute; top: 0; bottom: 0; left: 50%; width: 2px; transform: translateX(-50%); background: var(--wd-accent); opacity: 0; transition: opacity var(--wd-dur) var(--wd-ease); }
+.wd-aw-st-split:hover::after { opacity: .55; }
+.wd-aw-st.is-left-off .wd-aw-st-split.is-left, .wd-aw-st.is-right-off .wd-aw-st-split.is-right { display: none; }
 /* 窄窗：单栏（顶条分段切换），唯一一栏撑满、不留栏距 */
 .wd-aw-st.is-narrow .wd-aw-st-body { padding: var(--wd-s-2); }
 .wd-aw-st.is-narrow .wd-aw-st-left, .wd-aw-st.is-narrow .wd-aw-st-right, .wd-aw-st.is-narrow .wd-aw-st-mid { flex: 1 1 auto; width: auto; margin: 0; transition: none; }

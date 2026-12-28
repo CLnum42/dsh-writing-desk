@@ -2970,6 +2970,8 @@ export const I18N_EN = {
   '拖动调整{pane}宽度（最宽至窗口约一半）；双击恢复默认 {def}px': 'Drag to resize {pane} (up to about half the window); double-click to reset to {def}px',
   '正在读取…': 'Loading…',
   '近 30 天写作趋势': 'Writing trend, last 30 days',
+  '对话列表': 'Conversations',
+  '来源列表': 'Sources',
 }
 
 /* 动态文本模式：用于尚未显式 t() 的拼接文案（translateText / t 回退时按顺序匹配）。 */

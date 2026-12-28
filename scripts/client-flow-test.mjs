@@ -8867,6 +8867,20 @@ function cardsBeforeProjects(home) {
       && String(host.querySelector('.wd-aw-st-edge.is-left').title).includes('收起对话列表')
       && String(host.querySelector('.wd-aw-st-edge.is-right').title).includes('收起来源列表'))
   {
+    // 左右栏整条栏缝都是拖拽热区（与四步骤 .wd-split 同一口径），不只边界把手那一小段可拖
+    const sl = host.querySelector('.wd-aw-st-split.is-left')
+    const sr = host.querySelector('.wd-aw-st-split.is-right')
+    check('P1：助手工作台左右栏缝有独立整高拖拽热区（role=separator + 悬停 / 双击复位提示，与把手同属 wd-aw-st-body）',
+      !!sl && !!sr
+        && sl.parentElement.classList.contains('wd-aw-st-body')
+        && sr.parentElement.classList.contains('wd-aw-st-body')
+        && sl.getAttribute('role') === 'separator' && sr.getAttribute('role') === 'separator'
+        && String(sl.title || '').includes('拖动调整对话列表宽度')
+        && String(sr.title || '').includes('拖动调整来源列表宽度')
+        && String(sl.title || '').includes('双击恢复默认')
+        && !sl.classList.contains('wd-pane-edge') && !sr.classList.contains('wd-pane-edge'))
+  }
+  {
     // 左右栏边界把手：与 ② 大纲 / ④ 全稿同一枚 .wd-pane-edge；开合只切 DOM 类（不整页 render），输入框节点与草稿不丢
     const wrapEl = host.querySelector('[data-assistant-studio]')
     const leftEdge = host.querySelector('.wd-aw-st-edge.is-left')
