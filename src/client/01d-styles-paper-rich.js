@@ -1036,12 +1036,8 @@ button.wd-side-issue-btn:focus-visible { outline: 2px solid var(--wd-accent-ring
 .wd-root[data-narrow] .wd-lib-body.notes3.nav-drawer-open > .wd-note-nav { display: flex !important; }
 .wd-root[data-narrow] .wd-lib-body.notes3.right-collapsed > .wd-lib-right { display: none; }
 .wd-root[data-narrow="2"] .wd-lib-body.notes3 > .wd-left-col { flex: 1 1 auto; }
-/* 统一分隔条：默认极淡握柄，悬停高亮，双击复位（骑上边界把手后握柄让位，见 01a .wd-split.has-edge） */
-.wd-split { flex: none; width: 6px; margin-left: calc(-1 * var(--wd-s-u3)); margin-right: calc(-1 * var(--wd-s-u3)); cursor: col-resize; }
-.wd-split::after { content: ''; position: absolute; top: 50%; left: 2px; width: 2px; height: 26px; margin-top: calc(-1 * var(--wd-s-u13)); border-radius: 2px; background: var(--wd-border-soft); opacity: .55; transition: var(--wd-t); }
-.wd-split:hover::after, .wd-split:active::after, body.wd-col-resizing .wd-split::after { opacity: 1; height: 42px; margin-top: calc(-1 * var(--wd-s-u21)); background: var(--wd-accent); }
-/* 边界把手骑在分隔条上时，把手在拖拽 / 悬停时提亮（握柄已让位） */
-.wd-split:hover > .wd-pane-edge, .wd-split:active > .wd-pane-edge, body.wd-col-resizing .wd-split > .wd-pane-edge { opacity: 1; color: var(--wd-accent); border-color: var(--wd-border); }
+/* 分隔条的主体视觉（整高强调线）统一在 01a-styles.js 的「可拖栏缝统一视觉」里维护 */
+.wd-split:hover > .wd-pane-edge, .wd-split:active > .wd-pane-edge, .wd-split.is-resizing > .wd-pane-edge, body.wd-col-resizing .wd-split > .wd-pane-edge { opacity: 1; color: var(--wd-accent); border-color: var(--wd-border); }
 
 /* #17 专注模式 2.1：覆盖侧栏；无竖轨（两侧把手复用 01a 的 .wd-pane-edge，专注时贴工作区边缘） */
 .wd-focus-overlay { position: absolute; inset: 0; z-index: 34; display: flex; align-items: stretch; }
@@ -1225,8 +1221,6 @@ button.wd-ac-issue-main:focus-visible { outline: 2px solid var(--wd-accent-ring)
 .wd-aw-sheet { position: relative; z-index: 1; width: min(460px, 96vw); height: 100%; display: flex; flex-direction: column; background: var(--wd-bg); border-left: 1px solid var(--wd-border); box-shadow: var(--wd-shadow-drawer); color: var(--wd-text); font-size: var(--wd-fs-ui); }
 /* 覆盖层助手面板左缘的拖宽手柄（停靠形态用 .wd-split-ai） */
 .wd-aw-resize { position: absolute; z-index: 4; top: 0; bottom: 0; left: -5px; width: 10px; cursor: col-resize; touch-action: none; }
-.wd-aw-resize::after { content: ''; position: absolute; top: 0; bottom: 0; left: 4px; width: 2px; background: transparent; transition: var(--wd-t); }
-.wd-aw-resize:hover::after, .wd-aw-resize:focus-visible::after, body.wd-col-resizing .wd-aw-resize::after { background: var(--wd-accent); }
 .wd-aw-resize:focus-visible { outline: none; }
 .wd-split-ai:focus-visible { outline: none; }
 .wd-split-ai:focus-visible::after { background: var(--wd-accent); opacity: 1; }
@@ -2162,12 +2156,10 @@ html[lang="en"] .wd-modal textarea { font-family: -apple-system, BlinkMacSystemF
 .wd-aw-st-body > .wd-pane-edge.is-right { right: calc(var(--wd-aw-st-right-w) + var(--wd-s-u5)); }
 .wd-aw-st.is-left-off .wd-aw-st-body > .wd-pane-edge.is-left { left: var(--wd-s-1); }
 .wd-aw-st.is-right-off .wd-aw-st-body > .wd-pane-edge.is-right { right: var(--wd-s-1); }
-/* 整条栏缝拖拽热区：从顶到底覆盖栏间 20px 留白的中线，悬停显细强调线，双击复位（与四步骤 .wd-split 同一口径） */
+/* 整条栏缝拖拽热区：从顶到底覆盖栏间 20px 留白的中线，强调线视觉与四步骤共用 01a「可拖栏缝统一视觉」 */
 .wd-aw-st-split { position: absolute; top: 0; bottom: 0; width: var(--wd-s-4); z-index: 6; cursor: col-resize; touch-action: none; }
 .wd-aw-st-split.is-left { left: calc(var(--wd-aw-st-left-w) + var(--wd-s-3) + var(--wd-s-u5)); margin-left: calc(-1 * var(--wd-s-2)); }
 .wd-aw-st-split.is-right { right: calc(var(--wd-aw-st-right-w) + var(--wd-s-3) + var(--wd-s-u5)); margin-right: calc(-1 * var(--wd-s-2)); }
-.wd-aw-st-split::after { content: ''; position: absolute; top: 0; bottom: 0; left: 50%; width: 2px; transform: translateX(-50%); background: var(--wd-accent); opacity: 0; transition: opacity var(--wd-dur) var(--wd-ease); }
-.wd-aw-st-split:hover::after { opacity: .55; }
 .wd-aw-st.is-left-off .wd-aw-st-split.is-left, .wd-aw-st.is-right-off .wd-aw-st-split.is-right { display: none; }
 /* 窄窗：单栏（顶条分段切换），唯一一栏撑满、不留栏距 */
 .wd-aw-st.is-narrow .wd-aw-st-body { padding: var(--wd-s-2); }

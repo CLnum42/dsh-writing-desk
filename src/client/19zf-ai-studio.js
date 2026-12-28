@@ -367,6 +367,8 @@
       const max = assistantStudioColMax(side, otherOpen, otherW, vw)
       // 指针落在栏缝中线（工作区留白 12 + 两侧各 10 的栏距一半）
       const seamOffset = AW_STUDIO_PAD / 2 + AW_STUDIO_GAP
+      const seam = wrap.querySelector('.wd-aw-st-split.is-' + side)
+      if (seam) seam.classList.add('is-resizing')
       document.body.classList.add('wd-col-resizing')
       const onMove = ev => {
         const raw = side === 'left' ? ev.clientX - rect.left - seamOffset : rect.right - ev.clientX - seamOffset
@@ -379,6 +381,7 @@
         window.removeEventListener('pointermove', onMove)
         window.removeEventListener('pointerup', onUp)
         window.removeEventListener('pointercancel', onUp)
+        if (seam) seam.classList.remove('is-resizing')
         document.body.classList.remove('wd-col-resizing')
         applyAssistantStudioWidths(wrap)
         saveAssistantStudioWidths()

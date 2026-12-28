@@ -364,6 +364,9 @@
         max = Math.max(lim.min, Math.min(lim.max, maxByBudget))
       }
       try { if (e.currentTarget && e.currentTarget.setPointerCapture && e.pointerId !== undefined) e.currentTarget.setPointerCapture(e.pointerId) } catch { /* ignore */ }
+      const seam = (e.currentTarget && e.currentTarget.closest && e.currentTarget.closest('.wd-split'))
+        || (rootEl && rootEl.querySelector && rootEl.querySelector('.wd-split-' + side))
+      if (seam) seam.classList.add('is-resizing')
       document.body.classList.add('wd-col-resizing')
       const onMove = ev => {
         const raw = side === 'left' ? ev.clientX - rect.left : rect.right - ev.clientX
@@ -377,6 +380,7 @@
         window.removeEventListener('pointermove', onMove)
         window.removeEventListener('pointerup', onUp)
         window.removeEventListener('pointercancel', onUp)
+        if (seam) seam.classList.remove('is-resizing')
         document.body.classList.remove('wd-col-resizing')
         if (side === 'ai') commitAiWidth()
         else commitPaneWidth(side)
@@ -408,6 +412,7 @@
       const min = ASSISTANT_OVERLAY_LIMITS.min
       const max = Math.max(min, Math.min(ASSISTANT_OVERLAY_LIMITS.max, Math.round(vw * 0.96)))
       try { if (handle.setPointerCapture && e.pointerId !== undefined) handle.setPointerCapture(e.pointerId) } catch { /* ignore */ }
+      if (handle && handle.classList) handle.classList.add('is-resizing')
       document.body.classList.add('wd-col-resizing')
       const onMove = ev => {
         const w = Math.round(Math.max(min, Math.min(max, vw - ev.clientX)))
@@ -418,6 +423,7 @@
         window.removeEventListener('pointermove', onMove)
         window.removeEventListener('pointerup', onUp)
         window.removeEventListener('pointercancel', onUp)
+        if (handle && handle.classList) handle.classList.remove('is-resizing')
         document.body.classList.remove('wd-col-resizing')
         commitAiWidth()
       }

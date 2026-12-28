@@ -283,10 +283,8 @@ ${WD_DARK_SCOPE} {${WD_DARK_TOKENS}}
 .wd-pane-edge:hover, .wd-pane-edge:focus-visible { opacity: 1; color: var(--wd-accent); border-color: var(--wd-border); }
 .wd-pane-edge:focus-visible { outline: 2px solid var(--wd-accent); outline-offset: 1px; }
 .wd-pane-edge .wd-ic { display: inline-flex; }
-/* 骑在分隔条上：居中于分隔条；分隔条自身的握柄在有把手时让位 */
+/* 骑在分隔条上：居中于分隔条；栏缝蓝线与把手并存（悬停 / 拖动时同一套视觉） */
 .wd-split > .wd-pane-edge { left: 50%; margin-left: calc(-1 * var(--wd-s-3)); }
-.wd-split.has-edge::after { opacity: 0; }
-.wd-split.has-edge:hover::after, .wd-split.has-edge:active::after, body.wd-col-resizing .wd-split.has-edge::after { opacity: 0; }
 /* 贴工作区边缘（栏收起 / 专注模式 / 素材页窄窗抽屉） */
 .wd-ws > .wd-pane-edge.is-left, .wd-org > .wd-pane-edge.is-left, .wd-lib-body > .wd-pane-edge.is-left { left: 4px; }
 .wd-ws > .wd-pane-edge.is-right, .wd-org > .wd-pane-edge.is-right, .wd-lib-body > .wd-pane-edge.is-right { right: 4px; }
@@ -572,8 +570,15 @@ button.wd-card:focus-visible { outline: none; border-color: var(--wd-accent); bo
 .wd-org-row:hover .wd-drag-handle { opacity: .9; }
 .wd-org-row.dragging .wd-drag-handle { cursor: grabbing; color: var(--wd-accent); opacity: 1; }
 .wd-split { flex: none; width: 6px; margin-left: calc(-1 * var(--wd-s-u3)); margin-right: calc(-1 * var(--wd-s-u3)); position: relative; z-index: 6; cursor: col-resize; touch-action: none; }
-.wd-split::after { content: ''; position: absolute; top: 0; bottom: 0; left: 2px; width: 2px; background: transparent; transition: var(--wd-t); }
-.wd-split:hover::after, .wd-split:active::after, body.wd-col-resizing .wd-split::after { background: var(--wd-accent); }
+/* 可拖栏缝统一视觉（四步骤 .wd-split / 助手工作台 .wd-aw-st-split / 覆盖层助手 .wd-aw-resize）：
+   整高 2px 强调线，默认透明，悬停 / 键盘聚焦 / 拖动中（.is-resizing）显现；不得在骑上边界把手时隐藏 */
+.wd-split::after, .wd-aw-st-split::after, .wd-aw-resize::after { content: ''; position: absolute; top: 0; bottom: 0; width: 2px; background: var(--wd-accent); opacity: 0; transition: opacity var(--wd-dur) var(--wd-ease); pointer-events: none; }
+.wd-split::after { left: 2px; }
+.wd-aw-st-split::after { left: 50%; transform: translateX(-50%); }
+.wd-aw-resize::after { left: 4px; }
+.wd-split:hover::after, .wd-split:focus-visible::after, .wd-split.is-resizing::after,
+.wd-aw-st-split:hover::after, .wd-aw-st-split:focus-visible::after, .wd-aw-st-split.is-resizing::after,
+.wd-aw-resize:hover::after, .wd-aw-resize:focus-visible::after, .wd-aw-resize.is-resizing::after { opacity: .55; }
 body.wd-col-resizing { cursor: col-resize; user-select: none; -webkit-user-select: none; }
 body.wd-col-resizing iframe, body.wd-col-resizing textarea { pointer-events: none; }
 .wd-editor-split { flex: 1; min-height: 0; display: flex; gap: var(--wd-s-3); }

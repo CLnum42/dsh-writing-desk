@@ -461,7 +461,12 @@ check('CRLF 换行也能切出 2 块', crlf.length === 2 && crlf[0].text === 'a\
       && /\.wd-pane-edge \{[^}]*width: 24px; height: 44px;[^}]*border-radius: 999px/.test(read('01a-styles.js'))
       && /\.wd-pane-edge::before \{[^}]*top: -2px; right: -2px; bottom: -2px; left: -2px/.test(read('01a-styles.js'))
       && !/\.wd-pane-edge\.on\b|\.wd-pane-edge\[aria-pressed/.test(read('01a-styles.js') + read('01d-styles-paper-rich.js'))
-      && /\.wd-split\.has-edge::after \{ opacity: 0; \}/.test(read('01a-styles.js'))
+      // 可拖栏缝统一视觉：四步骤 / 助手工作台 / 覆盖层助手共用整高强调线，悬停 / 聚焦 / 拖动中显现，骑把手时不再隐藏
+      && /\.wd-split::after, \.wd-aw-st-split::after, \.wd-aw-resize::after \{[^}]*top: 0; bottom: 0;[^}]*background: var\(--wd-accent\); opacity: 0;/.test(read('01a-styles.js'))
+      && /\.wd-split:hover::after, \.wd-split:focus-visible::after, \.wd-split\.is-resizing::after/.test(read('01a-styles.js'))
+      && !/\.wd-split\.has-edge[^{]*::after/.test(read('01a-styles.js') + read('01d-styles-paper-rich.js'))
+      && /seam\.classList\.add\('is-resizing'\)/.test(read('19i-pane-resize.js'))
+      && /seam\.classList\.add\('is-resizing'\)/.test(read('19zf-ai-studio.js'))
       // 中栏工具栏与清单栏头两端不再放开关
       && !/renderPaneEdge|renderPaneToggle/.test(read('19q-editor-chrome.js') + read('19na-board-plan-rich.js'))
       && !/navToggle|libLeftPaneEdge|libRightPaneEdge/.test(read('19e1-render-library.js') + read('19e2-render-library.js') + read('19e3-render-library.js') + read('19ze1-library-chats.js'))

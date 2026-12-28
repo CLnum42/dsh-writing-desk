@@ -202,7 +202,7 @@
   /* P4：统一 140ms 过渡在「减少动效」下一律关掉（含 body 上的浮层：菜单 / 浮层 / 吐司） */
   .wd-overlay, .wd-root *, .wd-root *::before, .wd-root *::after,
   .wd-overlay *, .wd-menu *, .wd-toasts *, .wd-citepicker *, .wd-selbar *, .wd-aipop *, .wd-rich-cite-pop *, .wd-inline-cite *, .wd-comment-cite-pop *, .wd-comment-pop *, .wd-table-menu *, .wd-rich-tool-menu *, .wd-drop-hint *, .wd-ref-peek * { transition-duration: 1ms !important; animation-duration: 1ms !important; }
-  .wd-mat-rowacts, .wd-gutter-dot, .wd-bd-para, .wd-selbar, .wd-aipop, .wd-node-menu, .wd-split::after, .wd-pane-edge, .wd-drop-caret { transition: none !important; animation: none !important; }
+  .wd-mat-rowacts, .wd-gutter-dot, .wd-bd-para, .wd-selbar, .wd-aipop, .wd-node-menu, .wd-split::after, .wd-aw-st-split::after, .wd-aw-resize::after, .wd-pane-edge, .wd-drop-caret { transition: none !important; animation: none !important; }
 }
 /* 窄窗口（data-narrow）：段落槽与镜像层跟着收窄；工具条输入框不超出视口 */
 .wd-root[data-narrow] .wd-draft, .wd-root[data-narrow] .wd-paper-mirror { padding-left: var(--wd-s-5); padding-right: var(--wd-s-5); }
