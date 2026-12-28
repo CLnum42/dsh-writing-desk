@@ -282,10 +282,10 @@
       const m = model || buildBodyCitationsModel()
       const refsN = m.totalRefs
       const issueN = clientIssues().total
-      const btn = (key, label, n, showZero, extra) => h('button', {
+      const btn = (key, label, n, showZero, extra, title) => h('button', {
         class: 'wd-mat-tab' + (tab === key ? ' on' : ''),
         type: 'button', role: 'tab', 'aria-selected': String(tab === key),
-        dataset: { bodyRightTab: key },
+        dataset: { bodyRightTab: key }, title: title || null,
         onClick: () => {
           if (tab === key) return
           S.ui.bodyRightTab = key
@@ -295,10 +295,10 @@
         },
       }, h('span', null, label), (showZero || n > 0) ? h('span', { class: 'wd-mat-tab-n' }, String(n)) : null, extra || null)
       return h('div', { class: 'wd-mat-tabs wd-body-tabs', role: 'tablist', 'aria-label': tr('右栏：注释 / 引用') },
-        btn('comments', '注释', cN, true),
+        btn('comments', '注释', cN, true, null, tr('全稿注释：按章节分组')),
         btn('cites', '引用', refsN, false, issueN > 0
           ? h('span', { class: 'wd-mat-tab-warn', title: tr('{n} 处引用需处理：到项目总览「规范检查」统一处理', { n: issueN }) }, `⚠${issueN}`)
-          : null),
+          : null, bodyCiteSummaryTitle(m)),
       )
     }
 
@@ -314,46 +314,31 @@
         className: 'wd-side-head',
       })
       const tabs = renderBodyRightTabs(citeModel)
-      // 注释与引用页签共用同一结构：固定工具行（左短统计 + 右操作小钮）+ 紧贴列表上方的固定搜索行（有数据时显示）+ 独立滚动卡片列表
-      // 输入只局部更新工具行计数与列表节点，不重建搜索框，中文输入法组词与光标位置均不中断。
+      // 注释与引用页签共用同一结构：紧贴列表上方的固定「搜索框 + 操作按钮」一行（有数据时显示）+ 独立滚动卡片列表。
+      // 统计数字已由页签徽标承担，工具行不再重复「共 N 条 / 篇」；输入只局部重绘列表，不重建搜索框，中文组词与光标不中断。
       if (tab === 'cites') {
-        const tools = h('div', { class: 'wd-side-actionrow wd-rp-tools wd-rp-tools-cites' }, buildBodyCitationsBody(citeModel)[0])
         const scrollEl = h('div', { class: 'wd-rp-scroll', 'data-scroll-key': 'body-' + tab })
         const paintList = () => {
-          const parts = buildBodyCitationsBody(citeModel, { query: S.transient.bodyCiteQuery || '', onClearSearch: () => bar.clear() })
-          tools.innerHTML = ''
-          appendChildren(tools, parts.slice(0, 1))
           scrollEl.innerHTML = ''
-          appendChildren(scrollEl, parts.slice(1))
+          appendChildren(scrollEl, buildBodyCitationsBody(citeModel, { query: S.transient.bodyCiteQuery || '', onClearSearch: () => bar.clear() }))
         }
         const bar = paneSearchBar({
           value: S.transient.bodyCiteQuery || '', focusKey: 'filter-body-cites',
           placeholder: '搜索作者 / 标题 / 章节…', ariaLabel: '搜索全稿引用文献',
           setValue: v => { S.transient.bodyCiteQuery = v }, onChange: () => paintList(),
+          trailing: bodyCiteActionNodes(citeModel),
         })
         paintList()
         return [header, tabs, h('div', { class: 'wd-pane-body wd-rp-host wd-side-body' },
-          tools, citeModel.totalRefs ? bar.root : null, scrollEl)]
+          citeModel.totalRefs ? bar.root : null, scrollEl)]
       }
       const activeId = bodyActiveId() || (flat.length ? flat[0].node.id : null)
       let totalCm = 0
       for (const x of flat) totalCm += chapterCommentInfo(x.node).list.length
-      const countSpan = h('span', { class: 'wd-comments-sum', dataset: { rpBodyCommentSum: '1' } }, `共 ${totalCm} 条`)
-      const tools = h('div', { class: 'wd-side-actionrow wd-comments-summary wd-rp-tools' },
-        countSpan,
-        h('span', { class: 'grow' }),
-        h('button', {
-          class: 'wd-btn wd-btn-sm wd-rp-action wd-comment-add', type: 'button',
-          title: projectIsArchived() ? '项目已归档，当前为只读；取消归档后才能添加注释' : '在正文当前光标处插入注释标记（也可选中文字后用浮条「注释」）',
-          disabled: !activeId || projectIsArchived(),
-          onClick: () => { if (activeId) createCommentAtCurrentPosition(activeId) },
-        }, ic('plus', 12), '添加注释'),
-      )
       const scrollEl = h('div', { class: 'wd-rp-scroll', 'data-scroll-key': 'body-' + tab })
       const paintList = () => {
         const q = String(S.transient.bodyCommentQuery || '').trim()
         const view = buildBookCommentsView(q, () => bar.clear())
-        countSpan.textContent = q ? `${view.shown} / ${totalCm} 条` : `共 ${totalCm} 条`
         scrollEl.innerHTML = ''
         appendChildren(scrollEl, [view.el])
       }
@@ -361,10 +346,16 @@
         value: S.transient.bodyCommentQuery || '', focusKey: 'filter-body-comments',
         placeholder: '搜索注释 / 引文 / 章节…', ariaLabel: '搜索全稿注释',
         setValue: v => { S.transient.bodyCommentQuery = v }, onChange: () => paintList(),
+        trailing: [paneActionBtn({
+          label: '添加注释', icon: 'plus', className: 'wd-comment-add',
+          title: projectIsArchived() ? '项目已归档，当前为只读；取消归档后才能添加注释' : '在正文当前光标处插入注释标记（也可选中文字后用浮条「注释」）',
+          disabled: !activeId || projectIsArchived(),
+          onClick: () => { if (activeId) createCommentAtCurrentPosition(activeId) },
+        })],
       })
       paintList()
       return [header, tabs, h('div', { class: 'wd-pane-body wd-rp-host wd-side-body' },
-        tools, totalCm ? bar.root : null, scrollEl)]
+        totalCm ? bar.root : null, scrollEl)]
 
     }
 

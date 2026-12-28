@@ -196,29 +196,37 @@
       if (!total) {
         return h('div', { class: 'wd-rp-scroll', dataset: { scrollKey } }, emptyCommentsBlock(chapter.id))
       }
-      const countSpan = h('span', { dataset: { rpCommentSum: '1' } }, `共 ${total} 条`)
       const listHost = h('div', { class: 'wd-comments-list', dataset: { rpSearchList: 'mat-comments' } })
       const paintList = () => {
         const q = String(S.transient.matCommentQuery || '').trim()
         const shownNodes = commentListItems(chapter, chapterCommentInfo(chapter), q)
-        const shown = shownNodes.length
-        countSpan.textContent = q ? `${shown} / ${total} 条` : `共 ${total} 条`
         listHost.innerHTML = ''
-        if (shown) appendChildren(listHost, shownNodes)
+        if (shownNodes.length) appendChildren(listHost, shownNodes)
         else appendChildren(listHost, [paneSearchEmptyBlock('本节注释', q, () => bar.clear())])
       }
+      // 搜索框 + 右侧操作按钮同一行（与 ③ 大纲规划、④ 引用/注释一致）；总数已由页签徽标承担，不再重复「共 N 条」。
+      // 丢失正文标记的注释收成 ⚠N 徽标，悬停说明数量，详情在下方孤儿卡片的「插回正文」。
       const bar = paneSearchBar({
         value: S.transient.matCommentQuery || '', focusKey: 'filter-mat-comments',
         placeholder: '搜索本节注释 / 引文…', ariaLabel: '搜索本节注释或引文',
         setValue: v => { S.transient.matCommentQuery = v }, onChange: () => paintList(),
+        trailing: [
+          info.orphans.length
+            ? paneActWarn({
+              className: 'wd-comments-orphan-n', text: `⚠${info.orphans.length}`,
+              title: tr('{n} 条注释的正文标记已丢失，可在下方对应卡片点「插回正文」', { n: info.orphans.length }),
+            })
+            : null,
+          paneActionBtn({
+            label: '添加注释', icon: 'plus', className: 'wd-comment-add',
+            disabled: projectIsArchived(),
+            title: projectIsArchived() ? '项目已归档，当前为只读；取消归档后才能添加注释' : '在正文当前光标处插入注释标记',
+            onClick: () => createCommentAtCurrentPosition(chapter.id),
+          }),
+        ],
       })
-      const tools = h('div', { class: 'wd-comments-summary wd-comments-actionrow wd-rp-tools' },
-        h('span', null, countSpan, info.orphans.length ? h('span', { class: 'wd-comments-orphan-n' }, ` · ${info.orphans.length} 条标记已丢失`) : null),
-        h('span', { class: 'grow' }),
-        h('button', { class: 'wd-btn wd-btn-sm wd-rp-action wd-comment-add', type: 'button', disabled: projectIsArchived(), title: projectIsArchived() ? '项目已归档，当前为只读；取消归档后才能添加注释' : '在正文当前光标处插入注释标记', onClick: () => createCommentAtCurrentPosition(chapter.id) }, ic('plus', 12), '添加注释'),
-      )
       paintList()
-      return [tools, bar.root, h('div', { class: 'wd-rp-scroll', dataset: { scrollKey } }, listHost)]
+      return [bar.root, h('div', { class: 'wd-rp-scroll', dataset: { scrollKey } }, listHost)]
     }
 
     function bookCommentsCount() {

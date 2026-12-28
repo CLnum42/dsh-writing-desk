@@ -452,11 +452,10 @@ function planFindGoOutline(chapter) {
 
 function planFindBlock(chapter) {
   const f = planFindSync(chapter)
-  const editBtn = h('button', {
-    class: 'wd-btn wd-btn-sm wd-planfind-editbtn', type: 'button',
-    title: '去 ② 大纲编辑本节',
+  const editBtn = paneActionBtn({
+    label: '去 ② 编辑', className: 'wd-planfind-editbtn', title: '去 ② 大纲编辑本节',
     onClick: () => { planFindGoOutline(chapter) },
-  }, '去 ② 编辑')
+  })
   const bar = paneSearchBar({
     value: f.query || '', focusKey: 'plan-find', inputClass: 'wd-planfind-input',
     placeholder: '搜索本节规划 / 链接笔记…', ariaLabel: '搜索当前大纲规划',

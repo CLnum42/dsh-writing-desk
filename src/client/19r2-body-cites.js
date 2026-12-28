@@ -166,37 +166,53 @@
       ], q)
     }
 
-    function buildBodyCitationsBody(modelArg, opts = {}) {
-      const model = modelArg || buildBodyCitationsModel()
+    /** 引用页签的悬停说明：总篇数 / 正文与注释引用处数 / 需处理数 + 排序口径（可见工具行不再重复计数）。 */
+    function bodyCiteSummaryTitle(model) {
+      const m = model || { totalRefs: 0, totalBodyMarks: 0, totalCommentMarks: 0, issueCount: 0 }
+      const statsText = tr('全稿共引 {refs} 篇 · 正文 {body} 处 · 注释 {comments} 处 · {issues} 处需处理', { refs: m.totalRefs, body: m.totalBodyMarks, comments: m.totalCommentMarks, issues: m.issueCount })
       const apa = S.data.project && S.data.project.citationStyle === 'apa'
-      // 与注释工具行同款：左「共 N 篇」短统计（详细计数与排序说明收进悬停 title）+ 右侧「添加引用」描边小钮
-      const statsText = tr('全稿共引 {refs} 篇 · 正文 {body} 处 · 注释 {comments} 处 · {issues} 处需处理', { refs: model.totalRefs, body: model.totalBodyMarks, comments: model.totalCommentMarks, issues: model.issueCount })
       const hintText = apa
         ? tr('需处理项（文献池缺失 / 章节未分配）置顶，其余按全稿首次引用顺序排列（含正文与注释）；APA 导出参考文献由 CSL 按作者—年份排序。点条目跳到首次引用，点「展开全部」查看每一处。')
         : tr('需处理项（文献池缺失 / 章节未分配）置顶，其余按全稿首次引用顺序排列（含正文与注释），序号与 GB/T 7714 参考文献编号一致。点条目跳到首次引用，点「展开全部」查看每一处。')
+      return statsText + '。' + hintText
+    }
+
+    /** 引用搜索行右侧的操作节点：需处理警示徽标（可点去规范检查）+「+ 添加引用」。 */
+    function bodyCiteActionNodes(model) {
+      const out = []
+      if (model.issueCount > 0) {
+        out.push(paneActWarn({
+          className: 'wd-cite-sum-warn', text: `⚠${model.issueCount}`,
+          title: tr('{n} 处引用需处理，点击查看项目规范检查', { n: model.issueCount }),
+          onClick: () => openProjectOverview('checks'),
+        }))
+      }
+      out.push(paneActionBtn({
+        label: '添加引用', icon: 'plus', className: 'wd-cite-add',
+        title: tr('在正文当前光标处插入文献引用（也可在正文输入 [[ 或按 ⇧⌘K）'),
+        disabled: projectIsArchived(),
+        onClick: () => { if (!projectIsArchived()) openCitePickerAtCaret() },
+      }))
+      return out
+    }
+
+    function buildBodyCitationsBody(modelArg, opts = {}) {
+      const model = modelArg || buildBodyCitationsModel()
       const q = String(opts.query || '').trim()
       const entries = q ? model.entries.filter(e => bodyCiteEntryMatches(e, q)) : model.entries
-      const head = h('div', { class: 'wd-cite-summary', title: (q ? `搜索「${q}」：命中 ${entries.length} / ${model.totalRefs} 篇。` : '') + statsText + '。' + hintText },
-        h('span', { class: 'wd-comments-sum wd-cite-sum' }, q ? `${entries.length} / ${model.totalRefs} 篇` : `共 ${model.totalRefs} 篇`),
-        model.issueCount > 0
-          ? h('button', {
-            class: 'wd-mat-tab-warn wd-cite-sum-warn', type: 'button',
-            title: tr('{n} 处引用需处理，点击查看项目规范检查', { n: model.issueCount }),
-            onClick: () => openProjectOverview('checks'),
-          }, `⚠${model.issueCount}`)
-          : null,
-        h('span', { class: 'grow' }),
-        h('button', {
-          class: 'wd-btn wd-btn-sm wd-rp-action wd-cite-add', type: 'button',
-          title: tr('在正文当前光标处插入文献引用（也可在正文输入 [[ 或按 ⇧⌘K）'),
-          disabled: projectIsArchived() ? 'disabled' : null,
-          onClick: () => { if (!projectIsArchived()) openCitePickerAtCaret() },
-        }, ic('plus', 12), tr('添加引用')),
-      )
       if (!model.entries.length) {
-        return [head, emptyState({ compact: true, icon: 'book', title: tr('全稿还没有引用文献'), hint: tr('在正文输入 [[ 或 @ 选择要引用的文献，正文或注释中的引用都会自动列在这里。') })]
+        return [emptyState({
+          compact: true, icon: 'book', title: tr('全稿还没有引用文献'),
+          hint: tr('在正文输入 [[ 或 @ 选择要引用的文献，正文或注释中的引用都会自动列在这里。'),
+          action: paneActionBtn({
+            label: '添加引用', icon: 'plus', className: 'wd-cite-add',
+            title: tr('在正文当前光标处插入文献引用（也可在正文输入 [[ 或按 ⇧⌘K）'),
+            disabled: projectIsArchived(),
+            onClick: () => { if (!projectIsArchived()) openCitePickerAtCaret() },
+          }),
+        })]
       }
-      if (q && !entries.length) return [head, paneSearchEmptyBlock('引用文献', q, opts.onClearSearch)]
+      if (q && !entries.length) return [paneSearchEmptyBlock('引用文献', q, opts.onClearSearch)]
       const jumpFirst = e => {
         const first = e.firstOccurrence
         if (!first) return
@@ -297,8 +313,13 @@
         )
         ;(need ? needRows : restRows).push(rowNode)
       })
-      if (q) return [head, h('div', { class: 'wd-cite-list wd-cite-search-list' }, ...needRows, ...restRows)]
-      const out = [head]
+      if (q) {
+        return [h('div', {
+          class: 'wd-cite-list wd-cite-search-list',
+          title: tr('搜索「{q}」：命中 {shown} / {total} 篇', { q, shown: entries.length, total: model.totalRefs }),
+        }, ...needRows, ...restRows)]
+      }
+      const out = []
       if (needRows.length) {
         out.push(h('div', { class: 'wd-cite-group' },
           h('span', { class: 'wd-cite-group-t' }, tr('需处理 · {n} 处', { n: model.issueCount })),

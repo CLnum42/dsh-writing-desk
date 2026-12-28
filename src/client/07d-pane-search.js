@@ -217,3 +217,37 @@ function paneSearchEmptyBlock(noun, query, onClear, extraClass) {
     h('button', { class: 'wd-btn wd-btn-sm', type: 'button', dataset: { rpSearchReset: '1' }, onClick: () => { if (onClear) onClear() } }, tr('清空搜索')),
   )
 }
+
+/**
+ * 统一右栏「搜索框 + 操作按钮」一行的右侧操作按钮（与 ③ 大纲规划「去 ② 编辑」同款）：
+ * 与搜索框同高（--wd-ctl-h 30px）、浅底细边圆角、12px 字号；可带左侧图标与右侧计数徽标。
+ * opts: { label, icon, title, ariaLabel, className, dataset, disabled, active, badge, haspopup, onClick }
+ */
+function paneActionBtn(opts = {}) {
+  const o = opts || {}
+  return h('button', {
+    class: 'wd-btn wd-btn-sm wd-rp-actbtn' + (o.className ? ' ' + o.className : '') + (o.active ? ' is-on' : ''),
+    type: 'button', title: o.title || o.ariaLabel || o.label || '',
+    'aria-label': o.ariaLabel || o.label || undefined,
+    'aria-haspopup': o.haspopup || undefined, 'aria-expanded': o.haspopup ? 'false' : undefined,
+    dataset: o.dataset || undefined, disabled: o.disabled ? true : null,
+    onClick: e => { if (!o.disabled && typeof o.onClick === 'function') o.onClick(e) },
+  },
+    o.icon ? ic(o.icon, 12) : null,
+    h('span', { class: 'wd-rp-actbtn-t' }, o.label || ''),
+    o.badge != null && o.badge !== '' ? h('span', { class: 'wd-rp-actbtn-n' }, String(o.badge)) : null)
+}
+
+/** 统一右栏搜索行里的紧凑警示徽标（⚠N）：有 onClick 时是可点的排查入口，否则只作提示。 */
+function paneActWarn(opts = {}) {
+  const o = opts || {}
+  const props = {
+    class: 'wd-rp-actwarn' + (o.className ? ' ' + o.className : ''),
+    title: o.title || '',
+    dataset: o.dataset || undefined,
+  }
+  if (typeof o.onClick === 'function') {
+    return h('button', { ...props, type: 'button', onClick: e => o.onClick(e) }, o.text || '')
+  }
+  return h('span', { ...props, 'aria-label': o.title || undefined }, o.text || '')
+}

@@ -482,12 +482,15 @@ const checksEl = () => host.querySelector('[data-region="body-checks"]')
   S.ui.bodyRightTab = 'cites'
   client.refreshRegion('body-checks')
   const hostBefore = checksEl()
-  const cardBefore = checksEl().querySelector('.wd-cite-summary')
+  const rowBefore = checksEl().querySelector('.wd-rp-searchrow')
   client.refreshRegion('body-checks')
   check('body-checks 只重建右栏内容（外层宿主不动，正文编辑面不受影响）',
-    checksEl() === hostBefore && checksEl().querySelector('.wd-cite-summary') !== cardBefore && !!taOf('c1'))
-  check('④ 全稿引用右栏统一：固定工具行（共 N 篇 + 添加引用）+ 独立滚动引用列表，引用卡套 .wd-rp-card',
-    !!checksEl().querySelector('.wd-pane-body.wd-rp-host') && !!checksEl().querySelector('.wd-rp-tools.wd-rp-tools-cites .wd-cite-summary')
+    checksEl() === hostBefore && checksEl().querySelector('.wd-rp-searchrow') !== rowBefore && !!taOf('c1'))
+  check('④ 全稿引用右栏统一：搜索框 + 右侧「⚠N 需处理 + 添加引用」同一行 + 独立滚动引用列表，引用卡套 .wd-rp-card',
+    !!checksEl().querySelector('.wd-pane-body.wd-rp-host .wd-rp-searchrow')
+      && !!checksEl().querySelector('.wd-rp-searchrow .wd-cite-add.wd-rp-actbtn')
+      && !!checksEl().querySelector('.wd-rp-searchrow .wd-cite-sum-warn')
+      && !checksEl().querySelector('.wd-cite-summary') && !checksEl().querySelector('.wd-rp-tools')
       && !!checksEl().querySelector('.wd-rp-scroll[data-scroll-key="body-cites"] .wd-cite-item.wd-rp-card'))
   check('④ 引用卡计数与展开行不重复：每张卡只有一枚 .wd-cite-count，页脚不再重复渲染计数',
     (() => {
@@ -647,8 +650,12 @@ const checksEl = () => host.querySelector('[data-region="body-checks"]')
     checksEl().querySelectorAll('.wd-comment-card').length === 1
       && !checksEl().querySelector('.wd-comment-card.orphan'))
   const commentsPaneText = textOf(checksEl())
-  check('④ 全稿注释右栏统一：工具行固定「共 N 条 + 添加注释」，注释卡在独立滚动区并套 .wd-rp-card',
-    !!checksEl().querySelector('.wd-rp-tools.wd-side-actionrow') && !!checksEl().querySelector('.wd-rp-scroll .wd-comment-card.wd-rp-card'), '')
+  check('④ 全稿注释右栏统一：搜索框 + 右侧「添加注释」同一行，不再显示「共 N 条」，注释卡在独立滚动区并套 .wd-rp-card',
+    !!checksEl().querySelector('.wd-pane-body.wd-rp-host .wd-rp-searchrow .wd-rp-search-input')
+      && !!checksEl().querySelector('.wd-rp-searchrow .wd-comment-add.wd-rp-actbtn')
+      && !textOf(checksEl().querySelector('.wd-rp-searchrow')).includes('共 1 条')
+      && !checksEl().querySelector('.wd-side-actionrow') && !checksEl().querySelector('.wd-rp-tools')
+      && !!checksEl().querySelector('.wd-rp-scroll .wd-comment-card.wd-rp-card'), '')
   const commentCardStruct = (() => {
     const main = checksEl().querySelector('.wd-comment-card.wd-rp-card .wd-rp-main')
     if (!main) return { ok: false, why: 'no main' }
@@ -765,15 +772,15 @@ const checksEl = () => host.querySelector('[data-region="body-checks"]')
   client.refreshRegion('body-checks'); await sleep(5)
   const refsEl = checksEl()
   const txt = textOf(refsEl)
-  const sumBar = refsEl.querySelector('.wd-rp-tools.wd-rp-tools-cites')
-  check('引用页签顶部短统计「共 N 篇」+ 需处理徽标 +「添加引用」按钮（详细计数收进悬停 title）',
-    /共 2 篇/.test(textOf(sumBar.querySelector('.wd-cite-summary')))
-      && !/正文 2 处/.test(textOf(sumBar.querySelector('.wd-cite-summary')))
-      && /全稿共引 2 篇 · 正文 2 处 · 注释 0 处 · 1 处需处理/.test(sumBar.querySelector('.wd-cite-summary').title || '')
-      && textOf(sumBar.querySelector('.wd-cite-sum-warn')) === '⚠1'
-      && textOf(sumBar.querySelector('.wd-cite-add')).includes('添加引用') && !sumBar.querySelector('.wd-cite-poolbtn')
-      && textOf(refsEl.querySelectorAll('.wd-mat-tab')[1]).includes('1'),
-    { txt: txt.slice(0, 160), tab: refsEl.querySelectorAll('.wd-mat-tab')[1] && textOf(refsEl.querySelectorAll('.wd-mat-tab')[1]) })
+  const searchRow = refsEl.querySelector('.wd-pane-body.wd-rp-host .wd-rp-searchrow')
+  const citeTab = refsEl.querySelectorAll('.wd-mat-tab')[1]
+  check('引用页签：搜索框 + 需处理徽标 +「添加引用」同一行，不再显示「共 N 篇」；总数与口径收进页签悬停说明',
+    !!searchRow && !/共 2 篇/.test(textOf(searchRow))
+      && /全稿共引 2 篇 · 正文 2 处 · 注释 0 处 · 1 处需处理/.test(citeTab.title || '')
+      && textOf(searchRow.querySelector('.wd-cite-sum-warn')) === '⚠1'
+      && textOf(searchRow.querySelector('.wd-cite-add')).includes('添加引用') && !searchRow.querySelector('.wd-cite-poolbtn')
+      && textOf(citeTab).includes('1'),
+    { row: searchRow && textOf(searchRow), tab: citeTab && citeTab.title })
   check('引用清单只列正文实际引用的文献，缺失文献置顶并带徽标；真实编号按首次出现顺序固定',
     refsEl.querySelectorAll('.wd-cite-row').length === 2
       && refsEl.querySelector('.wd-cite-row').getAttribute('data-cite-key') === 'NOPE'
@@ -786,9 +793,9 @@ const checksEl = () => host.querySelector('[data-region="body-checks"]')
   client.refreshRegion('body-checks'); await sleep(5)
   const txt2 = textOf(checksEl())
   const keys2 = [...checksEl().querySelectorAll('.wd-cite-row')].map(r => r.getAttribute('data-cite-key')).join(',')
-  check('新增引用后统计刷新；未分配本章的文献（c1 只限定 ITEM1）排在正常引用前，但置顶后仍显示真实编号',
-    /共 3 篇/.test(textOf(checksEl().querySelector('.wd-cite-summary')))
-      && /全稿共引 3 篇 · 正文 3 处 · 注释 0 处 · 2 处需处理/.test(checksEl().querySelector('.wd-cite-summary').title || '') && keys2 === 'NOPE,R2,ITEM1'
+  check('新增引用后统计刷新（页签悬停说明更新、搜索行仍不出现「共 N 篇」）；未分配本章的文献（c1 只限定 ITEM1）排在正常引用前，但置顶后仍显示真实编号',
+    /全稿共引 3 篇 · 正文 3 处 · 注释 0 处 · 2 处需处理/.test(checksEl().querySelectorAll('.wd-mat-tab')[1].title || '')
+      && !/共 3 篇/.test(textOf(checksEl().querySelector('.wd-rp-searchrow'))) && keys2 === 'NOPE,R2,ITEM1'
       && checksEl().querySelector('.wd-cite-row[data-cite-key="R2"] .wd-cite-no').textContent === '1'
       && checksEl().querySelector('.wd-cite-row[data-cite-key="NOPE"] .wd-cite-no').textContent === '3'
       && !!checksEl().querySelector('.wd-cite-row[data-cite-key="R2"] .wd-cite-badge.is-unassigned'),

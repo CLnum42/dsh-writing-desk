@@ -154,6 +154,76 @@
       S.transient.matAnnoQuery = ''
       S.transient.matAnnoColor = ''
       S.transient.matAnnoType = ''
+      S.transient.matAnnoSort = ''
+    }
+
+    /** 批注筛选 / 排序生效项数（颜色 + 类型 + 排序；搜索词不算）。 */
+    function litAnnoFilterCount() {
+      return (S.transient.matAnnoColor ? 1 : 0) + (S.transient.matAnnoType ? 1 : 0) + (String(S.transient.matAnnoSort || '') ? 1 : 0)
+    }
+
+    /** 批注列表第二层按筛选结果 + 排序（'' 文档顺序 | page 页码升序）产出可见行。 */
+    function litAnnoFilteredRows(rows) {
+      const filtered = (rows || []).filter(x => litAnnoMatches(x.entry, S.transient.matAnnoQuery, S.transient.matAnnoColor, S.transient.matAnnoType))
+      if (String(S.transient.matAnnoSort || '') !== 'page') return filtered
+      const pageNo = e => {
+        const n = parseFloat(annoPageTextOf(e))
+        return Number.isFinite(n) ? n : Number.MAX_SAFE_INTEGER
+      }
+      return filtered.slice().sort((a, b) => pageNo(a.entry) - pageNo(b.entry))
+    }
+
+    /** 批注第二层「筛选排序」弹窗（颜色 + 类型 + 文档顺序 / 页码）。 */
+    function renderLitAnnoFilterPop(box, refresh, foot, entries, repaint) {
+      const q = String(S.transient.matAnnoQuery || '')
+      const base = (entries || []).filter(e => litAnnoMatches(e, q, '', ''))
+      const colors = [...new Set(base.map(e => String(e.color || 'none')))]
+      const types = [...new Set(base.map(e => String(e.type || 'highlight').toLowerCase()))]
+      const curColor = String(S.transient.matAnnoColor || '')
+      const curType = String(S.transient.matAnnoType || '')
+      const pick = (key, val) => { S.transient[key] = val; repaint(); refresh() }
+      if (colors.length >= 2 || curColor) {
+        const counts = new Map()
+        for (const e of base) { const c = String(e.color || 'none'); counts.set(c, (counts.get(c) || 0) + 1) }
+        const colorChip = val => {
+          const on = curColor === val
+          const label = val === '' ? tr('全部颜色') : val === 'none' ? tr('无颜色') : colorLabel(val)
+          return paneFilterChip({
+            swatch: val === '' || val === 'none' ? null : val,
+            label, count: val === '' ? base.length : (counts.get(val) || 0), on,
+            dataset: { litAnnoColor: val },
+            title: val === '' ? tr('看全部颜色的批注') : tr('只看{label}的批注', { label }),
+            onClick: () => pick('matAnnoColor', curColor === val ? '' : val),
+          })
+        }
+        box.appendChild(paneFilterSec(tr('颜色'), [colorChip(''), ...colors.map(c => colorChip(c))]))
+      }
+      if (types.length >= 2 || curType) {
+        const counts = new Map()
+        for (const e of base) { const t = String(e.type || 'highlight').toLowerCase(); counts.set(t, (counts.get(t) || 0) + 1) }
+        box.appendChild(paneFilterSec(tr('类型'), [
+          paneFilterChip({ label: tr('全部类型'), count: base.length, on: !curType, dataset: { litAnnoType: 'all' }, onClick: () => { if (curType) pick('matAnnoType', '') } }),
+          ...types.map(t => paneFilterChip({
+            label: annoTypeLabelOf(t), count: counts.get(t) || 0, on: curType === t,
+            dataset: { litAnnoType: t },
+            onClick: () => pick('matAnnoType', curType === t ? '' : t),
+          })),
+        ]))
+      }
+      const curSort = String(S.transient.matAnnoSort || '')
+      box.appendChild(paneFilterSec(tr('排序'), [
+        ['', tr('文档顺序')], ['page', tr('页码')],
+      ].map(([val, label]) => paneFilterChip({
+        label, on: curSort === val, dataset: { litAnnoSort: val || 'default' },
+        onClick: () => { if (curSort === val) return; pick('matAnnoSort', val) },
+      }))))
+      const activeN = litAnnoFilterCount()
+      paneFilterFoot(foot, {
+        text: activeN ? tr('已选 {n} 项', { n: activeN }) : tr('可按颜色、类型与排序筛选批注'),
+        resetDisabled: !activeN, resetDataset: { litAnnoFilterClear: '1' },
+        resetTitle: tr('恢复全部颜色、类型与文档顺序（保留搜索词）'),
+        onReset: () => { S.transient.matAnnoColor = ''; S.transient.matAnnoType = ''; S.transient.matAnnoSort = ''; repaint(); refresh() },
+      })
     }
 
     function buildLitAnnotationsBody(ref) {
@@ -255,18 +325,20 @@
         return litPaneView(fixedKids, scrollEl)
       }
 
-      // 筛选工具行固定在头部（不随批注列表滚动）：搜索 + 颜色色点 + 类型下拉 + 清除筛选；输入与点选只局部重绘列表，不重建输入框
+      // 固定头部：搜索框 + 右侧「筛选排序」按钮（颜色 / 类型 / 文档顺序或页码）；输入与点选只局部重绘列表，不重建输入框
       const listHost = h('div', { class: 'wd-lit-anno-list-host' })
+      const filterBtn = paneFilterButton({
+        dataset: { litAnnoFilterBtn: '1' },
+        onClick: () => openLibFilterPop(filterBtn.btn, (box, refresh, foot) => renderLitAnnoFilterPop(box, refresh, foot, entries, paintList), { title: tr('筛选排序'), ariaLabel: tr('筛选排序') }),
+      })
       const bar = paneSearchBar({
         value: S.transient.matAnnoQuery || '', focusKey: 'filter-lit-annos', inputClass: 'wd-lit-anno-q',
         placeholder: '搜索引文 / 批注 / 页码…', ariaLabel: '搜索这篇文献的批注',
         setValue: v => { S.transient.matAnnoQuery = v }, onChange: () => paintList(),
+        trailing: [filterBtn.btn],
       })
-      let syncChips = () => {}
       const paintList = () => {
-        const filteredRows = rows.filter(x => litAnnoMatches(
-          x.entry, S.transient.matAnnoQuery, S.transient.matAnnoColor, S.transient.matAnnoType,
-        ))
+        const filteredRows = litAnnoFilteredRows(rows)
         const shown = filteredRows.length
         // 分子与分母同口径（都只数未删除的批注）：① 的列表里还会列出「Zotero 已删除」的条目，
         // 若分子含它们、分母不含，筛选后会算出「3 / 1」这种大于满格的比值。
@@ -297,67 +369,13 @@
             }, '清除筛选条件')),
           )])
         }
+        filterBtn.setActive(litAnnoFilterCount())
         if (litInBoard()) boardLitUpdateCount(shown, entries.length)
-        syncChips()
       }
       const clearFilters = () => {
         resetLitAnnoFilters()
         bar.clear(false)
       }
-
-      const colors = [...new Set(entries.map(x => String(x.color || 'none')))]
-      const types = [...new Set(entries.map(x => String(x.type || 'highlight').toLowerCase()))]
-      const colorBtns = []
-      const typeChipsRow = h('div', { class: 'wd-lit-anno-chips' })
-      const filterWrap = h('div', { class: 'wd-lit-anno-filter' })
-      if (colors.length >= 2 || types.length >= 2) {
-        if (colors.length >= 2) {
-          const mkColorBtn = (val, label, inner) => {
-            const b = h('button', {
-              class: 'wd-colorpick', type: 'button', title: label, 'aria-label': label,
-              dataset: { litAnnoColor: val }, 'aria-pressed': 'false',
-              onClick: () => {
-                const cur = String(S.transient.matAnnoColor || '')
-                S.transient.matAnnoColor = cur === val ? '' : val
-                paintList()
-              },
-            }, ...(inner || []))
-            colorBtns.push(b)
-            return b
-          }
-          typeChipsRow.appendChild(mkColorBtn('', '看全部颜色的批注', ['全部颜色']))
-          for (const c of colors) {
-            const label = `只看${c === 'none' ? '无颜色' : colorLabel(c === 'none' ? '' : c)}的批注`
-            typeChipsRow.appendChild(mkColorBtn(c, label, c === 'none' ? [h('span', { class: 'wd-colorpick-n' }, '无色')] : [colorSwatch(c, 10)]))
-          }
-        }
-        if (types.length >= 2) {
-          typeChipsRow.appendChild(libSelect([['', '全部类型'], ...types.map(t => [t, annoTypeLabelOf(t)])], S.transient.matAnnoType || '', '按批注类型筛选', v => {
-            S.transient.matAnnoType = v
-            paintList()
-          }))
-        }
-        const clearBtn = h('button', {
-          class: 'wd-linkbtn wd-lit-anno-clearbtn', type: 'button', dataset: { litAnnoClear: '1' },
-          onClick: () => clearFilters(),
-        }, '清除筛选')
-        typeChipsRow.appendChild(clearBtn)
-        syncChips = () => {
-          const curColor = String(S.transient.matAnnoColor || '')
-          for (const b of colorBtns) {
-            const on = b.dataset.litAnnoColor === curColor
-            b.classList.toggle('on', on)
-            b.setAttribute('aria-pressed', String(on))
-          }
-          clearBtn.style.display = litAnnoFilterActive() ? '' : 'none'
-          if (types.length >= 2) {
-            const selEl = typeChipsRow.querySelector('select')
-            if (selEl) selEl.value = S.transient.matAnnoType || ''
-          }
-        }
-      }
-      if (colors.length >= 2 || types.length >= 2) filterWrap.appendChild(typeChipsRow)
-      fixedKids.push(filterWrap)
       fixedKids.push(h('div', { class: 'wd-lit-tools wd-lit-search-tools' }, bar.root))
       appendChildren(scrollEl, [listHost])
       paintList()
@@ -370,6 +388,60 @@
         }, 30)
       }
       return litPaneView(fixedKids, scrollEl)
+    }
+
+    function litRefTypeOf(r) {
+      return r && r.itemType ? refTypeLabel(r.itemType) : ''
+    }
+
+    function litRefFilterCount() {
+      return (S.transient.matRefType ? 1 : 0) + (String(S.transient.matRefSort || '') ? 1 : 0)
+    }
+
+    /** 文献列表（第一层）：搜索 + 类型筛选 + 排序（默认顺序 / 标题 / 年份 / 批注数）。 */
+    function litRefFilteredRefs(refs) {
+      const q = String(S.transient.matRefQuery || '')
+      const type = String(S.transient.matRefType || '')
+      const list = (refs || []).filter(r => r && litRefMatches(r, q) && (!type || litRefTypeOf(r) === type))
+      const sort = String(S.transient.matRefSort || '')
+      if (sort === 'title') list.sort((a, b) => String(a.title || a.key || '').localeCompare(String(b.title || b.key || ''), 'zh-Hans-CN'))
+      else if (sort === 'year') list.sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || String(a.title || '').localeCompare(String(b.title || ''), 'zh-Hans-CN'))
+      else if (sort === 'annos') list.sort((a, b) => litAnnoEntriesOf(litAnnoBookOf(b)).length - litAnnoEntriesOf(litAnnoBookOf(a)).length)
+      return list
+    }
+
+    /** 文献列表（第一层）「筛选排序」弹窗：类型 + 排序（沿用 `.wd-filter-pop`）。 */
+    function renderLitRefFilterPop(box, refresh, foot, repaint) {
+      const all = S.data.refs || []
+      const q = String(S.transient.matRefQuery || '')
+      const base = all.filter(r => r && litRefMatches(r, q))
+      const curType = String(S.transient.matRefType || '')
+      const typeCounts = new Map()
+      for (const r of base) { const t = litRefTypeOf(r); if (t) typeCounts.set(t, (typeCounts.get(t) || 0) + 1) }
+      const types = [...typeCounts.keys()].sort((a, b) => (typeCounts.get(b) || 0) - (typeCounts.get(a) || 0) || a.localeCompare(b))
+      if (types.length >= 2 || curType) {
+        box.appendChild(paneFilterSec(tr('类型'), [
+          paneFilterChip({ label: tr('全部'), count: base.length, on: !curType, dataset: { litRefType: 'all' }, onClick: () => { if (curType) { S.transient.matRefType = ''; repaint(); refresh() } } }),
+          ...types.map(t => paneFilterChip({
+            label: t, count: typeCounts.get(t) || 0, on: curType === t, dataset: { litRefType: t },
+            onClick: () => { const next = curType === t ? '' : t; if (next === curType) return; S.transient.matRefType = next; repaint(); refresh() },
+          })),
+        ]))
+      }
+      const curSort = String(S.transient.matRefSort || '')
+      box.appendChild(paneFilterSec(tr('排序'), [
+        ['', tr('默认顺序')], ['title', tr('标题')], ['year', tr('年份')], ['annos', tr('批注数')],
+      ].map(([val, label]) => paneFilterChip({
+        label, on: curSort === val, dataset: { litRefSort: val || 'default' },
+        onClick: () => { if (curSort === val) return; S.transient.matRefSort = val; repaint(); refresh() },
+      }))))
+      const activeN = litRefFilterCount()
+      paneFilterFoot(foot, {
+        text: activeN ? tr('已选 {n} 项', { n: activeN }) : tr('可按类型与排序筛选文献'),
+        resetDisabled: !activeN, resetDataset: { litRefFilterClear: '1' },
+        resetTitle: tr('恢复默认顺序与全部类型（保留搜索词）'),
+        onReset: () => { S.transient.matRefType = ''; S.transient.matRefSort = ''; repaint(); refresh() },
+      })
     }
 
     function buildLiteratureTabBody() {
@@ -390,20 +462,26 @@
       const listHost = h('div', {
         class: 'wd-lit-results wd-scroll', 'data-scroll-key': litPaneScrollKeyOf(litHost(), ''),
       })
+      const filterBtn = paneFilterButton({
+        dataset: { litRefFilterBtn: '1' },
+        onClick: () => openLibFilterPop(filterBtn.btn, (box, refresh, foot) => renderLitRefFilterPop(box, refresh, foot, paint), { title: tr('筛选排序'), ariaLabel: tr('筛选排序') }),
+      })
       const paint = () => {
         const cur = S.data.refs || []
         const q = String(S.transient.matRefQuery || '')
-        const list = cur.filter(r => r && litRefMatches(r, q))
+        const list = litRefFilteredRefs(cur)
         listHost.innerHTML = ''
         appendChildren(listHost, list.length
           ? [h('div', { class: 'wd-lit-list' }, list.map(r => litRefRow(r)))]
           : [q.trim() ? paneSearchEmptyBlock('文献', q, () => bar.clear()) : emptyState({ compact: true, icon: 'search', title: '没有匹配的文献。' })])
+        filterBtn.setActive(litRefFilterCount())
         if (litInBoard()) { try { boardLitUpdateCount(list.length, cur.length) } catch { /* ignore */ } }
       }
       const bar = paneSearchBar({
         value: S.transient.matRefQuery || '', focusKey: 'filter-lit-refs',
         placeholder: '搜索文献标题 / 作者 / 年份…', ariaLabel: '搜索文献',
         setValue: v => { S.transient.matRefQuery = v }, onChange: () => paint(),
+        trailing: [filterBtn.btn],
       })
       paint()
       return litPaneView([h('div', { class: 'wd-lit-tools wd-lit-search-tools' }, bar.root)], listHost)

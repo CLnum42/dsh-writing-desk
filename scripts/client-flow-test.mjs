@@ -1820,7 +1820,7 @@ const factorySrc = `
     selectAdjacentChapterUnit, adjacentChapterUnitId, emptyState, fmtDayShort,
     renderHome, renderTopbar, homeProjectCard, loadHomeWritingActivity, setUiLanguage, setLocale, getLocale, tr, tn, translateText, applyI18nDom, normalizeLocale,
     setHostLayout, hostSidebarCollapsed, collapseHostSidebarForDesk, releaseHostSidebarIfNeeded,
-    matItem, pickerMatches, citePickerScopeInfo, buildBodyCitationsModel, buildBodyCitationsBody, checksPanelNodes, openMaterialRefsView, localFileImportKind, importFileList, pickFiles,
+    matItem, pickerMatches, citePickerScopeInfo, buildBodyCitationsModel, buildBodyCitationsBody, bodyCiteActionNodes, bodyCiteSummaryTitle, checksPanelNodes, openMaterialRefsView, localFileImportKind, importFileList, pickFiles,
     openZoteroSyncModal, openRefSyncResultModal, refSyncChangeTotal,
     openRefOverrideModal, openLibDetail, closeLibDetail, openDetailInBoard, renderPaneTitleBack,
     assistantV2RefNode, assistantRefExcerptDisplay,
@@ -3376,8 +3376,9 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
 
   // 右栏注释卡片：单击只定位；编辑通过独立的「编辑」按钮或双击进入
   const cardEl = host.querySelector('.wd-materials .wd-comment-card')
-  check('③ 注释右栏统一：工具行冻结在 .wd-rp-tools，注释卡套 .wd-rp-card，编辑用标准小按钮',
-    !!host.querySelector('.wd-mat-body.wd-rp-host .wd-rp-tools.wd-comments-summary') && !!host.querySelector('.wd-mat-body.wd-rp-host .wd-rp-scroll .wd-comments-list')
+  check('③ 注释右栏统一：搜索框 +「添加注释」在搜索行右侧同一行，注释卡套 .wd-rp-card，编辑用标准小按钮',
+    !!host.querySelector('.wd-mat-body.wd-rp-host .wd-rp-searchrow .wd-comment-add.wd-rp-actbtn') && !!host.querySelector('.wd-mat-body.wd-rp-host .wd-rp-scroll .wd-comments-list')
+      && !host.querySelector('.wd-mat-body.wd-rp-host .wd-rp-tools')
       && !!cardEl && cardEl.classList.contains('wd-rp-card') && !!cardEl.querySelector('.wd-comment-foot.wd-rp-foot .wd-rp-acts .wd-btn.wd-btn-sm.wd-comment-editbtn'),
     '')
   check('③ 注释卡片层次清晰：注号徽标 → 正文主行 → 引文线索 → 页脚元信息 + 动作',
@@ -3429,8 +3430,10 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
         && /width: auto[^}]*white-space: nowrap/.test((css4.match(/\.wd-rp-card \.wd-rp-acts \.wd-btn\.wd-rp-action \{[^}]+\}/) || [''])[0])
         && /\.wd-rp-card \.wd-rp-acts \.wd-iconbtn\.wd-note-open \{[^}]*pointer-events: auto/.test(css4)
         && /\.wd-rp-card \.wd-rp-badges \{/.test(css4)
-        && /\.wd-pool-filterrow \.wd-pool-scope-btn/.test(css4)
-        && !/\.wd-pool-scope \.wd-seg-btn/.test(css4)
+        && /\.wd-rp-searchrow \.wd-rp-actbtn \{/.test(css4)
+        && /\.wd-rp-searchrow \.wd-rp-actbtn\.is-on/.test(css4)
+        && /\.wd-rp-searchrow \.wd-rp-actbtn-n \{/.test(css4)
+        && !/\.wd-pool-filterrow/.test(css4)
     })(),
     '')
   if (bodyEl) fire(bodyEl, 'click', { target: bodyEl })
@@ -3619,7 +3622,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   const drillScroll = host.querySelector('.wd-materials .wd-lit-anno-scroll')
   const drillEntries = host.querySelectorAll('.wd-materials .wd-lit-anno-scroll .wd-lit-anno-entry')
   const drillEmpty = textOf(host.querySelector('.wd-materials .wd-lit-anno-scroll') || { innerHTML: '', textContent: '' }).includes('还没有批注')
-  const drillFixedFilter = host.querySelector('.wd-materials .wd-lit-fixed .wd-lit-anno-filter')
+  const drillFixedFilter = host.querySelector('.wd-materials .wd-lit-fixed .wd-lit-tools.wd-lit-search-tools .wd-rp-searchrow [data-lit-anno-filter-btn]')
   check('文献批注：单击一篇文献进入它的批注列表（固定头部含「全部文献」返回按钮，头部不在滚动区；有批注时筛选条固定在头部、批注卡在滚动区）',
     !!S.transient.matRefKey && !!drillHead && !!drillHead.querySelector('.wd-lit-back')
       && !!drillHead.querySelector('.wd-lit-back.wd-btn-sm')
@@ -5273,11 +5276,13 @@ function cardsBeforeProjects(home) {
   S.transient.bodyCiteOpen = ''
   const citeBox = mkBox(client.buildBodyCitationsBody())
   const citeRows = Array.from(citeBox.querySelectorAll('.wd-cite-row'))
-  const citeSumEl = citeBox.querySelector('.wd-cite-summary')
-  check('引用页签渲染：顶部短统计「共 N 篇 + 添加引用」（详细统计收 title） + 置顶徽标 + 真实编号 + 注释引用徽标',
-    textOf(citeSumEl).includes('共 4 篇') && !textOf(citeSumEl).includes('正文 4 处')
-      && /全稿共引 4 篇 · 正文 4 处 · 注释 1 处 · 3 处需处理/.test(citeSumEl.title || '')
-      && textOf(citeSumEl.querySelector('.wd-cite-add')).includes('添加引用') && !citeSumEl.querySelector('.wd-cite-poolbtn')
+  const citeActionsBox = mkBox(client.bodyCiteActionNodes(model))
+  const citeSumTitle = client.bodyCiteSummaryTitle(model)
+  check('引用页签渲染：不再输出「共 N 篇」统计头，搜索行右侧给 ⚠3 徽标 +「添加引用」（详细统计与口径收进页签 title） + 置顶徽标 + 真实编号 + 注释引用徽标',
+    !citeBox.querySelector('.wd-cite-summary') && !/共 4 篇/.test(textOf(citeBox))
+      && /全稿共引 4 篇 · 正文 4 处 · 注释 1 处 · 3 处需处理/.test(citeSumTitle)
+      && textOf(citeActionsBox.querySelector('.wd-cite-add')).includes('添加引用') && !citeActionsBox.querySelector('.wd-cite-poolbtn')
+      && textOf(citeActionsBox.querySelector('.wd-cite-sum-warn')) === '⚠3'
       && citeBox.querySelector('.wd-cite-badge.is-missing') && citeBox.querySelector('.wd-cite-badge.is-unassigned')
       && citeRows.length === 4 && citeRows[0].getAttribute('data-cite-key') === 'RX' && citeRows[0].querySelector('.wd-cite-badge.is-missing')
       && citeRows[0].querySelector('.wd-cite-no').textContent === '3'
@@ -5285,7 +5290,7 @@ function cardsBeforeProjects(home) {
       && citeRows[2].querySelector('.wd-cite-no').textContent === '1'
       && !!citeBox.querySelector('.wd-cite-item[data-cite-key="R3"] .wd-cite-badge.is-note')
       && !!citeBox.querySelector('.wd-cite-item.wd-rp-card[data-cite-key="RX"]')
-      && !textOf(citeBox).includes('需处理项（文献池缺失') && /需处理项（文献池缺失/.test(citeSumEl.title || ''),
+      && !textOf(citeBox).includes('需处理项（文献池缺失') && /需处理项（文献池缺失/.test(citeSumTitle),
     textOf(citeBox).slice(0, 140))
   check('全稿引用页分组：需处理置顶（含「去总览处理」）→ 其余参考文献分组，正文按组内顺序排列',
     !!citeBox.querySelector('.wd-cite-group .wd-cite-grouplink')

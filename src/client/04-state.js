@@ -60,6 +60,7 @@
         boardPoolKind: 'notes',   // ② 大纲右栏「材料」池的类型：notes（我的笔记，默认）| annos（文献批注，与 ③ 文献批注共用）| chats（对话）
         boardChatFilter: '',      // ② 大纲右栏「材料 → 对话」：关键词筛选
         boardChatScope: 'all',    // ② 大纲右栏「材料 → 对话」：对象范围 all | chapter | full | material | project | starred
+        boardChatSort: 'updated', // ② 大纲右栏「材料 → 对话」：排序 updated 最近更新 | title 标题 | messages 消息数
         orgPicked: false,         // ② 大纲是否已在左栏显式点选过章节（没点过就不预设投放目标；选中项与 ③ 章节页共用 selectedChapterId）
         noteCollapsed: {},        // ① 笔记：分组折叠状态
         fileSort: 'name',         // 资料文件：name | size | updated
@@ -111,9 +112,12 @@
         matPreview: null,         // { kind: 'note' | 'file' | 'ref', id }
         matQuery: '',             // 材料区搜索框内容（搜索即添加：筛选 + 从素材页直接关联）
         matRefQuery: '',          // 文献批注（② 大纲右栏 / ③ 章节右栏共用）：文献筛选词
+        matRefType: '',           // 文献批注第一层（文献列表）「筛选排序」：类型筛选（'' 全部 / refTypeLabel 文本）
+        matRefSort: '',           // 文献批注第一层（文献列表）「筛选排序」：排序（'' 默认顺序 / title / year / annos）
         matAnnoQuery: '',         // 文献批注第二层（单篇文献的批注列表）：批注搜索词（仅本次会话）
         matAnnoColor: '',         // 文献批注第二层：颜色筛选（'' 全部 / 'none' 无颜色 / 具体色值）
         matAnnoType: '',          // 文献批注第二层：类型筛选（'' 全部 / highlight 等类型键）
+        matAnnoSort: '',          // 文献批注第二层「筛选排序」：排序（'' 文档顺序 / page 页码升序）
         matCommentQuery: '',      // ③ 章节右栏「正文注释」搜索词（本次会话保留）
         bodyCommentQuery: '',     // ④ 全稿右栏「注释」搜索词（本次会话保留）
         bodyCiteQuery: '',        // ④ 全稿右栏「引用」搜索词（本次会话保留）

@@ -283,8 +283,6 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
 .wd-mat-inh-sum:hover .wd-mat-inh-title { color: var(--wd-text); }
 .wd-mat-inh-list { padding-top: var(--wd-s-u3); }
 /* —— 注释：右栏卡片（章节 / 全文共用）。编号按正文出现顺序，色相与引用蓝区分开 —— */
-.wd-comments-summary { display: flex; align-items: center; gap: var(--wd-s-1); padding: var(--wd-s-u2) var(--wd-s-1) var(--wd-s-u7); font-size: var(--wd-fs-micro); color: var(--wd-text3); }
-.wd-comments-orphan-n { color: var(--wd-warn); }
 .wd-comments-list { display: flex; flex-direction: column; gap: var(--wd-s-u7); }
 .wd-comments-book { gap: var(--wd-s-3); }
 .wd-comments-book .wd-comment-group { display: flex; flex-direction: column; gap: var(--wd-s-u6); }
@@ -682,9 +680,6 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
 .wd-lit-anno-acts { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: var(--wd-s-u5); margin-left: auto; }
 .wd-lit-anno-acts .wd-btn { height: var(--wd-ctl-h-sm); padding: 0 var(--wd-s-u9); gap: var(--wd-s-u4); font-size: var(--wd-fs-pane); }
 .wd-lit-anno-acts .wd-zlink { height: var(--wd-ctl-h-sm); padding: 0 var(--wd-s-2); border-radius: var(--wd-r-sm); font-size: var(--wd-fs-pane); gap: var(--wd-s-u4); }
-.wd-lit-anno-filter { flex: none; padding: 0 var(--wd-s-2) var(--wd-s-u6); margin-bottom: var(--wd-s-u2); }
-.wd-lit-anno-chips { display: flex; flex-wrap: wrap; align-items: center; gap: var(--wd-s-u4); }
-.wd-lit-anno-chips .wd-lit-anno-q { flex: 1 1 100%; min-width: 0; }
 .wd-lit-anno-clearbtn { margin-left: auto; font-size: var(--wd-fs-micro); }
 .wd-lit-anno-clearrow { display: flex; justify-content: center; padding: var(--wd-s-1) var(--wd-s-2) var(--wd-s-2); }
 .wd-lit-anno-foot .grow { flex: 1 1 auto; }

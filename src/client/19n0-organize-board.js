@@ -327,6 +327,7 @@
         const list = boardChatList()
         if (els.count) els.count.textContent = boardPoolCountText(list.length, boardChatUniverse().length)
         appendChildren(els.list, [boardChatItems(list, els.key, els.canDrop)])
+        if (els.paintTools) els.paintTools()
       } else if (kind === 'annos') {
         const refs = S.data.refs || []
         const key = String(S.transient.matRefKey || '')
@@ -337,7 +338,7 @@
           if (els.count) els.count.textContent = boardPoolCountText(litFilteredAnnos(entries).length, entries.length)
         } else {
           const total = refs.length
-          const shown = refs.filter(r => r && litRefMatches(r, S.transient.matRefQuery)).length
+          const shown = litRefFilteredRefs(refs).length
           if (els.count) els.count.textContent = boardPoolCountText(shown, total)
         }
         appendChildren(els.list, [buildLiteratureTabBody()])
@@ -381,7 +382,7 @@
     function boardChatList() {
       const scope = String(S.ui.boardChatScope || 'all')
       const q = String(S.ui.boardChatFilter || '').trim().toLowerCase()
-      return boardChatUniverse().filter(s => {
+      const list = boardChatUniverse().filter(s => {
         if (scope === 'starred') { if (s.pinned !== true) return false }
         else if (scope !== 'all') {
           const obj = libChatsObjectOf(s)
@@ -390,6 +391,15 @@
         }
         if (!q) return true
         return paneSearchMatches([s.title, ...(Array.isArray(s.messages) ? s.messages.map(m => String(m && m.content || '')) : [])], q)
+      })
+      const sort = S.ui.boardChatSort === 'title' || S.ui.boardChatSort === 'messages' ? S.ui.boardChatSort : 'updated'
+      if (sort === 'updated') return list
+      const pinnedFirst = (a, b) => Number(!!b.pinned) - Number(!!a.pinned)
+      return list.sort((a, b) => {
+        const p = pinnedFirst(a, b)
+        if (p) return p
+        if (sort === 'title') return String(a.title || '').localeCompare(String(b.title || ''), 'zh-Hans-CN') || String(a.id).localeCompare(String(b.id))
+        return (Array.isArray(b.messages) ? b.messages.length : 0) - (Array.isArray(a.messages) ? a.messages.length : 0) || String(a.id).localeCompare(String(b.id))
       })
     }
 

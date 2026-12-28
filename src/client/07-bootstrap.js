@@ -205,7 +205,12 @@
         S.ui.noteFilter = ''
         resetNoteSearch()
         S.ui.boardChatFilter = ''
+        S.ui.boardChatScope = 'all'
+        S.ui.boardChatSort = 'updated'
         S.transient.matCommentQuery = ''
+        S.transient.matRefType = ''
+        S.transient.matRefSort = ''
+        S.transient.matAnnoSort = ''
         S.transient.bodyCommentQuery = ''
         S.transient.bodyCiteQuery = ''
         S.ui.fileFilter = ''
