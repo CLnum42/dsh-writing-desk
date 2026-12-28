@@ -512,6 +512,13 @@ const tick = () => new Promise(r => setTimeout(r, 0))
   check('SYNC-3：撤销遇到 VERSION_RESTORE_CONFLICT 时明确提示取消，不静默覆盖',
     toasts.some(t => t.kind === 'warn' && /撤销已取消/.test(t.msg) && /发生变化/.test(t.msg)), toasts)
 }
+check('SYNC-3：局部恢复撤销与全书替换撤销同源带上写后 expectedRevision 与冲突提示',
+  /vcmpUndoPartial\(beforeVersionId, expectedRevision\)/.test(read('16b-version-compare.js'))
+  && /vcmpUndoPartial\(r\.beforeVersionId, r\.revision\)/.test(read('16b-version-compare.js'))
+  && /typeof expectedRevision === 'number' \? \{ expectedRevision \}/.test(read('16b-version-compare.js'))
+  && /undoBookReplace\(snapshotId, projectId, expectedRevision\)/.test(read('20e-book-search.js'))
+  && /undoBookReplace\(undoId, pidNow, res\.revision\)/.test(read('20e-book-search.js'))
+  && /VERSION_RESTORE_CONFLICT/.test(read('20e-book-search.js')))
 
 /* ── SYNC-6：模型切换乐观更新失败回滚；迟到旧响应不覆盖新选择 ── */
 {

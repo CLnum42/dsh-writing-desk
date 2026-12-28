@@ -80,13 +80,15 @@
           : `已恢复「${title}」这一章 · 整书可撤销`
         toast(msg, '', r.beforeVersionId ? {
           duration: 10000,
-          action: { label: '撤销', onClick: () => vcmpUndoPartial(r.beforeVersionId) },
+          action: { label: '撤销', onClick: () => vcmpUndoPartial(r.beforeVersionId, r.revision) },
         } : undefined)
       }
 
-      async function vcmpUndoPartial(beforeVersionId) {
+      async function vcmpUndoPartial(beforeVersionId, expectedRevision) {
         try {
-          const r = await api(`/projects/${S.data.project.id}/versions/${encodeURIComponent(beforeVersionId)}/restore`, { method: 'POST', body: {} })
+          if (!(await flushSave())) { toast('当前修改尚未保存成功，已取消撤销', 'err'); return }
+          const body = typeof expectedRevision === 'number' ? { expectedRevision } : {}
+          const r = await api(`/projects/${S.data.project.id}/versions/${encodeURIComponent(beforeVersionId)}/restore`, { method: 'POST', body })
           setOutlineData(r.chapters || S.data.outline)
           clearWordCountCache()
           markOutlineSynced()
@@ -99,7 +101,8 @@
           render()
           toast('已撤销局部恢复')
         } catch (e) {
-          toast('撤销失败：' + (e.message || e), 'err')
+          const conflict = e && e.code === 'VERSION_RESTORE_CONFLICT'
+          toast((conflict ? '撤销已取消：' : '撤销失败：') + (e.message || e), conflict ? 'warn' : 'err')
         }
       }
 

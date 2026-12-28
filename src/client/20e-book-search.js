@@ -163,18 +163,19 @@
       const nCh = Array.isArray(res.chapters) ? res.chapters.length : 0
       const msg = `已替换 ${res.applied} 处` + (nCh ? `（涉及 ${nCh} 章）` : '') + '，替换前已自动备份'
       const pidNow = pid
-      toast(msg, '', undoId ? { duration: 9000, action: { label: '撤销', onClick: () => { undoBookReplace(undoId, pidNow) } } } : {})
+      toast(msg, '', undoId ? { duration: 9000, action: { label: '撤销', onClick: () => { undoBookReplace(undoId, pidNow, res.revision) } } } : {})
     }
 
     /** 撤销本次全书替换：恢复替换前自动快照。 */
-    async function undoBookReplace(snapshotId, projectId) {
+    async function undoBookReplace(snapshotId, projectId, expectedRevision) {
       const pid = projectId || (S.data.project && S.data.project.id)
       if (!snapshotId || !pid) return
       try {
         if (!projectId || (S.data.project && S.data.project.id === pid)) {
           if (!(await flushSave())) { toast('当前修改尚未保存成功，已取消撤销', 'err'); return }
         }
-        const r = await api(`/projects/${pid}/versions/${snapshotId}/restore`, { method: 'POST', body: {} })
+        const body = typeof expectedRevision === 'number' ? { expectedRevision } : {}
+        const r = await api(`/projects/${pid}/versions/${snapshotId}/restore`, { method: 'POST', body })
         if (!S.data.project || S.data.project.id !== pid) {
           toast('已撤销该书的全书替换，切回项目后可查看')
           return
@@ -195,7 +196,8 @@
         render()
         toast('已撤销本次全书替换，恢复替换前状态')
       } catch (e) {
-        toast('撤销失败：' + (e && e.message ? e.message : String(e)), 'err')
+        const conflict = e && e.code === 'VERSION_RESTORE_CONFLICT'
+        toast((conflict ? '撤销已取消：' : '撤销失败：') + (e && e.message ? e.message : String(e)), conflict ? 'warn' : 'err')
       }
     }
 
