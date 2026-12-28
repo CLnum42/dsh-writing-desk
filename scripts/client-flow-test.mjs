@@ -11631,7 +11631,7 @@ function cardsBeforeProjects(home) {
   const r7 = mkEl('DIV', [nGoal, nImport, nComment, nHealth, nInbox, nDyn, bMerge, iChat])
   client.applyI18nDom(r7)
   check('批次 7 展示层英文：素材 / 大纲 / 注释 / 检查 / 对话 / 导出核心短标签与动态章节名全部命中',
-    nGoal.nodeValue === 'Target words' && nImport.nodeValue === 'Import center' && nComment.nodeValue === 'Edit comment' &&
+    nGoal.nodeValue === 'Target words' && nImport.nodeValue === 'Import center' && nComment.nodeValue === 'Edit note' &&
       nHealth.nodeValue === 'Outline health' && nInbox.nodeValue === 'Inbox' && nDyn.nodeValue === 'Ch. 3 · 引言' &&
       bMerge.childNodes[0].nodeValue === 'Merge cells' && bMerge.attrs.title === 'Merge selected cells (drag to select first)' &&
       iChat.attrs.placeholder === 'Search chats…',

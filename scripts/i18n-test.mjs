@@ -148,7 +148,7 @@ check('批次 7 动态规则：章节 / 计数 / 关联成果 / 已编辑',
 check('批次 7 核心词条：素材 / 导入 / 大纲 / 注释 / 检查 / AI 审阅 / 导出 / 回收站',
   t('导入中心') === 'Import center' && t('收件箱') === 'Inbox' && t('未归类') === 'Unlinked' &&
   t('目标字数') === 'Target words' && t('写作要求') === 'Writing brief' && t('大纲体检') === 'Outline health' &&
-  t('编辑注释') === 'Edit comment' && t('重新生成') === 'Regenerate' && t('导出 Word') === 'Export Word' &&
+  t('编辑注释') === 'Edit note' && t('重新生成') === 'Regenerate' && t('导出 Word') === 'Export Word' &&
   t('合并单元格') === 'Merge cells' && t('文献') === 'References')
 const src01d = fs.readFileSync(path.join(root, 'src/client/01d-styles-paper-rich.js'), 'utf8')
 check('批次 7 英文排版：data-wd-lang=en 使用拉丁 UI / 衬线正文字体栈，收紧字距与窄屏内边距，弹窗同步字体',
