@@ -271,7 +271,7 @@
             isNoteTruncated(n) ? h('span', { class: 'wd-badge wd-badge-err', title: '导入时只拿到一小段内容，可能被截断' }, '内容异常') : null,
             n.edited ? h('span', { class: 'wd-badge wd-badge-warn', title: '你手动修改过，重新导入 Zotero 时会保留你的修改' }, '已修改') : null,
             inScope ? h('span', { class: 'wd-badge wd-badge-ok', title: inChapter ? `已经挂在「${boardColTitle(key)}」` : '已经挂在当前大纲范围内的小节下' }, inChapter ? '在本章' : '在本节') : null,
-            others.length ? h('span', { class: 'wd-badge', title: '已挂在：' + others.map(x => x.node.title || '未命名章节').join('、') }, `已用于 ${others.length} 节`) : null,
+            others.length ? h('span', { class: 'wd-badge', title: tr('已挂在：{list}', { list: others.map(x => x.node.title || '未命名章节').join('、') }) }, tr('已用于 {n} 节', { n: others.length })) : null,
           ),
           h('div', { class: 's wd-rp-foot' },
             h('div', { class: 'wd-rp-meta' },

@@ -13,15 +13,38 @@ export const I18N_LOCALES = [
 let currentLocale = 'zh-CN'
 const extraDicts = {}
 const extraPatterns = {}
+const extraTemplates = {}
 const missingKeys = new Set()
 
 export function normalizeLocale(v) {
   return /^en\b/i.test(String(v || '')) || String(v || '').toLowerCase() === 'en' ? 'en' : 'zh-CN'
 }
 
+function escapeRe(s) {
+  return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+/** 把带 {name} 占位符的词典条目编译成兜底模板，供未显式 t() 的动态文本复用（如「注释 3 的内容…」）。 */
+function compileTemplates(dict) {
+  const list = []
+  for (const key of Object.keys(dict || {})) {
+    if (!/\{\w+\}/.test(key)) continue
+    const names = []
+    const src = escapeRe(key).replace(/\\\{(\w+)\\\}/g, (m, n) => {
+      names.push(n)
+      return '(.+?)'
+    })
+    if (!names.length) continue
+    list.push({ re: new RegExp('^' + src + '$'), names, out: String(dict[key]) })
+  }
+  list.sort((a, b) => b.re.source.length - a.re.source.length)
+  return list
+}
+
 export function registerLocaleDict(locale, dict) {
   const loc = normalizeLocale(locale)
   extraDicts[loc] = Object.assign(extraDicts[loc] || {}, dict || {})
+  extraTemplates[loc] = compileTemplates(extraDicts[loc])
 }
 
 export function registerLocalePatterns(locale, patterns) {
@@ -93,6 +116,16 @@ export function translateText(text) {
       if (!rule || !rule[0]) continue
       const re = rule[0]
       if (re.test(core)) return lead + core.replace(re, rule[1]) + trail
+    }
+  }
+  const tpls = extraTemplates.en
+  if (tpls) {
+    for (const tpl of tpls) {
+      const m2 = tpl.re.exec(core)
+      if (!m2) continue
+      let out = tpl.out
+      tpl.names.forEach((name, i) => { out = out.split('{' + name + '}').join(m2[i + 1]) })
+      return lead + out + trail
     }
   }
   return raw

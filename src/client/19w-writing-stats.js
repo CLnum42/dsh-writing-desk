@@ -216,8 +216,8 @@
     function writingSessionLabel() {
       const m = writingSessionMinutes()
       const d = writingSessionDelta()
-      const deltaTxt = d < 0 ? `−${writingStatsFmt(Math.abs(d))} 字` : `+${writingStatsFmt(d)} 字`
-      const timeTxt = m >= 60 ? `本节 ${Math.floor(m / 60)} 小时 ${m % 60} 分` : `本节 ${m} 分钟`
+      const deltaTxt = d < 0 ? tr('−{n} 字', { n: writingStatsFmt(Math.abs(d)) }) : tr('+{n} 字', { n: writingStatsFmt(d) })
+      const timeTxt = m >= 60 ? tr('本节 {h} 小时 {m} 分', { h: Math.floor(m / 60), m: m % 60 }) : tr('本节 {m} 分钟', { m })
       return `${timeTxt} · ${deltaTxt}`
     }
     function refreshEditorFootSession() {

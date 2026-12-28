@@ -376,10 +376,11 @@
       const totalW = flat.reduce((s, x) => s + chapterWords(x.node), 0)
       const withBody = flat.filter(x => String(x.node && x.node.draft || '').trim()).length
       const pct = Math.round(withBody / flat.length * 100)
-      return h('div', { class: 'wd-outline-progress', title: `全书已写 ${totalW} 字，${flat.length} 节中 ${withBody} 节有正文`, 'aria-label': `全书已写 ${totalW} 字，${flat.length} 节中 ${withBody} 节有正文` },
-        h('span', { class: 'wd-outline-progress-text' }, `已写 ${totalW} 字`),
+      const progTitle = tr('全书已写 {n} 字，{total} 节中 {done} 节有正文', { n: totalW, total: flat.length, done: withBody })
+      return h('div', { class: 'wd-outline-progress', title: progTitle, 'aria-label': progTitle },
+        h('span', { class: 'wd-outline-progress-text' }, tr('已写 {n} 字', { n: totalW })),
         h('span', { class: 'wd-outline-progress-bar', 'aria-hidden': 'true' }, h('i', { style: { width: pct + '%' } })),
-        h('b', null, `${withBody}/${flat.length} 节`))
+        h('b', null, tr('{done}/{total} 节', { done: withBody, total: flat.length })))
     }
 
     /** 选中的节点（写作页 = 当前章节；整理页 = 已显式点选的章节）。 */

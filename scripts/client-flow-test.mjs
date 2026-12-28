@@ -11732,7 +11732,7 @@ function cardsBeforeProjects(home) {
       && !/\.wd-comment-card\.memo/.test(panelCssB2) && !/\.wd-comment-export/.test(panelCssB2)
       && /\.wd-comment-badge \{[^}]*background: transparent; color: var\(--wd-text3\);/.test(panelCssB2)
       && /\.wd-comment-quote \{[^}]*border-left: 2px solid var\(--wd-border-soft\);/.test(panelCssB2)
-      && commentsSrcB2.includes('`注 ${badge}`')
+      && commentsSrcB2.includes('tr(\'注 {n}\', { n: badge })')
       && /\.wd-rich-chapter-mount \.wd-rich-pm \.wd-rd-comment \{[^}]*color: var\(--wd-text2\); background: transparent;/.test(richCssB2)
       && !/\.wd-rich-chapter-mount \.wd-rich-pm \.wd-rd-comment \{[^}]*--wd-comment/.test(richCssB2))
 

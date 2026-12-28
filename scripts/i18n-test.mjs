@@ -129,17 +129,31 @@ if (cov) {
 }
 const covMap = cov ? Object.fromEntries([...covAgg.values()].map(r => [r.file, r])) : {}
 const coreGate = {
-  '19e-render-library.js': 85, '19d-render-materials.js': 70, '19g-render-lib-detail.js': 70,
-  '19ze-library-chats.js': 72, '11b-import-panel.js': 80, '19n-organize-board.js': 80,
-  '19na-board-plan-rich.js': 85, '19c-render-editor.js': 70, '19r-body-flow.js': 70,
-  '17-actions-export.js': 70, '19v-ai-chat.js': 75, '19a-render-shell.js': 80,
+  '19e-render-library.js': 100, '19d-render-materials.js': 100, '19g-render-lib-detail.js': 100,
+  '19ze-library-chats.js': 100, '11b-import-panel.js': 100, '19n-organize-board.js': 100,
+  '19na-board-plan-rich.js': 100, '19c-render-editor.js': 100, '19r-body-flow.js': 100,
+  '17-actions-export.js': 100, '19v-ai-chat.js': 100, '19a-render-shell.js': 100,
   '19s-workflow-nav.js': 100, '20b-shortcuts.js': 100,
 }
 const covMiss = Object.entries(coreGate).filter(([f, min]) => !covMap[f] || covMap[f].pct < min)
 check('批次 7 覆盖率门禁：核心流程文件英文覆盖率达阈值（素材/大纲/章节/全稿/对话/壳层）',
-  !!cov && covMiss.length === 0 && covMap['19z-ai-workspace.js'] && covMap['19z-ai-workspace.js'].pct >= 55 &&
-  cov.rows.reduce((a, r) => a + r.covered, 0) / cov.rows.reduce((a, r) => a + r.total, 0) >= 0.55,
+  !!cov && cov.missingTotal === 0 && covMiss.length === 0 && covMap['19z-ai-workspace.js'] && covMap['19z-ai-workspace.js'].pct >= 100 &&
+  cov.rows.every(r => r.covered === r.total),
   { covMiss: covMiss.map(([f, min]) => [f, covMap[f] && covMap[f].pct, min]), missingTotal: cov && cov.missingTotal })
+check('第二步：占位符词典可作为动态文本兜底（未显式 tr 的注释 / 标题 / 状态条）',
+  translateText('注释 3 的内容，双击编辑') === 'Note 3 content; double-click to edit' &&
+  translateText('AI 生成初稿中：绪论') === 'Draft generation: 绪论' &&
+  translateText('已用于 4 节') === 'Used in 4 sections',
+  [translateText('注释 3 的内容，双击编辑'), translateText('AI 生成初稿中：绪论')])
+check('第二步：主视图拼接文案（字数 / 节数 / 注释 / 会话计时）可翻译',
+  t('已写 {n} 字', { n: '3,948' }) === 'Written 3,948 words' &&
+  t('{done}/{total} 节', { done: 6, total: 9 }) === '6/9 sections' &&
+  t('注 {n}', { n: 1 }) === 'Note 1' &&
+  t('本节 {m} 分钟', { m: 0 }) === 'This section: 0 min' &&
+  t('已用于 {n} 节', { n: 3 }) === 'Used in 3 sections' &&
+  translateText('已写 3948 字') === 'Written 3948 words' &&
+  translateText('本节 0 分钟 · +0 字') === 'This section: 0 min · +0 words'
+  , [t('已写 {n} 字', { n: '3,948' }), translateText('本节 0 分钟 · +0 字')])
 check('批次 7 动态规则：章节 / 计数 / 关联成果 / 已编辑',
   translateText('第 3 章 · 引言') === 'Ch. 3 · 引言' && translateText('第 2 节') === 'Section 2' &&
   translateText(' · 本章 4 处') === ' · 4 in this section' && translateText('5 条笔记') === '5 notes' &&

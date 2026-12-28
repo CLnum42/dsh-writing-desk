@@ -15,8 +15,9 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const clientDir = path.join(root, 'src/client')
 const sharedDir = path.join(root, 'src/shared')
 
-function unescapeJs(s) {
-  try { return Function(`"use strict"; return '${s.replace(/'/g, "\\'")}'`)() } catch {
+function unescapeJs(s, q = '') {
+  if (q === "") q = ''
+  try { return Function(`"use strict"; return ${q}${s}${q}`)() } catch {
     return s.replace(/\\n/g, '\n').replace(/\\t/g, '\t').replace(/\\'/g, "'").replace(/\\\\/g, '\\')
   }
 }
@@ -28,10 +29,10 @@ function readEnKeys() {
   const body = src.slice(start, end)
   const keys = new Set()
   const dup = []
-  const re = /^\s*'((?:\\.|[^'])*)'\s*:/gm
+  const re = /^\s*(?:'((?:\\.|[^'])*)'|"((?:\\.|[^"])*)")\s*:/gm
   let m
   while ((m = re.exec(body))) {
-    const k = unescapeJs(m[1])
+    const k = m[1] !== undefined ? unescapeJs(m[1], '') : unescapeJs(m[2], "")
     if (keys.has(k)) dup.push(k)
     keys.add(k)
   }

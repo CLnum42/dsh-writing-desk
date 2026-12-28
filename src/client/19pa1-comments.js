@@ -82,7 +82,7 @@
         tabindex: '0',
         role: 'button',
         title: orphan ? '双击编辑注释（可插入结构化文献引用）' : '点击定位到正文标记；双击编辑注释',
-        'aria-label': orphan ? `注释 ${badge} 的内容，双击编辑` : `注释 ${badge} 的内容，点击定位到正文标记`,
+        'aria-label': orphan ? tr('注释 {n} 的内容，双击编辑', { n: badge }) : tr('注释 {n} 的内容，点击定位到正文标记', { n: badge }),
       }, bodyText)
       const q = String(opts.query || '').trim()
       if (q && commentDisplayText(chapter, comment)) {
@@ -125,9 +125,9 @@
           h('div', { class: 'wd-comment-top' },
             h('button', {
               class: 'wd-comment-badge' + (orphan ? ' orphan' : ''), type: 'button',
-              title: orphan ? '正文里已找不到对应标记；可点下方「插回正文」' : `定位到正文标记 [^${comment.marker}]`,
+              title: orphan ? '正文里已找不到对应标记；可点下方「插回正文」' : tr('定位到正文标记 [^{n}]', { n: comment.marker }),
               onClick: e => { e.stopPropagation(); if (!orphan) locateComment(chapter.id, comment.id) },
-            }, `注 ${badge}`),
+            }, tr('注 {n}', { n: badge })),
           ),
           bodyBox,
           quoteBox,
@@ -135,7 +135,7 @@
             h('div', { class: 'wd-rp-meta' },
               orphan
                 ? h('span', { class: 'wd-badge wd-badge-warn' }, '正文标记已丢失')
-                : h('span', { class: 'wd-comment-markmeta' }, `正文标记 [^${comment.marker}]`),
+                : h('span', { class: 'wd-comment-markmeta' }, tr('正文标记 [^{n}]', { n: comment.marker })),
             ),
             h('div', { class: 'wd-rp-acts' },
               orphan
