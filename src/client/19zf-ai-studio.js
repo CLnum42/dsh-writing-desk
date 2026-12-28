@@ -294,18 +294,96 @@
       )
     }
 
+    const AW_STUDIO_COL_DEFAULT = { left: 256, right: 332 }
+    const AW_STUDIO_COL_MIN = { left: 200, right: 240 }
+    const AW_STUDIO_MID_MIN = 360
+    const AW_STUDIO_PAD = 24
+    const AW_STUDIO_GAP = 10
+
     /** 全屏工作台左 / 右栏是否展开（宽屏状态；窄窗改由顶条分段切换）。 */
     function assistantStudioColOpen(side) {
       return side === 'left' ? S.ui.awStudio.left !== false : S.ui.awStudio.right !== false
     }
 
-    /** 全屏工作台边界把手：与 ② 大纲 / ④ 全稿同一枚 `.wd-pane-edge`（开时骑在栏间留白上、收起后贴工作区边缘，chevron 随状态反向）。 */
+    function assistantStudioViewportW() {
+      try { if (rootEl && rootEl.clientWidth) return rootEl.clientWidth } catch { /* ignore */ }
+      return (typeof window !== 'undefined' && window.innerWidth) || 1280
+    }
+    function assistantStudioColPref(side) {
+      const ui = S.ui.awStudio
+      const n = Number(side === 'left' ? ui.leftW : ui.rightW)
+      return isFinite(n) && n > 0 ? n : AW_STUDIO_COL_DEFAULT[side]
+    }
+    /** 某一侧栏可拖到的最大宽度：另一侧收起时放宽到「扣掉留白与栏距后的一半」，与中栏等宽对照。 */
+    function assistantStudioColMax(side, otherOpen, otherW, W) {
+      const vw = W || assistantStudioViewportW()
+      const inner = Math.max(320, vw - AW_STUDIO_PAD)
+      const half = Math.max(AW_STUDIO_COL_MIN[side], Math.floor((inner - AW_STUDIO_GAP) / 2))
+      if (!otherOpen) return half
+      return Math.max(AW_STUDIO_COL_MIN[side], Math.min(half, inner - otherW - 2 * AW_STUDIO_GAP - AW_STUDIO_MID_MIN))
+    }
+    function assistantStudioColWidth(side, leftOn, rightOn, W) {
+      const pref = assistantStudioColPref(side)
+      const otherSide = side === 'left' ? 'right' : 'left'
+      const otherOpen = otherSide === 'left' ? leftOn : rightOn
+      const otherW = otherOpen ? assistantStudioColPref(otherSide) : 0
+      const max = assistantStudioColMax(side, otherOpen, otherW, W)
+      return Math.max(AW_STUDIO_COL_MIN[side], Math.min(max, pref))
+    }
+    function saveAssistantStudioWidths() {
+      try {
+        localStorage.setItem('writing-desk:aw-studio-widths', JSON.stringify({ leftW: S.ui.awStudio.leftW, rightW: S.ui.awStudio.rightW }))
+      } catch { /* ignore */ }
+    }
+
+    /** 拖全屏工作台左 / 右栏的边界把手调宽：上限到窗口一半（另一侧收起时与中栏等宽对照），松手后记住偏好。 */
+    function startAssistantStudioColResize(e, side) {
+      if (!e || (e.button !== undefined && e.button !== 0)) return
+      e.preventDefault()
+      const wrap = rootEl && rootEl.querySelector ? rootEl.querySelector('[data-assistant-studio]') : null
+      if (!wrap || wrap.getAttribute('data-narrow') === '1') return
+      const body = wrap.querySelector('.wd-aw-st-body')
+      if (!body) return
+      const rect = body.getBoundingClientRect()
+      const leftOn = assistantStudioColOpen('left')
+      const rightOn = assistantStudioColOpen('right')
+      const otherSide = side === 'left' ? 'right' : 'left'
+      const otherOpen = otherSide === 'left' ? leftOn : rightOn
+      const vw = wrap.clientWidth || assistantStudioViewportW()
+      const otherW = otherOpen ? assistantStudioColWidth(otherSide, leftOn, rightOn, vw) : 0
+      const min = AW_STUDIO_COL_MIN[side]
+      const max = assistantStudioColMax(side, otherOpen, otherW, vw)
+      const padHalf = AW_STUDIO_PAD / 2
+      document.body.classList.add('wd-col-resizing')
+      const onMove = ev => {
+        const raw = side === 'left' ? ev.clientX - rect.left - padHalf : rect.right - ev.clientX - padHalf
+        const w = Math.round(Math.max(min, Math.min(max, raw)))
+        if (side === 'left') S.ui.awStudio.leftW = w
+        else S.ui.awStudio.rightW = w
+        wrap.style.setProperty(side === 'left' ? '--wd-aw-st-left-w' : '--wd-aw-st-right-w', w + 'px')
+      }
+      const onUp = () => {
+        window.removeEventListener('pointermove', onMove)
+        window.removeEventListener('pointerup', onUp)
+        window.removeEventListener('pointercancel', onUp)
+        document.body.classList.remove('wd-col-resizing')
+        saveAssistantStudioWidths()
+      }
+      window.addEventListener('pointermove', onMove)
+      window.addEventListener('pointerup', onUp)
+      window.addEventListener('pointercancel', onUp)
+    }
+
+    /** 全屏工作台边界把手：与 ② 大纲 / ④ 全稿同一枚 `.wd-pane-edge`（开时骑在栏间留白上、收起后贴工作区边缘，chevron 随状态反向）。
+     *  开栏时按下拖动可调宽（最宽到窗口一半），没超过拖动阈值则按点击开合。 */
     function assistantStudioEdge(side) {
       return renderPaneEdge(side, {
         open: assistantStudioColOpen(side),
         assist: false,
         name: side === 'left' ? '对话列表' : '来源列表',
         className: 'wd-aw-st-edge',
+        onSplit: true,
+        onDragStart: e => startAssistantStudioColResize(e, side),
         onClick: () => assistantStudioToggleCol(side),
       })
     }
@@ -368,8 +446,12 @@
         if (!leftOn) { leftCol.setAttribute('inert', ''); leftCol.setAttribute('aria-hidden', 'true') }
         if (!rightOn) { rightCol.setAttribute('inert', ''); rightCol.setAttribute('aria-hidden', 'true') }
       }
+      const vw = assistantStudioViewportW()
+      const leftW = assistantStudioColWidth('left', leftOn, rightOn, vw)
+      const rightW = assistantStudioColWidth('right', leftOn, rightOn, vw)
       const wrap = h('div', {
         class: 'wd-aw-st' + (narrow ? ' is-narrow is-col-' + col : (leftOn ? '' : ' is-left-off') + (rightOn ? '' : ' is-right-off')),
+        style: narrow ? null : `--wd-aw-st-left-w:${leftW}px;--wd-aw-st-right-w:${rightW}px`,
         dataset: { assistantStudio: '1', narrow: narrow ? '1' : '0', col },
         onKeyDown: assistantStudioTopbarEscape,
       },

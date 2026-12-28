@@ -500,19 +500,19 @@ const checksEl = () => host.querySelector('[data-region="body-checks"]')
   S.ui.focusMode = false
 }
 
-/* ── 7) 项目总览 · 规范检查页签（原 ④ 右栏规范检查整体迁入） ── */
+/* ── 7) 项目总览 · 检查页签（原 ④ 右栏规范检查整体迁入） ── */
 {
   const ov = client.openProjectOverview()
   await sleep(10)
   const ovTabs = ov.querySelectorAll('.wd-ov-tab')
-  check('项目总览两页签：概览 / 规范检查，默认概览',
-    ovTabs.length === 2 && textOf(ovTabs[0]) === '概览' && textOf(ovTabs[1]) === '规范检查' && ovTabs[0].classList.contains('on')
+  check('项目总览两页签：概览 / 检查，默认概览',
+    ovTabs.length === 2 && textOf(ovTabs[0]) === '概览' && textOf(ovTabs[1]) === '检查' && ovTabs[0].classList.contains('on')
       && !!ov.querySelector('.wd-ov-stages') && !ov.querySelector('.wd-ov-checks'))
   const checksTab = ov.querySelector('.wd-ov-tab[data-overview-tab="checks"]')
   fire(checksTab, 'click', { target: checksTab }); await sleep(10)
   const ovChecks = ov.querySelector('[data-region="overview-checks"]')
   const txt = textOf(ovChecks)
-  check('点「规范检查」页签切过去：宽弹层双列显示原右栏检查区块，默认概览隐藏',
+  check('点「检查」页签切过去：宽弹层双列显示原右栏检查区块，默认概览隐藏',
     checksTab.classList.contains('on') && !ovTabs[0].classList.contains('on') && !!ovChecks && !ov.querySelector('.wd-ov-stages')
       && !!ovChecks.querySelector('.wd-ov-checks-grid') && !!ovChecks.querySelector('.wd-rev-block') && !!ovChecks.querySelector('.wd-ac-block'),
     txt.slice(0, 120))

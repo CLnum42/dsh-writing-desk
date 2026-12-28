@@ -87,7 +87,7 @@
     function ensureTextLintLoaded() {
       const cur = textLintCurrent()
       if (cur) return
-      if (!S.data.project || S.ui.mode !== 'body') return
+      if (!S.data.project || S.ui.view !== 'project') return
       runTextLint()
     }
 

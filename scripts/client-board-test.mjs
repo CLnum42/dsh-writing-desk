@@ -2953,15 +2953,20 @@ function selectChapter(key) {
     parentPlan && textOf(parentPlan))
   S.ui.selectedChapterId = 'c1'; S.ui.orgPicked = true; rebuild(); await sleep(20)
   check('编辑父章自身时不显示父章规划对照', !libRegion().querySelector('.wd-plan-parent'))
-  // 总进度条直接显示「已写 / 目标字」文字
+  // 目录字数提示只显示实际字数与有正文节数，不再引用已取消的目标字数
   chapterNode('c1').targetWords = 3000
   rebuild(); await sleep(20)
   const progText = libRegion().querySelector('.wd-outline-progress-text')
-  check('大纲顶部进度条直接显示「已写 / 目标字」文字，不只靠细线和悬停 title',
-    !!progText && textOf(progText) === '已写 0 / 3000 字' && !!libRegion().querySelector('.wd-outline-progress-bar'),
-    progText && textOf(progText))
+  const progEl = libRegion().querySelector('.wd-outline-progress')
+  check('取消目标字数后，大纲顶部字数提示显示「已写 N 字」与有正文节数，不再出现目标字数或百分比',
+    !!progText && /^已写 \d+ 字$/.test(textOf(progText)) && !!libRegion().querySelector('.wd-outline-progress-bar')
+      && !!progEl && /^\d+\/\d+ 节$/.test(textOf(progEl.querySelector('b')))
+      && !textOf(progEl).includes('3000') && !textOf(progEl).includes('%'),
+    progEl && textOf(progEl))
   chapterNode('c1').targetWords = 0
   rebuild(); await sleep(20)
+  check('取消目标字数后目录字数提示仍保留（不依赖 targetWords）',
+    !!libRegion().querySelector('.wd-outline-progress-text'))
 }
 
 /* ── 23) 空项目减噪：隐藏无效筛选与重复顶部操作簇 ── */

@@ -24,9 +24,25 @@
     const AI_WIDTH_KEY = 'writing-desk:ai-width'
     /** 自动压窄后的助手栏实际宽度（0 = 用偏好）。只活在这一屏，不写偏好。 */
 
+    /** 当前写作台窗口宽度（布局预算以工作区实测宽度为准）。 */
+    function paneViewWidth() {
+      try { if (rootEl && rootEl.clientWidth) return rootEl.clientWidth } catch { /* ignore */ }
+      return (typeof window !== 'undefined' && window.innerWidth) || 1280
+    }
+    /** 当前窗口下栏宽上限：至少保留原来的静态上限，同时允许宽到窗口一半（单侧展开时与中栏等宽对照）。 */
+    function paneLimit(side) {
+      const lim = PANE_LIMITS[side]
+      return { ...lim, max: Math.max(lim.max, Math.floor(paneViewWidth() / 2)) }
+    }
+    function assistantDockLimit() {
+      const lim = ASSISTANT_PANE_LIMITS
+      return { ...lim, max: Math.max(lim.max, Math.floor(paneViewWidth() / 2)) }
+    }
+
     function clampAiWidth(w) {
       const n = Math.round(Number(w) || ASSISTANT_PANE_LIMITS.def)
-      return Math.max(ASSISTANT_PANE_LIMITS.min, Math.min(ASSISTANT_OVERLAY_LIMITS.max, n))
+      const cap = Math.max(ASSISTANT_OVERLAY_LIMITS.max, Math.floor(paneViewWidth() / 2))
+      return Math.max(ASSISTANT_PANE_LIMITS.min, Math.min(cap, n))
     }
     /** 用户的助手宽度偏好（设备级，localStorage）。 */
     function aiWidthPref() {
@@ -40,9 +56,9 @@
     function commitAiWidth() {
       try { localStorage.setItem(AI_WIDTH_KEY, String(S.cache.aiWidthCache || ASSISTANT_PANE_LIMITS.def)) } catch { /* ignore */ }
     }
-    /** 停靠形态实际生效宽度：min(偏好, 720, 自动压窄值 S.transient.aiFit)。渲染处一律用这个。 */
+    /** 停靠形态实际生效宽度：min(偏好, 当前窗口一半上限, 自动压窄值 S.transient.aiFit)。渲染处一律用这个。 */
     function aiPaneWidthPx() {
-      const pref = Math.min(ASSISTANT_PANE_LIMITS.max, aiWidthPref())
+      const pref = Math.min(assistantDockLimit().max, aiWidthPref())
       return S.transient.aiFit > 0 ? Math.min(pref, S.transient.aiFit) : pref
     }
     /** 覆盖层形态宽度：偏好夹在 340–920，且不超过窗口 96%（< 640px 由 CSS 接管为 100vw）。 */
@@ -66,7 +82,7 @@
       else applyAiDomWidth(aiPaneWidthPx())
     }
     function nudgeAiWidth(w) {
-      const lim = ASSISTANT_PANE_LIMITS
+      const lim = assistantDockLimit()
       setAiWidth(Math.max(lim.min, Math.min(lim.max, w)))
       applyAiWidthChange()
       commitAiWidth()
@@ -108,7 +124,7 @@
 
 
     function clampPaneWidth(side, w) {
-      const lim = PANE_LIMITS[side]
+      const lim = paneLimit(side)
       const n = Math.round(Number(w) || lim.def)
       return Math.max(lim.min, Math.min(lim.max, n))
     }
@@ -197,7 +213,7 @@
     function solveWidthBudget(W, wantLeft, wantRight, rightDesc) {
       const floor = paperFloor(W)
       const prefL = paneWidth('left')
-      const rd = rightDesc || { pref: paneWidth('right'), fit: PANE_LIMITS.right.fit, removable: true }
+      const rd = rightDesc || { pref: paneWidth('right'), fit: PANE_LIMITS.right.fit, def: PANE_LIMITS.right.def, removable: true }
       const prefR = rd.pref
       const railR = rd.removable === false ? 0 : RAIL_W
       const railL = RAIL_W
@@ -207,10 +223,28 @@
       if (wantLeft) shapes.push({ left: false, right: rd.removable === false ? wantRight : false })
 
       for (const sh of shapes) {
+        const chrome = shellChromeX(W, sh.left, sh.right)
+        // 只开一侧栏：允许拖到「扣掉外壳留白后的一半」并与中栏等宽对照。
+        // 只有用户明确把宽度调过默认值才走这条，默认宽度在窄窗口仍按正文行宽下限自动压窄（保持既有行为）。
+        if (sh.left !== sh.right) {
+          const side = sh.left ? 'left' : 'right'
+          const lim = side === 'left' ? PANE_LIMITS.left : (rd.lim || PANE_LIMITS.right)
+          const defW = side === 'left' ? PANE_LIMITS.left.def : (rd.def || lim.def)
+          const prefW = side === 'left' ? prefL : prefR
+          const compareMax = Math.max(lim.min, Math.floor((W - chrome) / 2))
+          if (prefW > defW) {
+            const fitW = Math.min(prefW, compareMax)
+            return {
+              left: sh.left, right: sh.right,
+              fitL: sh.left && fitW < prefL ? fitW : 0,
+              fitR: sh.right && fitW < prefR ? fitW : 0,
+            }
+          }
+        }
         let lw = sh.left ? prefL : railL
         let rw = sh.right ? prefR : railR
         // 超出的宽度：先从右栏（或助手栏）减（下限 fit），再减大纲栏；外壳留白不能减
-        let over = lw + rw + shellChromeX(W, sh.left, sh.right) + floor - W
+        let over = lw + rw + chrome + floor - W
         if (over <= 0) return { left: sh.left, right: sh.right, fitL: 0, fitR: 0 }
         if (sh.right) { const cut = Math.min(over, rw - rd.fit); rw -= cut; over -= cut }
         if (over > 0 && sh.left) { const cut = Math.min(over, lw - PANE_LIMITS.left.fit); lw -= cut; over -= cut }
@@ -235,7 +269,7 @@
       const W = rootEl.clientWidth || 0
       if (!W) return false
       const aiOn = assistantV2DockedRail()
-      const key = [W, S.ui.outlineWidth, S.ui.rightWidth, aiOn ? 'ai' + Math.min(ASSISTANT_PANE_LIMITS.max, aiWidthPref()) : '', paperFloor(W), S.ui.focusMode ? 1 : 0, S.ui.selectedChapterId || ''].join('|')
+      const key = [W, S.ui.outlineWidth, S.ui.rightWidth, aiOn ? 'ai' + Math.min(assistantDockLimit().max, aiWidthPref()) : '', paperFloor(W), S.ui.focusMode ? 1 : 0, S.ui.selectedChapterId || ''].join('|')
       if (key === S.transient.budgetKey) return false
       S.transient.budgetKey = key
       if (S.ui.focusMode) return false
@@ -243,7 +277,7 @@
       // 之前因预算自动收起的栏：这次按「用户偏好」去求解（放得下就自动恢复）
       const wantLeft = S.transient.budgetAuto.left ? S.transient.panePrefs.left : S.ui.leftOpen
       const wantRight = aiOn ? true : (S.transient.budgetAuto.right ? S.transient.panePrefs.right : S.ui.rightOpen)
-      const aiRightDesc = aiOn ? { pref: Math.min(ASSISTANT_PANE_LIMITS.max, aiWidthPref()), fit: ASSISTANT_PANE_LIMITS.fit, removable: false } : null
+      const aiRightDesc = aiOn ? { pref: Math.min(assistantDockLimit().max, aiWidthPref()), fit: ASSISTANT_PANE_LIMITS.fit, def: ASSISTANT_PANE_LIMITS.def, lim: assistantDockLimit(), removable: false } : null
       const solved = solveWidthBudget(W, wantLeft, wantRight, aiRightDesc)
 
       let changed = false
@@ -264,7 +298,7 @@
     /** 可拖拽分隔条：拖动调整某一栏宽度，双击恢复默认。side 可为 'left' | 'right' | 'ai'（助手接管右栏）。
      *  opts.edge：把边界把手骑在这根分隔条上（栏开着时把手的位置来源）。 */
     function renderPaneSplitter(side, opts = {}) {
-      const lim = side === 'ai' ? ASSISTANT_PANE_LIMITS : PANE_LIMITS[side]
+      const lim = side === 'ai' ? assistantDockLimit() : paneLimit(side)
       // ① 素材的左栏是素材导航，②③④ 才是目录栏：提示按当前视图取名，不再一律叫「目录栏」
       const leftIsMaterials = S.ui.mode === 'library' && S.ui.noteView !== 'board'
       const name = side === 'left' ? (leftIsMaterials ? tr('素材栏') : tr('目录栏')) : side === 'ai' ? tr('助手栏') : tr('右栏')
@@ -281,7 +315,7 @@
       } : null
       return h('div', {
         class: 'wd-split wd-split-' + side + (edge ? ' has-edge' : ''), role: 'separator', 'aria-orientation': 'vertical', 'aria-label': tr('拖动调整{pane}宽度', { pane: name }),
-        title: tr('拖动调整{pane}宽度（{min}–{max}px）；双击恢复默认 {def}px', { pane: name, min: lim.min, max: lim.max, def: lim.def }),
+        title: tr('拖动调整{pane}宽度（最宽至窗口约一半）；双击恢复默认 {def}px', { pane: name, def: lim.def }),
         ...(aiProps || {}),
         onPointerdown: e => startPaneResize(e, side),
         onDblclick: () => {
@@ -311,13 +345,24 @@
         : rootEl.querySelector('.wd-ws'))
       const pane = rootEl && rootEl.querySelector(side === 'ai' ? '.wd-aw-layer.is-pane' : paneSelector(side))
       if (!ws || !pane) return
-      const lim = side === 'ai' ? ASSISTANT_PANE_LIMITS : PANE_LIMITS[side]
+      const lim = side === 'ai' ? assistantDockLimit() : paneLimit(side)
       const rect = ws.getBoundingClientRect()
-      const other = side === 'left' ? (S.ui.rightOpen ? paneWidthPx('right') : RAIL_W) : (S.ui.leftOpen ? paneWidthPx('left') : RAIL_W)
-      // 拖动中不让纸面被挤到正文行宽下限以下：上限同时受「面板上限」与「纸面预算」约束（收起的另一栏不占宽度）
-      const chrome = shellChromeX(rect.width, side === 'left' ? true : S.ui.leftOpen, side === 'right' || side === 'ai' ? true : S.ui.rightOpen)
-      const maxByBudget = Math.round(rect.width - other - chrome - paperFloor(rect.width))
-      const max = Math.max(lim.min, Math.min(lim.max, maxByBudget))
+      const aiOn = assistantV2DockedRail()
+      const other = side === 'left'
+        ? (aiOn ? aiPaneWidthPx() : (S.ui.rightOpen ? paneWidthPx('right') : RAIL_W))
+        : (S.ui.leftOpen ? paneWidthPx('left') : RAIL_W)
+      const leftOpenNow = side === 'left' || S.ui.leftOpen
+      const rightOpenNow = side === 'right' || side === 'ai' || aiOn || S.ui.rightOpen
+      const chrome = shellChromeX(rect.width, leftOpenNow, rightOpenNow)
+      let max
+      if (other <= 0) {
+        // 另一侧栏已收起：上限放到扣掉外壳留白后的一半，左/中或中/右可等宽双栏对照
+        max = Math.max(lim.min, Math.min(lim.max, Math.floor((rect.width - chrome) / 2)))
+      } else {
+        // 两侧栏都开着：不让纸面被挤到正文行宽下限以下
+        const maxByBudget = Math.round(rect.width - other - chrome - paperFloor(rect.width))
+        max = Math.max(lim.min, Math.min(lim.max, maxByBudget))
+      }
       try { if (e.currentTarget && e.currentTarget.setPointerCapture && e.pointerId !== undefined) e.currentTarget.setPointerCapture(e.pointerId) } catch { /* ignore */ }
       document.body.classList.add('wd-col-resizing')
       const onMove = ev => {
@@ -428,7 +473,7 @@
         'aria-label': `${open ? '收起' : '展开'}${name}`,
         'aria-expanded': String(open),
         dataset: { paneEdge: side },
-        onPointerdown: opts.onSplit ? e => startPaneEdgeGesture(e, opts.dragSide || side) : null,
+        onPointerdown: opts.onSplit ? e => startPaneEdgeGesture(e, opts.dragSide || side, opts.onDragStart) : null,
         onClick: e => {
           if (e && e.stopPropagation) e.stopPropagation()
           // 刚才是拖宽度（不是点击）：吃掉这次 click
@@ -444,7 +489,7 @@
     }
 
     /** 骑在分隔条上的把手：按下先不动作，位移 ≥ 阈值才转交分隔条拖宽度；没超过阈值就当点击开合。 */
-    function startPaneEdgeGesture(e, dragSide) {
+    function startPaneEdgeGesture(e, dragSide, onDragStart) {
       if (!e || (e.button !== undefined && e.button !== 0)) return
       // 不让分隔条自己的 pointerdown 立刻开始拖拽
       e.stopPropagation()
@@ -462,7 +507,10 @@
         moved = true
         off()
         if (btn && btn.dataset) btn.dataset.edgeDragged = '1'
-        try { startPaneResize(e, dragSide) } catch { /* ignore */ }
+        try {
+          if (typeof onDragStart === 'function') onDragStart(e)
+          else startPaneResize(e, dragSide)
+        } catch { /* ignore */ }
       }
       const onUp = () => off()
       window.addEventListener('pointermove', onMove)

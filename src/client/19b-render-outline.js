@@ -359,7 +359,7 @@
       )
     }
 
-    /** 目标字数变化后就地刷新目录顶部进度条（不整树重绘，避免打断规划稿输入）。 */
+    /** 字数变化后就地刷新目录顶部字数提示（不整树重绘，避免打断规划稿输入）。 */
     function refreshOutlineProgress() {
       const old = document.querySelector('.wd-outline-progress')
       const next = renderOutlineProgress()
@@ -369,17 +369,17 @@
       if (host && host.parentNode) host.parentNode.insertBefore(next, host.nextSibling)
     }
 
-    /** 总进度条：设置了目标字数的项目才显示（两种视图同一条）。 */
+    /** 目录顶部字数提示：只展示全稿实际写下的字数与有正文的节数（已取消逐章 / 全书目标字数设定）。 */
     function renderOutlineProgress() {
       const flat = flatten(S.data.outline || [])
+      if (!flat.length) return null
       const totalW = flat.reduce((s, x) => s + chapterWords(x.node), 0)
-      const totalT = flat.reduce((s, x) => s + (Number(x.node.targetWords) || 0), 0)
-      if (!(totalT > 0)) return null
-      const pct = Math.min(100, Math.round(totalW / totalT * 100))
-      return h('div', { class: 'wd-outline-progress', title: `总进度 ${pct}%（已写 ${totalW} / 目标 ${totalT} 字）`, 'aria-label': `总进度 ${pct}%，已写 ${totalW} 字，目标 ${totalT} 字` },
-        h('span', { class: 'wd-outline-progress-text' }, `已写 ${totalW} / ${totalT} 字`),
+      const withBody = flat.filter(x => String(x.node && x.node.draft || '').trim()).length
+      const pct = Math.round(withBody / flat.length * 100)
+      return h('div', { class: 'wd-outline-progress', title: `全书已写 ${totalW} 字，${flat.length} 节中 ${withBody} 节有正文`, 'aria-label': `全书已写 ${totalW} 字，${flat.length} 节中 ${withBody} 节有正文` },
+        h('span', { class: 'wd-outline-progress-text' }, `已写 ${totalW} 字`),
         h('span', { class: 'wd-outline-progress-bar', 'aria-hidden': 'true' }, h('i', { style: { width: pct + '%' } })),
-        h('b', null, pct + '%'))
+        h('b', null, `${withBody}/${flat.length} 节`))
     }
 
     /** 选中的节点（写作页 = 当前章节；整理页 = 已显式点选的章节）。 */

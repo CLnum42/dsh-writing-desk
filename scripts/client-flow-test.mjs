@@ -13161,7 +13161,7 @@ function cardsBeforeProjects(home) {
   check('第 89 轮：章节卡网格按顶层章节渲染，带编号 / 状态 / 标题 / 字数 / 材料计数 / 未规划提示',
     cards89.length === 3
       && cards89[0].classList.contains('on') && cards89[0].getAttribute('aria-current') === 'true'
-      && textOf(cards89[0]).includes('导论') && textOf(cards89[0]).includes('1,000')
+      && textOf(cards89[0]).includes('导论') && textOf(cards89[0]).includes('4 字') && !textOf(cards89[0]).includes('1,000')
       && textOf(cards89[0]).includes('笔记 1') && textOf(cards89[0]).includes('批注 1') && textOf(cards89[0]).includes('文献 1')
       && textOf(cards89[1]).includes('未规划章') && textOf(cards89[1]).includes('尚未规划 · 去大纲')
       && !textOf(cards89[0]).includes('尚未规划'),

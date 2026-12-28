@@ -278,5 +278,38 @@ function at(W, { chapterId = 'c1' } = {}) {
   S.ui.focusMode = false
 }
 
+/* ── 12) 单侧展开可拖到窗口一半，做双栏对照 ── */
+{
+  hostEl.clientWidth = 1200
+  S.ui.focusMode = false
+  S.ui.leftOpen = true
+  S.ui.rightOpen = false
+  S.ui.outlineWidth = 500
+  client.resetPaneBudget()
+  client.applyWidthBudget()
+  check('1200：只开左栏、偏好 500（> 默认），左栏保留 500（按对照模式，不被纸面下限压回）',
+    S.ui.leftOpen === true && client.paneWidthPx('left') === 500 && client.paneFit.left === 0, { fit: client.paneFit, w: client.paneWidthPx('left') })
+  const chromeL = client.shellChromeX(1200, true, false)
+  const halfL = Math.floor((1200 - chromeL) / 2)
+  S.ui.outlineWidth = 900
+  client.resetPaneBudget()
+  client.applyWidthBudget()
+  check('1200：单开左栏最宽到（窗口−外壳留白）的一半，中栏与左栏等宽',
+    client.paneWidthPx('left') === halfL && 1200 - client.paneWidthPx('left') - chromeL === halfL, { w: client.paneWidthPx('left'), halfL })
+  S.ui.leftOpen = false
+  S.ui.rightOpen = true
+  S.ui.rightWidth = 900
+  client.resetPaneBudget()
+  client.applyWidthBudget()
+  const chromeR = client.shellChromeX(1200, false, true)
+  const halfR = Math.floor((1200 - chromeR) / 2)
+  check('1200：单开右栏最宽也到窗口一半，中栏与右栏等宽',
+    S.ui.rightOpen === true && client.paneWidthPx('right') === halfR && 1200 - client.paneWidthPx('right') - chromeR === halfR, { w: client.paneWidthPx('right'), halfR })
+  S.ui.outlineWidth = 260
+  S.ui.rightWidth = 320
+  S.ui.leftOpen = true
+  S.ui.rightOpen = true
+}
+
 console.log(`\n${total - fails}/${total} 通过`)
 if (fails) { console.error(`\n${fails} 项失败`); process.exit(1) }

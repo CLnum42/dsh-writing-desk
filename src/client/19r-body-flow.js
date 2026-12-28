@@ -423,10 +423,13 @@
       )
       if (mode === 'overview') {
         return [
-          summary,
           h('div', { class: 'wd-ov-checks-grid' },
-            h('div', { class: 'wd-ov-checks-col' }, revBlock, argBlock, statusBlock),
-            h('div', { class: 'wd-ov-checks-col' }, acBlock, lintBlock, issueBlock),
+            h('div', { class: 'wd-ov-checks-col' },
+              h('div', { class: 'wd-ov-check-grouplabel' }, ic('warn', 12), h('span', null, '质量核查')),
+              issueBlock, acBlock, lintBlock),
+            h('div', { class: 'wd-ov-checks-col' },
+              h('div', { class: 'wd-ov-check-grouplabel' }, ic('bookOpen', 12), h('span', null, '修订与结构')),
+              summary, revBlock, argBlock, statusBlock),
           ),
         ]
       }
@@ -580,7 +583,7 @@
 
     function renderBodyRegion(name) {
       if (name === 'body-checks') return renderBodyChecksInner()
-      if (name === 'overview-checks') return checksPanelNodes('overview')
+      if (name === 'overview-checks') return overviewChecksInner(Array.isArray(S.data.outline) ? S.data.outline : [], overviewProjectTotalWords(S.data.outline || []))
       if (name.startsWith('body:')) return renderBodySectionInner(name.slice(5))
       return null
     }

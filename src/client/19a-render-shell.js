@@ -44,6 +44,13 @@
       S.ui.helperOpen = false
       S.ui.rightWidth = PANE_LIMITS.right.def
       S.ui.outlineWidth = PANE_LIMITS.left.def
+      try {
+        const aw = JSON.parse(localStorage.getItem('writing-desk:aw-studio-widths') || 'null')
+        if (aw && typeof aw === 'object') {
+          if (isFinite(Number(aw.leftW)) && Number(aw.leftW) > 0) S.ui.awStudio.leftW = Number(aw.leftW)
+          if (isFinite(Number(aw.rightW)) && Number(aw.rightW) > 0) S.ui.awStudio.rightW = Number(aw.rightW)
+        }
+      } catch { /* ignore */ }
       S.ui.refsShowAll = false
       const apLoad = readAppPrefs()
       S.ui.paperTheme = apLoad.paperTheme

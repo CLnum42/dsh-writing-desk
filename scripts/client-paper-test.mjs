@@ -451,7 +451,7 @@ check('CRLF 换行也能切出 2 块', crlf.length === 2 && crlf[0].text === 'a\
       && /'aria-expanded': String\(open\)/.test(read('19i-pane-resize.js'))
       && /⌥⌘\$\{key\}/.test(read('19i-pane-resize.js'))
       && /const PANE_EDGE_DRAG_SLOP = 3/.test(read('19i-pane-resize.js'))
-      && /function startPaneEdgeGesture\(e, dragSide\)/.test(read('19i-pane-resize.js'))
+      && /function startPaneEdgeGesture\(e, dragSide(?:, onDragStart)?\)/.test(read('19i-pane-resize.js'))
       // 位置恒定：开着骑分隔条、收起贴边缘
       && /const edge = opts\.edge === false \? null : renderPaneEdge\(side === 'ai' \? 'right' : side, \{ onSplit: true, dragSide: side \}\)/.test(read('19i-pane-resize.js'))
       && /showLeft \? \[renderOutlinePane\(\), renderPaneSplitter\('left'\)\] : renderPaneEdge\('left'\)/.test(read('19a1-render-shell.js'))
@@ -535,7 +535,7 @@ check('CRLF 换行也能切出 2 块', crlf.length === 2 && crlf[0].text === 'a\
     /scope: '全稿'/.test(read('19r-body-flow.js')) && /title: tab === 'cites' \? tr\('引用'\) : tr\('注释'\)/.test(read('19r-body-flow.js'))
       && /btn\('cites', '引用', refsN, false/.test(read('19r-body-flow.js')) && /右栏：注释 \/ 引用/.test(read('19r-body-flow.js'))
       && !/对话'/.test(read('19r-body-flow.js'))
-      && /tabBtn\('checks', tr\('规范检查'\)/.test(read('20d-project-overview.js')))
+      && /tabBtn\('checks', tr\('检查'\)/.test(read('20d-project-overview.js')))
   check('第五批 5.4：审读成果卡状态是无边框灰字，动作按钮加描边（border: var(--wd-border)）',
     /\.wd-aw-item-state \{ flex: none; padding: 0; border-radius: 0; background: transparent; color: var\(--wd-text3\);/.test(read('01d-styles-paper-rich.js'))
       && /\.wd-aw-mini-btn \{ [^}]*border: 1px solid var\(--wd-border\);/.test(read('01d-styles-paper-rich.js'))

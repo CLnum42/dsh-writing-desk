@@ -43,14 +43,21 @@
 
     /** 静默拉取项目写作统计（按项目缓存 15 秒；失败不影响界面，稍后重试）。
      *  pidOpt 可指定任意项目（首页项目卡不必先进入项目）；不传则取当前项目。 */
-    function ensureWritingStatsLoaded(force, pidOpt) {
+    function ensureWritingStatsLoaded(force, pidOpt, onDone) {
       const pid = pidOpt || (S.data.project && S.data.project.id)
       if (!pid) return null
       const cache = S.cache.writingStatsCaches[pid] || { at: 0, data: null }
       const fresh = cache.data && Date.now() - cache.at < 15000
       if (!force && fresh) return cache.data
-      if (S.cache.writingStatsPending[pid]) return cache.data
-      S.cache.writingStatsPending[pid] = true
+      if (S.cache.writingStatsPending[pid]) {
+        if (typeof onDone === 'function') S.cache.writingStatsPending[pid].push(onDone)
+        return cache.data
+      }
+      const waiters = typeof onDone === 'function' ? [onDone] : []
+      S.cache.writingStatsPending[pid] = waiters
+      const flush = () => {
+        for (const fn of waiters) { try { fn() } catch { /* ignore */ } }
+      }
       fetchWritingStatsRequest(pid).then(r => {
         delete S.cache.writingStatsPending[pid]
         S.cache.writingStatsCaches[pid] = { at: Date.now(), data: r }
@@ -58,6 +65,7 @@
           S.transient.writingStatsModal = { ...S.transient.writingStatsModal, loading: false, waiting: false, error: '', data: r }
           paintWritingStatsModal()
         }
+        flush()
       }).catch(() => {
         delete S.cache.writingStatsPending[pid]
         S.cache.writingStatsCaches[pid] = { at: Date.now(), data: cache.data || null }
@@ -65,6 +73,7 @@
           S.transient.writingStatsModal = { ...S.transient.writingStatsModal, loading: false, waiting: false, error: '读取写作统计失败' }
           paintWritingStatsModal()
         }
+        flush()
       })
       return cache.data
     }

@@ -87,6 +87,8 @@
         awStudio: {
           left: true,             // 三栏工作台：左栏（对话列表）是否展开
           right: true,            // 三栏工作台：右栏（范围账本）是否展开
+          leftW: 256,             // 三栏工作台：左栏（对话列表）宽度（可拖到窗口一半，做双栏对照）
+          rightW: 332,            // 三栏工作台：右栏（来源列表）宽度（同上）
           narrow: 'center',       // 窄窗（<980）只显示一栏：'left' | 'center' | 'right'
           sourceQuery: '',        // 右栏来源列表：本地搜索词（含笔记全文）
           sourceExpanded: {},     // 右栏来源列表：已展开的笔记分组（按所属文献 / 原文件；默认折叠）
@@ -106,6 +108,7 @@
       transient: {
         ready: false,
         initError: '',
+        fullCheckState: { running: false, lastAt: 0 }, // 项目总览「检查全稿」：是否正在检查 + 上次手动检查时间戳
         healthPending: false,
         backupHealthDismissed: false, // 首页备份健康细条「忽略本次」（仅本次会话）
         loadingProject: false,

@@ -54,7 +54,7 @@
     /** 正文视图里的动态分区：body:<节点 id>（单节）、body-checks（右栏）与 overview-checks（项目总览弹层里的规范检查）。 */
     function regionBuilder(name) {
       if (REGION_BUILDERS[name]) return REGION_BUILDERS[name]
-      if (name === 'overview-checks') return () => checksPanelNodes('overview')
+      if (name === 'overview-checks') return () => renderBodyRegion(name)
       if (typeof name === 'string' && name.startsWith('body')) return () => renderBodyRegion(name)
       return null
     }
