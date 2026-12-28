@@ -2874,12 +2874,9 @@ html[lang="en"] .wd-modal textarea { font-family: -apple-system, BlinkMacSystemF
 .wd-side-body.wd-rp-host > .wd-rp-scroll { padding: var(--wd-s-2) var(--wd-s-3) var(--wd-s-u18); gap: var(--wd-s-u14); }
 .wd-rp-host .wd-comments-summary.wd-rp-tools { padding: 0; font-size: var(--wd-fs-pane); }
 .wd-rp-host .wd-comments-summary .wd-linkbtn { font-size: var(--wd-fs-pane); }
-.wd-rp-tools-cites .wd-cite-summary { flex: 1 1 100%; flex-wrap: nowrap; align-items: center; gap: var(--wd-s-2); padding-bottom: 0; border-bottom: 0; }
-.wd-rp-tools-cites .wd-cite-summary-t { flex: 1 1 auto; min-width: 0; }
-.wd-rp-tools-cites .wd-cite-poolbtn { flex: 0 0 auto; }
-.wd-rp-tools-cites .wd-cite-summary-t { font-size: var(--wd-fs-pane); }
-.wd-rp-tools-cites .wd-cite-poolbtn { font-size: var(--wd-fs-pane); height: var(--wd-ctl-h-sm); padding: 0 var(--wd-s-2); border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-sm); background: var(--wd-panel); color: var(--wd-text2); }
-.wd-rp-tools-cites .wd-cite-poolbtn:hover { background: var(--wd-hover); color: var(--wd-accent); border-color: var(--wd-accent); }
+.wd-rp-tools-cites .wd-cite-summary { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: nowrap; align-items: center; gap: var(--wd-s-2); padding-bottom: 0; border-bottom: 0; }
+.wd-app .wd-rp-tools-cites .wd-cite-sum-warn { display: inline-flex; align-items: center; justify-content: center; flex: none; height: 18px; padding: 0 var(--wd-s-u6); border: 0; border-radius: 999px; font-family: var(--wd-font-ui); font-size: var(--wd-fs-micro); font-weight: 600; line-height: 1; cursor: pointer; }
+.wd-app .wd-rp-tools-cites .wd-cite-sum-warn:hover { filter: brightness(0.96); }
 /* 注释卡：与 ② 我的笔记 / 文献批注同壳（左色条 + 浅底圆角），引文在上作为定位线索，注释正文为主行，底部右侧统一按钮 */
 .wd-comment-card.wd-rp-card { gap: 0; padding: var(--wd-s-3); border: 1px solid transparent; border-left: 2px solid var(--wd-border-soft); border-radius: var(--wd-r-sm); background: var(--wd-panel); }
 .wd-comment-card.wd-rp-card:hover { border-color: transparent; border-left-color: var(--wd-border); background: var(--wd-hover); }

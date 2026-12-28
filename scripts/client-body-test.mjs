@@ -378,9 +378,9 @@ const checksEl = () => host.querySelector('[data-region="body-checks"]')
       && !!bodyFoot.querySelector('.wd-draft-issues')
       && !host.querySelector('.wd-body-totalbar .wd-body-total'),
     bodyFoot && textOf(bodyFoot))
-  check('5.3 右栏头：对象芯片「整书」+ 当前页签名，页签为 注释 / 引用（不再有对话 / 检查 / 文献）',
+  check('5.3 右栏头：对象芯片「全稿」+ 当前页签名，页签为 注释 / 引用（不再有对话 / 检查 / 文献）',
     textOf(checksEl().querySelector('.wd-mat-head .wd-pane-title')) === '引用'
-      && textOf(checksEl().querySelector('.wd-mat-head .wd-scope-chip')) === '整书'
+      && textOf(checksEl().querySelector('.wd-mat-head .wd-scope-chip')) === '全稿'
       && textOf(checksEl().querySelector('.wd-body-tabs')).includes('注释') && textOf(checksEl().querySelector('.wd-body-tabs')).includes('引用')
       && !textOf(checksEl().querySelector('.wd-body-tabs')).includes('对话') && !textOf(checksEl().querySelector('.wd-body-tabs')).includes('检查') && !textOf(checksEl().querySelector('.wd-body-tabs')).includes('文献'))
 }
@@ -486,7 +486,7 @@ const checksEl = () => host.querySelector('[data-region="body-checks"]')
   client.refreshRegion('body-checks')
   check('body-checks 只重建右栏内容（外层宿主不动，正文编辑面不受影响）',
     checksEl() === hostBefore && checksEl().querySelector('.wd-cite-summary') !== cardBefore && !!taOf('c1'))
-  check('④ 全稿引用右栏统一：固定工具行（统计 + 文献池）+ 独立滚动引用列表，引用卡套 .wd-rp-card',
+  check('④ 全稿引用右栏统一：固定工具行（共 N 篇 + 添加引用）+ 独立滚动引用列表，引用卡套 .wd-rp-card',
     !!checksEl().querySelector('.wd-pane-body.wd-rp-host') && !!checksEl().querySelector('.wd-rp-tools.wd-rp-tools-cites .wd-cite-summary')
       && !!checksEl().querySelector('.wd-rp-scroll[data-scroll-key="body-cites"] .wd-cite-item.wd-rp-card'))
   check('④ 引用卡计数与展开行不重复：每张卡只有一枚 .wd-cite-count，页脚不再重复渲染计数',
@@ -647,7 +647,7 @@ const checksEl = () => host.querySelector('[data-region="body-checks"]')
     checksEl().querySelectorAll('.wd-comment-card').length === 1
       && !checksEl().querySelector('.wd-comment-card.orphan'))
   const commentsPaneText = textOf(checksEl())
-  check('④ 全稿注释右栏统一：工具行固定「+ 添加注释」，注释卡在独立滚动区并套 .wd-rp-card',
+  check('④ 全稿注释右栏统一：工具行固定「共 N 条 + 添加注释」，注释卡在独立滚动区并套 .wd-rp-card',
     !!checksEl().querySelector('.wd-rp-tools.wd-side-actionrow') && !!checksEl().querySelector('.wd-rp-scroll .wd-comment-card.wd-rp-card'), '')
   const commentCardStruct = (() => {
     const main = checksEl().querySelector('.wd-comment-card.wd-rp-card .wd-rp-main')
@@ -658,7 +658,7 @@ const checksEl = () => host.querySelector('[data-region="body-checks"]')
       && !!main.children[3].querySelector('.wd-rp-acts .wd-comment-editbtn'), cls, badge: main.children[0].querySelector('.wd-comment-badge') && textOf(main.children[0].querySelector('.wd-comment-badge')), edit: !!main.children[3].querySelector('.wd-rp-acts .wd-comment-editbtn') }
   })()
   check('④ 全稿注释卡片复用 ③ 章节同款结构（注号 → 正文 → 引文 → 页脚）', commentCardStruct.ok, commentCardStruct)
-  check('右栏卡片总数与正文标记一致，无孤注残留（计数只在页签 badge，不再重复一行「N 条注释」）',
+  check('右栏卡片总数与正文标记一致，无孤注残留（工具行左侧为轻量「共 N 条」摘要）',
     checksEl().querySelectorAll('.wd-comment-card').length === 1 && !commentsPaneText.includes('标记已丢失') && !commentsPaneText.includes('正文标记已移除') && !commentsPaneText.includes('插回正文')
       && !commentsPaneText.includes('全稿 1 条注释'),
     commentsPaneText.slice(0, 120))
@@ -765,8 +765,13 @@ const checksEl = () => host.querySelector('[data-region="body-checks"]')
   client.refreshRegion('body-checks'); await sleep(5)
   const refsEl = checksEl()
   const txt = textOf(refsEl)
-  check('引用页签顶部统计（正文 / 注释分开计数）与引用条数徽标',
-    /全稿共引 2 篇 · 正文 2 处 · 注释 0 处 · 1 处需处理/.test(txt)
+  const sumBar = refsEl.querySelector('.wd-rp-tools.wd-rp-tools-cites')
+  check('引用页签顶部短统计「共 N 篇」+ 需处理徽标 +「添加引用」按钮（详细计数收进悬停 title）',
+    /共 2 篇/.test(textOf(sumBar.querySelector('.wd-cite-summary')))
+      && !/正文 2 处/.test(textOf(sumBar.querySelector('.wd-cite-summary')))
+      && /全稿共引 2 篇 · 正文 2 处 · 注释 0 处 · 1 处需处理/.test(sumBar.querySelector('.wd-cite-summary').title || '')
+      && textOf(sumBar.querySelector('.wd-cite-sum-warn')) === '⚠1'
+      && textOf(sumBar.querySelector('.wd-cite-add')).includes('添加引用') && !sumBar.querySelector('.wd-cite-poolbtn')
       && textOf(refsEl.querySelectorAll('.wd-mat-tab')[1]).includes('1'),
     { txt: txt.slice(0, 160), tab: refsEl.querySelectorAll('.wd-mat-tab')[1] && textOf(refsEl.querySelectorAll('.wd-mat-tab')[1]) })
   check('引用清单只列正文实际引用的文献，缺失文献置顶并带徽标；真实编号按首次出现顺序固定',
@@ -782,11 +787,30 @@ const checksEl = () => host.querySelector('[data-region="body-checks"]')
   const txt2 = textOf(checksEl())
   const keys2 = [...checksEl().querySelectorAll('.wd-cite-row')].map(r => r.getAttribute('data-cite-key')).join(',')
   check('新增引用后统计刷新；未分配本章的文献（c1 只限定 ITEM1）排在正常引用前，但置顶后仍显示真实编号',
-    /全稿共引 3 篇 · 正文 3 处 · 注释 0 处 · 2 处需处理/.test(txt2) && keys2 === 'NOPE,R2,ITEM1'
+    /共 3 篇/.test(textOf(checksEl().querySelector('.wd-cite-summary')))
+      && /全稿共引 3 篇 · 正文 3 处 · 注释 0 处 · 2 处需处理/.test(checksEl().querySelector('.wd-cite-summary').title || '') && keys2 === 'NOPE,R2,ITEM1'
       && checksEl().querySelector('.wd-cite-row[data-cite-key="R2"] .wd-cite-no').textContent === '1'
       && checksEl().querySelector('.wd-cite-row[data-cite-key="NOPE"] .wd-cite-no').textContent === '3'
       && !!checksEl().querySelector('.wd-cite-row[data-cite-key="R2"] .wd-cite-badge.is-unassigned'),
     { txt: txt2.slice(0, 110), keys2 })
+  // 点工具行「添加引用」按钮：复用光标处插入引用入口（纯文本编辑面下把 [[ 插到当前 selectionStart，而非末尾）
+  {
+    const prevSel = S.ui.selectedChapterId
+    const prevDraft = S.data.outline[0].draft
+    const taC1 = taOf('c1')
+    const prevVal = taC1.value
+    S.ui.selectedChapterId = 'c1'
+    taC1.selectionStart = 2; taC1.selectionEnd = 2
+    const addCiteBtn = checksEl().querySelector('.wd-cite-add')
+    fire(addCiteBtn, 'click', { target: addCiteBtn })
+    await sleep(5)
+    check('引用工具行「添加引用」按钮点击后把引用前缀 [[ 插到当前光标位置而非本节末尾',
+      addCiteBtn && taC1.value === prevVal.slice(0, 2) + '[[' + prevVal.slice(2) && taC1.value.length === prevVal.length + 2,
+      { got: taC1.value.slice(0, 20) })
+    S.data.outline[0].draft = prevDraft
+    taC1.value = prevVal
+    S.ui.selectedChapterId = prevSel
+  }
   // 展开 R2 的出现位置：显示章节、来源、上下文摘要与「引用」占位
   const toggleR2 = checksEl().querySelector('.wd-cite-toggle[data-cite-toggle="R2"]')
   fire(toggleR2, 'click', { target: toggleR2 }); await sleep(5)

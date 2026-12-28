@@ -159,17 +159,27 @@
     function buildBodyCitationsBody(modelArg) {
       const model = modelArg || buildBodyCitationsModel()
       const apa = S.data.project && S.data.project.citationStyle === 'apa'
-      // 常驻长说明收进工具行的悬停提示，右栏只留一行统计 + 文献池入口，给清单让出空间
+      // 与注释工具行同款：左「共 N 篇」短统计（详细计数与排序说明收进悬停 title）+ 右侧「添加引用」描边小钮
+      const statsText = tr('全稿共引 {refs} 篇 · 正文 {body} 处 · 注释 {comments} 处 · {issues} 处需处理', { refs: model.totalRefs, body: model.totalBodyMarks, comments: model.totalCommentMarks, issues: model.issueCount })
       const hintText = apa
         ? tr('需处理项（文献池缺失 / 章节未分配）置顶，其余按全稿首次引用顺序排列（含正文与注释）；APA 导出参考文献由 CSL 按作者—年份排序。点条目跳到首次引用，点「展开全部」查看每一处。')
         : tr('需处理项（文献池缺失 / 章节未分配）置顶，其余按全稿首次引用顺序排列（含正文与注释），序号与 GB/T 7714 参考文献编号一致。点条目跳到首次引用，点「展开全部」查看每一处。')
-      const head = h('div', { class: 'wd-cite-summary', title: hintText },
-        h('span', { class: 'wd-cite-summary-t' }, tr('全稿共引 {refs} 篇 · 正文 {body} 处 · 注释 {comments} 处 · {issues} 处需处理', { refs: model.totalRefs, body: model.totalBodyMarks, comments: model.totalCommentMarks, issues: model.issueCount })),
+      const head = h('div', { class: 'wd-cite-summary', title: statsText + '。' + hintText },
+        h('span', { class: 'wd-comments-sum wd-cite-sum' }, `共 ${model.totalRefs} 篇`),
+        model.issueCount > 0
+          ? h('button', {
+            class: 'wd-mat-tab-warn wd-cite-sum-warn', type: 'button',
+            title: tr('{n} 处引用需处理，点击查看项目规范检查', { n: model.issueCount }),
+            onClick: () => openProjectOverview('checks'),
+          }, `⚠${model.issueCount}`)
+          : null,
         h('span', { class: 'grow' }),
         h('button', {
-          class: 'wd-linkbtn wd-cite-poolbtn', type: 'button', title: tr('打开 ① 素材的「文献」页管理文献池'),
-          onClick: () => openMaterialRefsView(),
-        }, tr('文献池')),
+          class: 'wd-btn wd-btn-sm wd-rp-action wd-cite-add', type: 'button',
+          title: tr('在正文当前光标处插入文献引用（也可在正文输入 [[ 或按 ⇧⌘K）'),
+          disabled: projectIsArchived() ? 'disabled' : null,
+          onClick: () => { if (!projectIsArchived()) openCitePickerAtCaret() },
+        }, ic('plus', 12), tr('添加引用')),
       )
       if (!model.entries.length) {
         return [head, emptyState({ compact: true, icon: 'book', title: tr('全稿还没有引用文献'), hint: tr('在正文输入 [[ 或 @ 选择要引用的文献，正文或注释中的引用都会自动列在这里。') })]

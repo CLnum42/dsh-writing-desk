@@ -310,15 +310,15 @@
       const header = renderPaneHeader({
         title: tab === 'cites' ? tr('引用') : tr('注释'),
         titleTitle: tab === 'cites' ? tr('全稿引用：需处理项 + 参考文献清单') : tr('全稿注释：按章节分组'),
-        scope: '整书', scopeTitle: '范围：整书（当前项目全部章节与文献池）',
+        scope: '全稿', scopeTitle: '范围：全稿（当前项目全部章节与文献池）',
         className: 'wd-side-head',
       })
       const tabs = renderBodyRightTabs(citeModel)
-      // 与 ② 大纲右栏同一结构：固定工具行（统计 / 文献池 / 添加注释）+ 独立滚动的卡片列表
+      // 注释与引用页签共用同一结构：固定工具行（左短统计 + 右操作小钮）+ 独立滚动的卡片列表
       let tools, scrollKids
       if (tab === 'cites') {
         const parts = buildBodyCitationsBody(citeModel)
-        tools = h('div', { class: 'wd-rp-tools wd-rp-tools-cites' }, ...parts.slice(0, 1))
+        tools = h('div', { class: 'wd-side-actionrow wd-rp-tools wd-rp-tools-cites' }, ...parts.slice(0, 1))
         scrollKids = parts.slice(1)
       } else {
         const activeId = bodyActiveId() || (flat.length ? flat[0].node.id : null)

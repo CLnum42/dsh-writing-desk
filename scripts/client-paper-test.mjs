@@ -531,8 +531,8 @@ check('CRLF 换行也能切出 2 块', crlf.length === 2 && crlf[0].text === 'a\
       && /\.wd-mat-tab\.on \{[^}]*background: var\(--wd-sel-bg\);/.test(read('01b-styles-panels.js'))
       && !/icon \? ic\(icon, 12\)/.test(read('19d-render-materials.js'))
       && !/icon \? ic\(icon, 12\)/.test(read('19r-body-flow.js')))
-  check('第五批 5.3：④ 右栏面板头显示当前页签名「注释 / 引用」+ 对象芯片「整书」，页签为 注释 / 引用（规范检查迁入总览）',
-    /scope: '整书'/.test(read('19r-body-flow.js')) && /title: tab === 'cites' \? tr\('引用'\) : tr\('注释'\)/.test(read('19r-body-flow.js'))
+  check('5.3：④ 右栏面板头显示当前页签名「注释 / 引用」+ 对象芯片「全稿」，页签为 注释 / 引用（规范检查迁入总览）',
+    /scope: '全稿'/.test(read('19r-body-flow.js')) && /title: tab === 'cites' \? tr\('引用'\) : tr\('注释'\)/.test(read('19r-body-flow.js'))
       && /btn\('cites', '引用', refsN, false/.test(read('19r-body-flow.js')) && /右栏：注释 \/ 引用/.test(read('19r-body-flow.js'))
       && !/对话'/.test(read('19r-body-flow.js'))
       && /tabBtn\('checks', tr\('规范检查'\)/.test(read('20d-project-overview.js')))

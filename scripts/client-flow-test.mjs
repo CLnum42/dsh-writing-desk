@@ -5273,8 +5273,11 @@ function cardsBeforeProjects(home) {
   S.transient.bodyCiteOpen = ''
   const citeBox = mkBox(client.buildBodyCitationsBody())
   const citeRows = Array.from(citeBox.querySelectorAll('.wd-cite-row'))
-  check('引用页签渲染：顶部统计（正文 / 注释） + 置顶缺失/未分配徽标 + 真实编号 + 注释引用徽标',
-    textOf(citeBox).includes('全稿共引 4 篇 · 正文 4 处 · 注释 1 处 · 3 处需处理')
+  const citeSumEl = citeBox.querySelector('.wd-cite-summary')
+  check('引用页签渲染：顶部短统计「共 N 篇 + 添加引用」（详细统计收 title） + 置顶徽标 + 真实编号 + 注释引用徽标',
+    textOf(citeSumEl).includes('共 4 篇') && !textOf(citeSumEl).includes('正文 4 处')
+      && /全稿共引 4 篇 · 正文 4 处 · 注释 1 处 · 3 处需处理/.test(citeSumEl.title || '')
+      && textOf(citeSumEl.querySelector('.wd-cite-add')).includes('添加引用') && !citeSumEl.querySelector('.wd-cite-poolbtn')
       && citeBox.querySelector('.wd-cite-badge.is-missing') && citeBox.querySelector('.wd-cite-badge.is-unassigned')
       && citeRows.length === 4 && citeRows[0].getAttribute('data-cite-key') === 'RX' && citeRows[0].querySelector('.wd-cite-badge.is-missing')
       && citeRows[0].querySelector('.wd-cite-no').textContent === '3'
@@ -5282,7 +5285,7 @@ function cardsBeforeProjects(home) {
       && citeRows[2].querySelector('.wd-cite-no').textContent === '1'
       && !!citeBox.querySelector('.wd-cite-item[data-cite-key="R3"] .wd-cite-badge.is-note')
       && !!citeBox.querySelector('.wd-cite-item.wd-rp-card[data-cite-key="RX"]')
-      && !textOf(citeBox).includes('需处理项（文献池缺失') && /需处理项（文献池缺失/.test(citeBox.querySelector('.wd-cite-summary').title || ''),
+      && !textOf(citeBox).includes('需处理项（文献池缺失') && /需处理项（文献池缺失/.test(citeSumEl.title || ''),
     textOf(citeBox).slice(0, 140))
   check('全稿引用页分组：需处理置顶（含「去总览处理」）→ 其余参考文献分组，正文按组内顺序排列',
     !!citeBox.querySelector('.wd-cite-group .wd-cite-grouplink')
