@@ -1,6 +1,6 @@
 # AI 助手功能与设计
 
-> 现行口径（最后核对 2026-12-26）。本文是 AI 助手对话与上下文设计的唯一依据；旧设计稿已移入 `docs/archive/`，只作背景。实现总览见 [架构与实现现状.md](./架构与实现现状.md) §8，用户功能索引见 [../README.md](../README.md)「AI 辅助」。
+> 现行口径（最后核对 2026-12-26）。本文是 AI 助手对话与上下文设计的唯一依据；旧设计稿已移入 `docs/archive/`，只作背景。实现总览见 [架构与实现现状.md](./架构与实现现状.md) §8，用户功能索引见 [使用说明.md](./使用说明.md)「AI 辅助」。
 
 ## 1. 定位与边界
 
@@ -223,5 +223,5 @@
 ## 8. 测试与维护约定
 
 - 主要测试：`scripts/assistant-grounding-test.mjs`（上下文 / 工具 / 预算 / SSE / 核验）、`scripts/embedding-test.mjs`（本地 embedding 客户端 / 分块 / 项目向量库增量建库 / 原子覆盖 / 过期跳过 / 降级）、`scripts/assistant-workspace-test.mjs`（工作区与新建继承）、`scripts/assistant-chat-test.mjs`、`scripts/assistant-web-test.mjs`、`scripts/assistant-retrieval-test.mjs`、`scripts/assistant-p2-test.mjs`、`scripts/assistant-p3-test.mjs`、`scripts/assistant-eval.mjs`、`scripts/client-flow-test.mjs`；构建与护栏见 `npm test`。
-- 改动可读边界、工具名 / 参数 / 上限、提示词三段式、引用编号规则、SSE 事件或来源交互时，同步更新本文与 [架构与实现现状.md](./架构与实现现状.md) §8.1 / [../README.md](../README.md)「AI 辅助」，并补对应断言。
+- 改动可读边界、工具名 / 参数 / 上限、提示词三段式、引用编号规则、SSE 事件或来源交互时，同步更新本文与 [架构与实现现状.md](./架构与实现现状.md) §8.1 / [使用说明.md](./使用说明.md)「AI 辅助」，并补对应断言。
 - 不在助手工作区恢复「任务」菜单、阅读申请、全项目自动检索或读法 / 预算 / 预检 / 回执配置；新的写作动作走独立入口与预览写回流程。
