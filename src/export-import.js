@@ -8,6 +8,7 @@
  * 4. 预览返回章节级差异、告警与 stale（导出后本地又改过）标记；
  * 5. 应用前自动留 before-import 快照，应用后生成一次新的 commit（并默认触发 Git 同步）。
  */
+import { createHash } from 'node:crypto'
 import { HttpError } from './http.js'
 import { normalizeOutline, flattenOutline, draftFingerprint, normalizeComments, totalWords, selectChapters } from './outline.js'
 import { formatDocument } from './citations.js'
@@ -60,9 +61,13 @@ function targetSnapshotOf(target, node) {
   return chapterAssetSnapshot(node)
 }
 
-async function analyzeInternal(shared, id, body, projectOverride) {
+function hashJson(value) {
+  return createHash('sha256').update(JSON.stringify(value)).digest('hex')
+}
+
+async function analyzeInternal(shared, id, body) {
   const { store, zotero } = shared
-  const project = projectOverride || shared.mustProject(id)
+  const project = shared.mustProject(id)
   const upload = decodeUpload(body || {})
   const warnings = []
   let meta = null
@@ -90,6 +95,13 @@ async function analyzeInternal(shared, id, body, projectOverride) {
   }
 
   const outline = store.getOutline(id)
+  const initialRefs = store.getEffectiveRefs(id)
+  const basis = {
+    projectUpdatedAt: String(project.updatedAt || ''),
+    outlineRevision: Number(project.outlineRevision) || 0,
+    outlineHash: hashJson(outline),
+    refsHash: hashJson(initialRefs),
+  }
   const currentFlat = flattenOutline(outline)
   const currentById = new Map(currentFlat.map(x => [x.node.id, x.node]))
   const currentOrder = new Map(currentFlat.map((x, i) => [x.node.id, i]))
@@ -163,7 +175,7 @@ async function analyzeInternal(shared, id, body, projectOverride) {
     : (project.citationStyle === 'apa' ? 'apa' : 'gb7714')
   const noteStyle = meta && meta.noteStyle === 'endnote' ? 'endnote' : 'footnote'
   let baseScopeChapters = outline
-  let baseRefs = store.getEffectiveRefs(id)
+  let baseRefs = initialRefs
   if (meta) {
     if (meta.versionId) {
       const snap = store.getVersionSnapshot(id, meta.versionId)
@@ -347,7 +359,7 @@ async function analyzeInternal(shared, id, body, projectOverride) {
     canApply: changedCount > 0,
     warnings: uniqueWarnings,
   }
-  return { preview, actions, meta }
+  return { preview, actions, meta, basis }
 }
 
 /** 预览：解析导入文件并返回章节级差异，不写任何数据。 */
@@ -359,18 +371,34 @@ export async function previewExportImport(id, body, shared) {
 /** 应用：把导入修改写回当前大纲并生成新版本；应用前自动留 before-import 快照。 */
 export async function applyExportImport(id, body, shared) {
   const { store, git, mustWritableProject } = shared
-  const out = await store.withProject(id, async () => {
+  // 分析与格式化可能调用 Zotero 等外部服务，必须留在写锁外；写回前在锁内复核分析依据，
+  // 避免等待期间备份恢复 / 其它编辑改变项目后仍用旧快照覆盖新数据。
+  const { preview, actions, basis } = await analyzeInternal(shared, id, body)
+  if (!preview.canApply) throw new HttpError(400, '导入文件中没有检测到可应用的修改（内容与当前项目一致）')
+  if (preview.requiresStaleConfirm && body?.allowStale !== true) {
+    throw new HttpError(409, '当前项目在导出后有新的修改；请确认要覆盖这些修改后再导入')
+  }
+  const filename = preview.filename || '导出文件'
+  const label = String(body?.label || '').trim().slice(0, 80) || `导入外部修改：${filename}`
+  const out = await store.withProject(id, () => {
     const project = mustWritableProject(id)
-    const { preview, actions } = await analyzeInternal(shared, id, body, project)
-    if (!preview.canApply) throw new HttpError(400, '导入文件中没有检测到可应用的修改（内容与当前项目一致）')
-    if (preview.requiresStaleConfirm && body?.allowStale !== true) {
-      throw new HttpError(409, '当前项目在导出后有新的修改；请确认要覆盖这些修改后再导入')
+    const current = store.getOutline(id)
+    const currentBasis = {
+      projectUpdatedAt: String(project.updatedAt || ''),
+      outlineRevision: Number(project.outlineRevision) || 0,
+      outlineHash: hashJson(current),
+      refsHash: hashJson(store.getEffectiveRefs(id)),
     }
-    const filename = preview.filename || '导出文件'
-    const label = String(body?.label || '').trim().slice(0, 80) || `导入外部修改：${filename}`
+    if (currentBasis.projectUpdatedAt !== basis.projectUpdatedAt
+      || currentBasis.outlineRevision !== basis.outlineRevision
+      || currentBasis.outlineHash !== basis.outlineHash
+      || currentBasis.refsHash !== basis.refsHash) {
+      const err = new HttpError(409, '当前项目在导入分析期间已发生变化，请重新预览后再应用')
+      err.code = 'IMPORT_STALE'
+      throw err
+    }
     // 先留一份自动备份，再写回；失败时由 store 的写入原子性兜底
     createSnapshot(store, id, { reason: 'before-import' })
-    const current = store.getOutline(id)
     const walk = (list) => (list || []).map(node => {
       const act = actions.get(node.id)
       const next = { ...node }

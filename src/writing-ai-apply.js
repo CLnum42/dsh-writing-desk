@@ -75,12 +75,24 @@ function snapshotOrThrow(store, id, opts) {
   return snap
 }
 
-function noteStandardApply({ store, history, id, state, owner, target, action, text, applyMode, beforeCompare, afterCompare }) {
+function noteStandardApply({ store, history, id, state, owner, target, action, text, applyMode, beforeCompare, afterCompare, requestId }) {
   const noteId = owner.targetId
   const note = owner.note
   if (applyMode === 'new_note') {
+    // 新建笔记不改变源笔记指纹：用调用方稳定的 requestId 去重，双击 / 重试不会造出两条相同的 AI 笔记。
+    if (requestId) {
+      const existing = store.getNotes(id).find(n => n && n.writingAiRequestId === requestId)
+      if (existing) {
+        return {
+          updated: { id: existing.id, title: existing.title, updatedAt: existing.updatedAt, createdAt: existing.createdAt },
+          result: { wordCount: countWords(text), citationDelta: citationDelta(beforeCompare, afterCompare, store.getEffectiveRefs(id)), structureDelta: structureDelta(beforeCompare, null, afterCompare, null) },
+          undo: { kind: 'trash', noteId: existing.id },
+          replayed: true,
+        }
+      }
+    }
     const titleBase = String(note.title || '未命名笔记').replace(/\s+$/, '')
-    const created = createNoteRecord(store, id, { title: `${titleBase}（AI 写作）`, content: text, tags: Array.isArray(note.tags) ? note.tags : [] })
+    const created = createNoteRecord(store, id, { title: `${titleBase}（AI 写作）`, content: text, tags: Array.isArray(note.tags) ? note.tags : [], ...(requestId ? { writingAiRequestId: requestId } : {}) })
     const fresh = created.note
     return {
       updated: { id: fresh.id, title: fresh.title, updatedAt: fresh.updatedAt, createdAt: fresh.createdAt },
@@ -193,6 +205,7 @@ function chapterApply({ store, id, state, owner, text, applyMode, beforeCompare,
 export function applyWritingAi({ store, history, id, body }) {
   const action = writingAiAction(body && body.actionId)
   if (!action) throw new HttpError(400, '未知的 AI 写作动作')
+  const requestId = str(body && (body.requestId || body.idempotencyKey)).trim().slice(0, 120)
   const text = str(body.text)
   if (!text.trim()) throw new HttpError(400, '没有可应用的文字')
   if (text.length > LIMIT) throw new HttpError(400, '待写入文字过长')
@@ -228,7 +241,7 @@ export function applyWritingAi({ store, history, id, body }) {
   }
   let applied
   if (state.kind === 'note' || state.sourceKind === 'note') {
-    applied = noteStandardApply({ store, history, id, state, owner, target, action, text, applyMode, beforeCompare, afterCompare })
+    applied = noteStandardApply({ store, history, id, state, owner, target, action, text, applyMode, beforeCompare, afterCompare, requestId })
   } else if (state.kind === 'plan' || state.sourceKind === 'plan') {
     applied = planApply({ store, id, state, owner, text, applyMode, beforeCompare, afterCompare })
   } else {

@@ -275,6 +275,7 @@
         targetFingerprint: '', context: null, preview: null, warnings: [],
         applied: false, undo: null, result: null,
         clientTaskId: `aiw-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        applyRequestId: `aiw-apply-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
       }
       S.transient.aiwTask = task
       if (prevTask && prevTask.abortController && prevTask.abortController !== ctrl) { try { prevTask.abortController.abort() } catch { /* ignore */ } }
@@ -386,6 +387,7 @@
         actionId: task.actionId, target: task.target, targetFingerprint: task.targetFingerprint,
         text: task.text, applyMode: mode,
         requirement: task.requirement || '', customInstruction: task.customInstruction || '',
+        requestId: task.applyRequestId || '',
         confirmLoss: false,
       })
       try {

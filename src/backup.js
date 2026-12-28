@@ -248,7 +248,7 @@ export function createBackupService(store) {
    * overwrite：先自动写 pre-restore 包，且必须 confirmName 与现有项目名（或清单项目名）一致。
    */
   function restorePackage(input = {}) {
-    return withBusy(() => {
+    busy++; return store.withExclusive(() => { // 与项目写入/Git 目录换位互斥，在途写入不落进被替换的旧目录
       const file = resolvePackagePath(input)
       if (!file) {
         const err = new HttpError(404, '找不到备份包（请确认 backupId 或绝对路径）')
@@ -346,7 +346,7 @@ export function createBackupService(store) {
         try { if (store.dataExists(tmpRel)) store.removeDataFile(tmpRel, { recursive: true }) } catch { /* ignore */ }
         throw error instanceof HttpError ? error : new HttpError(400, `恢复失败：${error && error.message ? error.message : error}`)
       }
-    })
+    }).finally(() => { busy-- })
   }
 
   /* ── 自动滚动备份 ── */

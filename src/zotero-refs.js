@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { HttpError } from './http.js'
 import { genId } from './store.js'
 import { REF_META_FIELDS } from './ref-freeze.js'
 import { str } from './util.js'
@@ -221,6 +222,10 @@ function incrementalLogCounts(changes) {
   }
 }
 
+function emptyRefChanges(unchanged = 0) {
+  return { added: [], updated: [], moved: [], leftProject: [], missing: [], restored: [], attachments: [], unverified: [], unchanged }
+}
+
 /** 记录增量游标（refsVersion / notesVersion）并保留 zoteroSync 的其他字段。 */
 export function withIncremental(project, patch) {
   const cur = freshIncremental(project)
@@ -246,45 +251,61 @@ function freshIncremental(project) {
  */
 export async function syncRefs(store, zotero, project) {
   const z = project.zotero || {}
+  const selection = { libraryID: z.libraryID, collectionKey: String(z.collectionKey || ''), includeSubcollections: !!z.includeSubcollections }
+  const assertSelection = fresh => {
+    const fz = fresh.zotero || {}
+    if (fz.libraryID !== selection.libraryID || String(fz.collectionKey || '') !== selection.collectionKey
+      || !!fz.includeSubcollections !== selection.includeSubcollections) {
+      const err = new HttpError(409, '项目 Zotero 集合已变更，请重新同步')
+      err.code = 'ZOTERO_SELECTION_CHANGED'
+      throw err
+    }
+  }
   const tree = await zotero.getCollections(z.libraryID)
   const includeSub = !!z.includeSubcollections
   const treeNodes = projectCollectionTree(tree, z.collectionKey, includeSub)
   const keySet = new Set(treeNodes.map(n => n.key))
   if (!keySet.size && z.collectionKey) keySet.add(z.collectionKey)
+  const prevVersion = Number(incrementalOf(project).refsVersion)
+  const hasPrevVersion = Number.isFinite(prevVersion) && prevVersion >= 0
 
   /* 增量探测：已有游标时，先看本机 API 从上次版本之后有没有改过本项目相关的东西。
      完全没有 → 不调用 MCP 的逐集合 / 逐条抓取，直接记一次「已是最新」；有改动或本机 API
      不可用 / 改动太多 → 仍走原来的全量比较合并（语义不变），同步成功后刷新游标。 */
   let observedVersion = null
   {
-    const prevVersion = Number(incrementalOf(project).refsVersion)
-    if (Number.isFinite(prevVersion) && prevVersion >= 0) {
+    if (hasPrevVersion) {
       const probe = await fetchLocalChangedSince(prevVersion, zoteroLocalBase())
       if (probe.ok) {
         observedVersion = probe.lastModifiedVersion
         if (!probe.truncated) {
-          const oldRefsProbe = store.getRefs(project.id) || []
-          const sets = refKeySets(oldRefsProbe)
-          const oldTree = new Set((project.zoteroTree || []).map(n => n && n.key).filter(Boolean))
-          const newTree = new Set(treeNodes.map(n => n.key))
-          const treeChanged = oldTree.size !== newTree.size || [...newTree].some(k => !oldTree.has(k))
-          const relevant = probe.items.some(it => localItemTouchesRefs(it, { ...sets, collectionKeys: keySet }))
-          if (!relevant && !treeChanged) {
+          const fast = await store.withProject(project.id, () => {
+            const fresh = store.getProject(project.id) || project
+            assertSelection(fresh)
+            const freshRefs = store.getRefs(project.id) || []
+            const freshPrev = Number(incrementalOf(fresh).refsVersion)
+            if (Number.isFinite(freshPrev) && freshPrev > prevVersion && freshPrev >= observedVersion) {
+              return { done: true, refs: freshRefs, changes: emptyRefChanges(freshRefs.length), incremental: true, version: freshPrev }
+            }
+            const sets = refKeySets(freshRefs)
+            const oldTree = new Set((fresh.zoteroTree || []).map(n => n && n.key).filter(Boolean))
+            const newTree = new Set(treeNodes.map(n => n.key))
+            const treeChanged = oldTree.size !== newTree.size || [...newTree].some(k => !oldTree.has(k))
+            const relevant = probe.items.some(it => localItemTouchesRefs(it, { ...sets, collectionKeys: keySet }))
+            if (relevant || treeChanged) return { done: false }
             const nowFast = new Date().toISOString()
-            const changesFast = { added: [], updated: [], moved: [], leftProject: [], missing: [], restored: [], attachments: [], unverified: [], unchanged: oldRefsProbe.length }
-            return store.withProject(project.id, async () => {
-              const fresh = store.getProject(project.id) || project
-              fresh.zoteroTree = treeNodes
-              fresh.lastSyncAt = nowFast
-              withIncremental(fresh, { refsVersion: observedVersion })
-              fresh.zoteroSync = { ...(fresh.zoteroSync || {}), lastRefSyncAt: nowFast }
-              store.saveProject(fresh)
-              if (typeof store.appendSyncLog === 'function') {
-                store.appendSyncLog(project.id, { action: 'refs-sync', ...incrementalLogCounts(changesFast), incremental: true })
-              }
-              return { refs: oldRefsProbe, changes: changesFast, incremental: true, version: observedVersion }
-            })
-          }
+            const changesFast = emptyRefChanges(freshRefs.length)
+            fresh.zoteroTree = treeNodes
+            fresh.lastSyncAt = nowFast
+            withIncremental(fresh, { refsVersion: observedVersion })
+            fresh.zoteroSync = { ...(fresh.zoteroSync || {}), lastRefSyncAt: nowFast }
+            store.saveProject(fresh)
+            if (typeof store.appendSyncLog === 'function') {
+              store.appendSyncLog(project.id, { action: 'refs-sync', ...incrementalLogCounts(changesFast), incremental: true })
+            }
+            return { done: true, refs: freshRefs, changes: changesFast, incremental: true, version: observedVersion }
+          })
+          if (fast && fast.done) return fast
         }
       }
     }
@@ -311,78 +332,91 @@ export async function syncRefs(store, zotero, project) {
       membership.get(item.key).add(ck)
     }
   }
-  const now = new Date().toISOString()
-  const oldRefs = store.getRefs(project.id)
-  const oldByKey = new Map((oldRefs || []).filter(r => r && r.key).map(r => [r.key, r]))
-  const changes = { added: [], updated: [], moved: [], leftProject: [], missing: [], restored: [], attachments: [], unverified: [], unchanged: 0 }
-  const freshNext = new Map()
-  for (const r0 of byKey.values()) {
-    const r = { ...r0, collectionKeys: [...(membership.get(r0.key) || [])] }
-    const old = oldByKey.get(r.key)
-    const next = { ...r, fieldsHash: refFieldsHash(r), status: 'active', lastSeenAt: now }
-    if (!old) {
-      changes.added.push({ key: r.key, title: r.title || r.key })
-    } else {
-      const fields = diffRefFields(old, next)
-      if (fields.length) {
-        const fieldDiffs = {}
-        for (const f of fields) fieldDiffs[f] = { from: old[f] === undefined ? null : old[f], to: next[f] === undefined ? null : next[f] }
-        changes.updated.push({ key: r.key, title: next.title || r.key, fields, fieldDiffs })
-      }
-      const oldCols = Array.isArray(old.collectionKeys) ? old.collectionKeys : []
-      const newCols = next.collectionKeys
-      const movedCols = JSON.stringify([...oldCols].sort()) !== JSON.stringify([...newCols].sort())
-      if (movedCols) changes.moved.push({ key: r.key, title: next.title || r.key, from: oldCols, to: newCols })
-      const wasOut = old.status === 'leftProject' || old.status === 'missing'
-      if (wasOut) changes.restored.push({ key: r.key, title: next.title || r.key, from: old.status })
-      // 附件健康：比较全部附件（PDF 主附件 + 其他附件）；只提示，不改批注页码
-      const attDiff = diffRefAttachments(old, next)
-      const attKind = attDiff ? attDiff.kind : ''
-      if (attKind) {
-        changes.attachments.push({
-          key: r.key, title: next.title || r.key, kind: attKind,
-          from: String(old.pdfKey || ''), to: String(next.pdfKey || ''),
-          details: { removed: attDiff.removed, added: attDiff.added, modified: attDiff.modified },
-        })
-        next.attachmentChangedAt = now
-        next.attachmentChangeKind = attKind
-      } else if (old.attachmentChangedAt) {
-        next.attachmentChangedAt = old.attachmentChangedAt
-        next.attachmentChangeKind = old.attachmentChangeKind || ''
-      }
-      if (!fields.length && !movedCols && !wasOut && !attKind) changes.unchanged++
-    }
-    freshNext.set(r.key, next)
-  }
-  const keptNext = new Map()
-  for (const old of oldRefs || []) {
+  // 温和核验旧文献去向（网络调用留在锁外）；锁内再基于最新 refs 合并，避免覆盖并发同步写入的新值。
+  const preRefs = store.getRefs(project.id) || []
+  const verdicts = new Map()
+  for (const old of preRefs) {
     if (!old || !old.key || byKey.has(old.key)) continue
-    let status = old.status === 'missing' || old.status === 'leftProject' ? old.status : ''
-    if (!status) {
-      const verdict = await classifyLeftRef(zotero, old.key, z.libraryID)
-      if (verdict === 'unverified') { changes.unverified.push({ key: old.key, title: old.title || old.key }); status = 'leftProject' }
-      else status = verdict
-    }
-    const next = { ...old, status }
-    if (old.attachmentChangedAt) { next.attachmentChangedAt = old.attachmentChangedAt; next.attachmentChangeKind = old.attachmentChangeKind || '' }
-    if (!next.fieldsHash) next.fieldsHash = refFieldsHash(next)
-    if (status === 'leftProject') { if (!next.leftAt) next.leftAt = now }
-    if (status === 'missing') { if (!next.missingAt) next.missingAt = now }
-    if (old.status !== status) changes[status].push({ key: old.key, title: old.title || old.key })
-    keptNext.set(old.key, next)
+    if (old.status === 'missing' || old.status === 'leftProject') continue
+    verdicts.set(old.key, await classifyLeftRef(zotero, old.key, z.libraryID))
   }
-  // 保持旧顺序（已在资料页里的位置不乱），新增的排在后面
-  const refs = []
-  const pushed = new Set()
-  for (const old of oldRefs || []) {
-    if (!old || !old.key || pushed.has(old.key)) continue
-    const next = freshNext.get(old.key) || keptNext.get(old.key)
-    if (next) { refs.push(next); pushed.add(old.key) }
-  }
-  for (const [key, next] of freshNext) if (!pushed.has(key)) refs.push(next)
-  const changedCount = changes.added.length + changes.updated.length + changes.moved.length + changes.leftProject.length + changes.missing.length + changes.restored.length + changes.attachments.length
-  return store.withProject(project.id, async () => {
+  const now = new Date().toISOString()
+  return store.withProject(project.id, () => {
     const fresh = store.getProject(project.id) || project
+    assertSelection(fresh)
+    const oldRefs = store.getRefs(project.id) || []
+    const freshPrev = Number(incrementalOf(fresh).refsVersion)
+    if (observedVersion !== null && Number.isFinite(freshPrev) && freshPrev > prevVersion && freshPrev >= observedVersion) {
+      return { refs: oldRefs, changes: emptyRefChanges(oldRefs.length), incremental: true, version: freshPrev }
+    }
+    const oldByKey = new Map(oldRefs.filter(r => r && r.key).map(r => [r.key, r]))
+    const changes = emptyRefChanges(0)
+    const freshNext = new Map()
+    for (const r0 of byKey.values()) {
+      const r = { ...r0, collectionKeys: [...(membership.get(r0.key) || [])] }
+      const old = oldByKey.get(r.key)
+      const next = { ...r, fieldsHash: refFieldsHash(r), status: 'active', lastSeenAt: now }
+      if (!old) {
+        changes.added.push({ key: r.key, title: r.title || r.key })
+      } else {
+        const fields = diffRefFields(old, next)
+        if (fields.length) {
+          const fieldDiffs = {}
+          for (const f of fields) fieldDiffs[f] = { from: old[f] === undefined ? null : old[f], to: next[f] === undefined ? null : next[f] }
+          changes.updated.push({ key: r.key, title: next.title || r.key, fields, fieldDiffs })
+        }
+        const oldCols = Array.isArray(old.collectionKeys) ? old.collectionKeys : []
+        const newCols = next.collectionKeys
+        const movedCols = JSON.stringify([...oldCols].sort()) !== JSON.stringify([...newCols].sort())
+        if (movedCols) changes.moved.push({ key: r.key, title: next.title || r.key, from: oldCols, to: newCols })
+        const wasOut = old.status === 'leftProject' || old.status === 'missing'
+        if (wasOut) changes.restored.push({ key: r.key, title: next.title || r.key, from: old.status })
+        // 附件健康：比较全部附件（PDF 主附件 + 其他附件）；只提示，不改批注页码
+        const attDiff = diffRefAttachments(old, next)
+        const attKind = attDiff ? attDiff.kind : ''
+        if (attKind) {
+          changes.attachments.push({
+            key: r.key, title: next.title || r.key, kind: attKind,
+            from: String(old.pdfKey || ''), to: String(next.pdfKey || ''),
+            details: { removed: attDiff.removed, added: attDiff.added, modified: attDiff.modified },
+          })
+          next.attachmentChangedAt = now
+          next.attachmentChangeKind = attKind
+        } else if (old.attachmentChangedAt) {
+          next.attachmentChangedAt = old.attachmentChangedAt
+          next.attachmentChangeKind = old.attachmentChangeKind || ''
+        }
+        if (!fields.length && !movedCols && !wasOut && !attKind) changes.unchanged++
+      }
+      freshNext.set(r.key, next)
+    }
+    const keptNext = new Map()
+    for (const old of oldRefs) {
+      if (!old || !old.key || byKey.has(old.key)) continue
+      let status = old.status === 'missing' || old.status === 'leftProject' ? old.status : ''
+      if (!status) {
+        const verdict = verdicts.has(old.key) ? verdicts.get(old.key) : 'leftProject'
+        if (verdict === 'unverified') { changes.unverified.push({ key: old.key, title: old.title || old.key }); status = 'leftProject' }
+        else status = verdict
+      }
+      const next = { ...old, status }
+      if (old.attachmentChangedAt) { next.attachmentChangedAt = old.attachmentChangedAt; next.attachmentChangeKind = old.attachmentChangeKind || '' }
+      if (!next.fieldsHash) next.fieldsHash = refFieldsHash(next)
+      if (status === 'leftProject') { if (!next.leftAt) next.leftAt = now }
+      if (status === 'missing') { if (!next.missingAt) next.missingAt = now }
+      if (old.status !== status) changes[status].push({ key: old.key, title: old.title || old.key })
+      keptNext.set(old.key, next)
+    }
+    // 保持旧顺序（已在资料页里的位置不乱），新增的排在后面
+    const refs = []
+    const pushed = new Set()
+    for (const old of oldRefs) {
+      if (!old || !old.key || pushed.has(old.key)) continue
+      const next = freshNext.get(old.key) || keptNext.get(old.key)
+      if (next) { refs.push(next); pushed.add(old.key) }
+    }
+    for (const [key, next] of freshNext) if (!pushed.has(key)) refs.push(next)
+    const changedCount = changes.added.length + changes.updated.length + changes.moved.length + changes.leftProject.length + changes.missing.length + changes.restored.length + changes.attachments.length
     if (changedCount && typeof store.backupSync === 'function') store.backupSync(project.id, 'refs', oldRefs)
     store.saveRefs(project.id, refs)
     fresh.zoteroTree = treeNodes

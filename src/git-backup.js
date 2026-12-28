@@ -282,7 +282,8 @@ export function createGitBackupService(store) {
         state.nextRetryAt = null
         state.retryCount = 0
       }
-      writeSettings({ ...settings, state })
+      const latest = readSettings()
+      writeSettings({ ...latest, state })
       return {
         ok: !pushError, committed, pushed, commit: commit || state.lastCommit || null,
         message, pushError, warning: state.lastWarning, largeSkipped, aheadBefore: ahead,
@@ -303,10 +304,17 @@ export function createGitBackupService(store) {
         state.nextRetryAt = null
         state.retryCount = 0
       }
-      try { writeSettings({ ...settings, state }) } catch { /* ignore */ }
+      try { const latest = readSettings(); writeSettings({ ...latest, state }) } catch { /* ignore */ }
       appendLog({ kind: 'error', kindDetail: opts.kind || 'auto', error: msg })
       return { ok: false, committed: false, pushed: false, commit: null, message, pushError: msg, error: msg, largeSkipped, retryScheduled, nextRetryAt: retryScheduled ? state.nextRetryAt : null, state }
     }
+  }
+
+  /** 所有 Git 工作（同步 / 远程恢复换目录）共用一条队列，避免旧同步与换目录交错。 */
+  function enqueueSync(fn) {
+    const next = syncQueue.then(fn, fn)
+    syncQueue = next.catch(() => null)
+    return next
   }
 
   /** 提交并推送（队列串行，避免并发 git 锁）；opts: {kind, message, push}；永不 force push */
@@ -317,9 +325,7 @@ export function createGitBackupService(store) {
     if (!cfg || !cfg.enabled || !cfg.remoteUrl) {
       return Promise.resolve({ ok: true, skipped: true, skippedReason: 'not-configured', committed: false, pushed: false, commit: null })
     }
-    const next = syncQueue.then(() => doSync(opts), () => doSync(opts))
-    syncQueue = next.catch(() => null)
-    return next
+    return enqueueSync(() => doSync(opts))
   }
 
   async function saveSettings(patch = {}) {
@@ -475,6 +481,8 @@ export function createGitBackupService(store) {
   const { createPrivateRepo, restoreFromRemote } = createGitBackupOps({
     dataDir, readSettings, writeSettings, saveSettings, settingsPublic, appendLog, status,
     ghInfo, runGh, verifyGithubPrivate, runGit, sync,
+    enqueueSync,
+    withExclusive: fn => (typeof store.withExclusive === 'function' ? store.withExclusive(fn) : Promise.resolve(fn())),
     getRestoring: () => restoring, setRestoring: v => { restoring = v },
     clearWriteTimer: () => { if (writeTimer) { try { clearTimeout(writeTimer) } catch { /* ignore */ } writeTimer = null } },
     clearRetry: () => retryCtl.clear(),

@@ -306,7 +306,8 @@ export function createOutlineStore({ fileOf, readJson, writeJson, writeJsonText 
 
   /**
    * 保存大纲：outline.json 只写结构；逐章比对 sha256，只重写内容变了的章节文件。
-   * 被移除的章节先记录子树回收站条目再移进 .trash/chapters，被清空的草稿文件移进 .trash/chapters。
+   * 先写保留章节文件并提交 outline.json；成功后才记录子树回收站并移走被移除 / 被清空的章节文件。
+   * outline 写失败时回滚本次已改过的章节文件，避免旧 outline 引用已被移走的文件。
    * 返回传入的大纲（调用方不变）。
    */
   function saveOutline(id, outline) {
@@ -327,13 +328,17 @@ export function createOutlineStore({ fileOf, readJson, writeJson, writeJsonText 
       })
     }
     collectRemoved(prev, null)
-    recordDeletedChapters(id, removedRoots)
     const prevHash = new Map()
     walkNodes(prev, n => {
       if (typeof n.id !== 'string') return
       prevHash.set(n.id, typeof n.draftHash === 'string' ? n.draftHash : hashDraft(n.draft))
     })
     const keep = new Set()
+    const writeDocs = []
+    const writeTexts = []
+    const trashDocs = new Set()
+    const trashFiles = new Set()
+    const mutated = new Set()
     const convert = nodes => (Array.isArray(nodes) ? nodes : []).map(n => {
       if (!n || typeof n !== 'object') return n
       const hasDoc = !!n.doc && typeof n.doc === 'object'
@@ -342,16 +347,17 @@ export function createOutlineStore({ fileOf, readJson, writeJson, writeJsonText 
       const file = chapterPath(id, n.id)
       const hadFile = fs.existsSync(file)
       const prev = prevHash.get(n.id)
+      const cid = n.id
       if (hasDoc) {
         // 富文本文档是源：写 chapters/<id>.json，同时把派生的 Markdown 写入 .md 兼容缓存
-        if (hash) writeChapterDoc(id, n.id, n.doc)
-        else trashChapterDoc(id, n.id)
+        if (hash) { writeDocs.push({ cid, doc: n.doc }); mutated.add(cid) }
+        else { trashDocs.add(cid); mutated.add(cid) }
       } else if (prev !== undefined && hash !== prev) {
         // 旧文本接口 / 恢复旧版本改了正文而没有带 doc：旧 JSON 作废，下次打开按 Markdown 惰性迁移
-        trashChapterDoc(id, n.id)
+        trashDocs.add(cid); mutated.add(cid)
       }
-      if (hash && (hash !== prev || !hadFile)) writeChapterText(id, n.id, text)
-      else if (!hash && hadFile) trashChapterFile(id, n.id)
+      if (hash && (hash !== prev || !hadFile)) { writeTexts.push({ cid, text }); mutated.add(cid) }
+      else if (!hash && hadFile) { trashFiles.add(cid); mutated.add(cid) }
       if (typeof n.id === 'string') keep.add(n.id)
       const { draft, doc, hasDoc: _h, ...rest } = n
       const node = { ...rest, children: convert(n.children) }
@@ -360,8 +366,36 @@ export function createOutlineStore({ fileOf, readJson, writeJson, writeJsonText 
       return node
     })
     const structure = convert(next)
+    const readTextIfExists = file => {
+      try { return fs.readFileSync(file, 'utf8') } catch (error) { if (error && error.code === 'ENOENT') return null; throw error }
+    }
+    const snapshots = new Map()
+    for (const cid of mutated) {
+      snapshots.set(cid, { md: readTextIfExists(chapterPath(id, cid)), json: readTextIfExists(chapterDocPath(id, cid)) })
+    }
+    try {
+      for (const w of writeDocs) writeChapterDoc(id, w.cid, w.doc)
+      for (const w of writeTexts) writeChapterText(id, w.cid, w.text)
+      writeJson(fileOf(id, 'outline.json'), structure)
+    } catch (error) {
+      // 回滚本次已改过的章节文件，保持失败前的旧大纲与旧章节内容一致
+      for (const [cid, snap] of snapshots) {
+        try {
+          const md = chapterPath(id, cid)
+          const json = chapterDocPath(id, cid)
+          if (snap.md === null) fs.rmSync(md, { force: true })
+          else { fs.mkdirSync(chaptersDir(id), { recursive: true }); writeJsonText(md, snap.md) }
+          if (snap.json === null) fs.rmSync(json, { force: true })
+          else { fs.mkdirSync(chaptersDir(id), { recursive: true }); writeJsonText(json, snap.json) }
+        } catch { /* 回滚单文件失败不覆盖原始错误 */ }
+      }
+      throw error
+    }
+    // outline.json 已成功提交：此时再记录回收站并移走被删 / 被清空的章节文件
+    recordDeletedChapters(id, removedRoots)
     for (const cid of prevHash.keys()) if (!keep.has(cid)) { trashChapterFile(id, cid); trashChapterDoc(id, cid) }
-    writeJson(fileOf(id, 'outline.json'), structure)
+    for (const cid of trashDocs) trashChapterDoc(id, cid)
+    for (const cid of trashFiles) trashChapterFile(id, cid)
     return next
   }
 

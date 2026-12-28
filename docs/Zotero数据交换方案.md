@@ -104,7 +104,7 @@
 - 对象：仅 Zotero 来源笔记（`source.kind` 为 `zotero-note`，旧 `zotero-annotation` / `zotero` 兼容，且存在 `source.itemKey`）；独立笔记不回写。
 - 做法：调用 `write_note` 在来源文献条目下生成子笔记，正文为本笔记的 Zotero HTML 渲染（标题作 `h2`，末尾带「由写作台发布」）；首次 `create`，之后按上次 `noteKey` 走 `update`。
 - 映射：笔记记 `zoteroPublished = { noteKey, parentKey, at, contentHash, mode, recreated? }`，`contentHash` 为当前标题 + 正文指纹。
-- 重复发布：本地内容未变（`contentHash` 相同）时不调用 Zotero，返回 `same:true`；上次写回的 `noteKey` 在 Zotero 已查不到（被删 / 进回收站）时重新 `create` 并标记 `recreated:true`。
+- 重复发布：本地内容未变（`contentHash` 相同）时不调用 Zotero，返回 `same:true`；上次写回的 `noteKey` 在 Zotero 已查不到（被删 / 进回收站）时重新 `create` 并标记 `recreated:true`。发布按「项目 + 笔记」使用跨进程命名锁串行，并发双击 / 重试的第二个请求会等待第一个落盘后再比较指纹并返回 `same`，不会重复 create。已知边界：Zotero `write_note` 成功但本地保存失败时，MCP 没有删除接口，远程可能留下一条孤儿笔记。
 - **单向**：写作台始终是该笔记的主版本，不回读 Zotero 侧对已发布子笔记的修改。发布由用户点击触发，发布动作写入同步日志 `note-publish`。
 - 永不回写：批注本体、Zotero 子笔记导入后在本地的镜像修改、整理状态、写作标签（除非发布时用户显式勾选「同时写入标签」）。
 
@@ -125,6 +125,8 @@
 | 条目在子集合之间移动 | 集合遍历仍返回，`collectionKeys` 变化 | 只更新 `collectionKeys` 与左栏树计数，无副作用 |
 | 项目绑定集合被改名 / 移动 / 删除 | `getCollections` 树里找 `collectionKey` | 改名 / 移动 → 更新 `zoteroTree` 名称与路径，不动 ref；集合已删除 → 同步返回明确错误并提示「重新绑定集合」，**不自动清空 refs** |
 | 条目被 Zotero 合并去重（旧 key 失效） | 旧 key 查不到，且引用仍指着旧 key | 先按 `missing` 处理；当前不提供单独的手动重新关联入口，记录与引用保留，需人工按原 key 处理或等待 Zotero 侧恢复。Zotero 是否保留 key 重定向需实机核验，不依赖它 |
+
+**并发与选择变更**：文献同步的远程抓取 / 前序核验在写锁外，锁内基于最新 `refs` 重新合并，不覆盖并发同步写入的新文献；若同步期间项目绑定的 Zotero 集合（`libraryID / collectionKey / includeSubcollections`）发生变化，返回 409 `ZOTERO_SELECTION_CHANGED`（「项目 Zotero 集合已变更，请重新同步」），不写回旧选择结果。冲突处置（`keep-local / take-remote / fork-both`）并发重复提交时，锁内重新核对笔记来源状态，已处理过的请求返回 `changed:false, reason:'already-handled'`（接口 200），不会重复创建并存副本。
 
 **一致性检查时机**：文献同步（集合遍历）时顺带产出 diff；「打开条目 / 卡片截图的 zotero:// 链接」时若目标失效再按需回退，不为此批量调 MCP。
 
@@ -191,7 +193,7 @@ remoteMoved = remote ≠ base
 | `POST /projects/:pid/notes/zotero-sync/check` | 分组加 `conflicts`、`sourceDeleted`、`recovered`，每条带 `localDirty/remoteChanged/lastSyncedAt`；`edited` 兼容保留 |
 | `POST /projects/:pid/notes/zotero-sync/apply` | body 支持逐条 `action`：`take-remote`（采用 Zotero）/ `keep-local`（保留我的）/ `fork-both`（并存两条）；`keep-local` 只清「来源有新版」标记不改内容；`fork-both` 新建一条挂同来源 |
 | `POST /projects/:pid/notes/:nid/zotero-sync/detach` | 把来源已删除的笔记转为独立笔记（保留 `originalSource` 记录） |
-| `POST /projects/:pid/notes/:nid/zotero-publish` | 显式发布为 Zotero 子笔记（`create/update`，先查后写） |
+| `POST /projects/:pid/notes/:nid/zotero-publish` | 显式发布为 Zotero 子笔记（`create/update`，先查后写；同项目同笔记命名锁串行，重复 / 并发请求返回 `same`） |
 | `PATCH /projects/:pid/refs/:key/override` | 本地字段覆盖（`refOverrides`） |
 
 ### 5.4 同步入口与交互口径

@@ -137,6 +137,7 @@ export function createNoteRecord(store, id, body) {
     tags: Array.isArray(body.tags) ? body.tags.filter(t => typeof t === 'string') : [],
     source: aiSource,
     ...(typeof body?.fromAnnotationId === 'string' && body.fromAnnotationId.trim() ? { fromAnnotationId: body.fromAnnotationId.trim() } : {}),
+    ...(typeof body?.writingAiRequestId === 'string' && body.writingAiRequestId.trim() ? { writingAiRequestId: body.writingAiRequestId.trim() } : {}),
     createdAt: now,
     updatedAt: now,
     processedAt: null,

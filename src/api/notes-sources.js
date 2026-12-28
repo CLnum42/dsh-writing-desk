@@ -169,6 +169,7 @@ export function createNoteZoteroHandlers(shared) {
       if (r.reason === 'not-zotero') throw new HttpError(409, '这条笔记不是来自 Zotero，无需同步')
       if (r.reason === 'source-gone') throw new HttpError(409, 'Zotero 里已找不到这条笔记的来源，可在同步面板里把它转为独立笔记')
       if (r.reason === 'item-gone') throw new HttpError(409, '这条笔记所属的文献已不在项目文献池里')
+      // already-handled：并发处置中另一次请求已完成，返回 200 changed:false 让界面平滑刷新
       return r
     },
 

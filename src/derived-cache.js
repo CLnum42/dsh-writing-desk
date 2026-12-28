@@ -7,6 +7,8 @@
  */
 import fs from 'node:fs'
 import path from 'node:path'
+import { randomBytes } from 'node:crypto'
+import { withFileLock } from './file-lock.js'
 
 export function derivedRoot(dataDir) {
   return path.join(String(dataDir || ''), 'derived')
@@ -38,9 +40,40 @@ export function derivedStats(dataDir) {
   return { bytes: idx.bytes, indexFiles: idx.files, embeddingBytes: emb.bytes, embeddingFiles: emb.files }
 }
 
+/* ── 向量库构建的删除代次（放在数据目录外的旁置状态里，derived/ 被清空也不受影响） ── */
+function derivedStateDir(dataDir) {
+  return `${path.resolve(String(dataDir || ''))}.derived-state`
+}
+export function derivedLockPath(dataDir) {
+  return path.join(derivedStateDir(dataDir), 'derived.lock')
+}
+const genScope = scope => String(scope || 'global').replace(/[^\w-]/g, '_') || 'global'
+const genFile = (dataDir, scope) => path.join(derivedStateDir(dataDir), `${genScope(scope)}.gen`)
+export function readDerivedGeneration(dataDir, pid) {
+  let global = ''
+  let project = ''
+  try { global = fs.readFileSync(genFile(dataDir, 'global'), 'utf8') } catch { /* missing */ }
+  try { project = fs.readFileSync(genFile(dataDir, pid), 'utf8') } catch { /* missing */ }
+  return `${global}|${project}`
+}
+function bumpDerivedGeneration(dataDir, scope = 'global') {
+  fs.mkdirSync(derivedStateDir(dataDir), { recursive: true })
+  fs.writeFileSync(genFile(dataDir, scope), `${Date.now().toString(36)}-${randomBytes(4).toString('hex')}`)
+}
+/** 构建开始后若发生「删除该项目向量库 / 清空 derived / 另一构建已写入」，代次会变化。 */
+export function derivedGenerationChanged(dataDir, pid, startGen) {
+  return readDerivedGeneration(dataDir, pid) !== startGen
+}
+export function markDerivedGeneration(dataDir, pid) {
+  bumpDerivedGeneration(dataDir, pid)
+}
+
 /** 清空全部 derived/（索引 + 向量缓存 + 旧版残留的 fulltext 目录）；返回清理前占用。 */
-export function cleanDerived(dataDir) {
-  const before = derivedStats(dataDir)
-  fs.rmSync(derivedRoot(dataDir), { recursive: true, force: true })
-  return { removed: true, ...before }
+export async function cleanDerived(dataDir) {
+  return withFileLock(derivedLockPath(dataDir), () => {
+    bumpDerivedGeneration(dataDir, 'global')
+    const before = derivedStats(dataDir)
+    fs.rmSync(derivedRoot(dataDir), { recursive: true, force: true })
+    return { removed: true, ...before }
+  })
 }

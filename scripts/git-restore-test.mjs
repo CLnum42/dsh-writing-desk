@@ -87,6 +87,32 @@ check('恢复后还能继续 commit + push', s2.ok && s2.committed && s2.pushed,
 const remoteLog = git(['log', '--oneline', '-1'], remote)
 check('远程已收到恢复后的新提交', remoteLog.includes('恢复后继续同步'), remoteLog)
 
+// 3b) 恢复与在途同步互斥：慢 push 期间发起恢复，恢复必须等同步完成后才 clone，且不会被旧的同步设置覆盖
+{
+  const marker = '/tmp/wd-git-restore-slow-push.marker'
+  fs.rmSync(marker, { force: true })
+  const hook = path.join(dataDir, '.git', 'hooks', 'pre-push')
+  fs.writeFileSync(hook, `#!/bin/sh\ntouch ${marker}\nsleep 0.6\nexit 0\n`, { mode: 0o755 })
+  fs.writeFileSync(path.join(dataDir, 'slow-dirty.txt'), '慢推送期间的新文件')
+  const syncP = svc.sync({ kind: 'manual', message: '慢推送' })
+  const waitStart = Date.now()
+  while (!fs.existsSync(marker)) {
+    if (Date.now() - waitStart > 3000) throw new Error('pre-push hook 未触发，无法验证恢复与同步互斥')
+    await new Promise(r => setTimeout(r, 10))
+  }
+  const restoreP = svc.restoreFromRemote({ remoteUrl: remote, branch: 'main' })
+  const [syncRes, restoreRes] = await Promise.all([syncP, restoreP])
+  fs.rmSync(hook, { force: true })
+  const remoteHead = git(['rev-parse', '--short', 'HEAD'], remote)
+  const after = svc.readSettings()
+  check('BE-7 慢 push 未结束时发起的恢复排队等待同步完成',
+    syncRes.ok && syncRes.pushed && restoreRes.ok && restoreRes.previousHead === remoteHead,
+    { syncPushed: syncRes.pushed, previousHead: restoreRes.previousHead, remoteHead })
+  check('BE-7 恢复后的设置不被先前同步的旧快照覆盖（仍为 restore-clone）',
+    after.state && after.state.lastSyncKind === 'restore-clone' && JSON.parse(fs.readFileSync(path.join(dataDir, 'projects/p1/project.json'), 'utf8')).name === '云端版本',
+    after && after.state)
+}
+
 // 4) 数据目录已换入、但写 Git 设置失败：必须完整回滚原数据，不能报失败却留下云端数据
 {
   const failData = path.join(root, 'fail-data')

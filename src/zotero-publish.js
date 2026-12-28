@@ -30,45 +30,54 @@ export function isPublishableNote(note) {
  * 返回 { changed, same?, mode, published, note }；不可发布的笔记返回 { changed:false, reason }。
  */
 export async function publishNoteToZotero(store, zotero, project, noteId) {
-  // 约定：耗时的 Zotero 读写放在 withProject 队列外；拿到写回结果后再入队落盘，避免阻塞同项目的其它写操作。
-  const target = store.getNotes(project.id).find(n => n && n.id === noteId)
-  if (!target) return { changed: false, reason: 'not-found' }
-  if (!isPublishableNote(target)) return { changed: false, reason: 'not-publishable' }
-  if (!zotero || typeof zotero.writeNote !== 'function') return { changed: false, reason: 'unsupported' }
-  const tags = Array.isArray(target.tags) ? target.tags.filter(t => typeof t === 'string' && t.trim()).slice(0, 50) : []
-  // 标签也会写回 Zotero 子笔记，必须计入指纹：只改标签时也要能触发 update。
-  const hash = noteBaseHash(target.title, `${String(target.content || '')}\u0000${JSON.stringify(tags)}`)
-  const prev = target.zoteroPublished && target.zoteroPublished.noteKey ? target.zoteroPublished : null
-  if (prev && prev.contentHash === hash) {
-    return { changed: false, same: true, mode: 'same', published: prev, note: target }
-  }
-  const libraryID = project.zotero && project.zotero.libraryID
-  let mode = prev ? 'update' : 'create'
-  let recreated = false
-  if (prev && typeof zotero.getItemDetails === 'function') {
-    // 先查：上次写回的子笔记是否还在 Zotero（getItemDetails 对已删 / 回收站返回 null）
-    const exists = await zotero.getItemDetails(prev.noteKey, { libraryID })
-    if (!exists) { mode = 'create'; recreated = true }
-  }
-  const content = noteToZoteroHtml(target)
-  const written = await zotero.writeNote(mode === 'update'
-    ? { action: 'update', noteKey: prev.noteKey, content, tags, libraryID }
-    : { action: 'create', parentKey: target.source.itemKey, content, tags, libraryID })
-  const key = String((written && written.key) || '').trim()
-  if (!key) throw new Error('Zotero 未返回子笔记 key')
-  return store.withProject(project.id, async () => {
-    const notes = store.getNotes(project.id)
-    const note = notes.find(n => n && n.id === noteId)
-    if (!note) return { changed: false, reason: 'not-found' }
-    const now = new Date().toISOString()
-    const published = { noteKey: key, parentKey: target.source.itemKey, at: now, contentHash: hash, mode, ...(recreated ? { recreated: true } : {}) }
-    note.zoteroPublished = published
-    store.saveNotes(project.id, notes)
-    store.touchProject(project.id)
-    if (typeof store.appendSyncLog === 'function') {
-      store.appendSyncLog(project.id, { action: 'note-publish', noteId, noteKey: key, mode: mode === 'update' ? 'update' : 'create', recreated, title: target.title || '' })
+  const pid = project.id
+  const run = async () => {
+    // 进入命名锁后重新读取笔记与项目配置：并发双击 / 重试的第二个请求会等第一个落盘完成，
+    // 再看到相同的 contentHash 直接返回 same，不会在 Zotero 重复 create 子笔记。
+    const target = store.getNotes(pid).find(n => n && n.id === noteId)
+    if (!target) return { changed: false, reason: 'not-found' }
+    if (!isPublishableNote(target)) return { changed: false, reason: 'not-publishable' }
+    if (!zotero || typeof zotero.writeNote !== 'function') return { changed: false, reason: 'unsupported' }
+    const tags = Array.isArray(target.tags) ? target.tags.filter(t => typeof t === 'string' && t.trim()).slice(0, 50) : []
+    // 标签也会写回 Zotero 子笔记，必须计入指纹：只改标签时也要能触发 update。
+    const hash = noteBaseHash(target.title, `${String(target.content || '')}\u0000${JSON.stringify(tags)}`)
+    const prev = target.zoteroPublished && target.zoteroPublished.noteKey ? target.zoteroPublished : null
+    if (prev && prev.contentHash === hash) {
+      return { changed: false, same: true, mode: 'same', published: prev, note: target }
     }
-    return { changed: true, mode, recreated, published, note }
-  })
+    const freshProject = store.getProject(pid) || project
+    const libraryID = freshProject.zotero && freshProject.zotero.libraryID
+    let mode = prev ? 'update' : 'create'
+    let recreated = false
+    if (prev && typeof zotero.getItemDetails === 'function') {
+      // 先查：上次写回的子笔记是否还在 Zotero（getItemDetails 对已删 / 回收站返回 null）
+      const exists = await zotero.getItemDetails(prev.noteKey, { libraryID })
+      if (!exists) { mode = 'create'; recreated = true }
+    }
+    const content = noteToZoteroHtml(target)
+    const written = await zotero.writeNote(mode === 'update'
+      ? { action: 'update', noteKey: prev.noteKey, content, tags, libraryID }
+      : { action: 'create', parentKey: target.source.itemKey, content, tags, libraryID })
+    const key = String((written && written.key) || '').trim()
+    if (!key) throw new Error('Zotero 未返回子笔记 key')
+    return store.withProject(pid, () => {
+      const notes = store.getNotes(pid)
+      const note = notes.find(n => n && n.id === noteId)
+      if (!note) return { changed: false, reason: 'not-found' }
+      const now = new Date().toISOString()
+      const published = { noteKey: key, parentKey: target.source.itemKey, at: now, contentHash: hash, mode, ...(recreated ? { recreated: true } : {}) }
+      note.zoteroPublished = published
+      store.saveNotes(pid, notes)
+      store.touchProject(pid)
+      if (typeof store.appendSyncLog === 'function') {
+        store.appendSyncLog(pid, { action: 'note-publish', noteId, noteKey: key, mode: mode === 'update' ? 'update' : 'create', recreated, title: target.title || '' })
+      }
+      return { changed: true, mode, recreated, published, note }
+    })
+  }
+  // 长网络操作使用按「项目 + 笔记」命名的跨进程锁，不占用全局项目写队列（避免等待 Zotero 时阻塞其它保存）。
+  if (typeof store.withNamedLock === 'function') {
+    return store.withNamedLock(`zotero-publish:${pid}:${noteId}`, run, { timeoutMs: 120000, staleMs: 300000 })
+  }
+  return run()
 }
-

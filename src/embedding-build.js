@@ -11,6 +11,8 @@ import {
   embedTexts, EMBEDDING_MAX_NOTE_CHARS, EMBEDDING_DEFAULT_MODEL,
 } from './embedding.js'
 import { noteSourceText, noteSourceTitle, isSourceNote } from './source-notes.js'
+import { derivedLockPath, readDerivedGeneration, derivedGenerationChanged, markDerivedGeneration } from './derived-cache.js'
+import { withFileLock } from './file-lock.js'
 
 const BUILD_BATCH_SIZE = 16
 
@@ -122,6 +124,8 @@ export async function buildProjectEmbedding({ dataDir, pid, notes, endpoint, mod
   const currentModel = String(model || '').trim() || EMBEDDING_DEFAULT_MODEL
   const report = ev => { try { if (typeof onProgress === 'function') onProgress(ev) } catch { /* 进度上报失败不影响建库 */ } }
   const aborted = () => typeof isAborted === 'function' && isAborted() === true
+  // 建库开始时的删除代次：构建期间若用户删除向量库 / 清空 derived / 另一构建已写入，就不再落盘复活或覆盖。
+  const startGen = readDerivedGeneration(dataDir, pid)
   const corpus = buildCorpus(notes)
   const oldIdx = loadProjectIndex(dataDir, pid)
   const reusable = !!(oldIdx && oldIdx.model === currentModel && oldIdx.dim > 0)
@@ -186,12 +190,20 @@ export async function buildProjectEmbedding({ dataDir, pid, notes, endpoint, mod
   }
   if (aborted()) return { ok: false, cancelled: true }
   const updatedAt = new Date().toISOString()
-  let bytes = 0
+  let saved
   try {
-    bytes = saveProjectIndex(dataDir, pid, { model: currentModel, dim, updatedAt, sources })
+    saved = await withFileLock(derivedLockPath(dataDir), () => {
+      if (aborted()) return { cancelled: true }
+      if (derivedGenerationChanged(dataDir, pid, startGen)) return { cancelled: true, reason: 'stale' }
+      // 先推进代次再写盘：并发启动的旧构建随后进入锁时会看到代次变化而放弃。
+      markDerivedGeneration(dataDir, pid)
+      return { bytes: saveProjectIndex(dataDir, pid, { model: currentModel, dim, updatedAt, sources }) }
+    })
   } catch (e) {
     return { ok: false, error: `写入向量库失败：${buildError(e)}` }
   }
+  if (saved.cancelled) return { ok: false, cancelled: true, reason: saved.reason || 'aborted' }
+  const bytes = saved.bytes
   return {
     ok: true, unchanged: false, model: currentModel, dim, updatedAt, notes: totalNotes,
     chunks: totalChunks, bytes, embeddedNotes: toEmbed.length, reusedNotes, removedNotes,

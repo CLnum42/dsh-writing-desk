@@ -238,7 +238,7 @@ const indexFile = path.join(tmp, 'derived', 'embeddings', `${pid}.json`)
   check('建库中途取消：返回 cancelled 且旧向量库文件保持原样', aborted.ok === false && aborted.cancelled === true && fs.readFileSync(cfile, 'utf8') === before, aborted)
   const failed = await buildProjectEmbedding({ dataDir: tmp, pid: cpid, notes: modified, endpoint: 'http://128.0.0.1:9', model: 'fake-model' })
   check('建库失败（地址非法）返回可读错误且不破坏旧向量库', failed.ok === false && /地址无效/.test(failed.error) && fs.readFileSync(cfile, 'utf8') === before, failed)
-  check('取消测试项目的索引可被删除', deleteProjectEmbedding(tmp, cpid).removed === true && !fs.existsSync(cfile))
+  check('取消测试项目的索引可被删除', (await deleteProjectEmbedding(tmp, cpid)).removed === true && !fs.existsSync(cfile))
 }
 
 {
@@ -294,9 +294,9 @@ const indexFile = path.join(tmp, 'derived', 'embeddings', `${pid}.json`)
 
 {
   // 删除向量库
-  const del = deleteProjectEmbedding(tmp, pid)
+  const del = await deleteProjectEmbedding(tmp, pid)
   const st = embeddingStatusForProject({ dataDir: tmp, pid, notes: corpusNotes, model: 'other-model' })
-  check('删除项目向量库：删除文件、状态回到 empty、derived 统计归零', del.removed === true && del.bytes > 0 && !fs.existsSync(indexFile) && st.state === 'empty' && st.hasIndex === false && derivedStats(tmp).embeddingBytes === 0 && deleteProjectEmbedding(tmp, pid).removed === false, { del, st })
+  check('删除项目向量库：删除文件、状态回到 empty、derived 统计归零', del.removed === true && del.bytes > 0 && !fs.existsSync(indexFile) && st.state === 'empty' && st.hasIndex === false && derivedStats(tmp).embeddingBytes === 0 && (await deleteProjectEmbedding(tmp, pid)).removed === false, { del, st })
 }
 
 fs.rmSync(tmp, { recursive: true, force: true })

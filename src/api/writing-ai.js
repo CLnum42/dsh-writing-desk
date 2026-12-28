@@ -67,7 +67,7 @@ export function createWritingAiHandlers(shared) {
     },
 
     async writingAiApply(id, body) {
-      return store.withProject(id, async () => {
+      return store.withProject(id, () => {
         mustWritableProject(id)
         return applyWritingAi({ store, history, id, body: body || {} })
       })

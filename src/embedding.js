@@ -12,7 +12,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import crypto from 'node:crypto'
 import { writeJsonAtomic, readJsonQuarantined } from './json-file.js'
-import { derivedRoot } from './derived-cache.js'
+import { derivedRoot, derivedLockPath, markDerivedGeneration } from './derived-cache.js'
+import { withFileLock } from './file-lock.js'
 
 export const EMBEDDING_DEFAULT_ENDPOINT = 'http://127.0.0.1:1234'
 export const EMBEDDING_DEFAULT_MODEL = 'text-embedding-qwen3-embedding-0.6b'
@@ -321,15 +322,18 @@ export function embeddingIndexBytes(dataDir, pid) {
   try { return fs.statSync(file).size } catch { return 0 }
 }
 
-/** 删除项目向量库文件；返回 { removed, bytes }。 */
-export function deleteProjectEmbedding(dataDir, pid) {
+/** 删除项目向量库文件；返回 { removed, bytes }。与构建落盘互斥并推进删除代次，避免在途构建复活已删索引。 */
+export async function deleteProjectEmbedding(dataDir, pid) {
   const file = dataDir && pid ? cacheFile(dataDir, pid) : ''
   if (!file) return { removed: false, bytes: 0 }
-  let bytes = 0
-  try { bytes = fs.statSync(file).size } catch { return { removed: false, bytes: 0 } }
-  fs.rmSync(file, { force: true })
-  forgetRawIndex(file)
-  return { removed: true, bytes }
+  return withFileLock(derivedLockPath(dataDir), () => {
+    markDerivedGeneration(dataDir, pid)
+    let bytes = 0
+    try { bytes = fs.statSync(file).size } catch { return { removed: false, bytes: 0 } }
+    fs.rmSync(file, { force: true })
+    forgetRawIndex(file)
+    return { removed: true, bytes }
+  })
 }
 
 /**

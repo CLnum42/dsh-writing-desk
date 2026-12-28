@@ -23,6 +23,12 @@ function checkThrows(name, fn, pattern) {
   check(name, !!error && (!pattern || pattern.test(String(error.message || error))), error && String(error.message || error))
   return error
 }
+async function checkRejects(name, fn, pattern) {
+  let error = null
+  try { await fn() } catch (e) { error = e }
+  check(name, !!error && (!pattern || pattern.test(String(error.message || error))), error && String(error.message || error))
+  return error
+}
 
 const root = '/tmp/wd-backup-codec-test'
 const dataDir = path.join(root, 'data')
@@ -99,7 +105,7 @@ const goodFile = pkgFile('good.wdbackup.zip', buildZip([
   ]))
   const v = backup.verifyPackage(evilFile)
   check('zip-slip 条目：校验不通过且指出不安全路径', v.ok === false && v.issues.some(x => /不安全的备份条目路径/.test(x)), v.issues)
-  const err = checkThrows('zip-slip 条目：恢复抛 HttpError 400 BACKUP_INVALID', () => backup.restorePackage({ file: evilFile, mode: 'copy' }), /备份包校验失败/)
+  const err = await checkRejects('zip-slip 条目：恢复抛 HttpError 400 BACKUP_INVALID', () => backup.restorePackage({ file: evilFile, mode: 'copy' }), /备份包校验失败/)
   check('zip-slip 条目：错误类型与错误码', err instanceof HttpError && err.status === 400 && err.code === 'BACKUP_INVALID')
   check('zip-slip 条目：越界文件未被写出', !fs.existsSync(path.join(root, 'evil.txt')) && !fs.existsSync(path.join(dataDir, 'evil.txt')))
   check('zip-slip 条目：未创建恢复目录', !fs.existsSync(path.join(dataDir, 'projects', 'p_codec')) && !fs.readdirSync(dataDir).some(n => n.startsWith('.restore-tmp')))
@@ -114,13 +120,13 @@ const goodFile = pkgFile('good.wdbackup.zip', buildZip([
   ]))
   const v1 = backup.verifyPackage(noFilesFile)
   check('manifest.files 缺失：校验不通过', v1.ok === false && v1.issues.includes('manifest.files 缺失'), v1.issues)
-  const e1 = checkThrows('manifest.files 缺失：恢复拒绝', () => backup.restorePackage({ file: noFilesFile, mode: 'copy' }), /备份包校验失败/)
+  const e1 = await checkRejects('manifest.files 缺失：恢复拒绝', () => backup.restorePackage({ file: noFilesFile, mode: 'copy' }), /备份包校验失败/)
   check('manifest.files 缺失：错误码 BACKUP_INVALID', e1 instanceof HttpError && e1.status === 400 && e1.code === 'BACKUP_INVALID')
 
   const noManifestFile = pkgFile('no-manifest.wdbackup.zip', buildZip([{ name: 'project.json', data: projectJson }]))
   const v2 = backup.verifyPackage(noManifestFile)
   check('缺 manifest.json：校验不通过且说明清楚', v2.ok === false && v2.issues.includes('备份包缺少 manifest.json'), v2.issues)
-  const e2 = checkThrows('缺 manifest.json：恢复拒绝', () => backup.restorePackage({ file: noManifestFile, mode: 'copy' }), /备份包校验失败/)
+  const e2 = await checkRejects('缺 manifest.json：恢复拒绝', () => backup.restorePackage({ file: noManifestFile, mode: 'copy' }), /备份包校验失败/)
   check('缺 manifest.json：错误码 BACKUP_INVALID', e2 instanceof HttpError && e2.status === 400 && e2.code === 'BACKUP_INVALID')
 }
 
@@ -130,11 +136,11 @@ const goodFile = pkgFile('good.wdbackup.zip', buildZip([
   const truncFile = pkgFile('truncated.wdbackup.zip', goodBuf.subarray(0, goodBuf.length - 12))
   const v = backup.verifyPackage(truncFile)
   check('截断 ZIP：verifyPackage 返回 ok:false + issues（不抛异常）', v.ok === false && v.issues.length > 0, v.issues)
-  const et = checkThrows('截断 ZIP：恢复抛 HttpError 400 BACKUP_INVALID', () => backup.restorePackage({ file: truncFile, mode: 'copy' }), /备份包校验失败/)
+  const et = await checkRejects('截断 ZIP：恢复抛 HttpError 400 BACKUP_INVALID', () => backup.restorePackage({ file: truncFile, mode: 'copy' }), /备份包校验失败/)
   check('截断 ZIP：错误码 BACKUP_INVALID', et instanceof HttpError && et.status === 400 && et.code === 'BACKUP_INVALID')
   const vMissing = backup.verifyPackage(path.join(root, 'not-exist.wdbackup.zip'))
   check('不存在的包：verifyPackage 返回 备份文件不存在', vMissing.ok === false && vMissing.issues.includes('备份文件不存在'))
-  const em = checkThrows('不存在的包：恢复抛 HttpError 404 BACKUP_NOT_FOUND', () => backup.restorePackage({ file: path.join(root, 'not-exist.wdbackup.zip'), mode: 'copy' }), /找不到备份包/)
+  const em = await checkRejects('不存在的包：恢复抛 HttpError 404 BACKUP_NOT_FOUND', () => backup.restorePackage({ file: path.join(root, 'not-exist.wdbackup.zip'), mode: 'copy' }), /找不到备份包/)
   check('不存在的包：错误码 BACKUP_NOT_FOUND', em instanceof HttpError && em.status === 404 && em.code === 'BACKUP_NOT_FOUND')
 }
 

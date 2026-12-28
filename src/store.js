@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { randomBytes } from 'node:crypto'
+import { randomBytes, createHash } from 'node:crypto'
+import { withFileLock } from './file-lock.js'
 import { createStorage } from './storage.js'
 import { createOutlineStore } from './store-outline.js'
 import { createVersionStore } from './store-versions.js'
@@ -27,20 +28,93 @@ export function createStore(dataDir) {
   const dirOf = id => path.join(projectsRoot, id)
   const fileOf = (id, name) => path.join(dirOf(id), name)
 
-  // Per-project in-process write queue: serializes async read-modify-write operations.
-  // 约定：凡是「读 → 改 → 写」的异步操作都必须放进 withProject，否则并发请求会互相覆盖
-  // （典型后果：project.json 丢改名、outlineRevision 回退引发假冲突、versions.json 丢条目）。
-  // 队列里只做读改写；耗时的外部调用（Zotero、LLM）放在队列外，拿到结果后再入队落盘。
-  const projectQueues = new Map()
-  function withProject(id, fn) {
-    const prev = projectQueues.get(id) || Promise.resolve()
-    const next = prev.then(fn, fn)
-    const settled = next.catch(() => {})
-    projectQueues.set(id, settled)
-    settled.finally(() => {
-      if (projectQueues.get(id) === settled) projectQueues.delete(id)
-    })
+  // 数据目录级写队列 + 跨进程文件锁：同一数据目录可能被多个插件实例共享（宿主重载、多窗口），
+  // 进程内队列只保证单实例串行，文件锁放在数据目录之外（备份/恢复换目录时锁路径不变），保证跨实例串行。
+  // 约定：凡是「读 → 改 → 写」的操作都必须放进 withProject / withExclusive，回调内保持同步；
+  // 耗时的外部调用（Zotero、LLM、网络检索）放在锁外，拿到结果后再入队重新校验并落盘。
+  const absDataDir = path.resolve(dataDir)
+  const writeLockPath = `${absDataDir}.write.lock`
+  const namedLocksDir = `${absDataDir}.locks`
+  const uploadsDir = `${absDataDir}.uploads`
+  let writeQueue = Promise.resolve()
+  let closed = false
+
+  function enqueueWrite(fn) {
+    if (closed) {
+      const err = new Error('写作台正在重载，本次写入已取消')
+      err.code = 'STORE_DISPOSED'
+      err.status = 503
+      return Promise.reject(err)
+    }
+    const run = () => withFileLock(writeLockPath, fn, { timeoutMs: 30000, staleMs: 60000 })
+    const next = writeQueue.then(run, run)
+    writeQueue = next.catch(() => {})
     return next
+  }
+  /** 项目写操作：同步回调内完成读-改-写；外部等待一律放在回调外。 */
+  function withProject(id, fn) {
+    return enqueueWrite(fn)
+  }
+  /** 与项目写互斥的全局排他操作（备份恢复覆盖、Git 目录换位等），回调内保持同步。 */
+  function withExclusive(fn) {
+    return enqueueWrite(fn)
+  }
+  /** 跨网络长操作的命名锁（如 Zotero 发布），不占用全局写队列；不同 key 可并行。 */
+  function withNamedLock(name, fn, opts = {}) {
+    const safe = createHash('sha256').update(String(name || '')).digest('hex').slice(0, 40)
+    return withFileLock(path.join(namedLocksDir, `${safe}.lock`), fn, {
+      timeoutMs: Number(opts.timeoutMs) || 120000,
+      staleMs: Number(opts.staleMs) || 300000,
+    })
+  }
+  function close() { closed = true }
+
+  const uploadStageName = name => {
+    const s = String(name || '')
+    if (!/^[\w.-]+$/.test(s) || s.startsWith('.')) throw new Error('非法的上传暂存名')
+    return s
+  }
+  const uploadStagePath = name => path.join(uploadsDir, uploadStageName(name))
+  function writeUploadStage(name, data) {
+    const file = uploadStagePath(name)
+    fs.mkdirSync(uploadsDir, { recursive: true })
+    fs.writeFileSync(file, data)
+  }
+  function createUploadStageWriteStream(name) {
+    const file = uploadStagePath(name)
+    fs.mkdirSync(uploadsDir, { recursive: true })
+    return fs.createWriteStream(file)
+  }
+  function readUploadStage(name) { return fs.readFileSync(uploadStagePath(name)) }
+  function readUploadStageHead(name, maxBytes = 4 * 1024 * 1024) {
+    const file = uploadStagePath(name)
+    const fd = fs.openSync(file, 'r')
+    try {
+      const size = fs.fstatSync(fd).size
+      const len = Math.min(size, maxBytes)
+      const buf = Buffer.alloc(len)
+      fs.readSync(fd, buf, 0, len, 0)
+      let text = buf.toString('utf8').replace(/^\uFEFF/, '')
+      if (size > len) text += '\n\n……（内容过长，已截断）'
+      return text
+    } finally { fs.closeSync(fd) }
+  }
+  function removeUploadStage(name) {
+    try { fs.rmSync(uploadStagePath(name), { force: true }) } catch { /* ignore */ }
+  }
+  /** 在 withProject 回调内把上传暂存文件原子移入项目的 files/ 目录。 */
+  function commitUploadStage(id, name, storedName) {
+    const stage = uploadStagePath(name)
+    if (path.basename(String(storedName || '')) !== String(storedName || '')) throw new Error('非法的附件文件名')
+    const target = path.join(projectsRoot, id, 'files', String(storedName))
+    fs.mkdirSync(path.dirname(target), { recursive: true })
+    try {
+      fs.renameSync(stage, target)
+    } catch (err) {
+      if (!err || err.code !== 'EXDEV') throw err
+      fs.copyFileSync(stage, target)
+      fs.rmSync(stage, { force: true })
+    }
   }
 
   function readJson(file, fallback) {
@@ -214,6 +288,16 @@ export function createStore(dataDir) {
     addAfterWrite,
     removeAfterWrite,
     withProject,
+    withExclusive,
+    withNamedLock,
+    close,
+    uploadStagePath,
+    writeUploadStage,
+    createUploadStageWriteStream,
+    readUploadStage,
+    readUploadStageHead,
+    removeUploadStage,
+    commitUploadStage,
     listProjects,
     getProject,
     saveProject,

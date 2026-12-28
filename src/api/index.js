@@ -54,6 +54,8 @@ export function createHandlers(ctx, store, zotero) {
   }
   /** 插件卸载 / 重载清理：摘掉写入钩子并停掉自动备份、Git 自动同步的防抖与重试定时器。 */
   const dispose = () => {
+    // 先拒绝旧实例的新写入，再摘钩子停定时器；已排队的写入仍会完成（由跨进程锁与新实例串行）。
+    if (typeof store.close === 'function') store.close()
     store.removeAfterWrite(backup.onStoreWrite)
     store.removeAfterWrite(git.onStoreWrite)
     backup.dispose()

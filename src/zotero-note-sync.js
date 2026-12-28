@@ -332,12 +332,19 @@ export async function resolveZoteroConflict(store, zotero, project, noteId, acti
     d = drafts.find(x => x.source.itemKey === src.itemKey && x.source.annotationId === src.annotationId) || null
   }
   if (!d) return { action, changed: false, reason: 'source-gone' }
-  return store.withProject(project.id, async () => {
+  return store.withProject(project.id, () => {
     const cur = store.getNotes(project.id)
     const before = JSON.stringify(cur)
     const now = new Date().toISOString()
     const note = cur.find(n => n && n.id === noteId)
     if (!note) return { action, changed: false, reason: 'not-found' }
+    // 抓取 Zotero 期间可能已有一次冲突处置落盘（例如并发两个 fork-both）：锁内重新核对来源，
+    // 已处理过的笔记不再重复建副本。
+    const curSrc = note.source || {}
+    if (!isZoteroSource(note) || note.kind !== 'zotero-note'
+      || curSrc.itemKey !== src.itemKey || curSrc.annotationId !== src.annotationId) {
+      return { action, changed: false, reason: 'already-handled' }
+    }
     if (action === 'take-remote') {
       const prev = { title: note.title || '', content: String(note.content || ''), at: now }
       if (isMergedNote(note)) {
