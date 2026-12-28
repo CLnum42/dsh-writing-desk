@@ -180,7 +180,7 @@
         h('div', { class: 'wd-comments-summary wd-comments-actionrow wd-rp-tools' },
           h('span', null, `共 ${info.list.length} 条`, info.orphans.length ? h('span', { class: 'wd-comments-orphan-n' }, ` · ${info.orphans.length} 条标记已丢失`) : null),
           h('span', { class: 'grow' }),
-          h('button', { class: 'wd-linkbtn wd-mat-action', type: 'button', disabled: projectIsArchived(), title: projectIsArchived() ? '项目已归档，当前为只读；取消归档后才能添加注释' : '在正文当前光标处插入注释标记', onClick: () => createCommentAtCurrentPosition(chapter.id) }, '+ 添加注释'),
+          h('button', { class: 'wd-btn wd-btn-sm wd-rp-action wd-comment-add', type: 'button', disabled: projectIsArchived(), title: projectIsArchived() ? '项目已归档，当前为只读；取消归档后才能添加注释' : '在正文当前光标处插入注释标记', onClick: () => createCommentAtCurrentPosition(chapter.id) }, ic('plus', 12), '添加注释'),
         ),
         h('div', { class: 'wd-rp-scroll', dataset: { scrollKey } },
           h('div', { class: 'wd-comments-list' }, commentListItems(chapter, info)),

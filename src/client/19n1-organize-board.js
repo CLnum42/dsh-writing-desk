@@ -34,7 +34,7 @@ function boardPoolCol() {
           saveUiPrefs()
           refreshRegion('board-pool')
         },
-      }, h('span', { class: 'wd-seg-long' }, label), h('span', { class: 'wd-seg-short' }, shortLabel), h('span', { class: 'wd-seg-n' }, String(n)))
+      }, h('span', { class: 'wd-seg-long' }, label), h('span', { class: 'wd-seg-short' }, shortLabel), h('span', { class: 'wd-seg-n wd-mat-tab-n' }, String(n)))
       // ② 右栏只有一个「素材」池，用类型切换在 我的笔记 / 文献批注 / AI 对话 之间切换（不再占顶层页签）
       const typeSeg = h('div', { class: 'wd-seg wd-board-typeseg', role: 'group', 'aria-label': tr('素材类型：我的笔记 / 文献批注 / AI 对话') },
         kindBtn('notes', '我的笔记', '笔记', notesTotal, '我的笔记：搜索 / 筛选，拖到中栏规划稿的落点插入笔记链接'),

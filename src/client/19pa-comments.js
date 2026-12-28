@@ -218,18 +218,46 @@
 
     function selectionForChapter(chapterId) {
       const s = S.transient.sel
-      if (s && s.chapterId === chapterId && typeof s.start === 'number' && s.end > s.start) {
-        return { start: s.start, end: s.end }
-      }
-      return null
+      return (s && s.chapterId === chapterId && typeof s.start === 'number' && typeof s.end === 'number' && s.end >= s.start) ? { start: s.start, end: s.end } : null
     }
-
-    /** 当前光标 / 选区处新建注释，随后打开右栏注释页并聚焦内容输入框。 */
+    /** 找当前应插入注释的富文本编辑器：④ 优先光标/最近激活所在节，③ 优先本章挂载编辑器。 */
+    function richEntryForNewComment(chapterId, node) {
+      const eds = S.transient.richChapterEditors; if (!eds || !eds.get) return null
+      const alive = e => !!(e && e.chapter && e.handle && e.handle.view && (!e.handle.view.dom || e.handle.view.dom.isConnected !== false))
+      if (S.ui.mode !== 'body' && alive(eds.get(chapterId))) return eds.get(chapterId)
+      const active = activeRichBodyEntry(); if (alive(active) && (S.ui.mode === 'body' || (node && (active.chapter.id === node.id || findChapter([node], active.chapter.id))))) return active
+      return alive(eds.get(chapterId)) ? eds.get(chapterId) : null
+    }
+    /** 当前光标 / 选区处新建注释：富文本走编辑器选区插 comment_ref 节点，纯文本退回 draft 插入；随后打开注释编辑卡。 */
     function createCommentAtCurrentPosition(chapterId) {
-      if (projectIsArchived()) { toast('项目已归档，当前为只读；取消归档后才能添加注释', 'warn'); return }
+      if (projectIsArchived()) { toast('项目已归档，当前为只读；取消归档后才能添加注释', 'warn'); return null }
       const hit = findChapter(S.data.outline || [], chapterId)
       if (!hit) return null
-      const node = hit.node
+      const node = hit.node, re = richEntryForNewComment(chapterId, node)
+      if (re) {
+        const ch = re.chapter, handle = re.handle, st = handle.view.state, sel = st.selection
+        let quote = ''; try { quote = (sel.from !== sel.to ? st.doc.textBetween(sel.from, sel.to, ' ') : st.doc.textBetween(Math.max(0, sel.from - 60), sel.from, ' ', ' ')).replace(/\s+/g, ' ').trim() } catch { /* ignore */ }
+        quote = sel.from !== sel.to ? quote.slice(0, 120) : quote.slice(-36)
+        const list = commentsOf(ch), marker = list.reduce((m, c) => Math.max(m, Number(c.marker) || 0), 0) + 1, now = new Date().toISOString()
+        const comment = { id: newCommentId(), marker, body: '', quote, createdAt: now, updatedAt: now }
+        ch.comments = [...list, comment]
+        if (insertRichEditorMarker(handle, 'comment_ref', { marker, cid: comment.id })) {
+          S.transient.sel = null; S.transient.pendingNewCommentId = comment.id; S.transient.activeCommentId = comment.id
+          if (S.ui.mode === 'body') { S.ui.selectedChapterId = ch.id; S.transient.bodyFocusId = ch.id; S.ui.bodyRightTab = 'comments'; S.ui.bodyPane = true } else S.ui.matTab = 'comments'
+          S.ui.rightOpen = true; S.ui.focusMode = false; if (S.transient.panePrefs) S.transient.panePrefs.right = true
+          try { closeSelToolbar(); saveUiPrefs(); refreshMaterialPane() } catch { /* ignore */ }
+          setActiveCommentCard(comment.id)
+          setTimeout(() => {
+            S.transient.pendingNewCommentId = null
+            try {
+              const mk = handle.view && handle.view.dom ? handle.view.dom.querySelector(`[data-comment-marker="${comment.marker}"]`) : null
+              openRichCommentPopover(mk || (rootEl && rootEl.querySelector(`.wd-comment-card[data-comment-id="${comment.id}"]`)) || (handle.view && handle.view.dom), handle, ch, comment, { isNew: true })
+            } catch { /* ignore */ }
+          }, 30)
+          return comment
+        }
+        ch.comments = list
+      }
       const r = addCommentToChapter(node, selectionForChapter(node.id))
       if (!r) return null
       S.transient.pendingNewCommentId = r.comment.id

@@ -322,14 +322,17 @@
         scrollKids = parts.slice(1)
       } else {
         const activeId = bodyActiveId() || (flat.length ? flat[0].node.id : null)
-        tools = h('div', { class: 'wd-side-actionrow wd-rp-tools' },
+        let totalCm = 0
+        for (const x of flat) totalCm += chapterCommentInfo(x.node).list.length
+        tools = h('div', { class: 'wd-side-actionrow wd-comments-summary wd-rp-tools' },
+          h('span', { class: 'wd-comments-sum' }, `共 ${totalCm} 条`),
           h('span', { class: 'grow' }),
           h('button', {
-            class: 'wd-linkbtn wd-mat-action', type: 'button',
-            title: projectIsArchived() ? '项目已归档，当前为只读；取消归档后才能添加注释' : '在当前节光标处插入注释标记（也可在正文选中文字后用浮条「注释」）',
+            class: 'wd-btn wd-btn-sm wd-rp-action wd-comment-add', type: 'button',
+            title: projectIsArchived() ? '项目已归档，当前为只读；取消归档后才能添加注释' : '在正文当前光标处插入注释标记（也可选中文字后用浮条「注释」）',
             disabled: !activeId || projectIsArchived(),
             onClick: () => { if (activeId) createCommentAtCurrentPosition(activeId) },
-          }, '+ 添加注释'),
+          }, ic('plus', 12), '添加注释'),
         )
         scrollKids = [buildBookCommentsInner()]
       }

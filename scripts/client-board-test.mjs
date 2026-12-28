@@ -1508,15 +1508,15 @@ function selectChapter(key) {
   rebuild()
   const p13Detail = libRegion().querySelector('.wd-note-detail')
   const p13Row = p13Detail.querySelector('.wd-note-tagrow')
-  const p13Toggle = p13Detail.querySelector('.wd-note-titlerow .wd-note-tag-toggle')
+  const p13Toggle = p13Detail.querySelector('.wd-note-tagrow .wd-note-tag-toggle')
   const p13Input = p13Detail.querySelector('.wd-note-tagrow .wd-note-tags-input')
-  check('P13 标签折叠：有 5 个标签时折叠态只显示 3 枚 chip + 「+2」，输入框不露出，编辑按钮在标题同一行右侧',
+  check('P13 标签折叠：有 5 个标签时折叠态只显示 3 枚 chip + 「+2」，输入框不露出，标签按钮内联在标签行同一行',
     !!p13Row && !p13Row.classList.contains('is-empty') && p13Detail.querySelectorAll('.wd-note-tagrow .wd-note-tagchip').length === 4
       && !!p13Detail.querySelector('.wd-note-tagrow .wd-note-tagmore') && textOf(p13Detail.querySelector('.wd-note-tagmore')) === '+2'
       && !!p13Input && p13Input.style.display === 'none' && !!p13Toggle && textOf(p13Toggle).includes('标签') && !p13Row.classList.contains('is-editing'),
     { chips: p13Detail.querySelectorAll('.wd-note-tagrow .wd-note-tagchip').length, input: p13Input && p13Input.style.display, toggle: p13Toggle && textOf(p13Toggle) })
   fire(p13Toggle, 'click', { target: p13Toggle })
-  check('P13 点标题右侧的小按钮进入标签编辑态：5 枚 chip 全部可见、输入框出现',
+  check('P13 点标签行内的小按钮进入标签编辑态：5 枚 chip 全部可见、输入框出现',
     p13Row.classList.contains('is-editing') && p13Detail.querySelectorAll('.wd-note-tagrow .wd-note-tagchip').length === 5 && p13Input.style.display !== 'none' && S.transient.noteTagEditing === 'n_p13_tags',
     { editing: p13Row.classList.contains('is-editing'), chips: p13Detail.querySelectorAll('.wd-note-tagrow .wd-note-tagchip').length, input: p13Input && p13Input.style.display })
   S.transient.noteTagEditing = ''
@@ -1526,10 +1526,11 @@ function selectChapter(key) {
   rebuild()
   const p13EmptyDetail = libRegion().querySelector('.wd-note-detail')
   const p13EmptyRow = p13EmptyDetail.querySelector('.wd-note-tagrow')
-  const p13EmptyToggle = p13EmptyDetail.querySelector('.wd-note-titlerow .wd-note-tag-toggle')
-  check('P13 无标签时标签行整行折叠，只在标题右侧留「添加标签」小按钮',
+  const p13EmptyToggle = p13EmptyDetail.querySelector('.wd-note-tagrow .wd-note-tag-toggle')
+  check('P13 无标签时标签按钮与标签行合一内联展示（不再标题行与标签行分离占两行）',
     !!p13EmptyRow && p13EmptyRow.classList.contains('is-empty') && !p13EmptyRow.classList.contains('is-editing')
-      && !!p13EmptyToggle && textOf(p13EmptyToggle) === '添加标签' && p13EmptyDetail.querySelectorAll('.wd-note-tagrow .wd-note-tagchip').length === 0,
+      && !!p13EmptyToggle && p13EmptyRow.querySelector('.wd-note-tag-edit .wd-note-tag-toggle') === p13EmptyToggle
+      && textOf(p13EmptyToggle) === '添加标签' && p13EmptyDetail.querySelectorAll('.wd-note-tagrow .wd-note-tagchip').length === 0,
     { cls: p13EmptyRow && p13EmptyRow.className, toggle: p13EmptyToggle && textOf(p13EmptyToggle) })
   S.data.notes = S.data.notes.filter(n => n.id !== 'n_p13_tags' && n.id !== 'n_p13_empty')
   S.data.notes = S.data.notes.filter(n => n.id !== 'n_p7_ai')

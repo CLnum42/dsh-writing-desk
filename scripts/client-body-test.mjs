@@ -663,6 +663,65 @@ const checksEl = () => host.querySelector('[data-region="body-checks"]')
       && !commentsPaneText.includes('全稿 1 条注释'),
     commentsPaneText.slice(0, 120))
 
+  // 富文本光标插入：不走 draft 末尾切片，而是按当前激活富文本编辑器的 state.selection 插 comment_ref（优先光标所在节）
+  {
+    const secA = S.data.outline[0].children[0]
+    const secB = S.data.outline[0].children[1]
+    const prevDraftB = String(secB.draft || '')
+    const prevSelB = S.ui.selectedChapterId
+    const prevFocusB = S.transient.bodyFocusId
+    const prevActiveBodyB = S.transient.activeRichBodyId
+    const prevCmCount = (secB.comments || []).length, prevCmCountA = (secA.comments || []).length
+    const fakeDom = { isConnected: true, querySelector: () => null }
+    const fakeSel = { from: 4, to: 4 }
+    const fakeState = { selection: fakeSel, doc: { textBetween: (f, t) => '光标前的正文摘录ABCDEFG'.slice(Math.max(0, 7 - (t - f)), 7) } }
+    const handleB = { view: { state: fakeState, dom: fakeDom } }
+    const entryB = { chapter: secB, handle: handleB, mode: 'body' }
+    S.transient.richChapterEditors = S.transient.richChapterEditors || new Map()
+    S.transient.richChapterEditors.set(secB.id, entryB)
+    S.transient.activeRichBodyId = secB.id
+    S.transient.sel = null
+    S.transient.caret = { chapterId: secA.id, start: 999, end: 999 }
+    const calls = []
+    globalThis.__WD_RICH_EDITOR__ = {
+      insertRichMarker: (view, type, attrs) => { calls.push({ view, type, attrs, pos: view.state.selection.to }); return true },
+    }
+    let richCm = null
+    try {
+      richCm = client.createCommentAtCurrentPosition(secA.id) // 故意传入另一节 id：富文本下应以光标所在节为准
+    } finally {
+      delete globalThis.__WD_RICH_EDITOR__
+    }
+    check('富文本添加注释走编辑器 comment_ref 插入而不改 draft 末尾字符串',
+      calls.length === 1 && calls[0].type === 'comment_ref' && calls[0].view === handleB.view && String(secB.draft || '') === prevDraftB,
+      { calls: calls.length, draftSame: String(secB.draft || '') === prevDraftB })
+    check('富文本添加注释落在光标真正所在的章节（不跑到传入参数的章节末尾）',
+      !!richCm && (secB.comments || []).length === prevCmCount + 1 && (secA.comments || []).length === prevCmCountA
+        && calls[0] && calls[0].attrs && calls[0].attrs.cid === richCm.id && S.ui.bodyRightTab === 'comments' && S.transient.activeCommentId === richCm.id,
+      { cm: richCm && richCm.id, countB: (secB.comments || []).length })
+    // 纯文本回退下：selectionForChapter 支持纯光标（start === end）定位在光标处而非末尾
+    const plainCh = { id: 'plain-caret', title: '纯文本', draft: '一二三四五六', comments: [] }
+    const findPrev = S.data.outline
+    S.data.outline = [plainCh]
+    S.transient.richChapterEditors.delete(secB.id)
+    S.transient.activeRichBodyId = null
+    try {
+      S.transient.sel = { chapterId: 'plain-caret', start: 2, end: 2 }
+      const rPlain = client.createCommentAtCurrentPosition('plain-caret')
+      check('纯文本回退时纯光标折叠选区也能插在光标位置（不落到末尾）', !!rPlain && plainCh.draft === '一二[^1]三四五六', plainCh.draft)
+    } finally {
+      S.data.outline = findPrev
+      S.transient.sel = null
+      S.transient.richChapterEditors.delete(secB.id)
+      S.transient.activeRichBodyId = prevActiveBodyB
+      S.ui.selectedChapterId = prevSelB
+      S.transient.bodyFocusId = prevFocusB
+      if (secB.comments) { secB.comments = secB.comments.filter(c => !richCm || c.id !== richCm.id); if (!secB.comments.length) delete secB.comments }
+      S.transient.activeCommentId = null
+      client.refreshRegion('body-checks')
+    }
+  }
+
   // 打开项目时清理历史遗留的 marker=0 孤注
   const legacyChapter = S.data.outline[0].children[0]
   legacyChapter.comments = [{ id: 'old_orphan', marker: 0, body: '旧孤注', quote: '旧摘录', exportable: true }]

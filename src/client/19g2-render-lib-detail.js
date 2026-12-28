@@ -44,7 +44,6 @@
       // 标签行折叠：折叠态最多 3 枚 chip + 「+N」；编辑态才露出输入框（S.transient.noteTagEditing 记当前在编辑哪条笔记）
       const tagKey = () => st.id || '__new__'
       const isTagEditing = () => S.transient.noteTagEditing === tagKey()
-      const tagRow = h('div', { class: 'wd-note-tagrow' }, h('div', { class: 'wd-note-tag-edit' }, chipsHost, tagsInput))
       const tagToggleLabel = h('span', null, '添加标签')
       const tagToggle = h('button', {
         class: 'wd-note-tag-toggle',
@@ -60,6 +59,7 @@
           try { tagsInput.focus() } catch { /* ignore */ }
         },
       }, ic('plus', 12), tagToggleLabel)
+      const tagRow = h('div', { class: 'wd-note-tagrow' }, h('div', { class: 'wd-note-tag-edit' }, chipsHost, tagsInput, tagToggle))
 
       const contentArea = richAvail ? null : h('textarea', { class: 'wd-textarea wd-lib-detail-text', placeholder: '开始写…（摘录、转述或评论）', 'data-focus-key': 'lib-detail-content' })
       if (contentArea) { contentArea.value = st.content; contentArea.readOnly = archived }
@@ -517,7 +517,6 @@
           headHost ? h('div', { class: 'wd-note-srcrow' }, provMeta) : null,
           h('div', { class: 'wd-note-titlerow' },
             h('div', { class: 'wd-note-titlewrap' }, titleInput),
-            tagToggle,
           ),
           tagRow,
           st.isNew && st.templateUntouched
