@@ -3191,6 +3191,7 @@ html[lang="en"] .wd-modal textarea { font-family: -apple-system, BlinkMacSystemF
 .wd-root .wd-app .wd-mat-body.is-plan > .wd-mat-planfind .wd-planfind-editbtn { flex: none; display: inline-flex; align-items: center; justify-content: center; width: auto; height: var(--wd-ctl-h); min-height: var(--wd-ctl-h); margin: 0; padding: 0 var(--wd-s-2); border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-sm); background: var(--wd-panel); color: var(--wd-text2); font-size: var(--wd-fs-pane); font-weight: 500; line-height: 1; box-shadow: none; white-space: nowrap; }
 .wd-root .wd-app .wd-mat-body.is-plan > .wd-mat-planfind .wd-planfind-editbtn:hover { background: var(--wd-accent-soft); border-color: var(--wd-accent-ring); color: var(--wd-accent); }
 .wd-mat-body.is-plan .wd-planfind-results { max-height: calc(var(--wd-s-3) * 14); overflow-y: auto; }
+.wd-org-pool .wd-rp-main > .wd-note-preview { margin-top: var(--wd-s-u4); font-size: var(--wd-fs-pane); line-height: 1.55; color: var(--wd-text2); }
 .wd-mat-plan-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: var(--wd-s-2); padding: 0; }
 
 .wd-org-pool .wd-left-tools.wd-pool-tools { flex-direction: column; flex-wrap: nowrap; gap: 0; padding: 0; }

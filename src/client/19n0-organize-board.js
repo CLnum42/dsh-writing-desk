@@ -193,18 +193,24 @@
         const q = String(S.ui.noteFilter || '').trim()
         if (q && rowNode && typeof rowNode.querySelector === 'function') {
           paneSearchMarkEl(rowNode.querySelector('.t'), q)
-          const prevEl = rowNode.querySelector('.wd-note-preview')
-          if (prevEl) {
-            let full = '', pv = ''
-            try { full = notePlainText(noteText(n)) || '' } catch { full = '' }
-            try { pv = notePreviewPlain(n) || '' } catch { pv = '' }
-            const hay = full && paneSearchMatches([full], q) ? full : (pv && paneSearchMatches([pv], q) ? pv : full || pv)
-            if (hay) paneSearchFillPreview(prevEl, hay, q, { minVisible: 30, windowLen: 112, maxPlain: 112 })
-            else {
-              paneSearchMarkEl(prevEl, q)
-              const tagEls = rowNode.querySelectorAll('.wd-rp-tag, .wd-tag')
-              for (const te of tagEls) paneSearchMarkEl(te, q)
+          let prevEl = rowNode.querySelector('.wd-note-preview')
+          let full = '', pv = ''
+          try { full = notePlainText(noteText(n)) || '' } catch { full = '' }
+          try { pv = notePreviewPlain(n) || '' } catch { pv = '' }
+          const hay = full && paneSearchMatches([full], q) ? full : (pv && paneSearchMatches([pv], q) ? pv : full || pv)
+          // 卡片原本无预览行（如 Zotero 笔记只有来源行）但命中在正文深处：补一行命中片段，让人一眼看懂为什么搜到
+          if (!prevEl && hay && paneSearchMatches([hay], q)) {
+            const titleEl = rowNode.querySelector('.t')
+            const host = titleEl && titleEl.parentNode
+            if (host) {
+              prevEl = h('div', { class: 'wd-note-preview' })
+              if (host.insertBefore) host.insertBefore(prevEl, titleEl.nextSibling || null)
+              else host.appendChild(prevEl)
             }
+          }
+          if (prevEl) {
+            if (hay) paneSearchFillPreview(prevEl, hay, q, { minVisible: 30, windowLen: 112, maxPlain: 112 })
+            else paneSearchMarkEl(prevEl, q)
           }
         }
         return rowNode
