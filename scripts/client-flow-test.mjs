@@ -63,6 +63,8 @@ class El {
     this.parentElement = null
     this.attributes = {}
     this.style = {}
+    this.style.setProperty = (k, v) => { this.style[k] = v }
+    this.style.getPropertyValue = k => this.style[k] || ''
     this._listeners = {}
     this._text = ''
     this.className = ''
@@ -10731,25 +10733,26 @@ function cardsBeforeProjects(home) {
       wsEl.getBoundingClientRect = () => ({ top: 0, left: 0, bottom: 800, right: 1400, width: 1400, height: 800 })
       const sp = host.querySelector('.wd-ws .wd-split-ai')
       fire(sp, 'pointerdown', { button: 0, pointerId: 1 })
-      // 1400 宽下拖动上限 = 1400 − 左栏 260 − 卡片外壳 64 − 纸面列下限 620 = 456（预算计入纸面内边距、滚动区内边距与外壳留白）
+      // 1400 宽手动拖动上限 = min(半窗 668, 1400 − 外壳 64 − 纸面可写底线 440 − 左栏最小 200) = 668；拖到 650 不再被旧 480 舒适线压回 456
       fire(host.querySelector('.wd-ws .wd-split-ai'), 'pointerdown', { button: 0, pointerId: 1 })
       wfire('pointermove', { clientX: 1400 - 650 })
       wfire('pointerup', { clientX: 1400 - 650 })
       await sleep(10)
-      check('B1-1：拖动 ai 分隔条不会把正文压到行宽下限以下（拖到 650 被夹到 456）、偏好写入 localStorage（aiWidth）',
-        client.aiWidthPref() === 456 && localStorage.getItem('writing-desk:ai-width') === '456'
-          && host.querySelector('.wd-ws .wd-aw-layer.is-pane').style.width === '456px'
+      check('B1-1：拖动 ai 分隔条可到 650（上限 668，左栏临时让位到 200）、偏好写入 localStorage（aiWidth）',
+        client.aiWidthPref() === 650 && localStorage.getItem('writing-desk:ai-width') === '650'
+          && host.querySelector('.wd-ws .wd-aw-layer.is-pane').style.width === '650px'
+          && host.querySelector('.wd-ws .wd-outline').style.width === '200px'
           && !!host.querySelector('.wd-ws .wd-split-ai'),
-        { pref: client.aiWidthPref(), w: host.querySelector('.wd-ws .wd-aw-layer.is-pane').style.width, ls: localStorage.getItem('writing-desk:ai-width') })
+        { pref: client.aiWidthPref(), w: host.querySelector('.wd-ws .wd-aw-layer.is-pane').style.width, l: host.querySelector('.wd-ws .wd-outline').style.width, ls: localStorage.getItem('writing-desk:ai-width') })
       fire(host.querySelector('.wd-ws .wd-split-ai'), 'keydown', { key: 'ArrowRight', shiftKey: false })
       await sleep(10)
-      check('B1-1：分隔条键盘 → 窄 16px（456 → 440）',
-        client.aiWidthPref() === 440 && host.querySelector('.wd-ws .wd-aw-layer.is-pane').style.width === '440px',
+      check('B1-1：分隔条键盘 → 窄 16px（650 → 634，保留手动放宽不弹回）',
+        client.aiWidthPref() === 634 && host.querySelector('.wd-ws .wd-aw-layer.is-pane').style.width === '634px',
         { pref: client.aiWidthPref(), w: host.querySelector('.wd-ws .wd-aw-layer.is-pane').style.width })
       fire(host.querySelector('.wd-ws .wd-split-ai'), 'keydown', { key: 'ArrowLeft', shiftKey: true })
       await sleep(10)
-      check('B1-1：分隔条键盘 Shift+← 加 64px（440 → 504，受纸面预算夹到 456）',
-        client.aiWidthPref() === 504 && host.querySelector('.wd-ws .wd-aw-layer.is-pane').style.width === '456px',
+      check('B1-1：分隔条键盘 Shift+← 加 64px（634 → 698，显示受手动上限 668 夹住）',
+        client.aiWidthPref() === 698 && host.querySelector('.wd-ws .wd-aw-layer.is-pane').style.width === '668px',
         { pref: client.aiWidthPref(), w: host.querySelector('.wd-ws .wd-aw-layer.is-pane').style.width })
       fire(host.querySelector('.wd-ws .wd-split-ai'), 'keydown', { key: 'Home' })
       await sleep(10)

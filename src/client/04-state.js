@@ -199,6 +199,8 @@
         zoteroMediaPid: '',
         aiFit: 0,
         paneFit: { left: 0, right: 0 },
+        paneManual: { side: '', other: '', W: 0 }, // 四步骤手动拖宽：side 为被拖栏，other 为临时让位栏（只活到开关/重置/下次拖动）
+        awFit: { left: 0, right: 0 }, // AI 助手工作台手动拖宽时另一侧临时让位值（不覆盖偏好）
         budgetKey: '',
         budgetAuto: { left: false, right: false },
         selBarEl: null,

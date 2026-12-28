@@ -314,14 +314,31 @@
       const n = Number(side === 'left' ? ui.leftW : ui.rightW)
       return isFinite(n) && n > 0 ? n : AW_STUDIO_COL_DEFAULT[side]
     }
-    /** 某一侧栏可拖到的最大宽度：另一侧收起时放宽到「扣掉留白与两条栏缝后的一半」，与中栏等宽对照。
-     *  栏间距为「左栏 margin-right 10 + 中栏 / 右栏左右 margin 各 10」，每条缝实占 2×AW_STUDIO_GAP。 */
+    /** 某一侧栏自动布局时的最大宽度（按当前自动有效宽度计算）。 */
     function assistantStudioColMax(side, otherOpen, otherW, W) {
       const vw = W || assistantStudioViewportW()
       const inner = Math.max(320, vw - AW_STUDIO_PAD)
       const half = Math.max(AW_STUDIO_COL_MIN[side], Math.floor((inner - 2 * AW_STUDIO_GAP) / 2))
       if (!otherOpen) return half
       return Math.max(AW_STUDIO_COL_MIN[side], Math.min(half, inner - otherW - 4 * AW_STUDIO_GAP - AW_STUDIO_MID_MIN))
+    }
+    /** 手动拖动上限：统一到约半窗；另一侧先压到最小、中栏守住 360 底线的可及范围。 */
+    function assistantStudioDragMax(side, otherOpen, W) {
+      const vw = W || assistantStudioViewportW()
+      const inner = Math.max(320, vw - AW_STUDIO_PAD)
+      const half = Math.max(AW_STUDIO_COL_MIN[side], Math.floor((inner - 2 * AW_STUDIO_GAP) / 2))
+      if (!otherOpen) return half
+      const otherSide = side === 'left' ? 'right' : 'left'
+      const max = inner - AW_STUDIO_COL_MIN[otherSide] - 4 * AW_STUDIO_GAP - AW_STUDIO_MID_MIN
+      return Math.max(AW_STUDIO_COL_MIN[side], Math.min(half, max))
+    }
+    function assistantStudioFitWidth(side) {
+      const f = S.transient.awFit || {}
+      const n = Number(f[side])
+      return isFinite(n) && n > 0 ? n : 0
+    }
+    function clearAssistantStudioFit() {
+      S.transient.awFit = { left: 0, right: 0 }
     }
     /** 把当前两栏偏好按现有工作台几何夹紧后写回 CSS 变量（不重绘 DOM，保留输入框草稿）。 */
     function applyAssistantStudioWidths(wrap) {
@@ -336,11 +353,15 @@
     }
     function assistantStudioColWidth(side, leftOn, rightOn, W) {
       const pref = assistantStudioColPref(side)
+      const ownFit = assistantStudioFitWidth(side)
+      const base = ownFit > 0 ? Math.min(pref, Math.max(AW_STUDIO_COL_MIN[side], ownFit)) : pref
       const otherSide = side === 'left' ? 'right' : 'left'
       const otherOpen = otherSide === 'left' ? leftOn : rightOn
-      const otherW = otherOpen ? assistantStudioColPref(otherSide) : 0
+      const otherPref = assistantStudioColPref(otherSide)
+      const otherFit = assistantStudioFitWidth(otherSide)
+      const otherW = otherOpen ? (otherFit > 0 ? Math.min(otherPref, Math.max(AW_STUDIO_COL_MIN[otherSide], otherFit)) : otherPref) : 0
       const max = assistantStudioColMax(side, otherOpen, otherW, W)
-      return Math.max(AW_STUDIO_COL_MIN[side], Math.min(max, pref))
+      return Math.max(AW_STUDIO_COL_MIN[side], Math.min(max, base))
     }
     function saveAssistantStudioWidths() {
       try {
@@ -362,20 +383,29 @@
       const otherSide = side === 'left' ? 'right' : 'left'
       const otherOpen = otherSide === 'left' ? leftOn : rightOn
       const vw = wrap.clientWidth || assistantStudioViewportW()
-      const otherW = otherOpen ? assistantStudioColWidth(otherSide, leftOn, rightOn, vw) : 0
+      const otherPref = otherOpen ? assistantStudioColPref(otherSide) : 0
+      const otherMin = AW_STUDIO_COL_MIN[otherSide]
+      const inner = Math.max(320, vw - AW_STUDIO_PAD)
+      const totalBudget = inner - 4 * AW_STUDIO_GAP - AW_STUDIO_MID_MIN
       const min = AW_STUDIO_COL_MIN[side]
-      const max = assistantStudioColMax(side, otherOpen, otherW, vw)
+      const max = assistantStudioDragMax(side, otherOpen, vw)
       // 指针落在栏缝中线（工作区留白 12 + 两侧各 10 的栏距一半）
       const seamOffset = AW_STUDIO_PAD / 2 + AW_STUDIO_GAP
       const seam = wrap.querySelector('.wd-aw-st-split.is-' + side)
       if (seam) seam.classList.add('is-resizing')
+      clearAssistantStudioFit()
       document.body.classList.add('wd-col-resizing')
       const onMove = ev => {
         const raw = side === 'left' ? ev.clientX - rect.left - seamOffset : rect.right - ev.clientX - seamOffset
         const w = Math.round(Math.max(min, Math.min(max, raw)))
         if (side === 'left') S.ui.awStudio.leftW = w
         else S.ui.awStudio.rightW = w
-        wrap.style.setProperty(side === 'left' ? '--wd-aw-st-left-w' : '--wd-aw-st-right-w', w + 'px')
+        if (otherOpen) {
+          const otherW = Math.max(otherMin, Math.min(otherPref, totalBudget - w))
+          S.transient.awFit[otherSide] = otherW < otherPref ? Math.round(otherW) : 0
+          wrap.style.setProperty('--wd-aw-st-' + otherSide + '-w', Math.round(otherW) + 'px')
+        }
+        wrap.style.setProperty('--wd-aw-st-' + side + '-w', w + 'px')
       }
       const onUp = () => {
         window.removeEventListener('pointermove', onMove)
@@ -395,6 +425,7 @@
     function resetAssistantStudioColWidth(side) {
       if (side !== 'left' && side !== 'right') return
       S.ui.awStudio[side === 'left' ? 'leftW' : 'rightW'] = AW_STUDIO_COL_DEFAULT[side]
+      clearAssistantStudioFit()
       saveAssistantStudioWidths()
       const wrap = rootEl && rootEl.querySelector ? rootEl.querySelector('[data-assistant-studio]') : null
       applyAssistantStudioWidths(wrap)
@@ -434,9 +465,11 @@
       if (side !== 'left' && side !== 'right') return
       const next = !assistantStudioColOpen(side)
       S.ui.awStudio[side] = next
+      clearAssistantStudioFit()
       const wrap = rootEl && rootEl.querySelector ? rootEl.querySelector('[data-assistant-studio]') : null
       if (!wrap || wrap.getAttribute('data-narrow') === '1') { render(); return }
       assistantStudioApplyCol(wrap, side, next)
+      applyAssistantStudioWidths(wrap)
     }
 
     /** 把某一侧的开合同步到已渲染的工作台：宽屏两栏始终在 DOM 里，收起时折叠宽度并置 inert / aria-hidden。 */

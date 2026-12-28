@@ -282,7 +282,7 @@
         // 尺寸变化会改变可滚高度：进行中的回弹位移立刻归位，避免留在错位状态
         stopOverscroll()
         // 助手全屏工作台：窄窗 / 宽窗切换需要重画三栏（不跑写作区面板的窄窗与纸面预算）
-        if (typeof assistantStudioActive === 'function' && assistantStudioActive()) { render(); return }
+        if (typeof assistantStudioActive === 'function' && assistantStudioActive()) { clearAssistantStudioFit(); render(); return }
         applyNarrowLayout()
         if (applyWidthBudget()) render()
         else if (typeof assistantV2State !== 'undefined' && assistantV2State.open) render()

@@ -79,7 +79,9 @@ const factorySrc = `
   ${body}
   return {
     S, h,
-    solveWidthBudget, applyWidthBudget, resetPaneBudget, paneWidthPx, paperFloor, sbBudgetWidth, paperPadPx, scrollPadPx, shellChromeX,
+    solveWidthBudget, applyWidthBudget, resetPaneBudget, paneWidthPx, paperFloor, paperDragFloor, sbBudgetWidth, paperPadPx, scrollPadPx, shellChromeX,
+    paneDragMax, paneDragOtherFit, finishPaneDragLayout, notePaneToggled, clearPaneManual,
+    assistantStudioDragMax, assistantStudioColWidth, clearAssistantStudioFit,
     setRoot(el) { rootEl = el },
     get paneFit() { return S.transient.paneFit },
     get budgetAuto() { return S.transient.budgetAuto },
@@ -309,6 +311,101 @@ function at(W, { chapterId = 'c1' } = {}) {
   S.ui.rightWidth = 320
   S.ui.leftOpen = true
   S.ui.rightOpen = true
+}
+
+/* ── 13) 手动拖动统一规则：三栏全开也不提前撞墙，另一侧先让位、中栏可临时放宽到可写底线 ── */
+{
+  hostEl.clientWidth = 1250
+  S.ui.focusMode = false
+  S.ui.leftOpen = true
+  S.ui.rightOpen = true
+  S.ui.outlineWidth = 260
+  S.ui.rightWidth = 320
+  client.resetPaneBudget()
+  const maxL = client.paneDragMax('left', 1250)
+  const maxR = client.paneDragMax('right', 1250)
+  check('1250：拖动上限比旧预算（约 246）明显放宽：左 516 / 右 546，接近半窗 593',
+    maxL === 516 && maxR === 546 && maxL > 260 && maxR > 320, { maxL, maxR })
+  check('中栏手动拖动底线 = 300 行宽 + 纸面/滚动内边距 = 440',
+    client.paperDragFloor(1250) === 440 && client.paperFloor(1250) === 620, [client.paperDragFloor(1250), client.paperFloor(1250)])
+  const sq1 = client.paneDragOtherFit('left', 300, 1250)
+  const sq2 = client.paneDragOtherFit('left', 500, 1250)
+  check('拖左栏 300：右栏只压到 266，中栏仍守 620 舒适线（不提前放宽）',
+    sq1.side === 'right' && sq1.width === 266 && sq1.fit === 266, sq1)
+  check('拖左栏 500：右栏先让位到最小 230，中栏临时 456（在 440 底线上）',
+    sq2.side === 'right' && sq2.width === 230 && sq2.fit === 230, sq2)
+}
+
+/* ── 14) 手动拖宽松手不弹回；开关 / 重置时才清理，窗口变化按新宽度重排 ── */
+{
+  hostEl.clientWidth = 1250
+  S.ui.leftOpen = true
+  S.ui.rightOpen = true
+  S.ui.outlineWidth = 500
+  S.ui.rightWidth = 320
+  client.resetPaneBudget()
+  const changed = client.finishPaneDragLayout('left', 1250)
+  check('1250 拖到 500 松手：保留左 500、右临时 230，不弹回',
+    changed === false && S.transient.paneManual.side === 'left' && S.transient.paneManual.other === 'right'
+      && client.paneWidthPx('left') === 500 && client.paneWidthPx('right') === 230, { pm: S.transient.paneManual, l: client.paneWidthPx('left'), r: client.paneWidthPx('right') })
+  const again = client.applyWidthBudget()
+  check('手动结果期间同宽重复预算不覆盖（不会把左栏压回 336）',
+    again === false && client.paneWidthPx('left') === 500 && client.paneWidthPx('right') === 230, { l: client.paneWidthPx('left'), r: client.paneWidthPx('right') })
+  hostEl.clientWidth = 1600
+  const resized = client.applyWidthBudget()
+  check('窗口放宽到 1600：保持左 500，右栏恢复到偏好 320',
+    resized === true && client.paneWidthPx('left') === 500 && client.paneWidthPx('right') === 320 && client.paneFit.right === 0,
+    { l: client.paneWidthPx('left'), r: client.paneWidthPx('right'), fit: client.paneFit })
+  hostEl.clientWidth = 1250
+  S.ui.outlineWidth = 500
+  S.ui.rightWidth = 320
+  client.resetPaneBudget()
+  client.finishPaneDragLayout('left', 1250)
+  client.notePaneToggled('left')
+  check('手动开关后清理临时让位：右栏恢复偏好 320，不再被压在 230',
+    S.transient.paneManual.side === '' && S.transient.paneFit.right === 0 && client.paneWidthPx('right') === 320,
+    { pm: S.transient.paneManual, fit: client.paneFit })
+  S.ui.outlineWidth = 300
+  client.resetPaneBudget()
+  client.finishPaneDragLayout('left', 1250)
+  check('拖回 300（舒适布局放得下）：不保留手动放宽，自动预算把右栏压到 266',
+    S.transient.paneManual.side === '' && client.paneWidthPx('left') === 300 && client.paneWidthPx('right') === 266,
+    { pm: S.transient.paneManual, l: client.paneWidthPx('left'), r: client.paneWidthPx('right') })
+}
+
+/* ── 15) AI 助手工作台：同样三栏拖到接近半窗，另一侧让位到最小不写偏好 ── */
+{
+  hostEl.clientWidth = 1250
+  S.ui.awStudio.left = true
+  S.ui.awStudio.right = true
+  S.ui.awStudio.leftW = 256
+  S.ui.awStudio.rightW = 332
+  client.clearAssistantStudioFit()
+  const maxL = client.assistantStudioDragMax('left', true, 1250)
+  const maxR = client.assistantStudioDragMax('right', true, 1250)
+  check('助手 1250：三栏拖动上限左 586 / 右 603（半窗），不再被另一侧偏好挤住',
+    maxL === 586 && maxR === 603, { maxL, maxR })
+  check('助手单侧收起时拖动上限同样到半窗 603',
+    client.assistantStudioDragMax('left', false, 1250) === 603 && client.assistantStudioDragMax('right', false, 1250) === 603)
+  S.ui.awStudio.leftW = 586
+  S.ui.awStudio.rightW = 332
+  S.transient.awFit.right = 240
+  check('助手左拖到 586：左 586、右临时 240（中栏守 360），右偏好仍是 332',
+    client.assistantStudioColWidth('left', true, true, 1250) === 586
+      && client.assistantStudioColWidth('right', true, true, 1250) === 240
+      && S.ui.awStudio.rightW === 332, [client.assistantStudioColWidth('left', true, true, 1250), client.assistantStudioColWidth('right', true, true, 1250)])
+  S.ui.awStudio.leftW = 500
+  S.transient.awFit.right = 326
+  check('助手左拖到 500：右只让到 326，中栏恰好 360（1226 − 500 − 326 − 40）',
+    client.assistantStudioColWidth('left', true, true, 1250) === 500
+      && client.assistantStudioColWidth('right', true, true, 1250) === 326)
+  client.clearAssistantStudioFit()
+  check('清理让位值后 awFit 归零（开关 / 双击复位 / 窗口变化走这里）',
+    S.transient.awFit.left === 0 && S.transient.awFit.right === 0)
+  S.ui.awStudio.leftW = 256
+  S.ui.awStudio.rightW = 332
+  S.transient.awFit.left = 0
+  S.transient.awFit.right = 0
 }
 
 console.log(`\n${total - fails}/${total} 通过`)

@@ -201,7 +201,7 @@ function check(name, cond, extra) {
       && /is-aw-studio/.test(rootSrc) && /if \(!studioOn\)/.test(rootSrc)
       && /assistantStudioClose\(\{ skipRender: true \}\)/.test(read('19s-workflow-nav.js'))
       && /S\.ui\.assistantFull \|\| !assistantV2State\.open/.test(z4)
-      && /assistantStudioActive\(\)\) \{ render\(\); return \}/.test(mountSrc))
+      && /assistantStudioActive\(\)\) \{ clearAssistantStudioFit\(\); render\(\); return \}/.test(mountSrc))
   check('P1：中栏发送带显式 context（已选来源 + 写作正文/网页搜索开关）、不先检索全项目、无材料不调模型、停止生成保留已生成部分',
     /const sourceItems = typeof assistantScopeSourceItems === 'function' \? assistantScopeSourceItems\(session\) : \[\]/.test(z1)
       && /const co = assistantSessionContextOptions\(session\)/.test(z1)
