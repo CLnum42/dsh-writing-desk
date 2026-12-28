@@ -145,6 +145,29 @@ check('第二步：占位符词典可作为动态文本兜底（未显式 tr 的
   translateText('AI 生成初稿中：绪论') === 'Draft generation: 绪论' &&
   translateText('已用于 4 节') === 'Used in 4 sections',
   [translateText('注释 3 的内容，双击编辑'), translateText('AI 生成初稿中：绪论')])
+check('第三步：英文单复数收口（1 section / 1 note / 1 annotation）',
+  t('{n} 节', { n: 1 }) === '1 section' && t('{n} 节', { n: 2 }) === '2 sections' &&
+  t('已用于 {n} 节', { n: 1 }) === 'Used in 1 section' &&
+  translateText('1 条笔记') === '1 note' && translateText('1 条批注') === '1 annotation' &&
+  translateText('1 个来源') === '1 source' &&
+  translateText('⚠ 1 处引用问题：结论') === '⚠ 1 citation issue: 结论' &&
+  t('{done}/{total} 节', { done: 1, total: 9 }) === '1/9 sections',
+  [t('{n} 节', { n: 1 }), translateText('1 条笔记'), translateText('⚠ 1 处引用问题：结论')])
+check('第三步：英文日期 / 相对日期规则', 
+  translateText('2026 年 12 月 28 日') === 'Dec 28, 2026' &&
+  translateText('12 月 28 日') === 'Dec 28' && translateText('12 月') === 'Dec' &&
+  translateText('今天 09:01') === 'Today 09:01' && translateText('昨天 23:59') === 'Yesterday 23:59',
+  [translateText('2026 年 12 月 28 日'), translateText('12 月'), translateText('今天 09:01')])
+check('第三步：确认修正已落地（大纲底部统计走 tr、日历首列不标残缺月份）',
+  fs.readFileSync(path.join(root, 'src/client/19na-board-plan-rich.js'), 'utf8').includes("tr('{n} 条笔记', { n: notes })") &&
+  fs.readFileSync(path.join(root, 'src/client/19wa-writing-calendar.js'), 'utf8').includes('if (w === 0) { lastMonth = mon; continue }'),
+  [])
+check('确认补漏：大纲底部统计、右栏页签提示与首页英文布局',
+  t('{n} 字', { n: 0 }) === '0 words' && t('{n} 条笔记', { n: 4 }) === '4 notes' &&
+  t('正文注释（当前范围 {n} 条）', { n: 1 }) === 'Body Notes (1 in current scope)' &&
+  t('文献批注：文献池共 {n} 篇；拖动文献插入夹注，点击文献看批注', { n: 25 }).includes('25 references in the pool') &&
+  t('大纲规划：只读查看规划正文与行内链接；搜索只查当前大纲规划与其中链接的笔记（当前范围已挂 {n} 项笔记材料）', { n: 4 }).includes('current scope has 4 note items'),
+  [t('{n} 条笔记', { n: 4 }), t('正文注释（当前范围 {n} 条）', { n: 1 })])
 check('第二步：主视图拼接文案（字数 / 节数 / 注释 / 会话计时）可翻译',
   t('已写 {n} 字', { n: '3,948' }) === 'Written 3,948 words' &&
   t('{done}/{total} 节', { done: 6, total: 9 }) === '6/9 sections' &&
@@ -169,7 +192,9 @@ const src01d = fs.readFileSync(path.join(root, 'src/client/01d-styles-paper-rich
 check('批次 7 英文排版：data-wd-lang=en 使用拉丁 UI / 衬线正文字体栈，收紧字距与窄屏内边距，弹窗同步字体',
   src01d.includes('.wd-app[data-wd-lang="en"]') && src01d.includes('Segoe UI') &&
   src01d.includes('Iowan Old Style') && src01d.includes('letter-spacing: 0') &&
-  src01d.includes('[data-narrow="1"] .wd-btn') && src01d.includes('html[lang="en"] .wd-modal'))
+  src01d.includes('[data-narrow="1"] .wd-btn') && src01d.includes('html[lang="en"] .wd-modal') &&
+  src01d.includes('.wd-wc-proj.wd-select-sm { max-width: 240px; }') &&
+  src01d.includes('.wd-app[data-wd-lang="en"] [data-region="materials-pane"] .wd-mat-tab'))
 const srcApi = fs.readFileSync(path.join(root, 'src/client/03-api.js'), 'utf8')
 check('批次 7 请求语言：api / postSse 携带 x-wd-lang，错误文案经 translateText 兜底翻译',
   (srcApi.match(/x-wd-lang/g) || []).length >= 2 && srcApi.includes('translateText(msg ||'))

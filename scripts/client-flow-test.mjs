@@ -1822,7 +1822,7 @@ const factorySrc = `
     openBookSearch, bookSearchGoHit, undoBookReplace,
     selectQuoteInChapterEditor, bodyLocateLintInRichEditor, quickJumpRevealInEditor, bookSearchLocateInRichView, focusHandleEscape,
     richInlineCiteMatches, detectInlineCiteToken, isNightHour, effectivePaperTheme,
-    selectAdjacentChapterUnit, adjacentChapterUnitId, emptyState, fmtDayShort,
+    selectAdjacentChapterUnit, adjacentChapterUnitId, emptyState, fmtDayShort, fmtTime,
     renderHome, renderTopbar, homeProjectCard, loadHomeWritingActivity, setUiLanguage, setLocale, getLocale, tr, tn, translateText, applyI18nDom, normalizeLocale,
     setHostLayout, hostSidebarCollapsed, collapseHostSidebarForDesk, releaseHostSidebarIfNeeded,
     matItem, pickerMatches, citePickerScopeInfo, buildBodyCitationsModel, buildBodyCitationsBody, bodyCiteActionNodes, bodyCiteSummaryTitle, checksPanelNodes, openMaterialRefsView, localFileImportKind, importFileList, pickFiles,
@@ -3132,6 +3132,17 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     (() => { const r = host.querySelector('.wd-listitem[data-note-id="n3"]'); const b = r && [...r.querySelectorAll('.wd-iconbtn')].find(x => x.classList.contains('wd-li-done')); return !!b && b.getAttribute('aria-label') === '移回收件箱' && b.getAttribute('aria-pressed') === 'true' })())
   check('P5 fmtDayShort：今天返回空串、当年返回 MM-DD、跨年返回 YYYY-MM-DD',
     (() => { const now = new Date(); const pad = v => String(v).padStart(2, '0'); const todayIso = now.toISOString(); const old = new Date(now.getFullYear(), now.getMonth() - 1, 17, 12, 0, 0); const oldIso = old.toISOString(); const prev = new Date(now.getFullYear() - 1, 11, 17, 12, 0, 0).toISOString(); const exp = `${pad(old.getMonth() + 1)}-${pad(old.getDate())}`; return client.fmtDayShort(todayIso) === '' && client.fmtDayShort(oldIso) === exp && client.fmtDayShort(prev) === `${now.getFullYear() - 1}-12-17` && client.fmtDayShort('') === '' })(), { today: client.fmtDayShort(new Date().toISOString()), old: client.fmtDayShort(new Date(2020, 4, 17, 12).toISOString()), prev: client.fmtDayShort('2025-12-17T10:00:00Z') })
+  check('P5 fmtDayShort / fmtTime 英文日期：当年 Mon D、跨年带年份', (() => {
+    const old = client.getLocale(); client.setLocale('en')
+    try {
+      const now = new Date(); const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+      const d = new Date(now.getFullYear(), 4, 17, 9, 5, 0); const prev = new Date(now.getFullYear() - 1, 11, 17, 9, 5, 0)
+      const sameYear = now.getFullYear() === d.getFullYear()
+      return client.fmtDayShort(d.toISOString()) === (sameYear ? 'May 17' : `May 17, ${d.getFullYear()}`)
+        && client.fmtDayShort(prev.toISOString()) === `Dec 17, ${now.getFullYear() - 1}`
+        && client.fmtTime(d.toISOString()) === (sameYear ? 'May 17 09:05' : `May 17, ${d.getFullYear()} 09:05`)
+    } finally { client.setLocale(old === 'en' ? 'en' : 'zh-CN') }
+  })(), { en: (() => { const old = client.getLocale(); client.setLocale('en'); const x = client.fmtTime(new Date(2026, 11, 28, 9, 5).toISOString()); client.setLocale(old === 'en' ? 'en' : 'zh-CN'); return x })() })
   check('P5 今日的行不渲染日期（.wd-note-when 缺省为空）；非今天的行才显示 MM-DD',
     (() => {
       const n2live = S.data.notes.find(x => x.id === 'n2')
@@ -12509,7 +12520,7 @@ function cardsBeforeProjects(home) {
   client.refreshFlowNavBadges()
   const after73 = String(btn73 && btn73.title || '')
   check('第 73 轮：英文界面下刷新流程导航仍保留引用问题数（不再把英文标题解析成 0）',
-    before73.includes('1 citation issues') && after73.includes('1 citation issues') && !after73.includes('0 citation issues'),
+    before73.includes('1 citation issue\n') && after73.includes('1 citation issue\n') && !after73.includes('0 citation'),
     { before73, after73 })
   client.setLocale(saved73.locale === 'en' ? 'en' : 'zh-CN')
   S.ui.mode = saved73.mode; S.ui.view = saved73.view; S.ui.selectedChapterId = saved73.selected

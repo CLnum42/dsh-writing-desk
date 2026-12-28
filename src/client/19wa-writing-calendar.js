@@ -122,6 +122,8 @@
         const mon = m ? String(Number(m[1])) : ''
         if (!mon) continue
         if (mon !== lastMonth) {
+          // 第一列常是上个月末尾的残缺周，跳过以免与下一列月份标签重叠
+          if (w === 0) { lastMonth = mon; continue }
           // 只有与本周有实际重叠的月份才标（避免第一列标出上上个月）
           const en = isEnglish()
           const label = en ? ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][Number(mon) - 1] : `${mon} 月`

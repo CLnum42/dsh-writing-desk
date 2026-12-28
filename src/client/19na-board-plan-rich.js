@@ -365,8 +365,8 @@ function boardPlanBuildChrome(hit, sections) {
     aiwBtn,
     primaryBtn,
   )
-  const wordEl = h('span', { class: 'wd-draft-words' }, '0 字')
-  const noteEl = h('span', { class: 'wd-plan-foot-note' }, '0 条笔记')
+  const wordEl = h('span', { class: 'wd-draft-words' }, tr('{n} 字', { n: 0 }))
+  const noteEl = h('span', { class: 'wd-plan-foot-note' }, tr('{n} 条笔记', { n: 0 }))
   const foot = h('div', { class: 'wd-editor-foot wd-plan-foot' },
     wordEl,
     h('span', { class: 'wd-plan-foot-sep', 'aria-hidden': 'true' }, '·'),
@@ -399,8 +399,8 @@ function boardPlanPaintChrome() {
       words += (richDocWordCount(docObj))
       for (const id of boardPlanRefIdsFromDoc(docObj)) { if (!seenNotes.has(id)) { seenNotes.add(id); notes++ } }
     }
-    if (chrome.wordEl) chrome.wordEl.textContent = `${words} 字`
-    if (chrome.noteEl) chrome.noteEl.textContent = `${notes} 条笔记`
+    if (chrome.wordEl) chrome.wordEl.textContent = tr('{n} 字', { n: words })
+    if (chrome.noteEl) chrome.noteEl.textContent = tr('{n} 条笔记', { n: notes })
   } catch { /* ignore */ }
 }
 

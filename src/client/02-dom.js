@@ -84,10 +84,15 @@
       const d = new Date(iso)
       if (Number.isNaN(d.getTime())) return ''
       const p = n => String(n).padStart(2, '0')
+      if (isEnglish()) {
+        const mon = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getMonth()]
+        const year = d.getFullYear() === new Date().getFullYear() ? '' : `, ${d.getFullYear()}`
+        return `${mon} ${d.getDate()}${year} ${p(d.getHours())}:${p(d.getMinutes())}`
+      }
       return `${d.getMonth() + 1}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`
     }
 
-    /** 清单用轻日期：今天返回空串（不显示），今年内 `MM-DD`，跨年 `YYYY-MM-DD`。 */
+    /** 清单用轻日期：今天返回空串（不显示），今年内短日期（中文 `MM-DD` / 英文 `Dec 24`），跨年带年份。 */
     function fmtDayShort(iso) {
       if (!iso) return ''
       const d = new Date(iso)
@@ -95,6 +100,10 @@
       const now = new Date()
       if (d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate()) return ''
       const p = n => String(n).padStart(2, '0')
+      if (isEnglish()) {
+        const mon = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getMonth()]
+        return d.getFullYear() === now.getFullYear() ? `${mon} ${d.getDate()}` : `${mon} ${d.getDate()}, ${d.getFullYear()}`
+      }
       const md = `${p(d.getMonth() + 1)}-${p(d.getDate())}`
       return d.getFullYear() === now.getFullYear() ? md : `${d.getFullYear()}-${md}`
     }

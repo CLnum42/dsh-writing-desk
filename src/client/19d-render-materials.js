@@ -356,10 +356,10 @@
           },
         }, h('span', { class: 'wd-mat-tab-label' }, label), (n === '' || n === null || n === undefined) ? null : h('span', { class: 'wd-mat-tab-n' }, String(n)))
         const showLegacyAi = !(assistantV2Enabled())
-        tabs = h('div', { class: 'wd-mat-tabs', role: 'tablist', 'aria-label': '章节右栏：大纲规划 / 文献批注 / 正文注释' + (showLegacyAi ? ' / AI' : '') },
-          tabBtn('plan', '大纲规划', '', '大纲规划：只读查看规划正文与行内链接；搜索只查当前大纲规划与其中链接的笔记（当前范围已挂 ' + planN + ' 项笔记材料）'),
-          tabBtn('lit', '文献批注', refsN, '文献批注：文献池共 ' + refsN + ' 篇；拖动文献插入夹注，点击文献看批注'),
-          tabBtn('comments', '正文注释', commentN, '正文注释（当前范围 ' + commentN + ' 条）'),
+        tabs = h('div', { class: 'wd-mat-tabs', role: 'tablist', 'aria-label': tr('章节右栏：大纲规划 / 文献批注 / 正文注释') + (showLegacyAi ? ' / AI' : '') },
+          tabBtn('plan', '大纲规划', '', tr('大纲规划：只读查看规划正文与行内链接；搜索只查当前大纲规划与其中链接的笔记（当前范围已挂 {n} 项笔记材料）', { n: planN })),
+          tabBtn('lit', '文献批注', refsN, tr('文献批注：文献池共 {n} 篇；拖动文献插入夹注，点击文献看批注', { n: refsN })),
+          tabBtn('comments', '正文注释', commentN, tr('正文注释（当前范围 {n} 条）', { n: commentN })),
           showLegacyAi ? tabBtn('ai', 'AI', '', 'AI 对话：问这一节 / 问我的笔记') : null,
         )
       }
@@ -385,7 +385,7 @@
         if (!Object.prototype.hasOwnProperty.call(counts, k)) continue
         const n = btn.querySelector('.wd-mat-tab-n')
         if (n) n.textContent = String(counts[k])
-        if (k === 'plan') btn.title = '大纲规划：只读查看规划正文与行内链接；搜索只查当前大纲规划与其中链接的笔记（当前范围已挂 ' + counts.plan + ' 项笔记材料）'
+        if (k === 'plan') btn.title = tr('大纲规划：只读查看规划正文与行内链接；搜索只查当前大纲规划与其中链接的笔记（当前范围已挂 {n} 项笔记材料）', { n: counts.plan })
       }
       const tabNow = matTabNow()
       const titleEl = rootEl.querySelector('.wd-materials .wd-mat-title')

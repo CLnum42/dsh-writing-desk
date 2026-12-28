@@ -5132,10 +5132,22 @@ export const I18N_EN = {
   "AI 续写": "Continuation",
   "AI 润色": "AI polish",
   "AI 修订": "AI revision",
+  // —— 确认补漏：大纲底部统计 / 右栏页签提示
+  "{n} 条笔记": "{n} notes",
+  "大纲规划：只读查看规划正文与行内链接；搜索只查当前大纲规划与其中链接的笔记（当前范围已挂 {n} 项笔记材料）": "Outline Plan: read-only view of plan text and inline links; search covers only the current outline plan and notes linked in it (current scope has {n} note items)",
+  "文献批注：文献池共 {n} 篇；拖动文献插入夹注，点击文献看批注": "Reference Annotations: {n} references in the pool; drag a reference to insert a citation, click one to view its annotations",
+  "正文注释（当前范围 {n} 条）": "Body Notes ({n} in current scope)",
 }
 
 /* 动态文本模式：用于尚未显式 t() 的拼接文案（translateText / t 回退时按顺序匹配）。 */
 export const I18N_EN_PATTERNS = [
+  // —— 第三步：英文日期 / 相对日期规则
+  [/^(\d{4}) 年 (\d{1,2}) 月 (\d{1,2}) 日$/, (m, y, mo, d) => `${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][Number(mo) - 1]} ${Number(d)}, ${y}`],
+  [/^(\d{1,2}) 月 (\d{1,2}) 日$/, (m, mo, d) => `${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][Number(mo) - 1]} ${Number(d)}`],
+  [/^(\d{4}) 年 (\d{1,2}) 月$/, (m, y, mo) => `${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][Number(mo) - 1]} ${y}`],
+  [/^(\d{1,2}) 月$/, (m, mo) => ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][Number(mo) - 1]],
+  [/^今天 (\d{2}:\d{2})$/, 'Today $1'],
+  [/^昨天 (\d{2}:\d{2})$/, 'Yesterday $1'],
   // —— 第二步：核心视图动态文案（首页 / 大纲 / 章节 / 素材批注 / 目录与检查）
   [/^ · 连续 (\d+) 天$/, ' · $1-day streak'],
   [/^今日还没写 · 连续 (\d+) 天$/, 'Nothing written today · $1-day streak'],

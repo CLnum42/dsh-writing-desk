@@ -76,6 +76,28 @@ export function interpolate(template, vars) {
   return out
 }
 
+const EN_SINGULARS = {
+  sections: 'section', subsections: 'subsection', notes: 'note', annotations: 'annotation',
+  sources: 'source', references: 'reference', items: 'item', words: 'word', characters: 'character',
+  pages: 'page', days: 'day', copies: 'copy', chapters: 'chapter', issues: 'issue', matches: 'match',
+  entries: 'entry', files: 'file', paragraphs: 'paragraph', blocks: 'block', results: 'result',
+  rules: 'rule', minutes: 'minute', hours: 'hour', projects: 'project', messages: 'message',
+  citations: 'citation', comments: 'comment', versions: 'version', backups: 'backup',
+}
+const EN_COUNT_ADJ = /^(?:unlinked|pending|selected|active|archived|blank|empty|linked|open|matching|missing|available|total|citation|new|edited|updated|stale|remaining|other|unresolved|duplicate)$/
+
+/** 英文单复数收口：把「1 sections / 1 notes / 1 citation issues」这类计数后的复数改单数。 */
+function polishEn(text) {
+  if (currentLocale !== 'en') return text
+  let out = String(text == null ? '' : text)
+  out = out.replace(/\b1 ([A-Za-z]+) ([A-Za-z]+)\b/g, (m, adj, noun) => {
+    if (EN_COUNT_ADJ.test(adj) && EN_SINGULARS[noun]) return `1 ${adj} ${EN_SINGULARS[noun]}`
+    return m
+  })
+  out = out.replace(/\b1 ([A-Za-z]+)\b/g, (m, noun) => EN_SINGULARS[noun] ? `1 ${EN_SINGULARS[noun]}` : m)
+  return out
+}
+
 /** 运行时翻译。key = 中文原文（可带 {name} 插值）；ctx 仅用于缺词诊断。 */
 export function t(key, vars, ctx) {
   const src = String(key == null ? '' : key)
@@ -96,7 +118,7 @@ export function t(key, vars, ctx) {
   if (out === src && /[\u4e00-\u9fff]/.test(src)) {
     missingKeys.add(ctx ? `${ctx}:${src}` : src)
   }
-  return interpolate(out, vars)
+  return polishEn(interpolate(out, vars))
 }
 
 /** 非显式 t() 文本（旧界面 / 动态状态文本）的展示层翻译：精确词典 → 正则规则 → 原样。 */
@@ -109,13 +131,13 @@ export function translateText(text) {
   const trail = m ? m[3] : ''
   if (!core || !/[\u4e00-\u9fff]/.test(core)) return raw
   const dict = dictFor('en')
-  if (dict && Object.prototype.hasOwnProperty.call(dict, core)) return lead + dict[core] + trail
+  if (dict && Object.prototype.hasOwnProperty.call(dict, core)) return lead + polishEn(dict[core]) + trail
   const pats = patternsFor('en')
   if (pats) {
     for (const rule of pats) {
       if (!rule || !rule[0]) continue
       const re = rule[0]
-      if (re.test(core)) return lead + core.replace(re, rule[1]) + trail
+      if (re.test(core)) return lead + polishEn(core.replace(re, rule[1])) + trail
     }
   }
   const tpls = extraTemplates.en
@@ -125,7 +147,7 @@ export function translateText(text) {
       if (!m2) continue
       let out = tpl.out
       tpl.names.forEach((name, i) => { out = out.split('{' + name + '}').join(m2[i + 1]) })
-      return lead + out + trail
+      return lead + polishEn(out) + trail
     }
   }
   return raw

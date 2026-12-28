@@ -76,7 +76,7 @@ function boardPlanRichSection(sec, opts) {
     sec.number ? h('span', { class: 'wd-plan-sec-no' }, sec.number) : null,
     h('h3', { class: 'wd-plan-sec-title' }, sec.title),
     showActs ? h('span', { class: 'wd-plan-sec-head-acts' },
-      h('span', { class: 'wd-plan-sec-note-n' }, noteCount ? `${noteCount} 条笔记` : ''),
+      h('span', { class: 'wd-plan-sec-note-n' }, noteCount ? tr('{n} 条笔记', { n: noteCount }) : ''),
       h('button', {
         class: 'wd-iconbtn wd-plan-addbtn', type: 'button', disabled: projectIsArchived(),
         title: projectIsArchived() ? '项目已归档，当前为只读；取消归档后才能插入笔记链接' : '给这一节插入笔记链接', 'aria-label': '给这一节插入笔记链接',
