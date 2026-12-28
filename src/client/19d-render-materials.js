@@ -354,7 +354,7 @@
             if (key === 'lit') { S.transient.matRefKey = ''; resetLitAnnoFilters() }
             saveUiPrefs(); refreshRegion('materials-pane')
           },
-        }, h('span', null, label), (n === '' || n === null || n === undefined) ? null : h('span', { class: 'wd-mat-tab-n' }, String(n)))
+        }, h('span', { class: 'wd-mat-tab-label' }, label), (n === '' || n === null || n === undefined) ? null : h('span', { class: 'wd-mat-tab-n' }, String(n)))
         const showLegacyAi = !(assistantV2Enabled())
         tabs = h('div', { class: 'wd-mat-tabs', role: 'tablist', 'aria-label': '章节右栏：大纲规划 / 文献批注 / 正文注释' + (showLegacyAi ? ' / AI' : '') },
           tabBtn('plan', '大纲规划', '', '大纲规划：只读查看规划正文与行内链接；搜索只查当前大纲规划与其中链接的笔记（当前范围已挂 ' + planN + ' 项笔记材料）'),

@@ -3093,6 +3093,7 @@ html[lang="en"] .wd-modal textarea { font-family: -apple-system, BlinkMacSystemF
 .wd-root .wd-app .wd-board-typeseg { gap: var(--wd-s-u2); margin: 0 var(--wd-s-3) var(--wd-s-2); padding: var(--wd-s-u2); border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-md); background: var(--wd-bg2); }
 .wd-root .wd-app .wd-mat-tab,
 .wd-root .wd-app .wd-board-typeseg .wd-seg-btn { flex: 1 1 0; min-width: 0; height: 28px; min-height: 28px; padding: 0 var(--wd-s-u6); gap: var(--wd-s-u4); border: 0; border-radius: var(--wd-r-sm); background: transparent; color: var(--wd-text2); font-family: var(--wd-font-ui); font-size: var(--wd-fs-pane); font-weight: 500; line-height: 1; box-shadow: none; }
+.wd-root .wd-app .wd-mat-tab { flex: 1 1 auto; }
 .wd-root .wd-app .wd-mat-tab:hover,
 .wd-root .wd-app .wd-board-typeseg .wd-seg-btn:hover { color: var(--wd-text); background: var(--wd-bg3); }
 .wd-root .wd-app .wd-mat-tab.on,

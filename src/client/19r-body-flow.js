@@ -293,7 +293,7 @@
           if (rootEl && rootEl.querySelector('[data-region="body-checks"]')) refreshRegion('body-checks')
           else render()
         },
-      }, h('span', null, label), (showZero || n > 0) ? h('span', { class: 'wd-mat-tab-n' }, String(n)) : null, extra || null)
+      }, h('span', { class: 'wd-mat-tab-label' }, label), (showZero || n > 0) ? h('span', { class: 'wd-mat-tab-n' }, String(n)) : null, extra || null)
       return h('div', { class: 'wd-mat-tabs wd-body-tabs', role: 'tablist', 'aria-label': tr('右栏：注释 / 引用') },
         btn('comments', '注释', cN, true, null, tr('全稿注释：按章节分组')),
         btn('cites', '引用', refsN, false, issueN > 0

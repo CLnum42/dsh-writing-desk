@@ -235,7 +235,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
 .wd-mat-head .grow { flex: 1; }
 /* 右栏页签 = 分段页签（与 ② 大纲右栏类型切换、笔记范围分段同一套语法：浅底槽 + 等宽分段 + 选中浅蓝底/墨蓝描边） */
 .wd-mat-tabs { flex: none; display: flex; gap: var(--wd-s-u2); margin: 0 var(--wd-s-3) var(--wd-s-u6); padding: var(--wd-s-u2); border-radius: var(--wd-r-md); border: 1px solid var(--wd-border-soft); background: var(--wd-bg2); }
-.wd-mat-tab { position: relative; flex: 1 1 0; min-width: 0; display: inline-flex; align-items: center; justify-content: center; gap: var(--wd-s-u4); height: 28px; padding: 0 var(--wd-s-u5); border: 0; border-radius: var(--wd-r-sm); background: transparent; color: var(--wd-text2); font: inherit; font-size: var(--wd-fs-pane); font-weight: 500; white-space: nowrap; cursor: pointer; transition: var(--wd-t);; }
+.wd-mat-tab { position: relative; flex: 1 1 auto; min-width: 0; display: inline-flex; align-items: center; justify-content: center; gap: var(--wd-s-u4); height: 28px; padding: 0 var(--wd-s-u5); border: 0; border-radius: var(--wd-r-sm); background: transparent; color: var(--wd-text2); font: inherit; font-size: var(--wd-fs-pane); font-weight: 500; white-space: nowrap; cursor: pointer; transition: var(--wd-t);; }
 .wd-mat-tab:hover { color: var(--wd-text); background: var(--wd-bg3); }
 .wd-mat-tab:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--wd-accent-ring); }
 /* 5.1 页签选中与行 / 步骤条同一符号：浅蓝底 + 2px 墨蓝描边（不再用底线） */
@@ -245,6 +245,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
 .wd-mat-tab.on::after { content: none; }
 .wd-mat-tab svg { flex: none; opacity: .7; }
 .wd-mat-tab.on svg { opacity: 1; color: var(--wd-accent); }
+.wd-mat-tab-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wd-mat-tab-n { flex: none; min-width: 14px; padding: 0 var(--wd-s-1); height: 15px; line-height: 15px; border-radius: 999px; background: var(--wd-fill-subtle); color: var(--wd-text3); font-size: var(--wd-fs-micro); font-weight: 500; font-variant-numeric: tabular-nums; text-align: center; }
 .wd-mat-tab.on .wd-mat-tab-n { background: var(--wd-accent-soft); color: var(--wd-accent); }
 .wd-mat-tab-n.is-warn, .wd-mat-tab.on .wd-mat-tab-n.is-warn { background: var(--wd-warn-soft); color: var(--wd-warn); }

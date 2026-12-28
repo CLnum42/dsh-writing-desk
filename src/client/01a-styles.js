@@ -293,7 +293,7 @@ ${WD_DARK_SCOPE} {${WD_DARK_TOKENS}}
 .wd-input { height: var(--wd-ctl-h); padding: 0 var(--wd-s-2); }
 .wd-textarea { resize: vertical; line-height: 1.7; }
 .wd-select { height: var(--wd-ctl-h); padding: 0 var(--wd-s-2); }
-.wd-select.wd-select-sm { height: var(--wd-ctl-h-sm); font-size: var(--wd-fs-pane); padding: 0 var(--wd-s-u6); max-width: 124px; }
+.wd-select.wd-select-sm { height: var(--wd-ctl-h-sm); font-size: var(--wd-fs-pane); padding: 0 var(--wd-s-u6); max-width: 150px; }
 .wd-muted { color: var(--wd-text2); }
 .wd-faint { color: var(--wd-text3); }
 .wd-badge { display: inline-flex; align-items: center; height: 18px; padding: 0 var(--wd-s-u6); border-radius: var(--wd-r-xs); background: var(--wd-bg2); color: var(--wd-text2); font-size: var(--wd-fs-micro); white-space: nowrap; }
