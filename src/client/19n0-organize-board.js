@@ -195,10 +195,16 @@
           paneSearchMarkEl(rowNode.querySelector('.t'), q)
           const prevEl = rowNode.querySelector('.wd-note-preview')
           if (prevEl) {
-            let full = ''
+            let full = '', pv = ''
             try { full = notePlainText(noteText(n)) || '' } catch { full = '' }
-            if (full && paneSearchMatches([full], q)) paneSearchFillPreview(prevEl, full, q, { minVisible: 40, windowLen: 112 })
-            else paneSearchMarkEl(prevEl, q)
+            try { pv = notePreviewPlain(n) || '' } catch { pv = '' }
+            const hay = full && paneSearchMatches([full], q) ? full : (pv && paneSearchMatches([pv], q) ? pv : full || pv)
+            if (hay) paneSearchFillPreview(prevEl, hay, q, { minVisible: 30, windowLen: 112, maxPlain: 112 })
+            else {
+              paneSearchMarkEl(prevEl, q)
+              const tagEls = rowNode.querySelectorAll('.wd-rp-tag, .wd-tag')
+              for (const te of tagEls) paneSearchMarkEl(te, q)
+            }
           }
         }
         return rowNode

@@ -279,7 +279,7 @@ const factorySrc = `
   ${body}
   return {
     S, h, ic, appendChildren,
-    paneSearchMatches, paneSearchPreviewText, paneSearchMarkChildren, bindPaneSearchInput,
+    paneSearchMatches, paneSearchPreviewText, paneSearchMarkChildren, paneSearchFillPreview, bindPaneSearchInput,
     buildChapterCommentsBody, buildBookCommentsView, buildBodyCitationsBody, planFindBlock,
     buildLibraryInner, buildNoteOrganize, boardDrop, boardFullOrder, boardColumns, boardColumnAll, orgChapterId, noteGist,
     closeAllModals, refreshRegion, openLibDetail,
@@ -2878,6 +2878,9 @@ function selectChapter(key) {
   const near = client.paneSearchPreviewText('开头就是专属锚点词', '专属锚点词', { minVisible: 40 })
   check('统一搜索：命中点靠前显示完整原文，命中深处只截上下文片段且保留命中词',
     near.text === '开头就是专属锚点词' && deep.isSnippet === true && deep.text.includes('专属锚点词') && deep.text.length < 100 && deep.text.includes('…'), { deep })
+  const longNoteBox = doc.createElement('div')
+  check('统一搜索预览长度上限：传入 maxPlain 时非片段分支不写入整篇长文',
+    (() => { client.paneSearchFillPreview(longNoteBox, '第一段命中词' + '后续正文'.repeat(80), '命中词', { minVisible: 30, windowLen: 40, maxPlain: 12 }); return longNoteBox.textContent.length <= 13 && longNoteBox.textContent.includes('命中词') })())
   const marked = client.paneSearchMarkChildren('翻译风格比较', '翻译')
   const markEls = marked.filter(x => x && x.tagName === 'MARK')
   check('统一搜索：命中词用 mark.wd-rp-mark 包裹且 textContent 不变',

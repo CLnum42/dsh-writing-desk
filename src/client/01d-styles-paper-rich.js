@@ -3185,12 +3185,13 @@ html[lang="en"] .wd-modal textarea { font-family: -apple-system, BlinkMacSystemF
 .wd-org-pool .wd-pool-filterrow .wd-pool-filter-btn { flex: none; }
 .wd-org-pool .wd-pool-filterrow .wd-select { flex: 1 1 0; min-width: 0; max-width: none; height: var(--wd-ctl-h-sm); font-size: var(--wd-fs-pane); }
 /* ③ 大纲规划：搜索区固定在页签下不滚动，结果面板限高内部滚动，下方规划稿独立滚动且始终挂载 */
-.wd-mat-body.is-plan.wd-rp-host { padding-top: var(--wd-s-u2); overflow: hidden; }
-.wd-mat-body.is-plan > .wd-mat-planfind { flex: none; padding: 0 var(--wd-s-3) var(--wd-s-2); border-bottom: 1px solid var(--wd-border-soft); gap: var(--wd-s-u5); }
-.wd-mat-body.is-plan > .wd-mat-planfind .wd-rp-searchrow { padding: 0; }
-.wd-mat-body.is-plan > .wd-mat-planfind .wd-planfind-editbtn { flex: none; height: var(--wd-ctl-h); padding: 0 var(--wd-s-2); font-size: var(--wd-fs-pane); white-space: nowrap; }
+.wd-mat-body.is-plan.wd-rp-host { padding: var(--wd-s-1) var(--wd-s-u10) var(--wd-s-4); overflow: hidden; }
+.wd-mat-body.is-plan > .wd-mat-planfind { flex: none; padding: 0 0 var(--wd-s-2); display: flex; flex-direction: column; gap: var(--wd-s-2); }
+.wd-mat-body.is-plan > .wd-mat-planfind .wd-rp-searchrow { padding: 0; align-items: center; }
+.wd-root .wd-app .wd-mat-body.is-plan > .wd-mat-planfind .wd-planfind-editbtn { flex: none; display: inline-flex; align-items: center; justify-content: center; width: auto; height: var(--wd-ctl-h); min-height: var(--wd-ctl-h); margin: 0; padding: 0 var(--wd-s-2); border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-sm); background: var(--wd-panel); color: var(--wd-text2); font-size: var(--wd-fs-pane); font-weight: 500; line-height: 1; box-shadow: none; white-space: nowrap; }
+.wd-root .wd-app .wd-mat-body.is-plan > .wd-mat-planfind .wd-planfind-editbtn:hover { background: var(--wd-accent-soft); border-color: var(--wd-accent-ring); color: var(--wd-accent); }
 .wd-mat-body.is-plan .wd-planfind-results { max-height: calc(var(--wd-s-3) * 14); overflow-y: auto; }
-.wd-mat-plan-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: var(--wd-s-2); padding: var(--wd-s-2) var(--wd-s-3) var(--wd-s-u12); }
+.wd-mat-plan-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: var(--wd-s-2); padding: 0; }
 
 .wd-org-pool .wd-left-tools.wd-pool-tools { flex-direction: column; flex-wrap: nowrap; gap: 0; padding: 0; }
 .wd-org-pool .wd-left-tools.wd-pool-tools .wd-pool-filterrow { padding: 0 var(--wd-s-3) var(--wd-s-2); }

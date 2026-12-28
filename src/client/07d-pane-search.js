@@ -104,9 +104,11 @@ function paneSearchFillPreview(el, fullText, query, opts = {}) {
   if (!el) return
   const full = String(fullText == null ? '' : fullText)
   const pv = paneSearchPreviewText(full, query, opts)
+  const maxPlain = Number(opts.maxPlain) > 0 ? Number(opts.maxPlain) : 0
+  const plainHead = pv.text.length > maxPlain && maxPlain && !pv.isSnippet ? pv.text.slice(0, maxPlain).trim() + '…' : (pv.isSnippet ? pv.text : full)
   el.innerHTML = ''
-  appendChildren(el, paneSearchMarkChildren(pv.isSnippet ? pv.text : full, query))
-  if (pv.isSnippet && full) el.title = full
+  appendChildren(el, paneSearchMarkChildren(plainHead, query))
+  if ((pv.isSnippet || plainHead !== full) && full) el.title = full
 }
 
 /**
