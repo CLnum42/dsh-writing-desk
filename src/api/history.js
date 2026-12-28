@@ -22,7 +22,7 @@ export function createHistoryHandlers(shared) {
     },
 
     async restoreNoteHistory(id, nid, body) {
-      return restoreWithEntry(id, body, entryId => history.restoreNote(id, nid, entryId))
+      return restoreWithEntry(id, body, entryId => history.restoreNote(id, nid, entryId, { baseUpdatedAt: body && body.baseUpdatedAt }))
     },
 
     async listChapterHistory(id, cid) {

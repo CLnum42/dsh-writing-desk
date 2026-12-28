@@ -84,6 +84,7 @@
         doc,
         mode: 'edit',   // 笔记详情即就地编辑（不再有阅读 / 编辑两态）；mode 字段保留仅为兼容旧引用
         baseUpdatedAt: n && n.updatedAt ? n.updatedAt : '',   // 乐观并发基线：保存时带回服务端比对
+        clientRequestId: '',   // 新建笔记的幂等键：响应丢失后重试复用，避免重复创建
         dirty: false,
         error: '',
         saving: false,

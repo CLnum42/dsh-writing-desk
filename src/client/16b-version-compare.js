@@ -171,7 +171,8 @@
         if (!ok) return
         try {
           if (!(await flushSave())) { toast('当前大纲尚未保存成功，已取消恢复版本', 'err'); return }
-          const r = await api(`/projects/${S.data.project.id}/versions/${encodeURIComponent(bm.id)}/restore`, { method: 'POST', body: {} })
+          const expectedRevision = typeof S.data.outlineRevision === 'number' ? S.data.outlineRevision : null
+          const r = await api(`/projects/${S.data.project.id}/versions/${encodeURIComponent(bm.id)}/restore`, { method: 'POST', body: expectedRevision !== null ? { expectedRevision } : {} })
           setOutlineData(r.chapters)
           clearWordCountCache()
           markOutlineSynced()
@@ -189,7 +190,8 @@
           if (r.restoredUnchanged) toast('当前内容已与该版本一致，无需恢复')
           else toast('已恢复到该版本，并记录为一次新的提交')
         } catch (e) {
-          toast('恢复失败：' + (e.message || e), 'err')
+          const conflict = e && e.code === 'VERSION_RESTORE_CONFLICT'
+          toast((conflict ? '恢复已取消：' : '恢复失败：') + (e.message || e), conflict ? 'warn' : 'err')
         } finally {
           state.busy = false
         }

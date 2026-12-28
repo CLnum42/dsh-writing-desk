@@ -135,6 +135,42 @@ function newState(over = {}) {
     { ok, calls, st, ui: S.ui.libDetail, notes: S.data.notes, display: btn.style.display })
 }
 
+/* ── 3b）新建笔记响应丢失后重试：复用 clientRequestId，避免重复创建；服务端重放回来也不重复插入摘要 ── */
+{
+  let attempt = 0
+  const { S, q, calls } = load({
+    createNoteImpl: async (pid, payload) => {
+      attempt++
+      if (attempt === 1) throw new Error('请求超时')
+      return { note: { id: 'n_retry', title: payload.title, content: payload.content, tags: payload.tags || [], updatedAt: 't_retry' }, replayed: false }
+    },
+  })
+  const st = newState()
+  S.transient.libDetailState = st
+  S.ui.libDetail = { kind: 'note', id: null }
+  const first = await q.saveLibDetailNote({ silent: true })
+  const second = await q.saveLibDetailNote({ silent: true })
+  const idA = calls.create[0] && calls.create[0].payload.clientRequestId
+  const idB = calls.create[1] && calls.create[1].payload.clientRequestId
+  check('新建笔记失败重试：两次请求复用同一 clientRequestId，成功后只生成一条笔记',
+    first === false && second === true && calls.create.length === 2 && !!idA && idA === idB && st.id === 'n_retry' && st.isNew === false && S.data.notes.length === 1 && calls.prepend === 1,
+    { first, second, idA, idB, stId: st.id, notes: S.data.notes.length })
+
+  // 第一次实际已落盘、重试返回同一条已有笔记：按 replace 更新摘要，不重复 prepend
+  const existing = { id: 'n_existing', title: '旧标题', content: '旧', tags: [], updatedAt: 't_old' }
+  const load2 = load({
+    createNoteImpl: async (pid, payload) => ({ note: { id: 'n_existing', title: payload.title, content: payload.content, tags: payload.tags || [], updatedAt: 't_new' }, replayed: true }),
+  })
+  load2.S.data.notes = [existing]
+  const st2 = newState({ title: '新标题', content: '重试内容' })
+  load2.S.transient.libDetailState = st2
+  load2.S.ui.libDetail = { kind: 'note', id: null }
+  const ok2 = await load2.q.saveLibDetailNote({ silent: true })
+  check('新建笔记重放：返回已在清单里的同 id 笔记时更新摘要而非重复插入',
+    ok2 === true && load2.calls.create[0].payload.clientRequestId && load2.calls.prepend === 0 && load2.calls.replace === 1 && load2.S.data.notes.length === 1 && load2.S.data.notes[0].title === '新标题',
+    { ok2, calls: load2.calls, notes: load2.S.data.notes })
+}
+
 /* ── 4）同项目修改笔记：正常替换摘要与缓存 ── */
 {
   const { S, q, calls } = load()

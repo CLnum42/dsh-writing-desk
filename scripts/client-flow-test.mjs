@@ -942,6 +942,7 @@ function makeFetch() {
     if (method === 'POST' && p === '/projects') {
       server.createProjectCalls = server.createProjectCalls || []
       server.createProjectCalls.push(JSON.parse(JSON.stringify(body || {})))
+      if (server.failCreateOnce) { server.failCreateOnce = false; return json({ error: '模拟创建请求失败' }, 500) }
       return json({ project: { id: 'p_new', name: body && body.name || '新项目', archivedAt: null, createdAt: '2026-12-24T00:00:00.000Z', updatedAt: '2026-12-24T00:00:00.000Z' }, refs: [], warning: '' })
     }
     if (method === 'DELETE' && p === '/projects/p1') { server.projects = (server.projects || []).filter(x => x.id !== 'p1'); return json({ ok: true, backupId: 'p1-123', projectId: 'p1', name: server.project.name }) }
@@ -3009,7 +3010,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
       const n2 = S.data.notes.find(n => n.id === 'n2')
       const n3 = S.data.notes.find(n => n.id === 'n3')
       const putCalls = calls.slice(beforeCalls).filter(c => c.method === 'PUT' && /^\/projects\/p1\/notes\//.test(c.path))
-      check('批量打标签追加到所选笔记（不覆盖原有标签），并逐条 PUT 只有 tags', putCalls.length === 2 && n2.tags.includes('新标签') && n2.tags.includes('方法') && n2.tags.includes('理论') && n3.tags.includes('新标签') && n3.tags.includes('方法') && putCalls.every(c => Object.keys(c.body).join(',') === 'tags'), { putCalls, n2: n2.tags, n3: n3.tags })
+      check('批量打标签追加到所选笔记（不覆盖原有标签），并逐条 PUT tags 与 baseUpdatedAt', putCalls.length === 2 && n2.tags.includes('新标签') && n2.tags.includes('方法') && n2.tags.includes('理论') && n3.tags.includes('新标签') && n3.tags.includes('方法') && putCalls.every(c => Array.isArray(c.body.tags) && Object.keys(c.body).sort().join(',') === 'baseUpdatedAt,tags' && c.body.baseUpdatedAt), { putCalls, n2: n2.tags, n3: n3.tags })
       check('打完标签清空选择、关闭弹窗并刷新清单', S.transient.noteSel.size === 0 && !doc.body.querySelector('.wd-modal') && textOf(host.querySelector('.wd-note-nav')).includes('#新标签'), textOf(host.querySelector('.wd-note-nav')))
     }
   }
@@ -3058,9 +3059,9 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
         const n1 = S.data.notes.find(n => n.id === 'n1')
         const n2 = S.data.notes.find(n => n.id === 'n2')
         const n3 = S.data.notes.find(n => n.id === 'n3')
-        check('标签重命名逐条 PUT 受影响笔记（只改 tags）：n1 / n2 的「方法」→「方法论」，n3 不动',
+        check('标签重命名逐条 PUT 受影响笔记（tags + baseUpdatedAt）：n1 / n2 的「方法」→「方法论」，n3 不动',
           puts.length === 2 && puts.map(c => c.path).sort().join(',') === '/projects/p1/notes/n1,/projects/p1/notes/n2'
-            && puts.every(c => Object.keys(c.body || {}).join(',') === 'tags')
+            && puts.every(c => Array.isArray(c.body.tags) && Object.keys(c.body || {}).sort().join(',') === 'baseUpdatedAt,tags' && c.body.baseUpdatedAt)
             && n1.tags.join(',') === '方法论' && n2.tags.includes('方法论') && !n2.tags.includes('方法')
             && n3.tags.length === 0,
           { puts: puts.map(c => [c.path, c.body]), n1: n1.tags, n2: n2.tags })
@@ -7686,7 +7687,8 @@ function cardsBeforeProjects(home) {
       && historySaveCall.body.messages[0].role === 'user' && historySaveCall.body.messages[1].role === 'assistant'
       && historySaveCall.body.messages[1].content === '这一段可以更紧凑。'
       && historySaveCall.body.messages[1].suggestions[0].original === '已经写了一段。' && historySaveCall.body.messages[1].suggestions[0].revised === '已经写了一段，更紧凑。'
-      && historySaveCall.body.include && historySaveCall.body.include.draft === true && !('streaming' in historySaveCall.body.messages[1]),
+      && historySaveCall.body.include && historySaveCall.body.include.draft === true && !('streaming' in historySaveCall.body.messages[1])
+      && historySaveCall.body.baseCount === 0,
     historySaveCall && historySaveCall.body)
   {
     const chipAfter = host.querySelector('[data-ai-include="draft"]')
@@ -7696,9 +7698,9 @@ function cardsBeforeProjects(home) {
     if (chipAfter) chipAfter.click()
     await sleep(15)
     const onSave = calls.filter(c => c.method === 'PUT' && c.path === '/projects/p1/assistant/threads').at(-1)
-    check('批次二：有消息的线程切换 include 也会落盘，重开后保留上下文选择',
-      !!offSave && offSave.body.include.draft === false && !!onSave && onSave.body.include.draft === true,
-      { off: offSave && offSave.body.include, on: onSave && onSave.body.include })
+    check('批次二：有消息的线程切换 include 也会落盘（带已保存消息数 baseCount），重开后保留上下文选择',
+      !!offSave && offSave.body.include.draft === false && offSave.body.baseCount === 2 && !!onSave && onSave.body.include.draft === true && onSave.body.baseCount === 2,
+      { off: offSave && { include: offSave.body.include, baseCount: offSave.body.baseCount }, on: onSave && { include: onSave.body.include, baseCount: onSave.body.baseCount } })
   }
   check('流式回答渲染：用户气泡 + 助手回答正文（去掉代码块后的展示文本）',
     !!host.querySelector('.wd-ai-msg.is-user') && textOf(host.querySelector('.wd-ai-msg.is-user')).includes('帮我改得更紧凑')
@@ -12039,10 +12041,50 @@ function cardsBeforeProjects(home) {
   check('P0 选择暂不绑定后，创建请求发送 zotero.mode=none 且不包含子集合开关',
     !!submitted && submitted.name === '离线写作项目' && !!submitted.zotero && submitted.zotero.mode === 'none' && submitted.zotero.includeSubcollections === false && !('collectionKey' in submitted.zotero),
     submitted && submitted.zotero)
+  check('P0 新建项目请求带稳定 requestId（用于重试幂等）', !!submitted && typeof submitted.requestId === 'string' && submitted.requestId.length >= 8, submitted && submitted.requestId)
   client.closeModal(true)
   server.failProjectListOnce = false
   S.data.projects = oldProjectsOffline
   S.data.health = oldHealthOffline
+}
+
+/* ── SYNC-9：新建项目请求失败后重试复用同一 requestId；项目已创建但列表/打开失败不提示重复创建 ── */
+{
+  const oldProjectsSync = S.data.projects
+  const oldHealthSync = S.data.health
+  S.data.projects = []
+  S.data.health = { zotero: false }
+  server.createProjectCalls = []
+  server.failCreateOnce = true
+  server.failProjectListOnce = false
+  client.openNewProjectModal()
+  const modal = doc.body.querySelector('.wd-modal')
+  const nameInput = modal && modal.querySelector('[data-wd-role="project-name"]')
+  if (nameInput) nameInput.value = '重试幂等项目'
+  const radioNone = modal && modal.querySelector('input[data-zmode="none"]')
+  if (radioNone) { radioNone.checked = true; fire(radioNone, 'change', { target: radioNone }) }
+  let createBtn = modal && modal.querySelector('[data-wd-role="create-project"]')
+  if (createBtn) createBtn.click()
+  await sleep(30)
+  const afterFail = server.createProjectCalls.slice()
+  check('SYNC-9：创建项目失败后弹窗保持打开、按钮恢复可点',
+    afterFail.length === 1 && !!doc.body.querySelector('.wd-modal') && !!createBtn && createBtn.disabled === false, { calls: afterFail.length, disabled: createBtn && createBtn.disabled })
+  // 第二次重试：服务端成功创建但随后刷新项目列表失败，模态已关闭，不应把用户留在「像没创建成功」的状态
+  server.failProjectListOnce = true
+  createBtn = doc.body.querySelector('.wd-modal [data-wd-role="create-project"]') || createBtn
+  if (createBtn) createBtn.click()
+  await sleep(30)
+  const allCalls = server.createProjectCalls.slice()
+  check('SYNC-9：重试沿用同一 requestId，避免服务端重复建项目 / Zotero 集合',
+    allCalls.length === 2 && !!allCalls[0].requestId && allCalls[0].requestId === allCalls[1].requestId,
+    allCalls.map(c => c.requestId))
+  check('SYNC-9：项目创建成功后先关闭弹窗（后续列表刷新/打开失败只提示，不诱发重复点击）',
+    !doc.body.querySelector('.wd-modal'), !!doc.body.querySelector('.wd-modal'))
+  client.closeModal(true)
+  server.failProjectListOnce = false
+  server.failCreateOnce = false
+  S.data.projects = oldProjectsSync
+  S.data.health = oldHealthSync
 }
 
 /* ── R8：新建项目默认素材页 / 导入本地笔记后刷新 / 导入中心拖拽文档 ── */

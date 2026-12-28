@@ -264,10 +264,17 @@ export function createHistoryService(store) {
     return payload
   }
 
-  function restoreNote(pid, nid, entryId) {
+  function restoreNote(pid, nid, entryId, opts = {}) {
     const notes = store.getNotes(pid)
     const note = notes.find(n => n.id === nid)
     if (!note) throw new HttpError(404, '笔记不存在')
+    if (opts && opts.baseUpdatedAt !== undefined && opts.baseUpdatedAt !== null && opts.baseUpdatedAt !== '') {
+      if (String(opts.baseUpdatedAt) !== String(note.updatedAt || '')) {
+        const err = new HttpError(409, '笔记在写入后已被修改，已取消恢复；请重新确认后再试')
+        err.code = 'NOTE_CONFLICT'
+        throw err
+      }
+    }
     const entry = readEntry(pid, 'note', nid, entryId)
     const currentState = normalizeNoteState(note)
     if (stableHash(currentState) !== entry.hash) {

@@ -49,11 +49,14 @@ const fpOf = (target) => {
   check('笔记：指纹过期 → 409 TARGET_STALE，零写入', !!bad && store.getNotes(pid).find(n => n.id === 'n1').content.includes('第一段口述'))
   const r = applyWritingAi({ store, history, id: pid, body: { actionId: 'note.polish', target, targetFingerprint: fp, text: '整理后的第一段。\n\n整理后的第二段。', applyMode: 'replace' } })
   check('笔记：整篇替换写入成功，留下历史并返回 undo', r.applied && r.undo.kind === 'history' && r.undo.entryId && store.getNotes(pid).find(n => n.id === 'n1').content.startsWith('整理后的第一段'))
-  history.restoreNote(pid, 'n1', r.undo.entryId)
+  check('笔记写回 undo 带写后 updatedAt 基线', !!r.undo.afterUpdatedAt && r.undo.afterUpdatedAt === store.getNotes(pid).find(n => n.id === 'n1').updatedAt, r.undo)
+  const staleNoteUndo = expectErr(() => history.restoreNote(pid, 'n1', r.undo.entryId, { baseUpdatedAt: 'stale-updated-at' }), 'NOTE_CONFLICT')
+  check('笔记撤销：基线不一致 → NOTE_CONFLICT，不静默覆盖', !!staleNoteUndo && store.getNotes(pid).find(n => n.id === 'n1').content.startsWith('整理后的第一段'))
+  history.restoreNote(pid, 'n1', r.undo.entryId, { baseUpdatedAt: r.undo.afterUpdatedAt })
   check('笔记：撤销恢复原文', store.getNotes(pid).find(n => n.id === 'n1').content === '第一段口述。\n\n第二段口述。')
   const fpNew = await fpOf(target)
   const r2 = applyWritingAi({ store, history, id: pid, body: { actionId: 'note.organize_outline', target, targetFingerprint: fpNew, text: '- 要点一\n- 要点二', applyMode: 'new_note' } })
-  check('笔记：新笔记模式另存，不动原文', r2.undo.kind === 'trash' && store.getNotes(pid).length === 4 && store.getNotes(pid).find(n => n.id === 'n1').content === '第一段口述。\n\n第二段口述。')
+  check('笔记：新笔记模式另存，不动原文，undo 带写后 updatedAt', r2.undo.kind === 'trash' && !!r2.undo.afterUpdatedAt && r2.undo.afterUpdatedAt === store.getNotes(pid).find(n => n.id === r2.undo.noteId).updatedAt && store.getNotes(pid).length === 4 && store.getNotes(pid).find(n => n.id === 'n1').content === '第一段口述。\n\n第二段口述。')
 }
 {
   const target = { kind: 'note', targetId: 'n3' }
@@ -77,9 +80,11 @@ const fpOf = (target) => {
   const target = { kind: 'plan', targetId: 'c1' }
   const fp = await fpOf(target)
   const r = applyWritingAi({ store, history, id: pid, body: { actionId: 'plan.polish', target, targetFingerprint: fp, text: '先交代背景。\n\n再分析材料。\n\n补充规划。', applyMode: 'append' } })
-  check('规划：追加写回并生成版本快照', r.applied && r.undo.kind === 'version' && r.undo.scope === 'plan' && findChapter(store.getOutline(pid), 'c1').node.plan.includes('补充规划'))
+  check('规划：追加写回并生成版本快照', r.applied && r.undo.kind === 'version' && r.undo.scope === 'plan' && r.undo.afterHash && findChapter(store.getOutline(pid), 'c1').node.plan.includes('补充规划'))
   const curDraft = findChapter(store.getOutline(pid), 'c1').node.draft
-  restoreVersionPart(store, pid, r.undo.versionId, { chapterId: 'c1', scope: 'plan' })
+  const stalePlanUndo = expectErr(() => restoreVersionPart(store, pid, r.undo.versionId, { chapterId: 'c1', scope: 'plan', expectedRestoreHash: 'stale-hash' }), 'VERSION_RESTORE_CONFLICT')
+  check('规划撤销：写后基线不一致 → VERSION_RESTORE_CONFLICT，不静默覆盖', !!stalePlanUndo && findChapter(store.getOutline(pid), 'c1').node.plan.includes('补充规划'))
+  restoreVersionPart(store, pid, r.undo.versionId, { chapterId: 'c1', scope: 'plan', expectedRestoreHash: r.undo.afterHash })
   const after = findChapter(store.getOutline(pid), 'c1').node
   check('规划撤销：只恢复 plan / planDoc，正文保持不变', after.plan === '先交代背景。\n\n再分析材料。' && after.draft === curDraft)
   const c = findChapter(store.getOutline(pid), 'c1').node
@@ -100,8 +105,10 @@ const fpOf = (target) => {
   const fp2 = await fpOf(target2)
   const r = applyWritingAi({ store, history, id: pid, body: { actionId: 'selection.polish', target: target2, targetFingerprint: fp2, text: '改后第一处', applyMode: 'replace_selection' } })
   const d = findChapter(store.getOutline(pid), 'c1').node.draft
-  check('选区：上下文唯一定位第一处并只替换这一处', r.applied && d === '开头。改后第一处中间。选段重复句。结尾。', d)
-  restoreVersionPart(store, pid, r.undo.versionId, { chapterId: 'c1', scope: 'chapter' })
+  check('选区：上下文唯一定位第一处并只替换这一处', r.applied && r.undo.afterHash && d === '开头。改后第一处中间。选段重复句。结尾。', d)
+  const staleChapterUndo = expectErr(() => restoreVersionPart(store, pid, r.undo.versionId, { chapterId: 'c1', scope: 'chapter', expectedRestoreHash: 'stale-hash' }), 'VERSION_RESTORE_CONFLICT')
+  check('章节选区撤销：写后基线不一致 → VERSION_RESTORE_CONFLICT，正文不变', !!staleChapterUndo && findChapter(store.getOutline(pid), 'c1').node.draft === d)
+  restoreVersionPart(store, pid, r.undo.versionId, { chapterId: 'c1', scope: 'chapter', expectedRestoreHash: r.undo.afterHash })
   check('章节选区撤销：只恢复章节', findChapter(store.getOutline(pid), 'c1').node.draft === '开头。选段重复句。中间。选段重复句。结尾。')
 
   // 选区预览的引用差量只统计选区，不把整章其他位置的引用算成「选区保留」

@@ -176,13 +176,16 @@ const tick = () => new Promise(r => setTimeout(r, 0))
   const apiCalls = []
   let apiImpl = async () => ({ ok: true })
   const q = new Function(
-    'S', 'toast', 'api', 'renderAiWritingPanel', 'confirmDialog', 'setNotesData', 'releaseLiveRichChapterEditors',
+    'S', 'toast', 'api', 'flushSave', 'flushLibDetailNote', 'outlineHasPendingChanges', 'renderAiWritingPanel', 'confirmDialog', 'setNotesData', 'releaseLiveRichChapterEditors',
     'setOutlineData', 'markOutlineSynced', 'refreshRegions', 'reloadLibDetailNoteFromServer', 'restoreNoteHistoryRequest',
     src,
   )(
     S,
     (msg, kind, opts) => { toasts.push({ msg, kind, opts }) },
     (p, o = {}) => { apiCalls.push({ p, o }); return apiImpl(p, o) },
+    async () => true,
+    async () => true,
+    () => false,
     () => { renders.n++ },
     async () => true,
     () => {},
@@ -354,6 +357,213 @@ const tick = () => new Promise(r => setTimeout(r, 0))
   collectDeferred({ finalText: '新回答', invalidCitations: [], aborted: false, trace: [], refs: [] })
   await p2
   check('BE-3：本轮正常收尾后清空 busy / runToken', assistantV2State.busy === '' && assistantV2State.runToken === null, { busy: assistantV2State.busy, token: assistantV2State.runToken })
+}
+
+/* ── SYNC-1 / SYNC-2：AI 写回前落盘、在途继续编辑不整棵覆盖、撤销带写后基线 ── */
+{
+  const src = `${read('15d-actions-writing-ai.js')}\nreturn { aiwApply, aiwUndo }`
+  const S = {
+    data: { project: { id: 'p1' }, notes: [], outline: [], outlineRevision: 3 },
+    ui: { aiw: { open: true, target: { kind: 'chapter', targetId: 'c1' } } },
+    transient: {},
+    cache: {},
+  }
+  const toasts = []
+  const apiCalls = []
+  let apiImpl = async () => ({ ok: true })
+  let flushSaveOk = true
+  let flushNoteOk = true
+  let pendingOutline = false
+  let setOutlineCalls = 0
+  let confirmCalls = []
+  let confirmResult = true
+  let lastRestoreHistory = null
+  const q = new Function(
+    'S', 'toast', 'api', 'flushSave', 'flushLibDetailNote', 'outlineHasPendingChanges', 'renderAiWritingPanel', 'confirmDialog', 'setNotesData', 'releaseLiveRichChapterEditors',
+    'setOutlineData', 'markOutlineSynced', 'refreshRegions', 'reloadLibDetailNoteFromServer', 'restoreNoteHistoryRequest',
+    src,
+  )(
+    S,
+    (msg, kind, opts) => { toasts.push({ msg, kind, opts }) },
+    (p, o = {}) => { apiCalls.push({ p, o }); return apiImpl(p, o) },
+    async () => flushSaveOk,
+    async () => flushNoteOk,
+    () => pendingOutline,
+    () => {},
+    async opts => { confirmCalls.push(opts); return confirmResult },
+    () => {},
+    () => {},
+    () => { setOutlineCalls++; S.data.outline = [{ id: 'srv_new', title: '服务器版' }] },
+    () => {},
+    () => {},
+    async () => true,
+    async (...args) => { lastRestoreHistory = args },
+  )
+  const baseTask = extra => ({
+    status: 'done', actionId: 'a1', target: { kind: 'chapter', targetId: 'c1' }, targetFingerprint: 'fp', text: 'AI 文本',
+    applyMode: 'replace', requirement: '', customInstruction: '', applyRequestId: 'r1', undo: null, ...extra,
+  })
+  // 1) 写前落盘失败：不发送 apply 请求，保留本地修改并报错
+  S.transient.aiwTask = baseTask()
+  flushSaveOk = false
+  apiCalls.length = 0
+  toasts.length = 0
+  await q.aiwApply()
+  check('SYNC-1：写前保存失败时不发 AI 写入请求，任务回到可重试并提示失败',
+    !apiCalls.some(c => c.p.includes('/writing-ai/apply')) && S.transient.aiwTask.status === 'done' && /尚未保存成功/.test(S.transient.aiwTask.error || '') && toasts.some(t => t.kind === 'err'),
+    { calls: apiCalls, status: S.transient.aiwTask.status, error: S.transient.aiwTask.error, toasts })
+  flushSaveOk = true
+
+  // 2) apply 在途期间本地又改了正文：刷新时保留本地，不 GET outline 覆盖，不标已同步
+  S.transient.aiwTask = baseTask({ applyRequestId: 'r2' })
+  const task2 = S.transient.aiwTask
+  pendingOutline = true
+  apiCalls.length = 0
+  toasts.length = 0
+  setOutlineCalls = 0
+  apiImpl = async p => {
+    if (p.endsWith('/writing-ai/apply')) return { undo: { kind: 'history', noteId: 'n1', entryId: 'e1', afterUpdatedAt: 'u1' }, result: {} }
+    if (p.endsWith('/outline')) return { chapters: [{ id: 'srv_new', title: '服务器版' }], revision: 9 }
+    return { project: { id: 'p1' }, notes: [] }
+  }
+  await q.aiwApply()
+  check('SYNC-1：写入在途继续编辑大纲 → 刷新保留本地且不推进基线（下次保存走冲突确认）',
+    task2.status === 'applied' && pendingOutline === true &&
+      !apiCalls.some(c => c.p.endsWith('/outline')) && setOutlineCalls === 0 &&
+      S.data.outline.every(n => n.id !== 'srv_new') && toasts.some(t => t.kind === 'warn' && /保留/.test(t.msg)),
+    { calls: apiCalls.map(c => c.p), setOutlineCalls, outline: S.data.outline, toasts })
+
+  // 3) version 撤销：restore-part 带应用后写回的 expectedRestoreHash
+  pendingOutline = false
+  S.transient.aiwTask = baseTask({ status: 'applied', target: { kind: 'chapter', targetId: 'c1' }, undo: { kind: 'version', versionId: 'v_ai', chapterId: 'c1', scope: 'chapter', afterHash: 'hash-after-ai' } })
+  apiCalls.length = 0
+  apiImpl = async p => {
+    if (p.endsWith('/restore-part')) return {}
+    if (p.endsWith('/outline')) return { chapters: [], revision: 4 }
+    return { project: { id: 'p1' }, notes: [] }
+  }
+  await q.aiwUndo()
+  const partCall = apiCalls.find(c => c.p.endsWith('/restore-part'))
+  check('SYNC-2：AI 撤销按章/规划恢复时携带写后 expectedRestoreHash',
+    !!partCall && partCall.o.method === 'POST' && partCall.o.body.expectedRestoreHash === 'hash-after-ai' && S.transient.aiwTask.status === 'undone',
+    partCall && partCall.o.body)
+
+  // 4) history 撤销：恢复笔记带 baseUpdatedAt
+  S.transient.aiwTask = baseTask({ status: 'applied', target: { kind: 'note', targetId: 'n1' }, undo: { kind: 'history', noteId: 'n1', entryId: 'e1', afterUpdatedAt: 'updated-after-ai' } })
+  lastRestoreHistory = null
+  apiImpl = async p => p.includes('/notes?summary=1') ? { notes: [] } : { project: { id: 'p1' } }
+  await q.aiwUndo()
+  check('SYNC-2：AI 撤销恢复笔记历史时携带写后 baseUpdatedAt',
+    !!lastRestoreHistory && lastRestoreHistory[2] === 'e1' && lastRestoreHistory[3] && lastRestoreHistory[3].baseUpdatedAt === 'updated-after-ai',
+    lastRestoreHistory)
+
+  // 5) trash 撤销：DELETE 先带写后基线；冲突后确认再删，不静默删掉后来编辑过的笔记
+  let delCalls = 0
+  S.transient.aiwTask = baseTask({ status: 'applied', target: { kind: 'note', targetId: 'n1' }, undo: { kind: 'trash', noteId: 'n_ai_new', afterUpdatedAt: 'trash-updated' } })
+  apiCalls.length = 0
+  confirmCalls = []
+  confirmResult = true
+  delCalls = 0
+  apiImpl = async (p, o) => {
+    if (p.includes('/notes/n_ai_new') && o.method === 'DELETE') {
+      delCalls++
+      if (delCalls === 1) { const e = new Error('笔记在写入后已被修改'); e.code = 'NOTE_CONFLICT'; throw e }
+      return {}
+    }
+    if (p.includes('/notes?summary=1')) return { notes: [] }
+    return { project: { id: 'p1' } }
+  }
+  toasts.length = 0
+  await q.aiwUndo()
+  const dels = apiCalls.filter(c => c.p.includes('/notes/n_ai_new') && c.o.method === 'DELETE')
+  check('SYNC-2：撤销 AI 新建笔记先校验 updatedAt，冲突时二次确认后才不带基线删除',
+    dels.length === 2 && dels[0].o.body && dels[0].o.body.baseUpdatedAt === 'trash-updated' && !(dels[1].o.body && dels[1].o.body.baseUpdatedAt !== undefined) &&
+      confirmCalls.length === 1 && /又被编辑过/.test(confirmCalls[0].message || '') && S.transient.aiwTask.status === 'undone',
+    { dels: dels.map(d => d.o), confirmCalls: confirmCalls.length, status: S.transient.aiwTask.status })
+}
+
+/* ── SYNC-3：整书恢复撤销带 expectedRevision，冲突不覆盖 ── */
+{
+  const src = `${read('15e-ai-preview-undo.js')}\nreturn { undoAiApply }`
+  const S = { data: { project: { id: 'p1' }, outline: [], outlineRevision: 1, versions: [] }, ui: { mode: 'chapter' }, transient: {} }
+  const toasts = []
+  const apiCalls = []
+  let apiImpl = async () => ({ chapters: [], revision: 9, versions: [] })
+  const q = new Function(
+    'S', 'toast', 'api', 'flushSave', 'releaseLiveRichChapterEditors', 'setOutlineData', 'clearWordCountCache',
+    'markOutlineSynced', 'setSaveState', 'flatten', 'findChapter', 'refreshChapterView', 'boardRefresh', 'boardPlanPaintChrome', 'refreshRichCitationsInDom',
+    src,
+  )(
+    S,
+    (msg, kind) => { toasts.push({ msg, kind }) },
+    (p, o = {}) => { apiCalls.push({ p, o }); return apiImpl(p, o) },
+    async () => true,
+    () => {}, () => {}, () => {}, () => {}, () => {}, () => [],
+    () => null, () => {}, () => {}, () => {}, () => {},
+  )
+  await q.undoAiApply('v_ai', 'c1', 7)
+  const call = apiCalls.find(c => c.p.includes('/versions/v_ai/restore'))
+  check('SYNC-3：预览应用后的整书撤销带上应用完成时的 expectedRevision',
+    !!call && call.o.method === 'POST' && call.o.body && call.o.body.expectedRevision === 7 && S.data.outlineRevision === 9,
+    call && call.o.body)
+  apiImpl = async () => { const e = new Error('项目内容在确认后已发生变化'); e.code = 'VERSION_RESTORE_CONFLICT'; throw e }
+  toasts.length = 0
+  await q.undoAiApply('v_ai', 'c1', 8)
+  check('SYNC-3：撤销遇到 VERSION_RESTORE_CONFLICT 时明确提示取消，不静默覆盖',
+    toasts.some(t => t.kind === 'warn' && /撤销已取消/.test(t.msg) && /发生变化/.test(t.msg)), toasts)
+}
+
+/* ── SYNC-6：模型切换乐观更新失败回滚；迟到旧响应不覆盖新选择 ── */
+{
+  const src = `${read('19k-ai-popover.js')}\nreturn { buildAiModelSelect }`
+  const models = [{ provider: 'p1', model: 'm1', name: 'M1' }, { provider: 'p2', model: 'm2', name: 'M2' }]
+  const modelValue = m => `${m.provider}/${m.model}`
+  const h = (tag, attrs) => ({
+    tag, attrs, listeners: {}, value: '', title: '',
+    addEventListener(t, fn) { this.listeners[t] = fn },
+  })
+  const S = {
+    data: { project: { id: 'p1', model: { provider: 'p1', model: 'm1' } }, models },
+    ui: { model: { provider: 'p1', model: 'm1' } }, transient: {}, cache: {},
+  }
+  const prefs = []
+  const toasts = []
+  let patchImpl = async (pid, model) => ({ project: { id: pid, model: { ...model } } })
+  const q = new Function('h', 'modelValue', 'S', 'saveModelPref', 'updateProjectModelRequest', 'refreshRegion', 'toast', src)(
+    h, modelValue, S,
+    m => prefs.push(m ? `${m.provider}/${m.model}` : ''),
+    (pid, model) => patchImpl(pid, model),
+    () => {},
+    (msg, kind) => toasts.push({ msg, kind }),
+  )
+  const sel = q.buildAiModelSelect('t', {}, () => {})
+  sel.value = 'p2/m2'
+  await sel.listeners.change()
+  check('SYNC-6：模型切换成功用服务端 project 同步 S.data.project 与偏好',
+    S.ui.model.model === 'm2' && S.data.project.model.model === 'm2' && prefs.at(-1) === 'p2/m2' && toasts.length === 0,
+    { ui: S.ui.model, project: S.data.project.model, prefs, toasts })
+  patchImpl = async () => { throw new Error('服务端保存失败') }
+  sel.value = 'p1/m1'
+  await sel.listeners.change()
+  check('SYNC-6：模型切换服务端失败时回滚本地模型与偏好并提示，不留下前后端分叉',
+    S.ui.model.model === 'm2' && prefs.at(-1) === 'p2/m2' && toasts.some(t => t.kind === 'err' && /模型切换未保存/.test(t.msg)),
+    { ui: S.ui.model, prefs, toasts })
+
+  // 快速连续选择：第一选择迟到成功，不能把已切到第二选择的界面/项目模型改回旧值
+  let releaseFirst = null
+  patchImpl = (pid, model) => model.model === 'm1'
+    ? new Promise(r => { releaseFirst = () => r({ project: { id: pid, model: { ...model } } }) })
+    : Promise.resolve({ project: { id: pid, model: { ...model } } })
+  sel.value = 'p2/m2'
+  await sel.listeners.change()
+  sel.value = 'p1/m1'
+  const pFirst = sel.listeners.change()
+  sel.value = 'p2/m2'
+  await sel.listeners.change()
+  releaseFirst()
+  await pFirst
+  check('SYNC-6：迟到的旧模型响应不覆盖当前选择与项目模型',
+    S.ui.model.model === 'm2' && S.data.project.model.model === 'm2', { ui: S.ui.model, project: S.data.project.model })
 }
 
 if (fails) {

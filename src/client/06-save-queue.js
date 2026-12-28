@@ -302,6 +302,13 @@
       return { structure: structureKey(S.data.outline) !== S.transient.synced.structure, chapters, comments, docs }
     }
 
+    /** 当前大纲相对上次同步基线是否还有未落盘的本地修改（结构 / 正文 / 富文本 / 注释）。 */
+    function outlineHasPendingChanges() {
+      if (!S.data.project || !Array.isArray(S.data.outline)) return false
+      const plan = outlineSyncPlan()
+      return !!(plan.structure || plan.chapters.length || plan.comments.length || (plan.docs && plan.docs.length))
+    }
+
     /**
      * 按计划落盘：
      *  - 结构变了走 PUT /outline（只带结构字段，带 baseRevision；正文由服务端按章节文件保留）；

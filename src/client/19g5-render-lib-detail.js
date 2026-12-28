@@ -16,12 +16,13 @@
       const pid = S.data.project.id
       const sameProject = () => !!(S.data.project && S.data.project.id === pid)
       const created = st.isNew
+      if (created && !st.clientRequestId) st.clientRequestId = `n-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
       const payload = {
         title: st.title.trim() || '未命名笔记',
         content: st.content,
         ...(st.doc ? { doc: st.doc } : {}),
         tags: st.tags.split(/[,，]/).map(s => s.trim()).filter(Boolean),
-        ...(!created && st.baseUpdatedAt ? { baseUpdatedAt: st.baseUpdatedAt } : {}),
+        ...(created ? { clientRequestId: st.clientRequestId } : (st.baseUpdatedAt ? { baseUpdatedAt: st.baseUpdatedAt } : {})),
       }
       // 请求发出时的本地快照：响应回来时若用户又改了内容，不能用服务端回显覆盖本地草稿
       const sent = { title: st.title, content: st.content, tags: st.tags, doc: st.doc }
@@ -36,7 +37,8 @@
             const r = await createNoteRequest(pid, payload)
             if (!sameProject()) return false
             note = r.note
-            prependNoteSummary(note)
+            if (Array.isArray(S.data.notes) && S.data.notes.some(n => n && n.id === note.id)) replaceNoteSummary(note.id, note)
+            else prependNoteSummary(note)
             st.id = note.id
             st.isNew = false
             S.ui.libDetail = { kind: 'note', id: note.id }

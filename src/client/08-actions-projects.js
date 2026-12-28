@@ -18,6 +18,7 @@
         else { input.classList.remove('is-invalid'); input.removeAttribute('aria-invalid') }
       }
       let mode = 'new'
+      let createRequestId = ''
       const radioNew = h('input', { type: 'radio', name: 'wd-zmode', checked: true, dataset: { zmode: 'new' } })
       const radioOld = h('input', { type: 'radio', name: 'wd-zmode', dataset: { zmode: 'existing' } })
       const radioNone = h('input', { type: 'radio', name: 'wd-zmode', dataset: { zmode: 'none' } })
@@ -28,17 +29,19 @@
         zErr,
         h('label', { class: 'wd-radio-row' }, subChk, h('span', null, '包含子集合中的文献')),
       )
-      nameInput.addEventListener('input', () => { if (nameErr.textContent) setFieldErr(nameInput, nameErr, '') })
-      existingSelect.addEventListener('change', () => { if (zErr.textContent) setFieldErr(existingSelect, zErr, '') })
+      nameInput.addEventListener('input', () => { createRequestId = ''; if (nameErr.textContent) setFieldErr(nameInput, nameErr, '') })
+      subInput.addEventListener('input', () => { createRequestId = '' })
+      existingSelect.addEventListener('change', () => { createRequestId = ''; if (zErr.textContent) setFieldErr(existingSelect, zErr, '') })
       radioNew.addEventListener('change', () => {
-        if (radioNew.checked) { mode = 'new'; existingWrap.style.display = 'none'; if (zErr.textContent) setFieldErr(existingSelect, zErr, '') }
+        if (radioNew.checked) { mode = 'new'; createRequestId = ''; existingWrap.style.display = 'none'; if (zErr.textContent) setFieldErr(existingSelect, zErr, '') }
       })
       radioNone.addEventListener('change', () => {
-        if (radioNone.checked) { mode = 'none'; existingWrap.style.display = 'none'; if (zErr.textContent) setFieldErr(existingSelect, zErr, '') }
+        if (radioNone.checked) { mode = 'none'; createRequestId = ''; existingWrap.style.display = 'none'; if (zErr.textContent) setFieldErr(existingSelect, zErr, '') }
       })
       radioOld.addEventListener('change', () => {
         if (radioOld.checked) {
           mode = 'existing'
+          createRequestId = ''
           existingWrap.style.display = 'block'
           ensureCollections(existingSelect)
         }
@@ -60,18 +63,27 @@
         createBtn.disabled = true
         createBtn.textContent = requestedMode === 'new' ? '正在创建 Zotero 集合并同步文献…' : (requestedMode === 'none' ? '正在创建项目…' : '正在创建项目并同步文献…')
         errBox.textContent = ''
+        // 同一份表单保留同一个 requestId：服务端已创建但响应丢失时，重试直接取回原项目，不重复建项目和 Zotero 集合。
+        if (!createRequestId) createRequestId = `pr-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
+        let r
         try {
-          const r = await api('/projects', { method: 'POST', body: { name, subtitle: subInput.value.trim(), citationStyle: styleSel.value, zotero: zBody, model: S.ui.model } })
-          closeModal(true)
+          r = await api('/projects', { method: 'POST', body: { name, subtitle: subInput.value.trim(), citationStyle: styleSel.value, zotero: zBody, model: S.ui.model, requestId: createRequestId } })
+        } catch (e) {
+          errBox.textContent = e.message
+          createBtn.disabled = false
+          createBtn.textContent = '创建项目'
+          return
+        }
+        closeModal(true)
+        try {
           S.data.projects = (await api('/projects')).projects || []
           await selectProject(r.project.id, { initialMode: 'library' })
           if (r.warning) toast(r.warning, 'warn')
           else if (requestedMode === 'none') toast('已创建本地项目（未绑定 Zotero）')
           else toast(`已创建项目，并同步 ${r.refs?.length || 0} 条文献`)
         } catch (e) {
-          errBox.textContent = e.message
-          createBtn.disabled = false
-          createBtn.textContent = '创建项目'
+          // 项目已经创建成功，这里只是刷新列表 / 打开项目失败：不让用户误以为创建失败而重复点击
+          toast('项目已创建，但载入项目失败：' + ((e && e.message) || e), 'warn')
         }
       })
 

@@ -123,13 +123,15 @@
             const up = await uploadFileRaw(it.file, it.relPath, ac.signal, projectId)
             const rec = (up && up.file) || up
             if (!rec || !rec.id) throw new Error('服务端没有返回文件记录')
+            // 上传返回时已点取消：不再创建笔记（服务端对同一文件也有幂等保护，避免取消瞬间的重复落盘）
+            if (cancelled || ac.signal.aborted) return
             if (sameProject()) {
               if (!Array.isArray(S.data.files)) S.data.files = []
               if (!S.data.files.some(f => f.id === rec.id)) S.data.files.push(rec)
             }
             if (it.kind === 'pdf' && !rec.hasText) throw new Error('无法直接提取文字（可能是扫描版），请粘贴摘录')
             const endpoint = it.kind === 'image' ? 'from-image' : 'from-file'
-            const r = await api(`/projects/${projectId}/notes/${endpoint}`, { method: 'POST', body: { fileId: rec.id } })
+            const r = await api(`/projects/${projectId}/notes/${endpoint}`, { method: 'POST', body: { fileId: rec.id }, signal: ac.signal })
             if (!r || !r.note || !r.note.id) throw new Error('服务端没有返回笔记')
             if (sameProject()) {
               if (typeof S.cache !== 'undefined') {

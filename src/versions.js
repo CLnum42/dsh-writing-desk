@@ -227,6 +227,21 @@ function chapterRestoreShape(node) {
   return out
 }
 
+/** 写回后的内容指纹：用于撤销 / 局部恢复前确认目标内容自那次写入后没有被继续编辑。 */
+export function chapterRestoreFingerprint(store, id, chapterId, scope = 'chapter') {
+  const hit = findChapter(store.getOutline(id), chapterId)
+  if (!hit) return ''
+  if (scope === 'plan') {
+    const n = hit.node
+    const planState = { plan: String(n.plan || ''), planDoc: n.planDoc && typeof n.planDoc === 'object' ? n.planDoc : null, gist: String(n.gist || ''), noteIds: Array.isArray(n.noteIds) ? n.noteIds : [] }
+    return createHash('sha256').update(JSON.stringify(planState)).digest('hex')
+  }
+  const shape = chapterRestoreShape(hit.node)
+  const doc = store.readChapterDoc(id, chapterId)
+  if (doc) shape.doc = doc
+  return createHash('sha256').update(JSON.stringify(shape)).digest('hex')
+}
+
 function replaceChapterNode(nodes, chapterId, nextNode) {
   return (Array.isArray(nodes) ? nodes : []).map(n => {
     if (!n || typeof n !== 'object') return n
@@ -260,6 +275,13 @@ export function restoreVersionPart(store, id, vid, opts = {}) {
     throw err
   }
   const curNode = curHit.node
+  if (opts && opts.expectedRestoreHash !== undefined && opts.expectedRestoreHash !== null) {
+    if (String(opts.expectedRestoreHash) !== chapterRestoreFingerprint(store, id, chapterId, scope)) {
+      const err = new HttpError(409, '当前内容在写入后已被修改，请重新确认后再恢复')
+      err.code = 'VERSION_RESTORE_CONFLICT'
+      throw err
+    }
+  }
   if (opts && opts.expectedDraftHash !== undefined && opts.expectedDraftHash !== null) {
     if (String(opts.expectedDraftHash) !== draftFingerprint(curNode.draft || '')) {
       const err = new HttpError(409, '当前章节内容已被改动，请重新载入版本对比后再恢复')

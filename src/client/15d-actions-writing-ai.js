@@ -386,6 +386,21 @@
       task.status = 'applying'
       task.error = ''
       renderAiWritingPanel()
+      try {
+        // 写前先把本地未保存的正文 / 笔记落盘：否则服务端快照不含这些修改，写回成功后再刷新会静默覆盖；
+        // 落盘改变了目标指纹时apply会返回 TARGET_STALE，让用户重新生成预览，同样不会丢本地修改。
+        if (!(await flushSave()) || !(await flushLibDetailNote())) {
+          task.status = 'done'
+          task.error = '当前修改尚未保存成功，已取消 AI 写入'
+          if (S.transient.aiwTask === task) { renderAiWritingPanel(); toast(task.error, 'err') }
+          return
+        }
+      } catch (err) {
+        task.status = 'done'
+        task.error = (err && err.message) || String(err)
+        if (S.transient.aiwTask === task) { renderAiWritingPanel(); toast(task.error, 'err') }
+        return
+      }
       const payload = () => ({
         actionId: task.actionId, target: task.target, targetFingerprint: task.targetFingerprint,
         text: task.text, applyMode: mode,
@@ -409,8 +424,8 @@
         task.undo = r.undo || null
         task.result = r.result || null
         task.targetFingerprint = ''
-        await aiwReloadProjectData(task.target, r)
-        toast('AI 写作内容已写入，可在面板里撤销', 'ok', { duration: 9000, action: { label: '撤销', onClick: () => { try { void aiwUndo() } catch { /* ignore */ } } } })
+        const kept = await aiwReloadProjectData(task.target, r)
+        toast(kept ? 'AI 写作内容已写入；写入期间继续编辑的内容已保留，稍后保存时会提示冲突' : 'AI 写作内容已写入，可在面板里撤销', kept ? 'warn' : 'ok', { duration: 9000, action: { label: '撤销', onClick: () => { try { void aiwUndo() } catch { /* ignore */ } } } })
         if (S.transient.aiwTask === task) renderAiWritingPanel()
       } catch (err) {
         const current = S.transient.aiwTask === task
@@ -431,13 +446,20 @@
     async function aiwReloadProjectData(target, result) {
       const pid = S.data.project.id
       const noteId = target && (target.kind === 'note' || target.sourceKind === 'note') ? target.targetId : ''
+      let kept = false
       try {
         if (noteId) {
           const r = await api(`/projects/${pid}/notes?summary=1`)
           setNotesData(r.notes || [])
           const st = S.transient.libDetailState
-          if (st && st.kind === 'note' && (st.id === noteId || (result && result.updated && result.updated.id === st.id))) await reloadLibDetailNoteFromServer()
+          const stTarget = !!(st && st.kind === 'note' && (st.id === noteId || (result && result.updated && result.updated.id === st.id)))
+          // 写入请求在途时用户又继续编辑了同一条笔记 / 正在新建：保留本地草稿与旧保存基线，下次保存交给冲突流程处理。
+          if (stTarget && (st.dirty || st.isNew || st.saving)) kept = true
+          else if (stTarget) await reloadLibDetailNoteFromServer()
           else refreshRegions(['lib', 'materials'])
+        } else if (outlineHasPendingChanges()) {
+          // 写入在途期间本地又改了正文 / 规划：不拿服务端 GET 结果整棵覆盖，也不推进本地基线，避免下一次保存静默盖掉 AI 结果。
+          kept = true
         } else {
           const outline = await api(`/projects/${pid}/outline`)
           // AI 写回会替换整棵大纲（正文 / 规划都可能变）：先释放已挂载的富文本实例，
@@ -453,6 +475,7 @@
       } catch (e) {
         toast('写入已成功，但刷新页面数据失败：' + (e.message || e), 'warn')
       }
+      return kept
     }
 
     async function aiwUndo() {
@@ -462,25 +485,41 @@
       const pid = S.data.project.id
       task.status = 'undoing'
       renderAiWritingPanel()
+      const abortUndo = async msg => {
+        task.status = 'applied'
+        toast(msg, 'err')
+        renderAiWritingPanel()
+      }
       try {
         if (undo.kind === 'history') {
-          await restoreNoteHistoryRequest(pid, undo.noteId, undo.entryId)
+          if (!(await flushLibDetailNote())) { await abortUndo('当前笔记尚未保存成功，已取消撤销'); return }
+          await restoreNoteHistoryRequest(pid, undo.noteId, undo.entryId, undo.afterUpdatedAt ? { baseUpdatedAt: undo.afterUpdatedAt } : {})
         } else if (undo.kind === 'version') {
-          const body = { chapterId: undo.chapterId, scope: undo.scope || 'chapter' }
+          if (!(await flushSave())) { await abortUndo('当前大纲尚未保存成功，已取消撤销'); return }
+          const body = { chapterId: undo.chapterId, scope: undo.scope || 'chapter', ...(undo.afterHash ? { expectedRestoreHash: undo.afterHash } : {}) }
           await api(`/projects/${pid}/versions/${encodeURIComponent(undo.versionId)}/restore-part`, { method: 'POST', body })
         } else if (undo.kind === 'trash') {
-          await api(`/projects/${pid}/notes/${encodeURIComponent(undo.noteId)}`, { method: 'DELETE' })
+          const del = base => api(`/projects/${pid}/notes/${encodeURIComponent(undo.noteId)}`, { method: 'DELETE', ...(base ? { body: { baseUpdatedAt: base } } : {}) })
+          try {
+            await del(undo.afterUpdatedAt || '')
+          } catch (e) {
+            if (!e || e.code !== 'NOTE_CONFLICT') throw e
+            const ok = await confirmDialog({ title: '确认撤销 AI 新建笔记', message: '这条 AI 新建的笔记在写入后又被编辑过，继续撤销会删除整条笔记（删除后可在回收站找回）。', confirmText: '仍然删除', cancelText: '保留笔记', danger: true })
+            if (!ok) { task.status = 'applied'; renderAiWritingPanel(); return }
+            await del('')
+          }
         } else if (undo.kind === 'new_chapter') {
+          if (!(await flushSave())) { await abortUndo('当前大纲尚未保存成功，已取消撤销'); return }
           const o = await api(`/projects/${pid}/outline`)
           const strip = nodes => (Array.isArray(nodes) ? nodes : []).filter(n => n && n.id !== undo.chapterId).map(n => ({ ...n, children: strip(n.children) }))
           const chapters = strip(o.chapters || [])
           const r = await api(`/projects/${pid}/outline`, { method: 'PUT', body: { chapters: outlineStructureNodes(chapters), baseRevision: o.revision } })
           if (r && typeof r.revision === 'number') S.data.outlineRevision = r.revision
         }
+        const kept = await aiwReloadProjectData(task.target, { updated: undo })
         task.undo = null
         task.status = 'undone'
-        await aiwReloadProjectData(task.target, { updated: undo })
-        toast('已撤销这次 AI 写入', 'ok')
+        toast(kept ? '已撤销这次 AI 写入；你在此期间继续编辑的内容仍保留，稍后保存时会提示冲突' : '已撤销这次 AI 写入', kept ? 'warn' : 'ok')
         renderAiWritingPanel()
       } catch (e) {
         task.status = 'applied'

@@ -69,10 +69,16 @@ export function createVersionHandlers(shared) {
       return { version: snap }
     },
 
-    async restoreVersion(id, vid) {
+    async restoreVersion(id, vid, body) {
       const out = await store.withProject(id, async () => {
         const project = mustWritableProject(id)
         if (!/^[\w-]+$/.test(vid)) throw new HttpError(400, '无效的版本 ID')
+        const expectedRevision = body && body.expectedRevision !== undefined && body.expectedRevision !== null ? Number(body.expectedRevision) : null
+        if (expectedRevision !== null && (expectedRevision !== expectedRevision || (Number(project.outlineRevision) || 0) !== expectedRevision)) {
+          const err = new HttpError(409, '项目内容在确认后已发生变化，已取消恢复；请重新确认后再试')
+          err.code = 'VERSION_RESTORE_CONFLICT'
+          throw err
+        }
         const snap = store.getVersionSnapshot(id, vid)
         if (!snap) throw new HttpError(404, '版本不存在')
         createSnapshot(store, id, { reason: 'before-restore' })

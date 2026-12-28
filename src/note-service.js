@@ -100,6 +100,11 @@ export async function suggestNoteClassification(store, ctx, project, id, body, g
 
 /** 新建笔记记录（调用方已在 withProject 内并校验可写）。 */
 export function createNoteRecord(store, id, body) {
+  const clientRequestId = str(body && body.clientRequestId).trim().slice(0, 120)
+  if (clientRequestId) {
+    const existing = store.getNotes(id).find(n => n && n.clientRequestId === clientRequestId)
+    if (existing) return { note: existing, replayed: true }
+  }
   const now = new Date().toISOString()
   const rich = body && body.doc !== undefined && body.doc !== null
   const doc = rich ? richDocFromPayload(body.doc, body.content) : null
@@ -138,6 +143,7 @@ export function createNoteRecord(store, id, body) {
     source: aiSource,
     ...(typeof body?.fromAnnotationId === 'string' && body.fromAnnotationId.trim() ? { fromAnnotationId: body.fromAnnotationId.trim() } : {}),
     ...(typeof body?.writingAiRequestId === 'string' && body.writingAiRequestId.trim() ? { writingAiRequestId: body.writingAiRequestId.trim() } : {}),
+    ...(clientRequestId ? { clientRequestId } : {}),
     createdAt: now,
     updatedAt: now,
     processedAt: null,

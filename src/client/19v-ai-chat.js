@@ -49,7 +49,15 @@
       if (appPref('aiRetainChats', true) === false) return Promise.resolve()
       const snapshot = aiThreadPersistSnapshot(thread)
       const prior = S.cache.aiThreadSaveChains.get(key) || Promise.resolve()
-      const next = prior.catch(() => {}).then(() => saveAssistantThreadRequest(pid, key, snapshot)).then(() => { S.transient.aiHistorySaveWarned = false }).catch(err => {
+      const next = prior.catch(() => {}).then(() => {
+        // 上次成功保存到第几条：只把其后的本地新增交给服务端，避免多窗口整线程互相覆盖。
+        const saved = Number.isInteger(thread.persistedCount) && thread.persistedCount >= 0 ? thread.persistedCount : 0
+        snapshot.baseCount = Math.min(saved, snapshot.messages.length)
+        return saveAssistantThreadRequest(pid, key, snapshot).then(() => {
+          thread.persistedCount = snapshot.messages.length
+          S.transient.aiHistorySaveWarned = false
+        })
+      }).catch(err => {
         if (!S.transient.aiHistorySaveWarned) {
           S.transient.aiHistorySaveWarned = true
           try { toast('AI 对话历史保存失败：' + ((err && err.message) || '未知错误'), 'warn') } catch { /* ignore */ }
@@ -79,6 +87,7 @@
           streaming: false,
           controller: null,
           draftText: '',
+          persistedCount: messages.length,
           include: { ...aiDrawerDefaultInclude(), ...((item.include && typeof item.include === 'object') ? item.include : {}) },
         })
       }
@@ -106,7 +115,7 @@
       const k = scope && scope.key ? scope.key : ''
       let t = S.cache.aiThreads.get(k)
       if (!t) {
-        t = { messages: [], sources: [], error: '', streaming: false, controller: null, draftText: '', include: aiDrawerDefaultInclude() }
+        t = { messages: [], sources: [], error: '', streaming: false, controller: null, draftText: '', persistedCount: 0, include: aiDrawerDefaultInclude() }
         S.cache.aiThreads.set(k, t)
       } else {
         if (!t.include || typeof t.include !== 'object') t.include = aiDrawerDefaultInclude()

@@ -461,6 +461,7 @@
         }
       }
       const sourceChapterId = p.chapterId
+      let undoRevision = null
       try { await flushSave() } catch { /* ignore */ }
       try {
         // 等 flushSave / 引用确认期间，章节可能已被恢复、导入替换或换了项目：节点必须是当前大纲里的同一个对象
@@ -484,7 +485,7 @@
         const hitNow = findChapter(S.data.outline, sourceChapterId)
         if (!hitNow || hitNow.node !== node || !S.data.project) { toast('应用前章节已发生变化，未写入；请重新生成预览后再应用', 'warn'); return }
         const cur = String(node.draft || '')
-        const undoToast = () => ({ duration: 9000, action: { label: '撤销', onClick: () => { undoAiApply(snapshotId, sourceChapterId) } } })
+        const undoToast = () => ({ duration: 9000, action: { label: '撤销', onClick: () => { undoAiApply(snapshotId, sourceChapterId, undoRevision) } } })
         if (how === 'newChapter') {
           const suffix = isRevise ? '修订稿' : p.mode === 'continue' ? '续写' : 'AI 稿'
           const created = newChapter(`${node.title}（${suffix}）`)
@@ -494,6 +495,7 @@
           S.transient.preview = null
           S.transient.sel = null
           await saveOutlineNow()
+          if (typeof S.data.outlineRevision === 'number') undoRevision = S.data.outlineRevision
           refreshChapterView()
           refreshRichCitationsInDom()
           try { syncRichToolbarForChapter(created.id) } catch { /* ignore */ }
@@ -542,6 +544,7 @@
         S.transient.preview = null
         S.transient.sel = null
         await saveOutlineNow()
+        if (typeof S.data.outlineRevision === 'number') undoRevision = S.data.outlineRevision
         refreshChapterView()
         refreshRichCitationsInDom()
         try { S.transient.activeRichBodyId = node.id; syncRichToolbarForChapter(node.id) } catch { /* ignore */ }
@@ -564,36 +567,6 @@
       const snap = await api(`/projects/${S.data.project.id}/versions`, { method: 'POST', body: { reason: 'before-links' } })
       S.data.versions = snap.versions || S.data.versions
       return (snap.version && snap.version.id) || null
-    }
-
-    async function undoAiApply(snapshotId, sourceChapterId) {
-      if (!snapshotId || !S.data.project) return
-      try {
-        // 撤销会整份替换大纲：先把待保存的本地修改落盘，保存失败就中止，避免覆盖未保存内容
-        if (!(await flushSave())) { toast('当前修改尚未保存成功，已取消撤销', 'err'); return }
-        const r = await api(`/projects/${S.data.project.id}/versions/${snapshotId}/restore`, { method: 'POST', body: {} })
-        // 版本恢复会换掉整棵大纲；先释放正在编辑的 ProseMirror 实例，重绘后才会按恢复后的章节重新挂载，
-        // 否则界面仍停在撤销前的文字、后续输入写进旧节点丢失。
-        releaseLiveRichChapterEditors()
-        setOutlineData(r.chapters || S.data.outline)
-        clearWordCountCache()
-        markOutlineSynced()
-        if (typeof r.revision === 'number') S.data.outlineRevision = r.revision
-        S.data.versions = r.versions || S.data.versions
-        S.transient.preview = null
-        S.transient.sel = null
-        setSaveState('saved')
-        const flat = flatten(S.data.outline)
-        if (sourceChapterId && findChapter(S.data.outline, sourceChapterId)) S.ui.selectedChapterId = sourceChapterId
-        else if (!S.ui.selectedChapterId || !findChapter(S.data.outline, S.ui.selectedChapterId)) S.ui.selectedChapterId = flat.length ? flat[0].node.id : null
-        refreshChapterView()
-        if (S.ui.mode === 'library' && S.ui.noteView === 'board') { try { boardRefresh() } catch { /* ignore */ } }
-        { try { boardPlanPaintChrome() } catch { /* ignore */ } }
-        refreshRichCitationsInDom()
-        toast('已撤销本次 AI 修改，恢复到应用前状态')
-      } catch (e) {
-        toast('撤销失败：' + (e && e.message ? e.message : String(e)), 'err')
-      }
     }
 
     /* ── 本节 AI 检查（只读审稿）：从 ✦ AI 浮层进入，问题列表可定位、可转成修订预览 ── */

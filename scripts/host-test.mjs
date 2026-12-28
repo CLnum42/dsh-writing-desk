@@ -483,10 +483,14 @@ console.log('revise text len', rev.text.length)
   if (!pvStart || !pvStart.targetFingerprint || !Array.isArray(pvStart.applyOptions) || !pvStart.applyOptions.includes('append') || pvStart.outputKind !== 'markdown') throw new Error('writing-ai start 事件缺字段：' + JSON.stringify(pvStart))
   if (!pvEvents.some(e => e.type === 'delta') || !pvDone || pvDone.text !== '统一 AI 写作模拟结果。') throw new Error('writing-ai preview 流式回包不对：' + JSON.stringify(pvEvents))
   const applied = await J('POST', `/projects/${pid}/writing-ai/apply`, { actionId: 'note.polish', target, targetFingerprint: pvStart.targetFingerprint, text: pvDone.text, applyMode: 'append' })
-  if (!applied.applied || !applied.undo || applied.undo.kind !== 'history' || applied.undo.noteId !== nid || !applied.undo.entryId) throw new Error('writing-ai apply 回包不对：' + JSON.stringify(applied))
+  if (!applied.applied || !applied.undo || applied.undo.kind !== 'history' || applied.undo.noteId !== nid || !applied.undo.entryId || !applied.undo.afterUpdatedAt) throw new Error('writing-ai apply 回包不对：' + JSON.stringify(applied))
   const noteAfter = await J('GET', `/projects/${pid}/notes/${nid}`)
   if (!String(noteAfter.note.content).includes('这是笔记内容') || !String(noteAfter.note.content).includes('统一 AI 写作模拟结果')) throw new Error('writing-ai 追加写回失败：' + JSON.stringify(noteAfter.note.content))
-  const undone = await J('POST', `/projects/${pid}/history/notes/${nid}/restore`, { entryId: applied.undo.entryId })
+  if (applied.undo.afterUpdatedAt !== noteAfter.note.updatedAt) throw new Error('writing-ai undo 基线应等于写后 updatedAt：' + JSON.stringify([applied.undo.afterUpdatedAt, noteAfter.note.updatedAt]))
+  const staleUndoRes = await fetch(`${base}/projects/${pid}/history/notes/${nid}/restore`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ entryId: applied.undo.entryId, baseUpdatedAt: 'stale-updated-at' }) })
+  const staleUndoBody = await staleUndoRes.json()
+  if (staleUndoRes.status !== 409 || staleUndoBody.code !== 'NOTE_CONFLICT' || !String((await J('GET', `/projects/${pid}/notes/${nid}`)).note.content).includes('统一 AI 写作模拟结果')) throw new Error('笔记恢复基线过期应 409 NOTE_CONFLICT 且不改内容：' + staleUndoRes.status + ' ' + JSON.stringify(staleUndoBody))
+  const undone = await J('POST', `/projects/${pid}/history/notes/${nid}/restore`, { entryId: applied.undo.entryId, baseUpdatedAt: applied.undo.afterUpdatedAt })
   const noteBack = await J('GET', `/projects/${pid}/notes/${nid}`)
   if (String(noteBack.note.content).includes('统一 AI 写作模拟结果')) throw new Error('writing-ai 撤销失败：' + JSON.stringify(noteBack.note.content))
   const staleApply = await fetch(`${base}/projects/${pid}/writing-ai/apply`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ actionId: 'note.polish', target, targetFingerprint: 'stale-fp', text: 'x', applyMode: 'append' }) })
@@ -761,6 +765,9 @@ console.log('raw-upload docx', upDocxRes.status, upDocx.file.kind, 'hasText', up
   const madeTxt = await J('POST', `/projects/${pid}/notes/from-file`, { fileId: upTxt.file.id })
   const txtNote = madeTxt.note
   if (!txtNote || txtNote.title !== '草稿' || !txtNote.content.includes('第一行') || !txtNote.content.includes('第二行：测试文本内容') || txtNote.source.kind !== 'local-file' || txtNote.source.fileKind !== 'txt') throw new Error('from-file txt note wrong: ' + JSON.stringify(txtNote).slice(0, 300))
+  const madeTxtAgain = await J('POST', `/projects/${pid}/notes/from-file`, { fileId: upTxt.file.id })
+  const afterTxtAgain = (await J('GET', `/projects/${pid}/notes?summary=1`)).notes
+  if (madeTxtAgain.note.id !== txtNote.id || madeTxtAgain.replayed !== true || afterTxtAgain.length !== beforeNotes + 2) throw new Error('from-file 重试应对同一 fileId 幂等返回原笔记：' + JSON.stringify({ first: txtNote.id, again: madeTxtAgain, count: afterTxtAgain.length - beforeNotes }))
   // 批次 5 #12：带文字层的 PDF → 笔记；无文字层（扫描版）PDF → 400 并提示粘贴摘录
   {
     const pdfText = 'Local PDF note for writing desk'
@@ -5069,6 +5076,34 @@ if (typeof process.getuid === 'function' && process.getuid() !== 0) {
   const chkApi = await fetch(`${base}/projects/${pAnn.id}/annotations/sync/check`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ itemKeys: ['ITEMA'] }) })
   if (chkApi.status !== 200) throw new Error('annotations/sync/check 应返回 200：' + chkApi.status)
   console.log('annotation notes migration / sync / cleanup / seen / api ok')
+}
+// —— 分布式状态一致性修复（SYNC-3/8/9）：版本恢复 revision 基线、新建笔记幂等、新建项目幂等、删除基线 ——
+{
+  const pReq1 = await J('POST', '/projects', { name: 'SYNC-9 幂等创建项目', zotero: { mode: 'none' }, requestId: 'sync-req-project-1' })
+  const pReq2 = await J('POST', '/projects', { name: 'SYNC-9 幂等创建项目', zotero: { mode: 'none' }, requestId: 'sync-req-project-1' })
+  const listed = (await J('GET', '/projects')).projects.filter(p => p.name === 'SYNC-9 幂等创建项目')
+  if (pReq1.project.id !== pReq2.project.id || pReq2.replayed !== true || listed.length !== 1) throw new Error('新建项目 requestId 重试应返回同一项目且不重复创建：' + JSON.stringify({ a: pReq1.project.id, b: pReq2.project.id, listed: listed.length }))
+  const reqPid = pReq1.project.id
+  const nc1 = await J('POST', `/projects/${reqPid}/notes`, { title: '幂等笔记', content: '第一版', clientRequestId: 'sync-note-1' })
+  const nc2 = await J('POST', `/projects/${reqPid}/notes`, { title: '幂等笔记', content: '第一版', clientRequestId: 'sync-note-1' })
+  const ncList = (await J('GET', `/projects/${reqPid}/notes?summary=1`)).notes
+  if (nc1.note.id !== nc2.note.id || nc2.replayed !== true || ncList.length !== 1) throw new Error('新建笔记 clientRequestId 重试应幂等返回原笔记：' + JSON.stringify({ a: nc1, b: nc2, count: ncList.length }))
+  const delBad = await fetch(`${base}/projects/${reqPid}/notes/${nc1.note.id}`, { method: 'DELETE', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ baseUpdatedAt: 'stale' }) })
+  const delBadBody = await delBad.json()
+  if (delBad.status !== 409 || delBadBody.code !== 'NOTE_CONFLICT' || (await J('GET', `/projects/${reqPid}/notes/${nc1.note.id}`)).note.id !== nc1.note.id) throw new Error('删除笔记基线过期应 409 NOTE_CONFLICT 且保留笔记：' + delBad.status + ' ' + JSON.stringify(delBadBody))
+
+  const vp = (await J('POST', '/projects', { name: 'SYNC-3 整书恢复基线', zotero: { mode: 'none' } })).project.id
+  const outV1 = await J('PUT', `/projects/${vp}/outline`, { chapters: [{ title: '基线章', draft: '一稿正文' }] })
+  const vch = outV1.chapters[0].id
+  const vSnap = await J('POST', `/projects/${vp}/versions`, { label: '一稿', reason: 'manual' })
+  const outV2 = await J('PUT', `/projects/${vp}/outline`, { chapters: [{ id: vch, title: '基线章', draft: '二稿正文' }] })
+  const staleRev = await fetch(`${base}/projects/${vp}/versions/${vSnap.version.id}/restore`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ expectedRevision: Math.max(0, (outV2.revision || 0) - 1) }) })
+  const staleRevBody = await staleRev.json()
+  const stillV2 = (await J('GET', `/projects/${vp}/outline`)).chapters.find(c => c.id === vch)
+  if (staleRev.status !== 409 || staleRevBody.code !== 'VERSION_RESTORE_CONFLICT' || stillV2.draft !== '二稿正文') throw new Error('整书恢复 revision 过期应 409 VERSION_RESTORE_CONFLICT 且不改内容：' + staleRev.status + ' ' + JSON.stringify(staleRevBody))
+  const okRev = await J('POST', `/projects/${vp}/versions/${vSnap.version.id}/restore`, { expectedRevision: outV2.revision })
+  if (okRev.chapters.find(c => c.id === vch).draft !== '一稿正文') throw new Error('整书恢复 revision 匹配时应正常恢复：' + JSON.stringify(okRev.chapters))
+  console.log('SYNC-3/8/9 restore revision / create idempotency / delete baseline ok')
 }
 server.close()
 console.log('ALL OK')

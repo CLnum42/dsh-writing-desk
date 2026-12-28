@@ -3,7 +3,7 @@ import { str } from './util.js'
 import { genId } from './store.js'
 import { makeChapter, countWords } from './outline.js'
 import { createNoteRecord } from './note-service.js'
-import { createSnapshot } from './versions.js'
+import { createSnapshot, chapterRestoreFingerprint } from './versions.js'
 import { RICH_DOC_VERSION, markdownToRichDoc, richDocToPlainText } from './shared/rich-text.js'
 import { WRITING_AI_APPLY_LABELS, writingAiAction } from './shared/writing-ai-actions.js'
 import {
@@ -86,7 +86,7 @@ function noteStandardApply({ store, history, id, state, owner, target, action, t
         return {
           updated: { id: existing.id, title: existing.title, updatedAt: existing.updatedAt, createdAt: existing.createdAt },
           result: { wordCount: countWords(text), citationDelta: citationDelta(beforeCompare, afterCompare, store.getEffectiveRefs(id)), structureDelta: structureDelta(beforeCompare, null, afterCompare, null) },
-          undo: { kind: 'trash', noteId: existing.id },
+          undo: { kind: 'trash', noteId: existing.id, afterUpdatedAt: existing.updatedAt || '' },
           replayed: true,
         }
       }
@@ -97,7 +97,7 @@ function noteStandardApply({ store, history, id, state, owner, target, action, t
     return {
       updated: { id: fresh.id, title: fresh.title, updatedAt: fresh.updatedAt, createdAt: fresh.createdAt },
       result: { wordCount: countWords(text), citationDelta: citationDelta(beforeCompare, afterCompare, store.getEffectiveRefs(id)), structureDelta: structureDelta(beforeCompare, null, afterCompare, null) },
-      undo: { kind: 'trash', noteId: fresh.id },
+      undo: { kind: 'trash', noteId: fresh.id, afterUpdatedAt: fresh.updatedAt || '' },
     }
   }
   const nextText = afterValueForState(state, text, applyMode)
@@ -131,7 +131,7 @@ function noteStandardApply({ store, history, id, state, owner, target, action, t
   return {
     updated: { id: fresh.id, title: fresh.title, updatedAt: fresh.updatedAt },
     result: { wordCount: countWords(nextText), replacement: { start: state.kind === 'selection' ? state.range.start : 0, length: text.length }, citationDelta: citationDelta(beforeCompare, afterCompare, store.getEffectiveRefs(id)), structureDelta: sDelta },
-    undo: { kind: 'history', noteId, entryId: entry.entryId },
+    undo: { kind: 'history', noteId, entryId: entry.entryId, afterUpdatedAt: fresh.updatedAt || '' },
   }
 }
 
@@ -157,7 +157,7 @@ function planApply({ store, id, state, owner, text, applyMode, beforeCompare, af
   return {
     updated: { chapterId: cid, revision: project.outlineRevision },
     result: { wordCount: countWords(nextText), citationDelta: citationDelta(beforeCompare, afterCompare, store.getEffectiveRefs(id)), structureDelta: sDelta },
-    undo: { kind: 'version', versionId: snap.id, chapterId: cid, scope: 'plan' },
+    undo: { kind: 'version', versionId: snap.id, chapterId: cid, scope: 'plan', afterHash: chapterRestoreFingerprint(store, id, cid, 'plan') },
   }
 }
 
@@ -197,7 +197,7 @@ function chapterApply({ store, id, state, owner, text, applyMode, beforeCompare,
   return {
     updated: { chapterId: cid, revision: project.outlineRevision },
     result: { wordCount: countWords(nextText), citationDelta: citationDelta(beforeCompare, afterCompare, store.getEffectiveRefs(id)), structureDelta: sDelta },
-    undo: { kind: 'version', versionId: snap.id, chapterId: cid, scope: 'chapter' },
+    undo: { kind: 'version', versionId: snap.id, chapterId: cid, scope: 'chapter', afterHash: chapterRestoreFingerprint(store, id, cid, 'chapter') },
   }
 }
 

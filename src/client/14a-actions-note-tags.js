@@ -41,7 +41,7 @@
         if (dropped) collapsed++
         try {
           if (!S.data.project || S.data.project.id !== pid) { failed++; lastError = '项目已切换'; break }
-          const r = await api(`/projects/${pid}/notes/${n.id}`, { method: 'PUT', body: { tags: next } })
+          const r = await api(`/projects/${pid}/notes/${n.id}`, { method: 'PUT', body: { tags: next, ...(n.updatedAt ? { baseUpdatedAt: n.updatedAt } : {}) } })
           // 请求在途时换了项目 / 退回首页：旧项目回包不能写进新项目的笔记列表与详情
           if (!S.data.project || S.data.project.id !== pid) { failed++; lastError = '项目已切换'; break }
           const updated = r && r.note ? r.note : null

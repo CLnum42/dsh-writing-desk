@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { HttpError } from './http.js'
 import { genId } from './store.js'
 import { str, sanitizeAiText } from './util.js'
@@ -14,6 +15,14 @@ const ROOT_COLLECTION_NAME = '写作项目'
 export async function createProjectRecord(store, zotero, body) {
   const projectName = str(body.name).trim()
   if (!projectName) throw new HttpError(400, '请填写项目名称')
+  // 同一个新建弹窗的重试带同一个 requestId：确定性项目 ID 让「服务端已创建但响应丢失」的重试直接返回原项目，
+  // 不会重复建项目，也不会再去 Zotero 建同名集合。
+  const requestId = str(body.requestId).trim().slice(0, 120)
+  const projectId = requestId ? `p_${createHash('sha1').update(requestId).digest('hex').slice(0, 12)}` : genId('p')
+  if (requestId) {
+    const existing = store.getProject(projectId)
+    if (existing) return { project: existing, refs: store.getEffectiveRefs(projectId) || [], warning: '', replayed: true }
+  }
   const zBody = body.zotero || {}
   const mode = zBody.mode === 'existing' ? 'existing' : (zBody.mode === 'none' ? 'none' : 'new')
   let libraryID = null
@@ -47,7 +56,7 @@ export async function createProjectRecord(store, zotero, body) {
   }
   const now = new Date().toISOString()
   const project = {
-    id: genId('p'),
+    id: projectId,
     name: projectName,
     // 文稿题目：创建时默认与项目名称一致，之后在章节大纲顶部独立编辑，不反向改项目名称
     docTitle: str(body.docTitle).trim() || projectName,

@@ -41,7 +41,7 @@ function load({ onFetch, apiImpl } = {}) {
     cache: { noteFull: {} },
   }
   const toasts = []
-  const calls = { api: [], fetch: [], closeModal: 0, setSeg: [], refreshChapterView: 0, dismissed: 0 }
+  const calls = { api: [], apiOpts: [], fetch: [], closeModal: 0, setSeg: [], refreshChapterView: 0, dismissed: 0, cancel: null }
   const progress = { update() {}, finish() {}, dismiss() { calls.dismissed++ } }
   const fetchStub = async (url, opts) => {
     calls.fetch.push(String(url))
@@ -55,6 +55,7 @@ function load({ onFetch, apiImpl } = {}) {
   }
   const apiStub = async (p, o = {}) => {
     calls.api.push((o.method || 'GET') + ' ' + p)
+    calls.apiOpts.push({ path: p, opts: o })
     if (apiImpl) return apiImpl(p, o, S, calls)
     return { ok: true }
   }
@@ -68,7 +69,7 @@ function load({ onFetch, apiImpl } = {}) {
     apiStub,
     fetchStub,
     (msg, kind, opts) => { toasts.push({ msg, kind, opts }) },
-    () => progress,
+    opts => { calls.cancel = opts && opts.onCancel; return progress },
     notes => { S.data.notes = notes },
     () => 'notes',
     seg => { calls.setSeg.push(seg) },
@@ -148,6 +149,33 @@ function load({ onFetch, apiImpl } = {}) {
     calls.closeModal === 1 && calls.setSeg.includes('inbox') && S.ui.noteScope === 'inbox'
       && toasts.some(t => String(t.msg).includes('已导入 1 条笔记')),
     { calls, ui: S.ui, toasts })
+  const fromFileCall = calls.apiOpts.find(x => x.path.includes('/notes/from-file'))
+  check('同项目导入：转笔记请求带 AbortSignal（取消能传到请求层）',
+    !!(fromFileCall && fromFileCall.opts.signal && typeof fromFileCall.opts.signal.aborted === 'boolean'), fromFileCall)
+}
+
+/* ── 上传返回时已取消：不再发 from-file 创建笔记（服务端另有同文件幂等兜底） ── */
+{
+  let cancelledTriggered = false
+  const p1Notes = [{ id: 'n0', title: '旧笔记' }]
+  const { S, q, calls } = load({
+    onFetch: async () => {
+      // 上传响应刚回来、worker 继续之前用户点了取消
+      if (!cancelledTriggered && calls.cancel) { cancelledTriggered = true; calls.cancel() }
+    },
+    apiImpl: async (p) => {
+      if (p.includes('/notes?summary=1')) return { notes: p1Notes.slice() }
+      if (p.includes('/files')) return { files: [] }
+      return { note: { id: 'should_not_create', title: '不应创建' } }
+    },
+  })
+  await q.importFileList([makeFile('cancel.txt')], false)
+  check('上传返回时已取消：不调用 from-file / from-image 创建笔记',
+    calls.fetch.length === 1 && !calls.api.some(x => x.includes('/notes/from-file') || x.includes('/notes/from-image')),
+    { fetch: calls.fetch, api: calls.api })
+  check('上传返回时已取消：提示已取消且不把笔记加进列表',
+    S.transient._importingFiles === false && S.data.notes.length === 1 && calls.cancel !== null,
+    { notes: S.data.notes, transient: S.transient })
 }
 
 if (fails) {

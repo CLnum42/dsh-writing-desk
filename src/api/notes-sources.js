@@ -31,6 +31,11 @@ export function createNoteZoteroHandlers(shared) {
     const file = store.getFiles(id).find(f => f.id === fid)
     if (!file) throw new HttpError(404, '文件不存在')
     spec.check(file)
+    const source = spec.source(file)
+    const notes = store.getNotes(id)
+    // 上传成功后网络响应丢失 / 重复点击重试时，同一资料文件只转出一条笔记。
+    const existing = notes.find(n => n && n.source && n.source.kind === source.kind && n.source.fileId === fid)
+    if (existing) return { note: existing, replayed: true }
     const content = spec.content ? spec.content(file, fid) : ''
     const now = new Date().toISOString()
     const baseName = String(file.name || spec.fallbackTitle || '').replace(/\.[^.]+$/, '').trim() || spec.fallbackTitle
@@ -40,12 +45,11 @@ export function createNoteZoteroHandlers(shared) {
       content,
       kind: spec.kind,
       tags: [],
-      source: spec.source(file),
+      source,
       createdAt: now,
       updatedAt: now,
       processedAt: null,
     }
-    const notes = store.getNotes(id)
     notes.push(note)
     store.saveNotes(id, notes)
     store.touchProject(id)

@@ -98,12 +98,18 @@ export function createNoteHandlers(shared) {
       })
     },
 
-    async deleteNote(id, nid) {
+    async deleteNote(id, nid, body) {
       return store.withProject(id, async () => {
         mustWritableProject(id)
         const notes = store.getNotes(id)
         const removedNote = notes.find(n => n.id === nid)
         if (!removedNote) throw new HttpError(404, '笔记不存在')
+        const baseUpdatedAt = body && body.baseUpdatedAt !== undefined && body.baseUpdatedAt !== null ? String(body.baseUpdatedAt) : ''
+        if (baseUpdatedAt && baseUpdatedAt !== String(removedNote.updatedAt || '')) {
+          const err = new HttpError(409, '这条笔记在写入后已被修改，已取消删除；请确认后再试')
+          err.code = 'NOTE_CONFLICT'
+          throw err
+        }
         trash.backupNote(id, removedNote)
         const next = notes.filter(n => n.id !== nid)
         store.saveNotes(id, next)

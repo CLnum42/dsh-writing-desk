@@ -173,9 +173,17 @@ export function createAssistantHandlers(shared) {
       if (!Array.isArray(b.messages)) throw new HttpError(400, 'messages 必须是数组')
       return store.withProject(id, async () => {
         const current = normalizeAiThreads(store.getAiThreads(id))
+        const prevThread = current.threads.find(t => t.key === scopeKey)
+        let messages = b.messages
+        // 同一线程被多窗口同时打开时：按发起端上次已保存的消息数，只追加本地新增，保留别端已写入的消息。
+        // 空数组仍表示用户明确清空该线程；未带 baseCount 的旧调用保持整线程覆盖。
+        if (Array.isArray(b.messages) && b.messages.length && Number.isInteger(b.baseCount) && b.baseCount >= 0 && prevThread) {
+          const base = Math.min(b.baseCount, b.messages.length)
+          if (prevThread.messages.length > base) messages = [...prevThread.messages, ...b.messages.slice(base)]
+        }
         const next = upsertAiThread(current, {
           key: scopeKey,
-          messages: b.messages,
+          messages,
           include: b.include,
           updatedAt: new Date().toISOString(),
         })

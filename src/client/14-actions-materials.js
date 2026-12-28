@@ -541,7 +541,7 @@
                   const same = next.length === cur.length && next.every(t => cur.includes(t))
                   if (same) { done++; continue }
                   try {
-                    const r = await api(`/projects/${S.data.project.id}/notes/${n.id}`, { method: 'PUT', body: { tags: next } })
+                    const r = await api(`/projects/${S.data.project.id}/notes/${n.id}`, { method: 'PUT', body: { tags: next, ...(n.updatedAt ? { baseUpdatedAt: n.updatedAt } : {}) } })
                     const updated = r && r.note ? r.note : null
                     if (updated) {
                       replaceNoteSummary(n.id, updated)

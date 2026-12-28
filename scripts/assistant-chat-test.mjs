@@ -358,6 +358,17 @@ try {
     const badMessages = await J('PUT', `/projects/${pid}/assistant/threads`, { key: threadKey, messages: 'bad' })
     const missingProject = await J('PUT', '/projects/no-such-id/assistant/threads', { key: threadKey, messages: [] })
     check('对话历史校验：跨项目 key / 非数组 messages 400，未知项目 404', wrongKey.status === 400 && badMessages.status === 400 && missingProject.status === 404, JSON.stringify({ wrongKey: wrongKey.status, badMessages: badMessages.status, missingProject: missingProject.status }))
+
+    // 多窗口同线程：带 baseCount 时只追加本地新增，不整线程覆盖别端消息
+    const mergeKey = `${pid}::chapter::ch2`
+    await J('PUT', `/projects/${pid}/assistant/threads`, { key: mergeKey, baseCount: 0, messages: [{ role: 'user', content: '窗口A-1' }, { role: 'assistant', content: '窗口A-2' }] })
+    await J('PUT', `/projects/${pid}/assistant/threads`, { key: mergeKey, baseCount: 0, messages: [{ role: 'user', content: '窗口B-1' }, { role: 'assistant', content: '窗口B-2' }] })
+    await J('PUT', `/projects/${pid}/assistant/threads`, { key: mergeKey, baseCount: 2, messages: [{ role: 'user', content: '窗口A-1' }, { role: 'assistant', content: '窗口A-2' }, { role: 'user', content: '窗口A-3' }] })
+    const mergedThread = (await J('GET', `/projects/${pid}`)).json.assistantThreads.threads.find(t => t.key === 'chapter::ch2')
+    const mergedTexts = mergedThread ? mergedThread.messages.map(m => m.content).join('|') : ''
+    check('对话历史：baseCount 增量合并保留别端消息并只追加本地新增', mergedTexts === '窗口A-1|窗口A-2|窗口B-1|窗口B-2|窗口A-3', mergedTexts)
+    const clearedMerge = await J('PUT', `/projects/${pid}/assistant/threads`, { key: mergeKey, baseCount: 3, messages: [] })
+    check('对话历史：空 messages 即使带 baseCount 仍按用户主动清空处理', clearedMerge.status === 200 && clearedMerge.json.saved === false && !(await J('GET', `/projects/${pid}`)).json.assistantThreads.threads.some(t => t.key === 'chapter::ch2'))
   }
 
   /* E. 错误与校验 */

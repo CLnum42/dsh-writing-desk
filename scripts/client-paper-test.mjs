@@ -394,7 +394,8 @@ check('CRLF 换行也能切出 2 块', crlf.length === 2 && crlf[0].text === 'a\
   check('真机复核 1.2：撤销 AI 应用前先释放已挂载的富文本实例，重绘后按恢复内容重新挂载',
     /function releaseLiveRichChapterEditors\(/.test(read('19t-rich-editor.js'))
       && /for \(const en of Array\.from\(eds\.values\(\)\)\) \{ if \(en && en\.handle\) releaseRichEditorHandle\(en\.handle\) \}/.test(read('19t-rich-editor.js'))
-      && /releaseLiveRichChapterEditors\(\)/.test(read('15-actions-ai.js'))
+      && /releaseLiveRichChapterEditors\(\)/.test(read('15e-ai-preview-undo.js'))
+      && /releaseLiveRichChapterEditors\(\)\s*\n\s*setOutlineData/.test(read('15e-ai-preview-undo.js'))
       && /releaseLiveRichChapterEditors\(\)/.test(read('19z2-ai-workspace.js')))
   check('真机复核 2026-12-26：AI 写作写回后整棵大纲替换前先释放已挂载富文本实例，界面才能刷成新正文',
     /releaseLiveRichChapterEditors\(\)\s*\n\s*setOutlineData\(outline\.chapters/.test(read('15d-actions-writing-ai.js')))

@@ -74,12 +74,33 @@
         }),
       )
       try { sel.value = S.ui.model ? modelValue(S.ui.model) : '' } catch { /* ignore */ }
-      sel.addEventListener('change', () => {
+      sel.addEventListener('change', async () => {
+        const pid = S.data.project && S.data.project.id
+        const prev = S.ui.model ? { ...S.ui.model } : null
         const hit = models.find(m => modelValue(m) === sel.value)
-        S.ui.model = hit ? { provider: hit.provider, model: hit.model } : null
+        const chosen = hit ? { provider: hit.provider, model: hit.model } : null
+        S.ui.model = chosen
         saveModelPref(S.ui.model)
-        if (S.data.project && S.ui.model) updateProjectModelRequest(S.data.project.id, S.ui.model).catch(() => {})
         if (typeof onChange === 'function') onChange(sel)
+        if (!pid || !chosen) return
+        const sameChoice = () => !!(S.ui.model && S.ui.model.provider === chosen.provider && S.ui.model.model === chosen.model)
+        try {
+          const r = await updateProjectModelRequest(pid, chosen)
+          if (!S.data.project || S.data.project.id !== pid || !sameChoice()) return
+          if (r && r.project) S.data.project = r.project
+          S.ui.model = { provider: chosen.provider, model: chosen.model }
+          saveModelPref(S.ui.model)
+          try { refreshRegion('topbar') } catch { /* ignore */ }
+        } catch (e) {
+          if (!S.data.project || S.data.project.id !== pid || !sameChoice()) return
+          // 服务端没有保存成功：回滚本地显示与偏好，避免「界面已切模型、重开项目又变回去」的前后端分叉
+          const projectModel = S.data.project.model && S.data.project.model.provider && S.data.project.model.model ? { ...S.data.project.model } : prev
+          S.ui.model = projectModel || null
+          saveModelPref(S.ui.model)
+          try { sel.value = S.ui.model ? modelValue(S.ui.model) : '' } catch { /* ignore */ }
+          try { refreshRegion('topbar') } catch { /* ignore */ }
+          toast('模型切换未保存：' + ((e && e.message) || '未知错误'), 'err')
+        }
       })
       return sel
     }
