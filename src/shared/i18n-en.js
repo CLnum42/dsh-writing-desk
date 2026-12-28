@@ -2897,7 +2897,7 @@ export const I18N_EN = {
   '无颜色': 'No color',
   '看全部颜色的批注': 'Show annotations of all colors',
   '只看{label}的批注': 'Show only {label} annotations',
-  '可按范围、类型、颜色与排序组合筛选': 'Combine scope, type, color and sort',
+  '可按范围、类型与排序筛选': 'Filter by scope, type and sort',
   '可按范围与排序筛选对话': 'Filter chats by scope and sort',
   '可按类型与排序筛选文献': 'Filter references by type and sort',
   '可按颜色、类型与排序筛选批注': 'Filter annotations by color, type and sort',

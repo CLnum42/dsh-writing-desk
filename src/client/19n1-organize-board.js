@@ -305,7 +305,7 @@ function boardPoolCol() {
       }))))
       const activeN = boardNoteFilterCount(key)
       paneFilterFoot(foot, {
-        text: activeN ? tr('已选 {n} 项', { n: activeN }) : tr('可按范围、类型、颜色与排序组合筛选'),
+        text: activeN ? tr('已选 {n} 项', { n: activeN }) : tr('可按范围、类型与排序筛选'),
         resetDisabled: !activeN, resetDataset: { boardNoteFilterClear: '1' },
         resetTitle: tr('恢复默认范围、筛选与排序（保留搜索词）'),
         onReset: () => {
