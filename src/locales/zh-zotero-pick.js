@@ -23,6 +23,8 @@ export const ZH_ZOTERO_PICK_MESSAGES = {
   'zoteroPick.filterNoteContentReference': '筛选笔记内容 / 文献…',
   'zoteroPick.filterParagraphContentSubsection': '筛选段落内容 / 小节…',
   'zoteroPick.hideImported': '隐藏已导入',
+  'zoteroPick.selectAll': '全部选中',
+  'zoteroPick.selectAllUnimportedNotes': '全选当前列表里所有未导入的笔记',
   'zoteroPick.highlighted': '带重点标记',
   'zoteroPick.importSelected': '导入所选（{n}）',
   'zoteroPick.importSelected2': '导入所选',

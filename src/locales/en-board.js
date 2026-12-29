@@ -152,5 +152,6 @@ export const EN_BOARD_MESSAGES = {
   'board.wholeProject': 'Whole project',
   'board.words': '{n, plural, one {# word} other {# words}}',
   'board.wordsChars': '{n, plural, one {# character} other {# characters}}',
-  'board.inboxNotesHiddenUntilProcessed': '{n, plural, one {# inbox note is} other {# inbox notes are}} not marked as organized yet. Mark them as organized under ① Materials to make them available here.',
+  'board.inboxNotesHiddenUntilProcessed': '{n, plural, one {# inbox note is} other {# inbox notes are}} not marked as organized yet and not included in writing candidates.',
+  'board.markAllInboxProcessed': 'Mark all as organized ({n})',
 }

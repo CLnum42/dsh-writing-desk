@@ -23,6 +23,8 @@ export const EN_ZOTERO_PICK_MESSAGES = {
   'zoteroPick.filterNoteContentReference': 'Filter note content / reference…',
   'zoteroPick.filterParagraphContentSubsection': 'Filter paragraph content / subsection…',
   'zoteroPick.hideImported': 'Hide imported',
+  'zoteroPick.selectAll': 'Select all',
+  'zoteroPick.selectAllUnimportedNotes': 'Select all unimported notes in the current list',
   'zoteroPick.highlighted': 'Highlighted',
   'zoteroPick.importSelected': 'Import selected ({n})',
   'zoteroPick.importSelected2': 'Import selected',

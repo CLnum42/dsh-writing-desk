@@ -281,6 +281,22 @@
       })
       q.setAttribute('data-picker-q', '1')
       const hideCb = h('input', { type: 'checkbox', checked: st.hideImported, onChange: () => { st.hideImported = hideCb.checked; paintPicker() } })
+      const selectable = pickerVisible(st).filter(c => !pickerImported(c))
+      const selectAllOn = selectable.length > 0 && selectable.every(c => st.sel.has(c.key))
+      const selectAllSome = selectable.some(c => st.sel.has(c.key))
+      const selectAllCb = h('input', {
+        type: 'checkbox', checked: selectAllOn, disabled: !selectable.length,
+        title: tr('zoteroPick.selectAllUnimportedNotes'),
+        'aria-label': tr('zoteroPick.selectAllUnimportedNotes'),
+        onChange: () => {
+          for (const c of selectable) {
+            if (selectAllCb.checked) st.sel.add(c.key)
+            else st.sel.delete(c.key)
+          }
+          paintPicker()
+        },
+      })
+      selectAllCb.indeterminate = selectAllSome && !selectAllOn
       const failed = isFile ? [] : (st.items || []).filter(it => it.error)
       return h('div', { class: 'wd-picker-top' },
         h('div', { class: 'wd-picker-row' },
@@ -300,6 +316,7 @@
         h('div', { class: 'wd-picker-row' },
           h('span', { class: 'wd-picker-label' }, tr('lib.library.filter')),
           q,
+          h('label', { class: 'wd-picker-check', title: tr('zoteroPick.selectAllUnimportedNotes') }, selectAllCb, tr('zoteroPick.selectAll')),
           h('label', { class: 'wd-picker-check' }, hideCb, tr('zoteroPick.hideImported')),
         ),
         failed.length ? h('div', { class: 'wd-err-text' }, tr('zoteroPick.failedFetchReferences', { n: (failed.length), v2: (failed.map(f => f.title).join('、')) })) : null,

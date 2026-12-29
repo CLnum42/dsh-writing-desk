@@ -152,5 +152,6 @@ export const ZH_BOARD_MESSAGES = {
   'board.wholeProject': '全项目',
   'board.words': '{n} 词',
   'board.wordsChars': '{n} 字',
-  'board.inboxNotesHiddenUntilProcessed': '有 {n} 条收件箱笔记尚未标为已整理；先到 ① 素材标为已整理，它们才会进入写作候选。',
+  'board.inboxNotesHiddenUntilProcessed': '有 {n} 条收件箱笔记尚未标为已整理，暂未进入写作候选。',
+  'board.markAllInboxProcessed': '全部标为已整理（{n}）',
 }

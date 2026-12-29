@@ -272,6 +272,8 @@
 .wd-org-ch { width: 100%; text-align: left; }
 .wd-org-ch.drop-into, .wd-org-board.drop-into { border-color: var(--wd-accent); box-shadow: 0 0 0 2px var(--wd-accent-soft); }
 .wd-org-empty { padding: var(--wd-s-3) var(--wd-s-u10); font-size: var(--wd-fs-pane); line-height: 1.6; color: var(--wd-text3); }
+.wd-org-inbox-notice { display: flex; flex-wrap: wrap; align-items: center; gap: var(--wd-s-2); margin: var(--wd-s-2) var(--wd-s-3) var(--wd-s-1); padding: var(--wd-s-2) var(--wd-s-3); border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-sm); background: var(--wd-bg1); font-size: var(--wd-fs-pane); line-height: 1.5; color: var(--wd-text3); }
+.wd-org-inbox-notice-t { flex: 1 1 auto; min-width: 0; }
 .wd-org-foot { flex: none; padding: var(--wd-s-2) var(--wd-s-u10) var(--wd-s-u10); }
 /* 中栏：本章资料板 */
 .wd-org-board { flex: 1 1 0; min-width: 340px; min-height: 0; display: flex; flex-direction: column; background: var(--wd-bg); border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-lg); box-shadow: var(--wd-shadow-paper); }

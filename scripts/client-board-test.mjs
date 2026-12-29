@@ -201,6 +201,20 @@ function makeFetch() {
       return json({ project: JSON.parse(JSON.stringify(server.project)), stats: {} })
     }
     if (method === 'GET' && p === '/projects/p1/notes?summary=1') return json({ notes: JSON.parse(JSON.stringify(server.notes)) })
+    if (method === 'POST' && p === '/projects/p1/notes/zotero-candidates') return json({ candidates: JSON.parse(JSON.stringify(server.pickerCandidates || [])), items: (server.pickerCandidates || []).map(c => ({ key: c.itemKey, title: c.itemTitle, count: 1, error: '' })).filter((v, i, a) => a.findIndex(x => x.key === v.key) === i), fetchedAt: '2026-12-29T12:00:00.000Z' })
+    if (method === 'POST' && p === '/projects/p1/notes/adopt') {
+      const keys = Array.isArray(body.keys) ? body.keys : []
+      let added = 0
+      for (const k of keys) {
+        const c = (server.pickerCandidates || []).find(x => x.key === k)
+        if (!c || c.noteId || c.adopted) continue
+        const id = 'n_pick_' + (server.notes.length + 1)
+        server.notes.push({ id, title: (c.itemTitle || '文献') + ' · 笔记', content: c.content || '', kind: 'zotero-note', tags: [], source: { kind: 'zotero-note', itemKey: c.itemKey }, processedAt: null, updatedAt: '2026-12-29T12:00:00.000Z' })
+        c.adopted = true
+        added++
+      }
+      return json({ added, skipped: 0, ignored: 0 })
+    }
     if (method === 'GET' && p === '/projects/p1/assistant/workspace') return json({ workspace: JSON.parse(JSON.stringify(server.workspace || { sessions: [], artifacts: [], revision: 1 })) })
     const zmediaHit = p.match(/^\/projects\/p1\/notes\/([\w-]+)\/zotero-media$/)
     if (method === 'GET' && zmediaHit) return json((server.zoteroMedia && server.zoteroMedia[zmediaHit[1]]) || { images: [], referred: [] })
@@ -292,7 +306,7 @@ const factorySrc = `
     boardPlanEnsureDoc, boardPlanMigrateDoc, boardPlanCommitDoc, boardPlanSyncAssociation, boardPlanApplyPickerResult, boardPlanDocForNode,
     planFindRun, planFindBlock, planFindResetResults, planFindGoOutline,
     buildRichCommandToolbar,
-    openAnnotationSyncModal,
+    openAnnotationSyncModal, openZoteroPicker,
     boardPoolKindNow, resetLitAnnoFilters, litAnnoMatches, annotationCitationFor, annotationQuoteText, chatSessionInsertText,
     libChatsReset, libChatsEnsureLoaded, libChatsWorkspace, libChatsSessions, libChatsEnabled, saveAppPrefs,
     get libListRefresh() { return S.transient.libListRefresh },
@@ -369,7 +383,8 @@ client.appendChildren(region, [client.buildLibraryInner()])
 /** 重绘后分区节点可能换过（整树 render 会重建），每次都从宿主重新取。 */
 function libRegion() { return host.querySelector('[data-region="lib"]') || region }
 function rebuild() {
-  const r = libRegion()
+  let r = libRegion()
+  if (!host.children.includes(r)) { host.children = []; host.appendChild(r) }
   r.innerHTML = ''
   client.appendChildren(r, [client.buildLibraryInner()])
   return r
@@ -994,10 +1009,18 @@ function selectChapter(key) {
     S.ui.boardNoteScope = 'all'; S.ui.noteFilter = ''
     rebuild(); await sleep(20)
     const emptyTxt = textOf(libRegion())
-    check('Q-08 收件箱笔记被隐藏导致候选池为空时，空态提示收件箱笔记数并引导到 ① 素材标为已整理',
-      emptyTxt.includes('有 1 条收件箱笔记尚未标为已整理') && emptyTxt.includes('收件箱笔记') && emptyTxt.includes('已整理'),
+    const markAllBtn = findByText(libRegion(), '.wd-btn', '全部标为已整理')
+    check('Q-08 收件箱笔记被隐藏导致候选池为空时，空态提示收件箱笔记数并给出一键标为已整理按钮',
+      emptyTxt.includes('有 1 条收件箱笔记尚未标为已整理') && emptyTxt.includes('收件箱笔记') && emptyTxt.includes('已整理') && !!markAllBtn,
       emptyTxt.slice(0, 260))
+    const srvN3 = server.notes.find(x => x.id === 'n3')
+    const prevN3Processed = srvN3 ? srvN3.processedAt : null
+    if (markAllBtn) { fire(markAllBtn, 'click', { target: markAllBtn }); await sleep(60) }
+    check('Q-08 点击「全部标为已整理」后收件箱笔记写入 processedAt，并立刻出现在 ② 提纲笔记池',
+      !!S.data.notes.find(n => n.id === 'n3' && n.processedAt) && poolRows().includes('n3'),
+      { rows: poolRows(), processedAt: S.data.notes.find(n => n.id === 'n3')?.processedAt, txt: textOf(libRegion()).slice(0, 260) })
     S.data.notes = savedNotes
+    if (srvN3) srvN3.processedAt = prevN3Processed
   }
   S.ui.noteFilter = '未归类'
   rebuild(); await sleep(20)
@@ -3182,6 +3205,51 @@ function selectChapter(key) {
     !!pfRoot.querySelector('.wd-rp-search .wd-planfind-input') && pfRoot.querySelector('.wd-planfind-input').placeholder === '搜索本节规划 / 链接笔记…' &&
     !pfRoot.querySelector('.wd-planfind-btn') && textOf(pfRoot.querySelector('.wd-planfind-editbtn')) === '去 ② 编辑' &&
     !!pfRoot.querySelector('[data-plan-find-results]'))
+}
+
+/* ── 10) 挑选笔记面板：全部选中；导入后 ② 提纲笔记池同步刷新 ── */
+{
+  const rawPrefsP = localStorage.getItem('writing-desk:appPrefs')
+  const prefsP = JSON.parse(rawPrefsP || '{}')
+  prefsP.writingHideInbox = false
+  localStorage.setItem('writing-desk:appPrefs', JSON.stringify(prefsP))
+  const prevCands = server.pickerCandidates
+  server.pickerCandidates = [
+    { key: 'ITEM_P1::NOTE_P1', itemKey: 'ITEM_P1', itemTitle: '候选文献甲', content: '候选一', annotationType: 'note', color: '' },
+    { key: 'ITEM_P1::NOTE_P2', itemKey: 'ITEM_P1', itemTitle: '候选文献甲', content: '候选二', annotationType: 'note', color: '' },
+    { key: 'ITEM_P1::NOTE_P3', itemKey: 'ITEM_P1', itemTitle: '候选文献甲', content: '已导入候选', annotationType: 'note', color: '', noteId: 'n_seed' },
+  ]
+  S.ui.mode = 'library'; S.ui.libTab = 'notes'; S.ui.noteView = 'board'; S.ui.boardPoolKind = 'notes'
+  S.ui.selectedChapterId = 'c1'; S.ui.orgPicked = true; S.ui.libDetail = null
+  S.ui.noteFilter = ''; S.ui.boardNoteScope = 'all'; S.ui.rightOpen = true
+  rebuild(); await sleep(20)
+  const beforeCount = S.data.notes.length
+  client.openZoteroPicker()
+  await sleep(50)
+  const pickRoot = doc.body.querySelector('.wd-picker')
+  const topChecks = doc.body.querySelectorAll('.wd-picker .wd-picker-top .wd-picker-check input')
+  const selAllCb = topChecks[0]
+  const selAllLabel = selAllCb && selAllCb.parentElement ? textOf(selAllCb.parentElement) : ''
+  check('挑选笔记面板工具行提供「全部选中」复选框，已导入候选不计入可选',
+    !!pickRoot && !!selAllCb && selAllLabel.includes('全部选中') && selAllCb.disabled === false && S.transient.notePicker.candidates.length === 3,
+    { hasPicker: !!pickRoot, checks: topChecks.length, label: selAllLabel })
+  if (selAllCb) { selAllCb.checked = true; fire(selAllCb, 'change'); await sleep(10) }
+  check('点击「全部选中」选中当前列表全部未导入候选（2 条），已导入的候选不选',
+    S.transient.notePicker.sel.size === 2 && [...S.transient.notePicker.sel].every(k => k !== 'ITEM_P1::NOTE_P3'),
+    [...S.transient.notePicker.sel])
+  const afterCb = doc.body.querySelectorAll('.wd-picker .wd-picker-top .wd-picker-check input')[0]
+  check('全部选中后复选框显示已选态', !!afterCb && afterCb.checked === true)
+  const importBtn = findByText(doc.body, '.wd-btn-primary', '导入所选')
+  if (importBtn) { fire(importBtn, 'click', { target: importBtn }); await sleep(100) }
+  const importedNotes = (server.notes || []).filter(n => n.id.startsWith('n_pick_'))
+  const poolTxt = textOf(libRegion())
+  check('在 ② 提纲导入候选笔记后，项目笔记池立刻刷新并列出新导入的笔记',
+    importedNotes.length === 2 && S.data.notes.length === beforeCount + 2 && poolTxt.includes('候选一') && poolTxt.includes('候选二') && poolRows().some(id => id.startsWith('n_pick_')),
+    { imported: importedNotes.length, dataCount: S.data.notes.length, beforeCount, rows: poolRows() })
+  server.pickerCandidates = prevCands
+  if (rawPrefsP === null) localStorage.removeItem('writing-desk:appPrefs')
+  else localStorage.setItem('writing-desk:appPrefs', rawPrefsP)
+  closeAllModalsSafe()
 }
 
 client.closeAllModals()

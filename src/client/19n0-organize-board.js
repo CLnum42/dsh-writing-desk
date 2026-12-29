@@ -170,6 +170,35 @@
       return fmtTime(iso)
     }
 
+    /** 开启「未整理不进正文候选」后，被设置挡在 ② 提纲之外的收件箱笔记（已挂到大纲的仍保留）。 */
+    function boardHiddenInboxNotes() {
+      if (!writingHideInboxEnabled()) return []
+      const keptIds = boardNoteKeptIds()
+      return authorNotes().filter(n => noteInInbox(n) && !(keptIds && keptIds.has(n.id)))
+    }
+
+    /** 把被收件箱设置挡住的笔记一次性标为已整理，让它们立刻进入 ② 提纲候选池。 */
+    function boardMarkHiddenInboxProcessed(notes) {
+      if (!notes || !notes.length) return
+      void batchSetNotesProcessed(notes, true)
+    }
+
+    function boardHiddenInboxAction(notes) {
+      if (!notes || !notes.length) return null
+      return h('button', {
+        class: 'wd-btn wd-btn-sm', type: 'button', disabled: projectIsArchived(),
+        onClick: () => boardMarkHiddenInboxProcessed(notes),
+      }, tr('board.markAllInboxProcessed', { n: notes.length }))
+    }
+
+    function boardHiddenInboxNotice(notes) {
+      if (!notes || !notes.length) return null
+      return h('div', { class: 'wd-org-inbox-notice', role: 'status' },
+        h('span', { class: 'wd-org-inbox-notice-t' }, tr('board.inboxNotesHiddenUntilProcessed', { n: notes.length })),
+        boardHiddenInboxAction(notes),
+      )
+    }
+
     function boardPoolItems(list, key, canDrop) {
       const poolHasNotes = (authorNotes().length) > 0
       if (!poolHasNotes) return emptyState({ icon: 'note', title: tr('lib.library.noNotesYet'), hint: tr('board.clickTopRightCreateNote') })
@@ -181,17 +210,19 @@
           : scope === 'unused' ? tr('board.noUnlinkedNotes')
             : scope === 'chapter' ? tr('board.noNotesLinkedThisSection') : tr('lib.library.noMatchingNotes')
         let hint = scope === 'chapter' && emptyScoped ? tr('board.allDragNotesOntoSection') : undefined
-        // 开启「未整理不进正文候选」后，收件箱笔记被隐藏不是搜索无结果，要明确告诉用户先标为已整理
+        // 开启「未整理不进正文候选」后，收件箱笔记被隐藏不是搜索无结果，要明确告诉用户可一键标为已整理
+        let hiddenInboxNotes = []
         if (!hint && scope === 'all' && emptyScoped && writingHideInboxEnabled()) {
-          const keptIds = boardNoteKeptIds()
-          const hiddenInbox = authorNotes().filter(n => noteInInbox(n) && !(keptIds && keptIds.has(n.id))).length
-          if (hiddenInbox > 0) hint = tr('board.inboxNotesHiddenUntilProcessed', { n: hiddenInbox })
+          hiddenInboxNotes = boardHiddenInboxNotes()
+          if (hiddenInboxNotes.length) hint = tr('board.inboxNotesHiddenUntilProcessed', { n: hiddenInboxNotes.length })
         }
-        return emptyState({ icon, title, hint })
+        return emptyState({ icon, title, hint, action: boardHiddenInboxAction(hiddenInboxNotes) })
       }
+      const scopeNow = boardNoteScopeNow(key)
+      const hiddenInboxNotice = scopeNow === 'all' ? boardHiddenInboxNotice(boardHiddenInboxNotes()) : null
       // 同一来源连续出现时，后续卡片不再重复来源行（与 ① 素材清单同一套去重口径）
       let prevSrc = null
-      return list.map(n => {
+      const rows = list.map(n => {
         const src = boardSourceLabel(n) || ''
         const hideSource = !!src && src === prevSrc
         prevSrc = src || null
@@ -221,6 +252,7 @@
         }
         return rowNode
       })
+      return hiddenInboxNotice ? [hiddenInboxNotice].concat(rows) : rows
     }
 
     /** 右栏的一行：统一右栏卡片（.wd-rp-card）；整卡可拖到中栏对应小节，页脚「挂到本章」是键盘可达的同一动作。 */
