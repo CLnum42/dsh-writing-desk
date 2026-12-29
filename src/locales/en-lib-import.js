@@ -35,6 +35,7 @@ export const EN_LIB_IMPORT_MESSAGES = {
   'lib.import.checkAdditionsEditsDeletionsZotero': 'Check additions / edits / deletions of Zotero annotations across all references; after confirmation, write them to ① Materials "Reference Annotations", with automatic backup before writing.',
   'lib.import.checkedSummaryDiff': 'Checked {checked} references; {diff} differ. Deleted annotations are first marked "Deleted in Zotero" and can be cleaned up later in ① Materials → Reference annotations.',
   'lib.import.checkingAnnotationsZotero': 'Checking annotations in Zotero…',
+  'lib.import.checkingAnnotationsZoteroProgress': 'Checking annotations in Zotero… ({done}/{total})',
   'lib.import.chooseFiles': 'Choose files',
   'lib.import.chooseFiles2': 'Choose files…',
   'lib.import.chooseFolder': 'Choose folder',

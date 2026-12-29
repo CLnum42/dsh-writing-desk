@@ -5120,6 +5120,25 @@ if (typeof process.getuid === 'function' && process.getuid() !== 0) {
   const movedBook = annStore.getNotes('p_ann').find(n => n.id === book.id)
   if (movedBook.source.attachmentKey !== 'ATTB') throw new Error('唯一附件变化后 source.attachmentKey 应更新为 ATTB：' + JSON.stringify(movedBook.source))
 
+  // 大项目（>300 篇）：全项目同步预检与应用必须覆盖全部文献，不能静默截断前 300 篇
+  {
+    const manyDir = '/tmp/wd-test-data-ann-many'
+    fs.rmSync(manyDir, { recursive: true, force: true })
+    const manyStore = createStore(manyDir)
+    fs.mkdirSync(path.join(manyDir, 'projects', 'p_many'), { recursive: true })
+    fs.writeFileSync(path.join(manyDir, 'projects', 'p_many', 'project.json'), JSON.stringify({ id: 'p_many', name: '大批量批注测试' }))
+    manyStore.registerProjectFolder('p_many', 'p_many')
+    const pMany = { id: 'p_many', zotero: { libraryID: 1 } }
+    const manyRefs = Array.from({ length: 305 }, (_, i) => ({ key: 'R' + String(i).padStart(3, '0'), title: '批量文献 ' + i }))
+    manyStore.saveRefs('p_many', manyRefs)
+    const manyFakeZ = { async getAnnotations(itemKey) { return itemKey === 'R304' ? [{ id: 'A304', type: 'highlight', text: '最后一条批注', page: 1, color: '#ffd400', sortIndex: 1 }] : [] } }
+    const manyChk = await ann.checkAnnotationSync(manyStore, manyFakeZ, pMany, {})
+    if (manyChk.checked !== 305 || manyChk.items.length !== 1 || manyChk.items[0].itemKey !== 'R304') throw new Error('全项目同步预检应核对全部 305 篇并发现第 305 篇批注：' + JSON.stringify({ checked: manyChk.checked, items: manyChk.items.map(x => x.itemKey) }))
+    const manyRes = await ann.applyAnnotationSync(manyStore, manyFakeZ, pMany, { decisions: manyRefs.map(r => ({ itemKey: r.key, add: true, update: true })) })
+    const manyNote = manyStore.getNotes('p_many').find(n => n.kind === 'zotero-annotations' && n.source && n.source.itemKey === 'R304')
+    if (manyRes.created !== 1 || !manyNote) throw new Error('全项目同步应用应写入第 305 篇的批注记录（不能截断在 300 篇）：' + JSON.stringify(manyRes).slice(0, 200))
+  }
+
   // 接口层：listNotes?kind=zotero-annotations 只返回批注笔记；批注笔记只读（PUT 400）
   const pAnn = (await J('POST', '/projects', { name: '批注笔记接口测试', zotero: { mode: 'none' } })).project
   const pAnnNotesFile = `${pdir(pAnn.id)}/notes.json`

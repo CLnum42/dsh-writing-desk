@@ -266,6 +266,10 @@ function makeFetch() {
       server.outline = JSON.parse(JSON.stringify(body.chapters || []))
       return json({ ok: true, revision: ++revision })
     }
+    if (method === 'POST' && p === '/projects/p1/annotations/sync/check') {
+      const keys = body && Array.isArray(body.itemKeys) ? body.itemKeys : []
+      return json({ checkedAt: '2026-12-29T12:00:00.000Z', checked: keys.length, unchanged: keys.length, items: [], errors: [] })
+    }
     return json({ ok: true })
   }
 }
@@ -288,6 +292,7 @@ const factorySrc = `
     boardPlanEnsureDoc, boardPlanMigrateDoc, boardPlanCommitDoc, boardPlanSyncAssociation, boardPlanApplyPickerResult, boardPlanDocForNode,
     planFindRun, planFindBlock, planFindResetResults, planFindGoOutline,
     buildRichCommandToolbar,
+    openAnnotationSyncModal,
     boardPoolKindNow, resetLitAnnoFilters, litAnnoMatches, annotationCitationFor, annotationQuoteText, chatSessionInsertText,
     libChatsReset, libChatsEnsureLoaded, libChatsWorkspace, libChatsSessions, libChatsEnabled, saveAppPrefs,
     get libListRefresh() { return S.transient.libListRefresh },
@@ -2401,6 +2406,22 @@ function selectChapter(key) {
   check('点「读取此篇批注」只对这篇文献做只读对账（sync/check 带 itemKeys=[ITEM2]）并弹出同步确认面板',
     !!readCall && JSON.stringify(readCall.body && readCall.body.itemKeys) === JSON.stringify(['ITEM2']) && !!doc.body.querySelector('.wd-modal'), readCall && readCall.body)
   client.closeAllModals(); await sleep(10)
+
+  // 大批量项目同步批注：按 50 篇一批分批核对并显示进度，不再只读取前 300 篇
+  {
+    const savedRefsMany = S.data.refs
+    S.data.refs = Array.from({ length: 120 }, (_, i) => ({ key: 'MANY' + i, title: '批量文献 ' + i }))
+    client.closeAllModals(); await sleep(10)
+    const manyCalls0 = calls.length
+    await client.openAnnotationSyncModal()
+    await sleep(120); rebuild(); await sleep(20)
+    const manyCalls = calls.slice(manyCalls0).filter(c => c.method === 'POST' && c.path === '/projects/p1/annotations/sync/check')
+    const manySizes = manyCalls.map(c => (c.body && c.body.itemKeys && c.body.itemKeys.length) || 0)
+    check('同步批注按 50 篇分批核对全部 120 篇（50/50/20），汇总后显示共 120 篇已核对',
+      manyCalls.length === 3 && manySizes.join(',') === '50,50,20' && textOf(doc.body).includes('已核对 120 篇'),
+      { sizes: manySizes, body: textOf(doc.body).slice(0, 120) })
+    client.closeAllModals(); S.data.refs = savedRefsMany
+  }
 
   // 文献详情按钮：题录摘要默认折叠，点开才弹文献题录
   await client.openLibDetail('ref', 'ITEM1'); await sleep(30); rebuild(); await sleep(20)

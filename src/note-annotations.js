@@ -15,7 +15,6 @@ import { isMergedNote } from './note-merge.js'
 const ANNOTATION_NOTE_KIND = 'zotero-annotations'
 const LEGACY_ANNOTATION_KIND = 'zotero-annotation'
 const ANNOTATION_MIGRATION_VERSION = 1
-const MAX_SYNC_ITEMS = 300
 
 export const isAnnotationNote = n => !!(n && n.kind === ANNOTATION_NOTE_KIND)
 export const isLegacyAnnotationNote = n => !!(n && n.kind === LEGACY_ANNOTATION_KIND)
@@ -244,7 +243,7 @@ export async function checkAnnotationSync(store, zotero, project, body = {}) {
   const wanted = Array.isArray(body.itemKeys) ? new Set(body.itemKeys.filter(k => typeof k === 'string' && k)) : null
   let refs = store.getRefs(pid) || []
   if (wanted) refs = refs.filter(r => r && wanted.has(r.key))
-  const items = refs.slice(0, MAX_SYNC_ITEMS)
+  const items = refs
   const { drafts, errors } = await collectAnnotationDrafts(zotero, project, items)
   const freshByItem = entriesFromDrafts(drafts)
   const errKeys = errorKeysOf(errors)

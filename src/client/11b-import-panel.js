@@ -186,7 +186,9 @@
       if (projectIsArchived()) { toast(tr('lib.import.projectIsArchivedReadOnly2'), 'warn'); return }
       const pid = S.data.project.id
       const scopeKeys = Array.isArray(opts.itemKeys) ? opts.itemKeys.map(k => String(k || '')).filter(Boolean) : []
-      const st = { loading: true, error: '', res: null, picked: new Set(), busy: false }
+      const allKeys = (Array.isArray(S.data.refs) ? S.data.refs : []).map(r => r && r.key ? String(r.key) : '').filter(Boolean)
+      const targetKeys = scopeKeys.length ? scopeKeys : allKeys
+      const st = { loading: true, error: '', res: null, picked: new Set(), busy: false, progress: { done: 0, total: targetKeys.length } }
       const body = h('div', { class: 'wd-anno-sync-modal' })
       const closeBtn = h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal(true) }, tr('modal.close'))
       const applyBtn = h('button', {
@@ -223,7 +225,14 @@
       }, tr('lib.import.applySync'))
       const paint = () => {
         body.innerHTML = ''
-        if (st.loading) { body.appendChild(h('div', { class: 'wd-form-hint' }, tr('lib.import.checkingAnnotationsZotero'))); applyBtn.disabled = true; return }
+        if (st.loading) {
+          const hint = st.progress.total > 0
+            ? tr('lib.import.checkingAnnotationsZoteroProgress', { done: st.progress.done, total: st.progress.total })
+            : tr('lib.import.checkingAnnotationsZotero')
+          body.appendChild(h('div', { class: 'wd-form-hint' }, hint))
+          applyBtn.disabled = true
+          return
+        }
         if (st.error && !st.res) { body.appendChild(h('div', { class: 'wd-form-hint', style: { color: 'var(--wd-error)' } }, st.error)); applyBtn.disabled = true; return }
         const items = st.res && Array.isArray(st.res.items) ? st.res.items : []
         if (!items.length) {
@@ -254,8 +263,26 @@
       showModal({ title: opts.title || tr('lib.import.syncAnnotations'), width: 680, content: body, footer: [closeBtn, h('span', { class: 'grow' }), applyBtn] })
       paint()
       try {
-        const res = await api(`/projects/${pid}/annotations/sync/check`, { method: 'POST', body: scopeKeys.length ? { itemKeys: scopeKeys } : {} })
-        st.res = res || { items: [] }
+        const agg = { checkedAt: '', checked: 0, unchanged: 0, items: [], errors: [] }
+        if (!targetKeys.length) {
+          const res = await api(`/projects/${pid}/annotations/sync/check`, { method: 'POST', body: {} })
+          Object.assign(agg, res || {})
+        } else {
+          const chunkSize = 50
+          for (let i = 0; i < targetKeys.length; i += chunkSize) {
+            const keys = targetKeys.slice(i, i + chunkSize)
+            const res = await api(`/projects/${pid}/annotations/sync/check`, { method: 'POST', body: { itemKeys: keys } })
+            const r = res || {}
+            agg.checkedAt = r.checkedAt || agg.checkedAt
+            agg.checked += Number(r.checked) || 0
+            agg.unchanged += Number(r.unchanged) || 0
+            if (Array.isArray(r.items)) agg.items.push(...r.items)
+            if (Array.isArray(r.errors)) agg.errors.push(...r.errors)
+            st.progress.done = Math.min(targetKeys.length, i + keys.length)
+            paint()
+          }
+        }
+        st.res = agg
         st.loading = false
         for (const it of (st.res.items || [])) {
           const hasClearGain = (it.added || []).length || (it.changed || []).length || (it.restored || []).length

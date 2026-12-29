@@ -35,6 +35,7 @@ export const ZH_LIB_IMPORT_MESSAGES = {
   'lib.import.checkAdditionsEditsDeletionsZotero': '把 Zotero 里批注的新增 / 修改 / 删除对所有文献核对一遍；确认后写入 ① 素材「文献批注」，写前自动备份。',
   'lib.import.checkedSummaryDiff': '共 {checked} 篇已核对，{diff} 篇有差异。已删除的批注会先标为「Zotero 已删除」，可在 ① 素材「文献批注」里再清理。',
   'lib.import.checkingAnnotationsZotero': '正在核对 Zotero 里各文献的批注…',
+  'lib.import.checkingAnnotationsZoteroProgress': '正在核对 Zotero 里各文献的批注…（{done}/{total}）',
   'lib.import.chooseFiles': '选择文件',
   'lib.import.chooseFiles2': '选择文件…',
   'lib.import.chooseFolder': '选择文件夹',
