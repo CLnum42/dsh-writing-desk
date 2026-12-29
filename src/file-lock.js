@@ -1,6 +1,7 @@
 /**
  * 跨进程文件锁：用 O_EXCL 创建锁文件，写入 pid / 时间 / 随机 token。
- * 冲突时短轮询；持有进程已退出或超过 staleMs 的锁会被清理；释放时只删 token 匹配的锁。
+ * 冲突时短轮询；只有持有进程已退出、或锁文件损坏且久未更新的锁会被清理（活进程持锁即使超过 staleMs 也不抢，
+ * 由持有方心跳续期证明存活）；释放时只删 token 匹配的锁。
  * 用途：同一数据目录可能被多个插件实例共享（宿主重载、多窗口），进程内队列不够，
  * 需要一把落在数据目录之外的写锁，避免整份 JSON 的读-改-写互相覆盖。
  */
@@ -42,24 +43,28 @@ function pidAlive(pid) {
   }
 }
 
-function cleanupStaleLock(lockPath, staleMs) {
+/**
+ * 只有「持锁进程确实不在了」或「锁文件损坏且久未更新」才清理。
+ * 活进程持锁时不看锁龄：长操作（备份恢复 / 迁移 / Git 换目录）持有时间可以任意久，
+ * 靠持有方心跳续期证明存活；抢走活锁会让两个实例同时写同一份 JSON，正是本锁要防的情况。
+ */
+function cleanupStaleLock(lockPath) {
   let stat
   try { stat = fs.statSync(lockPath) } catch (err) { if (err && err.code === 'ENOENT') return true; return false }
   const info = readLockInfo(lockPath)
+  const pid = info && Number.isFinite(Number(info.pid)) ? Number(info.pid) : 0
   const age = Date.now() - stat.mtimeMs
-  const deadOwner = !!(info && Number.isFinite(Number(info.pid)) && !pidAlive(Number(info.pid)))
-  const abandoned = !info && age > 2000
-  if (!deadOwner && !abandoned && age <= staleMs) return false
-  // 清理前再确认一次：如果锁刚被新持有者换掉（token/mtime 变了），不要误删。
+  if (pid > 0) {
+    if (pidAlive(pid)) return false
+  } else if (age <= 2000) {
+    return false
+  }
+  // 清理前再确认一次：如果锁刚被新持有者换掉（token 变了）或新持有者还活着，不要误删。
   try {
     const again = readLockInfo(lockPath)
-    const statAgain = fs.statSync(lockPath)
+    const againPid = again && Number.isFinite(Number(again.pid)) ? Number(again.pid) : 0
     if (again && info && again.token !== info.token) return false
-    if (Date.now() - statAgain.mtimeMs <= staleMs) {
-      const ownerDead = !!(again && Number.isFinite(Number(again.pid)) && !pidAlive(Number(again.pid)))
-      const ownerAbandoned = !again && Date.now() - statAgain.mtimeMs > 2000
-      if (!ownerDead && !ownerAbandoned) return false
-    }
+    if (againPid > 0 && pidAlive(againPid)) return false
     fs.unlinkSync(lockPath)
     return true
   } catch (err) {
@@ -81,7 +86,7 @@ export async function withFileLock(lockPath, fn, opts = {}) {
       fd = await fsp.open(lockPath, 'wx')
     } catch (err) {
       if (!err || err.code !== 'EEXIST') throw err
-      if (cleanupStaleLock(lockPath, staleMs)) continue
+      if (cleanupStaleLock(lockPath)) continue
       if (Date.now() - started > timeoutMs) throw lockBusyError()
       await sleep(pollMs)
     }
@@ -96,9 +101,19 @@ export async function withFileLock(lockPath, fn, opts = {}) {
     try { fs.unlinkSync(lockPath) } catch { /* ignore */ }
     throw err
   }
+  // 心跳续期：持锁期间定期刷新锁文件 mtime，长操作（迁移 / 备份恢复）超过 staleMs 也不会被误判为遗留锁。
+  let heartbeat = null
+  try {
+    const beatMs = Math.max(1000, Math.floor(staleMs / 3))
+    heartbeat = setInterval(() => {
+      try { const now = new Date(); fs.utimesSync(lockPath, now, now) } catch { /* 锁已被释放或换手：心跳自动失效 */ }
+    }, beatMs)
+    if (heartbeat.unref) heartbeat.unref()
+  } catch { heartbeat = null }
   try {
     return await fn()
   } finally {
+    if (heartbeat) { try { clearInterval(heartbeat) } catch { /* ignore */ } }
     try {
       const info = readLockInfo(lockPath)
       if (!info || info.token === token) fs.unlinkSync(lockPath)

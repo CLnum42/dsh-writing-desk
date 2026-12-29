@@ -78,6 +78,33 @@ function mustWritable(store) {
   const recovered = await withFileLock(lockPath, () => 'ok', { timeoutMs: 500 })
   check('BE-1 死进程遗留锁自动清理', recovered === 'ok' && !fs.existsSync(lockPath))
 
+  // 活进程持锁即使超过 staleMs 也不抢（长操作靠心跳续期）：抢活锁会让两个实例同时写同一份 JSON
+  fs.writeFileSync(lockPath, JSON.stringify({ pid: process.pid, at: Date.now() - 61000, token: 'live-holder' }))
+  const staleMtime = new Date(Date.now() - 61000)
+  fs.utimesSync(lockPath, staleMtime, staleMtime)
+  let stolenByStale = false
+  let busyErr = null
+  try {
+    await withFileLock(lockPath, () => { stolenByStale = true }, { timeoutMs: 300, staleMs: 1000, pollMs: 10 })
+  } catch (e) { busyErr = e }
+  const liveLockKept = (() => { try { return JSON.parse(fs.readFileSync(lockPath, 'utf8')).token === 'live-holder' } catch { return false } })()
+  check('BE-1 活进程持锁超过 staleMs 不被抢走，等待方报 WRITE_BUSY', stolenByStale === false && liveLockKept && busyErr && busyErr.code === 'WRITE_BUSY', { stolenByStale, liveLockKept, busy: busyErr && busyErr.code })
+  fs.rmSync(lockPath, { force: true })
+
+  // 心跳续期：持锁时间超过 staleMs 时第二个请求仍必须等，不会被当遗留锁清掉
+  let releaseLongHold
+  const longHold = withFileLock(lockPath, () => new Promise(r => { releaseLongHold = r }), { timeoutMs: 3000, staleMs: 1000, pollMs: 10 })
+  await waitFor(() => typeof releaseLongHold === 'function')
+  await sleep(1200)
+  let ranDuringLongHold = false
+  const duringOutcome = await withFileLock(lockPath, () => { ranDuringLongHold = true }, { timeoutMs: 500, staleMs: 1000, pollMs: 10 })
+    .then(() => 'ran').catch(e => e.code)
+  check('BE-1 长任务心跳续期：期间第二个请求等不到锁（WRITE_BUSY），不并行写入', duringOutcome === 'WRITE_BUSY' && ranDuringLongHold === false, { duringOutcome, ranDuringLongHold })
+  releaseLongHold()
+  await longHold
+  const afterLongHold = await withFileLock(lockPath, () => 'ok', { timeoutMs: 500, staleMs: 1000 })
+  check('BE-1 长任务释放后锁可正常获取', afterLongHold === 'ok' && !fs.existsSync(lockPath))
+
   // 命名锁不占用全局项目写队列
   let releaseNamed
   const named = s1.withNamedLock('zotero-publish:p1:n1', () => new Promise(r => { releaseNamed = r }), { timeoutMs: 2000 })
