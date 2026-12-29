@@ -24,24 +24,24 @@
       const updateFoot = () => {
         if (footHint) {
           footHint.textContent = error || (truncated
-            ? `匹配较多，只展示前 ${pv.shown} 处；可勾选后应用所选，或直接全部替换。`
-            : '引用、注释、交叉引用、公式与代码块中的文字不会被替换。')
+            ? tr('bookSearch.manyMatchesShowingFirstOnly', { shown: (pv.shown) })
+            : tr('bookSearch.textInsideCitationsNotesCross'))
         }
         if (btnApply) {
           const n = selected.size
           btnApply.disabled = applying || stale || n === 0
-          btnApply.textContent = applying ? '正在替换…' : (n === total && !truncated ? `替换全部（${total} 处）` : `应用所选（${n} 处）`)
+          btnApply.textContent = applying ? tr('bookSearch.replacing') : (n === total && !truncated ? tr('bookSearch.replaceAllMatches', { total: (total) }) : tr('bookSearch.applySelectedMatches', { n: (n) }))
         }
         if (btnAll) {
           btnAll.disabled = applying || stale
-          btnAll.textContent = `全部替换（${total} 处）`
+          btnAll.textContent = tr('bookSearch.replaceAllMatches2', { total: (total) })
         }
-        if (countEl) countEl.textContent = `已选 ${selected.size} / 共 ${total} 处`
+        if (countEl) countEl.textContent = tr('bookSearch.selectedMatches', { n: (selected.size), total: (total) })
       }
       const diffNode = (m, isNew) => {
-        const tag = isNew ? '替换后' : '原文'
+        const tag = isNew ? tr('bookSearch.afterReplacement') : tr('bookSearch.originalText')
         const mid = isNew
-          ? h('mark', { class: 'wd-bs-mark' }, spec.replacement ? spec.replacement : '（删除）')
+          ? h('mark', { class: 'wd-bs-mark' }, spec.replacement ? spec.replacement : tr('bookSearch.delete'))
           : h('mark', { class: 'wd-bs-mark' }, m.matchText)
         return h('div', { class: 'wd-bs-diff-row' + (isNew ? ' is-new' : ' is-old') },
           h('span', { class: 'wd-bs-diff-tag' }, tag),
@@ -63,8 +63,8 @@
         }
         for (const { group, rows: gr } of byChapter.values()) {
           listEl.appendChild(h('div', { class: 'wd-bs-group' },
-            h('span', { class: 'wd-bs-group-t' }, (group.number ? group.number + ' · ' : '') + String(group.title || '（未命名章节）')),
-            h('span', { class: 'wd-bs-group-n' }, `${group.total || gr.length} 处`),
+            h('span', { class: 'wd-bs-group-t' }, (group.number ? group.number + ' · ' : '') + String(group.title || tr('quickJump.untitledSection'))),
+            h('span', { class: 'wd-bs-group-n' }, tr('bookSearch.matches2', { n: (group.total || gr.length) })),
           ))
           for (const x of gr) {
             const m = x.match
@@ -82,13 +82,13 @@
         }
         if (pageEl) {
           const wrap = h('div', { class: 'wd-bs-pv-footrow' })
-          countEl = h('span', { class: 'wd-bs-pv-count' }, `已选 ${selected.size} / 共 ${total} 处`)
+          countEl = h('span', { class: 'wd-bs-pv-count' }, tr('bookSearch.selectedMatches', { n: (selected.size), total: (total) }))
           wrap.appendChild(countEl)
           if (totalPages > 1) {
             wrap.appendChild(h('span', { class: 'wd-bs-pager' },
-              h('button', { class: 'wd-btn', type: 'button', disabled: page <= 1, onClick: () => { page--; paintList() } }, '上一页'),
-              h('span', { class: 'wd-bs-pager-info' }, `第 ${page} / ${totalPages} 页`),
-              h('button', { class: 'wd-btn', type: 'button', disabled: page >= totalPages, onClick: () => { page++; paintList() } }, '下一页'),
+              h('button', { class: 'wd-btn', type: 'button', disabled: page <= 1, onClick: () => { page--; paintList() } }, tr('review.previousPage')),
+              h('span', { class: 'wd-bs-pager-info' }, tr('bookSearch.pageOf', { page: (page), totalPages: (totalPages) })),
+              h('button', { class: 'wd-btn', type: 'button', disabled: page >= totalPages, onClick: () => { page++; paintList() } }, tr('review.nextPage')),
             ))
           }
           pageEl.innerHTML = ''
@@ -114,7 +114,7 @@
           applying = false
           const msg = e && e.message ? e.message : String(e)
           stale = !!e && (e.code === 'SEARCH_STALE' || e.status === 409)
-          error = stale ? '正文内容已变化，请关闭本预览，重新搜索后再预览替换。' : ('替换失败：' + msg)
+          error = stale ? tr('bookSearch.bodyContentChangedClosePreview') : (tr('bookSearch.replaceFailed', { msg: (msg) }))
           updateFoot()
           try { toast(error, 'err') } catch { /* ignore */ }
         }
@@ -122,20 +122,20 @@
       const applyAllFlow = () => {
         if (applying || stale) return
         confirmDialog({
-          title: '替换全部匹配？',
-          message: `将把正文中全部 ${total} 处「${spec.query}」替换为「${spec.replacement || '（空）'}」，替换前会自动备份。`,
-          confirmText: `全部替换（${total} 处）`,
-          cancelText: '再检查一下',
+          title: tr('bookSearch.replaceAllMatches3'),
+          message: tr('bookSearch.willReplaceAllOccurrencesBody', { total: (total), query: (spec.query), v3: (spec.replacement || tr('modal.empty')) }),
+          confirmText: tr('bookSearch.replaceAllMatches2', { total: (total) }),
+          cancelText: tr('bookSearch.checkAgain'),
         }).then(ok => { if (ok) doApply({ all: true }) })
       }
 
       const content = h('div', { class: 'wd-bs-preview' },
         h('div', { class: 'wd-bs-pv-summary' },
-          `共 ${total} 处，涉及 ${pv.totalChapters || 0} 章`,
-          h('span', { class: 'wd-bs-pv-replace' }, '「' + spec.query + '」 → 「' + (spec.replacement || '（空）') + '」'),
-          h('span', { class: 'wd-bs-pv-note' }, '只替换正文文本；引用、注释、交叉引用、公式与代码块自动跳过。'),
+          tr('bookSearch.matchesAcrossSections', { total: (total), v2: (pv.totalChapters || 0) }),
+          h('span', { class: 'wd-bs-pv-replace' }, '「' + spec.query + '」 → 「' + (spec.replacement || tr('modal.empty')) + '」'),
+          h('span', { class: 'wd-bs-pv-note' }, tr('bookSearch.replacesBodyTextOnlyCitations2')),
         ),
-        truncated ? h('div', { class: 'wd-bs-pv-warn' }, `匹配较多，此处只展示前 ${pv.shown} 处（共 ${total} 处）。`) : null,
+        truncated ? h('div', { class: 'wd-bs-pv-warn' }, tr('bookSearch.manyMatchesShowingFirstHere', { shown: (pv.shown), total: (total) })) : null,
         h('div', { class: 'wd-bs-pv-tools' },
           h('button', {
             class: 'wd-btn', type: 'button',
@@ -145,20 +145,20 @@
               else rows.forEach(x => selected.add(x.match.id))
               paintList(); updateFoot()
             },
-          }, '全选 / 取消已显示'),
+          }, tr('bookSearch.selectAllClearShown')),
         ),
         h('div', { class: 'wd-bs-pv-list', ref: el => { listEl = el } }),
         h('div', { class: 'wd-bs-pv-bottom', ref: el => { pageEl = el } }),
       )
       const footHintEl = h('div', { class: 'wd-modal-foot-left wd-bs-pv-hint' })
       footHint = footHintEl
-      btnAll = h('button', { class: 'wd-btn', type: 'button', onClick: applyAllFlow }, `全部替换（${total} 处）`)
-      btnApply = h('button', { class: 'wd-btn wd-btn-primary', type: 'button', onClick: () => doApply(applyPayload()) }, `应用所选（${selected.size} 处）`)
+      btnAll = h('button', { class: 'wd-btn', type: 'button', onClick: applyAllFlow }, tr('bookSearch.replaceAllMatches2', { total: (total) }))
+      btnApply = h('button', { class: 'wd-btn wd-btn-primary', type: 'button', onClick: () => doApply(applyPayload()) }, tr('bookSearch.applySelectedMatches', { n: (selected.size) }))
       showModal({
-        title: '替换预览',
+        title: tr('bookSearch.replacementPreview'),
         width: 820,
         content,
-        footer: [footHintEl, truncated ? btnAll : null, h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '返回修改'), btnApply].filter(Boolean),
+        footer: [footHintEl, truncated ? btnAll : null, h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, tr('aiw.backEditing')), btnApply].filter(Boolean),
       })
       paintList()
       updateFoot()

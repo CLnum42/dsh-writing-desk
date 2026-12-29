@@ -350,9 +350,9 @@ function check(name, cond, extra) {
       && loc.includes('locationUseSuggest') && loc.includes('reloadAppAfterLocation') && loc.includes('await bootstrap()'))
   check('目录不可用：降级页支持重试 / 改选位置 / 回退 / 清理迁移残留且不显示正常工作区',
     loc.includes("api('/data/location/retry'") && loc.includes('retryDataLocation') && loc.includes('revertDataLocation')
-      && loc.includes('cleanupIncompleteDataLocation') && loc.includes("api('/data/location/cleanup'") && loc.includes('无法打开写作台数据目录'))
+      && loc.includes('cleanupIncompleteDataLocation') && loc.includes("api('/data/location/cleanup'") && loc.includes('dataLoc.cannotOpenWritingDeskData'))
   check('迁移后只读：显示重启步骤、支持回退旧位置、前端不继续发业务写请求',
-    loc.includes('renderLocationReadonly') && loc.includes('完全退出并重新打开 DSH') && loc.includes('readOnlyMessage') && loc.includes('回退到旧位置'))
+    loc.includes('renderLocationReadonly') && loc.includes('dataLoc.avoidWritingTwoLocationsAt') && loc.includes('readOnlyMessage') && loc.includes('dataLoc.revertPrevious'))
   check('设置中心：数据与备份显示当前位置来源 / 风险提示，并提供「更改位置…」弹窗与回退入口',
     settings.includes("dataset: { dataLocationChange: '1' }") && settings.includes('openChangeLocationModal()')
       && loc.includes("api('/data/location/change'") && loc.includes('TARGET_INCOMPLETE') && loc.includes("api('/data/location/revert'"))
@@ -360,7 +360,7 @@ function check(name, cond, extra) {
     fs.readFileSync(path.join(root, 'src/client/18b3-settings.js'), 'utf8').includes("dataset: { settingsProjectName: '1' }")
       && fs.readFileSync(path.join(root, 'src/client/08-actions-projects.js'), 'utf8').includes("document.querySelectorAll('[data-settings-project-name]')"))
   check('项目设置：提供「按标题重命名文件夹」按钮，确认后调 POST /projects/:id/folder/rename',
-    settings.includes('projectFolderRenameButton(proj, archived)') && settings.includes('appendLocationMeta(S.data.dataLocation, frag)') && loc.includes("dataset: { projectRenameFolder: '1' }") && loc.includes('/folder/rename') && loc.includes('按标题重命名项目文件夹'))
+    settings.includes('projectFolderRenameButton(proj, archived)') && settings.includes('appendLocationMeta(S.data.dataLocation, frag)') && loc.includes("dataset: { projectRenameFolder: '1' }") && loc.includes('/folder/rename') && loc.includes('dataLoc.renameFolder'))
   check('数据位置：更改位置 / 首次引导 / 不可用页接宿主原生文件夹选择，拿不到能力回退手动输入',
     fs.readFileSync(path.join(root, 'src/client/22-plugin-entry.js'), 'utf8').includes('setHostWorkspaceContext(ctx)')
       && loc.includes('__DSH_DIRECTORY_PICKER__') && loc.includes('desktopFolderPickerBridge')

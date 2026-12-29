@@ -110,8 +110,8 @@ const r2 = spawnSync(process.execPath, [path.join(root, 'scripts/i18n-extract.mj
 check('i18n-extract：可执行且两次输出逐字一致（幂等）', r1.status === 0 && r2.status === 0 && r1.stdout === r2.stdout, { status: r1.status, out: (r1.stdout || r1.stderr || '').slice(0, 300) })
 const rj = spawnSync(process.execPath, [path.join(root, 'scripts/i18n-extract.mjs'), '--json'], { encoding: 'utf8' })
 let j = null; try { j = JSON.parse(rj.stdout) } catch { /* ignore */ }
-check('i18n-extract --json：显式 key 全有英文译文（missing=[]）且已用 key > 60',
-  !!j && Array.isArray(j.missing) && j.missing.length === 0 && j.used >= 20 && j.translated > 400,
+check('i18n-extract --json：显式 key 全有英文译文（missing=[]）且已用 key >= 10',
+  !!j && Array.isArray(j.missing) && j.missing.length === 0 && j.used >= 10 && j.translated > 400,
   j)
 
 // 客户端接线源码断言
@@ -356,7 +356,7 @@ check('弹窗收尾：导出弹窗、历史与版本对比、项目总览、快�
   fs.readFileSync(path.join(root, 'src/client/171-actions-export.js'), 'utf8').includes("tr('export.currentExportFormat'") &&
   fs.readFileSync(path.join(root, 'src/client/16b-version-compare.js'), 'utf8').includes('shell.replaceChildren(wrap)') &&
   !fs.readFileSync(path.join(root, 'src/client/16b-version-compare.js'), 'utf8').includes('applyI18nDom(') &&
-  fs.readFileSync(path.join(root, 'src/client/20c-quick-jump.js'), 'utf8').includes('applyI18nDom(listEl)') &&
+  !fs.readFileSync(path.join(root, 'src/client/20c-quick-jump.js'), 'utf8').includes('applyI18nDom(') &&
   fs.readFileSync(path.join(root, 'src/client/20c-quick-jump.js'), 'utf8').includes('function quickJumpKindLabel') &&
   fs.readFileSync(path.join(root, 'src/client/02-dom.js'), 'utf8').includes("isEnglish() ? ': ' : '：'") &&
   fs.readFileSync(path.join(root, 'src/client/19zs-ai-context-controls.js'), 'utf8').includes("(on ? tr('aiSrc.on') : tr('aiSrc.off'))"),

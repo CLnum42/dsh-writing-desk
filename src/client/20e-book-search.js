@@ -134,7 +134,7 @@
           S.ui.selectedChapterId = group.chapterId
           if (currentSeg() !== 'organize') setSeg('organize')
           else refreshChapterView()
-          try { toast('已定位到章节规划：' + String(group.title || '')) } catch { /* ignore */ }
+          try { toast(tr('bookSearch.jumpedSectionPlan', { v1: (String(group.title || '')) })) } catch { /* ignore */ }
         }
         return
       }
@@ -161,9 +161,9 @@
       render()
       const undoId = res.undoVersionId || (res.version && res.version.id) || ''
       const nCh = Array.isArray(res.chapters) ? res.chapters.length : 0
-      const msg = `已替换 ${res.applied} 处` + (nCh ? `（涉及 ${nCh} 章）` : '') + '，替换前已自动备份'
+      const msg = tr('bookSearch.replacedOccurrencesBackedUpAutomatically', { applied: (res.applied), v2: ((nCh ? tr('trash.acrossSections', { nCh: (nCh) }) : '')) })
       const pidNow = pid
-      toast(msg, '', undoId ? { duration: 9000, action: { label: '撤销', onClick: () => { undoBookReplace(undoId, pidNow, res.revision) } } } : {})
+      toast(msg, '', undoId ? { duration: 9000, action: { label: tr('common.undo'), onClick: () => { undoBookReplace(undoId, pidNow, res.revision) } } } : {})
     }
 
     /** 撤销本次全书替换：恢复替换前自动快照。 */
@@ -172,12 +172,12 @@
       if (!snapshotId || !pid) return
       try {
         if (!projectId || (S.data.project && S.data.project.id === pid)) {
-          if (!(await flushSave())) { toast('当前修改尚未保存成功，已取消撤销', 'err'); return }
+          if (!(await flushSave())) { toast(tr('version.currentChangesNotSavedYet'), 'err'); return }
         }
         const body = typeof expectedRevision === 'number' ? { expectedRevision } : {}
         const r = await api(`/projects/${pid}/versions/${snapshotId}/restore`, { method: 'POST', body })
         if (!S.data.project || S.data.project.id !== pid) {
-          toast('已撤销该书的全书替换，切回项目后可查看')
+          toast(tr('bookSearch.undidBookWideReplacementSwitch'))
           return
         }
         try { releaseLiveRichChapterEditors() } catch { /* ignore */ }
@@ -194,10 +194,10 @@
           S.ui.selectedChapterId = flat.length ? flat[0].node.id : null
         }
         render()
-        toast('已撤销本次全书替换，恢复替换前状态')
+        toast(tr('bookSearch.undidBookWideReplacementRestored'))
       } catch (e) {
         const conflict = e && e.code === 'VERSION_RESTORE_CONFLICT'
-        toast((conflict ? '撤销已取消：' : '撤销失败：') + (e && e.message ? e.message : String(e)), conflict ? 'warn' : 'err')
+        toast((conflict ? tr('version.undoCancelled') : tr('version.undoFailed')) + (e && e.message ? e.message : String(e)), conflict ? 'warn' : 'err')
       }
     }
 
@@ -207,7 +207,7 @@
       if (modalStack.length) return
       let saved = true
       try { saved = await flushSave() } catch { saved = false }
-      if (!saved) { try { toast('当前修改尚未保存成功，请稍后再搜索全书', 'err') } catch { /* ignore */ } return }
+      if (!saved) { try { toast(tr('bookSearch.currentChangesNotSavedYet'), 'err') } catch { /* ignore */ } return }
       if (!S.data.project) return
       const init = typeof initial === 'string' ? { query: initial } : (initial && typeof initial === 'object' ? initial : {})
       const state = {
@@ -228,25 +228,25 @@
       }
       const searchInput = h('input', {
         class: 'wd-bs-input', type: 'text', spellcheck: 'false', autocomplete: 'off',
-        placeholder: '搜索全书正文、大纲规划、笔记与文献题录…',
-        'aria-label': '全书搜索关键词',
+        placeholder: tr('bookSearch.searchWholeBookBodyOutline'),
+        'aria-label': tr('bookSearch.bookWideSearchKeyword'),
       })
       searchInput.value = String(init.query || '')
       const replaceInput = h('input', {
         class: 'wd-bs-input wd-bs-replace-input', type: 'text', spellcheck: 'false', autocomplete: 'off',
-        placeholder: '替换为（留空表示删除）',
-        'aria-label': '替换为',
+        placeholder: tr('bookSearch.replaceLeaveEmptyDelete'),
+        'aria-label': tr('rich.replace2'),
       })
       replaceInput.value = ''
       let debounce = null
       const resultsEl = h('div', { class: 'wd-bs-results' })
       const scopeBtns = {}
-      const optCase = h('button', { class: 'wd-bs-chip', type: 'button', 'aria-pressed': 'false', title: '区分大小写' }, 'Aa 区分大小写')
-      const optWord = h('button', { class: 'wd-bs-chip', type: 'button', 'aria-pressed': 'false', title: '只匹配完整英文单词' }, 'ab 全词匹配')
-      const replaceToggle = h('button', { class: 'wd-bs-chip wd-bs-chip-replace', type: 'button', 'aria-pressed': 'false' }, '替换…')
+      const optCase = h('button', { class: 'wd-bs-chip', type: 'button', 'aria-pressed': 'false', title: tr('bookSearch.matchCase') }, tr('bookSearch.aaMatchCase'))
+      const optWord = h('button', { class: 'wd-bs-chip', type: 'button', 'aria-pressed': 'false', title: tr('bookSearch.matchWholeEnglishWordsOnly') }, tr('bookSearch.abWholeWord'))
+      const replaceToggle = h('button', { class: 'wd-bs-chip wd-bs-chip-replace', type: 'button', 'aria-pressed': 'false' }, tr('bookSearch.replace'))
       const replaceRow = h('div', { class: 'wd-bs-replacerow' },
         replaceInput,
-        h('button', { class: 'wd-btn wd-btn-primary', type: 'button', onClick: () => { runPreview() } }, '预览替换…'),
+        h('button', { class: 'wd-btn wd-btn-primary', type: 'button', onClick: () => { runPreview() } }, tr('bookSearch.previewReplacement')),
       )
       const previewBtn = replaceRow.querySelectorAll('button')[0]
       const scopeRow = h('div', { class: 'wd-bs-scopes' })
@@ -255,7 +255,7 @@
           class: 'wd-bs-chip', type: 'button', 'aria-pressed': sc === 'body' ? 'true' : 'false',
           onClick: () => {
             if (state.scopes.has(sc)) {
-              if (state.scopes.size <= 1) { try { toast('至少保留一个搜索范围', 'warn') } catch { /* ignore */ } return }
+              if (state.scopes.size <= 1) { try { toast(tr('bookSearch.keepAtLeastOneSearch'), 'warn') } catch { /* ignore */ } return }
               state.scopes.delete(sc)
             } else {
               state.scopes.add(sc)
@@ -268,7 +268,7 @@
         scopeRow.appendChild(btn)
       }
       const optRow = h('div', { class: 'wd-bs-opts' }, optCase, optWord, h('span', { class: 'wd-bs-opts-grow' }), replaceToggle)
-      const replaceHint = h('div', { class: 'wd-bs-replacehint' }, '仅替换正文文本；引用、注释、交叉引用、公式与代码块会自动跳过。')
+      const replaceHint = h('div', { class: 'wd-bs-replacehint' }, tr('bookSearch.replacesBodyTextOnlyCitations'))
 
       const paintControls = () => {
         for (const sc of BOOK_SEARCH_SCOPES) {
@@ -300,9 +300,9 @@
         const totalPages = Number(p.totalPages) || 1
         if (totalPages <= 1) return null
         return h('div', { class: 'wd-bs-pager' },
-          h('button', { class: 'wd-btn', type: 'button', disabled: p.page <= 1, onClick: () => runSearch(p.page - 1) }, '上一页'),
-          h('span', { class: 'wd-bs-pager-info' }, `第 ${p.page} / ${totalPages} 页`),
-          h('button', { class: 'wd-btn', type: 'button', disabled: p.page >= totalPages, onClick: () => runSearch(p.page + 1) }, '下一页'),
+          h('button', { class: 'wd-btn', type: 'button', disabled: p.page <= 1, onClick: () => runSearch(p.page - 1) }, tr('review.previousPage')),
+          h('span', { class: 'wd-bs-pager-info' }, tr('bookSearch.pageOf', { page: (p.page), totalPages: (totalPages) })),
+          h('button', { class: 'wd-btn', type: 'button', disabled: p.page >= totalPages, onClick: () => runSearch(p.page + 1) }, tr('review.nextPage')),
         )
       }
       const snippetNode = (m) => h('span', { class: 'wd-bs-snip' },
@@ -319,37 +319,37 @@
         resultsEl.innerHTML = ''
         const q = String(searchInput.value || '').trim()
         if (!q && !state.loading) {
-          resultsEl.appendChild(h('div', { class: 'wd-bs-empty' }, '输入关键词，搜索全书正文、大纲规划、笔记与文献题录。'))
+          resultsEl.appendChild(h('div', { class: 'wd-bs-empty' }, tr('bookSearch.enterKeywordsSearchWholeBook')))
           return
         }
         if (state.loading) {
-          resultsEl.appendChild(h('div', { class: 'wd-bs-status' }, '正在搜索全书…'))
+          resultsEl.appendChild(h('div', { class: 'wd-bs-status' }, tr('bookSearch.searchingWholeBook')))
           return
         }
         if (state.error) {
-          resultsEl.appendChild(h('div', { class: 'wd-bs-error' }, '搜索失败：' + state.error))
+          resultsEl.appendChild(h('div', { class: 'wd-bs-error' }, tr('bookSearch.searchFailed', { error: (state.error) })))
           return
         }
         if (!state.searched || !state.data) return
         const d = state.data
         const summary = h('div', { class: 'wd-bs-status' },
-          h('span', null, d.total ? `共 ${d.total} 处` + (d.totalGroups ? `，涉及 ${d.totalGroups} 个章节 / 条目` : '') : '没有找到匹配内容'),
-          d.total && d.totalPages > 1 ? h('span', { class: 'wd-bs-pageinfo' }, `第 ${d.page} / ${d.totalPages} 页`) : null,
+          h('span', null, d.total ? tr('bookSearch.matches', { total: (d.total), v2: ((d.totalGroups ? tr('trash.acrossSectionsItems', { totalGroups: (d.totalGroups) }) : '')) }) : tr('bookSearch.noMatchesFound')),
+          d.total && d.totalPages > 1 ? h('span', { class: 'wd-bs-pageinfo' }, tr('bookSearch.pageOf', { page: (d.page), totalPages: (d.totalPages) })) : null,
         )
         resultsEl.appendChild(summary)
         if (!d.total) {
-          resultsEl.appendChild(h('div', { class: 'wd-bs-empty' }, `没有找到「${q}」` + (state.scopes.size < BOOK_SEARCH_SCOPES.length ? '；可以试试勾选更多搜索范围。' : '。')))
+          resultsEl.appendChild(h('div', { class: 'wd-bs-empty' }, tr('bookSearch.noMatches', { q: (q), v2: ((state.scopes.size < BOOK_SEARCH_SCOPES.length ? tr('bookSearch.trySelectingMoreSearchScopes') : '。')) })))
           return
         }
         let flatIdx = 0
-        const list = h('div', { class: 'wd-bs-list', role: 'listbox', 'aria-label': '全书搜索结果' })
+        const list = h('div', { class: 'wd-bs-list', role: 'listbox', 'aria-label': tr('bookSearch.bookWideSearchResults') })
         for (const g of state.groups) {
           const label = g.scope === 'body' || g.scope === 'plan'
-            ? (g.number ? g.number + ' · ' : '') + String(g.title || '（未命名章节）')
+            ? (g.number ? g.number + ' · ' : '') + String(g.title || tr('quickJump.untitledSection'))
             : String(g.title || '')
           list.appendChild(h('div', { class: 'wd-bs-group' },
             h('span', { class: 'wd-bs-group-t' }, (g.scope !== 'body' ? h('span', { class: 'wd-bs-scope-tag' }, BOOK_SEARCH_SCOPE_LABELS[g.scope] || g.scope) : null), label),
-            h('span', { class: 'wd-bs-group-n' }, `${g.matchTotal || g.matches.length} 处`),
+            h('span', { class: 'wd-bs-group-n' }, tr('bookSearch.matches2', { n: (g.matchTotal || g.matches.length) })),
           ))
           for (const m of g.matches) {
             const idx = flatIdx++
@@ -462,17 +462,17 @@
       })
       async function runPreview() {
         const q = String(searchInput.value || '').trim()
-        if (!q) { try { toast('先输入要查找的内容', 'warn') } catch { /* ignore */ } return }
-        if (!state.scopes.has('body')) { try { toast('替换只作用于正文，请先勾选「正文」范围', 'warn') } catch { /* ignore */ } return }
+        if (!q) { try { toast(tr('bookSearch.typeWhatFindFirst'), 'warn') } catch { /* ignore */ } return }
+        if (!state.scopes.has('body')) { try { toast(tr('bookSearch.replacementAppliesBodyOnlyCheck'), 'warn') } catch { /* ignore */ } return }
         const replacement = String(replaceInput.value || '')
         const pid = S.data.project.id
         const specBase = { query: q, replacement, caseSensitive: state.caseSensitive, wholeWord: state.wholeWord }
         try {
           const pv = await api(`/projects/${pid}/search/replace/preview`, { method: 'POST', body: specBase })
-          if (!pv || !pv.total) { try { toast('正文里没有找到可替换的内容', '') } catch { /* ignore */ } return }
+          if (!pv || !pv.total) { try { toast(tr('bookSearch.noReplaceableContentFoundBody'), '') } catch { /* ignore */ } return }
           openBookReplacePreview(pid, pv, specBase)
         } catch (e) {
-          try { toast('生成替换预览失败：' + (e && e.message ? e.message : String(e)), 'err') } catch { /* ignore */ }
+          try { toast(tr('bookSearch.failedGenerateReplacePreview', { v1: ((e && e.message ? e.message : String(e))) }), 'err') } catch { /* ignore */ }
         }
       }
       const content = h('div', { class: 'wd-bs' },
@@ -483,13 +483,13 @@
         resultsEl,
       )
       showModal({
-        title: '全书搜索与替换',
+        title: tr('bookSearch.bookWideSearchReplace'),
         width: 760,
         content,
         onClose: () => { if (debounce) { clearTimeout(debounce); debounce = null } state.seq++ },
         footer: [
-          h('div', { class: 'wd-modal-foot-left wd-bs-foot-hint' }, h('kbd', null, '↑↓'), ' 选择 ', h('kbd', null, 'Enter'), ' 定位 / 搜索 ', h('kbd', null, 'Esc'), ' 关闭'),
-          h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '知道了'),
+          h('div', { class: 'wd-modal-foot-left wd-bs-foot-hint' }, h('kbd', null, '↑↓'), tr('bookSearch.select'), h('kbd', null, 'Enter'), tr('bookSearch.locateSearch'), h('kbd', null, 'Esc'), tr('quickJump.close')),
+          h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, tr('modal.gotIt')),
         ],
       })
       paintControls()

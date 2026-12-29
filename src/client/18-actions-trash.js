@@ -6,7 +6,7 @@
       try {
         data = await api('/trash')
       } catch (e) {
-        toast(e.message || '读取回收站失败', 'err')
+        toast(e.message || tr('trash.failedLoadTrash'), 'err')
         return
       }
       showTrashModal(data)
@@ -20,7 +20,7 @@
           const next = await api('/trash')
           paint(next)
         } catch (e) {
-          toast(e.message || '读取回收站失败', 'err')
+          toast(e.message || tr('trash.failedLoadTrash'), 'err')
         }
       }
 
@@ -51,33 +51,33 @@
             method: 'POST',
             body: { type, backupId: item.backupId, projectId: item.projectId },
           })
-          const labels = { project: `项目「${item.name}」`, note: `笔记「${item.title}」`, file: `资料「${item.name}」`, chapter: `章节「${item.title}」` }
-          toast(`已恢复${labels[type] || '条目'}${type === 'chapter' && r.movedToRoot ? '（原位置已变化，已恢复到根节点）' : ''}`, type === 'chapter' && r.movedToRoot ? 'warn' : '')
+          const labels = { project: tr('trash.project', { name: (item.name) }), note: tr('trash.note', { title: (item.title) }), file: tr('trash.file', { name: (item.name) }), chapter: tr('trash.section', { title: (item.title) }) }
+          toast(tr('trash.restored', { v1: (labels[type] || tr('trash.item')), v2: (type === 'chapter' && r.movedToRoot ? tr('trash.originalLocationChangedRestoredRoot') : '') }), type === 'chapter' && r.movedToRoot ? 'warn' : '')
           await refreshCurrentProjectAfterRestore(type, item.projectId)
           await loadProjects()
           await reload()
         } catch (e) {
-          toast(e.message || '恢复失败', 'err')
+          toast(e.message || tr('modal.restoreFailed'), 'err')
           if (btn) btn.disabled = false
         }
       }
 
       async function purgeItem(type, item, btn) {
-        const title = type === 'project' ? `项目「${item.name}」` : type === 'chapter' ? `章节「${item.title}」` : type === 'note' ? `笔记「${item.title}」` : `资料「${item.name}」`
+        const title = type === 'project' ? tr('trash.project', { name: (item.name) }) : type === 'chapter' ? tr('trash.section', { title: (item.title) }) : type === 'note' ? tr('trash.note', { title: (item.title) }) : tr('trash.file', { name: (item.name) })
         const ok = await confirmDialog({
-          title: '永久删除这一项？',
-          message: `将永久删除${title}，此操作不可撤销。\n删除前会自动在本机备份目录留一份快照（pre-purge），但仍然建议确认这是你不再需要的条目。`,
-          confirmText: '永久删除',
+          title: tr('trash.permanentlyDeleteItem'),
+          message: tr('trash.willPermanentlyDeleteCannotBe', { title: (title) }),
+          confirmText: tr('trash.deletePermanently'),
           danger: true,
         })
         if (!ok) return
         if (btn) btn.disabled = true
         try {
           const r = await api('/trash/purge', { method: 'POST', body: { type, backupId: item.backupId, projectId: item.projectId } })
-          toast(r.prePurge ? '已永久删除（删除前快照已保存在本机备份目录）' : '已永久删除')
+          toast(r.prePurge ? tr('trash.permanentlyDeletedPreDeletionSnapshot') : tr('trash.permanentlyDeleted'))
           await reload()
         } catch (e) {
-          toast(e.message || '永久删除失败', 'err')
+          toast(e.message || tr('trash.permanentDeleteFailed'), 'err')
           if (btn) btn.disabled = false
         }
       }
@@ -86,22 +86,22 @@
         const title = type === 'project' ? item.name : type === 'note' ? item.title : type === 'chapter' ? item.title : item.name
         const metaParts = []
         if (type === 'project') {
-          metaParts.push(`${item.noteCount || 0} 笔记`, `${item.fileCount || 0} 资料`, `${item.refCount || 0} 文献`)
+          metaParts.push(tr('trash.notes', { v1: (item.noteCount || 0) }), tr('trash.files', { v1: (item.fileCount || 0) }), tr('trash.references', { v1: (item.refCount || 0) }))
           if (item.bytes) metaParts.push(fmtSize(item.bytes))
-          if (item.important) metaParts.push('重要')
+          if (item.important) metaParts.push(tr('home.importantBadge'))
         } else if (type === 'chapter') {
           metaParts.push(item.projectName || '')
-          if (item.nodeCount > 1) metaParts.push(`含 ${item.nodeCount - 1} 个子节`)
-          if (item.wordCount) metaParts.push(`${item.wordCount} 字`)
+          if (item.nodeCount > 1) metaParts.push(tr('trash.subsections', { v1: (item.nodeCount - 1) }))
+          if (item.wordCount) metaParts.push(tr('trash.words', { wordCount: (item.wordCount) }))
         } else {
           metaParts.push(item.projectName || '')
           if (type === 'file' && item.size) metaParts.push(fmtSize(item.size))
         }
-        metaParts.push('删除于 ' + (fmtTime(item.deletedAt) || '未知时间'))
-        const detail = type === 'note' ? (item.preview || '') : type === 'file' ? (item.relPath || '') : type === 'chapter' ? (item.parentId ? '将恢复到原所属章节的原位置' : '将恢复到根节点原位置') : ''
+        metaParts.push(tr('trash.deleted', { v1: ((fmtTime(item.deletedAt) || tr('trash.unknownTime'))) }))
+        const detail = type === 'note' ? (item.preview || '') : type === 'file' ? (item.relPath || '') : type === 'chapter' ? (item.parentId ? tr('trash.willRestoreItsOriginalPosition') : tr('trash.willRestoreItsOriginalRoot')) : ''
         return h('div', { class: 'wd-trash-item', dataset: { trashType: type, trashId: item.backupId } },
           h('div', { class: 'wd-trash-item-main' },
-            h('div', { class: 't' }, ic(iconName, 13), h('span', null, title || '未命名')),
+            h('div', { class: 't' }, ic(iconName, 13), h('span', null, title || tr('export.untitled'))),
             h('div', { class: 's' }, metaParts.filter(Boolean).join(' · ')),
             detail ? h('div', { class: 'x' }, detail) : null,
           ),
@@ -109,11 +109,11 @@
             h('button', {
               class: 'wd-btn wd-btn-sm wd-btn-primary',
               onClick: e => { e.stopPropagation(); restoreItem(type, item, e.currentTarget) },
-            }, '恢复'),
+            }, tr('trash.restore')),
             h('button', {
               class: 'wd-btn wd-btn-sm wd-btn-danger',
               onClick: e => { e.stopPropagation(); purgeItem(type, item, e.currentTarget) },
-            }, '永久删除'),
+            }, tr('trash.deletePermanently')),
           ),
         )
       }
@@ -121,7 +121,7 @@
       function group(title, count, children) {
         return h('div', { class: 'wd-trash-group' },
           h('div', { class: 'wd-trash-group-title' }, title, h('span', { class: 'wd-badge' }, String(count || 0))),
-          children.length ? h('div', null, children) : h('div', { class: 'wd-faint', style: { padding: '6px 2px 10px', fontSize: '12px' } }, '暂无'),
+          children.length ? h('div', null, children) : h('div', { class: 'wd-faint', style: { padding: '6px 2px 10px', fontSize: '12px' } }, tr('trash.none')),
         )
       }
 
@@ -133,21 +133,21 @@
         body.innerHTML = ''
         const total = projects.length + chapters.length + notes.length + files.length
         if (!total) {
-          body.appendChild(emptyState({ icon: 'trash', title: '回收站是空的', hint: '删除的内容会先存在这里，可随时恢复。' }))
+          body.appendChild(emptyState({ icon: 'trash', title: tr('trash.trashIsEmpty'), hint: tr('trash.deletedContentIsKeptHere') }))
           return
         }
         body.appendChild(h('div', { class: 'wd-form-hint', style: { marginBottom: '10px' } },
-          `回收站内共 ${total} 项${d.stats ? '，占用 ' + fmtSize(d.stats.bytes || 0) : ''}。恢复可还原；永久删除前会自动留一份 pre-purge 快照。`))
-        body.appendChild(group('项目', projects.length, projects.map(x => itemRow('project', x, 'folder'))))
-        body.appendChild(group('章节', chapters.length, chapters.map(x => itemRow('chapter', x, 'book'))))
-        body.appendChild(group('笔记', notes.length, notes.map(x => itemRow('note', x, 'note'))))
-        body.appendChild(group('资料', files.length, files.map(x => itemRow('file', x, 'file'))))
+          tr('trash.itemsTrashRestoreBringsItems', { total: (total), v2: (d.stats ? tr('trash.using', { v1: (fmtSize(d.stats.bytes || 0)) }) : '') })))
+        body.appendChild(group(tr('lib.detail.project'), projects.length, projects.map(x => itemRow('project', x, 'folder'))))
+        body.appendChild(group(tr('trash.groupSections'), chapters.length, chapters.map(x => itemRow('chapter', x, 'book'))))
+        body.appendChild(group(tr('aiw.kindNote'), notes.length, notes.map(x => itemRow('note', x, 'note'))))
+        body.appendChild(group(tr('lib.material.files'), files.length, files.map(x => itemRow('file', x, 'file'))))
       }
 
       paint(data)
 
       showModal({
-        title: '回收站',
+        title: tr('shell.trash'),
         width: 680,
         content: body,
         footer: [
@@ -157,24 +157,24 @@
             const d = latest
             const ps = d.projects || [], cs = d.chapters || [], ns = d.notes || [], fs = d.files || []
             const total = ps.length + cs.length + ns.length + fs.length
-            if (!total) { toast('回收站已经是空的'); return }
+            if (!total) { toast(tr('trash.trashIsAlreadyEmpty')); return }
             const important = ps.filter(x => x.important).map(x => x.name)
             const ok = await confirmTypedDialog({
-              title: '清空回收站',
-              message: `将永久删除回收站内全部 ${total} 项（约 ${fmtSize(d.stats?.bytes || 0)}）。\n清空前自动生成 pre-purge 快照；备份失败会中止。` + (important.length ? `\n\n包含重要项目：${important.join('、')}。` : ''),
-              expected: '永久删除',
-              confirmText: '清空回收站',
-              hint: '清空后只能从备份目录的 pre-purge 快照手动找回。',
+              title: tr('trash.emptyTrash'),
+              message: tr('trash.willPermanentlyDeleteAllItems', { total: (total), v2: (fmtSize(d.stats?.bytes || 0)), v3: ((important.length ? tr('trash.includesImportantProjects', { v1: (important.join('、')) }) : '')) }),
+              expected: tr('trash.deletePermanently'),
+              confirmText: tr('trash.emptyTrash'),
+              hint: tr('trash.afterClearingYouCanOnly'),
             })
             if (!ok) return
             try {
               const r = await api('/trash', { method: 'DELETE' })
-              toast(r.prePurge ? `回收站已清空（删除前快照：${r.prePurge.id}）` : '回收站已清空')
+              toast(r.prePurge ? tr('trash.trashEmptiedSnapshotBeforeEmptying', { id: (r.prePurge.id) }) : tr('trash.trashEmptied'))
               await reload()
-            } catch (e) { toast(e.message || '清空失败', 'err') }
-          } }, ic('trash', 13), '清空回收站'),
-          h('button', { class: 'wd-btn', onClick: () => reload() }, ic('refresh', 13), '刷新'),
-          h('button', { class: 'wd-btn', onClick: () => closeModal() }, '知道了'),
+            } catch (e) { toast(e.message || tr('aichat.emptyFailed'), 'err') }
+          } }, ic('trash', 13), tr('trash.emptyTrash')),
+          h('button', { class: 'wd-btn', onClick: () => reload() }, ic('refresh', 13), tr('lib.detail.refresh')),
+          h('button', { class: 'wd-btn', onClick: () => closeModal() }, tr('modal.gotIt')),
         ],
       })
     }
@@ -186,7 +186,7 @@
       try {
         data = await api('/data/status')
       } catch (e) {
-        toast(e.message || '读取数据状态失败', 'err')
+        toast(e.message || tr('trash.failedReadDataStatus'), 'err')
         return
       }
       showDataPanel(data)
@@ -199,7 +199,7 @@
       // P2：加密导出选项（body 重绘时复用同一组控件，保留用户已输入的口令与勾选）
       const encryptCk = h('input', { type: 'checkbox' })
       let encryptInit = false
-      const exportPwd = h('input', { class: 'wd-input wd-data-pwd', type: 'password', placeholder: '加密口令（至少 4 个字符；请牢记，忘记口令无法恢复）', autocomplete: 'new-password' })
+      const exportPwd = h('input', { class: 'wd-input wd-data-pwd', type: 'password', placeholder: tr('trash.passphraseAtLeast4Characters'), autocomplete: 'new-password' })
       const exportPwdWrap = h('div', { class: 'wd-data-pwdwrap' }, exportPwd)
       encryptCk.addEventListener('change', () => { exportPwdWrap.style.display = encryptCk.checked ? '' : 'none' })
 
@@ -216,92 +216,92 @@
       }
 
       async function refresh() {
-        try { paint(await api('/data/status')) } catch (e) { setStatus(e.message || '刷新失败', 'wd-err-text') }
+        try { paint(await api('/data/status')) } catch (e) { setStatus(e.message || tr('trash.refreshFailed'), 'wd-err-text') }
       }
 
       async function runAction(path, body, okMessage, method = 'POST') {
-        setStatus('处理中…')
+        setStatus(tr('awsp.working'))
         try {
           const r = await api(path, { method, body: body || {} })
           setStatus(typeof okMessage === 'function' ? okMessage(r) : okMessage)
           await refresh()
           return r
         } catch (e) {
-          setStatus(e.message || '操作失败', 'wd-err-text')
+          setStatus(e.message || tr('project.operationFailed'), 'wd-err-text')
           return null
         }
       }
 
       async function verifyPkg(pkg, pwdInput) {
         const password = pkg.encrypted && pwdInput ? String(pwdInput.value || '').trim() : ''
-        if (pkg.encrypted && !password) { setStatus('此备份包已加密，请先在备份包旁输入口令再校验', 'wd-err-text'); return }
-        setStatus('正在校验：' + pkg.fileName + '…')
+        if (pkg.encrypted && !password) { setStatus(tr('trash.backupArchiveIsEncryptedEnter'), 'wd-err-text'); return }
+        setStatus(tr('trash.verifying', { fileName: (pkg.fileName) }))
         try {
           const body = { backupId: pkg.backupId }
           if (password) body.password = password
           const r = await api('/backups/verify', { method: 'POST', body })
           if (r.ok) {
-            setStatus(`校验通过：${pkg.fileName}（${(r.manifest && r.manifest.fileCount) || 0} 个文件，SHA-256 全部一致${pkg.encrypted ? '；已用口令解密校验' : ''}）`)
-            toast('备份包校验通过')
+            setStatus(tr('trash.verificationPassedFilesAllSHA', { fileName: (pkg.fileName), v2: ((r.manifest && r.manifest.fileCount) || 0), v3: (pkg.encrypted ? tr('trash.verifiedByPassphraseDecryption') : '') }))
+            toast(tr('trash.backupArchiveVerified'))
           } else {
-            const msg = (r.issues || ['未知错误']).slice(0, 3).join('；')
-            setStatus(`校验失败：${msg}`, 'wd-err-text')
-            toast('备份包校验失败', 'err')
+            const msg = (r.issues || [tr('settings.unknownError')]).slice(0, 3).join('；')
+            setStatus(tr('trash.verificationFailed', { msg: (msg) }), 'wd-err-text')
+            toast(tr('trash.backupArchiveVerificationFailed'), 'err')
           }
         } catch (e) {
-          setStatus(e.message || '校验失败', 'wd-err-text')
+          setStatus(e.message || tr('trash.verificationFailed2'), 'wd-err-text')
         }
       }
 
       async function doRestore(pkg, mode, confirmName, password) {
-        setStatus('正在恢复…')
+        setStatus(tr('trash.restoring'))
         const cur = S.data.project
         try {
           const body = { backupId: pkg.backupId, mode, confirmName: confirmName || undefined }
           if (password) body.password = password
           const r = await api('/backups/restore', { method: 'POST', body })
-          toast(mode === 'overwrite' ? `已覆盖恢复项目「${r.name}」（覆盖前已保存保护备份）` : (r.copied ? `已恢复为副本「${r.name}」` : `已恢复项目「${r.name}」`))
-          setStatus((mode === 'overwrite' ? '已覆盖恢复：' : '已恢复：') + r.name + (r.preRestore ? `；覆盖前备份 ${r.preRestore.backupId}` : ''))
+          toast(mode === 'overwrite' ? tr('trash.restoredProjectByOverwritingSafety', { name: (r.name) }) : (r.copied ? tr('trash.restoredAsCopy', { name: (r.name) }) : tr('trash.restoredProject', { name: (r.name) })))
+          setStatus((mode === 'overwrite' ? tr('trash.overwriteRestored') : tr('trash.restored2')) + r.name + (r.preRestore ? tr('trash.preOverwriteBackup', { backupId: (r.preRestore.backupId) }) : ''))
           if (cur && r.projectId === cur.id) await selectProject(r.projectId)
           else await loadProjects()
           await refresh()
         } catch (e) {
-          setStatus(e.message || '恢复失败', 'wd-err-text')
+          setStatus(e.message || tr('modal.restoreFailed'), 'wd-err-text')
         }
       }
 
       function chooseRestore(pkg, pwdInput) {
         const password = pkg.encrypted && pwdInput ? String(pwdInput.value || '').trim() : ''
-        if (pkg.encrypted && !password) { setStatus('此备份包已加密，请先在备份包旁输入口令再恢复', 'wd-err-text'); return }
-        const needPwdHint = pkg.encrypted ? h('div', { class: 'wd-data-note' }, ic('warn', 14), h('span', null, '此备份包已加密：校验和恢复都需同一口令。')) : null
-        const name = pkg.projectName || '未命名项目'
+        if (pkg.encrypted && !password) { setStatus(tr('trash.backupArchiveIsEncryptedEnter2'), 'wd-err-text'); return }
+        const needPwdHint = pkg.encrypted ? h('div', { class: 'wd-data-note' }, ic('warn', 14), h('span', null, tr('trash.backupArchiveIsEncryptedVerification'))) : null
+        const name = pkg.projectName || tr('review.untitledProject')
         showModal({
-          title: '恢复备份包',
+          title: tr('trash.restoreBackupArchive'),
           width: 520,
           content: h('div', { class: 'wd-dialog-text' },
-            `备份包：${pkg.fileName}`,
+            tr('trash.backupPackage', { fileName: (pkg.fileName) }),
             h('br'),
             needPwdHint,
             needPwdHint ? h('br') : null,
-            `项目：${name} · ${pkg.createdAt ? fmtTime(pkg.createdAt) : '未知时间'} · ${fmtSize(pkg.bytes || 0)}`,
+            tr('trash.project2', { name: (name), v2: (pkg.createdAt ? fmtTime(pkg.createdAt) : tr('trash.unknownTime')), v3: (fmtSize(pkg.bytes || 0)) }),
             h('br'),
             h('br'),
-            '・恢复为副本（推荐）：不改动现有项目；原项目存在时生成「恢复副本」。',
+            tr('trash.restoreAsCopyRecommendedCurrent'),
             h('br'),
-            '・覆盖原项目（高级）：替换现有同名项目；覆盖前自动保存 pre-restore 保护包，并需输入项目名确认。',
+            tr('trash.overwriteOriginalProjectAdvancedReplace'),
           ),
           footer: [
-            h('button', { class: 'wd-btn', onClick: () => closeModal(true) }, '取消'),
+            h('button', { class: 'wd-btn', onClick: () => closeModal(true) }, tr('common.cancel')),
             h('button', { class: 'wd-btn wd-btn-danger', onClick: async () => {
               closeModal(true)
               const ok = await confirmTypedDialog({
-                title: '覆盖恢复项目',
-                message: `将用备份包「${pkg.fileName}」覆盖现有项目「${name}」。覆盖前会自动保存当前项目的保护备份（pre-restore），但仍建议确认这是你要覆盖的项目。`,
-                expected: name, confirmText: '覆盖恢复', hint: '覆盖后当前项目将回到备份时的状态。',
+                title: tr('trash.overwriteRestoreProject'),
+                message: tr('trash.willOverwriteExistingProjectBackup', { fileName: (pkg.fileName), name: (name) }),
+                expected: name, confirmText: tr('trash.overwriteRestore'), hint: tr('trash.afterOverwritingCurrentProjectReturns'),
               })
               if (ok) await doRestore(pkg, 'overwrite', name, password)
-            } }, '覆盖原项目'),
-            h('button', { class: 'wd-btn wd-btn-primary', onClick: async () => { closeModal(true); await doRestore(pkg, 'copy', undefined, password) } }, '恢复为副本'),
+            } }, tr('trash.overwrite')),
+            h('button', { class: 'wd-btn wd-btn-primary', onClick: async () => { closeModal(true); await doRestore(pkg, 'copy', undefined, password) } }, tr('trash.restoreAsCopy')),
           ],
         })
       }
@@ -311,21 +311,21 @@
         if (pkg.projectName) bits.push(pkg.projectName)
         if (pkg.createdAt) bits.push(fmtTime(pkg.createdAt))
         bits.push(fmtSize(pkg.bytes || 0))
-        if (pkg.encrypted) bits.push(tr('已加密（AES-256-GCM，校验/恢复需口令）'))
+        if (pkg.encrypted) bits.push(tr('trash.encryptedAES256GCMPassphrase'))
         else {
-          bits.push(pkg.includeFiles === false ? tr('仅文本（不含原件）') : tr('含项目附件原件'))
-          if (pkg.fileCount != null) bits.push(tr('{n} 个文件', { n: pkg.fileCount }))
+          bits.push(pkg.includeFiles === false ? tr('trash.textOnlyWithoutOriginals') : tr('trash.includesProjectAttachments'))
+          if (pkg.fileCount != null) bits.push(tr('trash.files2', { n: pkg.fileCount }))
         }
-        const pwdInput = pkg.encrypted ? h('input', { class: 'wd-input wd-input-sm wd-data-pkg-pwd', type: 'password', placeholder: '输入口令', autocomplete: 'off', 'aria-label': '加密备份包口令' }) : null
+        const pwdInput = pkg.encrypted ? h('input', { class: 'wd-input wd-input-sm wd-data-pkg-pwd', type: 'password', placeholder: tr('trash.enterPassphrase'), autocomplete: 'off', 'aria-label': tr('trash.backupPassphrase') }) : null
         return h('div', { class: 'wd-data-pkg' + (pkg.encrypted ? ' is-encrypted' : '') },
           h('div', { class: 'wd-data-pkg-main' },
-            h('div', { class: 'n' }, pkg.fileName, pkg.encrypted ? h('span', { class: 'wd-data-encbadge', title: 'scrypt + AES-256-GCM 加密备份包' }, '加密') : null),
+            h('div', { class: 'n' }, pkg.fileName, pkg.encrypted ? h('span', { class: 'wd-data-encbadge', title: tr('trash.scryptAES256GCMEncrypted') }, tr('trash.encrypt')) : null),
             h('div', { class: 'm' }, bits.join(' · ')),
           ),
           h('div', { class: 'wd-data-pkg-actions' },
             pwdInput,
-            h('button', { class: 'wd-btn wd-btn-sm', onClick: () => verifyPkg(pkg, pwdInput) }, '校验'),
-            h('button', { class: 'wd-btn wd-btn-sm', onClick: () => chooseRestore(pkg, pwdInput) }, '恢复'),
+            h('button', { class: 'wd-btn wd-btn-sm', onClick: () => verifyPkg(pkg, pwdInput) }, tr('trash.verify')),
+            h('button', { class: 'wd-btn wd-btn-sm', onClick: () => chooseRestore(pkg, pwdInput) }, tr('trash.restore')),
           ),
         )
       }
@@ -345,27 +345,24 @@
         const g = d.git || null
 
         // Git / GitHub 云端备份状态（配置在「设置」页面）
-        body.appendChild(h('div', { class: 'wd-data-section-t' }, 'Git / GitHub 云端备份'))
+        body.appendChild(h('div', { class: 'wd-data-section-t' }, tr('trash.gitGitHubCloudBackup')))
         const gitSummary = g && g.configured
-          ? `${g.githubSlug ? 'GitHub 私有仓库 ' + g.githubSlug : '远程仓库 ' + (g.remoteUrl || '')} · 分支 ${g.branch || 'main'}` +
-            (g.state && g.state.lastPushAt ? ` · 最近推送 ${fmtTime(g.state.lastPushAt)}` : ' · 尚未推送') +
-            (g.ahead ? ` · ${g.ahead} 个提交待推送` : '') +
-            (g.state && g.state.lastError ? ` · 异常：${g.state.lastError}` : '')
-          : (g && g.enabled && g.remoteUrl ? `已配置 ${g.remoteUrl}，但本地仓库尚未初始化；请打开设置完成初始化` : '尚未配置 GitHub 私有仓库；可在设置里绑定或创建。')
+          ? tr('trash.branch', { v1: (g.githubSlug ? tr('trash.githubPrivateRepo', { githubSlug: (g.githubSlug) }) : tr('trash.remoteRepository', { v1: ((g.remoteUrl || '')) })), v2: (g.branch || 'main'), v3: ((g.state && g.state.lastPushAt ? tr('trash.lastPushed', { v1: (fmtTime(g.state.lastPushAt)) }) : tr('trash.neverPushed'))), v4: ((g.ahead ? tr('trash.commitsPush', { ahead: (g.ahead) }) : '')), v5: ((g.state && g.state.lastError ? tr('trash.error', { lastError: (g.state.lastError) }) : '')) })
+          : (g && g.enabled && g.remoteUrl ? tr('trash.configuredButLocalRepositoryIs', { remoteUrl: (g.remoteUrl) }) : tr('trash.githubPrivateRepositoryNotConfigured'))
         body.appendChild(h('div', { class: 'wd-data-gitbar' },
           h('div', { class: 'v' }, gitSummary),
-          h('button', { class: 'wd-btn wd-btn-sm wd-btn-primary', onClick: () => { closeModal(true); openSettingsPanel('backup') } }, ic('settings', 13), '打开设置'),
+          h('button', { class: 'wd-btn wd-btn-sm wd-btn-primary', onClick: () => { closeModal(true); openSettingsPanel('backup') } }, ic('settings', 13), tr('trash.openSettings')),
         ))
 
         // 本机状态
-        body.appendChild(h('div', { class: 'wd-data-section-t' }, '本机数据与保护'))
-        body.appendChild(row('数据目录', h('span', { class: 'wd-mono' }, d.dataDir || '—'), `本机占用 ${fmtSize(d.totalBytes || 0)}` + (d.freeBytes != null ? ` · 磁盘可用 ${fmtSize(d.freeBytes)}` : '')))
-        body.appendChild(row('回收站', `${pendingFiles} 项 · ${fmtSize(d.trashBytes || 0)}` + (d.trashExpiredCount ? ` · ${d.trashExpiredCount} 项超过提示天数` : ''), '删除内容可恢复；' + (Number(settings.trashRetentionDays) > 0 ? `超期提示 ${settings.trashRetentionDays} 天（不自动清理）` : '永不自动清理；清空前自动留快照')))
-        body.appendChild(row('手动备份包', d.lastBackupAt ? fmtTime(d.lastBackupAt) : '尚未导出过备份包', d.exportCount ? `共 ${d.exportCount} 个 · ${fmtSize(d.exportBytes || 0)}` : '可在本机自动备份之外，额外导出一份完整项目备份包'))
-        body.appendChild(row('自动滚动备份', d.lastAutoAt ? fmtTime(d.lastAutoAt) : '尚未生成自动备份', `共 ${d.autoCount || 0} 份 · ${fmtSize(d.autoBytes || 0)}` + (d.autoLastCheckAt ? ` · 最近检查 ${fmtTime(d.autoLastCheckAt)}` : '')))
-        body.appendChild(row('删除前快照（pre-purge）', d.prePurgeCount ? `${d.prePurgeCount} 份 · ${fmtSize(d.prePurgeBytes || 0)}` : '暂无', d.lastPrePurgeAt ? '最近：' + fmtTime(d.lastPrePurgeAt) : '永久删除 / 清空回收站前自动生成'))
-        body.appendChild(row('覆盖前保护（pre-restore）', d.preRestoreCount ? `${d.preRestoreCount} 份` : '暂无', d.lastPreRestoreAt ? '最近：' + fmtTime(d.lastPreRestoreAt) : '覆盖恢复前自动生成'))
-        body.appendChild(row('本地自动修订历史', d.historyCount ? `${d.historyCount} 份 · ${fmtSize(d.historyBytes || 0)}` : '暂无', `上限 ${fmtSize(d.historyMaxBytes || 50 * 1024 * 1024)} · 每笔记 20 份 / 每章节 30 份 · 保留 30 天` + (d.historyTrims ? ` · 已裁剪记录 ${d.historyTrims} 次` : '') + '；不随备份包导出'))
+        body.appendChild(h('div', { class: 'wd-data-section-t' }, tr('trash.localDataProtection')))
+        body.appendChild(row(tr('trash.dataFolder'), h('span', { class: 'wd-mono' }, d.dataDir || '—'), tr('trash.localDiskUsage', { v1: (fmtSize(d.totalBytes || 0)), v2: ((d.freeBytes != null ? tr('trash.freeDisk', { v1: (fmtSize(d.freeBytes)) }) : '')) })))
+        body.appendChild(row(tr('shell.trash'), tr('trash.items', { pendingFiles: (pendingFiles), v2: (fmtSize(d.trashBytes || 0)), v3: ((d.trashExpiredCount ? tr('trash.pastRetentionNotice', { trashExpiredCount: (d.trashExpiredCount) }) : '')) }), tr('trash.deletedItemsCanBeRestored', { v1: ((Number(settings.trashRetentionDays) > 0 ? tr('trash.noticeAfterDaysNeverAuto', { trashRetentionDays: (settings.trashRetentionDays) }) : tr('trash.neverAutoCleansSnapshotBefore'))) })))
+        body.appendChild(row(tr('trash.manualBackupPackage'), d.lastBackupAt ? fmtTime(d.lastBackupAt) : tr('trash.noBackupPackageYet'), d.exportCount ? tr('trash.total', { exportCount: (d.exportCount), v2: (fmtSize(d.exportBytes || 0)) }) : tr('trash.additionLocalAutomaticBackupsYou')))
+        body.appendChild(row(tr('settings.label59'), d.lastAutoAt ? fmtTime(d.lastAutoAt) : tr('trash.noAutomaticBackupYet'), tr('trash.total2', { v1: (d.autoCount || 0), v2: (fmtSize(d.autoBytes || 0)), v3: ((d.autoLastCheckAt ? tr('trash.lastChecked', { v1: (fmtTime(d.autoLastCheckAt)) }) : '')) })))
+        body.appendChild(row(tr('trash.snapshotBeforeDeletionPrePurge'), d.prePurgeCount ? tr('trash.snapshots', { prePurgeCount: (d.prePurgeCount), v2: (fmtSize(d.prePurgeBytes || 0)) }) : tr('trash.none'), d.lastPrePurgeAt ? tr('trash.latest', { v1: (fmtTime(d.lastPrePurgeAt)) }) : tr('trash.generatedAutomaticallyBeforePermanentlyDeleting')))
+        body.appendChild(row(tr('trash.preOverwriteProtectionPreRestore'), d.preRestoreCount ? tr('trash.backups', { preRestoreCount: (d.preRestoreCount) }) : tr('trash.none'), d.lastPreRestoreAt ? tr('trash.latest', { v1: (fmtTime(d.lastPreRestoreAt)) }) : tr('trash.autoGeneratedBeforeOverwriteRestore')))
+        body.appendChild(row(tr('trash.localAutomaticRevisionHistory'), d.historyCount ? tr('trash.versions', { historyCount: (d.historyCount), v2: (fmtSize(d.historyBytes || 0)) }) : tr('trash.none'), tr('trash.limit20PerNote30', { v1: (fmtSize(d.historyMaxBytes || 50 * 1024 * 1024)), v2: ((d.historyTrims ? tr('trash.trimmedTimes', { historyTrims: (d.historyTrims) }) : '')) })))
 
         // 备份包列表
         const pk = d.packages || {}
@@ -376,64 +373,63 @@
           encryptInit = true
         }
         exportPwdWrap.style.display = encryptCk.checked ? '' : 'none'
-        body.appendChild(h('div', { class: 'wd-data-section-t' }, '手动备份包导出选项'))
+        body.appendChild(h('div', { class: 'wd-data-section-t' }, tr('trash.manualBackupExportOptions')))
         body.appendChild(h('div', { class: 'wd-data-exportbar' },
-          h('label', { title: '使用 scrypt + AES-256-GCM 加密；忘记口令无法找回，请另行保存口令。' }, encryptCk, ' 加密本次导出的备份包（可选口令保护）'),
+          h('label', { title: tr('trash.encryptedScryptAES256GCM') }, encryptCk, tr('trash.encryptExportBackupOptionalPassphrase')),
           exportPwdWrap,
-          h('div', { class: 'wd-data-sub' }, '仅作用于手动导出（.wdbackup.enc）；校验和恢复都需同一口令。自动备份不加密码。'),
+          h('div', { class: 'wd-data-sub' }, tr('trash.appliesOnlyManualExportsWdbackup')),
         ))
-        packageSection('手动导出的备份包', pk.exports, '含 manifest 与逐文件 SHA-256；可校验并恢复；加密包需口令。')
-        packageSection('自动滚动备份（本机）', pk.auto, `最近 ${settings.autoKeepRecent || 24} 份；普通项目每日保留 ${settings.autoKeepDays || 14} 天，重要项目每日保留 ${settings.importantKeepDays || 30} 天。`)
-        packageSection('覆盖前保护（pre-restore）', pk.preRestore, '每次覆盖恢复前自动保存的当前项目。')
+        packageSection(tr('trash.manuallyExportedBackupArchive'), pk.exports, tr('trash.includesManifestPerFileSHA'))
+        packageSection(tr('trash.rollingAutomaticBackupLocal'), pk.auto, tr('trash.latestKeptDailySnapshotsKept', { v1: (settings.autoKeepRecent || 24), v2: (settings.autoKeepDays || 14), v3: (settings.importantKeepDays || 30) }))
+        packageSection(tr('trash.preOverwriteProtectionPreRestore'), pk.preRestore, tr('trash.currentProjectIsSavedAutomatically'))
 
         // 项目占用
         const projects = d.projects || []
         if (projects.length) {
-          body.appendChild(h('div', { class: 'wd-data-section-t' }, '项目占用'))
+          body.appendChild(h('div', { class: 'wd-data-section-t' }, tr('trash.projectUsage')))
           for (const p of projects) {
             body.appendChild(row(
-              p.name + (p.archivedAt ? '（已归档）' : '') + (p.important ? ' · 重要' : ''),
+              p.name + (p.archivedAt ? tr('home.archivedInline') : '') + (p.important ? tr('trash.important') : ''),
               fmtSize(p.bytes || 0),
             ))
           }
         }
         if ((d.recentPrePurger || []).length) {
-          body.appendChild(h('div', { class: 'wd-data-section-t' }, '最近的删除前快照目录'))
+          body.appendChild(h('div', { class: 'wd-data-section-t' }, tr('trash.latestPreDeletionSnapshotFolder')))
           body.appendChild(h('div', { class: 'wd-data-sub' }, d.recentPrePurger.join('、')))
         }
-        applyI18nDom(body)
       }
 
       paint(data)
       showModal({
-        title: '备份与恢复',
+        title: tr('home.backupRestore'),
         width: 700,
         content: h('div', { class: 'wd-data-panel-wrap' }, body, status),
         footer: [
-          h('button', { class: 'wd-btn', onClick: () => runAction('/data/open', {}, r => '已打开数据目录：' + r.path) }, ic('folder', 13), '打开数据目录'),
-          h('button', { class: 'wd-btn', onClick: () => runAction('/data/open-backups', {}, r => '已打开备份目录：' + r.path) }, ic('folder', 13), '打开备份目录'),
+          h('button', { class: 'wd-btn', onClick: () => runAction('/data/open', {}, r => tr('trash.openedDataFolder', { path: (r.path) })) }, ic('folder', 13), tr('trash.openDataFolder')),
+          h('button', { class: 'wd-btn', onClick: () => runAction('/data/open-backups', {}, r => tr('trash.openedBackupFolder', { path: (r.path) })) }, ic('folder', 13), tr('trash.openBackupFolder')),
           h('button', { class: 'wd-btn', onClick: () => runAction('/backups/auto-run', { force: true }, r => {
-            if (r.skipped) return '未生成自动备份：' + (r.reason || '已跳过')
-            return r.created && r.created.length ? `已生成 ${r.created.length} 份自动备份` + (r.errors && r.errors.length ? `；${r.errors.length} 项失败` : '') : '项目内容没有变化，无需新增自动备份'
-          }) }, ic('history', 13), '立即检查自动备份'),
+            if (r.skipped) return tr('trash.automaticBackupSkipped', { v1: ((r.reason || tr('settings.skipped'))) })
+            return r.created && r.created.length ? tr('trash.generatedAutomaticBackups', { n: (r.created.length), v2: ((r.errors && r.errors.length ? tr('trash.failed', { n: (r.errors.length) }) : '')) }) : tr('settings.projectContentUnchangedNoNew')
+          }) }, ic('history', 13), tr('trash.checkBackupNow')),
           h('button', { class: 'wd-btn wd-btn-primary', style: { marginLeft: 'auto' }, onClick: () => {
             const current = S.data.project
             const payload = current ? { projectId: current.id } : {}
             if (encryptCk.checked) {
               const pwd = String(exportPwd.value || '')
-              if (pwd.length < 4) { setStatus('加密备份包的口令至少需要 4 个字符', 'wd-err-text'); try { exportPwd.focus() } catch { /* ignore */ } return }
+              if (pwd.length < 4) { setStatus(tr('trash.backupPassphraseMustBeAt'), 'wd-err-text'); try { exportPwd.focus() } catch { /* ignore */ } return }
               payload.password = pwd
             }
             runAction('/data/quick-backup', payload, r => {
               const list = r.backups || []
               const names = list.map(x => `${x.projectName}（${fmtSize(x.bytes)}${x.encrypted ? '，已加密' : ''}）`).join('、')
-              let msg = `已导出 ${list.length} 个备份包：${names}`
-              if (list.length === 1 && list[0].file) msg += `；保存于 ${list[0].file}`
+              let msg = tr('trash.exportedBackupPackages', { n: (list.length), names: (names) })
+              if (list.length === 1 && list[0].file) msg += tr('trash.savedAt', { file: (list[0].file) })
               return msg
             })
-          } }, ic('download', 13), S.data.project ? '立即导出当前项目备份包' : '立即备份全部项目'),
-          h('button', { class: 'wd-btn', onClick: () => { closeModal(true); openSettingsPanel('backup') } }, ic('settings', 13), '备份设置'),
-h('button', { class: 'wd-btn', onClick: () => closeModal() }, '知道了'),
+          } }, ic('download', 13), S.data.project ? tr('trash.exportBackup') : tr('trash.backUpAll')),
+          h('button', { class: 'wd-btn', onClick: () => { closeModal(true); openSettingsPanel('backup') } }, ic('settings', 13), tr('trash.backupSettings')),
+h('button', { class: 'wd-btn', onClick: () => closeModal() }, tr('modal.gotIt')),
         ],
       })
     }

@@ -163,8 +163,8 @@
           if (pe && pe.handle) handle = pe.handle
         }
       } catch { /* ignore */ }
-      if (!handle) { toast('先把光标放到要加粗的正文或规划文字里，再按 ⌃⌥B', 'warn'); return }
-      if (!execRichEditorCommand(handle, 'bold')) { toast('当前光标位置不能加粗', 'warn'); return }
+      if (!handle) { toast(tr('shortcuts.placeCursorBodyPlanText'), 'warn'); return }
+      if (!execRichEditorCommand(handle, 'bold')) { toast(tr('shortcuts.cannotBoldAtCurrentCursor'), 'warn'); return }
       try { handle.focus() } catch { /* ignore */ }
       try { scheduleSave() } catch { /* ignore */ }
       try { paintUnifiedBodyRichToolbar() } catch { /* ignore */ }
@@ -192,50 +192,51 @@
 
     /** 快捷键速查「本应用可用」栏（3.3：主键为在 DSH 宿主里实际可用的组合）。 */
     const SHORTCUT_HELP = [
-      ['⌘S', '立即保存'],
-      ['⇧⌘S', '版本提交（保存历史快照）'],
-      ['⌘E', '导出 Markdown'],
-      ['⌥1 – ⌥4', '① 素材 / ② 大纲 / ③ 章节 / ④ 全稿'],
-      ['⇧⌘K', '在光标处插入文献引用（或正文里打 [[）'],
-      ['⌥⌘A', '打开 / 关闭 AI 助手'],
-      ['⌥⌘[ / ⌥⌘]', '收起 / 展开左栏、右栏'],
-      ['⌃⌥B', '正文 / 规划加粗（⌘B 被宿主占用）'],
-      ['⌘F', '章节正文内查找 / 替换'],
-      ['⌃⌥F', '全书搜索与替换（正文 / 大纲 / 笔记 / 文献）'],
-      ['⌘\\', '进入 / 退出专注模式'],
-      ['Esc', '关闭弹窗 / 菜单 / 查找条 / 退出专注'],
-      ['⌥↑ / ⌥↓', '上一节 / 下一节'],
-      ['⌥⌘K', '快速跳转 / 命令面板'],
-      ['⌥⌘/', '快捷键速查（本表）'],
-      ['大纲行 Enter', '去 ③ 章节 / 进入编辑'],
-      ['大纲行 双击标题 / F2', '重命名章节'],
-      ['大纲行 ⌥↑ / ⌥↓', '章节上移 / 下移'],
-      ['大纲行 ↑ / ↓', '切换章节'],
-      ['大纲行 Space / ⌘⌫', '折叠 / 删除章节'],
-      ['全文 [[', '搜索并插入文献引用'],
-      ['速读抽屉', 'Esc 关闭；↑ ↓ ← → 翻上一条 / 下一条'],
+      ['⌘S', 'shortcuts.skSave'],
+      ['⇧⌘S', 'shortcuts.skCommit'],
+      ['⌘E', 'shortcuts.skExportMd'],
+      ['⌥1 – ⌥4', 'shortcuts.skFourViews'],
+      ['⇧⌘K', 'shortcuts.skInsertCite'],
+      ['⌥⌘A', 'shortcuts.skToggleAi'],
+      ['⌥⌘[ / ⌥⌘]', 'shortcuts.skTogglePanes'],
+      ['⌃⌥B', 'shortcuts.skBold'],
+      ['⌘F', 'shortcuts.skFindInChapter'],
+      ['⌃⌥F', 'shortcuts.skBookSearch'],
+      ['⌘\\', 'shortcuts.skFocusMode'],
+      ['Esc', 'shortcuts.skEsc'],
+      ['⌥↑ / ⌥↓', 'shortcuts.skPrevNextSec'],
+      ['⌥⌘K', 'shortcuts.skQuickJump'],
+      ['⌥⌘/', 'shortcuts.skShortcutTable'],
+      ['shortcuts.kbdOutlineEnter', 'shortcuts.skOutlineEnter'],
+      ['shortcuts.kbdOutlineF2', 'shortcuts.skOutlineRename'],
+      ['shortcuts.kbdOutlineMove', 'shortcuts.skOutlineMove'],
+      ['shortcuts.kbdOutlineUpDown', 'shortcuts.skOutlineSwitch'],
+      ['shortcuts.kbdOutlineDel', 'shortcuts.skOutlineFoldDel'],
+      ['shortcuts.kbdBodyCite', 'shortcuts.skBodyCite'],
+      ['shortcuts.kbdQuickRead', 'shortcuts.skQuickRead'],
     ]
 
-    /** 快捷键速查「被宿主占用」栏：这些组合在 DSH 宿主里会被宿主截走，写作台收不到，请用上面对应的主键。 */
     const SHORTCUT_HOST_TAKEN = [
-      ['⌘B', '宿主打开 / 收起左侧栏 → 用 ⌃⌥B'],
-      ['⌘K', '宿主搜索会话 → 用 ⌥⌘K'],
-      ['⌘/', '宿主快捷键面板 → 用 ⌥⌘/'],
-      ['⌘1 – ⌘4', '宿主切换会话 → 用 ⌥1 – ⌥4'],
-      ['⇧⌘P / ⇧⌘R 等', '宿主占用 → 用界面按钮'],
+      ['⌘B', 'shortcuts.tkBold'],
+      ['⌘K', 'shortcuts.tkSearch'],
+      ['⌘/', 'shortcuts.tkShortcuts'],
+      ['⌘1 – ⌘4', 'shortcuts.tkSwitchSession'],
+      [tr('shortcuts.pREtc'), 'shortcuts.tkGeneric'],
     ]
 
     function openShortcutsModal() {
+      const kbdText = k => k.startsWith('shortcuts.') ? tr(k) : k
       showModal({
-        title: '快捷键',
+        title: tr('shortcuts.title'),
         width: 460,
         content: h('div', { class: 'wd-shortcut-list' },
-          h('div', { class: 'wd-form-hint', style: { marginBottom: '8px' } }, '仅在写作台内且未打开弹窗时生效；被宿主占用的组合请改用对应主键。'),
-          h('div', { class: 'wd-shortcut-help-col-t', dataset: { shortcutCol: 'app' } }, '本应用可用'),
-          ...SHORTCUT_HELP.map(([k, label]) => h('div', { class: 'wd-shortcut-help-row' }, h('kbd', null, k), h('span', null, label))),
-          h('div', { class: 'wd-shortcut-help-col-t is-taken', dataset: { shortcutCol: 'host' } }, '被宿主占用（请用上面对应的主键）'),
-          ...SHORTCUT_HOST_TAKEN.map(([k, label]) => h('div', { class: 'wd-shortcut-help-row is-taken' }, h('kbd', null, k), h('span', null, label))),
+          h('div', { class: 'wd-form-hint', style: { marginBottom: '8px' } }, tr('shortcuts.scopeHint')),
+          h('div', { class: 'wd-shortcut-help-col-t', dataset: { shortcutCol: 'app' } }, tr('shortcuts.usableInApp')),
+          ...SHORTCUT_HELP.map(([k, labelKey]) => h('div', { class: 'wd-shortcut-help-row' }, h('kbd', null, kbdText(k)), h('span', null, tr(labelKey)))),
+          h('div', { class: 'wd-shortcut-help-col-t is-taken', dataset: { shortcutCol: 'host' } }, tr('shortcuts.hostTakenCol')),
+          ...SHORTCUT_HOST_TAKEN.map(([k, labelKey]) => h('div', { class: 'wd-shortcut-help-row is-taken' }, h('kbd', null, kbdText(k)), h('span', null, tr(labelKey)))),
         ),
-        footer: [h('button', { class: 'wd-btn wd-btn-primary', onClick: () => closeModal() }, '知道了')],
+        footer: [h('button', { class: 'wd-btn wd-btn-primary', onClick: () => closeModal() }, tr('shortcuts.gotIt'))],
       })
     }
+

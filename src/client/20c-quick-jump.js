@@ -10,11 +10,8 @@
 
 
     /** 快捷跳转类型徽标：中文原词不变，英文用单数短标签。 */
-    function quickJumpKindLabel(zh) {
-      if (!isEnglish()) return zh
-      const map = { '命令': 'Command', '章节': 'Section', '笔记': 'Note', '文献': 'Reference', '正文': 'Text' }
-      const hit = map[zh]
-      return hit || String(tr(zh))
+    function quickJumpKindLabel(labelKey) {
+      return tr(labelKey)
     }
 
     /** 章节草稿 → 去 Markdown 修饰的纯文字（正文搜索与片段展示用；按节点对象缓存，草稿变了重算）。 */
@@ -80,15 +77,15 @@
         // 同一章内最多给 3 条片段，每条从下一处命中往后找
         let count = 0
         { let p = pos; while (p >= 0 && count < 50) { count++; p = low.indexOf(needle, p + needle.length) } }
-        const title = String(n.title || '（未命名章节）')
+        const title = String(n.title || tr('quickJump.untitledSection'))
         const num = nums && nums.get && nums.get(n.id) ? String(nums.get(n.id).number || '') : ''
-        const label = num ? String(tr('第 {n} 章', { n: num })) + ' · ' + title : title
+        const label = num ? String(tr('quickJump.chapter', { n: num })) + ' · ' + title : title
         let shown = 0
         while (pos >= 0 && shown < 3 && out.length < 12) {
           const sn = quickJumpSnippet(plain, pos, needle.length)
           out.push({
-            kind: 'bodyhit', id: n.id, icon: 'search', kindLabel: quickJumpKindLabel('正文'),
-            title: label, sub: sn + (count > 1 && shown === 0 ? ' · ' + String(tr('本章 {n} 处', { n: count })) : ''),
+            kind: 'bodyhit', id: n.id, icon: 'search', kindLabel: quickJumpKindLabel('quickJump.kindText'),
+            title: label, sub: sn + (count > 1 && shown === 0 ? ' · ' + String(tr('quickJump.inThisSection', { n: count })) : ''),
             subNode: quickJumpHighlightNode(sn, tokens),
             needle, hay: low,
           })
@@ -103,62 +100,62 @@
     /** 命令面板的可执行动作（run 在关闭面板后执行；suggest = 不看关键词时默认列出）。 */
     function quickJumpCommands() {
       const cmds = []
-      const add = (id, title, sub, icon, hay, run, suggest) => cmds.push({ kind: 'cmd', id, icon, kindLabel: quickJumpKindLabel('命令'), title, sub: sub || '', hay: (title + ' ' + (sub || '') + ' ' + hay).toLowerCase(), run, suggest: !!suggest })
-      add('new-note', '新建笔记', '在 ① 素材新建空白笔记', 'plus', '新建 笔记 空白 记录 写 note new', () => { openNoteModal(null) }, true)
-      add('new-chapter', '新建章节', '在大纲末尾新增一章', 'plus', '新建 章节 加一章 chapter new', () => {
+      const add = (id, title, sub, icon, hay, run, suggest) => cmds.push({ kind: 'cmd', id, icon, kindLabel: quickJumpKindLabel('quickJump.kindCommand'), title, sub: sub || '', hay: (title + ' ' + (sub || '') + ' ' + hay).toLowerCase(), run, suggest: !!suggest })
+      add('new-note', tr('lib.library.newNote'), tr('quickJump.createBlankNoteMaterials'), 'plus', tr('quickJump.newNoteBlankRecordWrite'), () => { openNoteModal(null) }, true)
+      add('new-chapter', tr('quickJump.newSection'), tr('quickJump.addSectionAtEndOutline'), 'plus', tr('quickJump.newSectionAddSectionChapter'), () => {
         addChapter(null)
         if (currentSeg() !== 'organize') setSeg('organize')
         else refreshChapterView()
       }, true)
-      add('export-docx', '导出 Word（DOCX）…', '范围、样式与预览', 'download', '导出 word docx 文档 投稿 排版', () => { openExportModal({}) }, true)
-      add('export-md', '导出 Markdown', '按当前范围导出 .md', 'download', '导出 markdown md 文本', () => { exportProject('md') })
-      add('import-manuscript', '导入完整稿件（Word / Markdown）…', '标题、正文与脚注转为章节', 'upload', '导入 稿件 全文 章节 正文 word docx markdown md 迁移', () => { openImportManuscriptModal() })
-      add('lint', '本机文字体检…', '术语、标点与用字；不调用 AI', 'check', '体检 检查 术语 标点 错字 lint 校对 text', () => { openTextLintModal() })
-      add('book-search', '全书搜索与替换…', '正文 / 大纲 / 笔记 / 文献（⌃⌥F）', 'search', '全书 搜索 查找 替换 查找替换 全文 search replace find book', () => { openBookSearch({ replace: true }) })
-      add('terminology', '统一用词…', '统一术语与常见误写', 'book', '统一用词 统一 术语 译名 glossary terminology', () => { openTerminologyModal() })
-      add('look', '外观设置（纸色 / 首行缩进 / 纸纹）…', '主题、纸色与字体', 'eye', '外观 主题 纸面 纸色 宣纸 暖纸 象牙白 竹青 藕荷 古卷 灯下墨 夜读蓝 字体 深色 浅色 首行缩进 纸纹 settings theme', () => { openSettingsPanel('appearance') }, true)
-      add('ai-settings', 'AI 设置（默认模型 / 语气 / 术语偏好）…', '模型、语气与术语偏好', 'spark', 'ai 设置 模型 语气 术语 人名 偏好', () => { openSettingsPanel('assistant') })
-      add('focus', '专注模式', '只留写作正文（⌘\\）', 'focus', '专注 focus 沉浸 全屏 段落 聚焦 句式', () => { togglePane('focus') }, true)
-      add('writing-stats', '写作统计…', '字数、节奏与时段统计', 'refresh', '写作 统计 节奏 字数 连续 打卡 时长 streak stats', () => { openWritingStatsModal() }, true)
-      add('ai-chat', 'AI 助手（全局抽屉）', '按当前视图带上上下文（⌥⌘A）', 'spark', 'ai 对话 问 助手 聊天 提问 笔记 大纲 全文 chat assistant', () => {
+      add('export-docx', tr('quickJump.exportWordDOCX'), tr('quickJump.scopeStylePreview'), 'download', tr('quickJump.exportWordDocxDocumentSubmission'), () => { openExportModal({}) }, true)
+      add('export-md', tr('export.exportMarkdown'), tr('quickJump.exportCurrentScopeAsMd'), 'download', tr('quickJump.exportMarkdownMdText'), () => { exportProject('md') })
+      add('import-manuscript', tr('quickJump.importFullManuscriptWordMarkdown'), tr('quickJump.convertTitleBodyFootnotesInto'), 'upload', tr('quickJump.importManuscriptFullTextSection'), () => { openImportManuscriptModal() })
+      add('lint', tr('quickJump.localTextLint'), tr('quickJump.terminologyPunctuationWordingNoAI'), 'check', tr('quickJump.lintCheckTerminologyPunctuationTypos'), () => { openTextLintModal() })
+      add('book-search', tr('quickJump.bookWideSearchReplace'), tr('quickJump.bodyOutlineNotesReferencesF'), 'search', tr('quickJump.bookSearchFindReplaceFind'), () => { openBookSearch({ replace: true }) })
+      add('terminology', tr('quickJump.preferredTerms'), tr('quickJump.standardizeTerminologyCommonMisspellings'), 'book', tr('quickJump.preferredTermsUnifyTerminologyTranslated'), () => { openTerminologyModal() })
+      add('look', tr('quickJump.appearancePaperColorIndentGrain'), tr('quickJump.themePaperColorFonts'), 'eye', tr('quickJump.appearanceThemePaperPaperColor'), () => { openSettingsPanel('appearance') }, true)
+      add('ai-settings', tr('quickJump.aiSettingsDefaultModelTone'), tr('quickJump.modelToneTerminologyPreferences'), 'spark', tr('quickJump.aiSettingsModelToneTerminology'), () => { openSettingsPanel('assistant') })
+      add('focus', tr('editor.focusMode2'), tr('quickJump.bodyOnly'), 'focus', tr('quickJump.focusImmersiveFullScreenParagraph'), () => { togglePane('focus') }, true)
+      add('writing-stats', tr('quickJump.writingStats'), tr('quickJump.wordCountRhythmTimeSlot'), 'refresh', tr('quickJump.writingStatsRhythmWordCount'), () => { openWritingStatsModal() }, true)
+      add('ai-chat', tr('quickJump.aiAssistantGlobalDrawer'), tr('quickJump.includeContextFromCurrentView'), 'spark', tr('quickJump.aiChatAskAssistantChat'), () => {
         if (!S.data.project) return
         openAssistantV2OrDrawer()
       }, true)
-      add('commit', '版本提交…', '提交整书版本', 'save', '版本 提交 commit 快照 存档 保存', () => { openCommitDialog() }, true)
-      add('ai-tasks', 'AI 任务记录…', '最近 200 次模型调用', 'spark', 'ai 任务 记录 历史 提示词 回复 模型 耗时 audit log tasks', () => { openAiTasksModal() }, true)
-      add('shortcuts', '快捷键速查', '⌥⌘/ 打开', 'bulb', '快捷键 帮助 键位 shortcut help', () => { openShortcutsModal() })
-      add('audit-manuscript', 'AI 审读（全稿只读检查）', '结构、引用、衔接与术语', 'spark', '审读 统稿 检查 全文 audit ai', () => { runManuscriptAudit() })
-      add('audit-section', '检查本节（AI 只读审稿）', '当前选中章节', 'spark', '检查 本节 审稿 审读 audit ai', () => { if (S.ui.selectedChapterId) runSectionAudit(S.ui.selectedChapterId) })
-      add('data', '备份与恢复…', '本机备份、回收站与 Git', 'settings', '数据 备份 backup 恢复 git 状态', () => { openDataPanel() })
-      add('trash', '回收站…', '恢复误删的项目 / 章节 / 笔记', 'trash', '回收站 恢复 删除 trash', () => { openTrashModal() })
-      add('project-settings', '项目设置…', '题目、引用样式与 Zotero', 'settings', '项目 设置 project zotero 引用样式', () => { openProjectSettings() })
+      add('commit', tr('quickJump.commitVersion'), tr('quickJump.commitWholeBookVersion'), 'save', tr('quickJump.versionCommitCommitSnapshotArchive'), () => { openCommitDialog() }, true)
+      add('ai-tasks', tr('quickJump.aiTaskLog'), tr('quickJump.last200ModelCalls'), 'spark', tr('quickJump.aiTaskLogHistoryPrompt'), () => { openAiTasksModal() }, true)
+      add('shortcuts', tr('quickJump.shortcutCheatSheet'), tr('quickJump.open'), 'bulb', tr('quickJump.shortcutsHelpKeyBindingsShortcut'), () => { openShortcutsModal() })
+      add('audit-manuscript', tr('quickJump.aiReviewReadOnlyManuscript'), tr('quickJump.structureCitationsTransitionsTerminology'), 'spark', tr('quickJump.reviewEditCheckFullText'), () => { runManuscriptAudit() })
+      add('audit-section', tr('quickJump.reviewSectionReadOnlyAI'), tr('quickJump.currentlySelectedSection'), 'spark', tr('quickJump.checkSectionReviewAuditAi'), () => { if (S.ui.selectedChapterId) runSectionAudit(S.ui.selectedChapterId) })
+      add('data', tr('settings.backupRestore'), tr('quickJump.localBackupsTrashGit'), 'settings', tr('quickJump.dataBackupBackupRestoreGit'), () => { openDataPanel() })
+      add('trash', tr('quickJump.trash'), tr('quickJump.restoreAccidentallyDeletedProjectsSections'), 'trash', tr('quickJump.trashRestoreDeleteTrash'), () => { openTrashModal() })
+      add('project-settings', tr('quickJump.projectSettings'), tr('quickJump.topicCitationStyleZotero'), 'settings', tr('quickJump.projectSettingsProjectZoteroCitation'), () => { openProjectSettings() })
       // 3.4：引用 / 文献 / Zotero 三条命令，命令面板搜「引用」「Zotero」能直接命中动作
-      add('cite-here', '在当前节插入引用', '在光标处插入文献引用（⇧⌘K）', 'book', '引用 文献 插入 交叉引用 cite reference insert [[', () => {
+      add('cite-here', tr('quickJump.insertCitationCurrentSection'), tr('quickJump.insertCitationAtCursorK'), 'book', tr('quickJump.citationReferenceInsertCrossReference'), () => {
         const cur = (typeof activeRichBodyEntry === 'function') ? activeRichBodyEntry() : null
         if (cur && cur.handle) { try { openRichReferencePicker(rootEl && rootEl.querySelector('.wd-body-rich-toolbar') || document.body, cur.handle, cur.chapter) } catch { /* ignore */ } return }
         openCitePickerAtCaret()
       }, true)
-      add('open-refs', '打开文献池', '浏览与管理项目文献', 'book', '文献池 文献 资料 参考 refs library zotero 打开', () => {
+      add('open-refs', tr('quickJump.openReferencePool'), tr('quickJump.browseManageProjectReferences'), 'book', tr('quickJump.referencePoolReferencesFilesReferences'), () => {
         if (currentSeg() !== 'inbox') setSeg('inbox')
         S.ui.libTab = 'refs'
         S.ui.refCollectionKey = ''
         render()
       }, true)
-      add('zotero-sync', '同步 Zotero 集合', '同步 Zotero 书目（不改正文）', 'refresh', 'zotero 同步 文献 集合 sync collection refs', () => { void syncRefsFromZotero() }, true)
-      add('home', '返回写作台首页', '项目列表', 'folder', '首页 返回 项目列表 home', () => { backHome() })
+      add('zotero-sync', tr('lib.library.syncZoteroCollections'), tr('quickJump.syncZoteroBibliographyBodyUnchanged'), 'refresh', tr('quickJump.zoteroSyncReferencesCollectionSync'), () => { void syncRefsFromZotero() }, true)
+      add('home', tr('shell.backHomeAria'), tr('quickJump.projectList'), 'folder', tr('quickJump.homeBackProjectListHome'), () => { backHome() })
       for (const [k, label, kw] of [
-        ['xuan', '宣纸', 'xuan 宣纸 素白 衬线 宋体 白天'],
-        ['warm', '暖纸', 'warm 暖纸 米黄 黑体'],
-        ['ivory', '象牙白', 'ivory 象牙白 冷白 清爽'],
-        ['bamboo', '竹青', 'bamboo 竹青 青绿 淡青'],
-        ['lotus', '藕荷', 'lotus 藕荷 淡粉'],
-        ['gujuan', '古卷', 'gujuan 古卷 旧书 茶褐 古籍'],
-        ['ink', '灯下墨', 'ink 灯下墨 深色 暗色 夜间'],
-        ['nightblue', '夜读蓝', 'nightblue 夜读蓝 深蓝 夜色 夜间 深色'],
-        ['auto-time', '自动（白天宣纸 · 夜间灯下墨）', 'auto 自动 时段 昼夜 日夜 时间'],
-        ['auto', '跟随宿主', 'auto 跟随 宿主 系统 明暗'],
+        ['xuan', tr('paper.xuan'), tr('quickJump.xuanXuanPaperOffWhite')],
+        ['warm', tr('paper.warm'), tr('quickJump.warmWarmPaperCreamSans')],
+        ['ivory', tr('paper.ivory'), tr('quickJump.ivoryIvoryWhiteCoolWhite')],
+        ['bamboo', tr('paper.bamboo'), tr('quickJump.bambooBambooGreenTealPale')],
+        ['lotus', tr('paper.lotus'), tr('quickJump.lotusLotusPinkPalePink')],
+        ['gujuan', tr('paper.gujuan'), tr('quickJump.gujuanAncientScrollOldBook')],
+        ['ink', tr('paper.ink'), tr('quickJump.inkInkAtNightDark')],
+        ['nightblue', tr('paper.nightblue'), tr('quickJump.nightblueNightReadingBlueDeep')],
+        ['auto-time', tr('quickJump.autoXuanPaperByDay'), tr('quickJump.autoAutomaticTimeDayDay')],
+        ['auto', tr('paper.followHost'), tr('quickJump.autoFollowHostSystemLight')],
       ]) {
-        add('theme-' + k, '纸面主题：' + label, '切换外观纸面主题', 'eye', '主题 纸面 外观 切换 ' + kw, () => { setPaperTheme(k) })
+        add('theme-' + k, tr('quickJump.paperTheme', { label: (label) }), tr('quickJump.switchPaperTheme'), 'eye', tr('quickJump.themePaperAppearanceSwitch', { kw: (kw) }), () => { setPaperTheme(k) })
       }
       return cmds
     }
@@ -198,10 +195,10 @@
       try { nums = numberingOf(S.data.outline || []) } catch { /* ignore */ }
       const chapterRows = flatten(S.data.outline || []).map(x => {
         const n = x.node
-        const title = String(n.title || '（未命名章节）')
+        const title = String(n.title || tr('quickJump.untitledSection'))
         const num = nums && nums.get && nums.get(n.id) ? String(nums.get(n.id).number || '') : ''
-        const kids = n.children && n.children.length ? ' · ' + String(tr('含 {n} 个子节', { n: n.children.length })) : ''
-        return { kind: 'chapter', id: n.id, icon: 'pen', kindLabel: quickJumpKindLabel('章节'), title, sub: (num ? String(tr('章节 {n}', { n: num })) : String(tr('章节'))) + kids, hay: (num + ' ' + title + ' ' + (n.draft || '').slice(0, 80)) }
+        const kids = n.children && n.children.length ? ' · ' + String(tr('quickJump.includesSubsections', { n: n.children.length })) : ''
+        return { kind: 'chapter', id: n.id, icon: 'pen', kindLabel: quickJumpKindLabel('quickJump.kindChapter'), title, sub: (num ? String(tr('quickJump.section', { n: num })) : String(tr('quickJump.sections'))) + kids, hay: (num + ' ' + title + ' ' + (n.draft || '').slice(0, 80)) }
       })
       pushGroup('chapter', chapterRows, tokens.length ? 8 : 99)
       // 笔记（写作者的笔记，不含 Zotero 原始批注）
@@ -210,16 +207,16 @@
         let plain = ''
         try { plain = notePlainText(noteText(n))} catch { plain = '' }
         plain = String(plain || '').replace(/\s+/g, ' ').trim()
-        const title = String(n.title || '').trim() || (plain ? plain.slice(0, 36) : '（无标题笔记）')
+        const title = String(n.title || '').trim() || (plain ? plain.slice(0, 36) : tr('quickJump.untitledNote'))
         const label = noteKindLabel(n)
-        return { kind: 'note', id: n.id, icon: 'note', kindLabel: quickJumpKindLabel('笔记'), title, sub: label + (plain && plain !== title ? ' · ' + plain.slice(0, 48) : ''), hay: (title + ' ' + plain) }
+        return { kind: 'note', id: n.id, icon: 'note', kindLabel: quickJumpKindLabel('quickJump.kindNote'), title, sub: label + (plain && plain !== title ? ' · ' + plain.slice(0, 48) : ''), hay: (title + ' ' + plain) }
       })
       pushGroup('note', noteRows, tokens.length ? 8 : 8)
       // 文献（Zotero 资料池）
       const refRows = (S.data.refs || []).map(r => {
-        const title = String(r.title || r.shortTitle || r.key || '').trim() || '（无题文献）'
+        const title = String(r.title || r.shortTitle || r.key || '').trim() || tr('quickJump.untitledReference')
         const authors = refAuthorsLine(r)
-        return { kind: 'ref', id: r.key, icon: 'book', kindLabel: quickJumpKindLabel('文献'), title, sub: [authors, r.publication || ''].filter(Boolean).join(' · '), hay: (title + ' ' + (r.shortTitle || '') + ' ' + authors + ' ' + (r.publication || '') + ' ' + String(r.key || '') + ' ' + (r.abstract || '')).slice(0, 600) }
+        return { kind: 'ref', id: r.key, icon: 'book', kindLabel: quickJumpKindLabel('quickJump.kindRef'), title, sub: [authors, r.publication || ''].filter(Boolean).join(' · '), hay: (title + ' ' + (r.shortTitle || '') + ' ' + authors + ' ' + (r.publication || '') + ' ' + String(r.key || '') + ' ' + (r.abstract || '')).slice(0, 600) }
       })
       pushGroup('ref', refRows, tokens.length ? 8 : 8)
       return out
@@ -306,7 +303,7 @@
         let m
         while ((m = re.exec(md))) {
           seq++
-          out.push({ id: m[1], seq, caption: String(m[2] || '').trim(), chapterId: n.id, chapterTitle: String(n.title || '未命名章节') })
+          out.push({ id: m[1], seq, caption: String(m[2] || '').trim(), chapterId: n.id, chapterTitle: String(n.title || tr('outline.untitledChapter')) })
         }
       }
       return out
@@ -324,7 +321,7 @@
         const hit = collectProjectTableRefs().find(t => t.id === tid)
         if (hit) { chapterId = hit.chapterId; isTable = true }
       }
-      if (!chapterId) { try { toast('交叉引用的目标已不存在' + (label ? `（${label}）` : ''), 'warn') } catch { /* ignore */ } return false }
+      if (!chapterId) { try { toast(tr('quickJump.crossReferenceTargetNoLonger', { v1: ((label ? `（${label}）` : '')) }), 'warn') } catch { /* ignore */ } return false }
       try { expandAncestors(chapterId) } catch { /* ignore */ }
       if (S.ui.mode === 'body') {
         bodyJumpTo(chapterId)
@@ -387,15 +384,15 @@
       const state = { items: [], idx: 0, rows: [] }
       const input = h('input', {
         class: 'wd-qj-input', type: 'text', spellcheck: 'false', autocomplete: 'off',
-        placeholder: '搜索章节、笔记、文献或命令…',
-        'aria-label': '快速跳转与命令：搜索章节、笔记、文献、正文，或输入命令',
+        placeholder: tr('quickJump.searchSectionsNotesReferencesCommands'),
+        'aria-label': tr('quickJump.quickJumpCommandsSearchSections'),
       })
       if (initialQuery) input.value = String(initialQuery)
-      const listEl = h('div', { class: 'wd-qj-list', role: 'listbox', 'aria-label': '跳转与命令结果' })
+      const listEl = h('div', { class: 'wd-qj-list', role: 'listbox', 'aria-label': tr('quickJump.jumpCommandResults') })
       const hint = h('div', { class: 'wd-qj-hint' },
-        h('span', null, h('kbd', null, '↑↓'), ' 选择'),
-        h('span', null, h('kbd', null, 'Enter'), ' 打开'),
-        h('span', null, h('kbd', null, 'Esc'), ' 关闭'),
+        h('span', null, h('kbd', null, '↑↓'), tr('quickJump.select')),
+        h('span', null, h('kbd', null, 'Enter'), tr('quickJump.open2')),
+        h('span', null, h('kbd', null, 'Esc'), tr('quickJump.close')),
       )
       const paintSel = () => {
         state.rows.forEach((r, i) => { if (r && r.classList) r.classList.toggle('on', i === state.idx) })
@@ -409,8 +406,7 @@
         state.rows = []
         listEl.innerHTML = ''
         if (!state.items.length) {
-          listEl.appendChild(h('div', { class: 'wd-qj-empty' }, String(input.value || '').trim() ? tr('没有匹配的章节、笔记、文献、正文或命令') : tr('还没有可跳转的内容')))
-          applyI18nDom(listEl)
+          listEl.appendChild(h('div', { class: 'wd-qj-empty' }, String(input.value || '').trim() ? tr('quickJump.noMatchingSectionsNotesReferences') : tr('quickJump.nothingJumpYet')))
           return
         }
         state.items.forEach((it, i) => {
@@ -433,7 +429,6 @@
           state.rows.push(row)
           listEl.appendChild(row)
         })
-        applyI18nDom(listEl)
         if (seq === S.transient.qiSeq) setTimeout(() => { if (seq === S.transient.qiSeq && state.rows[state.idx] && state.rows[state.idx].classList) state.rows[state.idx].classList.add('on') }, 0)
       }
       input.addEventListener('input', () => { state.idx = 0; paintList() })
@@ -454,7 +449,7 @@
         }
       })
       const overlay = showModal({
-        title: '快速跳转 / 命令',
+        title: tr('quickJump.quickJumpCommands'),
         width: 560,
         onClose: () => { if (S.transient.qiSeq === seq) S.transient.qiSeq++ },
         content: h('div', { class: 'wd-qj' }, input, listEl, hint),

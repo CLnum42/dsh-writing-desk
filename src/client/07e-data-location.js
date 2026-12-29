@@ -48,7 +48,7 @@
     async function chooseLocationFolderInto(input, onPicked) {
       const picked = await pickHostFolderPath()
       if (!picked.available) {
-        toast(picked.error ? '系统文件夹选择窗口打不开，请手动填写路径' : '当前宿主不支持系统文件夹选择，请手动填写路径', 'warn')
+        toast(picked.error ? tr('dataLoc.systemFolderPickerCouldNot') : tr('dataLoc.hostDoesNotSupportSystem'), 'warn')
         return false
       }
       if (!picked.path) return false
@@ -78,12 +78,12 @@
       if (loc.gitRisk) wrap.appendChild(h('div', { class: 'wd-data-note' }, ic('alert', 14), h('span', null, loc.gitRisk)))
       if (Array.isArray(loc.conflicts) && loc.conflicts.length) {
         const names = loc.conflicts.map(c => c.folder).filter(Boolean).join('、')
-        wrap.appendChild(h('div', { class: 'wd-data-note' }, ic('alert', 14), h('span', null, `发现 ${loc.conflicts.length} 份重复项目副本（项目 ID 相同）：${names || '已隔离'}。较旧的一份已移入 projects/.conflicts/，未删除，可人工核对。`)))
+        wrap.appendChild(h('div', { class: 'wd-data-note' }, ic('alert', 14), h('span', null, tr('dataLoc.foundDuplicateProjectCopiesSame', { n: (loc.conflicts.length), v2: (names || tr('awsp.isolated')) }))))
       }
     }
 
     function appendLocationMeta(loc, frag) {
-      if (loc.sourceLabel) frag.appendChild(h('div', { class: 'wd-loc-inline-meta', dataset: { dataLocationMeta: '1' } }, `位置来源：${loc.sourceLabel}` + (loc.fixed ? '（固定，不可在界面更改）' : '')))
+      if (loc.sourceLabel) frag.appendChild(h('div', { class: 'wd-loc-inline-meta', dataset: { dataLocationMeta: '1' } }, tr('dataLoc.locationSource', { sourceLabel: (loc.sourceLabel), v2: ((loc.fixed ? tr('dataLoc.fixedCannotBeChangedUI') : '')) })))
       locationRiskNotes(loc, frag)
     }
 
@@ -119,29 +119,29 @@
     function renderLocationSetup() {
       const loc = S.data.dataLocation || {}
       const input = h('input', {
-        class: 'wd-input wd-loc-input', type: 'text', value: S.transient.locationInput || '~/写作台',
-        placeholder: '例如 ~/写作台 或 /Volumes/移动硬盘/写作台', dataset: { locationPathInput: '1' },
+        class: 'wd-input wd-loc-input', type: 'text', value: S.transient.locationInput || tr('dataLoc.writingDesk'),
+        placeholder: tr('dataLoc.eGWritingDeskVolumes'), dataset: { locationPathInput: '1' },
         onInput: e => { S.transient.locationInput = e.target.value || '' },
         onKeydown: e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); void dataLocationSetInitial(input.value) } },
       })
       S.transient.locationInput = input.value
-      const wrap = renderLocationCard('选择写作台数据放在哪里', '当前是首次使用。写作台会把你的书稿、资料和备份放进一个独立的项目文件夹，之后可在「设置 → 数据与备份」中更改位置。', [
+      const wrap = renderLocationCard(tr('dataLoc.chooseWhereWritingDeskData'), tr('dataLoc.isFirstTimeHereWriting'), [
         h('div', { class: 'wd-loc-field' },
-          h('label', null, '数据文件夹位置'),
+          h('label', null, tr('dataLoc.dataFolder')),
           input,
-          h('div', { class: 'wd-loc-hint' }, '建议使用独立文件夹（如 ~/写作台）。不建议放在桌面、文稿或网盘同步目录，避免云同步产生冲突副本。'),
+          h('div', { class: 'wd-loc-hint' }, tr('dataLoc.weRecommendDedicatedFolderSuch')),
         ),
         renderLocationError(),
-        S.transient.locationSuggest ? h('button', { class: 'wd-btn wd-btn-sm wd-loc-suggest', type: 'button', dataset: { locationUseSuggest: '1' }, onClick: () => void dataLocationSetInitial(S.transient.locationSuggest) }, `改用子文件夹：${S.transient.locationSuggest}`) : null,
+        S.transient.locationSuggest ? h('button', { class: 'wd-btn wd-btn-sm wd-loc-suggest', type: 'button', dataset: { locationUseSuggest: '1' }, onClick: () => void dataLocationSetInitial(S.transient.locationSuggest) }, tr('dataLoc.useSubfolderInstead', { locationSuggest: (S.transient.locationSuggest) })) : null,
         h('div', { class: 'wd-loc-actions' },
-          renderLocationBusyButton('在此位置开始使用', '正在准备…', () => void dataLocationSetInitial(input.value)),
+          renderLocationBusyButton(tr('dataLoc.useFolder'), tr('dataLoc.preparing'), () => void dataLocationSetInitial(input.value)),
           hostFolderPickerAvailable() ? h('button', { class: 'wd-btn', type: 'button', disabled: !!S.transient.locationBusy, dataset: { locationPickFolder: '1' }, onClick: async () => {
             if (S.transient.locationBusy) return
             await chooseLocationFolderInto(input, () => input.focus())
-          } }, ic('folder', 13), '选择文件夹…') : null,
-          h('button', { class: 'wd-btn', type: 'button', disabled: !!S.transient.locationBusy, onClick: () => { input.value = '~/写作台'; S.transient.locationInput = input.value; input.focus() } }, '填入推荐位置 ~/写作台'),
+          } }, ic('folder', 13), tr('lib.import.chooseFolder2')) : null,
+          h('button', { class: 'wd-btn', type: 'button', disabled: !!S.transient.locationBusy, onClick: () => { input.value = tr('dataLoc.writingDesk'); S.transient.locationInput = input.value; input.focus() } }, tr('dataLoc.useWritingDesk')),
         ),
-        h('div', { class: 'wd-loc-foot' }, `默认位置：${loc.defaultDataDir || '~/.dsh/writing-desk'}（已有数据的老用户会自动沿用，不会弹此页）`),
+        h('div', { class: 'wd-loc-foot' }, tr('dataLoc.defaultLocationExistingUsersData', { v1: (loc.defaultDataDir || '~/.dsh/writing-desk') })),
       ])
       return wrap
     }
@@ -150,36 +150,36 @@
       const loc = S.data.dataLocation || {}
       const wrapChildren = [
         h('div', { class: 'wd-loc-info' },
-          h('div', { class: 'wd-loc-row' }, h('span', { class: 'k' }, '当前数据位置'), h('code', { class: 'v' }, loc.dataDir || '—')),
-          h('div', { class: 'wd-loc-row' }, h('span', { class: 'k' }, '来源'), h('span', { class: 'v' }, loc.sourceLabel || loc.source || '—')),
-          h('div', { class: 'wd-loc-row' }, h('span', { class: 'k' }, '原因'), h('span', { class: 'v' }, loc.reason || '数据目录暂不可用')),
+          h('div', { class: 'wd-loc-row' }, h('span', { class: 'k' }, tr('dataLoc.currentDataLocation')), h('code', { class: 'v' }, loc.dataDir || '—')),
+          h('div', { class: 'wd-loc-row' }, h('span', { class: 'k' }, tr('aiScope.kindSource')), h('span', { class: 'v' }, loc.sourceLabel || loc.source || '—')),
+          h('div', { class: 'wd-loc-row' }, h('span', { class: 'k' }, tr('dataLoc.reason')), h('span', { class: 'v' }, loc.reason || tr('dataLoc.dataFolderIsNotAvailable'))),
         ),
-        h('div', { class: 'wd-loc-hint' }, '为了不让写作台在错误位置悄悄建一个空库，当前所有读写接口已暂停；原位置里的文件没有被改动。恢复磁盘/同步盘后点「重试」即可。'),
-        loc.fixed ? h('div', { class: 'wd-data-note' }, ic('alert', 14), h('span', null, '当前位置由环境变量或插件配置固定，不能在这里更改；请修改对应配置后重启 DSH。')) : null,
+        h('div', { class: 'wd-loc-hint' }, tr('dataLoc.preventCreatingEmptyLibraryWrong')),
+        loc.fixed ? h('div', { class: 'wd-data-note' }, ic('alert', 14), h('span', null, tr('dataLoc.locationIsFixedByEnvironment'))) : null,
         renderLocationError(),
       ]
       if (!loc.fixed) {
         const input = h('input', {
-          class: 'wd-input wd-loc-input', type: 'text', value: S.transient.locationInput || '', placeholder: '改选其他可用文件夹（例如 ~/写作台）',
+          class: 'wd-input wd-loc-input', type: 'text', value: S.transient.locationInput || '', placeholder: tr('dataLoc.chooseAnotherAvailableFolderE'),
           dataset: { locationPathInput: '1' }, onInput: e => { S.transient.locationInput = e.target.value || '' },
           onKeydown: e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); void dataLocationSetInitial(input.value) } },
         })
-        wrapChildren.push(h('div', { class: 'wd-loc-field' }, h('label', null, '或改选一个位置'), input,
+        wrapChildren.push(h('div', { class: 'wd-loc-field' }, h('label', null, tr('dataLoc.chooseDifferentLocation')), input,
           h('div', { class: 'wd-loc-field-acts' },
             hostFolderPickerAvailable() ? h('button', { class: 'wd-btn', type: 'button', disabled: !!S.transient.locationBusy, dataset: { locationPickFolder: '1' }, onClick: async () => {
               if (S.transient.locationBusy) return
               await chooseLocationFolderInto(input, () => input.focus())
-            } }, ic('folder', 13), '选择文件夹…') : null,
-            renderLocationBusyButton('使用这个位置', '正在检查…', () => void dataLocationSetInitial(input.value)))))
+            } }, ic('folder', 13), tr('lib.import.chooseFolder2')) : null,
+            renderLocationBusyButton(tr('dataLoc.useLocation'), tr('dataLoc.checking'), () => void dataLocationSetInitial(input.value)))))
       }
-      const acts = [renderLocationBusyButton('重试打开', '正在重试…', () => void retryDataLocation(), true)]
-      if (loc.canRevert && loc.previousDataDir) acts.push(h('button', { class: 'wd-btn', type: 'button', disabled: !!S.transient.locationBusy, dataset: { locationRevert: '1' }, onClick: () => void revertDataLocation(false) }, `回退到旧位置：${loc.previousDataDir}`))
+      const acts = [renderLocationBusyButton(tr('dataLoc.retryOpening'), tr('dataLoc.retrying'), () => void retryDataLocation(), true)]
+      if (loc.canRevert && loc.previousDataDir) acts.push(h('button', { class: 'wd-btn', type: 'button', disabled: !!S.transient.locationBusy, dataset: { locationRevert: '1' }, onClick: () => void revertDataLocation(false) }, tr('dataLoc.revertPreviousLocation', { previousDataDir: (loc.previousDataDir) })))
       if (/残留|\.migrating|迁移中断/.test(String(loc.reason || ''))) {
-        acts.push(h('button', { class: 'wd-btn wd-btn-danger', type: 'button', disabled: !!S.transient.locationBusy, dataset: { locationCleanup: '1' }, onClick: () => void cleanupIncompleteDataLocation(loc.dataDir) }, '清理上次迁移残留…'))
+        acts.push(h('button', { class: 'wd-btn wd-btn-danger', type: 'button', disabled: !!S.transient.locationBusy, dataset: { locationCleanup: '1' }, onClick: () => void cleanupIncompleteDataLocation(loc.dataDir) }, tr('dataLoc.cleanLeftovers')))
       }
       wrapChildren.push(h('div', { class: 'wd-loc-actions' }, ...acts))
       locationRiskNotes(loc, { appendChild: el => wrapChildren.push(el) })
-      const wrap = renderLocationCard('无法打开写作台数据目录', '写作台没有自动新建空库，以免让你误以为数据丢失。', wrapChildren)
+      const wrap = renderLocationCard(tr('dataLoc.cannotOpenWritingDeskData'), tr('dataLoc.writingDeskDidNotCreate'), wrapChildren)
       return wrap
     }
 
@@ -188,23 +188,23 @@
       const reverted = loc.readOnlyMode === 'reverted'
       const children = [
         h('div', { class: 'wd-loc-info' },
-          h('div', { class: 'wd-loc-row' }, h('span', { class: 'k' }, '原数据位置'), h('code', { class: 'v' }, loc.previousDataDir || '—')),
-          h('div', { class: 'wd-loc-row' }, h('span', { class: 'k' }, reverted ? '将回到的位置' : '新数据位置'), h('code', { class: 'v' }, loc.dataDir || '—')),
-          h('div', { class: 'wd-loc-row' }, h('span', { class: 'k' }, '当前状态'), h('span', { class: 'v' }, loc.readOnlyMessage || '已切换位置，当前只读')),
+          h('div', { class: 'wd-loc-row' }, h('span', { class: 'k' }, tr('dataLoc.previousDataLocation')), h('code', { class: 'v' }, loc.previousDataDir || '—')),
+          h('div', { class: 'wd-loc-row' }, h('span', { class: 'k' }, reverted ? tr('dataLoc.locationRestore') : tr('dataLoc.newDataLocation')), h('code', { class: 'v' }, loc.dataDir || '—')),
+          h('div', { class: 'wd-loc-row' }, h('span', { class: 'k' }, tr('dataLoc.currentStatus')), h('span', { class: 'v' }, loc.readOnlyMessage || tr('dataLoc.locationChangedReadOnlyNow'))),
         ),
-        h('div', { class: 'wd-loc-hint' }, '为保证不会同时写两个位置，本次会话已停止写入。请完全退出并重新打开 DSH（或在宿主里重新进入写作台），新位置就会生效；原位置的文件仍完整保留。'),
+        h('div', { class: 'wd-loc-hint' }, tr('dataLoc.avoidWritingTwoLocationsAt')),
         h('div', { class: 'wd-loc-steps' },
-          h('div', null, '1. 完全退出 DSH（不是只关写作台标签）。'),
-          h('div', null, '2. 重新打开 DSH 并进入写作台，确认数据已在新位置。'),
-          h('div', null, '3. 确认无误后，原位置可自行备份或保留；写作台不会自动删除它。'),
+          h('div', null, tr('dataLoc.k1QuitDSHCompletelyNot')),
+          h('div', null, tr('dataLoc.k2ReopenDSHOpenWriting')),
+          h('div', null, tr('dataLoc.k3OnceConfirmedKeepBack')),
         ),
       ]
       if (loc.canRevert && loc.previousDataDir) {
         children.push(h('div', { class: 'wd-loc-actions' },
-          h('button', { class: 'wd-btn', type: 'button', disabled: !!S.transient.locationBusy, dataset: { locationRevert: '1' }, onClick: () => void revertDataLocation(true) }, reverted ? '再次确认回退旧位置' : '没成功？回退到旧位置（重启后生效）'),
+          h('button', { class: 'wd-btn', type: 'button', disabled: !!S.transient.locationBusy, dataset: { locationRevert: '1' }, onClick: () => void revertDataLocation(true) }, reverted ? tr('dataLoc.confirmRevert') : tr('dataLoc.revertPrevious')),
         ))
       }
-      return renderLocationCard(reverted ? '已设为回到旧位置，请重启 DSH' : '数据位置已更改，请重启 DSH', '当前会话只读，不会继续写入任何文件。', children)
+      return renderLocationCard(reverted ? tr('dataLoc.setReturnPreviousLocationRestart') : tr('dataLoc.dataLocationChangedRestartDSH'), tr('dataLoc.sessionIsReadOnlyWill'), children)
     }
 
     function renderLocationGate(mode) {
@@ -223,7 +223,7 @@
         if (loc && loc.dataDir) S.data.dataDir = loc.dataDir
       } catch (e) {
         S.transient.ready = true
-        S.transient.locationError = (e && e.message) || '读取数据位置失败'
+        S.transient.locationError = (e && e.message) || tr('dataLoc.failedReadDataLocation')
         render()
         return
       }
@@ -237,7 +237,7 @@
 
     async function dataLocationSetInitial(rawTarget, confirmRisk = false) {
       const target = String(rawTarget ?? '').trim()
-      if (!target) { S.transient.locationError = '请填写数据文件夹路径'; render(); return }
+      if (!target) { S.transient.locationError = tr('dataLoc.enterDataFolderPath'); render(); return }
       S.transient.locationInput = target
       S.transient.locationBusy = true
       S.transient.locationError = ''
@@ -255,11 +255,11 @@
         if (code === 'DATA_DIR_SYNC_RISK' && !confirmRisk) {
           S.transient.locationError = (e && e.message) || ''
           render()
-          const ok = await confirmDialog({ title: '所选位置有同步风险', message: (e && e.message) || '该位置可能被云同步，继续吗？', confirmText: '仍然继续', danger: true })
+          const ok = await confirmDialog({ title: tr('dataLoc.selectedLocationHasSyncRisk'), message: (e && e.message) || tr('dataLoc.locationMayBeSyncedCloud'), confirmText: tr('dataLoc.continueAnyway'), danger: true })
           if (ok) return dataLocationSetInitial(target, true)
           return
         }
-        S.transient.locationError = (e && e.message) || '设置数据位置失败'
+        S.transient.locationError = (e && e.message) || tr('dataLoc.failedSetDataLocation')
         S.transient.locationSuggest = code === 'TARGET_NOT_EMPTY' ? parseLocationSuggestion(e.message) : ''
         render()
       }
@@ -276,11 +276,11 @@
         if (r && r.ok && r.needsSetup) { S.data.dataLocation = r; render(); return }
         if (r && r.ok && r.available && !r.readOnly) { S.data.dataLocation = r; await reloadAppAfterLocation(); return }
         S.data.dataLocation = { ...(S.data.dataLocation || {}), ...(r || {}) }
-        S.transient.locationError = (r && r.reason) || '目录仍不可用，请确认磁盘已连接或目录存在'
+        S.transient.locationError = (r && r.reason) || tr('dataLoc.folderIsStillUnavailableCheck')
         render()
       } catch (e) {
         S.transient.locationBusy = false
-        S.transient.locationError = (e && e.message) || '重试失败'
+        S.transient.locationError = (e && e.message) || tr('dataLoc.retryFailed')
         render()
       }
     }
@@ -289,11 +289,11 @@
       const loc = S.data.dataLocation || {}
       if (!loc.previousDataDir) return
       const ok = await confirmDialog({
-        title: fromReadonly ? '回退到旧位置？' : '回到旧位置？',
+        title: fromReadonly ? tr('dataLoc.revertPreviousLocation2') : tr('dataLoc.returnPreviousLocation'),
         message: fromReadonly
-          ? `将把位置改回「${loc.previousDataDir}」，重启 DSH 后生效。当前新位置里已写入的内容不会带回旧位置。`
-          : `将把数据位置改回「${loc.previousDataDir}」，旧位置里的数据会重新启用。当前新位置中的文件不会被删除。`,
-        confirmText: '回退到旧位置',
+          ? tr('dataLoc.locationWillChangeBackAfter', { previousDataDir: (loc.previousDataDir) })
+          : tr('dataLoc.dataLocationWillChangeBack', { previousDataDir: (loc.previousDataDir) }),
+        confirmText: tr('dataLoc.revertPreviousLocation3'),
       })
       if (!ok) return
       S.transient.locationBusy = true
@@ -307,7 +307,7 @@
         await reloadAppAfterLocation()
       } catch (e) {
         S.transient.locationBusy = false
-        S.transient.locationError = (e && e.message) || '回退失败'
+        S.transient.locationError = (e && e.message) || tr('dataLoc.revertFailed')
         render()
       }
     }
@@ -315,9 +315,9 @@
     async function cleanupIncompleteDataLocation(target) {
       if (!target) return
       const ok = await confirmDialog({
-        title: '清理上次迁移残留？',
-        message: `文件夹「${target}」里只有上次未完成的迁移残留（带 .migrating 标记）。清理会删除这份残留，不会动原位置数据。`,
-        confirmText: '清理残留', danger: true,
+        title: tr('dataLoc.cleanUpIncompleteMigration'),
+        message: tr('dataLoc.folderOnlyContainsLeftoversFrom', { target: (target) }),
+        confirmText: tr('dataLoc.cleanUp'), danger: true,
       })
       if (!ok) return
       S.transient.locationBusy = true
@@ -328,7 +328,7 @@
         await retryDataLocation()
       } catch (e) {
         S.transient.locationBusy = false
-        S.transient.locationError = (e && e.message) || '清理残留失败'
+        S.transient.locationError = (e && e.message) || tr('dataLoc.failedCleanUp')
         render()
       }
     }
@@ -336,9 +336,9 @@
     async function openChangeLocationModal(prefillPath) {
       const loc = S.data.dataLocation || {}
       if (!loc.canChange) {
-        if (loc.fixed) toast('数据位置由环境变量或插件配置固定，请修改对应配置后重启 DSH', 'warn')
-        else if (loc.readOnly) toast('当前会话只读，请先重启 DSH', 'warn')
-        else toast('当前状态不能更改数据位置', 'warn')
+        if (loc.fixed) toast(tr('dataLoc.dataLocationIsFixedBy'), 'warn')
+        else if (loc.readOnly) toast(tr('dataLoc.sessionIsReadOnlyRestart'), 'warn')
+        else toast(tr('dataLoc.dataLocationCannotBeChanged'), 'warn')
         return
       }
       // 设置里的「更改位置…」先弹宿主原生目录选择窗口；拿不到宿主能力时退回手动输入弹窗。
@@ -348,7 +348,7 @@
           if (!picked.path) return
           prefillPath = picked.path
         } else if (picked.error) {
-          toast('系统文件夹选择窗口打不开，请手动填写路径', 'warn')
+          toast(tr('dataLoc.systemFolderPickerCouldNot'), 'warn')
         }
       }
       let busy = false
@@ -356,30 +356,30 @@
       const statusEl = h('div', { class: 'wd-data-sub' }, '')
       const input = h('input', {
         class: 'wd-input wd-loc-input', type: 'text', value: prefillPath !== undefined ? prefillPath : (S.transient.locationInput || loc.dataDir || ''),
-        placeholder: '目标文件夹路径，例如 /Volumes/移动硬盘/写作台', dataset: { locationPathInput: '1' },
+        placeholder: tr('dataLoc.targetFolderPathEG'), dataset: { locationPathInput: '1' },
         onInput: e => { S.transient.locationInput = e.target.value || '' },
         onKeydown: e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); void submit(false) } },
       })
-      const submitBtn = h('button', { class: 'wd-btn wd-btn-primary', type: 'button', dataset: { locationChangeSubmit: '1' }, onClick: () => void submit(false) }, '开始迁移 / 切换')
+      const submitBtn = h('button', { class: 'wd-btn wd-btn-primary', type: 'button', dataset: { locationChangeSubmit: '1' }, onClick: () => void submit(false) }, tr('dataLoc.migrateSwitch'))
       const revertBtn = (loc.canRevert && loc.previousDataDir)
         ? h('button', { class: 'wd-btn', type: 'button', dataset: { locationRevert: '1' }, onClick: async () => {
           if (busy) return
           busy = true; submitBtn.disabled = true; revertBtn.disabled = true
           try { await revertDataLocation(false) } finally { busy = false; if (submitBtn.isConnected) { submitBtn.disabled = false; revertBtn.disabled = false } }
-        } }, `回退到旧位置：${loc.previousDataDir}`)
+        } }, tr('dataLoc.revertPreviousLocation', { previousDataDir: (loc.previousDataDir) }))
         : null
       const setErr = msg => { errEl.textContent = msg || ''; errEl.style.display = msg ? '' : 'none' }
       const pickBtn = hostFolderPickerAvailable()
         ? h('button', { class: 'wd-btn', type: 'button', dataset: { locationPickFolder: '1' }, onClick: async () => {
           if (busy) return
           await chooseLocationFolderInto(input, () => { setErr(''); input.focus() })
-        } }, ic('folder', 13), '选择文件夹…')
+        } }, ic('folder', 13), tr('lib.import.chooseFolder2'))
         : null
       async function submit(confirmRisk) {
         const target = String(input.value || '').trim()
-        if (!target) { setErr('请填写目标文件夹路径'); input.focus(); return }
+        if (!target) { setErr(tr('dataLoc.enterTargetFolderPath')); input.focus(); return }
         if (busy) return
-        busy = true; submitBtn.disabled = true; setErr(''); statusEl.textContent = '正在检查目标文件夹并复制数据，请勿关闭 DSH…'
+        busy = true; submitBtn.disabled = true; setErr(''); statusEl.textContent = tr('dataLoc.checkingTargetFolderCopyingData')
         try {
           const r = await api('/data/location/change', { method: 'POST', body: { dataDir: target, confirmRisk } })
           S.transient.locationInput = ''
@@ -388,35 +388,35 @@
           closeModal(true)
           if (r && r.restartRequired) {
             render()
-            toast(r.mode === 'switched' ? '已切换数据位置，请重启 DSH' : '迁移完成，请重启 DSH', 'ok')
+            toast(r.mode === 'switched' ? tr('dataLoc.dataLocationSwitchedRestartDSH') : tr('dataLoc.migrationCompleteRestartDSH'), 'ok')
             return
           }
           await reloadAppAfterLocation()
-          toast('数据位置已更新', 'ok')
+          toast(tr('dataLoc.dataLocationUpdated'), 'ok')
         } catch (e) {
           const code = e && e.code
           if (code === 'DATA_DIR_SYNC_RISK' && !confirmRisk) {
-            setErr(e.message || '所选位置有同步风险')
+            setErr(e.message || tr('dataLoc.selectedLocationHasSyncRisk'))
             busy = false
             if (typeof submitBtn !== 'undefined' && submitBtn.isConnected) submitBtn.disabled = false
-            const ok = await confirmDialog({ title: '所选位置有同步风险', message: e.message || '该位置可能被云同步，继续吗？', confirmText: '仍然继续', danger: true })
+            const ok = await confirmDialog({ title: tr('dataLoc.selectedLocationHasSyncRisk'), message: e.message || tr('dataLoc.locationMayBeSyncedCloud'), confirmText: tr('dataLoc.continueAnyway'), danger: true })
             if (ok) return submit(true)
             return
           }
           if (code === 'TARGET_INCOMPLETE') {
-            setErr(e.message || '目标文件夹是上次迁移中断的残留')
+            setErr(e.message || tr('dataLoc.targetFolderContainsRemnantsInterrupted'))
             busy = false
             if (submitBtn.isConnected) submitBtn.disabled = false
             const ok = await confirmDialog({
-              title: '清理上次迁移残留？',
-              message: `${e.message || '目标文件夹里有未完成的迁移残留。'}\n\n是否清理该文件夹里的残留并继续？原位置数据不会受影响。`,
-              confirmText: '清理残留并继续', danger: true,
+              title: tr('dataLoc.cleanUpIncompleteMigration'),
+              message: tr('dataLoc.cleanUpLeftoversFolderContinue', { v1: (e.message || tr('dataLoc.targetFolderContainsLeftoversFrom')) }),
+              confirmText: tr('dataLoc.cleanUpContinue'), danger: true,
             })
             if (!ok) return
-            busy = true; submitBtn.disabled = true; statusEl.textContent = '正在清理残留…'
+            busy = true; submitBtn.disabled = true; statusEl.textContent = tr('dataLoc.cleaningUp')
             try { await api('/data/location/cleanup', { method: 'POST', body: { dataDir: target } }) } catch (ce) {
               busy = false; submitBtn.disabled = false; statusEl.textContent = ''
-              setErr((ce && ce.message) || '清理残留失败')
+              setErr((ce && ce.message) || tr('dataLoc.failedCleanUp'))
               return
             }
             busy = false
@@ -425,48 +425,48 @@
           busy = false
           if (submitBtn.isConnected) submitBtn.disabled = false
           statusEl.textContent = ''
-          setErr((e && e.message) || '更改数据位置失败')
+          setErr((e && e.message) || tr('dataLoc.failedChangeDataLocation'))
         }
       }
       S.transient.locationInput = input.value
       const content = h('div', { class: 'wd-loc-modal' },
         h('div', { class: 'wd-loc-info' },
-          h('div', { class: 'wd-loc-row' }, h('span', { class: 'k' }, '当前位置'), h('code', { class: 'v' }, loc.dataDir || '—')),
-          h('div', { class: 'wd-loc-row' }, h('span', { class: 'k' }, '来源'), h('span', { class: 'v' }, loc.sourceLabel || loc.source || '—')),
-          loc.previousDataDir ? h('div', { class: 'wd-loc-row' }, h('span', { class: 'k' }, '可回退旧位置'), h('code', { class: 'v' }, loc.previousDataDir)) : null,
+          h('div', { class: 'wd-loc-row' }, h('span', { class: 'k' }, tr('dataLoc.currentLocation')), h('code', { class: 'v' }, loc.dataDir || '—')),
+          h('div', { class: 'wd-loc-row' }, h('span', { class: 'k' }, tr('aiScope.kindSource')), h('span', { class: 'v' }, loc.sourceLabel || loc.source || '—')),
+          loc.previousDataDir ? h('div', { class: 'wd-loc-row' }, h('span', { class: 'k' }, tr('dataLoc.previousLocationAvailable')), h('code', { class: 'v' }, loc.previousDataDir)) : null,
         ),
-        h('div', { class: 'wd-loc-field' }, h('label', null, '新的数据文件夹'), pickBtn ? h('div', { class: 'wd-loc-path-row' }, input, pickBtn) : input),
-        h('div', { class: 'wd-loc-hint' }, '若目标文件夹是空的（或还不存在）：会把当前数据完整复制过去，校验通过后再切换，旧位置原样保留。若目标已有写作台数据：只切换过去，不覆盖任何一方。磁盘上的项目文件夹会使用可读题名，不再像以前那样是一串 p_xxx。'),
+        h('div', { class: 'wd-loc-field' }, h('label', null, tr('dataLoc.newDataFolder')), pickBtn ? h('div', { class: 'wd-loc-path-row' }, input, pickBtn) : input),
+        h('div', { class: 'wd-loc-hint' }, tr('dataLoc.ifTargetFolderIsEmpty')),
         errEl, statusEl,
       )
       locationRiskNotes(loc, content)
       showModal({
-        title: '更改数据位置',
+        title: tr('dataLoc.changeDataLocation'),
         width: 620,
         content,
         onClose: () => { S.transient.locationInput = '' },
         footer: [
           revertBtn,
-          h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '取消'),
+          h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, tr('common.cancel')),
           submitBtn,
         ],
       })
     }
 
     function projectFolderRenameButton(proj, archived) {
-      return h('button', { class: 'wd-btn wd-btn-sm', type: 'button', dataset: { projectRenameFolder: '1' }, disabled: archived, title: '把磁盘上的项目文件夹改成和当前题名一致的可读名称；项目 ID 与数据不变', onClick: async () => {
+      return h('button', { class: 'wd-btn wd-btn-sm', type: 'button', dataset: { projectRenameFolder: '1' }, disabled: archived, title: tr('dataLoc.renameProjectFolderDiskMatch'), onClick: async () => {
         const title = String((S.data.project && S.data.project.name) || '').trim()
-        if (!title) { toast('请先填写项目题名', 'warn'); return }
+        if (!title) { toast(tr('dataLoc.enterProjectTitleFirst'), 'warn'); return }
         const ok = await confirmDialog({
-          title: '按标题重命名项目文件夹',
-          message: `写作台会把磁盘上的项目文件夹改成与题名「${title}」对应的可读名称。项目 ID、引用、批注链接和设置都不变；如果文件夹名已经一致，不会改动。`,
-          confirmText: '重命名文件夹',
+          title: tr('dataLoc.renameFolder'),
+          message: tr('dataLoc.writingDeskWillRenameProject', { title: (title) }),
+          confirmText: tr('dataLoc.renameFolder2'),
         })
         if (!ok) return
         try {
           const r = await api(`/projects/${proj.id}/folder/rename`, { method: 'POST', body: {} })
-          if (r && r.unchanged) toast('项目文件夹名已经和题名一致')
-          else toast('项目文件夹已重命名为「' + (r && r.folder ? r.folder : title) + '」', 'ok')
-        } catch (e) { toast((e && e.message) || '重命名项目文件夹失败', 'err') }
-      } }, '按标题重命名文件夹')
+          if (r && r.unchanged) toast(tr('dataLoc.projectFolderNameAlreadyMatches'))
+          else toast(tr('dataLoc.projectFolderRenamed', { v1: ((r && r.folder ? r.folder : title)) }), 'ok')
+        } catch (e) { toast((e && e.message) || tr('dataLoc.failedRenameProjectFolder'), 'err') }
+      } }, tr('dataLoc.renameFolder3'))
     }

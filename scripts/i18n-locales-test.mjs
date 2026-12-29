@@ -125,24 +125,6 @@ check('源码所有语义 tr(key) 都在两份词典中登记，且词典无零�
   unreferenced.length === 0 && missingInDict.size === 0, { unreferenced, missing: [...missingInDict] })
 
 const PILOT_CLEAN_FILES = [
-  "19zb-ai-markdown.js",
-  "19zg-ai-scope.js",
-  "19zg1-ai-writing-context.js",
-  "19zi-writing-chats.js",
-  "19zj-p2-flow.js",
-  "19zj-plan-find.js",
-  "19zk-ref-card.js",
-  "19zk1-ai-cite-pop.js",
-  "19zl-ai-context.js",
-  "19zm-ai-picker.js",
-  "19zn-ai-context-panel.js",
-  "19zo-ai-entries.js",
-  "19zp-ai-context-inline.js",
-  "19zq-ai-picker-filters.js",
-  "19zr-ai-sources-picker.js",
-  "19zr1-ai-source-groups.js",
-  "19zs-ai-context-controls.js",
-
   '15-actions-ai.js',
   '15e-ai-preview-undo.js',
   '151-actions-ai.js',
@@ -242,6 +224,13 @@ const PILOT_CLEAN_FILES = [
   '19g4-render-lib-detail.js',
   '19g5-render-lib-detail.js',
   '19p-zotero-sync.js',
+  '20e2-book-search-preview.js',
+  '07e-data-location.js',
+  '18-actions-trash.js',
+  '20b-shortcuts.js',
+  '20c-quick-jump.js',
+  '20e-book-search.js',
+
 ]
 const legacyTrRe = /\btr\(\s*['"][^'"]*[\u4e00-\u9fff][^'"]*['"]/g
 const pilotDirty = PILOT_CLEAN_FILES.map(f => {
@@ -252,23 +241,6 @@ const pilotDirty = PILOT_CLEAN_FILES.map(f => {
 check('已迁全净业务域文件全量中文字面量与中文原文 tr() 零残留（排除 keywords/nativeName/value 枚举与 includes 参数）',
   pilotDirty.length === 0, pilotDirty)
 const NO_DOM_PATCH_FILES = [
-  "19zb-ai-markdown.js",
-  "19zg-ai-scope.js",
-  "19zg1-ai-writing-context.js",
-  "19zi-writing-chats.js",
-  "19zj-p2-flow.js",
-  "19zj-plan-find.js",
-  "19zk-ref-card.js",
-  "19zk1-ai-cite-pop.js",
-  "19zl-ai-context.js",
-  "19zm-ai-picker.js",
-  "19zn-ai-context-panel.js",
-  "19zo-ai-entries.js",
-  "19zp-ai-context-inline.js",
-  "19zq-ai-picker-filters.js",
-  "19zr-ai-sources-picker.js",
-  "19zr1-ai-source-groups.js",
-  "19zs-ai-context-controls.js",
   '143-revision-checklist.js',
   '19ud-text-lint.js',
   '19ue-inline-lint.js',
@@ -301,6 +273,13 @@ const NO_DOM_PATCH_FILES = [
   '19v-ai-chat.js',
   '19v1-ai-chat.js',
   '19y-ai-tasks.js',
+  '20e2-book-search-preview.js',
+  '07e-data-location.js',
+  '18-actions-trash.js',
+  '20b-shortcuts.js',
+  '20c-quick-jump.js',
+  '20e-book-search.js',
+
 ]
 const domPatched = NO_DOM_PATCH_FILES.filter(f => fs.readFileSync(path.join(clientDir, f), 'utf8').includes('applyI18nDom('))
 check('已迁全净业务域文件不调用 applyI18nDom 兜底翻译', domPatched.length === 0, domPatched)

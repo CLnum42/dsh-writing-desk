@@ -7649,7 +7649,7 @@ function cardsBeforeProjects(home) {
       && /openSse/.test(assistantApi) && /extractReviseSuggestions/.test(assistantChatSrc) && /rankNotesForQuery/.test(assistantPromptsSrc)
       && /assistant.*chat/.test(routerSrc) && /createAssistantHandlers/.test(fs.readFileSync(path.join(dir, '..', 'api', 'index.js'), 'utf8'))
       && /wd-ai-chat/.test(css) && /wd-ai-suggest/.test(css) && /wd-ai-source/.test(css))
-  check('第三批命令面板与快捷键表：写作统计 / AI 对话 / 专注 2.0 说明（批次 4：命令面板写作统计入口保留）', /writing-stats/.test(quick3) && /openWritingStatsModal\(\)/.test(quick3) && /ai-chat/.test(quick3) && /进入 \/ 退出专注模式/.test(short3) && /Esc/.test(short3))
+  check('第三批命令面板与快捷键表：写作统计 / AI 对话 / 专注 2.0 说明（批次 4：命令面板写作统计入口保留）', /writing-stats/.test(quick3) && /openWritingStatsModal\(\)/.test(quick3) && /ai-chat/.test(quick3) && short3.includes('shortcuts.skFocusMode') && /Esc/.test(short3))
   check('第三批测试已接入 npm test', /ai-audit-cache-test\.mjs/.test(pkg.scripts.test) && /writing-stats-test\.mjs/.test(pkg.scripts.test) && /assistant-chat-test\.mjs/.test(pkg.scripts.test))
 }
 
@@ -11344,7 +11344,7 @@ function cardsBeforeProjects(home) {
       && ai1Src.includes("tr('ai.aiReviewWholeManuscriptRead')") && ai1Src.includes("tr('ai.readOnlyPassOverManuscript')")
       && exportSrc.includes("['all', tr('nav.stepBody')]") && exportSrc.includes("tr('export.scopeFullExport')")
       && histSrc.includes("tr('version.afterWritingClickCommitVersion')")
-      && readClientFile('20b-shortcuts.js').includes('① 素材 / ② 大纲 / ③ 章节 / ④ 全稿')
+      && readClientFile('20b-shortcuts.js').includes('shortcuts.skFourViews')
       && readClientFile('19ze-library-chats.js').includes("['full', '全稿']"),
     '全稿统称')
 
@@ -13995,7 +13995,7 @@ function cardsBeforeProjects(home) {
     // 7) 入口：命令面板 + 快捷键速查 + ⌃⌥F（macOS Option 键 e.key 不是 f 时按物理键识别）
     check('P0-4 入口接入命令面板与快捷键速查',
       client.quickJumpCommands().some(c => c.id === 'book-search') && client.quickJumpEntries('全书搜索').some(x => x.kind === 'cmd' && x.id === 'book-search')
-        && client.SHORTCUT_HELP.some(([k, l]) => k === '⌃⌥F' && l.includes('全书搜索')),
+        && client.SHORTCUT_HELP.some(([k, l]) => k === '⌃⌥F' && client.tr(l).includes('全书搜索')),
       { help: client.SHORTCUT_HELP.find(([k]) => k === '⌃⌥F') })
     client.setRoot(doc.body)
     S.ui.mode = 'body'; S.ui.selectedChapterId = 'c1'; S.ui.view = 'project'; S.transient.ready = true
