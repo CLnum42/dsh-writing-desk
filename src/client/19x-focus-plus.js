@@ -217,7 +217,7 @@
         try {
           if (!appPref('focusHintSeen', false)) {
             saveAppPrefs({ focusHintSeen: true })
-            setTimeout(() => { try { toast('专注模式：Esc 退出 · 底部浮条切换段落 / 句式 / 全屏') } catch { /* ignore */ } }, 120)
+            setTimeout(() => { try { toast(tr('common.focusModeEscExitBottom')) } catch { /* ignore */ } }, 120)
           }
         } catch { /* ignore */ }
       } else {
@@ -233,16 +233,16 @@
         'aria-pressed': String(!!on), title,
         onClick: () => toggleFocusPlus(key),
       }, ic(iconName, 12), h('span', { class: 'wd-focus-chip-label' }, label))
-      return h('div', { class: 'wd-focus-dock', role: 'toolbar', 'aria-label': '专注模式设置（Esc 退出专注）' },
-        h('span', { class: 'wd-focus-dock-tip', title: '两侧栏已收起；移到窗口边缘或按 ⌥⌘[ / ⌥⌘] 临时呼出。' }, '专注'),
-        chip('paragraph', p.paragraph, '段落聚焦', '段落聚焦：只轻高亮当前段，其余段落略弱（只改显示，不改正文）', 'focus'),
-        chip('sentence', p.sentence, '句式聚焦', '句式聚焦：只轻高亮当前句，其余文字略弱（只改显示，不改正文）', 'rows'),
-        chip('fullscreen', !!p.fullscreen || S.transient.focusFullscreenFallback, '全屏', '真正全屏（隐藏宿主与写作台顶栏；Esc 逐层退出：先退出全屏，再退专注）', 'eye'),
+      return h('div', { class: 'wd-focus-dock', role: 'toolbar', 'aria-label': tr('common.focusModeSettingsEscExit') },
+        h('span', { class: 'wd-focus-dock-tip', title: tr('common.sidePanesAreCollapsedMove') }, tr('common.focus')),
+        chip('paragraph', p.paragraph, tr('settings.label11'), tr('common.paragraphFocusLightlyHighlightsCurrent'), 'focus'),
+        chip('sentence', p.sentence, tr('common.sentenceFocus'), tr('common.sentenceFocusLightlyHighlightsCurrent'), 'rows'),
+        chip('fullscreen', !!p.fullscreen || S.transient.focusFullscreenFallback, tr('common.fullscreen'), tr('common.trueFullscreenHidesHostWriting'), 'eye'),
         h('span', { class: 'wd-focus-dock-sep', 'aria-hidden': 'true' }),
         h('button', {
           class: 'wd-focus-chip wd-focus-exit', type: 'button', dataset: { focusExitBtn: '1' },
-          title: '退出专注模式（Esc）', onClick: () => { try { toggleFocusPlus('exit') } catch { /* ignore */ } },
-        }, ic('close', 12), h('span', { class: 'wd-focus-chip-label' }, '退出专注（Esc）')),
+          title: tr('common.exitFocusModeEsc'), onClick: () => { try { toggleFocusPlus('exit') } catch { /* ignore */ } },
+        }, ic('close', 12), h('span', { class: 'wd-focus-chip-label' }, tr('common.exitFocusEsc'))),
       )
     }
 

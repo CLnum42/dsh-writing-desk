@@ -1,4 +1,4 @@
-/* 语义文案资源（review 域 · English）：纯 const 扁平字典，与 zh-review.js 键集一致；缺词回退目标。 */
+/* 语义文案资源（review 域 · English）：纯 const 扁平字典，与同域另一语言文件键集一致。 */
 export const EN_REVIEW_MESSAGES = {
   'review.acProfileCountsLine': '{name} · {genre} · {block} blocking · {warn} warnings · {info} notes{hidden}',
   'review.academicGroupDetailTitle': 'Convention checks · {group}',
@@ -99,6 +99,7 @@ export const EN_REVIEW_MESSAGES = {
   'review.expandAllGroupCount': 'Show all {n} in this group',
   'review.exportFormatBlockingWarningsNotes': 'Export format: {name} · {block} blocking · {warn} warnings · {info} notes',
   'review.exportFormatSaved': 'Export format saved',
+  'review.failedSaveRevisionStatus': 'Failed to save revision status: {v1}',
   'review.fieldColonLine': '{label}: {text}',
   'review.filterAll': 'All',
   'review.filterConventionChecksDimension': 'Filter convention checks by dimension',
@@ -138,6 +139,7 @@ export const EN_REVIEW_MESSAGES = {
   'review.ignored': 'Ignored',
   'review.ignoredResolvedCounts': '{ignored} ignored · {resolved} resolved',
   'review.ignoredSuffixCount': ' · {n} ignored',
+  'review.ignoredWillNotBeFlagged': 'Ignored; this will not be flagged again',
   'review.inboxUnlinked': '{inbox} in inbox · {unclassified} unlinked',
   'review.inlineLintTip': 'Inline lint tip',
   'review.insertBackIntoBody': 'Insert back into body',
@@ -171,6 +173,7 @@ export const EN_REVIEW_MESSAGES = {
   'review.manuscriptNotes': 'Manuscript notes',
   'review.manuscriptWords': 'Manuscript words',
   'review.markAsResolvedAddProject': 'Mark as resolved and add to the project revision list',
+  'review.markedAsResolved': 'Marked as resolved',
   'review.moreFormattingSettingsHeadingsTables': 'More formatting settings (headings, tables)',
   'review.needsReview': 'Needs review',
   'review.nextPage': 'Next page',
@@ -217,6 +220,7 @@ export const EN_REVIEW_MESSAGES = {
   'review.pendingIssues': '{n, plural, one {# pending issue} other {# pending issues}}',
   'review.pendingRecheckIgnoredResolved': '{pending} pending · {stale} to recheck · {ignored} ignored · {resolved} resolved',
   'review.previousPage': 'Previous page',
+  'review.projectArchivedReadOnlyUnarchive': 'Project archived (read-only); unarchive to change the revision list',
   'review.projectHeaderKeyMetricsWriting': 'Project header, key metrics, writing stats and version history, section cards',
   'review.projectIsArchivedReadOnly': 'Project is archived and read-only; unarchive it to delete notes',
   'review.projectIsArchivedReadOnly2': 'Project is archived and read-only; unarchive it to edit notes',
@@ -237,6 +241,7 @@ export const EN_REVIEW_MESSAGES = {
   'review.researchMaterials': 'Research materials',
   'review.resolved': 'Resolved',
   'review.restoreDefaultsThisManuscriptFormat': 'Restore defaults for this manuscript format',
+  'review.restoredOpen': 'Restored to open',
   'review.revisionList': 'Revision list',
   'review.revisionStatus': 'Revision status',
   'review.saveFailed': 'Save failed: ',

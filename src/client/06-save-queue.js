@@ -168,12 +168,12 @@
             take = true
           } else {
             try {
-              const what = [draftDiffers ? `${payload.draft.length} 字符草稿` : '', commentsDiffers ? '注释' : ''].filter(Boolean).join('与')
+              const what = [draftDiffers ? tr('common.characterDraft', { n: (payload.draft.length) }) : '', commentsDiffers ? tr('editor.notes') : ''].filter(Boolean).join(tr('ai.metaAndSep'))
               take = await confirmDialog({
-                title: '发现上次未保存的修改',
-                message: `「${hit.node.title || '未命名章节'}」有一份上次退出时未保存的内容（${what}），与磁盘上的当前内容不同。\n\n恢复会用这份备份替换当前内容；选择「丢弃」则保留磁盘内容。`,
-                confirmText: '恢复未保存内容',
-                cancelText: '丢弃备份',
+                title: tr('common.unsavedChangesFromLastTime'),
+                message: tr('common.hasUnsavedContentFromLast', { v1: (hit.node.title || tr('outline.untitledChapter')), what: (what) }),
+                confirmText: tr('common.restoreUnsavedContent'),
+                cancelText: tr('common.discardBackup'),
               })
             } catch { take = false }
           }
@@ -189,7 +189,7 @@
         }
         if (restored) {
           scheduleSave()
-          toast(`已恢复 ${restored} 个章节上次未保存的内容`)
+          toast(tr('common.restoredUnsavedContentSections', { restored: (restored) }))
           refreshChapterView()
         }
         return restored
@@ -419,7 +419,7 @@
           saveDirty = true
           S.transient.lastSaveOk = false
           setSaveState('error')
-          toast(e.message || '项目已归档，当前为只读', 'warn')
+          toast(e.message || tr('home.archivedToast'), 'warn')
           return false
         }
         if (e && (e.code === 'OUTLINE_CONFLICT' || e.code === 'CHAPTER_CONFLICT' || e.status === 409)) {
@@ -428,7 +428,7 @@
         saveDirty = true
         S.transient.lastSaveOk = false
         setSaveState('error')
-        toast('保存失败：' + (e.message || String(e)), 'err')
+        toast(tr('common.saveFailed', { v1: ((e.message || String(e))) }), 'err')
         return false
       }
     }
@@ -442,30 +442,30 @@
         saveDirty = true
         S.transient.lastSaveOk = false
         setSaveState('error')
-        toast('保存失败：' + (err.message || e.message), 'err')
+        toast(tr('common.saveFailed', { v1: ((err.message || e.message)) }), 'err')
         return false
       }
       const keep = await confirmDialog({
-        title: '大纲冲突',
-        message: '这份大纲已在别处被修改（另一个窗口、恢复版本或导入操作）。\n\n「保留我的修改」：先把对方版本存为历史版本，再用你的修改覆盖。\n「采用最新内容」：放弃你刚才的修改，刷新为对方版本。',
-        confirmText: '保留我的修改',
-        cancelText: '采用最新内容',
+        title: tr('common.outlineConflict'),
+        message: tr('common.outlineWasModifiedElsewhereAnother'),
+        confirmText: tr('common.keepMyEdits'),
+        cancelText: tr('common.useLatestContent'),
       })
       if (keep) {
         try {
-          await api(`/projects/${projectId}/versions`, { method: 'POST', body: { label: '冲突前（其他窗口的版本）', reason: 'before-conflict-overwrite' } })
+          await api(`/projects/${projectId}/versions`, { method: 'POST', body: { label: OUTLINE_CONFLICT_VERSION_LABEL, reason: 'before-conflict-overwrite' } })
           await pushOutline(projectId, plan, latest)
           try { S.data.versions = (await api(`/projects/${projectId}/versions`)).versions || S.data.versions } catch { /* ignore */ }
           S.transient.lastSaveOk = true
           setSaveState('saved')
           refreshChapterView()
-          toast('已保留你的修改（对方版本已存为历史版本）')
+          toast(tr('common.editsWereKeptOtherVersion'))
           return true
         } catch (err) {
           saveDirty = true
           S.transient.lastSaveOk = false
           setSaveState('error')
-          toast('保存失败：' + (err.message || String(err)), 'err')
+          toast(tr('common.saveFailed', { v1: ((err.message || String(err))) }), 'err')
           return false
         }
       }
@@ -480,7 +480,7 @@
       S.transient.lastSaveOk = true
       setSaveState('saved')
       refreshChapterView()
-      toast('已刷新为最新版本，你刚才的修改未保存', 'warn')
+      toast(tr('common.refreshedLatestVersionRecentEdits'), 'warn')
       return false
     }
 
@@ -501,9 +501,9 @@
      * 自动保存仍保留为兜底；手动保存只立即落盘，不额外创建历史版本（⇧⌘S 才创建版本）。
      */
     async function manualSaveNow() {
-      if (!S.data.project) { try { toast('没有打开的项目', 'warn') } catch { /* ignore */ } return false }
+      if (!S.data.project) { try { toast(tr('project.noOpenProject'), 'warn') } catch { /* ignore */ } return false }
       const ok = await flushSave()
-      try { toast(ok ? '已保存' : '保存失败', ok ? '' : 'err') } catch { /* ignore */ }
+      try { toast(ok ? tr('settings.saved') : tr('shell.saveError'), ok ? '' : 'err') } catch { /* ignore */ }
       return ok
     }
 

@@ -64,7 +64,7 @@
       const healthPromise = api('/health', { timeout: 6000 })
         .then(h => { if (!disposed) S.data.health = h })
         .catch(e => {
-          if (!disposed) S.data.health = { ok: false, zotero: false, error: e && e.name === 'TimeoutError' ? '连接超时' : (e && e.message) || '连接失败' }
+          if (!disposed) S.data.health = { ok: false, zotero: false, error: e && e.name === 'TimeoutError' ? tr('settings.connectionTimedOut') : (e && e.message) || tr('settings.connectionFailed3') }
         })
         .finally(() => {
           if (disposed) return
@@ -105,7 +105,7 @@
         render()
       } catch (e) {
         if (disposed) return
-        S.transient.initError = e && e.name === 'TimeoutError' ? '加载超时，请点击「刷新」重试' : (e && e.message) || '加载失败'
+        S.transient.initError = e && e.name === 'TimeoutError' ? tr('common.loadTimedOutClickRefresh') : (e && e.message) || tr('common.loadFailed')
         S.transient.ready = true
         render()
       }
@@ -139,10 +139,10 @@
       try { noteOk = typeof flushLibDetailNote === 'function' ? await flushLibDetailNote() : true } catch { noteOk = false }
       if (noteOk && (ok || !saveDirty)) return true
       return confirmDialog({
-        title: '当前修改尚未保存',
-        message: noteOk ? '当前大纲保存失败，继续离开会丢失尚未保存的修改。' : '当前笔记保存失败，继续离开会丢失尚未保存的修改。',
-        confirmText: '仍然离开',
-        cancelText: '留在当前项目',
+        title: tr('common.currentChangesAreNotSaved'),
+        message: noteOk ? tr('common.failedSaveCurrentOutlineLeaving') : tr('common.failedSaveCurrentNoteLeaving'),
+        confirmText: tr('common.leaveAnyway'),
+        cancelText: tr('common.stayCurrentProject'),
       })
     }
 
@@ -293,7 +293,7 @@
         S.transient.loadingProject = false
         S.ui.view = 'home'
         render()
-        toast('打开项目失败：' + e.message, 'err')
+        toast(tr('common.failedOpenProject', { message: (e.message) }), 'err')
       }
     }
 

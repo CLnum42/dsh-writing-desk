@@ -391,3 +391,8 @@ export function selectChapters(chapters, ids) {
     })
   return walk(chapters)
 }
+
+/** 客户端未显式传标题时的固定中文默认章名（持久化文档数据，不随界面语言变化）。 */
+export const DEFAULT_NEW_CHAPTER_FALLBACK_TITLE = '新章节'
+/** 大纲冲突覆盖前自动保存对方版本的持久化版本标签（固定中文）。 */
+export const OUTLINE_CONFLICT_VERSION_LABEL = '冲突前（其他窗口的版本）'

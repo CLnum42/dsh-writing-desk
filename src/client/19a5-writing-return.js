@@ -142,4 +142,4 @@
     }
 
     /** 项目卡是否显示「继续上次」（已归档只读项目不显示）。 */
-    function homeContinueLabel() { return '继续上次' }
+    function homeContinueLabel() { return tr('home.continueLast') }

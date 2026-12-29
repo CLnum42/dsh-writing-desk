@@ -11,10 +11,10 @@
           replaceNoteSummary(r.note.id, r.note)
           closeModal(true)
           render()
-          toast('已读取默认应用中的修改并同步到笔记，随后用默认应用打开')
-        } else if (r && r.mode === 'zotero') toast(r.notice || '已在 Zotero 中打开', r.notice ? 'warn' : undefined)
-        else if (r && r.mode === 'default-app') toast('已用默认应用打开')
-      } catch (e) { toast('打开失败：' + e.message, 'err') }
+          toast(tr('common.loadedChangesFromDefaultApp'))
+        } else if (r && r.mode === 'zotero') toast(r.notice || tr('common.openedZotero'), r.notice ? 'warn' : undefined)
+        else if (r && r.mode === 'default-app') toast(tr('common.openedDefaultApp'))
+      } catch (e) { toast(tr('common.failedOpen', { message: (e.message) }), 'err') }
     }
 
     /**
@@ -24,12 +24,12 @@
      */
     function zoteroOpenBtn({ kind, id, annotationId, label, title, className, icon, disabled, ariaLabel }) {
       const cls = 'wd-zlink' + (className ? ' ' + className : '')
-      const aria = ariaLabel || (tr('在 Zotero 中打开') + (label ? (isEnglish() ? ': ' : '：') + tr(String(label)) : ''))
+      const aria = ariaLabel || (tr('common.openZotero') + (label ? (isEnglish() ? ': ' : '：') + tr(String(label)) : ''))
       const btn = h('button', {
         type: 'button',
         class: cls,
         disabled: !!disabled,
-        title: title || '在 Zotero 中打开',
+        title: title || tr('lib.ref.openZotero'),
         'aria-label': aria,
         onClick: e => {
           if (e && e.stopPropagation) e.stopPropagation()
@@ -47,8 +47,8 @@
       return h('button', {
         type: 'button', disabled: archived,
         class: 'wd-iconbtn wd-note-open' + (className ? ' ' + className : ''),
-        title: archived ? '项目已归档，当前为只读；取消归档后才能用默认应用打开' : tr('用默认应用打开（在更大视窗阅读 / 编辑这条笔记）'),
-        'aria-label': tr('用默认应用打开这条笔记'),
+        title: archived ? tr('lib.detail.projectIsArchivedReadOnly2') : tr('common.openDefaultAppReadEdit'),
+        'aria-label': tr('common.openNoteDefaultApp'),
         dataset: { noteOpenDefault: '1' },
         onClick: e => {
           if (e && e.stopPropagation) e.stopPropagation()
@@ -60,7 +60,7 @@
 
     /** 仅图标版（清单行 / 组头用）：同一个「书 + ↗」母题，收进 22px 小方钮。 */
     function zoteroOpenIconBtn({ kind, id, title, className }) {
-      const tip = title || '在 Zotero 中打开'
+      const tip = title || tr('lib.ref.openZotero')
       return h('button', {
         type: 'button',
         class: 'wd-zlink-icon' + (className ? ' ' + className : ''),

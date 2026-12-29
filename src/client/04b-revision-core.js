@@ -3,13 +3,6 @@
      * 本模块只做「当前检查问题 → 修订条目」的字段映射与状态写入，不直接刷新界面；
      * 调用方传 opts.onChanged 在写入成功后重绘自己的区块 / 行内标记。 */
 
-    const REVISION_ACADEMIC_GROUP_LABELS = {
-      structure: '结构与篇幅',
-      citations: '引文与参考文献',
-      format: '格式与规范',
-      language: '文字与用词',
-      submission: '投稿清单',
-    }
 
     function revisionCanonicalOfAcademic(it) {
       const raw = it || {}
@@ -65,7 +58,7 @@
         detail: String(raw.detail || ''),
         chapterTitle: String(raw.chapterTitle || ''),
         category: `academic.${group}`,
-        categoryLabel: `规范 · ${REVISION_ACADEMIC_GROUP_LABELS[group] || group}`,
+        categoryLabel: buildRevisionAcademicCategoryLabel(group),
         severity: raw.severity || 'info',
         status: revisionStatusOfAcademic(raw),
       }
@@ -75,15 +68,16 @@
       const raw = it || {}
       const canonical = revisionCanonicalOfLint(raw)
       const cat = raw.category || 'typo'
-      const catLabel = raw.categoryLabel || (typeof TEXT_HEALTH_CATEGORY_LABELS === 'object' && TEXT_HEALTH_CATEGORY_LABELS[cat]) || '文字体检'
+      const catLabel = buildRevisionLintCategoryLabel(raw, cat)
+      const rt = buildRevisionLintRecordText(raw)
       return {
         fingerprint: revisionFingerprint(canonical),
         source: 'text-lint',
         ruleId: canonical.ruleId,
         chapterId: canonical.chapterId,
         quote: canonical.quote,
-        title: String(raw.problem || `文字体检：${raw.match || ''}`),
-        detail: raw.suggestion ? `建议：${raw.suggestion}` : (raw.match ? `原文：「${raw.match}」` : ''),
+        title: rt.title,
+        detail: rt.detail,
         chapterTitle: String(raw.chapterTitle || ''),
         category: `lint.${cat}`,
         categoryLabel: catLabel,
@@ -95,6 +89,7 @@
 
     function revisionRecordOfCitation(it) {
       const raw = it || {}
+      const ct = buildRevisionCitationRecordText(raw)
       const canonical = revisionCanonicalOfCitation(raw)
       return {
         fingerprint: revisionFingerprint(canonical),
@@ -102,13 +97,11 @@
         ruleId: canonical.ruleId,
         chapterId: canonical.chapterId,
         quote: canonical.quote,
-        title: String(raw.text || `引用问题：${raw.key || ''}`),
-        detail: raw.reason === 'missing'
-          ? '文献池中没有这个引用键，请补充文献或改正正文引用键。'
-          : '这条文献未分配给本章，可调整本节可引范围，或忽略本条。',
+        title: ct.title,
+        detail: ct.detail,
         chapterTitle: String(raw.chapterTitle || ''),
         category: 'citation',
-        categoryLabel: '引用检查',
+        categoryLabel: ct.categoryLabel,
         severity: raw.reason === 'missing' ? 'warn' : 'info',
         status: revisionStatusOfCitation(raw),
         key: raw.key || '',
@@ -120,7 +113,7 @@
       const pid = S.data.project && S.data.project.id
       if (!pid || !item || !isValidRevisionFingerprint(item.fingerprint)) return null
       if (!['pending', 'ignored', 'resolved'].includes(status)) return null
-      if (projectIsArchived()) { toast('项目已归档，当前为只读；取消归档后才能修改修订清单', 'warn'); return null }
+      if (projectIsArchived()) { toast(tr('review.projectArchivedReadOnlyUnarchive'), 'warn'); return null }
       const body = {
         status,
         source: item.source || 'academic',
@@ -142,11 +135,11 @@
           try { opts.onChanged(status) } catch { /* 重绘失败不影响已保存状态 */ }
         }
         if (!opts || opts.silent !== true) {
-          toast(status === 'ignored' ? '已忽略，不再重复报警' : status === 'resolved' ? '已标记为已解决' : '已恢复为未处理')
+          toast(status === 'ignored' ? tr('review.ignoredWillNotBeFlagged') : status === 'resolved' ? tr('review.markedAsResolved') : tr('review.restoredOpen'))
         }
         return S.data.reviewList
       } catch (e) {
-        toast('保存修订状态失败：' + ((e && e.message) || String(e)), 'err')
+        toast(tr('review.failedSaveRevisionStatus', { v1: (((e && e.message) || String(e))) }), 'err')
         return null
       }
     }

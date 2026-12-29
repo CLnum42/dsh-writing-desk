@@ -381,7 +381,7 @@
       const defW = paneDefaultWidth(side)
       // ① 素材的左栏是素材导航，②③④ 才是目录栏：提示按当前视图取名，不再一律叫「目录栏」
       const leftIsMaterials = S.ui.mode === 'library' && S.ui.noteView !== 'board'
-      const name = side === 'left' ? (leftIsMaterials ? tr('素材栏') : tr('目录栏')) : side === 'ai' ? tr('助手栏') : tr('右栏')
+      const name = side === 'left' ? (leftIsMaterials ? tr('common.materialsPane') : tr('common.contentsPane')) : side === 'ai' ? tr('common.assistantPane') : tr('common.rightPane')
       const edge = opts.edge === false ? null : renderPaneEdge(side === 'ai' ? 'right' : side, { onSplit: true, dragSide: side })
       const aiProps = side === 'ai' ? {
         tabindex: '0',
@@ -394,8 +394,8 @@
         },
       } : null
       return h('div', {
-        class: 'wd-split wd-split-' + side + (edge ? ' has-edge' : ''), role: 'separator', 'aria-orientation': 'vertical', 'aria-label': tr('拖动调整{pane}宽度', { pane: isEnglish() ? String(name).toLowerCase() : name }),
-        title: tr('拖动调整{pane}宽度（最宽至窗口约一半）；双击恢复默认 {def}px', { pane: isEnglish() ? String(name).toLowerCase() : name, def: defW }),
+        class: 'wd-split wd-split-' + side + (edge ? ' has-edge' : ''), role: 'separator', 'aria-orientation': 'vertical', 'aria-label': tr('common.dragResize', { pane: isEnglish() ? String(name).toLowerCase() : name }),
+        title: tr('common.dragResizeUpAboutHalf', { pane: isEnglish() ? String(name).toLowerCase() : name, def: defW }),
         ...(aiProps || {}),
         onPointerdown: e => startPaneResize(e, side),
         onDblclick: () => {
@@ -541,7 +541,7 @@
       const isLeft = side === 'left'
       const key = isLeft ? '[' : ']'
       const awDock = !isLeft && opts.assist !== false && assistantV2DockedRail()
-      const name = opts.name || (awDock ? '助手' : (isLeft ? '左栏' : '右栏'))
+      const name = opts.name || (awDock ? tr('shell.assistantLabel') : (isLeft ? tr('common.leftPane') : tr('shell.paneRight')))
       const open = awDock ? true : (opts.open != null ? !!opts.open : paneEdgeOpen(side))
       const tip = `${open ? '收起' : '展开'}${name}（⌥⌘${key}）`
       // chevron 指向「点了之后栏往哪边走」：左把手开着朝左、收起朝右；右把手镜像

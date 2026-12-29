@@ -238,6 +238,20 @@ const PILOT_CLEAN_FILES = [
   '19zd1-detail-drawer.js',
   '19ze-library-chats.js',
   '19ze1-library-chats.js',
+  '02-dom.js',
+  '03-api.js',
+  '04-state.js',
+  '041-state.js',
+  '04b-revision-core.js',
+  '06-save-queue.js',
+  '07-bootstrap.js',
+  '07d-pane-search.js',
+  '10-actions-open.js',
+  '18d-render-actions.js',
+  '19a5-writing-return.js',
+  '19i-pane-resize.js',
+  '19x-focus-plus.js',
+  '21-mount.js',
 
 ]
 const legacyTrRe = /\btr\(\s*['"][^'"]*[\u4e00-\u9fff][^'"]*['"]/g
@@ -295,6 +309,20 @@ const NO_DOM_PATCH_FILES = [
   '19zd1-detail-drawer.js',
   '19ze-library-chats.js',
   '19ze1-library-chats.js',
+  '02-dom.js',
+  '03-api.js',
+  '04-state.js',
+  '041-state.js',
+  '04b-revision-core.js',
+  '06-save-queue.js',
+  '07-bootstrap.js',
+  '07d-pane-search.js',
+  '10-actions-open.js',
+  '18d-render-actions.js',
+  '19a5-writing-return.js',
+  '19i-pane-resize.js',
+  '19x-focus-plus.js',
+  '21-mount.js',
 
 ]
 const domPatched = NO_DOM_PATCH_FILES.filter(f => fs.readFileSync(path.join(clientDir, f), 'utf8').includes('applyI18nDom('))

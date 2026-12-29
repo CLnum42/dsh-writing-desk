@@ -4,6 +4,8 @@
  *   - 只存 ignored / resolved 两种非默认状态，未处理不落盘；
  *   - 运行期把记录与当前检查结果合并，消失的记录会作为「原文已变，待复核」露出。 */
 
+import { TEXT_HEALTH_CATEGORY_LABELS } from './text-health.js'
+
 const REVISION_MAX_ITEMS = 5000
 
 const REVISION_STATUSES = ['pending', 'ignored', 'resolved']
@@ -106,4 +108,38 @@ export function applyReviewRecord(list, fp, patch, nowIso) {
   if (!next) return base
   base.items[fp] = next
   return normalizeReviewList(base)
+}
+
+/** 学术规范检查分组的固定中文存储标签（写入修订清单持久化 categoryLabel）。 */
+const REVISION_ACADEMIC_GROUP_LABELS = {
+  structure: '结构与篇幅',
+  citations: '引文与参考文献',
+  format: '格式与规范',
+  language: '文字与用词',
+  submission: '投稿清单',
+}
+
+export function buildRevisionAcademicCategoryLabel(group) {
+  return `规范 · ${REVISION_ACADEMIC_GROUP_LABELS[group] || group}`
+}
+
+export function buildRevisionLintCategoryLabel(raw, cat) {
+  return (raw && raw.categoryLabel) || (TEXT_HEALTH_CATEGORY_LABELS && TEXT_HEALTH_CATEGORY_LABELS[cat]) || '文字体检'
+}
+
+export function buildRevisionLintRecordText(raw) {
+  return {
+    title: String(raw.problem || `文字体检：${raw.match || ''}`),
+    detail: raw.suggestion ? `建议：${raw.suggestion}` : (raw.match ? `原文：「${raw.match}」` : ''),
+  }
+}
+
+export function buildRevisionCitationRecordText(raw) {
+  return {
+    title: String(raw.text || `引用问题：${raw.key || ''}`),
+    detail: raw.reason === 'missing'
+      ? '文献池中没有这个引用键，请补充文献或改正正文引用键。'
+      : '这条文献未分配给本章，可调整本节可引范围，或忽略本条。',
+    categoryLabel: '引用检查',
+  }
 }

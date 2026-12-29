@@ -120,7 +120,7 @@
        客户端历史沿用的短名 flatten 在这里做别名，不再另写一份。 */
     const flatten = flattenOutline
 
-    function newChapter(title = '新章节') {
+    function newChapter(title = DEFAULT_NEW_CHAPTER_FALLBACK_TITLE) {
       // #8 应用设置：新建章节默认目标字数（0 = 不预设）
       const defTarget = Math.max(0, Math.round(Number(appPref('defaultChapterTarget', 0)) || 0))
       return { id: 'c_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8), title, requirement: '', gist: '', plan: '', targetWords: defTarget, draft: '', noteIds: [], fileIds: [], refKeys: [], storyboard: [], children: [] }
@@ -190,14 +190,14 @@
     /** 章节状态（相对最近一次提交派生）：空白 / 已提交 / 未提交 / 有修改。 */
     function chapterStatus(node) {
       const text = node && typeof node.draft === 'string' ? node.draft : ''
-      if (!text.trim()) return { key: 'empty', label: '空白', cls: '' }
+      if (!text.trim()) return { key: 'empty', label: tr('board.empty'), cls: '' }
       const commit = latestCommitVersion()
-      if (!commit) return { key: 'dirty', label: '未提交', cls: 'wd-badge-warn' }
+      if (!commit) return { key: 'dirty', label: tr('review.statusUncommitted'), cls: 'wd-badge-warn' }
       const meta = commit.chapterMeta[node.id]
       if (meta && meta.h === chapterHash(node) && String(meta.t || '') === String(node.title || '') && (meta.c || '') === commentFingerprint(node.comments)) {
-        return { key: 'committed', label: '已提交', cls: 'wd-badge-ok' }
+        return { key: 'committed', label: tr('review.statusCommitted'), cls: 'wd-badge-ok' }
       }
-      return { key: 'dirty', label: '有修改', cls: 'wd-badge-warn' }
+      return { key: 'dirty', label: tr('export.modified'), cls: 'wd-badge-warn' }
     }
 
     /** 一个节点在章节视图里实际显示的全部节点（自身 + 所有后代，先序）；叶子节点就是它自己。 */
@@ -214,29 +214,29 @@
     /** 上级节点在章节视图里的状态 = 整个子树的汇总状态（与编辑器里实际显示的节点集合一致）。 */
     function chapterUnitStatus(node) {
       const list = chapterUnitNodes(node)
-      if (!node || list.length <= 1) return node ? chapterStatus(node) : { key: 'empty', label: '空白', cls: '' }
+      if (!node || list.length <= 1) return node ? chapterStatus(node) : { key: 'empty', label: tr('board.empty'), cls: '' }
       const commit = latestCommitVersion()
       const written = list.some(n => String(n.draft || '').trim())
-      if (!commit) return written ? { key: 'dirty', label: '未提交', cls: 'wd-badge-warn' } : { key: 'empty', label: '空白', cls: '' }
+      if (!commit) return written ? { key: 'dirty', label: tr('review.statusUncommitted'), cls: 'wd-badge-warn' } : { key: 'empty', label: tr('board.empty'), cls: '' }
       const dirty = list.some(n => {
         const st = chapterStatus(n)
         if (st.key === 'dirty') return true
         // 原先有内容、提交后被清空的节点也算有修改
         return st.key === 'empty' && !!(commit.chapterMeta && commit.chapterMeta[n.id])
       })
-      if (dirty) return { key: 'dirty', label: '有修改', cls: 'wd-badge-warn' }
-      return written ? { key: 'committed', label: '已提交', cls: 'wd-badge-ok' } : { key: 'empty', label: '空白', cls: '' }
+      if (dirty) return { key: 'dirty', label: tr('export.modified'), cls: 'wd-badge-warn' }
+      return written ? { key: 'committed', label: tr('review.statusCommitted'), cls: 'wd-badge-ok' } : { key: 'empty', label: tr('board.empty'), cls: '' }
     }
 
     /** 状态点的悬停说明：把「颜色 + 状态名 + 判定依据」一次说清。 */
     const STATUS_TIP = {
-      committed: '与最近一次提交一致',
-      dirty: '与最近一次提交不同，尚未提交',
-      empty: '还没有正文',
+      committed: 'common.matchesLatestCommit',
+      dirty: 'common.differsFromLatestCommitUncommitted',
+      empty: 'common.noBodyTextYet',
     }
 
     function statusTip(st) {
-      return String(tr(st.label)) + (isEnglish() ? ': ' : '：') + String(tr(STATUS_TIP[st.key] || ''))
+      return String(st.label) + (isEnglish() ? ': ' : '：') + String(tr(STATUS_TIP[st.key] || ''))
     }
 
     /** 章节状态点（8px 圆点）：空白 = 空心灰环、草稿 = 灰蓝、接近目标 = 蓝、定稿 = 绿。 */

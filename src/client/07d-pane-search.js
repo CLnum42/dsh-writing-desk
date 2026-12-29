@@ -180,15 +180,15 @@ function paneSearchFocusNextCard(input) {
 function paneSearchBar(opts = {}) {
   const input = h('input', {
     class: 'wd-input wd-rp-search-input' + (opts.inputClass ? ' ' + opts.inputClass : ''),
-    type: 'search', value: String(opts.value || ''), placeholder: tr(opts.placeholder || '搜索…'),
-    'aria-label': tr(opts.ariaLabel || opts.placeholder || '搜索'),
+    type: 'search', value: String(opts.value || ''), placeholder: tr(opts.placeholder || 'paneSearch.searchPlaceholder'),
+    'aria-label': tr(opts.ariaLabel || opts.placeholder || 'paneSearch.searchLabel'),
     'data-focus-key': opts.focusKey || undefined,
   })
   if (opts.dataset && typeof opts.dataset === 'object') {
     for (const [k, v] of Object.entries(opts.dataset)) input.dataset[k] = String(v)
   }
   const clearBtn = h('button', {
-    class: 'wd-rp-search-clear', type: 'button', title: tr('清空搜索（Esc）'), 'aria-label': tr('清空搜索'),
+    class: 'wd-rp-search-clear', type: 'button', title: tr('common.clearSearchEsc'), 'aria-label': tr('common.clearSearch'),
     style: { display: input.value ? '' : 'none' },
     onMousedown: e => { e.preventDefault(); e.stopPropagation() },
   }, ic('close', 12))
@@ -213,8 +213,8 @@ function paneSearchBar(opts = {}) {
 function paneSearchEmptyBlock(noun, query, onClear, extraClass) {
   const q = String(query || '').trim()
   return h('div', { class: 'wd-rp-noresult' + (extraClass ? ' ' + extraClass : ''), dataset: { rpNoResult: '1' } },
-    h('div', { class: 'wd-rp-noresult-t' }, `没有找到匹配「${q}」的${noun}`),
-    h('button', { class: 'wd-btn wd-btn-sm', type: 'button', dataset: { rpSearchReset: '1' }, onClick: () => { if (onClear) onClear() } }, tr('清空搜索')),
+    h('div', { class: 'wd-rp-noresult-t' }, tr('common.noMatching', { q: (q), noun: (noun) })),
+    h('button', { class: 'wd-btn wd-btn-sm', type: 'button', dataset: { rpSearchReset: '1' }, onClick: () => { if (onClear) onClear() } }, tr('common.clearSearch')),
   )
 }
 

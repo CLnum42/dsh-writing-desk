@@ -1,4 +1,4 @@
-/* 语义文案资源（review 域 · 简体中文）：纯 const 扁平字典，与 en-review.js 键集一致。 */
+/* 语义文案资源（review 域 · 简体中文）：纯 const 扁平字典，与同域另一语言文件键集一致。 */
 export const ZH_REVIEW_MESSAGES = {
   'review.acProfileCountsLine': '{name} · {genre} · 阻塞 {block} · 提醒 {warn} · 提示 {info}{hidden}',
   'review.academicGroupDetailTitle': '规范检查 · {group}',
@@ -99,6 +99,7 @@ export const ZH_REVIEW_MESSAGES = {
   'review.expandAllGroupCount': '展开本组全部 {n} 条',
   'review.exportFormatBlockingWarningsNotes': '导出格式：{name} · 阻塞 {block} · 提醒 {warn} · 提示 {info}',
   'review.exportFormatSaved': '导出格式已保存',
+  'review.failedSaveRevisionStatus': '保存修订状态失败：{v1}',
   'review.fieldColonLine': '{label}：{text}',
   'review.filterAll': '全部',
   'review.filterConventionChecksDimension': '按维度筛选规范检查',
@@ -138,6 +139,7 @@ export const ZH_REVIEW_MESSAGES = {
   'review.ignored': '已忽略',
   'review.ignoredResolvedCounts': '已忽略 {ignored} · 已解决 {resolved}',
   'review.ignoredSuffixCount': ' · 已忽略 {n}',
+  'review.ignoredWillNotBeFlagged': '已忽略，不再重复报警',
   'review.inboxUnlinked': '收件箱 {inbox} 条 · 未归类 {unclassified} 条',
   'review.inlineLintTip': '行内体检提示',
   'review.insertBackIntoBody': '插回正文',
@@ -171,6 +173,7 @@ export const ZH_REVIEW_MESSAGES = {
   'review.manuscriptNotes': '全稿注释',
   'review.manuscriptWords': '全稿字数',
   'review.markAsResolvedAddProject': '标记为已解决，写入项目修订清单',
+  'review.markedAsResolved': '已标记为已解决',
   'review.moreFormattingSettingsHeadingsTables': '更多排版设置（标题、表格）',
   'review.needsReview': '待复核',
   'review.nextPage': '下一页',
@@ -217,6 +220,7 @@ export const ZH_REVIEW_MESSAGES = {
   'review.pendingIssues': '还有 {n} 项待处理',
   'review.pendingRecheckIgnoredResolved': '未处理 {pending} · 待复核 {stale} · 已忽略 {ignored} · 已解决 {resolved}',
   'review.previousPage': '上一页',
+  'review.projectArchivedReadOnlyUnarchive': '项目已归档，当前为只读；取消归档后才能修改修订清单',
   'review.projectHeaderKeyMetricsWriting': '项目抬头、关键指标、写作统计与版本记录、章节卡',
   'review.projectIsArchivedReadOnly': '项目已归档，当前为只读；取消归档后才能删除注释',
   'review.projectIsArchivedReadOnly2': '项目已归档，当前为只读；取消归档后才能修改注释',
@@ -237,6 +241,7 @@ export const ZH_REVIEW_MESSAGES = {
   'review.researchMaterials': '研究素材',
   'review.resolved': '已解决',
   'review.restoreDefaultsThisManuscriptFormat': '恢复此文稿形式的默认值',
+  'review.restoredOpen': '已恢复为未处理',
   'review.revisionList': '修订清单',
   'review.revisionStatus': '修订状态',
   'review.saveFailed': '保存失败：',

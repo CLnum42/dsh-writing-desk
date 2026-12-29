@@ -5,7 +5,7 @@
       const interactive = Boolean(action) || o.sticky === true
       const t = h('div', {
         class: 'wd-toast ' + (kind || '') + (interactive ? ' wd-toast-interactive' : ''),
-        title: interactive ? null : '点击关闭',
+        title: interactive ? null : tr('common.clickClose'),
         role: kind === 'err' ? 'alert' : null,
       },
         h('div', { class: 'wd-toast-msg' }, String(message || '')),
@@ -17,10 +17,9 @@
             try { action.onClick() } finally { if (action.dismiss !== false) t.remove() }
           },
         }, action.label) : null,
-        interactive ? h('button', { class: 'wd-toast-close', type: 'button', title: '关闭', 'aria-label': '关闭通知', onClick: e => { e.stopPropagation(); t.remove() } }, '×') : null,
+        interactive ? h('button', { class: 'wd-toast-close', type: 'button', title: tr('modal.close'), 'aria-label': tr('common.closeNotification'), onClick: e => { e.stopPropagation(); t.remove() } }, '×') : null,
       )
       if (!interactive) t.addEventListener('click', () => t.remove())
-      try { applyI18nDom(t) } catch { /* ignore */ }
       host.appendChild(t)
       while (host.children.length > 4) host.firstElementChild.remove()
       if (o.sticky !== true) {
@@ -33,9 +32,9 @@
      * 长任务进度通知：update(done, total, text) 刷新进度；finish(message, kind, opts) 收起并换成结果提示；
      * onCancel 给出时显示取消按钮。调用方在 finally 里用 dismiss() 兜底，避免异常时残留。
      */
-    function progressToast({ title, onCancel, cancelLabel = '取消' } = {}) {
+    function progressToast({ title, onCancel, cancelLabel = tr('common.cancel') } = {}) {
       const host = toastHost()
-      const msg = h('div', { class: 'wd-toast-msg' }, title || '处理中…')
+      const msg = h('div', { class: 'wd-toast-msg' }, title || tr('awsp.working'))
       const fill = h('i')
       const track = h('div', { class: 'wd-toast-bar', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': '0' }, fill)
       const btn = onCancel ? h('button', {
@@ -44,7 +43,7 @@
         onClick: () => {
           if (btn.disabled) return
           btn.disabled = true
-          btn.textContent = '正在取消…'
+          btn.textContent = tr('lib.file.cancelling')
           try { onCancel() } catch { /* ignore */ }
         },
       }, cancelLabel) : null

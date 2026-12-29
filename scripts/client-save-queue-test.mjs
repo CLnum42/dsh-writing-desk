@@ -1,3 +1,4 @@
+import { trZh } from './i18n-zh-test-util.mjs'
 // 回归测试（纯 Node，无需浏览器）：保存队列（src/client/06-save-queue.js）。
 //
 // 保存队列从「20ms 轮询等待在途请求」改成了 Promise 链串行执行，并在离开项目前强制落盘。
@@ -61,7 +62,7 @@ function load({ api, confirm, storage } = {}) {
     rev = Math.max(rev, (o.body && o.body.baseRevision) || 0) + 1
     return p.includes('/chapters/') ? { revision: rev, hash: draftFingerprint(o.body.draft) } : { revision: rev }
   })
-  const factory = new Function('S', 'api', 'toast', 'confirmDialog', 'refreshChapterView', 'document', 'fmtTime', 'saveTimer', 'saveDirty', 'setTimeout', 'clearTimeout', 'localStorage', src)
+  const factory = new Function('S', 'api', 'toast', 'confirmDialog', 'refreshChapterView', 'document', 'fmtTime', 'saveTimer', 'saveDirty', 'setTimeout', 'clearTimeout', 'localStorage', 'tr', src)
   const q = factory(
     S,
     (p, o = {}) => { calls.push({ p, method: o.method || 'GET', body: o.body }); return fakeApi(p, o) },
@@ -75,6 +76,7 @@ function load({ api, confirm, storage } = {}) {
     (fn, ms) => { const id = ++seq; timers.set(id, { fn, ms }); return id },
     id => { timers.delete(id) },
     ls,
+    trZh,
   )
   return {
     S, q, calls, toasts, renders, timers,

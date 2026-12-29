@@ -266,7 +266,7 @@ function assistantWorkspaceCallRequest(pid, path, method, body) {
     /** 右栏详情卡的「标题即返回」按钮：用列表名（笔记 / 批注 / 文献 / 对话 / 大纲）取代独立的返回箭头，点击回到列表。 */
     function renderPaneTitleBack(label, onClick, opts = {}) {
       const text = String(label || '')
-      const tip = opts.title || (text === '列表' ? '返回列表' : ('返回' + text + '列表'))
+      const tip = opts.title || (text === '列表' ? tr('common.backList') : (tr('common.backList2', { text: (text) })))
       return h('button', {
         class: 'wd-pane-title wd-pane-back' + (opts.className ? ' ' + opts.className : ''),
         type: 'button',

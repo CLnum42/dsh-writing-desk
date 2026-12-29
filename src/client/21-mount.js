@@ -187,7 +187,7 @@
       const next = mode === 'compact' ? 'compact' : 'comfortable'
       saveAppPrefs({ uiDensity: next })
       applyDensityDom()
-      try { toast(next === 'compact' ? '界面密度：紧凑' : '界面密度：舒适') } catch { /* ignore */ }
+      try { toast(next === 'compact' ? tr('common.uiDensityCompact') : tr('common.uiDensityComfortable')) } catch { /* ignore */ }
     }
 
     function setShellOverlay(on) {
@@ -201,7 +201,7 @@
         try { hostLayout.toggleSidebar(); autoCollapsedHostSidebar = false } catch { /* ignore */ }
       }
       render()
-      if (!next && hostLayout && !hostSidebarCollapsed()) toast('已关闭自动收起：DSH 侧栏已展开')
+      if (!next && hostLayout && !hostSidebarCollapsed()) toast(tr('common.autoCollapseDisabledDSHSidebar'))
     }
 
     /**
