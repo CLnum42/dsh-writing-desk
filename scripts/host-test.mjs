@@ -1141,7 +1141,13 @@ if (!fs.existsSync(`${legacyDir}/filesText/f_legacy1.txt`)) throw new Error('leg
 if (fs.readFileSync(`${legacyDir}/files.json`, 'utf8').includes('legacy 文本内容')) throw new Error('legacy files.json still embeds text')
 const legacyText = await J('GET', '/projects/p_legacy/files/f_legacy1/text')
 if (!legacyText.text.includes('legacy 文本内容')) throw new Error('legacy text endpoint failed')
-const legacyProject = JSON.parse(fs.readFileSync(`${legacyDir}/project.json`, 'utf8'))
+// 读路径只补内存字段，迁移落盘走数据目录写队列异步完成，这里等它落盘（最多 3 秒）
+let legacyProject = null
+for (let i = 0; i < 60; i++) {
+  legacyProject = JSON.parse(fs.readFileSync(`${legacyDir}/project.json`, 'utf8'))
+  if (legacyProject.schemaVersion === 1) break
+  await new Promise(r => setTimeout(r, 50))
+}
 if (legacyProject.schemaVersion !== 1 || legacyProject.outlineRevision !== 0 || legacyProject.language !== 'zh') throw new Error('project schema migration failed')
 fs.writeFileSync(`${legacyDir}/notes.json`, '{broken json')
 const corruptRes = await fetch(`${base}/projects/p_legacy/notes`)
