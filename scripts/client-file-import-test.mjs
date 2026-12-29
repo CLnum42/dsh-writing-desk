@@ -62,7 +62,7 @@ function load({ onFetch, apiImpl } = {}) {
   }
   const factory = new Function(
     'S', 'api', 'fetch', 'toast', 'progressToast', 'setNotesData',
-    'currentSeg', 'setSeg', 'render', 'refreshChapterView', 'closeModal', 'openLibDetail', 'tr',
+    'currentSeg', 'setSeg', 'render', 'refreshChapterView', 'refreshNoteViews', 'closeModal', 'openLibDetail', 'tr',
     src,
   )
   const q = factory(
@@ -75,6 +75,7 @@ function load({ onFetch, apiImpl } = {}) {
     () => 'notes',
     seg => { calls.setSeg.push(seg) },
     () => {},
+    () => { calls.refreshChapterView++ },
     () => { calls.refreshChapterView++ },
     () => { calls.closeModal++ },
     () => {},

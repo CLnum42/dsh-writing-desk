@@ -269,8 +269,7 @@
           } catch { /* 关联失败不影响笔记已保存 */ }
         }
         toast(linkedTitle ? tr('aichat.savedAsAiChatNoteLinked', { title: linkedTitle }) : tr('aichat.savedAsAIChatNote'))
-        try { { refreshRegion('lib'); refreshRegion('materials'); refreshRegion('outline') } } catch { /* ignore */ }
-        try { refreshChapterView() } catch { /* ignore */ }
+        try { refreshNoteViews() } catch { /* ignore */ }
         return note
       }).catch(err => {
         if (sameProject()) toast(tr('review.saveFailed') + (err && err.message ? err.message : tr('settings.unknownError')), 'err')

@@ -147,8 +147,7 @@
     /* —— 右栏：全部笔记清单（或正在阅读 / 编辑的那一条） —— */
 
     function boardPoolNotes() {
-      // ② 大纲右栏「全部笔记」只放写作者的笔记；Zotero 批注留在 ① 批注页，提炼为笔记后才进入这里
-      // 设置里开启「未整理不进正文候选」时，收件箱笔记不进入写作侧候选
+      // ② 大纲右栏「全部笔记」与 ① 素材同口径：只放作者的笔记（不含 Zotero 批注书），收件箱状态只做徽标提示，不隐藏
       const key = orgChapterId()
       const scope = boardNoteScopeNow(key)
       let list = boardNoteFacetPool()
@@ -170,35 +169,6 @@
       return fmtTime(iso)
     }
 
-    /** 开启「未整理不进正文候选」后，被设置挡在 ② 提纲之外的收件箱笔记（已挂到大纲的仍保留）。 */
-    function boardHiddenInboxNotes() {
-      if (!writingHideInboxEnabled()) return []
-      const keptIds = boardNoteKeptIds()
-      return authorNotes().filter(n => noteInInbox(n) && !(keptIds && keptIds.has(n.id)))
-    }
-
-    /** 把被收件箱设置挡住的笔记一次性标为已整理，让它们立刻进入 ② 提纲候选池。 */
-    function boardMarkHiddenInboxProcessed(notes) {
-      if (!notes || !notes.length) return
-      void batchSetNotesProcessed(notes, true)
-    }
-
-    function boardHiddenInboxAction(notes) {
-      if (!notes || !notes.length) return null
-      return h('button', {
-        class: 'wd-btn wd-btn-sm', type: 'button', disabled: projectIsArchived(),
-        onClick: () => boardMarkHiddenInboxProcessed(notes),
-      }, tr('board.markAllInboxProcessed', { n: notes.length }))
-    }
-
-    function boardHiddenInboxNotice(notes) {
-      if (!notes || !notes.length) return null
-      return h('div', { class: 'wd-org-inbox-notice', role: 'status' },
-        h('span', { class: 'wd-org-inbox-notice-t' }, tr('board.inboxNotesHiddenUntilProcessed', { n: notes.length })),
-        boardHiddenInboxAction(notes),
-      )
-    }
-
     function boardPoolItems(list, key, canDrop) {
       const poolHasNotes = (authorNotes().length) > 0
       if (!poolHasNotes) return emptyState({ icon: 'note', title: tr('lib.library.noNotesYet'), hint: tr('board.clickTopRightCreateNote') })
@@ -209,17 +179,9 @@
         const title = !emptyScoped ? tr('lib.library.noMatchingNotes')
           : scope === 'unused' ? tr('board.noUnlinkedNotes')
             : scope === 'chapter' ? tr('board.noNotesLinkedThisSection') : tr('lib.library.noMatchingNotes')
-        let hint = scope === 'chapter' && emptyScoped ? tr('board.allDragNotesOntoSection') : undefined
-        // 开启「未整理不进正文候选」后，收件箱笔记被隐藏不是搜索无结果，要明确告诉用户可一键标为已整理
-        let hiddenInboxNotes = []
-        if (!hint && scope === 'all' && emptyScoped && writingHideInboxEnabled()) {
-          hiddenInboxNotes = boardHiddenInboxNotes()
-          if (hiddenInboxNotes.length) hint = tr('board.inboxNotesHiddenUntilProcessed', { n: hiddenInboxNotes.length })
-        }
-        return emptyState({ icon, title, hint, action: boardHiddenInboxAction(hiddenInboxNotes) })
+        const hint = scope === 'chapter' && emptyScoped ? tr('board.allDragNotesOntoSection') : undefined
+        return emptyState({ icon, title, hint })
       }
-      const scopeNow = boardNoteScopeNow(key)
-      const hiddenInboxNotice = scopeNow === 'all' ? boardHiddenInboxNotice(boardHiddenInboxNotes()) : null
       // 同一来源连续出现时，后续卡片不再重复来源行（与 ① 素材清单同一套去重口径）
       let prevSrc = null
       const rows = list.map(n => {
@@ -252,7 +214,7 @@
         }
         return rowNode
       })
-      return hiddenInboxNotice ? [hiddenInboxNotice].concat(rows) : rows
+      return rows
     }
 
     /** 右栏的一行：统一右栏卡片（.wd-rp-card）；整卡可拖到中栏对应小节，页脚「挂到本章」是键盘可达的同一动作。 */
@@ -298,6 +260,7 @@
           o.hideSource ? null : noteCardSourceLine(n),
           // 状态徽标独占一行（徽标多时只在本行内自然换行），页脚只留「颜色 / 标签 / 时间」+ 右侧动作，避免和按钮挤在同一行
           h('div', { class: 'wd-rp-badges' },
+            noteInInbox(n) ? h('span', { class: 'wd-badge', title: tr('lib.library.inboxUnprocessed') }, tr('lib.library.inbox')) : null,
             noteAiSummaryText(n) ? h('span', { class: 'wd-badge wd-badge-accent', title: tr('lib.material.headlineIsAIGeneratedSummary') }, tr('lib.material.aiSummary')) : null,
             noteAiSummaryStale(n) ? h('span', { class: 'wd-badge wd-badge-warn', title: tr('lib.material.noteChangedAfterSummaryRegenerate') }, tr('lib.material.summaryStale')) : null,
             n.kind === 'zotero-annotation' ? h('span', { class: 'wd-badge wd-badge-accent' }, tr('lib.material.zoteroAnnotation'))
@@ -382,9 +345,8 @@
         appendChildren(els.list, [buildLiteratureTabBody()])
       } else {
         const list = boardPoolNotes()
-        // 分母与列表本体同一口径：候选池 = 写作侧候选 + 已挂到大纲的收件箱笔记（boardNoteCandidatePool），
-        // 否则「收件箱但已挂章节」的笔记会让可见数大于总数（如 6 / 5）
-        const total = boardNoteCandidatePool().length
+        // 分母与列表本体同一口径：都取写作者笔记全集（authorNotes），与 ① 素材一致；收件箱状态只是徽标 / 筛选，不再把笔记藏出候选池
+        const total = authorNotes().length
         if (els.count) els.count.textContent = boardPoolCountText(list.length, total)
         appendChildren(els.list, [boardPoolItems(list, els.key, els.canDrop)])
         if (els.paintTools) els.paintTools()

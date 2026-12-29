@@ -294,5 +294,5 @@
         const sum = await api(`/projects/${S.data.project.id}/notes?summary=1`)
         if (sum && Array.isArray(sum.notes)) setNotesData(sum.notes)
       } catch { /* ignore */ }
-      try { refreshRegion('lib') } catch { /* ignore */ }
+      try { refreshNoteViews() } catch { /* ignore */ }
     }

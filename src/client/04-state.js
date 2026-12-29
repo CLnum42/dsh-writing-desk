@@ -464,7 +464,6 @@
       uiDensity: 'comfortable',  // 'comfortable' | 'compact'
       uiLanguage: 'auto',        // 'auto'（默认跟随宿主 DSH 语言）| 'zh-CN' | 'en'（写作台独立覆盖；设置 → 外观 第一行）
       smartQuotes: true,         // 直引号自动替换为中文弯引号
-      writingHideInbox: false,   // 写作侧（② 大纲笔记池 / 规划稿笔记候选）隐藏未整理（收件箱）笔记
       exportOpenAfter: false,    // 导出后把副本写到项目 exports/ 并用系统默认应用打开
       shortcutOverrides: {},     // { [actionId]: 'Mod+Alt+KeyK' }
     })
@@ -516,7 +515,6 @@
         out.uiLanguage = raw.uiLanguage === 'en' ? 'en' : raw.uiLanguage === 'zh-CN' ? 'zh-CN' : 'auto'
         if (typeof raw.smartQuotes === 'boolean') out.smartQuotes = raw.smartQuotes
         if (typeof raw.exportOpenAfter === 'boolean') out.exportOpenAfter = raw.exportOpenAfter
-        if (typeof raw.writingHideInbox === 'boolean') out.writingHideInbox = raw.writingHideInbox
         if (raw.shortcutOverrides && typeof raw.shortcutOverrides === 'object') {
           out.shortcutOverrides = sanitizeShortcutOverrides(raw.shortcutOverrides)
         }

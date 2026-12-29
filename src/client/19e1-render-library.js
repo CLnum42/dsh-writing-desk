@@ -402,7 +402,7 @@
         if (btn) btn.disabled = true
         await setNoteProcessed(n.id, wasInbox)
         toast(wasInbox ? tr('lib.library.markedAsProcessed') : tr('lib.library.movedBackInbox'))
-        refreshRegion('lib')
+        refreshNoteViews()
         { try { refreshFlowNavBadges() } catch { /* ignore */ } }
       } catch (e) {
         if (btn) btn.disabled = false

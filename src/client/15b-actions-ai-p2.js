@@ -420,7 +420,7 @@
         S.ui.noteFilter = ''
         resetNoteSearch()
         { try { await openLibDetail('note', note.id) } catch { /* ignore */ } }
-        refreshRegion('lib')
+        refreshNoteViews()
         toast(tr('ai.createdReadingSummaryNoteOriginal'), 'ok')
         return note
       } catch (e) {

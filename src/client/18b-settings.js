@@ -86,7 +86,6 @@
       'writing.smartQuotes': 'smartQuotes',
       'writing.defaultChapterTarget': 'defaultChapterTarget',
       'writing.focusParagraph': 'focusParagraph',
-      'writing.hideInbox': 'writingHideInbox',
       'checks.defaultStylePreset': 'defaultStylePreset',
       'checks.lintRule.terminology': 'lintRules',
       'checks.lintRule.punctuation': 'lintRules',
@@ -119,7 +118,6 @@
       { panel: 'writing', labelKey: 'settings.label9', key: 'writing.smartQuotes', keywords: '引号 标点 弯引号' },
       { panel: 'writing', labelKey: 'settings.label10', key: 'writing.defaultChapterTarget', keywords: '目标字数 章节 字数' },
       { panel: 'writing', labelKey: 'settings.label11', key: 'writing.focusParagraph', keywords: '专注 段落 聚焦 高亮 降噪' },
-      { panel: 'writing', labelKey: 'settings.label12', key: 'writing.hideInbox', keywords: '未整理 收件箱 候选 写作 笔记池 规划稿 正文候选' },
       { panel: 'checks', labelKey: 'settings.label13', key: 'checks.defaultStylePreset', keywords: '导出 格式 预设 默认 Style Profile 模板' },
       { panel: 'checks', labelKey: 'settings.label14', key: 'checks.lintRule.terminology', keywords: '文字体检 术语 规则' },
       { panel: 'checks', labelKey: 'settings.label15', key: 'checks.lintRule.punctuation', keywords: '文字体检 标点 规则' },
@@ -308,8 +306,6 @@
         } else if (key === 'focusParagraph') {
           focusInvalidatePrefsCache()
           { try { syncFocusDock() } catch { /* ignore */ } }
-        } else if (key === 'writingHideInbox') {
-          if (S.ui.mode === 'library' && S.ui.noteView === 'board') { try { refreshRegion('lib') } catch { /* ignore */ } }
         } else if (key === 'defaultStylePreset' || key === 'lintRules' || key === 'lintIgnoreWords') {
           textLintReset()
         } else if (key === 'assistantWorkspaceV2') {

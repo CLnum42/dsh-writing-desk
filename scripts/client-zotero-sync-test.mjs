@@ -10,7 +10,7 @@ import { trZh } from './i18n-zh-test-util.mjs'
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const fileSrc = fs.readFileSync(path.join(root, 'src', 'client', '19p-zotero-sync.js'), 'utf8')
 const factory = new Function(
-  'S', 'h', 'ic', 'showModal', 'closeModal', 'topModal', 'toast', 'refreshChapterView',
+  'S', 'h', 'ic', 'showModal', 'closeModal', 'topModal', 'toast', 'refreshChapterView', 'refreshNoteViews',
   'setNotesData', 'fetchNotesSummaryRequest', 'applyZoteroSyncRequest', 'checkZoteroSyncRequest',
   'resolveZoteroSyncNoteRequest', 'colorSwatch', 'colorLabel', 'tr',
   `${fileSrc}\nreturn { openZoteroSyncModal }`,
@@ -107,6 +107,7 @@ function makeHarnessWithPendingApply(opts = {}) {
     () => { calls.close++ },
     () => calls.topModal,
     (msg, kind) => { calls.toast.push({ msg, kind }) },
+    () => { calls.refresh++ },
     () => { calls.refresh++ },
     notes => { calls.setNotes.push(notes); S.data.notes = notes },
     async pid => { calls.fetch.push(pid); return { notes: opts.fetchNotes || [{ id: 'n1', title: '新摘要' }] } },

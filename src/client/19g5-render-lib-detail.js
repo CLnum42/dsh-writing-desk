@@ -128,7 +128,7 @@
         st.error = ''
         st.dirty = false
         if (st._richEditor) { try { st._richEditor.setDoc(st.doc) } catch { /* ignore */ } }
-        refreshRegion('lib')
+        refreshNoteViews()
         return true
       } catch (e) { toast(tr('lib.detail.failedLoadLatestNote') + (e.message || e), 'err'); return false }
     }

@@ -18,7 +18,7 @@ function boardPoolCol() {
       const key = orgChapterId()
       const canDrop = !!key
       // 与右栏列表同口径：含「已挂到大纲的收件箱笔记」，避免类型徽标比实际可列出的条目少
-      const notesTotal = boardNoteCandidatePool().length
+      const notesTotal = authorNotes().length
       const refsTotal = (S.data.refs || []).length
       const chatsTotal = boardChatUniverse().length
       const kindBtn = (k, label, shortLabel, n, title) => h('button', {
@@ -147,7 +147,7 @@ function boardPoolCol() {
       )
       // 右栏不做批量勾选：选中只来自中栏卡片，「全选当前」不出现
       S.transient.noteShownIds = []
-      S.transient.libListRefresh = () => refreshRegion('lib')
+      S.transient.libListRefresh = () => { try { refreshNoteViews() } catch { /* ignore */ } }
       S.transient.libBarRefresh = boardPaintBar
       boardPaintBar()
       return org
@@ -166,35 +166,16 @@ function boardPoolCol() {
       return key ? [['all', tr('lib.material.all')], ['unused', tr('board.unlinked')], ['chapter', tr('lib.material.thisSection')]] : [['all', tr('lib.material.all')], ['unused', tr('board.unlinked')]]
     }
 
-    /** 已挂接进大纲的笔记 id（各节点 noteIds）：即使还在收件箱、设置了「未整理不进正文候选」也保留。 */
-    function boardNoteKeptIds() {
-      const ids = new Set()
-      const walk = nodes => {
-        for (const n of Array.isArray(nodes) ? nodes : []) {
-          if (!n || typeof n !== 'object') continue
-          for (const id of n.noteIds || []) if (id) ids.add(String(id))
-          if (Array.isArray(n.children) && n.children.length) walk(n.children)
-        }
-      }
-      walk(S.data.outline || [])
-      return ids
-    }
-
-    /** 写作侧笔记候选池：应用「未整理不进正文候选」时，保留所有已经挂到大纲里的笔记（与关联弹窗口径一致）。 */
-    function boardNoteCandidatePool() {
-      return writingNoteCandidates(authorNotes(), boardNoteKeptIds())
-    }
-
     /** 只按搜索词过滤的候选池（给筛选浮层里的类型 / 颜色计数用，不受当前类型 / 颜色筛选影响）。 */
     function boardNoteSearchPool() {
       const q = String(S.ui.noteFilter || '').trim().toLowerCase()
-      return boardNoteCandidatePool().filter(n => noteSearchPasses(n, q))
+      return authorNotes().filter(n => noteSearchPasses(n, q))
     }
 
     /** 搜索 + 类型 + 颜色筛选后的候选池（尚未套用「全部 / 未归类 / 本章」范围）。 */
     function boardNoteFacetPool() {
       const q = String(S.ui.noteFilter || '').trim().toLowerCase()
-      return boardNoteCandidatePool().filter(n => notePassesBoardFilter(n, q))
+      return authorNotes().filter(n => notePassesBoardFilter(n, q))
     }
 
     function boardNoteInChapterScope(n, key) {

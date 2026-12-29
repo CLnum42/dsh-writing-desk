@@ -169,15 +169,14 @@
       const planMode = !!(opts && opts.planMode && isNote)
       const key = isNote ? 'noteIds' : 'fileIds'
       const selected = new Set(chapter[key] || [])
-      // 写作侧候选：开启「未整理不进正文候选」时隐藏未整理笔记（已关联到本章的仍保留，便于核对与取消勾选）
-      const items = isNote ? writingNoteCandidates(S.data.notes, selected) : S.data.files
+      // 与 ① / ② / ③ 共用同一份作者笔记全集（authorNotes）：收件箱只是整理状态，不再从这里静默隐藏
+      const items = isNote ? authorNotes() : S.data.files
       const expanded = new Set()
       let closed = false
 
       const titleOf = it => (isNote ? noteCardLead(it, 70) : it.name) || ''
       const textOf = it => (isNote ? `${it.title || ''} ${notePlainText(noteText(it))}` : `${it.name || ''} ${it.relPath || ''}`).toLowerCase()
       const filter = h('input', { class: 'wd-input', placeholder: isNote ? tr('lib.material.searchTitleContent') : tr('lib.material.searchFileNamePath'), style: { flex: 1, minWidth: 0 } })
-      const hiddenInbox = isNote && writingHideInboxEnabled() ? S.data.notes.filter(n => noteInInbox(n) && !selected.has(n.id)).length : 0
       const countEl = h('span', { class: 'wd-faint', style: { fontSize: '11.5px', whiteSpace: 'nowrap' } })
       const listEl = h('div', { class: 'wd-pick-list wd-scroll' })
       const shown = () => {
@@ -195,7 +194,7 @@
             ? emptyState({ compact: true, icon: 'search', title: tr('lib.material.noMatchingProjects') })
             : emptyState({
               compact: true, icon: isNote ? 'note' : 'book',
-              title: isNote ? (hiddenInbox ? tr('lib.material.unprocessedNotesDoNotEnter') : tr('lib.material.noNotesYetCreateOne')) : tr('lib.material.noFilesYetOpenFiles'),
+              title: isNote ? tr('lib.material.noNotesYetCreateOne') : tr('lib.material.noFilesYetOpenFiles'),
             }))
           return
         }
@@ -260,7 +259,6 @@
             h('button', { class: 'wd-btn wd-btn-sm', onClick: () => selectShown(false) }, tr('lib.material.clear')),
             countEl,
           ),
-          hiddenInbox ? h('div', { class: 'wd-form-hint', style: { marginBottom: '6px' } }, (tr('lib.material.hiddenInboxNotesHint', { n: hiddenInbox }))) : null,
           listEl,
         ),
         footer: [
@@ -460,8 +458,7 @@
         } catch (err) { failed++; lastError = err && err.message ? err.message : String(err) }
       }
       S.transient.noteSel.clear()
-      refreshChapterView()
-      refreshRegion('lib')
+      refreshNoteViews()
       if (failed) toast(tr('lib.material.updatedFailedSummary', { ok, failed, err: lastError }), 'warn')
       else toast(processed ? tr('lib.material.markedOrganizedCount', { n: ok }) : tr('lib.material.movedToInboxCount', { n: ok }))
     }

@@ -133,16 +133,6 @@
           row(tr('settings.label10'), '', targetIn, 'writing.defaultChapterTarget'),
         ]))
 
-        const hideInboxCk = sw(appPref('writingHideInbox', false) === true, { appWritingHideInboxCk: '1' }, tr('settings.label12'))
-        hideInboxCk.addEventListener('change', () => {
-          saveAppPrefs({ writingHideInbox: !!hideInboxCk.checked })
-          if (S.ui.mode === 'library' && S.ui.noteView === 'board') { try { refreshRegion('lib') } catch { /* ignore */ } }
-          noteSaved(hideInboxCk.checked ? tr('settings.unprocessedNotesAreExcludedBody') : tr('settings.offWritingSideShowsAll'))
-        })
-        frag.appendChild(sec(tr('settings.writingMaterials'), [
-          row(tr('settings.label12'), tr('settings.affectsOnlyNoteCandidatesOutline'), hideInboxCk, 'writing.hideInbox'),
-        ]))
-
         const paragraphCk = sw(appPref('focusParagraph', true) !== false, { appFocusParagraphCk: '1' }, tr('settings.enableParagraphFocusDefault'))
         const afterFocus = () => {
           focusInvalidatePrefsCache()

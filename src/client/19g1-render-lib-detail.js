@@ -215,9 +215,9 @@
           if (S.ui.libDetail && S.ui.libDetail.kind === 'note' && S.ui.libDetail.id === noteId) {
             resetLibDetail()
             syncLibDetailState()
-            refreshRegion('lib')
+            refreshNoteViews()
           } else {
-            refreshRegion('lib')
+            refreshNoteViews()
           }
         },
       })

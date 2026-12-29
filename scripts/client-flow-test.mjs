@@ -7898,25 +7898,10 @@ function cardsBeforeProjects(home) {
       && !sm.querySelector('[data-settings-domain]') && !sm.querySelector('.wd-settings-tabs'),
     sm && textOf(sm).slice(0, 220))
   const hideInboxCk0 = sm && sm.querySelector('[data-app-writing-hide-inbox-ck]')
-  check('设置·写作习惯：提供「未整理不进正文候选」开关（默认关闭）',
-    !!hideInboxCk0 && hideInboxCk0.checked === false && client.appPref('writingHideInbox', false) === false,
+  check('设置·写作习惯：不再提供会隐藏收件箱笔记的「未整理不进正文候选」开关，旧偏好 writingHideInbox 也不再生效',
+    !hideInboxCk0 && client.appPref('writingHideInbox', undefined) === undefined
+      && localStorage.getItem('writing-desk:appPrefs') && !JSON.parse(localStorage.getItem('writing-desk:appPrefs')).writingHideInbox,
     hideInboxCk0 && hideInboxCk0.checked)
-  if (hideInboxCk0) {
-    hideInboxCk0.checked = true
-    fire(hideInboxCk0, 'change', { target: hideInboxCk0 })
-    await sleep(20)
-    check('打开「未整理不进正文候选」开关：写入应用偏好 writingHideInbox=true 并提示已开启',
-      client.appPref('writingHideInbox', false) === true && textOf(doc.body).includes('未整理笔记不进正文候选'),
-      { pref: client.appPref('writingHideInbox', false), body: textOf(doc.body).slice(-160) })
-    const hideInboxCk1 = doc.body.querySelector('[data-app-writing-hide-inbox-ck]')
-    if (hideInboxCk1) {
-      hideInboxCk1.checked = false
-      fire(hideInboxCk1, 'change', { target: hideInboxCk1 })
-      await sleep(20)
-    }
-    check('关闭开关恢复默认写入 writingHideInbox=false', client.appPref('writingHideInbox', true) === false, client.appPref('writingHideInbox', true))
-    sm = doc.body.querySelector('.wd-modal')
-  }
   const startupSel = sm && sm.querySelector('[data-app-startup-sel]')
   const delaySel = sm && sm.querySelector('[data-app-auto-save-sel]')
   const shellCk = sm && sm.querySelector('[data-app-shell-overlay-ck]')

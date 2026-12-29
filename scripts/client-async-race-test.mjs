@@ -104,13 +104,14 @@ const tick = () => new Promise(r => setTimeout(r, 0))
   let apiImpl = async () => ({ note: null })
   const lookup = id => S.data.notes.find(n => n.id === id)
   const q = new Function(
-    'S', 'toast', 'api', 'flushLibDetailNote', 'refreshRegion', 'refreshChapterView', 'replaceNoteSummary', 'syncLibDetailNoteTags', 'tr',
+    'S', 'toast', 'api', 'flushLibDetailNote', 'refreshRegion', 'refreshChapterView', 'refreshNoteViews', 'replaceNoteSummary', 'syncLibDetailNoteTags', 'tr',
     src,
   )(
     S,
     (msg, kind) => { toasts.push({ msg, kind }) },
     (p, o = {}) => { apiCalls.push({ p, o }); return apiImpl(p, o) },
     async () => true,
+    () => {},
     () => {},
     () => {},
     (id, note) => { const n = lookup(id); if (n) Object.assign(n, note) },

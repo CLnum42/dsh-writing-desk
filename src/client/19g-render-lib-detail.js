@@ -191,7 +191,7 @@
         let needRefresh = false
         if (kind === 'note' && opts.anchor) { S.transient.annoAnchor = String(opts.anchor); needRefresh = true }
         if (assistantV2YieldDockForPane()) needRefresh = true
-        if (needRefresh) refreshRegion('lib')
+        if (needRefresh) refreshNoteViews()
         return true
       }
       if (!(await flushLibDetailNote())) return false
@@ -248,7 +248,7 @@
           st.templateUntouched = tpl.key !== 'blank'
         }
       }
-      refreshRegion('lib')
+      refreshNoteViews()
       if (kind === 'note' && S.transient.libDetailState && S.transient.libDetailState.isNew) focusLibDetailNote(true)
       return true
     }
@@ -258,7 +258,7 @@
       resetLibDetail()
       S.ui.libDetail = null
       S.transient.annoAnchor = ''
-      refreshRegion('lib')
+      refreshNoteViews()
     }
 
     async function switchLibTab(k) {

@@ -29,7 +29,7 @@
       if (typeof opts.beforeStart === 'function' && !opts.beforeStart()) return false
       S.transient[busyKey] = id
       try {
-        refreshRegion('lib')
+        refreshNoteViews()
         const r = await api(`/projects/${S.data.project.id}/notes/${id}${opts.pathSuffix}`, {
           method: 'POST',
           body: { provider: S.ui.model && S.ui.model.provider, model: S.ui.model && S.ui.model.model },
@@ -40,8 +40,7 @@
           S.cache.noteFull = S.cache.noteFull || {}
           if (S.cache.noteFull[id]) S.cache.noteFull[id] = { ...S.cache.noteFull[id], ...fresh }
         }
-        { refreshRegion('lib'); refreshRegion('materials') }
-        boardPaintPool()
+        refreshNoteViews()
         toast(opts.okToast)
         return true
       } catch (e) {
@@ -49,7 +48,7 @@
         return false
       } finally {
         S.transient[busyKey] = null
-        refreshRegion('lib')
+        refreshNoteViews()
       }
     }
 

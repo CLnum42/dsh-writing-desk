@@ -259,7 +259,7 @@
             const wasInbox = inInbox()
             await setNoteProcessed(st.id, wasInbox)
             toast(wasInbox ? tr('lib.library.markedAsProcessed') : tr('lib.library.movedBackInbox'))
-            refreshRegion('lib')
+            refreshNoteViews()
           } catch (e) { toast(tr('lib.library.failedUpdateProcessedState') + (e && e.message ? e.message : e), 'err') }
         },
       }, ic('check', 13), inboxLabel)
@@ -305,7 +305,7 @@
               if (r && r.same) toast(tr('lib.detail.noNewChangesZoteroSub'))
               else if (r && r.recreated) toast(tr('lib.detail.originalZoteroSubNoteNo'))
               else toast(r && r.mode === 'update' ? tr('lib.detail.zoteroSubNoteUpdated') : tr('lib.detail.publishedAsZoteroSubNote'))
-              refreshRegion('lib')
+              refreshNoteViews()
             } catch (e) { toast(tr('lib.detail.publishFailed') + (e && e.message ? e.message : e), 'err'); publishBtn.disabled = false }
           },
         }, ic('note', 13), pubLabel)
@@ -568,7 +568,7 @@ async function convertAnnotationToNote(annoId) {
         S.cache.noteFull[note.id] = note
         // 原地停留：不跳页签、不改当前详情（锚点与滚动位置都保留），只刷新当前区域让按钮变成「打开已提炼的笔记」
         if (S.ui.mode === 'library' && S.ui.noteView === 'board') refreshRegion('board-pool')
-        else if (S.ui.mode === 'library') refreshRegion('lib')
+        else if (S.ui.mode === 'library') refreshNoteViews()
         else { try { render() } catch { /* ignore */ } }
         toast(tr('lib.detail.convertedNoteKeepWritingMy'))
         return true

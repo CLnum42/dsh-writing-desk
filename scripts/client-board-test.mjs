@@ -968,7 +968,7 @@ function selectChapter(key) {
   rebuild(); await sleep(20)
 }
 
-/* ── 8b) 写作侧「未整理不进正文候选」开关：只影响写作侧候选，不影响 ① 素材 ── */
+/* ── 8b) ② 提纲笔记池与 ① 素材同口径：收件箱笔记不再被开关隐藏，旧 writingHideInbox 偏好被忽略 ── */
 {
   const rawPrefs = localStorage.getItem('writing-desk:appPrefs')
   const setProcessed = id => { const n = S.data.notes.find(x => x.id === id); if (n) n.processedAt = '2026-12-20T08:00:00.000Z' }
@@ -979,60 +979,42 @@ function selectChapter(key) {
   S.ui.noteFilter = ''
   rebuild(); await sleep(20)
   const rowsOn = poolRows()
-  check('开启「未整理不进正文候选」：② 大纲笔记池只列已整理笔记，收件箱笔记（n3）不进入候选',
-    rowsOn.length === 3 && ['n1', 'n2', 'n4'].every(id => rowsOn.includes(id)) && !rowsOn.includes('n3'), rowsOn)
-  // 回归：已挂到章节的收件箱笔记不能被隐藏设置漏掉（否则「本章」看不到已挂笔记）
+  check('旧偏好 writingHideInbox=true 被忽略：② 我的笔记仍列出收件箱笔记 n3，与已整理笔记合计 4 条',
+    rowsOn.length === 4 && ['n1', 'n2', 'n4'].every(id => rowsOn.includes(id)) && rowsOn.includes('n3'), rowsOn)
+  const notesCol8b = libRegion().querySelector('.wd-org-pool[data-board-pool-kind="notes"]')
+  const bodyTxt8b = notesCol8b ? textOf(notesCol8b) : ''
+  check('② 笔记行用「收件箱」徽标表达整理状态，不再显示「尚未标为已整理」拦截提示与「全部标为已整理」按钮',
+    bodyTxt8b.includes('收件箱') && !bodyTxt8b.includes('尚未标为已整理') && !findByText(libRegion(), '.wd-btn', '全部标为已整理'),
+    bodyTxt8b.slice(0, 260))
+  // 回归：已挂到章节的收件箱笔记必须出现在「本章」列表，且与已整理笔记同口径
   const chKeep = chapterNode('c1')
   const snapCh1 = JSON.stringify(chKeep || {})
   if (chKeep) chKeep.noteIds = (chKeep.noteIds || []).concat('n3')
   S.ui.boardNoteScope = 'chapter'; S.ui.selectedChapterId = 'c1'; S.ui.orgPicked = true
   rebuild(); await sleep(20)
   const rowsChapter = poolRows()
-  check('已挂本章的收件箱笔记仍出现在「本章」候选（隐藏未整理设置只跳过未挂接的收件箱笔记）',
-    rowsChapter.includes('n3'), rowsChapter)
-  // 计数口径：右栏「我的笔记」总数与列表本体同一候选池（含已挂到大纲的收件箱笔记），不会「可见数 > 总数」
-  const notesCol8b = libRegion().querySelector('.wd-org-pool[data-board-pool-kind="notes"]')
-  const seg8b = notesCol8b && notesCol8b.querySelector('.wd-seg-btn.on .wd-seg-n') ? textOf(notesCol8b.querySelector('.wd-seg-btn.on .wd-seg-n')) : ''
-  const cnt8b = notesCol8b && notesCol8b.querySelector('.wd-mat-count') ? textOf(notesCol8b.querySelector('.wd-mat-count')) : ''
-  const total8b = Number(seg8b)
-  check('右栏「我的笔记」总数与类型徽标同口径：已挂章节的收件箱笔记计入总数（不会出现「可见数 > 总数」）',
-    Number.isFinite(total8b) && total8b >= 4 && total8b >= rowsChapter.length
-      && (cnt8b === String(total8b) || cnt8b === `${rowsChapter.length} / ${total8b}`),
-    { seg: seg8b, cnt: cnt8b, visible: rowsChapter.length })
+  check('「本章」范围同时列出已整理笔记与已挂本章的收件箱笔记',
+    rowsChapter.includes('n1') && rowsChapter.includes('n3'), rowsChapter)
+  const notesColCh = libRegion().querySelector('.wd-org-pool[data-board-pool-kind="notes"]')
+  const seg8b = notesColCh && notesColCh.querySelector('.wd-seg-btn.on .wd-seg-n') ? textOf(notesColCh.querySelector('.wd-seg-btn.on .wd-seg-n')) : ''
+  const cnt8b = notesColCh && notesColCh.querySelector('.wd-mat-count') ? textOf(notesColCh.querySelector('.wd-mat-count')) : ''
+  check('右栏「我的笔记」类型徽标总数与 ① 素材同口径：作者笔记共 4 条',
+    seg8b === '4' && (cnt8b === '4' || cnt8b === `${rowsChapter.length} / 4`), { seg: seg8b, cnt: cnt8b, visible: rowsChapter.length })
   const chKeepClean = chapterNode('c1'); if (chKeepClean) Object.assign(chKeepClean, JSON.parse(snapCh1))
   S.ui.boardNoteScope = 'all'; S.ui.selectedChapterId = 'c1'; S.ui.orgPicked = true
+  S.ui.noteFilter = '绝对不存在的关键词'
   rebuild(); await sleep(20)
-  // Q-08：写作侧候选被「未整理不进正文候选」清空时，空态说明原因与处理方式（而不是普通无匹配）
-  {
-    const savedNotes = S.data.notes
-    S.data.notes = savedNotes.filter(n => n.id === 'n3')
-    S.ui.boardNoteScope = 'all'; S.ui.noteFilter = ''
-    rebuild(); await sleep(20)
-    const emptyTxt = textOf(libRegion())
-    const markAllBtn = findByText(libRegion(), '.wd-btn', '全部标为已整理')
-    check('Q-08 收件箱笔记被隐藏导致候选池为空时，空态提示收件箱笔记数并给出一键标为已整理按钮',
-      emptyTxt.includes('有 1 条收件箱笔记尚未标为已整理') && emptyTxt.includes('收件箱笔记') && emptyTxt.includes('已整理') && !!markAllBtn,
-      emptyTxt.slice(0, 260))
-    const srvN3 = server.notes.find(x => x.id === 'n3')
-    const prevN3Processed = srvN3 ? srvN3.processedAt : null
-    if (markAllBtn) { fire(markAllBtn, 'click', { target: markAllBtn }); await sleep(60) }
-    check('Q-08 点击「全部标为已整理」后收件箱笔记写入 processedAt，并立刻出现在 ② 提纲笔记池',
-      !!S.data.notes.find(n => n.id === 'n3' && n.processedAt) && poolRows().includes('n3'),
-      { rows: poolRows(), processedAt: S.data.notes.find(n => n.id === 'n3')?.processedAt, txt: textOf(libRegion()).slice(0, 260) })
-    S.data.notes = savedNotes
-    if (srvN3) srvN3.processedAt = prevN3Processed
-  }
-  S.ui.noteFilter = '未归类'
-  rebuild(); await sleep(20)
-  check('写作侧候选被隐藏时不再显示旧的长隐藏提示与「去整理」入口，只给普通空态',
-    !textOf(libRegion()).includes('已隐藏') && !textOf(libRegion()).includes('未整理不进正文候选') && !textOf(libRegion()).includes('去整理')
-      && textOf(libRegion()).includes('没有匹配的笔记'),
+  check('② 无匹配时只显示普通空态，不再出现旧隐藏提示或一键整理按钮',
+    textOf(libRegion()).includes('没有匹配的笔记')
+      && !textOf(libRegion()).includes('未整理不进正文候选')
+      && !textOf(libRegion()).includes('尚未标为已整理')
+      && !findByText(libRegion(), '.wd-btn', '全部标为已整理'),
     textOf(libRegion()).slice(0, 220))
   S.ui.noteFilter = ''
   S.ui.noteView = 'list'
   rebuild(); await sleep(20)
-  check('① 素材页不受开关影响：仍列出未整理笔记 n3',
-    textOf(libRegion()).includes('未归类笔记') && textOf(libRegion()).includes('访谈笔记'),
+  check('① 素材页同样列出未整理笔记 n3（收件箱）',
+    textOf(libRegion()).includes('访谈笔记'),
     textOf(libRegion()).slice(0, 200))
   S.ui.noteView = 'board'
   if (rawPrefs === null) localStorage.removeItem('writing-desk:appPrefs')
@@ -3209,10 +3191,6 @@ function selectChapter(key) {
 
 /* ── 10) 挑选笔记面板：全部选中；导入后 ② 提纲笔记池同步刷新 ── */
 {
-  const rawPrefsP = localStorage.getItem('writing-desk:appPrefs')
-  const prefsP = JSON.parse(rawPrefsP || '{}')
-  prefsP.writingHideInbox = false
-  localStorage.setItem('writing-desk:appPrefs', JSON.stringify(prefsP))
   const prevCands = server.pickerCandidates
   server.pickerCandidates = [
     { key: 'ITEM_P1::NOTE_P1', itemKey: 'ITEM_P1', itemTitle: '候选文献甲', content: '候选一', annotationType: 'note', color: '' },
@@ -3224,6 +3202,7 @@ function selectChapter(key) {
   S.ui.noteFilter = ''; S.ui.boardNoteScope = 'all'; S.ui.rightOpen = true
   rebuild(); await sleep(20)
   const beforeCount = S.data.notes.length
+  const orgLeftBefore = libRegion().querySelector('.wd-org-outline')
   client.openZoteroPicker()
   await sleep(50)
   const pickRoot = doc.body.querySelector('.wd-picker')
@@ -3246,9 +3225,10 @@ function selectChapter(key) {
   check('在 ② 提纲导入候选笔记后，项目笔记池立刻刷新并列出新导入的笔记',
     importedNotes.length === 2 && S.data.notes.length === beforeCount + 2 && poolTxt.includes('候选一') && poolTxt.includes('候选二') && poolRows().some(id => id.startsWith('n_pick_')),
     { imported: importedNotes.length, dataCount: S.data.notes.length, beforeCount, rows: poolRows() })
+  check('导入后的笔记数据刷新只重绘 ② 右栏素材池，不重建中/左栏规划与大纲 DOM',
+    !!orgLeftBefore && libRegion().querySelector('.wd-org-outline') === orgLeftBefore,
+    { sameLeft: libRegion().querySelector('.wd-org-outline') === orgLeftBefore })
   server.pickerCandidates = prevCands
-  if (rawPrefsP === null) localStorage.removeItem('writing-desk:appPrefs')
-  else localStorage.setItem('writing-desk:appPrefs', rawPrefsP)
   closeAllModalsSafe()
 }
 

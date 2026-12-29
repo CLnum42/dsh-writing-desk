@@ -83,7 +83,7 @@
         }
       } catch { /* ignore */ }
       if (S.transient.libListRefresh) { try { S.transient.libListRefresh() } catch { /* ignore */ } }
-      refreshRegion('lib')
+      refreshNoteViews()
     }
 
     /** 重新同步这篇文献的批注：先对账（只读）→ 作者确认 → 写入（写前自动备份）。 */
