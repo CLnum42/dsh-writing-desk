@@ -64,4 +64,4 @@ npm test                          # 构建并运行全部测试
 
 ## 许可
 
-MIT
+本项目采用 [MIT 许可](./LICENSE)。欢迎提交 Issue 与 Pull Request。

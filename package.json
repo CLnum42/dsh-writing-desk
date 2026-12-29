@@ -72,5 +72,13 @@
     "dwml-ts": "^0.5.3",
     "katex": "^0.16.11",
     "tex2omml": "^0.3.1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/CLnum42/dsh-writing-desk.git"
+  },
+  "homepage": "https://github.com/CLnum42/dsh-writing-desk#readme",
+  "bugs": {
+    "url": "https://github.com/CLnum42/dsh-writing-desk/issues"
   }
 }
