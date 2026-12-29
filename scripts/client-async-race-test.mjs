@@ -32,15 +32,16 @@ const tick = () => new Promise(r => setTimeout(r, 0))
   }
   const toasts = []
   const apiCalls = []
+  const refreshCalls = []
   let apiImpl = async () => ({ ok: true })
   const q = new Function(
-    'S', 'toast', 'api', 'refreshChapterView', 'openRefSyncResultModal', 'refSyncChangeTotal', 'REF_OVERRIDE_FIELD_LABELS', 'REF_OVERRIDE_FIELD_ORDER', 'tr',
+    'S', 'toast', 'api', 'refreshMaterialViews', 'openRefSyncResultModal', 'refSyncChangeTotal', 'REF_OVERRIDE_FIELD_LABELS', 'REF_OVERRIDE_FIELD_ORDER', 'tr',
     src,
   )(
     S,
     (msg, kind) => { toasts.push({ msg, kind }) },
     (p, o = {}) => { apiCalls.push({ p, o }); return apiImpl(p, o) },
-    () => {},
+    opts => { refreshCalls.push(opts) },
     () => {},
     () => 0,
     {},
@@ -56,6 +57,7 @@ const tick = () => new Promise(r => setTimeout(r, 0))
   release()
   await p0
   check('BE-4：同项目同步正常写回文献与 lastSyncAt', S.data.refs.length === 1 && S.data.refs[0].key === 'r1' && S.data.project.lastSyncAt === 't1' && S.transient._syncingRefs === false, { refs: S.data.refs, lastSyncAt: S.data.project.lastSyncAt })
+  check('文献同步后走素材级刷新并补刷章节引用（不整块重建 ② 中栏）', refreshCalls.length === 1 && refreshCalls[0] && refreshCalls[0].citations === true, refreshCalls)
 
   // 同步在途时切到新项目：旧回包丢弃，不写新项目、不弹成功/失败提示
   S.data.project = { id: 'p1', zotero: { collectionKey: 'K1' }, zoteroTree: [] }
@@ -104,7 +106,7 @@ const tick = () => new Promise(r => setTimeout(r, 0))
   let apiImpl = async () => ({ note: null })
   const lookup = id => S.data.notes.find(n => n.id === id)
   const q = new Function(
-    'S', 'toast', 'api', 'flushLibDetailNote', 'refreshRegion', 'refreshChapterView', 'refreshNoteViews', 'replaceNoteSummary', 'syncLibDetailNoteTags', 'tr',
+    'S', 'toast', 'api', 'flushLibDetailNote', 'refreshRegion', 'refreshChapterView', 'refreshMaterialViews', 'replaceNoteSummary', 'syncLibDetailNoteTags', 'tr',
     src,
   )(
     S,

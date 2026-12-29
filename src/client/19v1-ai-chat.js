@@ -269,7 +269,7 @@
           } catch { /* 关联失败不影响笔记已保存 */ }
         }
         toast(linkedTitle ? tr('aichat.savedAsAiChatNoteLinked', { title: linkedTitle }) : tr('aichat.savedAsAIChatNote'))
-        try { refreshNoteViews() } catch { /* ignore */ }
+        try { refreshMaterialViews() } catch { /* ignore */ }
         return note
       }).catch(err => {
         if (sameProject()) toast(tr('review.saveFailed') + (err && err.message ? err.message : tr('settings.unknownError')), 'err')

@@ -216,7 +216,7 @@
           if (!sameProject()) return
           if (Array.isArray(fresh)) setNotesData(fresh)
           S.cache.noteFull = {}
-          refreshNoteViews()
+          refreshMaterialViews()
           const top = typeof topModal === 'function' ? topModal() : null
           if (top && top.overlay === modalOverlay) closeModal(true)
           const parts = [tr('lib.zotero.notesUpdatedCount', { n: r.updated })]
@@ -263,7 +263,7 @@
           if (!sameProject()) return
           if (Array.isArray(fresh)) setNotesData(fresh)
           S.cache.noteFull = {}
-          refreshNoteViews()
+          refreshMaterialViews()
           toast(okMsg, r && r.changed === false ? 'warn' : undefined)
           await runCheck()
         } catch (e) {

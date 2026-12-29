@@ -10,7 +10,7 @@ import { trZh } from './i18n-zh-test-util.mjs'
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const fileSrc = fs.readFileSync(path.join(root, 'src', 'client', '19p-zotero-sync.js'), 'utf8')
 const factory = new Function(
-  'S', 'h', 'ic', 'showModal', 'closeModal', 'topModal', 'toast', 'refreshChapterView', 'refreshNoteViews',
+  'S', 'h', 'ic', 'showModal', 'closeModal', 'topModal', 'toast', 'refreshChapterView', 'refreshMaterialViews',
   'setNotesData', 'fetchNotesSummaryRequest', 'applyZoteroSyncRequest', 'checkZoteroSyncRequest',
   'resolveZoteroSyncNoteRequest', 'colorSwatch', 'colorLabel', 'tr',
   `${fileSrc}\nreturn { openZoteroSyncModal }`,

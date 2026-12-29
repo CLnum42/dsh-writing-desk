@@ -67,7 +67,7 @@
       for (const e of note.annotations) if (e && e.isNew) delete e.isNew
       const cached = S.cache.noteFull && S.cache.noteFull[note.id]
       if (cached && Array.isArray(cached.annotations)) for (const e of cached.annotations) if (e && e.isNew) delete e.isNew
-      if (S.transient.libListRefresh) { try { S.transient.libListRefresh() } catch { /* ignore */ } }
+      // 调用方会在设置好当前文献 / 选中层后统一刷新；这里不再提前重绘一次（否则 ② 右栏会先按旧状态刷一遍）
       try { annoBookSeenRequest(S.data.project.id, note.id).catch(() => {}) } catch { /* ignore */ }
     }
 
@@ -78,12 +78,12 @@
         const r = await noteFullRequest(S.data.project.id, noteId)
         const full = r && r.note
         if (full) {
-          S.cache.noteFull = { [noteId]: full }
+          S.cache.noteFull = S.cache.noteFull || {}
+          S.cache.noteFull[noteId] = full
           updateNoteSummary(noteId, full)
         }
       } catch { /* ignore */ }
-      if (S.transient.libListRefresh) { try { S.transient.libListRefresh() } catch { /* ignore */ } }
-      refreshNoteViews()
+      refreshMaterialViews()
     }
 
     /** 重新同步这篇文献的批注：先对账（只读）→ 作者确认 → 写入（写前自动备份）。 */

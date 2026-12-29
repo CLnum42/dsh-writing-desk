@@ -504,7 +504,7 @@
           // 写入请求在途时用户又继续编辑了同一条笔记 / 正在新建：保留本地草稿与旧保存基线，下次保存交给冲突流程处理。
           if (stTarget && (st.dirty || st.isNew || st.saving)) kept = true
           else if (stTarget) await reloadLibDetailNoteFromServer()
-          else refreshNoteViews()
+          else refreshMaterialViews()
         } else if (outlineHasPendingChanges()) {
           // 写入在途期间本地又改了正文 / 规划：不拿服务端 GET 结果整棵覆盖，也不推进本地基线，避免下一次保存静默盖掉 AI 结果。
           kept = true

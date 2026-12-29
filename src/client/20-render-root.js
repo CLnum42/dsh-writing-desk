@@ -192,22 +192,25 @@
     }
 
     /**
-     * 笔记数据（列表 / 详情 / 整理状态 / 标签 / 摘要 / 导入）变化后的统一刷新入口：
+     * 素材数据（笔记 / 文献 / 文献批注 / AI 对话的列表、详情、计数、导入、同步）变化后的统一刷新入口：
      *   · ② 提纲：只重绘右栏「素材」池（board-pool），不重建中栏规划编辑器，也不丢右栏滚动 / 焦点；
      *   · ① 素材：重绘 lib（清单、右栏详情、左栏计数）；
      *   · ③ 章节 / ④ 全稿：重绘可见的材料与检查右栏（materials / body-checks / outline）。
-     * 不要用整页 render() 或结构性的 refreshChapterView() 来同步笔记数据。
+     * opts.citations=true 时额外刷新章节富文本里的引用编号 / 标签（文献同步 / 题录修正后）。
+     * 不要用整页 render() 或结构性的 refreshChapterView() 来同步素材数据。
      */
-    function refreshNoteViews() {
+    function refreshMaterialViews(opts) {
       if (!rootEl || disposed) return
       if (S.ui.mode === 'library' && S.ui.noteView === 'board') {
         if (rootEl.querySelector('[data-region="board-pool"]')) refreshRegion('board-pool')
         else render()
-        return
+      } else if (S.ui.mode === 'library') {
+        refreshRegion('lib')
+      } else {
+        refreshRegions(['materials', 'body-checks', 'outline'])
+        try { refreshFlowNavBadges() } catch { /* ignore */ }
       }
-      if (S.ui.mode === 'library') { refreshRegion('lib'); return }
-      refreshRegions(['materials', 'body-checks', 'outline'])
-      try { refreshFlowNavBadges() } catch { /* ignore */ }
+      if (opts && opts.citations) { try { refreshRichCitationsInDom() } catch { /* ignore */ } }
     }
 
     /** 3.1 skip link「跳到正文」：把焦点交给当前章节正文（富文本优先，旧 textarea 兜底）。 */

@@ -178,12 +178,12 @@
       const landed = Math.max(ok, newNotes.length)
       if (cancelled) {
         toast(landed ? tr('lib.file.importCancelledPartial', { n: landed }) : tr('lib.file.importCancelled'), landed ? '' : 'warn')
-        refreshNoteViews()
+        refreshMaterialViews()
         return
       }
       if (!landed) {
         toast(failures.length ? tr('lib.file.importFailedFirst', { msg: failures[0] }) : tr('lib.file.noNotesImported'), failures.length ? 'err' : 'warn')
-        refreshNoteViews()
+        refreshMaterialViews()
         if (S.transient.importPanelRepaint) { try { S.transient.importPanelRepaint() } catch { /* ignore */ } }
         return
       }

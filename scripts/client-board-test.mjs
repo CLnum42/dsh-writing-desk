@@ -308,7 +308,7 @@ const factorySrc = `
     buildRichCommandToolbar,
     openAnnotationSyncModal, openZoteroPicker,
     boardPoolKindNow, resetLitAnnoFilters, litAnnoMatches, annotationCitationFor, annotationQuoteText, chatSessionInsertText,
-    libChatsReset, libChatsEnsureLoaded, libChatsWorkspace, libChatsSessions, libChatsEnabled, saveAppPrefs,
+    libChatsReset, libChatsEnsureLoaded, libChatsWorkspace, libChatsSessions, libChatsEnabled, libChatsSaveNote, saveAppPrefs,
     get libListRefresh() { return S.transient.libListRefresh },
     get noteRowEls() { return S.transient.noteRowEls },
     setRoot(el) { rootEl = el },
@@ -2728,6 +2728,20 @@ function selectChapter(key) {
     !!chatInsBtn && chatRefsAfterBtn === chatRefsBeforeBtn + 1 && JSON.stringify(S.ui.libDetail) === libDetailBeforeChatBtn,
     { before: chatRefsBeforeBtn, after: chatRefsAfterBtn, detail: S.ui.libDetail })
 
+  // 对话保存为笔记：② 右栏素材级刷新 + 笔记类型计数同步，不重建中 / 左栏
+  {
+    const orgLeftBeforeSave = libRegion().querySelector('.wd-org-outline')
+    const notesBeforeSave = S.data.notes.length
+    const noteSegBefore = Number((libRegion().querySelector('.wd-seg-btn[data-board-pool-kind="notes"] .wd-seg-n') || {}).textContent || 0)
+    const okSave = await client.libChatsSaveNote('s1')
+    await sleep(40)
+    const noteSegAfter = Number((libRegion().querySelector('.wd-seg-btn[data-board-pool-kind="notes"] .wd-seg-n') || {}).textContent || 0)
+    check('② 对话保存为笔记后：素材池与「笔记」计数同步更新，不重建中 / 左栏',
+      okSave === true && S.data.notes.length === notesBeforeSave + 1 && noteSegAfter === noteSegBefore + 1
+        && libRegion().querySelector('.wd-org-outline') === orgLeftBeforeSave,
+      { okSave, before: notesBeforeSave, after: S.data.notes.length, segBefore: noteSegBefore, segAfter: noteSegAfter, sameLeft: libRegion().querySelector('.wd-org-outline') === orgLeftBeforeSave })
+  }
+
   // 还原
   S.ui.libDetail = null
   S.ui.boardPoolKind = 'notes'
@@ -2736,6 +2750,26 @@ function selectChapter(key) {
   S.data.notes = oldNotesB10
   S.data.refs = oldRefsB10
   Object.assign(chapterNode('c1') || {}, oldC1B10)
+  rebuild(); await sleep(20)
+}
+
+/* ── 10b) ① 素材：异步载入 AI 对话后左栏类别计数原地更新（不重建当前列表） ── */
+{
+  const prevMode = S.ui.mode, prevView = S.ui.noteView, prevTab = S.ui.libTab, prevDetail = S.ui.libDetail
+  S.ui.mode = 'library'; S.ui.noteView = 'list'; S.ui.libTab = 'notes'; S.ui.libDetail = null
+  client.libChatsReset()
+  rebuild(); await sleep(20)
+  const listBefore = libRegion().querySelector('.wd-left-list')
+  const catBefore = textOf(libRegion().querySelector('.wd-lib-cat-chats .wd-note-nav-n'))
+  client.libChatsEnsureLoaded()
+  await sleep(80)
+  const catAfter = textOf(libRegion().querySelector('.wd-lib-cat-chats .wd-note-nav-n'))
+  check('① 素材笔记页签异步载入 AI 对话后，左栏「AI 对话」计数刷新且当前列表 DOM 不重建',
+    catBefore !== '2' || catAfter === '2'
+      ? catAfter === '2' && libRegion().querySelector('.wd-left-list') === listBefore
+      : catAfter === catBefore,
+    { catBefore, catAfter, sameList: libRegion().querySelector('.wd-left-list') === listBefore })
+  S.ui.mode = prevMode; S.ui.noteView = prevView; S.ui.libTab = prevTab; S.ui.libDetail = prevDetail
   rebuild(); await sleep(20)
 }
 

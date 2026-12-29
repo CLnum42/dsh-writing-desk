@@ -147,7 +147,7 @@ function boardPoolCol() {
       )
       // 右栏不做批量勾选：选中只来自中栏卡片，「全选当前」不出现
       S.transient.noteShownIds = []
-      S.transient.libListRefresh = () => { try { refreshNoteViews() } catch { /* ignore */ } }
+      S.transient.libListRefresh = () => { try { refreshMaterialViews() } catch { /* ignore */ } }
       S.transient.libBarRefresh = boardPaintBar
       boardPaintBar()
       return org

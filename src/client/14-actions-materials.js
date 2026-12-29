@@ -458,7 +458,7 @@
         } catch (err) { failed++; lastError = err && err.message ? err.message : String(err) }
       }
       S.transient.noteSel.clear()
-      refreshNoteViews()
+      refreshMaterialViews()
       if (failed) toast(tr('lib.material.updatedFailedSummary', { ok, failed, err: lastError }), 'warn')
       else toast(processed ? tr('lib.material.markedOrganizedCount', { n: ok }) : tr('lib.material.movedToInboxCount', { n: ok }))
     }

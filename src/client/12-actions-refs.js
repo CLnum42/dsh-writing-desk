@@ -263,8 +263,7 @@
             try {
               const r = await api(`/projects/${pid}/refs`)
               S.data.refs = r.refs || S.data.refs
-              refreshChapterView()
-              refreshRegion('lib')
+              refreshMaterialViews({ citations: true })
             } catch { /* ignore */ }
             closeModal()
             toast(tr('lib.ref.savedLocalFixes', { n }))
@@ -409,7 +408,7 @@
         S.data.project.lastSyncAt = r.lastSyncAt
         if (Array.isArray(r.zoteroTree)) S.data.project.zoteroTree = r.zoteroTree
         if (S.ui.refCollectionKey && !S.data.project.zoteroTree.some(n => n.key === S.ui.refCollectionKey)) S.ui.refCollectionKey = ''
-        refreshChapterView()
+        refreshMaterialViews({ citations: true })
         if (refSyncChangeTotal(r.changes)) openRefSyncResultModal(r)
         else toast((r.incremental ? tr('lib.ref.syncedIncrementalNoChange', { n: r.count }) : (r.changes ? tr('lib.ref.syncedRefsNoChange', { n: r.count }) : tr('lib.ref.syncedRefsCount', { n: r.count }))))
       } catch (e) { if (S.data.project && S.data.project.id === pid) toast(tr('settings.syncFailed') + e.message, 'err') } finally { S.transient._syncingRefs = false }

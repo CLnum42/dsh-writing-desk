@@ -150,7 +150,7 @@
           setNotesData((await fetchNotesSummaryRequest(pid)).notes || S.data.notes)
         } catch { /* 列表刷新失败不影响已入库的结果 */ }
         S.cache.noteFull = {}
-        refreshNoteViews()
+        refreshMaterialViews()
         const parts = [tr('zoteroPick.notesImported', { added: (r.added) })]
         if (r.skipped) parts.push(tr('zoteroPick.skippedAlreadyProject', { skipped: (r.skipped) }))
         if (r.ignored) parts.push(isFile ? tr('zoteroPick.noLongerFoundFileFile', { ignored: (r.ignored) }) : tr('zoteroPick.noLongerFoundZotero', { ignored: (r.ignored) }))

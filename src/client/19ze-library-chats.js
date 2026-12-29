@@ -67,18 +67,26 @@
       }
     }
 
+    /** ① 素材左栏「AI 对话」类别的会话计数（异步载入 / 会话增删后原地刷新，不重建当前列表或详情）。 */
+    function libChatsRefreshCategoryCount() {
+      if (!rootEl || typeof rootEl.querySelectorAll !== 'function') return
+      const n = (libChatsEnabled() && libChatsWorkspace()) ? ((libChatsWorkspace().sessions || []).length) : 0
+      for (const el of rootEl.querySelectorAll('.wd-lib-cat-chats .wd-note-nav-n')) el.textContent = String(n)
+    }
+
     function libChatsEnsureLoaded() {
       const pid = libChatsCurrentPid()
       if (!pid || !libChatsEnabled()) return
       if (S.transient.libChatsState.pid === pid && (S.transient.libChatsState.workspace || S.transient.libChatsState.loading)) return
       libChatsLoad(pid).then(ok => {
         if (!ok || !S.data.project || S.data.project.id !== pid) return
-        const onBoardChats = S.ui.mode === 'library' && S.ui.noteView === 'board' && S.ui.boardPoolKind === 'chats'
-        if (S.ui.libTab === 'chats' && S.ui.mode === 'library') refreshRegion('lib')
-        else if (onBoardChats) {
-          // ② 大纲右栏只重绘清单，不重建中栏规划稿编辑器（保住焦点与光标）
-          if (boardPoolKindNow() === 'chats') boardPaintPool()
-          else refreshRegion('lib')
+        if (S.ui.mode === 'library' && S.ui.noteView === 'board') {
+          // ② 大纲右栏只重绘右栏素材池（同步类型切换上的对话 / 笔记计数），不重建中栏规划稿编辑器
+          refreshMaterialViews()
+        } else if (S.ui.libTab === 'chats' && S.ui.mode === 'library') {
+          refreshRegion('lib')
+        } else {
+          libChatsRefreshCategoryCount()
         }
       })
     }
@@ -171,7 +179,7 @@
           toast(tr('libChats.chatWasUpdatedHasBeen'))
           S.transient.libChatsState.workspace = null
           await libChatsLoad(pid)
-          refreshRegion('lib')
+          refreshMaterialViews()
           return null
         }
         if (S.data.project && S.data.project.id === pid) toast(tr('libChats.chatOperationFailed', { v1: (((e && e.message) || String(e))) }), 'err')
@@ -181,7 +189,7 @@
 
     function libChatsAfterChange(extra) {
       if (extra && extra.editingKeep !== true) { S.transient.libChatsState.editingId = ''; S.transient.libChatsState.editDraft = ''; S.transient.libChatsState.editError = '' }
-      refreshRegion('lib')
+      refreshMaterialViews()
     }
 
     /** 点会话：宽屏停靠时右栏被助手占用 → 切到助手打开该会话；否则右栏开详情。 */
@@ -202,7 +210,7 @@
       S.ui.libDetail = { kind: 'chat', id: sid }
       if (S.ui.rightOpen === false) { S.ui.rightOpen = true; if (typeof S.transient.panePrefs === 'object' && S.transient.panePrefs) S.transient.panePrefs.right = true }
       closeNoteNavDrawer()
-      refreshRegion('lib')
+      refreshMaterialViews()
       void pid
     }
 
@@ -306,6 +314,8 @@
         if (!sameProject()) return false
         if (r && r.note) {
           addNoteSummary(r.note)
+          // 新笔记进入 ① 笔记计数 / ② 右栏笔记池：走素材统一刷新，② 不重建中栏规划编辑器
+          refreshMaterialViews()
           toast(tr('libChats.savedWholeChatAsNote'))
           return true
         }

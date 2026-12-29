@@ -21,7 +21,7 @@
         // 仅剩筛选残留时也把筛选对齐到新标签
         const filters = Array.isArray(S.ui.noteTagFilters) ? S.ui.noteTagFilters : []
         if (filters.includes(oldTag)) S.ui.noteTagFilters = [...new Set(filters.map(t => t === oldTag ? newTag : t))]
-        refreshNoteViews()
+        refreshMaterialViews()
         toast(tr('lib.note.noNoteUsesTag', { tag: oldTag }), 'warn')
         return false
       }
@@ -64,7 +64,7 @@
       // 当前生效的标签筛选随重命名同步（已有新标签筛选时去重）
       const filters = Array.isArray(S.ui.noteTagFilters) ? S.ui.noteTagFilters : []
       if (filters.includes(oldTag)) S.ui.noteTagFilters = [...new Set(filters.map(t => t === oldTag ? newTag : t))]
-      refreshNoteViews()
+      refreshMaterialViews()
       if (failed) toast(tr('lib.note.tagRenameFailedSummary', { done, failed, err: lastError }), 'warn')
       else toast((collapsed ? tr('lib.note.tagRenamedMerged', { oldTag, newTag, done }) : tr('lib.note.tagRenamedPlain', { oldTag, newTag, done })))
       return failed === 0
