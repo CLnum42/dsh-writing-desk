@@ -297,8 +297,9 @@ export function createStore(dataDir) {
   }
   function listFolderConflicts() { return folderConflicts.slice() }
 
-  function migrateProject(project) {
-    if (!project || typeof project !== 'object') return project
+  /** 补齐旧项目缺的字段（只在内存对象上补），返回是否发生变化。 */
+  function migrateProjectFields(project) {
+    if (!project || typeof project !== 'object') return false
     let changed = false
     if (!project.schemaVersion) {
       project.schemaVersion = CURRENT_SCHEMA_VERSION
@@ -320,7 +321,29 @@ export function createStore(dataDir) {
       project.language = normalizeWritingLanguage(project.language)
       changed = true
     }
-    if (changed) writeJson(fileOf(project.id, 'project.json'), project)
+    return changed
+  }
+
+  const pendingMigrationWrites = new Set()
+  /** 迁移补字段的落盘走进写队列，并在锁内重新读最新内容后再补：读路径不会用旧快照覆盖别处刚保存的修改。 */
+  function scheduleProjectMigrationWrite(id) {
+    const pid = String(id || '')
+    if (!pid || pendingMigrationWrites.has(pid)) return
+    pendingMigrationWrites.add(pid)
+    enqueueWrite(async () => {
+      pendingMigrationWrites.delete(pid)
+      const folder = folderForId(pid)
+      if (!folder) return
+      const file = path.join(projectsRoot, folder, 'project.json')
+      const fresh = readJson(file, null)
+      if (!fresh || fresh.id !== pid) return
+      if (migrateProjectFields(fresh)) writeJson(file, fresh)
+    }).catch(() => { pendingMigrationWrites.delete(pid) /* 迁移补字段失败不影响本次读取：下次读到会再排一次 */ })
+  }
+
+  function migrateProject(project) {
+    if (!project || typeof project !== 'object') return project
+    if (migrateProjectFields(project) && project.id) scheduleProjectMigrationWrite(project.id)
     return project
   }
 

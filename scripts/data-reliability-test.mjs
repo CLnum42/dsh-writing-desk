@@ -121,6 +121,37 @@ function mustWritable(store) {
   check('BE-1 关闭后新写入返回 STORE_DISPOSED', closedErr && closedErr.code === 'STORE_DISPOSED' && closedErr.status === 503, closedErr && closedErr.code)
 }
 
+/* ── 读路径迁移补字段：落盘入写队列，读旧快照不会覆盖并发保存 ── */
+{
+  const dir = freshDir('migrate-fields')
+  const store = newStore(dir)
+  addProject(store, 'p1', '旧项目')
+  const file = path.join(dir, 'projects', store.projectFolder('p1'), 'project.json')
+  const raw = JSON.parse(fs.readFileSync(file, 'utf8'))
+  delete raw.language
+  delete raw.important
+  delete raw.archivedAt
+  fs.writeFileSync(file, JSON.stringify(raw))
+  const readBack = store.getProject('p1')
+  const afterRead = JSON.parse(fs.readFileSync(file, 'utf8'))
+  check('读旧项目在内存里补齐字段（language 默认中文）', readBack.language === 'zh' && readBack.important === false && readBack.archivedAt === null, readBack && readBack.language)
+  check('读路径不直接落盘：补字段的写入排在写队列里', afterRead.language === undefined, afterRead && afterRead.language)
+  // 排队期间另有保存：迁移写入在锁内重读最新内容，两者都保留
+  store.saveProject({ ...readBack, name: '并发改名' })
+  await store.withProject('p1', () => {})
+  const finalMeta = JSON.parse(fs.readFileSync(file, 'utf8'))
+  check('迁移补字段不覆盖并发保存的修改（name / language / schemaVersion 同时在）', finalMeta.name === '并发改名' && finalMeta.language === 'zh' && typeof finalMeta.schemaVersion === 'number', finalMeta)
+  // 没有并发保存时，排队中的补字段写入会真正落盘，且只写一次
+  addProject(store, 'p2', '旧项目二')
+  const file2 = path.join(dir, 'projects', store.projectFolder('p2'), 'project.json')
+  const raw2 = JSON.parse(fs.readFileSync(file2, 'utf8'))
+  delete raw2.language
+  fs.writeFileSync(file2, JSON.stringify(raw2))
+  store.getProject('p2')
+  await store.withProject('p2', () => {})
+  check('迁移补字段最终落盘（language 写入 project.json）', JSON.parse(fs.readFileSync(file2, 'utf8')).language === 'zh')
+}
+
 /* ── BE-2 导入分析在锁外，应用前复核依据 ── */
 {
   const dir = freshDir('be2')
