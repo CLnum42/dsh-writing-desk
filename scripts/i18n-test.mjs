@@ -160,10 +160,23 @@ check('请求语言与服务端错误本地化：api / postSse 携带 x-wd-lang�
     noticeKeys.add(k)
     if ((z.match(/\{p\d+\}/g) || []).sort().join(',') !== (en.match(/\{p\d+\}/g) || []).sort().join(',')) return false
   }
-  const auditNotice = localizeServerNoticePayload({ warnings: ['第「第三章」局部扫描失败：模型调用超时'], coverage: { chapters: 3 } }, 'en')
-  if (auditNotice.warnings[0] !== 'Local scan of chapter "第三章" failed: 模型调用超时' || auditNotice.coverage.chapters !== 3) return false
-  const createNotice = localizeServerNoticePayload({ id: 'p1', warning: '项目已创建，但同步文献失败：Zotero 未连接' }, 'en')
-  if (createNotice.warning !== 'Project created, but reference sync failed: Zotero 未连接' || createNotice.id !== 'p1') return false
+  const auditNotice = localizeServerNoticePayload({ warnings: ['第「第三章」局部扫描失败：模型调用超时（超过 180 秒未完成）'], coverage: { chapters: 3 } }, 'en')
+  if (auditNotice.warnings[0] !== 'Local scan of chapter "第三章" failed: Model call timed out (not completed within 180 seconds)' || auditNotice.coverage.chapters !== 3) return false
+  const createNotice = localizeServerNoticePayload({ id: 'p1', warning: '项目已创建，但同步文献失败：无法连接 Zotero MCP 服务（http://127.0.0.1:23120/mcp）：请求超时' }, 'en')
+  if (createNotice.warning !== 'Project created, but reference sync failed: Cannot connect to Zotero MCP service (http://127.0.0.1:23120/mcp): Request timed out' || createNotice.id !== 'p1') return false
+  // 嵌套模板继续填完自己的占位符（不留 {p1}/{p2}），多层嵌套与分号复合详情也能翻成完整英文
+  const deepNested = localizeServerErrorMessage('外部检索失败：无法连接 Zotero MCP 服务（http://x）：请求超时', 'en')
+  if (deepNested.error !== 'External search failed: Cannot connect to Zotero MCP service (http://x): Request timed out' || /\{p\d+\}/.test(deepNested.error)) return false
+  const compound = localizeServerErrorMessage('这次写入需要二次确认：丢失引用：a、b；丢失结构节点：x、y', 'en')
+  if (compound.error !== 'This write needs confirmation: Citations lost: a, b; Structural nodes lost: x, y') return false
+  const dataCorrupt = localizeServerErrorMessage('数据文件损坏（notes.json），原文件已备份为 notes.json.corrupt-1：Unexpected token', 'en')
+  if (dataCorrupt.error !== 'Data file corrupted (notes.json); the original was backed up as notes.json.corrupt-1: Unexpected token' || /[\u4e00-\u9fff]/.test(dataCorrupt.error)) return false
+  const structureWarn = localizeServerErrorMessage('这次写入会丢失 3 个结构节点（table、list），请确认后再应用', 'en')
+  if (structureWarn.error !== 'This write will remove 3 structural nodes (table, list); confirm before applying') return false
+  const helperError = localizeServerErrorMessage('成果不存在', 'en')
+  if (helperError.error !== 'Artifact does not exist' || !helperError.errorKey) return false
+  const embeddingError = localizeServerErrorMessage('本地向量服务返回 500：Bad Gateway', 'en')
+  if (embeddingError.error !== 'Local embedding service returned 500: Bad Gateway' || !embeddingError.errorKey) return false
   const syncNotice = localizeServerNoticePayload({ syncRisk: '该位置位于Dropbox同步范围内，多台电脑同时打开会产生冲突副本，云端「优化存储」还可能让程序误判文件缺失', gitRisk: '此目录由其他 Git 仓库管理，写作台 Git 云备份可能与其互相干扰（不会自动改动）' }, 'en')
   if (/[\u4e00-\u9fff]/.test(syncNotice.syncRisk) || /[\u4e00-\u9fff]/.test(syncNotice.gitRisk)) return false
   const syncRiskEnMismatch = localizeServerNoticeText('该位置位于 macOS「文稿」目录，若开启了 iCloud 桌面与文稿同步可能产生冲突副本或占位文件', 'en')
@@ -176,11 +189,11 @@ check('请求语言与服务端错误本地化：api / postSse 携带 x-wd-lang�
   // sendJson 接线：200 响应里的提示也随 x-wd-lang 换英文，错误体照旧走错误目录
   const fakeRes = (locale) => ({ writableEnded: false, __wdLocale: locale, writeHead() {}, end(body) { this.body = body } })
   const okRes = fakeRes('en')
-  sendJson(okRes, 200, { id: 'p1', warning: '项目已创建，但同步文献失败：Zotero 未连接' })
-  if (JSON.parse(okRes.body).warning !== 'Project created, but reference sync failed: Zotero 未连接') return false
+  sendJson(okRes, 200, { id: 'p1', warning: '项目已创建，但同步文献失败：未找到 Zotero 用户文库' })
+  if (JSON.parse(okRes.body).warning !== 'Project created, but reference sync failed: Zotero user library not found') return false
   const zhRes = fakeRes('zh-CN')
-  sendJson(zhRes, 200, { warning: '项目已创建，但同步文献失败：Zotero 未连接' })
-  if (JSON.parse(zhRes.body).warning !== '项目已创建，但同步文献失败：Zotero 未连接') return false
+  sendJson(zhRes, 200, { warning: '项目已创建，但同步文献失败：未找到 Zotero 用户文库' })
+  if (JSON.parse(zhRes.body).warning !== '项目已创建，但同步文献失败：未找到 Zotero 用户文库') return false
   const errRes = fakeRes('en')
   sendJson(errRes, 409, { error: '项目不存在', code: 'PROJECT_NOT_FOUND' })
   const errBody = JSON.parse(errRes.body)
@@ -188,33 +201,46 @@ check('请求语言与服务端错误本地化：api / postSse 携带 x-wd-lang�
   return localizeServerErrorMessage('某外部服务返回的未收录消息', 'en').error === '某外部服务返回的未收录消息'
 })())
 
-check('服务端 HTTP 报错中文字面量全部在错误目录里（英文界面不夹中文，新增报错必须同步目录）', (() => {
+check('服务端报错中文字面量全部在错误目录里（含 Error 与助手 / 写回辅助抛错函数；英文界面不夹中文，新增报错必须同步目录）', (() => {
   const files = []
+  const skipDirs = ['/locales', '/client', '/editor', '/assets', '/shared']
   const walk = dir => {
     for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
       const full = path.join(dir, ent.name)
-      if (ent.isDirectory()) { if (!full.endsWith('/locales')) walk(full) } else if (/\.js$/.test(ent.name)) files.push(full)
+      if (ent.isDirectory()) { if (!skipDirs.some(d => full.endsWith(d))) walk(full) }
+      else if (/\.js$/.test(ent.name) && !/^server-error-messages.*\.js$/.test(ent.name)) files.push(full)
     }
   }
   walk(path.join(root, 'src'))
+  const q = "(?:'([^']*)'|\"([^\"]*)\"|`([^`]*)`)"
+  const callRe = [
+    new RegExp(`new HttpError\\(\\s*\\d+\\s*,\\s*${q}`, 'g'),
+    new RegExp(`new EmbeddingError\\(\\s*${q}`, 'g'),
+    new RegExp(`new Error\\(\\s*${q}`, 'g'),
+    new RegExp(`applyError\\(\\s*\\d+\\s*,\\s*${q}`, 'g'),
+    new RegExp(`writingAiError\\(\\s*\\d+\\s*,\\s*${q}`, 'g'),
+    new RegExp(`workspaceHttpError\\(\\s*'[A-Z_]+'\\s*,\\s*${q}`, 'g'),
+    new RegExp(`fail\\(\\s*(?:\\d+|'[A-Z_]+')\\s*,\\s*${q}`, 'g'),
+  ]
   const misses = []
   for (const file of files) {
     const src = fs.readFileSync(file, 'utf8')
-    const re = /new HttpError\(\s*(\d+)\s*,\s*(?:([\x27"])([\s\S]*?)\2|`([\s\S]*?)`)/g
-    let m
-    while ((m = re.exec(src))) {
-      const fromTemplate = m[4] !== undefined
-      let lit = fromTemplate ? m[4] : m[3]
-      if (!/[\u4e00-\u9fa5]/.test(lit)) continue
-      if (!fromTemplate) lit = lit.replace(/\\(.)/g, '$1')
-      // 字符串 + 变量拼接的前缀（如「外部检索失败：」+ msg）在运行时才组成整句，跳过
-      const after = src.slice(m.index + m[0].length).trimStart()
-      if (after.startsWith('+')) continue
-      const probe = fromTemplate ? lit.replace(/\$\{[^}]*\}/g, '占位') : lit
-      if (!localizeServerErrorMessage(probe, 'en').errorKey) misses.push(`${file.split('/src/')[1]} :: ${lit}`)
+    for (const re of callRe) {
+      re.lastIndex = 0
+      let m
+      while ((m = re.exec(src))) {
+        const fromTemplate = m[3] !== undefined
+        let lit = fromTemplate ? m[3] : (m[1] !== undefined ? m[1] : m[2])
+        if (!/[\u4e00-\u9fa5]/.test(lit)) continue
+        if (!fromTemplate) lit = lit.replace(/\\(.)/g, '$1')
+        // 字符串 + 变量拼接的前缀（如「外部检索失败：」+ msg）：按运行时「前缀 + 占位」探测
+        const after = src.slice(m.index + m[0].length).trimStart()
+        const probe = (fromTemplate ? lit.replace(/\$\{[^}]*\}/g, '占位') : lit) + (after.startsWith('+') ? '占位' : '')
+        if (!localizeServerErrorMessage(probe, 'en').errorKey) misses.push(`${file.split('/src/')[1]} :: ${lit}`)
+      }
     }
   }
-  if (misses.length) console.log('未收录报错：', misses.slice(0, 8))
+  if (misses.length) console.log('未收录报错：', [...new Set(misses)].slice(0, 12))
   return misses.length === 0
 })())
 

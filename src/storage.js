@@ -94,7 +94,10 @@ export function createStorage(rootDir) {
         const backupPath = `${full}.corrupt-${stamp}`
         let moved = false
         try { fs.renameSync(full, backupPath); moved = true } catch { /* 隔离失败仍要报错 */ }
-        const err = new Error(`数据文件损坏（${path.basename(full)}）${moved ? `，原文件已备份为 ${path.basename(backupPath)}` : ''}：${error.message}`)
+        const corruptName = path.basename(full)
+        const err = moved
+          ? new Error(`数据文件损坏（${corruptName}），原文件已备份为 ${path.basename(backupPath)}：${error.message}`)
+          : new Error(`数据文件损坏（${corruptName}）：${error.message}`)
         err.code = 'DATA_CORRUPT'
         if (moved) err.backupPath = backupPath
         throw err

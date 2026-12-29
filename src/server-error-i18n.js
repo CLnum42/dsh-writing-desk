@@ -61,15 +61,33 @@ function buildCatalog(rows) {
 const errorCatalog = buildCatalog(SERVER_ERROR_MESSAGES)
 const noticeCatalog = buildCatalog(SERVER_NOTICE_MESSAGES)
 
-/** 占位符里可能嵌着另一条服务端文案（如风险提示、底层报错），先各自换成英文再拼进外层模板。 */
-function localizedParam(value) {
-  const hit = errorCatalog.match(value) || noticeCatalog.match(value)
-  return hit ? hit.en : value
+const MAX_PARAM_DEPTH = 4
+
+function localizeOne(text, depth) {
+  const hit = errorCatalog.match(text) || noticeCatalog.match(text)
+  if (!hit) return null
+  return hit.params ? fillTemplate(hit.en, hit.params, depth + 1) : hit.en
 }
 
-function fillTemplate(template, params) {
+/** 占位符里可能嵌着另一条服务端文案（如风险提示、底层报错、二次确认的多个理由），
+ * 先各自换成英文再拼进外层模板；嵌套模板会继续填完自己的占位符。
+ * 多段用中文分号拼起来的复合详情（如「丢失引用：…；丢失结构节点：…」）逐段翻译，全部命中才替换。 */
+function localizedParam(value, depth = 0) {
+  const text = String(value == null ? '' : value)
+  if (!text || depth >= MAX_PARAM_DEPTH) return text
+  if (text.includes('；')) {
+    const out = text.split('；').map(part => localizeOne(part, depth))
+    if (out.every(part => part !== null)) return out.join('; ')
+  }
+  const one = localizeOne(text, depth)
+  if (one !== null) return one
+  // 纯英文 / 数字的列表参数（如结构节点类型 table、list）把中文顿号换成英文逗号
+  return /[一-鿿]/.test(text) ? text : text.replace(/、/g, ', ')
+}
+
+function fillTemplate(template, params, depth = 0) {
   let out = template
-  for (const [k, v] of Object.entries(params || {})) out = out.split('{' + k + '}').join(localizedParam(v))
+  for (const [k, v] of Object.entries(params || {})) out = out.split('{' + k + '}').join(localizedParam(v, depth))
   return out
 }
 

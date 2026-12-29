@@ -1,6 +1,11 @@
 /* 服务端错误文案目录（[errorKey, zh, en] 三元组，模板占位符为 {p1}/{p2}）。
  * 仅供服务端 src/server-error-i18n.js 使用：按请求 x-wd-lang 在响应边界本地化，不是客户端 src/locales 资源文件。
- * 中文模板与代码中 HttpError / 路由 / 数据位置 / SSE 错误消息保持一致，未命中时原样回退原文。 */
+ * 中文模板与代码中 HttpError / Error / 路由 / 数据位置 / SSE 错误消息保持一致，未命中时原样回退原文。
+ * 主目录按模块保留历史条目，新增的助手与存储/外部依赖条目分别在 server-error-messages-assistant.js
+ * 与 server-error-messages-storage.js，由本文件汇总导出。 */
+import { SERVER_ERROR_MESSAGES_ASSISTANT } from './server-error-messages-assistant.js'
+import { SERVER_ERROR_MESSAGES_STORAGE } from './server-error-messages-storage.js'
+
 export const SERVER_ERROR_MESSAGES = [
   ["err.projectWritingLanguageMustBeZhOrEn", "写作语言只支持中文（zh）或英文（en）", "Writing language must be Chinese (zh) or English (en)"],
   ["err.projectWritingLanguageCannotBeChanged", "写作语言在项目创建后不可修改", "The project writing language cannot be changed after creation"],
@@ -310,6 +315,8 @@ export const SERVER_ERROR_MESSAGES = [
   ["err.projectIsArchivedAndRead4", "项目已归档，当前为只读；取消归档后才能覆盖恢复", "Project is archived and read-only; unarchive it before overwrite-restore"],
   ["err.projectDirectoryDoesNotExist", "项目目录不存在或已被移出", "Project directory does not exist or has been moved out"],
   ["err.projectHasNoChapterOutline", "项目还没有章节提纲：先到「提纲」里建立章节", "Project has no chapter outline yet: create chapters in Outline first"],
+  ...SERVER_ERROR_MESSAGES_ASSISTANT,
+  ...SERVER_ERROR_MESSAGES_STORAGE,
 ]
 
 /* 服务端「非报错」提示文案目录（成功响应里的 warning / warnings / syncRisk / gitRisk）。

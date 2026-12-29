@@ -55,9 +55,9 @@ export async function searchWeb(query, { limit = 5, fetchImpl = globalThis.fetch
     res = await fetchImpl(url, { method: 'GET', headers: { 'User-Agent': 'Mozilla/5.0 (dsh-writing-desk external search)', Accept: 'application/rss+xml, application/xml, text/xml;q=0.9, */*;q=0.5' }, signal })
   } catch (e) {
     if (external && external.aborted) throw new Error('已停止')
-    throw new Error('外部检索请求失败：' + ((e && e.message) || String(e)))
+    throw new Error(`外部检索请求失败：${(e && e.message) || String(e)}`)
   }
-  if (!res || !res.ok) throw new Error('外部检索服务返回 ' + (res && res.status || '错误'))
+  if (!res || !res.ok) throw new Error(`外部检索服务返回 ${(res && res.status) || '错误'}`)
   const xml = await res.text()
   const results = parseBingRss(xml, Math.max(1, Math.min(10, Number(limit) || 5)))
   return { query: q, provider: WEB_SEARCH_PROVIDER, results, fetchedAt: new Date().toISOString() }
@@ -161,23 +161,23 @@ export async function fetchWebPage(url, { fetchImpl = globalThis.fetch, timeoutM
       res = await fetchImpl(current.toString(), { method: 'GET', redirect: 'manual', headers: { 'User-Agent': 'Mozilla/5.0 (dsh-writing-desk page fetch)', Accept: 'text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.2' }, signal })
     } catch (e) {
       if (external && external.aborted) throw new Error('已停止')
-      throw new Error('网页打开失败：' + ((e && e.message) || String(e)))
+      throw new Error(`网页打开失败：${(e && e.message) || String(e)}`)
     }
     const next = redirectTarget(res, current)
     if (!next) break
     if (hop === 5) throw new Error('网页重定向次数过多')
     current = new URL(next)
   }
-  if (!res || !res.ok) throw new Error('网页返回 ' + ((res && res.status) || '错误'))
+  if (!res || !res.ok) throw new Error(`网页返回 ${(res && res.status) || '错误'}`)
   try {
     const resUrl = res.url ? new URL(String(res.url)) : current
     assertPublicWebUrl(resUrl)
     finalUrl = resUrl.toString()
   } catch (e) { if (/内网|只支持/.test(String(e && e.message))) throw e }
   const ct = String((res.headers && typeof res.headers.get === 'function' && res.headers.get('content-type')) || '')
-  if (ct && !/text\/html|text\/plain|application\/xhtml/i.test(ct)) throw new Error('这个链接不是可读网页（' + ct.split(';')[0] + '）')
+  if (ct && !/text\/html|text\/plain|application\/xhtml/i.test(ct)) throw new Error(`这个链接不是可读网页（${ct.split(';')[0]}）`)
   let body = ''
-  try { body = await res.text() } catch (e) { throw new Error('读取网页内容失败：' + ((e && e.message) || String(e))) }
+  try { body = await res.text() } catch (e) { throw new Error(`读取网页内容失败：${(e && e.message) || String(e)}`) }
   if (body.length > 400000) body = body.slice(0, 400000)
   const page = webPageText(body, maxChars)
   return { url: finalUrl, title: page.title, text: page.text, chars: page.chars, truncated: page.truncated }

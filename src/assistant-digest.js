@@ -44,7 +44,7 @@ function fail(status, message) { return new HttpError(status, message) }
 export function normalizeDigestRequest(body) {
   const b = body && typeof body === 'object' ? body : {}
   const type = String(b.type || 'keypoints')
-  if (!DIGEST_TYPE_LABELS[type]) throw fail(400, '整理类型只能是：' + DIGEST_TYPES.map(x => x[0]).join(' / '))
+  if (!DIGEST_TYPE_LABELS[type]) throw fail(400, `整理类型只能是：${DIGEST_TYPES.map(x => x[0]).join(' / ')}`)
   const instruction = cleanText(b.instruction).trim().slice(0, 2000)
   const seen = new Set()
   const items = []

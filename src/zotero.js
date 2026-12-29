@@ -273,7 +273,7 @@ export class ZoteroClient {
     const api = res.apiJSON && typeof res.apiJSON === 'object' ? res.apiJSON : null
     const data = res.data && typeof res.data === 'object' ? res.data : null
     const key = String(res.noteKey || res.key || (note && (note.key || note.noteKey)) || (api && api.key) || (data && (data.noteKey || data.key)) || '').trim()
-    if (!key) throw new Error('Zotero 未返回新笔记的 key：' + JSON.stringify(res).slice(0, 180))
+    if (!key) throw new Error(`Zotero 未返回新笔记的 key：${JSON.stringify(res).slice(0, 180)}`)
     return { key, raw: res }
   }
 

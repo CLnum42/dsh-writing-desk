@@ -69,7 +69,7 @@ function snapshotOrThrow(store, id, opts) {
   try {
     snap = createSnapshot(store, id, opts)
   } catch (error) {
-    throw applyError(500, '未能保存写前快照，已取消写入：' + (error && error.message ? error.message : String(error)), 'SNAPSHOT_FAILED')
+    throw applyError(500, `未能保存写前快照，已取消写入：${error && error.message ? error.message : String(error)}`, 'SNAPSHOT_FAILED')
   }
   if (!snap || !snap.id) throw applyError(500, '未能保存写前快照，已取消写入', 'SNAPSHOT_FAILED')
   return snap
@@ -115,7 +115,7 @@ function noteStandardApply({ store, history, id, state, owner, target, action, t
   try {
     entry = history.captureNote(id, note, { reason: 'before-ai-write', force: true })
   } catch (error) {
-    throw applyError(500, '未能保存修订历史，已取消写入：' + (error && error.message ? error.message : String(error)), 'SNAPSHOT_FAILED')
+    throw applyError(500, `未能保存修订历史，已取消写入：${error && error.message ? error.message : String(error)}`, 'SNAPSHOT_FAILED')
   }
   if (!entry || !entry.entryId) throw applyError(500, '未能保存修订历史，已取消写入', 'SNAPSHOT_FAILED')
   const notes = store.getNotes(id)
