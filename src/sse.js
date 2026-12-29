@@ -1,6 +1,8 @@
 // SSE（text/event-stream）响应样板：响应头、逐帧发送、断开检测、收尾。
 // 三个流式接口（生成章节、修订、导入 Zotero 批注）共用这一份，不要在各处手写一遍。
 
+import { localizeSseErrorFrame, requestLocaleFromHeaders } from './server-error-i18n.js'
+
 const SSE_HEADERS = {
   'content-type': 'text/event-stream; charset=utf-8',
   'cache-control': 'no-cache, no-transform',
@@ -25,6 +27,7 @@ export function sseSend(res, obj) {
  * 这里只在响应端「没正常结束就关闭」时判定为客户端断开。
  */
 export function openSse(req, res) {
+  const lang = requestLocaleFromHeaders(req && req.headers)
   let aborted = false
   const ac = new AbortController()
   const onClose = () => {
@@ -36,7 +39,7 @@ export function openSse(req, res) {
   res.on('close', onClose)
   res.writeHead(200, SSE_HEADERS)
   return {
-    send: obj => sseSend(res, obj),
+    send: obj => sseSend(res, localizeSseErrorFrame(obj, lang)),
     signal: ac.signal,
     isAborted: () => aborted || res.destroyed,
     close: () => { if (!res.writableEnded && !res.destroyed) res.end() },

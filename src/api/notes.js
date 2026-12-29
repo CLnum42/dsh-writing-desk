@@ -1,5 +1,5 @@
 import { genId } from '../store.js'
-import { HttpError } from '../http.js'
+import { HttpError, sendJson } from '../http.js'
 import { openSse } from '../sse.js'
 import { str, detachFromOutlineAndSave, notePreviewText } from '../util.js'
 import { pruneNoteRank, sanitizeNoteOrder } from '../note-order.js'
@@ -189,14 +189,12 @@ export function createNoteHandlers(shared) {
       } catch { /* ignore */ }
       const hit = locateZoteroImage(key, att)
       if (!hit) {
-        res.writeHead(404, { 'content-type': 'application/json; charset=utf-8' })
-        res.end(JSON.stringify({ error: '截图未找到' }))
+        sendJson(res, 404, { error: '截图未找到' })
         return undefined
       }
       const stat = statZoteroImage(hit)
       if (!stat) {
-        res.writeHead(404, { 'content-type': 'application/json; charset=utf-8' })
-        res.end(JSON.stringify({ error: '截图未找到' }))
+        sendJson(res, 404, { error: '截图未找到' })
         return undefined
       }
       const etag = `"${stat.size.toString(16)}-${Math.floor(stat.mtimeMs).toString(16)}"`

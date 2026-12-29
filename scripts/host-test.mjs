@@ -5133,5 +5133,28 @@ if (typeof process.getuid === 'function' && process.getuid() !== 0) {
   if (okRev.chapters.find(c => c.id === vch).draft !== '一稿正文') throw new Error('整书恢复 revision 匹配时应正常恢复：' + JSON.stringify(okRev.chapters))
   console.log('SYNC-3/8/9 restore revision / create idempotency / delete baseline ok')
 }
+// —— 服务端错误按 x-wd-lang 下发（第 8 项）：errorKey + 本地化 error，缺省 zh-CN 兼容原中文 ——
+{
+  const enProj = await fetch(`${base}/projects/not-exist-pid`, { headers: { 'x-wd-lang': 'en' } })
+  const enProjBody = await enProj.json()
+  if (enProj.status !== 404 || enProjBody.error !== 'Project does not exist' || enProjBody.errorKey !== 'err.projectDoesNotExist') throw new Error('x-wd-lang: en 项目不存在应下发英文与 errorKey：' + JSON.stringify(enProjBody))
+  const zhProj = await fetch(`${base}/projects/not-exist-pid`)
+  const zhProjBody = await zhProj.json()
+  if (zhProj.status !== 404 || zhProjBody.error !== '项目不存在') throw new Error('缺省 x-wd-lang 应保持中文报错：' + JSON.stringify(zhProjBody))
+  const zhHdr = await fetch(`${base}/projects/not-exist-pid`, { headers: { 'x-wd-lang': 'zh-CN' } })
+  if ((await zhHdr.json()).error !== '项目不存在') throw new Error('x-wd-lang: zh-CN 应保持中文报错')
+  const enBody = await fetch(`${base}/projects`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-wd-lang': 'en' }, body: '{}' })
+  const enBodyJson = await enBody.json()
+  if (enBody.status !== 400 || enBodyBodyMismatch(enBodyJson)) throw new Error('400 参数错误应按 x-wd-lang 英文化：' + JSON.stringify(enBodyJson))
+  const ctErr = await fetch(`${base}/projects`, { method: 'POST', headers: { 'content-type': 'text/plain', 'x-wd-lang': 'en' }, body: 'x' })
+  const ctJson = await ctErr.json()
+  if (ctErr.status !== 415 || ctJson.error !== 'Request body must be application/json' || !ctJson.errorKey) throw new Error('415 content-type 错误应英文化：' + JSON.stringify(ctJson))
+  const unknownRoute = await fetch(`${base}/no-such-endpoint`, { headers: { 'x-wd-lang': 'en' } })
+  const urJson = await unknownRoute.json()
+  if (unknownRoute.status !== 404 || urJson.error !== 'Unknown endpoint: GET /no-such-endpoint' || !urJson.errorKey) throw new Error('未知路由错误应模板英文化：' + JSON.stringify(urJson))
+  console.log('x-wd-lang server error localization ok')
+}
+function enBodyBodyMismatch(j) { return j.error !== 'Enter the project name' || !j.errorKey }
+
 server.close()
 console.log('ALL OK')

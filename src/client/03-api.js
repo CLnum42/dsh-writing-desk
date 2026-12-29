@@ -15,17 +15,20 @@
       if (!res.ok) {
         let msg = ''
         let code = ''
+        let errorKey = ''
         try {
           const txt = await res.text()
           try {
             const j = JSON.parse(txt)
             msg = j.error || j.message || txt
             code = j.code || ''
+            errorKey = j.errorKey || ''
           } catch { msg = txt }
         } catch { /* ignore */ }
-        const err = new Error(translateText(msg || tr('common.requestFailed', { status: (res.status) })))
+        const err = new Error(msg || tr('common.requestFailed', { status: (res.status) }))
         err.status = res.status
         err.code = code
+        if (errorKey) err.errorKey = errorKey
         throw err
       }
       if (raw) return res
@@ -44,7 +47,7 @@
       if (!res.ok || !res.body) {
         let msg = ''
         try { const j = await res.json(); msg = j.error || '' } catch { /* ignore */ }
-        throw new Error(translateText(msg || tr('common.requestFailedHTTP', { status: (res.status) })))
+        throw new Error(msg || tr('common.requestFailedHTTP', { status: (res.status) }))
       }
       const reader = res.body.getReader()
       const dec = new TextDecoder()

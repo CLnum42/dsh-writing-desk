@@ -1,3 +1,5 @@
+import { localizeServerErrorPayload } from './server-error-i18n.js'
+
 const MAX_BODY_BYTES = 40 * 1024 * 1024
 
 export class HttpError extends Error {
@@ -10,7 +12,8 @@ export class HttpError extends Error {
 
 export function sendJson(res, status, payload) {
   if (res.writableEnded) return
-  const body = JSON.stringify(payload)
+  const data = status >= 400 && res.__wdLocale === 'en' ? localizeServerErrorPayload(payload, 'en') : payload
+  const body = JSON.stringify(data)
   res.writeHead(status, {
     'content-type': 'application/json; charset=utf-8',
     'cache-control': 'no-store',

@@ -11,6 +11,8 @@ import {
 } from '../src/shared/i18n.js'
 import { I18N_EN } from '../src/shared/i18n-en.js'
 import { I18N_EN_PATTERNS } from '../src/shared/i18n-en-patterns.js'
+import { localizeServerErrorMessage, localizeServerErrorPayload, localizeSseErrorFrame, requestLocaleFromHeaders } from '../src/server-error-i18n.js'
+import { SERVER_ERROR_MESSAGES } from '../src/server-error-messages.js'
 import { ZH_REVIEW_MESSAGES } from '../src/locales/zh-review.js'
 import { EN_REVIEW_MESSAGES } from '../src/locales/en-review.js'
 import { ZH_EXPORT_MESSAGES } from '../src/locales/zh-export.js'
@@ -275,8 +277,32 @@ check('批次 7 英文排版：data-wd-lang=en 使用拉丁 UI / 衬线正文字
   src01d.includes('.wd-wc-proj.wd-select-sm { max-width: 240px; }') &&
   src01d.includes('.wd-app[data-wd-lang="en"] [data-region="materials-pane"] .wd-mat-tab'))
 const srcApi = fs.readFileSync(path.join(root, 'src/client/03-api.js'), 'utf8')
-check('批次 7 请求语言：api / postSse 携带 x-wd-lang，错误文案经 translateText 兜底翻译',
-  (srcApi.match(/x-wd-lang/g) || []).length >= 2 && srcApi.includes('translateText(msg ||'))
+check('请求语言与服务端错误本地化：api / postSse 携带 x-wd-lang，客户端不再用 translateText 猜翻报错', (() => {
+  if ((srcApi.match(/x-wd-lang/g) || []).length < 2 || srcApi.includes('translateText(')) return false
+  if (localizeServerErrorMessage('项目不存在', 'zh-CN').error !== '项目不存在') return false
+  const enProj = localizeServerErrorMessage('项目不存在', 'en')
+  if (enProj.error !== 'Project does not exist' || enProj.errorKey !== 'err.projectDoesNotExist') return false
+  const tpl = localizeServerErrorMessage('目标磁盘剩余空间不足：需要约 500 MB，当前可用约 120 MB', 'en')
+  if (tpl.error !== 'Insufficient free disk space: about 500 MB needed, 120 MB currently available' || !tpl.errorKey) return false
+  const pl = localizeServerErrorPayload({ error: '笔记不存在', code: 'NOTE_CONFLICT' }, 'en')
+  if (pl.error !== 'Note does not exist' || pl.code !== 'NOTE_CONFLICT' || !pl.errorKey) return false
+  const f1 = localizeSseErrorFrame({ type: 'error', message: '笔记不存在' }, 'en')
+  const f2 = localizeSseErrorFrame({ type: 'error', error: '章节不存在' }, 'en')
+  if (f1.message !== 'Note does not exist' || !f1.errorKey || f2.error !== 'Chapter does not exist' || !f2.errorKey) return false
+  if (requestLocaleFromHeaders({ 'x-wd-lang': 'en-US' }) !== 'en' || requestLocaleFromHeaders({ 'x-wd-lang': 'zh-CN' }) !== 'zh-CN' || requestLocaleFromHeaders({}) !== 'zh-CN') return false
+  if (requestLocaleFromHeaders(new Headers({ 'x-wd-lang': 'en' })) !== 'en') return false
+  // 模板目录无占位符错位、英文词条无汉字、key 唯一
+  const keys = new Set()
+  for (const [k, z, en] of SERVER_ERROR_MESSAGES) {
+    if (!/^err\.[a-z][A-Za-z0-9]*$/.test(k) || keys.has(k) || /[\u4e00-\u9fff]/.test(en)) return false
+    keys.add(k)
+    const pz = (z.match(/\{p\d+\}/g) || []).sort().join(',')
+    const pe = (en.match(/\{p\d+\}/g) || []).sort().join(',')
+    if (pz !== pe) return false
+  }
+  // 未命中消息在英文下回退原文，不误造文案
+  return localizeServerErrorMessage('某外部服务返回的未收录消息', 'en').error === '某外部服务返回的未收录消息'
+})())
 
 check('设置面板收尾：带空格文本节点、备份汇总、位置来源、iCloud 提示、诊断与快捷键',
   translateText(' 份') === ' copies' &&

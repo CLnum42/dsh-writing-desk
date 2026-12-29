@@ -1,5 +1,6 @@
 import fs from 'node:fs'
 import { HttpError, sendJson, readJsonBody } from './http.js'
+import { requestLocaleFromHeaders } from './server-error-i18n.js'
 import { aiTaskMetaFor, runInAiTask } from './ai-tasks.js'
 
 export const API_PREFIX = '/api/writing-desk'
@@ -188,6 +189,7 @@ function matchRoute(method, sub) {
 }
 
 export async function dispatch(app, req, res, timingLog) {
+  res.__wdLocale = requestLocaleFromHeaders(req.headers)
   const handlers = app.handlers
   const runtime = app.runtime || {}
   const t0 = Date.now()

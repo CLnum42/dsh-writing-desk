@@ -1,0 +1,85 @@
+/* 服务端错误响应本地化（请求级、无跨请求可变状态）。
+ * 客户端 api()/postSse() 发送 x-wd-lang（'zh-CN' | 'en'）。服务端在响应边界按此头下发：
+ * - error 字段直接为对应语言的文案（缺省或 zh-CN 保持原中文不动，兼容既有协议与调用方断言）；
+ * - 命中目录时附带 errorKey（'err.*' 语义错误 key）供程序分支或后续扩展使用；
+ * - 原有 code 字段（如 OUTLINE_CONFLICT）完全不变。 */
+import { SERVER_ERROR_MESSAGES } from './server-error-messages.js'
+
+export function requestLocaleFromHeaders(headers) {
+  const raw = headers && typeof headers.get === 'function' ? headers.get('x-wd-lang') : headers && headers['x-wd-lang']
+  return /^en\b/i.test(String(raw || '')) ? 'en' : 'zh-CN'
+}
+
+function escapeRe(s) {
+  return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+const exact = new Map()
+const templates = []
+for (const [key, zh, en] of SERVER_ERROR_MESSAGES) {
+  if (!/\{p\d+\}/.test(zh)) {
+    exact.set(zh, { key, en })
+    continue
+  }
+  const groupOrder = []
+  let last = 0
+  let src = '^'
+  const re = /\{p(\d+)\}/g
+  let m
+  while ((m = re.exec(zh))) {
+    src += escapeRe(zh.slice(last, m.index))
+    groupOrder.push(Number(m[1]))
+    const rest = zh.slice(re.lastIndex)
+    src += rest.length === 0 ? '([\\s\\S]+)' : '([\\s\\S]+?)'
+    last = re.lastIndex
+  }
+  src += escapeRe(zh.slice(last)) + '$'
+  templates.push({ key, en, re: new RegExp(src), groupOrder, weight: src.length })
+}
+templates.sort((a, b) => b.weight - a.weight)
+
+function matchEntry(message) {
+  const ex = exact.get(message)
+  if (ex) return { key: ex.key, en: ex.en, params: null }
+  for (const t of templates) {
+    const m = t.re.exec(message)
+    if (!m) continue
+    const params = {}
+    for (let i = 0; i < t.groupOrder.length; i++) params['p' + t.groupOrder[i]] = m[i + 1]
+    let out = t.en
+    for (const [k, v] of Object.entries(params)) out = out.split('{' + k + '}').join(v)
+    return { key: t.key, en: out, params }
+  }
+  return null
+}
+
+/** 本地化服务端错误消息；zh-CN 或目录未命中时保留原文。 */
+export function localizeServerErrorMessage(message, lang) {
+  const text = String(message == null ? '' : message)
+  if (lang !== 'en' || !text) return { error: text }
+  const hit = matchEntry(text)
+  if (!hit) return { error: text }
+  return { error: hit.en, errorKey: hit.key }
+}
+
+/** 本地化 { error, code?, ... } 形式的 JSON 错误响应，保留 code 与其余字段。 */
+export function localizeServerErrorPayload(payload, lang) {
+  if (!payload || typeof payload !== 'object' || typeof payload.error !== 'string') return payload
+  const { error, errorKey } = localizeServerErrorMessage(payload.error, lang)
+  const next = { ...payload, error }
+  if (errorKey && !next.errorKey) next.errorKey = errorKey
+  return next
+}
+
+/** 本地化 SSE type:'error' 帧（兼容 error 或 message 两种字段名），保留字段名与其余字段。 */
+export function localizeSseErrorFrame(frame, lang) {
+  if (!frame || typeof frame !== 'object' || frame.type !== 'error') return frame
+  let out = frame
+  if (typeof frame.error === 'string') out = localizeServerErrorPayload({ ...out, error: frame.error }, lang)
+  if (typeof frame.message === 'string') {
+    const hit = localizeServerErrorMessage(frame.message, lang)
+    out = { ...out, message: hit.error }
+    if (hit.errorKey && !out.errorKey) out.errorKey = hit.errorKey
+  }
+  return out
+}
