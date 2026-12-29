@@ -4945,6 +4945,7 @@ html[lang="en"] .wd-modal textarea { font-family: -apple-system, BlinkMacSystemF
 .wd-ref-peek-refrow { display: flex; align-items: baseline; gap: var(--wd-s-u6); font-size: var(--wd-fs-pane); line-height: 1.5; }
 .wd-ref-peek-refk { flex: none; width: 48px; color: var(--wd-text3); font-size: var(--wd-fs-caption); }
 .wd-ref-peek-refv { flex: 1 1 auto; min-width: 0; color: var(--wd-text); overflow-wrap: anywhere; }
+.wd-ddrawer-body .wd-ref-peek-refk { width: 72px; white-space: nowrap; }
 .wd-ref-peek-citelist { display: flex; flex-direction: column; gap: var(--wd-s-u4); }
 .wd-ref-peek-citerow { display: flex; flex-direction: column; align-items: flex-start; gap: var(--wd-s-u2); width: 100%; padding: var(--wd-s-u5) var(--wd-s-2); border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-sm); background: var(--wd-bg1); color: var(--wd-text); text-align: left; cursor: pointer; transition: var(--wd-t); }
 .wd-ref-peek-citerow:hover { border-color: var(--wd-border); background: var(--wd-hover); }
