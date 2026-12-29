@@ -373,6 +373,20 @@ function check(name, cond, extra) {
       && fs.readFileSync(path.join(root, 'client.js'), 'utf8').includes('dataLocationGateMode'))
 }
 
+/* 弹窗层序基线：DSH 宿主自身也占用低段 z-index，挂在 body 上的弹窗若降到宿主层附近会被透明层拦截鼠标（真实指针点不动按钮） */
+{
+  const css = read('01a-styles.js')
+  const js = read('01-constants.js')
+  const cssVals = Object.fromEntries([...css.matchAll(/--wd-z-([a-z-]+):\s*(\d+);/g)].map(m => [m[1], Number(m[2])]))
+  const jsBody = (js.match(/const WD_Z = \{([\s\S]*?)\n    \}/) || ['', ''])[1]
+  const jsVals = Object.fromEntries([...jsBody.matchAll(/(\w+):\s*(\d+)/g)].map(m => [m[1].replace(/[A-Z]/g, c => '-' + c.toLowerCase()), Number(m[2])]))
+  const order = ['panel', 'ai', 'ai-inner', 'modal', 'filter', 'menu', 'selbar', 'picker', 'caption', 'comment', 'subpop', 'inline', 'peek', 'lint', 'toast']
+  check('层序令牌：CSS 与 WD_Z 同值、全部留在 10000 段且严格递增（避免被 DSH 宿主层拦截鼠标）',
+    order.every(k => cssVals[k] === jsVals[k] && cssVals[k] >= 10040)
+      && order.every((k, i) => i === 0 || cssVals[k] > cssVals[order[i - 1]]),
+    { cssVals, jsVals })
+}
+
 if (fails > 0) {
   console.error(`\n${fails} 项失败 / 共 ${total} 项`)
   process.exit(1)

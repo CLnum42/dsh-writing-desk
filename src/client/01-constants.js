@@ -13,22 +13,24 @@
 
     /* 层序数值的唯一 JS 出处：z-index 不接受 calc()，需要动态叠加的脚本（整窗弹窗、兜底定位）用这里的数字。
        数值必须与 01a-styles.js 的 --wd-z-* 一致（scripts/client-layer-test.mjs 比对）。 */
+    /* 层序基线必须留在 10000 段：DSH 宿主页面自身也占用低段 z-index，弹窗挂在 body 上若压不过宿主层，
+       会出现「界面看得见、鼠标点不到」的命中拦截（真实指针必测）。 */
     const WD_Z = {
-      panel: 40,
-      ai: 50,
-      aiInner: 52,
-      modal: 60,
-      filter: 70,
-      menu: 72,
-      selbar: 74,
-      picker: 76,
-      caption: 80,
-      comment: 82,
-      subpop: 84,
-      inline: 86,
-      peek: 88,
-      lint: 90,
-      toast: 96,
+      panel: 10040,
+      ai: 10042,
+      aiInner: 10044,
+      modal: 10050,
+      filter: 10064,
+      menu: 10070,
+      selbar: 10072,
+      picker: 10074,
+      caption: 10076,
+      comment: 10078,
+      subpop: 10080,
+      inline: 10082,
+      peek: 10084,
+      lint: 10086,
+      toast: 10090,
     }
 
     /** 4.5 章节标题上限 60 字（按字符计）；chapterTitleLen 先把折行空白归一。 */
