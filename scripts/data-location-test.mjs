@@ -305,6 +305,12 @@ function newApp(pluginConfigDataDir = '') { return createApp({ effect() {} }, nu
   const store2 = createStore(dir)
   check('同 ID 两份按 updatedAt 较新者生效', store2.projectFolder('p_conf') === copyFolder, store2.projectFolder('p_conf'))
   check('输家整份隔离到 projects/.conflicts', fs.readdirSync(path.join(dir, 'projects', '.conflicts')).some(n => n.startsWith(confFolder + '-')) && !fs.existsSync(path.join(dir, 'projects', confFolder)))
+  const conflictsOnce = store2.listFolderConflicts()
+  store2.listProjectIds()
+  store2.listProjectIds()
+  const conflictsAfterScans = store2.listFolderConflicts()
+  const uniqueConflictKeys = new Set(conflictsAfterScans.map(c => `${c.id}|${c.folder}`))
+  check('重复扫描不累积重复冲突记录且保留已隔离提示', conflictsAfterScans.length === conflictsOnce.length && conflictsAfterScans.length === uniqueConflictKeys.size && conflictsAfterScans.some(c => c.movedTo), { once: conflictsOnce.length, after: conflictsAfterScans.length })
   check('点目录 / 临时目录 / 符号链接 / .conflicts 不进入项目列表', !store2.hasProjectId('p_hidden') && !store2.hasProjectId('p_tmp') && store2.listProjectIds().length === 3, store2.listProjectIds())
 
   // 回收站恢复与备份恢复生成可读文件夹名

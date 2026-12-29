@@ -41,6 +41,12 @@ export function createStore(dataDir) {
     } catch { return null }
   }
   const skipFolderName = name => !name || name.startsWith('.') || name.includes('.replacing-') || name.includes('.restore-tmp-')
+  // 冲突记录按「项目 ID + 原文件夹名」去重：每次扫描重建，已隔离的旧记录保留（供设置页提示），不会随请求次数累积。
+  const conflictKey = c => `${c.id}\u0000${c.folder}`
+  function addFolderConflict(entry) {
+    if (folderConflicts.some(c => conflictKey(c) === conflictKey(entry))) return
+    folderConflicts = [...folderConflicts, entry]
+  }
   function quarantineFolder(folder, id) {
     const conflictsRoot = path.join(projectsRoot, '.conflicts')
     fs.mkdirSync(conflictsRoot, { recursive: true })
@@ -48,11 +54,13 @@ export function createStore(dataDir) {
     if (fs.existsSync(path.join(conflictsRoot, destName))) destName = `${destName}-${randomBytes(2).toString('hex')}`
     const dest = path.join(conflictsRoot, destName)
     try { fs.renameSync(path.join(projectsRoot, folder), dest) } catch { return false }
-    folderConflicts = [...folderConflicts, { id, folder, movedTo: `projects/.conflicts/${destName}` }]
+    addFolderConflict({ id, folder, movedTo: `projects/.conflicts/${destName}` })
     return true
   }
   /** 扫描 projects/ 建 id → 文件夹索引；同 ID 多份时按 updatedAt 较新者生效，另一份隔离到 .conflicts（仅启动时）。 */
   function scanProjects({ quarantine = false } = {}) {
+    const quarantineNotices = folderConflicts.filter(c => c.movedTo)
+    folderConflicts = []
     folderById.clear()
     let entries = []
     try { entries = fs.readdirSync(projectsRoot, { withFileTypes: true }) } catch { return }
@@ -70,9 +78,10 @@ export function createStore(dataDir) {
       folderById.set(id, winner.folder)
       for (const loser of list.slice(1)) {
         if (quarantine && quarantineFolder(loser.folder, id)) continue
-        folderConflicts = [...folderConflicts, { id, folder: loser.folder, movedTo: '' }]
+        addFolderConflict({ id, folder: loser.folder, movedTo: '' })
       }
     }
+    for (const notice of quarantineNotices) addFolderConflict(notice)
   }
   scanProjects({ quarantine: true })
   /** 项目身份认 IDs、落盘用文件夹名；索引里记录的目录不在了（被外部改名/移走）先重扫确认，绝不按旧名新建目录。 */
