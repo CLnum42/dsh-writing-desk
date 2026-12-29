@@ -111,6 +111,17 @@ function newApp(pluginConfigDataDir = '') { return createApp({ effect() {} }, nu
     let err = null
     try { await J('POST', '/data/location/set', { dataDir: nonEmpty }) } catch (e) { err = e }
     check('首次设置选到非空普通文件夹被拒绝并提示子文件夹', err && err.status === 400 && err.code === 'TARGET_NOT_EMPTY' && String(err.message).includes('DSH写作台数据'), err && err.message)
+    // 别的程序恰好有同名子目录（state / 空的 projects）不算写作台数据，不能被误判成「切换」并往里写
+    const lookalike = path.join(env2.base, '别的程序')
+    fs.mkdirSync(path.join(lookalike, 'state'), { recursive: true })
+    let lookErr = null
+    try { await J('POST', '/data/location/set', { dataDir: lookalike }) } catch (e) { lookErr = e }
+    check('仅有同名 state 子目录的其它程序文件夹不被当成写作台数据', lookErr && lookErr.status === 400 && lookErr.code === 'TARGET_NOT_EMPTY' && !fs.existsSync(path.join(lookalike, 'projects', 'project.json')), lookErr && lookErr.message)
+    const shell = path.join(env2.base, '空壳projects')
+    fs.mkdirSync(path.join(shell, 'projects', '随便一个'), { recursive: true })
+    let shellErr = null
+    try { await J('POST', '/data/location/set', { dataDir: shell }) } catch (e) { shellErr = e }
+    check('projects 下没有 project.json 的空壳目录不被当成写作台数据', shellErr && shellErr.status === 400 && shellErr.code === 'TARGET_NOT_EMPTY', shellErr && shellErr.message)
     const existing = path.join(env2.base, '已有写作台')
     fs.mkdirSync(path.join(existing, 'projects', '旧书'), { recursive: true })
     fs.writeFileSync(path.join(existing, 'projects', '旧书', 'project.json'), JSON.stringify({ id: 'p_exist', name: '旧书' }))

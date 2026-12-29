@@ -108,6 +108,8 @@ export function inspectDataDir(dataDir) {
 }
 
 export function dirLooksWritingDesk(dir) {
+  // 必要条件：有 projects/ 目录。只有其它程序同样命名的 state/ trash/ 之类子目录，不算写作台数据。
+  try { if (!fs.statSync(path.join(dir, 'projects')).isDirectory()) return false } catch { return false }
   const hasProject = (() => {
     try {
       return fs.readdirSync(path.join(dir, 'projects'), { withFileTypes: true })
@@ -115,6 +117,7 @@ export function dirLooksWritingDesk(dir) {
     } catch { return false }
   })()
   if (hasProject) return true
+  // 还没有项目的写作台目录：要求同时带写作台自己的 state/ trash/ backups/ 之一
   for (const name of ['state', 'trash', 'backups']) {
     try { if (fs.statSync(path.join(dir, name)).isDirectory()) return true } catch { /* ignore */ }
   }
