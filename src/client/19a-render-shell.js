@@ -243,7 +243,6 @@
             it.hint ? h('span', { class: 'wd-menu-hint' }, it.hint) : null,
             it.checked ? ic('check', 13) : null,
           )))
-      applyI18nDom(menu)
       document.body.appendChild(menu)
       const r = anchor.getBoundingClientRect()
       const vh = window.innerHeight || 0

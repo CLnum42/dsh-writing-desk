@@ -123,10 +123,10 @@ const srcMount = fs.readFileSync(path.join(root, 'src/client/21-mount.js'), 'utf
 const srcDom = fs.readFileSync(path.join(root, 'src/client/02b-i18n-dom.js'), 'utf8')
 const srcRoot = fs.readFileSync(path.join(root, 'src/client/20-render-root.js'), 'utf8')
 check('偏好：uiLanguage 白名单允许 auto / zh-CN / en，非法值回 auto', srcState.includes("out.uiLanguage = raw.uiLanguage === 'en' ? 'en' : raw.uiLanguage === 'zh-CN' ? 'zh-CN' : 'auto'") && srcState.includes("uiLanguage: 'auto'"))
-check('挂载：启动时经 setUiLanguage 按偏好恢复语言（auto 跟随宿主，persist:false 不改写偏好）；根节点 / 区域刷新 / 弹窗 / 菜单保留 applyI18nDom 过渡兜底',
+check('挂载：启动时经 setUiLanguage 按偏好恢复语言（auto 跟随宿主，persist:false 不改写偏好）；根节点 / 弹窗 / 菜单不再调用 applyI18nDom 兜底',
   srcMount.includes("setUiLanguage(appPref('uiLanguage', 'auto'), { persist: false })") &&
-  (srcRoot.match(/applyI18nDom\(/g) || []).length >= 2 && src19a.includes('applyI18nDom(menu)') &&
-  fs.readFileSync(path.join(root, 'src/client/05-modal.js'), 'utf8').includes('applyI18nDom(overlay)'))
+  !srcRoot.includes('applyI18nDom(') && !src19a.includes('applyI18nDom(') &&
+  !fs.readFileSync(path.join(root, 'src/client/05-modal.js'), 'utf8').includes('applyI18nDom('))
 check('语言切换：setUiLanguage 解析 auto/覆盖 → 保存偏好（可选）→ setLocale(eff) → 重写 html lang / data-wd-lang → applyAppearance → 同步宿主词典',
   src19a.includes('function setUiLanguage(lang, { persist = true, skipHostSync = false } = {})') && src19a.includes('const eff = resolveEffectiveLocale(pref, browserFallbackLocale())') &&
   src19a.includes('setLocale(eff)') && src19a.includes('applyLocaleDom()') && src19a.includes('applyAppearance()') && src19a.includes('syncHostLocaleDictionaries()') &&
@@ -305,7 +305,7 @@ check('设置面板收尾：导出格式预设与向量库动态状态',
   translateText('正在处理：已处理 2/5 条 · 已写入 4/9 块') === 'Processing: 2/5 items · written 4/9 chunks' &&
   translateText('向量库已更新：5 条素材 / 9 块 · 73.2 MB · 重算 2 条') === 'Vector store updated: 5 items / 9 chunks · 73.2 MB · 2 recomputed' &&
   translateText('已删除向量库（释放 73.2 MB）') === 'Vector store deleted (freed 73.2 MB)' &&
-  fs.readFileSync(path.join(root, 'src/client/18b4-settings-embedding.js'), 'utf8').includes('applyI18nDom(frag)'),
+  !fs.readFileSync(path.join(root, 'src/client/18b4-settings-embedding.js'), 'utf8').includes('applyI18nDom('),
   [translateText('已有向量库，但 3 条素材有变动（新增 / 修改 2 条，删除 1 条），建议更新。'), translateText('向量库已更新：5 条素材 / 9 块 · 73.2 MB · 重算 2 条')])
 check('设置面板收尾：导出格式说明拼接与预设翻译走 tr',
   fs.readFileSync(path.join(root, 'src/client/18c-style-profile.js'), 'utf8').includes('presetDescMap') &&

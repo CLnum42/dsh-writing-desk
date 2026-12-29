@@ -323,6 +323,15 @@ const NO_DOM_PATCH_FILES = [
   '19i-pane-resize.js',
   '19x-focus-plus.js',
   '21-mount.js',
+  '05-modal.js',
+  '18b3-settings.js',
+  '18b4-settings-embedding.js',
+  '19a-render-shell.js',
+  '19e-render-library.js',
+  '19u1-rich-chapter.js',
+  '19ua1-rich-pops.js',
+  '19ub1-rich-tools.js',
+  '20-render-root.js',
 
 ]
 const domPatched = NO_DOM_PATCH_FILES.filter(f => fs.readFileSync(path.join(clientDir, f), 'utf8').includes('applyI18nDom('))

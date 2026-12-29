@@ -430,7 +430,6 @@
           const sscroll = h('div', { class: 'wd-settings-panel' }, buildSearchResults(sq))
           mainEl.appendChild(sscroll)
           syncNav()
-          applyI18nDom(mainEl)
           return
         }
         mainEl.removeAttribute('data-search-results')
@@ -447,7 +446,6 @@
         mainEl.appendChild(scroll)
         try { scroll.scrollTop = panelScroll[panel] || 0 } catch { /* ignore */ }
         syncNav()
-        applyI18nDom(mainEl)
       }
 
       const overlay = showModal({
@@ -489,7 +487,6 @@
       }
       buildNav()
       renderPanel()
-      applyI18nDom(overlay)
       if (initialOpts && initialOpts.focusRow) { try { focusSettingRow(String(initialOpts.focusRow)) } catch { /* ignore */ } }
       S.transient.settingsMetaUI = (nextGit, nextData, nextErr, modelsChanged) => {
         if (!document.body.contains(centerEl)) return

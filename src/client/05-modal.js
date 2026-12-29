@@ -123,7 +123,6 @@
         overlay.addEventListener('input', mark, true)
         overlay.addEventListener('change', mark, true)
       }
-      applyI18nDom(overlay)
       document.body.appendChild(overlay)
       modalStack.push(entry)
       document.addEventListener('keydown', entry.keyHandler, true)

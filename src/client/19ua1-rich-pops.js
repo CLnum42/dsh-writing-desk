@@ -82,7 +82,6 @@ function openRichReferencePicker(anchorEl, handle, chapter, edit = null) {
   const syncFoot = () => {
     const n = sel ? sel.keys.length : 0
     footCount.textContent = n ? tr('rich.selected', { n }) : tr('rich.selectReferencesMultiSelect')
-    applyI18nDom(footCount)
     if (n) insertBtn.removeAttribute('disabled'); else insertBtn.setAttribute('disabled', 'disabled')
     refreshPreview()
   }
@@ -196,7 +195,6 @@ function openRichReferencePicker(anchorEl, handle, chapter, edit = null) {
       aeList.appendChild(h('div', { class: 'wd-rich-cite-empty' }, aeAll().length
         ? tr('rich.noMatchingAnnotations')
         : tr('rich.noZoteroAnnotationsProjectYet')))
-      applyI18nDom(aeList)
       return
     }
     for (const n of list) {
@@ -219,7 +217,6 @@ function openRichReferencePicker(anchorEl, handle, chapter, edit = null) {
         h('span', { class: 'wd-rich-cite-anno-go', 'aria-hidden': 'true' }, tr('rich.insertQuoteBlock')),
       ))
     }
-    applyI18nDom(aeList)
   }
 
   function buildAnnoPane() {
@@ -294,7 +291,6 @@ function openRichReferencePicker(anchorEl, handle, chapter, edit = null) {
 
   syncFoot()
   document.body.appendChild(pop)
-  applyI18nDom(pop)
   try { if (anchorEl && anchorEl.setAttribute) anchorEl.setAttribute('aria-expanded', 'true') } catch { /* ignore */ }
   const r = anchorEl.getBoundingClientRect()
   const w = pop.offsetWidth || 360

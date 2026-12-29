@@ -74,7 +74,7 @@ function buildProjectEmbeddingPanel() {
       buildBtn.textContent = tr('settings.updateVectorStore')
       detailOut.textContent = detailLine(st)
     }
-    } finally { try { applyI18nDom(frag) } catch { /* ignore */ } }
+    } finally { }
   }
 
   const loadStatus = async () => {
@@ -100,7 +100,6 @@ function buildProjectEmbeddingPanel() {
     let finished = false
     progressOut.className = 'wd-form-hint'
     progressOut.textContent = tr('settings.preparingBuildVectorStore')
-    try { applyI18nDom(progressOut) } catch { /* ignore */ }
     paint()
     try {
       await postSse(`/projects/${proj.id}/embedding/build`, {}, controller.signal, evt => {
@@ -110,49 +109,40 @@ function buildProjectEmbeddingPanel() {
           progressOut.className = 'wd-form-hint'
           const reused = Number(evt.reusedNotes) > 0 ? tr('settings.reusingUnchangedSourcesChunks', { reusedNotes: (evt.reusedNotes), reusedChunks: (evt.reusedChunks) }) : ''
           progressOut.textContent = (tr('settings.buildingEmbeddingIndexSourcesChunks', { totalNotes: (Number(evt.totalNotes) || 0), totalChunks: (Number(evt.totalChunks) || 0), reused: (reused) }))
-          try { applyI18nDom(progressOut) } catch { /* ignore */ }
         } else if (evt.type === 'progress') {
           progressOut.textContent = (tr('settings.processingSourcesProcessedChunksWritten', { doneNotes: (Number(evt.doneNotes) || 0), totalNotes: (Number(evt.totalNotes) || 0), doneChunks: (Number(evt.doneChunks) || 0), totalChunks: (Number(evt.totalChunks) || 0), evt: (evt.noteTitle ? ` · 《${String(evt.noteTitle).slice(0, 30)}》` : '') }))
-          try { applyI18nDom(progressOut) } catch { /* ignore */ }
         } else if (evt.type === 'done') {
           finished = true
           if (evt.status) status = evt.status
           if (evt.unchanged) {
             progressOut.className = 'wd-form-hint'
             progressOut.textContent = tr('settings.noMaterialsNeedUpdatingVector')
-            try { applyI18nDom(progressOut) } catch { /* ignore */ }
           } else {
             progressOut.className = 'wd-form-hint wd-ok-text'
             const recalc = Number(evt.embeddedNotes)
             progressOut.textContent = (tr('settings.vectorStoreUpdatedItemsChunks', { notes: (Number(evt.notes) || 0), chunks: (Number(evt.chunks) || 0), fmtSize: (fmtSize(Number(evt.bytes) || 0)), v: (Number.isFinite(recalc) && recalc >= 0 ? tr('settings.recalculated', { recalc: (recalc) }) : '') }))
-            try { applyI18nDom(progressOut) } catch { /* ignore */ }
           }
         } else if (evt.type === 'cancelled') {
           finished = true
           progressOut.className = 'wd-form-hint'
           progressOut.textContent = tr('settings.indexBuildingStoppedExistingVector')
-          try { applyI18nDom(progressOut) } catch { /* ignore */ }
         } else if (evt.type === 'error') {
           finished = true
           progressOut.className = 'wd-form-hint wd-err-text'
           progressOut.textContent = tr('settings.buildFailed', { evt: ((evt.error || tr('settings.unknownError'))) })
-          try { applyI18nDom(progressOut) } catch { /* ignore */ }
         }
       })
       if (!finished && !controller.signal.aborted) {
         progressOut.className = 'wd-form-hint wd-err-text'
         progressOut.textContent = tr('settings.buildInterruptedNoCompletionConfirmation')
-        try { applyI18nDom(progressOut) } catch { /* ignore */ }
       }
     } catch (e) {
       if (controller && controller.signal.aborted) {
         progressOut.className = 'wd-form-hint'
         progressOut.textContent = tr('settings.indexBuildingStoppedExistingVector')
-        try { applyI18nDom(progressOut) } catch { /* ignore */ }
       } else {
         progressOut.className = 'wd-form-hint wd-err-text'
         progressOut.textContent = tr('settings.buildFailed2', { e: (((e && e.message) || tr('settings.unknownError'))) })
-        try { applyI18nDom(progressOut) } catch { /* ignore */ }
       }
     }
     const wasAborted = !!(controller && controller.signal.aborted)
@@ -168,7 +158,6 @@ function buildProjectEmbeddingPanel() {
     cancelBtn.disabled = true
     progressOut.className = 'wd-form-hint'
     progressOut.textContent = tr('settings.stoppingIndexBuild')
-    try { applyI18nDom(progressOut) } catch { /* ignore */ }
     try { controller.abort() } catch { /* ignore */ }
   })
 
@@ -187,14 +176,12 @@ function buildProjectEmbeddingPanel() {
       const r = await api(`/projects/${proj.id}/embedding`, { method: 'DELETE' })
       progressOut.className = 'wd-form-hint'
       progressOut.textContent = (r && r.removed ? (tr('settings.vectorStoreDeletedFreed', { fmtSize: (fmtSize(Number(r.bytes) || 0)) })) : (tr('settings.vectorStoreDidNotExist')))
-      try { applyI18nDom(progressOut) } catch { /* ignore */ }
       deleteInFlight = false
       await loadStatus()
     } catch (e) {
       deleteInFlight = false
       progressOut.className = 'wd-form-hint wd-err-text'
       progressOut.textContent = tr('settings.deleteFailed', { e: (((e && e.message) || tr('settings.unknownError'))) })
-      try { applyI18nDom(progressOut) } catch { /* ignore */ }
       paint()
     }
   })

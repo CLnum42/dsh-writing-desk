@@ -172,11 +172,9 @@
         if (!S.transient.libFilterPopEl) return
         body.innerHTML = ''
         try { foot.innerHTML = ''; renderBody(body, refresh, foot) } catch (err) { body.appendChild(h('div', { class: 'wd-faint' }, String((err && err.message) || err))) }
-        try { applyI18nDom(body); applyI18nDom(foot) } catch { /* ignore */ }
       }
       refresh()
       document.body.appendChild(pop)
-      applyI18nDom(pop)
       if (anchor) anchor.setAttribute('aria-expanded', 'true')
       // 定位：筛选按钮正下方右对齐，不超出视口；下方放不下时翻到按钮上方
       try {

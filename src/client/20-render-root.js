@@ -110,7 +110,6 @@
         host.innerHTML = ''
         built = build()
         appendChildren(host, [built])
-        applyI18nDom(host)
       } catch (e) {
         host.innerHTML = ''
         host.appendChild(h('div', { class: 'wd-loading' }, tr('shell.renderError', { msg: e && e.message ? e.message : String(e) })))
@@ -137,8 +136,6 @@
               if (typeof tb.relayout === 'function') tb.relayout()
             }
             if (pr.entry.mode !== 'body' && pr.entry.mode !== 'subtree' && typeof pr.entry.paint === 'function') pr.entry.paint()
-            // 保留的编辑器整块挂回发生在根节点翻译之后，这里补译一次，避免英文界面残留中文提示
-            try { applyI18nDom(pr.wrap) } catch { /* ignore */ }
             if (pr.hadFocus && pr.entry.handle.focus) pr.entry.handle.focus()
           } catch { /* 移植失败则退回正常重建 */ }
         } else {
@@ -241,7 +238,6 @@
           rootEl.innerHTML = ''
           const gateApp = h('div', { class: 'wd-app wd-app-gate', tabindex: '-1' }, renderLocationGate(locGate))
           applyAppearance(gateApp)
-          applyI18nDom(gateApp)
           rootEl.appendChild(gateApp)
           applyShellOverlayDom()
         } catch (e) {
@@ -277,7 +273,6 @@
           (S.transient.ready && !S.transient.initError) ? renderAssistantWorkspaceLayer() : null,
         )
         applyAppearance(app)
-        applyI18nDom(app)
         rootEl.appendChild(app)
         applyShellOverlayDom()
         { try { focusApplyDom() } catch { /* ignore */ } }

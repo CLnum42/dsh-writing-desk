@@ -186,7 +186,6 @@ async function mountRichChapterEditor(chapter, host, opts = {}) {
       if (titleInput) {
         mountEl.insertBefore(titleInput, mountEl.firstChild)
         // 编辑器异步挂载发生在根节点翻译之后，标题框补译一次，避免英文界面占位符残留中文
-        try { applyI18nDom(titleInput) } catch { /* ignore */ }
         // 标题插到正文前以后，空态占位需要按新的正文起点重新定位
         try { handle.syncEmpty() } catch { /* ignore */ }
       }

@@ -338,7 +338,6 @@ function buildRichCommandToolbar(target, paintRef, extraClass, ariaLabel, opts) 
   // 在第一次测量完成前，菜单仍可打开（overflowed 为空，只列固定项）
   void overflowReady
   // 工具条可能在语言切换之后创建（或被保留编辑器挂回而未再经过根节点翻译），这里自译一次
-  try { applyI18nDom(bar) } catch { /* ignore */ }
   return { el: bar, paint, relayout }
 }
 
