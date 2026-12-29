@@ -180,7 +180,13 @@
         const title = !emptyScoped ? tr('lib.library.noMatchingNotes')
           : scope === 'unused' ? tr('board.noUnlinkedNotes')
             : scope === 'chapter' ? tr('board.noNotesLinkedThisSection') : tr('lib.library.noMatchingNotes')
-        const hint = scope === 'chapter' && emptyScoped ? tr('board.allDragNotesOntoSection') : undefined
+        let hint = scope === 'chapter' && emptyScoped ? tr('board.allDragNotesOntoSection') : undefined
+        // 开启「未整理不进正文候选」后，收件箱笔记被隐藏不是搜索无结果，要明确告诉用户先标为已整理
+        if (!hint && scope === 'all' && emptyScoped && writingHideInboxEnabled()) {
+          const keptIds = boardNoteKeptIds()
+          const hiddenInbox = authorNotes().filter(n => noteInInbox(n) && !(keptIds && keptIds.has(n.id))).length
+          if (hiddenInbox > 0) hint = tr('board.inboxNotesHiddenUntilProcessed', { n: hiddenInbox })
+        }
         return emptyState({ icon, title, hint })
       }
       // 同一来源连续出现时，后续卡片不再重复来源行（与 ① 素材清单同一套去重口径）

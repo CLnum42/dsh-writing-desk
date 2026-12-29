@@ -365,7 +365,7 @@ function boardPlanBuildChrome(hit, sections) {
     aiwBtn,
     primaryBtn,
   )
-  const wordEl = h('span', { class: 'wd-draft-words' }, tr('board.words', { n: 0 }))
+  const wordEl = h('span', { class: 'wd-draft-words' }, writingCountText('boardWords', { n: 0 }))
   const noteEl = h('span', { class: 'wd-plan-foot-note' }, tr('board.notes', { n: 0 }))
   const foot = h('div', { class: 'wd-editor-foot wd-plan-foot' },
     wordEl,
@@ -399,7 +399,7 @@ function boardPlanPaintChrome() {
       words += (richDocWordCount(docObj))
       for (const id of boardPlanRefIdsFromDoc(docObj)) { if (!seenNotes.has(id)) { seenNotes.add(id); notes++ } }
     }
-    if (chrome.wordEl) chrome.wordEl.textContent = tr('board.words', { n: words })
+    if (chrome.wordEl) chrome.wordEl.textContent = writingCountText('boardWords', { n: words })
     if (chrome.noteEl) chrome.noteEl.textContent = tr('board.notes', { n: notes })
   } catch { /* ignore */ }
 }

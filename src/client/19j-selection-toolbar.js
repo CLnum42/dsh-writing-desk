@@ -397,7 +397,7 @@
       const selNodeHit = isChapter ? findChapter(S.data.outline || [], sel.chapterId) : null
       const selNode = selNodeHit ? selNodeHit.node : (isChapter && currentDraftRoot() ? currentDraftRoot().node : null)
       const nodes = [
-        h('span', { class: 'wd-selbar-count', title: tr('editor.selectedPreviewTitle', { text: sel.text.replace(/\s+/g, ' ').trim().slice(0, 24) }) }, tr('editor.selectedWordsCount', { n: countWords(sel.text) })),
+        h('span', { class: 'wd-selbar-count', title: tr('editor.selectedPreviewTitle', { text: sel.text.replace(/\s+/g, ' ').trim().slice(0, 24) }) }, writingCountText('selectedCount', { n: countWords(sel.text) })),
       ]
       if (isChapter) {
         nodes.push(

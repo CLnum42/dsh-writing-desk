@@ -54,6 +54,20 @@ const zipImg = docxImg.toString('utf8')
 check('DOCX 图片图题：写入 media、关系与 drawing', zipImg.includes('word/media/image1.png') && zipImg.includes('rIdImg1') && zipImg.includes('<w:drawing>') && zipImg.includes('图 1　研究框架'))
 const mdMissing = buildMarkdown({ docTitle: '测试书', chapters: imgChapters, formatted: imgFormatted, references: [], noteStyle: 'footnote', images: new Map() })
 check('图片缺失时退化导出图题', mdMissing.includes('**图 1**　研究框架'))
+// Q-02 / Q-03：英文写作项目的导出结构文案、图表题注、目录与占位提示随写作语言切换
+{
+  const enChapters = [{ id: 'e1', title: 'Introduction', draft: '', comments: [] }]
+  const enFormatted = new Map([['e1', 'As shown in [[xref:e1|Section 1]].\n\n[[tablecap:t1|Sample]]\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n\n[[tablenote:t1|Source: author.]]\n\n[[figure:f1|model|Model framework]]\n\nFootnote text[^1].']])
+  const enMd = buildMarkdown({ docTitle: 'English Project: Subtitle', chapters: enChapters, formatted: enFormatted, references: ['Reference entry'], noteStyle: 'footnote', language: 'en', frontMatter: { abstract: 'Abstract text', keywords: 'one; two', keywordsLabel: 'Keywords' } })
+  check('Q-02 英文项目 Markdown：References 标题与英文摘要/关键词分隔符', enMd.includes('# References') && enMd.includes('**Abstract**: Abstract text') && enMd.includes('**Keywords**: one; two') && !enMd.includes('参考文献'), enMd.slice(0, 400))
+  check('Q-03 英文项目 Markdown：图表题注 / 表注 / 交叉引用用英文', enMd.includes('**Table 1**  Sample') && enMd.includes('Note: Source: author.') && enMd.includes('**Figure 1**  Model framework') && enMd.includes('(see Section 1)'), enMd)
+  const enDocx = buildDocx({ title: 'English Project', docTitle: 'English Project: Subtitle', chapters: enChapters, formatted: enFormatted, references: ['Reference entry'], noteStyle: 'footnote', images: new Map(), layout: { toc: true }, language: 'en', frontMatter: { abstract: 'Abstract text', keywords: 'one; two' } }).toString('utf8')
+  check('Q-02 英文项目 DOCX：Contents / 英文更新域提示 / References / Abstract / Keywords', enDocx.includes('Contents') && enDocx.includes('Right-click here in Word') && enDocx.includes('References') && enDocx.includes('>Abstract<') && enDocx.includes('Abstract text') && enDocx.includes('Keywords: one; two') && !enDocx.includes('参考文献') && !enDocx.includes('更新域') && !enDocx.includes('目录'), enDocx.slice(0, 400))
+  check('Q-03 英文项目 DOCX：表题 / 表注 / 图题用英文', enDocx.includes('Table 1') && enDocx.includes('Note: Source: author.') && enDocx.includes('Figure 1') && !enDocx.includes('注：') && !enDocx.includes('表 1'), enDocx.slice(0, 400))
+  // 中文项目默认行为保持不变
+  const zhMd = buildMarkdown({ docTitle: '中文项目：副标题', chapters: [{ id: 'z1', title: '导论', draft: '', comments: [] }], formatted: new Map([['z1', '[[tablecap:t1|样本]]']]), references: ['[1] 文献'], noteStyle: 'footnote' })
+  check('Q-02/03 中文项目默认仍用参考文献 / 表 / 表注', zhMd.includes('# 参考文献') && zhMd.includes('**表 1**　样本') && !zhMd.includes('Table 1'), zhMd)
+}
 const imgEmptyCapFmt = new Map([['c1', '[[figure:fig_pic|||f_pic]]']])
 const docxEmptyCap = buildDocx({ title: '测试书', docTitle: '测试书', chapters: imgChapters, formatted: imgEmptyCapFmt, references: [], noteStyle: 'footnote', images }).toString('utf8')
 check('DOCX 空图题图片：内嵌图片、自动编号且不残留占位标记', docxEmptyCap.includes('word/media/image1.png') && docxEmptyCap.includes('<w:drawing>') && docxEmptyCap.includes('图 1') && !docxEmptyCap.includes('@@WD_FIGURE'), docxEmptyCap.slice(0, 200))

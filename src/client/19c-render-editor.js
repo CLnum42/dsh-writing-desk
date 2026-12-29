@@ -24,7 +24,7 @@
       const row = document.querySelector('.wd-node-row.active')
       if (row) {
         const rw = row.querySelector('.wd-node-words')
-        if (rw) rw.textContent = (words ? (tr('outline.words', { words: (words) })) : '')
+        if (rw) rw.textContent = (words ? (writingCountText('short', { words: (words) })) : '')
       }
       // 引用检查与全稿字数要扫整棵大纲：每键都算太贵，改成防抖（第 17 章：写作时每次击键不该重算全稿）
       scheduleHeavyMeta()
@@ -278,7 +278,7 @@
               return h('button', { class: 'wd-chapter-card', onClick: () => { S.ui.selectedChapterId = x.node.id; S.transient.sel = null; refreshChapterView(); setTimeout(focusSelectedChapter, 20) } },
                 statusDot(x.node),
                 h('span', { class: 't' }, x.node.title || tr('lib.material.untitledSection')),
-                h('span', { class: 'wd-faint' }, tr('editor.wordsCountShort', { n: chapterWords(x.node) })),
+                h('span', { class: 'wd-faint' }, writingCountText('editorShort', { n: chapterWords(x.node) })),
               )
             }),
           ),

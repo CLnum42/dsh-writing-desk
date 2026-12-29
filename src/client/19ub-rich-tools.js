@@ -332,10 +332,10 @@ function openChapterHistoryModal(chapterId) {
     restore: restoreChapterHistoryRequest,
     entryTitle: entry => entry.title || tr('lib.material.untitledSection'),
     detailTitle: (data, entry) => entry.title || tr('lib.material.untitledSection'),
-    listMeta: entry => (entry.wordCount != null ? tr('editor.metaWordsSuffix', { n: entry.wordCount }) : ''),
+    listMeta: entry => (entry.wordCount != null ? writingCountText('metaSuffix', { n: entry.wordCount }) : ''),
     detailMeta: (data, entry) => {
       const cc = Array.isArray(data.comments) ? data.comments.length : 0
-      return (entry.wordCount != null ? tr('editor.metaWordsSuffix', { n: entry.wordCount }) : '') + (cc ? tr('editor.metaCommentsSuffix', { n: cc }) : '')
+      return (entry.wordCount != null ? writingCountText('metaSuffix', { n: entry.wordCount }) : '') + (cc ? tr('editor.metaCommentsSuffix', { n: cc }) : '')
     },
     detailBody: data => data.draft != null && data.draft !== '' ? data.draft : (() => { try { return data.doc ? richDocToMarkdown(data.doc) : '' } catch { return '' } })(),
     onRestored: (r, entry, pid) => {

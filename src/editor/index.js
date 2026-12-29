@@ -190,7 +190,7 @@ function richEditorBlankClick(view, event) {
   return false
 }
 
-export function createRichEditor({ mount, doc, readOnly = false, ariaLabel = '', focusKey = 'lib-detail-content', placeholder = '', onChange, onSelectionChange, onSave, onEscape, onFocus, onBlur, onPasteImage, onPasted, onPasteError, onPasteStart, onMathEdit, onNoteRefClick, onChatRefClick, onAnnoRefClick, onCitationClick, onXrefClick, noteZotero, smartQuotes }) {
+export function createRichEditor({ mount, doc, readOnly = false, ariaLabel = '', focusKey = 'lib-detail-content', placeholder = '', writingLanguage = 'zh', onChange, onSelectionChange, onSave, onEscape, onFocus, onBlur, onPasteImage, onPasted, onPasteError, onPasteStart, onMathEdit, onNoteRefClick, onChatRefClick, onAnnoRefClick, onCitationClick, onXrefClick, noteZotero, smartQuotes }) {
   const initial = docFromJSON(doc)
   const noteZHolder = noteZotero ? { data: null } : null
   const pluginOpts = { onSave, onEscape, onPasteImage, onPasted, onPasteError, onPasteStart, noteZotero, noteZHolder, smartQuotes }
@@ -222,7 +222,7 @@ export function createRichEditor({ mount, doc, readOnly = false, ariaLabel = '',
       'aria-multiline': 'true',
       'aria-label': ariaLabel || etr('rich.ed.ariaNoteBody', null, '笔记正文'),
       spellcheck: 'false',
-      'data-focus-key': focusKey,
+      'data-focus-key': focusKey, 'data-writing-lang': writingLanguage === 'en' ? 'en' : 'zh',
     },
     dispatchTransaction(tr) {
       const next = view.state.apply(tr)

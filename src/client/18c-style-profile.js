@@ -498,13 +498,31 @@
       }
     }
 
+    function wordPreviewInlineNodes(text) {
+      const src = String(text || ''), out = [], re = /\[(\^\d{1,4})\]|\*\*([^*\n]+)\*\*|__([^_\n]+)__|\*([^*\n]+)\*|`([^`\n]+)`|~~([^~\n]+)~~|\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g
+      let last = 0, m
+      while ((m = re.exec(src))) {
+        if (m.index > last) out.push(src.slice(last, m.index))
+        if (m[1] !== undefined) out.push(h('sup', { style: { fontSize: '0.72em', lineHeight: '0', verticalAlign: 'super' } }, m[1].slice(1)))
+        else if (m[2] !== undefined) out.push(h('strong', null, m[2]))
+        else if (m[3] !== undefined) out.push(h('strong', null, m[3]))
+        else if (m[4] !== undefined) out.push(h('em', null, m[4]))
+        else if (m[5] !== undefined) out.push(h('code', { style: { fontFamily: 'Consolas, monospace', fontSize: '0.92em' } }, m[5]))
+        else if (m[6] !== undefined) out.push(h('del', null, m[6]))
+        else if (m[7] !== undefined) out.push(h('a', { href: m[8], target: '_blank', rel: 'noreferrer', style: { color: 'inherit' } }, m[7]))
+        last = re.lastIndex
+      }
+      if (last < src.length) out.push(src.slice(last))
+      return out
+    }
+
     function renderWordPreviewBlock(blk, tk, tokens) {
       if (blk.type === 'h') {
         const lvl = Math.max(1, Math.min(6, Number(blk.level) || 1))
-        return h('h' + Math.min(6, lvl), { style: tk.headingStyle(lvl) }, blk.text || '')
+        return h('h' + Math.min(6, lvl), { style: tk.headingStyle(lvl) }, ...wordPreviewInlineNodes(blk.text || ''))
       }
-      if (blk.type === 'li') return h('div', { style: { paddingLeft: '1.6em', textIndent: '-1.2em', margin: '2px 0' } }, `${blk.ordered ? (blk.index || 1) + '.' : '•'} ${blk.text || ''}`)
-      if (blk.type === 'quote') return h('blockquote', { style: { margin: '8px 0', padding: '2px 12px', borderLeft: '3px solid #bbb', color: '#333' } }, blk.text || '')
+      if (blk.type === 'li') return h('div', { style: { paddingLeft: '1.6em', textIndent: '-1.2em', margin: '2px 0' } }, `${blk.ordered ? (blk.index || 1) + '.' : '•'} `, ...wordPreviewInlineNodes(blk.text || ''))
+      if (blk.type === 'quote') return h('blockquote', { style: { margin: '8px 0', padding: '2px 12px', borderLeft: '3px solid #bbb', color: '#333' } }, ...wordPreviewInlineNodes(blk.text || ''))
       if (blk.type === 'code') return h('pre', { style: { fontFamily: 'Consolas, monospace', fontSize: '11px', background: '#f5f5f5', padding: '8px', borderRadius: '4px', whiteSpace: 'pre-wrap' } }, blk.text || '')
       if (blk.type === 'table') {
         const rows = Array.isArray(blk.rows) ? blk.rows : []
@@ -517,11 +535,11 @@
               borderBottom: three && ri === 0 ? '1px solid #111' : undefined,
               background: three ? 'transparent' : (ri === 0 ? '#f2f2f2' : undefined),
             },
-          }, c || '')))),
+          }, ...wordPreviewInlineNodes(c || ''))))),
         )
       }
       const indent = tokens.body.firstLineIndentChars > 0 ? { textIndent: `${tokens.body.firstLineIndentChars}em` } : {}
-      return h('p', { style: { margin: '0 0 0.45em', textAlign: tokens.body.align === 'left' ? 'left' : 'justify', ...indent, whiteSpace: 'pre-wrap' } }, blk.text || '')
+      return h('p', { style: { margin: '0 0 0.45em', textAlign: tokens.body.align === 'left' ? 'left' : 'justify', ...indent, whiteSpace: 'pre-wrap' } }, ...wordPreviewInlineNodes(blk.text || ''))
     }
 
     function renderWordLayoutPreviewContent(result) {
@@ -530,10 +548,16 @@
       const warnings = Array.isArray(result.warnings) ? result.warnings : []
       const issues = result.issues || {}
       const issueLine = tr('review.checksLineWithProfile', { block: issues.block || 0, warn: issues.warn || 0, info: issues.info || 0 })
+      const issueBtn = h('button', {
+        class: 'wd-linkbtn', type: 'button', dataset: { wpViewChecks: '1' },
+        title: tr('review.viewCheckDetails'), style: { font: 'inherit', padding: '0' },
+        onClick: () => openAcademicChecksModal('all'),
+      }, `${issueLine} · ${tr('review.viewCheckDetails')}`)
       const head = h('div', { class: 'wd-wp-head' },
         h('div', null,
           h('b', null, tr('review.wordPreviewTitle', { name: styleProfileDisplayName({ name: result.profileName || (result.profile && result.profile.name) || '' }, tr('review.currentStyleProfileName')) })),
-          ' · ' + tr('review.wordPreviewMeta', { chapters: result.chapterCount || 0, refs: result.referenceCount || 0, issues: issueLine }),
+          ' · ' + tr('review.wordPreviewMetaChaptersRefs', { chapters: result.chapterCount || 0, refs: result.referenceCount || 0 }) + ' · ',
+          issueBtn,
         ),
         h('div', { class: 'wd-wp-hint' }, tr('review.approximatePreviewPaginationTableWrapping')),
       )
@@ -545,10 +569,14 @@
           tokens.lineNumbers ? h('div', { class: 'wd-wp-linenums', style: { fontSize: tk.ptPx(9) + 'px' } }, '1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12') : null,
           result.frontMatter && !(result.frontMatter.anonymize) ? h('div', { style: { marginBottom: '16px', paddingBottom: '10px', borderBottom: '1px solid #ddd' } },
             result.frontMatter.author ? h('div', { style: { textAlign: 'center', marginBottom: '4px' } }, result.frontMatter.author + (result.frontMatter.affiliation ? ' · ' + result.frontMatter.affiliation : '')) : null,
-            result.frontMatter.abstract ? h('p', { style: { margin: '6px 0', fontSize: '0.92em' } }, tr('review.fieldColonLine', { label: result.frontMatter.abstractLabel || defaultFrontMatterLabel('abstract'), text: result.frontMatter.abstract })) : null,
-            result.frontMatter.keywords ? h('p', { style: { margin: '4px 0', fontSize: '0.92em' } }, tr('review.fieldColonLine', { label: result.frontMatter.keywordsLabel || defaultFrontMatterLabel('keywords'), text: result.frontMatter.keywords })) : null,
+            result.frontMatter.abstract ? h('p', { style: { margin: '6px 0', fontSize: '0.92em' } }, result.language === 'en' ? `${result.frontMatter.abstractLabel || 'Abstract'}: ` : tr('review.fieldColonLine', { label: result.frontMatter.abstractLabel || defaultFrontMatterLabel('abstract'), text: '' }), result.frontMatter.abstract) : null,
+            result.frontMatter.keywords ? h('p', { style: { margin: '4px 0', fontSize: '0.92em' } }, result.language === 'en' ? `${result.frontMatter.keywordsLabel || 'Keywords'}: ` : tr('review.fieldColonLine', { label: result.frontMatter.keywordsLabel || defaultFrontMatterLabel('keywords'), text: '' }), result.frontMatter.keywords) : null,
           ) : null,
           ...(Array.isArray(result.blocks) ? result.blocks : []).map(b => renderWordPreviewBlock(b, tk, tokens)),
+          (Array.isArray(result.previewNotes) && result.previewNotes.length) ? h('div', { class: 'wd-wp-notes', style: { marginTop: '16px', paddingTop: '8px', borderTop: '1px solid #ddd', fontSize: '0.86em', color: '#333' } },
+            h('div', { style: { fontWeight: 600, marginBottom: '4px' } }, tr('review.wordPreviewNotes')),
+            ...result.previewNotes.map(n => h('div', { style: { margin: '2px 0' } }, `${n.id}. `, ...wordPreviewInlineNodes(n.body || ''))),
+          ) : null,
           tokens.toc ? h('div', { style: { margin: '14px 0', padding: '8px 10px', border: '1px dashed #bbb', fontSize: '0.9em', color: '#555' } }, tr('review.autoTOCFieldRightClick')) : null,
           h('div', { style: { marginTop: '18px', paddingTop: '6px', borderTop: '1px solid #ccc', fontSize: '0.85em', color: '#555', textAlign: 'center' } }, tr('review.pageFooterNumber')),
         ),

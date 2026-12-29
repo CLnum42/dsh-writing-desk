@@ -213,7 +213,12 @@ export function openCaptionEditor(view, pos, opts = {}) {
   const oldCaption = String(node.attrs && node.attrs[attrName] || '')
   const tableOffset = kind === 'table_caption' ? captionTableOffset(view) : 0
   const seq = captionSeq(view, pos, kind) + tableOffset
-  const prefixText = kind === 'table_note' ? etr('rich.ed.tableNoteLabel', null, '注：') : (kind === 'figure' ? etr('rich.ed.figNumPrefix', { n: seq }, `图 ${seq}\u3000`) : etr('rich.ed.tblNumPrefix', { n: seq }, `表 ${seq}\u3000`))
+  const writingEn = !!(view && view.dom && view.dom.getAttribute && view.dom.getAttribute('data-writing-lang') === 'en')
+  const prefixText = kind === 'table_note'
+    ? (writingEn ? 'Note: ' : '注：')
+    : (kind === 'figure'
+      ? (writingEn ? `Figure ${seq}  ` : `图 ${seq}\u3000`)
+      : (writingEn ? `Table ${seq}  ` : `表 ${seq}\u3000`))
   const placeholder = kind === 'figure' ? etr('rich.ed.addFigureCaption', null, '点击添加图题') : (kind === 'table_note' ? etr('rich.ed.addTableNote', null, '点击添加表注') : etr('rich.ed.addTableCaption', null, '点击添加表题'))
   const kindClass = kind === 'figure' ? 'is-figure' : (kind === 'table_note' ? 'is-tablenote' : 'is-table')
 

@@ -40,6 +40,7 @@ export const EN_EXPORT_MESSAGES = {
   'export.exportWord': 'Export Word',
   'export.exportedMdDone': 'Exported Markdown{scope} ({refs, plural, one {# reference} other {# references}})',
   'export.exportedWordDone': 'Exported Word document{scope}',
+  'export.exportingSectionsAboutCharsReferences': 'Exporting {sections} sections · about {words} characters · {cited} references cited in the body (references are renumbered for the export scope).',
   'export.exportingSectionsAboutWordsReferences': 'Exporting {sections} sections · about {words} words · {cited} references cited in the body (references are renumbered for the export scope).',
   'export.failedReadFile': 'Failed to read file',
   'export.fontSpacingMarginsEtcFollow': 'Font, spacing, margins, etc. follow the export format; uncheck to use the old template.',
@@ -91,6 +92,7 @@ export const EN_EXPORT_MESSAGES = {
   'export.presetZhThesis': 'Chinese thesis',
   'export.previewFailedMsg': 'Preview failed: {error}',
   'export.previewMarkdown': 'Preview Markdown',
+  'export.previewNotDownloadedReferencesSectionsChars': 'Preview (not downloaded) · {file} · {refs} references · {chapters} sections · about {words} characters',
   'export.previewNotDownloadedReferencesSections': 'Preview (not downloaded) · {file} · {refs} references · {chapters} sections · about {words} words',
   'export.previewWordLayout': 'Preview Word layout',
   'export.scopeFullExport': 'Full manuscript export',
@@ -117,4 +119,5 @@ export const EN_EXPORT_MESSAGES = {
   'export.wordLayoutPreviewFailed': 'Word layout preview failed: ',
   'export.wordLayoutTemplateLegacy': 'Word layout template (legacy)',
   'export.words': '{n, plural, one {# word} other {# words}}',
+  'export.wordsChars': '{n, plural, one {# character} other {# characters}}',
 }

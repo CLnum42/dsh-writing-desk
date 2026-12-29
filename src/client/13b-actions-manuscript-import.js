@@ -70,7 +70,7 @@
           }
           try { refreshChapterView() } catch { /* ignore */ }
           const st = r.stats || {}
-          const parts = [tr('outline.manuscriptImportedCount', { n: r.imported || 0 }), tr('outline.words', { words: (st.words || 0) })]
+          const parts = [tr('outline.manuscriptImportedCount', { n: r.imported || 0 }), writingCountText('short', { words: (st.words || 0) })]
           if (st.notes) parts.push(tr('outline.manuscriptNotesConverted', { n: st.notes }))
           if (r.flattened) parts.push(tr('outline.manuscriptFlattened', { n: r.flattened }))
           toast(tr('outline.manuscriptImportDone', { parts: parts.join(' · ') }))

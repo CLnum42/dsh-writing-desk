@@ -389,7 +389,7 @@
           h('span', { class: 'wd-body-stat-meta' },
             statusDot(x.node),
             h('span', { class: 'wd-body-stat-s' }, st.key === 'dirty' ? tr('editor.changed') : st.label),
-            words ? h('span', { class: 'wd-body-stat-w' }, (tr('outline.words', { words: (words) }))) : null,
+            words ? h('span', { class: 'wd-body-stat-w' }, (writingCountText('short', { words: (words) }))) : null,
           ),
         )
       })
@@ -407,7 +407,7 @@
         : h('div', { class: 'wd-side-ok' }, ic('check', 12), h('span', null, tr('editor.citationCheckPassedNoReference')))
       const summary = h('div', { class: 'wd-side-summary' },
         h('div', { class: 'wd-side-summary-top' },
-          h('span', { class: 'wd-side-stat', title: target ? tr('editor.manuscriptWordsTargetWords') : tr('editor.manuscriptWordsTargetHiddenUnless') }, h('b', null, String(total)), (target ? (tr('editor.message') + (target) + tr('editor.words')) : (tr('editor.words')))),
+          h('span', { class: 'wd-side-stat', title: target ? tr('editor.manuscriptWordsTargetWords') : tr('editor.manuscriptWordsTargetHiddenUnless') }, h('b', null, String(total)), (target ? (tr('editor.message') + (target) + writingCountText('editorUnit')) : (writingCountText('editorUnit')))),
           h('span', { class: 'grow' }),
           h('span', { class: 'wd-side-stat-muted', title: tr('editor.countedAcrossAllOutlineNodes') }, (blank ? tr('editor.secTotalAndBlank', { total: flat.length, blank }) : tr('editor.secTotalAllFilled', { total: flat.length }))),
         ),
@@ -535,7 +535,7 @@
         ? emptyState({ compact: true, title: tr('editor.noSectionsYetBuildSections2') })
         : h('div', { class: 'wd-arg-list' }, (rows.map(r => {
             const meta = []
-            meta.push(r.words ? tr('outline.words', { words: (r.words) }) : tr('editor.noBodyText'))
+            meta.push(r.words ? writingCountText('short', { words: (r.words) }) : tr('editor.noBodyText'))
             meta.push(tr('editor.metaCitesCount', { n: r.cites }))
             if (r.figures || r.tables) meta.push(`${r.figures ? '图 ' + r.figures : ''}${r.figures && r.tables ? ' · ' : ''}${r.tables ? '表 ' + r.tables : ''}`)
             return h('button', {

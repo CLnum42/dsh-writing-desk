@@ -315,6 +315,19 @@ check('循环结构不抛异常（深度保护）', survived)
   check('APA 前缀 / 后缀写在圆括号内', formatCitationPreview('A1', { styleKey: 'apa', refs, numbers, prefix: '参见 ', suffix: '，转引', locator: '12-15' }) === '(参见 王宁, 2020, pp. 12-15，转引)', formatCitationPreview('A1', { styleKey: 'apa', refs, numbers, prefix: '参见 ', suffix: '，转引', locator: '12-15' }))
   check('GB/T 页码范围紧跟方括号（[1]12-15）', formatCitationPreview('A1', { styleKey: 'gb7714', refs, numbers, locator: '12-15' }) === '[1]12-15', formatCitationPreview('A1', { styleKey: 'gb7714', refs, numbers, locator: '12-15' }))
   check('GB/T 前后文字保持在方括号外', formatCitationPreview('A1', { styleKey: 'gb7714', refs, numbers, prefix: '参见', suffix: '。', locator: '12-15' }) === '参见[1]12-15。', formatCitationPreview('A1', { styleKey: 'gb7714', refs, numbers, prefix: '参见', suffix: '。', locator: '12-15' }))
+  // Q-01：APA 7 文内引用只显示姓；3 人及以上 et al.，不夹带名；与写作语言一致
+  const enRefs = [
+    { key: 'W', title: 'A', creators: [{ lastName: 'Marcia A. Winter', firstName: '' }], date: '2010' },
+    { key: 'K', title: 'B', creators: [{ lastName: 'Ackerman', firstName: 'Brian P.' }, { lastName: 'Lee', firstName: 'C.' }, { lastName: 'Zhou', firstName: 'D.' }], date: '1999' },
+    { key: 'T', title: 'C', creators: [{ lastName: 'Smith', firstName: 'J.' }, { lastName: 'Brown', firstName: 'K.' }], date: '2018' },
+    { key: 'N', title: 'D', creators: [], date: '' },
+  ]
+  const enNums = new Map([['W', 1], ['K', 2], ['T', 3], ['N', 4]])
+  check('Q-01 APA 7 英文项目：单作者含全名 lastName 只取姓', formatCitationPreview('W', { styleKey: 'apa', language: 'en', refs: enRefs, numbers: enNums }) === '(Winter, 2010)', formatCitationPreview('W', { styleKey: 'apa', language: 'en', refs: enRefs, numbers: enNums }))
+  check('Q-01 APA 7 英文项目：3 人及以上用 et al. 且不夹名', formatCitationPreview('K', { styleKey: 'apa', language: 'en', refs: enRefs, numbers: enNums }) === '(Ackerman et al., 1999)', formatCitationPreview('K', { styleKey: 'apa', language: 'en', refs: enRefs, numbers: enNums }))
+  check('Q-01 APA 7 英文项目：2 人用 & 连接', formatCitationPreview('T', { styleKey: 'apa', language: 'en', refs: enRefs, numbers: enNums }) === '(Smith & Brown, 2018)', formatCitationPreview('T', { styleKey: 'apa', language: 'en', refs: enRefs, numbers: enNums }))
+  check('Q-01 APA 英文项目：无作者用 Anon.，中文项目保持佚名', formatCitationPreview('N', { styleKey: 'apa', language: 'en', refs: enRefs, numbers: enNums }) === '(Anon., n.d.)' && formatCitationPreview('N', { styleKey: 'apa', language: 'zh', refs: enRefs, numbers: enNums }) === '(佚名, n.d.)', [formatCitationPreview('N', { styleKey: 'apa', language: 'en', refs: enRefs, numbers: enNums }), formatCitationPreview('N', { styleKey: 'apa', language: 'zh', refs: enRefs, numbers: enNums })])
+  check('Q-10 版本对比引用标记可读渲染：APA 英文夹注不带内部 key', formatCitationMarkersInText('见[[cite:W]]。', { styleKey: 'apa', language: 'en', refs: enRefs, numbers: enNums }) === '见(Winter, 2010)。', formatCitationMarkersInText('见[[cite:W]]。', { styleKey: 'apa', language: 'en', refs: enRefs, numbers: enNums }))
   check('formatCitationLocator 纯文字定位不改变', formatCitationLocator('chap. 2', 'apa') === 'chap. 2')
   const raw = buildCitationRaw(['A1'], '参见 ', '，转引', '12-15')
   const parts = citationMarkerParts(raw)

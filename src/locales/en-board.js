@@ -151,4 +151,6 @@ export const EN_BOARD_MESSAGES = {
   'board.usedSections': 'Used in {n, plural, one {# section} other {# sections}}',
   'board.wholeProject': 'Whole project',
   'board.words': '{n, plural, one {# word} other {# words}}',
+  'board.wordsChars': '{n, plural, one {# character} other {# characters}}',
+  'board.inboxNotesHiddenUntilProcessed': '{n, plural, one {# inbox note is} other {# inbox notes are}} not marked as organized yet. Mark them as organized under ① Materials to make them available here.',
 }

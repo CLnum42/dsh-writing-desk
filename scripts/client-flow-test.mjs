@@ -1844,7 +1844,7 @@ const factorySrc = `
     openNoteHistoryModal, openChapterHistoryModal, refreshBackupHealth,
     openSettingsPanel, showSettingsPanel, gitSyncMessage, openCommitDialog,
     openVersionCompare, openVersionMetaDialog,
-    openExportModal, openImportPreview, analyzeImportFile,
+    openExportModal, openImportPreview, analyzeImportFile, openImportCenter, wordPreviewInlineNodes, renderWordLayoutPreviewContent, writingCountText, writingCountTextFor, writingLanguageIsEnglish,
     applyPreview, runSectionAudit, diffDisplayTokens, citationDeltaStats, previewSelectionStale, aiwTargetAvailability,
     activeRichBodyEntry, syncRichToolbarForChapter, paintUnifiedBodyRichToolbar,
     previewContextInfo, aiChapterContextInfo, previewCountLabel, citationKeyCounts, closeMenus, buildRichSelBar, syncRichSelectionBar,
@@ -11652,7 +11652,7 @@ function cardsBeforeProjects(home) {
   const directCard = directHome.querySelector('.wd-proj-card') || directHome.querySelector('[data-project-card]')
   const directCardText = directCard ? textOf(directCard) : textOf(directHome)
   check('英文直出：不经 DOM 补丁直接渲染首页，项目卡节数/字数/文献数与菜单无中文残留（项目名除外）',
-    directCardText.includes('sections') && directCardText.includes('words') && directCardText.includes('25') && !/[\u4e00-\u9fff]/.test(directCardText.replace(/Proj/g, '')),
+    directCardText.includes('sections') && directCardText.includes('characters') && directCardText.includes('25') && !/[\u4e00-\u9fff]/.test(directCardText.replace(/Proj/g, '')),
     directCardText.slice(0, 200))
 
   client.openNewProjectModal()
@@ -14577,6 +14577,185 @@ function cardsBeforeProjects(home) {
   client.setLocale('zh-CN')
   S.data.project = prevProject
   S.data.outline = prevOutline
+}
+
+/* ── 2026-12-29 实机测试修复回归（Q-03/Q-04/Q-05/Q-06/Q-07/Q-11/Q-12） ── */
+{
+  client.setRoot(host)
+  const prevLocaleQ = client.getLocale()
+  client.setLocale('zh-CN')
+  const prevProjectQ = S.data.project
+  const prevOutlineQ = JSON.parse(JSON.stringify(S.data.outline || []))
+  const prevModeQ = S.ui.mode, prevSelQ = S.ui.selectedChapterId, prevMatQ = S.ui.matTab, prevViewQ = S.ui.view
+  S.ui.view = 'project'; S.transient.ready = true
+
+  // Q-03：写作语言写入根节点，供图表题注等 CSS 随写作语言切换；编辑器题注按 data-writing-lang 输出
+  S.data.project = { ...(prevProjectQ || { id: 'p1', name: 'Q 回归' }), language: 'en' }
+  client.render(); await sleep(10)
+  const langEn = host.getAttribute('data-writing-lang')
+  S.data.project = { ...S.data.project, language: 'zh' }
+  client.render(); await sleep(10)
+  const langZh = host.getAttribute('data-writing-lang')
+  const capSrc = readEditorSource(root)
+  check('Q-03 根节点 data-writing-lang 随项目写作语言切换（en / zh），题注编辑按该属性输出 Figure/Table/Note',
+    langEn === 'en' && langZh === 'zh' && capSrc.includes("getAttribute('data-writing-lang') === 'en'") && capSrc.includes('Figure ${seq}') && capSrc.includes('Table ${seq}') && !/etr\('rich\.ed\.figNumPrefix'/.test(capSrc),
+    { langEn, langZh })
+
+  // Q-05：写作字数单位随写作语言（中文项目用字/characters，英文项目用词/words），并随界面语言本地化
+  S.data.project = { ...S.data.project, language: 'zh' }
+  const cntZh = client.writingCountText('short', { words: 123 })
+  const cntZhMeta = client.writingCountText('metaSuffix', { n: 12 })
+  client.setLocale('en')
+  const cntZhEnUi = client.writingCountText('short', { words: 123 })
+  S.data.project = { ...S.data.project, language: 'en' }
+  const cntEnEnUi = client.writingCountText('short', { words: 123 })
+  const cntEnMetaEnUi = client.writingCountText('metaSuffix', { n: 12 })
+  client.setLocale('zh-CN')
+  const cntEn = client.writingCountText('short', { words: 123 })
+  const cntEnMeta = client.writingCountText('metaSuffix', { n: 12 })
+  S.data.project = { ...S.data.project, language: 'en' }
+  const vdEnZh = client.writingCountText('versionDelta', { delta: '+3' })
+  const vwEnZh = client.writingCountText('versionWords', { wordCount: 10 })
+  const swEnZh = client.writingCountText('statsWords', { title: 'Ch', v2: '10', v3: '' })
+  const spEnZh = client.writingCountText('sessionPlus', { n: 3 })
+  const bwEnZh = client.writingCountText('boardWords', { n: 4 })
+  const selEnZh = client.writingCountText('selectedCount', { n: 2 })
+  const euEnZh = client.writingCountText('editorUnit')
+  S.data.project = { ...S.data.project, language: 'zh' }
+  const spZhZh = client.writingCountText('sessionPlus', { n: 3 })
+  const bwZhZh = client.writingCountText('boardWords', { n: 4 })
+  const hmEnZh = client.writingCountTextFor('en', 'homeCard', { count: 1, words: 13, updated: 'now' })
+  const sdEnZh = client.writingCountTextFor('en', 'statsToday', { v1: '13' })
+  client.setLocale('en')
+  const hmZhEn = client.writingCountTextFor('zh', 'homeCard', { count: 9, words: 3948, updated: 'now' })
+  const stZhEn = client.writingCountTextFor('zh', 'statsToday', { v1: '13' })
+  client.setLocale('zh-CN')
+  check('Q-05 写作字数单位：中文项目用字 / characters，英文项目用词 / words，随写作语言与界面语言切换',
+    cntZh === '123 字' && cntZhMeta === ' · 12 字' && cntEn === '123 词' && cntEnMeta === ' · 12 词'
+      && cntZhEnUi === '123 characters' && cntEnEnUi === '123 words' && cntEnMetaEnUi === ' · 12 words'
+      && vdEnZh === '+3 词' && vwEnZh === '10 词' && swEnZh === 'Ch：10 词' && spEnZh === '+3 词' && bwEnZh === '4 词' && selEnZh === '已选 2 词' && euEnZh === ' 词'
+      && spZhZh === '+3 字' && bwZhZh === '4 字'
+      && hmEnZh.includes('1 节') && hmEnZh.includes('13 词') && hmZhEn.includes('9 sections') && hmZhEn.includes('3,948 characters')
+      && sdEnZh === '今日 +13 词' && stZhEn === 'Today +13 characters',
+    { cntZh, cntZhMeta, cntEn, cntEnMeta, cntZhEnUi, cntEnEnUi, cntEnMetaEnUi, vdEnZh, vwEnZh, swEnZh, spEnZh, bwEnZh, selEnZh, euEnZh, spZhZh, bwZhZh, hmEnZh, hmZhEn, sdEnZh, stZhEn })
+  S.data.project = prevProjectQ || { id: 'p1', name: 'Q 回归' }
+
+  // Q-06：局部刷新 refreshRegion 后顶栏步骤条待办提示同步更新，无需切视图重绘
+  S.data.outline = [{ id: 'q6a', title: '待写', draft: '', children: [] }, { id: 'q6b', title: '已写', draft: '已有正文。', children: [] }]
+  S.ui.mode = 'library'; S.ui.noteView = 'list'; S.ui.libTab = 'notes'
+  client.render(); await sleep(10)
+  const seg3 = () => host.querySelectorAll('.wd-flowseg-btn')[2]
+  const todo1 = client.tr('nav.todoTip', { n: 1 })
+  const beforeQ6 = seg3() ? seg3().title : ''
+  S.data.outline[0].draft = '刚补上的正文。'
+  client.refreshRegion('lib'); await sleep(10)
+  const afterQ6 = seg3() ? seg3().title : ''
+  check('Q-06 局部刷新后顶栏步骤条待办计数同步（待写 1 → 0），不需切视图',
+    beforeQ6.includes(todo1) && afterQ6.includes(client.tr('nav.todoTip', { n: 0 })) && !afterQ6.includes(todo1),
+    { beforeQ6: beforeQ6.slice(-120), afterQ6: afterQ6.slice(-120) })
+
+  // Q-07：右栏「文献批注 / 正文注释」页签徽标更新时 title 提示同步，且带当前计数
+  S.data.outline = [{ id: 'q7', title: '章', draft: '正文[^1]。', comments: [{ id: 'q7c1', marker: 1, body: '注释一' }], children: [] }]
+  S.data.refs = [{ key: 'Q7R', title: '题名', creators: [{ lastName: '王' }], date: '2020' }]
+  S.ui.mode = 'write'; S.ui.selectedChapterId = 'q7'; S.ui.matTab = 'comments'
+  client.render(); await sleep(10)
+  const q7Tabs = host.querySelectorAll('.wd-mat-tabs .wd-mat-tab')
+  const q7CommentsTitle = q7Tabs[2] ? q7Tabs[2].title : ''
+  const q7LitTitle = q7Tabs[1] ? q7Tabs[1].title : ''
+  check('Q-07 右栏「文献批注 / 正文注释」页签 tooltip 同步计数（注释 1 条 / 文献 1 篇），不是固定旧文案',
+    q7CommentsTitle === client.tr('lib.material.bodyNotesCurrentScope', { n: 1 })
+      && q7LitTitle === client.tr('lib.material.referenceAnnotationsReferencesPoolDrag', { n: 1 }),
+    { q7CommentsTitle, q7LitTitle, matTab: S.ui.matTab, mode: S.ui.mode, html: textOf(host).slice(0, 180) })
+
+  // Q-10：版本对比把接口原文里的 [[cite:KEY]] 渲染成可读夹注，不显示内部引用标记
+  {
+    const prevVQ10 = S.data.versions, prevSnapsQ10 = server.snapshots, prevMetasQ10 = server.versionsMeta
+    const prevOutlineVQ10 = S.data.outline, prevProjectVQ10 = S.data.project, prevRefsVQ10 = S.data.refs
+    const vqMeta = { id: 'vq10', label: '旧稿', reason: 'manual', createdAt: '2026-12-20T10:00:00.000Z' }
+    S.data.project = { id: 'p1', name: 'Q10', language: 'en', citationStyle: 'apa', archivedAt: null }
+    S.data.refs = [{ key: 'W', title: 'A', creators: [{ lastName: 'Marcia A. Winter', firstName: '' }], date: '2010', status: 'ok' }]
+    S.data.outline = [{ id: 'q10c', title: 'Introduction', draft: 'New text see [[cite:W]].', children: [] }]
+    S.data.versions = [vqMeta]
+    server.versionsMeta = [vqMeta]
+    server.snapshots = { vq10: [{ id: 'q10c', title: 'Introduction', draft: 'Old text see [[cite:W]].', children: [] }] }
+    S.ui.mode = 'write'; S.ui.selectedChapterId = 'q10c'
+    await client.openVersionCompare('vq10'); await sleep(80)
+    const vcTextWord = textOf(doc.body.querySelector('.wd-vcmp'))
+    const vcRootQ10 = doc.body.querySelector('.wd-vcmp')
+    const lineBtnQ10 = vcRootQ10 ? [...vcRootQ10.querySelectorAll('button')].find(b => textOf(b) === '行级') : null
+    if (lineBtnQ10) { fire(lineBtnQ10, 'click', { target: lineBtnQ10 }); await sleep(30) }
+    const vcTextLine = textOf(doc.body.querySelector('.wd-vcmp'))
+    check('Q-10 版本对比词级 / 行级视图把 [[cite:KEY]] 渲染成可读夹注（无内部 [[cite: 残留）',
+      vcTextWord.includes('(Winter, 2010)') && !vcTextWord.includes('[[cite:W]]')
+        && vcTextLine.includes('(Winter, 2010)') && !vcTextLine.includes('[[cite:W]]'),
+      { word: vcTextWord.slice(0, 180), line: vcTextLine.slice(0, 180) })
+    client.closeModal(true); await sleep(20)
+    S.data.versions = prevVQ10; server.snapshots = prevSnapsQ10; server.versionsMeta = prevMetasQ10
+    S.data.outline = prevOutlineVQ10; S.data.project = prevProjectVQ10; S.data.refs = prevRefsVQ10
+  }
+
+  // Q-04：Word 近似预览把 Markdown 行内语法渲染为节点、脚注独立尾注区、检查明细入口存在
+  const miniTokens = {
+    body: { eastAsia: '', latin: '', sizePt: 12, lineHeight: 1.5, firstLineIndentChars: 2, align: 'left' },
+    heading: { eastAsia: '', bold: true, sizesPt: { 1: 16 } },
+    page: { cssW: 700 }, marginsMm: { top: 10, right: 10, bottom: 10, left: 10 },
+    tableStyle: 'grid', toc: false, lineNumbers: false,
+  }
+  const wpEl = client.renderWordLayoutPreviewContent({
+    tokens: miniTokens, profileName: 'P', chapterCount: 2, referenceCount: 3, warnings: [], issues: { block: 0, warn: 1, info: 2 },
+    language: 'en', frontMatter: { abstract: 'Abs', keywords: 'kw' }, toc: false, lineNumbers: false,
+    blocks: [{ type: 'p', text: 'See **bold** and *em* and `code` and [link](https://example.com) and note[^1].' }],
+    previewNotes: [{ id: 1, body: 'Note **body** text' }],
+  })
+  const wpText = textOf(wpEl)
+  const wpStrong = wpEl.querySelector('strong'), wpEm = wpEl.querySelector('em'), wpCode = wpEl.querySelector('code')
+  const wpSup = wpEl.querySelector('sup'), wpLink = wpEl.querySelector('a')
+  const wpNotes = wpEl.querySelector('.wd-wp-notes')
+  const wpCheckBtn = wpEl.querySelector('[data-wp-view-checks]')
+  check('Q-04 Word 近似预览：行内粗体 / 斜体 / 代码 / 链接 / 脚注上标渲染为节点，不显示原始 Markdown 符号',
+    !!wpStrong && textOf(wpStrong) === 'bold' && !!wpEm && textOf(wpEm) === 'em' && !!wpCode && textOf(wpCode) === 'code'
+      && !!wpSup && textOf(wpSup) === '1' && !!wpLink && textOf(wpLink) === 'link'
+      && !wpText.includes('**') && !wpText.includes('[^1]') && !wpText.includes('](https://'),
+    wpText.slice(0, 260))
+  check('Q-04 Word 近似预览：脚注定义不进正文块，独立尾注区显示脚注内容；头部给出检查明细入口',
+    !!wpNotes && textOf(wpNotes).includes('1.') && textOf(wpNotes).includes('Note body text')
+      && !!wpCheckBtn && textOf(wpCheckBtn).includes(client.tr('review.viewCheckDetails'))
+      && textOf(wpEl).includes(client.tr('review.wordPreviewMetaChaptersRefs', { chapters: 2, refs: 3 })),
+    { notes: wpNotes && textOf(wpNotes), btn: wpCheckBtn && textOf(wpCheckBtn), head: wpText.slice(0, 180) })
+
+  // Q-12：导入中心 Zotero 区摘要多句之间留空格，英文文案不粘连
+  const prevLocaleQ12 = client.getLocale()
+  client.setLocale('en')
+  const prevRefsQ12 = S.data.refs, prevCandQ12 = S.cache.candidateCount, prevProjQ12 = S.data.project
+  S.data.project = { id: 'p1', name: 'Q12 project', language: 'en' }
+  S.data.refs = [{ key: 'Q12R', title: 'Ref', creators: [], date: '2020' }]
+  S.cache.candidateCount = 2
+  client.openImportCenter('zotero'); await sleep(10)
+  const importLead = doc.body.querySelector('.wd-import-lead')
+  const leadText = importLead ? textOf(importLead) : ''
+  const seg1 = client.tr('lib.import.referencesProjectReferencePool', { n: 1 })
+  const seg2 = client.tr('lib.import.zoteroNotesHaveNotBeen', { n: 2 })
+  check('Q-12 导入中心 Zotero 区摘要在英文界面下多句以空格分隔、不粘连',
+    !!importLead && leadText.includes(seg1 + ' ' + seg2) && seg1 && seg2, leadText.slice(0, 240))
+  client.closeModal(true)
+  client.setLocale(prevLocaleQ12)
+  S.data.refs = prevRefsQ12; S.cache.candidateCount = prevCandQ12; S.data.project = prevProjQ12
+
+  // Q-11：左栏进度文字允许完整显示，不设 max-width + 省略号截断；进度条弹性收缩
+  const css01a = readClientFile('01a-styles.js'), css01d = readClientFile('01d-styles-paper-rich.js')
+  const progressRule = (css01a.match(/\.wd-outline-progress-text \{[^}]+\}/) || [''])[0]
+  const progressBar = (css01a.match(/\.wd-outline-progress-bar \{[^}]+\}/) || [''])[0]
+  const progressRuleD = (css01d.match(/\.wd-outline-progress-text \{[^}]+\}/) || [''])[0]
+  check('Q-11 左栏进度文字 white-space: nowrap 且无 max-width / ellipsis 截断，进度条 flex 收缩',
+    progressRule.includes('flex: 0 0 auto') && progressRule.includes('white-space: nowrap') && !progressRule.includes('max-width') && !progressRule.includes('ellipsis')
+      && progressBar.includes('flex: 1 1') && progressRuleD.includes('flex: 0 0 auto') && !progressRuleD.includes('max-width'),
+    { progressRule, progressBar, progressRuleD })
+
+  S.data.outline = prevOutlineQ
+  S.ui.mode = prevModeQ; S.ui.selectedChapterId = prevSelQ; S.ui.matTab = prevMatQ; S.ui.view = prevViewQ
+  S.data.project = prevProjectQ
+  client.setLocale(prevLocaleQ)
+  client.render(); await sleep(10)
 }
 
 console.log(fails ? `\n${fails} 项失败 / 共 ${total} 项` : `\nclient flow ok（${total} 项）`)

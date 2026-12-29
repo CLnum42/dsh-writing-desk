@@ -2598,7 +2598,7 @@ console.log('zotero import unit ok')
   if (fakeZ.calls.length !== 0) throw new Error('含本地修正时不应调用 Zotero get_citation：' + JSON.stringify(fakeZ.calls))
   if (!fdGb.references[0].includes('本地修正题名') || !fdGb.references[0].includes('Hawkes') || !fdGb.references[0].includes('朱振武')) throw new Error('参考文献应使用本地修正后的作者与题名：' + fdGb.references[0])
   const fdApa = await formatDocument({ chapters: seed.getOutline(opid), refs: seed.getEffectiveRefs(opid), styleKey: 'apa', zotero: fakeZ })
-  if (fakeZ.calls.length !== 0 || !String(fdApa.formatted.get('o1')).includes('朱振武 & Hawkes David')) throw new Error('APA 文内引用应使用本地修正后的作者：' + JSON.stringify({ calls: fakeZ.calls.length, text: fdApa.formatted.get('o1') }))
+  if (fakeZ.calls.length !== 0 || !String(fdApa.formatted.get('o1')).includes('(朱振武 & Hawkes,') || String(fdApa.formatted.get('o1')).includes('Hawkes David')) throw new Error('APA 文内引用应使用本地修正后的作者（只显示姓，不显示名）：' + JSON.stringify({ calls: fakeZ.calls.length, text: fdApa.formatted.get('o1') }))
   const plainRefs = seed.getEffectiveRefs(opid).map(({ localOverrides, localOverrideOriginals, ...r }) => r)
   const fakeZ2 = { calls: [], async getCitation(o) { this.calls.push(o); return { content: 'ZOTERO 输出' } } }
   const fdPlain = await formatDocument({ chapters: seed.getOutline(opid), refs: plainRefs, styleKey: 'gb7714', zotero: fakeZ2 })
@@ -3796,6 +3796,21 @@ console.log('zotero import unit ok')
   if (!String(lpVer.markdown).includes('这是引言正文') || String(lpVer.markdown).includes('改版后的最新正文')) throw new Error('按历史版本预览应使用快照内容：' + String(lpVer.markdown).slice(0, 200))
   const lpVerBad = await fetch(`${base}/projects/${p4}/export/layout-preview`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ versionId: 'no-such-ver' }) })
   if (lpVerBad.status !== 404) throw new Error('不存在的版本预览应 404：' + lpVerBad.status)
+  // Q-02 / Q-04：英文项目导出标题中英文分隔符 / 文件名安全化 / 脚注预览不入正文块
+  const enP = (await J('POST', '/projects', { name: 'English Paper', language: 'en', zotero: { mode: 'none' } })).project.id
+  await J('PATCH', `/projects/${enP}`, { subtitle: 'A Subtitle' })
+  await J('PUT', `/projects/${enP}/outline`, { chapters: [
+    { id: 'en1', title: 'Introduction', draft: 'Body text[^1].' },
+  ] })
+  await J('PUT', `/projects/${enP}/chapters/en1/comments`, { comments: [{ id: 'fn1', marker: 1, body: 'Footnote body' }] })
+  const enMk = await J('POST', `/projects/${enP}/export`, { format: 'md', noteStyle: 'footnote' })
+  if (!enMk.markdown.startsWith('# English Paper: A Subtitle') || enMk.filename !== 'English Paper - A Subtitle.md') throw new Error('英文导出标题 / 文件名不符：' + enMk.filename + ' | ' + JSON.stringify(enMk.markdown.slice(0, 60)))
+  const enLp = await J('POST', `/projects/${enP}/export/layout-preview`, { styleKey: 'apa', noteStyle: 'footnote' })
+  if (enLp.language !== 'en') throw new Error('英文项目版式预览 language 不符：' + enLp.language)
+  if (!Array.isArray(enLp.previewNotes)) throw new Error('版式预览应返回 previewNotes 数组')
+  if (JSON.stringify(enLp.blocks).includes('[^1]:')) throw new Error('脚注定义不应残留在版式预览正文块：' + JSON.stringify(enLp.blocks).slice(0, 200))
+  if (enLp.previewNotes.length !== 1 || !String(enLp.previewNotes[0].body).includes('Footnote body')) throw new Error('版式预览 previewNotes 未提取脚注：' + JSON.stringify(enLp.previewNotes))
+  if (!String(enLp.markdown).includes('[^1]:')) throw new Error('版式预览 markdown 应保留脚注定义供尾注区渲染')
 
   // 导出 DOCX 带 styleProfile：行号 + 匿名 + 三线表路径生效（响应头模板为 profile）
   const exRes = await fetch(`${base}/projects/${p4}/export`, {

@@ -195,7 +195,7 @@
       }
       const head = h('div', { class: 'wd-lint-modal-head' },
         seg,
-        h('span', { class: 'wd-form-hint' }, loading ? tr('review.checking') : (res ? tr('review.checkedSectionsBodyTextWords', { n: res.checkedChapters || 0, words: res.wordCount || 0, count: res.termsCount || 0 }) : '')),
+        h('span', { class: 'wd-form-hint' }, loading ? tr('review.checking') : (res ? writingCountText('checked', { n: res.checkedChapters || 0, words: res.wordCount || 0, count: res.termsCount || 0 }) : '')),
         h('span', { class: 'grow' }),
         h('button', { class: 'wd-btn wd-btn-sm', type: 'button', onClick: () => openTerminologyModal() }, tr('review.editPreferredTerms')),
       )

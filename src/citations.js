@@ -1,5 +1,5 @@
 import { flattenOutline } from './outline.js'
-import { citationMarkerParts, expandCitationKeys, formatCommentCitationMarkers, formatCitationLocator, commentCitationKeysOf, resolveAllCommentCitations } from './shared/citations-format.js'
+import { citationMarkerParts, expandCitationKeys, formatCommentCitationMarkers, formatCitationLocator, commentCitationKeysOf, resolveAllCommentCitations, citationShortAuthor } from './shared/citations-format.js'
 
 export const MARKER_RE = /\[\[cite:([^\]]+)\]\]/g
 /** 每次取一枚新的全局正则：模块级 /g 正则带 lastIndex，异步循环里 await 期间会被并发导出重置而漏扫或串位。 */
@@ -44,12 +44,8 @@ export function creatorNames(ref) {
   return names
 }
 
-export function shortAuthor(ref) {
-  const names = creatorNames(ref)
-  if (!names.length) return '佚名'
-  if (names.length === 1) return names[0]
-  if (names.length === 2) return `${names[0]} & ${names[1]}`
-  return `${names[0]} 等`
+export function shortAuthor(ref, opts = {}) {
+  return citationShortAuthor(ref, opts)
 }
 
 export function refYear(ref) {
@@ -57,16 +53,17 @@ export function refYear(ref) {
   return m ? m[0] : 'n.d.'
 }
 
-function fallbackApaInText(refs) {
-  const parts = refs.map(r => `${shortAuthor(r)}, ${refYear(r)}`)
+function fallbackApaInText(refs, language) {
+  const parts = refs.map(r => `${shortAuthor(r, { styleKey: 'apa', language })}, ${refYear(r)}`)
   return `(${parts.join('; ')})`
 }
 
-function fallbackReference(ref) {
+function fallbackReference(ref, language) {
   const names = creatorNames(ref).slice(0, 3).join(', ')
   const year = refYear(ref)
   const source = ref.publicationTitle || ref.publisher || ref.university || ''
-  return `${names}${names ? '. ' : ''}${ref.title || '（无题名'}. ${source ? source + ', ' : ''}${year}.`
+  const title = ref.title || (language === 'en' ? '(untitled)' : '（无题名')
+  return `${names}${names ? '. ' : ''}${title}. ${source ? source + ', ' : ''}${year}.`
 }
 
 /**
@@ -108,7 +105,7 @@ export function collectIssues(chapters, refs) {
  * Format all chapter drafts + reference list in the project's citation style.
  * Citations are resolved through Zotero MCP (CSL) with a local fallback.
  */
-export async function formatDocument({ chapters, refs, styleKey, zotero }) {
+export async function formatDocument({ chapters, refs, styleKey, zotero, language }) {
   const refsByKey = new Map((refs || []).filter(r => r && r.status !== 'missing').map(r => [r.key, r]))
   const orderedKeys = []
   const seen = new Set()
@@ -160,7 +157,7 @@ export async function formatDocument({ chapters, refs, styleKey, zotero }) {
         warnings.push(`Zotero 引用格式调用失败，已回退本地格式：${error.message}`)
       }
     }
-    if (!cite) cite = fallbackApaInText(keys.map(k => refsByKey.get(k)))
+    if (!cite) cite = fallbackApaInText(keys.map(k => refsByKey.get(k)), language)
     apaCache.set(cacheKey, cite)
     return cite
   }
@@ -179,13 +176,13 @@ export async function formatDocument({ chapters, refs, styleKey, zotero }) {
       const invalid = keys.filter(k => !refsByKey.has(k))
       let rendered = ''
       if (valid.length === 0) {
-        rendered = `[?缺失文献:${keys.join(',')}]`
+        rendered = language === 'en' ? `[?missing reference:${keys.join(',')}]` : `[?缺失文献:${keys.join(',')}]`
       } else if (style === 'gb7714') {
         const nums = valid.map(k => numberByKey.get(k)).filter(Boolean).sort((a, b) => a - b)
         rendered = `[${nums.join(',')}]`
         const loc = formatCitationLocator(meta.locator, 'gb7714')
         if (loc) rendered += /^[\d]/.test(loc) ? loc : ` ${loc}`
-        if (invalid.length) rendered += `[?缺失文献:${invalid.join(',')}]`
+        if (invalid.length) rendered += language === 'en' ? `[?missing reference:${invalid.join(',')}]` : `[?缺失文献:${invalid.join(',')}]`
         rendered = meta.prefix + rendered + meta.suffix
       } else {
         rendered = await apaInText(valid)
@@ -198,7 +195,7 @@ export async function formatDocument({ chapters, refs, styleKey, zotero }) {
         } else {
           rendered = meta.prefix + rendered + (loc ? `, ${loc}` : '') + meta.suffix
         }
-        if (invalid.length) rendered += ` [?缺失文献:${invalid.join(',')}]`
+        if (invalid.length) rendered += language === 'en' ? ` [?missing reference:${invalid.join(',')}]` : ` [?缺失文献:${invalid.join(',')}]`
       }
       parts.push(rendered)
       last = m.index + m[0].length
@@ -210,7 +207,7 @@ export async function formatDocument({ chapters, refs, styleKey, zotero }) {
   const formatted = new Map()
   const formattedComments = new Map()
   // 注释引用按全文顺序统一解析：首次完整引 / 紧邻同上(Ibid.) / 非紧邻前引(短引)
-  const resolvedComments = resolveAllCommentCitations({ chapters: chapters || [], refs: refs || [], styleKey: style })
+  const resolvedComments = resolveAllCommentCitations({ chapters: chapters || [], refs: refs || [], styleKey: style, language })
   for (const { node } of flattenOutline(chapters || [])) {
     formatted.set(node.id, await formatDraft(node.draft))
     for (const c of Array.isArray(node.comments) ? node.comments : []) {
@@ -220,7 +217,7 @@ export async function formatDocument({ chapters, refs, styleKey, zotero }) {
         formattedComments.set(`${node.id}:${c.id}`, entry.text)
       } else {
         const body = String(c.body || '')
-        formattedComments.set(`${node.id}:${c.id}`, /\[\[cite:/.test(body) ? formatCommentCitationMarkers(body, { refs, styleKey: style }) : body)
+        formattedComments.set(`${node.id}:${c.id}`, /\[\[cite:/.test(body) ? formatCommentCitationMarkers(body, { refs, styleKey: style, language }) : body)
       }
     }
   }
@@ -243,7 +240,7 @@ export async function formatDocument({ chapters, refs, styleKey, zotero }) {
         .map(s => s.trim())
         .filter(Boolean)
     } else {
-      references = orderedKeys.map((k, i) => `${style === 'gb7714' ? `[${i + 1}] ` : ''}${fallbackReference(refsByKey.get(k))}`)
+      references = orderedKeys.map((k, i) => `${style === 'gb7714' ? `[${i + 1}] ` : ''}${fallbackReference(refsByKey.get(k), language)}`)
     }
   }
 

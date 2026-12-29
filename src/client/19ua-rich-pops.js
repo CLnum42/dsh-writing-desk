@@ -146,7 +146,7 @@ function openRichCommentPopover(anchorEl, handle = null, chapter, comment, opts 
         el.setAttribute('data-form', it.form || 'full')
         const ref = (S.data.refs || []).find(r => r.key === it.refKey)
         if (ref) {
-          const full = formatFullReference(ref, { styleKey })
+          const full = formatFullReference(ref, { styleKey, language: writingLanguageIsEnglish() ? 'en' : 'zh' })
           el.title = it.form === 'full' ? full : `${full}${it.locator ? ' · ' + it.locator : ''}`
         } else {
           el.title = it.text

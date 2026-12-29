@@ -139,7 +139,7 @@ function buildSegControl(host, options, current, onPick, opts = {}) {
             cb,
             h('span', { class: 'wd-pick-main' },
               h('span', { class: 'wd-pick-title' }, node.title || String(tr('lib.material.untitledSection'))),
-              h('span', { class: 'wd-node-words', style: { marginLeft: '8px' } }, (words ? (tr('outline.words', { words: (words) })) : (tr('board.empty')))),
+              h('span', { class: 'wd-node-words', style: { marginLeft: '8px' } }, (words ? (writingCountText('short', { words: (words) })) : (tr('board.empty')))),
             ),
           ))
         })
@@ -160,7 +160,7 @@ function buildSegControl(host, options, current, onPick, opts = {}) {
           const snap = versionList.find(x => x.id === versionId)
           const snapParts = []
           if (snap && snap.chapterCount) snapParts.push(String(tr('export.sections', { n: snap.chapterCount })))
-          if (snap && snap.wordCount) snapParts.push(String(tr('export.words', { n: snap.wordCount })))
+          if (snap && snap.wordCount) snapParts.push(String(writingCountText('exportWord', { n: snap.wordCount })))
           summary.textContent = String(tr('export.exportFullSnapshotHistoryVersion', { version: versionLabel(), detail: snapParts.join(' · ') }))
           issueBox.replaceChildren()
         } else if (emptyScope() || (nodes && !nodes.length)) {
@@ -174,7 +174,7 @@ function buildSegControl(host, options, current, onPick, opts = {}) {
           })
           const cited = [...keys].filter(k => pool.has(k)).length
           const words = flat.reduce((sum, { node }) => sum + chapterWords(node), 0)
-          summary.textContent = String(tr('export.exportingSectionsAboutWordsReferences', { sections: flat.length, words, cited }))
+          summary.textContent = String(writingCountText('exporting', { sections: flat.length, words, cited }))
           const issues = clientIssues(nodes || S.data.outline)
           issueBox.replaceChildren()
           if (!issues.total) {
@@ -216,7 +216,7 @@ function buildSegControl(host, options, current, onPick, opts = {}) {
           }
           previewKey = key
           const previewChildren = [
-            h('div', { class: 'wd-form-hint', style: { marginBottom: '4px' } }, String(tr('export.previewNotDownloadedReferencesSections', { file: r.filename, refs: r.referenceCount, chapters: r.chapterCount || 0, words: r.wordCount || 0 }))),
+            h('div', { class: 'wd-form-hint', style: { marginBottom: '4px' } }, String(writingCountText('preview', { file: r.filename, refs: r.referenceCount, chapters: r.chapterCount || 0, words: r.wordCount || 0 }))),
           ]
           if (r.warnings && r.warnings.length) {
             previewChildren.push(h('div', { class: 'wd-form-hint', style: { marginBottom: '4px', color: 'var(--wd-warn)' } },
@@ -264,7 +264,7 @@ function buildSegControl(host, options, current, onPick, opts = {}) {
         versionSel.replaceChildren(h('option', { value: '' }, String(tr('export.currentVersionLatestManuscript'))))
         versionList.forEach(v => {
           const when = String(v.createdAt || '').slice(0, 16).replace('T', ' ')
-          const meta = [when, v.chapterCount ? String(tr('export.sections2', { n: v.chapterCount })) : '', v.wordCount ? String(tr('export.words', { n: v.wordCount })) : ''].filter(Boolean).join(' · ')
+          const meta = [when, v.chapterCount ? String(tr('export.sections2', { n: v.chapterCount })) : '', v.wordCount ? String(writingCountText('exportWord', { n: v.wordCount })) : ''].filter(Boolean).join(' · ')
           versionSel.appendChild(h('option', { value: v.id }, `${v.label || v.id}${meta ? '（' + meta + '）' : ''}`))
         })
         versionSel.value = versionId

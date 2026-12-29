@@ -982,6 +982,18 @@ function selectChapter(key) {
   const chKeepClean = chapterNode('c1'); if (chKeepClean) Object.assign(chKeepClean, JSON.parse(snapCh1))
   S.ui.boardNoteScope = 'all'; S.ui.selectedChapterId = 'c1'; S.ui.orgPicked = true
   rebuild(); await sleep(20)
+  // Q-08：写作侧候选被「未整理不进正文候选」清空时，空态说明原因与处理方式（而不是普通无匹配）
+  {
+    const savedNotes = S.data.notes
+    S.data.notes = savedNotes.filter(n => n.id === 'n3')
+    S.ui.boardNoteScope = 'all'; S.ui.noteFilter = ''
+    rebuild(); await sleep(20)
+    const emptyTxt = textOf(libRegion())
+    check('Q-08 收件箱笔记被隐藏导致候选池为空时，空态提示收件箱笔记数并引导到 ① 素材标为已整理',
+      emptyTxt.includes('有 1 条收件箱笔记尚未标为已整理') && emptyTxt.includes('收件箱笔记') && emptyTxt.includes('已整理'),
+      emptyTxt.slice(0, 260))
+    S.data.notes = savedNotes
+  }
   S.ui.noteFilter = '未归类'
   rebuild(); await sleep(20)
   check('写作侧候选被隐藏时不再显示旧的长隐藏提示与「去整理」入口，只给普通空态',

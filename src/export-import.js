@@ -11,6 +11,7 @@
 import { createHash } from 'node:crypto'
 import { HttpError } from './http.js'
 import { normalizeOutline, flattenOutline, draftFingerprint, normalizeComments, totalWords, selectChapters } from './outline.js'
+import { projectWritingLanguage } from './shared/writing-language.js'
 import { formatDocument } from './citations.js'
 import { createSnapshot } from './versions.js'
 import { genId } from './store.js'
@@ -191,7 +192,7 @@ async function analyzeInternal(shared, id, body) {
   }
   let formatted
   try {
-    formatted = await formatDocument({ chapters: baseScopeChapters, refs: baseRefs, styleKey, zotero })
+    formatted = await formatDocument({ chapters: baseScopeChapters, refs: baseRefs, styleKey, zotero, language: projectWritingLanguage(project) })
   } catch (e) {
     throw new HttpError(500, `重建导出版基线失败：${safeMsg(e)}`)
   }

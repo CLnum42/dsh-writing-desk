@@ -99,7 +99,7 @@
         if (summary.changed.length) lines.push(commitListLine(tr('version.modifiedSections'), summary.changed, x => {
           const parts = []
           if (x.titleChanged) parts.push(tr('lib.zotero.changeTitle'))
-          if (x.draftChanged) parts.push(tr('version.deltaWords', { delta: (x.delta > 0 ? '+' : '') + x.delta }))
+          if (x.draftChanged) parts.push(writingCountText('versionDelta', { delta: (x.delta > 0 ? '+' : '') + x.delta }))
           if (x.commentsChanged) parts.push(tr('editor.notes'))
           return tr('version.itemChangesParen', { title: x.title, parts: parts.join(tr('lib.ref.listSep')) || tr('version.contentLabel') })
         }))
@@ -109,7 +109,7 @@
       const summaryBox = h('div', { class: 'wd-commit-summary' },
         h('div', { class: 'wd-commit-summary-head' },
           h('span', { class: 'wd-commit-summary-title' }, summary.commit ? tr('version.changesThisCommit') : tr('version.initialCommit')),
-          h('span', { class: 'wd-commit-summary-meta' }, tr('version.sectionsWords', { n: summary.flat.length, words: summary.totalWords })),
+          h('span', { class: 'wd-commit-summary-meta' }, writingCountText('versionSections', { n: summary.flat.length, words: summary.totalWords })),
         ),
         h('div', { class: 'wd-commit-lines' }, lines.map(t => h('div', { class: 'wd-commit-line' }, t))),
         h('div', { class: 'wd-commit-note' }, tr('version.scopeWholeOutlineSectionBodies')),

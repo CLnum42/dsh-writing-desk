@@ -386,6 +386,8 @@
         const n = btn.querySelector('.wd-mat-tab-n')
         if (n) n.textContent = String(counts[k])
         if (k === 'plan') btn.title = tr('lib.material.outlinePlanReadOnlyView', { n: counts.plan })
+        else if (k === 'lit') btn.title = tr('lib.material.referenceAnnotationsReferencesPoolDrag', { n: counts.lit })
+        else if (k === 'comments') btn.title = tr('lib.material.bodyNotesCurrentScope', { n: counts.comments })
       }
       const tabNow = matTabNow()
       const titleEl = rootEl.querySelector('.wd-materials .wd-mat-title')

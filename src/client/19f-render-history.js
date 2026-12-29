@@ -119,7 +119,7 @@
                 ),
                 h('div', { class: 's' },
                   h('span', null, fmtTime(v.createdAt)),
-                  h('span', { class: 'wd-badge' }, (tr('version.words', { wordCount: (v.wordCount || 0) }))),
+                  h('span', { class: 'wd-badge' }, writingCountText('versionWords', { wordCount: (v.wordCount || 0) })),
                   isAiVersion(v) ? h('span', { class: 'wd-badge wd-badge-accent', title: tr('version.snapshotSavedAutomaticallyBeforeAI') }, 'AI') : isAutoVersion(v) ? h('span', { class: 'wd-badge wd-badge-warn' }, tr('modal.auto')) : (v.reason === 'commit' ? h('span', { class: 'wd-badge wd-badge-accent' }, tr('settings.commit')) : h('span', { class: 'wd-badge' }, tr('version.manual2'))),
                 ),
                 h('div', { class: 'x' }, tr('version.bodyCoverageLine', { written: v.writtenCount ?? '—', total: v.chapterCount ?? '—' })),

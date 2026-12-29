@@ -53,17 +53,29 @@ export function expandCitationKeys(list) {
   return out
 }
 
-function citationCreatorNames(ref) {
+/** 文内引用只显示姓：Zotero 正常条目取 lastName；若把全名错填进 lastName 且没有 firstName（如 "Marcia A. Winter"），取末尾词作姓。 */
+function citationFamilyNames(ref) {
   const creators = Array.isArray(ref && ref.creators) ? ref.creators : []
-  return creators.map(c => (c.lastName && c.firstName ? `${c.lastName} ${c.firstName}` : c.lastName || c.name || c.firstName || '')).map(s => s.trim()).filter(Boolean)
+  return creators.map(c => {
+    if (!c) return ''
+    const first = String(c.firstName || '').trim()
+    let last = String(c.lastName || c.name || c.firstName || '').trim()
+    if (last && !first && /\s/.test(last)) {
+      const parts = last.split(/\s+/).filter(Boolean)
+      if (parts.length >= 2) last = parts[parts.length - 1]
+    }
+    return last
+  }).filter(Boolean)
 }
 
-function citationShortAuthor(ref) {
-  const names = citationCreatorNames(ref)
-  if (!names.length) return '佚名'
+/** APA / 作者—年份制文内短作者：1 人显示姓，2 人 A & B，3 人及以上 A et al.（中文项目写「等」）。 */
+export function citationShortAuthor(ref, opts = {}) {
+  const names = citationFamilyNames(ref)
+  const en = opts.language === 'en'
+  if (!names.length) return en ? 'Anon.' : '佚名'
   if (names.length === 1) return names[0]
   if (names.length === 2) return `${names[0]} & ${names[1]}`
-  return `${names[0]} 等`
+  return `${names[0]} ${en || opts.styleKey === 'apa' ? 'et al.' : '等'}`
 }
 
 function citationYear(ref) {
@@ -130,19 +142,23 @@ export function formatCitationPreview(rawKeys, opts = {}) {
       const core = nums.length ? `[${nums.join(',')}]` : '[?]'
       out = prefix + joinCitationLocator(core, locator, styleKey) + suffix
     } else {
-      const core = valid.map(k => `${citationShortAuthor(byKey.get(k))}, ${citationYear(byKey.get(k))}`).join('; ')
+      const core = valid.map(k => `${citationShortAuthor(byKey.get(k), { styleKey, language: opts.language })}, ${citationYear(byKey.get(k))}`).join('; ')
       // 作者—年份制：前缀 / 页码定位 / 后缀都写在圆括号内，和 Zotero Word 插件一致
       out = `(${prefix}${joinCitationLocator(core, locator, styleKey)}${suffix})`
     }
   }
-  if (invalid.length) out += `${out && styleKey === 'apa' ? ' ' : ''}[?缺失文献:${invalid.join(',')}]`
+  if (invalid.length) {
+    const missing = opts.language === 'en' ? `[?missing reference:${invalid.join(',')}]` : `[?缺失文献:${invalid.join(',')}]`
+    out += `${out && styleKey === 'apa' ? ' ' : ''}${missing}`
+  }
   out = out || '[?]'
   return out
 }
 
 /** 注释中使用的完整文献条目（不是文内夹注），按当前引用样式输出作者、年份、题名、来源等。 */
 export function formatFullReference(ref, opts = {}) {
-  if (!ref) return '（缺失文献）'
+  const en = opts.language === 'en'
+  if (!ref) return en ? '(missing reference)' : '（缺失文献）'
   const styleKey = opts.styleKey === 'gb7714' ? 'gb7714' : 'apa'
   const creators = Array.isArray(ref.creators) ? ref.creators : []
   const names = creators.map(c => {
@@ -156,7 +172,7 @@ export function formatFullReference(ref, opts = {}) {
   else if (names.length === 2) authors = `${names[0]}, & ${names[1]}`
   else if (names.length > 2) authors = `${names.slice(0, -1).join(', ')}, & ${names[names.length - 1]}`
   const year = citationYear(ref)
-  const title = String(ref.title || '（无题名）').trim()
+  const title = String(ref.title || (en ? '(untitled)' : '（无题名）')).trim()
   const source = String(ref.publication || ref.publicationTitle || ref.publisher || ref.university || ref.bookTitle || '').trim()
   const vol = String(ref.volume || '').trim()
   const issue = String(ref.issue || '').trim()
@@ -224,18 +240,19 @@ export function formatCommentCitationItem(ref, opts = {}) {
   const styleKey = opts.styleKey === 'gb7714' ? 'gb7714' : 'apa'
   const form = opts.form === 'ibid' || opts.form === 'short' ? opts.form : 'full'
   const loc = String(opts.locator || '').trim()
-  if (!ref) return '[?缺失文献]'
+  const en = opts.language === 'en'
+  if (!ref) return en ? '[?missing reference]' : '[?缺失文献]'
   if (form === 'ibid') {
     return styleKey === 'gb7714' ? `同上${loc ? '，' + loc : ''}` : `Ibid.${loc ? ', ' + loc : ''}`
   }
   if (form === 'short') {
-    const author = citationShortAuthor(ref)
-    const rawTitle = String(ref.title || '（无题名）').trim()
+    const author = citationShortAuthor(ref, { styleKey, language: opts.language })
+    const rawTitle = String(ref.title || (en ? '(untitled)' : '（无题名）')).trim()
     const shortTitle = rawTitle.length > 36 ? rawTitle.slice(0, 36) + '…' : rawTitle
     if (styleKey === 'gb7714') return `${author}：《${shortTitle}》，前引${loc ? '，' + loc : ''}`
     return `${author}, ${shortTitle}${loc ? ', ' + loc : ''}`
   }
-  const base = formatFullReference(ref, { styleKey })
+  const base = formatFullReference(ref, { styleKey, language: opts.language })
   return loc ? `${base} ${loc}` : base
 }
 
@@ -373,7 +390,7 @@ function renderCommentDocWithItems(doc, items) {
  *   full（首次） / ibid（紧邻上一注唯一文献且本注第一条引用） / short（此前出现过但非紧邻）。
  * 返回 Map<'chapterId:commentId', {doc, items:[{refKey,locator,form,text}], text}>
  */
-export function resolveAllCommentCitations({ chapters, refs, styleKey } = {}) {
+export function resolveAllCommentCitations({ chapters, refs, styleKey, language } = {}) {
   const byKey = new Map((Array.isArray(refs) ? refs : []).map(r => [r && r.key, r]))
   const out = new Map()
   const seen = new Set()
@@ -401,7 +418,7 @@ export function resolveAllCommentCitations({ chapters, refs, styleKey } = {}) {
         else if (adjacentSame) form = 'ibid'
         else if (key && seen.has(key)) form = 'short'
         const ref = key ? byKey.get(key) : null
-        const text = !key ? '[?空引用]' : (!ref ? `[?缺失文献:${key}]` : formatCommentCitationItem(ref, { form, locator, styleKey }))
+        const text = !key ? (language === 'en' ? '[?empty citation]' : '[?空引用]') : (!ref ? (language === 'en' ? `[?missing reference:${key}]` : `[?缺失文献:${key}]`) : formatCommentCitationItem(ref, { form, locator, styleKey, language }))
         if (key) { seen.add(key); noteKeys.push(key) }
         items.push({ refKey: key, locator, override, form, text })
       })

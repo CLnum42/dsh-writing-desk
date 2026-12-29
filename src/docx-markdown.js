@@ -5,17 +5,18 @@ import { richSplitTableRow } from './shared/rich-text.js'
 
 /* ───────────────────────── Markdown 构建 ───────────────────────── */
 
-export function buildMarkdown({ title, docTitle, titleEn, chapters, formatted, references, noteStyle, images, formattedComments, report, exportMeta, frontMatter }) {
+export function buildMarkdown({ title, docTitle, titleEn, chapters, formatted, references, noteStyle, images, formattedComments, report, exportMeta, frontMatter, language }) {
   const blocks = []
-  const ctx = createAcademicContext(chapters, { formatted })
+  const en = language === 'en'
+  const ctx = createAcademicContext(chapters, { formatted, language })
   const ns = noteStyle === 'endnote' ? 'endnote' : 'footnote'
   // 整书导出把题名放在最前面，章节标题整体降一级（## 起）；节选 / 单章导出没有题名，章节从 # 起。
   if (docTitle) blocks.push(`# ${docTitle}`)
   // 英文题名：整书 / 多章节选导出时紧接中文题名之后单独成行；单章 / 节选时传空不输出
   if (titleEn) blocks.push(String(titleEn))
   if (frontMatter && typeof frontMatter === 'object') {
-    if (frontMatter.abstract && !frontMatter.anonymize) blocks.push(`**${frontMatter.abstractLabel || '摘要'}**：${frontMatter.abstract}`)
-    if (frontMatter.keywords) blocks.push(`**关键词**：${frontMatter.keywords}`)
+    if (frontMatter.abstract && !frontMatter.anonymize) blocks.push(`**${frontMatter.abstractLabel || (en ? 'Abstract' : '摘要')}**${en ? ': ' : '：'}${frontMatter.abstract}`)
+    if (frontMatter.keywords) blocks.push(`**${frontMatter.keywordsLabel || (en ? 'Keywords' : '关键词')}**${en ? ': ' : '：'}${frontMatter.keywords}`)
   }
   const base = docTitle ? 2 : 1
   for (const { node, depth } of flattenOutline(chapters || [])) {
@@ -25,13 +26,13 @@ export function buildMarkdown({ title, docTitle, titleEn, chapters, formatted, r
     // 即使被外部编辑器删除，回导仍会按章节标题回退匹配
     if (exportMeta) blocks.push(`<!-- wd-chapter:${node.id} -->`)
     const raw = String(formatted.get(node.id) || node.draft || '')
-    const body = transformAcademicMarkdown(raw, node, ctx, { noteStyle: ns, images, formattedComments }).text.trim()
+    const body = transformAcademicMarkdown(raw, node, ctx, { noteStyle: ns, images, formattedComments, language }).text.trim()
     if (body) blocks.push(body)
   }
   const notesMd = markdownNotesSection(ctx, ns)
   if (notesMd) blocks.push(notesMd)
   if (references && references.length) {
-    blocks.push('# 参考文献')
+    blocks.push(en ? '# References' : '# 参考文献')
     blocks.push(references.join('\n\n'))
   }
   if (exportMeta) blocks.push(`<!-- wd-export:v1:${Buffer.from(JSON.stringify(exportMeta), 'utf8').toString('base64')} -->`)
@@ -151,7 +152,7 @@ export function parseBlocks(markdown) {
     // 先把已缓存的段落落块再判断（否则「表格 → 普通段落 → 注：…」会把普通段落后的「注：」误当表注）
     flush()
     const prevBlk = blocks[blocks.length - 1]
-    if (prevBlk && prevBlk.type === 'table' && /^\s*注[：:]\s*\S/.test(line)) {
+    if (prevBlk && prevBlk.type === 'table' && /^\s*(?:注[：:]|Note:)\s*\S/i.test(line)) {
       blocks.push({ type: 'tablenote', text: line.trim() })
       i++
       continue

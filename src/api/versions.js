@@ -7,6 +7,7 @@ import { runAcademicChecks } from '../shared/academic-checks.js'
 import { createSnapshot, updateVersionMeta as applyVersionMeta, restoreVersionPart as applyVersionRestore, restoreChaptersFromSnapshot } from '../versions.js'
 import { buildProjectExport, openExportPath } from '../export-service.js'
 import { previewExportImport as previewImportFile, applyExportImport as applyImportFile } from '../export-import.js'
+import { projectWritingLanguage } from '../shared/writing-language.js'
 
 export function createVersionHandlers(shared) {
   const { store, zotero, git, mustProject, mustWritableProject } = shared
@@ -141,14 +142,16 @@ export function createVersionHandlers(shared) {
       const tokens = layoutTokens(profile)
       const styleKey = (body && (body.styleKey === 'apa' || body.styleKey === 'gb7714')) ? body.styleKey : (project.citationStyle || profile.citation.style || 'gb7714')
       const noteStyle = body && body.noteStyle === 'endnote' ? 'endnote' : 'footnote'
-      const formatted = await formatDocument({ chapters, refs, styleKey, zotero })
+      const language = projectWritingLanguage(project)
+      const formatted = await formatDocument({ chapters, refs, styleKey, zotero, language })
       const manuscriptTitle = project.name
-      const docTitle = project.subtitle ? `${manuscriptTitle}：${project.subtitle}` : manuscriptTitle
+      const docTitle = project.subtitle ? `${manuscriptTitle}${language === 'en' ? ': ' : '：'}${project.subtitle}` : manuscriptTitle
       const titleEn = single ? '' : String(project.titleEn || '').trim()
       const meta = project.meta && typeof project.meta === 'object' ? project.meta : {}
       const frontMatter = single ? null : {
         author: meta.author || '', affiliation: meta.affiliation || '', abstract: meta.abstract || '',
-        abstractLabel: (profile.structure && profile.structure.abstract && profile.structure.abstract.label) || '摘要',
+        abstractLabel: (profile.structure && profile.structure.abstract && profile.structure.abstract.label) || (language === 'en' ? 'Abstract' : '摘要'),
+        keywordsLabel: language === 'en' ? 'Keywords' : '关键词',
         keywords: meta.keywords || '', funding: meta.funding || '',
         anonymize: !!(profile.submission && profile.submission.anonymize),
       }
@@ -156,9 +159,15 @@ export function createVersionHandlers(shared) {
         title: single ? single.title : docTitle, docTitle: single ? '' : docTitle, titleEn,
         chapters, formatted: formatted.formatted, references: formatted.references,
         noteStyle, images: new Map(), formattedComments: formatted.formattedComments || new Map(),
-        frontMatter,
+        frontMatter, language,
       })
-      const blocks = parseBlocks(markdown).slice(0, 160)
+      // 预览前的 Markdown 后处理：脚注定义（[^n]: …）收进预览尾注区，不当作正文段落显示
+      const previewNotes = []
+      const previewMd = markdown.replace(/^\[\^(\d+)\]:\s*(.+)$/gm, (m, id, body) => {
+        if (previewNotes.length < 80) previewNotes.push({ id, body: String(body || '').trim() })
+        return ''
+      })
+      const blocks = parseBlocks(previewMd).slice(0, 160)
       const warnings = []
       const known = new Set(['宋体', '黑体', '仿宋', '楷体', '微软雅黑', 'Times New Roman', 'Arial', 'Calibri', 'Georgia'])
       if (!known.has(tokens.body.eastAsia)) warnings.push(`系统中文字体「${tokens.body.eastAsia}」不一定已安装，Word 打开时可能用替代字体；预览按近似字形显示。`)
@@ -167,7 +176,7 @@ export function createVersionHandlers(shared) {
       if (tokens.anonymize) warnings.push('当前档案要求匿名评审：导出时会隐藏作者、单位与基金信息，正文身份信息仍请用检查栏核对。')
       const checks = runAcademicChecks({ project, chapters: chaptersAll, notes: store.getNotes(id), refs, profile })
       return {
-        profileName: profile.name, tokens, markdown, blocks, frontMatter,
+        profileName: profile.name, tokens, markdown, blocks, previewNotes, frontMatter, language,
         warnings, issues: checks.counts, styleKey, noteStyle,
         chapterCount: flattenOutline(chapters).length,
         referenceCount: (formatted.references || []).length,

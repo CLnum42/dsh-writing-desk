@@ -197,10 +197,11 @@ export function tableXml(rows, linkCtx = null, tableOpts = {}) {
   return `<w:tbl><w:tblPr><w:tblW w:w="5000" w:type="pct"/>${border}</w:tblPr><w:tblGrid>${grid}</w:tblGrid>${body}</w:tbl>`
 }
 
-export function documentXml({ title, docTitle, titleEn, chapters, formatted, references, noteStyle, images, formattedComments, report, exportMeta, layout, frontMatter, tableFills }) {
+export function documentXml({ title, docTitle, titleEn, chapters, formatted, references, noteStyle, images, formattedComments, report, exportMeta, layout, frontMatter, tableFills, language }) {
   const body = []
   const embedded = []
-  const ctx = createAcademicContext(chapters, { formatted })
+  const en = language === 'en'
+  const ctx = createAcademicContext(chapters, { formatted, language })
   const ns = noteStyle === 'endnote' ? 'endnote' : 'footnote'
   const L = normalizeDocxLayout(layout)
   const PT = L.tokens || null
@@ -242,19 +243,22 @@ export function documentXml({ title, docTitle, titleEn, chapters, formatted, ref
     body.push(pXml(runsXml(String(fm.affiliation).trim(), {}, linkCtx), { style: 'Normal', align: 'center', spacing: '<w:spacing w:after="120"/>' }))
   }
   if (fm && String(fm.abstract || '').trim()) {
-    body.push(pXml(runsXml(`【${String(fm.abstractLabel || '摘要')}】`, { bold: true }, linkCtx), { style: 'Normal', spacing: '<w:spacing w:after="40"/>' }))
+    const absLabel = String(fm.abstractLabel || (en ? 'Abstract' : '摘要'))
+    body.push(pXml(runsXml(en ? absLabel : `【${absLabel}】`, { bold: true }, linkCtx), { style: 'Normal', spacing: '<w:spacing w:after="40"/>' }))
     body.push(pXml(lineBreakRuns(String(fm.abstract).trim(), linkCtx), { style: 'Normal', align: T.bodyAlign, firstLine: PT ? PT.body.firstLineIndentChars : T.firstLine }))
   }
   if (fm && String(fm.keywords || '').trim()) {
-    body.push(pXml(runsXml(`【关键词】${String(fm.keywords).trim()}`, {}, linkCtx), { style: 'Normal', spacing: '<w:spacing w:after="120"/>' }))
+    body.push(pXml(runsXml(en ? `${String(fm.keywordsLabel || 'Keywords')}: ${String(fm.keywords).trim()}` : `【关键词】${String(fm.keywords).trim()}`, {}, linkCtx), { style: 'Normal', spacing: '<w:spacing w:after="120"/>' }))
   }
   if (fm && !anonymize && String(fm.funding || '').trim()) {
-    body.push(pXml(runsXml(`【基金项目】${String(fm.funding).trim()}`, {}, linkCtx), { style: 'Normal', spacing: '<w:spacing w:after="120"/>' }))
+    body.push(pXml(runsXml(en ? `Funding: ${String(fm.funding).trim()}` : `【基金项目】${String(fm.funding).trim()}`, {}, linkCtx), { style: 'Normal', spacing: '<w:spacing w:after="120"/>' }))
   }
   if (L.toc) {
     // 自动目录：插入 Word 的 TOC 域（打开后右键 → 更新域即可生成带页码的目录）；占位文字提示用户如何更新
-    body.push(pXml(runsXml('目录', {}, linkCtx), { style: 'TOCHeading' }))
-    body.push('<w:p><w:pPr><w:pStyle w:val="TOC1"/></w:pPr><w:r><w:fldChar w:fldCharType="begin" w:dirty="true"/></w:r><w:r><w:instrText xml:space="preserve"> TOC \\o "1-3" \\h \\z \\u </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>（在 Word 中右键此处 →「更新域」生成目录）</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>')
+    const tocTitle = en ? 'Contents' : '目录'
+    const tocHint = en ? '(Right-click here in Word → "Update Field" to generate the table of contents)' : '（在 Word 中右键此处 →「更新域」生成目录）'
+    body.push(pXml(runsXml(tocTitle, {}, linkCtx), { style: 'TOCHeading' }))
+    body.push(`<w:p><w:pPr><w:pStyle w:val="TOC1"/></w:pPr><w:r><w:fldChar w:fldCharType="begin" w:dirty="true"/></w:r><w:r><w:instrText xml:space="preserve"> TOC \\o "1-3" \\h \\z \\u </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>${escXml(tocHint)}</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>`)
     body.push('<w:p><w:r><w:br w:type="page"/></w:r></w:p>')
   }
   let chapterIndex = 0
@@ -282,9 +286,9 @@ export function documentXml({ title, docTitle, titleEn, chapters, formatted, ref
         embedded.push({ rid: relId, data: img.data, ext: img.ext || 'png', mime: img.mime || '', name: img.name || caption || `figure${seq}` })
         return `@@WD_FIGURE:${embedded.length - 1}:${seq}:${Buffer.from(caption).toString('base64')}@@`
       }
-      return caption ? `**图 ${seq}**　${caption}` : `**图 ${seq}**`
+      return caption ? (en ? `**Figure ${seq}**  ${caption}` : `**图 ${seq}**　${caption}`) : (en ? `**Figure ${seq}**` : `**图 ${seq}**`)
     }
-    const md = transformAcademicMarkdown(raw, node, ctx, { noteStyle: ns, markerFor, figureMarker, formattedComments }).text.trim()
+    const md = transformAcademicMarkdown(raw, node, ctx, { noteStyle: ns, markerFor, figureMarker, formattedComments, language }).text.trim()
     if (!md) continue
     let tableIdx = 0
     for (const block of parseBlocks(md)) {
@@ -300,7 +304,7 @@ export function documentXml({ title, docTitle, titleEn, chapters, formatted, ref
           const cy = Math.min(Math.round(maxW * ratio), Math.round(maxW * 1.25))
           body.push(drawingXml({ rid: item.rid, docId: embedded.indexOf(item) + 1, cx, cy, name: item.name }))
         }
-        body.push(pXml(runsXml(caption ? `图 ${figM[2]}　${caption}` : `图 ${figM[2]}`, {}, linkCtx), { style: 'Normal', align: 'center' }))
+        body.push(pXml(runsXml(caption ? (en ? `Figure ${figM[2]}  ${caption}` : `图 ${figM[2]}　${caption}`) : (en ? `Figure ${figM[2]}` : `图 ${figM[2]}`), {}, linkCtx), { style: 'Normal', align: 'center' }))
         continue
       }
       if (block.type === 'table') {
@@ -337,7 +341,7 @@ export function documentXml({ title, docTitle, titleEn, chapters, formatted, ref
         for (const line of block.text.split('\n')) {
           body.push(pXml(runsXml('`' + (line || ' ') + '`', {}, linkCtx), { style: 'Normal' }))
         }
-      } else if (/^\**表\s*\d+\**/.test(String(block.text || '').trim())) {
+      } else if (/^\**\s*(?:表|Table|图|Figure)\s*\d+/.test(String(block.text || '').trim())) {
         body.push(pXml(runsXml(String(block.text || '').trim(), {}, linkCtx), { style: 'Normal', align: 'center' }))
       } else {
         body.push(pXml(lineBreakRuns(block.text, linkCtx), { style: 'Normal', align: T.bodyAlign, firstLine: PT ? PT.body.firstLineIndentChars : T.firstLine ? 2 : 0 }))
@@ -345,7 +349,7 @@ export function documentXml({ title, docTitle, titleEn, chapters, formatted, ref
     }
   }
   if (references && references.length) {
-    body.push(pXml(runsXml('参考文献', {}, linkCtx), { style: 'Heading1' }))
+    body.push(pXml(runsXml(en ? 'References' : '参考文献', {}, linkCtx), { style: 'Heading1' }))
     for (const ref of references) {
       if (PT && PT.referencesHanging) {
         body.push(`<w:p><w:pPr><w:pStyle w:val="Normal"/><w:ind w:left="480" w:hanging="480"/></w:pPr>${runsXml(ref, {}, linkCtx)}</w:p>`)

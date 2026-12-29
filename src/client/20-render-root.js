@@ -163,6 +163,8 @@
         if (v.left) el.scrollLeft = v.left
       }
       if (ownFocus) restoreFocus(focus)
+      // 局部刷新（如笔记标为已整理、添加正文注释）后同步顶部步骤条的待办提示与计数，避免要切视图才更新
+      try { refreshFlowNavBadges() } catch { /* ignore */ }
       // 窗口 / 侧栏宽度变化后重算纸面预算：放不下时自动让位（重绘后几何签名不变，不会递归）
       if (applyWidthBudget()) { render(); return }
     }
@@ -216,6 +218,8 @@
       if (!rootEl || disposed) return
       // #8 界面密度：每次渲染同步根节点 data-density（紧凑 / 舒适）
       try { applyDensityDom() } catch { /* ignore */ }
+      // 项目写作语言同步到根节点：图表题注等 CSS 文案随写作语言切换（与界面语言独立）
+      try { if (rootEl.setAttribute) rootEl.setAttribute('data-writing-lang', writingLanguageIsEnglish() ? 'en' : 'zh') } catch { /* ignore */ }
       // #9 切换视图（①/②/③/④）时自动切换该视图自己的布局偏好
       try {
         if (syncPaneLayoutForView()) {

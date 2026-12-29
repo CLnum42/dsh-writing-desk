@@ -11,7 +11,8 @@
     }
 
     /** P0-6 计划节奏：项目信息里同时填了计划完成日期与全书目标字数时才计算；只给中性提示，不做倒计时焦虑提醒。 */
-    function writingPlanRhythm(dueDate, todayKey, projectTargetWords, totalWords) {
+    function writingPlanRhythm(dueDate, todayKey, projectTargetWords, totalWords, lang) {
+      const planCount = (kind, vars) => writingCountTextFor(lang || (writingLanguageIsEnglish() ? 'en' : 'zh'), kind, vars)
       const raw = String(dueDate || '').trim()
       const dm = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw)
       const today = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(todayKey || '').trim())
@@ -33,12 +34,12 @@
       const writingDays = Math.max(1, Math.ceil(Math.max(1, daysLeft) * 5 / 7))
       const perDay = Math.ceil(remaining / writingDays)
       if (daysLeft < 0) {
-        return { daysLeft, remaining, perDay, text: tr('wstats.daysPastPlannedFinishWords', { v1: (-daysLeft), v2: (writingStatsFmt(remaining)), v3: (writingStatsFmt(perDay)) }) }
+        return { daysLeft, remaining, perDay, text: planCount('planPastWords', { v1: (-daysLeft), v2: (writingStatsFmt(remaining)), v3: (writingStatsFmt(perDay)) }) }
       }
       if (daysLeft === 0) {
-        return { daysLeft, remaining, perDay, text: tr('wstats.plannedFinishTodayWordsLeft', { v1: (writingStatsFmt(remaining)), v2: (writingStatsFmt(perDay)) }) }
+        return { daysLeft, remaining, perDay, text: planCount('planToday', { v1: (writingStatsFmt(remaining)), v2: (writingStatsFmt(perDay)) }) }
       }
-      return { daysLeft, remaining, perDay, text: tr('wstats.daysPlannedFinishWordsLeft', { daysLeft: (daysLeft), v2: (writingStatsFmt(remaining)), v3: (writingStatsFmt(perDay)) }) }
+      return { daysLeft, remaining, perDay, text: planCount('planWordsLeft', { daysLeft: (daysLeft), v2: (writingStatsFmt(remaining)), v3: (writingStatsFmt(perDay)) }) }
     }
 
     /** 静默拉取项目写作统计（按项目缓存 15 秒；失败不影响界面，稍后重试）。
@@ -123,6 +124,10 @@
         )
         return
       }
+      const curProj = S.data && S.data.project
+      const projHit = S.data && Array.isArray(S.data.projects) ? S.data.projects.find(x => x && x.id === st.projectId) : null
+      const stLang = (curProj && curProj.id === st.projectId ? curProj.language : (projHit && projHit.language)) === 'en' ? 'en' : 'zh'
+      const stCount = (kind, vars) => writingCountTextFor(stLang, kind, vars)
       const d = st.data || {}
       const days = Array.isArray(d.days30) ? d.days30 : []
       const chapters = Array.isArray(d.chapters) ? d.chapters : []
@@ -130,21 +135,21 @@
       const summary = h('div', { class: 'wd-ws-summary' },
         st.projectName ? h('div', { class: 'wd-ws-proj', dataset: { wsProject: '1' } }, tr('wstats.project', { projectName: (st.projectName) })) : null,
         h('div', { class: 'wd-ws-today' },
-          h('b', null, d.todayWords > 0 ? tr('wstats.todayWords', { v1: (writingStatsFmt(d.todayWords)) }) : tr('home.todayNone')),
+          h('b', null, d.todayWords > 0 ? stCount('statsToday', { v1: (writingStatsFmt(d.todayWords)) }) : tr('home.todayNone')),
           d.streakDays > 0 ? h('span', { class: 'wd-ws-streak' }, ic('spark', 12), tr('wstats.dayStreak', { streakDays: (d.streakDays) })) : h('span', { class: 'wd-ws-streak idle' }, tr('wstats.writeFirstParagraphTrackingBegins')),
         ),
-        h('div', { class: 'wd-ws-sub' }, tr('wstats.last30DaysWordsWritten', { v1: (writingStatsFmt(d.totalWords30)), v2: (d.activeDays30 || 0), v3: (writingStatsFmt(d.totalWords)), v4: (d.targetWords ? tr('wstats.goalWords', { v1: (writingStatsFmt(d.targetWords)) }) : '') })),
+        h('div', { class: 'wd-ws-sub' }, stCount('statsLast30', { v1: (writingStatsFmt(d.totalWords30)), v2: (d.activeDays30 || 0), v3: (writingStatsFmt(d.totalWords)), v4: (d.targetWords ? stCount('statsGoal', { v1: (writingStatsFmt(d.targetWords)) }) : '') })),
         (() => {
-          const plan = writingPlanRhythm(d.dueDate, d.todayKey, d.projectTargetWords, d.totalWords)
+          const plan = writingPlanRhythm(d.dueDate, d.todayKey, d.projectTargetWords, d.totalWords, stLang)
           return plan ? h('div', { class: 'wd-ws-plan', dataset: { wsPlan: '1' } }, ic('bookOpen', 12), h('span', null, plan.text)) : null
         })(),
       )
       const hasAny = (d.totalWords30 || 0) > 0 || (d.totalDays || 0) > 0
-      const bars = h('div', { class: 'wd-ws-bars', role: 'img', 'aria-label': tr('wstats.dailyWordCountBarChart') },
+      const bars = h('div', { class: 'wd-ws-bars', role: 'img', 'aria-label': stCount('statsChartAria') },
         days.map(day => {
           const w = Number(day.words) || 0
           const pct = w > 0 ? Math.max(6, Math.round(w / maxDay * 100)) : 0
-          return h('div', { class: 'wd-ws-barcol' + (day.isToday ? ' is-today' : '') + (w > 0 ? ' has' : ''), title: `${day.date} · ${w > 0 ? '+' + writingStatsFmt(w) + ' 字' : '没写'}` },
+          return h('div', { class: 'wd-ws-barcol' + (day.isToday ? ' is-today' : '') + (w > 0 ? ' has' : ''), title: (w > 0 ? String(stCount('statsDay', { date: day.date, v1: writingStatsFmt(w) })) : tr('wstats.dayCellEmpty')) },
             h('div', { class: 'wd-ws-bar', style: { height: pct + '%' } }),
           )
         }),
@@ -155,14 +160,14 @@
         h('span', null, tr('awsp.today')),
       ) : null
       const daysSection = h('div', { class: 'wd-ws-sec' },
-        h('div', { class: 'wd-ws-sec-h' }, h('span', null, tr('review.lastDays')), h('span', { class: 'wd-ws-sec-sub' }, maxDay > 1 ? tr('wstats.bestDayWords', { v1: (writingStatsFmt(maxDay)) }) : '')),
+        h('div', { class: 'wd-ws-sec-h' }, h('span', null, tr('review.lastDays')), h('span', { class: 'wd-ws-sec-sub' }, maxDay > 1 ? stCount('statsBestDay', { v1: (writingStatsFmt(maxDay)) }) : '')),
         bars, axis,
       )
       const maxCh = Math.max(1, ...chapters.map(x => Number(x.words) || 0))
       const chapterRows = chapters.length
         ? chapters.map(ch => {
             const w = Number(ch.words) || 0
-            return h('div', { class: 'wd-ws-chrow' + (w ? '' : ' is-empty'), style: { paddingLeft: (Number(ch.depth) || 0) * 12 + 'px' }, title: tr('wstats.words', { title: (ch.title), v2: (writingStatsFmt(w)), v3: (ch.targetWords ? tr('wstats.goalWords', { v1: (writingStatsFmt(d.targetWords)) }) : '') }) },
+            return h('div', { class: 'wd-ws-chrow' + (w ? '' : ' is-empty'), style: { paddingLeft: (Number(ch.depth) || 0) * 12 + 'px' }, title: writingCountTextFor(stLang, 'statsWords', { title: (ch.title), v2: (writingStatsFmt(w)), v3: (ch.targetWords ? stCount('statsGoal', { v1: (writingStatsFmt(d.targetWords)) }) : '') }) },
               h('span', { class: 'wd-ws-chtitle' }, ch.title),
               h('span', { class: 'wd-ws-chtrack' }, h('i', { style: { width: (w ? Math.max(2, Math.round(w / maxCh * 100)) : 0) + '%' } })),
               h('span', { class: 'wd-ws-chnum' }, writingStatsFmt(w)),
@@ -170,7 +175,7 @@
           })
         : [h('div', { class: 'wd-ws-empty-inline' }, tr('outline.noSectionsYet'))]
       const chaptersSection = h('div', { class: 'wd-ws-sec' },
-        h('div', { class: 'wd-ws-sec-h' }, h('span', null, tr('wstats.sectionWordDistribution')), h('span', { class: 'wd-ws-sec-sub' }, tr('wstats.sections', { n: (chapters.length) }))),
+        h('div', { class: 'wd-ws-sec-h' }, h('span', null, stCount('statsWordDist')), h('span', { class: 'wd-ws-sec-sub' }, tr('wstats.sections', { n: (chapters.length) }))),
         h('div', { class: 'wd-ws-chlist' }, chapterRows),
       )
       const slots = typeof WRITING_SLOTS !== 'undefined' ? WRITING_SLOTS : []
@@ -184,7 +189,7 @@
         h('div', { class: 'wd-ws-slots' }, slots.map(slot => {
           const w = Number(slotTotals[slot.key]) || 0
           const on = d.preferredSlot === slot.label && w > 0
-          return h('div', { class: 'wd-ws-slot' + (on ? ' is-best' : ''), title: tr('wstats.words2', { label: (slot.label), v2: (writingStatsFmt(w)) }) },
+          return h('div', { class: 'wd-ws-slot' + (on ? ' is-best' : ''), title: writingCountTextFor(stLang, 'statsWords2', { label: (slot.label), v2: (writingStatsFmt(w)) }) },
             h('span', { class: 'wd-ws-slot-label' }, slot.label),
             h('span', { class: 'wd-ws-slot-track' }, h('i', { style: { width: (w ? Math.max(4, Math.round(w / maxSlot * 100)) : 0) + '%' } })),
             h('span', { class: 'wd-ws-slot-num' }, writingStatsFmt(w)),
@@ -216,7 +221,7 @@
     function writingSessionLabel() {
       const m = writingSessionMinutes()
       const d = writingSessionDelta()
-      const deltaTxt = d < 0 ? tr('wstats.words3', { n: writingStatsFmt(Math.abs(d)) }) : tr('wstats.words4', { n: writingStatsFmt(d) })
+      const deltaTxt = d < 0 ? writingCountText('sessionMinus', { n: writingStatsFmt(Math.abs(d)) }) : writingCountText('sessionPlus', { n: writingStatsFmt(d) })
       const timeTxt = m >= 60 ? tr('wstats.sectionHMin', { h: Math.floor(m / 60), m: m % 60 }) : tr('wstats.sectionMin', { m })
       return `${timeTxt} · ${deltaTxt}`
     }
@@ -232,7 +237,7 @@
       if (!S.transient.writingSession.startedAt) { el.textContent = ''; return }
       const txt = writingSessionLabel()
       if (el.textContent !== txt) el.textContent = txt
-      el.title = tr('wstats.sessionTimeWordCountSince')
+      el.title = writingCountText('statsSessionHint')
     }
     /** 进入章节时调用（renderEditorBody 每次重绘都会调用，同一章同一天不会重置）。 */
     function noteWritingSession(chapterId) {

@@ -106,8 +106,11 @@
       const annoBooks = annotationBooks().length
       return h('div', { class: 'wd-import-tabbody', dataset: { importSection: 'zotero' } },
         h('div', { class: 'wd-import-lead' },
-          tr('lib.import.referencesProjectReferencePool', { n: refCount }) + (pending != null ? tr('lib.import.zoteroNotesHaveNotBeen', { n: pending }) : '')
-            + (annoBooks ? tr('lib.import.annotationsReferencesCanBeViewed', { n: annoBooks }) : '')),
+          [
+            tr('lib.import.referencesProjectReferencePool', { n: refCount }),
+            pending != null ? tr('lib.import.zoteroNotesHaveNotBeen', { n: pending }) : '',
+            annoBooks ? tr('lib.import.annotationsReferencesCanBeViewed', { n: annoBooks }) : '',
+          ].filter(Boolean).join(' ')),
         h('div', { class: 'wd-import-cards' },
           h('div', { class: 'wd-import-card' },
             h('div', { class: 'wd-import-card-t' }, h('span', { class: 'wd-import-kind is-sync' }, tr('lib.import.sync')), tr('lib.import.syncAnnotations')),

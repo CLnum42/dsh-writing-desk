@@ -69,6 +69,7 @@ function mountRichEditor(mount, opts) {
     handle = rt.createRichEditor({
       mount,
       ...editorOpts,
+      writingLanguage: writingLanguageIsEnglish() ? 'en' : 'zh',
       // #8 智能引号：默认跟随应用偏好（可在 设置 → 编辑器 关闭）；调用方显式传入时优先
       smartQuotes: opts.smartQuotes === undefined ? (() => { try { return appPref('smartQuotes', true) !== false } catch { return true } }) : opts.smartQuotes,
       readOnly,
@@ -310,6 +311,7 @@ function richCitationOptions() {
   } catch { /* ignore */ }
   return {
     styleKey: S.data.project && S.data.project.citationStyle === 'apa' ? 'apa' : 'gb7714',
+    language: writingLanguageIsEnglish() ? 'en' : 'zh',
     refs: (S.data.refs || []).filter(r => r && r.status !== 'missing'),
     numbers,
   }
@@ -360,9 +362,10 @@ function formatCitationPreviewText(text, chapterId, fullDraft) {
   const raw = String(text == null ? '' : text)
   const clean = raw.replace(/\[\[cite:[^\[\]\n]*$/, '')
   const styleKey = S.data.project && S.data.project.citationStyle === 'apa' ? 'apa' : 'gb7714'
+  const language = writingLanguageIsEnglish() ? 'en' : 'zh'
   const refs = Array.isArray(S.data.refs) ? S.data.refs.filter(r => r && r.status !== 'missing') : []
   const numbers = previewCitationNumberMap(chapterId, raw, fullDraft)
-  try { return formatCitationMarkersInText(clean, { styleKey, refs, numbers }) } catch { return clean }
+  try { return formatCitationMarkersInText(clean, { styleKey, language, refs, numbers }) } catch { return clean }
 }
 
 function hydrateRichCitations(root) {

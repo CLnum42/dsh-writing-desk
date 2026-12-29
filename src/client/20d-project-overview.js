@@ -107,7 +107,7 @@
       const planned = top.filter(node => overviewHasPlan(node)).length
       const pid = project.id
       const d = (S.cache.writingStatsCaches && pid && S.cache.writingStatsCaches[pid] && S.cache.writingStatsCaches[pid].data) || null
-      const statsVal = d ? tr('export.words', { n: overviewNum(d.totalWords30 || 0) }) : tr('review.loading')
+      const statsVal = d ? writingCountText('exportWord', { n: overviewNum(d.totalWords30 || 0) }) : tr('review.loading')
       const statsSub = d
         ? tr('review.todayWordsDayStreakActive', {
             today: d.todayWords > 0 ? '+' + overviewNum(d.todayWords) : '0',
@@ -116,7 +116,7 @@
           })
         : tr('review.writingTrendLastDays')
       const tiles = [
-        { key: 'words', icon: 'bookOpen', label: tr('review.manuscriptWords'), value: tr('review.words', { words: overviewNum(totalWords) }),
+        { key: 'words', icon: 'bookOpen', label: tr('review.manuscriptWords'), value: writingCountText('reviewWord', { words: overviewNum(totalWords) }),
           sub: targetWords > 0 ? tr('review.targetWordsReached', { target: overviewNum(targetWords), pct: Math.min(100, Math.round(totalWords / targetWords * 100)) }) : tr('review.sectionsText', { done: snap.withBody, total: snap.sections }),
           onClick: () => overviewGoStage('body') },
         { key: 'chapters', icon: 'board', label: tr('review.sectionProgress'), value: tr('review.chaptersSections', { ch: top.length, sec: snap.sections }),
@@ -160,14 +160,14 @@
           const pct = w > 0 ? Math.max(8, Math.round(w / maxDay * 100)) : 0
           return h('span', {
             class: 'wd-ov-sparkbar' + (w > 0 ? ' has' : '') + (day.isToday ? ' is-today' : ''),
-            title: tr('{date} · {words}', { date: day.date, words: w > 0 ? String(tr('export.words', { n: '+' + overviewNum(w) })) : String(tr('review.notWritten')) }),
+            title: tr('{date} · {words}', { date: day.date, words: w > 0 ? String(writingCountText('exportWord', { n: '+' + overviewNum(w) })) : String(tr('review.notWritten')) }),
             style: { height: Math.max(4, pct) + '%' },
           })
         }))
       const metrics = [
-        [tr('review.today'), d.todayWords > 0 ? tr('export.words', { n: '+' + overviewNum(d.todayWords) }) : tr('export.words', { n: 0 })],
+        [tr('review.today'), d.todayWords > 0 ? writingCountText('exportWord', { n: '+' + overviewNum(d.todayWords) }) : writingCountText('exportWord', { n: 0 })],
         [tr('review.streak'), tr('review.days', { n: d.streakDays || 0 })],
-        [tr('review.lastDays'), tr('export.words', { n: overviewNum(d.totalWords30 || 0) })],
+        [tr('review.lastDays'), writingCountText('exportWord', { n: overviewNum(d.totalWords30 || 0) })],
         [tr('review.activeDays'), tr('review.days', { n: d.activeDays30 || 0 })],
         [tr('review.usualSession'), d.preferredSlot ? String(d.preferredSlot) : '—'],
       ]
@@ -206,7 +206,7 @@
         h('span', { class: 'wd-ov-record-dot', 'aria-hidden': 'true' }),
         h('span', { class: 'wd-ov-record-main' },
           h('span', { class: 'wd-ov-record-title' }, String(v.label || tr('review.snapshot'))),
-          h('span', { class: 'wd-ov-record-meta' }, [fmtTime(v.createdAt), v.wordCount != null ? tr('export.words', { n: overviewNum(v.wordCount) }) : '', v.writtenCount != null ? tr('review.sectionsText2', { n: v.writtenCount }) : ''].filter(Boolean).join(' · ')))))
+          h('span', { class: 'wd-ov-record-meta' }, [fmtTime(v.createdAt), v.wordCount != null ? writingCountText('exportWord', { n: overviewNum(v.wordCount) }) : '', v.writtenCount != null ? tr('review.sectionsText2', { n: v.writtenCount }) : ''].filter(Boolean).join(' · ')))))
       return h('section', { class: 'wd-ov-panel wd-ov-records' }, head, h('div', { class: 'wd-ov-records-list' }, ...rows))
     }
 
@@ -232,7 +232,7 @@
       const current = S.ui.selectedChapterId === node.id
       const metaParts = []
       if (subs > 0) metaParts.push(tr('export.sections2', { n: subs }))
-      metaParts.push(tr('review.words', { words: overviewNum(words) }))
+      metaParts.push(writingCountText('reviewWord', { words: overviewNum(words) }))
       const matParts = []
       if (mats.noteCount) matParts.push(tr('review.notes', { n: overviewNum(mats.noteCount) }))
       if (mats.annoCount) matParts.push(tr('review.annotations', { n: overviewNum(mats.annoCount) }))
@@ -259,7 +259,7 @@
       const pieces = []
       if (String(meta.docKind || '').trim()) pieces.push(String(meta.docKind).trim())
       if (String(meta.dueDate || '').trim()) pieces.push(tr('review.due', { date: String(meta.dueDate).trim() }))
-      pieces.push(tr('review.wordsManuscript', { words: overviewNum(totalWords) }))
+      pieces.push(writingCountText('manuscriptTotal', { words: overviewNum(totalWords) }))
       const targetWords = Number(meta.projectTargetWords) || 0
       if (targetWords > 0) pieces.push(tr('review.targetWords', { target: overviewNum(targetWords) }))
       const pct = targetWords > 0 ? Math.min(100, Math.round(totalWords / targetWords * 100)) : 0
@@ -424,7 +424,7 @@
       const statusText = st.running
         ? tr('review.checkingWholeManuscript')
         : (total ? tr('review.pendingIssues', { n: total }) : tr('review.checkPassedNoPendingIssues'))
-      const sub = [st.lastAt ? tr('review.lastChecked', { t: fmtTime(st.lastAt) }) : tr('review.noManualCheckYet'), tr('review.wordsSections', { words: overviewNum(totalWords), n: flat.length })].join(' · ')
+      const sub = [st.lastAt ? tr('review.lastChecked', { t: fmtTime(st.lastAt) }) : tr('review.noManualCheckYet'), writingCountText('wordsSections', { words: overviewNum(totalWords), n: flat.length })].join(' · ')
       return h('div', { class: 'wd-ov-check-hero' + (total ? ' is-warn' : ' is-ok') },
         h('div', { class: 'wd-ov-check-hero-main' },
           h('span', { class: 'wd-ov-check-hero-ic' }, ic(total ? 'warn' : 'check', 16)),

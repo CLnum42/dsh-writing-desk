@@ -421,6 +421,7 @@ h3.wd-body-h { font-size: 1.06em; margin-top: var(--wd-s-u10); margin-bottom: va
 .wd-rd-figure { counter-increment: wd-fig; margin: var(--wd-s-3) 0; padding: var(--wd-s-4) var(--wd-s-u14); border: 1px dashed var(--wd-border); border-radius: var(--wd-r-sm); background: var(--wd-bg1); text-align: center; }
 .wd-rd-figure figcaption { font-size: var(--wd-fs-ui); line-height: 1.6; color: var(--wd-text2); cursor: text; }
 .wd-rd-figure .wd-fig-num::before { content: "图 " counter(wd-fig); font-weight: 600; color: var(--wd-text); }
+[data-writing-lang="en"] .wd-rd-figure .wd-fig-num::before { content: "Figure " counter(wd-fig); }
 .wd-rd-figure.ProseMirror-selectednode { outline: 2px solid var(--wd-accent); outline-offset: 1px; }
 .wd-note-richdoc .wd-rd-figure { margin: var(--wd-s-u10) 0; }
 
@@ -545,6 +546,7 @@ button.wd-side-issue-btn:focus-visible { outline: 2px solid var(--wd-accent-ring
 .wd-rd-mathblock .katex-display { margin: 0; }
 .wd-rd-tablecap { counter-increment: wd-tbl; margin: var(--wd-s-u14) 0 var(--wd-s-u6); text-align: center; font-size: var(--wd-fs-ui); line-height: 1.6; font-weight: 600; color: var(--wd-text); cursor: text; }
 .wd-rd-tablecap .wd-tbl-num::before { content: "表 " counter(wd-tbl); }
+[data-writing-lang="en"] .wd-rd-tablecap .wd-tbl-num::before { content: "Table " counter(wd-tbl); }
 .wd-rd-tablecap.is-xref-target { border-radius: var(--wd-r-xs); box-shadow: 0 0 0 3px var(--wd-accent-soft); background: var(--wd-accent-soft); transition: background .25s ease, box-shadow .25s ease; }
 .wd-rd-tablenote { margin: var(--wd-s-1) 0 var(--wd-s-3); font-size: var(--wd-fs-pane); line-height: 1.6; color: var(--wd-text2); text-align: left; cursor: text; }
 .wd-rd-tablenote .wd-tbl-note-label { font-weight: 600; color: var(--wd-text2); }
@@ -2967,7 +2969,7 @@ html[lang="en"] .wd-modal textarea { font-family: -apple-system, BlinkMacSystemF
  * 目录树给一条常显、看得见也点得着的滚动条——11px 槽 + 7px 拇指，默认 55% 文字灰，
  * 鼠标进左栏加深到 68%，直接悬停拇指 85%；scrollbar-gutter 稳定保留槽宽，出现 / 消失不抖字。 */
 .wd-outline-progress { margin: 0 var(--wd-s-3) var(--wd-s-3); padding: var(--wd-s-2) var(--wd-s-3); border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-sm); background: var(--wd-panel); gap: var(--wd-s-2); }
-.wd-outline-progress-text { max-width: 68%; font-size: var(--wd-fs-pane); color: var(--wd-text2); }
+.wd-outline-progress-text { flex: 0 0 auto; font-size: var(--wd-fs-pane); color: var(--wd-text2); }
 .wd-outline-progress b { font-size: var(--wd-fs-micro); color: var(--wd-text2); }
 .wd-outline .wd-tree, .wd-org-outline .wd-tree { padding: var(--wd-s-1) var(--wd-s-2) var(--wd-s-4); overflow-y: auto; scrollbar-gutter: stable; scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--wd-text3) 55%, transparent) transparent; }
 .wd-outline .wd-tree::-webkit-scrollbar, .wd-org-outline .wd-tree::-webkit-scrollbar { width: 11px; }

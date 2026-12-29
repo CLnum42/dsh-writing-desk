@@ -9,6 +9,7 @@ import { flattenOutline, numberingOf } from './outline.js'
 
 export function createAcademicContext(chapters, opts = {}) {
   const formatted = opts && opts.formatted && typeof opts.formatted.get === 'function' ? opts.formatted : null
+  const language = opts && opts.language === 'en' ? 'en' : 'zh'
   // 表号全书连续编号：先按章节顺序扫描表题 id → 表号，供后文及前文的 [[xref:tbl_...]] 解析
   const tableSeqById = new Map()
   let tableCount = 0
@@ -30,22 +31,26 @@ export function createAcademicContext(chapters, opts = {}) {
     tableCaptions: [],
     tableNotes: [],
     tableSeqById,
+    language,
     nextNoteId: 1,
     stats: { unresolvedXrefs: [], missingFigures: [] },
   }
 }
 
 function resolveXref(targetId, ctx) {
-  if (ctx.tableSeqById && ctx.tableSeqById.has(targetId)) return `（见表 ${ctx.tableSeqById.get(targetId)}）`
+  const en = ctx.language === 'en'
+  if (ctx.tableSeqById && ctx.tableSeqById.has(targetId)) return en ? ` (see Table ${ctx.tableSeqById.get(targetId)})` : `（见表 ${ctx.tableSeqById.get(targetId)}）`
   const num = ctx.numbers.get(targetId)
   if (!num) {
     if (ctx.stats && Array.isArray(ctx.stats.unresolvedXrefs)) ctx.stats.unresolvedXrefs.push(targetId)
-    return '【交叉引用已失效】'
+    return en ? ' [broken cross-reference]' : '【交叉引用已失效】'
   }
-  return `（见 第 ${num.number} 节）`
+  return en ? ` (see Section ${num.number})` : `（见 第 ${num.number} 节）`
 }
 
 function resolveFigures(md, ctx, opts = {}) {
+  const en = (opts.language || ctx.language) === 'en'
+  const sep = en ? '  ' : '　'
   let seq = 0
   return String(md || '').replace(/^[ \t]*\[\[figure:[^\n]*\]\][ \t]*$/gm, line => {
     const m = /^\[\[figure:([^|\]\n]+)\|([^|\]\n]*)\|(.*?)(?:\|([^|\]\n]+))?\]\]$/.exec(line.trim())
@@ -55,17 +60,18 @@ function resolveFigures(md, ctx, opts = {}) {
     const fileId = m[4] || ''
     ctx.figures.push({ seq, caption, fileId })
     if (typeof opts.figureMarker === 'function') return opts.figureMarker(seq, caption, fileId)
-    const capPart = caption ? `　${caption}` : ''
+    const capPart = caption ? `${sep}${caption}` : ''
+    const label = en ? `Figure ${seq}` : `图 ${seq}`
     const img = fileId && opts.images && opts.images.get(fileId)
     if (!img && fileId && opts.images && ctx.stats && Array.isArray(ctx.stats.missingFigures)) {
       ctx.stats.missingFigures.push({ fileId, caption })
     }
     if (img && img.data && img.mime) {
       const safeAlt = caption.replace(/[\[\]\n]/g, ' ').trim()
-      const alt = safeAlt ? `图 ${seq}　${safeAlt}` : `图 ${seq}`
+      const alt = safeAlt ? `${label}${sep}${safeAlt}` : label
       return `![${alt}](data:${img.mime};base64,${Buffer.from(img.data).toString('base64')})`
     }
-    return `**图 ${seq}**${capPart}`
+    return `**${label}**${capPart}`
   })
 }
 
@@ -78,6 +84,7 @@ function resolveFigures(md, ctx, opts = {}) {
  */
 export function transformAcademicMarkdown(md, node, ctx, opts = {}) {
   const noteStyle = opts.noteStyle === 'endnote' ? 'endnote' : 'footnote'
+  const en = (opts.language || ctx.language) === 'en'
   const markerFor = opts.markerFor || ((style, id) => (style === 'footnote' ? `[^${id}]` : `<sup>${id}</sup>`))
   let text = String(md || '')
   text = resolveFigures(text, ctx, opts)
@@ -90,7 +97,8 @@ export function transformAcademicMarkdown(md, node, ctx, opts = {}) {
     const cap = String(caption || '').replace(/\s+/g, ' ').trim()
     ctx.tableCaptions.push({ seq, id, caption: cap })
     if (typeof opts.tablecapMarker === 'function') return opts.tablecapMarker(seq, cap, id)
-    return cap ? `**表 ${seq}**　${cap}` : `**表 ${seq}**`
+    const label = en ? `Table ${seq}` : `表 ${seq}`
+    return cap ? `**${label}**${en ? '  ' : '　'}${cap}` : `**${label}**`
   })
   // 表注：导出成「注：…」段落（Markdown 可读、Word 小字号左对齐）；baseline 构建可自定义标记保持回导对齐
   text = text.replace(/^[ \t]*\[\[tablenote:([^|\]\n]+)\|(.*?)\]\][ \t]*$/gm, (all, id, note) => {
@@ -98,7 +106,7 @@ export function transformAcademicMarkdown(md, node, ctx, opts = {}) {
     if (Array.isArray(ctx.tableNotes)) ctx.tableNotes.push({ id, note: clean })
     if (!clean) return ''
     if (typeof opts.tablenoteMarker === 'function') return opts.tablenoteMarker(id, clean)
-    return `注：${clean}`
+    return en ? `Note: ${clean}` : `注：${clean}`
   })
   text = text.replace(/\[\[xref:([^|\]\n]+)\|([^\]\n]*)\]\]/g, (all, targetId) => resolveXref(targetId, ctx))
 
@@ -133,7 +141,8 @@ export function markdownNotesSection(ctx, noteStyle) {
   const notes = ctx.notes || []
   if (!notes.length) return ''
   if (noteStyle === 'endnote') {
-    return '# 尾注\n\n' + notes.map((n, i) => `${i + 1}. ${n.body.replace(/\n+/g, ' ')}`).join('\n')
+    const heading = ctx.language === 'en' ? 'Endnotes' : '尾注'
+    return `# ${heading}\n\n` + notes.map((n, i) => `${i + 1}. ${n.body.replace(/\n+/g, ' ')}`).join('\n')
   }
   return notes.map(n => `[^${n.id}]: ${n.body.replace(/\n+/g, ' ')}`).join('\n')
 }

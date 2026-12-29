@@ -99,7 +99,7 @@
     function editorFootWordLabel(words, target) {
       const w = Number(words) || 0
       const t = Number(target) || 0
-      return t ? tr('editor.wordTargetProgress', { w, t }) : tr('editor.wordsCountShort', { n: w })
+      return t ? writingCountText('targetProgress', { w, t }) : writingCountText('editorShort', { n: w })
     }
 
     /** 章节页与全文页一致的底部状态栏：字数 + 目标进度 + 引用检查数。 */

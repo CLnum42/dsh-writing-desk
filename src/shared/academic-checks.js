@@ -45,6 +45,22 @@ function acCiteKeys(raw) {
   return String(raw || '').split('|')[0].split(/[,，;；\s]+/).map(s => s.trim()).filter(Boolean)
 }
 function acRefHasCreator(r) { return Array.isArray(r && r.creators) && r.creators.some(c => c && (c.lastName || c.name || c.firstName)) }
+function acRefDisplayName(r) {
+  if (!r) return ''
+  const c = Array.isArray(r.creators) ? r.creators.find(x => x && (x.lastName || x.name || x.firstName)) : null
+  let author = ''
+  if (c) {
+    const first = String(c.firstName || '').trim()
+    let last = String(c.lastName || c.name || c.firstName || '').trim()
+    if (last && !first && /\s/.test(last)) { const parts = last.split(/\s+/).filter(Boolean); if (parts.length >= 2) last = parts[parts.length - 1] }
+    author = last
+  } else if (r.author) author = String(r.author).trim()
+  const year = String(r.date || r.year || '').trim().match(/\d{4}/)?.[0] || ''
+  const title = String(r.title || '').trim().slice(0, 60)
+  const who = author ? (year ? `${author} (${year})` : author) : ''
+  if (who && title) return `${who}. ${title}`
+  return who || title || String(r.key || '')
+}
 function acRefHasSource(r) {
   if (!r) return false
   if (Array.isArray(r.creators) === false && r.author) return true
@@ -234,7 +250,7 @@ export function runAcademicChecks(input = {}) {
   for (const r of refs) {
     if (!r || !r.key || r.status === 'missing') continue
     if (!cited.has(r.key) && cited.size > 0) {
-      push('citations', 'info', 'citation.ref.unused', `文献未被正文引用：${r.key}`, `《${String(r.title || r.key).slice(0, 60)}》出现在文献池，但正文没有 [[cite:${r.key}]]。定稿前确认是否遗漏引用或应从文献表移除。`, { action: 'refs' })
+      push('citations', 'info', 'citation.ref.unused', `文献未被正文引用：${acRefDisplayName(r)}`, `《${String(r.title || r.key).slice(0, 60)}》出现在文献池，但正文没有 [[cite:${r.key}]]。定稿前确认是否遗漏引用或应从文献表移除。`, { action: 'refs' })
     }
     const req = p.reference || {}
     const miss = []

@@ -3,9 +3,9 @@ import { normalizeDocxLayout } from './docx-markdown.js'
 
 export { buildMarkdown, parseInline, parseBlocks, DOCX_TEMPLATES, normalizeDocxLayout } from './docx-markdown.js'
 
-export function buildDocx({ title, docTitle, titleEn, chapters, formatted, references, noteStyle, images, formattedComments, report, exportMeta, layout, frontMatter, tableFills }) {
+export function buildDocx({ title, docTitle, titleEn, chapters, formatted, references, noteStyle, images, formattedComments, report, exportMeta, layout, frontMatter, tableFills, language }) {
   const L = normalizeDocxLayout(layout)
-  const doc = documentXml({ title, docTitle, titleEn, chapters, formatted, references, noteStyle, images, formattedComments, report, exportMeta, layout: L, frontMatter, tableFills })
+  const doc = documentXml({ title, docTitle, titleEn, chapters, formatted, references, noteStyle, images, formattedComments, report, exportMeta, layout: L, frontMatter, tableFills, language })
   const embedded = doc.embedded || []
   const links = doc.links || []
   const imgExts = [...new Set(embedded.map(x => x.ext))]

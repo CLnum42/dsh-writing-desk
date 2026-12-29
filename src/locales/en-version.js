@@ -43,6 +43,7 @@ export const EN_VERSION_MESSAGES = {
   'version.deleted': 'Deleted',
   'version.deletedSections': 'Deleted sections',
   'version.deltaWords': '{delta} words',
+  'version.deltaWordsChars': '{delta} characters',
   'version.diffGranularity': 'Diff granularity',
   'version.eGFirstDraftChapters': 'e.g. First draft of chapters 3–4 / second draft of the manuscript',
   'version.failedLoad': 'Failed to load: {error}',
@@ -94,6 +95,7 @@ export const EN_VERSION_MESSAGES = {
   'version.reviseSeveralSections': 'Revise several sections',
   'version.scopeWholeOutlineSectionBodies': 'Scope: whole outline and section bodies (excludes notes and references).',
   'version.sectionsWords': '{n, plural, one {# section} other {# sections}} · {words} words',
+  'version.sectionsChars': '{n, plural, one {# section} other {# sections}} · {words} characters',
   'version.selectAnotherVersionCompare': 'Select another version to compare',
   'version.selectComparison': 'Select “{versionLabelText}” for comparison',
   'version.selectComparisonUpTwo': 'Select for comparison (up to two)',
@@ -125,5 +127,6 @@ export const EN_VERSION_MESSAGES = {
   'version.view': 'View',
   'version.wordLevel': 'Word-level',
   'version.words': '{wordCount, plural, one {# word} other {# words}}',
+  'version.wordsChars': '{wordCount, plural, one {# character} other {# characters}}',
   'version.writingBrief': 'Writing brief',
 }

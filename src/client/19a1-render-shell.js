@@ -42,7 +42,8 @@
       if (Number(p.refCount) > 0) counts.push(tr('home.refCount', { n: Number(p.refCount) }))
       if (Number(p.noteCount) > 0) counts.push(tr('home.noteCount', { n: Number(p.noteCount) }))
       // 批次 4 #4：项目卡节奏行改为按钮——直接打开该项目的「写作节奏与统计」弹窗，不必先进入项目
-      const rhythmText = (Number(p.todayWords) > 0 ? tr('home.todayWords', { words: Math.round(Number(p.todayWords)) }) : tr('home.todayNone'))
+      const cardLang = p.language === 'en' ? 'en' : 'zh'
+      const rhythmText = (Number(p.todayWords) > 0 ? writingCountTextFor(cardLang, 'homeToday', { words: Math.round(Number(p.todayWords)) }) : tr('home.todayNone'))
         + (Number(p.streakDays) > 0 ? ' · ' + tr('home.streakPart', { days: Number(p.streakDays) }) : '')
       const rhythm = h('button', {
         class: 'wd-proj-rhythm', type: 'button',
@@ -96,7 +97,7 @@
             h('span', { class: 'wd-proj-style', title: tr('home.citeStyleTitle') }, p.citationStyle === 'apa' ? 'APA 7' : 'GB/T 7714'),
           ),
           h('div', { class: 'wd-proj-meta1' },
-            tr('home.cardMeta', { count: Math.max(0, Number(p.chapterCount) || 0), words: Math.max(0, Number(p.wordCount) || 0), updated: updated ? tr('home.updatedAt', { time: updated }) : tr('home.neverSaved') })),
+            writingCountTextFor(cardLang, 'homeCard', { count: Math.max(0, Number(p.chapterCount) || 0), words: Math.max(0, Number(p.wordCount) || 0), updated: updated ? tr('home.updatedAt', { time: updated }) : tr('home.neverSaved') })),
           h('div', { class: 'wd-proj-meta2' },
             rhythm,
             counts.length ? h('span', { class: 'wd-proj-counts' }, counts.join(' · ')) : null,

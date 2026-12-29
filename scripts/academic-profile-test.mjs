@@ -75,6 +75,7 @@ const chapters = [
 const refs = [
   { key: 'K1', title: '题名一', creators: [{ lastName: '李' }], date: '2020', publication: '某刊', status: 'ok' },
   { key: 'K2', title: '', creators: [], date: '', status: 'ok' },
+  { key: 'K3', title: '题名三', creators: [{ lastName: '王' }], date: '2021', publication: '某刊', status: 'ok' },
   { key: 'K1', title: '重复', creators: [{ lastName: '李' }], date: '2020', publication: '某刊', status: 'ok' },
 ]
 const res = runAcademicChecks({ project, chapters, notes: [], refs, profile: project.styleProfile })
@@ -83,6 +84,8 @@ check('检查结果结构：issues / groups / counts / summary / labels', Array.
 check('结构检查：摘要偏短 / 关键词偏少 / 空白章节 / 建议章节缺失 / 字数偏离目标 / 低于规范范围', ['structure.abstract.short', 'structure.keywords.few', 'structure.chapter.empty', 'structure.sections.recommended', 'structure.words.target', 'structure.words.range'].every(r => ruleIds.has(r)), [...ruleIds].join(','))
 check('引文检查：缺失 / 重复 / 元数据不全 / 未被引用', ['citation.ref.missing', 'citation.ref.duplicate', 'citation.ref.metadata', 'citation.ref.unused'].every(r => ruleIds.has(r)), [...ruleIds].join(','))
 check('每条问题带定位 / 分组 / 严重度 / ruleId', res.issues.every(i => i.id && i.group && i.severity && i.ruleId && typeof i.title === 'string' && typeof i.detail === 'string'))
+const unusedTitles = res.issues.filter(i => i.ruleId === 'citation.ref.unused').map(i => i.title)
+check('Q-09 未被正文引用：标题显示可读作者 / 年份 / 题名而不是 Zotero key，无元数据才回落 key', unusedTitles.some(t => t.includes('王') && t.includes('2021') && t.includes('题名三')) && unusedTitles.some(t => t.includes('K2')) && !unusedTitles.some(t => t.endsWith('K3')), unusedTitles)
 const emptyIssue = res.issues.find(i => i.ruleId === 'structure.chapter.empty')
 check('空白章节问题可定位到章节 id', emptyIssue && emptyIssue.chapterId === 'c2' && emptyIssue.chapterTitle === '方法')
 check('投稿清单一律提示级、带 sectionKey', res.issues.filter(i => i.ruleId.startsWith('submission.checklist.')).length === 2 && res.issues.filter(i => i.ruleId.startsWith('submission.checklist.')).every(i => i.severity === 'info' && i.sectionKey))

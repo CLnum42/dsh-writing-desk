@@ -376,9 +376,9 @@
       const totalW = flat.reduce((s, x) => s + chapterWords(x.node), 0)
       const withBody = flat.filter(x => String(x.node && x.node.draft || '').trim()).length
       const pct = Math.round(withBody / flat.length * 100)
-      const progTitle = tr('outline.manuscriptWordsSectionsHaveBody', { n: totalW, total: flat.length, done: withBody })
+      const progTitle = writingCountText('manuscript', { n: totalW, total: flat.length, done: withBody })
       return h('div', { class: 'wd-outline-progress', title: progTitle, 'aria-label': progTitle },
-        h('span', { class: 'wd-outline-progress-text' }, tr('outline.writtenWords', { n: totalW })),
+        h('span', { class: 'wd-outline-progress-text' }, writingCountText('written', { n: totalW })),
         h('span', { class: 'wd-outline-progress-bar', 'aria-hidden': 'true' }, h('i', { style: { width: pct + '%' } })),
         h('b', null, tr('outline.sections', { done: withBody, total: flat.length })))
     }

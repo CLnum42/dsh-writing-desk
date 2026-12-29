@@ -198,6 +198,16 @@
         }
       }
 
+      /** 版本对比里把内部引用标记（[[cite:KEY]]）按当前项目样式渲染成可读夹注，不改变段落结构。 */
+      const vcmpReadableDraft = draft => {
+        const raw = String(draft || '')
+        if (!/\[\[cite:/i.test(raw)) return raw
+        try {
+          const opts = typeof richCitationOptions === 'function' ? richCitationOptions() : null
+          return opts ? formatCitationMarkersInText(raw, opts) : raw
+        } catch { return raw }
+      }
+
       const startLoad = () => {
         const token = ++state.token
         state.loading = true
@@ -341,7 +351,9 @@
           if (!vcmpNodeChanged(oldNode, newNode)) continue
           const oldDraft = oldNode ? String(oldNode.draft || '') : ''
           const newDraft = newNode ? String(newNode.draft || '') : ''
-          const wordRows = vcmpTextsEqual(oldDraft, newDraft) ? [] : vdiffAlignRows(oldDraft, newDraft, { unit: 'paragraph', inline: true })
+          const oldReadable = vcmpReadableDraft(oldDraft)
+          const newReadable = vcmpReadableDraft(newDraft)
+          const wordRows = vcmpTextsEqual(oldDraft, newDraft) ? [] : vdiffAlignRows(oldReadable, newReadable, { unit: 'paragraph', inline: true })
           const stats = vcmpCountRows(wordRows)
           changed.push({
             id,
@@ -354,7 +366,7 @@
             oldDraft,
             newDraft,
             wordRows,
-            rows: state.mode === 'word' ? wordRows : (vcmpTextsEqual(oldDraft, newDraft) ? [] : vdiffAlignRows(oldDraft, newDraft, { unit: 'line', inline: false })),
+            rows: state.mode === 'word' ? wordRows : (vcmpTextsEqual(oldDraft, newDraft) ? [] : vdiffAlignRows(oldReadable, newReadable, { unit: 'line', inline: false })),
             stats,
             baseRestore: oldNode && curChs.get(id) ? vcmpChangedSourceIndexes((curChs.get(id) || {}).draft || '', oldDraft) : null,
             otherRestore: state.otherId !== 'current' && newNode && curChs.get(id) ? vcmpChangedSourceIndexes((curChs.get(id) || {}).draft || '', newDraft) : null,

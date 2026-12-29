@@ -32,7 +32,7 @@
       if (hasRef) {
         try {
           const styleKey = S.data.project && S.data.project.citationStyle === 'apa' ? 'apa' : 'gb7714'
-          const opts = { styleKey, refs, numbers: (buildCitationNumberMap(S.data.outline || [])) }
+          const opts = { styleKey, language: writingLanguageIsEnglish() ? 'en' : 'zh', refs, numbers: (buildCitationNumberMap(S.data.outline || [])) }
           preview = formatCitationPreview(rawKey, { ...opts, locator })
           // 右栏预览不显示待编号的 [?]：GB/T 项目里还没被正文引用过的文献改用作者—年份预览
           if (preview.includes('[?]')) preview = formatCitationPreview(rawKey, { ...opts, styleKey: 'apa', locator })

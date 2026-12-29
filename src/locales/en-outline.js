@@ -51,6 +51,7 @@ export const EN_OUTLINE_MESSAGES = {
   'outline.manuscriptImportedCount': 'Imported {n, plural, one {# chapter} other {# chapters}}',
   'outline.manuscriptNotesConverted': '{n, plural, one {# footnote} other {# footnotes}} -> annotations',
   'outline.manuscriptPlaceholder': '# Chapter 1 Introduction\n\nBody paragraph...\n\n## 1.1 Background\n\nBody paragraph with a footnote[^1].\n\n[^1]: Footnote text',
+  'outline.manuscriptCharsSectionsHaveBody': 'Manuscript: {n, plural, one {# character} other {# characters}} · {done} of {total} sections have body',
   'outline.manuscriptWordsSectionsHaveBody': 'Manuscript: {n, plural, one {# word} other {# words}} · {done} of {total} sections have body',
   'outline.markdownHeadings': 'Markdown headings',
   'outline.moreCitationCheck': 'More: citation check',
@@ -100,5 +101,7 @@ export const EN_OUTLINE_MESSAGES = {
   'outline.verbMoveBelow': 'below',
   'outline.verbMoveInside': 'into',
   'outline.words': '{words, plural, one {# word} other {# words}}',
+  'outline.wordsChars': '{words, plural, one {# character} other {# characters}}',
   'outline.writtenWords': 'Written {n, plural, one {# word} other {# words}}',
+  'outline.writtenChars': 'Written {n, plural, one {# character} other {# characters}}',
 }

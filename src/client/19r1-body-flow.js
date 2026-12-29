@@ -412,14 +412,14 @@
         const sec = rootEl.querySelector(`.wd-body-sec[data-chapter-id="${id}"]`)
         if (sec) {
           const w = sec.querySelector('.wd-body-words')
-          if (w) w.textContent = (tr('outline.words', { words: (words) }))
+          if (w) w.textContent = (writingCountText('short', { words: (words) }))
           const dot = sec.querySelector('.wd-body-h .wd-dot')
           if (dot) setStatusDot(dot, hit.node)
         }
         const row = rootEl.querySelector(`.wd-body-nav-row[data-chapter-id="${id}"]`)
         if (row) {
           const rw = row.querySelector('.wd-body-nav-w')
-          if (rw) rw.textContent = (words ? (tr('outline.words', { words: (words) })) : '')
+          if (rw) rw.textContent = (words ? (writingCountText('short', { words: (words) })) : '')
           const rd = row.querySelector('.wd-dot')
           if (rd) setStatusDot(rd, hit.node)
         }
