@@ -58,12 +58,14 @@ export function createStore(dataDir) {
     return true
   }
   /** 扫描 projects/ 建 id → 文件夹索引；同 ID 多份时按 updatedAt 较新者生效，另一份隔离到 .conflicts（仅启动时）。 */
+  let scanSignature = ''
   function scanProjects({ quarantine = false } = {}) {
     const quarantineNotices = folderConflicts.filter(c => c.movedTo)
     folderConflicts = []
     folderById.clear()
     let entries = []
-    try { entries = fs.readdirSync(projectsRoot, { withFileTypes: true }) } catch { return }
+    try { entries = fs.readdirSync(projectsRoot, { withFileTypes: true }) } catch { scanSignature = ''; return }
+    scanSignature = entries.map(e => e.name).sort().join('\u0000')
     const byId = new Map()
     for (const ent of entries) {
       if (!ent.isDirectory() || skipFolderName(ent.name)) continue
@@ -269,8 +271,17 @@ export function createStore(dataDir) {
   const { getAuditCache, saveAuditCache, getAiThreads, saveAiThreads, getAiWorkspace, saveAiWorkspace, getAssistantMemory, saveAssistantMemory, getAiTasks, saveAiTasks } = aiStore
 
 
-  function listProjectIds() {
+  /** 目录条目没变就复用上次扫描结果（列项目是高频请求，不必每次解析所有 project.json）。 */
+  function ensureScanned() {
+    const sig = (() => {
+      try { return fs.readdirSync(projectsRoot).sort().join('\u0000') } catch { return '' }
+    })()
+    if (sig && sig === scanSignature) return
     scanProjects({ quarantine: false })
+  }
+
+  function listProjectIds() {
+    ensureScanned()
     return Array.from(folderById.keys())
   }
   function projectFolder(id) { return folderForId(id) || '' }

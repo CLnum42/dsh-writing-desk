@@ -152,6 +152,27 @@ function mustWritable(store) {
   check('迁移补字段最终落盘（language 写入 project.json）', JSON.parse(fs.readFileSync(file2, 'utf8')).language === 'zh')
 }
 
+/* ── 列项目复用扫描结果：目录未变不重复解析 project.json ── */
+{
+  const dir = freshDir('scan-cache')
+  const store = newStore(dir)
+  for (let i = 0; i < 20; i++) addProject(store, 'pc' + i, '项目' + i)
+  store.listProjectIds()
+  const realRead = fs.readFileSync
+  let jsonReads = 0
+  fs.readFileSync = function (file, ...rest) {
+    if (typeof file === 'string' && file.includes(path.join(dir, 'projects'))) jsonReads++
+    return realRead.call(fs, file, ...rest)
+  }
+  try { store.listProjectIds(); store.listProjectIds() } finally { fs.readFileSync = realRead }
+  check('列项目在目录条目未变时不再解析 project.json', jsonReads === 0, jsonReads)
+  const extra = path.join(dir, 'projects', '外部恢复的一本')
+  fs.mkdirSync(extra, { recursive: true })
+  fs.writeFileSync(path.join(extra, 'project.json'), JSON.stringify({ id: 'p_ext', name: '外部恢复的一本', updatedAt: new Date().toISOString() }))
+  const idsAfter = store.listProjectIds()
+  check('目录条目变化后自动重扫，外部新增项目可见', idsAfter.includes('p_ext') && idsAfter.length === 21, idsAfter.length)
+}
+
 /* ── BE-2 导入分析在锁外，应用前复核依据 ── */
 {
   const dir = freshDir('be2')
