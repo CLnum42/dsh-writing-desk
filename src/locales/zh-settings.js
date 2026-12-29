@@ -1,6 +1,8 @@
 /* 语义文案资源（settings 域 · 简体中文）：纯 const 扁平字典，与 en-settings.js 键集一致。 */
 export const ZH_SETTINGS_MESSAGES = {
   'settings.abstractKeywords': '摘要与关键词',
+  'settings.apply': '应用',
+  'settings.reviewChangesThenApply': '修改后点「应用」保存，点「取消」放弃本次修改。',
   'settings.abstractOnly': '只生成摘要',
   'settings.academicMonograph': '学术专著',
   'settings.actions': '操作',
@@ -64,7 +66,6 @@ export const ZH_SETTINGS_MESSAGES = {
   'settings.clearCacheSearchIndex': '清理缓存与检索索引？',
   'settings.clearsNoteFullTextFile': '清空笔记全文、文件文本、模型列表与检索索引缓存；不影响项目数据，下次检索时重建。',
   'settings.clonesLatestCommitSpecifiedPrivate': '把指定私有仓库的最新提交 clone 到本机并覆盖当前数据；覆盖前先备份当前数据，需输入确认文字。',
-  'settings.colorMeaningsSaved': '颜色含义已保存',
   'settings.comfortable': '舒适',
   'settings.commit': '提交',
   'settings.commitBranch': '提交 {commit} · 分支 {branch}',

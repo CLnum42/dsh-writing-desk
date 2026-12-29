@@ -24,243 +24,6 @@
         }
       }
 
-      function buildProjectInfo() {
-        const frag = h('div')
-        const proj = S.data.project
-        if (!proj) return h('div', { class: 'wd-data-note' }, tr('settings.noProjectIsOpenEnter'))
-        const archived = !!proj.archivedAt
-        const meta = proj.meta || {}
-        const mkInput = (value, placeholder, dataset, extra = {}) => h('input', { class: 'wd-input', value: value || '', placeholder: placeholder || '', dataset, disabled: archived, ...extra })
-
-        // 局部 PATCH：只提交当前字段；成功后回写 S.data.project / 统计 / 标题。
-        async function patchProject(body, msg) {
-          return patchProjectFields(body, msg, { updateStats: true })
-        }
-
-        const nameIn = mkInput(proj.name, '', { projectNameInput: '1' })
-        nameIn.style.width = '100%'
-        wireText(nameIn, v => {
-          const val = String(v || '').trim()
-          if (!val) { setStatus(tr('settings.titleCannotBeEmpty'), 'wd-err-text'); nameIn.value = S.data.project.name || ''; return false }
-          if (val === (S.data.project.name || '')) return false
-          return patchProject({ name: val }, tr('settings.projectSettingsSaved'))
-        }, { delay: 500 })
-        const subIn = mkInput(proj.subtitle, tr('settings.optional'), { projectSubtitleInput: '1' })
-        wireText(subIn, v => patchProject({ subtitle: String(v || '').trim() }, tr('settings.projectSettingsSaved')))
-        const authorIn = mkInput(meta.author, tr('settings.eGChenLin'), { projectAuthorInput: '1' })
-        wireText(authorIn, v => patchProject({ meta: { author: String(v || '').trim() } }, tr('settings.projectSettingsSaved')))
-        const affIn = mkInput(meta.affiliation, tr('settings.eGSchoolForeignLanguages'), { projectAffiliationInput: '1' })
-        wireText(affIn, v => patchProject({ meta: { affiliation: String(v || '').trim() } }, tr('settings.projectSettingsSaved')))
-        // #2 关键词 chip 输入：回车 / 逗号 / 分号 / 失焦添加，点 × 移除；底层仍存成「；」分隔字符串（与导出、现有检查兼容）
-        let kwList = (metaKeywordsList(meta.keywords))
-        const kwChips = h('div', { class: 'wd-kw-chips', dataset: { projectKeywordsChips: '1' } })
-        const kwIn = mkInput('', tr('settings.typeKeywordPressEnter'), { projectKeywordsInput: '1' })
-        kwIn.className = 'wd-input wd-kw-entry'
-        kwIn.disabled = archived
-        const paintKwChips = () => {
-          kwChips.innerHTML = ''
-          for (const kw of kwList) {
-            const x = h('button', { class: 'wd-kw-x', type: 'button', title: tr('settings.removeThisKeyword'), 'aria-label': tr('settings.removeKeyword', { kw: (kw) }), disabled: archived, dataset: { projectKeywordRemove: kw }, onClick: () => { kwList = kwList.filter(k => k !== kw); paintKwChips(); void commitKw() } }, '×')
-            kwChips.appendChild(h('span', { class: 'wd-kw-chip', dataset: { projectKeywordChip: kw } }, h('span', null, kw), x))
-          }
-          if (!kwList.length) kwChips.appendChild(h('span', { class: 'wd-kw-empty' }, tr('settings.noKeywordsYet')))
-        }
-        const commitKw = async () => {
-          const val = kwList.join('；')
-          if (val === String((S.data.project && S.data.project.meta && S.data.project.meta.keywords) || '')) return
-          return patchProject({ meta: { keywords: val } }, tr('settings.projectSettingsSaved'))
-        }
-        const addKwFromInput = () => {
-          const raw = String(kwIn.value || '')
-          const pieces = (metaKeywordsList(raw))
-          let changed = false
-          for (const kw of pieces) {
-            if (!kw) continue
-            if (kwList.some(k => k.toLowerCase() === kw.toLowerCase())) continue
-            if (kwList.length >= 12) { toast(tr('settings.upKeywords'), 'warn'); break }
-            kwList.push(kw.slice(0, 24)); changed = true
-          }
-          kwIn.value = ''
-          if (changed) { paintKwChips(); void commitKw() }
-        }
-        kwIn.addEventListener('keydown', e => {
-          if (!e) return
-          if (!e.isComposing && (e.key === 'Enter' || e.key === ',' || e.key === '，' || e.key === ';' || e.key === '；')) { e.preventDefault(); addKwFromInput() }
-          else if (e.key === 'Backspace' && !String(kwIn.value || '').trim() && kwList.length) { kwList = kwList.slice(0, -1); paintKwChips(); void commitKw() }
-        })
-        kwIn.addEventListener('blur', () => { if (String(kwIn.value || '').trim()) addKwFromInput() })
-        paintKwChips()
-        const absIn = h('textarea', { class: 'wd-textarea wd-project-abstract', rows: '5', placeholder: tr('settings.writeItYourselfClickAI'), dataset: { projectAbstractInput: '1' }, disabled: archived })
-        absIn.value = String(meta.abstract || '')
-        wireText(absIn, v => patchProject({ meta: { abstract: String(v || '').trim() } }, tr('settings.projectSettingsSaved')), { delay: 600 })
-        const mkAiMeta = (kind, label) => h('button', {
-          class: 'wd-btn wd-btn-sm wd-meta-ai-btn', type: 'button', dataset: { metaGenerate: kind }, disabled: archived,
-          title: kind === 'abstract' ? tr('settings.aiReadsSectionBodyDraft') : kind === 'keywords' ? tr('settings.aiDraftsKeywordsTitleSections') : tr('settings.aiReadsSectionBodyDraft2'),
-          onClick: () => openMetaGenerateModal(kind, { reopenSettings: true }),
-        }, ic('spark', 13), label)
-        const fundIn = mkInput(meta.funding, tr('settings.optionalFundingProjectNameNumber'), { projectFundingInput: '1' })
-        wireText(fundIn, v => patchProject({ meta: { funding: String(v || '').trim() } }, tr('settings.projectSettingsSaved')))
-        const dueIn = mkInput(meta.dueDate, '', { projectDueDateInput: '1' }, { type: 'date' })
-        wireText(dueIn, v => patchProject({ meta: { dueDate: String(v || '').trim() } }, tr('settings.projectSettingsSaved')))
-        const targetIn = h('input', { class: 'wd-input wd-input-num', type: 'number', min: '0', step: '1000', value: String(Number(meta.projectTargetWords) || 0), dataset: { projectTargetWordsInput: '1' }, disabled: archived })
-        targetIn.style.maxWidth = '180px'
-        wireNumber(targetIn, v => patchProject({ meta: { projectTargetWords: Math.max(0, Number(v) || 0) } }, tr('settings.projectSettingsSaved')), { min: 0, max: 50000000, fallback: 0 })
-        const docKindOpts = [
-          { value: '', labelKey: 'settings.notSpecified' },
-          { value: '学术论文', labelKey: 'settings.journalArticleChineseEnglish' },
-          { value: '学术专著', labelKey: 'settings.academicMonograph' },
-          { value: '基金申报书', labelKey: 'settings.grantProjectProposal' },
-          { value: '研究报告', labelKey: 'settings.researchReport' },
-          { value: '学位论文', labelKey: 'settings.thesis' },
-          { value: '其他', labelKey: 'settings.groupOther' },
-        ]
-        const kindSel = h('select', { class: 'wd-input', dataset: { projectDocKindSel: '1' }, disabled: archived },
-          ...docKindOpts.map(o => h('option', { value: o.value }, tr(o.labelKey))),
-        )
-        kindSel.value = docKindOpts.some(o => o.value === (meta.docKind || '')) ? (meta.docKind || '') : ''
-        kindSel.addEventListener('change', () => patchProject({ meta: { docKind: kindSel.value } }, tr('settings.projectSettingsSaved')))
-        const styleSel = h('select', { class: 'wd-input', disabled: archived },
-          h('option', { value: 'gb7714' }, tr('project.styleGbOption')),
-          h('option', { value: 'apa' }, 'APA 7'),
-        )
-        styleSel.value = proj.citationStyle || 'gb7714'
-        styleSel.addEventListener('change', () => patchProject({ citationStyle: styleSel.value }, tr('settings.projectSettingsSaved')))
-        const includeChk = sw(!!proj.zotero?.includeSubcollections, { projectIncludeSubcollections: '1' }, tr('settings.label49'))
-        includeChk.disabled = archived
-        includeChk.addEventListener('change', () => patchProject({ includeSubcollections: !!includeChk.checked }, tr('settings.projectSettingsSaved')))
-        const importantChk = sw(proj.important === true, { projectImportant: '1' }, tr('settings.label50'))
-        importantChk.disabled = archived
-        importantChk.addEventListener('change', () => patchProject({ important: !!importantChk.checked }, tr('settings.projectSettingsSaved')))
-
-        if (archived) frag.appendChild(h('div', { class: 'wd-data-note' }, ic('archive', 14), h('span', null, tr('settings.thisProjectIsArchivedRead'))))
-        frag.appendChild(sec(tr('settings.titleAuthor'), [
-          projectLanguageReadonlyField(proj),
-          h('div', { class: 'wd-set-field' }, h('label', null, tr('settings.titleAlsoProjectName')), nameIn),
-          h('div', { class: 'wd-set-field' }, h('label', null, tr('project.fieldSubtitle')), subIn),
-          h('div', { class: 'wd-set-grid2' },
-            h('div', { class: 'wd-set-field' }, h('label', null, tr('settings.label41')), authorIn),
-            h('div', { class: 'wd-set-field' }, h('label', null, tr('settings.affiliation')), affIn),
-          ),
-        ]))
-        frag.appendChild(sec(tr('settings.abstractKeywords'), [
-          h('div', { class: 'wd-set-field' },
-            h('label', { class: 'wd-meta-field-label' }, h('span', null, tr('settings.label42')),
-              h('span', { class: 'wd-meta-ai-acts' },
-                mkAiMeta('both', tr('settings.generateAbstractKeywordsAI')),
-                mkAiMeta('abstract', tr('settings.abstractOnly')),
-              )),
-            absIn,
-            h('div', { class: 'wd-set-row-d' }, tr('settings.usedExportFrontMatterConvention')),
-          ),
-          h('div', { class: 'wd-set-field' },
-            h('label', { class: 'wd-meta-field-label' }, h('span', null, tr('settings.keywordsSubjectTerms')),
-              h('span', { class: 'wd-meta-ai-acts' }, mkAiMeta('keywords', tr('settings.generateKeywordsAI'))),
-            ),
-            h('div', { class: 'wd-kw-editor' }, kwChips, kwIn),
-            h('div', { class: 'wd-set-row-d' }, tr('settings.pressEnterCommaAddClick')),
-          ),
-        ]))
-        frag.appendChild(sec(tr('settings.genreGoals'), [
-          h('div', { class: 'wd-set-grid2' },
-            h('div', { class: 'wd-set-field' }, h('label', null, tr('settings.label46')), kindSel),
-            h('div', { class: 'wd-set-field' }, h('label', null, tr('settings.label47')), targetIn),
-          ),
-          h('div', { class: 'wd-set-field' }, h('label', null, tr('settings.fundingProjectSupportOptional')), fundIn),
-        ]))
-        const curMeanings = proj.colorMeanings && typeof proj.colorMeanings === 'object' ? proj.colorMeanings : {}
-        const meaningInputs = MATERIAL_COLOR_MEANING_PALETTE.map(({ hex, label }) => {
-          const inp = mkInput(curMeanings[hex] || '', tr('settings.optionalMeaningEGCore'), { projectColorMeaningInput: '1', colorHex: hex }, { maxlength: '40' })
-          wireText(inp, v => {
-            const next = { ...(S.data.project && S.data.project.colorMeanings || {}) }
-            const val = String(v || '').trim().slice(0, 40)
-            if (val) next[hex] = val
-            else delete next[hex]
-            return patchProject({ colorMeanings: next }, tr('settings.colorMeaningsSaved'))
-          }, { delay: 500 })
-          return h('div', { class: 'wd-set-field', dataset: { colorMeaningRow: hex } },
-            h('label', { class: 'wd-color-meaning-label' }, colorSwatch(hex, 10), label), inp)
-        })
-        frag.appendChild(sec(tr('settings.annotationColorMeaningsOptional'), [
-          h('div', { class: 'wd-set-row-d' }, tr('settings.writeOptionalOneLineMeaning')),
-          h('div', { class: 'wd-set-grid2' }, ...meaningInputs),
-        ]))
-        frag.appendChild(sec(tr('settings.schedulingStyle'), [
-          h('div', { class: 'wd-set-grid2' },
-            h('div', { class: 'wd-set-field' }, h('label', null, tr('settings.label45')), dueIn),
-            h('div', { class: 'wd-set-field' }, h('label', null, tr('settings.label48')), styleSel),
-          ),
-          row(tr('settings.label49'), '', includeChk, 'project-info.includeSubcollections'),
-          row(tr('settings.label50'), '', importantChk, 'project-info.important'),
-        ]))
-
-        const syncBtn = h('button', { class: 'wd-btn wd-btn-sm', type: 'button', dataset: { projectSyncNowBtn: '1' }, disabled: archived, onClick: async e => {
-          const btn = e.currentTarget
-          btn.disabled = true
-          setStatus(tr('settings.syncingZoteroReferences'))
-          try {
-            const r = await api(`/projects/${proj.id}/sync`, { method: 'POST', body: {} })
-            S.data.refs = r.refs || []
-            S.data.project.lastSyncAt = r.lastSyncAt
-            setStatus(tr('settings.syncedReferences', { count: (r.count) }), 'wd-ok-text')
-            toast(tr('settings.syncedReferences', { count: (r.count) }))
-          } catch (err) {
-            setStatus(tr('settings.syncFailed') + ((err && err.message) || tr('settings.unknownError')), 'wd-err-text')
-          }
-          btn.disabled = false
-        } }, ic('refresh', 13), tr('settings.label51'))
-
-        let zChecking = false
-        const zInfo = h('div', { class: 'wd-zotero-info' })
-        const zCard = h('div', { class: 'wd-zotero-card', dataset: { zoteroConnRow: '1', zoteroStatus: 'pending' } }, zInfo)
-        const paintZoteroConn = () => {
-          const hh = S.data.health, pending = zChecking || (!hh && S.transient.healthPending), ok = !!(hh && hh.zotero)
-          const st = pending ? 'pending' : ok ? 'ok' : 'off'
-          const label = pending ? tr('settings.checkingZoteroMCP') : ok ? tr('settings.zoteroMCPConnected') : tr('settings.zoteroMCPNotConnected')
-          const detail = pending ? tr('settings.confirmingLocalServiceStatus') : ok ? tr('settings.localServiceCreateProjectsSync') : tr('settings.localServiceNotDetected') + (hh && hh.error ? '（' + hh.error + '）' : '') + tr('settings.checkThatZoteroZoteroMCP')
-          zInfo.innerHTML = ''
-          zInfo.appendChild(h('span', { class: 'wd-zotero-dot', 'aria-hidden': 'true' }))
-          zInfo.appendChild(h('div', { class: 'wd-zotero-main' }, h('div', { class: 'wd-zotero-title' }, label), h('div', { class: 'wd-zotero-sub' }, detail)))
-          zCard.dataset.zoteroStatus = st
-          zRecheck.disabled = zChecking
-        }
-        const zRecheck = h('button', { class: 'wd-btn wd-btn-sm', type: 'button', dataset: { zoteroRecheckBtn: '1' }, title: tr('settings.reDetectZoteroMCP'), onClick: async () => {
-          if (zChecking) return
-          zChecking = true; paintZoteroConn(); setStatus(tr('settings.detectingZoteroMCPConnection'))
-          try { S.data.health = await api('/health', { timeout: 6000 }) } catch (err) { S.data.health = { ok: false, zotero: false, error: err && err.name === 'TimeoutError' ? tr('settings.connectionTimedOut') : (err && err.message) || tr('settings.connectionFailed3') } }
-          zChecking = false; paintZoteroConn()
-          const ok = !!(S.data.health && S.data.health.zotero)
-          setStatus(ok ? tr('settings.zoteroMCPConnected') : tr('settings.zoteroMCPNotConnected'), ok ? 'wd-ok-text' : 'wd-err-text')
-        } }, ic('refresh', 13), tr('settings.detectAgain'))
-        zCard.appendChild(h('div', { class: 'wd-zotero-acts' }, zRecheck, syncBtn))
-        paintZoteroConn()
-        frag.appendChild(sec('Zotero', [zCard]))
-
-        const archiveBtn = h('button', { class: 'wd-btn wd-btn-sm', type: 'button', dataset: { projectArchiveBtn: '1' }, onClick: async () => {
-          if (!archived) {
-            const ok = await confirmDialog({
-              title: tr('home.archive'),
-              message: (tr('settings.archivingMovesItActiveHome', { name: (proj.name) })),
-              confirmText: tr('home.archive'),
-            })
-            if (!ok) return
-          }
-          try {
-            const r = await api(`/projects/${proj.id}`, { method: 'PATCH', body: { archivedAt: archived ? null : new Date().toISOString() } })
-            S.data.project = r.project
-            closeModal(true)
-            render()
-            toast(archived ? tr('home.unarchivedToast') : tr('home.archivedToast'))
-          } catch (e) { setStatus(e.message || tr('project.operationFailed'), 'wd-err-text') }
-        } }, archived ? tr('home.unarchive') : tr('home.archive'))
-        const renameFolderBtn = projectFolderRenameButton(proj, archived)
-        const deleteBtn = h('button', { class: 'wd-btn wd-btn-sm wd-btn-danger', type: 'button', dataset: { projectTrashBtn: '1' }, onClick: async () => {
-          await deleteProjectFlow({ ...proj, ...(S.data.stats || {}) }, { current: true })
-        } }, tr('project.moveToTrashConfirm'))
-        frag.appendChild(sec(tr('settings.actions'), [
-          h('div', { class: 'wd-set-inline' }, archiveBtn, renameFolderBtn, deleteBtn),
-        ]))
-        return frag
-      }
 
       /* ───────────── 当前项目 · 导出格式 / 统一用词 / AI 偏好 ───────────── */
 
@@ -291,12 +54,19 @@
         return frag
       }
 
-      function buildProjectAi() {
+      function buildProjectAi(ctx) {
         const proj = S.data.project
         const frag = h('div')
         if (!proj) return h('div', { class: 'wd-data-note' }, tr('settings.noWritingProjectIsOpen'))
         const models = Array.isArray(S.data.models) ? S.data.models : []
         const curModel = proj.model && proj.model.provider && proj.model.model ? { provider: proj.model.provider, model: proj.model.model } : null
+        const baseModelValue = curModel ? modelValue(curModel) : ''
+        const baseTone = String(proj.aiTone || '')
+        const baseTerms = String(proj.aiTerminology || '')
+        let draftModel = baseModelValue
+        let draftTone = baseTone
+        let draftTerms = baseTerms
+        let applying = false
         const appTone = String(appPref('aiTone', '') || '')
         const appTerms = String(appPref('aiTerminology', '') || '')
         const modelSel = h('select', { class: 'wd-input', dataset: { aiModelSel: '1' }, 'aria-label': tr('settings.label56') })
@@ -314,43 +84,69 @@
           modelSel.value = v
         } else modelSel.value = ''
 
-        async function patchAiField(body, okText) {
-          return patchProjectFields(body, okText, {
-            syncTitle: false,
-            defaultOkText: tr('settings.aiPreferencesSaved'),
-            failText: tr('settings.failedSaveAIPreferences'),
-            refreshTopbar: true,
-          })
+        const toneIn = h('textarea', { class: 'wd-input wd-form-textarea', rows: 3, maxlength: '500', dataset: { aiToneInput: '1' } })
+        toneIn.value = baseTone
+        toneIn.placeholder = appTone ? tr('settings.leaveBlankInheritAppDefault', { appTone: (appTone.slice(0, 40)) }) : tr('settings.eGRigorousRestrainedChinese')
+        const termIn = h('textarea', { class: 'wd-input wd-form-textarea', rows: 4, maxlength: '1000', dataset: { aiTerminologyInput: '1' } })
+        termIn.value = baseTerms
+        termIn.placeholder = appTerms ? tr('settings.leaveBlankInheritAppDefault2', { appTerms: (appTerms.slice(0, 40)) }) : tr('settings.eGAlwaysUseForeignization')
+
+        const buildPatch = () => {
+          const body = {}
+          if (draftModel !== baseModelValue) {
+            let chosen = null
+            if (draftModel) {
+              const hit = models.find(m => modelValue(m) === draftModel) || (curModel && modelValue(curModel) === draftModel ? curModel : null)
+              if (hit) chosen = { provider: hit.provider, model: hit.model }
+            }
+            body.model = chosen
+          }
+          if (draftTone !== baseTone) body.aiTone = draftTone
+          if (draftTerms !== baseTerms) body.aiTerminology = draftTerms
+          return body
+        }
+        const syncFooter = () => { if (ctx && typeof ctx.setFooter === 'function') ctx.setFooter({ dirty: Object.keys(buildPatch()).length > 0, apply: applyDraft, cancel: cancelDraft }) }
+        const touch = () => syncFooter()
+        function cancelDraft() {
+          if (applying) return
+          try { renderPanel({ keepStatus: true }) } catch { /* ignore */ }
+        }
+        async function applyDraft() {
+          if (applying) return false
+          const body = buildPatch()
+          if (!Object.keys(body).length) { syncFooter(); return true }
+          applying = true
+          try {
+            const ok = await patchProjectFields(body, tr('settings.aiPreferencesSaved'), {
+              syncTitle: false,
+              defaultOkText: tr('settings.aiPreferencesSaved'),
+              failText: tr('settings.failedSaveAIPreferences'),
+              refreshTopbar: true,
+            })
+            if (!ok) return false
+            if (Object.prototype.hasOwnProperty.call(body, 'model') && body.model) {
+              S.ui.model = { provider: body.model.provider, model: body.model.model }
+              saveModelPref(S.ui.model)
+            }
+            try { renderPanel({ keepStatus: true }) } catch { /* ignore */ }
+            return true
+          } finally {
+            applying = false
+          }
         }
 
-        modelSel.addEventListener('change', () => {
-          let chosen = null
-          if (modelSel.value) {
-            const hit = models.find(m => modelValue(m) === modelSel.value) || curModel
-            if (hit) chosen = { provider: hit.provider, model: hit.model }
-          }
-          patchAiField({ model: chosen }, tr('settings.aiPreferencesSaved')).then(ok => {
-            if (!ok || !chosen) return
-            S.ui.model = { provider: chosen.provider, model: chosen.model }
-            saveModelPref(S.ui.model)
-            { try { refreshRegion('topbar') } catch { /* ignore */ } }
-          })
-        })
-
-        const toneIn = h('textarea', { class: 'wd-input wd-form-textarea', rows: 3, maxlength: '500', dataset: { aiToneInput: '1' } })
-        toneIn.value = proj.aiTone || ''
-        toneIn.placeholder = appTone ? tr('settings.leaveBlankInheritAppDefault', { appTone: (appTone.slice(0, 40)) }) : tr('settings.eGRigorousRestrainedChinese')
-        wireText(toneIn, v => patchAiField({ aiTone: String(v || '') }, tr('settings.aiPreferencesSaved')))
-        const termIn = h('textarea', { class: 'wd-input wd-form-textarea', rows: 4, maxlength: '1000', dataset: { aiTerminologyInput: '1' } })
-        termIn.value = proj.aiTerminology || ''
-        termIn.placeholder = appTerms ? tr('settings.leaveBlankInheritAppDefault2', { appTerms: (appTerms.slice(0, 40)) }) : tr('settings.eGAlwaysUseForeignization')
-        wireText(termIn, v => patchAiField({ aiTerminology: String(v || '') }, tr('settings.aiPreferencesSaved')))
+        modelSel.addEventListener('change', () => { draftModel = modelSel.value; touch() })
+        toneIn.addEventListener('input', () => { draftTone = String(toneIn.value || ''); touch() })
+        toneIn.addEventListener('change', () => { draftTone = String(toneIn.value || ''); touch() })
+        termIn.addEventListener('input', () => { draftTerms = String(termIn.value || ''); touch() })
+        termIn.addEventListener('change', () => { draftTerms = String(termIn.value || ''); touch() })
 
         frag.appendChild(sec(tr('settings.projectOverride'), [
           row(tr('settings.label56'), '', modelSel, 'project-ai.model'),
           h('div', { class: 'wd-set-field' }, h('label', null, tr('settings.longTermAcademicToneUp')), toneIn),
           h('div', { class: 'wd-set-field' }, h('label', null, tr('settings.terminologyNamePreferencesUpCharacters')), termIn),
         ]))
+        syncFooter()
         return frag
       }
 

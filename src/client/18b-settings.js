@@ -250,6 +250,40 @@
       const mainEl = h('div', { class: 'wd-set-main' })
       const centerEl = h('div', { class: 'wd-set' }, sideEl, mainEl)
 
+      // 项目设置等可暂存面板：有未应用变更时底部切换为「取消 / 应用」，无变更时仍为「知道了」。
+      let footerState = null
+      let footerDirty = false
+      let footerBusy = false
+      const setBtnHidden = (el, hidden) => {
+        el.hidden = !!hidden
+        if (el.style) el.style.display = hidden ? 'none' : ''
+        if (hidden) { if (el.setAttribute) el.setAttribute('hidden', '') } else if (el.removeAttribute) el.removeAttribute('hidden')
+      }
+      const footerCancelBtn = h('button', { class: 'wd-btn', type: 'button', dataset: { settingsFooterCancel: '1' } }, tr('common.cancel'))
+      const footerApplyBtn = h('button', { class: 'wd-btn wd-btn-primary', type: 'button', dataset: { settingsFooterApply: '1' } }, tr('settings.apply'))
+      const footerCloseBtn = h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, tr('modal.gotIt'))
+      function paintFooter() {
+        const dirty = !!footerState && footerDirty
+        setBtnHidden(footerCancelBtn, !dirty)
+        setBtnHidden(footerApplyBtn, !dirty)
+        setBtnHidden(footerCloseBtn, dirty)
+        footerCancelBtn.disabled = footerBusy
+        footerApplyBtn.disabled = footerBusy
+      }
+      function setPanelFooter(next) {
+        if (!next) { footerState = null; footerDirty = false; paintFooter(); return }
+        footerState = { apply: next.apply || null, cancel: next.cancel || null }
+        footerDirty = !!next.dirty
+        paintFooter()
+      }
+      footerCancelBtn.addEventListener('click', () => { if (footerBusy || !footerState || !footerState.cancel) return; footerState.cancel() })
+      footerApplyBtn.addEventListener('click', async () => {
+        if (footerBusy || !footerState || !footerState.apply) return
+        footerBusy = true; paintFooter()
+        try { await footerState.apply() } finally { footerBusy = false; paintFooter() }
+      })
+      paintFooter()
+
       function setStatus(text, cls) {
         if (!statusEl) return
         statusEl.textContent = String(text || tr('settings.allChangesAreSavedAutomatically'))

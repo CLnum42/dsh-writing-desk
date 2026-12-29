@@ -396,17 +396,17 @@
         }
       }
 
-      function buildPanel(id) {
+      function buildPanel(id, ctx) {
         switch (id) {
           case 'appearance': return buildAppearance()
           case 'writing': return buildWriting()
           case 'checks': return buildChecks()
           case 'assistant': return buildAssistant()
           case 'export': return buildExport()
-          case 'project-info': return buildProjectInfo()
+          case 'project-info': return buildProjectInfo(ctx)
           case 'style-profile': return buildStyleProfilePanel()
           case 'terminology': return buildTerminology()
-          case 'project-ai': return buildProjectAi()
+          case 'project-ai': return buildProjectAi(ctx)
           case 'embedding': return buildProjectEmbeddingPanel()
           case 'backup': return buildBackup()
           case 'shortcuts': return buildShortcuts()
@@ -415,8 +415,9 @@
         }
       }
 
-      function renderPanel() {
+      function renderPanel(opts) {
         if (!mainEl) return
+        const keepStatus = !!(opts && opts.keepStatus)
         const sq = String(searchQuery || '').trim()
         const prevScroll = mainEl.querySelector('.wd-settings-panel')
         if (prevScroll && mainEl.dataset.settingsPanel === panel) panelScroll[panel] = prevScroll.scrollTop
@@ -434,12 +435,18 @@
         }
         mainEl.removeAttribute('data-search-results')
         mainEl.dataset.settingsPanel = panel
+        if (!keepStatus && statusEl) {
+          const staged = panel === 'project-info' || panel === 'project-ai'
+          statusEl.textContent = tr(staged ? 'settings.reviewChangesThenApply' : 'settings.allChangesAreSavedAutomatically')
+          statusEl.className = 'wd-set-status'
+        }
         mainEl.appendChild(h('div', { class: 'wd-set-head' },
           h('h2', { class: 'wd-set-title' }, tr(SETTINGS_PANEL_LABELS[panel] || 'common.settings')),
         ))
         const scroll = h('div', { class: 'wd-settings-panel' })
         let built
-        try { built = buildPanel(panel) } catch (e) {
+        setPanelFooter(null)
+        try { built = buildPanel(panel, { setFooter: setPanelFooter }) } catch (e) {
           built = h('div', { class: 'wd-data-note' }, ic('warn', 14), h('span', null, tr('settings.settingsRenderFailed', { e: ((e && e.message ? e.message : String(e))) })))
         }
         appendChildren(scroll, [built])
@@ -454,7 +461,9 @@
         content: centerEl,
         footer: [
           h('div', { class: 'wd-modal-foot-left' }, statusEl),
-          h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, tr('modal.gotIt')),
+          footerCancelBtn,
+          footerApplyBtn,
+          footerCloseBtn,
         ],
       })
       const modalEl = overlay && overlay.querySelector ? overlay.querySelector('.wd-modal') : null

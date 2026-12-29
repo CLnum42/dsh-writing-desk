@@ -1,6 +1,8 @@
 /* 语义文案资源（settings 域 · English）：纯 const 扁平字典，与 zh-settings.js 键集一致；缺词回退目标。 */
 export const EN_SETTINGS_MESSAGES = {
   'settings.abstractKeywords': 'Abstract & keywords',
+  'settings.apply': 'Apply',
+  'settings.reviewChangesThenApply': 'Click Apply to save your changes, or Cancel to discard them.',
   'settings.abstractOnly': 'Abstract only',
   'settings.academicMonograph': 'Academic monograph',
   'settings.actions': 'Actions',
@@ -64,7 +66,6 @@ export const EN_SETTINGS_MESSAGES = {
   'settings.clearCacheSearchIndex': 'Clear cache and search index?',
   'settings.clearsNoteFullTextFile': 'Clears note full text, file text, model list and search index caches; project data is unaffected and caches rebuild on next search.',
   'settings.clonesLatestCommitSpecifiedPrivate': 'Clones the latest commit of the specified private repository locally and overwrites current data; current data is backed up first and you must type the confirmation text.',
-  'settings.colorMeaningsSaved': 'Color meanings saved',
   'settings.comfortable': 'Comfortable',
   'settings.commit': 'Commit',
   'settings.commitBranch': 'Commit {commit} · Branch {branch}',

@@ -61,7 +61,7 @@ function check(name, cond, extra) {
 
 /* ───── 2) AI 设置 / AI 抽屉 / 助手上下文 ───── */
 {
-  const settings = ['18b-settings.js', '18b1-settings.js', '18b2-settings.js', '18b3-settings.js', '18b4-settings-embedding.js'].map(read).join('\n')
+  const settings = ['18b-settings.js', '18b1-settings.js', '18b2-settings.js', '18b21-settings.js', '18b3-settings.js', '18b4-settings-embedding.js'].map(read).join('\n')
   const aiChat = read('19v-ai-chat.js')
   const detail = read('19g-render-lib-detail.js')
   const state = read('04-state.js')
@@ -340,7 +340,7 @@ function check(name, cond, extra) {
   const loc = read('07e-data-location.js')
   const boot = read('07-bootstrap.js')
   const rootRender = read('20-render-root.js')
-  const settings = read('18b2-settings.js')
+  const settings = read('18b2-settings.js') + '\n' + read('18b21-settings.js')
   const guard = read('01b-styles-panels.js')
   check('数据位置：启动先读 /data/location，首次引导 / 不可用 / 只读时进入位置门禁',
     boot.includes("api('/data/location'") && boot.includes('needsSetup') && boot.includes('readOnly') && boot.includes('available === false')

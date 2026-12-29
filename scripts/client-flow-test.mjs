@@ -945,6 +945,9 @@ function makeFetch() {
       if (Array.isArray(body.styleProfiles)) server.project.styleProfiles = JSON.parse(JSON.stringify(body.styleProfiles))
       if (Array.isArray(body.terminology)) server.project.terminology = JSON.parse(JSON.stringify(body.terminology))
       if (body.meta && typeof body.meta === 'object') server.project.meta = { ...(server.project.meta || {}), ...JSON.parse(JSON.stringify(body.meta)) }
+      if (body.citationStyle === 'apa' || body.citationStyle === 'gb7714') server.project.citationStyle = body.citationStyle
+      if (body.colorMeanings && typeof body.colorMeanings === 'object') server.project.colorMeanings = JSON.parse(JSON.stringify(body.colorMeanings))
+      if (Object.prototype.hasOwnProperty.call(body, 'includeSubcollections')) server.project.zotero = { ...(server.project.zotero || {}), includeSubcollections: !!body.includeSubcollections }
       server.projects = (server.projects || []).map(x => x.id === 'p1' ? { ...x, ...JSON.parse(JSON.stringify(server.project)) } : x)
       return json({ project: JSON.parse(JSON.stringify(server.project)), stats: {} })
     }
@@ -5753,10 +5756,21 @@ function cardsBeforeProjects(home) {
     modalP0 ? textOf(modalP0).slice(0, 260) : 'none')
   const cmInP0 = modalP0.querySelector('[data-project-color-meaning-input="1"][data-color-hex="#ffd400"]')
   if (cmInP0) { cmInP0.value = '核心证据'; fire(cmInP0, 'input', { target: cmInP0, currentTarget: cmInP0 }) }
-  await sleep(600)
+  await sleep(30)
+  const cmApplyP0 = modalP0.querySelector('[data-settings-footer-apply]')
+  const cmCancelP0 = modalP0.querySelector('[data-settings-footer-cancel]')
+  const cmGotItP0 = Array.from(modalP0.querySelectorAll('.wd-modal-foot button, button')).find(b => textOf(b) === '知道了')
+  check('P0 项目设置：修改颜色含义后暂存不立即 PATCH，底部切换为「取消 / 应用」',
+    !calls.some(c => c.method === 'PATCH' && c.path === '/projects/p1' && c.body && c.body.colorMeanings)
+      && !!cmApplyP0 && !cmApplyP0.hidden && !!cmCancelP0 && !cmCancelP0.hidden
+      && (!cmGotItP0 || cmGotItP0.hidden === true),
+    { applyHidden: cmApplyP0 && cmApplyP0.hidden, cancelHidden: cmCancelP0 && cmCancelP0.hidden, gotItHidden: cmGotItP0 && cmGotItP0.hidden })
+  if (cmApplyP0) { fire(cmApplyP0, 'click', { target: cmApplyP0 }); await sleep(30) }
   const cmCallP0 = [...calls].reverse().find(c => c.method === 'PATCH' && c.path === '/projects/p1' && c.body && c.body.colorMeanings)
-  check('P0 项目设置：批注颜色含义改后自动 PATCH colorMeanings（只提交改动的颜色含义）',
-    !!cmCallP0 && cmCallP0.body.colorMeanings['#ffd400'] === '核心证据',
+  check('P0 项目设置：点「应用」才 PATCH colorMeanings（只提交改动的颜色含义）',
+    !!cmCallP0 && cmCallP0.body.colorMeanings['#ffd400'] === '核心证据'
+      && Object.keys(cmCallP0.body.colorMeanings).length === 1
+      && S.data.project.colorMeanings && S.data.project.colorMeanings['#ffd400'] === '核心证据',
     cmCallP0 && cmCallP0.body)
   client.closeModal(true)
 
@@ -7154,6 +7168,7 @@ function cardsBeforeProjects(home) {
     const toneIn2 = setModal && setModal.querySelector('[data-ai-tone-input]')
     const termIn2 = setModal && setModal.querySelector('[data-ai-terminology-input]')
     if (aiSel2 && toneIn2 && termIn2) {
+      const beforeAi = calls.length
       const opt = Array.from(aiSel2.children).find(o => String(textOf(o)).includes('Mock Fast'))
       aiSel2.value = opt ? opt.value : ''
       fire(aiSel2, 'change', { target: aiSel2 })
@@ -7161,20 +7176,25 @@ function cardsBeforeProjects(home) {
       fire(toneIn2, 'change', { target: toneIn2 })
       termIn2.value = '统一使用「异化 / 归化」；人名按译本版权页'
       fire(termIn2, 'change', { target: termIn2 })
-      await sleep(100)
-      const aiPatchCalls = calls.filter(c => c.method === 'PATCH' && c.path === '/projects/p1' && c.body)
+      await sleep(40)
+      const aiApplyBtn = setModal.querySelector('[data-settings-footer-apply]')
+      const beforeApplyCalls = calls.slice(beforeAi).filter(c => c.method === 'PATCH' && c.path === '/projects/p1')
+      check('P2 设置中心：改 AI 偏好先暂存不立即 PATCH，底部显示「取消 / 应用」',
+        beforeApplyCalls.length === 0 && !!aiApplyBtn && !aiApplyBtn.hidden, { calls: beforeApplyCalls.length, hidden: aiApplyBtn && aiApplyBtn.hidden })
+      if (aiApplyBtn) { fire(aiApplyBtn, 'click', { target: aiApplyBtn }); await sleep(40) }
+      const aiPatchCalls = calls.slice(beforeAi).filter(c => c.method === 'PATCH' && c.path === '/projects/p1' && c.body)
       const mPatch = [...aiPatchCalls].reverse().find(c => c.body.model)
       const tPatch = [...aiPatchCalls].reverse().find(c => Object.prototype.hasOwnProperty.call(c.body, 'aiTone'))
       const nPatch = [...aiPatchCalls].reverse().find(c => Object.prototype.hasOwnProperty.call(c.body, 'aiTerminology'))
-      check('P2 设置中心：改 AI 偏好即自动 PATCH /projects/:id（model / aiTone / aiTerminology），并回写项目与当前模型',
-        !!mPatch && mPatch.body.model.provider === 'mock' && mPatch.body.model.model === 'mock-fast'
+      check('P2 设置中心：点「应用」一次 PATCH /projects/:id（model / aiTone / aiTerminology），并回写项目与当前模型',
+        aiPatchCalls.length === 1 && !!mPatch && mPatch.body.model.provider === 'mock' && mPatch.body.model.model === 'mock-fast'
           && !!tPatch && tPatch.body.aiTone === '  严谨、克制的中文学术书面语  '
           && !!nPatch && nPatch.body.aiTerminology === '统一使用「异化 / 归化」；人名按译本版权页'
           && S.data.project.aiTerminology === '统一使用「异化 / 归化」；人名按译本版权页'
           && (!S.data.project.model || (S.data.project.model.provider === 'mock' && S.data.project.model.model === 'mock-fast'))
           && S.ui.model && S.ui.model.provider === 'mock' && S.ui.model.model === 'mock-fast'
           && textOf(doc.body).includes('AI 偏好已保存'),
-        { model: mPatch && mPatch.body.model, tone: tPatch && tPatch.body.aiTone, term: nPatch && nPatch.body.aiTerminology, proj: S.data.project, modelNow: S.ui.model, text: textOf(doc.body).slice(-160) })
+        { calls: aiPatchCalls.length, model: mPatch && mPatch.body.model, tone: tPatch && tPatch.body.aiTone, term: nPatch && nPatch.body.aiTerminology, proj: S.data.project, modelNow: S.ui.model, text: textOf(doc.body).slice(-160) })
     }
     client.closeModal(true)
     await sleep(10)
@@ -7983,13 +8003,67 @@ function cardsBeforeProjects(home) {
   if (authorIn) { authorIn.value = '陈林'; fire(authorIn, 'change', { target: authorIn }) }
   if (kindIn) { kindIn.value = '学术论文'; fire(kindIn, 'change', { target: kindIn }) }
   if (kwIn) { kwIn.value = '翻译研究；语料库'; fire(kwIn, 'keydown', { target: kwIn, key: 'Enter', preventDefault() {} }) }
-  await sleep(100)
+  await sleep(40)
+  const metaApply = sm.querySelector('[data-settings-footer-apply]')
+  const metaCancel = sm.querySelector('[data-settings-footer-cancel]')
+  check('第二批 #8：改项目信息先暂存不立即 PATCH，底部切换为「取消 / 应用」',
+    calls.slice(beforeMeta).every(c => c.method !== 'PATCH') && !!metaApply && !metaApply.hidden && !!metaCancel && !metaCancel.hidden,
+    { applyHidden: metaApply && metaApply.hidden, cancelHidden: metaCancel && metaCancel.hidden })
+  if (metaCancel) { fire(metaCancel, 'click', { target: metaCancel }); await sleep(20) }
+  const afterCancelAuthor = doc.body.querySelector('.wd-modal [data-project-author-input]')
+  check('第二批 #8：点「取消」丢弃草稿、恢复原值且不写库',
+    calls.slice(beforeMeta).every(c => c.method !== 'PATCH') && !!afterCancelAuthor
+      && afterCancelAuthor.value === String((S.data.project.meta || {}).author || ''),
+    { calls: calls.slice(beforeMeta).length, value: afterCancelAuthor && afterCancelAuthor.value })
+  // 重新填写后点「应用」一次提交 meta
+  const dm = doc.body.querySelector('.wd-modal')
+  const authorIn2 = dm.querySelector('[data-project-author-input]')
+  const kindIn2 = dm.querySelector('[data-project-doc-kind-sel]')
+  const kwIn2 = dm.querySelector('[data-project-keywords-input]')
+  if (authorIn2) { authorIn2.value = '陈林'; fire(authorIn2, 'change', { target: authorIn2 }) }
+  if (kindIn2) { kindIn2.value = '学术论文'; fire(kindIn2, 'change', { target: kindIn2 }) }
+  if (kwIn2) { kwIn2.value = '翻译研究；语料库'; fire(kwIn2, 'keydown', { target: kwIn2, key: 'Enter', preventDefault() {} }) }
+  await sleep(20)
+  const metaApply2 = dm.querySelector('[data-settings-footer-apply]')
+  if (metaApply2) { fire(metaApply2, 'click', { target: metaApply2 }); await sleep(40) }
   const metaCalls = calls.slice(beforeMeta).filter(c => c.method === 'PATCH' && c.path === '/projects/p1' && c.body && c.body.meta)
   const metaMerged = Object.assign({}, ...metaCalls.map(c => c.body.meta || {}))
-  check('第二批 #8：改项目信息即自动 PATCH /projects/:id 带 meta（作者 / 体裁 / 关键词）并回写项目',
-    metaCalls.length >= 3 && metaMerged.author === '陈林' && metaMerged.docKind === '学术论文' && metaMerged.keywords === '翻译研究；语料库'
+  check('第二批 #8：点「应用」一次 PATCH /projects/:id 带 meta（作者 / 体裁 / 关键词）并回写项目',
+    metaCalls.length === 1 && metaMerged.author === '陈林' && metaMerged.docKind === '学术论文' && metaMerged.keywords === '翻译研究；语料库'
       && S.data.project.meta && S.data.project.meta.author === '陈林',
-    metaCalls.length ? JSON.stringify(metaMerged) : 'no-call')
+    metaCalls.length ? JSON.stringify(metaCalls.map(c => c.body)) : 'no-call')
+
+  // 项目设置改引用样式：点应用后正文里的引用标记立即按新样式刷新
+  {
+    const smCite = doc.body.querySelector('.wd-modal')
+    const styleSelCite = smCite && smCite.querySelector('[data-project-citation-style-sel]')
+    const oldCiteStyle = S.data.project.citationStyle
+    const oldRefsCite = S.data.refs
+    const citeNode = doc.createElement('span')
+    citeNode.className = 'wd-rd-cite'
+    citeNode.setAttribute('data-cite-key', 'ITEM_CITE')
+    citeNode.textContent = '旧引用显示'
+    doc.body.appendChild(citeNode)
+    S.data.refs = [{ key: 'ITEM_CITE', title: '访谈闵福德', creators: [{ lastName: '王宁', firstName: '' }], date: '2020' }]
+    S.data.project.citationStyle = 'gb7714'; server.project.citationStyle = 'gb7714'
+    const styleSelCite2 = smCite.querySelector('[data-project-citation-style-sel]')
+    if (styleSelCite2) {
+      styleSelCite2.value = 'apa'
+      fire(styleSelCite2, 'change', { target: styleSelCite2 })
+      await sleep(20)
+      const applyCite = smCite.querySelector('[data-settings-footer-apply]')
+      check('项目设置引用样式：改样式后底部切换为「取消 / 应用」，应用前正文不提前变',
+        !!applyCite && !applyCite.hidden && citeNode.textContent === '旧引用显示', citeNode.textContent)
+      if (applyCite) { fire(applyCite, 'click', { target: applyCite }); await sleep(50) }
+      check('项目设置引用样式：点「应用」后项目样式生效，正文引用节点原地刷新（APA 作者—年份）',
+        S.data.project.citationStyle === 'apa'
+          && String(citeNode.textContent).includes('王宁') && String(citeNode.textContent).includes('2020')
+          && !String(citeNode.textContent).includes('旧引用显示'),
+        { style: S.data.project.citationStyle, cite: citeNode.textContent })
+    }
+    citeNode.remove()
+    S.data.project.citationStyle = oldCiteStyle; server.project.citationStyle = oldCiteStyle; S.data.refs = oldRefsCite
+  }
   // P1 设置中心：13 个面板都能渲染；旧 id 映射；上次面板
   {
     const panelIds = Array.from(sm.querySelectorAll('.wd-set-nav')).map(b => b.dataset.settingsPanel)
