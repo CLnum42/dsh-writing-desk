@@ -188,6 +188,36 @@ check('请求语言与服务端错误本地化：api / postSse 携带 x-wd-lang�
   return localizeServerErrorMessage('某外部服务返回的未收录消息', 'en').error === '某外部服务返回的未收录消息'
 })())
 
+check('服务端 HTTP 报错中文字面量全部在错误目录里（英文界面不夹中文，新增报错必须同步目录）', (() => {
+  const files = []
+  const walk = dir => {
+    for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, ent.name)
+      if (ent.isDirectory()) { if (!full.endsWith('/locales')) walk(full) } else if (/\.js$/.test(ent.name)) files.push(full)
+    }
+  }
+  walk(path.join(root, 'src'))
+  const misses = []
+  for (const file of files) {
+    const src = fs.readFileSync(file, 'utf8')
+    const re = /new HttpError\(\s*(\d+)\s*,\s*(?:([\x27"])([\s\S]*?)\2|`([\s\S]*?)`)/g
+    let m
+    while ((m = re.exec(src))) {
+      const fromTemplate = m[4] !== undefined
+      let lit = fromTemplate ? m[4] : m[3]
+      if (!/[\u4e00-\u9fa5]/.test(lit)) continue
+      if (!fromTemplate) lit = lit.replace(/\\(.)/g, '$1')
+      // 字符串 + 变量拼接的前缀（如「外部检索失败：」+ msg）在运行时才组成整句，跳过
+      const after = src.slice(m.index + m[0].length).trimStart()
+      if (after.startsWith('+')) continue
+      const probe = fromTemplate ? lit.replace(/\$\{[^}]*\}/g, '占位') : lit
+      if (!localizeServerErrorMessage(probe, 'en').errorKey) misses.push(`${file.split('/src/')[1]} :: ${lit}`)
+    }
+  }
+  if (misses.length) console.log('未收录报错：', misses.slice(0, 8))
+  return misses.length === 0
+})())
+
 check('语义词条运行期：导出 / 版本 / 编辑器与富文本固定中文分隔边界', (() => {
   setLocale('en')
   const enOk =

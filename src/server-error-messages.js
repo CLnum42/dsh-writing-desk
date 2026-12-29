@@ -4,6 +4,7 @@
 export const SERVER_ERROR_MESSAGES = [
   ["err.projectWritingLanguageMustBeZhOrEn", "写作语言只支持中文（zh）或英文（en）", "Writing language must be Chinese (zh) or English (en)"],
   ["err.projectWritingLanguageCannotBeChanged", "写作语言在项目创建后不可修改", "The project writing language cannot be changed after creation"],
+  ["err.projectWritingLanguageMismatch", "写作语言参数不一致", "The writing language parameters do not match"],
   ["err.aiWorkspaceWasUpdatedElsewhere", "AI 工作区已在别处更新，请刷新后再试", "AI workspace was updated elsewhere; refresh and try again"],
   ["err.noImportableChaptersFoundIn", "DOCX 里没有找到可导入的章节：请确认正文段落已应用「标题 1 / 2 / 3」等标题样式", "No importable chapters found in the DOCX: apply Heading 1 / 2 / 3 styles to body headings"],
   ["err.dshModelServiceIsUnavailable", "DSH 模型服务不可用（llm 服务未就绪）", "DSH model service is unavailable (llm service not ready)"],
