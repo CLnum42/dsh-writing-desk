@@ -6,7 +6,7 @@ export const EN_LIB_REF_MESSAGES = {
   'lib.ref.attachmentChanged': 'Attachment changed',
   'lib.ref.attachmentChanged2': 'Attachment changed',
   'lib.ref.attachmentChangedPageNumbersLocations': 'Attachment changed; page numbers or locations of imported annotations may need verification.',
-  'lib.ref.attachmentReplacementMayInvalidateOld': 'An attachment replacement may invalidate old annotation locations; verify imported annotations in the note sync panel.',
+  'lib.ref.attachmentReplacementMayInvalidateOld': 'An attachment replacement may invalidate old annotation locations; verify imported annotations in Reference Annotations.',
   'lib.ref.attachmentWasRemoved': 'An attachment was removed',
   'lib.ref.author': 'Author: ',
   'lib.ref.authorTypePos': 'Creator {pos} type',

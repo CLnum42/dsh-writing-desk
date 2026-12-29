@@ -6,7 +6,7 @@ export const ZH_LIB_REF_MESSAGES = {
   'lib.ref.attachmentChanged': '附件变化',
   'lib.ref.attachmentChanged2': '附件有变化',
   'lib.ref.attachmentChangedPageNumbersLocations': '附件有变化，已导入批注的页码或定位可能需要核对。',
-  'lib.ref.attachmentReplacementMayInvalidateOld': '附件更换可能让旧批注定位失效；已导入批注请在笔记同步面板核验。',
+  'lib.ref.attachmentReplacementMayInvalidateOld': '附件更换可能让旧批注定位失效；已导入批注请在「文献批注」中核验。',
   'lib.ref.attachmentWasRemoved': '有附件被移除',
   'lib.ref.author': '作者：',
   'lib.ref.authorTypePos': '第 {pos} 位作者类型',

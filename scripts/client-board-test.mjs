@@ -1175,7 +1175,7 @@ function selectChapter(key) {
   const importModal = doc.body.querySelector('.wd-modal')
   const impTxt = importModal ? textOf(importModal) : ''
   check('点「导入」打开统一「导入中心」：两区（Zotero / 本地文件）+ 只挑子笔记，不再把批注同步放进笔记导入',
-    !!importModal && ['导入中心', 'Zotero', '本地文件', '挑选 Zotero 笔记'].every(t => impTxt.includes(t)) && !impTxt.includes('同步批注') && !impTxt.includes('全部导入 Zotero 批注') && !impTxt.includes('同步批注与笔记改动') && !impTxt.includes('挑选批注与笔记') &&
+    !!importModal && ['导入中心', 'Zotero', '本地文件', '挑选 Zotero 笔记'].every(t => impTxt.includes(t)) && !impTxt.includes('导入批注') && !impTxt.includes('全部导入 Zotero 批注') && !impTxt.includes('导入批注与笔记改动') && !impTxt.includes('挑选批注与笔记') &&
     !impTxt.includes('Word / Markdown') && !impTxt.includes('本机文件') && importModal.querySelectorAll('.wd-import-tab').length === 2,
     impTxt.slice(0, 180))
   client.closeAllModals()
@@ -2292,17 +2292,17 @@ function selectChapter(key) {
   S.ui.refOnlyCited = false
   S.ui.refOnlyChapter = false
   rebuild(); await sleep(20)
-  // 批量同步批注入口在 ① 文献批注页头（和文献同步并列），按当前列表范围核对，不再藏在 我的笔记 → 导入
+  // 批量导入批注入口在 ① 文献批注页头（和文献同步并列），按当前列表范围核对，不再藏在 我的笔记 → 导入
   const annoSyncHeadBtn = libRegion().querySelector('[data-ref-anno-sync]')
-  check('文献批注页头提供「同步批注…」按钮，与文献「同步」并列（不在笔记导入中心）',
-    !!annoSyncHeadBtn && textOf(annoSyncHeadBtn).includes('同步批注…') && !!libRegion().querySelector('[data-ref-sync-zotero]'),
+  check('文献批注页头提供「导入批注…」按钮，与文献「同步」并列（不在笔记导入中心）',
+    !!annoSyncHeadBtn && textOf(annoSyncHeadBtn).includes('导入批注…') && !!libRegion().querySelector('[data-ref-sync-zotero]'),
     annoSyncHeadBtn && { text: textOf(annoSyncHeadBtn), title: annoSyncHeadBtn.title })
   if (annoSyncHeadBtn) {
     const annoHeadCalls0 = calls.length
     fire(annoSyncHeadBtn, 'click', { target: annoSyncHeadBtn })
     await sleep(80); rebuild(); await sleep(20)
     const annoHeadCheck = calls.slice(annoHeadCalls0).find(c => c.method === 'POST' && c.path === '/projects/p1/annotations/sync/check')
-    check('点页头「同步批注…」按当前可见文献范围只读核对（itemKeys=当前列表两篇）并弹出确认面板',
+    check('点页头「导入批注…」按当前可见文献范围只读核对（itemKeys=当前列表两篇）并弹出确认面板',
       !!annoHeadCheck && JSON.stringify([...(annoHeadCheck.body && annoHeadCheck.body.itemKeys || [])].sort()) === JSON.stringify(['ITEM1', 'ITEM2']) && !!doc.body.querySelector('.wd-modal'),
       { body: annoHeadCheck && annoHeadCheck.body, modal: !!doc.body.querySelector('.wd-modal') })
     client.closeAllModals(); await sleep(10)
@@ -2335,7 +2335,7 @@ function selectChapter(key) {
   check('页码为 - / ? 占位时批注卡不显示「p.-」，定位提示不说「第 - 页」', !!e4 && !badPage, e4 && { text: textOf(e4), title: e4.querySelector('.wd-anno-locate-btn')?.getAttribute('title') })
   const e3 = detail.querySelector('.wd-anno-lib-row[data-anno-entry="ANN_A3"]')
   check('Zotero 已删除的条目标「Zotero 已删除」并置灰（.is-deleted），定位按钮禁用', !!e3 && e3.classList.contains('is-deleted') && textOf(e3).includes('Zotero 已删除') && !!e3.querySelector('.wd-anno-locate-btn') && e3.querySelector('.wd-anno-locate-btn').disabled, e3 && textOf(e3))
-  check('工具栏有「同步此篇批注」与「清理已删除（1）」', !!detail.querySelector('[data-lit-anno-sync]') && textOf(detail.querySelector('[data-lit-anno-sync]')).includes('同步此篇批注') && !!detail.querySelector('[data-lit-anno-cleanup]') && textOf(detail.querySelector('[data-lit-anno-cleanup]')).includes('清理已删除'), detail && textOf(detail.querySelector('.wd-annolib-tools')))
+  check('工具栏有「导入此篇批注」与「清理已删除（1）」', !!detail.querySelector('[data-lit-anno-sync]') && textOf(detail.querySelector('[data-lit-anno-sync]')).includes('导入此篇批注') && !!detail.querySelector('[data-lit-anno-cleanup]') && textOf(detail.querySelector('[data-lit-anno-cleanup]')).includes('清理已删除'), detail && textOf(detail.querySelector('.wd-annolib-tools')))
 
   // 计数口径：只数未删除条目（与中栏「3 条批注」徽标一致），已删除的那条靠 title 说明
   const cntEl0 = libRegion().querySelector('[data-lit-anno-count]')
@@ -2410,7 +2410,7 @@ function selectChapter(key) {
   fire(syncBtn, 'click', { target: syncBtn })
   await sleep(60); rebuild(); await sleep(20)
   const chkCall = calls.slice(syncCalls0).find(c => c.method === 'POST' && c.path === '/projects/p1/annotations/sync/check')
-  check('点「同步此篇批注」先只读对账（POST annotations/sync/check 带本篇 itemKey），无差异时提示已是最新', !!chkCall && JSON.stringify(chkCall.body.itemKeys) === JSON.stringify(['ITEM1']) && doc.body.querySelectorAll('.wd-toast-msg').map(textOf).join(' | ').includes('已是最新'), { chkCall: chkCall && chkCall.body, toast: doc.body.querySelectorAll('.wd-toast-msg').map(textOf).join(' | ') })
+  check('点「导入此篇批注」先只读对账（POST annotations/sync/check 带本篇 itemKey），无差异时提示已是最新', !!chkCall && JSON.stringify(chkCall.body.itemKeys) === JSON.stringify(['ITEM1']) && doc.body.querySelectorAll('.wd-toast-msg').map(textOf).join(' | ').includes('已是最新'), { chkCall: chkCall && chkCall.body, toast: doc.body.querySelectorAll('.wd-toast-msg').map(textOf).join(' | ') })
 
   // 没有文献批注的文献：右栏空态提供「读取此篇批注」，点击做单篇只读对账
   await client.openLibDetail('ref', 'ITEM2'); await sleep(30); rebuild(); await sleep(20)
@@ -2424,7 +2424,7 @@ function selectChapter(key) {
     !!readCall && JSON.stringify(readCall.body && readCall.body.itemKeys) === JSON.stringify(['ITEM2']) && !!doc.body.querySelector('.wd-modal'), readCall && readCall.body)
   client.closeAllModals(); await sleep(10)
 
-  // 大批量项目同步批注：按 50 篇一批分批核对并显示进度，不再只读取前 300 篇
+  // 大批量项目导入批注：按 50 篇一批分批核对并显示进度，不再只读取前 300 篇
   {
     const savedRefsMany = S.data.refs
     S.data.refs = Array.from({ length: 120 }, (_, i) => ({ key: 'MANY' + i, title: '批量文献 ' + i }))
@@ -2434,7 +2434,7 @@ function selectChapter(key) {
     await sleep(120); rebuild(); await sleep(20)
     const manyCalls = calls.slice(manyCalls0).filter(c => c.method === 'POST' && c.path === '/projects/p1/annotations/sync/check')
     const manySizes = manyCalls.map(c => (c.body && c.body.itemKeys && c.body.itemKeys.length) || 0)
-    check('同步批注按 50 篇分批核对全部 120 篇（50/50/20），汇总后显示共 120 篇已核对',
+    check('导入批注按 50 篇分批核对全部 120 篇（50/50/20），汇总后显示共 120 篇已核对',
       manyCalls.length === 3 && manySizes.join(',') === '50,50,20' && textOf(doc.body).includes('已核对 120 篇'),
       { sizes: manySizes, body: textOf(doc.body).slice(0, 120) })
     client.closeAllModals(); S.data.refs = savedRefsMany

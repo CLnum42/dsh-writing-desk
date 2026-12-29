@@ -178,7 +178,7 @@ export const EN_RICH_MESSAGES = {
   'rich.noSectionOpen': 'No section open',
   'rich.noSectionsOutlineCite': 'No sections in the outline to cite',
   'rich.noUsableScreenshotsThisSection': 'No usable screenshots in this section\'s linked Zotero notes.',
-  'rich.noZoteroAnnotationsProjectYet': 'No Zotero annotations in the project yet. Import them in ① Materials "Import → Sync annotations… / Import all Zotero annotations…".',
+  'rich.noZoteroAnnotationsProjectYet': 'No Zotero annotations in the project yet. Go to ① Materials → Reference Annotations and click "Import annotations…" to import from Zotero.',
   'rich.noZoteroNotesLinkedThis': 'No Zotero notes linked to this section yet; link a note with screenshots to insert here.',
   'rich.noteLink': 'Note link',
   'rich.noteTextEditor': 'Note text editor',

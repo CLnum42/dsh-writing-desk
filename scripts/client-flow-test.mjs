@@ -2847,11 +2847,11 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     const modal = doc.body.querySelector('.wd-modal')
     const mtxt = modal ? textOf(modal) : ''
     const impTabs = modal ? modal.querySelectorAll('.wd-import-tab') : []
-    check('点「导入」打开统一「导入中心」：只有两区（Zotero / 本地文件），旧 Word / Markdown / 文本区已移除',
+    check('点「导入」打开统一「导入中心」：只有两区（Zotero / 本地文件），批注用导入口径，旧 Word / Markdown / 文本区已移除',
       !!modal && mtxt.includes('导入中心') && impTabs.length === 2 && textOf(impTabs[0]).includes('Zotero') && textOf(impTabs[1]).includes('本地文件')
-        && ['导入', '同步'].every(t => mtxt.includes(t)) && !mtxt.includes('Word / Markdown') && !mtxt.includes('本机文件'),
+        && mtxt.includes('导入') && !mtxt.includes('同步批注') && !mtxt.includes('Word / Markdown') && !mtxt.includes('本机文件'),
       mtxt.slice(0, 160))
-    check('导入面板默认在「从 Zotero 文献」页：只保留「挑选 Zotero 笔记」入口，批注同步不再放进笔记导入', mtxt.includes('挑选 Zotero 笔记') && !mtxt.includes('同步批注') && !mtxt.includes('全部导入 Zotero 批注') && !mtxt.includes('同步批注与笔记改动'), mtxt.slice(0, 200))
+    check('导入面板默认在「从 Zotero 文献」页：只保留「挑选 Zotero 笔记」入口，批注同步不再放进笔记导入', mtxt.includes('挑选 Zotero 笔记') && !mtxt.includes('导入批注') && !mtxt.includes('全部导入 Zotero 批注') && !mtxt.includes('导入批注与笔记改动'), mtxt.slice(0, 200))
     const tabFiles = modal && modal.querySelector('[data-import-tab="files"]')
     fire(tabFiles, 'click', { target: tabFiles })
     await sleep(10)
@@ -10235,9 +10235,9 @@ function cardsBeforeProjects(home) {
   fire(topImport, 'click', { target: topImport }); await sleep(15)
   let mod = doc.body.querySelector('.wd-modal')
   let mt = mod ? textOf(mod) : ''
-  check('批次5：点顶部「导入」打开导入中心，只有两区（Zotero / 本地文件）且动作词二分（导入 / 同步）',
+  check('批次5：点顶部「导入」打开导入中心，只有两区（Zotero / 本地文件）且不再出现同步批注旧口径',
     !!mod && mt.includes('导入中心') && mod.querySelectorAll('.wd-import-tab').length === 2
-      && ['Zotero', '本地文件', '导入', '同步'].every(t => mt.includes(t)) && !mt.includes('上传')
+      && ['Zotero', '本地文件', '导入'].every(t => mt.includes(t)) && !mt.includes('同步批注') && !mt.includes('上传')
       && !mt.includes('本机文件') && !mt.includes('Word / Markdown') && !mt.includes('文本'),
     mt.slice(0, 200))
   const tabFilesTop = mod && mod.querySelector('[data-import-tab="files"]')

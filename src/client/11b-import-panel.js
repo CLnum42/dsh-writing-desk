@@ -166,7 +166,7 @@
       )
     }
 
-    /* ── 同步批注（整篇文献一键对账 → 确认 → 写入）：代替原来逐条批注的「同步改动」向导 ── */
+    /* ── 导入批注（整篇文献一键对账 → 确认 → 写入）：代替原来逐条批注的「同步改动」向导 ── */
 
     async function openAnnotationSyncModal(opts = {}) {
       if (!S.data.project) return
@@ -284,7 +284,7 @@
       }
     }
 
-    /** 同步批注后刷新笔记清单（文献批注的条目与时间以服务端为准）。 */
+    /** 导入批注后刷新笔记清单（文献批注的条目与时间以服务端为准）。 */
     async function refreshNotesAfterAnnoSync() {
       if (!S.data.project) return
       // 文献批注条目 / 发布时间以服务端为准：丢掉旧的全文缓存，避免详情仍显示同步前的条目

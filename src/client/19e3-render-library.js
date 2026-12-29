@@ -29,7 +29,7 @@
           openAnnotationSyncModal({ itemKeys: visible.map(r => r.key) })
         },
       }, ic('refresh', 13), tr('lib.material.syncAnnotationsAction')) : null
-      // 栏头右端操作簇：列表模式动作「筛选」+ 类别主操作「同步」（书目）与「同步批注…」（批注）
+      // 栏头右端操作簇：列表模式动作「筛选」+ 类别主操作「同步」（书目）与「导入批注…」（批注）
       const refActions = h('div', { class: 'wd-note-actions' }, filterBtn, syncBtn, syncAnnoBtn)
       const listEl = h('div', { class: 'wd-left-list wd-scroll', 'data-scroll-key': 'list-refs' })
       const scopeTitle = h('span', { class: 'wd-note-scope-title' })

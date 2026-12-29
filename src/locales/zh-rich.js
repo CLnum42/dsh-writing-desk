@@ -178,7 +178,7 @@ export const ZH_RICH_MESSAGES = {
   'rich.noSectionOpen': '当前没有打开的章节',
   'rich.noSectionsOutlineCite': '提纲里还没有章节可以引用',
   'rich.noUsableScreenshotsThisSection': '本章挂接的 Zotero 笔记里没有可用截图。',
-  'rich.noZoteroAnnotationsProjectYet': '项目里还没有 Zotero 批注。可先到 ① 素材的「导入 → 同步批注… / 全部导入 Zotero 批注…」里从 Zotero 导入。',
+  'rich.noZoteroAnnotationsProjectYet': '项目里还没有 Zotero 批注。可先到 ① 素材「文献批注」页头点「导入批注…」从 Zotero 导入。',
   'rich.noZoteroNotesLinkedThis': '本章还没挂 Zotero 笔记；挂上带截图的笔记后可在此插入。',
   'rich.noteLink': '笔记链接',
   'rich.noteTextEditor': '注释正文编辑器',
