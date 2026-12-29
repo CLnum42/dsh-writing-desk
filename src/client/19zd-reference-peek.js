@@ -44,19 +44,19 @@ function refPeekPageLabel(n, cite) {
 
 function refPeekNodeTitle(kind, n, attrs, session) {
   const a = attrs || {}
-  if (kind === 'chat') return String((session && session.title) || a.label || '新对话').trim()
+  if (kind === 'chat') return String((session && session.title) || a.label || tr('lib.material.newChat')).trim()
   if (kind === 'annotation') {
     const work = refPeekWorkLabel(n)
     if (work) return work
     const t = String((n && n.title) || '').trim()
     if (t) return t
     const lab = String(a.label || '').trim()
-    return lab.length > 72 ? lab.slice(0, 72) + '…' : (lab || '批注')
+    return lab.length > 72 ? lab.slice(0, 72) + '…' : (lab || tr('lib.annoType.note'))
   }
   const t = String((n && n.title) || '').trim()
   if (t) return t
   const lab = String(a.label || '').trim()
-  return lab || '未命名笔记'
+  return lab || tr('outline.untitledNote')
 }
 
 /**
@@ -74,7 +74,7 @@ function refPeekRefAuthors(r) {
     .map(c => String((c && (c.lastName || c.name || c.firstName)) || '').trim())
     .filter(Boolean)
   if (!names.length) return ''
-  return names.slice(0, 3).join('; ') + (names.length > 3 ? ' 等' : '')
+  return names.slice(0, 3).join('; ') + (names.length > 3 ? tr('peek.etc') : '')
 }
 
 function refPeekRefYear(r) {
@@ -98,16 +98,16 @@ function refPeekCiteTitle(refs, attrs) {
     const t = String((list[0] && list[0].title) || '').trim()
     if (t) return t
   }
-  if (list.length > 1) return `${list.length} 篇文献合引`
+  if (list.length > 1) return tr('peek.jointCitationReferences', { n: (list.length) })
   const raw = String((attrs && attrs.key) || '').trim()
-  return raw ? `未匹配的文献（${raw}）` : '文献引用'
+  return raw ? tr('peek.unmatchedReference', { raw: (raw) }) : tr('rich.references')
 }
 
 /** 注释浮层的标题：优先「注释 N」，再挂注释首行，便于分辨。 */
 function refPeekCommentTitle(o) {
   const c = (o && o.comment) || null
   const num = Number(c && c.marker)
-  const head = Number.isFinite(num) && num > 0 ? `注释 ${num}` : '注释'
+  const head = Number.isFinite(num) && num > 0 ? tr('peek.note', { num: (num) }) : tr('editor.notes')
   const text = String((o && o.commentText) || '').replace(/\s+/g, ' ').trim()
   if (!text) return head
   return `${head} · ${text.length > 40 ? text.slice(0, 40) + '…' : text}`
@@ -122,8 +122,8 @@ function openReferencePeek(opts) {
   closeRefPeek()
 
   const citeRefs = kind === 'citation' && Array.isArray(o.refs) ? o.refs.filter(Boolean) : []
-  const kindLabel = kind === 'chat' ? '对话' : kind === 'annotation' ? '批注' : kind === 'comment' ? '注释'
-    : kind === 'citation' ? (citeRefs.length > 1 ? `合引 ${citeRefs.length} 篇` : '文献') : '笔记'
+  const kindLabel = kind === 'chat' ? tr('aiRef.kindChat') : kind === 'annotation' ? tr('lib.annoType.note') : kind === 'comment' ? tr('editor.notes')
+    : kind === 'citation' ? (citeRefs.length > 1 ? tr('peek.refsCitedTogether', { n: (citeRefs.length) }) : tr('aiRef.kindRef')) : tr('aiw.kindNote')
   const title = kind === 'citation' ? refPeekCiteTitle(citeRefs, attrs)
     : kind === 'comment' ? refPeekCommentTitle(o)
     : refPeekNodeTitle(kind, n, attrs, session)
@@ -135,52 +135,52 @@ function openReferencePeek(opts) {
   if (kind === 'chat') {
     meta.push(h('span', { class: 'wd-ref-peek-pill' }, kindLabel))
     const msgs = session && Array.isArray(session.messages) ? session.messages : []
-    if (msgs.length) meta.push(h('span', { class: 'wd-ref-peek-meta-t' }, `${msgs.length} 条消息`))
+    if (msgs.length) meta.push(h('span', { class: 'wd-ref-peek-meta-t' }, tr('peek.messages', { n: (msgs.length) })))
     let chatText = ''
     try { chatText = chatSessionInsertText(session) } catch { chatText = '' }
     if (!chatText) chatText = String((session && (session.lastMessage || session.preview)) || '')
     if (!chatText) chatText = String(attrs.label || '')
     const ex = refPeekClip(chatText, 320)
     sections.push(h('div', { class: 'wd-ref-peek-sec' },
-      h('div', { class: 'wd-ref-peek-k' }, '对话摘录'),
-      h('div', { class: 'wd-ref-peek-text' }, ex.text || '（这段对话还没有可预览的消息）'),
+      h('div', { class: 'wd-ref-peek-k' }, tr('lib.noteSource.aiChat')),
+      h('div', { class: 'wd-ref-peek-text' }, ex.text || tr('peek.noMessagesPreviewChatYet')),
     ))
-    if (ex.clipped) hint = '已截断 · 打开详情查看完整对话'
+    if (ex.clipped) hint = tr('peek.truncatedOpenDetailsFullChat')
   } else if (kind === 'annotation') {
     let cite = null
     try { cite = annotationCitationFor(n) } catch { cite = null }
     const pageLabel = refPeekPageLabel(n, cite)
     meta.push(h('span', { class: 'wd-ref-peek-pill' }, kindLabel))
     if (pageLabel) meta.push(h('span', { class: 'wd-ref-peek-page', dataset: { refPeekPage: '1' } }, pageLabel))
-    meta.push(h('span', { class: 'wd-ref-peek-meta-t' }, 'Zotero 批注'))
+    meta.push(h('span', { class: 'wd-ref-peek-meta-t' }, tr('lib.material.zoteroAnnotation')))
     let quote = ''
     try { quote = annotationQuoteText(n) } catch { quote = '' }
     if (!quote) quote = String((n && n.preview) || (n && n.title) || attrs.label || '')
     const ex = refPeekClip(quote, 360)
     const citeText = String((cite && cite.preview) || '').trim()
       || [refPeekWorkLabel(n), pageLabel].filter(Boolean).join(' · ')
-      || '未匹配到参考文献条目'
+      || tr('peek.noMatchingReferenceEntry')
     sections.push(h('div', { class: 'wd-ref-peek-sec' },
-      h('div', { class: 'wd-ref-peek-k' }, '摘录'),
-      h('div', { class: 'wd-ref-peek-quote' }, ex.text || '（这条批注没有摘录文字）'),
+      h('div', { class: 'wd-ref-peek-k' }, tr('peek.excerpt')),
+      h('div', { class: 'wd-ref-peek-quote' }, ex.text || tr('lib.material.thisAnnotationHasNoExcerpt2')),
     ))
     sections.push(h('div', { class: 'wd-ref-peek-sec' },
-      h('div', { class: 'wd-ref-peek-k' }, '引用'),
+      h('div', { class: 'wd-ref-peek-k' }, tr('zoteroPick.signalQuote')),
       h('div', { class: 'wd-ref-peek-cite', dataset: { refPeekCite: '1' } }, citeText),
     ))
     const truncatedList = !(n && n.content !== undefined) && Number((n && n.contentLength) || 0) > String((n && n.preview) || '').length
-    if (truncatedList) hint = '当前仅显示摘要 · 打开详情查看全文'
-    else if (ex.clipped) hint = '已截断 · 打开详情查看全文'
+    if (truncatedList) hint = tr('peek.showingSummaryOnlyOpenDetails')
+    else if (ex.clipped) hint = tr('peek.truncatedOpenDetailsFullText')
   } else if (kind === 'citation') {
     // 文献夹注：与笔记 / 批注 / 对话链接同一层级——就地只读预览，弹整窗「文献详情」只在点「打开详情」时发生
     const label = String(o.label || '').replace(/\s+/g, ' ').trim()
     const citeText = label || citeRefs.map(refPeekRefShort).filter(Boolean).join('；')
     sections.push(h('div', { class: 'wd-ref-peek-sec' },
-      h('div', { class: 'wd-ref-peek-k' }, '正文夹注'),
-      h('div', { class: 'wd-ref-peek-cite', dataset: { refPeekCite: '1' } }, citeText || '（未填写文献）'),
+      h('div', { class: 'wd-ref-peek-k' }, tr('peek.bodyCitation')),
+      h('div', { class: 'wd-ref-peek-cite', dataset: { refPeekCite: '1' } }, citeText || tr('peek.noReferenceFilled')),
     ))
     if (!citeRefs.length) {
-      hint = '文献池里找不到这篇文献 · 打开详情可核对引用键'
+      hint = tr('peek.referenceNotFoundReferencePool')
     } else if (citeRefs.length === 1) {
       const r = citeRefs[0]
       const typeLabel = (() => {
@@ -191,30 +191,30 @@ function openReferencePeek(opts) {
       if (refPeekRefShort(r)) meta.push(h('span', { class: 'wd-ref-peek-meta-t' }, refPeekRefShort(r)))
       if (typeLabel) meta.push(h('span', { class: 'wd-ref-peek-pill' }, typeLabel))
       const rows = [
-        ['作者', refPeekRefAuthors(r)],
-        ['年份', refPeekRefYear(r)],
-        ['来源', refPeekRefSource(r)],
-        ['卷期页', [r.volume, r.issue, r.pages].filter(Boolean).join(' / ')],
+        [tr('settings.label41'), refPeekRefAuthors(r)],
+        [tr('lib.refField.date'), refPeekRefYear(r)],
+        [tr('aiScope.kindSource'), refPeekRefSource(r)],
+        [tr('aiRef.volumeIssuePages'), [r.volume, r.issue, r.pages].filter(Boolean).join(' / ')],
         ['DOI', String(r.DOI || '').trim()],
       ].filter(row => row[1])
       if (rows.length) {
         sections.push(h('div', { class: 'wd-ref-peek-sec' },
-          h('div', { class: 'wd-ref-peek-k' }, '文献信息'),
+          h('div', { class: 'wd-ref-peek-k' }, tr('peek.referenceInfo')),
           h('div', { class: 'wd-ref-peek-refrows' }, rows.map(([k, v]) => h('div', { class: 'wd-ref-peek-refrow' },
             h('span', { class: 'wd-ref-peek-refk' }, k), h('span', { class: 'wd-ref-peek-refv' }, String(v))))),
         ))
       }
-      if (r.abstractNote) hint = '打开详情可看摘要、所属集合与本地修正字段'
+      if (r.abstractNote) hint = tr('peek.openDetailsSeeAbstractCollection')
       external = h('button', {
         type: 'button', class: 'wd-btn wd-btn-sm wd-ref-peek-ext',
-        title: '在 Zotero 中打开这篇文献',
+        title: tr('peek.openReferenceZotero'),
         dataset: { refPeekExt: 'ref' },
         onClick: e => { if (e && e.stopPropagation) e.stopPropagation(); openExternal('ref', r.key) },
-      }, ic('external', 12), '在 Zotero 中打开')
+      }, ic('external', 12), tr('lib.ref.openZotero'))
     } else {
       // 合引（一个夹注挂多篇）：逐篇列出，点某篇单独看它的详情
       sections.push(h('div', { class: 'wd-ref-peek-sec' },
-        h('div', { class: 'wd-ref-peek-k' }, `合引 ${citeRefs.length} 篇`),
+        h('div', { class: 'wd-ref-peek-k' }, tr('peek.refsCitedTogether', { n: (citeRefs.length) })),
         h('div', { class: 'wd-ref-peek-citelist' }, citeRefs.map(r => h('button', {
           type: 'button', class: 'wd-ref-peek-citerow',
           title: String(r.title || r.key || ''),
@@ -224,45 +224,45 @@ function openReferencePeek(opts) {
             closeRefPeek()
             if (typeof o.onOpenDetail === 'function') { try { o.onOpenDetail(r.key) } catch { /* ignore */ } }
           },
-        }, h('span', { class: 'wd-ref-peek-citerow-t' }, String(r.title || r.key || '未命名文献')),
+        }, h('span', { class: 'wd-ref-peek-citerow-t' }, String(r.title || r.key || tr('lib.material.untitledReference'))),
           h('span', { class: 'wd-ref-peek-citerow-m' }, refPeekRefShort(r))))),
       ))
-      hint = '合引的每一篇都可以单独打开详情'
+      hint = tr('peek.eachReferenceGroupedCitationCan')
     }
   } else if (kind === 'comment') {
     // 注释上标：点一下先只读看，改注释走浮层里的「改注释」（与夹注「改这条引用」同一口径）
     const c = o.comment || null
     const num = Number(c && c.marker)
     meta.push(h('span', { class: 'wd-ref-peek-pill' }, kindLabel))
-    if (Number.isFinite(num) && num > 0) meta.push(h('span', { class: 'wd-ref-peek-page' }, `第 ${num} 条`))
+    if (Number.isFinite(num) && num > 0) meta.push(h('span', { class: 'wd-ref-peek-page' }, tr('peek.no', { num: (num) })))
     const ex = refPeekClip(String(o.commentText || ''), 520)
     sections.push(h('div', { class: 'wd-ref-peek-sec' },
-      h('div', { class: 'wd-ref-peek-k' }, '注释原文'),
-      h('div', { class: 'wd-ref-peek-text' }, ex.text || '（这条注释还没有内容）'),
+      h('div', { class: 'wd-ref-peek-k' }, tr('peek.noteText')),
+      h('div', { class: 'wd-ref-peek-text' }, ex.text || tr('peek.noteHasNoContentYet')),
     ))
-    if (ex.clipped) hint = '已截断 · 点「改注释」看全文并编辑'
+    if (ex.clipped) hint = tr('peek.truncatedClickEditNoteView')
   } else {
     meta.push(h('span', { class: 'wd-ref-peek-pill' }, kindLabel))
     let source = ''
     try { source = String(noteSourceLabel(n) || '').trim() } catch { source = '' }
     if (source) meta.push(h('span', { class: 'wd-ref-peek-meta-t' }, source))
-    else meta.push(h('span', { class: 'wd-ref-peek-meta-t' }, '本地笔记'))
+    else meta.push(h('span', { class: 'wd-ref-peek-meta-t' }, tr('lib.noteSource.localNote')))
     const plain = refPeekPlainNote(n)
     const ex = refPeekClip(plain || String(attrs.label || ''), 340)
     sections.push(h('div', { class: 'wd-ref-peek-sec' },
-      h('div', { class: 'wd-ref-peek-k' }, '摘录'),
-      h('div', { class: 'wd-ref-peek-text' }, ex.text || '（这条笔记还没有正文）'),
+      h('div', { class: 'wd-ref-peek-k' }, tr('peek.excerpt')),
+      h('div', { class: 'wd-ref-peek-text' }, ex.text || tr('peek.noteHasNoBodyText')),
     ))
     const truncatedList = !(n && n.content !== undefined) && Number((n && n.contentLength) || 0) > String((n && n.preview) || '').length
-    if (truncatedList) hint = '当前仅显示摘要 · 打开详情查看全文'
-    else if (ex.clipped) hint = '已截断 · 打开详情查看全文'
+    if (truncatedList) hint = tr('peek.showingSummaryOnlyOpenDetails')
+    else if (ex.clipped) hint = tr('peek.truncatedOpenDetailsFullText')
   }
 
   if (kind !== 'chat' && n) {
     const zoteroSourced = (() => { try { return isZoteroSourcedNote(n) } catch { return false } })()
     const archived = (() => { try { return projectIsArchived() } catch { return false } })()
-    const label = zoteroSourced ? '在 Zotero 中打开' : '默认应用打开'
-    const tip = archived ? '项目已归档，当前为只读；取消归档后才能打开' : (zoteroSourced ? '在 Zotero 中打开这条笔记对应的条目 / 批注' : '用系统默认应用打开这条笔记（转成本地 Markdown）')
+    const label = zoteroSourced ? tr('lib.ref.openZotero') : tr('lib.detail.openDefaultApp')
+    const tip = archived ? tr('peek.projectArchivedReadOnlyUnarchive') : (zoteroSourced ? tr('peek.openNoteSItemAnnotation') : tr('peek.openNoteSystemDefaultApp'))
     external = h('button', {
       type: 'button', class: 'wd-btn wd-btn-sm wd-ref-peek-ext', disabled: archived, title: tip,
       dataset: { refPeekExt: zoteroSourced ? 'zotero' : 'default' },
@@ -276,14 +276,14 @@ function openReferencePeek(opts) {
 
   const el = h('div', {
     class: 'wd-ref-peek' + (kind === 'annotation' ? ' is-annotation' : kind === 'chat' ? ' is-chat' : kind === 'citation' ? ' is-citation' : ' is-note'),
-    role: 'dialog', 'aria-label': tr('参考预览：{name}', { name: tr(title) }),
+    role: 'dialog', 'aria-label': tr('peek.referencePreview', { name: tr(title) }),
     dataset: { refPeek: '1', refPeekKind: kind },
   },
     h('div', { class: 'wd-ref-peek-head' },
       h('span', { class: 'wd-ref-peek-kind' }, tr(kindLabel)),
-      h('span', { class: 'wd-ref-peek-heading' }, '只读预览'),
+      h('span', { class: 'wd-ref-peek-heading' }, tr('peek.readOnlyPreview')),
       h('button', {
-        type: 'button', class: 'wd-ref-peek-x', title: '关闭（Esc）', 'aria-label': '关闭参考预览',
+        type: 'button', class: 'wd-ref-peek-x', title: tr('lib.detail.closeEsc'), 'aria-label': tr('peek.closeReferencePreview'),
         dataset: { refPeekClose: '1' },
         onClick: e => { if (e && e.stopPropagation) e.stopPropagation(); closeRefPeek() },
       }, ic('close', 12)),
@@ -306,28 +306,28 @@ function openReferencePeek(opts) {
           closeRefPeek()
           try { o.onEdit() } catch { /* ignore */ }
         },
-      }, ic('pen', 12), String(o.editLabel || '修改')) : null,
+      }, ic('pen', 12), String(o.editLabel || tr('aiw.edit'))) : null,
       typeof o.onSwap === 'function' ? h('button', {
         type: 'button', class: 'wd-btn wd-btn-sm wd-ref-peek-edit',
-        title: String(o.swapTitle || '换一条批注'),
+        title: String(o.swapTitle || tr('rich.switchAnnotation')),
         dataset: { refPeekSwap: '1' },
         onClick: e => {
           if (e && e.stopPropagation) e.stopPropagation()
           closeRefPeek()
           try { o.onSwap() } catch { /* ignore */ }
         },
-      }, ic('refresh', 12), String(o.swapLabel || '换一条批注')) : null,
+      }, ic('refresh', 12), String(o.swapLabel || tr('rich.switchAnnotation'))) : null,
       h('span', { class: 'grow' }),
       kind === 'comment' || typeof o.onOpenDetail !== 'function' ? null : h('button', {
         type: 'button', class: 'wd-btn wd-btn-sm wd-btn-primary wd-ref-peek-open',
-        title: kind === 'citation' ? '就地打开文献详情抽屉（不离开当前视图）' : '就地打开详情抽屉（不离开当前视图）',
+        title: kind === 'citation' ? tr('peek.openReferenceDetailsDrawerPlace') : tr('peek.openDetailsDrawerPlaceWithout'),
         dataset: { refPeekDetail: '1' },
         onClick: e => {
           if (e && e.stopPropagation) e.stopPropagation()
           closeRefPeek()
           if (typeof o.onOpenDetail === 'function') { try { o.onOpenDetail() } catch { /* ignore */ } }
         },
-      }, '打开详情'),
+      }, tr('peek.openDetails')),
     ),
   )
 
@@ -351,7 +351,6 @@ function openReferencePeek(opts) {
 
   try {
     document.body.appendChild(el)
-    applyI18nDom(el)
     const ar = (() => {
       try {
         if (o.anchorEl && typeof o.anchorEl.getBoundingClientRect === 'function') return o.anchorEl.getBoundingClientRect()
@@ -411,8 +410,8 @@ function openCitationPeek(anchorEl, opts = {}) {
     anchorEl: anchorEl || null,
     prefer: o.prefer || 'side',
     onEdit: typeof o.onEdit === 'function' ? o.onEdit : null,
-    editLabel: '改这条引用',
-    editTitle: '修改这条夹注引用的文献 / 页码 / 前后文字',
+    editLabel: tr('peek.editCitation'),
+    editTitle: tr('peek.editReferencePageSurroundingText'),
     // 「打开详情」的落点由调用方决定（详情抽屉 openDetailDrawer），本模块不反向依赖它
     onOpenDetail: typeof o.onOpenDetail === 'function' ? o.onOpenDetail : null,
   })

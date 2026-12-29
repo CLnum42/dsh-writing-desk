@@ -35,10 +35,10 @@
 
     function materialPeekMissing(label, ref) {
       showModal({
-        title: `${label}已不存在`,
+        title: tr('peek.noLongerExists', { label: (label) }),
         width: 460,
-        content: h('div', { class: 'wd-mpeek-missing' }, `助手引用的${label}（${(ref && ref.sourceId) || '无编号'}）在当前项目里找不到了，可能已被删除或取消关联。`),
-        footer: [h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '知道了')],
+        content: h('div', { class: 'wd-mpeek-missing' }, tr('peek.referencedByAssistantCanNo', { label: (label), v2: ((ref && ref.sourceId) || tr('peek.noID')) })),
+        footer: [h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, tr('modal.gotIt'))],
       })
     }
 
@@ -64,20 +64,20 @@
       const openId = (note && note.bookId) || id   // 批注条目 → 用所属批注笔记 id 打开 / 跳转
       const isAnno = ref.sourceType === 'annotation' || !!(note && note.kind === 'zotero-annotation')
       if (note && note.content === undefined && S.cache && S.cache.noteFull && S.cache.noteFull[id]) note = { ...note, ...S.cache.noteFull[id] }
-      const titleText = (note && note.title) || ref.title || tr(isAnno ? '批注' : '笔记')
+      const titleText = (note && note.title) || ref.title || (isAnno ? tr('lib.annoType.note') : tr('aiw.kindNote'))
       const rawBox = h('div', { class: 'wd-mpeek-raw wd-scroll', dataset: { awPeekBody: '1' } })
 
       const paintBody = cur => {
         rawBox.replaceChildren()
-        if (!cur) { rawBox.appendChild(h('div', { class: 'wd-mpeek-empty' }, '原笔记已不存在，可能已被删除。')); return }
+        if (!cur) { rawBox.appendChild(h('div', { class: 'wd-mpeek-empty' }, tr('aiRef.originalNoteNoLongerExists'))); return }
         rawBox.appendChild(noteReadMeta(cur))
         if (isNoteTruncated(cur)) {
-          rawBox.appendChild(h('div', { class: 'wd-err-text wd-mpeek-trunc' }, '这条笔记在导入时只拿到一小段内容（可能被截断），内容不完整。'))
+          rawBox.appendChild(h('div', { class: 'wd-err-text wd-mpeek-trunc' }, tr('aiRef.onlySmallPartNoteWas')))
         }
         if (isImageNote(cur)) {
           rawBox.appendChild(buildNoteImage(cur))
         } else if (cur.content === undefined) {
-          rawBox.appendChild(h('div', { class: 'wd-empty' }, '正在读取全文…'))
+          rawBox.appendChild(h('div', { class: 'wd-empty' }, tr('lib.material.loadingFullText')))
         } else {
           rawBox.appendChild(buildNoteRendered(cur.content, cur.doc))
         }
@@ -87,7 +87,7 @@
         const ex = String(ref.excerpt || '').trim()
         if (ex) {
           rawBox.appendChild(h('div', { class: 'wd-mpeek-quote' },
-            h('div', { class: 'wd-mpeek-quote-k' }, '助手参考的片段' + (ref.locator ? ' · ' + ref.locator : '')),
+            h('div', { class: 'wd-mpeek-quote-k' }, tr('peek.passageReferencedByAssistant', { v1: ((ref.locator ? ' · ' + ref.locator : '')) })),
             h('div', { class: 'wd-mpeek-quote-t' }, ex.length > 360 ? ex.slice(0, 360) + '…' : ex),
           ))
         }
@@ -98,29 +98,29 @@
       const foot = [
         (isAnno || (note && note.source && note.source.kind !== 'file-block'))
           ? h('button', {
-              class: 'wd-btn wd-btn-sm', type: 'button', title: '在 Zotero 中打开这条笔记的来源', dataset: { awPeekZotero: '1' },
+              class: 'wd-btn wd-btn-sm', type: 'button', title: tr('peek.openNoteSourceZotero'), dataset: { awPeekZotero: '1' },
               onClick: () => { openExternal('note', openId) },
-            }, '在 Zotero 中打开')
+            }, tr('lib.ref.openZotero'))
           : null,
         h('span', { class: 'grow' }),
-        h('button', { class: 'wd-btn wd-btn-sm', type: 'button', dataset: { awPeekClose: '1' }, onClick: closePeek }, '关闭'),
+        h('button', { class: 'wd-btn wd-btn-sm', type: 'button', dataset: { awPeekClose: '1' }, onClick: closePeek }, tr('modal.close')),
         h('button', {
           class: 'wd-btn wd-btn-sm', type: 'button', dataset: { awPeekOpenLib: '1' },
           onClick: () => { closePeek(); materialPeekOpenInLib('note', openId) },
-        }, '在素材中打开'),
+        }, tr('aiRef.openMaterial')),
         h('button', {
           class: 'wd-btn wd-btn-sm wd-btn-primary', type: 'button', dataset: { awPeekEdit: '1' },
           onClick: () => { closePeek(); openNoteModal(openId) },
-        }, (note && isAnnotationNote(note)) || (note && note.annoEntry) ? '打开' : '编辑'),
+        }, (note && isAnnotationNote(note)) || (note && note.annoEntry) ? tr('peek.open') : tr('review.edit')),
       ].filter(Boolean)
 
       showModal({
-        title: tr('引用预览 · {name}', { name: titleText }),
+        title: tr('peek.citationPreview', { name: titleText }),
         width: 660,
         onClose: () => { open = false },
         content: h('div', { class: 'wd-mpeek', dataset: { awPeek: '1' } },
           h('div', { class: 'wd-mpeek-kicker' },
-            assistantV2RefKindLabel(ref.sourceType, isAnno ? '批注' : '笔记'),
+            assistantV2RefKindLabel(ref.sourceType, isAnno ? tr('lib.annoType.note') : tr('aiw.kindNote')),
             ref.locator ? ` · ${ref.locator}` : '',
           ),
           rawBox,
@@ -131,7 +131,7 @@
       if (note && note.content === undefined) {
         Promise.resolve(ensureNoteFull(id)).then(full => {
           if (!open) return
-          paintBody(full || { ...note, content: '（读取全文失败：请点「在素材中打开」重试。）' })
+          paintBody(full || { ...note, content: tr('peek.failedReadFullTextClick') })
         })
       }
     }
@@ -139,37 +139,37 @@
     /** 章节 / 规划 / 大纲引用：点 chip 先看引用片段（只读、不跳走）；要回原文再点「在正文中定位」。 */
     function openChapterRefPeekModal(ref) {
       const type = String(ref.sourceType || 'chapter')
-      const kindLabel = assistantV2RefKindLabel(type, '正文')
+      const kindLabel = assistantV2RefKindLabel(type, tr('editor.body2'))
       const flat = flattenOutline(S.data.outline || [])
       const hit = flat.find(x => x && x.node && x.node.id === ref.sourceId)
-      const titleText = (hit && hit.node && hit.node.title) || ref.title || tr('章节')
+      const titleText = (hit && hit.node && hit.node.title) || ref.title || tr('peek.section')
       const locator = String(ref.locator || '')
       const excerpt = String(ref.excerpt || '').trim()
       const canJump = !!hit
       const foot = [
         canJump ? h('span', { class: 'grow' }) : null,
-        h('button', { class: 'wd-btn wd-btn-sm', type: 'button', dataset: { awPeekClose: '1' }, onClick: () => closeModal(true) }, '关闭'),
+        h('button', { class: 'wd-btn wd-btn-sm', type: 'button', dataset: { awPeekClose: '1' }, onClick: () => closeModal(true) }, tr('modal.close')),
         canJump ? h('button', {
           class: 'wd-btn wd-btn-sm wd-btn-primary', type: 'button', dataset: { awPeekLocate: '1' },
-          title: '关掉预览，跳到这一节的正文并选中引用片段（已按摘录重新定位，正文改过就以当前正文为准）',
+          title: tr('peek.closePreviewJumpSectionS'),
           onClick: () => {
             closeModal(true)
             try { Promise.resolve(assistantV2LocateReference(ref)).catch(() => {}) } catch { /* ignore */ }
           },
-        }, '在正文中定位') : null,
+        }, tr('peek.locateBody')) : null,
       ].filter(Boolean)
       showModal({
-        title: tr('引用预览 · {name}', { name: titleText }),
+        title: tr('peek.citationPreview', { name: titleText }),
         width: 660,
         content: h('div', { class: 'wd-mpeek', dataset: { awPeek: '1', awPeekChapter: '1' } },
           h('div', { class: 'wd-mpeek-kicker' }, kindLabel + (locator ? ` · ${locator}` : '')),
           excerpt
             ? h('div', { class: 'wd-mpeek-raw wd-scroll', dataset: { awPeekBody: '1' } },
                 h('div', { class: 'wd-mpeek-quote wd-mpeek-quote-ref' },
-                  h('div', { class: 'wd-mpeek-quote-k' }, '助手参考的片段'),
+                  h('div', { class: 'wd-mpeek-quote-k' }, tr('aiRef.excerptReferencedByAssistant')),
                   h('div', { class: 'wd-mpeek-quote-t' }, excerpt)))
-            : h('div', { class: 'wd-mpeek-empty' }, '这条参考没有保存摘录；可以点「在正文中定位」跳到这一节查看。'),
-          !canJump ? h('div', { class: 'wd-mpeek-hint wd-form-hint' }, '对应章节在当前大纲里找不到了（可能已删除或改名）。') : null,
+            : h('div', { class: 'wd-mpeek-empty' }, tr('peek.noExcerptSavedReferenceClick')),
+          !canJump ? h('div', { class: 'wd-mpeek-hint wd-form-hint' }, tr('aiRef.correspondingChapterCannotBeFound')) : null,
         ),
         footer: foot,
       })
@@ -183,20 +183,20 @@
       if (type === 'ref') {
         const key = String(ref.sourceId || '')
         if ((S.data.refs || []).some(r => r && r.key === key)) { openRefModal(key); return }
-        materialPeekMissing('文献', ref)
+        materialPeekMissing(tr('aiRef.kindRef'), ref)
         return
       }
       if (type === 'refFulltext') {
         // 批次 5 #10：文献全文功能已下线；旧会话里的全文引用降级为对应文献的题录预览。
         const hit = materialPeekRefForAttachment(ref.sourceId)
         if (hit) { openRefModal(hit.key); return }
-        materialPeekMissing('文献', ref)
+        materialPeekMissing(tr('aiRef.kindRef'), ref)
         return
       }
       if (type === 'fileChunk') {
         // 批次 5 #11：资料池已下线；旧资料片段引用只保留历史记录，不再提供预览入口。
-        toast('「资料」功能已下线，这条历史引用仅作记录保留', 'warn')
+        toast(tr('peek.filesFeatureHasBeenRemoved'), 'warn')
         return
       }
-      toast('这类参考没有可预览的素材', 'warn')
+      toast(tr('peek.noPreviewableMaterialTypeReference'), 'warn')
     }

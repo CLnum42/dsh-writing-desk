@@ -79,7 +79,7 @@
       const raw = String(text == null ? '' : text)
       pre.textContent = ''
       if (!raw) {
-        pre.textContent = '（无文字内容）'
+        pre.textContent = tr('zoteroPick.noTextContent')
         return { found: false, exact: false, mark: null }
       }
       const hit = locateInSource(raw, needles)
@@ -108,22 +108,22 @@
       const s = thing && thing.source
       if (!s || s.kind !== 'file-block' || !s.fileId) return
       const file = (S.data.files || []).find(f => f.id === s.fileId)
-      if (!file) { toast('原始文件已经不在项目附件里了（可能被删除）', 'err'); return }
+      if (!file) { toast(tr('zoteroPick.originalFileIsNoLonger'), 'err'); return }
       const pid = S.data.project.id
-      const banner = h('div', { class: 'wd-form-hint wd-fileloc-hint' }, '正在读取原文…')
+      const banner = h('div', { class: 'wd-form-hint wd-fileloc-hint' }, tr('zoteroPick.readingSourceText'))
       const pre = h('pre', { class: 'wd-filepre wd-filepre-locate' })
       const body = h('div', { class: 'wd-fileloc' }, banner, pre)
       let closed = false
       const alive = () => !closed && !!(S.data.project && S.data.project.id === pid)
       showModal({
-        title: `回到原文 · ${file.name}`,
+        title: tr('zoteroPick.backSource', { name: (file.name) }),
         width: 860,
         content: body,
         onClose: () => { closed = true },
         footer: [
           h('span', { class: 'grow' }),
-          h('button', { class: 'wd-btn', title: '用系统默认程序打开这份原文件', onClick: () => openExternal('file', file.id) }, ic('external', 13), '用默认应用打开原文件'),
-          h('button', { class: 'wd-btn', onClick: () => closeModal() }, '知道了'),
+          h('button', { class: 'wd-btn', title: tr('zoteroPick.openOriginalFileSystemDefault'), onClick: () => openExternal('file', file.id) }, ic('external', 13), tr('zoteroPick.openOriginalFileDefaultApp')),
+          h('button', { class: 'wd-btn', onClick: () => closeModal() }, tr('modal.gotIt')),
         ],
       })
       const render = (text) => {
@@ -131,11 +131,11 @@
         const r = paintFilePre(pre, text, needles)
         if (r.found) {
           banner.className = 'wd-form-hint wd-fileloc-hint'
-          banner.textContent = `黄色标记处即这一段（${s.heading || '原文'}）` + (r.exact ? '' : '：笔记与原文略有出入，只标到了开头')
+          banner.textContent = tr('zoteroPick.yellowMarkerShowsPassage', { v1: (s.heading || tr('bookSearch.originalText')), v2: ((r.exact ? '' : tr('zoteroPick.noteDiffersSlightlyFromSource'))) })
           scrollMarkIntoView(r.mark)
         } else {
           banner.className = 'wd-form-hint wd-fileloc-hint wd-fileloc-miss'
-          banner.textContent = '原文里没有找到这一段（文件可能已改写）。可手动翻看，或用默认应用打开对照。'
+          banner.textContent = tr('zoteroPick.passageWasNotFoundSource')
         }
       }
       const cachedText = S.cache.fileText ? S.cache.fileText[file.id] : undefined
@@ -154,6 +154,6 @@
         .catch(e => {
           if (!alive()) return
           banner.className = 'wd-err-text'
-          banner.textContent = '读取原文失败：' + (e && e.message ? e.message : String(e))
+          banner.textContent = tr('zoteroPick.failedReadSource', { v1: ((e && e.message ? e.message : String(e))) })
         })
     }

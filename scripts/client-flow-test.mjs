@@ -11345,7 +11345,7 @@ function cardsBeforeProjects(home) {
       && exportSrc.includes("['all', tr('nav.stepBody')]") && exportSrc.includes("tr('export.scopeFullExport')")
       && histSrc.includes("tr('version.afterWritingClickCommitVersion')")
       && readClientFile('20b-shortcuts.js').includes('shortcuts.skFourViews')
-      && readClientFile('19ze-library-chats.js').includes("['full', '全稿']"),
+      && readClientFile('19ze-library-chats.js').includes("['full', 'libChats.objFull']"),
     '全稿统称')
 
   // 3) #10 Zotero 截图：预取后进同步缓存；再次取用不再发请求；详情不再 setTimeout 才发起；图片改为 eager
@@ -11771,7 +11771,7 @@ function cardsBeforeProjects(home) {
   check('#16 素材「对话」页签去掉说明段 / 重复计数 / 星标文字 / 常驻重试按钮，搜索框 placeholder 缩短',
     !chatsSrcB1.includes('查看与整理对话记录') && !chatsSrcB1.includes("h('div', { class: 'wd-note-nav-title' }, '说明')")
       && !chatsSrcB1.includes('wd-chats-star-text') && !chatsSrcB1.includes('对话不会被检索为写作证据')
-      && chatsSrcB1.includes("placeholder: '搜索对话…'") && chatsSrcB1.includes('scopeCount.textContent = filtering ?')
+      && chatsSrcB1.includes("placeholder: tr('libChats.searchChats')") && chatsSrcB1.includes('scopeCount.textContent = filtering ?')
       && chatsSrcB1.includes("style: { display: 'none' }, onClick: () => { S.transient.libChatsState.workspace = null"))
   const i18nSrcB1 = fs.readFileSync(path.join(root, 'src/shared/i18n-en.js'), 'utf8')
   check('#3/#7/#16 已清理废弃的 i18n 词条（导出菜单 / 步骤条红点 / 对话旧提示）',

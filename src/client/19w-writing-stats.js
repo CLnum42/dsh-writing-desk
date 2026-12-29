@@ -26,19 +26,19 @@
         return {
           daysLeft, remaining, perDay: 0,
           text: daysLeft >= 0
-            ? `距计划完成 ${daysLeft} 天 · 全书目标已达成`
-            : `已过计划完成日 ${-daysLeft} 天 · 全书目标已达成`,
+            ? tr('wstats.daysPlannedFinishBookGoal', { daysLeft: (daysLeft) })
+            : tr('wstats.daysPastPlannedFinishBook', { v1: (-daysLeft) }),
         }
       }
       const writingDays = Math.max(1, Math.ceil(Math.max(1, daysLeft) * 5 / 7))
       const perDay = Math.ceil(remaining / writingDays)
       if (daysLeft < 0) {
-        return { daysLeft, remaining, perDay, text: `已过计划完成日 ${-daysLeft} 天 · 剩余约 ${writingStatsFmt(remaining)} 字 · 按每周 5 个写作日约 ${writingStatsFmt(perDay)} 字/天` }
+        return { daysLeft, remaining, perDay, text: tr('wstats.daysPastPlannedFinishWords', { v1: (-daysLeft), v2: (writingStatsFmt(remaining)), v3: (writingStatsFmt(perDay)) }) }
       }
       if (daysLeft === 0) {
-        return { daysLeft, remaining, perDay, text: `计划今天完成 · 剩余约 ${writingStatsFmt(remaining)} 字 · 约 ${writingStatsFmt(perDay)} 字/天` }
+        return { daysLeft, remaining, perDay, text: tr('wstats.plannedFinishTodayWordsLeft', { v1: (writingStatsFmt(remaining)), v2: (writingStatsFmt(perDay)) }) }
       }
-      return { daysLeft, remaining, perDay, text: `距计划完成 ${daysLeft} 天 · 剩余约 ${writingStatsFmt(remaining)} 字 · 按每周 5 个写作日约 ${writingStatsFmt(perDay)} 字/天` }
+      return { daysLeft, remaining, perDay, text: tr('wstats.daysPlannedFinishWordsLeft', { daysLeft: (daysLeft), v2: (writingStatsFmt(remaining)), v3: (writingStatsFmt(perDay)) }) }
     }
 
     /** 静默拉取项目写作统计（按项目缓存 15 秒；失败不影响界面，稍后重试）。
@@ -70,7 +70,7 @@
         delete S.cache.writingStatsPending[pid]
         S.cache.writingStatsCaches[pid] = { at: Date.now(), data: cache.data || null }
         if (S.transient.writingStatsModal && S.transient.writingStatsModal.projectId === pid && S.transient.writingStatsModal.waiting) {
-          S.transient.writingStatsModal = { ...S.transient.writingStatsModal, loading: false, waiting: false, error: '读取写作统计失败' }
+          S.transient.writingStatsModal = { ...S.transient.writingStatsModal, loading: false, waiting: false, error: tr('wstats.failedLoadWritingStats') }
           paintWritingStatsModal()
         }
         flush()
@@ -92,10 +92,10 @@
       S.transient.writingStatsModal = { projectId: pid, projectName, loading: !cached, waiting: true, error: '', data: cached || null }
       const body = h('div', { class: 'wd-ws-modal' })
       const overlay = showModal({
-        title: '写作节奏与统计',
+        title: tr('wstats.writingRhythmStats'),
         width: 800,
         content: body,
-        footer: [h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '知道了')],
+        footer: [h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, tr('modal.gotIt'))],
         onClose: () => { S.transient.writingStatsModal = null; S.transient.writingStatsBodyEl = null },
       })
       S.transient.writingStatsBodyEl = overlay.querySelector('.wd-modal-body')
@@ -113,15 +113,14 @@
       const st = S.transient.writingStatsModal
       if (!st || !S.transient.writingStatsBodyEl) return
       if (st.loading && !st.data) {
-        S.transient.writingStatsBodyEl.replaceChildren(h('div', { class: 'wd-ws-empty' }, '正在整理写作节奏…')); applyI18nDom(S.transient.writingStatsBodyEl)
+        S.transient.writingStatsBodyEl.replaceChildren(h('div', { class: 'wd-ws-empty' }, tr('review.gatheringWritingRhythm')))
         return
       }
       if (st.error && !st.data) {
         S.transient.writingStatsBodyEl.replaceChildren(
           h('div', { class: 'wd-audit-err' }, st.error),
-          h('div', { class: 'wd-form-hint' }, '写作统计读取失败，不影响正文。可以关闭后稍后重试。'),
+          h('div', { class: 'wd-form-hint' }, tr('wstats.failedLoadWritingStatsBody')),
         )
-        applyI18nDom(S.transient.writingStatsBodyEl)
         return
       }
       const d = st.data || {}
@@ -129,19 +128,19 @@
       const chapters = Array.isArray(d.chapters) ? d.chapters : []
       const maxDay = Math.max(1, ...days.map(x => Number(x.words) || 0))
       const summary = h('div', { class: 'wd-ws-summary' },
-        st.projectName ? h('div', { class: 'wd-ws-proj', dataset: { wsProject: '1' } }, `项目：${st.projectName}`) : null,
+        st.projectName ? h('div', { class: 'wd-ws-proj', dataset: { wsProject: '1' } }, tr('wstats.project', { projectName: (st.projectName) })) : null,
         h('div', { class: 'wd-ws-today' },
-          h('b', null, d.todayWords > 0 ? `今日 +${writingStatsFmt(d.todayWords)} 字` : '今日还没写'),
-          d.streakDays > 0 ? h('span', { class: 'wd-ws-streak' }, ic('spark', 12), `连续 ${d.streakDays} 天`) : h('span', { class: 'wd-ws-streak idle' }, '写下第一段，就开始连续记录'),
+          h('b', null, d.todayWords > 0 ? tr('wstats.todayWords', { v1: (writingStatsFmt(d.todayWords)) }) : tr('home.todayNone')),
+          d.streakDays > 0 ? h('span', { class: 'wd-ws-streak' }, ic('spark', 12), tr('wstats.dayStreak', { streakDays: (d.streakDays) })) : h('span', { class: 'wd-ws-streak idle' }, tr('wstats.writeFirstParagraphTrackingBegins')),
         ),
-        h('div', { class: 'wd-ws-sub' }, `近 30 天共写 ${writingStatsFmt(d.totalWords30)} 字 · 活跃 ${d.activeDays30 || 0} 天 · 全稿 ${writingStatsFmt(d.totalWords)} 字${d.targetWords ? ` / 目标 ${writingStatsFmt(d.targetWords)} 字` : ''}`),
+        h('div', { class: 'wd-ws-sub' }, tr('wstats.last30DaysWordsWritten', { v1: (writingStatsFmt(d.totalWords30)), v2: (d.activeDays30 || 0), v3: (writingStatsFmt(d.totalWords)), v4: (d.targetWords ? tr('wstats.goalWords', { v1: (writingStatsFmt(d.targetWords)) }) : '') })),
         (() => {
           const plan = writingPlanRhythm(d.dueDate, d.todayKey, d.projectTargetWords, d.totalWords)
           return plan ? h('div', { class: 'wd-ws-plan', dataset: { wsPlan: '1' } }, ic('bookOpen', 12), h('span', null, plan.text)) : null
         })(),
       )
       const hasAny = (d.totalWords30 || 0) > 0 || (d.totalDays || 0) > 0
-      const bars = h('div', { class: 'wd-ws-bars', role: 'img', 'aria-label': '近 30 天每日写作字数柱状图' },
+      const bars = h('div', { class: 'wd-ws-bars', role: 'img', 'aria-label': tr('wstats.dailyWordCountBarChart') },
         days.map(day => {
           const w = Number(day.words) || 0
           const pct = w > 0 ? Math.max(6, Math.round(w / maxDay * 100)) : 0
@@ -153,25 +152,25 @@
       const axis = days.length ? h('div', { class: 'wd-ws-axis' },
         h('span', null, days[0].date.slice(5)),
         h('span', null, days[Math.floor(days.length / 2)].date.slice(5)),
-        h('span', null, '今天'),
+        h('span', null, tr('awsp.today')),
       ) : null
       const daysSection = h('div', { class: 'wd-ws-sec' },
-        h('div', { class: 'wd-ws-sec-h' }, h('span', null, '近 30 天'), h('span', { class: 'wd-ws-sec-sub' }, maxDay > 1 ? `单日最高 ${writingStatsFmt(maxDay)} 字` : '')),
+        h('div', { class: 'wd-ws-sec-h' }, h('span', null, tr('review.lastDays')), h('span', { class: 'wd-ws-sec-sub' }, maxDay > 1 ? tr('wstats.bestDayWords', { v1: (writingStatsFmt(maxDay)) }) : '')),
         bars, axis,
       )
       const maxCh = Math.max(1, ...chapters.map(x => Number(x.words) || 0))
       const chapterRows = chapters.length
         ? chapters.map(ch => {
             const w = Number(ch.words) || 0
-            return h('div', { class: 'wd-ws-chrow' + (w ? '' : ' is-empty'), style: { paddingLeft: (Number(ch.depth) || 0) * 12 + 'px' }, title: `${ch.title}：${writingStatsFmt(w)} 字${ch.targetWords ? ' / 目标 ' + writingStatsFmt(ch.targetWords) + ' 字' : ''}` },
+            return h('div', { class: 'wd-ws-chrow' + (w ? '' : ' is-empty'), style: { paddingLeft: (Number(ch.depth) || 0) * 12 + 'px' }, title: tr('wstats.words', { title: (ch.title), v2: (writingStatsFmt(w)), v3: (ch.targetWords ? tr('wstats.goalWords', { v1: (writingStatsFmt(d.targetWords)) }) : '') }) },
               h('span', { class: 'wd-ws-chtitle' }, ch.title),
               h('span', { class: 'wd-ws-chtrack' }, h('i', { style: { width: (w ? Math.max(2, Math.round(w / maxCh * 100)) : 0) + '%' } })),
               h('span', { class: 'wd-ws-chnum' }, writingStatsFmt(w)),
             )
           })
-        : [h('div', { class: 'wd-ws-empty-inline' }, '还没有章节')]
+        : [h('div', { class: 'wd-ws-empty-inline' }, tr('outline.noSectionsYet'))]
       const chaptersSection = h('div', { class: 'wd-ws-sec' },
-        h('div', { class: 'wd-ws-sec-h' }, h('span', null, '章节字数分布'), h('span', { class: 'wd-ws-sec-sub' }, `${chapters.length} 节`)),
+        h('div', { class: 'wd-ws-sec-h' }, h('span', null, tr('wstats.sectionWordDistribution')), h('span', { class: 'wd-ws-sec-sub' }, tr('wstats.sections', { n: (chapters.length) }))),
         h('div', { class: 'wd-ws-chlist' }, chapterRows),
       )
       const slots = typeof WRITING_SLOTS !== 'undefined' ? WRITING_SLOTS : []
@@ -179,13 +178,13 @@
       const maxSlot = Math.max(1, ...slots.map(s => Number(slotTotals[s.key]) || 0))
       const hourSection = h('div', { class: 'wd-ws-sec' },
         h('div', { class: 'wd-ws-sec-h' },
-          h('span', null, '写作时段偏好'),
-          h('span', { class: 'wd-ws-sec-sub' }, d.preferredSlot ? `最常在「${d.preferredSlot}」写作` : '还没有足够记录'),
+          h('span', null, tr('wstats.preferredWritingTimeSlots')),
+          h('span', { class: 'wd-ws-sec-sub' }, d.preferredSlot ? tr('wstats.usuallyWriteDuring', { preferredSlot: (d.preferredSlot) }) : tr('wstats.notEnoughRecordsYet')),
         ),
         h('div', { class: 'wd-ws-slots' }, slots.map(slot => {
           const w = Number(slotTotals[slot.key]) || 0
           const on = d.preferredSlot === slot.label && w > 0
-          return h('div', { class: 'wd-ws-slot' + (on ? ' is-best' : ''), title: `${slot.label} · ${writingStatsFmt(w)} 字` },
+          return h('div', { class: 'wd-ws-slot' + (on ? ' is-best' : ''), title: tr('wstats.words2', { label: (slot.label), v2: (writingStatsFmt(w)) }) },
             h('span', { class: 'wd-ws-slot-label' }, slot.label),
             h('span', { class: 'wd-ws-slot-track' }, h('i', { style: { width: (w ? Math.max(4, Math.round(w / maxSlot * 100)) : 0) + '%' } })),
             h('span', { class: 'wd-ws-slot-num' }, writingStatsFmt(w)),
@@ -194,10 +193,9 @@
       )
       S.transient.writingStatsBodyEl.replaceChildren(...[
         summary,
-        hasAny ? null : h('div', { class: 'wd-ws-empty' }, '还没有写作记录。开始写第一段，这里会安静地记下每天的节奏。'),
+        hasAny ? null : h('div', { class: 'wd-ws-empty' }, tr('wstats.noWritingLogYetStart')),
         daysSection, chaptersSection, hourSection,
       ].filter(Boolean))
-      applyI18nDom(S.transient.writingStatsBodyEl)
     }
 
     /* ── 会话计时：进入 ③ 章节自动开始，只安静显示在底栏角落 ── */
@@ -218,8 +216,8 @@
     function writingSessionLabel() {
       const m = writingSessionMinutes()
       const d = writingSessionDelta()
-      const deltaTxt = d < 0 ? tr('−{n} 字', { n: writingStatsFmt(Math.abs(d)) }) : tr('+{n} 字', { n: writingStatsFmt(d) })
-      const timeTxt = m >= 60 ? tr('本节 {h} 小时 {m} 分', { h: Math.floor(m / 60), m: m % 60 }) : tr('本节 {m} 分钟', { m })
+      const deltaTxt = d < 0 ? tr('wstats.words3', { n: writingStatsFmt(Math.abs(d)) }) : tr('wstats.words4', { n: writingStatsFmt(d) })
+      const timeTxt = m >= 60 ? tr('wstats.sectionHMin', { h: Math.floor(m / 60), m: m % 60 }) : tr('wstats.sectionMin', { m })
       return `${timeTxt} · ${deltaTxt}`
     }
     function refreshEditorFootSession() {
@@ -234,7 +232,7 @@
       if (!S.transient.writingSession.startedAt) { el.textContent = ''; return }
       const txt = writingSessionLabel()
       if (el.textContent !== txt) el.textContent = txt
-      el.title = '本次进入本节后的会话计时与字数（只安静记录在底栏，不写入项目历史、不打扰写作；切到别的章节重新计时）'
+      el.title = tr('wstats.sessionTimeWordCountSince')
     }
     /** 进入章节时调用（renderEditorBody 每次重绘都会调用，同一章同一天不会重置）。 */
     function noteWritingSession(chapterId) {

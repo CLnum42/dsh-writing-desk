@@ -99,7 +99,7 @@ function makePeekHarness(refs) {
     () => '', () => '', () => false, () => false, t => t || '文献',
     splitKeys, key => calls.modal.push(key),
     (kind, id) => { calls.drawer.push({ kind, id }) },
-    (key, vars) => { let out = String(key); if (vars) for (const k of Object.keys(vars)) out = out.split('{' + k + '}').join(String(vars[k])); return out },
+    trZh,
     el => el,
   )
   return { S, api, calls }

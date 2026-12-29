@@ -282,7 +282,7 @@ function check(name, cond, extra) {
         && /if \(context === 'material'\) \{\s*\n\s*\/\/ ③ 章节右栏/.test(cite)
         && !/if \(context === 'material'\) \{ activateCitationReference\(raw\); return \}/.test(cite))
     check('文献夹注浮层：正文夹注 / 文献信息 / 合引逐篇 / 打开详情 / 在 Zotero 中打开，类型色与列表样式走 --wd-* 令牌',
-      ['正文夹注', '文献信息', '合引', '打开详情', '在 Zotero 中打开'].every(k => peek.includes(k))
+      ['peek.bodyCitation', 'peek.referenceInfo', 'peek.refsCitedTogether', 'peek.openDetails', 'lib.ref.openZotero'].every(k => peek.includes(k))
         && /\.wd-ref-peek\.is-citation \.wd-ref-peek-kind/.test(css4) && /\.wd-ref-peek-citerow \{/.test(css4) && /\.wd-ref-peek-refrow \{/.test(css4))
     check('参考浮层锚点：点文献夹注时浮层贴在夹注本身上（.wd-rd-cite 纳入锚点选择）',
       /\.wd-rd-note, \.wd-rd-anno, \.wd-rd-chat, \.wd-rd-cite/.test(read('19na1-board-plan-rich.js')))

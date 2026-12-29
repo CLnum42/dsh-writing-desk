@@ -13,7 +13,7 @@ function closeDetailDrawer() {
   try { document.querySelectorAll('.wd-ddrawer-wrap').forEach(el => { if (el && typeof el.remove === 'function') el.remove() }) } catch { /* ignore */ }
 }
 
-const DETAIL_DRAWER_KIND_LABEL = { note: '笔记', annotation: '批注', chat: '对话', ref: '文献' }
+const DETAIL_DRAWER_KIND_LABEL = { note: 'peek.kindNote', annotation: 'peek.kindAnnotation', chat: 'peek.kindChat', ref: 'peek.kindRef' }
 
 function detailDrawerNote(id) {
   const key = String(id || '')
@@ -53,7 +53,7 @@ function detailDrawerText(text, muted) {
 }
 
 function detailDrawerArchiveTip() {
-  try { return projectIsArchived() ? '项目已归档，当前为只读' : '' } catch { return '' }
+  try { return projectIsArchived() ? tr('home.archivedToast') : '' } catch { return '' }
 }
 
 /**
@@ -73,7 +73,7 @@ function openDetailDrawer(kind, id, opts = {}) {
   else if (k === 'chat') entity = o.session || detailDrawerChat(id)
   else entity = o.note || detailDrawerNote(id)
   if (!entity) {
-    toast(`${DETAIL_DRAWER_KIND_LABEL[k]}已不存在`, 'warn')
+    toast(tr('peek.kindItemMissing', { kind: tr(DETAIL_DRAWER_KIND_LABEL[k]) }), 'warn')
     return null
   }
 
@@ -82,15 +82,15 @@ function openDetailDrawer(kind, id, opts = {}) {
   const bodyEl = h('div', { class: 'wd-drawer-body wd-ddrawer-body' })
   const footEl = h('div', { class: 'wd-ddrawer-foot' })
   const titleEl = h('div', { class: 'wd-drawer-title wd-ddrawer-title' }, '')
-  const kindEl = h('span', { class: 'wd-ddrawer-kind' }, DETAIL_DRAWER_KIND_LABEL[k])
+  const kindEl = h('span', { class: 'wd-ddrawer-kind' }, tr(DETAIL_DRAWER_KIND_LABEL[k]))
   const closeBtn = h('button', {
-    type: 'button', class: 'wd-iconbtn', title: '关闭（Esc）', 'aria-label': '关闭详情',
+    type: 'button', class: 'wd-iconbtn', title: tr('lib.detail.closeEsc'), 'aria-label': tr('peek.closeDetails'),
     dataset: { ddrawerClose: '1' },
     html: ic('close', 14),
     onClick: () => closeDetailDrawer(),
   })
   const aside = h('aside', {
-    class: 'wd-drawer wd-ddrawer', role: 'dialog', 'aria-modal': 'false', 'aria-label': '详情',
+    class: 'wd-drawer wd-ddrawer', role: 'dialog', 'aria-modal': 'false', 'aria-label': tr('peek.details'),
     dataset: { ddrawerKind: k },
   },
     h('div', { class: 'wd-drawer-head' },
@@ -115,20 +115,20 @@ function openDetailDrawer(kind, id, opts = {}) {
   }
 
   function renderRef(r) {
-    titleEl.textContent = String(r.title || r.key || '未命名文献')
+    titleEl.textContent = String(r.title || r.key || tr('lib.material.untitledReference'))
     let short = ''
     try { short = typeof refPeekRefShort === 'function' ? refPeekRefShort(r) : '' } catch { short = '' }
     if (short) bodyEl.appendChild(h('div', { class: 'wd-ddrawer-meta' }, short))
     const rows = [
-      ['作者', (() => { try { return refPeekRefAuthors(r) } catch { return '' } })()],
-      ['年份', (() => { try { return refPeekRefYear(r) } catch { return '' } })()],
-      ['来源', (() => { try { return refPeekRefSource(r) } catch { return '' } })()],
-      ['卷期页', [r.volume, r.issue, r.pages].filter(Boolean).join(' / ')],
+      [tr('settings.label41'), (() => { try { return refPeekRefAuthors(r) } catch { return '' } })()],
+      [tr('lib.refField.date'), (() => { try { return refPeekRefYear(r) } catch { return '' } })()],
+      [tr('aiScope.kindSource'), (() => { try { return refPeekRefSource(r) } catch { return '' } })()],
+      [tr('aiRef.volumeIssuePages'), [r.volume, r.issue, r.pages].filter(Boolean).join(' / ')],
       ['DOI', String(r.DOI || '').trim()],
-      ['类型', String(r.itemType || '').trim()],
+      [tr('lib.zotero.changeType'), String(r.itemType || '').trim()],
     ].filter(row => row[1])
     if (rows.length) {
-      bodyEl.appendChild(detailDrawerSection('文献信息', h('div', { class: 'wd-ref-peek-refrows' },
+      bodyEl.appendChild(detailDrawerSection(tr('peek.referenceInfo'), h('div', { class: 'wd-ref-peek-refrows' },
         rows.map(([key, val]) => h('div', { class: 'wd-ref-peek-refrow' },
           h('span', { class: 'wd-ref-peek-refk' }, key),
           h('span', { class: 'wd-ref-peek-refv' }, String(val)))))))
@@ -136,39 +136,39 @@ function openDetailDrawer(kind, id, opts = {}) {
     const abstract = String(r.abstractNote || '').trim()
     if (abstract) {
       const ex = refPeekClip(abstract, 1600)
-      bodyEl.appendChild(detailDrawerSection('摘要', detailDrawerText(ex.text)))
+      bodyEl.appendChild(detailDrawerSection(tr('settings.label42'), detailDrawerText(ex.text)))
     }
     const tags = (Array.isArray(r.tags) ? r.tags : []).map(t => String((t && t.tag) || t || '')).filter(Boolean)
     if (tags.length) {
-      bodyEl.appendChild(detailDrawerSection('标签', h('div', { class: 'wd-ddrawer-tags' },
+      bodyEl.appendChild(detailDrawerSection(tr('lib.refField.tags'), h('div', { class: 'wd-ddrawer-tags' },
         tags.slice(0, 16).map(t => h('span', { class: 'wd-ddrawer-tag' }, t)))))
     }
-    if (!rows.length && !abstract && !tags.length) bodyEl.appendChild(detailDrawerText('这篇文献还没有题录信息，可在素材·文献页补全。', true))
-    footEl.appendChild(footBtn('在 Zotero 中打开', () => { try { openExternal('ref', r.key) } catch { /* ignore */ } }, false,
-      '在 Zotero 中打开这篇文献', { ddrawerExt: 'ref' }))
+    if (!rows.length && !abstract && !tags.length) bodyEl.appendChild(detailDrawerText(tr('peek.referenceHasNoBibliographicInfo'), true))
+    footEl.appendChild(footBtn(tr('lib.ref.openZotero'), () => { try { openExternal('ref', r.key) } catch { /* ignore */ } }, false,
+      tr('peek.openReferenceZotero'), { ddrawerExt: 'ref' }))
     footEl.appendChild(h('span', { class: 'grow' }))
-    footEl.appendChild(footBtn('打开完整文献详情', () => {
+    footEl.appendChild(footBtn(tr('peek.openFullReferenceDetails'), () => {
       closeDetailDrawer()
       try { openRefModal(String(r.key || '')) } catch { /* ignore */ }
-    }, true, '整窗文献详情：题录、摘要、集合与本地修正字段', { ddrawerFull: 'ref' }))
+    }, true, tr('peek.fullWindowReferenceDetailsEntry'), { ddrawerFull: 'ref' }))
   }
 
   function renderNote(n, isAnno) {
     let source = ''
     try { source = isAnno ? String(noteSourceLabel(n) || '') : String(noteSourceLabel(n) || '') } catch { source = '' }
-    titleEl.textContent = String(n.title || (isAnno ? '文献批注' : '未命名笔记'))
+    titleEl.textContent = String(n.title || (isAnno ? tr('lib.material.tabRefAnno') : tr('outline.untitledNote')))
     if (source) bodyEl.appendChild(h('div', { class: 'wd-ddrawer-meta' }, source))
     const tags = (Array.isArray(n.tags) ? n.tags : []).map(t => String(t || '')).filter(Boolean)
     if (tags.length) {
       bodyEl.appendChild(h('div', { class: 'wd-ddrawer-tags' }, tags.map(t => h('span', { class: 'wd-ddrawer-tag' }, t))))
     }
     const textEl = h('div', { class: 'wd-ddrawer-text' }, '')
-    bodyEl.appendChild(detailDrawerSection(isAnno ? '批注原文' : '正文', textEl))
+    bodyEl.appendChild(detailDrawerSection(isAnno ? tr('peek.annotationText') : tr('editor.body2'), textEl))
     let quote = ''
     if (isAnno) { try { quote = annotationQuoteText(n) } catch { quote = '' } }
     const paint = (plain) => {
       const raw = plain || quote
-      textEl.textContent = raw || '（还没有可显示的正文）'
+      textEl.textContent = raw || tr('peek.noBodyDisplayYet')
       if (!raw) textEl.classList.add('is-muted')
     }
     const known = isAnno ? (quote || String(n.preview || '')) : (n.content !== undefined ? String(n.content || '') : '')
@@ -178,7 +178,7 @@ function openDetailDrawer(kind, id, opts = {}) {
       paint(String(plain || '').trim())
     } else if (n.preview) {
       paint(String(n.preview))
-      const tip = h('div', { class: 'wd-ddrawer-hint' }, '正在读取完整正文…')
+      const tip = h('div', { class: 'wd-ddrawer-hint' }, tr('peek.readingFullBody'))
       bodyEl.appendChild(tip)
       Promise.resolve(ensureNoteFull(n.id)).then(full => {
         tip.remove()
@@ -186,49 +186,49 @@ function openDetailDrawer(kind, id, opts = {}) {
         const raw = full && full.content !== undefined ? full.content : ''
         try { plain = noteReadableText(raw) } catch { plain = String(raw || '') }
         paint(String(plain || '').trim())
-      }).catch(() => { tip.textContent = '完整正文读取失败，可在 ② 中打开后重试' })
+      }).catch(() => { tip.textContent = tr('peek.failedLoadFullBodyOpen') })
     } else {
       paint('')
     }
     const zotero = (() => { try { return isZoteroSourcedNote(n) } catch { return false } })()
-    footEl.appendChild(footBtn(zotero ? '在 Zotero 中打开' : '默认应用打开', () => {
+    footEl.appendChild(footBtn(zotero ? tr('lib.ref.openZotero') : tr('lib.detail.openDefaultApp'), () => {
       if (archived) return
       try { openExternal('note', n.id, zotero ? undefined : { defaultApp: true }) } catch { /* ignore */ }
-    }, false, zotero ? '在 Zotero 中打开这条笔记对应的条目 / 批注' : '用系统默认应用打开这条笔记', { ddrawerExt: zotero ? 'zotero' : 'default' }))
+    }, false, zotero ? tr('peek.openNoteSItemAnnotation') : tr('peek.openNoteSystemDefaultApp2'), { ddrawerExt: zotero ? 'zotero' : 'default' }))
     footEl.appendChild(h('span', { class: 'grow' }))
-    footEl.appendChild(footBtn(isAnno ? '在 ② 中打开批注' : '在 ② 中打开编辑', () => {
+    footEl.appendChild(footBtn(isAnno ? tr('peek.openAnnotation') : tr('peek.openEditor'), () => {
       closeDetailDrawer()
       try {
         if (isAnno) openDetailInBoard('note', String(n.bookId || ''), { anchor: String(n.id || '') })
         else openDetailInBoard('note', n.id)
       } catch { /* ignore */ }
-    }, true, '切到 ② 大纲右栏，在那里编辑 / 定位', { ddrawerOpen: 'board' }))
+    }, true, tr('peek.switchOutlineRightPaneEdit'), { ddrawerOpen: 'board' }))
   }
 
   function renderChat(session) {
-    titleEl.textContent = String(session.title || '新对话')
+    titleEl.textContent = String(session.title || tr('lib.material.newChat'))
     const msgs = Array.isArray(session.messages) ? session.messages : []
-    if (msgs.length) bodyEl.appendChild(h('div', { class: 'wd-ddrawer-meta' }, `${msgs.length} 条消息`))
+    if (msgs.length) bodyEl.appendChild(h('div', { class: 'wd-ddrawer-meta' }, tr('peek.messages', { n: (msgs.length) })))
     const shown = msgs.slice(0, 30)
     if (!shown.length) {
       const fallback = String(session.lastMessage || session.preview || '')
-      bodyEl.appendChild(detailDrawerSection('对话摘录', detailDrawerText(fallback || '这段对话还没有可预览的消息', !fallback)))
+      bodyEl.appendChild(detailDrawerSection(tr('lib.noteSource.aiChat'), detailDrawerText(fallback || tr('peek.chatHasNoMessagesPreview'), !fallback)))
     } else {
-      bodyEl.appendChild(detailDrawerSection('对话', h('div', { class: 'wd-ddrawer-msgs' }, shown.map(m => {
-        const role = String((m && m.role) || '') === 'user' ? '我' : '助手'
+      bodyEl.appendChild(detailDrawerSection(tr('aiRef.kindChat'), h('div', { class: 'wd-ddrawer-msgs' }, shown.map(m => {
+        const role = String((m && m.role) || '') === 'user' ? tr('board.speakerMe') : tr('shell.assistantLabel')
         let text = ''
         try { text = typeof m.text === 'string' ? m.text : String((m && m.content) || '') } catch { text = '' }
         return h('div', { class: 'wd-ddrawer-msg' },
           h('div', { class: 'wd-ddrawer-msg-role' }, role),
-          h('div', { class: 'wd-ddrawer-msg-text' }, clipNoteText(text, 1200) || '（空）'))
+          h('div', { class: 'wd-ddrawer-msg-text' }, clipNoteText(text, 1200) || tr('modal.empty')))
       }))))
-      if (msgs.length > shown.length) bodyEl.appendChild(h('div', { class: 'wd-ddrawer-hint' }, `只显示前 ${shown.length} 条，其余在 ② 中查看`))
+      if (msgs.length > shown.length) bodyEl.appendChild(h('div', { class: 'wd-ddrawer-hint' }, tr('peek.showingFirstOnlySeeRest', { n: (shown.length) })))
     }
     footEl.appendChild(h('span', { class: 'grow' }))
-    footEl.appendChild(footBtn('在 ② 中打开对话', () => {
+    footEl.appendChild(footBtn(tr('peek.openChat'), () => {
       closeDetailDrawer()
       try { openDetailInBoard('chat', session.id) } catch { /* ignore */ }
-    }, true, '切到 ② 大纲右栏查看完整对话', { ddrawerOpen: 'board' }))
+    }, true, tr('peek.switchOutlineRightPaneSee'), { ddrawerOpen: 'board' }))
   }
 
   if (k === 'ref') renderRef(entity)

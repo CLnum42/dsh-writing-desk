@@ -122,7 +122,7 @@
         st.sel = new Set([...st.sel].filter(k => alive.has(k)))
         if (!st.candidates.some(c => c.key === st.focusKey)) st.focusKey = null
       } catch (e) {
-        st.error = (st.source === 'file' ? '读取文件失败：' : '读取 Zotero 笔记失败：') + (e && e.message ? e.message : String(e))
+        st.error = (st.source === 'file' ? tr('zoteroPick.failedReadFile') : tr('zoteroPick.failedReadZoteroNotes')) + (e && e.message ? e.message : String(e))
       } finally {
         st.loading = false
         if (S.transient.pickerPaint) S.transient.pickerPaint()
@@ -138,7 +138,7 @@
       const pid = S.data.project.id
       const keys = [...st.sel]
       const isFile = st.source === 'file'
-      if (isFile) { st.adopting = false; st.error = '旧版「从资料挑选段落」已下线，请在导入中心把本地文件直接转为笔记'; if (S.transient.pickerPaint) S.transient.pickerPaint(); return }
+      if (isFile) { st.adopting = false; st.error = tr('zoteroPick.legacyPickPassagesFromFiles'); if (S.transient.pickerPaint) S.transient.pickerPaint(); return }
       try {
         const r = await adoptZoteroNotesRequest(pid, keys)
         if (S.transient.notePicker !== st) return
@@ -151,12 +151,12 @@
         } catch { /* 列表刷新失败不影响已入库的结果 */ }
         S.cache.noteFull = {}
         refreshChapterView()
-        const parts = [`已采纳 ${r.added} 条笔记`]
-        if (r.skipped) parts.push(`跳过 ${r.skipped} 条（已在项目里）`)
-        if (r.ignored) parts.push(isFile ? `${r.ignored} 条在文件里已找不到（文件可能改过）` : `${r.ignored} 条在 Zotero 里已找不到`)
+        const parts = [tr('zoteroPick.notesImported', { added: (r.added) })]
+        if (r.skipped) parts.push(tr('zoteroPick.skippedAlreadyProject', { skipped: (r.skipped) }))
+        if (r.ignored) parts.push(isFile ? tr('zoteroPick.noLongerFoundFileFile', { ignored: (r.ignored) }) : tr('zoteroPick.noLongerFoundZotero', { ignored: (r.ignored) }))
         toast(parts.join('，'))
       } catch (e) {
-        st.error = (isFile ? '采纳失败：' : '采纳失败：') + (e && e.message ? e.message : String(e))
+        st.error = (isFile ? tr('zoteroPick.adoptFailed') : tr('zoteroPick.adoptFailed')) + (e && e.message ? e.message : String(e))
       } finally {
         st.adopting = false
         if (S.transient.pickerPaint) S.transient.pickerPaint()
@@ -223,7 +223,7 @@
       S.transient.pickerPaint = paint
       paint()
       showModal({
-        title: '导入 Zotero 笔记：选择要导入的条目',
+        title: tr('zoteroPick.importZoteroNotesSelectItems'),
         width: 1080,
         content: body,
         footer: footHost,
@@ -243,12 +243,12 @@
         if (files.length) {
           scopeSel = h('select', {
             class: 'wd-select',
-            title: '选一份文件，把它的段落切成候选',
+            title: tr('zoteroPick.pickFileSplitItsParagraphs'),
             onChange: () => { st.fileId = scopeSel.value; st.sel = new Set(); st.focusKey = null; fetchPickerCandidates() },
           }, files.map(f => h('option', { value: f.id }, `${f.name}${f.kind === 'docx' ? '（Word）' : f.kind === 'markdown' ? '（Markdown）' : '（文本）'}`)))
           scopeSel.value = st.fileId
         } else {
-          scopeSel = h('span', { class: 'wd-faint' }, '项目里还没有 Word / Markdown / 文本文件')
+          scopeSel = h('span', { class: 'wd-faint' }, tr('zoteroPick.noWordMarkdownTextFiles'))
         }
       } else {
         const optionItems = st.allItems && st.allItems.length
@@ -256,10 +256,10 @@
           : refs.map(r => ({ key: r.key, title: r.title || r.key, count: null, error: '' }))
         scopeSel = h('select', {
           class: 'wd-select',
-          title: '只看某一篇文献的 Zotero 笔记（默认全部）',
+          title: tr('zoteroPick.showZoteroNotesFromOne'),
           onChange: () => { st.scope = scopeSel.value; st.sel = new Set(); st.focusKey = null; fetchPickerCandidates() },
         },
-          h('option', { value: '' }, tr('全部文献（{n}）', { n: refs.length })),
+          h('option', { value: '' }, tr('zoteroPick.allReferences', { n: refs.length })),
           optionItems.map(it =>
             h('option', { value: it.key }, `${it.title}${it.count === null ? '' : `（${it.count}）`}${it.error ? ' ⚠' : ''}`)),
         )
@@ -267,7 +267,7 @@
       }
       const q = h('input', {
         class: 'wd-input',
-        placeholder: isFile ? '筛选段落内容 / 小节…' : '筛选笔记内容 / 文献…',
+        placeholder: isFile ? tr('zoteroPick.filterParagraphContentSubsection') : tr('zoteroPick.filterNoteContentReference'),
         value: st.q,
         style: { flex: '1', minWidth: '140px' },
       })
@@ -284,25 +284,25 @@
       const failed = isFile ? [] : (st.items || []).filter(it => it.error)
       return h('div', { class: 'wd-picker-top' },
         h('div', { class: 'wd-picker-row' },
-          h('span', { class: 'wd-picker-label' }, '来源'),
-          h('div', { class: 'wd-seg', role: 'group', 'aria-label': '笔记来源' },
-            h('button', { class: 'wd-seg-btn' + (!isFile ? ' on' : ''), role: 'tab', 'aria-selected': String(!isFile), title: '从 Zotero 文献的子笔记里挑（高亮批注不算）', onClick: () => switchPickerSource(st, 'zotero') }, ic('book', 12), 'Zotero 笔记'),
+          h('span', { class: 'wd-picker-label' }, tr('aiScope.kindSource')),
+          h('div', { class: 'wd-seg', role: 'group', 'aria-label': tr('zoteroPick.noteSource') },
+            h('button', { class: 'wd-seg-btn' + (!isFile ? ' on' : ''), role: 'tab', 'aria-selected': String(!isFile), title: tr('zoteroPick.pickFromZoteroChildNotes'), onClick: () => switchPickerSource(st, 'zotero') }, ic('book', 12), tr('lib.noteSource.zoteroNote')),
           ),
           h('span', { class: 'grow' }),
           st.fetchedAt ? h('span', { class: 'wd-faint' }, `${isFile ? '读取于' : '抓取于'} ${fmtTime(st.fetchedAt)}`) : null,
         ),
         h('div', { class: 'wd-picker-row' },
-          h('span', { class: 'wd-picker-label' }, isFile ? '文件' : '范围'),
+          h('span', { class: 'wd-picker-label' }, isFile ? tr('lib.file.file') : tr('lib.library.scope')),
           scopeSel,
-          h('button', { class: 'wd-btn wd-btn-sm', title: isFile ? '重新读取这份文件并切块' : '重新从 Zotero 读取子笔记', disabled: st.loading, onClick: () => fetchPickerCandidates() }, ic('refresh', 12), st.loading ? (isFile ? '读取中…' : '读取中…') : (isFile ? '重新读取' : '重新读取')),
-          isFile && st.fileInfo && st.truncated ? h('span', { class: 'wd-faint' }, `只切出了前 ${(st.candidates || []).length} 段（共 ${st.fileInfo.total} 段）`) : null,
+          h('button', { class: 'wd-btn wd-btn-sm', title: isFile ? tr('zoteroPick.reReadFileSplitInto') : tr('zoteroPick.reReadChildNotesFrom'), disabled: st.loading, onClick: () => fetchPickerCandidates() }, ic('refresh', 12), st.loading ? (isFile ? tr('modal.loading') : tr('modal.loading')) : (isFile ? tr('zoteroPick.reload') : tr('zoteroPick.reload'))),
+          isFile && st.fileInfo && st.truncated ? h('span', { class: 'wd-faint' }, tr('zoteroPick.showingFirstBlocksOnly', { n: ((st.candidates || []).length), total: (st.fileInfo.total) })) : null,
         ),
         h('div', { class: 'wd-picker-row' },
-          h('span', { class: 'wd-picker-label' }, '筛选'),
+          h('span', { class: 'wd-picker-label' }, tr('lib.library.filter')),
           q,
-          h('label', { class: 'wd-picker-check' }, hideCb, '隐藏已导入'),
+          h('label', { class: 'wd-picker-check' }, hideCb, tr('zoteroPick.hideImported')),
         ),
-        failed.length ? h('div', { class: 'wd-err-text' }, `${failed.length} 篇文献抓取失败：${failed.map(f => f.title).join('、')}`) : null,
+        failed.length ? h('div', { class: 'wd-err-text' }, tr('zoteroPick.failedFetchReferences', { n: (failed.length), v2: (failed.map(f => f.title).join('、')) })) : null,
       )
     }
 
@@ -310,8 +310,8 @@
 
     function buildPickerBody(st) {
       const isFile = st.source === 'file'
-      if (st.loading) return h('div', { class: 'wd-picker-empty' }, isFile ? '正在读取文件并切块…' : '正在从 Zotero 读取笔记…')
-      if (st.error) return h('div', { class: 'wd-picker-empty' }, h('div', { class: 'wd-err-text' }, st.error), h('button', { class: 'wd-btn', style: { marginTop: '10px' }, onClick: () => fetchPickerCandidates() }, '重试'))
+      if (st.loading) return h('div', { class: 'wd-picker-empty' }, isFile ? tr('zoteroPick.readingFileSplittingIntoChunks') : tr('zoteroPick.readingNotesFromZotero'))
+      if (st.error) return h('div', { class: 'wd-picker-empty' }, h('div', { class: 'wd-err-text' }, st.error), h('button', { class: 'wd-btn', style: { marginTop: '10px' }, onClick: () => fetchPickerCandidates() }, tr('ai.retry')))
       const groups = pickerGroups(st)
       const visibleCount = groups.reduce((n, g) => n + g.items.length, 0)
       if (!visibleCount) {
@@ -321,21 +321,21 @@
         const allImported = matching.length > 0 && matching.every(pickerImported)
         const msg = isFile
           ? !st.fileId
-            ? '本地文件请从导入中心转为笔记；这里从 Zotero 挑选批注与笔记。'
+            ? tr('zoteroPick.convertLocalFilesNotesImport')
             : !pool.length
-              ? '这份文件没有可挑选的正文段落。'
+              ? tr('zoteroPick.fileHasNoBodyParagraphs')
               : !matching.length
-                ? '没有符合当前筛选条件的段落。'
+                ? tr('zoteroPick.noParagraphsMatchCurrentFilter')
                 : allImported
-                  ? `这 ${matching.length} 段都已经导入为笔记了。\n取消勾选「隐藏已导入」可以查看它们；或去「笔记」视图整理现有笔记。`
-                  : '没有符合当前筛选条件的段落。'
+                  ? tr('zoteroPick.allBlocksAreAlreadyImported', { n: (matching.length) })
+                  : tr('zoteroPick.noParagraphsMatchCurrentFilter')
           : !pool.length
-            ? (st.scope ? '这篇文献在 Zotero 里没有子笔记。' : '项目的文献在 Zotero 里没有可导入的子笔记。')
+            ? (st.scope ? tr('zoteroPick.referenceHasNoChildNotes') : tr('zoteroPick.projectSReferencesHaveNo'))
             : !matching.length
-              ? '没有符合当前筛选条件的笔记。'
+              ? tr('zoteroPick.noNotesMatchCurrentFilter')
               : allImported
-                ? `这 ${matching.length} 条笔记都已经在项目里了。\n取消勾选「隐藏已导入」可以查看它们。`
-                : '没有符合当前筛选条件的笔记。'
+                ? tr('zoteroPick.allNotesAreAlreadyProject', { n: (matching.length) })
+                : tr('zoteroPick.noNotesMatchCurrentFilter')
         return h('div', { class: 'wd-picker-empty' }, msg)
       }
       const list = h('div', { class: 'wd-picker-list wd-scroll', tabindex: '0' })
@@ -344,7 +344,7 @@
         const ids = g.items.filter(c => !pickerImported(c)).map(c => c.key)
         const selectedN = ids.filter(k => st.sel.has(k)).length
         const cb = ids.length
-          ? h('input', { type: 'checkbox', checked: selectedN === ids.length, title: '全选本组（已导入的不算）' })
+          ? h('input', { type: 'checkbox', checked: selectedN === ids.length, title: tr('zoteroPick.selectAllGroupImportedOnes') })
           : null
         if (cb) {
           cb.indeterminate = selectedN > 0 && selectedN < ids.length
@@ -359,7 +359,7 @@
             st.source === 'file' ? colorSwatch(g.color, 10) : ic('book', 12),
             h('span', { class: 'wd-picker-groupname' }, g.label),
             h('span', { class: 'wd-mat-count' }, String(g.items.length)),
-            selectedN ? h('span', { class: 'wd-faint' }, `已选 ${selectedN}`) : null,
+            selectedN ? h('span', { class: 'wd-faint' }, tr('zoteroPick.selected', { selectedN: (selectedN) })) : null,
           ),
           g.items.map(c => pickerRow(st, c)),
         ))
@@ -368,9 +368,9 @@
     }
 
     function pickerSignalBadge(signal) {
-      if (signal === 'highlight') return h('span', { class: 'wd-badge wd-badge-accent' }, '重点')
-      if (signal === 'bold') return h('span', { class: 'wd-badge' }, '加粗')
-      if (signal === 'quote') return h('span', { class: 'wd-badge' }, '引用')
+      if (signal === 'highlight') return h('span', { class: 'wd-badge wd-badge-accent' }, tr('zoteroPick.keyPoint'))
+      if (signal === 'bold') return h('span', { class: 'wd-badge' }, tr('rich.bold'))
+      if (signal === 'quote') return h('span', { class: 'wd-badge' }, tr('zoteroPick.signalQuote'))
       return null
     }
 
@@ -378,10 +378,10 @@
       const isFile = st.source === 'file'
       const selected = st.sel.has(c.key)
       const imported = pickerImported(c)
-      const cb = h('input', { type: 'checkbox', checked: selected || imported, disabled: imported, title: imported ? '已经在项目里了' : '选择这条' })
+      const cb = h('input', { type: 'checkbox', checked: selected || imported, disabled: imported, title: imported ? tr('zoteroPick.alreadyProject') : tr('zoteroPick.selectThis') })
       cb.addEventListener('click', e => e.stopPropagation())
       cb.addEventListener('change', () => { pickerToggle(st, c.key); paintPicker() })
-      const where = isFile ? (c.heading || `第 ${c.blockIndex || '?'} 段`) : (c.itemTitle || c.itemKey)
+      const where = isFile ? (c.heading || tr('zoteroPick.block', { v1: (c.blockIndex || '?') })) : (c.itemTitle || c.itemKey)
       return h('div', {
         class: 'wd-pk-row' + (selected ? ' selected' : '') + (st.focusKey === c.key ? ' focus' : '') + (imported ? ' imported' : ''),
         dataset: { key: c.key },
@@ -389,15 +389,15 @@
       },
         cb,
         h('div', { class: 'wd-pk-main' },
-          h('div', { class: 'x' }, notePlainText(c.content).slice(0, 180) || '（没有文字）'),
+          h('div', { class: 'x' }, notePlainText(c.content).slice(0, 180) || tr('zoteroPick.noText')),
           h('div', { class: 's' },
             isFile ? colorSwatch(c.color, 9) : null,
             h('span', { class: 'wd-pk-item', title: isFile ? `${c.fileName || ''}${c.heading ? ' · ' + c.heading : ''}` : c.itemTitle }, where),
             isFile
               ? [pickerSignalBadge(c.signal)]
-              : [h('span', { class: 'wd-badge' }, 'Zotero 笔记')],
-            imported ? h('span', { class: 'wd-badge wd-badge-ok' }, '已导入') : null,
-            c.truncated ? h('span', { class: 'wd-badge wd-badge-err', title: '导入时只拿到一小段内容' }, '内容异常') : null,
+              : [h('span', { class: 'wd-badge' }, tr('lib.noteSource.zoteroNote'))],
+            imported ? h('span', { class: 'wd-badge wd-badge-ok' }, tr('zoteroPick.imported')) : null,
+            c.truncated ? h('span', { class: 'wd-badge wd-badge-err', title: tr('zoteroPick.onlySmallPartContentWas') }, tr('lib.material.contentWarning')) : null,
           ),
         ),
       )
@@ -408,42 +408,42 @@
       const c = st.candidates.find(x => x.key === st.focusKey)
       if (!c || (st.hideImported && pickerImported(c))) {
         return h('div', { class: 'wd-picker-preview wd-scroll' },
-          h('div', { class: 'wd-picker-empty' }, `点左侧任意一条查看全文；勾选后点「导入所选」。`),
+          h('div', { class: 'wd-picker-empty' }, tr('zoteroPick.clickAnyItemLeftView')),
         )
       }
       const selected = st.sel.has(c.key)
       const imported = pickerImported(c)
       const meta = isFile
         ? [
-            h('span', null, `文件：${c.fileName || ''}`),
-            h('span', null, `小节：${c.heading || '—'}`),
-            h('span', null, `类型：${c.signal === 'highlight' ? '带重点标记' : c.signal === 'bold' ? '整段加粗' : c.signal === 'quote' ? '引用' : '普通段落'}`),
-            c.color ? h('span', null, `颜色：${colorLabel(c.color)}`) : null,
+            h('span', null, tr('zoteroPick.file', { v1: (c.fileName || '') })),
+            h('span', null, tr('zoteroPick.section', { v1: (c.heading || '—') })),
+            h('span', null, tr('zoteroPick.type', { v1: (c.signal === 'highlight' ? tr('zoteroPick.highlighted') : c.signal === 'bold' ? tr('zoteroPick.boldPassage') : c.signal === 'quote' ? tr('zoteroPick.quote') : tr('zoteroPick.plainParagraph')) })),
+            c.color ? h('span', null, tr('zoteroPick.color', { v1: (colorLabel(c.color)) })) : null,
           ]
         : [
-            h('span', null, `文献：${c.itemTitle || c.itemKey}`),
-            h('span', null, '类型：Zotero 笔记'),
+            h('span', null, tr('zoteroPick.reference', { itemKey: (c.itemTitle || c.itemKey) })),
+            h('span', null, tr('zoteroPick.typeZoteroNote')),
           ]
       return h('div', { class: 'wd-picker-preview' },
         h('div', { class: 'wd-pk-pv-head' },
           isFile ? colorSwatch(c.color, 12) : ic('note', 13),
-          h('div', { class: 'wd-pk-pv-title' }, c.title || (isFile ? '段落' : 'Zotero 笔记')),
+          h('div', { class: 'wd-pk-pv-title' }, c.title || (isFile ? tr('zoteroPick.paragraph') : tr('lib.noteSource.zoteroNote'))),
         ),
         h('div', { class: 'wd-pk-pv-meta' }, meta),
         h('div', { class: 'wd-pk-pv-body wd-scroll' }, buildNoteRendered(c.content || '')),
         h('div', { class: 'wd-pk-pv-foot' },
           isFile
             ? h('span', { class: 'wd-pk-pv-actions' },
-                h('button', { class: 'wd-btn wd-btn-sm', title: '在原文里定位这一段（黄色标记）', onClick: () => openSourceLocateModal({ source: { kind: 'file-block', fileId: c.fileId, blockId: c.blockId, heading: c.heading }, content: c.content }) }, ic('search', 12), '定位原文'),
-                h('button', { class: 'wd-btn wd-btn-sm', title: '用系统默认程序打开这份文件', onClick: () => openExternal('file', c.fileId) }, ic('external', 12), '打开原文件'))
-            : h('button', { class: 'wd-btn wd-btn-sm', title: '在 Zotero 阅读器中打开这篇文献', onClick: () => openExternal('ref', c.itemKey) }, ic('external', 12), '在 Zotero 中打开'),
+                h('button', { class: 'wd-btn wd-btn-sm', title: tr('lib.material.locateThisPassageSourceYellow'), onClick: () => openSourceLocateModal({ source: { kind: 'file-block', fileId: c.fileId, blockId: c.blockId, heading: c.heading }, content: c.content }) }, ic('search', 12), tr('awsp.locateOriginal')),
+                h('button', { class: 'wd-btn wd-btn-sm', title: tr('zoteroPick.openFileSystemDefaultApp'), onClick: () => openExternal('file', c.fileId) }, ic('external', 12), tr('zoteroPick.openOriginalFile')))
+            : h('button', { class: 'wd-btn wd-btn-sm', title: tr('lib.material.openThisReferenceZoteroReader'), onClick: () => openExternal('ref', c.itemKey) }, ic('external', 12), tr('lib.ref.openZotero')),
           h('span', { class: 'grow' }),
           imported
-            ? h('span', { class: 'wd-badge wd-badge-ok' }, '已在项目里')
+            ? h('span', { class: 'wd-badge wd-badge-ok' }, tr('zoteroPick.alreadyProject2'))
             : h('button', {
                 class: 'wd-btn wd-btn-sm' + (selected ? '' : ' wd-btn-primary'),
                 onClick: () => { pickerToggle(st, c.key); paintPicker() },
-              }, selected ? '取消选择' : '加入选择'),
+              }, selected ? tr('lib.library.cancelSelection') : tr('zoteroPick.addSelection')),
         ),
       )
     }
@@ -455,17 +455,17 @@
       const n = st.sel.size
       return [
         h('div', { class: 'wd-picker-footsel' },
-          h('span', { class: 'wd-picker-selcount' }, n ? `已选 ${n} 条` : '还没选'),
-          n ? h('button', { class: 'wd-linkbtn', onClick: () => { st.sel = new Set(); paintPicker() } }, '清空选择') : null,
+          h('span', { class: 'wd-picker-selcount' }, n ? tr('zoteroPick.selected2', { n: (n) }) : tr('zoteroPick.notSelectedYet')),
+          n ? h('button', { class: 'wd-linkbtn', onClick: () => { st.sel = new Set(); paintPicker() } }, tr('zoteroPick.clearSelection')) : null,
         ),
         h('span', { class: 'grow' }),
-        h('button', { class: 'wd-btn', onClick: () => closeModal() }, '知道了'),
+        h('button', { class: 'wd-btn', onClick: () => closeModal() }, tr('modal.gotIt')),
         h('button', {
           class: 'wd-btn wd-btn-primary',
           disabled: !n || st.adopting || st.loading,
-          title: n ? `把这 ${n} 条导入项目` : '先在左侧勾选要导入的条目',
+          title: n ? tr('zoteroPick.importTheseItemsIntoProject', { n: (n) }) : tr('zoteroPick.selectItemsImportLeftFirst'),
           onClick: () => adoptPicked(),
-        }, st.adopting ? '正在导入…' : n ? `导入所选（${n}）` : '导入所选'),
+        }, st.adopting ? tr('export.importing') : n ? tr('zoteroPick.importSelected', { n: (n) }) : tr('zoteroPick.importSelected2')),
       ]
     }
 

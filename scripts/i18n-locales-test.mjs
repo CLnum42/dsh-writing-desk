@@ -230,6 +230,14 @@ const PILOT_CLEAN_FILES = [
   '20b-shortcuts.js',
   '20c-quick-jump.js',
   '20e-book-search.js',
+  '19m-zotero-picker.js',
+  '19o-source-locate.js',
+  '19w-writing-stats.js',
+  '19zc-material-peek.js',
+  '19zd-reference-peek.js',
+  '19zd1-detail-drawer.js',
+  '19ze-library-chats.js',
+  '19ze1-library-chats.js',
 
 ]
 const legacyTrRe = /\btr\(\s*['"][^'"]*[\u4e00-\u9fff][^'"]*['"]/g
@@ -279,6 +287,14 @@ const NO_DOM_PATCH_FILES = [
   '20b-shortcuts.js',
   '20c-quick-jump.js',
   '20e-book-search.js',
+  '19m-zotero-picker.js',
+  '19o-source-locate.js',
+  '19w-writing-stats.js',
+  '19zc-material-peek.js',
+  '19zd-reference-peek.js',
+  '19zd1-detail-drawer.js',
+  '19ze-library-chats.js',
+  '19ze1-library-chats.js',
 
 ]
 const domPatched = NO_DOM_PATCH_FILES.filter(f => fs.readFileSync(path.join(clientDir, f), 'utf8').includes('applyI18nDom('))

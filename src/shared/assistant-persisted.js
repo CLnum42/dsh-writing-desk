@@ -85,3 +85,14 @@ export function buildAssistantMsgLocLabel(from, to) {
 export function buildAssistantCharsLocator(start, end) {
   return `字符 ${start}–${end}`
 }
+
+export const LIB_CHATS_NOTE_TAGS = ['AI 对话']
+export const LIB_CHATS_GROUP_FIXED_TITLES = { chapter: '章节', full: '全稿', material: '素材', project: '项目' }
+
+export function buildLibChatsSavedNoteContent(msgs) {
+  return msgs.map(m => (m.role === 'user' ? '【问】' : '【答】') + '\n' + String(m.content || '')).join('\n\n')
+}
+
+export function buildLibChatsSavedNoteTitle(sessionTitle, stamp) {
+  return `对话摘录 · ${String(sessionTitle || '新对话')} · ${stamp}`.slice(0, 80)
+}
