@@ -28,9 +28,9 @@ function buildRichCommandToolbar(target, paintRef, extraClass, ariaLabel, opts) 
       if (insertBtn) {
         insertBtn.classList.toggle('on', inTable)
         insertBtn.setAttribute('data-rich-context', inTable ? 'table' : 'insert')
-        const tip = translateText(inTable
+        const tip = inTable
           ? tr('rich.insertTableImageFormulaCursor')
-          : tr('rich.insertTableImageFormula'))
+          : tr('rich.insertTableImageFormula')
         insertBtn.title = tip
         insertBtn.setAttribute('aria-label', tip)
       }
@@ -321,9 +321,9 @@ function buildRichCommandToolbar(target, paintRef, extraClass, ariaLabel, opts) 
     syncSeps()
     overflowed = overflowButtons.filter(b => hidden.has(b))
     overflowReady = true
-    const tip = translateText(overflowed.length
+    const tip = overflowed.length
       ? tr('rich.moreItemsDonTFit', { v: (overflowed.length) })
-      : moreTitleBase)
+      : moreTitleBase
     moreBtn.setAttribute('title', tip)
     moreBtn.setAttribute('aria-label', tip)
   }
@@ -404,7 +404,7 @@ function paintUnifiedBodyRichToolbar() {
 function buildUnifiedBodyRichToolbar(ariaLabel, titleText, opts) {
   const paintRef = { paint: () => {} }
   const bar = buildRichCommandToolbar(() => activeRichBodyEntry(), paintRef, 'wd-body-rich-toolbar', ariaLabel || tr('editor.manuscriptFormattingToolbar'), opts).el
-  bar.title = translateText(titleText || tr('rich.manuscriptFormattingToolbarClickAny'))
+  bar.title = titleText || tr('rich.manuscriptFormattingToolbarClickAny')
   // 未聚焦只切状态类（按钮由工具条自身的 disabled 逻辑统一禁用），骨架与位置保持不变，点进正文不跳变
   const basePaint = paintRef.paint
   bar._paint = () => {

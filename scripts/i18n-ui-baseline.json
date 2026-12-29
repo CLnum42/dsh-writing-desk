@@ -1,4 +1,0 @@
-{
-  "_note": "存量未显式 tr() 的 UI 文案与中文片段拼接基线，只许减少不许增加；修复后运行 node scripts/i18n-ui-guard-test.mjs --write-baseline 收缩。",
-  "files": {}
-}

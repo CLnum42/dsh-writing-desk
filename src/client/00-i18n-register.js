@@ -66,5 +66,3 @@
     registerLocaleMessages('en', EN_PEEK_MESSAGES)
     registerLocaleMessages('en', EN_ZOTERO_PICK_MESSAGES)
     registerLocaleMessages('en', EN_WSTATS_MESSAGES)
-    registerLocaleDict('en', I18N_EN)
-    registerLocalePatterns('en', I18N_EN_PATTERNS)

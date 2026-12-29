@@ -1832,7 +1832,7 @@ const factorySrc = `
     selectQuoteInChapterEditor, bodyLocateLintInRichEditor, quickJumpRevealInEditor, bookSearchLocateInRichView, focusHandleEscape,
     richInlineCiteMatches, detectInlineCiteToken, isNightHour, effectivePaperTheme,
     selectAdjacentChapterUnit, adjacentChapterUnitId, emptyState, fmtDayShort, fmtTime,
-    apply, renderHome, renderTopbar, homeProjectCard, loadHomeWritingActivity, setUiLanguage, setLocale, getLocale, tr, tn, translateText, applyI18nDom, normalizeLocale, attachHostLocale, syncHostLocaleDictionaries, resolveEffectiveLocale, hostActiveLocaleId,
+    apply, renderHome, renderTopbar, homeProjectCard, loadHomeWritingActivity, setUiLanguage, setLocale, getLocale, tr, normalizeLocale, attachHostLocale, syncHostLocaleDictionaries, resolveEffectiveLocale, hostActiveLocaleId,
     setHostLayout, hostSidebarCollapsed, collapseHostSidebarForDesk, releaseHostSidebarIfNeeded,
     matItem, pickerMatches, citePickerScopeInfo, buildBodyCitationsModel, buildBodyCitationsBody, bodyCiteActionNodes, bodyCiteSummaryTitle, checksPanelNodes, openMaterialRefsView, localFileImportKind, importFileList, pickFiles,
     openZoteroSyncModal, openRefSyncResultModal, refSyncChangeTotal,
@@ -11545,14 +11545,12 @@ function cardsBeforeProjects(home) {
   for (let i = 0; i < 10; i++) { try { client.closeModal(true) } catch { /* ignore */ } }
   client.saveAppPrefs({ uiLanguage: 'zh-CN' }); client.setLocale('zh-CN')
   const zhTop = client.renderTopbar()
-  check('i18n：中文默认不变（t/tr 原样返回中文，导航仍是素材 / 大纲 / 章节 / 全稿）',
-    client.tr('设置') === '设置' && client.tr('{n} 个进行中', { n: 3 }) === '3 个进行中' &&
+  check('i18n：中文默认语义词条正常（导航仍是素材 / 大纲 / 章节 / 全稿）',
+    client.tr('shell.brand') === '写作台' &&
       textOf(zhTop).includes('写作台') && [...zhTop.querySelectorAll('.wd-flowseg-label')].map(x => textOf(x)).join(',') === '素材,大纲,章节,全稿',
     textOf(zhTop).slice(0, 120))
-  check('i18n：translateText / tn 中文模式原样；英文模式词典 + 动态规则 + 单复数',
-    client.translateText('写作记录') === '写作记录' && client.tn('{n} 项', 3) === '3 项' &&
-      (() => { client.setLocale('en'); const a = client.translateText('3 个进行中') === '3 active' && client.translateText('近一年写下 1,234 字 · 活跃 5 天') === '1,234 words written this year · 5 active days' && client.tr('已归档 · {n}', { n: 2 }) === 'Archived · 2'; client.setLocale('zh-CN'); return a })(),
-    client.translateText('写作记录'))
+  check('i18n：英文模式按语义词典查表，旧中文原文 key 不再翻译',
+    (() => { client.setLocale('en'); const a = client.tr('shell.brand') === 'Writing Desk' && client.tr('nav.stepMaterials') === 'Materials'; client.setLocale('zh-CN'); return a })())
 
   // 切换英文：偏好保存 + 根节点 data-wd-lang / html lang + 重绘
   const switched = client.setUiLanguage('en')
@@ -11641,42 +11639,12 @@ function cardsBeforeProjects(home) {
     smZh ? textOf(smZh).slice(0, 180) : 'no modal')
   for (let i = 0; i < 6; i++) { try { client.closeModal(true) } catch { /* ignore */ } }
 
-  // DOM 展示层翻译（真实 DOM 结构的最小替身）：翻文本 / 属性，跳过可编辑正文与用户内容
-  client.setLocale('en')
-  const tText = { nodeType: 3, nodeValue: '写作记录' }
-  const tUser = { nodeType: 3, nodeValue: '我的章节标题' }
-  const tBtn = { nodeType: 1, tagName: 'BUTTON', childNodes: [{ nodeType: 3, nodeValue: '设置' }], getAttribute: k => k === 'title' ? '返回写作台首页（项目列表）' : null, setAttribute: function (k, v) { this.attrs = this.attrs || {}; this.attrs[k] = v }, classList: { contains: () => false }, attrs: {} }
-  const tInput = { nodeType: 1, tagName: 'INPUT', childNodes: [], getAttribute: k => k === 'placeholder' ? '搜索设置…' : null, setAttribute: function (k, v) { this.attrs = this.attrs || {}; this.attrs[k] = v }, classList: { contains: () => false }, attrs: {} }
-  const tEdit = { nodeType: 1, tagName: 'DIV', childNodes: [{ nodeType: 3, nodeValue: '写作记录' }], getAttribute: k => k === 'contenteditable' ? 'true' : null, setAttribute() {}, classList: { contains: () => false } }
-  const tGrid = { nodeType: 1, tagName: 'DIV', childNodes: [{ nodeType: 3, nodeValue: '少' }], getAttribute: () => null, setAttribute() {}, classList: { contains: x => x === 'wd-wc-grid' } }
-  const tRoot = { nodeType: 1, tagName: 'DIV', childNodes: [tText, tUser, tBtn, tInput, tEdit, tGrid], getAttribute: () => null, setAttribute() {}, classList: { contains: () => false } }
-  client.applyI18nDom(tRoot)
-  check('DOM 展示层翻译：文本节点 / title / placeholder 命中英文，用户文本、可编辑正文、日历格保持原样',
-    tText.nodeValue === 'Writing log' && tBtn.childNodes[0].nodeValue === 'Settings' && tBtn.attrs.title === 'Back to Writing Desk home (projects)' &&
-      tInput.attrs.placeholder === 'Search settings…' && tUser.nodeValue === '我的章节标题' && tEdit.childNodes[0].nodeValue === '写作记录' && tGrid.childNodes[0].nodeValue === '少',
-    { text: tText.nodeValue, btn: tBtn.childNodes[0].nodeValue, title: tBtn.attrs.title, ph: tInput.attrs.placeholder })
-  client.setLocale('en')
-  const mkTx = v => ({ nodeType: 3, nodeValue: v })
-  const mkEl = (tag, kids, attrs) => ({ nodeType: 1, tagName: tag, childNodes: kids, getAttribute: k => (attrs && attrs[k]) || null, setAttribute: function (k, v) { this.attrs = this.attrs || {}; this.attrs[k] = v }, classList: { contains: () => false } })
-  const nGoal = mkTx('目标字数'), nImport = mkTx('导入中心'), nComment = mkTx('编辑注释'), nHealth = mkTx('大纲体检'), nInbox = mkTx('收件箱'), nDyn = mkTx('第 3 章 · 引言')
-  const bMerge = mkEl('BUTTON', [mkTx('合并单元格')], { title: '合并选中的多个单元格（先拖选多格）' })
-  const iChat = mkEl('INPUT', [], { placeholder: '搜索对话…' })
-  const r7 = mkEl('DIV', [nGoal, nImport, nComment, nHealth, nInbox, nDyn, bMerge, iChat])
-  client.applyI18nDom(r7)
-  check('批次 7 展示层英文：素材 / 大纲 / 注释 / 检查 / 对话 / 导出核心短标签与动态章节名全部命中',
-    nGoal.nodeValue === 'Target words' && nImport.nodeValue === 'Import center' && nComment.nodeValue === 'Edit note' &&
-      nHealth.nodeValue === 'Outline health' && nInbox.nodeValue === 'Inbox' && nDyn.nodeValue === 'Ch. 3 · 引言' &&
-      bMerge.childNodes[0].nodeValue === 'Merge cells' && bMerge.attrs.title === 'Merge selected cells (drag to select first)' &&
-      iChat.attrs.placeholder === 'Search chats…',
-    { g: nGoal.nodeValue, i: nImport.nodeValue, c: nComment.nodeValue, h: nHealth.nodeValue, dyn: nDyn.nodeValue, m: bMerge.attrs.title })
-  client.setLocale('zh-CN')
-
-  // 试点域不依赖根节点 applyI18nDom：直接 renderHome / openNewProjectModal / openProjectTitleModal / deleteProjectFlow 也是英文
+  // 不经 DOM 补丁直接渲染：renderHome / openNewProjectModal / openProjectTitleModal / deleteProjectFlow 直接产英文
   client.setUiLanguage('en')
   const directHome = client.renderHome()
   const directCard = directHome.querySelector('.wd-proj-card') || directHome.querySelector('[data-project-card]')
   const directCardText = directCard ? textOf(directCard) : textOf(directHome)
-  check('英文试点：不经根 applyI18nDom 直接渲染首页，项目卡节数/字数/文献数与菜单无中文残留（项目名除外）',
+  check('英文直出：不经 DOM 补丁直接渲染首页，项目卡节数/字数/文献数与菜单无中文残留（项目名除外）',
     directCardText.includes('sections') && directCardText.includes('words') && directCardText.includes('25') && !/[\u4e00-\u9fff]/.test(directCardText.replace(/Proj/g, '')),
     directCardText.slice(0, 200))
 
@@ -11773,9 +11741,8 @@ function cardsBeforeProjects(home) {
       && !chatsSrcB1.includes('wd-chats-star-text') && !chatsSrcB1.includes('对话不会被检索为写作证据')
       && chatsSrcB1.includes("placeholder: tr('libChats.searchChats')") && chatsSrcB1.includes('scopeCount.textContent = filtering ?')
       && chatsSrcB1.includes("style: { display: 'none' }, onClick: () => { S.transient.libChatsState.workspace = null"))
-  const i18nSrcB1 = fs.readFileSync(path.join(root, 'src/shared/i18n-en.js'), 'utf8')
-  check('#3/#7/#16 已清理废弃的 i18n 词条（导出菜单 / 步骤条红点 / 对话旧提示）',
-    !i18nSrcB1.includes('导出…（范围 / 预览）') && !i18nSrcB1.includes('有未完成项') && !i18nSrcB1.includes('搜索对话（标题 / 消息正文）') && !i18nSrcB1.includes('查看与整理对话记录'))
+  check('旧中文词典与规则文件已退役删除',
+    !fs.existsSync(path.join(root, 'src/shared/i18n-en.js')) && !fs.existsSync(path.join(root, 'src/shared/i18n-en-patterns.js')))
 }
 
 /* ── 批次 8（批次 2）：纸外滚动条 / 题名弹窗 + titleEn / 注释卡片平实化并去可导出 ── */

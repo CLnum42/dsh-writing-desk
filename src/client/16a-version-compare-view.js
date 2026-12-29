@@ -96,7 +96,7 @@
     }
 
     function vcmpVersionOption(v) {
-      const label = String(translateText((v && v.label) || tr('version.untitledVersion')))
+      const label = String((v && v.label) || tr('version.untitledVersion'))
       const time = v && v.createdAt ? fmtTime(v.createdAt) : ''
       return time ? `${label} · ${time}` : label
     }

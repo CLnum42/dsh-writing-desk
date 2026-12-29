@@ -512,7 +512,7 @@
     function assistantV2CiteLabel(ref) {
       const kind = assistantV2RefKindLabel(ref && ref.sourceType)
       const locator = String((ref && ref.locator) || '')
-      return [kind, String((ref && ref.title) || ''), locator ? (typeof translateText === 'function' ? translateText(locator) : locator) : ''].filter(Boolean).join(' · ')
+      return [kind, String((ref && ref.title) || ''), locator].filter(Boolean).join(' · ')
     }
 
     /**

@@ -169,7 +169,7 @@
         [tr('review.streak'), tr('review.days', { n: d.streakDays || 0 })],
         [tr('review.lastDays'), tr('export.words', { n: overviewNum(d.totalWords30 || 0) })],
         [tr('review.activeDays'), tr('review.days', { n: d.activeDays30 || 0 })],
-        [tr('review.usualSession'), d.preferredSlot ? String(translateText(d.preferredSlot)) : '—'],
+        [tr('review.usualSession'), d.preferredSlot ? String(d.preferredSlot) : '—'],
       ]
       return h('section', { class: 'wd-ov-panel wd-ov-stats' },
         head,
@@ -205,7 +205,7 @@
       const rows = recent.map(v => h('div', { class: 'wd-ov-record' },
         h('span', { class: 'wd-ov-record-dot', 'aria-hidden': 'true' }),
         h('span', { class: 'wd-ov-record-main' },
-          h('span', { class: 'wd-ov-record-title' }, String(translateText(v.label || tr('review.snapshot')))),
+          h('span', { class: 'wd-ov-record-title' }, String(v.label || tr('review.snapshot'))),
           h('span', { class: 'wd-ov-record-meta' }, [fmtTime(v.createdAt), v.wordCount != null ? tr('export.words', { n: overviewNum(v.wordCount) }) : '', v.writtenCount != null ? tr('review.sectionsText2', { n: v.writtenCount }) : ''].filter(Boolean).join(' · ')))))
       return h('section', { class: 'wd-ov-panel wd-ov-records' }, head, h('div', { class: 'wd-ov-records-list' }, ...rows))
     }

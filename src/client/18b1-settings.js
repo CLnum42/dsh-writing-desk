@@ -6,7 +6,7 @@
           { id: 'zh-CN', nativeName: '简体中文' },
           { id: 'en', nativeName: 'English' },
         ]
-        const langSel = h('select', { class: 'wd-input wd-select wd-no-i18n', dataset: { appLanguageSel: '1' }, 'aria-label': tr('settings.language'), title: tr('settings.languageHint') },
+        const langSel = h('select', { class: 'wd-input wd-select', dataset: { appLanguageSel: '1' }, 'aria-label': tr('settings.language'), title: tr('settings.languageHint') },
           langOptions.map(l => h('option', { value: l.id }, l.id === 'auto' ? tr('settings.languageAuto') : l.nativeName)),
         )
         langSel.value = (langCur === 'en' || langCur === 'zh-CN') ? langCur : 'auto'

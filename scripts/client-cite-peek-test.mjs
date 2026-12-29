@@ -78,7 +78,7 @@ const peekSrc = fs.readFileSync(path.join(clientDir, '19zd-reference-peek.js'), 
 const peekFactory = new Function(
   'S', 'h', 'ic', 'document', 'window', 'installRichPopoverDismiss', 'openExternal',
   'noteReadableText', 'noteSourceLabel', 'isZoteroSourcedNote', 'projectIsArchived', 'refTypeLabel',
-  'splitCiteKeys', 'openRefModal', 'openDetailDrawer', 'tr', 'applyI18nDom',
+  'splitCiteKeys', 'openRefModal', 'openDetailDrawer', 'tr',
   peekSrc + '\nreturn { openReferencePeek, openCitationPeek, closeRefPeek };',
 )
 
@@ -100,7 +100,6 @@ function makePeekHarness(refs) {
     splitKeys, key => calls.modal.push(key),
     (kind, id) => { calls.drawer.push({ kind, id }) },
     trZh,
-    el => el,
   )
   return { S, api, calls }
 }

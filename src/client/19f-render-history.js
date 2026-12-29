@@ -99,7 +99,7 @@
         h('div', { class: 'wd-left-list wd-scroll', 'data-scroll-key': 'list-versions' },
           list.length
             ? list.map(v => {
-                const versionLabelText = String(translateText(v.label || tr('version.untitledVersion')))
+                const versionLabelText = String(v.label || tr('version.untitledVersion'))
                 return h('div', { class: 'wd-listitem', onClick: () => openVersionCompare(v.id) },
                 h('div', { class: 't', style: { display: 'flex', alignItems: 'center', gap: '6px' } },
                   h('input', {

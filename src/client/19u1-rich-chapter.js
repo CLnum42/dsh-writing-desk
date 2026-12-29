@@ -70,7 +70,7 @@ async function mountRichChapterEditor(chapter, host, opts = {}) {
     let handle = null
     let entry = null
     const toolbar = isFlow ? null : buildRichChapterToolbar({ get view() { return handle && handle.view }, getDoc() { return handle && handle.getDoc() }, setDoc(d) { if (handle) handle.setDoc(d) }, focus() { if (handle) handle.focus() } }, current, paintRef, '', { createComment: createRichChapterComment })
-    if (toolbar && toolbar.el) { try { toolbar.el.title = translateText(tr('editor.sectionFormattingToolbarClickSection')) } catch { /* ignore */ } }
+    if (toolbar && toolbar.el) { try { toolbar.el.title = tr('editor.sectionFormattingToolbarClickSection') } catch { /* ignore */ } }
     if (isFlow) paintRef.paint = () => { if (S.transient.activeRichBodyId === cid) paintUnifiedBodyRichToolbar() }
     // 工具条并入章节顶栏一行；找不到顶栏槽位（如嵌入其它容器）时仍放在纸面顶部
     if (toolbar && !(mountDocToolbarInSlot(toolbar.el))) wrapEl.appendChild(toolbar.el)

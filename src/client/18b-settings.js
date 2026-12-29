@@ -253,7 +253,7 @@
 
       function setStatus(text, cls) {
         if (!statusEl) return
-        statusEl.textContent = translateText(text || tr('settings.allChangesAreSavedAutomatically'))
+        statusEl.textContent = String(text || tr('settings.allChangesAreSavedAutomatically'))
         statusEl.className = 'wd-set-status' + (cls ? ' ' + cls : '')
         clearTimeout(statusTimer)
         if (!cls || cls === 'wd-ok-text') {
@@ -270,7 +270,7 @@
         const prefKey = key && SETTING_KEY_TO_PREF[key]
         const doReset = reset || (prefKey ? () => resetAppPref(prefKey, label) : null)
         if (doReset) titleNode.appendChild(h('button', {
-          class: 'wd-set-reset', type: 'button', title: tr('settings.restoreDefault2'), 'aria-label': tr('settings.restoreDefault', { label: translateText(String(label == null ? '' : label)) }),
+          class: 'wd-set-reset', type: 'button', title: tr('settings.restoreDefault2'), 'aria-label': tr('settings.restoreDefault', { label: String(label == null ? '' : label) }),
           dataset: { settingReset: prefKey || key || label },
           onClick: ev => { if (ev) { ev.preventDefault(); ev.stopPropagation() } doReset() },
         }, '↺'))
@@ -283,7 +283,7 @@
 
       function resetGlyph(prefKey, label) {
         return h('button', {
-          class: 'wd-set-reset', type: 'button', title: tr('settings.restoreDefault2'), 'aria-label': tr('settings.restoreDefault', { label: translateText(String(label == null ? '' : label)) }),
+          class: 'wd-set-reset', type: 'button', title: tr('settings.restoreDefault2'), 'aria-label': tr('settings.restoreDefault', { label: String(label == null ? '' : label) }),
           dataset: { settingReset: prefKey },
           onClick: ev => { if (ev) { ev.preventDefault(); ev.stopPropagation() } resetAppPref(prefKey, label) },
         }, '↺')
@@ -327,7 +327,7 @@
         if (JSON.stringify(prev) === JSON.stringify(def)) { noteSaved(tr('settings.alreadyDefault')); return false }
         saveAppPrefs({ [key]: def })
         try { applyPrefSideEffect(key, def) } catch { /* ignore */ }
-        const text = tr('settings.restoredDefault', { label: translateText(String(label || key)) })
+        const text = tr('settings.restoredDefault', { label: String(label || key) })
         noteSaved(text)
         toast(text, '', { action: { label: tr('common.undo'), onClick: () => {
           saveAppPrefs({ [key]: prev })

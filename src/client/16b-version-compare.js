@@ -436,7 +436,7 @@
           )
           const card = h('div', { class: 'wd-vcmp-ch', 'data-chapter-id': c.id }, head)
           if (c.meta && c.meta.length) {
-            card.appendChild(h('div', { class: 'wd-vcmp-meta' }, String(tr('version.metadataDifferences', { items: c.meta.map(m => String(translateText(m))).join(' / ') }))))
+            card.appendChild(h('div', { class: 'wd-vcmp-meta' }, String(tr('version.metadataDifferences', { items: c.meta.map(m => String(m)).join(' / ') }))))
           }
           if (!c.rows.length) {
             if (!c.meta || !c.meta.length) card.appendChild(h('div', { class: 'wd-vcmp-sameline' }, tr('version.bodyUnchanged')))

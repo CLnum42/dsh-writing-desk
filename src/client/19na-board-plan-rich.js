@@ -411,7 +411,7 @@ function buildRichPlanToolbar(target, paintRef) {
     findDesc: tr('board.findReplaceThisPlanF'),
     applyPlanPickerResult: (nodeId, res) => boardPlanApplyPickerResult(nodeId, res),
   })
-  try { tb.el.title = translateText(tr('board.outlineFormattingToolsClickText')) } catch { /* ignore */ }
+  try { tb.el.title = tr('board.outlineFormattingToolsClickText') } catch { /* ignore */ }
   return tb
 }
 

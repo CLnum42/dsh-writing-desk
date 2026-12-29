@@ -131,8 +131,8 @@
     function assistantSourcePillNode(session, opts = {}) {
       const info = assistantSourceCount(session)
       const label = info.count ? String(tr('aiSrc.sources', { n: info.count })) : String(tr('aiSrc.selectSources'))
-      const writingText = info.writing ? (typeof translateText === 'function' ? translateText(info.writing) : info.writing) : ''
-      const locText = info.loc ? (typeof translateText === 'function' ? translateText(info.loc) : info.loc) : ''
+      const writingText = info.writing ? String(info.writing) : ''
+      const locText = info.loc ? String(info.loc) : ''
       const bits = []
       if (info.count) {
         bits.push(String(tr('aiSrc.sourcesMyNotes', { n: info.count })), String(tr('aiSrc.readsSelectedSourcesOnly')))

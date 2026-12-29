@@ -1,11 +1,11 @@
 // UI 文案 i18n 词法扫描器（纯函数，无第三方 AST 依赖，供 i18n-ui-guard-test.mjs 使用）。
 // 只扫描字符串字面量与模板静态片段（不把正则内容 / 标识符 / 注释当文案）：
 //   bare：UI 位置（h() 子节点或文案属性、title/message 等对象属性、textContent/innerText 赋值、
-//         setAttribute('title'|'aria-label'|'placeholder', ...)）中未显式包 tr()/t()/tn()/shortTabLabel() 的中文文案。
+//         setAttribute('title'|'aria-label'|'placeholder', ...)）中未显式包语义 tr()/t() 的中文文案。
 //   concat：同一 UI 位置里，未包进 tr() 的中文片段参与 `+` 拼接，或模板字面量里混有中文静态片段与 ${} 变量
 //         （tr('整句 {n}', { n }) 与 tr(A) + tr(B) 都不算违规，后者会剥掉 tr() 调用后不含未包装中文）。
 const CJK_RE = /[\u4e00-\u9fff]/
-const TR_FUNCS = new Set(['tr', 't', 'tn', 'shortTabLabel'])
+const TR_FUNCS = new Set(['tr', 't'])
 const UI_PROP_KEYS = new Set([
   'title', 'message', 'label', 'placeholder', 'confirmText', 'cancelText', 'okText',
   'text', 'desc', 'hint', 'emptyText', 'aria-label',
@@ -251,7 +251,7 @@ function collectCandidates(tokens, lo, hi, match, insideTr, out, src) {
   }
 }
 
-/** 剥掉候选范围里的 tr()/t()/tn()/shortTabLabel() 调用与直接内嵌的其它候选范围。 */
+/** 剥掉候选范围里的语义 tr()/t() 调用与直接内嵌的其它候选范围。 */
 function stripIgnoredRanges(tokens, a, b, match, children) {
   const rest = []
   const sortedKids = [...children].sort((x, y) => x[0] - y[0])

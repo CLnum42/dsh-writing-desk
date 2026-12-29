@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* 语义多语言资源与运行时测试：词典一致性、ICU 格式化、引用闭环、试点零裸串门禁、宿主 ctx.locale 桥。 */
+/* 语义多语言资源与运行时测试：词典一致性、ICU 格式化、引用闭环、全量零裸串门禁、宿主 ctx.locale 桥。 */
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -94,7 +94,7 @@ check('ICU 非法模板抛 SyntaxError（缺 other、括号不配对、未知类
   throwsSyntax('{n, date, short {x}}') &&
   throwsSyntax('{n, plural, one {a} one {b} other {c}}'))
 
-/* 3) 运行时 t() 语义分支：英文回退、缺 key 返回 key、不走 polishEn */
+/* 3) 运行时 t() 语义分支：英文回退、缺 key 返回 key */
 setLocale('en')
 registerLocaleMessages('en', { 'test.onlyEn': '{n, plural, one {# item} other {# items}}' })
 const enOut = t('shell.brand')
@@ -108,7 +108,7 @@ check('语义 t()：按当前语言查表、zh 缺词回退英文（英文模板
 check('语义 t()：完全缺失时返回 key 本身并记入 missingKeys（绝不回退中文原文）',
   missKey === 'test.definitelyMissingKey' && i18nMissingKeys().some(x => x.includes('test.definitelyMissingKey')))
 
-/* 4) 源码引用闭环 + 试点零裸串门禁 */
+/* 4) 源码引用闭环 + 全量零裸串门禁 */
 const walk = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(en => en.isDirectory() ? walk(path.join(d, en.name)) : [path.join(d, en.name)])
 const editorDir = path.join(root, 'src', 'editor')
 const clientText = [...walk(clientDir), ...walk(editorDir)].filter(f => f.endsWith('.js')).map(f => fs.readFileSync(f, 'utf8')).join('\n')
@@ -124,218 +124,21 @@ while ((m = trRe.exec(clientText))) {
 check('源码所有语义 tr(key) 都在两份词典中登记，且词典无零引用死键（含 labelKey 等字符串引用）',
   unreferenced.length === 0 && missingInDict.size === 0, { unreferenced, missing: [...missingInDict] })
 
-const PILOT_CLEAN_FILES = [
-  '15-actions-ai.js',
-  '15e-ai-preview-undo.js',
-  '151-actions-ai.js',
-  '15a-actions-ai-p1.js',
-  '15b-actions-ai-p2.js',
-  '15c-actions-meta-ai.js',
-  '15d-actions-writing-ai.js',
-  '19k-ai-popover.js',
-  '19q-ai-writing.js',
-  '19z-ai-workspace.js',
-  '19z1-ai-workspace.js',
-  '19z2-ai-workspace.js',
-  '19z3-ai-workspace.js',
-  '19z4-ai-workspace.js',
-  '19zh-ai-studio-center.js',
-  '19zf-ai-studio.js',
-  '19v-ai-chat.js',
-  '19v1-ai-chat.js',
-  '19y-ai-tasks.js',
-  '143-revision-checklist.js',
-  '19ud-text-lint.js',
-  '19ue-inline-lint.js',
-  '19pa-comments.js',
-  '19pa1-comments.js',
-  '17-actions-export.js',
-  '171-actions-export.js',
-  '16-actions-versions.js',
-  '16a-version-compare-view.js',
-  '16b-version-compare.js',
-  '19f-render-history.js',
-  '18c-style-profile.js',
-  '20d-project-overview.js',
-  '12b-cite-picker.js',
-  '14b-note-insert.js',
-  '19c-render-editor.js',
-  '19j-selection-toolbar.js',
-  '19q-editor-chrome.js',
-  '19q-paper-flow.js',
-  '19r-body-flow.js',
-  '19r1-body-flow.js',
-  '19r2-body-cites.js',
-  '19t-rich-editor.js',
-  '19u1-rich-chapter.js',
-  '19ua-rich-pops.js',
-  '19ua1-rich-pops.js',
-  '19ua2-anno-picker.js',
-  '19ub-rich-tools.js',
-  '19ub1-rich-tools.js',
-  '19ub2-rich-tools.js',
-  '19uc-rich-inline-cite.js',
-  '13-actions-outline.js',
-  '13b-actions-manuscript-import.js',
-  '19b-render-outline.js',
-  '19n-organize-board.js',
-  '19n0-organize-board.js',
-  '19n1-organize-board.js',
-  '19n2-pane-filter.js',
-  '19na-board-plan-rich.js',
-  '19na1-board-plan-rich.js',
-  '19na2-board-plan-rich.js',
-  '19na3-board-plan-rich.js',
-  '05-modal.js',
-  '18b-settings.js',
-  '18b1-settings.js',
-  '18b2-settings.js',
-  '18b3-settings.js',
-  '18b4-settings-embedding.js',
-  '08-actions-projects.js',
-  '19a-render-shell.js',
-  '19a1-render-shell.js',
-  '19s-workflow-nav.js',
-  '19wa-writing-calendar.js',
-  '20-render-root.js',
-  '09-actions-notes.js',
-  '09a-note-render.js',
-  '09b-note-colors.js',
-  '11-actions-files.js',
-  '11b-import-panel.js',
-  '12-actions-refs.js',
-  '14-actions-materials.js',
-  '141-actions-materials.js',
-  '142-annotation-excerpt.js',
-  '14a-actions-note-tags.js',
-  '14c-zotero-shots.js',
-  '19d-render-materials.js',
-  '19d1-render-materials.js',
-  '19d2-render-materials.js',
-  '19e-render-library.js',
-  '19e1-render-library.js',
-  '19e2-render-library.js',
-  '19e3-render-library.js',
-  '19g-render-lib-detail.js',
-  '19g1-render-lib-detail.js',
-  '19g2-render-lib-detail.js',
-  '19g21-render-lib-detail.js',
-  '19g3-render-lib-detail.js',
-  '19g4-render-lib-detail.js',
-  '19g5-render-lib-detail.js',
-  '19p-zotero-sync.js',
-  '20e2-book-search-preview.js',
-  '07e-data-location.js',
-  '18-actions-trash.js',
-  '20b-shortcuts.js',
-  '20c-quick-jump.js',
-  '20e-book-search.js',
-  '19m-zotero-picker.js',
-  '19o-source-locate.js',
-  '19w-writing-stats.js',
-  '19zc-material-peek.js',
-  '19zd-reference-peek.js',
-  '19zd1-detail-drawer.js',
-  '19ze-library-chats.js',
-  '19ze1-library-chats.js',
-  '02-dom.js',
-  '03-api.js',
-  '04-state.js',
-  '041-state.js',
-  '04b-revision-core.js',
-  '06-save-queue.js',
-  '07-bootstrap.js',
-  '07d-pane-search.js',
-  '10-actions-open.js',
-  '18d-render-actions.js',
-  '19a5-writing-return.js',
-  '19i-pane-resize.js',
-  '19x-focus-plus.js',
-  '21-mount.js',
-
-]
+const allClientJs = fs.readdirSync(clientDir).filter(f => f.endsWith('.js'))
+const nonStyleClientJs = allClientJs.filter(f => !f.includes('styles'))
 const legacyTrRe = /\btr\(\s*['"][^'"]*[\u4e00-\u9fff][^'"]*['"]/g
-const pilotDirty = PILOT_CLEAN_FILES.map(f => {
+const allDirty = nonStyleClientJs.map(f => {
   const code = fs.readFileSync(path.join(clientDir, f), 'utf8')
   const legacyTr = (code.match(legacyTrRe) || []).filter(x => !x.includes('简体中文'))
   return { file: f, residual: findResidualChineseLiterals(code), legacyTr }
 }).filter(x => x.residual.length > 0 || x.legacyTr.length > 0)
-check('已迁全净业务域文件全量中文字面量与中文原文 tr() 零残留（排除 keywords/nativeName/value 枚举与 includes 参数）',
-  pilotDirty.length === 0, pilotDirty)
-const NO_DOM_PATCH_FILES = [
-  '143-revision-checklist.js',
-  '19ud-text-lint.js',
-  '19ue-inline-lint.js',
-  '19pa-comments.js',
-  '19pa1-comments.js',
-  '17-actions-export.js',
-  '171-actions-export.js',
-  '16-actions-versions.js',
-  '16a-version-compare-view.js',
-  '16b-version-compare.js',
-  '19f-render-history.js',
-  '18c-style-profile.js',
-  '20d-project-overview.js',
-  '15-actions-ai.js',
-  '15e-ai-preview-undo.js',
-  '151-actions-ai.js',
-  '15a-actions-ai-p1.js',
-  '15b-actions-ai-p2.js',
-  '15c-actions-meta-ai.js',
-  '15d-actions-writing-ai.js',
-  '19k-ai-popover.js',
-  '19q-ai-writing.js',
-  '19z-ai-workspace.js',
-  '19z1-ai-workspace.js',
-  '19z2-ai-workspace.js',
-  '19z3-ai-workspace.js',
-  '19z4-ai-workspace.js',
-  '19zh-ai-studio-center.js',
-  '19zf-ai-studio.js',
-  '19v-ai-chat.js',
-  '19v1-ai-chat.js',
-  '19y-ai-tasks.js',
-  '20e2-book-search-preview.js',
-  '07e-data-location.js',
-  '18-actions-trash.js',
-  '20b-shortcuts.js',
-  '20c-quick-jump.js',
-  '20e-book-search.js',
-  '19m-zotero-picker.js',
-  '19o-source-locate.js',
-  '19w-writing-stats.js',
-  '19zc-material-peek.js',
-  '19zd-reference-peek.js',
-  '19zd1-detail-drawer.js',
-  '19ze-library-chats.js',
-  '19ze1-library-chats.js',
-  '02-dom.js',
-  '03-api.js',
-  '04-state.js',
-  '041-state.js',
-  '04b-revision-core.js',
-  '06-save-queue.js',
-  '07-bootstrap.js',
-  '07d-pane-search.js',
-  '10-actions-open.js',
-  '18d-render-actions.js',
-  '19a5-writing-return.js',
-  '19i-pane-resize.js',
-  '19x-focus-plus.js',
-  '21-mount.js',
-  '05-modal.js',
-  '18b3-settings.js',
-  '18b4-settings-embedding.js',
-  '19a-render-shell.js',
-  '19e-render-library.js',
-  '19u1-rich-chapter.js',
-  '19ua1-rich-pops.js',
-  '19ub1-rich-tools.js',
-  '20-render-root.js',
-
-]
-const domPatched = NO_DOM_PATCH_FILES.filter(f => fs.readFileSync(path.join(clientDir, f), 'utf8').includes('applyI18nDom('))
-check('已迁全净业务域文件不调用 applyI18nDom 兜底翻译', domPatched.length === 0, domPatched)
+check('全部非样式客户端文件全量中文字面量与中文原文 tr() 零残留（无白名单豁免）',
+  allDirty.length === 0, allDirty)
+const legacyTokens = allClientJs.filter(f => {
+  const code = fs.readFileSync(path.join(clientDir, f), 'utf8')
+  return code.includes('applyI18nDom(') || code.includes('translateText') || code.includes('wd-no-i18n')
+})
+check('全部客户端文件零 applyI18nDom / translateText / wd-no-i18n 旧补丁痕迹', legacyTokens.length === 0, legacyTokens)
 
 /* 5) 宿主 ctx.locale 桥：attach / active / resolve / 幂等 register / 不调用宿主 setLocale */
 function makeMockHostLocale(initialActive) {
