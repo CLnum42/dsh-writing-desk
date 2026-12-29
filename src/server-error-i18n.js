@@ -1,9 +1,11 @@
-/* 服务端错误响应本地化（请求级、无跨请求可变状态）。
+/* 服务端响应本地化（请求级、无跨请求可变状态）。
  * 客户端 api()/postSse() 发送 x-wd-lang（'zh-CN' | 'en'）。服务端在响应边界按此头下发：
  * - error 字段直接为对应语言的文案（缺省或 zh-CN 保持原中文不动，兼容既有协议与调用方断言）；
  * - 命中目录时附带 errorKey（'err.*' 语义错误 key）供程序分支或后续扩展使用；
+ * - 成功响应里的 warning / warnings / syncRisk / gitRisk 同样按目录换成英文（notice.* 目录），
+ *   字段名与结构完全不变，目录未命中原样回退；
  * - 原有 code 字段（如 OUTLINE_CONFLICT）完全不变。 */
-import { SERVER_ERROR_MESSAGES } from './server-error-messages.js'
+import { SERVER_ERROR_MESSAGES, SERVER_NOTICE_MESSAGES } from './server-error-messages.js'
 
 export function requestLocaleFromHeaders(headers) {
   const raw = headers && typeof headers.get === 'function' ? headers.get('x-wd-lang') : headers && headers['x-wd-lang']
@@ -14,43 +16,104 @@ function escapeRe(s) {
   return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }
 
-const exact = new Map()
-const templates = []
-for (const [key, zh, en] of SERVER_ERROR_MESSAGES) {
-  if (!/\{p\d+\}/.test(zh)) {
-    exact.set(zh, { key, en })
-    continue
+function buildCatalog(rows) {
+  const exact = new Map()
+  const templates = []
+  for (const [key, zh, en] of rows) {
+    if (!/\{p\d+\}/.test(zh)) {
+      exact.set(zh, { key, en })
+      continue
+    }
+    const groupOrder = []
+    let last = 0
+    let src = '^'
+    const re = /\{p(\d+)\}/g
+    let m
+    while ((m = re.exec(zh))) {
+      src += escapeRe(zh.slice(last, m.index))
+      groupOrder.push(Number(m[1]))
+      const rest = zh.slice(re.lastIndex)
+      src += rest.length === 0 ? '([\\s\\S]+)' : '([\\s\\S]+?)'
+      last = re.lastIndex
+    }
+    src += escapeRe(zh.slice(last)) + '$'
+    templates.push({ key, en, re: new RegExp(src), groupOrder, weight: src.length })
   }
-  const groupOrder = []
-  let last = 0
-  let src = '^'
-  const re = /\{p(\d+)\}/g
-  let m
-  while ((m = re.exec(zh))) {
-    src += escapeRe(zh.slice(last, m.index))
-    groupOrder.push(Number(m[1]))
-    const rest = zh.slice(re.lastIndex)
-    src += rest.length === 0 ? '([\\s\\S]+)' : '([\\s\\S]+?)'
-    last = re.lastIndex
+  templates.sort((a, b) => b.weight - a.weight)
+  return {
+    match(message) {
+      const text = String(message == null ? '' : message)
+      if (!text) return null
+      const ex = exact.get(text)
+      if (ex) return { key: ex.key, en: ex.en, params: null }
+      for (const t of templates) {
+        const m = t.re.exec(text)
+        if (!m) continue
+        const params = {}
+        for (let i = 0; i < t.groupOrder.length; i++) params['p' + t.groupOrder[i]] = m[i + 1]
+        return { key: t.key, en: t.en, params }
+      }
+      return null
+    },
   }
-  src += escapeRe(zh.slice(last)) + '$'
-  templates.push({ key, en, re: new RegExp(src), groupOrder, weight: src.length })
 }
-templates.sort((a, b) => b.weight - a.weight)
+
+const errorCatalog = buildCatalog(SERVER_ERROR_MESSAGES)
+const noticeCatalog = buildCatalog(SERVER_NOTICE_MESSAGES)
+
+/** 占位符里可能嵌着另一条服务端文案（如风险提示、底层报错），先各自换成英文再拼进外层模板。 */
+function localizedParam(value) {
+  const hit = errorCatalog.match(value) || noticeCatalog.match(value)
+  return hit ? hit.en : value
+}
+
+function fillTemplate(template, params) {
+  let out = template
+  for (const [k, v] of Object.entries(params || {})) out = out.split('{' + k + '}').join(localizedParam(v))
+  return out
+}
 
 function matchEntry(message) {
-  const ex = exact.get(message)
-  if (ex) return { key: ex.key, en: ex.en, params: null }
-  for (const t of templates) {
-    const m = t.re.exec(message)
-    if (!m) continue
-    const params = {}
-    for (let i = 0; i < t.groupOrder.length; i++) params['p' + t.groupOrder[i]] = m[i + 1]
-    let out = t.en
-    for (const [k, v] of Object.entries(params)) out = out.split('{' + k + '}').join(v)
-    return { key: t.key, en: out, params }
+  const hit = errorCatalog.match(message)
+  if (!hit) return null
+  if (!hit.params) return { key: hit.key, en: hit.en, params: null }
+  return { key: hit.key, en: fillTemplate(hit.en, hit.params), params: hit.params }
+}
+
+/** 本地化单条服务端提示（成功响应里的 warning/warnings/syncRisk/gitRisk）；未命中保留原文。 */
+export function localizeServerNoticeText(text, lang) {
+  const source = String(text == null ? '' : text)
+  if (lang !== 'en' || !source) return source
+  const hit = noticeCatalog.match(source)
+  return hit ? fillTemplate(hit.en, hit.params) : source
+}
+
+/** 本地化成功响应里的提示字段，只改文本、不动结构与其他字段。 */
+export function localizeServerNoticePayload(payload, lang) {
+  if (lang !== 'en' || !payload || typeof payload !== 'object') return payload
+  let next = payload
+  for (const field of ['warning', 'syncRisk', 'gitRisk']) {
+    const value = next[field]
+    if (typeof value !== 'string' || !value) continue
+    const localized = localizeServerNoticeText(value, lang)
+    if (localized === value) continue
+    if (next === payload) next = { ...payload }
+    next[field] = localized
   }
-  return null
+  if (Array.isArray(next.warnings) && next.warnings.length) {
+    let changed = false
+    const items = next.warnings.map(w => {
+      if (typeof w !== 'string') return w
+      const localized = localizeServerNoticeText(w, lang)
+      if (localized !== w) changed = true
+      return localized
+    })
+    if (changed) {
+      if (next === payload) next = { ...payload }
+      next.warnings = items
+    }
+  }
+  return next
 }
 
 /** 本地化服务端错误消息；zh-CN 或目录未命中时保留原文。 */

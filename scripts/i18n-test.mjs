@@ -8,8 +8,9 @@ import {
   I18N_LOCALES, normalizeLocale, setLocale, getLocale, isEnglish,
   registerLocaleMessages, t, consumeI18nMissing, i18nMissingKeys,
 } from '../src/shared/i18n.js'
-import { localizeServerErrorMessage, localizeServerErrorPayload, localizeSseErrorFrame, requestLocaleFromHeaders } from '../src/server-error-i18n.js'
-import { SERVER_ERROR_MESSAGES } from '../src/server-error-messages.js'
+import { localizeServerErrorMessage, localizeServerErrorPayload, localizeServerNoticePayload, localizeServerNoticeText, localizeSseErrorFrame, requestLocaleFromHeaders } from '../src/server-error-i18n.js'
+import { SERVER_ERROR_MESSAGES, SERVER_NOTICE_MESSAGES } from '../src/server-error-messages.js'
+import { sendJson } from '../src/http.js'
 import { AI_CHAT_QUICK_PROMPTS, ASSISTANT_DEFAULT_SESSION_TITLE, buildAssistantReviewReportArtifactTitle, buildAssistantSectionPlanArtifactTitle, buildAssistantDrawerNoteTitle, formatAssistantAnswerNoteContent, buildAssistantChatRevisionInstruction } from '../src/shared/assistant-prompts.js'
 import { AIW_NO_CITE_INSTRUCTION, writingAiAction } from '../src/shared/writing-ai-actions.js'
 import { buildSectionAuditRevisionInstruction } from '../src/shared/ai-revision-prompts.js'
@@ -152,6 +153,38 @@ check('请求语言与服务端错误本地化：api / postSse 携带 x-wd-lang�
   }
   const outlineTermsEn = ['还没有提纲可以检查', '项目还没有章节提纲：先到「提纲」里建立章节', '提纲已在其他地方被修改，请刷新项目后再导入'].map(m => localizeServerErrorMessage(m, 'en'))
   if (outlineTermsEn.some(r => !r.errorKey || /[\u4e00-\u9fff]/.test(r.error)) || outlineTermsEn[0].error !== 'No outline to check yet') return false
+  // 成功响应里的提示（warning / warnings / syncRisk / gitRisk）同样按目录换英文，用户自己的文字不动
+  const noticeKeys = new Set()
+  for (const [k, z, en] of SERVER_NOTICE_MESSAGES) {
+    if (!/^notice\.[a-z][A-Za-z0-9]*$/.test(k) || noticeKeys.has(k) || /[\u4e00-\u9fff]/.test(en)) return false
+    noticeKeys.add(k)
+    if ((z.match(/\{p\d+\}/g) || []).sort().join(',') !== (en.match(/\{p\d+\}/g) || []).sort().join(',')) return false
+  }
+  const auditNotice = localizeServerNoticePayload({ warnings: ['第「第三章」局部扫描失败：模型调用超时'], coverage: { chapters: 3 } }, 'en')
+  if (auditNotice.warnings[0] !== 'Local scan of chapter "第三章" failed: 模型调用超时' || auditNotice.coverage.chapters !== 3) return false
+  const createNotice = localizeServerNoticePayload({ id: 'p1', warning: '项目已创建，但同步文献失败：Zotero 未连接' }, 'en')
+  if (createNotice.warning !== 'Project created, but reference sync failed: Zotero 未连接' || createNotice.id !== 'p1') return false
+  const syncNotice = localizeServerNoticePayload({ syncRisk: '该位置位于Dropbox同步范围内，多台电脑同时打开会产生冲突副本，云端「优化存储」还可能让程序误判文件缺失', gitRisk: '此目录由其他 Git 仓库管理，写作台 Git 云备份可能与其互相干扰（不会自动改动）' }, 'en')
+  if (/[\u4e00-\u9fff]/.test(syncNotice.syncRisk) || /[\u4e00-\u9fff]/.test(syncNotice.gitRisk)) return false
+  const syncRiskEnMismatch = localizeServerNoticeText('该位置位于 macOS「文稿」目录，若开启了 iCloud 桌面与文稿同步可能产生冲突副本或占位文件', 'en')
+  if (/[\u4e00-\u9fff]/.test(syncRiskEnMismatch) || !/Documents/.test(syncRiskEnMismatch)) return false
+  if (localizeServerNoticePayload({ warning: '项目已创建，但同步文献失败：x' }, 'zh-CN').warning !== '项目已创建，但同步文献失败：x') return false
+  if (localizeServerNoticePayload({ warnings: ['我自己写的笔记内容，不该被翻译'] }, 'en').warnings[0] !== '我自己写的笔记内容，不该被翻译') return false
+  // 风险提示嵌在 409 报错占位符里时，内层也要换成英文
+  const nestedError = localizeServerErrorMessage('所选位置有同步风险：该位置位于OneDrive同步范围内，多台电脑同时打开会产生冲突副本，云端「优化存储」还可能让程序误判文件缺失。确认仍要继续吗？', 'en')
+  if (!nestedError.errorKey || /[\u4e00-\u9fff]/.test(nestedError.error) || !/sync risks/i.test(nestedError.error)) return false
+  // sendJson 接线：200 响应里的提示也随 x-wd-lang 换英文，错误体照旧走错误目录
+  const fakeRes = (locale) => ({ writableEnded: false, __wdLocale: locale, writeHead() {}, end(body) { this.body = body } })
+  const okRes = fakeRes('en')
+  sendJson(okRes, 200, { id: 'p1', warning: '项目已创建，但同步文献失败：Zotero 未连接' })
+  if (JSON.parse(okRes.body).warning !== 'Project created, but reference sync failed: Zotero 未连接') return false
+  const zhRes = fakeRes('zh-CN')
+  sendJson(zhRes, 200, { warning: '项目已创建，但同步文献失败：Zotero 未连接' })
+  if (JSON.parse(zhRes.body).warning !== '项目已创建，但同步文献失败：Zotero 未连接') return false
+  const errRes = fakeRes('en')
+  sendJson(errRes, 409, { error: '项目不存在', code: 'PROJECT_NOT_FOUND' })
+  const errBody = JSON.parse(errRes.body)
+  if (errBody.error !== 'Project does not exist' || errBody.code !== 'PROJECT_NOT_FOUND' || !errBody.errorKey) return false
   return localizeServerErrorMessage('某外部服务返回的未收录消息', 'en').error === '某外部服务返回的未收录消息'
 })())
 

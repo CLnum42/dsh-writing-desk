@@ -1,4 +1,4 @@
-import { localizeServerErrorPayload } from './server-error-i18n.js'
+import { localizeServerErrorPayload, localizeServerNoticePayload } from './server-error-i18n.js'
 
 const MAX_BODY_BYTES = 40 * 1024 * 1024
 
@@ -12,7 +12,12 @@ export class HttpError extends Error {
 
 export function sendJson(res, status, payload) {
   if (res.writableEnded) return
-  const data = status >= 400 && res.__wdLocale === 'en' ? localizeServerErrorPayload(payload, 'en') : payload
+  let data = payload
+  if (res.__wdLocale === 'en') {
+    // 成功响应里的提示（warning / warnings / syncRisk / gitRisk）也按目录换英文；结构与字段名不变。
+    data = localizeServerNoticePayload(data, 'en')
+    if (status >= 400) data = localizeServerErrorPayload(data, 'en')
+  }
   const body = JSON.stringify(data)
   res.writeHead(status, {
     'content-type': 'application/json; charset=utf-8',

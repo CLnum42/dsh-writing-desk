@@ -310,3 +310,22 @@ export const SERVER_ERROR_MESSAGES = [
   ["err.projectDirectoryDoesNotExist", "项目目录不存在或已被移出", "Project directory does not exist or has been moved out"],
   ["err.projectHasNoChapterOutline", "项目还没有章节提纲：先到「提纲」里建立章节", "Project has no chapter outline yet: create chapters in Outline first"],
 ]
+
+/* 服务端「非报错」提示文案目录（成功响应里的 warning / warnings / syncRisk / gitRisk）。
+ * 与错误目录分开：这些文案出现在 200 响应里，只按 x-wd-lang 在响应边界换成英文，不影响任何字段结构。
+ * 目录未命中的字符串原样保留（用户自己的文字永远不会命中这些整句模板）。 */
+export const SERVER_NOTICE_MESSAGES = [
+  ["notice.chapterLocalScanFailed", "第「{p1}」局部扫描失败：{p2}", "Local scan of chapter \"{p1}\" failed: {p2}"],
+  ["notice.crossChapterCheckFailed", "跨章一致性检查失败：{p1}", "Cross-chapter consistency check failed: {p1}"],
+  ["notice.projectCreatedButReferenceSyncFailed", "项目已创建，但同步文献失败：{p1}", "Project created, but reference sync failed: {p1}"],
+  ["notice.dataFolderInICloudDesktopDocuments", "该位置位于iCloud 云盘（「桌面与文稿」同步）同步范围内，多台电脑同时打开会产生冲突副本，云端「优化存储」还可能让程序误判文件缺失", "This location is inside iCloud Drive (Desktop & Documents): opening it on two Macs at once creates conflicted copies, and iCloud \"Optimize Storage\" can make the app treat files as missing"],
+  ["notice.dataFolderInICloudDrive", "该位置位于iCloud 云盘同步范围内，多台电脑同时打开会产生冲突副本，云端「优化存储」还可能让程序误判文件缺失", "This location is inside iCloud Drive: opening it on two Macs at once creates conflicted copies, and iCloud \"Optimize Storage\" can make the app treat files as missing"],
+  ["notice.dataFolderInOneDrive", "该位置位于OneDrive同步范围内，多台电脑同时打开会产生冲突副本，云端「优化存储」还可能让程序误判文件缺失", "This location is inside OneDrive: opening it on two machines at once creates conflicted copies, and cloud \"optimize storage\" can make the app treat files as missing"],
+  ["notice.dataFolderInDropbox", "该位置位于Dropbox同步范围内，多台电脑同时打开会产生冲突副本，云端「优化存储」还可能让程序误判文件缺失", "This location is inside Dropbox: opening it on two machines at once creates conflicted copies, and cloud \"optimize storage\" can make the app treat files as missing"],
+  ["notice.dataFolderInBaiduNetdisk", "该位置位于百度网盘同步范围内，多台电脑同时打开会产生冲突副本，云端「优化存储」还可能让程序误判文件缺失", "This location is inside Baidu Netdisk: opening it on two machines at once creates conflicted copies, and cloud \"optimize storage\" can make the app treat files as missing"],
+  ["notice.dataFolderInNutstore", "该位置位于坚果云同步范围内，多台电脑同时打开会产生冲突副本，云端「优化存储」还可能让程序误判文件缺失", "This location is inside Nutstore: opening it on two machines at once creates conflicted copies, and cloud \"optimize storage\" can make the app treat files as missing"],
+  ["notice.dataFolderInGoogleDrive", "该位置位于Google Drive同步范围内，多台电脑同时打开会产生冲突副本，云端「优化存储」还可能让程序误判文件缺失", "This location is inside Google Drive: opening it on two machines at once creates conflicted copies, and cloud \"optimize storage\" can make the app treat files as missing"],
+  ["notice.dataFolderOnMacDesktop", "该位置位于 macOS「桌面」目录，若开启了 iCloud 桌面与文稿同步可能产生冲突副本或占位文件", "This location is on the macOS Desktop: with iCloud Desktop & Documents enabled it can produce conflicted copies or placeholder files"],
+  ["notice.dataFolderOnMacDocuments", "该位置位于 macOS「文稿」目录，若开启了 iCloud 桌面与文稿同步可能产生冲突副本或占位文件", "This location is in the macOS Documents folder: with iCloud Desktop & Documents enabled it can produce conflicted copies or placeholder files"],
+  ["notice.dataFolderOwnedByOtherGitRepo", "此目录由其他 Git 仓库管理，写作台 Git 云备份可能与其互相干扰（不会自动改动）", "This folder is managed by another Git repository; Writing Desk Git backup may interfere with it (nothing is changed automatically)"],
+]
