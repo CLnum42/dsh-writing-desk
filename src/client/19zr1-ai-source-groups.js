@@ -104,19 +104,19 @@ function assistantSourceBuildGroups(session) {
     if (src && src.kind === 'zotero-note' && src.itemKey) {
       key = 'zotero:' + String(src.itemKey)
       const ref = refByKey.get(String(src.itemKey))
-      label = (ref && (String(ref.shortTitle || '').trim() || String(ref.title || '').trim())) || assistantSourceStripNoteSuffix(n.title) || '未命名文献'
+      label = (ref && (String(ref.shortTitle || '').trim() || String(ref.title || '').trim())) || assistantSourceStripNoteSuffix(n.title) || tr('lib.material.untitledReference')
       kind = 'zotero'
     } else if (src && src.kind === 'file-block' && src.fileId) {
       key = 'file:' + String(src.fileId)
-      label = assistantSourceFileNameBase(src.fileName) || assistantSourceStripNoteSuffix(n.title) || '未命名文件'
+      label = assistantSourceFileNameBase(src.fileName) || assistantSourceStripNoteSuffix(n.title) || tr('aiSrc.unnamedFile')
       kind = 'file'
     } else if (src && src.kind === 'image-file' && src.fileId) {
       key = 'image:' + String(src.fileId)
-      label = String(n.title || '').trim() || assistantSourceFileNameBase(src.fileName) || '图片笔记'
+      label = String(n.title || '').trim() || assistantSourceFileNameBase(src.fileName) || tr('lib.noteSource.imageNote')
       kind = 'image'
     } else {
       key = 'note:' + String(n.id)
-      label = String(n.title || '').trim() || assistantSourceMarkdownTitle(n) || '未命名笔记'
+      label = String(n.title || '').trim() || assistantSourceMarkdownTitle(n) || tr('outline.untitledNote')
       kind = 'note'
     }
     let g = groupMap.get(key)
@@ -145,13 +145,13 @@ function assistantSourceBuildGroups(session) {
       else if (src && src.kind === 'file-block') {
         const m = String(n.title || '').match(/段\s*(\d+)/u)
         const num = m ? m[1] : (Number.isFinite(Number(src.blockIndex)) ? String(Number(src.blockIndex)) : '')
-        title = src.heading ? assistantSourceCleanInline(src.heading) : (num ? `段 ${num}` : assistantSourceMarkdownTitle(n) || '笔记')
+        title = src.heading ? assistantSourceCleanInline(src.heading) : (num ? tr('aiSrc.paragraph', { num: (num) }) : assistantSourceMarkdownTitle(n) || tr('aiw.kindNote'))
       } else {
         const head = assistantSourceMarkdownTitle(n)
         const stripped = assistantSourceStripNoteSuffix(n.title)
-        title = (head && head !== g.label) ? head : (stripped && stripped !== g.label ? stripped : (snippet || '笔记'))
+        title = (head && head !== g.label) ? head : (stripped && stripped !== g.label ? stripped : (snippet || tr('aiw.kindNote')))
       }
-      title = assistantSourceClip(title || '笔记', 60)
+      title = assistantSourceClip(title || tr('aiw.kindNote'), 60)
       const tags = Array.isArray(n.tags) ? n.tags.filter(Boolean).map(t => '#' + String(t)) : []
       const sub = [...tags.slice(0, 2), fullSnippet].filter(Boolean).join(' · ').slice(0, 180)
       items.push({

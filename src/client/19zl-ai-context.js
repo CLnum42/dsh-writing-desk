@@ -20,8 +20,8 @@
       const sourceId = String(ref.sourceId || ref.id || '')
       const excerpt = String(ref.quote || ref.excerpt || ref.text || '').replace(/[ \t]+\n/g, '\n').trim().slice(0, ASSISTANT_ATTACHMENT_CHARS)
       if (!sourceType || !sourceId || !excerpt) return null
-      const title = String(ref.title || (typeof assistantScopeResolveItem === 'function' ? assistantScopeResolveItem(sourceType, sourceId) : '') || '选中片段').slice(0, 300)
-      const locator = String(ref.locator || ref.loc || ref.pageLabel || '引用摘录').slice(0, 160)
+      const title = String(ref.title || (typeof assistantScopeResolveItem === 'function' ? assistantScopeResolveItem(sourceType, sourceId) : '') || tr('aiSrc.selectedExcerpt')).slice(0, 300)
+      const locator = String(ref.locator || ref.loc || ref.pageLabel || ASSISTANT_LOCATOR_EXCERPT_DEFAULT).slice(0, 160)
       return { sourceType, sourceId, title, locator, excerpt }
     }
 
@@ -31,30 +31,30 @@
       const norm = {
         sourceType: String(att.sourceType),
         sourceId: String(att.sourceId),
-        title: String(att.title || '选中片段').slice(0, 300),
-        locator: String(att.locator || '仅这一轮').slice(0, 160),
+        title: String(att.title || tr('aiSrc.selectedExcerpt')).slice(0, 300),
+        locator: String(att.locator || ASSISTANT_LOCATOR_ATTACH_DEFAULT).slice(0, 160),
         excerpt: String(att.excerpt || '').trim().slice(0, ASSISTANT_ATTACHMENT_CHARS),
       }
       const list = Array.isArray(st.attachments) ? st.attachments.slice() : []
       if (list.some(x => assistantAttachmentKey(x) === assistantAttachmentKey(norm))) {
-        if (!opts.quiet) toast('这条材料已在「仅这一轮」里', 'warn')
+        if (!opts.quiet) toast(tr('aiSrc.materialIsAlreadyTurnOnly'), 'warn')
         return false
       }
       if (list.length >= ASSISTANT_ATTACHMENT_LIMIT) {
-        toast(`「仅这一轮」最多 ${ASSISTANT_ATTACHMENT_LIMIT} 条，其余请加入范围`, 'warn')
+        toast(tr('aiSrc.turnOnlyAllowsUpItems', { ASSISTANT_ATTACHMENT_LIMIT: (ASSISTANT_ATTACHMENT_LIMIT) }), 'warn')
         return false
       }
       list.push(norm)
       st.attachments = list
       st.scopePreview = null
-      if (!opts.quiet) toast('已加入「仅这一轮」：下一轮提问固定送入，发送后清空')
+      if (!opts.quiet) toast(tr('aiSrc.addedTurnOnlyAlwaysSent'))
       assistantScopeSchedulePreview(assistantV2ActiveSession(), 150)
       return true
     }
 
     function assistantAttachmentAddRef(ref) {
       const att = assistantAttachmentFromRef(ref)
-      if (!att) { toast('这条引用没有摘录文本：可用「加入范围」把整篇设为按问题查找或每轮都读', 'warn'); return false }
+      if (!att) { toast(tr('aiSrc.referenceHasNoExcerptText'), 'warn'); return false }
       return assistantAttachmentAdd(att)
     }
 
@@ -85,16 +85,16 @@
     function assistantAttachmentChipsNode() {
       const list = Array.isArray(assistantV2State.attachments) ? assistantV2State.attachments : []
       if (!list.length) return null
-      return h('div', { class: 'wd-aw-chips', dataset: { awChips: '1' }, 'aria-label': '仅这一轮' },
-        h('span', { class: 'wd-aw-chips-lead' }, '仅这一轮'),
+      return h('div', { class: 'wd-aw-chips', dataset: { awChips: '1' }, 'aria-label': tr('aiSrc.turnOnly') },
+        h('span', { class: 'wd-aw-chips-lead' }, tr('aiSrc.turnOnly')),
         ...list.map((a, i) => {
           const label = `${a.title || '片段'}${a.locator ? ' · ' + a.locator : ''}`
-          return h('span', { class: 'wd-aw-chip', title: `${label}\n下一条问题固定送入（最多 ${ASSISTANT_ATTACHMENT_LIMIT} 条），发送后清空`, dataset: { awChip: String(i) } },
-            h('span', { class: 'wd-aw-chip-tag' }, '仅这一轮'),
+          return h('span', { class: 'wd-aw-chip', title: tr('aiSrc.alwaysSentNextQuestionUp', { label: (label), ASSISTANT_ATTACHMENT_LIMIT: (ASSISTANT_ATTACHMENT_LIMIT) }), dataset: { awChip: String(i) } },
+            h('span', { class: 'wd-aw-chip-tag' }, tr('aiSrc.turnOnly')),
             h('span', { class: 'wd-aw-chip-t' }, label),
             h('button', {
-              class: 'wd-aw-chip-x', type: 'button', title: '移除这条仅这一轮的素材', dataset: { awChipRemove: String(i) },
-              'aria-label': '移除 ' + label,
+              class: 'wd-aw-chip-x', type: 'button', title: tr('aiSrc.removeTurnOnlyItem'), dataset: { awChipRemove: String(i) },
+              'aria-label': tr('aiSrc.remove', { label: (label) }),
               onClick: e => { if (e && e.stopPropagation) e.stopPropagation(); assistantAttachmentRemoveAt(i) },
             }, '×'))
         }))
@@ -102,7 +102,7 @@
 
     /* ── 选择器本地候选与锚点 / 关闭（选择器本体在 19zm） ── */
 
-    function assistantPickerKindLabel(kind) { return ASSISTANT_SCOPE_KIND_LABELS[kind] || '素材' }
+    function assistantPickerKindLabel(kind) { return ASSISTANT_SCOPE_KIND_LABEL_KEYS[kind] ? tr(ASSISTANT_SCOPE_KIND_LABEL_KEYS[kind]) : tr('aiScope.kindMaterial') }
 
     function assistantPickerDrillable(kind) { return kind === 'note' || kind === 'annotation' || kind === 'chapter' || kind === 'plan' || kind === 'chat' }
 
@@ -115,7 +115,7 @@
     function assistantPickerChatCandidates() {
       if (appPref('aiRetainChats', true) === false) return []
       const list = (assistantV2State.workspace && Array.isArray(assistantV2State.workspace.sessions)) ? assistantV2State.workspace.sessions : []
-      return list.filter(s => s && s.id).map(s => ({ kind: 'chat', id: String(s.id), title: String(s.title || '新对话'), hint: '历史对话' }))
+      return list.filter(s => s && s.id).map(s => ({ kind: 'chat', id: String(s.id), title: String(s.title || tr('lib.material.newChat')), hint: tr('aiRef.pastChat') }))
     }
 
     function assistantPickerAllLocal() {
@@ -124,7 +124,7 @@
         const kind = String(x.sourceType || '')
         const meta = assistantMaterialClientMeta(kind, x.sourceId).meta
         out.push({
-          kind, id: String(x.sourceId), title: String(x.title || '未命名'), hint: String(x.hint || ''),
+          kind, id: String(x.sourceId), title: String(x.title || tr('export.untitled')), hint: String(x.hint || ''),
           ...(meta && meta.ocrNoise ? { ocrNoise: true } : {}),
           ...(meta && meta.duplicateRef ? { duplicateRef: true } : {}),
           ...(meta && meta.sourceKind ? { sourceKind: meta.sourceKind } : {}),
@@ -158,38 +158,38 @@
         seen.add(key)
         const meta = assistantMaterialClientMeta(kind, sid).meta
         out.push({
-          kind, id: sid, title: String(title || '未命名'), hint: hint || '', tag: tag || '', snippet: String(snippet || ''),
+          kind, id: sid, title: String(title || tr('export.untitled')), hint: hint || '', tag: tag || '', snippet: String(snippet || ''),
           ...(meta && meta.ocrNoise ? { ocrNoise: true } : {}),
           ...(meta && meta.duplicateRef ? { duplicateRef: true } : {}),
         })
       }
       for (const it of assistantScopeOfSession(session).items) {
         const title = assistantScopeResolveItem(it.kind, it.id, it.title)
-        push(it.kind, it.id, title, it.loc ? `已在范围 · 选段：${String((it.loc && it.loc.label) || '已选')}` : `已在范围 · ${it.role === 'read' ? '每轮都读' : '按问题查找'}`, '已在范围')
+        push(it.kind, it.id, title, it.loc ? tr('aiSrc.scopeExcerpt', { v1: (String((it.loc && it.loc.label) || tr('aiScope.selected'))) }) : tr('aiSrc.inScope', { v1: (it.role === 'read' ? tr('aiScope.alwaysRead') : tr('aiScope.findByQuestion')) }), tr('aiSrc.inScope2'))
       }
       const curCh = String(S.ui.selectedChapterId || '')
       if (curCh) {
         const hit = findChapter(S.data.outline || [], curCh)
         const node = hit && hit.node
         if (node) {
-          const name = assistantScopeResolveItem('chapter', curCh).replace(/^已删除的正文$/, '当前章节')
-          if (String(node.draft || '').trim()) push('chapter', curCh, name, '正在写 · 章节正文', '在写')
-          if (String(node.plan || '').trim() || (node.planDoc && node.planDoc.type === 'doc')) push('plan', curCh, '规划 · ' + name, '在写章节的规划', '在写')
+          const rawChName = assistantScopeResolveItem('chapter', curCh), name = rawChName === tr('aiScope.deletedBody') ? tr('aiScope.currentChapter') : rawChName
+          if (String(node.draft || '').trim()) push('chapter', curCh, name, tr('aiSrc.writingNowChapterBody'), tr('awsp.writing'))
+          if (String(node.plan || '').trim() || (node.planDoc && node.planDoc.type === 'doc')) push('plan', curCh, tr('aiSrc.plan', { name: (name) }), tr('aiSrc.planSectionBeingWritten'), tr('awsp.writing'))
           const linked = Array.isArray(node.noteIds) ? node.noteIds.map(String) : []
           for (const nid of linked) {
             const target = assistantScopeNormalizeTarget('note', nid)
             const n = (S.data.notes || []).find(x => x && String(x.id) === target.id)
             if (!n || !assistantSourceNoteEligible(n)) continue
             const snip = notePreviewPlain(n).slice(0, 44)
-            push('note', n.id, assistantScopeResolveItem('note', n.id), `挂接在「${name}」`, '挂接', snip)
+            push('note', n.id, assistantScopeResolveItem('note', n.id), tr('aiSrc.linkedIn', { name: (name) }), tr('aiSrc.linked'), snip)
           }
         }
       }
       const obj = assistantV2State.object && typeof assistantV2State.object === 'object' ? assistantV2State.object : null
       if (obj && obj.targetId) {
         const t = String(obj.targetId)
-        if (['chapter', 'subtree', 'selection', 'plan'].includes(obj.kind)) push('chapter', t, assistantScopeResolveItem('chapter', t), '本轮对象', '对象')
-        else if (obj.kind === 'note') push('note', t, assistantScopeResolveItem('note', t), '本轮对象', '对象')
+        if (['chapter', 'subtree', 'selection', 'plan'].includes(obj.kind)) push('chapter', t, assistantScopeResolveItem('chapter', t), tr('aiSrc.currentObject'), tr('awsp.objKindGeneric'))
+        else if (obj.kind === 'note') push('note', t, assistantScopeResolveItem('note', t), tr('aiSrc.currentObject'), tr('awsp.objKindGeneric'))
       }
       const recentNotes = (S.data.notes || []).filter(n => n && n.id)
         .slice().sort((a, b) => (Date.parse(b.updatedAt || 0) || 0) - (Date.parse(a.updatedAt || 0) || 0))
@@ -198,7 +198,7 @@
         const isAnn = n.kind === 'zotero-annotation'
         const k = isAnn ? 'annotation' : 'note'
         const snip = notePreviewPlain(n).slice(0, 44)
-        push(k, n.id, assistantScopeResolveItem(k, n.id), isAnn ? '最近更新 · 批注' : '最近更新', '最近', snip)
+        push(k, n.id, assistantScopeResolveItem(k, n.id), isAnn ? tr('aiSrc.recentlyUpdatedAnnotation') : tr('lib.library.recentlyUpdated'), tr('aiSrc.recent'), snip)
       }
       return out.slice(0, 14)
     }
@@ -328,7 +328,7 @@
       const kind = ref && ref.sourceType
       if (kind === 'note' || kind === 'annotation') {
         t = t.replace(/\s*Referred in\s+[\s\S]*$/, ' ')
-          .replace(/\[图片批注(?:\s*·\s*p\.([^\]]+))?\]/g, (m, pg) => pg ? `〔图片 p.${pg}〕` : '〔图片批注〕')
+          .replace(/\[图片批注(?:\s*·\s*p\.([^\]]+))?\]/g, (m, pg) => pg ? tr('aiSrc.imageP', { pg: (pg) }) : tr('aiSrc.imageAnnotation'))
           .replace(/📍\s*引自[:：]?\s*/g, '')
           .replace(/[（(][^()（）]{0,90}?(?:19|20)\d{2}[a-z]?,\s*pp?\.\s*[\d\-–—]+[^()（）]{0,24}[)）]/g, ' ')
       }
@@ -338,8 +338,8 @@
     /** 预检行上的质量徽标：OCR 可能有识别错误；文献标题疑似重复。 */
     function assistantQualityBadgesNode(meta) {
       const nodes = []
-      if (meta && meta.ocrNoise) nodes.push(h('span', { class: 'wd-aw-qbadge is-ocr', title: '来自 OCR 文本，可能有识别错误；引用时会保留原文并提醒核对' }, 'OCR'))
-      if (meta && meta.duplicateRef) nodes.push(h('span', { class: 'wd-aw-qbadge is-dup', title: '有另一条文献标题相同；已用年份 / 作者 / 摘要首句区分，不自动合并' }, '疑似重复'))
+      if (meta && meta.ocrNoise) nodes.push(h('span', { class: 'wd-aw-qbadge is-ocr', title: tr('aiSrc.fromOCRTextMayContain') }, 'OCR'))
+      if (meta && meta.duplicateRef) nodes.push(h('span', { class: 'wd-aw-qbadge is-dup', title: tr('aiSrc.anotherReferenceHasSameTitle') }, tr('aiSrc.possibleDuplicate')))
       return nodes
     }
 
@@ -349,34 +349,34 @@
       const pv = st.scopePreview
       const key = assistantScopeViewKey(session)
       if (!pv || pv.key !== key) {
-        return h('div', { class: 'wd-aw-scope-pre', dataset: { awPreflight: 'loading' }, role: 'status' }, '正在预检这一轮会送入模型的内容…')
+        return h('div', { class: 'wd-aw-scope-pre', dataset: { awPreflight: 'loading' }, role: 'status' }, tr('aiSrc.preflightingWhatWillBeSent'))
       }
       if (pv.error) {
         return h('div', { class: 'wd-aw-scope-pre is-warn', dataset: { awPreflight: 'error' } },
-          h('span', null, '预检失败：' + pv.error),
-          h('button', { class: 'wd-aw-mini-btn', type: 'button', onClick: () => assistantScopePreviewRetry() }, '重试'))
+          h('span', null, tr('aiSrc.preflightFailed', { error: (pv.error) })),
+          h('button', { class: 'wd-aw-mini-btn', type: 'button', onClick: () => assistantScopePreviewRetry() }, tr('ai.retry')))
       }
       const d = pv.data
-      if (!d || !d.totals || !d.budget) return h('div', { class: 'wd-aw-scope-pre', dataset: { awPreflight: 'empty' } }, '暂时没有可预检的内容。')
+      if (!d || !d.totals || !d.budget) return h('div', { class: 'wd-aw-scope-pre', dataset: { awPreflight: 'empty' } }, tr('aiSrc.nothingPreflightRightNow'))
       const t = d.totals
       const warn = !!t.overBudget || (Array.isArray(d.warnings) && d.warnings.length > 0)
       const rows = []
       const atts = Array.isArray(d.attachments) ? d.attachments : []
       if (atts.length) {
-        rows.push(h('div', { class: 'wd-aw-ref-group' }, `仅这一轮 · ${atts.length} 条`))
+        rows.push(h('div', { class: 'wd-aw-ref-group' }, tr('aiSrc.turnOnly2', { n: (atts.length) })))
         for (const a of atts) {
           rows.push(h('div', { class: 'wd-aw-scope-pre-row', dataset: { awPreAttach: `${a.sourceType}|${a.sourceId}` } },
-            h('span', { class: 'wd-aw-ref-kind' }, '仅这一轮'),
+            h('span', { class: 'wd-aw-ref-kind' }, tr('aiSrc.turnOnly')),
             h('span', { class: 'wd-aw-scope-pre-t' }, `${a.title || '片段'}${a.locator ? ' · ' + a.locator : ''}`),
-            h('span', { class: 'wd-aw-scope-pre-n' }, `${a.chars} 字${a.truncated ? '（已截）' : ''}`)))
+            h('span', { class: 'wd-aw-scope-pre-n' }, tr('aiSrc.chars', { n: (a.chars), v2: (a.truncated ? tr('aiScope.truncated') : '') }))))
         }
       }
       const items = Array.isArray(d.items) ? d.items : []
       const readItems = items.filter(it => it.role === 'read')
       const readMeta = (it, label) => {
-        const meta = it.stale ? '定位失效（已跳过）' : it.empty ? '没有可读内容（已跳过）'
-          : label === 'read' ? `送 ${it.plannedSegments} 段 · ${it.plannedChars} 字${it.truncated ? `（原文 ${it.sourceChars} 字，超出单条上限）` : ''}`
-          : `${it.poolChunks} 段可查`
+        const meta = it.stale ? tr('aiSrc.locatorStaleSkipped') : it.empty ? tr('aiSrc.noReadableContentSkipped')
+          : label === 'read' ? tr('aiSrc.sendSegmentsChars', { plannedSegments: (it.plannedSegments), plannedChars: (it.plannedChars), v3: (it.truncated ? tr('aiScope.sourceCharsExceedsPerItem', { sourceChars: (it.sourceChars) }) : '') })
+          : tr('aiSrc.searchable', { poolChunks: (it.poolChunks) })
         return h('div', { class: 'wd-aw-scope-pre-row' + (it.stale || it.empty ? ' is-warn' : ''), dataset: { awPreItem: `${it.kind}|${it.id}` } },
           h('span', { class: 'wd-aw-ref-kind' }, assistantScopeKindLabel(it.kind)),
           h('span', { class: 'wd-aw-scope-pre-t' }, `${it.title}${it.loc ? ' · ' + (it.locLabel || '选段') : ''}`),
@@ -384,27 +384,27 @@
           h('span', { class: 'wd-aw-scope-pre-n' }, meta))
       }
       if (readItems.length) {
-        rows.push(h('div', { class: 'wd-aw-ref-group' }, `每轮都读 · ${readItems.length} 项`))
+        rows.push(h('div', { class: 'wd-aw-ref-group' }, tr('aiSrc.alwaysRead', { n: (readItems.length) })))
         for (const it of readItems) rows.push(readMeta(it, 'read'))
       }
       const searchItems = items.filter(it => it.role === 'search')
       if (searchItems.length) {
         const sp = d.searchPool || { items: 0, chunks: 0, chars: 0 }
-        rows.push(h('div', { class: 'wd-aw-ref-group' }, `按问题查找 · ${searchItems.length} 项（提问时从 ${sp.chunks} 段 / ${sp.chars} 字里筛，不是全读）`))
+        rows.push(h('div', { class: 'wd-aw-ref-group' }, tr('aiSrc.findByQuestionSearchesSegments', { n: (searchItems.length), chunks: (sp.chunks), n2: (sp.chars) })))
         for (const it of searchItems) rows.push(readMeta(it, 'search'))
       }
       const bits = [
-        t.attachments ? `仅这一轮 ${t.attachments} 条 · ${Number(t.attachSegments) || 0} 段 / ${Number(t.attachChars) || 0} 字` : '',
-        readItems.length ? `每轮都读 ${readItems.length} 项 · ${Number(t.readSegments) || 0} 段 / ${Number(t.readChars) || 0} 字` : '',
-        searchItems.length ? `按问题查找 ${searchItems.length} 项（提问时才筛）` : '',
-        t.omittedSegments ? `超出上限省略 ${t.omittedSegments} 段` : '',
+        t.attachments ? tr('aiSrc.turnOnlyItemsSegmentsChars', { attachments: (t.attachments), v2: (Number(t.attachSegments) || 0), v3: (Number(t.attachChars) || 0) }) : '',
+        readItems.length ? tr('aiSrc.alwaysReadItemsSegmentsChars', { n: (readItems.length), v2: (Number(t.readSegments) || 0), v3: (Number(t.readChars) || 0) }) : '',
+        searchItems.length ? tr('aiSrc.findByQuestionItemsFiltered', { n: (searchItems.length) }) : '',
+        t.omittedSegments ? tr('aiSrc.omittedBeyondLimit', { omittedSegments: (t.omittedSegments) }) : '',
       ].filter(Boolean).join(' · ')
       const noFixed = items.length > 0 && !readItems.length && !t.attachments
       const main = noFixed
-        ? `没有每轮都读项：这一轮送多少取决于你的问题（上限 ${d.budget.maxTotalChars} 字 · 最多 ${d.budget.maxIncluded} 段）`
+        ? tr('aiSrc.noAlwaysReadItemsHow', { maxTotalChars: (d.budget.maxTotalChars), maxIncluded: (d.budget.maxIncluded) })
         : (items.length || t.attachments || t.includedSegments)
-          ? `预计送入 ${t.includedSegments} 段 · ${t.includedChars} 字 / 上限 ${d.budget.maxTotalChars} 字 · 最多 ${d.budget.maxIncluded} 段`
-          : `未选来源：不读笔记；可改勾来源或打开写作正文 / 网页搜索开关`
+          ? tr('aiSrc.estimatedSendSegmentsCharsLimit', { includedSegments: (t.includedSegments), includedChars: (t.includedChars), maxTotalChars: (d.budget.maxTotalChars), maxIncluded: (d.budget.maxIncluded) })
+          : tr('aiSrc.noSourcesSelectedNotesAre')
       return h('div', { class: 'wd-aw-scope-pre-wrap', dataset: { awPreflight: 'ready' } },
         h('div', { class: 'wd-aw-scope-pre' + (warn ? ' is-warn' : '') },
           h('div', { class: 'wd-aw-scope-pre-main' }, main),
@@ -414,8 +414,8 @@
           ? h('div', { class: 'wd-aw-scope-pre-warns', dataset: { awPreWarns: '1' } }, ...d.warnings.map(w => h('div', { class: 'wd-aw-scope-pre-warn' }, '· ' + w)))
           : null,
         h('div', { class: 'wd-aw-scope-predet', dataset: { awPreDetail: '1' } },
-          h('div', { class: 'wd-aw-scope-pre-head' }, h('span', null, '发送前预检明细'), h('span', { class: 'wd-aw-scope-pre-tag' }, `${rows.length} 行`)),
-          rows.length ? h('div', { class: 'wd-aw-scope-preetail' }, ...rows) : h('div', { class: 'wd-aw-scope-preetail' }, '当前没有可读素材：请勾选来源，或打开写作正文 / 网页搜索开关。'),
+          h('div', { class: 'wd-aw-scope-pre-head' }, h('span', null, tr('aiSrc.preSendPreflightDetails')), h('span', { class: 'wd-aw-scope-pre-tag' }, tr('aiSrc.text', { n: (rows.length) }))),
+          rows.length ? h('div', { class: 'wd-aw-scope-preetail' }, ...rows) : h('div', { class: 'wd-aw-scope-preetail' }, tr('aiSrc.noReadableMaterialRightNow')),
         ),
       )
     }
@@ -433,19 +433,19 @@
 
     /** 选区浮条「问助手」：把选中文字作为本轮附加放进助手输入框，直接问（不切走写作上下文可停靠）。 */
     function askAssistantAboutSelection(sel) {
-      if (!assistantV2Enabled()) { toast('先在「设置 → AI」里打开写作助手', 'warn'); return }
+      if (!assistantV2Enabled()) { toast(tr('aiSrc.turnWritingAssistantSettingsAI'), 'warn'); return }
       const text = String((sel && sel.text) || '')
       if (text.trim().length < 1) return
       const chId = String((sel && sel.chapterId) || S.ui.selectedChapterId || '')
       const hit = chId ? findChapter(S.data.outline || [], chId) : null
-      const title = (hit && hit.node && String(hit.node.title || '').trim()) || '当前章节'
+      const title = (hit && hit.node && String(hit.node.title || '').trim()) || tr('settings.currentSection')
       const start = Number.isFinite(Number(sel && sel.start)) ? Math.max(0, Math.floor(Number(sel.start))) : 0
       const end = Number.isFinite(Number(sel && sel.end)) ? Math.max(start, Math.floor(Number(sel.end))) : start + text.length
       const added = assistantAttachmentAdd({
-        sourceType: 'chapter', sourceId: chId, title: '选区 · ' + title,
-        locator: `字符 ${start}–${end}`, excerpt: text.slice(0, ASSISTANT_ATTACHMENT_CHARS),
+        sourceType: 'chapter', sourceId: chId, title: tr('aiSrc.selection', { title: (title) }),
+        locator: buildAssistantCharsLocator(start, end), excerpt: text.slice(0, ASSISTANT_ATTACHMENT_CHARS),
       }, { quiet: true })
-      if (!added) { toast('这段选区已在「仅这一轮」里（可先发送或移除再选）', 'warn'); return }
+      if (!added) { toast(tr('aiSrc.selectionIsAlreadyTurnOnly'), 'warn'); return }
       try { if (typeof closeSelToolbar === 'function') closeSelToolbar() } catch { /* ignore */ }
       try { if (typeof hideRichSelectionBar === 'function') hideRichSelectionBar() } catch { /* ignore */ }
       const st = assistantV2State

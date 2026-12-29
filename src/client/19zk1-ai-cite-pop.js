@@ -14,7 +14,7 @@
 
     function assistantCitePopNode(ref, onOpen) {
       const kind = assistantV2RefKindLabel(ref.sourceType, ref.sourceType === 'chat' ? tr('awsp.chatLabel') : tr('awsp.sourceFallback'))
-      const title = String((ref && (ref.title || ref.sourceId)) || '未命名来源')
+      const title = String((ref && (ref.title || ref.sourceId)) || tr('awsp.untitledSource'))
       const loc = typeof assistantRefLocLabel === 'function' ? assistantRefLocLabel(ref.locator) : String((ref && ref.locator) || '')
       const display = typeof assistantRefExcerptDisplay === 'function'
         ? assistantRefExcerptDisplay(ref)
@@ -22,18 +22,18 @@
       const excerpt = display.length > 900 ? display.slice(0, 900) + '…' : display
       const metaBits = [kind]
       if (loc) metaBits.push(loc)
-      if (ref && ref.sourceId && ref.sourceType === 'chat' && !ref.title) metaBits.push('过往的对话')
-      const pop = h('div', { class: 'wd-aw-cite-pop', role: 'dialog', 'aria-label': '引用预览', dataset: { awCitePop: '1' } },
+      if (ref && ref.sourceId && ref.sourceType === 'chat' && !ref.title) metaBits.push(tr('aiRef.pastConversation'))
+      const pop = h('div', { class: 'wd-aw-cite-pop', role: 'dialog', 'aria-label': tr('aiRef.citationPreview'), dataset: { awCitePop: '1' } },
         h('div', { class: 'wd-aw-cite-pop-head' },
           h('div', { class: 'wd-aw-cite-pop-kicker' }, metaBits.join(' · ')),
           h('div', { class: 'wd-aw-cite-pop-title' }, title)),
-        h('div', { class: 'wd-aw-cite-pop-body' }, excerpt || '（这条引用没有可预览的摘录，点「查看来源」打开原文）'),
+        h('div', { class: 'wd-aw-cite-pop-body' }, excerpt || tr('aiRef.citationHasNoPreviewableExcerpt')),
         h('div', { class: 'wd-aw-cite-pop-foot' },
           h('button', {
             class: 'wd-btn wd-btn-sm wd-aw-cite-pop-open', type: 'button', dataset: { awCitePopOpen: '1' },
-            title: '在右侧预览中打开这条引用的原笔记或原对话',
+            title: tr('aiRef.openOriginalNoteChatCitation'),
             onClick: e => { if (e && e.stopPropagation) e.stopPropagation(); onOpen() },
-          }, '查看来源')))
+          }, tr('aiRef.viewSource'))))
       return pop
     }
 

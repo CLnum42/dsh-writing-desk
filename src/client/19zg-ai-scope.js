@@ -6,9 +6,7 @@
      * 旧会话的 pins（钉住参考）在读取时并入范围（只读兼容）；下次保存范围后服务端清掉 pins。
      * 右栏「本轮上下文」面板的模型与动作；渲染在 19zn。 */
 
-    const ASSISTANT_SCOPE_KIND_LABELS = {
-      chapter: '正文', plan: '规划', note: '笔记', annotation: '批注', ref: '文献', chat: '历史对话',
-    }
+    const ASSISTANT_SCOPE_KIND_LABEL_KEYS = { chapter: 'aiScope.kindChapter', plan: 'aiScope.kindPlan', note: 'aiScope.kindNote', annotation: 'aiScope.kindAnnotation', ref: 'aiScope.kindRef', chat: 'aiScope.kindChat' }
     const ASSISTANT_SCOPE_LIMIT = 60
     const ASSISTANT_SCOPE_READ_LIMIT = 12
     const ASSISTANT_SCOPE_LOC_LIMIT = 12
@@ -89,7 +87,7 @@
           const norm = assistantScopeNormalizeTarget(rawKind, rawId)
           const kind = norm.kind
           const id = norm.id
-          if (!ASSISTANT_SCOPE_KIND_LABELS[kind] || !id) continue
+          if (!ASSISTANT_SCOPE_KIND_LABEL_KEYS[kind] || !id) continue
           if (kind === 'annotation') continue
           if (kind === 'note') {
             const note = (Array.isArray(S.data.notes) ? S.data.notes : []).find(x => x && String(x.id) === id)
@@ -114,7 +112,7 @@
         const norm = assistantScopeNormalizeTarget(rawKind, rawId)
         const kind = norm.kind
         const id = norm.id
-        if (!ASSISTANT_SCOPE_KIND_LABELS[kind] || !id) continue
+        if (!ASSISTANT_SCOPE_KIND_LABEL_KEYS[kind] || !id) continue
         if (kind === 'annotation') continue
         if (kind === 'note') {
           const note = (Array.isArray(S.data.notes) ? S.data.notes : []).find(x => x && String(x.id) === id)
@@ -183,7 +181,7 @@
       return { v: 1, bounded: true, items: items.slice(0, ASSISTANT_SCOPE_LIMIT) }
     }
 
-    function assistantScopeKindLabel(kind) { return ASSISTANT_SCOPE_KIND_LABELS[kind] || '来源' }
+    function assistantScopeKindLabel(kind) { return ASSISTANT_SCOPE_KIND_LABEL_KEYS[kind] ? tr(ASSISTANT_SCOPE_KIND_LABEL_KEYS[kind]) : tr('aiScope.kindSource') }
 
     /** 客户端统一素材显示名映射（与服务端 buildRetrievalIndex / scope preview 同一份规则）。 */
     function assistantMaterialClientTitleMap() {
@@ -207,31 +205,31 @@
       const title = String(legacyTitle || '').trim()
       if (kind === 'chapter' || kind === 'plan') {
         const hit = findChapter(S.data.outline || [], id)
-        const name = hit && hit.node ? String(hit.node.title || '未命名章节') : ''
+        const name = hit && hit.node ? String(hit.node.title || tr('outline.untitledChapter')) : ''
         const displayed = (hit && hit.node) ? (assistantMaterialClientMeta(kind, id).title || name) : ''
-        if (kind === 'plan') return displayed ? '规划 · ' + displayed : (title || '已删除的规划')
-        return displayed || title || '已删除的正文'
+        if (kind === 'plan') return displayed ? tr('aiScope.plan', { displayed: (displayed) }) : (title || tr('aiScope.deletedPlan'))
+        return displayed || title || tr('aiScope.deletedBody')
       }
       if (kind === 'note' || kind === 'annotation') {
         const n = (S.data.notes || []).find(x => x && x.id === id)
         if (n) {
           const shown = assistantMaterialClientMeta(kind, id).title
           if (shown) return shown
-          return String(n.title || '').trim() || title || '未命名' + (ASSISTANT_SCOPE_KIND_LABELS[kind] || '笔记')
+          return String(n.title || '').trim() || title || tr('aiScope.untitledKind', { kind: assistantScopeKindLabel(kind) })
         }
-        return title || '已删除的' + (ASSISTANT_SCOPE_KIND_LABELS[kind] || '笔记')
+        return title || tr('aiScope.deletedKind', { kind: assistantScopeKindLabel(kind) })
       }
       if (kind === 'ref') {
         const r = (S.data.refs || []).find(x => x && (x.key === id || x.id === id))
-        if (r) return assistantMaterialClientMeta('ref', id).title || String(r.title || '').trim() || title || '已删除的文献'
-        return title || '已删除的文献'
+        if (r) return assistantMaterialClientMeta('ref', id).title || String(r.title || '').trim() || title || tr('aiScope.deletedReference')
+        return title || tr('aiScope.deletedReference')
       }
       if (kind === 'chat') {
         const list = (assistantV2State.workspace && Array.isArray(assistantV2State.workspace.sessions)) ? assistantV2State.workspace.sessions : []
         const sess = list.find(x => x && x.id === id)
-        return (sess && String(sess.title || '').trim()) || title || '已删除的对话'
+        return (sess && String(sess.title || '').trim()) || title || tr('aiScope.deletedChat')
       }
-      return title || String(id || '未命名')
+      return title || String(id || tr('export.untitled'))
     }
 
     /** 范围的一行摘要（给中栏输入框下的细芯片用）：只计研究笔记，写作上下文不计入来源。 */
@@ -243,7 +241,7 @@
       if (!items.length) return `${atts ? `仅这一轮 ${atts} 条 · ` : ''}${writing ? `写作上下文：${writing}` : '未选来源 · 不读笔记'}`
       const keys = new Set(items.map(x => 'note|' + x.id))
       const locCount = items.filter(x => x.loc).length
-      return `${keys.size} 个来源${locCount ? ` · 选段 ${locCount}` : ''}${atts ? ` · 仅这一轮 ${atts}` : ''}`
+      return tr('aiScope.text2', { n: (keys.size), v2: (locCount ? tr('aiScope.text', { locCount: (locCount) }) : ''), v3: (atts ? tr('aiScope.forThisTurn', { atts: (atts) }) : '') })
     }
 
     /** 范围改动的撤销快照（只保留最近一次；按会话 id 隔离）。 */
@@ -275,7 +273,7 @@
         if (typeof assistantScopeSchedulePreview === 'function') assistantScopeSchedulePreview(assistantV2ActiveSession(), 120)
         return true
       } catch (e) {
-        st.error = '保存范围失败：' + ((e && e.message) || String(e))
+        st.error = tr('aiScope.failedSaveScope', { v1: (((e && e.message) || String(e))) })
         toast(st.error, 'err')
         return false
       } finally {
@@ -293,9 +291,9 @@
 
     function assistantScopeSetBounded(session, bounded) {
       const sc = assistantScopeOfSession(session)
-      if (!sc.items.length) { toast('先添加范围条目，再开启「只在本范围检索」', 'warn'); return }
+      if (!sc.items.length) { toast(tr('aiScope.addScopeItemsFirstThen'), 'warn'); return }
       assistantScopePatch(session, assistantScopeNext(session, cur => ({ ...cur, bounded: !!bounded })),
-        { undoLabel: bounded ? '开启只依据范围回答' : '关闭范围限定' })
+        { undoLabel: bounded ? tr('aiScope.enableBoundedScopeAnswers') : tr('aiScope.disableScopeLimit') })
     }
 
     /** 切换某条目的读法（每轮都读 / 按问题查找）；每轮都读超过上限时拒绝并提示。locKey 为空时作用于该来源的全部条目。 */
@@ -307,12 +305,12 @@
         : locKey === '' ? !it.loc : assistantScopeItemKey(it).endsWith('|' + locKey))
       const readNow = sc.items.filter(x => x.role === 'read' && !hit(x)).length
       if (nextRole === 'read' && readNow + sc.items.filter(x => hit(x)).length > ASSISTANT_SCOPE_READ_LIMIT) {
-        toast(`「每轮都读」最多 ${ASSISTANT_SCOPE_READ_LIMIT} 项，其余请设为「按问题查找」`, 'warn')
+        toast(tr('aiScope.alwaysReadAllowsUpItems', { ASSISTANT_SCOPE_READ_LIMIT: (ASSISTANT_SCOPE_READ_LIMIT) }), 'warn')
         return
       }
       const next = sc.items.map(it => ({ kind: it.kind, id: it.id, role: hit(it) ? nextRole : it.role, ...(it.loc ? { loc: it.loc } : {}) }))
       assistantScopePatch(session, { ...assistantScopePayload(session) || { v: 1, bounded: true, items: [] }, items: next },
-        { undoLabel: nextRole === 'read' ? '改为每轮都读' : '改为按问题查找' })
+        { undoLabel: nextRole === 'read' ? tr('aiScope.changeAlwaysRead') : tr('aiScope.changeFindByQuestion') })
     }
 
     /** 整组切换读法（每轮都读 ↔ 按问题查找）；「每轮都读」超过 12 项时拒绝并提示。 */
@@ -325,12 +323,12 @@
       if (!targets.length) return
       const readCount = sc.items.filter(it => it.role === 'read').length
       if (to === 'read' && readCount + targets.length > ASSISTANT_SCOPE_READ_LIMIT) {
-        toast(`「每轮都读」最多 ${ASSISTANT_SCOPE_READ_LIMIT} 项，整组改为每轮都读会超出上限`, 'warn')
+        toast(tr('aiScope.alwaysReadAllowsUpItems2', { ASSISTANT_SCOPE_READ_LIMIT: (ASSISTANT_SCOPE_READ_LIMIT) }), 'warn')
         return
       }
       const items = sc.items.map(it => ({ kind: it.kind, id: it.id, role: it.role === from ? to : it.role, ...(it.loc ? { loc: it.loc } : {}) }))
       assistantScopePatch(session, { v: 1, bounded: sc.bounded !== false, items },
-        { undoLabel: to === 'read' ? `整组改为每轮都读（${targets.length} 项）` : `整组改为按问题查找（${targets.length} 项）` })
+        { undoLabel: to === 'read' ? tr('aiScope.changeGroupAlwaysRead', { n: (targets.length) }) : tr('aiScope.changeGroupFindByQuestion', { n: (targets.length) }) })
     }
 
     /** 整组移出范围（整组为空则清空范围）；可撤销。 */
@@ -341,7 +339,7 @@
       if (!targets.length) return
       const items = sc.items.filter(it => it.role !== targetRole).map(it => ({ kind: it.kind, id: it.id, role: it.role, ...(it.loc ? { loc: it.loc } : {}) }))
       assistantScopePatch(session, items.length ? { v: 1, bounded: sc.bounded !== false, items } : null,
-        { undoLabel: `整组移出 ${targets.length} 项` })
+        { undoLabel: tr('aiScope.removeFromGroup', { n: (targets.length) }) })
     }
 
     /** 撤销最近一次范围改动（按当前会话隔离）。 */
@@ -351,11 +349,11 @@
       const u = ui && ui.scopeUndo
       if (!session || !session.id || !u || String(u.sessionId) !== String(session.id)) return
       if (assistantV2State.busy) return
-      const label = u.label || '范围改动'
+      const label = u.label || tr('aiScope.scopeChange')
       const ok = await assistantScopePatch(session, u.scope || null, { clearUndo: true })
       if (ok) {
         ui.rowMenu = ''
-        toast(`已撤销：${label}`)
+        toast(tr('aiScope.undone', { label: (label) }))
       }
     }
 
@@ -365,7 +363,7 @@
         ? true
         : locKey === '' ? !it.loc : assistantScopeItemKey(it).endsWith('|' + locKey))
       const items = sc.items.filter(it => !isTarget(it)).map(it => ({ kind: it.kind, id: it.id, role: it.role, ...(it.loc ? { loc: it.loc } : {}) }))
-      assistantScopePatch(session, items.length ? { v: 1, bounded: sc.bounded !== false, items } : null, { undoLabel: '移出 1 项' })
+      assistantScopePatch(session, items.length ? { v: 1, bounded: sc.bounded !== false, items } : null, { undoLabel: tr('aiScope.remove1Item') })
     }
 
     /** 把选择器里勾选 / 选段的候选并入范围：同一来源只留一条（补选段合并 locator，读法保留原值）；超过 60 项截断。 */
@@ -378,7 +376,7 @@
       for (const p of (Array.isArray(picked) ? picked : [])) {
         const kind = String(p && (p.sourceType || p.kind) || '')
         const id = String(p && (p.sourceId || p.id) || '')
-        if (!ASSISTANT_SCOPE_KIND_LABELS[kind] || !id) continue
+        if (!ASSISTANT_SCOPE_KIND_LABEL_KEYS[kind] || !id) continue
         const loc = assistantScopeCopyLoc(p && p.loc)
         const prev = items.find(x => x.kind === kind && x.id === id)
         if (prev) {
@@ -396,9 +394,9 @@
         items.push({ kind, id, role: r, ...(loc ? { loc } : {}) })
         added++
       }
-      if (!added) { toast('所选条目都已在范围里', 'warn'); return false }
-      const ok = await assistantScopePatch(session, { v: 1, bounded: sc.bounded !== false, items }, { undoLabel: `加入 ${added} 项` })
-      if (ok) toast(`已加入范围 ${added} 项${downgraded ? `（「每轮都读」已满 ${ASSISTANT_SCOPE_READ_LIMIT} 项，其余按「按问题查找」）` : ''}`)
+      if (!added) { toast(tr('aiScope.allSelectedItemsAreAlready'), 'warn'); return false }
+      const ok = await assistantScopePatch(session, { v: 1, bounded: sc.bounded !== false, items }, { undoLabel: tr('aiScope.add', { added: (added) }) })
+      if (ok) toast(tr('aiScope.addedScope', { added: (added), v2: (downgraded ? tr('aiScope.alwaysReadLimitReachedRemaining', { ASSISTANT_SCOPE_READ_LIMIT: (ASSISTANT_SCOPE_READ_LIMIT) }) : '') }))
       return ok
     }
 
@@ -412,8 +410,8 @@
       if (!total) return []
       const exact = labels.length === total
       return [
-        ...ranges.map((r, i) => ({ type: 'range', label: (exact && labels[i]) || `选段 ${i + 1}`, chars: Math.max(0, r.end - r.start), start: r.start, end: r.end })),
-        ...msgs.map((m, i) => ({ type: 'msg', label: (exact && labels[ranges.length + i]) || `消息 ${m[0]}–${m[1]}`, start: m[0], end: m[1] })),
+        ...ranges.map((r, i) => ({ type: 'range', label: (exact && labels[i]) || buildAssistantRangeLocLabel(i + 1), chars: Math.max(0, r.end - r.start), start: r.start, end: r.end })),
+        ...msgs.map((m, i) => ({ type: 'msg', label: (exact && labels[ranges.length + i]) || buildAssistantMsgLocLabel(m[0], m[1]), start: m[0], end: m[1] })),
       ]
     }
 
@@ -432,7 +430,7 @@
       if (ranges.length || msgs.length) {
         const label = remainLabels.join('、')
         nextLoc = assistantScopeCopyLoc({
-          label: (remainLabels.length === ranges.length + msgs.length && label) ? label : (remainLabels[0] || '选段'),
+          label: (remainLabels.length === ranges.length + msgs.length && label) ? label : (remainLabels[0] || ASSISTANT_LOC_PART_FALLBACK),
           ranges,
           msgs: msgs.map(m => [m[0], m[1]]),
         })
@@ -445,7 +443,7 @@
         return { kind: it.kind, id: it.id, role: it.role, ...(nextLoc ? { loc: nextLoc } : {}) }
       })
       const out = { v: 1, bounded: sc.bounded !== false, items }
-      assistantScopePatch(session, out, { undoLabel: '移除一个选段' }).then(ok => { if (ok) toast(nextLoc ? '已移除这个选段' : '已移除选段，整篇仍留在范围里') })
+      assistantScopePatch(session, out, { undoLabel: tr('aiScope.removeOneExcerpt') }).then(ok => { if (ok) toast(nextLoc ? tr('aiScope.removedExcerpt') : tr('aiScope.removedExcerptFullItemStays')) })
     }
 
     /** 清掉预检里定位失效 / 无内容的范围条目（只清异常项，其余不动）。 */
@@ -453,17 +451,17 @@
       if (!session) return
       const pv = assistantV2State.scopePreview
       if (!pv || pv.key !== assistantScopeViewKey(session) || !pv.data || !Array.isArray(pv.data.items)) {
-        toast('等预检完成后再清理', 'warn')
+        toast(tr('aiScope.waitPreflightFinishBeforeCleaning'), 'warn')
         return
       }
       const bad = new Set(pv.data.items.filter(it => it && (it.stale || it.empty)).map(it => `${it.kind}|${it.id}`))
-      if (!bad.size) { toast('没有需要清理的异常条目'); return }
+      if (!bad.size) { toast(tr('aiScope.noBrokenItemsCleanUp')); return }
       const sc = assistantScopeOfSession(session)
       const items = sc.items
         .filter(it => !bad.has(`${it.kind}|${it.id}`))
         .map(it => ({ kind: it.kind, id: it.id, role: it.role, ...(it.loc ? { loc: it.loc } : {}) }))
-      assistantScopePatch(session, items.length ? { v: 1, bounded: sc.bounded !== false, items } : null, { undoLabel: `清理 ${bad.size} 项异常` }).then(ok => {
-        if (ok) toast(`已清理 ${bad.size} 个没有可读内容的条目`)
+      assistantScopePatch(session, items.length ? { v: 1, bounded: sc.bounded !== false, items } : null, { undoLabel: tr('aiScope.cleanUp', { n: (bad.size) }) }).then(ok => {
+        if (ok) toast(tr('aiScope.removedNoReadableContent', { n: (bad.size) }))
       })
     }
 
@@ -493,7 +491,7 @@
       if (cur && cur.key === key) { ui.inlineLoc = null; render(); return }
       const st = {
         key, sessionId: String(session.id), kind: String(kind), id: String(id),
-        title: String(title || assistantScopeResolveItem(kind, id) || '未命名'),
+        title: String(title || assistantScopeResolveItem(kind, id) || tr('export.untitled')),
         loading: true, error: '', sections: [], totalMessages: 0, chars: 0, page: 0,
       }
       ui.inlineLoc = st
@@ -502,12 +500,12 @@
       assistantSourceStructureRequest(pid, kind, id).then(r => {
         if (ui.inlineLoc !== st || !assistantV2SameProject(pid)) return
         const s = r && r.structure
-        if (!s) throw new Error('没有返回可选段')
+        if (!s) throw new Error(tr('aiScope.noSelectableSectionsReturned'))
         st.sections = Array.isArray(s.sections) ? s.sections : []
         st.totalMessages = Number(s.totalMessages) || 0
         st.chars = Number(s.chars) || 0
         st.loading = false
-        if (!st.sections.length) st.error = '这份材料没有可拆分的小节 / 页段，可直接整篇保留'
+        if (!st.sections.length) st.error = tr('aiScope.itemHasNoSubsectionsPages')
         render()
       }).catch(e => {
         if (ui.inlineLoc !== st) return
@@ -536,7 +534,7 @@
       const st = S.ui.awStudio && S.ui.awStudio.inlineLoc
       if (!session || !item || !sec || !st) return
       if (st.sessionId !== String(session.id) || st.kind !== item.kind || st.id !== item.id) return
-      if (assistantV2State.busy) { toast('正在保存上一步，请稍候再选', 'warn'); return }
+      if (assistantV2State.busy) { toast(tr('aiScope.savingPreviousChangePleaseTry'), 'warn'); return }
       const sc = assistantScopeOfSession(session)
       const locKey = item.loc ? JSON.stringify(item.loc) : ''
       const cur = sc.items.find(it => it.kind === item.kind && it.id === item.id && (it.loc ? JSON.stringify(it.loc) : '') === locKey)
@@ -562,7 +560,7 @@
       const titleForRange = r => { const hit = st.sections.find(s => Number(s.start) === Number(r.start) && Number(s.end) === Number(r.end)); return hit ? String(hit.title || '') : '' }
       const titleForMsg = m => { const hit = st.sections.find(s => Number(s.from) === Number(m[0]) && Number(s.to) === Number(m[1])); return hit ? String(hit.title || '') : '' }
       const labels = [...ranges.map(titleForRange).filter(Boolean), ...msgs.map(titleForMsg).filter(Boolean)]
-      if (ranges.some(r => !titleForRange(r)) || msgs.some(m => !titleForMsg(m))) labels.push('其他选段')
+      if (ranges.some(r => !titleForRange(r)) || msgs.some(m => !titleForMsg(m))) labels.push(tr('aiScope.otherExcerpts'))
       const nextLoc = (ranges.length || msgs.length)
         ? assistantScopeCopyLoc({ label: labels.join('、').slice(0, 120), ranges, msgs })
         : null
@@ -571,7 +569,7 @@
         if ((it.loc ? JSON.stringify(it.loc) : '') !== locKey) return { kind: it.kind, id: it.id, role: it.role, ...(it.loc ? { loc: it.loc } : {}) }
         return { kind: it.kind, id: it.id, role: it.role, ...(nextLoc ? { loc: nextLoc } : {}) }
       })
-      assistantScopePatch(session, { v: 1, bounded: sc.bounded !== false, items }, { undoLabel: nextLoc ? '调整选段' : '取消选段，保留整篇' })
+      assistantScopePatch(session, { v: 1, bounded: sc.bounded !== false, items }, { undoLabel: nextLoc ? tr('aiScope.adjustExcerpts') : tr('aiScope.clearExcerptsKeepFullItem') })
     }
 
     /** 「写作上下文」控件切换对象：写作对象（章节 / 全稿）不写来源（会自动带入）；只有笔记对象同步勾进来源。 */
@@ -595,5 +593,5 @@
       else if (object.kind === 'note-group' && Array.isArray(object.targetIds)) for (const id of object.targetIds) add(id)
       else return false
       if (!changed) return false
-      return assistantScopePatch(session, { v: 1, bounded: true, items }, { undoLabel: '把笔记加入来源' })
+      return assistantScopePatch(session, { v: 1, bounded: true, items }, { undoLabel: tr('aiScope.addNoteSources') })
     }

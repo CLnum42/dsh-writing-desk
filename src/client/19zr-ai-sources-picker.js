@@ -13,7 +13,7 @@
     /** 来源行（右栏与浮层共用）：整行可点，左边勾选框，右边标题 + 精简副行。 */
     function assistantSourceRowNode(c, on, onToggle) {
       const tags = []
-      if (c.ocrNoise) tags.push(h('span', { class: 'wd-aw-qbadge is-ocr', title: '来自 OCR 文本，可能有识别错误' }, 'OCR'))
+      if (c.ocrNoise) tags.push(h('span', { class: 'wd-aw-qbadge is-ocr', title: tr('aiSrc.fromOCRTextMayContain2') }, 'OCR'))
       return h('button', {
         class: 'wd-aw-src-row' + (on ? ' is-on' : ''), type: 'button', role: 'checkbox',
         'aria-checked': on ? 'true' : 'false', dataset: { awSourceRow: c.key }, title: c.title,
@@ -40,12 +40,12 @@
       const gSel = visible.filter(c => selected.has(c.key)).length
       const gOn = visible.length > 0 && gSel === visible.length
       const gMixed = gSel > 0 && gSel < visible.length
-      const countText = gSel > 0 ? `${gSel}/${g.items.length}` : `${g.items.length} 条`
+      const countText = gSel > 0 ? `${gSel}/${g.items.length}` : tr('aiSrc.items3', { n: (g.items.length) })
       const section = h('section', { class: 'wd-aw-src-group' + (open ? '' : ' is-collapsed'), dataset: { awSourceGroupSec: g.key, awSourceWork: g.key } },
         h('div', { class: 'wd-aw-src-ghead' },
           h('button', {
             class: 'wd-aw-src-gtoggle', type: 'button', 'aria-expanded': open ? 'true' : 'false',
-            title: open ? String(tr('收起{name}', { name: g.label })) : String(tr('展开{name}', { name: g.label })), dataset: { awSourceGroupToggle: g.key },
+            title: open ? String(tr('aiSrc.collapse', { name: g.label })) : String(tr('aiSrc.expand', { name: g.label })), dataset: { awSourceGroupToggle: g.key },
             onClick: onToggleOpen,
           },
           h('span', { class: 'wd-aw-src-chev' }, open ? '▾' : '▸'),
@@ -55,11 +55,11 @@
             class: 'wd-aw-src-gcheck', type: 'button', role: 'checkbox',
             'aria-checked': gMixed ? 'mixed' : (gOn ? 'true' : 'false'), disabled: !visible.length,
             dataset: { awSourceGroupCheck: g.key },
-            title: gOn ? String(tr('取消本组全部笔记（{name}）', { name: g.label })) : String(tr('全选本组笔记：{name}（当前 {n} 条）', { name: g.label, n: visible.length })),
+            title: gOn ? String(tr('aiSrc.deselectAllNotesGroup', { name: g.label })) : String(tr('aiSrc.selectAllNotesGroupVisible', { name: g.label, n: visible.length })),
             onClick: e => { if (e && e.stopPropagation) e.stopPropagation(); onToggleItems(visible, !gOn) },
           }, assistantSourceCheckBox(gOn, gMixed))))
       if (open) {
-        if (!visible.length) section.appendChild(h('div', { class: 'wd-aw-src-empty' }, opts.emptyText || '当前搜索下没有匹配'))
+        if (!visible.length) section.appendChild(h('div', { class: 'wd-aw-src-empty' }, opts.emptyText || tr('aiSrc.nothingMatchesCurrentSearch')))
         else section.appendChild(h('div', { class: 'wd-aw-src-rows-wrap', role: 'group', 'aria-label': g.label },
           ...visible.map(c => assistantSourceRowNode(c, selected.has(c.key), () => onToggleItems([c], !selected.has(c.key))))))
       }
@@ -80,7 +80,7 @@
       const s = assistantSourceLiveSession(session)
       if (!s || !s.id) return false
       if (assistantV2State.busy) {
-        toast(assistantV2State.busy === 'scope' ? '正在保存上一处来源，请稍候再选' : '助手正在处理，完成后再调整来源', 'warn')
+        toast(assistantV2State.busy === 'scope' ? tr('aiSrc.savingPreviousSourceChangePlease') : tr('aiSrc.assistantIsBusyAdjustSources'), 'warn')
         return false
       }
       const sc = assistantScopeOfSession(s)
@@ -104,17 +104,17 @@
           added++
         }
         if (!added) {
-          if (skipped) toast(`最多 ${ASSISTANT_SCOPE_LIMIT} 个来源，超出部分未加入`, 'warn')
+          if (skipped) toast(tr('aiSrc.atMostSourcesExtraItems', { ASSISTANT_SCOPE_LIMIT: (ASSISTANT_SCOPE_LIMIT) }), 'warn')
           return false
         }
-        const ok = await assistantScopePatch(s, { v: 1, bounded: true, items: arr }, { undoLabel: `加入 ${added} 个来源` })
-        if (ok && skipped) toast(`最多 ${ASSISTANT_SCOPE_LIMIT} 个来源，另有 ${skipped} 条未加入`, 'warn')
+        const ok = await assistantScopePatch(s, { v: 1, bounded: true, items: arr }, { undoLabel: tr('aiSrc.addSources', { added: (added) }) })
+        if (ok && skipped) toast(tr('aiSrc.atMostSourcesMoreWere', { ASSISTANT_SCOPE_LIMIT: (ASSISTANT_SCOPE_LIMIT), skipped: (skipped) }), 'warn')
         return ok
       }
       const before = arr.length
       arr = arr.filter(it => !keys.has('note|' + it.id))
       if (arr.length === before) return false
-      return assistantScopePatch(s, arr.length ? { v: 1, bounded: true, items: arr } : null, { undoLabel: `移出 ${before - arr.length} 个来源` })
+      return assistantScopePatch(s, arr.length ? { v: 1, bounded: true, items: arr } : null, { undoLabel: tr('aiSrc.removeSources', { n: (before - arr.length) }) })
     }
 
     /** 来源勾选串行队列：右栏和浮层共用，快速连续点选不会因为 busy 丢点击。 */
@@ -130,28 +130,28 @@
     /** 输入框里的来源提示按钮（全屏与覆盖层共用）：0 个显示「选择来源」，N 个显示「N 个来源」；只计研究笔记。 */
     function assistantSourcePillNode(session, opts = {}) {
       const info = assistantSourceCount(session)
-      const label = info.count ? String(tr('{n} 个来源', { n: info.count })) : String(tr('选择来源'))
+      const label = info.count ? String(tr('aiSrc.sources', { n: info.count })) : String(tr('aiSrc.selectSources'))
       const writingText = info.writing ? (typeof translateText === 'function' ? translateText(info.writing) : info.writing) : ''
       const locText = info.loc ? (typeof translateText === 'function' ? translateText(info.loc) : info.loc) : ''
       const bits = []
       if (info.count) {
-        bits.push(String(tr('{n} 个来源（我的笔记）', { n: info.count })), String(tr('只读所选来源')))
-        if (locText) bits.push(String(tr('选段 {loc}', { loc: locText })))
+        bits.push(String(tr('aiSrc.sourcesMyNotes', { n: info.count })), String(tr('aiSrc.readsSelectedSourcesOnly')))
+        if (locText) bits.push(String(tr('aiSrc.excerpts', { loc: locText })))
       } else {
-        bits.push(String(tr('未选来源')), writingText ? String(tr('只读写作上下文：{writing}', { writing: writingText })) : String(tr('未设范围：不读笔记')))
+        bits.push(String(tr('aiSrc.noSourcesSelected')), writingText ? String(tr('aiSrc.writingContextOnly', { writing: writingText })) : String(tr('aiSrc.noScopeSetNotesNot')))
       }
-      if (writingText && info.count) bits.push(String(tr('写作上下文：{writing}（自动带入，不计入来源）', { writing: writingText })))
-      if (info.atts) bits.push(String(tr('仅这一轮 {n} 条（不计入来源）', { n: info.atts })))
-      const title = String(tr('来源：{bits}（点击选择 / 调整来源）', { bits: bits.join(' · ') }))
+      if (writingText && info.count) bits.push(String(tr('aiSrc.writingContextAutomaticallyIncludedNot', { writing: writingText })))
+      if (info.atts) bits.push(String(tr('aiSrc.turnOnlyItemsNotCounted', { n: info.atts })))
+      const title = String(tr('aiSrc.sourcesClickChooseAdjustSources', { bits: bits.join(' · ') }))
       return h('button', {
         class: 'wd-aw-scope-chip wd-aw-source-pill' + (info.count ? '' : ' is-empty') + (opts.className ? ' ' + opts.className : ''),
-        type: 'button', title, 'aria-label': String(tr('来源：{label}，点击选择来源', { label })), 'aria-haspopup': 'dialog',
+        type: 'button', title, 'aria-label': String(tr('aiSrc.sourcesClickChooseSources', { label })), 'aria-haspopup': 'dialog',
         dataset: { awScopeChip: '1', awSourcePill: '1' },
         onClick: e => assistantSourceOpen(session, { anchor: e && e.currentTarget }),
       },
       ic('bookOpen', 12),
       h('span', { class: 'wd-aw-source-pill-main' }, label),
-      info.atts ? h('span', { class: 'wd-aw-source-pill-extra' }, `+${info.atts} 条仅这一轮`) : null,
+      info.atts ? h('span', { class: 'wd-aw-source-pill-extra' }, tr('aiSrc.turnOnly3', { atts: (info.atts) })) : null,
       h('span', { class: 'wd-aw-source-pill-chev', 'aria-hidden': 'true' }, ic('down', 11)))
     }
 
@@ -166,7 +166,7 @@
 
     /** 打开「来源」选择面板：body 挂载轻量浮层，勾选即时保存到当前会话 scope。 */
     function assistantSourceOpen(session, opts = {}) {
-      if (!session || !session.id || !S.data.project) { toast('先发一个问题或新建对话，再选来源', 'warn'); return }
+      if (!session || !session.id || !S.data.project) { toast(tr('aiSrc.askQuestionStartNewChat'), 'warn'); return }
       if (typeof assistantPickerClose === 'function') assistantPickerClose()
       if (document.querySelector && document.querySelector('.wd-aw-sources')) {
         assistantSourceClose()
@@ -214,13 +214,13 @@
         const s = liveSession()
         if (!s) { close(); return }
         assistantSourceToggleItems(s, items, wantOn).catch(e => {
-          if (!closed) toast(String(tr('保存来源失败：')) + ((e && e.message) || String(e)), 'err')
+          if (!closed) toast(String(tr('aiSrc.failedSaveSources')) + ((e && e.message) || String(e)), 'err')
         })
       }
       function emptyTextFor(state) {
-        if (qv) return '没有匹配的来源'
-        if (onlySel) return '还没有选择来源，取消「只看已选」查看全部'
-        return '还没有笔记：先从 Zotero 或本地文件导入笔记。'
+        if (qv) return tr('aiSrc.noMatchingSources')
+        if (onlySel) return tr('aiSrc.noSourcesSelectedYetTurn')
+        return tr('aiSrc.noNotesYetImportNotes')
       }
       function paint() {
         if (closed) return
@@ -231,25 +231,25 @@
         const nSel = visibleAll.filter(c => selected.has(c.key)).length
         const allOn = !onlySel && total > 0 && nSel === total
         const allMixed = !onlySel && nSel > 0 && nSel < total
-        const topLabel = qv ? String(tr('全选当前 {n} 条', { n: total })) : String(tr('全选'))
+        const topLabel = qv ? String(tr('aiSrc.selectAllCurrentItems', { n: total })) : String(tr('aiSrc.selectAll'))
         const barNodes = [
           h('button', {
             class: 'wd-aw-src-all' + (allOn ? ' is-on' : '') + (allMixed ? ' is-mixed' : ''), type: 'button',
             role: 'checkbox', 'aria-checked': allMixed ? 'mixed' : (allOn ? 'true' : 'false'),
-            disabled: !total || onlySel, dataset: { awSourceAll: '1' }, title: onlySel ? '只看已选时不能全选' : (allOn ? '取消全选当前列表' : '全选当前列表中的来源'),
+            disabled: !total || onlySel, dataset: { awSourceAll: '1' }, title: onlySel ? tr('aiSrc.cannotSelectAllWhileViewing') : (allOn ? tr('aiSrc.deselectAllCurrentList') : tr('aiSrc.selectAllSourcesCurrentList')),
             onClick: () => enqueueToggle(visibleAll, !allOn),
           }, assistantSourceCheckBox(allOn, allMixed), h('span', null, topLabel)),
-          h('span', { class: 'wd-aw-src-sum', dataset: { awSourceSum: '1' } }, String(tr('已选 {n} 个来源', { n: info.count }))),
+          h('span', { class: 'wd-aw-src-sum', dataset: { awSourceSum: '1' } }, String(tr('aiSrc.sourcesSelected', { n: info.count }))),
           h('button', {
             class: 'wd-aw-src-act' + (onlySel ? ' is-on' : ''), type: 'button', dataset: { awSourceOnlySelected: '1' },
-            title: onlySel ? '显示全部来源' : '只看已经勾选的来源', onClick: () => { onlySel = !onlySel; paint() },
-          }, '只看已选'),
+            title: onlySel ? tr('aiSrc.showAllSources') : tr('aiSrc.showOnlyCheckedSources'), onClick: () => { onlySel = !onlySel; paint() },
+          }, tr('aiSrc.selectedOnly')),
         ]
         if (info.count) {
           barNodes.push(h('button', {
-            class: 'wd-aw-src-act', type: 'button', dataset: { awSourceClear: '1' }, title: '清空已选来源（只移出来源，不删笔记）',
+            class: 'wd-aw-src-act', type: 'button', dataset: { awSourceClear: '1' }, title: tr('aiSrc.clearSelectedSourcesRemoveFrom'),
             onClick: () => enqueueToggle(allItems, false),
-          }, '清空'))
+          }, tr('lib.material.clear')))
         }
         bar.replaceChildren(...barNodes)
 
@@ -259,43 +259,42 @@
           const node = assistantSourceGroupSectionNode(g, g.visible, selected, open, () => {
             if (openSet.has(g.key)) openSet.delete(g.key); else openSet.add(g.key)
             paint()
-          }, (items, wantOn) => enqueueToggle(items, wantOn), { emptyText: '当前搜索下没有匹配' })
+          }, (items, wantOn) => enqueueToggle(items, wantOn), { emptyText: tr('aiSrc.nothingMatchesCurrentSearch') })
           if (node) bodyNodes.push(node)
         }
         if (!bodyNodes.length) bodyNodes.push(h('div', { class: 'wd-aw-src-empty is-all', dataset: { awSourceEmpty: 'all' } }, emptyTextFor(state)))
         body.replaceChildren(...bodyNodes)
 
-        const footSum = info.count ? String(tr('已选 {n} 个来源', { n: info.count })) : String(tr('尚未选择来源'))
-        const footHint = info.count ? String(tr('只读已勾选来源 · 写作正文{writing} · 网页搜索{web}', { writing: String(tr(info.writingOn ? '已带入' : '已隔离')), web: String(tr(info.webSearch ? '开' : '关')) }))
-          : (info.writing ? String(tr('未选来源：不读笔记；仅写作正文（{writing}）', { writing: info.writing })) : String(tr('未选来源：不读笔记，也不会按问题检索全项目')))
+        const footSum = info.count ? String(tr('aiSrc.sourcesSelected', { n: info.count })) : String(tr('aiSrc.noSourcesSelectedYet'))
+        const footHint = info.count ? String(tr('aiSrc.readsCheckedSourcesOnlyBody', { writing: String((info.writingOn ? tr('ai.stateIncluded') : tr('awsp.isolated'))), web: String((info.webSearch ? tr('aiScope.on') : tr('aiScope.off'))) }))
+          : (info.writing ? String(tr('aiSrc.noSourcesSelectedNotesNot', { writing: info.writing })) : String(tr('aiSrc.noSourcesSelectedNotesAre2')))
         foot.replaceChildren(
           h('span', { class: 'wd-aw-src-footsum', dataset: { awSourceFootSum: '1' } }, footSum),
           h('span', { class: 'wd-aw-src-foothint' }, footHint),
           h('button', {
             class: 'wd-btn wd-btn-sm wd-btn-primary', type: 'button', dataset: { awSourceDone: '1' },
-            title: String(tr('关闭来源面板（已选来源已保存）')), onClick: close,
-          }, String(tr('完成'))))
-        try { applyI18nDom(bar); applyI18nDom(body); applyI18nDom(foot) } catch { /* ignore */ }
+            title: String(tr('aiSrc.closeSourcePanelSelectedSources')), onClick: close,
+          }, String(tr('aiSrc.done'))))
       }
 
       searchIn = h('input', {
-        class: 'wd-input wd-aw-src-search', type: 'search', placeholder: '搜索来源：标题 / 标签 / 全文…',
-        'aria-label': '搜索来源', dataset: { awSourceSearch: '1' },
+        class: 'wd-input wd-aw-src-search', type: 'search', placeholder: tr('aiSrc.searchSourcesTitleTagsFull'),
+        'aria-label': tr('aiSrc.searchSources'), dataset: { awSourceSearch: '1' },
         onInput: () => { qv = String(searchIn.value || '').trim().toLowerCase(); paint() },
       })
       bar = h('div', { class: 'wd-aw-src-bar', dataset: { awSourceBar: '1' } })
       body = h('div', { class: 'wd-aw-src-body', dataset: { awSourceBody: '1' } })
       foot = h('div', { class: 'wd-aw-src-foot', dataset: { awSourceFoot: '1' } })
       el = h('div', {
-        class: 'wd-aw-sources', role: 'dialog', 'aria-modal': 'false', 'aria-label': '来源',
+        class: 'wd-aw-sources', role: 'dialog', 'aria-modal': 'false', 'aria-label': tr('awsp.sourceFallback'),
         dataset: { awSources: '1', awSourceSession: sid },
       },
       h('div', { class: 'wd-aw-src-head' },
         h('div', { class: 'wd-aw-src-top' },
-          h('span', { class: 'wd-aw-src-topt' }, '来源'),
-          h('span', { class: 'wd-aw-src-tophint', title: '来源只收我的笔记；写作上下文自动带入，不算来源' }, '勾选后只读所选笔记'),
+          h('span', { class: 'wd-aw-src-topt' }, tr('awsp.sourceFallback')),
+          h('span', { class: 'wd-aw-src-tophint', title: tr('aiSrc.sourcesOnlyIncludeMyNotes') }, tr('aiSrc.onlyCheckedNotesAreRead')),
           h('button', {
-            class: 'wd-aw-picker-x wd-aw-src-x', type: 'button', title: '关闭', 'aria-label': '关闭',
+            class: 'wd-aw-picker-x wd-aw-src-x', type: 'button', title: tr('modal.close'), 'aria-label': tr('modal.close'),
             dataset: { awSourceClose: '1' }, onClick: close,
           }, ic('close', 12))),
         searchIn),

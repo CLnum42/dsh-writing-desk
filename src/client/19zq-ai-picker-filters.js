@@ -30,10 +30,10 @@
     }
 
     function assistantPickerChapterFacetLabel(id) {
-      if (id === '__none__') return '未挂章节'
+      if (id === '__none__') return tr('lib.library.noSection')
       const hit = findChapter(S.data.outline || [], id)
       const title = hit && hit.node ? String(hit.node.title || '').trim() : ''
-      return title || '未命名章节'
+      return title || tr('outline.untitledChapter')
     }
 
     function assistantPickerColorFacetItems(arr) {
@@ -76,26 +76,26 @@
       const rows = []
       const colors = assistantPickerColorFacetItems(arr)
       if (colors.length >= 2) {
-        rows.push(h('div', { class: 'wd-aw-picker-filters wd-aw-picker-filters-sub', dataset: { awPickerColorFilters: '1' }, role: 'group', 'aria-label': '按颜色筛选' },
-          h('span', { class: 'wd-aw-picker-filterlab' }, '颜色'),
+        rows.push(h('div', { class: 'wd-aw-picker-filters wd-aw-picker-filters-sub', dataset: { awPickerColorFilters: '1' }, role: 'group', 'aria-label': tr('aiPick.filterByColor') },
+          h('span', { class: 'wd-aw-picker-filterlab' }, tr('lib.zotero.changeColor')),
           ...colors.map(([key, count]) => {
-            const cLabel = key === 'none' ? '无颜色' : noteColorDisplayOf(key)
+            const cLabel = key === 'none' ? tr('lib.noteColor.none') : noteColorDisplayOf(key)
             return h('button', {
               class: 'wd-aw-picker-filter' + (colorFilter === key ? ' is-on' : ''), type: 'button',
               'aria-pressed': colorFilter === key ? 'true' : 'false', dataset: { awPickerColor: key },
-              title: `${cLabel}：${count} 条（点击只看这个颜色）`,
+              title: tr('aiPick.notesClickShowOnlyColor', { cLabel: (cLabel), count: (count) }),
               onClick: () => onColor(colorFilter === key ? '' : key),
             }, key === 'none' ? null : colorSwatch(key, 9), cLabel, h('span', { class: 'wd-aw-picker-fcount' }, String(count)))
           })))
       }
       const chapters = assistantPickerChapterFacetItems(arr)
       if (chapters.length >= 2) {
-        rows.push(h('div', { class: 'wd-aw-picker-filters wd-aw-picker-filters-sub', dataset: { awPickerChapterFilters: '1' }, role: 'group', 'aria-label': '按章节归属筛选' },
-          h('span', { class: 'wd-aw-picker-filterlab' }, '章节归属'),
+        rows.push(h('div', { class: 'wd-aw-picker-filters wd-aw-picker-filters-sub', dataset: { awPickerChapterFilters: '1' }, role: 'group', 'aria-label': tr('aiPick.filterByChapterAssignment') },
+          h('span', { class: 'wd-aw-picker-filterlab' }, tr('lib.library.section2')),
           ...chapters.map(ch => h('button', {
             class: 'wd-aw-picker-filter' + (chapterFilter === ch.id ? ' is-on' : ''), type: 'button',
             'aria-pressed': chapterFilter === ch.id ? 'true' : 'false', dataset: { awPickerChapter: ch.id },
-            title: `章节归属：${ch.label}（${ch.count} 条）`,
+            title: tr('aiPick.chapterNotes', { label: (ch.label), count: (ch.count) }),
             onClick: () => onChapter(chapterFilter === ch.id ? '' : ch.id),
           }, ch.label, h('span', { class: 'wd-aw-picker-fcount' }, String(ch.count))))))
       }

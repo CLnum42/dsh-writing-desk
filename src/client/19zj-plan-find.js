@@ -157,50 +157,50 @@ function planFindResultsNodes(f) {
   if (!f || !f.open) return []
   if (f.error) return [h('div', { class: 'wd-planfind-err' }, f.error)]
   const res = f.results
-  if (!res) return f.busy ? [h('div', { class: 'wd-planfind-loading' }, '正在搜索大纲规划…')] : []
+  if (!res) return f.busy ? [h('div', { class: 'wd-planfind-loading' }, tr('ai.searchingOutlinePlans'))] : []
   const nodes = []
   const planTotal = (res.planHits || []).reduce((n, x) => n + (Number(x.count) || 0), 0)
   const noteHits = res.noteHits || []
   const noteTotal = noteHits.reduce((n, x) => n + (Number(x.count) || 0), 0)
   const loadingNotes = !!res.noteLoading
   if (!planTotal && !loadingNotes && !noteTotal) {
-    return [h('div', { class: 'wd-planfind-none' }, `当前大纲规划中没有找到「${res.query}」。只搜索本节规划正文与规划中链接的笔记。`)]
+    return [h('div', { class: 'wd-planfind-none' }, tr('ai.noMatchCurrentOutlinePlan', { query: (res.query) }))]
   }
   if (planTotal) {
-    nodes.push(h('div', { class: 'wd-planfind-group' }, `大纲规划 · ${planTotal} 处`))
+    nodes.push(h('div', { class: 'wd-planfind-group' }, tr('ai.outlinePlan', { planTotal: (planTotal) })))
     for (const hit of res.planHits) {
       const snip = h('span', { class: 'wd-planfind-snip' })
       try { appendChildren(snip, planFindSnippetNodes(hit.snippet, res.query)) } catch { snip.textContent = String(hit.snippet || '') }
       nodes.push(h('button', {
         class: 'wd-planfind-hit', type: 'button',
-        title: '定位到大纲规划中的命中位置',
+        title: tr('ai.jumpMatchOutlinePlan'),
         dataset: { planFindKind: 'plan', planFindSection: hit.sectionId },
         onClick: () => { planFindJumpPlanHit(hit.sectionId, res.query) },
       },
         h('div', { class: 'wd-planfind-hit-top' },
           h('span', { class: 'wd-planfind-hit-title' }, `${hit.number ? hit.number + ' ' : ''}${hit.title}`),
-          h('span', { class: 'wd-planfind-hit-n' }, `${hit.count} 处`),
+          h('span', { class: 'wd-planfind-hit-n' }, tr('ai.text', { count: (hit.count) })),
         ),
         snip,
       ))
     }
   }
   if (loadingNotes) {
-    nodes.push(h('div', { class: 'wd-planfind-loading' }, '正在读取链接笔记全文…'))
+    nodes.push(h('div', { class: 'wd-planfind-loading' }, tr('ai.loadingLinkedNoteFullText')))
   } else if (noteTotal) {
-    nodes.push(h('div', { class: 'wd-planfind-group' }, `链接笔记 · ${noteHits.length} 条 / ${noteTotal} 处`))
+    nodes.push(h('div', { class: 'wd-planfind-group' }, tr('ai.linkedNotesNotesMatches', { n: (noteHits.length), noteTotal: (noteTotal) })))
     for (const hit of noteHits) {
       const snip = h('span', { class: 'wd-planfind-snip' })
       try { appendChildren(snip, planFindSnippetNodes(hit.snippet, res.query)) } catch { snip.textContent = String(hit.snippet || '') }
       nodes.push(h('button', {
         class: 'wd-planfind-hit', type: 'button',
-        title: '定位到大纲规划里的对应笔记链接',
+        title: tr('ai.jumpNoteLinkOutlinePlan'),
         dataset: { planFindKind: 'note', planFindNote: hit.noteId, planFindSection: hit.sectionId || '' },
         onClick: () => { planFindJumpNoteHit(hit) },
       },
         h('div', { class: 'wd-planfind-hit-top' },
           h('span', { class: 'wd-planfind-hit-title' }, hit.title),
-          h('span', { class: 'wd-planfind-hit-n' }, `${hit.count} 处`),
+          h('span', { class: 'wd-planfind-hit-n' }, tr('ai.text', { count: (hit.count) })),
         ),
         hit.source ? h('div', { class: 'wd-planfind-hit-src' }, hit.source) : null,
         snip,
@@ -316,7 +316,7 @@ async function planFindRun() {
     noteHits.push({
       kind: 'note',
       noteId: id,
-      title: String(n.title || '').trim() || '未命名笔记',
+      title: String(n.title || '').trim() || tr('outline.untitledNote'),
       source: (() => { try { return String(noteSourceLabel(n) || '').trim() } catch { return '' } })(),
       count,
       snippet: planFindSnippet(plain, q),
@@ -453,12 +453,12 @@ function planFindGoOutline(chapter) {
 function planFindBlock(chapter) {
   const f = planFindSync(chapter)
   const editBtn = paneActionBtn({
-    label: '去 ② 编辑', className: 'wd-planfind-editbtn', title: '去 ② 大纲编辑本节',
+    label: tr('ai.editIn'), className: 'wd-planfind-editbtn', title: tr('ai.editSectionOutline'),
     onClick: () => { planFindGoOutline(chapter) },
   })
   const bar = paneSearchBar({
     value: f.query || '', focusKey: 'plan-find', inputClass: 'wd-planfind-input',
-    placeholder: '搜索本节规划 / 链接笔记…', ariaLabel: '搜索当前大纲规划',
+    placeholder: tr('ai.searchSectionPlanLinkedNotes'), ariaLabel: tr('ai.searchCurrentOutlinePlan'),
     trailing: [editBtn],
     setValue: v => { planFindSync(chapter).query = v },
     onChange: () => { planFindSchedule() },

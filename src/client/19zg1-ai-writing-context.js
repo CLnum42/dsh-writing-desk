@@ -48,11 +48,11 @@ function assistantWritingContextItems(object) {
 function assistantWritingContextLabel(object) {
   const ob = object && typeof object === 'object' ? object : null
   if (!ob) return ''
-  if (ob.kind === 'full') return '全稿'
+  if (ob.kind === 'full') return tr('nav.stepBody')
   if (ob.kind === 'chapter' || ob.kind === 'subtree' || ob.kind === 'selection') {
     const hit = typeof findChapter === 'function' ? findChapter(S.data.outline || [], String(ob.targetId || '')) : null
-    return hit && hit.node ? (String(hit.node.title || '').trim() || '未命名章节').slice(0, 40) : ''
+    return hit && hit.node ? (String(hit.node.title || '').trim() || tr('outline.untitledChapter')).slice(0, 40) : ''
   }
-  if (ob.kind === 'chapters') return `${(ob.targetIds || []).length} 个章节`
+  if (ob.kind === 'chapters') return tr('aiScope.text3', { n: ((ob.targetIds || []).length) })
   return ''
 }

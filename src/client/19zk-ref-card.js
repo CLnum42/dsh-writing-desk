@@ -5,10 +5,7 @@
      * 卡片底部可直接「仅这一轮」「加入来源 / 移出来源」「定位原文」——不用关卡片再去找。
      * 右栏状态见 04-state.js（S.ui.awStudio.cardStack / cardRestore；assistantV2State.cardStack / cardOrigin）。 */
 
-    const ASSISTANT_CARD_REF_LABELS = {
-      chapter: '正文', plan: '规划', outline: '大纲', note: '笔记',
-      annotation: '批注', ref: '文献', refFulltext: '文献全文', fileChunk: '文件片段', chat: '对话',
-    }
+    const ASSISTANT_CARD_REF_LABELS = { chapter: 'aiRef.kindChapter', plan: 'aiRef.kindPlan', outline: 'aiRef.kindOutline', note: 'aiRef.kindNote', annotation: 'aiRef.kindAnnotation', ref: 'aiRef.kindRef', refFulltext: 'aiRef.kindRefFulltext', fileChunk: 'aiRef.kindFileChunk', chat: 'aiRef.kindChat' }
 
     /** 卡片支持的来源类型（chat 也支持；旧 refFulltext 降级为对应文献题录）。 */
     function assistantRefCardSupports(ref) {
@@ -172,7 +169,7 @@
       const ex = assistantRefExcerptDisplay(ref)
       if (!ex) return null
       return h('div', { class: 'wd-aw-card-hit', dataset: { awCardHit: '1' } },
-        h('div', { class: 'wd-aw-card-hit-k' }, label || '助手参考的片段'),
+        h('div', { class: 'wd-aw-card-hit-k' }, label || tr('aiRef.excerptReferencedByAssistant')),
         h('div', { class: 'wd-aw-card-hit-t' }, ex),
       )
     }
@@ -184,16 +181,16 @@
       let note = (S.data.notes || []).find(n => n && n.id === id) || (ref.sourceType === 'annotation' ? annoCardById(id) : null) || null
       const isAnno = ref.sourceType === 'annotation' || !!(note && note.kind === 'zotero-annotation')
       if (note && note.content === undefined && S.cache && S.cache.noteFull && S.cache.noteFull[id]) note = { ...note, ...S.cache.noteFull[id] }
-      const titleText = (note && note.title) || ref.title || (isAnno ? '批注' : '笔记')
+      const titleText = (note && note.title) || ref.title || (isAnno ? tr('lib.annoType.note') : tr('aiw.kindNote'))
       const body = h('div', { class: 'wd-aw-card-body wd-scroll', dataset: { awCardBody: '1' } })
       const paint = cur => {
         const kids = []
         kids.push(h('div', { class: 'wd-aw-card-ttl-row' },
-          h('span', { class: 'wd-aw-ref-kind' }, isAnno ? '批注' : '笔记'),
+          h('span', { class: 'wd-aw-ref-kind' }, isAnno ? tr('lib.annoType.note') : tr('aiw.kindNote')),
           h('div', { class: 'wd-aw-card-ttl', title: titleText }, titleText),
         ))
         if (!cur) {
-          kids.push(h('div', { class: 'wd-aw-card-miss' }, '原笔记已不存在，可能已被删除。'))
+          kids.push(h('div', { class: 'wd-aw-card-miss' }, tr('aiRef.originalNoteNoLongerExists')))
           body.replaceChildren(...kids)
           return
         }
@@ -202,16 +199,16 @@
         void hitNode
         const linked = []
         try {
-          for (const { node } of flattenOutline(S.data.outline || [])) if (node && Array.isArray(node.noteIds) && node.noteIds.includes(id)) linked.push(String(node.title || '').trim() || '未命名章节')
+          for (const { node } of flattenOutline(S.data.outline || [])) if (node && Array.isArray(node.noteIds) && node.noteIds.includes(id)) linked.push(String(node.title || '').trim() || tr('outline.untitledChapter'))
         } catch { /* ignore */ }
-        if (linked.length) metaBits.push('挂接：' + linked.slice(0, 2).join('、') + (linked.length > 2 ? ' 等' + linked.length + ' 章' : ''))
-        if (Array.isArray(cur.tags) && cur.tags.length) metaBits.push('标签：' + cur.tags.slice(0, 4).join('、'))
+        if (linked.length) metaBits.push(tr('aiRef.linked', { v1: (linked.slice(0, 2).join('、')), v2: ((linked.length > 2 ? tr('aiScope.moreChapters', { n: (linked.length) }) : '')) }))
+        if (Array.isArray(cur.tags) && cur.tags.length) metaBits.push(tr('aiRef.tags', { v1: (cur.tags.slice(0, 4).join('、')) }))
         if (metaBits.length) kids.push(h('div', { class: 'wd-aw-card-meta' }, metaBits.join(' · ')))
-        const hit = assistantCardHitBlock(ref, ref.locator ? '助手参考的片段 · ' + ref.locator : '助手参考的片段')
+        const hit = assistantCardHitBlock(ref, ref.locator ? tr('aiRef.excerptReferencedByAssistant2', { locator: (ref.locator) }) : tr('aiRef.excerptReferencedByAssistant'))
         if (hit) kids.push(hit)
-        if (isNoteTruncated(cur)) kids.push(h('div', { class: 'wd-aw-card-warn' }, '这条笔记在导入时只拿到一小段内容（可能被截断），内容不完整。'))
+        if (isNoteTruncated(cur)) kids.push(h('div', { class: 'wd-aw-card-warn' }, tr('aiRef.onlySmallPartNoteWas')))
         if (isImageNote(cur)) kids.push(buildNoteImage(cur))
-        else if (cur.content === undefined) kids.push(h('div', { class: 'wd-aw-card-miss' }, '正在读取全文…'))
+        else if (cur.content === undefined) kids.push(h('div', { class: 'wd-aw-card-miss' }, tr('lib.material.loadingFullText')))
         else kids.push(h('div', { class: 'wd-aw-card-prose' }, buildNoteRendered(cur.content, cur.doc)))
         const hint = noteSourceHint(cur)
         if (hint) kids.push(h('div', { class: 'wd-aw-card-meta' }, hint))
@@ -236,24 +233,24 @@
       if (!r && ref.sourceType === 'refFulltext')r = materialPeekRefForAttachment(key)
       const box = h('div', { class: 'wd-aw-card-body wd-scroll', dataset: { awCardBody: '1' } })
       if (!r) {
-        box.appendChild(h('div', { class: 'wd-aw-card-ttl-row' }, h('span', { class: 'wd-aw-ref-kind' }, '文献'), h('div', { class: 'wd-aw-card-ttl' }, String(ref.title || '文献'))))
-        box.appendChild(h('div', { class: 'wd-aw-card-miss' }, '这篇文献在当前项目里找不到了，可能已被删除或移出项目集合。'))
+        box.appendChild(h('div', { class: 'wd-aw-card-ttl-row' }, h('span', { class: 'wd-aw-ref-kind' }, tr('awsp.refKindRef')), h('div', { class: 'wd-aw-card-ttl' }, String(ref.title || tr('awsp.refKindRef')))))
+        box.appendChild(h('div', { class: 'wd-aw-card-miss' }, tr('aiRef.referenceCannotBeFoundCurrent')))
         return box
       }
       key = String(r.key || r.id || '')
       const authors = (r.creators || []).map(refCreatorDisplayLine).filter(Boolean).join('; ')
       const rows = [
-        ['作者', authors], ['年份', fmtRefDate(r.date)], ['来源', r.publication || r.publisher || ''],
-        ['卷期页', [r.volume, r.issue, r.pages].filter(Boolean).join(' / ')], ['类型', typeof refTypeLabel === 'function' ? refTypeLabel(r.itemType) : r.itemType],
+        [tr('settings.label41'), authors], [tr('lib.refField.date'), fmtRefDate(r.date)], [tr('awsp.sourceFallback'), r.publication || r.publisher || ''],
+        [tr('aiRef.volumeIssuePages'), [r.volume, r.issue, r.pages].filter(Boolean).join(' / ')], [tr('lib.zotero.changeType'), typeof refTypeLabel === 'function' ? refTypeLabel(r.itemType) : r.itemType],
       ].filter(x => x[1])
       box.appendChild(h('div', { class: 'wd-aw-card-ttl-row' },
-        h('span', { class: 'wd-aw-ref-kind' }, '文献'),
-        h('div', { class: 'wd-aw-card-ttl', title: String(r.title || '') }, String(r.title || '未命名文献')),
+        h('span', { class: 'wd-aw-ref-kind' }, tr('awsp.refKindRef')),
+        h('div', { class: 'wd-aw-card-ttl', title: String(r.title || '') }, String(r.title || tr('lib.material.untitledReference'))),
       ))
       if (rows.length) box.appendChild(h('div', { class: 'wd-aw-card-kv' }, ...rows.map(([k, v]) => h('div', { class: 'wd-aw-card-kvrow' }, h('span', { class: 'wd-aw-card-k' }, k), h('span', { class: 'wd-aw-card-v' }, String(v))))))
-      const hit = assistantCardHitBlock(ref, '助手参考的片段')
+      const hit = assistantCardHitBlock(ref, tr('aiRef.excerptReferencedByAssistant'))
       if (hit) box.appendChild(hit)
-      if (r.abstractNote) box.appendChild(h('div', { class: 'wd-aw-card-abs' }, h('div', { class: 'wd-aw-card-k' }, '摘要'), h('div', { class: 'wd-aw-card-prose' }, String(r.abstractNote))))
+      if (r.abstractNote) box.appendChild(h('div', { class: 'wd-aw-card-abs' }, h('div', { class: 'wd-aw-card-k' }, tr('settings.label42')), h('div', { class: 'wd-aw-card-prose' }, String(r.abstractNote))))
       // 全文笔记入口（标签含「全文」且来源条目匹配）
       const notes = (S.data.notes || []).filter(n => n && !isAnnotationNote(n) && Array.isArray(n.tags) && n.tags.includes('全文'))
       const linked = notes.filter(n => {
@@ -261,13 +258,13 @@
         return String(src.itemKey || '') === key || String(n.refKey || '') === key || String(src.refKey || '') === key
       })
       if (linked.length) {
-        box.appendChild(h('div', { class: 'wd-aw-card-sub' }, `全文笔记（${linked.length}）`))
+        box.appendChild(h('div', { class: 'wd-aw-card-sub' }, tr('aiRef.fullTextNotes', { n: (linked.length) })))
         box.appendChild(h('div', { class: 'wd-aw-card-links' }, ...linked.slice(0, 8).map(n => h('button', {
-          class: 'wd-aw-card-link', type: 'button', title: '打开这篇全文笔记（可回看助手引用的位置）',
-          onClick: () => { assistantCardOpen({ sourceType: 'note', sourceId: n.id, title: n.title || '全文笔记', locator: '', excerpt: '' }, { trigger: null }) },
-        }, h('span', { class: 'wd-aw-ref-kind' }, '全文'), h('span', null, String(n.title || '未命名笔记'))))))
+          class: 'wd-aw-card-link', type: 'button', title: tr('aiRef.openFullTextNoteReview'),
+          onClick: () => { assistantCardOpen({ sourceType: 'note', sourceId: n.id, title: n.title || tr('aiRef.fullTextNote'), locator: '', excerpt: '' }, { trigger: null }) },
+        }, h('span', { class: 'wd-aw-ref-kind' }, tr('aiRef.fullText')), h('span', null, String(n.title || tr('outline.untitledNote')))))))
       }
-      if (Array.isArray(r.tags) && r.tags.length) box.appendChild(h('div', { class: 'wd-aw-card-meta' }, '标签：' + r.tags.slice(0, 6).join('、')))
+      if (Array.isArray(r.tags) && r.tags.length) box.appendChild(h('div', { class: 'wd-aw-card-meta' }, tr('aiRef.tags', { v1: (r.tags.slice(0, 6).join('、')) })))
       return box
     }
 
@@ -276,14 +273,14 @@
       const type = String(ref.sourceType || 'chapter')
       const hit = flattenOutline(S.data.outline || []).find(x => x && x.node && x.node.id === ref.sourceId)
       const node = hit && hit.node
-      const titleText = (node && node.title) || ref.title || '章节'
+      const titleText = (node && node.title) || ref.title || tr('aiScope.chapterLabel')
       const box = h('div', { class: 'wd-aw-card-body wd-scroll', dataset: { awCardBody: '1' } })
       box.appendChild(h('div', { class: 'wd-aw-card-ttl-row' },
-        h('span', { class: 'wd-aw-ref-kind' }, ASSISTANT_CARD_REF_LABELS[type] || '正文'),
+        h('span', { class: 'wd-aw-ref-kind' }, ASSISTANT_CARD_REF_LABELS[type] ? tr(ASSISTANT_CARD_REF_LABELS[type]) : tr('aiRef.kindChapter')),
         h('div', { class: 'wd-aw-card-ttl', title: titleText }, titleText),
       ))
       if (ref.locator) box.appendChild(h('div', { class: 'wd-aw-card-meta' }, ref.locator))
-      if (!node) box.appendChild(h('div', { class: 'wd-aw-card-miss' }, '对应章节在当前大纲里找不到了（可能已删除或改名）。'))
+      if (!node) box.appendChild(h('div', { class: 'wd-aw-card-miss' }, tr('aiRef.correspondingChapterCannotBeFound')))
       const ex = String(ref.excerpt || '').trim()
       if (ex) {
         // 从当前正文 / 规划里取前后文，让作者不用跳走也能接着读
@@ -304,10 +301,10 @@
             post ? h('span', { class: 'wd-aw-card-ctx-dim' }, post + (to < source.length ? '…' : '')) : null,
           ))
         } else {
-          box.appendChild(assistantCardHitBlock(ref, '助手参考的片段'))
+          box.appendChild(assistantCardHitBlock(ref, tr('aiRef.excerptReferencedByAssistant')))
         }
       } else {
-        box.appendChild(h('div', { class: 'wd-aw-card-miss' }, '这条参考没有保存摘录；可以点下方「在正文中定位」查看上下文。'))
+        box.appendChild(h('div', { class: 'wd-aw-card-miss' }, tr('aiRef.referenceHasNoSavedExcerpt')))
       }
       return box
     }
@@ -316,24 +313,24 @@
     function assistantCardChatBody(ref) {
       const sessions = (assistantV2State.workspace && Array.isArray(assistantV2State.workspace.sessions)) ? assistantV2State.workspace.sessions : []
       const sess = sessions.find(s => s && s.id === String(ref.sourceId || '')) || null
-      const titleText = (sess && sess.title) || ref.title || '历史对话'
+      const titleText = (sess && sess.title) || ref.title || tr('aiRef.pastChat')
       const box = h('div', { class: 'wd-aw-card-body wd-scroll', dataset: { awCardBody: '1' } })
       box.appendChild(h('div', { class: 'wd-aw-card-ttl-row' },
-        h('span', { class: 'wd-aw-ref-kind' }, '对话'),
+        h('span', { class: 'wd-aw-ref-kind' }, tr('awsp.chatLabel')),
         h('div', { class: 'wd-aw-card-ttl', title: titleText }, titleText),
       ))
-      if (!sess) { box.appendChild(h('div', { class: 'wd-aw-card-miss' }, '这段对话已不存在，可能已被删除。')); return box }
+      if (!sess) { box.appendChild(h('div', { class: 'wd-aw-card-miss' }, tr('aiRef.conversationNoLongerExistsMay'))); return box }
       const msgs = Array.isArray(sess.messages) ? sess.messages : []
       const m = String(ref.locator || '').match(/第\s*(\d+)\s*条/)
       const idx = m ? Math.max(0, Math.min(msgs.length - 1, Number(m[1]) - 1)) : -1
       const list = idx >= 0 ? [idx - 1, idx, idx + 1].filter(i => i >= 0 && i < msgs.length) : msgs.slice(-4).map((_, i, arr) => msgs.length - arr.length + i)
-      const hit = assistantCardHitBlock(ref, '助手参考的片段' + (ref.locator ? ' · ' + ref.locator : ''))
+      const hit = assistantCardHitBlock(ref, tr('aiRef.excerptReferencedByAssistant3', { v1: ((ref.locator ? ' · ' + ref.locator : '')) }))
       if (hit) box.appendChild(hit)
       const wrap = h('div', { class: 'wd-aw-card-chat' })
       for (const i of list) {
         const msg = msgs[i] || {}
         wrap.appendChild(h('div', { class: 'wd-aw-card-chatmsg' + (i === idx ? ' is-hit' : '') + (msg.role === 'user' ? ' is-user' : '') },
-          h('div', { class: 'wd-aw-card-chatrole' }, `第 ${i + 1} 条 · ${msg.role === 'user' ? '作者' : '助手'}${i === idx ? ' · 被引用' : ''}`),
+          h('div', { class: 'wd-aw-card-chatrole' }, tr('aiRef.message', { v1: (i + 1), v2: (msg.role === 'user' ? tr('settings.label41') : tr('shell.assistantLabel')), v3: (i === idx ? tr('aiScope.cited') : '') })),
           h('div', { class: 'wd-aw-card-chattext' }, String(msg.content || '').replace(/\n+/g, '\n').slice(0, 900)),
         ))
       }
@@ -361,7 +358,7 @@
       if (t === 'ref' || t === 'refFulltext') return assistantCardRefBody(ref)
       if (t === 'chapter' || t === 'plan' || t === 'outline') return assistantCardChapterBody(ref)
       if (t === 'chat') return assistantCardChatBody(ref)
-      return h('div', { class: 'wd-aw-card-body' }, h('div', { class: 'wd-aw-card-miss' }, '这类参考没有可预览的内容。'))
+      return h('div', { class: 'wd-aw-card-body' }, h('div', { class: 'wd-aw-card-miss' }, tr('aiRef.typeReferenceHasNoPreviewable')))
     }
 
     /** 卡片底部动作：仅这一轮 / 加入来源（已在来源可移出）；右侧定位 / 打开 / 编辑。 */
@@ -377,16 +374,16 @@
         const sc = assistantScopeOfSession(session)
         const item = sc.items.find(x => x.kind === kind && x.id === id)
         if (item) {
-          left.push(h('span', { class: 'wd-aw-card-in', dataset: { awCardInScope: '1' } }, '已在来源'))
+          left.push(h('span', { class: 'wd-aw-card-in', dataset: { awCardInScope: '1' } }, tr('aiRef.inSources')))
           left.push(h('button', {
-            class: 'wd-aw-ref-locate', type: 'button', dataset: { awCardScopeRemove: '1' }, title: '从这个会话的来源里移除',
+            class: 'wd-aw-ref-locate', type: 'button', dataset: { awCardScopeRemove: '1' }, title: tr('aiRef.removeFromConversationSSources'),
             onClick: () => assistantScopeRemove(session, kind, id),
-          }, '移出来源'))
+          }, tr('aiRef.removeFromSources')))
         } else {
           left.push(h('button', {
-            class: 'wd-btn wd-btn-sm', type: 'button', dataset: { awCardAddScope: 'search' }, title: '加入这个会话的来源，助手只读来源里的内容',
+            class: 'wd-btn wd-btn-sm', type: 'button', dataset: { awCardAddScope: 'search' }, title: tr('aiRef.addConversationSSourcesAssistant'),
             onClick: () => assistantScopeAddPicked(session, [{ sourceType: kind, sourceId: id }], 'search'),
-          }, '＋ 加入来源'))
+          }, tr('aiRef.addSources')))
         }
       }
       if (typeof assistantAttachmentFromRef === 'function' && assistantAttachmentFromRef(ref) && session) {
@@ -394,38 +391,38 @@
         const attached = Array.isArray(st.attachments) && st.attachments.some(a => assistantAttachmentKey(a) === assistantAttachmentKey(assistantAttachmentFromRef(ref)))
         left.push(h('button', {
           class: 'wd-btn wd-btn-sm' + (attached ? ' is-on' : ''), type: 'button', dataset: { awCardAttach: '1' }, disabled: attached,
-          title: attached ? '这条已在「仅这一轮」里，发送后自动清除' : '只给下一轮提问带上这条摘录；发送后自动清除，不改会话范围',
+          title: attached ? tr('aiRef.alreadyTurnOnlyClearedAutomatically') : tr('aiRef.includeExcerptOnlyNextQuestion'),
           onClick: () => { assistantAttachmentAddRef(ref); render() },
-        }, attached ? '已在仅这一轮' : '＋ 仅这一轮'))
+        }, attached ? tr('aiRef.turnOnly') : tr('aiRef.turnOnly2')))
       }
       const right = []
       const canLocate = ['chapter', 'plan', 'outline', 'note', 'annotation', 'ref', 'refFulltext'].includes(t) && !(t === 'refFulltext' && !materialPeekRefForAttachment(id))
       if (canLocate) {
         right.push(h('button', {
-          class: 'wd-btn wd-btn-sm', type: 'button', dataset: { awCardLocate: '1' }, title: '离开卡片，跳到对应的原文位置',
+          class: 'wd-btn wd-btn-sm', type: 'button', dataset: { awCardLocate: '1' }, title: tr('aiRef.leaveCardJumpOriginalPassage'),
           onClick: () => assistantCardLocateRef(ref),
-        }, '定位原文'))
+        }, tr('awsp.locateOriginal')))
       }
       if ((t === 'note' || t === 'annotation') && (S.data.notes || []).some(n => n && n.id === id && !isAnnotationBook(n))) {
         right.push(h('button', {
-          class: 'wd-btn wd-btn-sm', type: 'button', dataset: { awCardEdit: '1' }, title: '打开这条笔记的编辑界面',
+          class: 'wd-btn wd-btn-sm', type: 'button', dataset: { awCardEdit: '1' }, title: tr('aiRef.openNoteEditor'),
           onClick: () => { assistantCardClose(); openNoteModal(id) },
-        }, '编辑'))
+        }, tr('review.edit')))
         right.push(h('button', {
-          class: 'wd-btn wd-btn-sm', type: 'button', dataset: { awCardOpenLib: '1' }, title: '在素材页打开这条笔记',
+          class: 'wd-btn wd-btn-sm', type: 'button', dataset: { awCardOpenLib: '1' }, title: tr('aiRef.openNoteMaterialPage'),
           onClick: () => assistantCardRevealInLibrary('note', id),
-        }, '在素材中打开'))
+        }, tr('aiRef.openMaterial')))
       } else if (t === 'ref' || t === 'refFulltext') {
         const key = t === 'ref' ? id : (materialPeekRefForAttachment(id) || {}).key
         if (key) right.push(h('button', {
-          class: 'wd-btn wd-btn-sm', type: 'button', dataset: { awCardOpenLib: '1' }, title: '在文献详情里打开',
+          class: 'wd-btn wd-btn-sm', type: 'button', dataset: { awCardOpenLib: '1' }, title: tr('aiRef.openReferenceDetail'),
           onClick: () => assistantCardRevealInLibrary('ref', key),
-        }, '在文献中打开'))
+        }, tr('aiRef.openReference')))
       } else if (t === 'chat') {
         right.push(h('button', {
-          class: 'wd-btn wd-btn-sm', type: 'button', dataset: { awCardOpenChat: '1' }, title: '切换到这段对话继续',
+          class: 'wd-btn wd-btn-sm', type: 'button', dataset: { awCardOpenChat: '1' }, title: tr('aiRef.switchConversationContinue'),
           onClick: () => { assistantCardClose(); if (S.ui.assistantFull && typeof assistantStudioPickSession === 'function') assistantStudioPickSession(id); else if (typeof assistantStudioOpen === 'function') assistantStudioOpen(id) },
-        }, '打开这段对话'))
+        }, tr('aiRef.openChat')))
       }
       if (!left.length && !right.length) return null
       return h('div', { class: 'wd-aw-card-foot' },
@@ -453,18 +450,18 @@
     function assistantRefCardNode(ref, opts = {}) {
       const surface = opts.surface || 'dock'
       const depth = Math.max(1, Number(opts.depth) || 1)
-      const kindLabel = ASSISTANT_CARD_REF_LABELS[String(ref.sourceType || '')] || '来源'
-      const backLabel = depth > 1 ? '上一个' : (surface === 'studio' ? '返回范围' : '返回对话')
+      const kindLabel = ASSISTANT_CARD_REF_LABELS[String(ref.sourceType || '')] ? tr(ASSISTANT_CARD_REF_LABELS[String(ref.sourceType || '')]) : tr('aiRef.kindFallbackSource')
+      const backLabel = depth > 1 ? tr('rich.previous') : (surface === 'studio' ? tr('aiRef.backScope') : tr('aiRef.backChat'))
       const onBack = typeof opts.onBack === 'function' ? opts.onBack : assistantCardBack
       const onClose = typeof opts.onClose === 'function' ? opts.onClose : assistantCardClose
       const body = assistantCardBody(ref)
       const foot = assistantCardFooter(ref, opts)
-      return h('section', { class: 'wd-aw-card' + (surface === 'studio' ? ' is-studio' : ' is-dock'), dataset: { awRefCard: '1', awCardSurface: surface }, 'aria-label': '引用卡片' },
+      return h('section', { class: 'wd-aw-card' + (surface === 'studio' ? ' is-studio' : ' is-dock'), dataset: { awRefCard: '1', awCardSurface: surface }, 'aria-label': tr('aiRef.referenceCard') },
         h('header', { class: 'wd-aw-card-head' },
           h('button', { class: 'wd-btn wd-btn-sm wd-aw-card-back', type: 'button', dataset: { awCardBack: '1' }, title: backLabel + '（Esc）', onClick: () => onBack() },
             ic('left', 13), h('span', null, backLabel)),
-          h('span', { class: 'wd-aw-card-count', title: '右栏卡片栈' }, depth > 1 ? `${kindLabel} · 第 ${depth} 张` : `引用卡片 · ${kindLabel}`),
-          h('button', { class: 'wd-iconbtn wd-aw-card-close', type: 'button', dataset: { awCardClose: '1' }, title: '关闭卡片（回到' + (surface === 'studio' ? '来源列表' : '对话') + '）', 'aria-label': '关闭卡片', onClick: () => onClose() },
+          h('span', { class: 'wd-aw-card-count', title: tr('aiRef.rightPaneCardStack') }, depth > 1 ? tr('aiRef.card', { kindLabel: (kindLabel), depth: (depth) }) : tr('aiRef.referenceCard2', { kindLabel: (kindLabel) })),
+          h('button', { class: 'wd-iconbtn wd-aw-card-close', type: 'button', dataset: { awCardClose: '1' }, title: tr('aiRef.closeCardBack', { v1: ((surface === 'studio' ? tr('awsp.sources') : tr('awsp.chatLabel'))) }), 'aria-label': tr('aiRef.closeCard'), onClick: () => onClose() },
             ic('close', 14)),
         ),
         body,
@@ -477,7 +474,7 @@
       const stack = assistantCardStudioStack()
       if (!stack.length) return null
       const top = stack[stack.length - 1]
-      return h('aside', { class: 'wd-aw-st-right wd-aw-st-cardcol', dataset: { awCol: 'right', awCardCol: '1' }, 'aria-label': '引用卡片' },
+      return h('aside', { class: 'wd-aw-st-right wd-aw-st-cardcol', dataset: { awCol: 'right', awCardCol: '1' }, 'aria-label': tr('aiRef.referenceCard') },
         assistantRefCardNode(top, { surface: 'studio', depth: stack.length }),
       )
     }

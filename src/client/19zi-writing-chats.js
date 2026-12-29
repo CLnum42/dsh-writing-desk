@@ -18,7 +18,7 @@ function writingOpenAnnoRef(attrs, ev, edit) {
   let card = null
   try { card = aid && typeof annoCardById === 'function' ? annoCardById(aid) : null } catch { card = null }
   if (!card && bid) { try { card = annoCardById(bid) } catch { card = null } }
-  if (!card || card.kind !== 'zotero-annotation') { toast('这条批注已不存在', 'warn'); return }
+  if (!card || card.kind !== 'zotero-annotation') { toast(tr('lib.detail.thisAnnotationNoLongerExists'), 'warn'); return }
   const bookId = String(card.bookId || bid || '')
   const anchorId = String(card.id || aid || '')
   const anchorEl = ev && ev.target && ev.target.closest ? ev.target.closest('.wd-rd-anno') : null
@@ -32,8 +32,8 @@ function writingOpenAnnoRef(attrs, ev, edit) {
       onSwap: pickPos >= 0 && pickHandle
         ? () => { openAnnoRefPicker(anchorEl, pickHandle, { pos: pickPos, attrs: a, buildAttrs: id => boardPlanAnnoAttrs(id, a) }) }
         : null,
-      swapLabel: '换一条批注',
-      swapTitle: '在这条文献的其它批注里换一条（⌘Z 可撤销）',
+      swapLabel: tr('rich.switchAnnotation'),
+      swapTitle: tr('board.switchAnotherAnnotationThisReference'),
     })
   } catch { try { void openDetailInBoard('note', bookId, { anchor: anchorId }) } catch { /* ignore */ } }
 }

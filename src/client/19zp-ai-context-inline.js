@@ -14,26 +14,26 @@
       const nodes = []
       if (o.drillable) nodes.push(h('button', {
         class: 'wd-aw-row-menu-item', type: 'button', role: 'menuitem', dataset: { awScopeMoreLoc: `${item.kind}|${item.id}` },
-        title: item.loc ? '再选另外几节，合并进这条' : '只读这篇的某几节（就在右栏展开小节列表）',
+        title: item.loc ? tr('aiSrc.pickMoreSectionsMergeInto') : tr('aiSrc.readOnlySomeSectionsItem'),
         onClick: run(o.openDrill),
-      }, item.loc ? '补选段' : '选段'))
+      }, item.loc ? tr('aiSrc.addSections') : tr('aiScope.excerpt2')))
       nodes.push(h('button', {
         class: 'wd-aw-row-menu-item', type: 'button', role: 'menuitem', dataset: { awScopeItemRole: `${item.kind}|${item.id}|${o.nextRole}` },
-        title: o.nextRole === 'read' ? '不靠关键词，每轮固定送入' : '提问时按关键词从这条里筛',
+        title: o.nextRole === 'read' ? tr('aiSrc.sentEveryTurnWithoutKeyword') : tr('aiSrc.filteredByKeywordsWhenYou'),
         onClick: run(() => assistantScopeSetRole(session, item.kind, item.id, o.nextRole, o.locKey)),
-      }, o.nextRole === 'read' ? '换为每轮都读' : '换为按问题查找'))
+      }, o.nextRole === 'read' ? tr('aiSrc.switchAlwaysRead') : tr('aiSrc.switchFindByQuestion')))
       nodes.push(h('button', {
         class: 'wd-aw-row-menu-item', type: 'button', role: 'menuitem', dataset: { awScopeOpen: `${item.kind}|${item.id}` },
-        title: '在右栏看原文', onClick: run(o.openTitle),
-      }, '看原文'))
+        title: tr('aiSrc.viewOriginalTextRightPane'), onClick: run(o.openTitle),
+      }, tr('aiSrc.viewText')))
       if (o.canReveal) nodes.push(h('button', {
         class: 'wd-aw-row-menu-item', type: 'button', role: 'menuitem', dataset: { awScopeReveal: `${item.kind}|${item.id}` },
-        title: '在素材页打开这条素材并高亮', onClick: run(o.reveal),
-      }, '在素材页打开'))
+        title: tr('aiSrc.openItemMaterialPageHighlight'), onClick: run(o.reveal),
+      }, tr('aiSrc.openMaterial')))
       nodes.push(h('button', {
         class: 'wd-aw-row-menu-item is-danger', type: 'button', role: 'menuitem', dataset: { awScopeRemove: `${item.kind}|${item.id}` },
-        title: '移出本轮上下文', onClick: run(() => assistantScopeRemove(session, item.kind, item.id, o.locKey)),
-      }, '移出范围'))
+        title: tr('aiSrc.removeFromTurnSContext'), onClick: run(() => assistantScopeRemove(session, item.kind, item.id, o.locKey)),
+      }, tr('aiSrc.removeFromScope')))
       return h('div', { class: 'wd-aw-row-menu', role: 'menu', dataset: { awRowMenu: `${item.kind}|${item.id}` } }, ...nodes)
     }
 
@@ -42,12 +42,12 @@
       const st = S.ui.awStudio && S.ui.awStudio.inlineLoc
       if (!st || !session || st.sessionId !== String(session.id) || st.kind !== item.kind || st.id !== item.id) return null
       const head = h('div', { class: 'wd-aw-inline-head' },
-        h('span', { class: 'wd-aw-inline-headt', title: st.title || '' }, `选择要读的段落 · ${st.title || assistantScopeResolveItem(item.kind, item.id)}`),
-        h('button', { class: 'wd-aw-inline-x', type: 'button', title: '收起小节列表', 'aria-label': '收起', dataset: { awInlineClose: '1' }, onClick: () => assistantScopeInlineClose() }, ic('close', 11)))
-      if (st.loading) return h('div', { class: 'wd-aw-inline', dataset: { awInline: `${item.kind}|${item.id}` }, role: 'region', 'aria-label': '选择要读的段落' }, head, h('div', { class: 'wd-aw-inline-hint' }, '正在读取可拆分的小节 / 页段…'))
-      if (st.error) return h('div', { class: 'wd-aw-inline', dataset: { awInline: `${item.kind}|${item.id}` }, role: 'region', 'aria-label': '选择要读的段落' }, head,
+        h('span', { class: 'wd-aw-inline-headt', title: st.title || '' }, tr('aiSrc.chooseSectionsRead', { v1: (st.title || assistantScopeResolveItem(item.kind, item.id)) })),
+        h('button', { class: 'wd-aw-inline-x', type: 'button', title: tr('aiSrc.collapseSectionList'), 'aria-label': tr('home.wcCollapse'), dataset: { awInlineClose: '1' }, onClick: () => assistantScopeInlineClose() }, ic('close', 11)))
+      if (st.loading) return h('div', { class: 'wd-aw-inline', dataset: { awInline: `${item.kind}|${item.id}` }, role: 'region', 'aria-label': tr('aiSrc.chooseSectionsRead2') }, head, h('div', { class: 'wd-aw-inline-hint' }, tr('aiPick.readingSelectableSubsectionsPages')))
+      if (st.error) return h('div', { class: 'wd-aw-inline', dataset: { awInline: `${item.kind}|${item.id}` }, role: 'region', 'aria-label': tr('aiSrc.chooseSectionsRead2') }, head,
         h('div', { class: 'wd-aw-inline-hint is-warn' }, st.error),
-        h('button', { class: 'wd-aw-scope-linkbtn', type: 'button', dataset: { awInlineRetry: '1' }, onClick: () => { const t = st.title; assistantScopeInlineClose(); assistantScopeInlineOpen(session, item.kind, item.id, t) } }, '重试'))
+        h('button', { class: 'wd-aw-scope-linkbtn', type: 'button', dataset: { awInlineRetry: '1' }, onClick: () => { const t = st.title; assistantScopeInlineClose(); assistantScopeInlineOpen(session, item.kind, item.id, t) } }, tr('ai.retry')))
       const loc = item.loc || null
       const ranges = loc && Array.isArray(loc.ranges) ? loc.ranges : []
       const msgs = loc && Array.isArray(loc.msgs) ? loc.msgs : []
@@ -61,7 +61,7 @@
       const visible = (st.sections || []).slice(page * 40, page * 40 + 40)
       const rows = visible.map(sec => {
         const on = isOn(sec)
-        const msgText = sec.from ? `消息 ${sec.from}${sec.to && sec.to !== sec.from ? '–' + sec.to : ''}` : ''
+        const msgText = sec.from ? tr('aiSrc.messages', { from: (sec.from), v2: (sec.to && sec.to !== sec.from ? '–' + sec.to : '') }) : ''
         return h('button', {
           class: 'wd-aw-inline-sec' + (on ? ' is-on' : ''), type: 'button', role: 'checkbox', 'aria-checked': on ? 'true' : 'false',
           dataset: { awInlineSec: String(sec.key) }, disabled: !!assistantV2State.busy,
@@ -69,19 +69,19 @@
         },
           h('span', { class: 'wd-aw-inline-check', 'aria-hidden': 'true' }, on ? '✓' : ''),
           h('span', { class: 'wd-aw-inline-main' },
-            h('span', { class: 'wd-aw-inline-t' }, sec.title || '小节'),
-            h('span', { class: 'wd-aw-inline-h' }, sec.head || '（无开头预览）')),
-          h('span', { class: 'wd-aw-inline-meta' }, `${Number(sec.chars) || 0} 字${msgText ? ' · ' + msgText : ''}`))
+            h('span', { class: 'wd-aw-inline-t' }, sec.title || tr('aiScope.subsectionLabel')),
+            h('span', { class: 'wd-aw-inline-h' }, sec.head || tr('aiSrc.noOpeningPreview'))),
+          h('span', { class: 'wd-aw-inline-meta' }, tr('aiSrc.chars3', { v1: (Number(sec.chars) || 0), v2: (msgText ? ' · ' + msgText : '') })))
       })
-      return h('div', { class: 'wd-aw-inline', dataset: { awInline: `${item.kind}|${item.id}` }, role: 'region', 'aria-label': '选择要读的段落' },
+      return h('div', { class: 'wd-aw-inline', dataset: { awInline: `${item.kind}|${item.id}` }, role: 'region', 'aria-label': tr('aiSrc.chooseSectionsRead2') },
         head,
-        loc && !selected && st.sections.length ? h('div', { class: 'wd-aw-inline-hint is-warn' }, '当前选段与结构对不上（原文可能改动过）：重新勾选即覆盖旧选段。') : null,
+        loc && !selected && st.sections.length ? h('div', { class: 'wd-aw-inline-hint is-warn' }, tr('aiSrc.currentExcerptsDoNotMatch')) : null,
         h('div', { class: 'wd-aw-inline-list' }, ...rows),
         pages > 1 ? h('div', { class: 'wd-aw-inline-pager' },
-          h('button', { class: 'wd-aw-scope-linkbtn', type: 'button', dataset: { awInlinePage: 'prev' }, disabled: page <= 0, onClick: () => assistantScopeInlinePage(-1) }, '‹ 上一页'),
+          h('button', { class: 'wd-aw-scope-linkbtn', type: 'button', dataset: { awInlinePage: 'prev' }, disabled: page <= 0, onClick: () => assistantScopeInlinePage(-1) }, tr('aiSrc.previousPage')),
           h('span', null, `${page + 1} / ${pages}`),
-          h('button', { class: 'wd-aw-scope-linkbtn', type: 'button', dataset: { awInlinePage: 'next' }, disabled: page >= pages - 1, onClick: () => assistantScopeInlinePage(1) }, '下一页 ›')) : null,
-        h('div', { class: 'wd-aw-inline-foot' }, `已选 ${selected} 节 · 勾选立即保存；全部取消勾选 = 整篇`),
+          h('button', { class: 'wd-aw-scope-linkbtn', type: 'button', dataset: { awInlinePage: 'next' }, disabled: page >= pages - 1, onClick: () => assistantScopeInlinePage(1) }, tr('aiSrc.nextPage'))) : null,
+        h('div', { class: 'wd-aw-inline-foot' }, tr('aiSrc.sectionsSelectedChecksSaveImmediately', { selected: (selected) })),
       )
     }
 
@@ -98,10 +98,10 @@
 
     async function assistantPresetApply(session, preset) {
       if (!session || !preset) return
-      if (!preset.scope || !assistantPresetItemCount(preset)) { toast('这个预设素材集是空的', 'warn'); return }
-      const ok = await assistantScopePatch(session, preset.scope, { undoLabel: `套用预设「${preset.name}」` })
+      if (!preset.scope || !assistantPresetItemCount(preset)) { toast(tr('aiSrc.presetCollectionIsEmpty'), 'warn'); return }
+      const ok = await assistantScopePatch(session, preset.scope, { undoLabel: tr('aiSrc.applyPreset', { name: (preset.name) }) })
       if (ok) {
-        toast(`已套用预设「${preset.name}」：范围 ${assistantPresetItemCount(preset)} 项`)
+        toast(tr('aiSrc.appliedPresetItemsScope', { name: (preset.name), v2: (assistantPresetItemCount(preset)) }))
         assistantScopeSchedulePreview(assistantV2ActiveSession(), 80)
         render()
       }
@@ -114,21 +114,21 @@
         const r = await deleteAssistantContextPresetRequest(pid, presetId, { baseRevision: assistantV2State.workspace.revision })
         if (!assistantV2SameProject(pid)) return
         assistantV2State.workspace = r.workspace
-        toast('已删除预设')
+        toast(tr('aiSrc.presetDeleted'))
         render()
       } catch (e) {
-        toast('删除预设失败：' + ((e && e.message) || String(e)), 'err')
+        toast(tr('aiSrc.failedDeletePreset', { v1: (((e && e.message) || String(e))) }), 'err')
       }
     }
 
     function assistantPresetSaveDialog(session) {
       const sc = assistantScopePayload(session) || { v: 1, bounded: true, items: [] }
       const items = assistantScopeOfSession(session).items
-      if (!items.length) { toast('当前范围是空的：先添加要长期参考的材料，再存为预设', 'warn'); return }
-      const nameIn = h('input', { class: 'wd-input', type: 'text', maxlength: '40', value: `素材集 ${assistantContextPresets().length + 1}`, dataset: { awPresetName: '1' }, 'aria-label': '预设名称' })
+      if (!items.length) { toast(tr('aiSrc.currentScopeIsEmptyAdd'), 'warn'); return }
+      const nameIn = h('input', { class: 'wd-input', type: 'text', maxlength: '40', value: `素材集 ${assistantContextPresets().length + 1}`, dataset: { awPresetName: '1' }, 'aria-label': tr('aiSrc.presetName') })
       const doSave = async () => {
         const name = String(nameIn.value || '').trim()
-        if (!name) { toast('先给预设起个名字', 'warn'); return }
+        if (!name) { toast(tr('aiSrc.givePresetNameFirst'), 'warn'); return }
         if (!S.data.project) return
         const pid = S.data.project.id
         try {
@@ -136,19 +136,19 @@
           if (!assistantV2SameProject(pid)) return
           assistantV2State.workspace = r.workspace
           closeModal()
-          toast(`已存为预设「${name}」`)
+          toast(tr('aiSrc.savedPreset', { name: (name) }))
           render()
         } catch (e) {
-          toast('保存预设失败：' + ((e && e.message) || String(e)), 'err')
+          toast(tr('aiSrc.failedSavePreset', { v1: (((e && e.message) || String(e))) }), 'err')
         }
       }
       showModal({
-        title: '存为预设素材集', width: 440,
+        title: tr('aiSrc.saveAsPresetCollection'), width: 440,
         content: h('div', { class: 'wd-aw-memory-dialog' },
-          h('div', { class: 'wd-data-sub' }, `把当前范围（${items.length} 项，含读法与选段）存下来，之后可一键套用到其他对话；范围以后再改不影响已存的预设。`),
+          h('div', { class: 'wd-data-sub' }, tr('aiSrc.saveCurrentScopeItemsRead', { n: (items.length) })),
           nameIn),
-        footer: [h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '取消'),
-          h('button', { class: 'wd-btn wd-btn-primary', type: 'button', dataset: { awPresetSaveOk: '1' }, onClick: () => { doSave() } }, '保存预设')],
+        footer: [h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, tr('common.cancel')),
+          h('button', { class: 'wd-btn wd-btn-primary', type: 'button', dataset: { awPresetSaveOk: '1' }, onClick: () => { doSave() } }, tr('aiSrc.savePreset'))],
       })
       try { nameIn.focus && nameIn.focus() } catch { /* ignore */ }
     }
@@ -160,16 +160,16 @@
       const same = (scope, scn) => JSON.stringify(scope.items || []) === JSON.stringify(scn.items || []) && (scope.bounded !== false) === (scn.bounded !== false)
       const rows = list.map(p => h('div', { class: 'wd-aw-preset-row', dataset: { awPresetRow: p.id } },
         h('div', { class: 'wd-aw-preset-meta' },
-          h('div', { class: 'wd-aw-preset-name' }, p.name, h('span', { class: 'wd-aw-ref-kind' }, ` ${assistantPresetItemCount(p)} 项`)),
-          h('div', { class: 'wd-aw-muted' }, `${p.scope && p.scope.bounded === false ? '旧版不限范围（已不再全项目检索）' : '只在本范围里找'} · 更新于 ${p.updatedAt ? fmtTime(p.updatedAt) : '—'}`)),
-        h('button', { class: 'wd-btn wd-btn-sm', type: 'button', dataset: { awPresetUse: p.id }, disabled: same(p.scope || {}, cur), onClick: () => { closeModal(); assistantPresetApply(assistantV2ActiveSession(), p) } }, same(p.scope || {}, cur) ? '已在用' : '套用'),
-        h('button', { class: 'wd-btn wd-btn-sm', type: 'button', dataset: { awPresetDel: p.id }, title: '删除这个预设（不影响会话当前范围）', onClick: async () => { await assistantPresetDelete(session, p.id); closeModal(); assistantPresetManageDialog(assistantV2ActiveSession()) } }, '删除')))
+          h('div', { class: 'wd-aw-preset-name' }, p.name, h('span', { class: 'wd-aw-ref-kind' }, tr('aiSrc.items', { v1: (assistantPresetItemCount(p)) }))),
+          h('div', { class: 'wd-aw-muted' }, tr('aiSrc.updated', { v1: (p.scope && p.scope.bounded === false ? tr('aiScope.legacyUnboundedScopeNoLonger') : tr('aiScope.searchOnlyScope')), v2: (p.updatedAt ? fmtTime(p.updatedAt) : '—') }))),
+        h('button', { class: 'wd-btn wd-btn-sm', type: 'button', dataset: { awPresetUse: p.id }, disabled: same(p.scope || {}, cur), onClick: () => { closeModal(); assistantPresetApply(assistantV2ActiveSession(), p) } }, same(p.scope || {}, cur) ? tr('aiSrc.inUse') : tr('aiSrc.apply')),
+        h('button', { class: 'wd-btn wd-btn-sm', type: 'button', dataset: { awPresetDel: p.id }, title: tr('aiSrc.deletePresetDoesNotAffect'), onClick: async () => { await assistantPresetDelete(session, p.id); closeModal(); assistantPresetManageDialog(assistantV2ActiveSession()) } }, tr('lib.material.delete'))))
       showModal({
-        title: '预设素材集', width: 520,
+        title: tr('aiSrc.presetCollections'), width: 520,
         content: h('div', { class: 'wd-aw-memory-dialog' },
-          h('div', { class: 'wd-data-sub' }, '预设保存的是一套「范围 + 读法 + 选段」。套用后会替换当前会话的范围，可随时再改。'),
-          rows.length ? h('div', { class: 'wd-aw-preset-list' }, ...rows) : h('div', { class: 'wd-aw-muted' }, '还没有保存过预设：配好范围后点「存为预设」。')),
-        footer: [h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '知道了')],
+          h('div', { class: 'wd-data-sub' }, tr('aiSrc.presetStoresScopeReadModes')),
+          rows.length ? h('div', { class: 'wd-aw-preset-list' }, ...rows) : h('div', { class: 'wd-aw-muted' }, tr('aiSrc.noPresetsSavedYetConfigure'))),
+        footer: [h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, tr('modal.gotIt'))],
       })
     }
 
@@ -180,17 +180,17 @@
       const hasItems = assistantScopeOfSession(session).items.length > 0
       if (!list.length && !hasItems) return null
       return h('div', { class: 'wd-aw-scope-sub wd-aw-preset-bar', dataset: { awPresetBar: '1' } },
-        h('span', { class: 'wd-aw-scope-sublabel' }, '素材集'),
+        h('span', { class: 'wd-aw-scope-sublabel' }, tr('aiSrc.collection')),
         list.length ? h('select', {
-          class: 'wd-input wd-aw-preset-sel', dataset: { awPresetSelect: '1' }, 'aria-label': '套用预设素材集',
+          class: 'wd-input wd-aw-preset-sel', dataset: { awPresetSelect: '1' }, 'aria-label': tr('aiSrc.applyPresetCollection'),
           onChange: e => {
             const id = e.currentTarget.value
             if (e.currentTarget) e.currentTarget.value = ''
             const p = list.find(x => x.id === id)
             if (p) assistantPresetApply(session, p)
           },
-        }, h('option', { value: '' }, `套用预设（${list.length}）…`), ...list.map(p => h('option', { value: p.id }, `${p.name} · ${assistantPresetItemCount(p)} 项`))) : null,
-        hasItems ? h('button', { class: 'wd-aw-preset-link', type: 'button', dataset: { awPresetSave: '1' }, title: '把当前范围命名保存，之后可一键套用', onClick: () => assistantPresetSaveDialog(session) }, '存为预设') : null,
-        list.length ? h('button', { class: 'wd-aw-preset-link', type: 'button', dataset: { awPresetManage: '1' }, title: '查看 / 套用 / 删除已存预设', onClick: () => assistantPresetManageDialog(session) }, '管理') : null)
+        }, h('option', { value: '' }, tr('aiSrc.applyPreset2', { n: (list.length) })), ...list.map(p => h('option', { value: p.id }, tr('aiSrc.items2', { name: (p.name), v2: (assistantPresetItemCount(p)) })))) : null,
+        hasItems ? h('button', { class: 'wd-aw-preset-link', type: 'button', dataset: { awPresetSave: '1' }, title: tr('aiSrc.nameSaveCurrentScopeOne'), onClick: () => assistantPresetSaveDialog(session) }, tr('aiSrc.saveAsPreset')) : null,
+        list.length ? h('button', { class: 'wd-aw-preset-link', type: 'button', dataset: { awPresetManage: '1' }, title: tr('aiSrc.viewApplyDeleteSavedPresets'), onClick: () => assistantPresetManageDialog(session) }, tr('aiSrc.manage')) : null)
     }
 

@@ -26,12 +26,12 @@
 
     /** 素材页「就这条问助手」：打开助手并把该素材放进「仅这一轮」，光标落在提问框。 */
     async function assistantAskAboutMaterial(kind, id) {
-      if (!assistantV2Enabled()) { toast('先在「设置 → AI」里打开写作助手', 'warn'); return }
+      if (!assistantV2Enabled()) { toast(tr('aiSrc.turnWritingAssistantSettingsAI'), 'warn'); return }
       if (!kind || !id || !S.data.project) return
       const meta = assistantMaterialClientMeta(kind, id)
-      const title = (meta && meta.title) || assistantScopeResolveItem(kind, id) || '这条素材'
+      const title = (meta && meta.title) || assistantScopeResolveItem(kind, id) || tr('aiSrc.thisItem')
       const excerpt = assistantMaterialAskExcerpt(kind, id, title)
-      if (!String(excerpt || '').trim()) { toast('这条素材没有可带入的文字内容', 'warn'); return }
+      if (!String(excerpt || '').trim()) { toast(tr('aiSrc.itemHasNoTextContent'), 'warn'); return }
       const pid = S.data.project.id
       await assistantStudioOpen()
       if (!S.data.project || S.data.project.id !== pid || !S.ui.assistantFull) return
@@ -39,9 +39,9 @@
         await assistantStudioNewSession()
         if (!S.data.project || S.data.project.id !== pid || !S.ui.assistantFull) return
       }
-      const locator = kind === 'ref' ? '文献摘要' : '素材详情'
+      const locator = kind === 'ref' ? ASSISTANT_ENTRY_LOCATOR_REF : ASSISTANT_ENTRY_LOCATOR_MATERIAL
       const ok = assistantAttachmentAdd({ sourceType: kind, sourceId: id, title, locator, excerpt }, { quiet: true })
-      if (ok) toast(`已把「${title}」放进「仅这一轮」，写下你的问题即可`)
+      if (ok) toast(tr('aiSrc.addedTurnOnlyJustType', { title: (title) }))
       render()
       assistantStudioFocusInput()
     }

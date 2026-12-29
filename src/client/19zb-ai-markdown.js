@@ -59,21 +59,21 @@
       const btn = document.createElement('button')
       btn.className = 'wd-md-copy'
       btn.type = 'button'
-      btn.textContent = '复制'
-      btn.setAttribute('aria-label', '复制这段代码')
+      btn.textContent = tr('awsp.copy')
+      btn.setAttribute('aria-label', tr('aiRef.copyCode'))
       btn.addEventListener('click', e => {
         if (e && e.stopPropagation) e.stopPropagation()
         const text = code ? String(code.textContent || '') : ''
         try {
           if (typeof navigator !== 'undefined' && navigator.clipboard && navigator.clipboard.writeText) {
             navigator.clipboard.writeText(text).then(
-              () => { if (typeof toast === 'function') toast('已复制代码') },
-              () => { if (typeof toast === 'function') toast('复制失败', 'warn') },
+              () => { if (typeof toast === 'function') toast(tr('aiRef.codeCopied')) },
+              () => { if (typeof toast === 'function') toast(tr('awsp.copyFailed'), 'warn') },
             )
             return
           }
         } catch { /* ignore */ }
-        if (typeof toast === 'function') toast('当前环境不支持复制', 'warn')
+        if (typeof toast === 'function') toast(tr('awsp.copyIsNotSupportedThis'), 'warn')
       })
       pre.appendChild(btn)
     }
