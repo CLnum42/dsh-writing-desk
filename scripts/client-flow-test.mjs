@@ -2851,7 +2851,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
       !!modal && mtxt.includes('导入中心') && impTabs.length === 2 && textOf(impTabs[0]).includes('Zotero') && textOf(impTabs[1]).includes('本地文件')
         && ['导入', '同步'].every(t => mtxt.includes(t)) && !mtxt.includes('Word / Markdown') && !mtxt.includes('本机文件'),
       mtxt.slice(0, 160))
-    check('导入面板默认在「从 Zotero 文献」页：有「同步批注…」「挑选 Zotero 笔记」入口，不再有「全部导入 Zotero 批注」', mtxt.includes('同步批注…') && mtxt.includes('挑选 Zotero 笔记') && !mtxt.includes('全部导入 Zotero 批注') && !mtxt.includes('同步批注与笔记改动'), mtxt.slice(0, 200))
+    check('导入面板默认在「从 Zotero 文献」页：只保留「挑选 Zotero 笔记」入口，批注同步不再放进笔记导入', mtxt.includes('挑选 Zotero 笔记') && !mtxt.includes('同步批注') && !mtxt.includes('全部导入 Zotero 批注') && !mtxt.includes('同步批注与笔记改动'), mtxt.slice(0, 200))
     const tabFiles = modal && modal.querySelector('[data-import-tab="files"]')
     fire(tabFiles, 'click', { target: tabFiles })
     await sleep(10)

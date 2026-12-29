@@ -1174,8 +1174,8 @@ function selectChapter(key) {
   await sleep(10)
   const importModal = doc.body.querySelector('.wd-modal')
   const impTxt = importModal ? textOf(importModal) : ''
-  check('点「导入」打开统一「导入中心」：两区（Zotero / 本地文件）+ 挑选子笔记 + 同步批注；不再有「全部导入 Zotero 批注」',
-    !!importModal && ['导入中心', 'Zotero', '本地文件', '挑选 Zotero 笔记', '同步批注…'].every(t => impTxt.includes(t)) && !impTxt.includes('全部导入 Zotero 批注') && !impTxt.includes('同步批注与笔记改动') && !impTxt.includes('挑选批注与笔记') &&
+  check('点「导入」打开统一「导入中心」：两区（Zotero / 本地文件）+ 只挑子笔记，不再把批注同步放进笔记导入',
+    !!importModal && ['导入中心', 'Zotero', '本地文件', '挑选 Zotero 笔记'].every(t => impTxt.includes(t)) && !impTxt.includes('同步批注') && !impTxt.includes('全部导入 Zotero 批注') && !impTxt.includes('同步批注与笔记改动') && !impTxt.includes('挑选批注与笔记') &&
     !impTxt.includes('Word / Markdown') && !impTxt.includes('本机文件') && importModal.querySelectorAll('.wd-import-tab').length === 2,
     impTxt.slice(0, 180))
   client.closeAllModals()
@@ -2247,6 +2247,8 @@ function selectChapter(key) {
   const oldOutline = S.data.outline
   const oldNotes = JSON.parse(JSON.stringify(S.data.notes))
   const oldRefs = S.data.refs
+  const oldZotero26 = S.data.project.zotero
+  S.data.project.zotero = { collectionKey: 'COLL', libraryID: 1 }
   const ab1 = {
     id: 'ab1', kind: 'zotero-annotations', title: '访谈闵福德 · 批注', content: '# 访谈闵福德 · 批注\n\n> 3 条批注\n\n## p. 8\n\n> 第一段高亮：翻译要保留声音。\n\n批注：保留声音',
     source: { kind: 'zotero-annotations', itemKey: 'ITEM1', itemTitle: '访谈闵福德' },
@@ -2290,6 +2292,21 @@ function selectChapter(key) {
   S.ui.refOnlyCited = false
   S.ui.refOnlyChapter = false
   rebuild(); await sleep(20)
+  // 批量同步批注入口在 ① 文献批注页头（和文献同步并列），按当前列表范围核对，不再藏在 我的笔记 → 导入
+  const annoSyncHeadBtn = libRegion().querySelector('[data-ref-anno-sync]')
+  check('文献批注页头提供「同步批注…」按钮，与文献「同步」并列（不在笔记导入中心）',
+    !!annoSyncHeadBtn && textOf(annoSyncHeadBtn).includes('同步批注…') && !!libRegion().querySelector('[data-ref-sync-zotero]'),
+    annoSyncHeadBtn && { text: textOf(annoSyncHeadBtn), title: annoSyncHeadBtn.title })
+  if (annoSyncHeadBtn) {
+    const annoHeadCalls0 = calls.length
+    fire(annoSyncHeadBtn, 'click', { target: annoSyncHeadBtn })
+    await sleep(80); rebuild(); await sleep(20)
+    const annoHeadCheck = calls.slice(annoHeadCalls0).find(c => c.method === 'POST' && c.path === '/projects/p1/annotations/sync/check')
+    check('点页头「同步批注…」按当前可见文献范围只读核对（itemKeys=当前列表两篇）并弹出确认面板',
+      !!annoHeadCheck && JSON.stringify([...(annoHeadCheck.body && annoHeadCheck.body.itemKeys || [])].sort()) === JSON.stringify(['ITEM1', 'ITEM2']) && !!doc.body.querySelector('.wd-modal'),
+      { body: annoHeadCheck && annoHeadCheck.body, modal: !!doc.body.querySelector('.wd-modal') })
+    client.closeAllModals(); await sleep(10)
+  }
   const row1 = libRegion().querySelector('.wd-listitem[data-ref-key="ITEM1"]')
   check('文献批注中栏是文献列表（不拖拽），带批注条数徽标', !!row1 && row1.classList.contains('is-static') && row1.getAttribute('draggable') === null && textOf(row1).includes('访谈闵福德') && textOf(row1).includes('3 条批注'), row1 && textOf(row1))
   check('未选文献时右栏提示从中栏选一篇看批注', !!libRegion().querySelector('.wd-lib-detail-empty[aria-label="文献批注"]') && textOf(libRegion()).includes('从中间选一篇文献看批注'))
@@ -2449,6 +2466,8 @@ function selectChapter(key) {
   S.data.notes = oldNotes
   server.notes = JSON.parse(JSON.stringify(oldNotes))
   S.data.refs = oldRefs
+  if (oldZotero26 === undefined) delete S.data.project.zotero
+  else S.data.project.zotero = oldZotero26
   S.ui.mode = 'library'
   S.ui.libTab = 'notes'
   S.ui.noteView = 'list'

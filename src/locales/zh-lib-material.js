@@ -233,6 +233,8 @@ export const ZH_LIB_MATERIAL_MESSAGES = {
   'lib.material.subsections': '含 {n} 个小节',
   'lib.material.summaryStale': '摘要待更新',
   'lib.material.syncAnnotations': '同步此篇批注',
+  'lib.material.syncAnnotationsAction': '同步批注…',
+  'lib.material.syncAnnotationsScopeTitle': '核对当前列表范围内文献的 Zotero 批注差异，确认后写入文献批注（写前自动备份）',
   'lib.material.tabBodyNotes': '正文注释',
   'lib.material.tabPlan': '提纲规划',
   'lib.material.tabRefAnno': '文献批注',

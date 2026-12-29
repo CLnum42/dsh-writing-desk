@@ -18,8 +18,19 @@
         'aria-label': tr('lib.library.syncZoteroReferences'),
         onClick: () => runRefSyncFromZotero(syncBtn),
       }, ic('refresh', 13), tr('lib.import.sync')) : null
-      // 栏头右端操作簇：列表模式动作「筛选」+ 类别主操作「同步」（导入中心在笔记清单栏头「导入」）
-      const refActions = h('div', { class: 'wd-note-actions' }, filterBtn, syncBtn)
+      // 批注属于文献批注页：按当前列表范围（集合 / 搜索 / 筛选后的可见文献）批量核对批注，不再塞进「我的笔记」的导入中心
+      const syncAnnoBtn = zoteroBound && (S.data.refs || []).length ? h('button', {
+        class: 'wd-btn wd-btn-sm wd-ref-anno-sync-btn', type: 'button', dataset: { refAnnoSync: '1' },
+        title: tr('lib.material.syncAnnotationsScopeTitle'),
+        'aria-label': tr('lib.material.syncAnnotationsAction'),
+        onClick: () => {
+          const visible = refVisibleRefs()
+          if (!visible.length) { toast(tr('lib.material.noMatchingReferences2'), 'warn'); return }
+          openAnnotationSyncModal({ itemKeys: visible.map(r => r.key) })
+        },
+      }, ic('refresh', 13), tr('lib.material.syncAnnotationsAction')) : null
+      // 栏头右端操作簇：列表模式动作「筛选」+ 类别主操作「同步」（书目）与「同步批注…」（批注）
+      const refActions = h('div', { class: 'wd-note-actions' }, filterBtn, syncBtn, syncAnnoBtn)
       const listEl = h('div', { class: 'wd-left-list wd-scroll', 'data-scroll-key': 'list-refs' })
       const scopeTitle = h('span', { class: 'wd-note-scope-title' })
       const scopeCount = h('span', { class: 'wd-note-scope-count' })

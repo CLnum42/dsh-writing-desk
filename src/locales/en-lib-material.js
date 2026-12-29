@@ -233,6 +233,8 @@ export const EN_LIB_MATERIAL_MESSAGES = {
   'lib.material.subsections': '{n, plural, one {# subsection} other {# subsections}}',
   'lib.material.summaryStale': 'Summary stale',
   'lib.material.syncAnnotations': 'Sync annotations',
+  'lib.material.syncAnnotationsAction': 'Sync annotations…',
+  'lib.material.syncAnnotationsScopeTitle': 'Check Zotero annotation differences for references in the current list and write them to reference annotations after confirmation (auto backup first)',
   'lib.material.tabBodyNotes': 'Notes',
   'lib.material.tabPlan': 'Plan',
   'lib.material.tabRefAnno': 'Annotations',

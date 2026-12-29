@@ -99,30 +99,17 @@
       return [tabs, body]
     }
 
-    /* ① Zotero：同步批注（整篇文献一键，进 ① 文献批注）/ 挑选 Zotero 子笔记（进 ① 我的笔记） */
+    /* ① Zotero：只挑 Zotero 子笔记（进 ① 我的笔记）；批注同步入口在 ① 文献批注页头，不在笔记导入中心 */
     function buildImportZoteroTab() {
       const refCount = (S.data.refs || []).length
       const pending = S.cache.candidateCount
-      const annoBooks = annotationBooks().length
       return h('div', { class: 'wd-import-tabbody', dataset: { importSection: 'zotero' } },
         h('div', { class: 'wd-import-lead' },
           [
             tr('lib.import.referencesProjectReferencePool', { n: refCount }),
             pending != null ? tr('lib.import.zoteroNotesHaveNotBeen', { n: pending }) : '',
-            annoBooks ? tr('lib.import.annotationsReferencesCanBeViewed', { n: annoBooks }) : '',
           ].filter(Boolean).join(' ')),
         h('div', { class: 'wd-import-cards' },
-          h('div', { class: 'wd-import-card' },
-            h('div', { class: 'wd-import-card-t' }, h('span', { class: 'wd-import-kind is-sync' }, tr('lib.import.sync')), tr('lib.import.syncAnnotations')),
-            h('div', { class: 'wd-import-card-d' }, tr('lib.import.checkAdditionsEditsDeletionsZotero')),
-            h('div', { class: 'wd-import-card-a' },
-              h('button', {
-                class: 'wd-btn wd-btn-primary wd-btn-sm', type: 'button', dataset: { importAnnoSync: '1' },
-                title: tr('lib.import.reviewEachReferenceSChanges'),
-                onClick: () => { closeModal(true); openAnnotationSyncModal() },
-              }, ic('refresh', 13), tr('lib.import.syncAnnotations2')),
-            ),
-          ),
           h('div', { class: 'wd-import-card' },
             h('div', { class: 'wd-import-card-t' }, h('span', { class: 'wd-import-kind is-import' }, tr('lib.import.import')), tr('lib.import.pickZoteroNotes')),
             h('div', { class: 'wd-import-card-d' }, tr('lib.import.importsOnlyActualZoteroChild')),
