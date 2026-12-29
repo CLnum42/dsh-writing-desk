@@ -1,8 +1,8 @@
 /* 语义文案资源（quick-jump 域 · 简体中文）：纯 const 扁平字典，与同域另一语言文件键集一致。 */
 export const ZH_QUICK_JUMP_MESSAGES = {
-  'quickJump.addSectionAtEndOutline': '在大纲末尾新增一章',
+  'quickJump.addSectionAtEndOutline': '在提纲末尾新增一章',
   'quickJump.aiAssistantGlobalDrawer': 'AI 助手（全局抽屉）',
-  'quickJump.aiChatAskAssistantChat': 'ai 对话 问 助手 聊天 提问 笔记 大纲 全文 chat assistant',
+  'quickJump.aiChatAskAssistantChat': 'ai 对话 问 助手 聊天 提问 笔记 提纲 大纲 全文 chat assistant',
   'quickJump.aiReviewReadOnlyManuscript': 'AI 审读（全稿只读检查）',
   'quickJump.aiSettingsDefaultModelTone': 'AI 设置（默认模型 / 语气 / 术语偏好）…',
   'quickJump.aiSettingsModelToneTerminology': 'ai 设置 模型 语气 术语 人名 偏好',
@@ -15,7 +15,7 @@ export const ZH_QUICK_JUMP_MESSAGES = {
   'quickJump.autoXuanPaperByDay': '自动（白天宣纸 · 夜间灯下墨）',
   'quickJump.bambooBambooGreenTealPale': 'bamboo 竹青 青绿 淡青',
   'quickJump.bodyOnly': '只留写作正文（⌘\\）',
-  'quickJump.bodyOutlineNotesReferencesF': '正文 / 大纲 / 笔记 / 文献（⌃⌥F）',
+  'quickJump.bodyOutlineNotesReferencesF': '正文 / 提纲 / 笔记 / 文献（⌃⌥F）',
   'quickJump.bookSearchFindReplaceFind': '全书 搜索 查找 替换 查找替换 全文 search replace find book',
   'quickJump.bookWideSearchReplace': '全书搜索与替换…',
   'quickJump.browseManageProjectReferences': '浏览与管理项目文献',

@@ -1092,13 +1092,13 @@ function selectChapter(key) {
   const keep = S.data.outline
   S.data.outline = []
   rebuild()
-  check('没有大纲时中栏显示提示与「去编辑大纲」', !!libRegion().querySelector('.wd-org-board.gate') && !!findByText(libRegion(), '.wd-org-gate .wd-btn', '去编辑大纲') && textOf(libRegion().querySelector('.wd-org-gate')).includes('先在大纲里搭出章节'))
+  check('没有大纲时中栏显示提示与「去编辑大纲」', !!libRegion().querySelector('.wd-org-board.gate') && !!findByText(libRegion(), '.wd-org-gate .wd-btn', '去编辑提纲') && textOf(libRegion().querySelector('.wd-org-gate')).includes('先在提纲里搭出章节'))
   check('没有大纲时左栏没有章节行，也没有「新建章节」（只引导去大纲里搭）', libRegion().querySelectorAll('.wd-org-ch').length === 0 && !libRegion().querySelector('.wd-org-foot'))
   check('没有大纲时右栏仍列出全部笔记', poolRows().length === 4, poolRows())
   check('没有大纲时右栏行不可拖动（没有投放目标）', poolRow('n3').getAttribute('draggable') === null && !poolRow('n3').querySelector('.wd-rp-action'))
   // 复现：用户此前收起过左栏时，旧开关 noteNavOpen / refNavOpen 为 false；「去编辑大纲」必须真正把左栏展开
   S.ui.leftOpen = false; S.ui.noteNavOpen = false; S.ui.refNavOpen = false
-  const go = findByText(libRegion(), '.wd-org-gate .wd-btn', '去编辑大纲')
+  const go = findByText(libRegion(), '.wd-org-gate .wd-btn', '去编辑提纲')
   try { fire(go, 'click', { target: go }) } catch { /* 假 DOM 里写作页整树重绘可能缺浏览器 API：这里只验证入口把状态切对 */ }
   check('「去编辑大纲」留在大纲视图并展开左侧大纲栏（不跳到章节页）', S.ui.mode === 'library' && S.ui.noteView === 'board' && S.ui.libTab === 'notes' && S.ui.leftOpen === true, { mode: S.ui.mode, noteView: S.ui.noteView, left: S.ui.leftOpen })
   check('左栏此前被收起时，点「去编辑大纲」后旧开关同步为展开且真实渲染出的左栏大纲可见',
@@ -2060,7 +2060,7 @@ function selectChapter(key) {
   const pane = client.renderMaterialsPane()
   const tabs = pane.querySelectorAll('.wd-mat-tabs .wd-mat-tab')
   check('章节右栏页签改为「大纲规划 / 文献批注 / 正文注释」（旧 AI 页签仅在旧助手模式出现），不再有本节参考与对话页签',
-    tabs.length >= 3 && tabs.length <= 4 && textOf(tabs[0]).startsWith('大纲规划') && textOf(tabs[1]).startsWith('文献批注') && textOf(tabs[2]).startsWith('正文注释')
+    tabs.length >= 3 && tabs.length <= 4 && textOf(tabs[0]).startsWith('提纲规划') && textOf(tabs[1]).startsWith('文献批注') && textOf(tabs[2]).startsWith('正文注释')
       && !tabs.some(t => textOf(t).includes('本节参考') || textOf(t).includes('本节规划') || textOf(t).includes('对话')) && tabs[0].classList.contains('on'), tabs.map(textOf))
   check('大纲规划页默认不显示笔记搜索框（搜索已随文献页签下线）', !pane.querySelector('.wd-mat-searchrow'))
   check('③「大纲规划」页签不挂数字徽标（挂接材料数写入 title，不与规划条数混淆），文献批注 / 正文注释保留计数徽标',
@@ -2116,7 +2116,7 @@ function selectChapter(key) {
     for (const b of backup) { b.n.planDoc = { type: 'doc', content: [{ type: 'paragraph' }] }; b.n.plan = ''; b.n.noteIds = [] }
     const emptyPane = client.renderMaterialsPane()
     check('③ 当前范围规划文字均为空时显示只读引导（提示去 ② 大纲编辑）',
-      !!emptyPane.querySelector('[data-plan-empty-tip]') && textOf(emptyPane.querySelector('[data-plan-empty-tip]')).includes('去 ② 大纲编辑本节'))
+      !!emptyPane.querySelector('[data-plan-empty-tip]') && textOf(emptyPane.querySelector('[data-plan-empty-tip]')).includes('去 ② 提纲编辑本节'))
     // 规划稿只有行内笔记链接 / 引用、没有正文字符时也不算空规划（否则会误显示引导）
     for (const b of backup) { b.n.planDoc = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'note_ref', attrs: { noteId: 'n1', label: '访谈笔记', source: '访谈闵福德' } }] }] }; b.n.plan = ''; b.n.noteIds = [] }
     const linkOnlyPane = client.renderMaterialsPane()

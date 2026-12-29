@@ -386,7 +386,7 @@ export function createAssistantHandlers(shared) {
 
     /** P2：素材整理（SSE：分批进度 → 每批条目卡片 → 汇总）；是否保存为 material_digest 成果由客户端决定。 */
     async assistantDigest(req, res, id, body) {
-      mustProject(id)
+      const project = mustProject(id)
       const reqBody = AssistantDigest.normalizeDigestRequest(body)
       const data = AssistantContext.collectAssistantContextData(store, id, { includeChats: aiRetainChats() })
       const collected = AssistantDigest.collectDigestItems(reqBody.items, data)
@@ -397,7 +397,7 @@ export function createAssistantHandlers(shared) {
         await AssistantDigest.runDigestTask({
           ctx, type: reqBody.type, instruction: reqBody.instruction, items: collected.items, batches,
           provider: body.provider, model: body.model, signal: sse.signal,
-          emit: obj => sse.send(obj), skipped: collected.skipped,
+          emit: obj => sse.send(obj), skipped: collected.skipped, project,
         })
       } catch (error) {
         if (sse.signal.aborted) sse.send({ type: 'aborted' })
@@ -421,8 +421,8 @@ export function createAssistantHandlers(shared) {
       const included = (receipt.included || []).slice(0, 12)
       const refs = included.map(r => AssistantWorkspace.normalizeContextRef({ ...r, mode: 'fixed', included: true, origin: 'retrieval' })).filter(Boolean)
       const built = req.stage === 'structure'
-        ? AssistantDraft.buildStructurePrompt({ projectTitle: project.title || project.name || '', mats, refs, instruction: req.instruction || '' })
-        : AssistantDraft.buildWorkDraftPrompt({ projectTitle: project.title || project.name || '', mats, refs, structure: req.structure, mode: req.mode, instruction: req.instruction || '' })
+        ? AssistantDraft.buildStructurePrompt({ projectTitle: project.title || project.name || '', project, mats, refs, instruction: req.instruction || '' })
+        : AssistantDraft.buildWorkDraftPrompt({ projectTitle: project.title || project.name || '', project, mats, refs, structure: req.structure, mode: req.mode, instruction: req.instruction || '' })
       const raw = String(await streamText(ctx, { provider: body.provider, model: body.model, system: built.system, prompt: built.prompt }) || '').trim()
       const parsed = req.stage === 'structure' ? AssistantDraft.parseStructureProposal(raw, refs.length) : AssistantDraft.parseWorkDraft(raw, refs.length)
       return {

@@ -9,6 +9,7 @@ import { flattenOutline } from './outline.js'
 import { notePreviewText } from './util.js'
 import { cleanLabel, cleanText, planPlainOf } from './assistant-retrieval-index.js'
 import { isAnnotationNote, isLegacyAnnotationNote, annotationEntriesOf, findAnnotationEntry } from './note-annotations.js'
+import { applyWritingLanguageSystem, writingLanguageContextLine } from './shared/writing-language.js'
 
 const DRAFT_PLAN_MAX_CHARS = 12000
 export const DRAFT_LINKED_NOTE_CHARS = 6000
@@ -154,7 +155,7 @@ function linkedBlock(linked) {
 }
 
 /** 第一步：结构提案提示词。 */
-export function buildStructurePrompt({ projectTitle = '', mats, refs = [], instruction = '' } = {}) {
+export function buildStructurePrompt({ projectTitle = '', project = null, mats, refs = [], instruction = '' } = {}) {
   const system = `你是学术写作助手的结构编辑。只依据给出的「规划」「规划链接的材料」「本轮检索片段」提出这一节的结构提案；不得引用未提供的内容，不得编造 [R#] 编号或文献 key。
 - 输出一个 JSON 对象，不要解释、不要 Markdown 代码围栏：
 {"sections":[{"order":1,"heading":"本段主题","points":["本段要写的要点"],"materials":["M1 / R2 等拟用材料编号"],"citations":["文献池 key（只在确认是文献池里的 key 时填写，否则留空数组）"],"missing":false,"missingNote":""}],"notes":"总体思路（≤300字）"}
@@ -170,8 +171,10 @@ ${linkedBlock(mats.linked)}
 【本轮检索片段（可引依据）】
 ${refsBlock(refs)}
 ${instruction ? `【作者的补充要求】\n${instruction}\n` : ''}
-请输出结构提案 JSON。`
-  return { system, prompt }
+请输出结构提案 JSON。
+
+${writingLanguageContextLine(project)}`
+  return { system: applyWritingLanguageSystem(system, project), prompt }
 }
 
 function parseJsonLoose(raw) {
@@ -209,7 +212,7 @@ export function parseStructureProposal(raw, refCount = 0) {
 }
 
 /** 第二步：初稿提示词（以作者确认后的结构为准）。 */
-export function buildWorkDraftPrompt({ projectTitle = '', mats, refs = [], structure = null, mode = 'append', instruction = '' } = {}) {
+export function buildWorkDraftPrompt({ projectTitle = '', project = null, mats, refs = [], structure = null, mode = 'append', instruction = '' } = {}) {
   const structureText = structure && Array.isArray(structure.sections) && structure.sections.length
     ? structure.sections.map((s, i) => `${i + 1}. ${s.heading}${(s.points || []).length ? `：${(s.points || []).join('；')}` : ''}${(s.materials || []).length ? `（拟用材料：${(s.materials || []).join('、')}）` : ''}`).join('\n')
     : (mats.planText || '（无结构，只按写作要求起草）')
@@ -229,8 +232,10 @@ ${linkedBlock(mats.linked)}
 ${refsBlock(refs)}
 【现有正文】${mode === 'append' && String(mats.currentDraft || '').trim() ? '已有正文；本次只写后续内容，不要重复已写部分。' : (String(mats.currentDraft || '').trim() ? '已有正文；本次将整节重写（作者已确认）。' : '本章还没有正文。')}
 ${instruction ? `【作者的补充要求】\n${instruction}\n` : ''}
-请输出初稿 JSON。`
-  return { system, prompt }
+请输出初稿 JSON。所有 paragraphs[].text 正文段落必须使用该语言撰写（evidence 编号与 JSON 键名不变）。
+
+${writingLanguageContextLine(project)}`
+  return { system: applyWritingLanguageSystem(system, project), prompt }
 }
 
 /** 解析初稿：段落 + 依据编号；不是 JSON 时把模型输出当纯文本初稿（标 needsReview）。 */

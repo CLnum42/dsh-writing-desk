@@ -13,7 +13,7 @@ export const SHORTCUT_ACTION_DEFS = [
   { id: 'focus', label: '专注模式（收起两侧栏）', def: 'Mod+Backslash' },
   { id: 'shortcutsHelp', label: '快捷键速查', def: 'Mod+Slash' },
   { id: 'seg1', label: '① 素材', def: 'Mod+Digit1' },
-  { id: 'seg2', label: '② 大纲', def: 'Mod+Digit2' },
+  { id: 'seg2', label: '② 提纲', def: 'Mod+Digit2' },
   { id: 'seg3', label: '③ 章节', def: 'Mod+Digit3' },
   { id: 'seg4', label: '④ 全文', def: 'Mod+Digit4' },
 ]

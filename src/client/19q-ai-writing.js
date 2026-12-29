@@ -186,13 +186,16 @@
 
     function aiwBuildStats(task) {
       const out = []
+      const writeLang = (task.context && task.context.writingLanguage) || (S.data.project && S.data.project.language)
+      const isEnWriting = writeLang === 'en'
+      out.push(h('span', { class: 'wd-aiw-stat' }, tr(isEnWriting ? 'aiw.outputLanguageEn' : 'aiw.outputLanguageZh')))
       const pv = task.preview || {}
       if (pv.wordDelta) {
         const d = pv.wordDelta
         const sign = d.delta > 0 ? '+' : ''
-        out.push(h('span', { class: 'wd-aiw-stat' }, tr('aiw.statWordsDelta', { before: d.before, after: d.after, delta: sign + d.delta })))
+        out.push(h('span', { class: 'wd-aiw-stat' }, tr(isEnWriting ? 'aiw.statWordsDeltaWords' : 'aiw.statWordsDelta', { before: d.before, after: d.after, delta: sign + d.delta })))
       } else if (task.status === 'streaming') {
-        out.push(h('span', { class: 'wd-aiw-stat' }, tr('aiw.wordsGenerated', { n: countWords(task.text) })))
+        out.push(h('span', { class: 'wd-aiw-stat' }, tr(isEnWriting ? 'aiw.wordsGeneratedWords' : 'aiw.wordsGenerated', { n: countWords(task.text) })))
       }
       const c = pv.citationDelta
       if (c && (c.beforeTotal > 0 || c.afterTotal > 0 || (c.kept > 0) || (c.lost && c.lost.length) || (c.added && c.added.length) || (c.unknown && c.unknown.length))) {
@@ -204,7 +207,7 @@
         out.push(h('span', { class: 'wd-aiw-stat' + ((c.lost && c.lost.length) || (c.unknown && c.unknown.length) ? ' is-warn' : '') }, tr('aiw.citationStatsLine', { bits: bits.join(' · ') })))
       }
       if (task.context && task.context.lengthHint) {
-        out.push(h('span', { class: 'wd-aiw-stat' }, tr('aiw.statLengthHint', { n: task.context.lengthHint })))
+        out.push(h('span', { class: 'wd-aiw-stat' }, tr(isEnWriting ? 'aiw.statLengthHintWords' : 'aiw.statLengthHint', { n: task.context.lengthHint })))
       }
       if (task.context && task.context.truncated && task.context.truncated.length) {
         out.push(h('span', { class: 'wd-aiw-stat is-warn' }, tr('aiw.materialTooLongTruncated')))

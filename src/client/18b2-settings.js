@@ -134,6 +134,7 @@
 
         if (archived) frag.appendChild(h('div', { class: 'wd-data-note' }, ic('archive', 14), h('span', null, tr('settings.thisProjectIsArchivedRead'))))
         frag.appendChild(sec(tr('settings.titleAuthor'), [
+          projectLanguageReadonlyField(proj),
           h('div', { class: 'wd-set-field' }, h('label', null, tr('settings.titleAlsoProjectName')), nameIn),
           h('div', { class: 'wd-set-field' }, h('label', null, tr('project.fieldSubtitle')), subIn),
           h('div', { class: 'wd-set-grid2' },

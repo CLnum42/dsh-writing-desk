@@ -14,6 +14,11 @@ import { buildChapterAssistantPrompt, buildNotesAssistantPrompt, buildOutlineAss
 import { prepareAssistantChat, buildCitationCorrectionPrompt, finalizeAssistantChatDone } from '../src/assistant-chat.js'
 import { applyAiPrefs } from '../src/prompts.js'
 import { AI_THREADS_LIMIT, AI_THREAD_MESSAGES_LIMIT, normalizeAiThreads, aiThreadScopeKey } from '../src/ai-threads.js'
+import { buildWorkspaceAssistantPrompt } from '../src/assistant-retrieval.js'
+import { applyWritingLanguageSystem } from '../src/shared/writing-language.js'
+import { buildReviewerResponsePrompt } from '../src/assistant-p3.js'
+import { buildWorkDraftPrompt } from '../src/assistant-draft.js'
+import { buildDigestBatchPrompt } from '../src/assistant-digest.js'
 
 let passed = 0
 function check(name, cond, extra) {
@@ -421,5 +426,29 @@ try {
   const untried = finalizeAssistantChatDone({}, 'p1', plan, '没有依据 [R7]', { invalidCitations: ['R7'], retried: false })
   check('P1 完成事件：没重试（修正轮失败 / 关闭）也标未核实，citationRetried=false 如实记录',
     untried.citationRetried === false && untried.displayText.includes('未在来源中核实') && untried.invalidCitations.includes('R7'))
+}
+/* 项目写作语言与对话语言分离：解释跟随提问，落稿内容与 revised 服从项目语言 */
+{
+  const enP = { name: 'English Book', language: 'en' }
+  const wsEn = buildWorkspaceAssistantPrompt({ project: enP, object: { kind: 'project' }, references: [], question: '请用中文解释这段材料', allowRead: true })
+  const wsSys = applyWritingLanguageSystem(wsEn.system, enP, { conversational: true })
+  check('英文项目工作区对话：prompt 带语言边界行，system 允许中文解释但 revised / 文稿建议必须英文',
+    wsEn.prompt.includes('【语言边界】项目写作语言：English。解释可用你最新提问的语言；可写入文稿的建议正文 / revised 必须用 English。')
+      && wsSys.includes('If the author asks in Chinese, explain in Chinese') && wsSys.includes('revised field of wd-revise suggestions') && wsSys.includes('**依据素材**'))
+
+  const zhP = { name: '中文书稿', language: 'zh' }
+  const chZh = buildChapterAssistantPrompt({ project: zhP, chapters: [{ id: 'c1', title: '第一章', draft: '中文段落' }], chapterId: 'c1', notes: [], refs: [], question: 'Please explain this paragraph in English' })
+  const chZhSys = applyWritingLanguageSystem(chZh.system, zhP, { conversational: true })
+  check('中文项目英文提问：解释可用英文，但替换段落与 revised 必须中文',
+    chZh.prompt.includes('【语言边界】项目写作语言：中文') && chZhSys.includes('用英文提问就用英文解释') && chZhSys.includes('都必须用中文撰写'))
+
+  const rr = buildReviewerResponsePrompt({ project: enP, comments: 'Comment 1 text', tasks: [{ text: 'Clarify method' }] })
+  check('英文项目审稿回应稿：prompt 明确要求英文 Response to Reviewers 而非中文草稿', rr.prompt.includes('Response to Reviewers') && rr.prompt.includes('[Author to verify]') && !rr.prompt.includes('请输出一份中文'))
+
+  const wd = buildWorkDraftPrompt({ project: enP, projectTitle: enP.name, mats: { linked: [], currentDraft: '' }, refs: [], instruction: '用中文起草' })
+  check('英文项目助手两步初稿：system 锁定英文交付，paragraphs[].text 提示不翻成中文', wd.system.includes('Write ALL deliverable content in English') && wd.prompt.includes('所有 paragraphs[].text 正文段落必须使用该语言撰写'))
+
+  const dg = buildDigestBatchPrompt({ project: enP, type: 'keypoints', batch: [{ ref: 1, kindLabel: '笔记', title: 'N', text: 'Source text' }] })
+  check('英文项目素材整理卡片：要点服从英文交付，quotes 仍逐字摘录不翻译', dg.system.includes('Write ALL deliverable content in English') && dg.system.includes('逐字复制') && dg.prompt.includes('quotes 仍逐字摘录原文，不翻译'))
 }
 console.log(`\nassistant chat ok（${passed} 项）`)

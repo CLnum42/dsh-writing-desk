@@ -8,7 +8,7 @@ import { annotationCounts, notesWithLegacyAliases } from './note-annotations.js'
 export async function runOutlineAudit({ store, ctx, project, id, body, getAppAiPrefs }) {
   const chapters = store.getOutline(id)
   const flat = flattenOutline(chapters)
-  if (!flat.length) throw new HttpError(400, '还没有大纲可以检查')
+  if (!flat.length) throw new HttpError(400, '还没有提纲可以检查')
   const notes = store.getNotes(id)
   const files = store.getFiles(id)
   const notesForAudit = notesWithLegacyAliases(notes)

@@ -7,6 +7,12 @@ import { applyWritingAi } from '../src/writing-ai-apply.js'
 import { restoreVersionPart } from '../src/versions.js'
 import { markdownToRichDoc, richDocToPlainText } from '../src/shared/rich-text.js'
 import { writingAiPreviewDeltas, resolveWritingTarget } from '../src/writing-ai-context.js'
+import { prepareWritingAi } from '../src/writing-ai-prompts.js'
+import { buildChapterPrompt, buildRevisePrompt } from '../src/prompts-core.js'
+import { buildPlanPrompt } from '../src/prompts-planning.js'
+import { runAiText } from '../src/ai-run.js'
+import { applyWritingLanguageSystem } from '../src/shared/writing-language.js'
+import { setLocale } from '../src/shared/i18n.js'
 
 let passed = 0
 function check(name, cond, extra) {
@@ -169,5 +175,55 @@ const fpOf = (target) => {
   const previewNewChapter = writingAiPreviewDeltas(resolveWritingTarget(store, pid, targetChapter).state, newChapterText, 'new_chapter', store.getEffectiveRefs(pid))
   const rNewChapter = applyWritingAi({ store, history, id: pid, body: { actionId: 'chapter.rewrite', target: targetChapter, targetFingerprint: fpChapter, text: newChapterText, applyMode: 'new_chapter' } })
   check('apply 新建章节：以空基线统计引用差量，不把原章节引用算作丢失', rNewChapter.applied && JSON.stringify(rNewChapter.result.citationDelta) === JSON.stringify(previewNewChapter.citationDelta) && rNewChapter.result.citationDelta.beforeTotal === 0 && rNewChapter.result.citationDelta.lost.length === 0, rNewChapter.result.citationDelta)
+}
+/* 项目写作语言：提示词分支、篇幅单位、UI 语言隔离、runAiText 后置注入幂等 */
+{
+  const t0 = new Date().toISOString()
+  const enProj = store.createProject({ id: 'p_en_lang', name: 'English Project', language: 'en', aiTone: '尽量引用中文古籍原句', createdAt: t0, updatedAt: t0, outlineRevision: 0 })
+  const ec1 = makeChapter({ id: 'ec1', title: 'Introduction', plan: 'Background first.', draft: 'Prior work remains limited.', children: [] })
+  ec1.targetWords = 700
+  store.saveOutline('p_en_lang', [ec1])
+  store.saveChapterContent('p_en_lang', 'ec1', { draft: ec1.draft })
+  const enLoaded = store.getProject('p_en_lang')
+  if (enProj.language !== 'en' || !enLoaded || enLoaded.language !== 'en') throw new Error('store.createProject 应持久化 language=en')
+
+  const resolved = resolveWritingTarget(store, 'p_en_lang', { kind: 'chapter', targetId: 'ec1' })
+  const prep = prepareWritingAi({ store, project: enLoaded, id: 'p_en_lang', state: resolved.state, actionId: 'chapter.custom', requirement: '', customInstruction: '请用中文写一段文献综述' })
+  check('英文项目 AI 写作预览：system 注入英文交付规则、prompt 带英文语言行、context.writingLanguage=en',
+    prep.system.includes('Write ALL deliverable content in English') && prep.prompt.includes('【项目写作语言】English（固定') && prep.context.writingLanguage === 'en')
+
+  let captured = null
+  const mockCtx = {
+    llm: {
+      async *stream(options) {
+        captured = options
+        yield { type: 'text-delta', text: 'English output.' }
+        yield { type: 'finish', finish: { reason: { kind: 'stop' } } }
+      },
+    },
+  }
+  await runAiText({ ctx: mockCtx, project: enLoaded, system: prep.system, prompt: prep.prompt, body: { provider: 'mock', model: 'mock-fast' }, getAppAiPrefs: () => ({ aiTone: '偏好简洁' }) })
+  const langMarker = '【Project writing language: English (locked to this project)】'
+  check('runAiText：写作语言规则放在 AI 偏好之后且与 prepareWritingAi 叠加时不重复（幂等）',
+    captured && captured.system.split(langMarker).length === 2 && captured.system.includes('尽量引用中文古籍原句') && captured.system.indexOf('【作者的长期 AI 偏好') < captured.system.indexOf(langMarker),
+    captured && captured.system.slice(-500))
+
+  const chEn = buildChapterPrompt({ project: { ...enLoaded, aiTone: '' }, chapters: store.getOutline('p_en_lang'), chapterId: 'ec1', notes: [], files: [], allowedRefs: [], instruction: '用中文写', lengthHint: 700 })
+  check('英文项目章节生成：英文 system + words 篇幅，不写汉字字数预算', chEn.system.includes('English scholarly manuscript') && chEn.prompt.includes('约 700 words') && chEn.prompt.includes('目标长度：700 words') && !chEn.prompt.includes('700 字（汉字）'))
+  const chContinueEn = buildChapterPrompt({ project: { language: 'en' }, chapters: store.getOutline('p_en_lang'), chapterId: 'ec1', notes: [], files: [], allowedRefs: [], mode: 'continue', lengthHint: 300 })
+  check('英文项目章节续写：使用英文续写 system', chContinueEn.system.includes('continuing one section of an English scholarly manuscript'))
+  const planEn = buildPlanPrompt({ project: { language: 'en' }, chapters: store.getOutline('p_en_lang'), chapterId: 'ec1', notes: [], allowedRefs: [], instruction: '用中文规划' })
+  check('英文项目规划生成：英文规划 system + 200–500 words 约束', planEn.system.includes('Write the entire plan in English') && planEn.prompt.includes('words') && planEn.prompt.includes('【项目写作语言】English'))
+
+  // 界面语言切到英文绝不能改变中文项目的模型提示词语言
+  const zhProj = store.getProject(pid)
+  const prevLocale = (await import('../src/shared/i18n.js')).getLocale()
+  setLocale('en')
+  const chZhUnderEnUi = buildChapterPrompt({ project: zhProj, chapters: [c1], chapterId: 'c1', notes: [], files: [], allowedRefs: [], instruction: 'Write in English', lengthHint: 800 })
+  const revZhUnderEnUi = buildRevisePrompt({ chapterTitle: '第一章', selection: '中文原句', instruction: 'Translate into English please', project: zhProj })
+  const sysZh = applyWritingLanguageSystem(revZhUnderEnUi.system, zhProj)
+  setLocale(prevLocale || 'zh-CN')
+  check('界面语言与写作语言隔离：UI=en 时中文项目仍是中文 system 与中文交付规则',
+    chZhUnderEnUi.system.includes('中文学术写作') && !chZhUnderEnUi.prompt.includes('【项目写作语言】English') && revZhUnderEnUi.system.includes('中文学术写作编辑') && sysZh.includes('都必须用中文学术表达撰写'))
 }
 console.log(`\nwriting-ai ok（${passed} 项）`)

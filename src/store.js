@@ -12,6 +12,7 @@ import { createNotesStore } from './store-notes.js'
 import { createFilesStore, writeJsonText } from './store-files.js'
 import { createAiStore } from './store-ai.js'
 import { createReviewStore } from './store-review.js'
+import { normalizeWritingLanguage } from './shared/writing-language.js'
 
 export const CURRENT_SCHEMA_VERSION = 1
 
@@ -306,6 +307,10 @@ export function createStore(dataDir) {
       project.archivedAt = null
       changed = true
     }
+    if (project.language !== 'zh' && project.language !== 'en') {
+      project.language = normalizeWritingLanguage(project.language)
+      changed = true
+    }
     if (changed) writeJson(fileOf(project.id, 'project.json'), project)
     return project
   }
@@ -335,6 +340,7 @@ export function createStore(dataDir) {
 
   function createProject(project) {
     project.schemaVersion = CURRENT_SCHEMA_VERSION
+    project.language = normalizeWritingLanguage(project.language)
     if (typeof project.outlineRevision !== 'number') project.outlineRevision = 0
     if (typeof project.important !== 'boolean') project.important = false
     if (project.archivedAt === undefined) project.archivedAt = null

@@ -4,6 +4,7 @@ import { flattenOutline } from './outline.js'
 import { runAiText } from './ai-run.js'
 import { resolveAnnotationsByIds } from './note-annotations.js'
 import { summarizeNote } from './note-service.js'
+import { projectWritingLanguage } from './shared/writing-language.js'
 import { buildNoteLinkPrompt, parseNoteLinkSuggestions, buildKeypointsPrompt, parseNoteKeypoints, buildReadingSummaryPrompt, parseReadingSummary } from './prompts.js'
 
 /** 把 AI 摘要 / 要点写回最新笔记：重读 notes、校验仍存在、保留 baseUpdatedAt 与 model，不动 updatedAt。 */
@@ -32,8 +33,13 @@ export async function runNoteSummary({ store, ctx, project, id, nid, body, getAp
   if (!note) throw new HttpError(404, '笔记不存在')
   const plain = notePreviewText(note.content, 4000).replace(/\s+/g, ' ').trim()
   if (!plain) throw new HttpError(400, '这条笔记没有可摘要的文字内容')
-  const system = '你是学术写作助手。只输出一个简短的中文摘要小标题，用来帮助用户在笔记卡片上快速识别这条笔记的内容；必须忠实于原文，保留关键术语和限定条件，不要编造，不要用引号或 Markdown。'
-  const prompt = `请为下面这条学术笔记生成一个卡片小标题：12–24 个汉字，直接点出这条笔记的核心内容或论点；不要以“本文”“这条笔记”开头；只输出标题本身，不要解释。\n\n笔记内容：\n${plain}`
+  const isEn = projectWritingLanguage(project) === 'en'
+  const system = isEn
+    ? 'You are an academic writing assistant. Output one short English card title summarizing the note faithfully, keeping key terms and qualifiers, with no quotation marks, Markdown, or explanation.'
+    : '你是学术写作助手。只输出一个简短的中文摘要小标题，用来帮助用户在笔记卡片上快速识别这条笔记的内容；必须忠实于原文，保留关键术语和限定条件，不要编造，不要用引号或 Markdown。'
+  const prompt = isEn
+    ? `Write one English card title for this academic note: 6–14 words, directly naming its main topic or claim, not starting with "This paper" or "This note", output title only.\n\nNote content:\n${plain}`
+    : `请为下面这条学术笔记生成一个卡片小标题：12–24 个汉字，直接点出这条笔记的核心内容或论点；不要以“本文”“这条笔记”开头；只输出标题本身，不要解释。\n\n笔记内容：\n${plain}`
   const raw = await runAiText({ ctx, project, system, prompt, body, getAppAiPrefs })
   let summary = String(raw || '')
     .replace(/```[a-zA-Z]*\n?/g, '').replace(/```/g, '')
@@ -54,7 +60,7 @@ export async function runNoteLinkSuggestions({ store, ctx, project, id, nid, bod
   if (!plain) throw new HttpError(400, '这条笔记还没有内容，无法判断适合挂到哪一章')
   const chapters = store.getOutline(id)
   const flat = flattenOutline(chapters)
-  if (!flat.length) throw new HttpError(400, '项目还没有章节大纲：先到「大纲」里建立章节')
+  if (!flat.length) throw new HttpError(400, '项目还没有章节提纲：先到「提纲」里建立章节')
   const currentChapterIds = flat.filter(x => (x.node.noteIds || []).includes(nid)).map(x => x.node.id)
   const built = buildNoteLinkPrompt({ project, chapters, note, currentChapterIds })
   const raw = await runAiText({ ctx, project, system: built.system, prompt: built.prompt, body, getAppAiPrefs })
@@ -128,7 +134,10 @@ export async function runReadingSummary({ store, ctx, project, id, body, getAppA
   const built = buildReadingSummaryPrompt({ project, annotations })
   const raw = await runAiText({ ctx, project, system: built.system, prompt: built.prompt, body, getAppAiPrefs })
   const parsed = parseReadingSummary(raw)
-  const title = parsed.title && parsed.title.startsWith('阅读小结') ? parsed.title : `阅读小结｜${parsed.title || annotations[0].work}`
+  const isEn = projectWritingLanguage(project) === 'en'
+  const title = isEn
+    ? (/^reading summary\b/i.test(parsed.title) ? parsed.title : `Reading summary: ${parsed.title || annotations[0].work}`)
+    : (parsed.title && parsed.title.startsWith('阅读小结') ? parsed.title : `阅读小结｜${parsed.title || annotations[0].work}`)
   return {
     title: title.slice(0, 60),
     content: parsed.content,

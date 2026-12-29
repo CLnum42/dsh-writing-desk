@@ -16,6 +16,7 @@ import { buildProjectMetaPrompt, parseProjectMetaResult } from '../prompts.js'
 import { runAiText } from '../ai-run.js'
 import { normalizeAiThreads } from '../ai-threads.js'
 import { normalizeReviewList } from '../shared/review-checklist.js'
+import { projectWritingLanguage } from '../shared/writing-language.js'
 
 export function createMetaHandlers(shared) {
   const { ctx, store, zotero, backup, mustProject, mustWritableProject, projectStats, getAppAiPrefs } = shared
@@ -51,7 +52,7 @@ export function createMetaHandlers(shared) {
       if (corpus.length > 14000) corpus = corpus.slice(0, 14000)
       const hasBody = flat.some(x => String((x.node && x.node.draft) || '').trim().length > 0)
       if (!hasBody && !flat.length && !String(project.meta && project.meta.abstract || '').trim()) {
-        throw new HttpError(400, '还没有章节或正文：请先写一些内容，或至少建立章节大纲再生成')
+        throw new HttpError(400, '还没有章节或正文：请先写一些内容，或至少建立章节提纲再生成')
       }
       const profile = resolveStyleProfile(project)
       const sp = profile && profile.structure ? profile.structure : {}
@@ -60,18 +61,19 @@ export function createMetaHandlers(shared) {
         abstractMax: Number(sp.abstract && sp.abstract.chars && sp.abstract.chars.max) || 300,
         keywordsMin: Number(sp.keywords && sp.keywords.min) || 3,
         keywordsMax: Number(sp.keywords && sp.keywords.max) || 5,
-        language: /en/i.test(String(b.language || project.language || '')) ? 'en' : 'zh',
+        language: projectWritingLanguage(project),
       }
       const built = buildProjectMetaPrompt({ project, corpus, kind, constraints })
       const raw = await runAiText({ ctx, project, system: built.system, prompt: built.prompt, body: { provider, model }, getAppAiPrefs })
-      const parsed = parseProjectMetaResult(raw, { kind, maxKeywords: constraints.keywordsMax, maxAbstract: constraints.abstractMax })
+      const maxAbstractChars = constraints.language === 'en' ? Math.max(1200, constraints.abstractMax * 8) : constraints.abstractMax
+      const parsed = parseProjectMetaResult(raw, { kind, maxKeywords: constraints.keywordsMax, maxAbstract: maxAbstractChars, maxKeywordChars: constraints.language === 'en' ? 60 : 24 })
       const abstract = kind === 'keywords' ? '' : parsed.abstract
       const keywords = kind === 'abstract' ? [] : parsed.keywords
       return {
         kind,
         abstract,
         keywords,
-        meta: { ...(abstract ? { abstract } : {}), ...(keywords.length ? { keywords: keywords.join('；') } : {}) },
+        meta: { ...(abstract ? { abstract } : {}), ...(keywords.length ? { keywords: keywords.join(constraints.language === 'en' ? '; ' : '；') } : {}) },
         constraints,
         context: { chapters: flat.length, corpusChars: Math.min(corpus.length, 14000), hasBody, model },
       }
@@ -120,6 +122,7 @@ export function createMetaHandlers(shared) {
           createdAt: p.createdAt,
           updatedAt: p.updatedAt,
           citationStyle: p.citationStyle || 'gb7714',
+          language: projectWritingLanguage(p),
           lastSyncAt: p.lastSyncAt || null,
           important: p.important === true,
           archivedAt: p.archivedAt || null,

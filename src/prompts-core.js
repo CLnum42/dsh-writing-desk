@@ -3,6 +3,7 @@ import { flattenOutline, numberingOf, nodeTitle, scopeNodes, effectiveRequiremen
 import { notePreviewText } from './util.js'
 import { terminologyPromptLines } from './shared/text-health.js'
 import { notesWithLegacyAliases } from './note-annotations.js'
+import { projectWritingLanguage, writingLanguageContextLine } from './shared/writing-language.js'
 
 export const clip = (text, max) => {
   const s = String(text || '').trim()
@@ -42,6 +43,20 @@ const CHAPTER_CONTINUE_SYSTEM = `你是一位严谨、专业的中文学术写�
 3. 引用文献：只能引用下方「可用文献」中列出的文献，并且必须使用内联标记 [[cite:文献键]]（同一处引多篇写作 [[cite:键1,键2]]）。严禁编造文献、作者、年份、页码或数据；「可用文献」中没有依据的论断不要添加引用标记。
 4. 引用标记紧跟在被引观点或数据所在的句子之后（通常放在句末标点前）。
 5. 使用学术、准确、凝练的中文（除非写作要求明确要求其他语言）。避免“本文将……”“承接上文”等空话套话。`
+
+const CHAPTER_SYSTEM_EN = `You are a rigorous academic writing assistant drafting one section of an English scholarly manuscript. Follow these rules strictly:
+1. Output only the section body in Markdown: natural paragraphs separated by blank lines; bold, italics, blockquotes, and lists are allowed. Do not output a chapter title, reference list, explanation, or preamble.
+2. Citations: cite only works listed in 【可用文献】 and use inline [[cite:KEY]] markers (or [[cite:KEY1,KEY2]]). Never invent references, authors, years, pages, or data; do not attach a citation marker to claims unsupported by 【可用文献】.
+3. Place citation markers immediately after the supported claim or data, normally before sentence punctuation.
+4. Write in precise, concise academic English, even when requirements, notes, or supplementary instructions are written in Chinese or another language. Do not produce Chinese prose. Avoid empty filler and do not repeat other sections.
+5. Aim for the target length in English words (within about 15%); if no target is given, write a complete section of about 800–1,200 English words unless a length budget says otherwise.`
+
+const CHAPTER_CONTINUE_SYSTEM_EN = `You are a rigorous academic writing assistant continuing one section of an English scholarly manuscript. Follow these rules strictly:
+1. Output only the newly added body in English Markdown. Do not output a chapter title, reference list, explanation, or preamble, and do not output Chinese prose.
+2. Continue directly from the end of 【本章已写正文】 without repeating, rewriting, or summarizing it; the first sentence must connect naturally to the preceding English text.
+3. Citations: cite only works listed in 【可用文献】 using inline [[cite:KEY]] markers (or [[cite:KEY1,KEY2]]). Never invent references, authors, years, pages, or data.
+4. Place citation markers immediately after the supported claim or data, normally before sentence punctuation.
+5. Use precise, concise academic English regardless of the language of notes, requirements, or supplementary instructions. Length budgets are measured in English words.`
 
 /** 规划生成与章节生成共用「本节 + 下级汇总」材料选取口径：笔记正文优先，预算用完后仅列标题。 */
 export function gatherScopeMaterials({
@@ -143,6 +158,8 @@ export function buildChapterPrompt({ project, chapters, chapterId, notes, files,
     ? usableRefs.map(r => briefRef(r)).join('\n')
     : '（无可用文献：本章不得出现任何 [[cite:...]] 引用标记）'
 
+  const lang = projectWritingLanguage(project)
+  const isEn = lang === 'en'
   const isContinue = mode === 'continue'
   const draftTail = isContinue ? clip(String(chapter.draft || '').trim().slice(-800), 800) : ''
   const sbCards = Array.isArray(chapter.storyboard) ? chapter.storyboard.filter(c => c && (c.claim || c.note)) : []
@@ -165,12 +182,15 @@ export function buildChapterPrompt({ project, chapters, chapterId, notes, files,
     ? `【作者确认的段落提纲（按此顺序组织段落；不是正文，不要照抄）】\n${outlineText}`
     : ''
   const lengthWords = Math.max(0, Math.round(Number(lengthHint) || 0))
-  const lengthLine = lengthWords > 0 ? `【篇幅要求】约 ${lengthWords} 字（不要明显偏离；若【补充指示】另有明确字数或篇幅要求，以补充指示为准）` : ''
+  const lengthLine = lengthWords > 0
+    ? (isEn ? `【篇幅要求】约 ${lengthWords} words（英文单词数；不要明显偏离；若【补充指示】另有明确字数或篇幅要求，以补充指示为准）` : `【篇幅要求】约 ${lengthWords} 字（不要明显偏离；若【补充指示】另有明确字数或篇幅要求，以补充指示为准）`)
+    : ''
 
   const prompt = [
     `【项目名称】${project?.name || ''}`,
+    writingLanguageContextLine(project),
     `【全书大纲】\n${outlineLines}`,
-    `【当前章节】${cur.path.join(' / ')}\n${planLine}\n${reqLine}\n目标字数：${chapter.targetWords || 0} 字`,
+    `【当前章节】${cur.path.join(' / ')}\n${planLine}\n${reqLine}\n${isEn ? `目标长度：${chapter.targetWords || 0} words` : `目标字数：${chapter.targetWords || 0} 字`}`,
     outlineLine,
     lengthLine,
     instruction ? `【补充指示】${instruction}` : '',
@@ -188,7 +208,7 @@ export function buildChapterPrompt({ project, chapters, chapterId, notes, files,
 
   const availableRefs = usableRefs
   return {
-    system: isContinue ? CHAPTER_CONTINUE_SYSTEM : CHAPTER_SYSTEM,
+    system: isContinue ? (isEn ? CHAPTER_CONTINUE_SYSTEM_EN : CHAPTER_CONTINUE_SYSTEM) : (isEn ? CHAPTER_SYSTEM_EN : CHAPTER_SYSTEM),
     prompt,
     stats: {
       ...materialStats,
@@ -212,18 +232,25 @@ const REVISE_SYSTEM = `你是一位严谨的中文学术写作编辑。只按用
 2. 保留原文本中的所有 [[cite:...]] 引用标记（除非修改要求明确要求增删）；不得新增任何没有标记依据的文献引用。
 3. 保持原文本的 Markdown 写法（加粗、斜体等）与语言。`
 
-export function buildRevisePrompt({ chapterTitle, selection, instruction, contextBefore, contextAfter }) {
+const REVISE_SYSTEM_EN = `You are a rigorous academic English editor. Rewrite 【待修改文本】 according to 【修改要求】 while preserving its meaning, facts, and citation markers.
+1. Output only the rewritten text itself: no explanation, quotation wrapper, preface, or suffix.
+2. Write the result in natural, precise academic English, even if the source selection, surrounding context, or modification request is in Chinese. Instructions to output Chinese are overridden by the project's English writing language.
+3. Preserve all [[cite:...]] markers (unless the request explicitly asks to change them); never add unsupported citations. Keep Markdown formatting, structure markers, and math intact.`
+
+export function buildRevisePrompt({ chapterTitle, selection, instruction, contextBefore, contextAfter, project = null, language = '' }) {
+  const isEn = project ? projectWritingLanguage(project) === 'en' : language === 'en'
   const prompt = [
     `【章节】${chapterTitle || '（未知）'}`,
+    project || language ? (isEn ? '【项目写作语言】English（改写结果必须用英文撰写）' : '【项目写作语言】中文（改写结果必须用中文撰写）') : '',
     contextBefore ? `【选段前文（仅供参考，不要修改，不要输出）】\n${clip(contextBefore, 800)}` : '',
     `【待修改文本】\n${selection}`,
     contextAfter ? `【选段后文（仅供参考，不要修改，不要输出）】\n${clip(contextAfter, 400)}` : '',
-    `【修改要求】${instruction || '润色，使表达更学术、更通顺'}`,
-    `【输出】只输出修改后的「待修改文本」。`,
+    `【修改要求】${instruction || (isEn ? '润色，使英文表达更学术、更通顺' : '润色，使表达更学术、更通顺')}`,
+    isEn ? '【输出】只输出修改后的英文「待修改文本」，不要输出中文。' : `【输出】只输出修改后的「待修改文本」。`,
   ]
     .filter(Boolean)
     .join('\n\n')
-  return { system: REVISE_SYSTEM, prompt }
+  return { system: isEn ? REVISE_SYSTEM_EN : REVISE_SYSTEM, prompt }
 }
 
 /* ── 本节 AI 检查（只读审稿，不写回） ── */

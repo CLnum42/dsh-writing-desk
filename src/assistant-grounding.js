@@ -17,6 +17,7 @@ import {
 } from './embedding.js'
 import { searchSources } from './assistant-grounding-search.js'
 import { runGroundingWebSearch, runGroundingOpenWebPage } from './assistant-grounding-web.js'
+import { writingLanguageContextLine } from './shared/writing-language.js'
 
 const GROUNDING_MAX_SOURCE_IDS = 60
 const GROUNDING_MAX_TOOL_ROUNDS = 3
@@ -426,7 +427,9 @@ ${writingBlock(g)}
 ${buildGroundingHistoryPrompt(history)}
 
 【作者的问题】
-${String(question || '').trim()}`
+${String(question || '').trim()}
+
+${writingLanguageContextLine(project, { conversational: true })}`
 }
 
 export function buildGroundingToolResultBlock(calls, results) {

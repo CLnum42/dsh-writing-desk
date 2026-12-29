@@ -3,6 +3,8 @@
  * 不写回正文、不假装作者已经做了修改。
  */
 
+import { projectWritingLanguage } from './shared/writing-language.js'
+
 const clean = (v, n) => String(v == null ? '' : v).replace(/\u0000/g, '').trim().slice(0, n)
 
 export function reviewerCommentTasks(comments) {
@@ -28,6 +30,6 @@ ${clean(comments, 16000)}
 ${taskLines}
 
 【输出】
-请输出一份中文「回应审稿意见」草稿，逐条回应任务。每条前保留「意见 N / 任务 N」的编号；在不能确认的地方标注「请作者核实」。`
+${projectWritingLanguage(project) === 'en' ? 'Write an English "Response to Reviewers" draft, addressing each task point by point. Keep a clear "Comment N / Task N" label before each item and mark unverifiable items as "[Author to verify]"—never use Chinese prose for the letter.' : '请输出一份中文「回应审稿意见」草稿，逐条回应任务。每条前保留「意见 N / 任务 N」的编号；在不能确认的地方标注「请作者核实」。'}`
   return { system, prompt }
 }

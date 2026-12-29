@@ -156,6 +156,7 @@ check('中文期刊 Profile：宋体正文 / 黑体标题 / 1.5 倍行距 / 首�
   check('快捷键工具：normalizeShortcutCombo 规范修饰键顺序并拒绝裸键 / 纯 Shift / 多主键', normalizeShortcutCombo('Shift+Meta+KeyS') === 'Mod+Shift+KeyS' && normalizeShortcutCombo('Alt+Ctrl+KeyA') === 'Mod+Alt+KeyA' && normalizeShortcutCombo('Option+Meta+Slash') === 'Mod+Alt+Slash' && normalizeShortcutCombo('KeyS') === '' && normalizeShortcutCombo('Shift+KeyS') === '' && normalizeShortcutCombo('Mod+KeyS+KeyK') === '' && normalizeShortcutCombo('Mod+Backslash') === 'Mod+Backslash', JSON.stringify([normalizeShortcutCombo('Shift+Meta+KeyS'), normalizeShortcutCombo('Shift+KeyS'), normalizeShortcutCombo('Mod+KeyS+KeyK')]))
   check('快捷键工具：sanitizeShortcutOverrides 白名单过滤非法动作与非法 combo', JSON.stringify(sanitizeShortcutOverrides({ save: 'Alt+Mod+KeyQ', bogus: 'Mod+KeyX', seg1: 'KeyZ', seg2: 'Alt+Digit2', seg3: 'Shift+Digit3' })) === JSON.stringify({ save: 'Mod+Alt+KeyQ', seg2: 'Alt+Digit2' }), JSON.stringify(sanitizeShortcutOverrides({ save: 'Alt+Mod+KeyQ', bogus: 'Mod+KeyX', seg1: 'KeyZ', seg2: 'Alt+Digit2', seg3: 'Shift+Digit3' })))
   check('快捷键工具：动作表 13 项（含加粗 ⌥⌘B）、默认键唯一且都有标签', SHORTCUT_ACTION_DEFS.length === 13 && new Set(SHORTCUT_ACTION_DEFS.map(a => a.def)).size === 13 && SHORTCUT_ACTION_DEFS.every(a => a.id && a.label && a.def) && SHORTCUT_ACTION_DEFS.some(a => a.id === 'save' && a.def === 'Mod+KeyS') && SHORTCUT_ACTION_DEFS.some(a => a.id === 'focus' && a.def === 'Mod+Backslash') && SHORTCUT_ACTION_DEFS.some(a => a.id === 'bookSearch' && a.def === 'Mod+Alt+KeyF') && SHORTCUT_ACTION_DEFS.some(a => a.id === 'bold' && a.def === 'Mod+Alt+KeyB'))
+  check('快捷键工具：步骤 ② 动作标签为「② 提纲」', SHORTCUT_ACTION_DEFS.find(a => a.id === 'seg2')?.label === '② 提纲')
   const _macFmt = /Mac/i.test(String((typeof navigator !== 'undefined' && navigator.platform) || ''))
   check('快捷键工具：formatShortcutCombo 生成可读写法（Mac 符号 / 其他平台 Ctrl+）', _macFmt ? (formatShortcutCombo('Mod+KeyS') === '⌘S' && formatShortcutCombo('Mod+Shift+KeyS') === '⇧⌘S' && formatShortcutCombo('Mod+Alt+KeyA') === '⌥⌘A' && formatShortcutCombo('Mod+Backslash') === '⌘\\') : (formatShortcutCombo('Mod+KeyS') === 'Ctrl+S' && formatShortcutCombo('Mod+Shift+KeyS') === 'Ctrl+Shift+S' && formatShortcutCombo('Mod+Alt+KeyA') === 'Ctrl+Alt+A' && formatShortcutCombo('Mod+Backslash') === 'Ctrl+\\'), formatShortcutCombo('Mod+KeyS'))
 }
@@ -171,6 +172,13 @@ check('中文期刊 Profile：宋体正文 / 黑体标题 / 1.5 倍行距 / 首�
   check('解析：关键词为空时抛错', threw)
   const p2 = parseProjectMetaResult('{"abstract":"甲乙丙丁戊己庚辛壬癸甲乙丙丁戊己庚辛壬癸","keywords":[]}', { kind: 'abstract', maxAbstract: 10 })
   check('解析：只生成摘要时忽略关键词并按上限截断', p2.keywords.length === 0 && p2.abstract.length <= 80, p2)
+  const enMeta = buildProjectMetaPrompt({ project: { name: '中文题名项目', language: 'en', meta: {} }, corpus: '中文章节正文节选', kind: 'both', constraints: { abstractMin: 150, abstractMax: 250, keywordsMin: 3, keywordsMax: 6, language: 'en' } })
+  check('英文项目摘要提示词：按英文 words 约束并强制英文摘要/关键词（即使题名与正文含中文）',
+    enMeta.system.includes('draft an abstract and keywords for an English project') && enMeta.prompt.includes('150–250 words（按英文单词数计，不是汉字数）') && enMeta.prompt.includes('不得输出中文摘要或中文关键词'))
+  const enLongAbs = 'Academic English sentence about translation and narrative mediation. '.repeat(15)
+  const enParsed = parseProjectMetaResult(JSON.stringify({ abstract: enLongAbs, keywords: ['translatorial voice and narrative focalization', 'domestication'] }), { kind: 'both', maxKeywords: 6, maxAbstract: 250 * 8, maxKeywordChars: 60 })
+  check('英文摘要解析：不按中文 250 字符截断长摘要，英文多词关键词不被 24 字符截断',
+    enParsed.abstract.length > 500 && enParsed.keywords[0] === 'translatorial voice and narrative focalization', { absLen: enParsed.abstract.length, kw: enParsed.keywords[0] })
 }
 /* 8. DOI 检查字段名（Zotero 投影是 DOI 大写） */
 {

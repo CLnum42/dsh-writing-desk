@@ -3,10 +3,22 @@
     function openNewProjectModal() {
       const nameInput = h('input', { class: 'wd-input', placeholder: tr('project.namePlaceholder'), style: { width: '100%' }, dataset: { wdRole: 'project-name' } })
       const subInput = h('input', { class: 'wd-input', placeholder: tr('project.subtitlePlaceholder'), style: { width: '100%' } })
-      const styleSel = h('select', { class: 'wd-select', style: { width: '100%' } },
+      const langSel = h('select', { class: 'wd-select', style: { width: '100%' }, dataset: { wdRole: 'project-language' } },
+        h('option', { value: 'zh' }, tr('project.writingLanguageZh')),
+        h('option', { value: 'en' }, tr('project.writingLanguageEn')),
+      )
+      langSel.value = 'zh'
+      const styleSel = h('select', { class: 'wd-select', style: { width: '100%' }, dataset: { wdRole: 'project-citation-style' } },
         h('option', { value: 'gb7714' }, tr('project.styleGbOption')),
         h('option', { value: 'apa' }, 'APA 7'),
       )
+      styleSel.value = 'gb7714'
+      let styleTouched = false
+      styleSel.addEventListener('change', () => { styleTouched = true })
+      langSel.addEventListener('change', () => {
+        createRequestId = ''
+        if (!styleTouched) styleSel.value = langSel.value === 'en' ? 'apa' : 'gb7714'
+      })
       const subChk = h('input', { type: 'checkbox' })
       // 4.1：错误就近挂到出错字段正下方（红字 + 红框 + aria-invalid），输入即清除；底部 errBox 只兜接口错误
       const nameErr = h('div', { class: 'wd-field-err', dataset: { fieldErr: 'name' }, role: 'alert' })
@@ -67,7 +79,7 @@
         if (!createRequestId) createRequestId = `pr-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
         let r
         try {
-          r = await api('/projects', { method: 'POST', body: { name, subtitle: subInput.value.trim(), citationStyle: styleSel.value, zotero: zBody, model: S.ui.model, requestId: createRequestId } })
+          r = await api('/projects', { method: 'POST', body: { name, subtitle: subInput.value.trim(), language: langSel.value, citationStyle: styleSel.value, zotero: zBody, model: S.ui.model, requestId: createRequestId } })
         } catch (e) {
           errBox.textContent = e.message
           createBtn.disabled = false
@@ -101,6 +113,11 @@
           h('div', { class: 'wd-form-row' },
             h('label', null, tr('project.fieldSubtitle')),
             subInput,
+          ),
+          h('div', { class: 'wd-form-row' },
+            h('label', null, tr('project.writingLanguageLabel')),
+            langSel,
+            h('div', { class: 'wd-form-hint' }, tr('project.writingLanguageHint')),
           ),
           h('div', { class: 'wd-form-row' },
             h('label', null, tr('project.zoteroCollectionLabel')),

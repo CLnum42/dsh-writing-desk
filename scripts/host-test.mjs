@@ -96,6 +96,15 @@ const fakeCtx = {
         yield { type: 'finish', finish: { reason: { kind: 'stop' } } }
         return
       }
+      if (userText.includes('【输出语言】English（abstract')) {
+        const text = JSON.stringify({
+          abstract: 'This study examines narrative voice and translatorial mediation in English academic prose. '.repeat(8),
+          keywords: ['translatorial voice and narrative focalization', 'domestication', 'foreignization'],
+        })
+        for (const ch of text.match(/[\s\S]{1,16}/g) || []) { await new Promise(r => setTimeout(r, 1)); yield { type: 'text-delta', text: ch } }
+        yield { type: 'finish', finish: { reason: { kind: 'stop' } } }
+        return
+      }
       // P2 笔记 AI 要点：返回带编号、重复、空项、超长的条目，验证服务端解析清洗与 5 条上限
       if (userText.includes('【输出】只输出 JSON：{"points"')) {
         const points = [
@@ -1133,7 +1142,7 @@ if (fs.readFileSync(`${legacyDir}/files.json`, 'utf8').includes('legacy 文本�
 const legacyText = await J('GET', '/projects/p_legacy/files/f_legacy1/text')
 if (!legacyText.text.includes('legacy 文本内容')) throw new Error('legacy text endpoint failed')
 const legacyProject = JSON.parse(fs.readFileSync(`${legacyDir}/project.json`, 'utf8'))
-if (legacyProject.schemaVersion !== 1 || legacyProject.outlineRevision !== 0) throw new Error('project schema migration failed')
+if (legacyProject.schemaVersion !== 1 || legacyProject.outlineRevision !== 0 || legacyProject.language !== 'zh') throw new Error('project schema migration failed')
 fs.writeFileSync(`${legacyDir}/notes.json`, '{broken json')
 const corruptRes = await fetch(`${base}/projects/p_legacy/notes`)
 const corruptBody = await corruptRes.json()
@@ -5156,5 +5165,95 @@ if (typeof process.getuid === 'function' && process.getuid() !== 0) {
 }
 function enBodyBodyMismatch(j) { return j.error !== 'Enter the project name' || !j.errorKey }
 
+// —— 项目写作语言：创建锁定、默认值、迁移、AI 提示词与对话语言分离 ——
+{
+  // 非法写作语言必须在任何 Zotero 调用与落盘之前拒绝
+  let zoteroCalls = 0
+  const countingZotero = {
+    defaultLibraryID: async () => { zoteroCalls++; return 1 },
+    getCollections: async () => { zoteroCalls++; return [] },
+    createCollection: async () => { zoteroCalls++; return { key: 'SHOULDN_T' } },
+  }
+  let badLangErr = null
+  try { await createProjectRecord({}, countingZotero, { name: '非法语言项目', language: 'fr' }) } catch (e) { badLangErr = e }
+  if (!badLangErr || badLangErr.status !== 400 || badLangErr.code !== 'WRITING_LANGUAGE_INVALID' || zoteroCalls !== 0) {
+    throw new Error('非法写作语言应在触达 Zotero 前 400 拒绝：' + JSON.stringify({ status: badLangErr && badLangErr.status, code: badLangErr && badLangErr.code, zoteroCalls }))
+  }
+
+  const defProj = (await J('POST', '/projects', { name: '默认中文项目', zotero: { mode: 'none' } })).project
+  if (defProj.language !== 'zh' || defProj.citationStyle !== 'gb7714' || defProj.styleProfile.basedOn !== 'zh-journal-gb7714') throw new Error('默认中文项目语言/引用/规范不符：' + JSON.stringify({ language: defProj.language, citationStyle: defProj.citationStyle, basedOn: defProj.styleProfile.basedOn }))
+  const diskZh = JSON.parse(fs.readFileSync(`${pdir(defProj.id)}/project.json`, 'utf8'))
+  const listedZh = (await J('GET', '/projects')).projects.find(p => p.id === defProj.id)
+  if (diskZh.language !== 'zh' || !listedZh || listedZh.language !== 'zh') throw new Error('中文项目语言未落盘或未出现在列表')
+
+  const enCreated = await J('POST', '/projects', { name: 'English Writing Project', language: 'en', zotero: { mode: 'none' } })
+  const ep = enCreated.project
+  if (ep.language !== 'en' || ep.citationStyle !== 'apa' || ep.styleProfile.basedOn !== 'en-journal-manuscript') throw new Error('英文项目默认 APA 与英文规范档案不符：' + JSON.stringify({ language: ep.language, citationStyle: ep.citationStyle, basedOn: ep.styleProfile.basedOn }))
+  const diskEn = JSON.parse(fs.readFileSync(`${pdir(ep.id)}/project.json`, 'utf8'))
+  const listedEn = (await J('GET', '/projects')).projects.find(p => p.id === ep.id)
+  if (diskEn.language !== 'en' || !listedEn || listedEn.language !== 'en') throw new Error('英文项目语言未落盘或未出现在列表')
+
+  const samePatch = await J('PATCH', `/projects/${ep.id}`, { language: 'en' })
+  if (samePatch.project.language !== 'en') throw new Error('同值 PATCH language 应保持英文')
+  const patchLock = await fetch(`${base}/projects/${ep.id}`, {
+    method: 'PATCH', headers: { 'content-type': 'application/json', 'x-wd-lang': 'en' }, body: JSON.stringify({ language: 'zh', name: 'SHOULD_NOT_BE_APPLIED' }),
+  })
+  const lockBody = await patchLock.json()
+  if (patchLock.status !== 409 || lockBody.code !== 'PROJECT_LANGUAGE_IMMUTABLE' || lockBody.error !== 'The project writing language cannot be changed after creation') {
+    throw new Error('PATCH 改写作语言应 409 PROJECT_LANGUAGE_IMMUTABLE 且按 x-wd-lang 英文化：' + patchLock.status + ' ' + JSON.stringify(lockBody))
+  }
+  const afterLock = (await J('GET', `/projects/${ep.id}`)).project
+  if (afterLock.language !== 'en' || afterLock.name !== 'English Writing Project') throw new Error('锁定拒绝后项目语言与名称均不得被部分修改：' + JSON.stringify({ name: afterLock.name, language: afterLock.language }))
+  for (const payload of [{ language: 'de' }, { language: 'zh', writingLanguage: 'en' }]) {
+    const r = await fetch(`${base}/projects/${ep.id}`, { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload) })
+    const b = await r.json()
+    if (r.status !== 400 || b.code !== 'WRITING_LANGUAGE_INVALID') throw new Error('非法/冲突写作语言 PATCH 应 400：' + JSON.stringify({ status: r.status, body: b }))
+  }
+  const aliasProj = (await J('POST', '/projects', { name: 'Alias English', writingLanguage: 'en', zotero: { mode: 'none' } })).project
+  if (aliasProj.language !== 'en') throw new Error('创建时 writingLanguage=en 兼容别名应归一为 project.language')
+
+  await J('PUT', `/projects/${ep.id}/outline`, { chapters: [{ id: 'enc1', title: 'Introduction', requirement: 'Explain the research gap', targetWords: 500, draft: 'Prior studies have focused on lexical choice. This gap remains unresolved.' }] })
+
+  // 旧 /revise：中文修改要求也不能把英文项目的改写产物变成中文提示
+  const revRes = await J('POST', `/projects/${ep.id}/revise`, { provider: 'mock', model: 'mock-fast', selection: 'This gap remains unresolved.', instruction: '请用中文改写得更简洁', chapterTitle: 'Introduction' })
+  if (!revRes.text || !lastLlmSystem.includes('academic English editor') || !lastLlmSystem.includes('Project writing language: English') || !lastLlmPrompt.includes('【项目写作语言】English')) {
+    throw new Error('英文项目 /revise 应使用英文改写 system 与语言上下文：' + JSON.stringify({ sys: lastLlmSystem.slice(-400), prompt: lastLlmPrompt.slice(-300) }))
+  }
+
+  // 统一 AI 写作预览：即使 customInstruction 要求写中文，system 与 prompt 仍锁定英文交付
+  const pvRes = await fetch(`${base}/projects/${ep.id}/writing-ai/preview`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ provider: 'mock', model: 'mock-fast', actionId: 'chapter.custom', target: { kind: 'chapter', targetId: 'enc1' }, customInstruction: '请用中文写一段研究背景' }),
+  })
+  const pvBody = await pvRes.text()
+  if (!pvRes.ok || !pvBody.includes('"type":"done"')) throw new Error('英文项目 writing-ai preview 应成功：' + pvRes.status + ' ' + pvBody.slice(0, 200))
+  const pvBlockCount = lastLlmSystem.split('【Project writing language: English (locked to this project)】').length - 1
+  if (!lastLlmSystem.includes('Write ALL deliverable content in English') || pvBlockCount !== 1 || !lastLlmPrompt.includes('约 500 words') || !lastLlmPrompt.includes('【项目写作语言】English（固定')) {
+    throw new Error('英文项目 AI 写作预览应注入一次英文交付规则并用 words 篇幅：' + JSON.stringify({ pvBlockCount, promptTail: lastLlmPrompt.slice(-500) }))
+  }
+
+  // 摘要生成：忽略请求体 language='zh'，服从项目 'en'，英文关键词不被 24 字符截断
+  const metaRes = await J('POST', `/projects/${ep.id}/meta/generate`, { kind: 'both', language: 'zh', provider: 'mock', model: 'mock-fast' })
+  if (metaRes.constraints.language !== 'en' || !lastLlmSystem.includes('draft an abstract and keywords for an English project') || !lastLlmPrompt.includes('words（按英文单词数计') || metaRes.abstract.length < 250 || metaRes.keywords[0] !== 'translatorial voice and narrative focalization' || !metaRes.meta.keywords.includes('; ')) {
+    throw new Error('英文项目摘要必须忽略 body.language 覆盖并保留英文关键词/长度：' + JSON.stringify({ lang: metaRes.constraints.language, abstractLen: metaRes.abstract.length, keywords: metaRes.keywords }))
+  }
+
+  // AI 助手对话：中文提问时解释可中文，但文稿建议 / revised 必须英文
+  const chatRes = await fetch(`${base}/projects/${ep.id}/assistant/chat`, {
+    method: 'POST', headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ mode: 'chapter', chapterId: 'enc1', provider: 'mock', model: 'mock-fast', messages: [{ role: 'user', content: '请用中文解释一下这段论证哪里薄弱？' }] }),
+  })
+  const chatText = await chatRes.text()
+  if (!chatRes.ok || !chatText.includes('"type":"done"')) throw new Error('英文项目章节对话应正常返回 done：' + chatRes.status + ' ' + chatText.slice(0, 200))
+  if (!lastLlmSystem.includes('Conversation language: follow the language of the author') || !lastLlmSystem.includes('revised field of wd-revise suggestions') || !lastLlmPrompt.includes('【语言边界】项目写作语言：English。解释可用你最新提问的语言')) {
+    throw new Error('英文项目对话应注入 conversational 规则（解释跟随提问、文稿建议英文）：' + JSON.stringify({ sys: lastLlmSystem.slice(-500), prompt: lastLlmPrompt.slice(-300) }))
+  }
+
+  // 中文项目即使用英文提问，交付文稿规则仍是中文，提示词不随 UI 请求头语言变化
+  await J('PUT', `/projects/${defProj.id}/outline`, { chapters: [{ id: 'zhc1', title: '绪论', draft: '已有中文正文。' }] })
+  const zhRev = await J('POST', `/projects/${defProj.id}/revise`, { provider: 'mock', model: 'mock-fast', selection: '已有中文正文', instruction: 'Please rewrite in English' })
+  if (!zhRev.text || !lastLlmSystem.includes('项目写作语言：中文') || lastLlmSystem.includes('Project writing language: English')) throw new Error('中文项目英文指示下 system 仍须锁定中文交付')
+  console.log('project writing language create/immutable/migrate/AI language split ok')
+}
 server.close()
 console.log('ALL OK')

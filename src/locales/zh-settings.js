@@ -5,7 +5,7 @@ export const ZH_SETTINGS_MESSAGES = {
   'settings.academicMonograph': '学术专著',
   'settings.actions': '操作',
   'settings.advancedLegacyTemplateUsedWhen': '高级：取消「按导出格式」时使用的旧模板',
-  'settings.affectsOnlyNoteCandidatesOutline': '只影响 ② 大纲的笔记候选；① 素材仍显示全部',
+  'settings.affectsOnlyNoteCandidatesOutline': '只影响 ② 提纲的笔记候选；① 素材仍显示全部',
   'settings.affiliation': '机构 / 单位',
   'settings.afterDeletionThisProjectS': '删除后本项目助手对话只用关键词检索，可随时重新建立。只删除派生出来的向量文件，不影响笔记、正文与备份。',
   'settings.afterExport': '导出之后',

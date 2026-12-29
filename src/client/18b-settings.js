@@ -148,6 +148,7 @@
       { panel: 'export', labelKey: 'settings.label38', keywords: '导出 模板 标准 学位论文 投稿稿件' },
       { panel: 'project-info', labelKey: 'settings.label39', keywords: '题目 项目名称 标题 name' },
       { panel: 'project-info', labelKey: 'settings.label40', keywords: 'subtitle' },
+      { panel: 'project-info', labelKey: 'project.writingLanguageLabel', keywords: '写作语言 language English 英文 中文' },
       { panel: 'project-info', labelKey: 'settings.label41', keywords: '作者 author 机构 单位' },
       { panel: 'project-info', labelKey: 'settings.label42', keywords: '摘要 abstract 概述' },
       { panel: 'project-info', labelKey: 'settings.label43', keywords: '关键词 keywords 主题词' },
@@ -506,6 +507,14 @@
           toast(e.message || tr('settings.syncFailed2'), 'err')
         }
         if (btn) btn.disabled = false
+      }
+
+      function projectLanguageReadonlyField(proj) {
+        return h('div', { class: 'wd-set-field', dataset: { projectWritingLanguageRow: '1' } },
+          h('label', null, tr('project.writingLanguageLabel')),
+          h('input', { class: 'wd-input', value: proj.language === 'en' ? tr('project.writingLanguageEn') : tr('project.writingLanguageZh'), disabled: true, dataset: { projectLanguageReadonly: '1' } }),
+          h('div', { class: 'wd-set-row-d' }, tr('project.writingLanguageLockedHint')),
+        )
       }
 
       /* ───────────── 外观 ───────────── */

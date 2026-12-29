@@ -2,6 +2,7 @@ import { clip, oneLine, planningOf, briefRef, findChapterIn, gatherScopeMaterial
 import { flattenOutline, numberingOf, nodeTitle, effectiveRequirement, countWords } from './outline.js'
 import { notePreviewText } from './util.js'
 import { extractLlmJsonObject, stripLlmCodeFence } from './shared/llm-json.js'
+import { projectWritingLanguage, writingLanguageContextLine } from './shared/writing-language.js'
 
 export function outlinePathEntries(chapters) {
   const flat = flattenOutline(chapters || [])
@@ -26,7 +27,14 @@ const PLAN_SYSTEM = `你是一位严谨的中文学术写作规划助手。请�
 5. 不要重复其他章节的规划；不要写「本文将……」之类空话。`
 
 /** 根据材料生成本节规划（只读返回规划文本 + 上下文清单）；客户端预览确认后才写入 planDoc。 */
+const PLAN_SYSTEM_EN = `You are a rigorous academic writing planner for an English manuscript. Based on the outline, section requirement, current plan, linked notes, and allowed references, write an actionable writing plan for the author to revise.
+Rules:
+1. Output only the planning text in Markdown: no section heading line, no full manuscript prose, no explanation or code fence. You may use short subheadings, numbered lists, or brief paragraphs covering the research question / argument, sequence of reasoning, which linked materials or citations to use, and gaps to verify.
+2. Write the entire plan in English, even when requirements or notes are in Chinese. Keep note titles and [[cite:KEY]] identifiers exact when referring to materials; never invent sources, facts, or page numbers.
+3. Respect the section requirement and target length. Keep the plan concise (about 200–500 English words, shorter when the target is small).`
+
 export function buildPlanPrompt({ project, chapters, chapterId, notes, allowedRefs, instruction }) {
+  const isEn = projectWritingLanguage(project) === 'en'
   const hit = findChapterIn(chapters || [], chapterId)
   if (!hit) throw new Error('未找到章节')
   const chapter = hit.node
@@ -50,15 +58,16 @@ export function buildPlanPrompt({ project, chapters, chapterId, notes, allowedRe
     : '【写作要求】（未填写）'
   const prompt = [
     `【项目名称】${project?.name || ''}`,
+    writingLanguageContextLine(project),
     `【全书大纲】\n${outlineLines}`,
-    `【当前节点】${cur ? cur.path : (chapter.title || '未命名章节')}\n目标字数：${chapter.targetWords || 0} 字\n${reqLine}\n【现有规划】${planInfo ? clip(oneLine(planInfo.text), 1200) : '（未填写）'}`,
+    `【当前节点】${cur ? cur.path : (chapter.title || '未命名章节')}\n${isEn ? `目标长度：${chapter.targetWords || 0} words` : `目标字数：${chapter.targetWords || 0} 字`}\n${reqLine}\n【现有规划】${planInfo ? clip(oneLine(planInfo.text), 1200) : '（未填写）'}`,
     instruction ? `【作者补充要求】${clip(String(instruction).trim(), 500)}` : '',
     `【本节及下级的关联笔记】${gathered.scopeLine}\n${gathered.blocks.length ? gathered.blocks.join('\n\n') : '（无）'}`,
     `【可用文献】\n${refBlock}`,
     `【输出要求】只输出「${chapter.title || '当前节点'}」的规划稿 Markdown（不是正文），不要输出标题行、参考文献、解释或前言。`,
   ].filter(Boolean).join('\n\n')
   return {
-    system: PLAN_SYSTEM,
+    system: isEn ? PLAN_SYSTEM_EN : PLAN_SYSTEM,
     prompt,
     stats: {
       ...gathered.stats,

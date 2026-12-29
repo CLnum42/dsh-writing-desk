@@ -13,6 +13,7 @@ import { flattenOutline } from './outline.js'
 import { notePreviewText } from './util.js'
 import { cleanLabel, cleanText, planPlainOf } from './assistant-retrieval-index.js'
 import { quoteInText } from './assistant-verify.js'
+import { applyWritingLanguageSystem, writingLanguageContextLine } from './shared/writing-language.js'
 
 export const DIGEST_MAX_ITEMS = 80
 export const DIGEST_BATCH_MAX_ITEMS = 12
@@ -132,7 +133,7 @@ export function planDigestBatches(items) {
 }
 
 /** 单批提示词：只输出条目卡片 JSON。 */
-export function buildDigestBatchPrompt({ type = 'keypoints', instruction = '', batch = [] } = {}) {
+export function buildDigestBatchPrompt({ type = 'keypoints', instruction = '', batch = [], project = null } = {}) {
   const rule = DIGEST_TYPE_RULES[type] || DIGEST_TYPE_RULES.keypoints
   const label = DIGEST_TYPE_LABELS[type] || '提炼要点'
   const system = `你是学术写作助手的素材整理员。只依据下面给出的原文整理，不补充原文没有的事实，不使用外部知识。
@@ -144,8 +145,8 @@ export function buildDigestBatchPrompt({ type = 'keypoints', instruction = '', b
 - quotes 里的每一句必须从该条原文逐字复制，不能改写、不能拼接、不能凭印象写；找不到合适原句就给空数组 []。`
   const blocks = batch.map(it => `【S${it.ref}】${it.kindLabel} · ${it.title}${it.truncated ? `（共 ${it.sourceChars} 字，仅提供前 ${it.chars} 字）` : ''}\n${it.text}`).join('\n\n')
   const extra = instruction ? `\n\n【作者的补充要求】\n${instruction}` : ''
-  const prompt = `【整理类型】${label}${extra}\n\n【原文】\n${blocks}\n\n请按约定输出 JSON。`
-  return { system, prompt }
+  const prompt = `【整理类型】${label}${extra}\n\n【原文】\n${blocks}\n\n请按约定输出 JSON。${project ? `\n\n${writingLanguageContextLine(project)}（quotes 仍逐字摘录原文，不翻译）` : ''}`
+  return { system: project ? applyWritingLanguageSystem(system, project) : system, prompt }
 }
 
 function parseJsonLoose(raw) {
@@ -198,7 +199,7 @@ export function parseDigestBatch(raw, batch, { cardPrefix = 'b1' } = {}) {
 }
 
 /** 汇总提示词：只喂条目卡片（不再塞原文），输出分组摘要 / 提纲。 */
-export function buildDigestSummaryPrompt({ type = 'keypoints', instruction = '', cards = [] } = {}) {
+export function buildDigestSummaryPrompt({ type = 'keypoints', instruction = '', cards = [], project = null } = {}) {
   const label = DIGEST_TYPE_LABELS[type] || '提炼要点'
   const system = `你是学术写作助手的素材整理员。现在只根据下面已经核对的「条目卡片」做汇总，不再引用卡片之外的内容；卡片里没有的不要补。
 - 整理类型：${label}。
@@ -206,8 +207,8 @@ export function buildDigestSummaryPrompt({ type = 'keypoints', instruction = '',
 - groups 的 title 用主题/议题命名；每个分组 cards 填覆盖的卡片 id；不要编造 id。
 - 卡片里的原句不能再改写后当引文；只能原样引用卡片 quotes 里的文字。`
   const body = cards.map(c => `[${c.id}] ${c.kindLabel || KIND_LABELS[c.kind] || c.kind} · ${c.title}\n要点：${(c.points || []).join('；') || '（无）'}${(c.quotes || []).length ? `\n可引原句：${c.quotes.map(q => `「${q}」`).join(' ')}` : ''}${c.themes && c.themes.length ? `\n主题：${c.themes.join('、')}` : ''}${c.note ? `\n备注：${c.note}` : ''}`).join('\n\n')
-  const prompt = `【整理类型】${label}${instruction ? `\n【作者的补充要求】\n${instruction}` : ''}\n\n【条目卡片】\n${body}\n\n请按约定输出 JSON。`
-  return { system, prompt }
+  const prompt = `【整理类型】${label}${instruction ? `\n【作者的补充要求】\n${instruction}` : ''}\n\n【条目卡片】\n${body}\n\n请按约定输出 JSON。${project ? `\n\n${writingLanguageContextLine(project)}` : ''}`
+  return { system: project ? applyWritingLanguageSystem(system, project) : system, prompt }
 }
 
 /** 解析汇总结果；不是 JSON 时把原文当 overview（不报错，由作者判断）。 */
@@ -240,7 +241,7 @@ export function buildDigestPayload({ type, instruction, cards, summary, batches,
  * 执行一次整理任务：逐批调用模型 → 只喂卡片做汇总；通过 emit 推送 SSE 事件。
  * 中途取消：保留已完成批次的卡片，emit {type:'aborted', ...} 后返回。
  */
-export async function runDigestTask({ ctx, type, instruction, items, batches, provider, model, signal, emit, skipped = [] }) {
+export async function runDigestTask({ ctx, type, instruction, items, batches, provider, model, signal, emit, skipped = [], project = null }) {
   const cards = []
   const failures = []
   let calls = 0
@@ -250,7 +251,7 @@ export async function runDigestTask({ ctx, type, instruction, items, batches, pr
     if (signal && signal.aborted) { aborted = true; break }
     emit({ type: 'batch-start', index: batch.index, total: batches.length, itemCount: batch.items.length, chars: batch.chars })
     try {
-      const built = buildDigestBatchPrompt({ type, instruction, batch: batch.items })
+      const built = buildDigestBatchPrompt({ type, instruction, batch: batch.items, project })
       const raw = await streamText(ctx, { provider, model, system: built.system, prompt: built.prompt, signal })
       calls += 1
       const parsed = parseDigestBatch(raw, batch.items, { cardPrefix: `b${batch.index}` })
@@ -267,7 +268,7 @@ export async function runDigestTask({ ctx, type, instruction, items, batches, pr
   if (cards.length && !aborted) {
     try {
       emit({ type: 'summary-start' })
-      const built = buildDigestSummaryPrompt({ type, instruction, cards })
+      const built = buildDigestSummaryPrompt({ type, instruction, cards, project })
       let streamed = ''
       const raw = await streamText(ctx, {
         provider, model, system: built.system, prompt: built.prompt, signal,

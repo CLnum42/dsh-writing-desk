@@ -323,7 +323,7 @@ function check(name, cond, detail) {
   const before = JSON.stringify(S.data.outline)
   const r = api.addChapter('r')
   check('第三级下面不能再建子章节：拒绝且结构不变', r === null && JSON.stringify(S.data.outline) === before && calls.saves === 0, { r, same: JSON.stringify(S.data.outline) === before })
-  check('拒绝时给出层级上限提示', calls.toasts.some(t => /最多三级大纲/.test(t)), calls.toasts)
+  check('拒绝时给出层级上限提示', calls.toasts.some(t => /最多三级提纲/.test(t)), calls.toasts)
   const id = api.addChapter('q')
   const q = S.data.outline[0].children[0]
   check('第二级下面可以建小节，标题按层级', !!id && q.children.length === 2 && q.children[1].title === '新小节', { id, kids: q.children.map(c => c.title) })
@@ -337,7 +337,7 @@ function check(name, cond, detail) {
   S.data.outline = [ch('p', [ch('q', [ch('r')])]), ch('b', [ch('x'), ch('y')])]
   const before = JSON.stringify(S.data.outline)
   const r1 = api.moveChapterTo('b', 'r', 'inside')
-  check('拖拽超出三级：拒绝且结构不变', r1 === false && JSON.stringify(S.data.outline) === before && calls.toasts.some(t => /最多三级大纲/.test(t)), { r1, same: JSON.stringify(S.data.outline) === before, toasts: calls.toasts })
+  check('拖拽超出三级：拒绝且结构不变', r1 === false && JSON.stringify(S.data.outline) === before && calls.toasts.some(t => /最多三级提纲/.test(t)), { r1, same: JSON.stringify(S.data.outline) === before, toasts: calls.toasts })
   const r2 = api.moveChapterTo('x', 'q', 'inside')
   check('叶子拖进第二级（落在第三级）允许', r2 === true && S.data.outline[0].children[0].children.map(c => c.id).join(',') === 'r,x' && S.data.outline[1].children.map(c => c.id).join(',') === 'y', { r2, kids: S.data.outline[0].children[0].children.map(c => c.id), b: S.data.outline[1].children.map(c => c.id) })
   const r3 = api.moveChapterTo('p', 'r', 'before')

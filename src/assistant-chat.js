@@ -1,5 +1,6 @@
 import { HttpError } from './http.js'
 import { applyAiPrefs } from './prompts.js'
+import { applyWritingLanguageSystem } from './shared/writing-language.js'
 import { findChapter } from './outline.js'
 import { extractReviseSuggestions, extractReadRequests } from './shared/assistant-format.js'
 import * as AssistantWorkspace from './assistant-workspace.js'
@@ -47,7 +48,7 @@ export function prepareAssistantChat({ store, project, id, body, getAppAiPrefs, 
       return {
         mode, chapterId, sources: [], wsObject, grounding,
         provider: b.provider, model: b.model,
-        system: applyAiPrefs(built.system, project, getAppAiPrefs()), prompt: built.prompt,
+        system: applyWritingLanguageSystem(applyAiPrefs(built.system, project, getAppAiPrefs()), project, { conversational: true }), prompt: built.prompt,
       }
     }
     const references = (Array.isArray(b.references) ? b.references : [])
@@ -98,7 +99,7 @@ export function prepareAssistantChat({ store, project, id, body, getAppAiPrefs, 
     mode, chapterId, sources, wsObject,
     provider: b.provider,
     model: b.model,
-    system: applyAiPrefs(built.system, project, getAppAiPrefs()),
+    system: applyWritingLanguageSystem(applyAiPrefs(built.system, project, getAppAiPrefs()), project, { conversational: true }),
     prompt: built.prompt,
   }
 }

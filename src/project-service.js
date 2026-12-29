@@ -8,13 +8,32 @@ import { sanitizeNoteOrder, sanitizeNoteRank } from './note-order.js'
 import { normalizeTerminology } from './shared/text-health.js'
 import { normalizeStyleProfile, normalizeStyleProfileLibrary } from './shared/style-profiles.js'
 import { normalizeColorMeanings } from './shared/assistant-material-meta.js'
+import { normalizeWritingLanguage, projectWritingLanguage } from './shared/writing-language.js'
 
 const ROOT_COLLECTION_NAME = '写作项目'
+
+function requestLanguage(body, fallback = 'zh') {
+  const keys = ['language', 'writingLanguage'].filter(k => Object.prototype.hasOwnProperty.call(body, k))
+  for (const k of keys) {
+    if (body[k] !== 'zh' && body[k] !== 'en') {
+      const err = new HttpError(400, '写作语言只支持中文（zh）或英文（en）')
+      err.code = 'WRITING_LANGUAGE_INVALID'
+      throw err
+    }
+  }
+  if (keys.length === 2 && body.language !== body.writingLanguage) {
+    const err = new HttpError(400, '写作语言参数不一致')
+    err.code = 'WRITING_LANGUAGE_INVALID'
+    throw err
+  }
+  return keys.length ? body[keys[0]] : fallback
+}
 
 /** 创建项目：可选择不绑定 Zotero；绑定时建集合或绑定已有集合并同步文献，同步失败只返回 warning，不回滚项目。 */
 export async function createProjectRecord(store, zotero, body) {
   const projectName = str(body.name).trim()
   if (!projectName) throw new HttpError(400, '请填写项目名称')
+  const language = requestLanguage(body, 'zh')
   // 同一个新建弹窗的重试带同一个 requestId：确定性项目 ID 让「服务端已创建但响应丢失」的重试直接返回原项目，
   // 不会重复建项目，也不会再去 Zotero 建同名集合。
   const requestId = str(body.requestId).trim().slice(0, 120)
@@ -58,19 +77,20 @@ export async function createProjectRecord(store, zotero, body) {
   const project = {
     id: projectId,
     name: projectName,
+    language,
     // 文稿题目：创建时默认与项目名称一致，之后在章节大纲顶部独立编辑，不反向改项目名称
     docTitle: str(body.docTitle).trim() || projectName,
     subtitle: str(body.subtitle).trim(),
     titleEn: str(body.titleEn).replace(/\s+/g, ' ').trim().slice(0, 300),
     createdAt: now,
     updatedAt: now,
-    citationStyle: body.citationStyle === 'apa' ? 'apa' : 'gb7714',
+    citationStyle: body.citationStyle === 'apa' || body.citationStyle === 'gb7714' ? body.citationStyle : (language === 'en' ? 'apa' : 'gb7714'),
     model: body.model && body.model.provider && body.model.model ? { provider: String(body.model.provider), model: String(body.model.model) } : null,
     aiTone: sanitizeAiText(body.aiTone, 500),
     aiTerminology: sanitizeAiText(body.aiTerminology, 1000),
     terminology: normalizeTerminology(body.terminology),
     colorMeanings: normalizeColorMeanings(body.colorMeanings),
-    styleProfile: normalizeStyleProfile(body.styleProfile && typeof body.styleProfile === 'object' ? body.styleProfile : { basedOn: 'zh-journal-gb7714' }),
+    styleProfile: normalizeStyleProfile(body.styleProfile && typeof body.styleProfile === 'object' ? body.styleProfile : { basedOn: language === 'en' ? 'en-journal-manuscript' : 'zh-journal-gb7714' }),
     meta: {
       docKind: sanitizeAiText((body.meta && body.meta.docKind) || '', 40),
       author: sanitizeAiText((body.meta && body.meta.author) || '', 120),
@@ -107,6 +127,14 @@ export async function createProjectRecord(store, zotero, body) {
 
 /** 更新项目设置：校验归档只读、字段白名单与整理顺序，直接修改 project 对象（调用方保存）。 */
 export function applyProjectPatch(store, id, project, body) {
+  if (Object.prototype.hasOwnProperty.call(body, 'language') || Object.prototype.hasOwnProperty.call(body, 'writingLanguage')) {
+    const next = requestLanguage(body, projectWritingLanguage(project))
+    if (next !== normalizeWritingLanguage(project.language)) {
+      const err = new HttpError(409, '写作语言在项目创建后不可修改')
+      err.code = 'PROJECT_LANGUAGE_IMMUTABLE'
+      throw err
+    }
+  }
   const contentFields = ['name', 'docTitle', 'subtitle', 'titleEn', 'citationStyle', 'includeSubcollections', 'model', 'noteOrder', 'noteRank', 'aiTone', 'aiTerminology', 'terminology', 'colorMeanings', 'styleProfile', 'styleProfilePreset', 'styleProfiles', 'meta']
   const touchesContent = contentFields.some(k => Object.prototype.hasOwnProperty.call(body, k))
   const unarchiving = Object.prototype.hasOwnProperty.call(body, 'archivedAt') && body.archivedAt === null

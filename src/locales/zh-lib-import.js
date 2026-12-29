@@ -64,7 +64,7 @@ export const ZH_LIB_IMPORT_MESSAGES = {
   'lib.import.referencesProjectReferencePool': '项目文献池里有 {n} 篇文献。',
   'lib.import.restoredShort': '恢复 {n}',
   'lib.import.reviewEachReferenceSChanges': '先看各文献的差异，再确认同步',
-  'lib.import.supportsDocxMdTxtPdf': '支持 .docx / .md / .txt / .pdf 与常见图片；不支持表格、音视频。导入大纲或完整稿件请用 ② 大纲「章节 ▾」。',
+  'lib.import.supportsDocxMdTxtPdf': '支持 .docx / .md / .txt / .pdf 与常见图片；不支持表格、音视频。导入提纲或完整稿件请用 ② 提纲「章节 ▾」。',
   'lib.import.sync': '同步',
   'lib.import.syncAnnotations': '同步批注',
   'lib.import.syncAnnotations2': '同步批注…',

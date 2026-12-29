@@ -1,5 +1,6 @@
 import { streamText } from './llm.js'
 import { applyAiPrefs } from './prompts.js'
+import { applyWritingLanguageSystem } from './shared/writing-language.js'
 
 /**
  * 路由与领域服务统一的 AI 文本调用入口：
@@ -12,7 +13,7 @@ export function runAiText({ ctx, project, system, prompt, body, getAppAiPrefs, s
   const options = {
     provider: b.provider,
     model: b.model,
-    system: applyAiPrefs(system, project, appPrefs),
+    system: applyWritingLanguageSystem(applyAiPrefs(system, project, appPrefs), project),
     prompt,
   }
   if (signal !== undefined) options.signal = signal

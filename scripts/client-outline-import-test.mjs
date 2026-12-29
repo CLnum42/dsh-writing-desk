@@ -107,7 +107,7 @@ async function runImport(serverChapters, markdown) {
   )
   q.openImportOutlineModal()
   const ta = created.find(e => e.tag === 'textarea')
-  const okBtn = created.find(e => e.tag === 'button' && e.textContent.includes('导入大纲'))
+  const okBtn = created.find(e => e.tag === 'button' && e.textContent.includes('导入提纲'))
   ta.value = markdown
   const ret = okBtn.listeners.click[0]({})
   if (ret && typeof ret.then === 'function') await ret

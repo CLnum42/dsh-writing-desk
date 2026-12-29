@@ -4,6 +4,7 @@ import { findChapter, flattenOutline, numberingOf, nodeTitle, scopeNoteIds, effe
 import { richDocToPlainText } from './shared/rich-text.js'
 import { rankNotesForQuery } from './shared/assistant-format.js'
 import { expandCitationKeys } from './shared/citations-format.js'
+import { writingLanguageContextLine } from './shared/writing-language.js'
 
 const clipText = (s, max) => {
   const t = String(s || '').trim()
@@ -61,8 +62,9 @@ function pushAssistantHistory(parts, history) {
   }
 }
 
-function pushAssistantQuestion(parts, question) {
+function pushAssistantQuestion(parts, question, project) {
   parts.push(`【作者的问题】\n${String(question || '').trim()}`)
+  if (project) parts.push(writingLanguageContextLine(project, { conversational: true }))
 }
 
 const CHAPTER_SYSTEM = `你是写作台里的写作助手，正陪着作者写「当前这一节」。回答用中文，具体、直接、可执行：先给判断，再给理由或改法；不写空泛的鼓励和套话。
@@ -153,7 +155,7 @@ export function buildChapterAssistantPrompt({ project, chapters, chapterId, note
     if (pool.length) parts.push(`【可引文献】\n${clipText(pool.map(r => briefRef(r, 120)).join('\n'), 3500)}`)
   }
   pushAssistantHistory(parts, history)
-  pushAssistantQuestion(parts, question)
+  pushAssistantQuestion(parts, question, project)
   return { system: CHAPTER_SYSTEM, prompt: parts.join('\n\n') }
 }
 
@@ -175,7 +177,7 @@ export function buildNotesAssistantPrompt({ project, notes, question, history })
     parts.push('【检索到的笔记与批注】\n（这个项目的笔记库目前是空的。）')
   }
   pushAssistantHistory(parts, history)
-  pushAssistantQuestion(parts, question)
+  pushAssistantQuestion(parts, question, project)
   return { system: NOTES_SYSTEM, prompt: parts.join('\n\n'), sources }
 }
 
@@ -239,7 +241,7 @@ export function buildOutlineAssistantPrompt({ project, chapters, chapterId, note
     parts.push(`【材料概况】项目内共 ${notes.length} 条笔记与批注。`)
   }
   pushAssistantHistory(parts, history)
-  pushAssistantQuestion(parts, question)
+  pushAssistantQuestion(parts, question, project)
   return { system: OUTLINE_SYSTEM, prompt: parts.join('\n\n') }
 }
 
@@ -269,7 +271,7 @@ export function buildLibraryAssistantPrompt({ project, chapters, notes, question
     parts.push('【笔记与批注】\n（这个项目的笔记库目前是空的。）')
   }
   pushAssistantHistory(parts, history)
-  pushAssistantQuestion(parts, question)
+  pushAssistantQuestion(parts, question, project)
   return { system: LIBRARY_SYSTEM, prompt: parts.join('\n\n'), sources }
 }
 
@@ -297,6 +299,6 @@ export function buildBodyAssistantPrompt({ project, chapters, question, history,
     parts.push('【全稿正文】\n（作者已关闭发送全稿正文；本次只根据大纲与要求回答，不要引用或猜测具体正文措辞。）')
   }
   pushAssistantHistory(parts, history)
-  pushAssistantQuestion(parts, question)
+  pushAssistantQuestion(parts, question, project)
   return { system: BODY_SYSTEM, prompt: parts.join('\n\n') }
 }

@@ -3,7 +3,7 @@
 import { normalizeRichDoc } from './rich-text.js'
 
 export const BOOK_SEARCH_SCOPES = ['body', 'plan', 'notes', 'refs']
-export const BOOK_SEARCH_SCOPE_LABELS = { body: '正文', plan: '大纲规划', notes: '笔记', refs: '文献题录' }
+export const BOOK_SEARCH_SCOPE_LABELS = { body: '正文', plan: '提纲规划', notes: '笔记', refs: '文献题录' }
 export const BOOK_REPLACE_MAX_PREVIEW = 2000
 
 function escapeRe(s) {

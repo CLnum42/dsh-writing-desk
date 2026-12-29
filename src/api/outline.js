@@ -55,7 +55,7 @@ export function createOutlineHandlers(shared) {
         const project = mustWritableProject(id)
         const currentRevision = typeof project.outlineRevision === 'number' ? project.outlineRevision : 0
         if (typeof body.baseRevision === 'number' && body.baseRevision !== currentRevision) {
-          const err = new HttpError(409, '大纲已在其他地方被修改（可能来自另一个窗口或恢复操作），请刷新项目后再编辑')
+          const err = new HttpError(409, '提纲已在其他地方被修改（可能来自另一个窗口或恢复操作），请刷新项目后再编辑')
           err.code = 'OUTLINE_CONFLICT'
           err.currentRevision = currentRevision
           throw err
@@ -156,7 +156,7 @@ export function createOutlineHandlers(shared) {
         const project = mustWritableProject(id)
         const currentRevision = typeof project.outlineRevision === 'number' ? project.outlineRevision : 0
         if (typeof body.baseRevision === 'number' && body.baseRevision !== currentRevision) {
-          const err = new HttpError(409, '大纲已在其他地方被修改，请刷新项目后再导入')
+          const err = new HttpError(409, '提纲已在其他地方被修改，请刷新项目后再导入')
           err.code = 'OUTLINE_CONFLICT'
           err.currentRevision = currentRevision
           throw err
@@ -169,7 +169,7 @@ export function createOutlineHandlers(shared) {
         }
         const parsed = parseMarkdownHeadings(markdown)
         if (!parsed.length) {
-          throw new HttpError(400, '没有找到标题行：Markdown 大纲需要以「# 」开头的标题，Word 需要应用了「标题 1/2/3」样式的段落')
+          throw new HttpError(400, '没有找到标题行：Markdown 提纲需要以「# 」开头的标题，Word 需要应用了「标题 1/2/3」样式的段落')
         }
         const existing = body.mode === 'append' ? store.getOutline(id) : []
         if (body.mode !== 'append') {
@@ -191,7 +191,7 @@ export function createOutlineHandlers(shared) {
         const project = mustWritableProject(id)
         const currentRevision = typeof project.outlineRevision === 'number' ? project.outlineRevision : 0
         if (typeof body.baseRevision === 'number' && body.baseRevision !== currentRevision) {
-          const err = new HttpError(409, '大纲已在其他地方被修改，请刷新项目后再导入')
+          const err = new HttpError(409, '提纲已在其他地方被修改，请刷新项目后再导入')
           err.code = 'OUTLINE_CONFLICT'
           err.currentRevision = currentRevision
           throw err
@@ -315,6 +315,7 @@ export function createOutlineHandlers(shared) {
         instruction,
         contextBefore: str(body.contextBefore),
         contextAfter: str(body.contextAfter),
+        project,
       })
       const wantsStream = body.stream === true || String(req.headers?.accept || '').includes('text/event-stream')
       if (!wantsStream) {

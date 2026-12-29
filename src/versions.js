@@ -270,7 +270,7 @@ export function restoreVersionPart(store, id, vid, opts = {}) {
   const chapters = store.getOutline(id)
   const curHit = findChapter(chapters, chapterId)
   if (!curHit) {
-    const err = new HttpError(409, '当前大纲中已没有这个章节，无法局部恢复')
+    const err = new HttpError(409, '当前提纲中已没有这个章节，无法局部恢复')
     err.code = 'VERSION_RESTORE_CHAPTER_MISSING'
     throw err
   }

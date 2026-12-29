@@ -3,6 +3,7 @@ import { outlinePathEntries } from './prompts-planning.js'
 import { flattenOutline, scopeNodes, effectiveRequirement } from './outline.js'
 import { notePreviewText } from './util.js'
 import { extractLlmJsonObject, stripLlmCodeFence, tryParseLlmJsonObject } from './shared/llm-json.js'
+import { projectWritingLanguage, writingLanguageContextLine } from './shared/writing-language.js'
 
 const NOTE_LINK_SYSTEM = `你是一位严谨的学术资料整理助手。请根据项目大纲（章节标题、层级、规划、写作要求）和一条笔记的内容，判断这条笔记最适合挂到哪 1–3 个章节（章节材料关联，不是写入正文）。
 必须遵守以下规范：
@@ -75,13 +76,17 @@ const KEYPOINTS_SYSTEM = `你是一位严谨的中文学术阅读助手。请从
 4. 最多 5 条；原文只支持 1–2 条时如实少写，不要凑数。`
 
 export function buildKeypointsPrompt({ project, note }) {
+  const isEn = projectWritingLanguage(project) === 'en'
   const plain = notePreviewText(note && note.content, 6000).replace(/\s+/g, ' ').trim()
   const prompt = [
     `【项目名称】${project?.name || ''}`,
+    writingLanguageContextLine(project),
     `【笔记标题】${(note && note.title) || '未命名笔记'}`,
     ...(note && Array.isArray(note.tags) && note.tags.length ? [`【笔记标签】${note.tags.join('、')}`] : []),
     `【笔记内容】\n${plain || '（空）'}`,
-    '【输出】只输出 JSON：{"points":["要点1","要点2","要点3"]}，3–5 条。',
+    isEn
+      ? '【输出】Output JSON only: {"points":["point 1","point 2","point 3"]}; 3–5 concise academic English key points (roughly 8–25 words each), faithful to the note.'
+      : '【输出】只输出 JSON：{"points":["要点1","要点2","要点3"]}，3–5 条。',
   ].join('\n\n')
   return { system: KEYPOINTS_SYSTEM, prompt }
 }
@@ -185,17 +190,26 @@ const READING_SUMMARY_SYSTEM = `你是一位严谨的中文学术阅读助手。
 4. 严禁编造批注中没有的观点、数据、作者或页码；材料不足时宁可写得克制；不要输出与批注无关的泛泛之谈。
 5. 使用中文（除非批注主体为英文且作者偏好要求）。`
 
+const READING_SUMMARY_SYSTEM_EN = `You are a rigorous academic reading assistant. Synthesize the selected Zotero annotations into a reading-summary note draft for an English writing project.
+Rules:
+1. Output JSON only, with no explanation or code fence: {"title":"…","content":"Markdown body"}.
+2. title is a concise English phrase (roughly 6–14 words), not starting with quotation marks and not merely repeating "Reading summary".
+3. content is Markdown: first 2–3 synthesized English paragraphs connecting common ground, differences, or argumentative threads (not a list of raw quotes), then a section "## Questions to explore further" with 2–4 "- " bullet points. Use brief "(p. X)" references where appropriate and short "> " quotations only sparingly.
+4. Never invent claims, data, authors, or page numbers absent from the annotations. Write all synthesized text in English even if the annotations or project instructions contain Chinese.`
+
 export function buildReadingSummaryPrompt({ project, annotations }) {
+  const isEn = projectWritingLanguage(project) === 'en'
   const list = (annotations || []).map((a, i) => {
     const head = `【批注 ${i + 1}】${a.work || '未知文献'}${a.page ? ` · p.${a.page}` : ''}${a.typeLabel ? ` · ${a.typeLabel}` : ''}`
     return `${head}\n${a.quote || '（空批注）'}`
   }).join('\n\n')
   const prompt = [
     `【项目名称】${project?.name || ''}`,
+    writingLanguageContextLine(project),
     `【选中的批注】（共 ${(annotations || []).length} 条）\n${list}`,
-    '【输出】只输出 JSON：{"title":"…","content":"…"}；不要把批注原文直接当小结，不要改动或遗漏关键限定条件。',
+    isEn ? '【输出】Output JSON only: {"title":"English title","content":"English Markdown summary"}; synthesize rather than pasting raw annotations.' : '【输出】只输出 JSON：{"title":"…","content":"…"}；不要把批注原文直接当小结，不要改动或遗漏关键限定条件。',
   ].join('\n\n')
-  return { system: READING_SUMMARY_SYSTEM, prompt }
+  return { system: isEn ? READING_SUMMARY_SYSTEM_EN : READING_SUMMARY_SYSTEM, prompt }
 }
 
 export function parseReadingSummary(raw) {
@@ -232,14 +246,22 @@ const PROJECT_META_SYSTEM = `你是严谨的学术写作助手。请根据作者
 3. 关键词是 2–8 个字的学术术语 / 主题词，不要用整句、不要用书名号包整句、不要与题名逐字重复、彼此不包含；按重要程度排序。
 4. 严格遵守给定的字数与关键词个数约束；如给了语言要求（中 / 英）按对应语言输出。`
 
+const PROJECT_META_SYSTEM_EN = `You are a rigorous academic writing assistant. Based on the manuscript title, structure, and body text, draft an abstract and keywords for an English project, for the author to review.
+Rules:
+1. Output JSON only (no explanation or code fence): {"abstract":"…","keywords":["…","…"]}.
+2. abstract is one coherent academic English paragraph stating the research question, materials/corpus, method, and main findings/argument faithfully to the text. Never invent theories, data, authors, or conclusions absent from the body. Write entirely in English even when chapter titles or notes contain Chinese.
+3. keywords are 3–6 concise English academic terms or short noun phrases (not full sentences, not verbatim copies of the title), ordered by importance.
+4. Follow the given English word-count and keyword-count constraints exactly.`
+
 export function buildProjectMetaPrompt({ project, corpus, kind = 'both', constraints = {} }) {
   const c = constraints || {}
+  const lang = c.language === 'en' || c.language === 'zh' ? c.language : projectWritingLanguage(project)
   const parts = []
   parts.push(`【项目题名】${project?.name || ''}${project?.subtitle ? ' —— ' + project.subtitle : ''}`)
   if (project?.meta?.docKind) parts.push(`【文体】${project.meta.docKind}`)
-  if (c.abstractMin || c.abstractMax) parts.push(`【摘要字数】${c.abstractMin || 150}–${c.abstractMax || 300} 字（汉字计）`)
+  if (c.abstractMin || c.abstractMax) parts.push(lang === 'en' ? `【摘要长度】${c.abstractMin || 150}–${c.abstractMax || 300} words（按英文单词数计，不是汉字数）` : `【摘要字数】${c.abstractMin || 150}–${c.abstractMax || 300} 字（汉字计）`)
   if (c.keywordsMin || c.keywordsMax) parts.push(`【关键词个数】${c.keywordsMin || 3}–${c.keywordsMax || 5} 个`)
-  if (c.language === 'en') parts.push('【输出语言】English（abstract 与 keywords 都用英文）')
+  if (lang === 'en') parts.push('【输出语言】English（abstract 与 keywords 都用英文；即使上方题名、章节或正文节选含中文，也不得输出中文摘要或中文关键词）')
   else parts.push('【输出语言】中文（关键词与摘要用中文学术表达；必要的外文专名保留原文）')
   parts.push(`【书稿内容（节选，供提炼依据）】\n${clip(corpus || '', 14000) || '（尚未写正文：请仅根据题名与章节标题谨慎生成，并在心里承认信息有限，不要编造具体发现）'}`)
   if (kind === 'abstract') parts.push('【本次只生成摘要】只输出 {"abstract":"…"}；不要输出关键词。')
@@ -247,11 +269,11 @@ export function buildProjectMetaPrompt({ project, corpus, kind = 'both', constra
   else parts.push('【输出】只输出 JSON：{"abstract":"…","keywords":["…","…"]}')
   if (project?.meta?.abstract && kind !== 'keywords') parts.push(`【现有摘要（供参考，可改写但不要照抄错误）】\n${clip(project.meta.abstract, 1200)}`)
   if (project?.meta?.keywords && kind !== 'abstract') parts.push(`【现有主题词（供参考，可保留合理的）】\n${clip(project.meta.keywords, 300)}`)
-  return { system: PROJECT_META_SYSTEM, prompt: parts.join('\n\n') }
+  return { system: lang === 'en' ? PROJECT_META_SYSTEM_EN : PROJECT_META_SYSTEM, prompt: parts.join('\n\n') }
 }
 
 /** 清洗模型返回的摘要 / 关键词：去除 Markdown 围栏、引号、编号，按个数与长度约束裁剪。 */
-export function parseProjectMetaResult(raw, { kind = 'both', maxKeywords = 6, maxAbstract = 1200 } = {}) {
+export function parseProjectMetaResult(raw, { kind = 'both', maxKeywords = 6, maxAbstract = 1200, maxKeywordChars = 24 } = {}) {
   const text = stripLlmCodeFence(raw, 'json')
   const obj = tryParseLlmJsonObject(text)
   let abstract = ''
@@ -283,7 +305,7 @@ export function parseProjectMetaResult(raw, { kind = 'both', maxKeywords = 6, ma
       .replace(/^[\s"'“”‘’「」《》【】\[\]()（）*•\-–—]+|[\s"'“”‘’「」《》【】\[\]()（）]+$/g, '')
       .replace(/\s+/g, ' ').trim()
     if (!kw) continue
-    if (kw.length > 24) kw = kw.slice(0, 24).trim()
+    if (kw.length > maxKeywordChars) kw = kw.slice(0, maxKeywordChars).trim()
     const k = kw.toLowerCase()
     if (seen.has(k)) continue
     seen.add(k)

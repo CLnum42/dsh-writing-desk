@@ -38,7 +38,7 @@ function richDocFromPayload(raw, fallbackContent) {
 export async function suggestNoteClassification(store, ctx, project, id, body, getAppAiPrefs) {
   const chapters = store.getOutline(id)
   const flat = flattenOutline(chapters)
-  if (!flat.length) throw new HttpError(400, '项目还没有章节大纲：先到「大纲」里建立章节')
+  if (!flat.length) throw new HttpError(400, '项目还没有章节提纲：先到「提纲」里建立章节')
   const linked = new Set()
   for (const x of flat) for (const nid of (x.node.noteIds || [])) linked.add(nid)
   const notes = store.getNotes(id)

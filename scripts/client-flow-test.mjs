@@ -1974,7 +1974,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
 /* ── 2) 顶栏四段与派生计数 ── */
 {
   const segs = host.querySelectorAll('.wd-flowseg-btn')
-  check('四段按流程顺序排列（1 素材 / 2 大纲 / 3 章节 / 4 全稿）', segs.length === 4 && textOf(segs[0]).includes('素材') && textOf(segs[1]).includes('大纲') && textOf(segs[2]).includes('章节') && textOf(segs[3]).includes('全稿') && textOf(segs[0]).includes('1') && textOf(segs[1]).includes('2') && textOf(segs[2]).includes('3') && textOf(segs[3]).includes('4'), segs.map(textOf))
+  check('四段按流程顺序排列（1 素材 / 2 大纲 / 3 章节 / 4 全稿）', segs.length === 4 && textOf(segs[0]).includes('素材') && textOf(segs[1]).includes('提纲') && textOf(segs[2]).includes('章节') && textOf(segs[3]).includes('全稿') && textOf(segs[0]).includes('1') && textOf(segs[1]).includes('2') && textOf(segs[2]).includes('3') && textOf(segs[3]).includes('4'), segs.map(textOf))
   check('段与段之间由细连接线连接（标准步骤条）', host.querySelectorAll('.wd-flowseg-link').length === 3 && host.querySelectorAll('.wd-flowseg-node').length === 4)
   check('当前步骤带 aria-current="step"，外层是 nav 而非 tablist', segs[0].getAttribute('aria-current') === 'step' && !segs[1].getAttribute('aria-current') && host.querySelector('nav.wd-flowseg') && !host.querySelector('.wd-flowseg[role="tablist"]'))
   check('当前段高亮在 ① 资料库', segs[0].classList.contains('on') && !segs[1].classList.contains('on'))
@@ -3375,7 +3375,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   await sleep(10)
   const tabs = host.querySelectorAll('.wd-mat-tabs .wd-mat-tab')
   check('章节右栏三个常用页签（大纲规划 / 文献批注 / 正文注释；旧 AI 页签仅在旧助手模式出现），不再有本节参考与对话页签',
-    tabs.length >= 3 && tabs.length <= 4 && textOf(tabs[0]).includes('大纲规划') && textOf(tabs[1]).includes('文献批注') && textOf(tabs[2]).includes('正文注释')
+    tabs.length >= 3 && tabs.length <= 4 && textOf(tabs[0]).includes('提纲规划') && textOf(tabs[1]).includes('文献批注') && textOf(tabs[2]).includes('正文注释')
       && !tabs.some(t => textOf(t).includes('本节参考') || textOf(t).includes('对话')),
     tabs.map(textOf))
   check('「大纲规划」是默认页签，右栏显示当前章节的规划稿', tabs[0].classList.contains('on') && !!host.querySelector('.wd-materials .wd-plan-paper.wd-mat-planpaper') && !!host.querySelector('.wd-materials .wd-plan-sec[data-chapter-id="c2"]'))
@@ -3636,7 +3636,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   client.render(); await sleep(20)
   const litTabs = host.querySelectorAll('.wd-materials .wd-mat-tab')
   check('③ 右栏三个常用页签为「大纲规划 / 文献批注 / 正文注释」，「文献批注」页列出全部文献（筛选固定、列表滚动）且不再有常驻提示',
-    litTabs.length >= 3 && litTabs.length <= 4 && textOf(litTabs[0]).includes('大纲规划') && textOf(litTabs[1]).includes('文献批注') && textOf(litTabs[2]).includes('正文注释')
+    litTabs.length >= 3 && litTabs.length <= 4 && textOf(litTabs[0]).includes('提纲规划') && textOf(litTabs[1]).includes('文献批注') && textOf(litTabs[2]).includes('正文注释')
       && !!host.querySelector('.wd-materials .wd-lit-pane .wd-lit-fixed .wd-lit-tools')
       && !!host.querySelector('.wd-materials .wd-lit-pane .wd-lit-results .wd-lit-list .wd-lit-item')
       && !host.querySelector('.wd-materials .wd-lit-hint') && !host.querySelector('.wd-materials .wd-aw-pack-btn'),
@@ -4107,7 +4107,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
       return { shell, scroll, content, wrap, mount, handle, api, bar }
     }
     const dockChecks = []
-    for (const [label, hostClass] of [['③ 章节', 'wd-paper-scroll'], ['④ 全稿', 'wd-body-scroll'], ['② 大纲规划', 'wd-plan-scroll'], ['③ 右栏规划', 'wd-mat-body']]) {
+    for (const [label, hostClass] of [['③ 章节', 'wd-paper-scroll'], ['④ 全稿', 'wd-body-scroll'], ['② 提纲规划', 'wd-plan-scroll'], ['③ 右栏规划', 'wd-mat-body']]) {
       const c = makeFindDockCase(hostClass)
       const closedInWrap = !!c.bar && c.bar.parentElement === c.wrap && c.bar.style.display === 'none'
       c.api.open()
@@ -4845,7 +4845,7 @@ function cardsBeforeProjects(home) {
   let skipErr = ''
   try { client.focusBodyForSkipLink() } catch (e) { skipErr = String((e && e.message) || e) }
   const toasts = doc.body.querySelectorAll('.wd-toast').map(t => textOf(t)).join(' | ')
-  check('3.1 跳到正文：没有可聚焦的正文时给出提示、不抛错', !skipErr && toasts.includes('先在大纲里创建章节，再写正文'), skipErr || (toasts || 'no toast'))
+  check('3.1 跳到正文：没有可聚焦的正文时给出提示、不抛错', !skipErr && toasts.includes('先在提纲里创建章节，再写正文'), skipErr || (toasts || 'no toast'))
   S.transient.richChapterEditors = savedEditors
   S.transient.activeRichBodyId = savedActiveRich
   S.ui.view = saveView; S.ui.mode = saveMode; S.ui.selectedChapterId = saveSel
@@ -6862,7 +6862,7 @@ function cardsBeforeProjects(home) {
     check('#13 ② 大纲顶栏：不再有「AI 规划 / 检查大纲」与写作设定，右侧为 AI 写作主按钮 + 章节正文描边按钮',
       !!planToolbar
         && !rootP1.querySelector('.wd-plan-ai-btn') && !rootP1.querySelector('.wd-plan-audit-btn')
-        && !btnByText(planToolbar, 'AI 规划') && !btnByText(planToolbar, '检查大纲') && !btnByText(planToolbar, '写作设定')
+        && !btnByText(planToolbar, 'AI 规划') && !btnByText(planToolbar, '检查提纲') && !btnByText(planToolbar, '写作设定')
         && !planToolbar.querySelector('.wd-plan-setting-btn') && !planToolbar.querySelector('.wd-plan-meta')
         && !!planToolbar.querySelector('.wd-plan-aiw-btn') && !!planToolbar.querySelector('.wd-plan-goto-btn')
         && planToolbar.querySelector('.wd-plan-aiw-btn').classList.contains('wd-btn-primary')
@@ -8240,7 +8240,7 @@ function cardsBeforeProjects(home) {
   client.openAiDrawer(); await sleep(20)
   drawer = host.querySelector('.wd-ai-drawer')
   check('第三批 #16：大纲视图抽屉带「大纲 · 当前章节」作用域与规划快捷任务',
-    !!drawer && textOf(drawer).includes('大纲 ·') && textOf(drawer).includes('全书大纲') && !!drawer.querySelector('[data-ai-task="检查规划缺口"]'),
+    !!drawer && textOf(drawer).includes('提纲 ·') && textOf(drawer).includes('全书提纲') && !!drawer.querySelector('[data-ai-task="检查规划缺口"]'),
     drawer && textOf(drawer).slice(0, 220))
   const planIn = drawer && drawer.querySelector('.wd-ai-input')
   if (planIn) planIn.value = '检查规划缺口'
@@ -8802,6 +8802,13 @@ function cardsBeforeProjects(home) {
       && /\.wd-aw-md h3 \{ font-size: var\(--wd-fs-h3\); \}/.test(cssRich)
       && /\.wd-aw-md h4 \{ font-size: var\(--wd-fs-h4\); \}/.test(cssRich)
       && /\.wd-aw-md p \{ margin: 0 0 var\(--wd-s-u10\); \}/.test(cssRich))
+  check('读感 D2b：三栏助手对话正文 / 气泡 / 输入框统一 13px（--wd-fs-ui）行高 1.7，不套用稿纸 16px 令牌',
+    /\.wd-aw-st \.wd-aw-msg\.is-user \{[^}]*font-size: var\(--wd-fs-ui\); line-height: 1\.6;/.test(cssRich)
+      && /\.wd-aw-st \.wd-aw-msg\.is-assistant \{[^}]*font-size: var\(--wd-fs-ui\); line-height: 1\.7;/.test(cssRich)
+      && /\.wd-aw-st \.wd-aw-msg\.is-assistant \.wd-aw-text \{ font-size: var\(--wd-fs-ui\); line-height: 1\.7; \}/.test(cssRich)
+      && /\.wd-aw-st-composer \.wd-aw-input \{[^}]*font-size: var\(--wd-fs-ui\); line-height: 1\.55;/.test(cssRich)
+      && /\.wd-aw-st \.wd-aw-md h3 \{[^}]*font-size: var\(--wd-fs-lead\);/.test(cssRich)
+      && /\.wd-aw-st \.wd-aw-md h4 \{[^}]*font-size: var\(--wd-fs-ui\);/.test(cssRich))
   check('读感 D3：生成中不再整块灰字（只留左侧强调边），光标只在最后一行尾部',
     /\.wd-aw-msg\.is-assistant\.is-live \{ border-left-color: var\(--wd-accent\); \}/.test(cssRich)
       && /\.wd-aw-md\.is-streaming > :last-child::after/.test(cssRich))
@@ -9038,7 +9045,7 @@ function cardsBeforeProjects(home) {
   check('B1：③「大纲规划」默认页只有当前规划范围搜索框（不再有全项目找相关输入框与对话列表）',
     !!matPane && !!matPane.querySelector('.wd-planfind-input')
       && !matPane.querySelector('.wd-wchat-findinput') && !matPane.querySelector('.wd-wchat-row')
-      && textOf(matPane).includes('大纲规划') && !!matPane.querySelector('.wd-plan-rich-host[data-plan-readonly="1"]'),
+      && textOf(matPane).includes('提纲规划') && !!matPane.querySelector('.wd-plan-rich-host[data-plan-readonly="1"]'),
     textOf(matPane || host).slice(0, 160))
   {
     // 大纲规划范围搜索：只搜当前规划正文 + 规划中链接的笔记全文，不调用全项目 retrieve
@@ -11340,7 +11347,7 @@ function cardsBeforeProjects(home) {
   const ai1Src = readClientFile('15a-actions-ai-p1.js')
   const histSrc = readClientFile('19f-render-history.js')
   check('#6 顶栏第四步统一为「全稿」：流程名为全稿，AI 审读标题「全稿（只读）」、导出范围「全稿」、空态提示「全稿」',
-    navSrc.includes("{ key: 'body', no: '4', labelKey: 'nav.stepBody'") && fs.readFileSync(path.join(root, 'src/locales/zh-core.js'), 'utf8').includes('素材 → 大纲 → 章节 → 全稿')
+    navSrc.includes("{ key: 'body', no: '4', labelKey: 'nav.stepBody'") && fs.readFileSync(path.join(root, 'src/locales/zh-core.js'), 'utf8').includes('素材 → 提纲 → 章节 → 全稿')
       && ai1Src.includes("tr('ai.aiReviewWholeManuscriptRead')") && ai1Src.includes("tr('ai.readOnlyPassOverManuscript')")
       && exportSrc.includes("['all', tr('nav.stepBody')]") && exportSrc.includes("tr('export.scopeFullExport')")
       && histSrc.includes("tr('version.afterWritingClickCommitVersion')")
@@ -11547,7 +11554,7 @@ function cardsBeforeProjects(home) {
   const zhTop = client.renderTopbar()
   check('i18n：中文默认语义词条正常（导航仍是素材 / 大纲 / 章节 / 全稿）',
     client.tr('shell.brand') === '写作台' &&
-      textOf(zhTop).includes('写作台') && [...zhTop.querySelectorAll('.wd-flowseg-label')].map(x => textOf(x)).join(',') === '素材,大纲,章节,全稿',
+      textOf(zhTop).includes('写作台') && [...zhTop.querySelectorAll('.wd-flowseg-label')].map(x => textOf(x)).join(',') === '素材,提纲,章节,全稿',
     textOf(zhTop).slice(0, 120))
   check('i18n：英文模式按语义词典查表，旧中文原文 key 不再翻译',
     (() => { client.setLocale('en'); const a = client.tr('shell.brand') === 'Writing Desk' && client.tr('nav.stepMaterials') === 'Materials'; client.setLocale('zh-CN'); return a })())
@@ -12155,6 +12162,104 @@ function cardsBeforeProjects(home) {
   server.failCreateOnce = false
   S.data.projects = oldProjectsSync
   S.data.health = oldHealthSync
+}
+
+/* ── 项目写作语言：新建弹窗选择、与引用样式联动、创建后只读展示、英文 UI 词条 ── */
+{
+  const oldProjectsWl = S.data.projects
+  const oldProjectWl = S.data.project
+  const oldHealthWl = S.data.health
+  S.data.projects = []
+  S.data.health = { zotero: false }
+  server.createProjectCalls = []
+  server.failProjectListOnce = false
+
+  // 1) 默认中文 + 联动 GB/T 7714；切到英文自动改 APA，提交 language='en'
+  client.openNewProjectModal()
+  let modal = doc.body.querySelector('.wd-modal')
+  const langSel = modal && modal.querySelector('[data-wd-role="project-language"]')
+  const styleSel = modal && modal.querySelector('[data-wd-role="project-citation-style"]')
+  check('新建弹窗：写作语言下拉默认中文（zh），引用样式默认 gb7714，并显示创建后不可改提示',
+    !!langSel && langSel.value === 'zh' && !!styleSel && styleSel.value === 'gb7714' && textOf(modal).includes('创建后不可修改'),
+    { lang: langSel && langSel.value, style: styleSel && styleSel.value })
+  langSel.value = 'en'
+  fire(langSel, 'change', { target: langSel })
+  check('新建弹窗：切换到英文写作时，未手动改过引用样式则自动联动 APA 7', styleSel.value === 'apa', styleSel.value)
+  const nameInput = modal.querySelector('[data-wd-role="project-name"]')
+  nameInput.value = 'English Manuscript'
+  const radioNone = modal.querySelector('input[data-zmode="none"]')
+  radioNone.checked = true
+  fire(radioNone, 'change', { target: radioNone })
+  modal.querySelector('[data-wd-role="create-project"]').click()
+  await sleep(30)
+  const createdEnCall = (server.createProjectCalls || [])[0]
+  check('新建英文项目：创建请求发送 language="en" 与自动联动的 citationStyle="apa"',
+    !!createdEnCall && createdEnCall.language === 'en' && createdEnCall.citationStyle === 'apa', createdEnCall)
+
+  // 2) 手动改过引用样式后切语言不覆盖；失败后改写作语言会重置幂等 requestId
+  server.createProjectCalls = []
+  server.failCreateOnce = true
+  client.openNewProjectModal()
+  modal = doc.body.querySelector('.wd-modal')
+  const langSel2 = modal.querySelector('[data-wd-role="project-language"]')
+  const styleSel2 = modal.querySelector('[data-wd-role="project-citation-style"]')
+  langSel2.value = 'en'
+  fire(langSel2, 'change', { target: langSel2 })
+  styleSel2.value = 'gb7714'
+  fire(styleSel2, 'change', { target: styleSel2 })
+  langSel2.value = 'zh'
+  fire(langSel2, 'change', { target: langSel2 })
+  langSel2.value = 'en'
+  fire(langSel2, 'change', { target: langSel2 })
+  check('新建弹窗：用户手动选定引用样式后，来回切换写作语言不再覆盖用户选择', styleSel2.value === 'gb7714', styleSel2.value)
+  modal.querySelector('[data-wd-role="project-name"]').value = 'Language Switch Retry'
+  const radioNone2 = modal.querySelector('input[data-zmode="none"]')
+  radioNone2.checked = true
+  fire(radioNone2, 'change', { target: radioNone2 })
+  modal.querySelector('[data-wd-role="create-project"]').click()
+  await sleep(30)
+  langSel2.value = 'zh'
+  fire(langSel2, 'change', { target: langSel2 })
+  const createBtn2 = doc.body.querySelector('.wd-modal [data-wd-role="create-project"]')
+  if (createBtn2) createBtn2.click()
+  await sleep(30)
+  const retryCalls = server.createProjectCalls.slice()
+  check('新建弹窗：创建失败后若改写作语言，重试会生成新的 requestId 并按新语言提交',
+    retryCalls.length === 2 && retryCalls[0].requestId !== retryCalls[1].requestId && retryCalls[0].language === 'en' && retryCalls[1].language === 'zh',
+    retryCalls.map(c => ({ lang: c.language, rid: c.requestId })))
+
+  // 3) 英文界面下新建弹窗的语言词条用英文显示，不夹中文
+  client.setLocale('en')
+  client.openNewProjectModal()
+  const enModal = doc.body.querySelector('.wd-modal')
+  const enLangSel = enModal && enModal.querySelector('[data-wd-role="project-language"]')
+  check('英文界面：新建弹窗写作语言下拉与提示为英文（English / Chinese）',
+    !!enLangSel && [...enLangSel.querySelectorAll('option')].map(o => textOf(o)).join(',') === 'Chinese,English' && textOf(enModal).includes('Writing language') && !textOf(enModal).includes('创建后不可修改'),
+    enModal && textOf(enModal).slice(0, 200))
+  client.closeModal(true)
+  client.setLocale('zh-CN')
+
+  // 4) 项目设置 → 项目信息：只读展示项目固定写作语言，不提供修改入口
+  S.data.project = { ...oldProjectWl, language: 'en' }
+  await client.openSettingsPanel('project-info')
+  await sleep(10)
+  const smWl = doc.body.querySelector('.wd-modal')
+  const roInput = smWl && smWl.querySelector('[data-project-language-readonly]')
+  check('设置中心 → 项目信息：英文项目写作语言为 disabled 只读输入框，不会提供改语言控件',
+    !!roInput && roInput.disabled === true && String(roInput.value || '').length > 0 && textOf(smWl).includes('不可修改'),
+    roInput && { disabled: roInput.disabled, value: roInput.value })
+  client.closeModal(true)
+  client.setLocale('en')
+  await client.openSettingsPanel('project-info')
+  const enRo = doc.body.querySelector('[data-project-language-readonly]')
+  check('英文界面 + 英文项目：只读写作语言显示 English', !!enRo && enRo.value === 'English', enRo && enRo.value)
+  client.closeModal(true)
+  client.setLocale('zh-CN')
+
+  server.failCreateOnce = false
+  S.data.projects = oldProjectsWl
+  S.data.project = oldProjectWl
+  S.data.health = oldHealthWl
 }
 
 /* ── R8：新建项目默认素材页 / 导入本地笔记后刷新 / 导入中心拖拽文档 ── */
@@ -13344,7 +13449,7 @@ function cardsBeforeProjects(home) {
       && cards89[0].classList.contains('on') && cards89[0].getAttribute('aria-current') === 'true'
       && textOf(cards89[0]).includes('导论') && textOf(cards89[0]).includes('4 字') && !textOf(cards89[0]).includes('1,000')
       && textOf(cards89[0]).includes('笔记 1') && textOf(cards89[0]).includes('批注 1') && textOf(cards89[0]).includes('文献 1')
-      && textOf(cards89[1]).includes('未规划章') && textOf(cards89[1]).includes('尚未规划 · 去大纲')
+      && textOf(cards89[1]).includes('未规划章') && textOf(cards89[1]).includes('尚未规划 · 去提纲')
       && !textOf(cards89[0]).includes('尚未规划'),
     cards89.map(textOf))
 
@@ -13386,7 +13491,7 @@ function cardsBeforeProjects(home) {
   const cont89 = overlay89e && overlay89e.querySelector('[data-overview-continue]')
   check('第 89 轮：空项目显示空态与「去大纲创建第一章」，归档时主按钮禁用并说明原因',
     !!empty89 && textOf(empty89).includes('还没有章节') && textOf(empty89).includes('项目已归档')
-      && !!cont89 && cont89.disabled === true && textOf(cont89) === '去大纲创建第一章',
+      && !!cont89 && cont89.disabled === true && textOf(cont89) === '去提纲创建第一章',
     { empty: empty89 && textOf(empty89), disabled: cont89 && cont89.disabled })
   client.closeModal(true)
 }
@@ -13827,7 +13932,7 @@ function cardsBeforeProjects(home) {
       { titleText: titleText.slice(0, 80), rows: rows0.length, calls: server.bookSearchCalls })
     const scopeBtns = modal.querySelectorAll('.wd-bs-scopes .wd-bs-chip')
     check('P0-4 搜索范围四个：正文 / 大纲规划 / 笔记 / 文献题录，默认仅正文高亮',
-      scopeBtns.length === 4 && textOf(scopeBtns[0]).includes('正文') && textOf(scopeBtns[1]).includes('大纲规划') && textOf(scopeBtns[2]).includes('笔记') && textOf(scopeBtns[3]).includes('文献')
+      scopeBtns.length === 4 && textOf(scopeBtns[0]).includes('正文') && textOf(scopeBtns[1]).includes('提纲规划') && textOf(scopeBtns[2]).includes('笔记') && textOf(scopeBtns[3]).includes('文献')
         && scopeBtns[0].classList.contains('is-active') && !scopeBtns[1].classList.contains('is-active'),
       scopeBtns.map(b => textOf(b)))
 
@@ -13836,7 +13941,7 @@ function cardsBeforeProjects(home) {
     modal = doc.body.querySelector('.wd-modal')
     const rowsPlan = modal.querySelectorAll('.wd-bs-row')
     check('P0-4 搜索范围可勾选大纲规划：带范围标签，命中数合并',
-      rowsPlan.length === 4 && modal.querySelectorAll('.wd-bs-scope-tag').length === 1 && textOf(modal.querySelector('.wd-bs-scope-tag')).includes('大纲规划')
+      rowsPlan.length === 4 && modal.querySelectorAll('.wd-bs-scope-tag').length === 1 && textOf(modal.querySelector('.wd-bs-scope-tag')).includes('提纲规划')
         && server.bookSearchCalls[server.bookSearchCalls.length - 1].scopes.includes('plan'),
       { rows: rowsPlan.length, lastScopes: server.bookSearchCalls[server.bookSearchCalls.length - 1].scopes })
     modal.querySelectorAll('.wd-bs-scopes .wd-bs-chip')[1].click(); await sleep(40)

@@ -18,6 +18,7 @@ import {
   cleanText, cleanLabel, retrievalTokens, chunkRetrievalText, planPlainOf, refProfileOf,
 } from './assistant-retrieval-index.js'
 import { detectOcrNoise } from './shared/assistant-material-meta.js'
+import { writingLanguageContextLine } from './shared/writing-language.js'
 
 export {
   RETRIEVAL_VERSION, RETRIEVAL_CHUNK_CHARS, RETRIEVAL_OVERLAP_CHARS, RETRIEVAL_SOURCE_ORDER, RETRIEVAL_SOURCE_LABELS,
@@ -483,6 +484,7 @@ ${refs}
 ${hist}
 【作者的问题】
 ${String(question || '').trim()}
+${writingLanguageContextLine(project, { conversational: true })}
 
 请严格按「依据素材 / 我的建议 / 素材没提到」三段作答；依据素材里的每个重要判断都要有来源编号。`
   return { system, prompt, references: inc }

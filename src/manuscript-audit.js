@@ -4,6 +4,7 @@ import { streamText } from './llm.js'
 import { flattenOutline, numberingOf, countWords, effectiveRequirement } from './outline.js'
 import { collectIssues, MARKER_RE, parseMarkerKeys } from './citations.js'
 import { applyAiPrefs, buildManuscriptLocalPrompt, buildManuscriptCrossPrompt, parseManuscriptIssues, MANUSCRIPT_CATEGORY_LABELS } from './prompts.js'
+import { applyWritingLanguageSystem } from './shared/writing-language.js'
 
 /** 统稿局部扫描缓存键：模型 + AI 偏好后的 system + 实际提示词（正文、规划、要求变化都会换键）。 */
 function auditPromptKey(modelKey, system, prompt) {
@@ -120,7 +121,7 @@ export async function runManuscriptAudit({ store, ctx, project, id, body, getApp
       targetWords: x.node.targetWords,
       draft: x.node.draft,
     })
-    const system = applyAiPrefs(built.system, project, getAppAiPrefs())
+    const system = applyWritingLanguageSystem(applyAiPrefs(built.system, project, getAppAiPrefs()), project)
     const key = auditPromptKey(modelKey, system, built.prompt)
     const cached = nextEntries[x.node.id]
     if (cached && cached.key === key && Array.isArray(cached.issues)) {
@@ -159,7 +160,7 @@ export async function runManuscriptAudit({ store, ctx, project, id, body, getApp
     const raw = await streamText(ctx, {
       provider: body && body.provider,
       model: body && body.model,
-      system: applyAiPrefs(crossBuilt.system, project, getAppAiPrefs()),
+      system: applyWritingLanguageSystem(applyAiPrefs(crossBuilt.system, project, getAppAiPrefs()), project),
       prompt: crossBuilt.prompt,
     })
     crossIssues = parseManuscriptIssues(raw, { chapters, mode: 'cross', max: 10 })

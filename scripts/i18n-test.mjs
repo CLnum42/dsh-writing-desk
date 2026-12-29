@@ -150,6 +150,8 @@ check('请求语言与服务端错误本地化：api / postSse 携带 x-wd-lang�
     const pe = (en.match(/\{p\d+\}/g) || []).sort().join(',')
     if (pz !== pe) return false
   }
+  const outlineTermsEn = ['还没有提纲可以检查', '项目还没有章节提纲：先到「提纲」里建立章节', '提纲已在其他地方被修改，请刷新项目后再导入'].map(m => localizeServerErrorMessage(m, 'en'))
+  if (outlineTermsEn.some(r => !r.errorKey || /[\u4e00-\u9fff]/.test(r.error)) || outlineTermsEn[0].error !== 'No outline to check yet') return false
   return localizeServerErrorMessage('某外部服务返回的未收录消息', 'en').error === '某外部服务返回的未收录消息'
 })())
 

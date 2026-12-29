@@ -146,7 +146,7 @@ export const ZH_LIB_LIBRARY_MESSAGES = {
   'lib.library.selectGroup': '全选本组',
   'lib.library.selectItemsClickUpdateSelected': '勾选后点「更新所选」，对齐 Zotero 内容。',
   'lib.library.selectSectionFirst': '先选一个章节',
-  'lib.library.selectSectionOutlineFirst': '先在 ② 大纲里选一个章节',
+  'lib.library.selectSectionOutlineFirst': '先在 ② 提纲里选一个章节',
   'lib.library.selectShowCheckboxesBulkProcessing': '选择：显示复选框，批量整理 / 打标签 / 挂章节',
   'lib.library.selectThisNote': '选择这条笔记',
   'lib.library.selectedCollection': '所选集合',
