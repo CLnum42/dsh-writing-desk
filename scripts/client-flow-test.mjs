@@ -1966,6 +1966,25 @@ const segBtn = i => host.querySelectorAll('.wd-flowseg-btn')[i]
 const triadBtn = i => host.querySelectorAll('.wd-triad-btn')[i]
 const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttribute('data-note-id'))
 
+{
+  const shellSrc = readClientFile('19a1-render-shell.js')
+  const ddrawerSrc = readClientFile('19zd1-detail-drawer.js')
+  const aiwRenderSrc = readClientFile('19q-ai-writing.js')
+  const auditSrc = readClientFile('15a-actions-ai-p1.js')
+  const cssRich = readClientFile('01d-styles-paper-rich.js')
+  check('右栏统一层级：文献详情 / AI 写作 / AI 审读都挂进写作工作区 .wd-ws 的右栏槽位，CSS 用 absolute + --wd-z-panel（不再 fixed 高浮层 / 锚点定位）',
+    /function workspaceDrawerHost\(\)/.test(shellSrc)
+      && ddrawerSrc.includes('workspaceDrawerHost().appendChild(wrap)')
+      && aiwRenderSrc.includes('workspaceDrawerHost().appendChild(back)')
+      && !aiwRenderSrc.includes('aiwPositionEl') && !aiwRenderSrc.includes('aiwNarrowMode')
+      && auditSrc.includes('mountAiRightDrawer(wrap, anchor)')
+      && /\.wd-ddrawer-wrap \{[^}]*position: absolute[^}]*--wd-z-panel/.test(readClientFile('01b-styles-panels.js'))
+      && /\.wd-aiw-backdrop \{[^}]*position: absolute[^}]*--wd-z-panel/.test(cssRich)
+      && /\.wd-aipop-drawer \{[^}]*position: absolute[^}]*--wd-z-panel/.test(cssRich)
+      && !cssRich.includes('.wd-note-aiw-btn') && !cssRich.includes('.wd-aiw-backdrop.is-narrow'),
+    { shell: /function workspaceDrawerHost\(\)/.test(shellSrc), ddrawer: ddrawerSrc.includes('workspaceDrawerHost().appendChild(wrap)'), aiw: aiwRenderSrc.includes('workspaceDrawerHost().appendChild(back)') })
+}
+
 /* ── 1) 段位由既有状态派生 ── */
 {
   S.ui.mode = 'library'; S.ui.noteView = 'list'
@@ -2243,8 +2262,10 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
         && S.ui.aiw.actionId === 'selection.custom' && !doc.body.querySelector('.wd-rich-selbar.prompt')
         && calls.filter(c => c.method === 'POST' && c.path === '/projects/p1/revise').length === reviseBefore,
       aiwPanel && { kind: aiwPanel.dataset.aiwTargetKind, action: S.ui.aiw.actionId })
-    check('选区菜单打开前捕获稳定锚点，面板不会退回视口左上角',
-      !!S.transient.aiwAnchor && S.transient.aiwAnchor.left === 20 && S.transient.aiwAnchor.top === 100, S.transient.aiwAnchor)
+    const selBackdrop = doc.body.querySelector('.wd-aiw-backdrop')
+    check('选区菜单打开 AI 写作面板：不再依赖锚点矩形定位（挂在右栏抽屉层）',
+      !!selBackdrop && !('aiwAnchor' in S.transient),
+      selBackdrop && selBackdrop.parentElement && selBackdrop.parentElement.className)
     const selReq = aiwPanel && aiwPanel.querySelector('[data-aiw-req]')
     if (selReq) { selReq.value = '保留术语，语气更克制'; fire(selReq, 'input', { target: selReq }) }
     const selGen = aiwPanel && aiwPanel.querySelector('[data-aiw-generate]')
@@ -3571,6 +3592,16 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
       && !!host.querySelector('.wd-materials') && !host.querySelector('.wd-org-pool.detail')
       && textOf(refDrawer).includes('已挂的笔记'),
     { drawer: !!refDrawer, mode: S.ui.mode, detail: S.ui.libDetail })
+  // 右侧抽屉共用同一槽位：文献详情打开时点顶栏「提交历史」，详情抽屉应先收起，只留提交历史
+  const histBtn = host.querySelector('[data-history-btn]')
+  if (histBtn) fire(histBtn, 'click', { target: histBtn, currentTarget: histBtn })
+  await sleep(20)
+  check('右侧抽屉互斥：打开提交历史会收起文献详情，只保留一个右栏任务',
+    !!histBtn && S.ui.historyOpen === true && !doc.body.querySelector('.wd-ddrawer-wrap')
+      && !!host.querySelector('.wd-drawer-wrap'),
+    { clicked: !!histBtn, historyOpen: S.ui.historyOpen, detailLeft: !!doc.body.querySelector('.wd-ddrawer-wrap') })
+  if (histBtn) fire(histBtn, 'click', { target: histBtn, currentTarget: histBtn })
+  await sleep(20)
   client.closeDetailDrawer && client.closeDetailDrawer(); await sleep(20)
   // ② 大纲右栏的统一详情卡仍由 ② 自己的入口打开，这里直接开它来核对页面细节
   S.ui.mode = 'library'; S.ui.noteView = 'board'; S.ui.boardPoolKind = 'notes'

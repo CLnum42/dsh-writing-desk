@@ -302,6 +302,15 @@
         applyAppearance(app)
         rootEl.appendChild(app)
         applyShellOverlayDom()
+        try {
+          if (S.transient.activeDetailDrawerSpec && !document.querySelector('.wd-ddrawer-wrap')) {
+            const spec = S.transient.activeDetailDrawerSpec
+            openDetailDrawer(spec.kind, spec.id, spec.opts || {})
+          }
+        } catch { /* ignore */ }
+        try {
+          if (S.ui.aiw && S.ui.aiw.open && !document.querySelector('.wd-aiw-panel')) renderAiWritingPanel()
+        } catch { /* ignore */ }
         { try { focusApplyDom() } catch { /* ignore */ } }
       } catch (e) {
         destroyRichEditors(rootEl)

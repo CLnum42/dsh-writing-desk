@@ -20,6 +20,11 @@
       const owner = S.transient.aiPopEl ? S.transient.aiPopEl.dataset.aiPop : ''
       if (owner === 'manuscript-audit') { closeAiPopover(); return }
       if (!S.data.project) return
+      // 右侧抽屉共用同一槽位：打开 AI 审读先收起文献详情 / 提交历史 / AI 写作
+      try { if (typeof closeDetailDrawer === 'function') closeDetailDrawer() } catch { /* ignore */ }
+      try { if (S.ui.aiw && S.ui.aiw.open && typeof aiwClose === 'function') aiwClose({ silent: true }) } catch { /* ignore */ }
+      try { if (typeof renderAiWritingPanel === 'function') renderAiWritingPanel() } catch { /* ignore */ }
+      try { if (S.ui.historyOpen && typeof toggleHistory === 'function') toggleHistory(false) } catch { /* ignore */ }
       const flat = flattenOutline(S.data.outline || [])
       if (!flat.length) { toast(tr('ai.noSectionsYetCreateSections'), 'warn'); return }
       const drafted = flat.filter(x => String(x.node.draft || '').trim())
@@ -64,28 +69,36 @@
         : !S.ui.model ? tr('ai.selectModelFirstThenStart')
           : tr('ai.readOnlyCheckBodyUnchanged4')
       const pop = h('div', { class: 'wd-aipop wd-auditcard', role: 'dialog', 'aria-label': tr('ai.aiReview'), dataset: { aiPop: 'manuscript-audit' } },
-        h('div', { class: 'wd-dc-head' },
-          h('div', { class: 'wd-dc-titles' },
-            h('div', { class: 'wd-aipop-title' }, tr('ai.reviewWholeManuscript')),
-            h('div', { class: 'wd-dc-sub' }, tr('ai.readOnlyPassOverManuscript')),
+        h('div', { class: 'wd-drawer-head wd-audit-drawer-head' },
+          h('span', { class: 'wd-mat-title' }, tr('ai.aiReview')),
+          h('span', { class: 'grow' }),
+          h('button', { class: 'wd-iconbtn', type: 'button', title: tr('modal.close'), 'aria-label': tr('modal.close'), dataset: { aiPopClose: '1' }, onClick: () => closeAiPopover() }, ic('close', 13)),
+        ),
+        h('div', { class: 'wd-audit-drawer-body' },
+          h('div', { class: 'wd-dc-head' },
+            h('div', { class: 'wd-dc-titles' },
+              h('div', { class: 'wd-aipop-title' }, tr('ai.reviewWholeManuscript')),
+              h('div', { class: 'wd-dc-sub' }, tr('ai.readOnlyPassOverManuscript')),
+            ),
+            modelSel,
           ),
-          modelSel,
-        ),
-        h('div', { class: 'wd-ac-scope' },
-          h('span', { class: 'wd-dc-chips' }, scopeChips),
-          h('div', { class: 'wd-ac-scope-note' }, tr('ai.deterministicRulesCheckStructureCitations')),
-        ),
-        h('div', { class: 'wd-dc-field' },
-          h('div', { class: 'wd-dc-labelrow' },
-            h('span', { class: 'wd-dc-label' }, tr('ai.whatGetsChecked')),
-            h('span', { class: 'wd-dc-opt' }, tr('ai.categoriesReadOnly')),
+          h('div', { class: 'wd-ac-scope' },
+            h('span', { class: 'wd-dc-chips' }, scopeChips),
+            h('div', { class: 'wd-ac-scope-note' }, tr('ai.deterministicRulesCheckStructureCitations')),
           ),
-          checks,
+          h('div', { class: 'wd-dc-field' },
+            h('div', { class: 'wd-dc-labelrow' },
+              h('span', { class: 'wd-dc-label' }, tr('ai.whatGetsChecked')),
+              h('span', { class: 'wd-dc-opt' }, tr('ai.categoriesReadOnly')),
+            ),
+            checks,
+          ),
+          h('div', { class: 'wd-aipop-actions wd-dc-actions' }, startBtn),
+          h('div', { class: 'wd-aipop-hint wd-dc-foot' }, footText),
         ),
-        h('div', { class: 'wd-aipop-actions wd-dc-actions' }, startBtn),
-        h('div', { class: 'wd-aipop-hint wd-dc-foot' }, footText),
       )
-      mountAiPopover(anchor, pop)
+      const wrap = h('div', { class: 'wd-aipop-drawer', dataset: { aiPop: 'manuscript-audit' } }, pop)
+      mountAiRightDrawer(wrap, anchor)
     }
 
     function runManuscriptAudit() {

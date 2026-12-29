@@ -2739,11 +2739,13 @@ html[lang="en"] .wd-modal textarea { font-family: -apple-system, BlinkMacSystemF
 /* ── 统一「AI 写作」面板：宽屏锚定浮层 / 窄窗居中弹层；只用 --wd-* 令牌 ── */
 .wd-aiw-backdrop, .wd-aiw-backdrop * { box-sizing: border-box; }
 .wd-aiw-panel button, .wd-aiw-panel select, .wd-aiw-panel textarea, .wd-aiw-panel input { font-family: inherit; }
-.wd-aiw-backdrop { position: fixed; inset: 0; z-index: var(--wd-z-ai); display: block; background: transparent; }
-.wd-aiw-backdrop.is-narrow { display: flex; justify-content: center; align-items: flex-start; padding: 6vh var(--wd-s-3) var(--wd-s-3); background: var(--wd-scrim-soft); }
-.wd-aiw-panel { position: fixed; display: flex; flex-direction: column; width: 500px; max-width: calc(100vw - var(--wd-s-6)); min-height: min(520px, calc(100vh - var(--wd-s-6))); max-height: min(680px, calc(100vh - var(--wd-s-6))); overflow: hidden; border: 1px solid var(--wd-border); border-radius: var(--wd-r-lg); background: var(--wd-panel); color: var(--wd-text); box-shadow: var(--wd-shadow-pop); font-family: var(--wd-font-ui); }
+.wd-aiw-backdrop { position: absolute; inset: 0; z-index: var(--wd-z-panel); display: flex; justify-content: flex-end; background: var(--wd-scrim-drawer); -webkit-app-region: no-drag; }
+.wd-aiw-panel { position: relative; display: flex; flex-direction: column; width: 420px; max-width: 92vw; height: 100%; min-height: 0; max-height: none; overflow: hidden; border: 0; border-left: 1px solid var(--wd-border); border-radius: 0; background: var(--wd-panel); color: var(--wd-text); box-shadow: var(--wd-shadow-drawer); font-family: var(--wd-font-ui); }
 .wd-aiw-panel:focus { outline: none; }
-.wd-aiw-backdrop.is-narrow .wd-aiw-panel { position: relative; width: min(500px, calc(100vw - var(--wd-s-6))); min-height: min(520px, 78vh); max-height: 84vh; }
+/* ④ 全稿 AI 审读确认卡：同样放进右侧抽屉层（与提交历史 / 文献详情 / AI 写作同层），不再贴按钮浮层 */
+.wd-aipop-drawer { position: absolute; inset: 0; z-index: var(--wd-z-panel); display: flex; justify-content: flex-end; background: var(--wd-scrim-drawer); -webkit-app-region: no-drag; }
+.wd-aipop-drawer .wd-aipop.wd-auditcard { position: relative; width: 420px; max-width: 92vw; height: 100%; max-height: none; display: flex; flex-direction: column; gap: 0; padding: 0; overflow: hidden; border: 0; border-left: 1px solid var(--wd-border); border-radius: 0; background: var(--wd-panel); box-shadow: var(--wd-shadow-drawer); }
+.wd-audit-drawer-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: var(--wd-s-3); padding: var(--wd-s-4); }
 .wd-aiw-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--wd-s-3); padding: var(--wd-s-3) var(--wd-s-4); border-bottom: 1px solid var(--wd-border-soft); background: var(--wd-panel); }
 .wd-aiw-titlewrap { min-width: 0; display: flex; align-items: center; gap: var(--wd-s-u5); }
 .wd-aiw-mark { flex: none; display: inline-flex; align-items: center; justify-content: center; color: var(--wd-ai); }
@@ -2806,7 +2808,6 @@ html[lang="en"] .wd-modal textarea { font-family: -apple-system, BlinkMacSystemF
 .wd-aiw-diff-body { white-space: pre-wrap; overflow-wrap: anywhere; }
 .wd-aiw-diff-del { background: var(--wd-error-soft); color: var(--wd-err); text-decoration: line-through; }
 .wd-aiw-diff-add { background: var(--wd-diff-add-bg); text-decoration: underline; text-underline-offset: 2px; }
-.wd-note-aiw-btn { flex: none; }
 .wd-plan-aiw-btn { flex: none; }
 @media (prefers-reduced-motion: reduce) { .wd-aiw-act { transition: none; } }
 

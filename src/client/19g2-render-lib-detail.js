@@ -447,7 +447,6 @@
         if (kpBusy) return
         if (await flushLibDetailNote()) generateNoteKeypoints(st.id)
       }
-      const aiWriteBtn = buildNoteAiWriteButton(st, archived, () => flushLibDetailNote())
       // 旧「✦ AI ▾」摘要 / 要点菜单保留到 P2 并入
       const aiMenuBtn = noteAiMenuButton({
         canSummary: canAiSummary,
@@ -506,7 +505,7 @@
         note && note.edited ? h('span', { class: 'wd-note-flag is-warn', title: tr('lib.detail.manuallyEditedLaterImportsWill') }, tr('lib.library.edited')) : null,
         isNoteTruncated(note) ? h('span', { class: 'wd-note-flag is-err', title: tr('lib.library.onlyShortExcerptWasAvailable') }, tr('lib.material.contentWarning')) : null,
       )
-      const headActions = [headRefsHost, askBtn, aiWriteBtn, aiMenuBtn, moreBtn]
+      const headActions = [headRefsHost, askBtn, aiMenuBtn, moreBtn]
       const headNodes = [provMeta, ...headActions]
       // 合并两层头部：有外层面板头的宿主时，只把动作按钮挂进那一行（来源胶囊放回卡内标题上方，避免被挤成碎片）；没有宿主时退回旧的内层头部
       if (headHost) appendChildren(headHost, headActions)

@@ -205,7 +205,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
 .wd-seg-btn.on:hover { background: var(--wd-sel-bg); }
 /* 四段步骤条不再在节点上挂待办小点 / 红点：待办数只放在悬停提示与读屏标签里 */
 /* 挂在 body 上的浮层统一继承界面字体与正文色，避免回退到宿主 16px 字体导致内容撑爆、透字。 */
-.wd-overlay, .wd-toasts, .wd-menu, .wd-citepicker, .wd-selbar, .wd-aipop, .wd-rich-cite-pop, .wd-inline-cite, .wd-comment-cite-pop, .wd-table-menu, .wd-rich-tool-menu, .wd-drop-caret, .wd-drop-hint, .wd-drag-ghost, .wd-lint-pop, .wd-ref-peek, .wd-aw-cite-pop, .wd-aiw-backdrop { font-family: var(--wd-font-ui); font-size: var(--wd-fs-pane); line-height: 1.45; color: var(--wd-text); }
+.wd-overlay, .wd-toasts, .wd-menu, .wd-citepicker, .wd-selbar, .wd-aipop, .wd-rich-cite-pop, .wd-inline-cite, .wd-comment-cite-pop, .wd-table-menu, .wd-rich-tool-menu, .wd-drop-caret, .wd-drop-hint, .wd-drag-ghost, .wd-lint-pop, .wd-ref-peek, .wd-aw-cite-pop, .wd-aiw-backdrop, .wd-aipop-drawer { font-family: var(--wd-font-ui); font-size: var(--wd-fs-pane); line-height: 1.45; color: var(--wd-text); }
 .wd-menu { position: fixed; z-index: var(--wd-z-menu); min-width: 190px; max-width: 320px; padding: var(--wd-s-1); background: var(--wd-panel); border: 1px solid var(--wd-border); border-radius: var(--wd-r-md); box-shadow: var(--wd-shadow-menu); }
 .wd-menu-item { display: flex; align-items: center; gap: var(--wd-s-2); width: 100%; padding: var(--wd-s-u7) var(--wd-s-u10); border: 0; background: transparent; color: var(--wd-text); font-size: var(--wd-fs-ui); border-radius: var(--wd-r-sm); cursor: pointer; text-align: left; }
 .wd-menu-item:hover:not(:disabled) { background: var(--wd-hover); }
@@ -423,7 +423,7 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
 .wd-drawer-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 
 /* 详情抽屉（「打开详情」的统一落点）：同一个抽屉壳承载 笔记 / 文献 / 批注 / 对话，只用令牌 */
-.wd-ddrawer-wrap { position: fixed; inset: 0; z-index: var(--wd-z-peek); display: flex; justify-content: flex-end; background: var(--wd-scrim-drawer); }
+.wd-ddrawer-wrap { position: absolute; inset: 0; z-index: var(--wd-z-panel); display: flex; justify-content: flex-end; background: var(--wd-scrim-drawer); -webkit-app-region: no-drag; }
 .wd-ddrawer { width: 420px; max-width: 92vw; }
 .wd-ddrawer-kind { flex: none; padding: 0 var(--wd-s-u6); height: 20px; display: inline-flex; align-items: center; border-radius: var(--wd-r-sm); background: var(--wd-accent-soft); color: var(--wd-accent); font-size: var(--wd-fs-micro); font-weight: 600; }
 .wd-ddrawer-head { min-width: 0; }

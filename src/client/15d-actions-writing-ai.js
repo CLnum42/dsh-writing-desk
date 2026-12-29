@@ -197,6 +197,10 @@
           : (activeEl && activeEl !== document.body ? activeEl : null))
       try { hideRichSelectionBar() } catch { /* ignore */ }
       try { closeMenus() } catch { /* ignore */ }
+      // 右侧抽屉共用同一槽位：打开 AI 写作先收起文献详情 / 提交历史 / AI 审读
+      try { if (typeof closeDetailDrawer === 'function') closeDetailDrawer() } catch { /* ignore */ }
+      try { if (typeof closeAiPopover === 'function') closeAiPopover() } catch { /* ignore */ }
+      try { if (S.ui.historyOpen && typeof toggleHistory === 'function') toggleHistory(false) } catch { /* ignore */ }
       if (S.transient.aiwTask && S.transient.aiwTask.abortController) { try { S.transient.aiwTask.abortController.abort() } catch { /* ignore */ } }
       const key = aiwTargetKey(target)
       const saved = aiwCurrentDraft(key) || {}
@@ -210,9 +214,6 @@
       a.requirement = opts.requirement !== undefined ? String(opts.requirement) : String(saved.requirement || '')
       a.customInstruction = opts.customInstruction !== undefined ? String(opts.customInstruction) : String(saved.customInstruction || '')
       a.applyMode = opts.applyMode !== undefined ? String(opts.applyMode) : String(saved.applyMode || '')
-      const rect = anchor && typeof anchor.getBoundingClientRect === 'function' ? anchor.getBoundingClientRect() : (opts.rect || null)
-      const hasRect = !!(rect && (rect.width > 0 || rect.height > 0 || rect.left !== 0 || rect.top !== 0 || rect.right !== 0 || rect.bottom !== 0))
-      S.transient.aiwAnchor = hasRect ? { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom, width: rect.width, height: rect.height } : null
       S.transient.aiwTask = null
       aiwSaveDraft()
       renderAiWritingPanel()
@@ -236,10 +237,14 @@
       if (S.ui.aiw) S.ui.aiw.open = false
       if (S.ui.aiw) S.ui.aiw.target = null
       if (!applying) S.transient.aiwTask = null
-      S.transient.aiwAnchor = null
       const focusBack = S.transient.aiwFocusBack
       S.transient.aiwFocusBack = null
       if (!opts.silent) { try { renderAiWritingPanel() } catch { /* ignore */ } }
+      else {
+        // silent 关闭不重绘，但仍要卸掉右栏 DOM 与监听，避免留下孤儿浮层 / 重复 Esc 监听
+        if (S.transient.aiwOff) { try { S.transient.aiwOff() } catch { /* ignore */ } S.transient.aiwOff = null }
+        if (S.transient.aiwEl) { try { S.transient.aiwEl.remove() } catch { /* ignore */ } S.transient.aiwEl = null }
+      }
       if (!opts.silent && focusBack && focusBack.isConnected !== false && typeof focusBack.focus === 'function') {
         setTimeout(() => { try { focusBack.focus({ preventScroll: true }) } catch { /* ignore */ } }, 0)
       }

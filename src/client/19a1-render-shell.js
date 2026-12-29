@@ -1,3 +1,18 @@
+    /** 右侧抽屉（提交历史 / 文献详情 / AI 写作 / AI 审读）统一挂载点：写作工作区内部，与提交历史同层，不覆盖顶栏。 */
+    function workspaceDrawerHost() {
+      try {
+        // 根节点已挂到文档时，挂进写作工作区（与提交历史同层）；未挂载的测试根节点退回 body
+        const attached = typeof rootEl !== 'undefined' && rootEl && document.body && typeof document.body.contains === 'function' && document.body.contains(rootEl)
+        const ws = attached && rootEl.querySelector ? rootEl.querySelector('.wd-ws') : null
+        if (ws) return ws
+      } catch { /* ignore */ }
+      try {
+        const ws = document && document.querySelector ? document.querySelector('.wd-ws') : null
+        if (ws) return ws
+      } catch { /* ignore */ }
+      return document.body
+    }
+
     function renderFocusOverlay(side, content) {
       if (!S.ui.focusMode || S.ui.focusPane !== side) return null
       const label = side === 'left' ? tr('shell.paneOutline') : tr('shell.paneRight')

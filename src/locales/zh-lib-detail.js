@@ -15,7 +15,6 @@ export const ZH_LIB_DETAIL_MESSAGES = {
   'lib.detail.aiToolsGenerateRefreshSummary': 'AI 工具：生成 / 刷新摘要与要点（只写独立字段，不改正文）',
   'lib.detail.aiToolsSummaryKeyPoints': 'AI 工具（摘要 / 要点）',
   'lib.detail.aiWriting': 'AI 写作',
-  'lib.detail.aiWritingStructureDictationDraft': 'AI 写作：整理口述、起草、润色或改写这条笔记（先预览再写入）',
   'lib.detail.askAssistant': '问助手',
   'lib.detail.askAssistantAboutThisOpen': '就这条问助手：打开助手并把这条笔记放进「仅这一轮」',
   'lib.detail.bodyTitleChangedAfterKey': '生成要点后正文或标题又改过，可展开后刷新',

@@ -1496,6 +1496,10 @@ function selectChapter(key) {
   check('P7/P10 头部合并：回链图标 + 问助手 + AI 菜单 + 溢出菜单在外层面板头一行（不混入来源胶囊挤压）；来源胶囊在卡内标题上方来源行；卡片内不再有内层头部与重复关闭按钮',
     !!p7Head && !p7Head.querySelector('.wd-note-prov') && !!p7Prov && textOf(p7Prov).length > 0 && !!(p7Prov.closest('.wd-note-srcrow') && p7Prov.closest('.wd-note-detail') === p7Detail) && !!p7More && !!p7Head.querySelector('.wd-note-ai-menu-btn') && !p7Detail.querySelector('.wd-lib-detail-head') && !p7Detail.querySelector('.wd-note-close-btn') && !p7Head.querySelector('.wd-note-updated'),
     p7Head && textOf(p7Head))
+  check('P7 笔记详情头不再提供 AI 写作入口（只保留问助手 / AI 摘要与要点菜单 / ⋯）',
+    !!p7Head && !p7Head.querySelector('.wd-note-aiw-btn') && !p7Head.querySelector('[data-aiw-entry="note"]')
+      && !!p7Head.querySelector('.wd-note-ai-menu-btn') && !!p7Head.querySelector('.wd-note-more-btn'),
+    p7Head && textOf(p7Head))
   const p7Back = libRegion().querySelector('.wd-pane-title.wd-pane-back')
   check('P10 返回入口并入栏头标题：列表名「笔记」即返回按钮（左箭头 + 列表名 + title / aria「返回笔记列表」），不再有独立返回箭头',
     !!p7Back && textOf(p7Back).includes('笔记') && p7Back.querySelectorAll('.wd-ic').length === 1 && /返回.*笔记列表/.test(p7Back.getAttribute('aria-label') || '') && !libRegion().querySelector('.wd-lib-detail-back'), p7Back && { cls: p7Back.className, aria: p7Back.getAttribute('aria-label'), txt: textOf(p7Back) })

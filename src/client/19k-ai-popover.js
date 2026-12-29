@@ -146,6 +146,28 @@
       }
     }
 
+    /** 挂载右侧抽屉型 AI 面板（④ 全稿 AI 审读确认卡）：与提交历史 / 文献详情 / AI 写作共用同一右栏层。 */
+    function mountAiRightDrawer(wrap, anchor, focusEl) {
+      closeAiPopover()
+      workspaceDrawerHost().appendChild(wrap)
+      S.transient.aiPopEl = wrap
+      try { if (anchor && anchor.setAttribute) { anchor.setAttribute('aria-haspopup', 'dialog'); anchor.setAttribute('aria-expanded', 'true') } } catch { /* ignore */ }
+      const onEsc = e => {
+        if (!e || e.key !== 'Escape' || e.isComposing) return
+        if (document.querySelector('.wd-modal')) return
+        e.preventDefault(); e.stopPropagation()
+        closeAiPopover()
+        try { if (anchor && typeof anchor.focus === 'function') anchor.focus() } catch { /* ignore */ }
+      }
+      document.addEventListener('keydown', onEsc, true)
+      wrap.addEventListener('mousedown', e => { if (e.target === wrap) closeAiPopover() })
+      S.transient.aiPopOff = () => {
+        document.removeEventListener('keydown', onEsc, true)
+        try { if (anchor && anchor.removeAttribute) anchor.removeAttribute('aria-expanded') } catch { /* ignore */ }
+      }
+      if (focusEl) setTimeout(() => { try { focusEl.focus() } catch { /* ignore */ } }, 0)
+    }
+
     function toggleAiPopover(anchor, chapter) {
       const owner = S.transient.aiPopEl ? S.transient.aiPopEl.dataset.aiPop : ''
       if (owner === 'draft') { closeAiPopover(); return }

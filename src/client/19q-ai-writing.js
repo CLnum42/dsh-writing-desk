@@ -22,51 +22,6 @@
       return tr('lib.detail.aiWriting')
     }
 
-    function aiwNarrowMode() {
-      return (window.innerWidth || 1280) < 760
-    }
-
-    function aiwPositionEl(scrim, panel) {
-      if (!scrim || !panel) return
-      const narrow = aiwNarrowMode()
-      scrim.classList.toggle('is-narrow', narrow)
-      if (narrow) {
-        panel.style.left = ''
-        panel.style.top = ''
-        panel.style.width = ''
-        panel.style.maxHeight = ''
-        return
-      }
-      const vw = window.innerWidth || 1280
-      const vh = window.innerHeight || 800
-      const w = Math.min(500, vw - 24)
-      const anchor = S.transient.aiwAnchor
-      let left = anchor ? anchor.left : (vw - w) / 2
-      let top = anchor ? anchor.bottom + 8 : 76
-      left = Math.max(12, Math.min(left, vw - w - 12))
-      panel.style.width = w + 'px'
-      const h = Math.min(panel.offsetHeight || 560, 680)
-      if (top + h > vh - 12) {
-        const above = anchor ? anchor.top - h - 8 : 0
-        if (above > 12) {
-          top = above
-        } else if (anchor) {
-          // 上下都放不下（例如选区在页面中部）：优先贴到选区右侧 / 左侧，保留选中原文可见。
-          const sideTop = Math.max(12, Math.min(anchor.top - 24, vh - h - 12))
-          const rightLeft = anchor.right + 12
-          const leftLeft = anchor.left - w - 12
-          if (rightLeft + w <= vw - 12) { left = rightLeft; top = sideTop }
-          else if (leftLeft >= 12) { left = leftLeft; top = sideTop }
-          else { left = Math.max(12, Math.min(left, vw - w - 12)); top = Math.max(12, Math.min(top, vh - h - 12)) }
-        } else {
-          top = Math.max(12, Math.min(top, vh - h - 12))
-        }
-      }
-      panel.style.left = Math.round(left) + 'px'
-      panel.style.top = Math.round(top) + 'px'
-      panel.style.maxHeight = Math.max(240, vh - top - 12) + 'px'
-    }
-
     function aiwContextHint(target, actionId) {
       if (!target) return ''
       if (target.kind === 'selection') return tr('aiw.onlySelectedTextIsHandled')
@@ -317,7 +272,7 @@
       if (stats && stats.firstElementChild) stats.firstElementChild.textContent = tr('aiw.wordsGenerated', { n: countWords(task.text) })
     }
 
-    /** 渲染统一 AI 写作面板到 body：宽屏锚定浮层、窄窗居中弹层；只读状态，不直接写项目数据。 */
+    /** 渲染统一 AI 写作面板到右侧抽屉（与提交历史 / 文献详情同层、同一工作区槽位）；只读状态，不直接写项目数据。 */
     function renderAiWritingPanel() {
       const oldEl = S.transient.aiwEl
       const oldPanel = oldEl && oldEl.querySelector('.wd-aiw-panel')
@@ -372,9 +327,8 @@
       }, head, bar, body)
       const back = h('div', { class: 'wd-aiw-backdrop', dataset: { aiwBackdrop: '1' } }, panel)
       back.addEventListener('mousedown', e => { if (e.target === back) aiwClose() })
-      document.body.appendChild(back)
+      workspaceDrawerHost().appendChild(back)
       S.transient.aiwEl = back
-      aiwPositionEl(back, panel)
       const nextState = panel.dataset.aiwState
       {
         // 状态切换时焦点不依赖上一帧节点是否还在：流式开始聚焦「停止生成」，完成聚焦结果区，
@@ -428,19 +382,9 @@
         if (document.querySelector('.wd-menu')) { try { closeMenus() } catch { /* ignore */ } return }
         e.preventDefault(); e.stopPropagation(); aiwClose()
       }
-      const onResize = () => {
-        if (!S.transient.aiwEl) return
-        const p = S.transient.aiwEl.querySelector('.wd-aiw-panel')
-        if (!p) return
-        const wasNarrow = S.transient.aiwEl.classList.contains('is-narrow')
-        if (wasNarrow !== aiwNarrowMode()) renderAiWritingPanel()
-        else aiwPositionEl(S.transient.aiwEl, p)
-      }
       document.addEventListener('keydown', onKey, true)
-      window.addEventListener('resize', onResize)
       S.transient.aiwOff = () => {
         document.removeEventListener('keydown', onKey, true)
-        window.removeEventListener('resize', onResize)
       }
       if (inPreview) {
         const s = panel.querySelector('[data-aiw-stream]')

@@ -9,6 +9,7 @@
 function closeDetailDrawer() {
   const closer = S.transient.activeDetailDrawerCloser
   S.transient.activeDetailDrawerCloser = null
+  S.transient.activeDetailDrawerSpec = null
   if (closer) { try { closer() } catch { /* ignore */ } }
   try { document.querySelectorAll('.wd-ddrawer-wrap').forEach(el => { if (el && typeof el.remove === 'function') el.remove() }) } catch { /* ignore */ }
 }
@@ -66,6 +67,13 @@ function openDetailDrawer(kind, id, opts = {}) {
   if (!S.data.project) return null
   const o = opts || {}
   const k = kind === 'annotation' || kind === 'chat' || kind === 'ref' ? kind : 'note'
+  try { if (typeof closeRefPeek === 'function') closeRefPeek() } catch { /* ignore */ }
+  try { if (typeof closeAiPopover === 'function') closeAiPopover() } catch { /* ignore */ }
+  try {
+    if (S.ui.aiw && S.ui.aiw.open && typeof aiwClose === 'function') aiwClose({ silent: true })
+    if (typeof renderAiWritingPanel === 'function') renderAiWritingPanel()
+  } catch { /* ignore */ }
+  try { if (S.ui.historyOpen && typeof toggleHistory === 'function') toggleHistory(false) } catch { /* ignore */ }
   closeDetailDrawer()
 
   let entity = null
@@ -247,7 +255,8 @@ function openDetailDrawer(kind, id, opts = {}) {
   else if (k === 'chat') renderChat(entity)
   else renderNote(entity, k === 'annotation')
 
-  try { document.body.appendChild(wrap) } catch { return null }
+  S.transient.activeDetailDrawerSpec = { kind: k, id, opts: o }
+  try { workspaceDrawerHost().appendChild(wrap) } catch { return null }
 
   let closed = false
   const onKey = e => {
@@ -262,6 +271,7 @@ function openDetailDrawer(kind, id, opts = {}) {
     try { document.removeEventListener('keydown', onKey, true) } catch { /* ignore */ }
     try { if (wrap.remove) wrap.remove(); else if (wrap.parentNode) wrap.parentNode.removeChild(wrap) } catch { /* ignore */ }
     if (S.transient.activeDetailDrawerCloser === closer) S.transient.activeDetailDrawerCloser = null
+    if (S.transient.activeDetailDrawerSpec && S.transient.activeDetailDrawerSpec.id === id && S.transient.activeDetailDrawerSpec.kind === k) S.transient.activeDetailDrawerSpec = null
   }
   S.transient.activeDetailDrawerCloser = closer
   try { document.addEventListener('keydown', onKey, true) } catch { /* ignore */ }

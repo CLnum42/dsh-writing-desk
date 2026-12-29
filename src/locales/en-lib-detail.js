@@ -15,7 +15,6 @@ export const EN_LIB_DETAIL_MESSAGES = {
   'lib.detail.aiToolsGenerateRefreshSummary': 'AI tools: generate / refresh summary and key points (separate fields only; body unchanged)',
   'lib.detail.aiToolsSummaryKeyPoints': 'AI tools (summary / key points)',
   'lib.detail.aiWriting': 'AI Writing',
-  'lib.detail.aiWritingStructureDictationDraft': 'AI Writing: structure dictation, draft, polish or rewrite this note (preview before inserting)',
   'lib.detail.askAssistant': 'Ask Assistant',
   'lib.detail.askAssistantAboutThisOpen': 'Ask the assistant about this: open the assistant with this note in "This turn only"',
   'lib.detail.bodyTitleChangedAfterKey': 'Body or title changed after key points were generated; expand and refresh',

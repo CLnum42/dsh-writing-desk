@@ -313,7 +313,7 @@
       if (S.transient.richSelBarPrompt && S.transient.richSelBarEl) return
       if (S.transient.preview && S.transient.preview.streaming) { hideRichSelectionBar(); return }
       const sel = currentAnyRichSelection()
-      if (!sel) { hideRichSelectionBar(); return }
+      if (!sel || sel.sourceKind === 'note') { hideRichSelectionBar(); return }
       if (S.transient.richSelBarEl && S.transient.richSelBarSel && !S.transient.richSelBarPrompt && richSelKeyOf(S.transient.richSelBarSel) === richSelKeyOf(sel)) { positionRichSelBar(); return }
       buildRichSelBar(sel)
     }
@@ -381,6 +381,7 @@
 
     function buildRichSelBar(sel) {
       hideRichSelectionBar()
+      if (sel && sel.sourceKind === 'note') return null
       const key = richSelKeyOf(sel)
       const isChapter = sel.sourceKind !== 'note' && sel.sourceKind !== 'plan' && !!sel.chapterId
       const bar = h('div', { class: 'wd-selbar wd-rich-selbar', role: 'toolbar', 'aria-label': tr('rich.selectionActionsNoteCiteAI'), dataset: { sel: key } })
@@ -390,9 +391,8 @@
       const openAiw = (actionId, autoRun, rectOverride) => {
         const target = aiwTargetFromSelection(sel)
         if (!target) { toast(tr('rich.selectionLocationCannotBeDetermined'), 'warn'); return }
-        const rect = rectOverride || richSelBarAnchorRect(sel) || selRect()
         const returnFocus = sel.view && sel.view.dom && typeof sel.view.dom.focus === 'function' ? sel.view.dom : null
-        openAiWritingPanel(target, null, { ...(actionId ? { actionId } : {}), ...(rect ? { rect } : {}), returnFocus, autoRun: !!autoRun })
+        openAiWritingPanel(target, null, { ...(actionId ? { actionId } : {}), returnFocus, autoRun: !!autoRun })
       }
       const selNodeHit = isChapter ? findChapter(S.data.outline || [], sel.chapterId) : null
       const selNode = selNodeHit ? selNodeHit.node : (isChapter && currentDraftRoot() ? currentDraftRoot().node : null)
