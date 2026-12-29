@@ -2229,7 +2229,7 @@ console.log('zotero import unit ok')
 // —— 方案 P1：冲突三选（保留我的 / 采用 Zotero / 并存两条）、空白规范化、附件健康、打开回退 ——
 {
   const { syncRefs, checkZoteroSync, resolveZoteroConflict, normalizeNoteText, noteBaseHash, diffDraftAgainstNote } = await import('../src/zotero-sync.js')
-  const { zoteroNoteTarget, zoteroNoteUrl } = await import('../src/open.js')
+  const { zoteroNoteTarget, zoteroNoteUrl, zoteroRefTarget } = await import('../src/open.js')
   const dir = '/tmp/wd-test-data-p1'
   fs.rmSync(dir, { recursive: true, force: true })
   const st = createStore(dir)
@@ -2300,6 +2300,18 @@ console.log('zotero import unit ok')
     // 批注缺少 attachmentKey 时不能拿 annotationId 当条目 key 打开条目页
     const tgNoAtt = zoteroNoteTarget({ source: { kind: 'zotero-annotation', itemKey: 'R1', annotationId: 'ANN1' } }, ref1)
     if (tgNoAtt.url !== 'zotero://select/library/items/R1' || !tgNoAtt.notice) throw new Error('批注缺少附件信息应退回文献条目并提示：' + JSON.stringify(tgNoAtt))
+
+    // — 3b. 文献打开实时定位：以本机 Zotero API 当前的条目 / 附件为准，修正过期 pdfKey 与群组库前缀 —
+    const liveItem = (lib = { type: 'user', id: 1 }) => ({ data: { key: 'R1', itemType: 'journalArticle' }, library: lib })
+    const liveKids = keys => keys.map(key => ({ data: { key, itemType: 'attachment', contentType: 'application/pdf' } }))
+    const targetLive = await zoteroRefTarget({ key: 'R1', pdfKey: 'PDF_OLD' }, { fetchJson: async p => p.includes('/children') ? liveKids(['PDF_NEW']) : liveItem() })
+    if (targetLive.url !== 'zotero://open-pdf/library/items/PDF_NEW') throw new Error('缓存 pdfKey 过期时应实时解析到当前 PDF：' + JSON.stringify(targetLive))
+    const targetNoPdf = await zoteroRefTarget({ key: 'R1', pdfKey: 'PDF_OLD' }, { fetchJson: async p => p.includes('/children') ? [] : liveItem() })
+    if (targetNoPdf.url !== 'zotero://select/library/items/R1') throw new Error('无 PDF 附件时应实时回退条目页：' + JSON.stringify(targetNoPdf))
+    const targetGroup = await zoteroRefTarget({ key: 'R1', pdfKey: '' }, { fetchJson: async p => p.includes('/children') ? liveKids(['PDF_G']) : liveItem({ type: 'group', id: 42 }) })
+    if (targetGroup.url !== 'zotero://open-pdf/groups/42/items/PDF_G') throw new Error('群组库文献应带 groups/<id> 前缀：' + JSON.stringify(targetGroup))
+    const targetOffline = await zoteroRefTarget({ key: 'R1', pdfKey: 'PDF_LOCAL' }, { fetchJson: async () => null })
+    if (targetOffline.url !== 'zotero://open-pdf/library/items/PDF_LOCAL') throw new Error('本机 API 不可用时应回退本地快照链接：' + JSON.stringify(targetOffline))
   }
 
   // — 2b. 非 PDF 附件也进入健康检查（大小 / 移除 / 新增），且不依赖 PDF 主附件 —

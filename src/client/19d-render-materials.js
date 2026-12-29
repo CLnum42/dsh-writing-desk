@@ -150,12 +150,12 @@
         }, 50)
         return
       }
-      if (valid.length === 1) { openRefModal(valid[0]); return }
+      if (valid.length === 1) { openDetailDrawer('ref', valid[0]); return }
       const rows = valid.map(k => {
         const r = refs.find(x => String(x.key) === k) || { key: k, title: k }
         return h('button', {
           class: 'wd-linkbtn wd-cite-peek-row', type: 'button',
-          onClick: () => openRefModal(k),
+          onClick: () => openDetailDrawer('ref', k),
         }, `${r.title || k} `, h('span', { class: 'wd-faint' }, `· ${refAuthorsLine(r)}`))
       })
       showModal({

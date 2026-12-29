@@ -2,7 +2,7 @@
  * 「点开 = 就地看」的三级统一口径：
  *   轻看 → .wd-ref-peek 只读小浮层（352px，贴着被点的链接）
  *   深看 → 本文件的详情抽屉（右侧滑出，不换视图、不卸载编辑器、不是整窗弹窗）
- *   改 / 管理 → 抽屉页脚的显式跳转（「在 ② 中打开」「打开完整文献详情」）
+ *   改 / 管理 → 抽屉页脚的显式跳转（「在 ② 中打开」「修正引用字段」）
  * 四种素材（笔记 / 文献 / 批注 / 对话）共用同一个壳，只是正文与页脚动作不同；
  * 抽屉只读：不写 S.data，正文全文按需 ensureNoteFull 懒读。 */
 
@@ -86,9 +86,8 @@ function openDetailDrawer(kind, id, opts = {}) {
   const closeBtn = h('button', {
     type: 'button', class: 'wd-iconbtn', title: tr('lib.detail.closeEsc'), 'aria-label': tr('peek.closeDetails'),
     dataset: { ddrawerClose: '1' },
-    html: ic('close', 14),
     onClick: () => closeDetailDrawer(),
-  })
+  }, ic('close', 14))
   const aside = h('aside', {
     class: 'wd-drawer wd-ddrawer', role: 'dialog', 'aria-modal': 'false', 'aria-label': tr('peek.details'),
     dataset: { ddrawerKind: k },
@@ -116,16 +115,29 @@ function openDetailDrawer(kind, id, opts = {}) {
 
   function renderRef(r) {
     titleEl.textContent = String(r.title || r.key || tr('lib.material.untitledReference'))
+    const authors = (r.creators || []).map(refCreatorDisplayLine).filter(Boolean).join('; ')
+    let collPaths = []
+    try {
+      const nodes = refTreeNodes()
+      collPaths = (Array.isArray(r.collectionKeys) ? r.collectionKeys : []).map(k => refCollectionPath(k, nodes)).filter(Boolean)
+    } catch { collPaths = [] }
+    const ovFields = r.localOverrides ? Object.keys(r.localOverrides) : []
+    if (r.status === 'leftProject') bodyEl.appendChild(h('div', { class: 'wd-form-hint' }, tr('lib.ref.removedProjectCollectionRecordCitations')))
+    if (r.status === 'missing') bodyEl.appendChild(h('div', { class: 'wd-form-hint wd-err-text' }, tr('lib.ref.notFoundZoteroRecordCitations')))
+    if (ovFields.length) bodyEl.appendChild(h('div', { class: 'wd-form-hint' }, (tr('lib.ref.localCorrection') + (ovFields.map(f => REF_OVERRIDE_LABELS[f] || f).join(tr('lib.ref.listSep'))) + tr('lib.ref.citationsExportsUseCorrectionClear'))))
+    if (r.attachmentChangedAt) bodyEl.appendChild(h('div', { class: 'wd-form-hint' }, tr('lib.ref.attachmentChangedPageNumbersLocations')))
     let short = ''
     try { short = typeof refPeekRefShort === 'function' ? refPeekRefShort(r) : '' } catch { short = '' }
     if (short) bodyEl.appendChild(h('div', { class: 'wd-ddrawer-meta' }, short))
     const rows = [
-      [tr('settings.label41'), (() => { try { return refPeekRefAuthors(r) } catch { return '' } })()],
-      [tr('lib.refField.date'), (() => { try { return refPeekRefYear(r) } catch { return '' } })()],
+      [tr('settings.label41'), authors],
+      [tr('lib.refField.date'), (() => { try { return fmtRefDate(r.date) } catch { return refPeekRefYear(r) } })()],
       [tr('aiScope.kindSource'), (() => { try { return refPeekRefSource(r) } catch { return '' } })()],
       [tr('aiRef.volumeIssuePages'), [r.volume, r.issue, r.pages].filter(Boolean).join(' / ')],
-      ['DOI', String(r.DOI || '').trim()],
-      [tr('lib.zotero.changeType'), String(r.itemType || '').trim()],
+      [tr('lib.zotero.changeType'), (() => { try { return r.itemType ? refTypeLabel(r.itemType) : '' } catch { return String(r.itemType || '') } })()],
+      [tr('lib.ref.doiLabel'), String(r.DOI || '').trim()],
+      [tr('lib.ref.zoteroKey'), String(r.key || '').trim()],
+      [tr('lib.ref.collection'), collPaths.join(tr('lib.ref.semicolonSep'))],
     ].filter(row => row[1])
     if (rows.length) {
       bodyEl.appendChild(detailDrawerSection(tr('peek.referenceInfo'), h('div', { class: 'wd-ref-peek-refrows' },
@@ -133,24 +145,24 @@ function openDetailDrawer(kind, id, opts = {}) {
           h('span', { class: 'wd-ref-peek-refk' }, key),
           h('span', { class: 'wd-ref-peek-refv' }, String(val)))))))
     }
-    const abstract = String(r.abstractNote || '').trim()
-    if (abstract) {
-      const ex = refPeekClip(abstract, 1600)
-      bodyEl.appendChild(detailDrawerSection(tr('settings.label42'), detailDrawerText(ex.text)))
-    }
     const tags = (Array.isArray(r.tags) ? r.tags : []).map(t => String((t && t.tag) || t || '')).filter(Boolean)
     if (tags.length) {
       bodyEl.appendChild(detailDrawerSection(tr('lib.refField.tags'), h('div', { class: 'wd-ddrawer-tags' },
-        tags.slice(0, 16).map(t => h('span', { class: 'wd-ddrawer-tag' }, t)))))
+        tags.map(t => h('span', { class: 'wd-ddrawer-tag' }, t)))))
     }
+    const abstract = String(r.abstractNote || '').trim()
+    if (abstract) bodyEl.appendChild(detailDrawerSection(tr('settings.label42'), detailDrawerText(abstract)))
     if (!rows.length && !abstract && !tags.length) bodyEl.appendChild(detailDrawerText(tr('peek.referenceHasNoBibliographicInfo'), true))
     footEl.appendChild(footBtn(tr('lib.ref.openZotero'), () => { try { openExternal('ref', r.key) } catch { /* ignore */ } }, false,
       tr('peek.openReferenceZotero'), { ddrawerExt: 'ref' }))
     footEl.appendChild(h('span', { class: 'grow' }))
-    footEl.appendChild(footBtn(tr('peek.openFullReferenceDetails'), () => {
+    const editBtn = footBtn(ovFields.length ? tr('lib.ref.fixFieldsCount', { n: (ovFields.length) }) : tr('lib.ref.fixCitationFields'), () => {
+      if (archived) return
       closeDetailDrawer()
-      try { openRefModal(String(r.key || '')) } catch { /* ignore */ }
-    }, true, tr('peek.fullWindowReferenceDetailsEntry'), { ddrawerFull: 'ref' }))
+      setTimeout(() => { try { openRefOverrideModal(r) } catch { /* ignore */ } }, 0)
+    }, true, archived ? tr('home.archivedToast') : tr('lib.ref.fixThisReferenceSCitation'), { ddrawerEdit: 'ref' })
+    editBtn.disabled = archived
+    footEl.appendChild(editBtn)
   }
 
   function renderNote(n, isAnno) {

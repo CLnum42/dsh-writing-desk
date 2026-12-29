@@ -4,7 +4,7 @@ import { openSse } from '../sse.js'
 import { str, detachFromOutlineAndSave, notePreviewText } from '../util.js'
 import { pruneNoteRank, sanitizeNoteOrder } from '../note-order.js'
 import { flattenOutline } from '../outline.js'
-import { prepareLocalNote, runOpenCommand, zoteroAnnotationTarget, zoteroRefUrl } from '../open.js'
+import { prepareLocalNote, runOpenCommand, zoteroAnnotationTarget, zoteroRefTarget } from '../open.js'
 import { loadZoteroNoteMedia, locateZoteroImage, statZoteroImage, streamZoteroImage } from '../zotero-media.js'
 import { mergeSamePageNotes } from '../note-merge.js'
 import { rankChapterNotes } from '../note-rank.js'
@@ -299,9 +299,10 @@ export function createNoteHandlers(shared) {
       if (kind === 'ref') {
         const ref = store.getEffectiveRefs(id).find(r => r.key === targetId)
         if (!ref) throw new HttpError(404, '文献不存在')
-        const url = zoteroRefUrl(ref)
-        await runOpenCommand(url)
-        return { ok: true, mode: 'zotero', target: url }
+        const resolved = await zoteroRefTarget(ref)
+        if (!resolved.url) throw new HttpError(400, '这篇文献没有可定位的 Zotero 位置')
+        await runOpenCommand(resolved.url)
+        return { ok: true, mode: 'zotero', target: resolved.url, ...(resolved.notice ? { notice: resolved.notice } : {}) }
       }
       if (kind === 'note') {
         // 打开笔记会写下 notes/<id>.md，并可能把外部修改导回 notes.json；归档只读项目一律拒绝

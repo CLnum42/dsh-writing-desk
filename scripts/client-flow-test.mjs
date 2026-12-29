@@ -5293,7 +5293,7 @@ function cardsBeforeProjects(home) {
       && /onAnnoRefClick: \(attrs, pos, ev\) => \{ try \{ writingOpenAnnoRef\(attrs, ev, \{ pos, getHandle: \(\) => handle \}\) \}/.test(chRichSrc)
       && /function writingOpenAnnoRef\(/.test(readClientFile('19zi-writing-chats.js'))
       && /startMaterialDrag\(e, 'ref', r\)/.test(litSrc) && /startMaterialDrag\(e, 'annotation', card\)/.test(litSrc)
-      && /S\.transient\.matRefKey = key/.test(litSrc) && /openRefModal\(ref\.key\)/.test(litSrc))
+      && /S\.transient\.matRefKey = key/.test(litSrc) && /openDetailDrawer\('ref', ref\.key\)/.test(litSrc))
   const refs = [
     { key: 'R1', title: '访谈闵福德', creators: [{ lastName: '朱振武' }], date: '2017' },
     { key: 'R2', title: 'Speech in the English Novel', creators: [{ lastName: 'Page' }], date: '1988' },
@@ -5620,13 +5620,13 @@ function cardsBeforeProjects(home) {
   const flowRefMetaBtn = Array.from(host.querySelectorAll('.wd-lib-detail[data-detail-kind="lit-annos"] .wd-btn')).find(b => textOf(b).includes('文献详情'))
   if (flowRefMetaBtn) fire(flowRefMetaBtn, 'click', { target: flowRefMetaBtn })
   await sleep(20)
-  const detModal = doc.body.querySelector('.wd-modal')
-  const detTxt = detModal ? textOf(detModal) : ''
-  check('P2 前端：点「文献详情」弹窗显示「本地已修正」全部字段、修正后的作者 / 类型 / 标签 / 摘要与「修正引用字段（5）」',
-    !!detModal && detTxt.includes('本地已修正：题名、作者、类型、摘要、标签')
-      && detTxt.includes('朱振武 Zhenwu; Hawkes David（译者）') && detTxt.includes('图书章节') && detTxt.includes('重要参考；方法')
+  const detDrawer = doc.body.querySelector('.wd-ddrawer-wrap')
+  const detTxt = detDrawer ? textOf(detDrawer) : ''
+  check('P2 前端：点「文献详情」抽屉显示「本地已修正」全部字段、修正后的作者 / 类型 / 标签 / 摘要与「修正引用字段（5）」',
+    !!detDrawer && !doc.body.querySelector('.wd-modal') && detTxt.includes('本地已修正：题名、作者、类型、摘要、标签')
+      && detTxt.includes('朱振武 Zhenwu; Hawkes David（译者）') && detTxt.includes('图书章节') && detTxt.includes('重要参考') && detTxt.includes('方法')
       && detTxt.includes('修正引用字段（5）'), detTxt.slice(0, 360))
-  client.closeModal(true); await sleep(5)
+  client.closeDetailDrawer && client.closeDetailDrawer(); await sleep(5)
   S.transient.matRefKey = ''
   client.openRefOverrideModal(effRef)
   await sleep(10)
@@ -11139,12 +11139,12 @@ function cardsBeforeProjects(home) {
   const ftMetaBtn = Array.from(host.querySelectorAll('.wd-lib-detail[data-detail-kind="lit-annos"] .wd-btn')).find(b => textOf(b).includes('文献详情'))
   if (ftMetaBtn) fire(ftMetaBtn, 'click', { target: ftMetaBtn })
   await sleep(30)
-  const ftModal = doc.body.querySelector('.wd-modal')
+  const ftModal = doc.body.querySelector('.wd-ddrawer-wrap')
   const detTxt = ftModal ? textOf(ftModal) : ''
-  check('批次5 #10：文献详情弹窗不再渲染「附件全文」区（无 .wd-ft-panel / 读全文 / 扫描版识别 / 立即准备），题录信息正常',
-    !!ftModal && !ftModal.querySelector('.wd-ft-panel') && !detTxt.includes('附件全文') && !detTxt.includes('读全文')
-      && detTxt.includes('生成式 AI 与翻译研究') && detTxt.includes('期刊论文') && detTxt.includes('Zotero 键：R_FT'), detTxt.slice(0, 160))
-  client.closeModal(true); await sleep(5)
+  check('批次5 #10：文献详情抽屉不再渲染「附件全文」区（无 .wd-ft-panel / 读全文 / 扫描版识别 / 立即准备），题录信息正常',
+    !!ftModal && !doc.body.querySelector('.wd-modal') && !ftModal.querySelector('.wd-ft-panel') && !detTxt.includes('附件全文') && !detTxt.includes('读全文')
+      && detTxt.includes('生成式 AI 与翻译研究') && detTxt.includes('期刊论文') && detTxt.includes('Zotero 键') && detTxt.includes('R_FT'), detTxt.slice(0, 160))
+  client.closeDetailDrawer && client.closeDetailDrawer(); await sleep(5)
   S.transient.matRefKey = ''
   const ftCalls = calls.slice(callsBefore).filter(c => String(c.path || '').includes('/fulltext/'))
   check('批次5 #10：打开文献详情 / 切换文献页签不再自动请求全文状态（/fulltext/status 等 0 次）',
@@ -11162,11 +11162,11 @@ function cardsBeforeProjects(home) {
   check('批次5 #10：旧 refFulltext 引用仍可点开（预览标志保留），但不打开全文阅读层',
     client.materialPeekPreviewable(attRef) === true && client.materialPeekPageOf(attRef) === 2 && !doc.body.querySelector('.wd-ft-reader'))
   client.openMaterialPeek(attRef); await sleep(30)
-  const refModal = doc.body.querySelector('.wd-modal')
-  check('批次5 #10：点旧 refFulltext 引用降级为对应文献的题录详情弹窗（按附件 key 反查文献，无阅读层）',
-    !!refModal && textOf(refModal).includes('生成式 AI 与翻译研究') && !doc.body.querySelector('.wd-ft-reader') && !textOf(refModal).includes('读全文'),
+  const refModal = doc.body.querySelector('.wd-ddrawer-wrap')
+  check('批次5 #10：点旧 refFulltext 引用降级为对应文献的统一详情抽屉（按附件 key 反查文献，无阅读层）',
+    !!refModal && !doc.body.querySelector('.wd-modal') && textOf(refModal).includes('生成式 AI 与翻译研究') && !doc.body.querySelector('.wd-ft-reader') && !textOf(refModal).includes('读全文'),
     refModal && textOf(refModal).slice(0, 180))
-  client.closeModal(true); await sleep(5)
+  client.closeDetailDrawer && client.closeDetailDrawer(); await sleep(5)
   check('批次5 #12：本地文件只认 Word(.docx) / Markdown / 纯文本 / PDF / 图片，其余（表格、音视频、旧 .doc）归为不支持',
     client.localFileImportKind({ name: '讲义.docx' }) === 'docx' && client.localFileImportKind({ name: '笔记.md' }) === 'markdown'
       && client.localFileImportKind({ name: '草稿.markdown' }) === 'markdown' && client.localFileImportKind({ name: '摘录.txt' }) === 'txt'

@@ -258,7 +258,7 @@
           countTextEl,
           h('span', { class: 'grow' }),
           h('div', { class: 'wd-lit-anno-btns' },
-            h('button', { class: 'wd-btn wd-btn-sm', type: 'button', title: tr('lib.material.viewReferenceDetailsMetadataAbstract'), onClick: () => openRefModal(ref.key) }, ic('eye', 12), tr('lib.ref.referenceDetails')),
+            h('button', { class: 'wd-btn wd-btn-sm', type: 'button', title: tr('lib.material.viewReferenceDetailsMetadataAbstract'), onClick: () => openDetailDrawer('ref', ref.key) }, ic('eye', 12), tr('lib.ref.referenceDetails')),
             h('button', { class: 'wd-btn wd-btn-sm', type: 'button', title: tr('lib.material.openThisReferenceZoteroReader'), onClick: () => openExternal('ref', ref.key) }, ic('external', 12), 'Zotero'),
           ),
         ),

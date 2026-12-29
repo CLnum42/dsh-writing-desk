@@ -1369,11 +1369,11 @@ function selectChapter(key) {
   const refMetaBtn = findByText(refAnnoPane, '.wd-btn', '文献详情')
   fire(refMetaBtn, 'click', { target: refMetaBtn })
   await sleep(20)
-  const refModal = doc.body.querySelector('.wd-modal')
-  check('点「文献详情」按钮才打开文献题录弹窗（含所属集合路径）',
-    !!refModal && textOf(refModal).includes('访谈闵福德') && textOf(refModal).includes('所属集合：') && textOf(refModal).includes('闵福德研究 / 访谈'),
-    refModal && textOf(refModal).slice(0, 220))
-  client.closeAllModals()
+  const refDrawer = doc.body.querySelector('.wd-ddrawer-wrap')
+  check('点「文献详情」打开统一文献详情抽屉（含题名与所属集合路径，不另弹整窗）',
+    !!refDrawer && !doc.body.querySelector('.wd-modal') && textOf(refDrawer).includes('访谈闵福德') && textOf(refDrawer).includes('所属集合') && textOf(refDrawer).includes('闵福德研究 / 访谈'),
+    refDrawer && textOf(refDrawer).slice(0, 220))
+  client.closeDetailDrawer && client.closeDetailDrawer()
   rebuild(); await sleep(20)
   const refHeadTitle = libRegion().querySelector('.wd-lib-right .wd-pane-title')
   check('右栏标题为「文献批注」，没有独立返回箭头（中栏文献列表常驻）',
@@ -2181,7 +2181,8 @@ function selectChapter(key) {
       const drawer = doc.body.querySelector('.wd-ddrawer-wrap')
       check('③ 文献夹注浮窗点「打开详情」：就地侧滑文献详情抽屉（标题为文献题名，不弹整窗）',
         !!drawer && !doc.body.querySelector('.wd-modal') &&
-        textOf(drawer).includes(String(ref0.title || ref0.key)) && textOf(drawer).includes('文献详情'),
+        textOf(drawer).includes(String(ref0.title || ref0.key)) && textOf(drawer).includes('修正引用字段') &&
+        !textOf(drawer).includes('[object HTMLSpanElement]'),
         drawer && textOf(drawer).slice(0, 160))
       client.closeDetailDrawer && client.closeDetailDrawer(); await sleep(10)
     }
@@ -2450,8 +2451,9 @@ function selectChapter(key) {
   const metaBtn = findByText(libRegion().querySelector('.wd-lib-detail[data-detail-kind="lit-annos"]'), '.wd-btn', '文献详情')
   check('文献元信息折叠为「文献详情」按钮（默认不展示摘要）', !!metaBtn && !textOf(libRegion().querySelector('.wd-lib-detail[data-detail-kind="lit-annos"]')).includes('摘要：'), metaBtn && textOf(metaBtn))
   if (metaBtn) { fire(metaBtn, 'click', { target: metaBtn }); await sleep(20) }
-  check('点「文献详情」打开题录弹窗（含标题与 Zotero 按钮）', !!doc.body.querySelector('.wd-modal') && textOf(doc.body.querySelector('.wd-modal')).includes('访谈闵福德') && !!findByText(doc.body.querySelector('.wd-modal'), '.wd-btn', '在 Zotero 中打开'), doc.body.querySelector('.wd-modal') && textOf(doc.body.querySelector('.wd-modal')).slice(0, 180))
-  client.closeAllModals(); await sleep(10)
+  const refDrawer2 = doc.body.querySelector('.wd-ddrawer-wrap')
+  check('点「文献详情」打开统一文献详情抽屉（含标题与 Zotero 按钮，不弹旧弹窗）', !!refDrawer2 && !doc.body.querySelector('.wd-modal') && textOf(refDrawer2).includes('访谈闵福德') && !!findByText(refDrawer2, '.wd-btn', '在 Zotero 中打开'), refDrawer2 && textOf(refDrawer2).slice(0, 180))
+  client.closeDetailDrawer && client.closeDetailDrawer(); await sleep(10)
 
   // 从文献批注切到 ② 大纲：右栏不残留
   client.setSeg('organize'); await sleep(20); rebuild(); await sleep(20)

@@ -133,6 +133,7 @@ export const SERVER_ERROR_MESSAGES = [
   ["err.fileIsMissing", "文件已丢失", "File is missing"],
   ["err.fileIsTooLarge1", "文件过大（单个文件上限 1GB）", "File is too large (1 GB limit per file)"],
   ["err.referenceDoesNotExist", "文献不存在", "Reference does not exist"],
+  ["err.referenceHasNoZoteroLocation", "这篇文献没有可定位的 Zotero 位置", "This reference has no locatable position in Zotero"],
   ["err.invalidAIWritingTargetType", "无效的 AI 写作目标类型", "Invalid AI writing target type"],
   ["err.invalidRevisionItemFingerprint", "无效的修订条目指纹", "Invalid revision item fingerprint"],
   ["err.invalidRevisionStatus", "无效的修订状态", "Invalid revision status"],

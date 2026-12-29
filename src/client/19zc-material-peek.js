@@ -3,7 +3,7 @@
     /*
      * 一个入口 openMaterialPeek(ref)，按 ref.sourceType 分发：
      *   note / annotation → 只读弹窗（标题 + 类型徽章 + 正文 + 标签 + 参考片段；底部「在素材中打开」「编辑」「关闭」）
-     *   ref               → openRefModal（文献详情）
+     *   ref               → openDetailDrawer('ref')（统一文献详情抽屉）
      *   refFulltext       → 旧版文献全文引用：降级为对应文献的题录详情（全文功能已下线）
      *   fileChunk         → 旧版资料片段引用：提示资料功能已下线（仅保留历史记录）
      *   chapter / plan / outline → 引用片段只读预览（标题 + 位置 + 摘录；底部「在正文中定位」才跳章节并选中片段）
@@ -182,14 +182,14 @@
       if (type === 'chapter' || type === 'plan' || type === 'outline') { openChapterRefPeekModal(ref); return }
       if (type === 'ref') {
         const key = String(ref.sourceId || '')
-        if ((S.data.refs || []).some(r => r && r.key === key)) { openRefModal(key); return }
+        if ((S.data.refs || []).some(r => r && r.key === key)) { openDetailDrawer('ref', key); return }
         materialPeekMissing(tr('aiRef.kindRef'), ref)
         return
       }
       if (type === 'refFulltext') {
         // 批次 5 #10：文献全文功能已下线；旧会话里的全文引用降级为对应文献的题录预览。
         const hit = materialPeekRefForAttachment(ref.sourceId)
-        if (hit) { openRefModal(hit.key); return }
+        if (hit) { openDetailDrawer('ref', hit.key); return }
         materialPeekMissing(tr('aiRef.kindRef'), ref)
         return
       }

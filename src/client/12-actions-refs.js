@@ -95,51 +95,6 @@
       return m ? Number(m[1]) : 0
     }
 
-    function openRefModal(refKey) {
-      const ref = S.data.refs.find(r => r.key === refKey)
-      if (!ref) return
-      const authors = (ref.creators || []).map(refCreatorDisplayLine).filter(Boolean).join('; ')
-      const row = (k, v) => (v ? h('div', { class: 'row' }, h('span', { class: 'k' }, k), String(v)) : null)
-      const ovFields = ref.localOverrides ? Object.keys(ref.localOverrides) : []
-      let collPaths = []
-      try {
-        const nodes = refTreeNodes()
-        collPaths = (Array.isArray(ref.collectionKeys) ? ref.collectionKeys : []).map(k => refCollectionPath(k, nodes)).filter(Boolean)
-      } catch { collPaths = [] }
-      const archived = projectIsArchived()
-      showModal({
-        title: tr('lib.ref.referenceDetails'),
-        width: 620,
-        content: h('div', { class: 'wd-refdetail' },
-          ref.status === 'leftProject' ? h('div', { class: 'wd-form-hint' }, tr('lib.ref.removedProjectCollectionRecordCitations')) : null,
-          ref.status === 'missing' ? h('div', { class: 'wd-form-hint', style: { color: 'var(--wd-error)' } }, tr('lib.ref.notFoundZoteroRecordCitations')) : null,
-          ovFields.length ? h('div', { class: 'wd-form-hint' }, (tr('lib.ref.localCorrection') + (ovFields.map(f => REF_OVERRIDE_LABELS[f] || f).join(tr('lib.ref.listSep'))) + tr('lib.ref.citationsExportsUseCorrectionClear'))) : null,
-          ref.attachmentChangedAt ? h('div', { class: 'wd-form-hint' }, tr('lib.ref.attachmentChangedPageNumbersLocations')) : null,
-          row(tr('lib.ref.title'), ref.title),
-          row(tr('lib.ref.author'), authors),
-          row(tr('lib.ref.year'), fmtRefDate(ref.date)),
-          row(tr('lib.ref.source'), ref.publication || ref.publisher),
-          row(tr('lib.ref.volumeIssuePage'), [ref.volume, ref.issue, ref.pages].filter(Boolean).join(' / ')),
-          row(tr('lib.ref.type'), refTypeLabel(ref.itemType)),
-          row(tr('lib.ref.doiLabel'), ref.DOI),
-          row(tr('lib.ref.zoteroKey'), ref.key),
-          collPaths.length ? row(tr('lib.ref.collection'), collPaths.join(tr('lib.ref.semicolonSep'))) : null,
-          row(tr('lib.ref.tags'), (ref.tags || []).join(tr('lib.ref.semicolonSep'))),
-          ref.abstractNote ? h('div', { class: 'row', style: { marginTop: '8px' } }, h('span', { class: 'k' }, tr('lib.ref.abstract')), h('div', null, ref.abstractNote)) : null,
-        ),
-        footer: [
-          h('button', { class: 'wd-btn', onClick: () => closeModal() }, tr('modal.gotIt')),
-          h('button', {
-            class: 'wd-btn', type: 'button', disabled: archived,
-            title: archived ? tr('home.archivedToast') : tr('lib.ref.fixThisReferenceSCitation'),
-            onClick: () => { closeModal(); setTimeout(() => { try { openRefOverrideModal(ref) } catch { /* ignore */ } }, 0) },
-          }, ic('pen', 13), (ovFields.length ? (tr('lib.ref.fixFieldsCount', { n: ovFields.length })) : (tr('lib.ref.fixCitationFields')))),
-          h('span', { class: 'grow' }),
-          h('button', { class: 'wd-btn wd-btn-primary', onClick: () => openExternal('ref', ref.key) }, ic('external', 13), tr('lib.ref.openZotero')),
-        ],
-      })
-    }
-
     const REF_OVERRIDE_LABELS = REF_OVERRIDE_FIELD_LABELS
     const REF_OVERRIDE_FIELDS = REF_OVERRIDE_FIELD_ORDER
 
