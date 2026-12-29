@@ -27,14 +27,14 @@
       if (!litInBoard()) { insertMaterial('ref', ref); return }
       const entry = boardPlanActiveEntry('board')
       const nodeId = entry ? entry.nodeId : orgChapterId()
-      if (!nodeId) { toast('请先在左侧目录选择一个章节', 'warn'); return }
+      if (!nodeId) { toast(tr('lib.material.selectSectionContentsLeftFirst'), 'warn'); return }
       boardPlanApplyMaterialDrop(entry, nodeId, 'board', { kind: 'ref', id: ref.key, key: ref.key }, null)
     }
     function litInsertAnnoToHost(card) {
       if (!litInBoard()) { insertMaterial('annotation', card); return }
       const entry = boardPlanActiveEntry('board')
       const nodeId = entry ? entry.nodeId : orgChapterId()
-      if (!nodeId) { toast('请先在左侧目录选择一个章节', 'warn'); return }
+      if (!nodeId) { toast(tr('lib.material.selectSectionContentsLeftFirst'), 'warn'); return }
       boardPlanApplyMaterialDrop(entry, nodeId, 'board', { kind: 'annotation', id: card.id }, null)
     }
 
@@ -67,15 +67,15 @@
       const workers = (r.creators || []).map(c => c.lastName || c.name || c.firstName || '').filter(Boolean)
       const book = litAnnoBookOf(r)
       const nAnno = litAnnoEntriesOf(book).length
-      const sub = [workers.slice(0, 2).join(', ') || '佚名', fmtRefDate(r.date)].filter(Boolean).join(' · ')
-      const badge = nAnno ? `${nAnno} 条批注` : '无批注'
+      const sub = [workers.slice(0, 2).join(', ') || tr('lib.material.anon'), fmtRefDate(r.date)].filter(Boolean).join(' · ')
+      const badge = nAnno ? tr('lib.material.annoBadgeCount', { n: nAnno }) : tr('lib.material.noAnnotations')
       const ctx = inLib ? refContext() : null
       const rowProps = {
         class: (inLib ? 'wd-listitem ' : 'wd-mat-row wd-rp-card ') + 'wd-lit-row' + (inLib ? ' is-static' : '') + (selected ? ' active' : ''),
         dataset: { litRef: key, refKey: key },
-        title: archived ? '项目已归档，当前为只读'
-          : inLib ? '点击在右栏查看这篇文献的批注'
-            : (board ? '拖动到规划稿插入引用；点击查看这篇文献的批注' : '拖动到正文插入夹注引用；点击查看这篇文献的批注'),
+        title: archived ? tr('home.archivedToast')
+          : inLib ? tr('lib.material.clickViewThisReferenceS')
+            : (board ? tr('lib.material.dragIntoPlanInsertCitation') : tr('lib.material.dragIntoBodyInsertCitation')),
         onClick: () => {
           if (inLib) { openLibraryAnnoRef(key); return }
           S.transient.matRefKey = key; resetLitAnnoFilters(); litRefresh()
@@ -86,23 +86,23 @@
       const row = h('div', rowProps,
         !inLib && !archived ? h('span', { class: 'wd-drag-handle', 'aria-hidden': 'true' }, ic('grip', 14)) : null,
         h('div', { class: 'wd-rp-main' },
-          h('div', { class: 't' }, paneSearchMarkChildren(r.title || r.key || '未命名文献', S.transient.matRefQuery)),
+          h('div', { class: 't' }, paneSearchMarkChildren(r.title || r.key || tr('lib.material.untitledReference'), S.transient.matRefQuery)),
           h('div', { class: 's' },
           h('span', { class: 'wd-lit-sub' }, paneSearchMarkChildren(sub, S.transient.matRefQuery)),
           h('span', { class: 'wd-badge' + (nAnno ? ' wd-badge-accent' : '') }, badge),
           inLib && r.itemType ? h('span', { class: 'wd-badge', title: r.itemType || '' }, refTypeLabel(r.itemType)) : null,
-          inLib && ctx && ctx.cited.has(key) ? h('span', { class: 'wd-badge wd-badge-ok', title: '所选章节正文已引用这条文献' }, '已引用') : null,
-          inLib && ctx && ctx.chapterKeys.has(key) ? h('span', { class: 'wd-badge wd-badge-accent', title: '已加入所选章节的可引范围' }, '章节可引') : null,
-          r.status === 'leftProject' ? h('span', { class: 'wd-badge wd-badge-warn', title: '仍在 Zotero 文献库，只是不在本项目集合中；移回后同步恢复' }, '已移出项目集合') : null,
-          r.status === 'missing' ? h('span', { class: 'wd-badge wd-badge-err', title: 'Zotero 里已查不到；记录与引用保留，恢复条目后同步恢复' }, '已不在 Zotero') : null,
-          r.attachmentChangedAt ? h('span', { class: 'wd-badge wd-badge-warn', title: ({ replaced: 'PDF 附件已更换：旧批注的打开链接会改为打开文献条目，不再跳旧 PDF', removed: '有附件被移除：旧批注的打开链接可能改为打开文献条目，请核对', modified: '附件大小或类型有变，可能已重新识别或增删页：已导入的批注页码可能偏移，请核对', added: '新增了附件；已导入的批注与截图不受影响' })[r.attachmentChangeKind] || '附件有变化，请核对附件与批注位置' }, r.attachmentChangeKind === 'modified' ? '附件可能有变' : '附件已变更') : null,
+          inLib && ctx && ctx.cited.has(key) ? h('span', { class: 'wd-badge wd-badge-ok', title: tr('lib.material.selectedSectionSBodyAlready') }, tr('lib.material.cited2')) : null,
+          inLib && ctx && ctx.chapterKeys.has(key) ? h('span', { class: 'wd-badge wd-badge-accent', title: tr('lib.material.addedSelectedSectionsCitableScope') }, tr('lib.material.citableSection')) : null,
+          r.status === 'leftProject' ? h('span', { class: 'wd-badge wd-badge-warn', title: tr('lib.material.stillZoteroLibraryJustNot') }, tr('lib.material.leftProjectCollection')) : null,
+          r.status === 'missing' ? h('span', { class: 'wd-badge wd-badge-err', title: tr('lib.material.noLongerFoundZoteroRecord') }, tr('lib.material.noLongerZotero')) : null,
+          r.attachmentChangedAt ? h('span', { class: 'wd-badge wd-badge-warn', title: ({ replaced: tr('lib.material.pdfAttachmentReplacedOldAnnotations'), removed: tr('lib.material.attachmentWasRemovedOldAnnotations'), modified: tr('lib.material.attachmentSizeTypeChangedPages'), added: tr('lib.material.attachmentAddedImportedAnnotationsScreenshots') })[r.attachmentChangeKind] || tr('lib.material.attachmentChangedVerifyAttachmentAnnotation') }, r.attachmentChangeKind === 'modified' ? tr('lib.material.attachmentMayHaveChanged') : tr('lib.material.attachmentChanged')) : null,
           ),
         ),
         inLib ? null : h('div', { class: 'wd-lit-acts', onClick: e => e.stopPropagation() },
           h('button', {
             class: 'wd-iconbtn wd-rp-iconbtn', type: 'button', disabled: archived,
-            title: archived ? '项目已归档，当前为只读' : (board ? '在规划稿光标处插入引用（也可以拖进规划稿）' : '在正文光标处插入夹注引用（也可以拖进正文）'),
-            'aria-label': '插入夹注引用',
+            title: archived ? tr('home.archivedToast') : (board ? tr('lib.material.insertCitationCursorPlanDrag') : tr('lib.material.insertCitationCursorBodyDrag')),
+            'aria-label': tr('lib.material.insertCitation'),
             onClick: e => { e.stopPropagation(); if (!archived) litInsertRefToHost(r) },
           }, ic('link', 13)),
         ),
@@ -187,22 +187,22 @@
         for (const e of base) { const c = String(e.color || 'none'); counts.set(c, (counts.get(c) || 0) + 1) }
         const colorChip = val => {
           const on = curColor === val
-          const label = val === '' ? tr('全部颜色') : val === 'none' ? tr('无颜色') : colorLabel(val)
+          const label = val === '' ? tr('lib.material.allColors') : val === 'none' ? tr('lib.noteColor.none') : colorLabel(val)
           return paneFilterChip({
             swatch: val === '' || val === 'none' ? null : val,
             label, count: val === '' ? base.length : (counts.get(val) || 0), on,
             dataset: { litAnnoColor: val },
-            title: val === '' ? tr('看全部颜色的批注') : tr('只看{label}的批注', { label }),
+            title: val === '' ? tr('lib.material.showAnnotationsAllColors') : tr('lib.material.showOnlyAnnotations', { label }),
             onClick: () => pick('matAnnoColor', curColor === val ? '' : val),
           })
         }
-        box.appendChild(paneFilterSec(tr('颜色'), [colorChip(''), ...colors.map(c => colorChip(c))]))
+        box.appendChild(paneFilterSec(tr('lib.zotero.changeColor'), [colorChip(''), ...colors.map(c => colorChip(c))]))
       }
       if (types.length >= 2 || curType) {
         const counts = new Map()
         for (const e of base) { const t = String(e.type || 'highlight').toLowerCase(); counts.set(t, (counts.get(t) || 0) + 1) }
-        box.appendChild(paneFilterSec(tr('类型'), [
-          paneFilterChip({ label: tr('全部类型'), count: base.length, on: !curType, dataset: { litAnnoType: 'all' }, onClick: () => { if (curType) pick('matAnnoType', '') } }),
+        box.appendChild(paneFilterSec(tr('lib.refField.itemType'), [
+          paneFilterChip({ label: tr('lib.material.allTypes'), count: base.length, on: !curType, dataset: { litAnnoType: 'all' }, onClick: () => { if (curType) pick('matAnnoType', '') } }),
           ...types.map(t => paneFilterChip({
             label: annoTypeLabelOf(t), count: counts.get(t) || 0, on: curType === t,
             dataset: { litAnnoType: t },
@@ -211,17 +211,17 @@
         ]))
       }
       const curSort = String(S.transient.matAnnoSort || '')
-      box.appendChild(paneFilterSec(tr('排序'), [
-        ['', tr('文档顺序')], ['page', tr('页码')],
+      box.appendChild(paneFilterSec(tr('lib.material.sort'), [
+        ['', tr('lib.material.documentOrder')], ['page', tr('lib.zotero.changePage')],
       ].map(([val, label]) => paneFilterChip({
         label, on: curSort === val, dataset: { litAnnoSort: val || 'default' },
         onClick: () => { if (curSort === val) return; pick('matAnnoSort', val) },
       }))))
       const activeN = litAnnoFilterCount()
       paneFilterFoot(foot, {
-        text: activeN ? tr('已选 {n} 项', { n: activeN }) : tr('可按颜色、类型与排序筛选批注'),
+        text: activeN ? tr('lib.material.selected', { n: activeN }) : tr('lib.material.filterAnnotationsColorTypeSort'),
         resetDisabled: !activeN, resetDataset: { litAnnoFilterClear: '1' },
-        resetTitle: tr('恢复全部颜色、类型与文档顺序（保留搜索词）'),
+        resetTitle: tr('lib.material.resetColorsTypesDocumentOrder'),
         onReset: () => { S.transient.matAnnoColor = ''; S.transient.matAnnoType = ''; S.transient.matAnnoSort = ''; repaint(); refresh() },
       })
     }
@@ -242,24 +242,24 @@
       const countTextEl = h('span', {
         class: 'wd-faint wd-lit-anno-count',
         dataset: { litAnnoCount: '1' },
-        title: inLib && st.deleted ? `另有 ${st.deleted} 条 Zotero 已删除的批注列在下面，可用「清理已删除」移除` : null,
-      }, entries.length ? `${entries.length} 条批注` : '还没有批注')
+        title: (inLib && st.deleted ? (tr('lib.material.moreDeletedAnnosTip', { n: st.deleted })) : null),
+      }, (entries.length ? (tr('lib.material.annotations3', { v: (entries.length) })) : (tr('lib.material.noAnnotationsYet'))))
       const headKids = []
       if (!inLib) {
         headKids.push(h('button', {
-          class: 'wd-btn wd-btn-sm wd-lit-back', type: 'button', title: '返回全部文献', 'aria-label': '返回全部文献',
+          class: 'wd-btn wd-btn-sm wd-lit-back', type: 'button', title: tr('lib.material.backAllReferences'), 'aria-label': tr('lib.material.backAllReferences'),
           onClick: () => { S.transient.matRefKey = ''; resetLitAnnoFilters(); litRefresh() },
-        }, ic('left', 12), '全部文献'))
+        }, ic('left', 12), tr('lib.material.allReferences')))
       }
       headKids.push(
         h('div', { class: 'wd-lit-anno-title' }, ref.title || ref.key),
-        h('div', { class: 'wd-lit-anno-meta' }, [workers.slice(0, 3).join(', ') || '佚名', fmtRefDate(ref.date)].filter(Boolean).join(' · ')),
+        h('div', { class: 'wd-lit-anno-meta' }, [workers.slice(0, 3).join(', ') || tr('lib.material.anon'), fmtRefDate(ref.date)].filter(Boolean).join(' · ')),
         h('div', { class: 'wd-lit-anno-actions' },
           countTextEl,
           h('span', { class: 'grow' }),
           h('div', { class: 'wd-lit-anno-btns' },
-            h('button', { class: 'wd-btn wd-btn-sm', type: 'button', title: '查看文献详情（题录、摘要等）', onClick: () => openRefModal(ref.key) }, ic('eye', 12), '文献详情'),
-            h('button', { class: 'wd-btn wd-btn-sm', type: 'button', title: '在 Zotero 阅读器中打开这篇文献', onClick: () => openExternal('ref', ref.key) }, ic('external', 12), 'Zotero'),
+            h('button', { class: 'wd-btn wd-btn-sm', type: 'button', title: tr('lib.material.viewReferenceDetailsMetadataAbstract'), onClick: () => openRefModal(ref.key) }, ic('eye', 12), tr('lib.ref.referenceDetails')),
+            h('button', { class: 'wd-btn wd-btn-sm', type: 'button', title: tr('lib.material.openThisReferenceZoteroReader'), onClick: () => openExternal('ref', ref.key) }, ic('external', 12), 'Zotero'),
           ),
         ),
       )
@@ -274,53 +274,53 @@
       if (inLib) {
         const syncBtn = h('button', {
           class: 'wd-btn wd-btn-sm wd-anno-sync-btn', type: 'button', disabled: archived, dataset: { litAnnoSync: '1' },
-          title: archived ? '项目已归档，当前为只读' : (book ? '核对 Zotero 里这篇文献的批注差异，确认后写入' : '从 Zotero 读取这篇文献的批注（确认后生成文献批注）'),
+          title: archived ? tr('home.archivedToast') : (book ? tr('lib.material.checkAnnotationDifferencesThisReference') : tr('lib.material.readThisReferenceSAnnotations')),
           onClick: () => {
             if (archived) return
             if (book) void syncAnnotationBookNow(book)
-            else openAnnotationSyncModal({ itemKeys: [String(ref.key || '')], emptyHint: '这篇文献在 Zotero 里还没有可同步的批注。' })
+            else openAnnotationSyncModal({ itemKeys: [String(ref.key || '')], emptyHint: tr('lib.material.thisReferenceHasNoAnnotations2') })
           },
-        }, ic('refresh', 12), book ? '同步此篇批注' : '读取此篇批注')
+        }, ic('refresh', 12), book ? tr('lib.material.syncAnnotations') : tr('lib.material.readAnnotations'))
         const tools = []
         if (entries.length >= 2 && !archived) {
           tools.push(h('button', {
             class: 'wd-btn wd-btn-sm' + (selectMode ? ' is-on' : ''), type: 'button', dataset: { litAnnoSelectToggle: '1' },
-            title: selectMode ? '退出多选' : '勾选多条批注，合并成一条阅读小结笔记',
+            title: selectMode ? tr('lib.material.exitMultiSelect') : tr('lib.material.selectMultipleAnnotationsMergeThem'),
             onClick: () => {
               S.transient.annoSelectMode = !S.transient.annoSelectMode
               if (!S.transient.annoSelectMode && sel && sel.clear) sel.clear()
               litRefresh()
             },
-          }, ic('select', 12), selectMode ? '退出选择' : '选择条目'))
+          }, ic('select', 12), selectMode ? tr('lib.material.exitSelection') : tr('lib.material.selectItems')))
         }
         tools.push(syncBtn)
         if (book && st.deleted) {
           tools.push(h('button', {
             class: 'wd-btn wd-btn-sm', type: 'button', dataset: { litAnnoCleanup: '1' },
-            title: `从这份文献批注里移除 Zotero 已删除的 ${st.deleted} 条（写前备份）`,
+            title: (tr('lib.material.removeDeletedFromRefTip', { n: st.deleted })),
             onClick: () => { void cleanupAnnotationBook(book) },
-          }, ic('trash', 12), `清理已删除（${st.deleted}）`))
+          }, ic('trash', 12), (tr('lib.material.cleanDeletedCount', { n: st.deleted }))))
         }
         fixedKids.push(h('div', { class: 'wd-annolib-tools' }, ...tools))
         if (selectMode) {
           fixedKids.push(h('div', { class: 'wd-anno-selbar wd-annolib-selbar' },
-            h('span', { class: 'wd-anno-selcount' }, `已选 ${sel.size} 条`),
+            h('span', { class: 'wd-anno-selcount' }, (tr('lib.material.selected2', { size: (sel.size) }))),
             h('span', { class: 'grow' }),
             h('button', {
               class: 'wd-btn wd-btn-sm wd-btn-primary', type: 'button', disabled: sel.size < 2, dataset: { litAnnoSummary: '1' },
-              title: '把勾选的 2–20 条批注合并成一条阅读小结笔记（先预览再创建）',
+              title: tr('lib.material.mergeCheckedAnnotationsIntoOne'),
               onClick: () => runAnnoReadingSummary(),
-            }, ic('sparkles', 12), '合并为阅读小结'),
+            }, ic('sparkles', 12), tr('lib.material.mergeSummary')),
           ))
         }
       }
 
       if (!rows.length) {
         appendChildren(scrollEl, [emptyState({
-          compact: true, icon: 'comment', title: '这篇文献还没有批注',
+          compact: true, icon: 'comment', title: tr('lib.material.thisReferenceHasNoAnnotations'),
           hint: inLib
-            ? (book ? '这篇文献的批注清单是空的。' : '点上方「读取此篇批注」从 Zotero 读取这篇文献的批注（确认后写入）。')
-            : (book ? '可以在 ① 文献批注里同步这篇文献的 Zotero 批注。' : '还没生成文献批注：在 ① 素材「文献批注」里选中这篇文献，可同步 Zotero 批注。'),
+            ? (book ? tr('lib.material.thisReferenceSAnnotationList') : tr('lib.material.clickReadAnnotationsAboveRead'))
+            : (book ? tr('lib.material.youCanSyncThisReference') : tr('lib.material.noReferenceAnnotationsGeneratedYet')),
         })])
         return litPaneView(fixedKids, scrollEl)
       }
@@ -329,11 +329,11 @@
       const listHost = h('div', { class: 'wd-lit-anno-list-host' })
       const filterBtn = paneFilterButton({
         dataset: { litAnnoFilterBtn: '1' },
-        onClick: () => openLibFilterPop(filterBtn.btn, (box, refresh, foot) => renderLitAnnoFilterPop(box, refresh, foot, entries, paintList), { title: tr('筛选排序'), ariaLabel: tr('筛选排序') }),
+        onClick: () => openLibFilterPop(filterBtn.btn, (box, refresh, foot) => renderLitAnnoFilterPop(box, refresh, foot, entries, paintList), { title: tr('lib.material.filterSort'), ariaLabel: tr('lib.material.filterSort') }),
       })
       const bar = paneSearchBar({
         value: S.transient.matAnnoQuery || '', focusKey: 'filter-lit-annos', inputClass: 'wd-lit-anno-q',
-        placeholder: '搜索引文 / 批注 / 页码…', ariaLabel: '搜索这篇文献的批注',
+        placeholder: tr('lib.material.searchQuotesAnnotationsPages'), ariaLabel: tr('lib.material.searchAnnotationsThisReference'),
         setValue: v => { S.transient.matAnnoQuery = v }, onChange: () => paintList(),
         trailing: [filterBtn.btn],
       })
@@ -343,9 +343,7 @@
         // 分子与分母同口径（都只数未删除的批注）：① 的列表里还会列出「Zotero 已删除」的条目，
         // 若分子含它们、分母不含，筛选后会算出「3 / 1」这种大于满格的比值。
         const validShown = filteredRows.filter(x => !(x.entry && x.entry.state === 'sourceDeleted')).length
-        countTextEl.textContent = litAnnoFilterActive()
-          ? `${validShown} / ${entries.length} 条批注`
-          : `${entries.length} 条批注`
+        countTextEl.textContent = (litAnnoFilterActive() ? (tr('lib.material.filteredAnnoRatio', { shown: validShown, total: entries.length })) : (tr('lib.material.annotations3', { v: (entries.length) })))
         listHost.innerHTML = ''
         if (filteredRows.length) {
           const qText = String(S.transient.matAnnoQuery || '').trim()
@@ -362,11 +360,11 @@
           appendChildren(listHost, [h('div', { class: 'wd-lit-anno-list' }, rowNodes)])
         } else {
           appendChildren(listHost, [h('div', { class: 'wd-lit-anno-noresult' },
-            emptyState({ compact: true, icon: 'search', title: '当前筛选下没有匹配的批注' }),
+            emptyState({ compact: true, icon: 'search', title: tr('lib.material.noAnnotationsMatchCurrentFilter') }),
             h('div', { class: 'wd-lit-anno-clearrow' }, h('button', {
               class: 'wd-linkbtn', type: 'button', dataset: { litAnnoReset: '1' },
               onClick: () => { clearFilters() },
-            }, '清除筛选条件')),
+            }, tr('lib.material.clearFilters'))),
           )])
         }
         filterBtn.setActive(litAnnoFilterCount())
@@ -391,7 +389,7 @@
     }
 
     function litRefTypeOf(r) {
-      return r && r.itemType ? refTypeLabel(r.itemType) : ''
+      return r && r.itemType ? String(r.itemType) : ''
     }
 
     function litRefFilterCount() {
@@ -420,26 +418,26 @@
       for (const r of base) { const t = litRefTypeOf(r); if (t) typeCounts.set(t, (typeCounts.get(t) || 0) + 1) }
       const types = [...typeCounts.keys()].sort((a, b) => (typeCounts.get(b) || 0) - (typeCounts.get(a) || 0) || a.localeCompare(b))
       if (types.length >= 2 || curType) {
-        box.appendChild(paneFilterSec(tr('类型'), [
-          paneFilterChip({ label: tr('全部'), count: base.length, on: !curType, dataset: { litRefType: 'all' }, onClick: () => { if (curType) { S.transient.matRefType = ''; repaint(); refresh() } } }),
+        box.appendChild(paneFilterSec(tr('lib.refField.itemType'), [
+          paneFilterChip({ label: tr('lib.material.all'), count: base.length, on: !curType, dataset: { litRefType: 'all' }, onClick: () => { if (curType) { S.transient.matRefType = ''; repaint(); refresh() } } }),
           ...types.map(t => paneFilterChip({
-            label: t, count: typeCounts.get(t) || 0, on: curType === t, dataset: { litRefType: t },
+            label: refTypeLabel(t), count: typeCounts.get(t) || 0, on: curType === t, dataset: { litRefType: t },
             onClick: () => { const next = curType === t ? '' : t; if (next === curType) return; S.transient.matRefType = next; repaint(); refresh() },
           })),
         ]))
       }
       const curSort = String(S.transient.matRefSort || '')
-      box.appendChild(paneFilterSec(tr('排序'), [
-        ['', tr('默认顺序')], ['title', tr('标题')], ['year', tr('年份')], ['annos', tr('批注数')],
+      box.appendChild(paneFilterSec(tr('lib.material.sort'), [
+        ['', tr('lib.material.defaultOrder')], ['title', tr('lib.zotero.changeTitle')], ['year', tr('lib.refField.date')], ['annos', tr('lib.material.annotations2')],
       ].map(([val, label]) => paneFilterChip({
         label, on: curSort === val, dataset: { litRefSort: val || 'default' },
         onClick: () => { if (curSort === val) return; S.transient.matRefSort = val; repaint(); refresh() },
       }))))
       const activeN = litRefFilterCount()
       paneFilterFoot(foot, {
-        text: activeN ? tr('已选 {n} 项', { n: activeN }) : tr('可按类型与排序筛选文献'),
+        text: activeN ? tr('lib.material.selected', { n: activeN }) : tr('lib.material.filterReferencesTypeSort'),
         resetDisabled: !activeN, resetDataset: { litRefFilterClear: '1' },
-        resetTitle: tr('恢复默认顺序与全部类型（保留搜索词）'),
+        resetTitle: tr('lib.material.resetDefaultOrderAllTypes'),
         onReset: () => { S.transient.matRefType = ''; S.transient.matRefSort = ''; repaint(); refresh() },
       })
     }
@@ -453,9 +451,9 @@
         const scrollEl = h('div', {
           class: 'wd-lit-anno-scroll wd-scroll', 'data-scroll-key': litPaneScrollKeyOf(litHost(), ''),
         }, emptyState({
-          icon: 'book', title: '文献池里还没有文献',
-          hint: '在 ① 素材「文献批注」同步 Zotero 集合或导入文献后，这里会自动列出全部文献。',
-          action: h('button', { class: 'wd-btn wd-btn-sm', type: 'button', onClick: () => openMaterialRefsView() }, '去 ① 文献批注'),
+          icon: 'book', title: tr('lib.material.noReferencesLibraryYet'),
+          hint: tr('lib.material.afterSyncingZoteroCollectionImporting'),
+          action: h('button', { class: 'wd-btn wd-btn-sm', type: 'button', onClick: () => openMaterialRefsView() }, tr('lib.material.goAnnotations')),
         }))
         return litPaneView([], scrollEl)
       }
@@ -464,7 +462,7 @@
       })
       const filterBtn = paneFilterButton({
         dataset: { litRefFilterBtn: '1' },
-        onClick: () => openLibFilterPop(filterBtn.btn, (box, refresh, foot) => renderLitRefFilterPop(box, refresh, foot, paint), { title: tr('筛选排序'), ariaLabel: tr('筛选排序') }),
+        onClick: () => openLibFilterPop(filterBtn.btn, (box, refresh, foot) => renderLitRefFilterPop(box, refresh, foot, paint), { title: tr('lib.material.filterSort'), ariaLabel: tr('lib.material.filterSort') }),
       })
       const paint = () => {
         const cur = S.data.refs || []
@@ -473,13 +471,13 @@
         listHost.innerHTML = ''
         appendChildren(listHost, list.length
           ? [h('div', { class: 'wd-lit-list' }, list.map(r => litRefRow(r)))]
-          : [q.trim() ? paneSearchEmptyBlock('文献', q, () => bar.clear()) : emptyState({ compact: true, icon: 'search', title: '没有匹配的文献。' })])
+          : [q.trim() ? paneSearchEmptyBlock(tr('lib.material.references'), q, () => bar.clear()) : emptyState({ compact: true, icon: 'search', title: tr('lib.material.noMatchingReferences2') })])
         filterBtn.setActive(litRefFilterCount())
         if (litInBoard()) { try { boardLitUpdateCount(list.length, cur.length) } catch { /* ignore */ } }
       }
       const bar = paneSearchBar({
         value: S.transient.matRefQuery || '', focusKey: 'filter-lit-refs',
-        placeholder: '搜索文献标题 / 作者 / 年份…', ariaLabel: '搜索文献',
+        placeholder: tr('lib.material.searchTitleAuthorYear'), ariaLabel: tr('lib.material.searchReferences'),
         setValue: v => { S.transient.matRefQuery = v }, onChange: () => paint(),
         trailing: [filterBtn.btn],
       })

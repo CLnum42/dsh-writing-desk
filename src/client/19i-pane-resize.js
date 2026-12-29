@@ -394,8 +394,8 @@
         },
       } : null
       return h('div', {
-        class: 'wd-split wd-split-' + side + (edge ? ' has-edge' : ''), role: 'separator', 'aria-orientation': 'vertical', 'aria-label': tr('拖动调整{pane}宽度', { pane: name }),
-        title: tr('拖动调整{pane}宽度（最宽至窗口约一半）；双击恢复默认 {def}px', { pane: name, def: defW }),
+        class: 'wd-split wd-split-' + side + (edge ? ' has-edge' : ''), role: 'separator', 'aria-orientation': 'vertical', 'aria-label': tr('拖动调整{pane}宽度', { pane: isEnglish() ? String(name).toLowerCase() : name }),
+        title: tr('拖动调整{pane}宽度（最宽至窗口约一半）；双击恢复默认 {def}px', { pane: isEnglish() ? String(name).toLowerCase() : name, def: defW }),
         ...(aiProps || {}),
         onPointerdown: e => startPaneResize(e, side),
         onDblclick: () => {

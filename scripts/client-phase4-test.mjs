@@ -8,6 +8,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { sharedSources } from './shared-source.mjs'
+import { trZh } from './i18n-zh-test-util.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const read = f => fs.readFileSync(path.join(root, 'src', 'client', f), 'utf8')
@@ -42,7 +43,7 @@ function check(name, cond, detail) {
     },
     ui: { selectedChapterId: null },
   }
-  const api = new Function('S', src)(S)
+  const api = new Function('S', 'tr', src)(S, trZh)
 
   const all = api.clientIssues()
   check('clientIssues 整书：缺失 3（C、X、Y）+ 未分配 1（B 不在 b 章的可引文献里），重复出现不重复计数', all.missing === 3 && all.unassigned === 1 && all.total === 4 && all.details.length === 4, all)
@@ -79,7 +80,7 @@ function check(name, cond, detail) {
   let renders = 0
   const regions = []
   const toasts = []
-  const api = new Function('S', 'render', 'refreshRegions', 'toast', src)(S, () => { renders++ }, names => { renders++; regions.push(names) }, m => toasts.push(m))
+  const api = new Function('S', 'render', 'refreshRegions', 'toast', 'tr', src)(S, () => { renders++ }, names => { renders++; regions.push(names) }, m => toasts.push(m), trZh)
 
   check('isAutoVersion：before* 为自动，提交/手动/无 reason 为正式记录', api.isAutoVersion({ reason: 'before-generate' }) === true && api.isAutoVersion({ reason: 'before-restore' }) === true && api.isAutoVersion({ reason: 'commit' }) === false && api.isAutoVersion({ reason: 'manual' }) === false && api.isAutoVersion({}) === false)
 

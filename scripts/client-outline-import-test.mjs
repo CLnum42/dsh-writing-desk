@@ -9,6 +9,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { clampOutlineDepth } from '../src/shared/outline-core.js'
+import { trZh } from './i18n-zh-test-util.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const fileSrc = fs.readFileSync(path.join(root, 'src', 'client', '13-actions-outline.js'), 'utf8')
@@ -78,7 +79,7 @@ async function runImport(serverChapters, markdown) {
   const factory = new Function(
     'S', 'h', 'projectIsArchived', 'toast', 'showModal', 'closeModal', 'flushSave', 'api',
     'outlineStructureNodes', 'clampOutlineDepth', 'setOutlineData', 'clearWordCountCache', 'markOutlineSynced',
-    'scheduleSave', 'setSaveState', 'findChapter', 'flatten', 'refreshChapterView',
+    'scheduleSave', 'setSaveState', 'findChapter', 'flatten', 'refreshChapterView', 'tr',
     `${fileSrc}\nreturn { openImportOutlineModal, undoOutlineImport }`,
   )
   const q = factory(
@@ -102,6 +103,7 @@ async function runImport(serverChapters, markdown) {
     (nodes, id) => findById(nodes, id) ? { node: findById(nodes, id) } : null,
     nodes => { const out = []; const walk = (list, depth) => { for (const n of list || []) { out.push({ node: n, depth }); walk(n.children || [], depth + 1) } }; walk(nodes, 0); return out },
     () => { calls.refreshChapterView++ },
+    trZh,
   )
   q.openImportOutlineModal()
   const ta = created.find(e => e.tag === 'textarea')

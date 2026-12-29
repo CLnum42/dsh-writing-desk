@@ -9,8 +9,8 @@
         pathSuffix: '/keypoints',
         busyKey: 'noteKeypointsBusy',
         beforeStart: () => requireModel(),
-        okToast: 'AI 要点已生成（只写要点，不改正文）',
-        failPrefix: '生成要点失败：',
+        okToast: tr('ai.aiKeyPointsGeneratedKey'),
+        failPrefix: tr('ai.failedGenerateKeyPoints'),
       })
     }
 
@@ -35,19 +35,19 @@
 
     function runNoteClassifySuggest(opts = {}) {
       if (!S.data.project || !requireModel()) return
-      if (!flattenOutline(S.data.outline || []).length) { toast('还没有大纲：先到大纲里建立章节，再让 AI 建议归类', 'warn'); return }
+      if (!flattenOutline(S.data.outline || []).length) { toast(tr('ai.noOutlineYetCreateSections'), 'warn'); return }
       S.transient.classifyModal = { loading: true, fetching: false, busy: false, error: '', result: null, selected: new Set() }
       const body = h('div', { class: 'wd-audit wd-classify' })
       S.transient.classifyConfirmBtn = h('button', {
         class: 'wd-btn wd-btn-primary', type: 'button', dataset: { classifyConfirm: '1' }, disabled: true,
         onClick: () => { applyClassifySuggestions() },
-      }, ic('check', 13), h('span', { class: 'wd-classify-confirm-label' }, '确认挂接'))
+      }, ic('check', 13), h('span', { class: 'wd-classify-confirm-label' }, tr('ai.confirmLink')))
       const overlay = showModal({
-        title: 'AI 建议归类 · 未挂章节笔记',
+        title: tr('ai.aiSuggestedGroupingNotesNot'),
         width: 800,
         content: body,
         footer: [
-          h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal(true) }, '取消'),
+          h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal(true) }, tr('common.cancel')),
           S.transient.classifyConfirmBtn,
         ],
         onClose: () => { S.transient.classifyModal = null; S.transient.classifyBodyEl = null; S.transient.classifyConfirmBtn = null },
@@ -96,23 +96,23 @@
       if (S.transient.classifyConfirmBtn) {
         S.transient.classifyConfirmBtn.disabled = !!(st.loading || st.fetching || st.busy || st.error || !st.result || !nSel)
         const lbl = S.transient.classifyConfirmBtn.querySelector ? S.transient.classifyConfirmBtn.querySelector('.wd-classify-confirm-label') : null
-        if (lbl) lbl.textContent = st.busy ? '挂接中…' : `确认挂接 ${nSel} 条`
+        if (lbl) lbl.textContent = (st.busy ? (tr('ai.linking')) : tr('ai.confirmLinkPairsCount', { n: nSel }))
       }
       if (st.loading && !st.result) {
         S.transient.classifyBodyEl.replaceChildren(
-          h('div', { class: 'wd-audit-loading' }, ic('spark', 14), 'AI 正在阅读全稿大纲与未挂章节的笔记，给出建议挂接…'),
-          h('div', { class: 'wd-form-hint' }, '只读生成候选，不会自动挂接、不会改动正文。'),
+          h('div', { class: 'wd-audit-loading' }, ic('spark', 14), tr('ai.aiIsReadingOutlineNotes')),
+          h('div', { class: 'wd-form-hint' }, tr('ai.readOnlyCandidatesNothingIs')),
         )
         return
       }
       if (st.error && !st.result) {
         S.transient.classifyBodyEl.replaceChildren(
-          h('div', { class: 'wd-audit-err' }, '生成建议失败：' + st.error),
-          h('div', { class: 'wd-form-hint' }, '大纲、笔记和关联都没有被改动。可以重试，或关闭后手动挂接。'),
+          h('div', { class: 'wd-audit-err' }, (tr('ai.failedGenerateSuggestions') + (st.error))),
+          h('div', { class: 'wd-form-hint' }, tr('ai.outlineNotesLinksAreUnchanged')),
           h('div', { class: 'wd-classify-retry-row' }, h('button', {
             class: 'wd-btn wd-btn-sm wd-btn-primary', type: 'button', dataset: { classifyRetry: '1' },
             onClick: () => { executeNoteClassifySuggest() },
-          }, ic('refresh', 12), '重试')),
+          }, ic('refresh', 12), tr('ai.retry'))),
         )
         return
       }
@@ -120,15 +120,15 @@
       const groups = Array.isArray(r.suggestions) ? r.suggestions : []
       const selectedPairs = classifySelectedPairs(st)
       const meta = h('div', { class: 'wd-audit-meta' },
-        `未挂章节候选 ${r.unlinkedTotal != null ? r.unlinkedTotal : (r.considered || 0)} 条 · 本次考虑 ${r.considered || 0} 条 · 已匹配 ${r.matched || 0} 条 · 模型 ${aiModelLabel()}`,
+        tr('ai.classifyMetaLine', { unlinked: r.unlinkedTotal != null ? r.unlinkedTotal : (r.considered || 0), considered: r.considered || 0, matched: r.matched || 0, model: aiModelLabel() }),
       )
       const hint = h('div', { class: 'wd-form-hint' },
-        '以下是 AI 建议的归类；确认后只挂接所选笔记，不改正文，应用前自动备份。',
+        tr('ai.followingAreAISuggestedGroupings'),
       )
-      const trunc = r.truncated ? h('div', { class: 'wd-ms-warn' }, `未挂笔记较多，本次只取前 ${r.considered || 0} 条送给模型；确认挂接后可再次生成，处理剩余笔记。`) : null
-      const err = st.error ? h('div', { class: 'wd-audit-err' }, '挂接失败：' + st.error) : null
+      const trunc = r.truncated ? h('div', { class: 'wd-ms-warn' }, tr('ai.classifyTruncatedNote', { n: r.considered || 0 })) : null
+      const err = st.error ? h('div', { class: 'wd-audit-err' }, (tr('ai.linkFailed') + (st.error))) : null
       if (!groups.length) {
-        S.transient.classifyBodyEl.replaceChildren(meta, hint, trunc, err, h('div', { class: 'wd-empty' }, '没有找到可以归类到现有章节的未挂笔记。'))
+        S.transient.classifyBodyEl.replaceChildren(meta, hint, trunc, err, h('div', { class: 'wd-empty' }, tr('ai.noUnlinkedNotesThatFit')))
         return
       }
       const rows = groups.map(g => {
@@ -136,7 +136,7 @@
         const picked = keys.filter(k => st.selected.has(k)).length
         const groupCb = h('input', {
           type: 'checkbox', checked: keys.length > 0 && picked === keys.length,
-          title: '全选该章节下的建议', 'aria-label': `全选挂到「${g.chapterTitle || '未命名章节'}」的建议`,
+          title: tr('ai.selectAllSuggestionsUnderThis'), 'aria-label': tr('ai.selectAllUnderChapterAria', { title: g.chapterTitle || tr('lib.material.untitledSection') }),
           onClick: e => { if (e && e.stopPropagation) e.stopPropagation() },
           onChange: e => {
             const on = !!(e.target && e.target.checked)
@@ -150,7 +150,7 @@
           const checked = st.selected.has(key)
           const cb = h('input', {
             type: 'checkbox', checked,
-            'aria-label': `把「${item.title || '未命名笔记'}」挂到「${g.chapterTitle || '未命名章节'}」`,
+            'aria-label': tr('ai.linkNoteToChapterAria', { note: item.title || tr('outline.untitledNote'), chapter: g.chapterTitle || tr('lib.material.untitledSection') }),
             onClick: e => { if (e && e.stopPropagation) e.stopPropagation() },
             onChange: e => {
               const on = !!(e.target && e.target.checked)
@@ -161,16 +161,16 @@
           return h('div', { class: 'wd-classify-row' + (checked ? ' is-checked' : ''), dataset: { classifyNote: item.noteId, classifyChapter: g.chapterId } },
             cb,
             h('div', { class: 'wd-classify-row-body' },
-              h('div', { class: 'wd-classify-title' }, item.title || '未命名笔记'),
+              h('div', { class: 'wd-classify-title' }, item.title || tr('outline.untitledNote')),
               item.preview ? h('div', { class: 'wd-classify-preview' }, item.preview) : null,
-              h('div', { class: 'wd-classify-reason' }, ic('spark', 11), ' ' + (item.reason || 'AI 认为该笔记与本章相关')),
+              h('div', { class: 'wd-classify-reason' }, ic('spark', 11), tr('ai.message', { item: ((item.reason || tr('ai.aiConsidersThisNoteRelevant2'))) })),
             ),
           )
         })
         return h('div', { class: 'wd-classify-group', dataset: { classifyGroup: g.chapterId } },
           h('div', { class: 'wd-classify-group-head' },
             groupCb,
-            h('span', { class: 'wd-classify-chapter' }, g.chapterTitle || '未命名章节'),
+            h('span', { class: 'wd-classify-chapter' }, g.chapterTitle || tr('lib.material.untitledSection')),
             g.path && g.path !== g.chapterTitle ? h('span', { class: 'wd-classify-path' }, g.path) : null,
             h('span', { class: 'wd-mat-count' }, `${picked}/${keys.length}`),
           ),
@@ -185,7 +185,7 @@
       const st = S.transient.classifyModal
       if (!st || st.busy || st.loading || st.fetching || st.error || !st.result || !S.data.project) return false
       const pairs = classifySelectedPairs(st)
-      if (!pairs.length) { toast('请先勾选要挂接的建议', 'warn'); return false }
+      if (!pairs.length) { toast(tr('ai.selectSuggestionsLinkFirst'), 'warn'); return false }
       st.busy = true
       st.error = ''
       paintClassifyModal()
@@ -201,9 +201,9 @@
         }
         if (!targets.length) {
           st.busy = false
-          st.error = '所选的笔记已经挂在对应章节，无需重复挂接'
+          st.error = tr('ai.selectedNotesAreAlreadyLinked')
           paintClassifyModal()
-          toast('所选笔记已经挂过对应章节了，无需重复挂接', 'warn')
+          toast(tr('ai.selectedNotesAreAlreadyLinked2'), 'warn')
           return false
         }
         const snapshotId = await createBeforeLinksSnapshot()
@@ -220,9 +220,9 @@
         }
         if (!added) {
           st.busy = false
-          st.error = '没有可挂接的笔记（章节可能已被删除）'
+          st.error = tr('ai.noNotesLinkSectionMay')
           paintClassifyModal()
-          toast('没有可挂接的笔记', 'warn')
+          toast(tr('ai.noNotesLink'), 'warn')
           return false
         }
         await saveOutlineNow()
@@ -234,9 +234,9 @@
         }
         if (S.transient.classifyModal === st) closeModal(true)
         const opts = snapshotId
-          ? { duration: 9000, action: { label: '撤销', onClick: () => { undoAiApply(snapshotId, null) } } }
+          ? { duration: 9000, action: { label: tr('common.undo'), onClick: () => { undoAiApply(snapshotId, null) } } }
           : {}
-        toast(`已挂接 ${added} 条笔记（未改动正文）${skipped ? `，跳过 ${skipped} 条已有挂接` : ''}`, 'ok', opts)
+        toast(tr('ai.linkedPairsToast', { n: added, suffix: skipped ? tr('ai.skippedExistingSuffix', { n: skipped }) : '' }), 'ok', opts)
         return { added, skipped, snapshotId }
       } catch (e) {
         if (S.transient.classifyModal === st) {
@@ -244,7 +244,7 @@
           st.error = (e && e.message) || String(e)
           paintClassifyModal()
         }
-        toast('挂接失败：' + ((e && e.message) || String(e)), 'err')
+        toast(tr('ai.linkFailed') + ((e && e.message) || String(e)), 'err')
         return false
       }
     }
@@ -264,25 +264,25 @@
     function runAnnoReadingSummary() {
       if (!S.data.project) return
       const ids = selectedAnnotationIds()
-      if (ids.length < 2) { toast('请先至少选择 2 条批注，再合并为阅读小结', 'warn'); return }
-      if (ids.length > 20) { toast('一次最多合并 20 条批注，请减少选择后再试', 'warn'); return }
+      if (ids.length < 2) { toast(tr('ai.selectLeastAnnotationsBeforeMerging'), 'warn'); return }
+      if (ids.length > 20) { toast(tr('ai.youCanMergeMostAnnotations'), 'warn'); return }
       if (!requireModel()) return
       S.transient.readingSummaryModal = {
         annotationIds: ids, loading: true, fetching: false, busy: false,
         error: '', result: null, title: '', content: '',
       }
       const body = h('div', { class: 'wd-audit wd-reading' })
-      S.transient.readingCancelBtn = h('button', { class: 'wd-btn', type: 'button', dataset: { readingCancel: '1' }, onClick: () => closeModal(true) }, '取消')
+      S.transient.readingCancelBtn = h('button', { class: 'wd-btn', type: 'button', dataset: { readingCancel: '1' }, onClick: () => closeModal(true) }, tr('common.cancel'))
       S.transient.readingRegenBtn = h('button', {
         class: 'wd-btn', type: 'button', dataset: { readingRegen: '1' }, disabled: true,
         onClick: () => { executeReadingSummary() },
-      }, ic('refresh', 13), h('span', { class: 'wd-reading-regen-label' }, '重新生成'))
+      }, ic('refresh', 13), h('span', { class: 'wd-reading-regen-label' }, tr('editor.regenerate')))
       S.transient.readingConfirmBtn = h('button', {
         class: 'wd-btn wd-btn-primary', type: 'button', dataset: { readingConfirm: '1' }, disabled: true,
         onClick: () => { confirmReadingSummary() },
-      }, ic('check', 13), h('span', { class: 'wd-reading-confirm-label' }, '确认创建笔记'))
+      }, ic('check', 13), h('span', { class: 'wd-reading-confirm-label' }, tr('ai.confirmNoteCreation')))
       showModal({
-        title: '合并为阅读小结 · 预览',
+        title: tr('ai.mergeIntoReadingSummaryPreview'),
         width: 780,
         content: body,
         footer: [S.transient.readingCancelBtn, S.transient.readingRegenBtn, S.transient.readingConfirmBtn],
@@ -307,7 +307,7 @@
         })
         if (S.transient.readingSummaryModal !== st) return
         st.result = r || {}
-        st.title = String((r && r.title) || '阅读小结')
+        st.title = String((r && r.title) || tr('ai.readingSummary'))
         st.content = String((r && r.content) || '')
         st.loading = false
         st.error = ''
@@ -331,13 +331,13 @@
       if (S.transient.readingRegenBtn) {
         S.transient.readingRegenBtn.disabled = busy
         const lbl = S.transient.readingRegenBtn.querySelector ? S.transient.readingRegenBtn.querySelector('.wd-reading-regen-label') : null
-        if (lbl) lbl.textContent = st.fetching && st.result ? '生成中…' : '重新生成'
+        if (lbl) lbl.textContent = st.fetching && st.result ? tr('lib.detail.generating') : tr('editor.regenerate')
       }
       if (S.transient.readingConfirmBtn) {
         const ok = !busy && !!st.result && !!String(st.title || '').trim() && !!String(st.content || '').trim()
         S.transient.readingConfirmBtn.disabled = !ok
         const lbl = S.transient.readingConfirmBtn.querySelector ? S.transient.readingConfirmBtn.querySelector('.wd-reading-confirm-label') : null
-        if (lbl) lbl.textContent = st.busy ? '创建中…' : '确认创建笔记'
+        if (lbl) lbl.textContent = st.busy ? tr('ai.creating') : tr('ai.confirmNoteCreation')
       }
     }
 
@@ -347,42 +347,42 @@
       updateReadingSummaryFooter()
       if (st.loading && !st.result) {
         S.transient.readingBodyEl.replaceChildren(
-          h('div', { class: 'wd-audit-loading' }, ic('spark', 14), `AI 正在阅读选中的 ${st.annotationIds.length} 条批注，合并为阅读小结…`),
-          h('div', { class: 'wd-form-hint' }, '仅生成预览，不会修改或删除任何批注；确认后才会新建一条笔记。'),
+          h('div', { class: 'wd-audit-loading' }, ic('spark', 14), tr('ai.readingSummaryLoading', { n: st.annotationIds.length })),
+          h('div', { class: 'wd-form-hint' }, tr('ai.previewOnlyNoAnnotationsAre')),
         )
         return
       }
       if (st.error && !st.result) {
         S.transient.readingBodyEl.replaceChildren(
-          h('div', { class: 'wd-audit-err' }, '生成阅读小结失败：' + st.error),
-          h('div', { class: 'wd-form-hint' }, '原批注和笔记均未改动。可以点「重新生成」再试一次。'),
+          h('div', { class: 'wd-audit-err' }, (tr('ai.failedGenerateReadingSummary') + (st.error))),
+          h('div', { class: 'wd-form-hint' }, tr('ai.originalAnnotationsNotesAreUnchanged')),
         )
         return
       }
       const r = st.result || {}
       const meta = h('div', { class: 'wd-audit-meta' },
-        `基于 ${r.count || st.annotationIds.length} 条批注 · 模型 ${aiModelLabel()}${st.fetching ? ' · 重新生成中…' : ''}`,
+        tr('ai.readingSummaryMeta', { n: r.count || st.annotationIds.length, model: aiModelLabel(), suffix: st.fetching ? tr('ai.regeneratingDotSuffix') : '' }),
       )
       const hint = h('div', { class: 'wd-form-hint wd-reading-hint' },
-        '只生成预览，确认后新建独立笔记，不修改原有批注。',
+        tr('ai.previewOnlyAfterConfirmationStandalone'),
       )
-      const err = st.error ? h('div', { class: 'wd-audit-err' }, '重新生成失败（保留上次结果）：' + st.error) : null
+      const err = st.error ? h('div', { class: 'wd-audit-err' }, (tr('ai.regenerateFailedPreviousResultKept') + (st.error))) : null
       const titleIn = h('input', {
         class: 'wd-input wd-reading-title', type: 'text', id: 'wd-reading-title-input', value: st.title || '',
-        placeholder: '阅读小结标题', 'aria-label': '阅读小结标题', dataset: { readingTitle: '1' },
+        placeholder: tr('ai.readingSummaryTitle'), 'aria-label': tr('ai.readingSummaryTitle'), dataset: { readingTitle: '1' },
         onInput: e => { if (S.transient.readingSummaryModal) { S.transient.readingSummaryModal.title = String((e.target && e.target.value) || ''); updateReadingSummaryFooter() } },
       })
       const contentIn = h('textarea', {
         class: 'wd-input wd-form-textarea wd-reading-textarea', rows: 12, id: 'wd-reading-content-input',
-        placeholder: '阅读小结正文', 'aria-label': '阅读小结正文', dataset: { readingContent: '1' },
+        placeholder: tr('ai.readingSummaryBody'), 'aria-label': tr('ai.readingSummaryBody'), dataset: { readingContent: '1' },
         onInput: e => { if (S.transient.readingSummaryModal) { S.transient.readingSummaryModal.content = String((e.target && e.target.value) || ''); updateReadingSummaryFooter() } },
       })
       contentIn.value = st.content || ''
       S.transient.readingBodyEl.replaceChildren(
         meta, hint, err,
-        h('label', { class: 'wd-form-label', for: 'wd-reading-title-input' }, '笔记标题'),
+        h('label', { class: 'wd-form-label', for: 'wd-reading-title-input' }, tr('lib.detail.noteTitle')),
         titleIn,
-        h('label', { class: 'wd-form-label', for: 'wd-reading-content-input' }, '阅读小结正文（可修改）'),
+        h('label', { class: 'wd-form-label', for: 'wd-reading-content-input' }, tr('ai.readingSummaryBodyEditable')),
         contentIn,
       )
       updateReadingSummaryFooter()
@@ -398,7 +398,7 @@
       const title = String(st.title || '').trim()
       const content = String(st.content || '').trim()
       if (!title || !content) {
-        toast('标题和正文都不能为空，请填写后再创建笔记', 'warn')
+        toast(tr('ai.titleBodyCannotBeEmpty'), 'warn')
         updateReadingSummaryFooter()
         return null
       }
@@ -408,7 +408,7 @@
       try {
         const r = await api(`/projects/${S.data.project.id}/notes`, { method: 'POST', body: { title, content } })
         const note = r && r.note
-        if (!note || !note.id) throw new Error('服务端没有返回新建的笔记')
+        if (!note || !note.id) throw new Error(tr('ai.serverDidNotReturnNew'))
         prependNoteSummary(note)
         S.cache.noteFull = S.cache.noteFull || {}
         S.cache.noteFull[note.id] = note
@@ -421,7 +421,7 @@
         resetNoteSearch()
         { try { await openLibDetail('note', note.id) } catch { /* ignore */ } }
         refreshRegion('lib')
-        toast('已创建阅读小结笔记（原批注未改动）', 'ok')
+        toast(tr('ai.createdReadingSummaryNoteOriginal'), 'ok')
         return note
       } catch (e) {
         if (S.transient.readingSummaryModal === st) {
@@ -429,7 +429,7 @@
           st.error = (e && e.message) || String(e)
           paintReadingSummaryModal()
         }
-        toast('创建阅读小结笔记失败：' + ((e && e.message) || String(e)), 'err')
+        toast(tr('ai.failedCreateReadingSummaryNote') + ((e && e.message) || String(e)), 'err')
         return null
       }
     }

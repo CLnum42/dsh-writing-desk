@@ -1,16 +1,16 @@
 function boardPoolCol() {
       if (S.ui.libDetail) {
         const d = S.ui.libDetail
-        const backLabel = '素材'
+        const backLabel = tr('nav.stepMaterials')
         // 非对话详情：来源胶囊 / AI / ⋯ 直接挂进外层面板头同一行，卡片内不再重复一层头部
         const detailActs = d.kind === 'chat' ? null : libDetailHeadHost(d)
         const backToList = () => { void closeLibDetail() }
         // 栏头标题就是列表名（素材）：详情态下它本身就是返回列表的按钮，不再另设返回箭头
-        return h('section', { class: 'wd-org-pool detail wd-pane-right', 'aria-label': '阅读 / 编辑', style: { width: paneWidthPx('right') + 'px', flexBasis: paneWidthPx('right') + 'px' } },
-          renderPaneHeader({
-            title: backLabel, titleTitle: '返回' + backLabel + '列表', onTitleClick: backToList,
+        return h('section', { class: 'wd-org-pool detail wd-pane-right', 'aria-label': tr('board.readEdit'), style: { width: paneWidthPx('right') + 'px', flexBasis: paneWidthPx('right') + 'px' } },
+          (renderPaneHeader({
+            title: backLabel, titleTitle: tr('board.backToListTitle', { label: backLabel }), onTitleClick: backToList,
             actions: detailActs
-          }),
+          })),
           renderLibDetail({ backLabel, headHost: detailActs, onBack: backToList }),
         )
       }
@@ -36,21 +36,21 @@ function boardPoolCol() {
         },
       }, h('span', { class: 'wd-seg-long' }, label), h('span', { class: 'wd-seg-short' }, shortLabel), h('span', { class: 'wd-seg-n wd-mat-tab-n' }, String(n)))
       // ② 右栏只有一个「素材」池，用类型切换在 我的笔记 / 文献批注 / AI 对话 之间切换（不再占顶层页签）
-      const typeSeg = h('div', { class: 'wd-seg wd-board-typeseg', role: 'group', 'aria-label': tr('素材类型：我的笔记 / 文献批注 / AI 对话') },
-        kindBtn('notes', '我的笔记', '笔记', notesTotal, '我的笔记：搜索 / 筛选，拖到中栏规划稿的落点插入笔记链接'),
-        kindBtn('annos', '文献批注', '文献', refsTotal, '文献批注：列出全部文献；拖动文献插入引用，点击文献看批注并拖动批注插入批注引用'),
-        kindBtn('chats', 'AI 对话', '对话', chatsTotal, 'AI 对话：与助手的对话记录，拖到中栏规划稿的落点插入对话链接'),
+      const typeSeg = h('div', { class: 'wd-seg wd-board-typeseg', role: 'group', 'aria-label': tr('board.materialTypeNotesAnnotationsChats') },
+        kindBtn('notes', tr('lib.library.tabMyNotes'), tr('board.notesShort'), notesTotal, tr('board.myNotesSearchFilterDrag')),
+        kindBtn('annos', tr('lib.material.tabRefAnno'), tr('board.refsShort'), refsTotal, tr('board.referenceAnnotationsListsAllReferences')),
+        kindBtn('chats', tr('lib.library.tabAiChats'), tr('board.chatsShort'), chatsTotal, tr('board.aiChatsChatHistoryAssistant')),
       )
       // 新建 / 导入低频收进栏头 ⋯，但在我的笔记 / 文献批注 / 对话三种类型下都常驻，切到文献或对话也能随手新建笔记
       const moreBtn = h('button', {
         class: 'wd-iconbtn wd-pool-more-btn', type: 'button',
-        title: '更多：新建笔记 / 导入笔记', 'aria-label': '更多：新建笔记 / 导入笔记',
+        title: tr('board.moreNewNoteImportNotes'), 'aria-label': tr('board.moreNewNoteImportNotes'),
         'aria-haspopup': 'menu',
         onClick: e => openMenu(e.currentTarget, [
-          { label: '新建笔记', hint: '空白', icon: 'plus', onClick: () => { closeMenus(); openLibDetail('note', null, { template: 'blank' }) } },
-          ...noteTemplateMenuItems().slice(1).map(it => ({ ...it, label: it.label, hint: `模板：${it.hint}` })),
+          { label: tr('lib.library.newNote'), hint: tr('board.empty'), icon: 'plus', onClick: () => { closeMenus(); openLibDetail('note', null, { template: 'blank' }) } },
+          ...noteTemplateMenuItems().slice(1).map(it => ({ ...it, label: it.label, hint: tr('board.templateHintPrefix', { hint: it.hint }) })),
           { divider: true },
-          { label: '导入笔记…', icon: 'download', onClick: () => openImportPanel() },
+          { label: tr('board.importNotes'), icon: 'download', onClick: () => openImportPanel() },
         ], 'right'),
       }, ic('more', 14))
       const countEl = h('span', { class: 'wd-mat-count' })
@@ -58,8 +58,8 @@ function boardPoolCol() {
         ? { class: 'wd-mat-body wd-lit-host' }
         : { class: 'wd-org-list wd-scroll', 'data-scroll-key': 'org-pool-' + kind })
       const head = (scopeTip, scopeLabel, extraActions) => renderPaneHeader({
-        title: '素材', titleClass: 'wd-org-head-t', className: 'wd-org-head',
-        scope: scopeLabel || '全部章节', scopeTitle: scopeTip,
+        title: tr('nav.stepMaterials'), titleClass: 'wd-org-head-t', className: 'wd-org-head',
+        scope: scopeLabel || tr('board.allSections'), scopeTitle: scopeTip,
         meta: countEl, actions: [...(extraActions || []), moreBtn],
       })
 
@@ -68,20 +68,20 @@ function boardPoolCol() {
         { try { libChatsEnsureLoaded() } catch { /* ignore */ } }
         const filterBtn = paneFilterButton({
           dataset: { boardChatFilterBtn: '1' },
-          onClick: () => openLibFilterPop(filterBtn.btn, (box, refresh, foot) => renderBoardChatFilterPop(box, refresh, foot), { title: tr('筛选排序'), ariaLabel: tr('筛选排序') }),
+          onClick: () => openLibFilterPop(filterBtn.btn, (box, refresh, foot) => renderBoardChatFilterPop(box, refresh, foot), { title: tr('lib.material.filterSort'), ariaLabel: tr('lib.material.filterSort') }),
         })
         const bar = paneSearchBar({
           value: S.ui.boardChatFilter || '', focusKey: 'filter-board-chats',
-          placeholder: '搜索对话标题 / 内容…', ariaLabel: '搜索对话',
+          placeholder: tr('board.searchChatTitleMessages'), ariaLabel: tr('board.searchChats'),
           setValue: v => { S.ui.boardChatFilter = v }, onChange: () => boardPaintPool(),
           trailing: [filterBtn.btn],
         })
         S.transient.boardPoolEls.paintTools = () => paintBoardChatTools(filterBtn)
         const col = h('section', {
-          class: 'wd-org-pool wd-board-side', 'aria-label': '素材 · 对话', dataset: { boardPoolKind: 'chats' },
+          class: 'wd-org-pool wd-board-side', 'aria-label': tr('board.materialsChats'), dataset: { boardPoolKind: 'chats' },
           style: { width: paneWidthPx('right') + 'px', flexBasis: paneWidthPx('right') + 'px' },
         },
-          head('范围：全项目有效对话（可拖进规划稿插入对话链接）', '全项目'),
+          head(tr('board.scopeProjectWideChatsDrag'), tr('board.wholeProject')),
           typeSeg,
           h('div', { class: 'wd-left-tools wd-pool-tools' }, bar.root),
           listEl,
@@ -97,10 +97,10 @@ function boardPoolCol() {
         const drillRef = drillKey ? (S.data.refs || []).find(r => r && String(r.key) === drillKey) : null
         S.transient.boardPoolEls = { kind: 'annos', list: listEl, count: countEl, key, canDrop }
         const col = h('section', {
-          class: 'wd-org-pool wd-board-side', 'aria-label': '素材 · 文献批注', dataset: { boardPoolKind: 'annos' },
+          class: 'wd-org-pool wd-board-side', 'aria-label': tr('board.materialsReferenceAnnotations'), dataset: { boardPoolKind: 'annos' },
           style: { width: paneWidthPx('right') + 'px', flexBasis: paneWidthPx('right') + 'px' },
         },
-          head(drillRef ? `当前文献：${drillRef.title || drillRef.key}（点列表上方「全部文献」返回文献列表）` : '范围：项目文献池（整本书通用）', drillRef ? '文献批注' : '全部文献'),
+          (head(drillRef ? tr('board.currentRefDrillTip', { title: drillRef.title || drillRef.key }) : tr('lib.material.scopeProjectReferenceLibraryShared'), drillRef ? tr('lib.material.referenceAnnotations') : tr('lib.material.allReferences'))),
           typeSeg,
           listEl,
         )
@@ -110,20 +110,20 @@ function boardPoolCol() {
 
       const filterBtn = paneFilterButton({
         dataset: { boardNoteFilterBtn: '1' },
-        onClick: () => openLibFilterPop(filterBtn.btn, (box, refresh, foot) => renderBoardNoteFilterPop(box, refresh, foot, key), { title: tr('筛选排序'), ariaLabel: tr('筛选排序') }),
+        onClick: () => openLibFilterPop(filterBtn.btn, (box, refresh, foot) => renderBoardNoteFilterPop(box, refresh, foot, key), { title: tr('lib.material.filterSort'), ariaLabel: tr('lib.material.filterSort') }),
       })
       const searchBar = paneSearchBar({
         value: S.ui.noteFilter || '', focusKey: 'filter-notes',
-        placeholder: '搜索笔记标题 / 正文 / 标签…', ariaLabel: '搜索我的笔记',
+        placeholder: tr('board.searchNoteTitleTextTags'), ariaLabel: tr('board.searchNotes'),
         setValue: v => { S.ui.noteFilter = v }, onChange: () => { scheduleNoteSearch(S.ui.noteFilter); boardPaintPool() },
         trailing: [filterBtn.btn],
       })
       S.transient.boardPoolEls = { kind: 'notes', list: listEl, count: countEl, key, canDrop, paintTools: () => paintBoardNoteTools(filterBtn, key) }
       const col = h('section', {
-        class: 'wd-org-pool wd-board-side', 'aria-label': '素材 · 我的笔记', dataset: { boardPoolKind: 'notes' },
+        class: 'wd-org-pool wd-board-side', 'aria-label': tr('board.materialsNotes'), dataset: { boardPoolKind: 'notes' },
         style: { width: paneWidthPx('right') + 'px', flexBasis: paneWidthPx('right') + 'px' },
       },
-        head('范围：全部章节（所有章节可用的素材）', '全部章节'),
+        head(tr('board.scopeAllSectionsMaterialsAvailable'), tr('board.allSections')),
         typeSeg,
         h('div', { class: 'wd-left-tools wd-pool-tools' }, searchBar.root),
         listEl,
@@ -163,7 +163,7 @@ function boardPoolCol() {
     }
 
     function boardNoteScopeOptions(key) {
-      return key ? [['all', '全部'], ['unused', '未归类'], ['chapter', '本章']] : [['all', '全部'], ['unused', '未归类']]
+      return key ? [['all', tr('lib.material.all')], ['unused', tr('board.unlinked')], ['chapter', tr('lib.material.thisSection')]] : [['all', tr('lib.material.all')], ['unused', tr('board.unlinked')]]
     }
 
     /** 已挂接进大纲的笔记 id（各节点 noteIds）：即使还在收件箱、设置了「未整理不进正文候选」也保留。 */
@@ -223,13 +223,13 @@ function boardPoolCol() {
     }
 
     function boardNoteScopeLabelOf(key, cur) {
-      return (boardNoteScopeOptions(key).find(([v]) => v === cur) || ['all', tr('全部')])[1]
+      return (boardNoteScopeOptions(key).find(([v]) => v === cur) || ['all', tr('lib.material.all')])[1]
     }
 
     function boardNoteScopeTipOf(cur) {
-      return cur === 'unused' ? tr('还没挂到任何章节的笔记')
-        : cur === 'chapter' ? tr('已挂到当前章节或其小节的笔记')
-          : tr('全部写作候选笔记')
+      return cur === 'unused' ? tr('board.notesNotLinkedAnySection')
+        : cur === 'chapter' ? tr('board.notesLinkedCurrentSectionIts')
+          : tr('board.allNotesEligibleWriting')
     }
 
     /** 刷新「筛选排序」按钮上的生效项数字徽标与悬停摘要；不重建搜索框，输入焦点不丢。 */
@@ -239,8 +239,8 @@ function boardPoolCol() {
       if (filterBtn && filterBtn.btn) {
         const cur = boardNoteScopeNow(key)
         const counts = boardNoteScopeCounts(key)
-        const base = tr('当前范围：{label}（{n} 条）。{tip}', { label: tr(boardNoteScopeLabelOf(key, cur)), n: counts[cur] || 0, tip: boardNoteScopeTipOf(cur) })
-        filterBtn.btn.title = n ? base + tr(' · 筛选排序已生效 {n} 项', { n }) : base
+        const base = tr('board.currentScope', { label: tr(boardNoteScopeLabelOf(key, cur)), n: counts[cur] || 0, tip: boardNoteScopeTipOf(cur) })
+        filterBtn.btn.title = n ? base + tr('board.filterSortActive', { n }) : base
       }
     }
 
@@ -255,7 +255,7 @@ function boardPoolCol() {
         boardPaintPool()
         refresh()
       }
-      box.appendChild(paneFilterSec(tr('范围'), boardNoteScopeOptions(key).map(([val, label]) =>
+      box.appendChild(paneFilterSec(tr('lib.library.scope'), boardNoteScopeOptions(key).map(([val, label]) =>
         paneFilterChip({
           label: tr(label), count: scopeCounts[val] || 0, on: curScope === val, title: boardNoteScopeTipOf(val),
           dataset: { boardNoteScope: val }, onClick: () => pickScope(val),
@@ -271,9 +271,9 @@ function boardPoolCol() {
         refresh()
       }
       const kindDefs = [['zotero-note', noteTypeLabelOf('zotero-note')], ['file', noteTypeLabelOf('file')], ['image', noteTypeLabelOf('image')], ['ai-chat', noteTypeLabelOf('ai-chat')], ['local', noteTypeLabelOf('local')]]
-      box.appendChild(paneFilterSec(tr('类型'), [
+      box.appendChild(paneFilterSec(tr('lib.refField.itemType'), [
         paneFilterChip({
-          label: tr('全部'), count: base.length, on: S.ui.noteKindFilter === 'all',
+          label: tr('lib.material.all'), count: base.length, on: S.ui.noteKindFilter === 'all',
           dataset: { boardNoteKind: 'all' }, onClick: () => pickKind('all'),
         }),
         ...kindDefs.map(([k, label]) => paneFilterChip({
@@ -288,8 +288,8 @@ function boardPoolCol() {
       }
       if (colorCounts.size >= 2 || S.ui.noteColorFilter) {
         const curColor = S.ui.noteColorFilter || ''
-        box.appendChild(paneFilterSec(tr('颜色'), [
-          paneFilterChip({ label: tr('全部颜色'), on: !curColor, dataset: { boardNoteColor: 'all' }, onClick: () => pickColor('') }),
+        box.appendChild(paneFilterSec(tr('lib.zotero.changeColor'), [
+          paneFilterChip({ label: tr('lib.material.allColors'), on: !curColor, dataset: { boardNoteColor: 'all' }, onClick: () => pickColor('') }),
           ...[...colorCounts].sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0]))).map(([k, cnt]) => paneFilterChip({
             swatch: k === 'none' ? '' : k, label: colorLabel(k === 'none' ? '' : k), count: cnt,
             on: curColor === k, dataset: { boardNoteColor: k }, onClick: () => pickColor(k),
@@ -297,17 +297,17 @@ function boardPoolCol() {
         ]))
       }
       const sortNow = S.ui.noteSort || 'updated'
-      box.appendChild(paneFilterSec(tr('排序'), [
-        ['updated', tr('最近更新')], ['title', tr('标题')], ['page', tr('页码')],
+      box.appendChild(paneFilterSec(tr('lib.material.sort'), [
+        ['updated', tr('lib.library.recentlyUpdated')], ['title', tr('lib.zotero.changeTitle')], ['page', tr('lib.zotero.changePage')],
       ].map(([val, label]) => paneFilterChip({
         label, on: sortNow === val, dataset: { boardNoteSort: val },
         onClick: () => { if (sortNow === val) return; S.ui.noteSort = val; boardPaintPool(); refresh() },
       }))))
       const activeN = boardNoteFilterCount(key)
       paneFilterFoot(foot, {
-        text: activeN ? tr('已选 {n} 项', { n: activeN }) : tr('可按范围、类型与排序筛选'),
+        text: activeN ? tr('lib.material.selected', { n: activeN }) : tr('board.filterScopeTypeSort'),
         resetDisabled: !activeN, resetDataset: { boardNoteFilterClear: '1' },
-        resetTitle: tr('恢复默认范围、筛选与排序（保留搜索词）'),
+        resetTitle: tr('board.resetScopeFiltersSortKeep'),
         onReset: () => {
           S.ui.boardNoteScope = 'all'; S.ui.noteKindFilter = 'all'; S.ui.noteColorFilter = ''; S.ui.noteSort = 'updated'
           boardPaintPool()
@@ -352,26 +352,26 @@ function boardPoolCol() {
         boardPaintPool()
         refresh()
       }
-      box.appendChild(paneFilterSec(tr('范围'), [
-        paneFilterChip({ label: tr('全部对话'), count: counts.all, on: scope === 'all', dataset: { boardChatScope: 'all' }, onClick: () => pickScope('all') }),
-        paneFilterChip({ label: tr('已星标'), count: counts.starred, on: scope === 'starred', dataset: { boardChatScope: 'starred' }, onClick: () => pickScope('starred') }),
-        paneFilterChip({ label: tr('章节'), count: counts.chapter || 0, on: scope === 'chapter', dataset: { boardChatScope: 'chapter' }, onClick: () => pickScope('chapter') }),
-        paneFilterChip({ label: tr('全稿'), count: counts.full || 0, on: scope === 'full', dataset: { boardChatScope: 'full' }, onClick: () => pickScope('full') }),
-        paneFilterChip({ label: tr('素材'), count: counts.material || 0, on: scope === 'material', dataset: { boardChatScope: 'material' }, onClick: () => pickScope('material') }),
-        paneFilterChip({ label: tr('项目'), count: counts.project || 0, on: scope === 'project', dataset: { boardChatScope: 'project' }, onClick: () => pickScope('project') }),
+      box.appendChild(paneFilterSec(tr('lib.library.scope'), [
+        paneFilterChip({ label: tr('board.allChats'), count: counts.all, on: scope === 'all', dataset: { boardChatScope: 'all' }, onClick: () => pickScope('all') }),
+        paneFilterChip({ label: tr('board.starred'), count: counts.starred, on: scope === 'starred', dataset: { boardChatScope: 'starred' }, onClick: () => pickScope('starred') }),
+        paneFilterChip({ label: tr('nav.stepChapter'), count: counts.chapter || 0, on: scope === 'chapter', dataset: { boardChatScope: 'chapter' }, onClick: () => pickScope('chapter') }),
+        paneFilterChip({ label: tr('nav.stepBody'), count: counts.full || 0, on: scope === 'full', dataset: { boardChatScope: 'full' }, onClick: () => pickScope('full') }),
+        paneFilterChip({ label: tr('nav.stepMaterials'), count: counts.material || 0, on: scope === 'material', dataset: { boardChatScope: 'material' }, onClick: () => pickScope('material') }),
+        paneFilterChip({ label: tr('lib.detail.project'), count: counts.project || 0, on: scope === 'project', dataset: { boardChatScope: 'project' }, onClick: () => pickScope('project') }),
       ]))
       const sort = boardChatSortNow()
-      box.appendChild(paneFilterSec(tr('排序'), [
-        ['updated', tr('最近更新')], ['title', tr('标题')], ['messages', tr('消息数')],
+      box.appendChild(paneFilterSec(tr('lib.material.sort'), [
+        ['updated', tr('lib.library.recentlyUpdated')], ['title', tr('lib.zotero.changeTitle')], ['messages', tr('board.messages2')],
       ].map(([val, label]) => paneFilterChip({
         label, on: sort === val, dataset: { boardChatSort: val },
         onClick: () => { if (sort === val) return; S.ui.boardChatSort = val; boardPaintPool(); refresh() },
       }))))
       const activeN = boardChatFilterCount()
       paneFilterFoot(foot, {
-        text: activeN ? tr('已选 {n} 项', { n: activeN }) : tr('可按范围与排序筛选对话'),
+        text: activeN ? tr('lib.material.selected', { n: activeN }) : tr('board.filterChatsScopeSort'),
         resetDisabled: !activeN, resetDataset: { boardChatFilterClear: '1' },
-        resetTitle: tr('恢复「全部对话」与默认排序（保留搜索词）'),
+        resetTitle: tr('board.resetAllChatsDefaultSort'),
         onReset: () => { S.ui.boardChatScope = 'all'; S.ui.boardChatSort = 'updated'; boardPaintPool(); refresh() },
       })
     }

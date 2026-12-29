@@ -1,3 +1,4 @@
+import { etr } from './i18n-bridge.js'
 import { PluginKey, Plugin } from 'prosemirror-state'
 import { Decoration, DecorationSet } from 'prosemirror-view'
 import { planZoteroNoteInline } from '../shared/zotero-note-inline.js'
@@ -11,13 +12,13 @@ function buildNoteShotWidget(shot, im, opts) {
   const wrap = d.createElement('div')
   wrap.setAttribute('contenteditable', 'false')
   if (im && im.exists) {
-    const cap = 'Zotero 截图' + (shot.page ? ' · 第 ' + shot.page + ' 页' : '')
+    const cap = shot.page ? etr('rich.ed.zshotPageCap', { n: shot.page }, 'Zotero 截图 · 第 {n} 页') : etr('rich.ed.zshotCap', null, 'Zotero 截图')
     wrap.className = 'wd-zshot'
     const btn = d.createElement('button')
     btn.type = 'button'
     btn.className = 'wd-zshot-open'
-    btn.title = '点击看大图：' + cap
-    btn.setAttribute('aria-label', '查看大图：' + cap)
+    btn.title = etr('rich.ed.zshotOpenTip', { label: cap }, '点击看大图：' + cap)
+    btn.setAttribute('aria-label', etr('rich.ed.zshotViewAria', { label: cap }, '查看大图：' + cap))
     const img = d.createElement('img')
     img.src = opts && typeof opts.shotUrl === 'function' ? opts.shotUrl(im) : ''
     img.alt = cap
@@ -26,7 +27,7 @@ function buildNoteShotWidget(shot, im, opts) {
     img.loading = 'eager'
     btn.appendChild(img)
     if (pageTxt) { const badge = d.createElement('span'); badge.className = 'wd-shot-page'; badge.textContent = pageTxt; btn.appendChild(badge) }
-    const zoom = d.createElement('span'); zoom.className = 'wd-shot-zoom'; zoom.setAttribute('aria-hidden', 'true'); zoom.textContent = '看大图'; btn.appendChild(zoom)
+    const zoom = d.createElement('span'); zoom.className = 'wd-shot-zoom'; zoom.setAttribute('aria-hidden', 'true'); zoom.textContent = etr('rich.ed.zshotZoom', null, '看大图'); btn.appendChild(zoom)
     btn.addEventListener('mousedown', e => { e.preventDefault(); e.stopPropagation() })
     btn.addEventListener('click', e => {
       e.preventDefault(); e.stopPropagation()
@@ -41,9 +42,9 @@ function buildNoteShotWidget(shot, im, opts) {
   const box = d.createElement(url ? 'button' : 'div')
   if (url) box.type = 'button'
   box.className = 'wd-zshot-miss'
-  box.textContent = (pageTxt ? pageTxt + ' 截图未找到' : 'Zotero 截图未找到') + (url ? ' · 在 Zotero 中查看' : '')
+  box.textContent = (pageTxt ? etr('rich.ed.zshotPageMissing', { page: pageTxt }, pageTxt + ' 截图未找到') : etr('rich.ed.zshotMissing', null, 'Zotero 截图未找到')) + (url ? etr('rich.ed.zshotViewInZoteroSuffix', null, ' · 在 Zotero 中查看') : '')
   if (url) {
-    box.title = '本机 Zotero 数据目录里没找到这张截图的原图；点击在 Zotero 中打开对应位置'
+    box.title = etr('rich.ed.zshotMissingTip', null, '本机 Zotero 数据目录里没找到这张截图的原图；点击在 Zotero 中打开对应位置')
     box.addEventListener('mousedown', e => { e.preventDefault(); e.stopPropagation() })
     box.addEventListener('click', e => {
       e.preventDefault(); e.stopPropagation()
@@ -74,7 +75,7 @@ export function noteZoteroPlugin(holder, opts) {
         decos.push(Decoration.inline(c.from, c.to, {
           class: 'wd-zcite',
           'data-zurl': c.url,
-          title: '在 Zotero 中打开' + (c.page ? '第 ' + c.page + ' 页' : '原文位置'),
+          title: c.page ? etr('rich.ed.openZoteroAtPage', { n: c.page }, '在 Zotero 中打开第 ' + c.page + ' 页') : etr('rich.ed.openZoteroOriginal', null, '在 Zotero 中打开原文位置'),
           role: 'link',
         }))
       } catch { /* ignore */ }

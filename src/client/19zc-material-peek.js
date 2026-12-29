@@ -64,7 +64,7 @@
       const openId = (note && note.bookId) || id   // 批注条目 → 用所属批注笔记 id 打开 / 跳转
       const isAnno = ref.sourceType === 'annotation' || !!(note && note.kind === 'zotero-annotation')
       if (note && note.content === undefined && S.cache && S.cache.noteFull && S.cache.noteFull[id]) note = { ...note, ...S.cache.noteFull[id] }
-      const titleText = (note && note.title) || ref.title || (isAnno ? '批注' : '笔记')
+      const titleText = (note && note.title) || ref.title || tr(isAnno ? '批注' : '笔记')
       const rawBox = h('div', { class: 'wd-mpeek-raw wd-scroll', dataset: { awPeekBody: '1' } })
 
       const paintBody = cur => {
@@ -115,12 +115,12 @@
       ].filter(Boolean)
 
       showModal({
-        title: `引用预览 · ${titleText}`,
+        title: tr('引用预览 · {name}', { name: titleText }),
         width: 660,
         onClose: () => { open = false },
         content: h('div', { class: 'wd-mpeek', dataset: { awPeek: '1' } },
           h('div', { class: 'wd-mpeek-kicker' },
-            (ASSISTANT_V2_REF_LABELS && ASSISTANT_V2_REF_LABELS[ref.sourceType]) || (isAnno ? '批注' : '笔记'),
+            assistantV2RefKindLabel(ref.sourceType, isAnno ? '批注' : '笔记'),
             ref.locator ? ` · ${ref.locator}` : '',
           ),
           rawBox,
@@ -139,11 +139,10 @@
     /** 章节 / 规划 / 大纲引用：点 chip 先看引用片段（只读、不跳走）；要回原文再点「在正文中定位」。 */
     function openChapterRefPeekModal(ref) {
       const type = String(ref.sourceType || 'chapter')
-      const labels = typeof ASSISTANT_V2_REF_LABELS === 'object' && ASSISTANT_V2_REF_LABELS ? ASSISTANT_V2_REF_LABELS : {}
-      const kindLabel = labels[type] || '正文'
+      const kindLabel = assistantV2RefKindLabel(type, '正文')
       const flat = flattenOutline(S.data.outline || [])
       const hit = flat.find(x => x && x.node && x.node.id === ref.sourceId)
-      const titleText = (hit && hit.node && hit.node.title) || ref.title || '章节'
+      const titleText = (hit && hit.node && hit.node.title) || ref.title || tr('章节')
       const locator = String(ref.locator || '')
       const excerpt = String(ref.excerpt || '').trim()
       const canJump = !!hit
@@ -160,7 +159,7 @@
         }, '在正文中定位') : null,
       ].filter(Boolean)
       showModal({
-        title: `引用预览 · ${titleText}`,
+        title: tr('引用预览 · {name}', { name: titleText }),
         width: 660,
         content: h('div', { class: 'wd-mpeek', dataset: { awPeek: '1', awPeekChapter: '1' } },
           h('div', { class: 'wd-mpeek-kicker' }, kindLabel + (locator ? ` · ${locator}` : '')),

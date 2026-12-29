@@ -1,9 +1,10 @@
 const MAX_BODY_BYTES = 40 * 1024 * 1024
 
 export class HttpError extends Error {
-  constructor(status, message) {
+  constructor(status, message, code) {
     super(message)
     this.status = status
+    if (code) this.code = code
   }
 }
 

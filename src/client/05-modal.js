@@ -44,10 +44,10 @@
       if (!m) return
       if (!silent && m.guard && m.dirty && (!(typeof m.isDirty === 'function') || m.isDirty())) {
         confirmDialog({
-          title: '放弃未保存的修改？',
-          message: '当前内容尚未保存，关闭后会丢失。',
-          confirmText: '放弃修改',
-          cancelText: '继续编辑',
+          title: tr('modal.discardUnsavedChanges'),
+          message: tr('modal.currentContentHasNotBeen'),
+          confirmText: tr('modal.discardChanges'),
+          cancelText: tr('modal.keepEditing'),
           danger: true,
         }).then(ok => { if (ok && modalStack.includes(m)) popModal(m) })
         return
@@ -69,7 +69,7 @@
         h('div', { class: 'wd-modal', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': titleId, tabindex: '-1', style: { width: width + 'px' } },
           h('div', { class: 'wd-modal-head' },
             h('div', { class: 'wd-modal-title', id: titleId }, title),
-            h('button', { class: 'wd-iconbtn', html: ICONS.close, title: tr('关闭'), 'aria-label': tr('关闭'), onClick: () => closeModal() }),
+            h('button', { class: 'wd-iconbtn', html: ICONS.close, title: tr('modal.close'), 'aria-label': tr('modal.close'), onClick: () => closeModal() }),
           ),
           h('div', { class: 'wd-modal-body' }, content),
           footer ? h('div', { class: 'wd-modal-foot' }, footer) : null,
@@ -143,7 +143,7 @@
 
     /** 修订历史原因文案（笔记 / 章节共用）。 */
     function revisionReasonLabel(reason) {
-      return ({ 'before-edit': '修改前', 'before-restore': '恢复前留档', auto: '自动保存' })[reason] || reason || '自动'
+      return ({ 'before-edit': tr('modal.before'), 'before-restore': tr('modal.savedBeforeRestore'), auto: tr('modal.autosaved') })[reason] || reason || tr('modal.auto')
     }
 
     /**
@@ -164,34 +164,34 @@
         return
       }
       const listEl = h('div', { class: 'wd-hist-list' })
-      const detailEl = h('div', { class: 'wd-hist-detail' }, h('div', { class: 'wd-form-hint' }, entries.length ? '在左侧选择一条修订查看内容。' : spec.emptyHint))
+      const detailEl = h('div', { class: 'wd-hist-detail' }, h('div', { class: 'wd-form-hint' }, entries.length ? tr('modal.selectRevisionLeftViewIts') : spec.emptyHint))
       let activeId = ''
       const restoreEntry = async entry => {
         const ok = await confirmDialog({
           title: spec.confirmTitle,
           message: spec.confirmMessage(entry),
-          confirmText: '恢复到这个版本',
+          confirmText: tr('modal.restoreThisRevision'),
         })
         if (!ok) return
         try {
           // 恢复前必须把本地未落盘的草稿先存掉；返回 false 表示保存失败，必须中止恢复
           if (typeof spec.beforeRestore === 'function') {
             const ready = await spec.beforeRestore()
-            if (ready === false) throw new Error('当前内容尚未保存成功，已中止恢复；请先处理保存问题')
+            if (ready === false) throw new Error(tr('modal.currentContentNotSavedYet'))
           }
           const r = await spec.restore(pid, targetId, entry.entryId)
           if (typeof spec.onRestored === 'function') spec.onRestored(r, entry, pid)
-          toast(r && r.previousSaved ? '已恢复到该版本；恢复前的内容已自动留档' : '当前内容与该版本一致')
+          toast(r && r.previousSaved ? tr('modal.restoredPreviousContentWasBacked') : tr('modal.currentContentMatchesThisRevision'))
           try { closeModal(true) } catch { /* ignore */ }
         } catch (e) {
-          toast(e.message || '恢复失败', 'err')
+          toast(e.message || tr('modal.restoreFailed'), 'err')
         }
       }
       const selectEntry = async entry => {
         activeId = entry.entryId
         for (const ch of Array.from(listEl.children || [])) ch.classList.toggle('is-active', ch.dataset && ch.dataset.entryId === activeId)
         detailEl.innerHTML = ''
-        detailEl.appendChild(h('div', { class: 'wd-form-hint' }, '读取中…'))
+        detailEl.appendChild(h('div', { class: 'wd-form-hint' }, tr('modal.loading')))
         try {
           const r = await spec.fetchEntry(pid, targetId, entry.entryId)
           const data = (r && r.entry && r.entry.data) || {}
@@ -203,12 +203,12 @@
               h('div', { class: 'wd-hist-detail-title' }, spec.detailTitle(data, entry)),
               h('div', { class: 'wd-hist-detail-meta' }, `${fmtTime(entry.savedAt)} · ${revisionReasonLabel(entry.reason)}` + spec.detailMeta(data, entry)),
             ),
-            h('button', { class: 'wd-btn wd-btn-primary wd-btn-sm wd-hist-restore-btn', type: 'button', onClick: () => restoreEntry(entry) }, '恢复到这个版本'),
+            h('button', { class: 'wd-btn wd-btn-primary wd-btn-sm wd-hist-restore-btn', type: 'button', onClick: () => restoreEntry(entry) }, tr('modal.restoreThisRevision')),
           ))
           detailEl.appendChild(h('pre', { class: 'wd-hist-pre' }, bodyText || spec.emptyText))
         } catch (e) {
           detailEl.innerHTML = ''
-          detailEl.appendChild(h('div', { class: 'wd-err-text' }, e.message || '读取失败'))
+          detailEl.appendChild(h('div', { class: 'wd-err-text' }, e.message || tr('modal.loadFailed')))
         }
       }
       if (entries.length) {
@@ -220,7 +220,7 @@
           },
             h('div', { class: 'wd-hist-item-t' }, spec.entryTitle(entry)),
             h('div', { class: 'wd-hist-item-m' }, `${fmtTime(entry.savedAt)} · ${revisionReasonLabel(entry.reason)}` + spec.listMeta(entry)),
-            h('div', { class: 'wd-hist-item-p' }, entry.preview || '（空）'),
+            h('div', { class: 'wd-hist-item-p' }, entry.preview || tr('modal.empty')),
           ))
         }
       }
@@ -231,12 +231,12 @@
           h('div', { class: 'wd-data-sub' }, spec.subtitle),
           entries.length ? h('div', { class: 'wd-hist-cols' }, listEl, detailEl) : detailEl,
         ),
-        footer: [h('button', { class: 'wd-btn', onClick: () => closeModal() }, '知道了')],
+        footer: [h('button', { class: 'wd-btn', onClick: () => closeModal() }, tr('modal.gotIt'))],
       })
       if (entries.length) selectEntry(entries[0])
     }
 
-    function confirmDialog({ title, message, confirmText = tr('确定'), cancelText = tr('取消'), danger = false }) {
+    function confirmDialog({ title, message, confirmText = tr('modal.ok'), cancelText = tr('common.cancel'), danger = false }) {
       return new Promise(resolve => {
         let settled = false
         // `close` is false when the dialog was already popped by Esc / overlay click (onClose path).
@@ -263,7 +263,7 @@
  * 高风险操作确认：必须原样输入 expected（如项目名 / 「永久删除」）才能确认。
  * 返回 Promise<boolean>。输入不匹配时确认按钮保持禁用，避免一次回车误删。
  */
-function confirmTypedDialog({ title, message, expected, confirmText = tr('确认'), cancelText = tr('取消'), danger = true, hint = '' }) {
+function confirmTypedDialog({ title, message, expected, confirmText = tr('modal.confirm'), cancelText = tr('common.cancel'), danger = true, hint = '' }) {
   return new Promise(resolve => {
     let settled = false
     const finish = (v, close = true) => {
@@ -272,7 +272,7 @@ function confirmTypedDialog({ title, message, expected, confirmText = tr('确认
       if (close) closeModal(true)
       resolve(v)
     }
-    const input = h('input', { class: 'wd-input', placeholder: '请输入：' + expected, style: { width: '100%' } })
+    const input = h('input', { class: 'wd-input', placeholder: tr('modal.type', { expected: (expected) }), style: { width: '100%' } })
     const okBtn = h('button', { class: 'wd-btn ' + (danger ? 'wd-btn-danger' : 'wd-btn-primary'), disabled: true, onClick: () => {
       if (input.value.trim() !== expected) return
       finish(true)
@@ -286,7 +286,7 @@ function confirmTypedDialog({ title, message, expected, confirmText = tr('确认
       content: h('div', null,
         h('div', { class: 'wd-dialog-text' }, message),
         h('div', { class: 'wd-form-row', style: { marginTop: '12px' } },
-          h('label', null, '请输入「' + expected + '」以确认'),
+          h('label', null, tr('modal.typeConfirm', { expected: (expected) })),
           input,
           hint ? h('div', { class: 'wd-form-hint' }, hint) : null,
         ),
@@ -300,7 +300,7 @@ function confirmTypedDialog({ title, message, expected, confirmText = tr('确认
   })
 }
 
-function promptDialog({ title, label, placeholder = '', defaultValue = '', quick = [], multiline = true, confirmText = tr('确定'), maxLength = 0 }) {
+function promptDialog({ title, label, placeholder = '', defaultValue = '', quick = [], multiline = true, confirmText = tr('modal.ok'), maxLength = 0 }) {
       return new Promise(resolve => {
         let settled = false
         const finish = (v, close = true) => {
@@ -326,7 +326,7 @@ function promptDialog({ title, label, placeholder = '', defaultValue = '', quick
           const len = chapterTitleLen(input.value)
           const over = len > maxLength
           if (countEl) {
-            countEl.textContent = over ? `${len}/${maxLength} · 最多 ${maxLength} 字，请缩短后再保存` : `${len}/${maxLength}`
+            countEl.textContent = (over ? (tr('modal.upCharactersShortenBeforeSaving', { len: (len), maxLength: (maxLength) })) : `${len}/${maxLength}`)
             countEl.classList.toggle('is-over', over)
           }
           okBtn.disabled = over
@@ -347,7 +347,7 @@ function promptDialog({ title, label, placeholder = '', defaultValue = '', quick
             ),
           ),
           footer: [
-            h('button', { class: 'wd-btn', onClick: () => finish(null) }, tr('取消')),
+            h('button', { class: 'wd-btn', onClick: () => finish(null) }, tr('common.cancel')),
             okBtn,
           ],
         })

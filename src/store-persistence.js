@@ -1,19 +1,35 @@
 /** 项目 / 数据目录级文件访问（统一持久化边界）；业务模块不直接对数据目录调 fs、不拼路径。 */
-export function createStorePersistence(storage, notifyAfterWrite) {
+export function createStorePersistence(storage, notifyAfterWrite, resolveFolder) {
   /* ── 项目 / 数据目录文件访问（统一持久化边界） ──
    * 业务模块不直接对数据目录调 fs、不拼路径：
    * 项目内文件用 (项目 ID, 相对项目目录的路径)，数据目录级文件（回收站 / 备份 / 日志）用相对 dataDir 的路径。 */
   const PROJECT_ID_RE = /^[\w.-]+$/
-  function projectRel(id, rel = '') {
+  const validId = pid => PROJECT_ID_RE.test(pid) && pid !== '.' && pid !== '..'
+  // 项目身份认 ID，落盘目录名认可读文件夹名：ID 校验与文件夹名校验分开。
+  function folderFor(id) {
     const pid = String(id ?? '')
-    if (!PROJECT_ID_RE.test(pid) || pid === '.' || pid === '..') throw new Error('无效的项目 ID')
+    if (!validId(pid)) return ''
+    return String(resolveFolder(pid) || '')
+  }
+  function projectRel(id, rel = '') {
+    const folder = folderFor(id)
+    if (!folder) {
+      const err = new Error('项目目录不存在或已被移出')
+      err.code = 'PROJECT_DIR_MISSING'
+      err.status = 404
+      throw err
+    }
     const sub = String(rel ?? '').replace(/^\/+/, '')
-    return sub ? `projects/${pid}/${sub}` : `projects/${pid}`
+    return sub ? `projects/${folder}/${sub}` : `projects/${folder}`
   }
   const fileBlobRel = name => `files/${String(name ?? '')}`
 
   function projectDirExists(id, rel = '') {
-    const st = storage.stat(projectRel(id, rel))
+    const folder = folderFor(id)
+    if (!folder) return false
+    const sub = String(rel ?? '').replace(/^\/+/, '')
+    const relPath = sub ? `projects/${folder}/${sub}` : `projects/${folder}`
+    const st = storage.stat(relPath)
     return !!(st && st.isDir)
   }
   const projectPath = (id, rel = '') => storage.abs(projectRel(id, rel))
@@ -79,7 +95,7 @@ export function createStorePersistence(storage, notifyAfterWrite) {
   const dataDirSize = rel => storage.dirSize(rel)
 
   return {
-    projectDirExists, projectPath, projectFileExists, projectFileStat, readProjectFile, readProjectFileText,
+    projectRel, projectDirExists, projectPath, projectFileExists, projectFileStat, readProjectFile, readProjectFileText,
     readProjectJson, writeProjectFile, writeProjectJson, removeProjectFile, moveProjectFile, listProjectDir,
     listProjectTree, projectDirSize, ensureProjectDir,
     fileBlobPath, fileBlobExists, fileBlobStat, writeFileBlob, readFileBlob, readFileBlobHead, removeFileBlob,

@@ -4,7 +4,7 @@
     function openRefInLibrary(refKey) {
       const key = String(refKey || '')
       const ref = (S.data.refs || []).find(r => r && String(r.key) === key)
-      if (!ref) { toast('文献池里找不到这篇文献', 'warn'); return false }
+      if (!ref) { toast(tr('lib.detail.referenceNotFoundReferencePool'), 'warn'); return false }
       const inBoard = S.ui.mode === 'library' && S.ui.noteView === 'board'
       const book = (annotationBooks() || []).find(b => b && b.source && String(b.source.itemKey) === key) || null
       S.transient.matRefKey = key
@@ -34,8 +34,8 @@
     /** 在 ① 素材打开一篇文献的批注清单：切到「文献批注」类别，选中所属文献并锚定某条批注（锚点为空则只选文献）。 */
     function openAnnotationBookInLibrary(note, opts = {}) {
       const itemKey = String((note && note.source && note.source.itemKey) || '')
-      if (!itemKey) { toast('这条文献批注没有关联文献，无法定位', 'warn'); return false }
-      if (!(S.data.refs || []).some(r => r && String(r.key) === itemKey)) { toast('这篇文献批注所属的文献已不在项目文献池里', 'warn'); return false }
+      if (!itemKey) { toast(tr('lib.detail.thisReferenceAnnotationHasNo'), 'warn'); return false }
+      if (!(S.data.refs || []).some(r => r && String(r.key) === itemKey)) { toast(tr('lib.detail.referenceThisReferenceAnnotationIs'), 'warn'); return false }
       const inBoard = S.ui.mode === 'library' && S.ui.noteView === 'board'
       S.transient.matRefKey = itemKey
       S.transient.annoAnchor = String(opts.anchor || '')
@@ -89,16 +89,16 @@
     /** 重新同步这篇文献的批注：先对账（只读）→ 作者确认 → 写入（写前自动备份）。 */
     async function syncAnnotationBookNow(note) {
       if (!S.data.project || !note) return
-      if (projectIsArchived()) { toast('项目已归档，当前为只读；取消归档后才能同步批注', 'warn'); return }
+      if (projectIsArchived()) { toast(tr('lib.import.projectIsArchivedReadOnly2'), 'warn'); return }
       const pid = S.data.project.id
       const itemKey = (note.source && note.source.itemKey) || ''
-      if (!itemKey) { toast('这篇文献批注没有关联文献，无法与 Zotero 同步', 'warn'); return }
+      if (!itemKey) { toast(tr('lib.detail.thisReferenceAnnotationHasNo2'), 'warn'); return }
       try {
         const chk = await annoSyncCheckRequest(pid, { itemKeys: [itemKey] })
         const hit = chk && Array.isArray(chk.items) ? chk.items[0] : null
         if (!hit) {
           await reloadAnnotationBook(note.id)
-          toast('已是最新：Zotero 里的批注没有变化')
+          toast(tr('lib.detail.upDateAnnotationsZoteroHave'))
           return
         }
         const added = (hit.added || []).length
@@ -106,44 +106,44 @@
         const removed = (hit.removed || []).length
         const restored = (hit.restored || []).length
         const parts = []
-        if (added) parts.push(`新增 ${added} 条`)
-        if (changed) parts.push(`有更新 ${changed} 条`)
-        if (removed) parts.push(`Zotero 已删除 ${removed} 条`)
-        if (restored) parts.push(`恢复 ${restored} 条`)
+        if (added) parts.push(tr('lib.detail.diffAddedPart', { n: added }))
+        if (changed) parts.push(tr('lib.detail.diffUpdatedPart', { n: changed }))
+        if (removed) parts.push(tr('lib.detail.diffRemovedPart', { n: removed }))
+        if (restored) parts.push(tr('lib.detail.diffRestoredPart', { n: restored }))
         const ok = await confirmDialog({
-          title: '同步这篇文献的批注',
-          message: `Zotero 与这份文献批注有差异：${parts.join('、') || '内容有变化'}。\n\n确认后把差异写入文献批注（写前自动备份；Zotero 已删除的会先标为「Zotero 已删除」，不立即抹掉）。`,
-          confirmText: '同步',
+          title: tr('lib.detail.syncThisReferenceSAnnotations'),
+          message: (tr('lib.detail.zoteroDiffConfirmMsg', { parts: parts.join(tr('lib.ref.listSep')) || tr('lib.detail.contentChangedFallback') })),
+          confirmText: tr('lib.import.sync'),
         })
         if (!ok) return
         const res = await annoSyncApplyRequest(pid, { decisions: [{ itemKey, add: true, update: true }] })
         await reloadAnnotationBook(note.id)
         const firstErr = res && Array.isArray(res.errors) && res.errors[0]
-        if (firstErr) toast(`同步未全部完成：${firstErr.message || firstErr}`, 'err')
-        else toast(`已同步：${parts.join('、') || '已更新'}`)
+        if (firstErr) toast(tr('lib.detail.syncIncompleteToast', { err: firstErr.message || firstErr }), 'err')
+        else toast(tr('lib.detail.syncedWithPartsToast', { parts: parts.join(tr('lib.ref.listSep')) || tr('lib.detail.updatedFallback') }))
       } catch (e) {
-        toast('同步批注失败：' + ((e && e.message) || String(e)), 'err')
+        toast(tr('lib.detail.failedSyncAnnotations') + ((e && e.message) || String(e)), 'err')
       }
     }
 
     /** 清理「Zotero 已删除」的条目（这篇文献的批注保留，写前备份）。 */
     async function cleanupAnnotationBook(note) {
       if (!S.data.project || !note) return
-      if (projectIsArchived()) { toast('项目已归档，当前为只读；取消归档后才能清理', 'warn'); return }
+      if (projectIsArchived()) { toast(tr('lib.detail.projectIsArchivedReadOnly6'), 'warn'); return }
       const st = annoBookStats(note)
-      if (!st.deleted) { toast('没有可清理的已删除批注'); return }
+      if (!st.deleted) { toast(tr('lib.detail.noDeletedAnnotationsCleanUp')); return }
       const ok = await confirmDialog({
-        title: '清理已删除的批注',
-        message: `这篇文献里有 ${st.deleted} 条批注在 Zotero 里已删除。清理只从文献批注里移除这些条目（写前备份），其余批注保留。`,
-        confirmText: `清理 ${st.deleted} 条`, danger: true,
+        title: tr('lib.detail.cleanUpDeletedAnnotations'),
+        message: (tr('lib.detail.deletedAnnoCleanupMsg', { n: st.deleted })),
+        confirmText: (tr('lib.detail.cleanCountBtn', { n: st.deleted })), danger: true,
       })
       if (!ok) return
       try {
         const r = await annoBookCleanupRequest(S.data.project.id, note.id)
         await reloadAnnotationBook(note.id)
-        toast(`已清理 ${r && typeof r.removed === 'number' ? r.removed : st.deleted} 条已删除批注`)
+        toast(tr('lib.detail.cleanedDeletedToast', { n: r && typeof r.removed === 'number' ? r.removed : st.deleted }))
       } catch (e) {
-        toast('清理失败：' + ((e && e.message) || String(e)), 'err')
+        toast(tr('lib.detail.cleanupFailed') + ((e && e.message) || String(e)), 'err')
       }
     }
 

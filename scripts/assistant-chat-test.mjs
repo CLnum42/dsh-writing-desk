@@ -189,6 +189,7 @@ const fakeCtx = {
 let route = null
 const dataDir = '/tmp/wd-assistant-chat-data'
 fs.rmSync(dataDir, { recursive: true, force: true })
+fs.mkdirSync(dataDir, { recursive: true })
 for (const suffix of ['.git-settings.json', '.backup-settings.json']) fs.rmSync(dataDir + suffix, { force: true })
 plugin.apply(fakeCtx, { dataDir, zoteroMcpUrl: 'http://127.0.0.1:23120/mcp' })
 const server = http.createServer((req, res) => { route.handler(req, res) })
@@ -336,7 +337,11 @@ try {
       ],
     })
     check('对话历史：PUT 保存线程、丢弃非法 role / 空 assistant，保留来源与建议改法', saved.status === 200 && saved.json.saved === true && saved.json.messageCount === 2 && saved.json.threadCount === 1, JSON.stringify(saved.json))
-    const file = path.join(dataDir, 'projects', pid, 'ai-threads.json')
+    const pdir = fs.readdirSync(path.join(dataDir, 'projects'), { withFileTypes: true })
+      .filter(e => e.isDirectory() && !e.name.startsWith('.'))
+      .map(e => path.join(dataDir, 'projects', e.name))
+      .find(d => { try { return JSON.parse(fs.readFileSync(path.join(d, 'project.json'), 'utf8')).id === pid } catch { return false } })
+    const file = path.join(pdir, 'ai-threads.json')
     const disk = JSON.parse(fs.readFileSync(file, 'utf8'))
     check('对话历史：落盘到项目 ai-threads.json，线程键存相对作用域（chapter::ch1）', disk.schema === 1 && disk.threads.length === 1 && disk.threads[0].key === 'chapter::ch1' && !JSON.stringify(disk).includes(`"${pid}::`), JSON.stringify(disk).slice(0, 200))
     const got = await J('GET', `/projects/${pid}`)

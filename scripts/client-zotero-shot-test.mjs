@@ -4,6 +4,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { trZh } from './i18n-zh-test-util.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const fileSrc = fs.readFileSync(path.join(root, 'src', 'client', '14c-zotero-shots.js'), 'utf8')
@@ -28,7 +29,7 @@ function load({ apiImpl, ensureNoteFullImpl, currentChapter } = {}) {
   const factory = new Function(
     'S', 'api', 'toast', 'currentChapterForLink', 'ensureNoteFull', 'noteExcerptText',
     'draftTextarea', 'insertDraftText', 'insertRichEditorPlainText', 'insertRichEditorBlocks',
-    'hydrateRichMedia', 'scheduleSave', 'fetchNoteZoteroMedia', 'document', 'h',
+    'hydrateRichMedia', 'scheduleSave', 'fetchNoteZoteroMedia', 'document', 'h', 'tr',
     src,
   )
   const q = factory(
@@ -48,6 +49,7 @@ function load({ apiImpl, ensureNoteFullImpl, currentChapter } = {}) {
     () => { calls.insertRich++; return true },
     () => {},
     () => { calls.schedule++ },
+    trZh,
     async () => ({ images: [{ key: 'K1', att: 'A1', page: '5', exists: true }] }),
     { activeElement: null },
     () => ({}),

@@ -58,8 +58,8 @@
       return generateNoteAiField(noteOrId, {
         pathSuffix: '/summary',
         busyKey: 'noteSummaryBusy',
-        okToast: 'AI 摘要已生成',
-        failPrefix: '生成摘要失败：',
+        okToast: tr('lib.note.aiSummaryGenerated'),
+        failPrefix: tr('lib.note.failedGenerateSummary'),
       })
     }
 
@@ -105,7 +105,7 @@
         annoEntry: entry,
         bookTitle: (book && book.title) || '',
         kind: 'zotero-annotation',
-        title: `${work || '批注'}${page ? ` · p.${page}` : ''} · 批注`,
+        title: (tr('lib.note.annoListTitle', { work: work || tr('lib.refType.annotation'), pageSuffix: page ? ' · p.' + page : '' })),
         content: quote || comment,
         tags: Array.isArray(entry.tags) ? entry.tags : [],
         source: {
@@ -249,7 +249,7 @@
      * 自动生成的来源标题（`书名 · p.3 · 笔记`）不占主位；正文开头永远优先于 AI 摘要，摘要过期时跳过。
      */
     function noteLinkLabel(n, max = NOTE_LINK_LABEL_MAX) {
-      if (!n) return '未命名笔记'
+      if (!n) return tr('lib.note.untitledNote')
       const limit = Math.max(1, Number(max) || NOTE_LINK_LABEL_MAX)
       const plain = notePreviewPlain(n)
       // 没有用户标题也没有开头小标题：正文本身就是标题，直接按上限截取正文开头
@@ -261,10 +261,10 @@
       }
       if (!lead) {
         const shots = noteEmbeddedShotCount(n)
-        if (shots) return `［Zotero 截图 ×${shots}］`
-        if (n.kind === 'image-note') return '［图片］'
+        if (shots) return tr('lib.note.shotCountBracket', { n: shots })
+        if (n.kind === 'image-note') return tr('lib.note.image')
         const title = String(n.title || '').trim()
-        return clipNoteText(title && title !== '未命名笔记' ? title : '', limit) || '未命名笔记'
+        return clipNoteText(title && title !== '未命名笔记' ? title : '', limit) || tr('lib.note.untitledNote')
       }
       lead = clipNoteText(lead, limit)
       if (lead.length >= limit) return lead
@@ -306,16 +306,16 @@
 
     /** 卡片的「内容主行」：用户标题 > AI 摘要 > 正文首句；自动生成的来源标题不再占主位。 */
     function noteCardLead(n, max = 90) {
-      if (!n) return '未命名笔记'
+      if (!n) return tr('lib.note.untitledNote')
       if (noteHasUserTitle(n)) return clipNoteText(n.title, max)
       const ai = noteAiSummaryText(n)
       if (ai) return clipNoteText(ai, max)
       const plain = notePreviewPlain(n)
       if (plain) return noteFirstSentence(plain, max)
       const shots = noteEmbeddedShotCount(n)
-      if (shots) return `［Zotero 截图 ×${shots}］`
-      if (n.kind === 'image-note') return '［图片］'
-      return '（空笔记）'
+      if (shots) return tr('lib.note.shotCountBracket', { n: shots })
+      if (n.kind === 'image-note') return tr('lib.note.image')
+      return tr('lib.note.emptyNote')
     }
 
     /** 卡片第二行正文预览：只有主行是用户标题 / AI 摘要时才需要，避免和主行重复。 */
@@ -331,18 +331,18 @@
       const kind = src.kind || ''
       if (src.itemKey) {
         const ref = (S.data.refs || []).find(r => r.key === src.itemKey)
-        const title = (ref && (ref.shortTitle || ref.title)) || `条目 ${src.itemKey}`
+        const title = (ref && (ref.shortTitle || ref.title)) || tr('lib.material.itemKeyLabel', { key: src.itemKey })
         const page = Number(src.page)
         return Number.isFinite(page) && page > 0 ? `${title} · p.${page}` : title
       }
       if (kind === 'file-block') {
-        const base = noteBaseName(src.fileName) || '文件'
+        const base = noteBaseName(src.fileName) || tr('lib.file.file')
         const lastHeading = src.heading ? String(src.heading).split('›').pop().trim() : ''
-        const tag = lastHeading || (Number.isFinite(Number(src.blockIndex)) ? `段 ${src.blockIndex}` : '')
+        const tag = lastHeading || (Number.isFinite(Number(src.blockIndex)) ? tr('lib.note.blockIndexLabel', { index: src.blockIndex }) : '')
         return tag ? `${base} · ${tag}` : base
       }
       if (src.fileName) return noteBaseName(src.fileName)
-      if (kind === 'zotero-annotation' || kind === 'zotero-note') return `条目 ${src.itemKey || ''}`.trim()
+      if (kind === 'zotero-annotation' || kind === 'zotero-note') return tr('lib.material.itemKeyLabel', { key: src.itemKey || '' }).trim()
       return ''
     }
 
@@ -408,7 +408,7 @@
         }
         return null
       }).catch(e => {
-        toast('读取笔记全文失败：' + e.message, 'err')
+        toast(tr('lib.note.failedReadNoteFullText') + e.message, 'err')
         return null
       }).finally(() => {
         try { S.cache.noteFullPending.delete(noteId) } catch { /* ignore */ }

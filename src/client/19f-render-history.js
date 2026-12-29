@@ -37,7 +37,7 @@
     function toggleVersionPick(id, on) {
       const picks = (S.transient.versionPicks || []).filter(x => x !== id)
       if (on) {
-        if (picks.length >= 2) toast('最多选两个版本进行比对', 'warn')
+        if (picks.length >= 2) toast(tr('version.selectMostTwoVersionsCompare'), 'warn')
         else picks.push(id)
       }
       S.transient.versionPicks = picks
@@ -54,11 +54,11 @@
     function renderHistoryDrawer() {
       if (!S.ui.historyOpen || !S.data.project) return null
       return h('div', { class: 'wd-drawer-wrap', onMousedown: e => { if (e.target === e.currentTarget) toggleHistory(false) } },
-        h('aside', { class: 'wd-drawer', role: 'dialog', 'aria-modal': 'true', 'aria-label': '提交历史' },
+        h('aside', { class: 'wd-drawer', role: 'dialog', 'aria-modal': 'true', 'aria-label': tr('shell.historyAria') },
           h('div', { class: 'wd-drawer-head' },
-            h('span', { class: 'wd-mat-title' }, '提交历史'),
+            h('span', { class: 'wd-mat-title' }, tr('shell.historyAria')),
             h('span', { class: 'grow' }),
-            h('button', { class: 'wd-iconbtn', title: '关闭', 'aria-label': '关闭提交历史', onClick: () => toggleHistory(false) }, ic('close', 13)),
+            h('button', { class: 'wd-iconbtn', title: tr('modal.close'), 'aria-label': tr('version.closeCommitHistory'), onClick: () => toggleHistory(false) }, ic('close', 13)),
           ),
           h('div', { class: 'wd-drawer-body', 'data-region': 'history' }, renderVersionsTab()),
         ),
@@ -87,43 +87,45 @@
             h('button', { class: 'wd-btn wd-btn-sm wd-btn-primary wd-commit-btn', disabled: !commitReady, title: commitButtonTitle(commitReady), onClick: () => openCommitDialog() }, ic('check', 13), h('span', { class: 'wd-commit-btn-label' }, commitButtonLabel(commitReady))),
           ),
           h('span', { class: 'grow', style: { flex: 1 } }),
-          h('div', { class: 'wd-seg', role: 'group', 'aria-label': '版本筛选' }, chip('all', '全部', all.length), chip('commit', '提交', commits.length), chip('auto', '自动', auto.length), chip('ai', 'AI', ai.length)),
+          h('div', { class: 'wd-seg', role: 'group', 'aria-label': tr('version.versionFilter') }, chip('all', tr('lib.material.all'), all.length), chip('commit', tr('settings.commit'), commits.length), chip('auto', tr('modal.auto'), auto.length), chip('ai', 'AI', ai.length)),
         ),
         picks.length
           ? h('div', { class: 'wd-import-bar', style: { display: 'flex', alignItems: 'center', gap: '6px', padding: '6px 10px' } },
-              h('span', { style: { flex: 1 } }, picks.length === 2 ? '已选 2 个版本' : '再选一个版本进行比对'),
-              picks.length === 2 ? h('button', { class: 'wd-btn wd-btn-sm wd-btn-primary', onClick: comparePickedVersions }, '互相比对') : null,
-              h('button', { class: 'wd-btn wd-btn-sm', onClick: () => { S.transient.versionPicks = []; refreshRegions(['history']) } }, '清除'),
+              h('span', { style: { flex: 1 } }, picks.length === 2 ? String(tr('version.versionsSelected', { n: 2 })) : String(tr('version.selectAnotherVersionCompare'))),
+              picks.length === 2 ? h('button', { class: 'wd-btn wd-btn-sm wd-btn-primary', onClick: comparePickedVersions }, tr('version.compareEachOther')) : null,
+              h('button', { class: 'wd-btn wd-btn-sm', onClick: () => { S.transient.versionPicks = []; refreshRegions(['history']) } }, tr('version.clear')),
             )
           : null,
         h('div', { class: 'wd-left-list wd-scroll', 'data-scroll-key': 'list-versions' },
           list.length
-            ? list.map(v => h('div', { class: 'wd-listitem', onClick: () => openVersionCompare(v.id) },
+            ? list.map(v => {
+                const versionLabelText = String(translateText(v.label || tr('version.untitledVersion')))
+                return h('div', { class: 'wd-listitem', onClick: () => openVersionCompare(v.id) },
                 h('div', { class: 't', style: { display: 'flex', alignItems: 'center', gap: '6px' } },
                   h('input', {
                     type: 'checkbox',
                     checked: picks.includes(v.id),
-                    title: '选为比对（最多两个）',
-                    'aria-label': `把「${v.label || '未命名版本'}」选为比对`,
+                    title: tr('version.selectComparisonUpTwo'),
+                    'aria-label': (tr('version.selectComparison', { versionLabelText: (versionLabelText) })),
                     onClick: e => e.stopPropagation(),
                     onChange: e => toggleVersionPick(v.id, e.target.checked),
                   }),
-                  h('span', { class: 'wd-vhist-name' }, v.label || '未命名版本'),
+                  h('span', { class: 'wd-vhist-name' }, versionLabelText),
                   h('button', {
-                    type: 'button', class: 'wd-iconbtn wd-vhist-edit', title: '重命名 / 写备注',
-                    'aria-label': `重命名或写备注：${v.label || '未命名版本'}`,
+                    type: 'button', class: 'wd-iconbtn wd-vhist-edit', title: tr('version.renameEditNotes'),
+                    'aria-label': (tr('version.renameAddNote', { versionLabelText: (versionLabelText) })),
                     onClick: e => { if (e && typeof e.stopPropagation === 'function') e.stopPropagation(); openVersionMetaDialog(v) },
                   }, ic('pen', 12)),
                 ),
                 h('div', { class: 's' },
                   h('span', null, fmtTime(v.createdAt)),
-                  h('span', { class: 'wd-badge' }, `${v.wordCount || 0} 字`),
-                  isAiVersion(v) ? h('span', { class: 'wd-badge wd-badge-accent', title: 'AI 写入前自动保存的快照' }, 'AI') : isAutoVersion(v) ? h('span', { class: 'wd-badge wd-badge-warn' }, '自动') : (v.reason === 'commit' ? h('span', { class: 'wd-badge wd-badge-accent' }, '提交') : h('span', { class: 'wd-badge' }, '手动')),
+                  h('span', { class: 'wd-badge' }, (tr('version.words', { wordCount: (v.wordCount || 0) }))),
+                  isAiVersion(v) ? h('span', { class: 'wd-badge wd-badge-accent', title: tr('version.snapshotSavedAutomaticallyBeforeAI') }, 'AI') : isAutoVersion(v) ? h('span', { class: 'wd-badge wd-badge-warn' }, tr('modal.auto')) : (v.reason === 'commit' ? h('span', { class: 'wd-badge wd-badge-accent' }, tr('settings.commit')) : h('span', { class: 'wd-badge' }, tr('version.manual2'))),
                 ),
-                h('div', { class: 'x' }, `${v.writtenCount ?? '—'}/${v.chapterCount ?? '—'} 节有内容 · 点击与当前内容对比 / 恢复`),
+                h('div', { class: 'x' }, tr('version.bodyCoverageLine', { written: v.writtenCount ?? '—', total: v.chapterCount ?? '—' })),
                 v.note ? h('div', { class: 'wd-vhist-note', title: v.note }, v.note) : null,
-              ))
-            : all.length ? emptyState({ icon: 'search', title: '该筛选条件下没有版本。' }) : emptyState({ icon: 'history', title: '还没有提交历史', hint: '写完后点「版本提交」保存整书版本，可随时对比或恢复。' }),
+              ) })
+            : all.length ? emptyState({ icon: 'search', title: tr('version.noVersionsUnderThisFilter') }) : emptyState({ icon: 'history', title: tr('version.noCommitHistoryYet'), hint: tr('version.afterWritingClickCommitVersion') }),
         ),
       )
     }

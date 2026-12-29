@@ -9,11 +9,9 @@
  *  - src/open.js         opening targets in Zotero or the default app
  *  - src/zotero-sync.js  Zotero collection / annotation import
  */
-import os from 'node:os'
 import path from 'node:path'
-import { createStore } from './src/store.js'
 import { ZoteroClient } from './src/zotero.js'
-import { createHandlers } from './src/api/index.js'
+import { createApp } from './src/app.js'
 import { API_PREFIX, dispatch } from './src/router.js'
 import { str } from './src/util.js'
 import { config as appConfig } from './src/config.js'
@@ -21,18 +19,15 @@ import { config as appConfig } from './src/config.js'
 export const name = 'dsh-writing-desk'
 export const inject = []
 
-function resolveDataDir() {
-  // Dev override (used by the isolated verification data dir); normally unset.
-  return appConfig.dataDir || path.join(os.homedir(), '.dsh', 'writing-desk')
-}
-
 export function apply(ctx, config = {}) {
-  const dataDir = str(config.dataDir) || resolveDataDir()
-  const store = createStore(dataDir)
+  // 数据目录解析统一在 src/data-location.js：环境变量 → 插件配置 → 指针文件 → 默认位置。
   const zotero = new ZoteroClient(str(config.zoteroMcpUrl) || undefined)
-  const app = createHandlers(ctx, store, zotero)
-  const timingLog = appConfig.debugTiming ? path.join(dataDir, 'timings.log') : null
-  const handler = (req, res) => dispatch(app, req, res, timingLog)
+  const app = createApp(ctx, zotero, { pluginConfigDataDir: str(config.dataDir) })
+  const handler = (req, res) => {
+    const dir = app.currentDataDir()
+    const timingLog = appConfig.debugTiming && dir ? path.join(dir, 'timings.log') : null
+    return dispatch(app, req, res, timingLog)
+  }
 
   // 插件卸载 / 重载：摘掉写入钩子、停掉自动备份与 Git 自动同步的定时器，避免卸载后仍写数据或起子进程。
   ctx.effect(() => () => {

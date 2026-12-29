@@ -17,7 +17,7 @@
         for (const n of (Array.isArray(nodes) ? nodes : [])) {
           if (!n || !n.id) continue
           order.set(n.id, i++)
-          titles.set(n.id, n.title || '未命名章节')
+          titles.set(n.id, n.title || tr('lib.material.untitledSection'))
           walk(n.children)
         }
       }
@@ -27,17 +27,17 @@
 
     function revisionChecklistAcademicItem(it) {
       const rec = revisionRecordOfAcademic(it)
-      return { ...rec, stale: false, live: true, status: rec.status, sourceLabel: (typeof REVISION_SOURCE_LABELS === 'object' && REVISION_SOURCE_LABELS.academic) || '规范检查', displayQuote: String(it.location || it.chapterTitle || ''), issue: it }
+      return { ...rec, stale: false, live: true, status: rec.status, sourceLabel: tr('review.sourceAcademic'), displayQuote: String(it.location || it.chapterTitle || ''), issue: it }
     }
 
     function revisionChecklistLintItem(it) {
       const rec = revisionRecordOfLint(it)
-      return { ...rec, stale: false, live: true, status: rec.status, sourceLabel: (typeof REVISION_SOURCE_LABELS === 'object' && REVISION_SOURCE_LABELS['text-lint']) || '文字体检', displayQuote: String(it.quote || it.match || ''), issue: it }
+      return { ...rec, stale: false, live: true, status: rec.status, sourceLabel: tr('review.sourceTextLint'), displayQuote: String(it.quote || it.match || ''), issue: it }
     }
 
     function revisionChecklistCitationItem(it) {
       const rec = revisionRecordOfCitation(it)
-      return { ...rec, stale: false, live: true, status: rec.status, sourceLabel: (typeof REVISION_SOURCE_LABELS === 'object' && REVISION_SOURCE_LABELS.citation) || '引用检查', displayQuote: '', issue: it }
+      return { ...rec, stale: false, live: true, status: rec.status, sourceLabel: tr('review.sourceCitation'), displayQuote: '', issue: it }
     }
 
     function revisionChecklistBuild() {
@@ -70,7 +70,7 @@
           stale: true,
           live: false,
           status: rec.status === 'resolved' ? 'resolved' : 'ignored',
-          sourceLabel: (typeof REVISION_SOURCE_LABELS === 'object' && REVISION_SOURCE_LABELS[rec.source]) || '检查',
+          sourceLabel: rec.source === 'text-lint' ? tr('review.sourceTextLint') : rec.source === 'citation' ? tr('review.sourceCitation') : tr('review.sourceAcademic'),
           displayQuote: rec.quote || '',
           issue: null,
         })
@@ -117,7 +117,7 @@
     function revisionItemLocate(it) {
       if (!it) return
       if (it.stale) {
-        if (!revisionJumpChapter(it.chapterId)) { dismissChecksUi(); toast('这条记录的章节已不存在，可直接移出清单') }
+        if (!revisionJumpChapter(it.chapterId)) { dismissChecksUi(); toast(tr('review.sectionThisRecordNoLonger')) }
         return
       }
       if (it.source === 'text-lint' && it.issue) { try { jumpToTextLintIssue(it.issue) } catch { /* ignore */ } return }
@@ -138,18 +138,18 @@
         } catch { /* ignore */ }
         return
       }
-      if (!revisionJumpChapter(it.chapterId)) toast('这条记录没有可定位的章节')
+      if (!revisionJumpChapter(it.chapterId)) toast(tr('review.thisRecordHasNoLocatable'))
     }
 
     function revisionStatusSelect(it, opts = {}) {
       const cur = it.status || 'pending'
       const sel = h('select', {
-        class: 'wd-rev-status-sel is-' + cur, 'aria-label': '修订状态：' + (it.title || ''),
+        class: 'wd-rev-status-sel is-' + cur, 'aria-label': tr('review.revisionStatus'),
         dataset: { revStatusSelect: '1', fingerprint: it.fingerprint },
       },
-        h('option', { value: 'pending' }, '未处理'),
-        h('option', { value: 'ignored' }, '已忽略'),
-        h('option', { value: 'resolved' }, '已解决'),
+        h('option', { value: 'pending' }, tr('review.open')),
+        h('option', { value: 'ignored' }, tr('review.ignored')),
+        h('option', { value: 'resolved' }, tr('review.resolved')),
       )
       sel.value = cur
       sel.addEventListener('click', e => { if (e && e.stopPropagation) e.stopPropagation() })
@@ -170,7 +170,7 @@
 
     function revisionStaleRemoveBtn(it, opts = {}) {
       const b = h('button', {
-        type: 'button', class: 'wd-linkbtn wd-rev-remove', title: '已核对原文变化，把这条旧记录移出修订清单',
+        type: 'button', class: 'wd-linkbtn wd-rev-remove', title: tr('review.verifiedSourceChangesRemovedThis'),
         onClick: e => {
           if (e && e.stopPropagation) e.stopPropagation()
           b.disabled = true
@@ -181,32 +181,47 @@
             },
           }).then(ok => { if (!ok) b.disabled = false })
         },
-      }, '移出清单')
+      }, tr('review.removeList'))
       return b
     }
 
     function revisionSevBadge(sev) {
-      const label = (typeof REVISION_SEVERITY_LABELS === 'object' && REVISION_SEVERITY_LABELS[sev]) || '提示'
+      const label = sev === 'block' ? tr('review.sevBlock') : sev === 'warn' ? tr('review.sevWarn') : tr('review.hint')
       return h('span', { class: 'wd-rev-sev is-' + (sev || 'info'), title: label, 'aria-label': label }, sev === 'block' ? '!' : sev === 'warn' ? '▲' : 'i')
+    }
+
+    function revisionCategoryDisplayLabel(it) {
+      const cat = String((it && it.category) || '')
+      if (cat.indexOf('academic.') === 0) {
+        const group = cat.slice(9)
+        const labels = { structure: tr('review.groupStructure'), citations: tr('review.groupCitations'), format: tr('review.groupFormat'), language: tr('review.groupLanguage'), submission: tr('review.groupSubmission') }
+        return labels[group] || (it.categoryLabel || '')
+      }
+      if (cat.indexOf('lint.') === 0) {
+        const sub = cat.slice(5)
+        return sub === 'terminology' ? tr('review.catTerminology') : sub === 'punctuation' ? tr('review.catPunctuation') : sub === 'typo' ? tr('review.catTypo') : tr('review.textLint')
+      }
+      if (cat === 'citation') return tr('review.sourceCitation')
+      return (it && it.categoryLabel) || ''
     }
 
     function revisionChecklistRow(it, opts = {}) {
       const compact = !!opts.compact
-      const metaParts = [it.sourceLabel || '', it.chapterTitle || '', it.categoryLabel || ''].filter(Boolean)
+      const metaParts = [it.sourceLabel || '', it.chapterTitle || '', revisionCategoryDisplayLabel(it)].filter(Boolean)
       const main = h('button', {
         type: 'button', class: 'wd-rev-main',
         dataset: { revLocate: '1', fingerprint: it.fingerprint },
-        title: it.stale ? '原文已变，原定位失效；点击去对应章节复核' : '定位到这条问题所在章节',
+        title: it.stale ? tr('review.sourceChangedOriginalLocationIs') : tr('review.locateSectionContainingThisIssue'),
         onClick: e => { if (e && e.stopPropagation) e.stopPropagation(); revisionItemLocate(it) },
       },
-        h('span', { class: 'wd-rev-title' }, it.title || '检查提示'),
+        h('span', { class: 'wd-rev-title' }, it.title || tr('review.checkNotice')),
         metaParts.length ? h('span', { class: 'wd-rev-meta' }, metaParts.join(' · ')) : null,
         !compact && it.detail ? h('span', { class: 'wd-rev-detail' }, it.detail) : null,
-        !compact && it.displayQuote ? h('span', { class: 'wd-rev-quote' }, it.stale ? `原记录：${String(it.displayQuote).slice(0, 120)}` : String(it.displayQuote).slice(0, 120)) : null,
+        !compact && it.displayQuote ? h('span', { class: 'wd-rev-quote' }, (it.stale ? (tr('review.original', { v: (String(it.displayQuote).slice(0, 120)) })) : String(it.displayQuote).slice(0, 120))) : null,
       )
       const right = it.stale
         ? h('div', { class: 'wd-rev-right' },
-            h('span', { class: 'wd-rev-stale-tag', title: '正文变化导致原定位失效；请复核后移出清单' }, '原文已变，待复核'),
+            h('span', { class: 'wd-rev-stale-tag', title: tr('review.changesBodyInvalidatedOriginalLocation') }, tr('review.textChangedReview')),
             revisionStaleRemoveBtn(it, opts))
         : h('div', { class: 'wd-rev-right' }, revisionStatusSelect(it, opts))
       return h('div', {
@@ -224,23 +239,23 @@
       const active = revisionChecklistActiveItems(built)
       const head = h('div', { class: 'wd-side-section-h wd-rev-head' },
         ic('check', 12),
-        h('span', null, '修订清单'),
-        h('span', { class: 'wd-side-count' + (counts.remaining ? ' is-warn' : ''), title: '未处理 + 原文已变待复核' }, String(counts.remaining)),
+        h('span', null, tr('review.revisionList')),
+        h('span', { class: 'wd-side-count' + (counts.remaining ? ' is-warn' : ''), title: tr('review.unhandledSourceChangedNeedsReview') }, String(counts.remaining)),
         h('span', { class: 'grow' }),
-        h('button', { class: 'wd-linkbtn', type: 'button', title: '打开修订清单，按章节 / 类别 / 严重度筛选并逐条处理', onClick: () => openRevisionChecklistModal() }, '查看全部'),
+        h('button', { class: 'wd-linkbtn', type: 'button', title: tr('review.openRevisionListFilterSection'), onClick: () => openRevisionChecklistModal() }, tr('review.viewAll')),
       )
-      const summaryLine = `未处理 ${counts.pending} · 待复核 ${counts.stale} · 已忽略 ${counts.ignored} · 已解决 ${counts.resolved}`
-      const kids = [head, h('div', { class: 'wd-rev-summary', title: '待复核条目会留在「剩余」里，避免正文变化后旧状态静默失效' }, summaryLine)]
-      if (built.lintLoading && built.missingLint) kids.push(h('div', { class: 'wd-lint-hint' }, '正在补全本机文字体检…'))
+      const summaryLine = tr('review.pendingRecheckIgnoredResolved', { pending: (counts.pending), stale: (counts.stale), ignored: (counts.ignored), resolved: (counts.resolved) })
+      const kids = [head, h('div', { class: 'wd-rev-summary', title: tr('review.itemsNeedingReviewStayRemaining') }, summaryLine)]
+      if (built.lintLoading && built.missingLint) kids.push(h('div', { class: 'wd-lint-hint' }, tr('review.completingLocalTextLint')))
       if (!active.length) {
-        kids.push(h('div', { class: 'wd-side-ok' }, ic('check', 12), h('span', null, items.length ? '当前没有待处理修订（已忽略 / 已解决条目可在「查看全部」中恢复）' : '当前检查没有需要处理的修订')))
+        kids.push(h('div', { class: 'wd-side-ok' }, ic('check', 12), h('span', null, items.length ? tr('review.noPendingRevisionsIgnoredResolved') : tr('review.noRevisionsHandleCurrentCheck'))))
       } else {
         const top = active.slice(0, 4)
         kids.push(h('div', { class: 'wd-rev-list' }, top.map(it => revisionChecklistRow(it, { compact: true, onChanged: () => { /* 由 statusSelect 内部统一刷新 */ } }))))
         if (active.length > top.length) {
           kids.push(h('div', { class: 'wd-rev-more' },
-            h('button', { class: 'wd-linkbtn', type: 'button', onClick: () => openRevisionChecklistModal() }, `查看全部 ${active.length} 条`),
-            h('span', { class: 'wd-rev-more-hint' }, `规范 / 体检 / 引用 · 已忽略 ${counts.ignored} · 已解决 ${counts.resolved}`),
+            h('button', { class: 'wd-linkbtn', type: 'button', onClick: () => openRevisionChecklistModal() }, tr('review.viewAllCount', { n: active.length })),
+            h('span', { class: 'wd-rev-more-hint' }, tr('review.summaryIgnoredResolved', { ignored: counts.ignored, resolved: counts.resolved })),
           ))
         }
       }
@@ -254,9 +269,9 @@
       const { order, titles } = revisionChapterIndex()
       for (const it of items) {
         const cid = it.chapterId || ''
-        if (!chapters.has(cid)) chapters.set(cid, it.chapterTitle || titles.get(cid) || (cid ? cid : '全书 / 项目级'))
-        if (it.category) categories.set(it.category, it.categoryLabel || it.category)
-        if (it.severity) severities.set(it.severity, (typeof REVISION_SEVERITY_LABELS === 'object' && REVISION_SEVERITY_LABELS[it.severity]) || it.severity)
+        if (!chapters.has(cid)) chapters.set(cid, it.chapterTitle || titles.get(cid) || (cid ? cid : tr('review.wholeBookProjectLevel')))
+        if (it.category) categories.set(it.category, revisionCategoryDisplayLabel(it))
+        if (it.severity) severities.set(it.severity, it.severity === 'block' ? tr('review.sevBlock') : it.severity === 'warn' ? tr('review.sevWarn') : tr('review.hint'))
       }
       const byOrder = entries => entries.sort((a, b) => {
         const ao = order.has(a[0]) ? order.get(a[0]) : (a[0] ? 9998 : 9999)
@@ -298,56 +313,56 @@
           s.addEventListener('change', () => { onChange(s.value); filters.page = 1; paint() })
           return h('label', { class: 'wd-rev-filter-field' }, h('span', null, label), s)
         }
-        const chapterEntries = [['', '全部章节'], ...opts.chapters]
-        const catEntries = [['', '全部类别'], ...opts.categories]
-        const sevEntries = [['', '全部严重度'], ...opts.severities]
-        const statusEntries = [['all', '全部状态'], ['pending', '未处理'], ['ignored', '已忽略'], ['resolved', '已解决'], ['stale', '待复核']]
+        const chapterEntries = [['', tr('board.allSections')], ...opts.chapters]
+        const catEntries = [['', tr('review.allCategories')], ...opts.categories]
+        const sevEntries = [['', tr('review.allSeverities')], ...opts.severities]
+        const statusEntries = [['all', tr('review.allStatuses')], ['pending', tr('review.open')], ['ignored', tr('review.ignored')], ['resolved', tr('review.resolved')], ['stale', tr('review.needsReview')]]
         const onlyChk = h('input', { type: 'checkbox', checked: filters.onlyPending, dataset: { revOnlyPending: '1' } })
         onlyChk.addEventListener('change', () => { filters.onlyPending = !!onlyChk.checked; if (onlyChk.checked) { filters.status = 'all' } filters.page = 1; paint() })
         const filtersRow = h('div', { class: 'wd-rev-filters' },
-          select('章节', filters.chapterId, chapterEntries, v => { filters.chapterId = v }),
-          select('类别', filters.category, catEntries, v => { filters.category = v }),
-          select('严重度', filters.severity, sevEntries, v => { filters.severity = v }),
-          select('状态', filters.status, statusEntries, v => { filters.status = v; filters.onlyPending = false }),
-          h('label', { class: 'wd-rev-only' }, onlyChk, ' 只看未处理'),
+          select(tr('nav.stepChapter'), filters.chapterId, chapterEntries, v => { filters.chapterId = v }),
+          select(tr('review.category'), filters.category, catEntries, v => { filters.category = v }),
+          select(tr('review.severity'), filters.severity, sevEntries, v => { filters.severity = v }),
+          select(tr('review.status'), filters.status, statusEntries, v => { filters.status = v; filters.onlyPending = false }),
+          h('label', { class: 'wd-rev-only' }, onlyChk, tr('review.unprocessedOnly')),
         )
         const summary = h('div', { class: 'wd-rev-modal-sum' },
-          h('span', null, `剩余 ${counts.remaining}（未处理 ${counts.pending} + 待复核 ${counts.stale}）`),
+          h('span', null, tr('review.remainingBreakdown', { remaining: counts.remaining, pending: counts.pending, stale: counts.stale })),
           h('span', { class: 'wd-rev-modal-sep' }, '·'),
-          h('span', null, `已忽略 ${counts.ignored} · 已解决 ${counts.resolved}`),
+          h('span', null, tr('review.ignoredResolvedCounts', { ignored: counts.ignored, resolved: counts.resolved })),
           h('span', { class: 'grow' }),
-          h('span', { class: 'wd-form-hint' }, filters.onlyPending ? '只看未处理（含待复核）' : `显示 ${list.length} / ${all.length} 条`),
+          h('span', { class: 'wd-form-hint' }, (filters.onlyPending ? (tr('review.unprocessedOnlyIncludingNeedsReview')) : (tr('review.showing', { v: (list.length), v2: (all.length) })))),
         )
         let bodyEl
         if (!all.length) {
-          bodyEl = h('div', { class: 'wd-side-ok wd-rev-empty' }, ic('check', 12), h('span', null, built.lintLoading ? '正在补全本机文字体检…' : '当前检查没有需要处理的修订'))
+          bodyEl = h('div', { class: 'wd-side-ok wd-rev-empty' }, ic('check', 12), h('span', null, built.lintLoading ? tr('review.completingLocalTextLint') : tr('review.noRevisionsHandleCurrentCheck')))
         } else if (!list.length) {
-          bodyEl = h('div', { class: 'wd-side-ok wd-rev-empty' }, ic('check', 12), h('span', null, '当前筛选下没有条目'))
+          bodyEl = h('div', { class: 'wd-side-ok wd-rev-empty' }, ic('check', 12), h('span', null, tr('review.noItemsUnderCurrentFilter')))
         } else {
           bodyEl = h('div', { class: 'wd-rev-modal-list' },
             pageItems.map(it => revisionChecklistRow(it, { onChanged: () => { paint(); refreshChecksSurface(); try { refreshInlineLintMarksForEditors() } catch { /* ignore */ } } })))
         }
         const pager = list.length > REVISION_PAGE_SIZE
           ? h('div', { class: 'wd-rev-pager' },
-              h('button', { class: 'wd-btn wd-btn-sm', type: 'button', disabled: filters.page <= 1, onClick: () => { filters.page--; paint() } }, '上一页'),
-              h('span', { class: 'wd-form-hint' }, `第 ${filters.page} / ${pages} 页`),
-              h('button', { class: 'wd-btn wd-btn-sm', type: 'button', disabled: filters.page >= pages, onClick: () => { filters.page++; paint() } }, '下一页'))
+              h('button', { class: 'wd-btn wd-btn-sm', type: 'button', disabled: filters.page <= 1, onClick: () => { filters.page--; paint() } }, tr('review.previousPage')),
+              h('span', { class: 'wd-form-hint' }, tr('review.pageOf', { page: filters.page, pages })),
+              h('button', { class: 'wd-btn wd-btn-sm', type: 'button', disabled: filters.page >= pages, onClick: () => { filters.page++; paint() } }, tr('review.nextPage')))
           : null
         box.replaceChildren(
           h('div', { class: 'wd-rev-modal-inner' },
-            h('div', { class: 'wd-form-hint', style: { marginBottom: '8px' } }, '汇总规范检查、本机文字体检与引用检查；状态随项目保存。正文变化后找不到原定位的条目会标「原文已变，待复核」。不调用 AI，不自动改稿。'),
+            h('div', { class: 'wd-form-hint', style: { marginBottom: '8px' } }, tr('review.summarizesConventionChecksLocalText')),
             summary, filtersRow, bodyEl, pager))
       }
       paint()
       showModal({
-        title: '修订清单',
+        title: tr('review.revisionList'),
         width: 920,
         content: box,
         footer: [
-          h('button', { class: 'wd-btn', type: 'button', onClick: () => { openTerminologyModal(); } }, '管理统一用词…'),
+          h('button', { class: 'wd-btn', type: 'button', onClick: () => { openTerminologyModal(); } }, tr('review.managePreferredTerms')),
           h('span', { class: 'grow' }),
-          h('button', { class: 'wd-btn', type: 'button', onClick: () => { runTextLint(); paint(); refreshChecksSurface(); try { refreshInlineLintMarksForEditors() } catch { /* ignore */ } } }, ic('refresh', 13), '重新体检'),
-          h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '知道了'),
+          h('button', { class: 'wd-btn', type: 'button', onClick: () => { runTextLint(); paint(); refreshChecksSurface(); try { refreshInlineLintMarksForEditors() } catch { /* ignore */ } } }, ic('refresh', 13), tr('review.recheck')),
+          h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, tr('modal.gotIt')),
         ],
       })
     }

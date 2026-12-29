@@ -16,6 +16,7 @@ import { deleteProjectEmbedding, loadProjectIndex } from '../src/embedding.js'
 import { applyWritingAi } from '../src/writing-ai-apply.js'
 import { createHistoryService } from '../src/history.js'
 import { makeChapter } from '../src/outline.js'
+import { runtimeDirFor } from '../src/data-location-fs.js'
 
 process.env.WRITING_DESK_ZOTERO_LOCAL_URL = 'http://127.0.0.1:1'
 let passed = 0
@@ -35,15 +36,12 @@ async function waitFor(cond, timeoutMs = 3000) {
 const root = '/tmp/wd-data-reliability-test'
 fs.rmSync(root, { recursive: true, force: true })
 fs.mkdirSync(root, { recursive: true })
+process.env.WRITING_DESK_RUNTIME_DIR = path.join(root, 'runtime')
 
 function freshDir(name) {
   const dir = path.join(root, name)
   fs.rmSync(dir, { recursive: true, force: true })
-  fs.rmSync(`${dir}.write.lock`, { force: true })
-  fs.rmSync(`${dir}.locks`, { recursive: true, force: true })
-  fs.rmSync(`${dir}.uploads`, { recursive: true, force: true })
-  fs.rmSync(`${dir}.derived-state`, { recursive: true, force: true })
-  fs.rmSync(`${dir}.backup-settings.json`, { force: true })
+  fs.rmSync(runtimeDirFor(dir), { recursive: true, force: true })
   return dir
 }
 function newStore(dir) { return createStore(dir) }
@@ -65,10 +63,10 @@ function mustWritable(store) {
   const s1 = newStore(dir)
   const s2 = newStore(dir)
   addProject(s1, 'p1')
-  const lockPath = `${dir}.write.lock`
+  const lockPath = path.join(runtimeDirFor(dir), 'write.lock')
   let firstDone = false
   const first = withFileLock(lockPath, async () => { await sleep(80); firstDone = true })
-  await sleep(10)
+  await waitFor(() => { try { return !!JSON.parse(fs.readFileSync(lockPath, 'utf8')).token } catch { return false } })
   const started = Date.now()
   const second = s2.withProject('p1', () => { s2.touchProject('p1'); return true })
   const secondResult = await second
@@ -163,7 +161,8 @@ function mustWritable(store) {
   const rec = files.find(f => uploaded && uploaded.file && f.id === uploaded.file.id)
   const blobOk = !!(rec && store.fileBlobExists('p1', rec.storedName || rec.id))
   check('BE-3 恢复期间的上传在锁内提交到恢复后的项目，blob 存在', !!rec && blobOk, { files: files.length, blobOk })
-  const stages = fs.existsSync(`${dir}.uploads`) ? fs.readdirSync(`${dir}.uploads`) : []
+  const uploadsDir = path.join(runtimeDirFor(dir), 'uploads')
+  const stages = fs.existsSync(uploadsDir) ? fs.readdirSync(uploadsDir) : []
   check('BE-3 上传完成后清理暂存文件', stages.length === 0, stages)
 }
 
@@ -324,11 +323,13 @@ function mustWritable(store) {
   store.saveOutline('p1', [c1, c2])
   store.saveChapterContent('p1', 'c1', { draft: '第一章原文。' })
   store.saveChapterContent('p1', 'c2', { draft: '第二章原文。' })
-  const chaptersDir = path.join(dir, 'projects', 'p1', 'chapters')
+  const chaptersDir = store.projectPath('p1', 'chapters')
+  const outlineRel = store.projectRel('p1', 'outline.json')
+  const outlineBase = outlineRel.split('/').pop()
   const origRename = fs.renameSync
   let failedOnce = false
   fs.renameSync = function (from, to) {
-    if (!failedOnce && String(to).endsWith(path.join('projects', 'p1', 'outline.json'))) {
+    if (!failedOnce && path.basename(String(to)) === outlineBase && String(to).includes(path.basename(store.projectFolder('p1')))) {
       failedOnce = true
       const e = new Error('simulated outline write failure')
       e.code = 'EIO'

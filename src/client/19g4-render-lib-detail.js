@@ -20,7 +20,7 @@
         class: 'wd-btn wd-btn-sm wd-aw-ask-btn', type: 'button', title,
         dataset: { awAskMaterial: kind + '|' + id },
         onClick: () => { void assistantAskAboutMaterial(kind, id) },
-      }, ic('spark', 12), '问助手')
+      }, ic('spark', 12), tr('lib.detail.askAssistant'))
     }
 
     /** 头部「✦ AI ▾」菜单：生成 / 刷新摘要与要点，替代原来并排的两枚 ✦ 图标按钮。 */
@@ -28,13 +28,13 @@
       return h('button', {
         class: 'wd-iconbtn wd-note-ai-menu-btn',
         type: 'button',
-        title: 'AI 工具：生成 / 刷新摘要与要点（只写独立字段，不改正文）',
-        'aria-label': 'AI 工具（摘要 / 要点）',
+        title: tr('lib.detail.aiToolsGenerateRefreshSummary'),
+        'aria-label': tr('lib.detail.aiToolsSummaryKeyPoints'),
         'aria-haspopup': 'menu',
         onClick: e => {
           const items = [
-            { label: o.aiBusy ? 'AI 摘要生成中…' : (o.hasSummary ? (o.aiStale ? '刷新 AI 摘要（正文已更新）' : '刷新 AI 摘要') : '生成 AI 摘要'), icon: 'spark', disabled: !o.canSummary || !!o.aiBusy, onClick: o.onSummary },
-            { label: o.kpBusy ? 'AI 要点提炼中…' : (o.kpCount ? (o.kpStale ? '刷新 AI 要点（正文已更新）' : '刷新 AI 要点') : '提炼 AI 要点'), icon: 'spark', disabled: !o.canKeypoints || !!o.kpBusy, onClick: o.onKeypoints },
+            { label: o.aiBusy ? tr('lib.detail.generatingAISummary') : (o.hasSummary ? (o.aiStale ? tr('lib.detail.refreshAISummaryBodyUpdated') : tr('lib.detail.refreshAISummary')) : tr('lib.detail.generateAISummary')), icon: 'spark', disabled: !o.canSummary || !!o.aiBusy, onClick: o.onSummary },
+            { label: o.kpBusy ? tr('lib.detail.extractingAIKeyPoints') : (o.kpCount ? (o.kpStale ? tr('lib.detail.refreshAIKeyPointsBody') : tr('lib.detail.refreshAIKeyPoints')) : tr('lib.detail.extractAIKeyPoints')), icon: 'spark', disabled: !o.canKeypoints || !!o.kpBusy, onClick: o.onKeypoints },
           ]
           openMenu(e.currentTarget, items, 'right')
         },
@@ -46,17 +46,17 @@
       const hasSum = !!o.aiText
       const hasKp = !!(o.kpItems && o.kpItems.length)
       if (!hasSum && !hasKp) return null
-      const sumTag = hasSum ? h('span', { class: 'wd-note-aisum-tag', title: '清单卡片主行显示的就是这段 AI 内容摘要（只写摘要，不改正文）' }, ic('spark', 11), 'AI 摘要') : null
-      const kpTag = h('span', { class: 'wd-note-aisum-tag', title: 'AI 从正文提炼的 3–5 条要点，保存在独立字段中，不覆盖正文' }, ic('spark', 11), 'AI 要点')
-      const kpPreview = (o.kpItems && o.kpItems[0]) ? (o.kpItems.length + ' 条 · ' + String(o.kpItems[0]).slice(0, 56)) : ''
+      const sumTag = hasSum ? h('span', { class: 'wd-note-aisum-tag', title: tr('lib.detail.checklistCardSMainLine') }, ic('spark', 11), tr('lib.material.aiSummary')) : null
+      const kpTag = h('span', { class: 'wd-note-aisum-tag', title: tr('lib.detail.keyPointsExtractedBodyAI') }, ic('spark', 11), tr('lib.detail.aiKeyPoints'))
+      const kpPreview = (o.kpItems && o.kpItems[0]) ? (o.kpItems.length + tr('lib.detail.items') + String(o.kpItems[0]).slice(0, 56)) : ''
       return h('details', { class: 'wd-note-aibloc' + ((o.aiStale || o.kpStale) ? ' is-stale' : '') },
-        h('summary', { class: 'wd-note-aisum-head', title: hasSum ? '展开 / 收起 AI 摘要与要点' : '展开 / 收起 AI 要点' },
+        h('summary', { class: 'wd-note-aisum-head', title: hasSum ? tr('lib.detail.expandCollapseAISummaryKey') : tr('lib.detail.expandCollapseAIKeyPoints') },
           hasSum ? sumTag : kpTag,
           hasSum
-            ? (o.aiStale ? h('span', { class: 'wd-note-aisum-stale', title: '生成摘要后正文或标题又改过，可展开后刷新' }, '待更新') : null)
-            : (o.kpStale ? h('span', { class: 'wd-note-aisum-stale', title: '生成要点后正文或标题又改过，可展开后刷新' }, '待更新') : null),
+            ? (o.aiStale ? h('span', { class: 'wd-note-aisum-stale', title: tr('lib.detail.bodyTitleChangedAfterSummary') }, tr('lib.detail.stale')) : null)
+            : (o.kpStale ? h('span', { class: 'wd-note-aisum-stale', title: tr('lib.detail.bodyTitleChangedAfterKey') }, tr('lib.detail.stale')) : null),
           h('span', { class: 'wd-note-aisum-preview' }, hasSum ? o.aiText : kpPreview),
-          hasSum && hasKp ? h('span', { class: 'wd-note-aisum-kpn', title: '同一行收起；展开可看 ' + o.kpItems.length + ' 条 AI 要点' }, ic('spark', 10), '要点 ' + o.kpItems.length) : null,
+          hasSum && hasKp ? h('span', { class: 'wd-note-aisum-kpn', title: (tr('lib.detail.collapsedOneLineExpandSee') + (o.kpItems.length) + tr('lib.detail.aiKeyPoints2')) }, ic('spark', 10), (tr('lib.detail.keyPoints') + (o.kpItems.length))) : null,
         ),
         h('div', { class: 'wd-note-aibloc-body' },
           hasSum ? h('div', { class: 'wd-note-aisum-body' },
@@ -66,9 +66,9 @@
                 class: 'wd-btn wd-btn-sm wd-btn-ghost wd-note-aisum-refresh',
                 type: 'button',
                 disabled: !!o.aiBusy,
-                title: '重新生成 AI 摘要（只写摘要，不改正文）',
+                title: tr('lib.detail.regenerateAISummarySummaryOnly'),
                 onClick: o.onSummary,
-              }, ic('refresh', 11), o.aiBusy ? '生成中…' : '刷新'),
+              }, ic('refresh', 11), o.aiBusy ? tr('lib.detail.generating') : tr('lib.detail.refresh')),
             ),
           ) : null,
           hasKp ? h('div', { class: 'wd-note-keypoints-body' },
@@ -78,10 +78,10 @@
                 class: 'wd-btn wd-btn-sm wd-btn-ghost wd-note-keypoints-refresh',
                 type: 'button',
                 disabled: !!o.kpBusy,
-                title: '重新提炼 AI 要点（只写要点，不改正文）',
+                title: tr('lib.detail.reExtractAIKeyPoints'),
                 onClick: o.onKeypoints,
-              }, ic('refresh', 11), o.kpBusy ? '生成中…' : '刷新要点'),
-              o.kpTime ? h('span', { class: 'wd-note-keypoints-time' }, '生成于 ' + fmtTime(o.kpTime) + (o.kpModel ? ' · ' + o.kpModel : '')) : null,
+              }, ic('refresh', 11), o.kpBusy ? tr('lib.detail.generating') : tr('lib.detail.refreshKeyPoints')),
+              o.kpTime ? h('span', { class: 'wd-note-keypoints-time' }, (tr('lib.detail.generated') + (fmtTime(o.kpTime) + (o.kpModel ? ' · ' + o.kpModel : '')))) : null,
             ),
           ) : null,
         ),

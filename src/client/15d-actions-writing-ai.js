@@ -1,5 +1,53 @@
     /* ───────────── 统一「AI 写作」动作层：请求、状态、写回与撤销 ───────────── */
 
+    /** AI 写作动作界面标签的语义 key（与共享 ACTIONS.label 一一对应；ACTIONS.label / instruction 固定中文供模型提示词与校验）。 */
+    const WRITING_AI_ACTION_LABEL_KEYS = {
+      'note.organize_paragraphs': 'aiw.actOrganizeParagraphs',
+      'note.organize_outline': 'aiw.actOrganizeOutline',
+      'note.polish': 'aiw.actPolish',
+      'note.academic': 'aiw.actAcademic',
+      'note.concise': 'aiw.actConcise',
+      'note.expand': 'aiw.actExpand',
+      'note.draft_from_points': 'aiw.actDraftFromPoints',
+      'note.custom': 'aiw.actCustomWrite',
+      'plan.compose_from_notes': 'aiw.actPlanComposeFromNotes',
+      'plan.add_subsection': 'aiw.actPlanAddSubsection',
+      'plan.organize_outline': 'aiw.actOrganizeOutline',
+      'plan.polish': 'aiw.actPlanPolish',
+      'plan.concise': 'aiw.actPlanConcise',
+      'plan.custom': 'aiw.actCustomWrite',
+      'chapter.draft_from_plan': 'aiw.actChapterDraftFromPlan',
+      'chapter.continue': 'aiw.actChapterContinue',
+      'chapter.rewrite': 'aiw.actChapterRewrite',
+      'chapter.polish': 'aiw.actChapterPolish',
+      'chapter.custom': 'aiw.actCustomWrite',
+      'selection.polish': 'aiw.actPolish',
+      'selection.academic': 'aiw.presetAcademic',
+      'selection.concise': 'aiw.presetConcise',
+      'selection.expand': 'aiw.actExpand',
+      'selection.argue': 'aiw.presetArgue',
+      'selection.flow': 'aiw.presetFlow',
+      'selection.organize_paragraphs': 'aiw.actOrganizeParagraphs',
+      'selection.organize_outline': 'aiw.actOrganizeOutline',
+      'selection.custom': 'aiw.actReviseCustom',
+    }
+
+    /** 写回方式下拉选项的语义 key（WRITING_AI_APPLY_LABELS 固定中文供服务端校验键存在性）。 */
+    const WRITING_AI_APPLY_LABEL_KEYS = {
+      'replace': 'aiw.applyReplace',
+      'replace_selection': 'aiw.applyReplaceSelection',
+      'insert_after_selection': 'aiw.applyInsertAfterSelection',
+      'append': 'aiw.applyAppend',
+      'new_note': 'aiw.applyNewNote',
+      'new_chapter': 'aiw.applyNewChapter',
+    }
+
+    function aiwActionDisplayLabel(actionId, fallbackLabel) {
+      const key = WRITING_AI_ACTION_LABEL_KEYS[actionId]
+      return key ? tr(key) : (fallbackLabel || '')
+    }
+
+
     function aiwTargetKey(target) {
       if (!target) return ''
       const pid = (S.data.project && S.data.project.id) || 'p'
@@ -85,7 +133,7 @@
           actions: overLimit || !quote ? [] : base,
           recommended: overLimit || !quote ? '' : (base[0] || ''),
           empty: !quote, overLimit, limit,
-          message: overLimit ? `选中的文字超过 ${aiwLimitLabel(limit)} 字，请缩小选区后再试` : (quote ? '' : '请先选中要处理的文字'),
+          message: (overLimit ? tr('aiw.selectionOverLimitMsg', { limit: aiwLimitLabel(limit) }) : (quote ? '' : tr('aiw.selectTextHandleFirst'))),
         }
       }
       const text = aiwTargetPlainText(target).trim()
@@ -93,7 +141,7 @@
       const empty = !text
       const overLimit = text.length > limit
       if (overLimit) {
-        return { actions: [], recommended: '', empty, overLimit, limit, message: `当前内容超过 ${aiwLimitLabel(limit)} 字，整篇动作不可用；请先选中要处理的一段再使用 AI 写作。` }
+        return { actions: [], recommended: '', empty, overLimit, limit, message: tr('aiw.contentOverLimitMsg', { limit: aiwLimitLabel(limit) }) }
       }
       let ids = base.slice()
       let recommended = ids[0] || ''
@@ -138,9 +186,9 @@
     /** 打开统一「AI 写作」面板：只记录目标与配置，不在打开时发起任何写操作。 */
     function openAiWritingPanel(target, anchor, opts = {}) {
       if (!S.data.project) return
-      if (projectIsArchived()) { toast('项目已归档，当前为只读；取消归档后才能使用 AI 写作', 'warn'); return }
-      if (!target || !target.kind) { toast('没有可写的目标', 'warn'); return }
-      if (target.kind === 'selection' && !(target.selection && String(target.selection.quote || '').trim())) { toast('请先选中要处理的文字', 'warn'); return }
+      if (projectIsArchived()) { toast(tr('lib.detail.projectIsArchivedReadOnly5'), 'warn'); return }
+      if (!target || !target.kind) { toast(tr('aiw.noWritableTarget'), 'warn'); return }
+      if (target.kind === 'selection' && !(target.selection && String(target.selection.quote || '').trim())) { toast(tr('aiw.selectTextHandleFirst'), 'warn'); return }
       const activeEl = document.activeElement
       S.transient.aiwFocusBack = (anchor && typeof anchor.focus === 'function')
         ? anchor
@@ -184,7 +232,7 @@
       if (task && task.abortController && task.status === 'streaming') { try { task.abortController.abort() } catch { /* ignore */ } }
       // 正在写入（applying）时不能把 task 丢掉：请求已经在服务端执行，丢了之后成功没有撤销入口、失败也没有任何提示
       const applying = !!(task && task.status === 'applying')
-      if (applying && !opts.silent) { try { toast('正在写入，完成后会提示；也可在历史记录里撤销') } catch { /* ignore */ } }
+      if (applying && !opts.silent) { try { toast(tr('aiw.writingYouWillBeNotified')) } catch { /* ignore */ } }
       if (S.ui.aiw) S.ui.aiw.open = false
       if (S.ui.aiw) S.ui.aiw.target = null
       if (!applying) S.transient.aiwTask = null
@@ -248,11 +296,11 @@
       if (!S.data.project || !requireModel()) return
       const a = S.ui.aiw
       if (!a || !a.open || !a.target) return
-      if (S.transient.aiwTask && S.transient.aiwTask.status === 'streaming') { toast('正在生成中，请稍候或先停止', 'warn'); return }
+      if (S.transient.aiwTask && S.transient.aiwTask.status === 'streaming') { toast(tr('aiw.generatingWaitStopFirst'), 'warn'); return }
       const action = writingAiAction(a.actionId)
       const availability = aiwTargetAvailability(a.target)
       if (!action || !aiwEligibleAction(a.target, a.actionId)) {
-        toast(availability.message || '请选择当前对象可用的动作', 'warn')
+        toast(availability.message || tr('aiw.selectAvailableActionCurrentObject'), 'warn')
         return
       }
       const custom = action.custom ? String(a.customInstruction || '').trim() : ''
@@ -270,7 +318,7 @@
       const ctrl = new AbortController()
       const prevTask = S.transient.aiwTask
       const task = {
-        status: 'streaming', actionId: a.actionId, actionLabel: action.label,
+        status: 'streaming', actionId: a.actionId,
         target: a.target, targetKey: a.targetKey,
         requirement: a.requirement || '', customInstruction: a.customInstruction || '',
         text: '', error: '', modelLabel: aiModelLabel(), abortController: ctrl,
@@ -319,7 +367,7 @@
             if (evt.model) task.modelLabel = evt.model
           } else if (evt.type === 'error') {
             task.status = 'error'
-            task.error = evt.message || '模型生成失败'
+            task.error = evt.message || tr('ai.modelGenerationFailed')
           } else if (evt.type === 'aborted') {
             task.aborted = true
           }
@@ -328,7 +376,7 @@
         if (task.aborted) {
           if (String(task.text || '').trim()) {
             task.status = 'done'
-            task.preview = task.preview || { warnings: [{ code: 'ABORTED', message: '生成已停止，下方是已生成的部分', level: 'warn' }] }
+            task.preview = task.preview || { warnings: [{ code: 'ABORTED', message: tr('aiw.generationStoppedPartialOutputIs'), level: 'warn' }] }
             task.warnings = task.preview.warnings
             renderAiWritingPanel()
           } else {
@@ -340,7 +388,7 @@
         task.status = task.error ? 'error' : 'done'
         // Q-19：还没开始生成就被服务端拒绝（例如本节没有挂接笔记）时，不进入假的「结果预览」卡，留在配置面板并提示原因
         if (task.status === 'error' && !String(task.text || '').trim() && !task.applyOptions.length && !task.targetFingerprint) {
-          const msg = task.error || '这次无法生成'
+          const msg = task.error || tr('aiw.cannotGenerateThisTime')
           S.transient.aiwTask = null
           renderAiWritingPanel()
           toast(msg, 'warn')
@@ -350,14 +398,14 @@
       } catch (e) {
         if (S.transient.aiwTask !== task) return
         if (e && e.name === 'AbortError') {
-          if (String(task.text || '').trim()) { task.status = 'done'; task.aborted = true; task.preview = task.preview || { warnings: [{ code: 'ABORTED', message: '生成已停止，下方是已生成的部分', level: 'warn' }] }; task.warnings = task.preview.warnings; renderAiWritingPanel() }
+          if (String(task.text || '').trim()) { task.status = 'done'; task.aborted = true; task.preview = task.preview || { warnings: [{ code: 'ABORTED', message: tr('aiw.generationStoppedPartialOutputIs'), level: 'warn' }] }; task.warnings = task.preview.warnings; renderAiWritingPanel() }
           else { S.transient.aiwTask = null; renderAiWritingPanel() }
           return
         }
         task.status = 'error'
         task.error = e && e.message ? e.message : String(e)
         if (!String(task.text || '').trim() && !task.applyOptions.length && !task.targetFingerprint) {
-          const msg = task.error || '这次无法生成'
+          const msg = task.error || tr('aiw.cannotGenerateThisTime')
           S.transient.aiwTask = null
           renderAiWritingPanel()
           toast(msg, 'warn')
@@ -368,10 +416,10 @@
     }
 
     function aiwApplyConfirmMessage(err, task) {
-      const base = err && err.message ? err.message : '这次写入需要确认'
+      const base = err && err.message ? err.message : tr('aiw.thisWriteNeedsConfirmation')
       const extra = []
-      if (task && task.target && task.target.kind === 'selection') extra.push('确认后会替换你选中的文字，并在历史里保留写前版本。')
-      else extra.push('确认后会写入目标，并在历史 / 版本里保留写前版本，可在应用后撤销。')
+      if (task && task.target && task.target.kind === 'selection') extra.push(tr('aiw.afterConfirmationYourSelectedText'))
+      else extra.push(tr('aiw.afterConfirmationTargetIsWritten'))
       return `${base}\n\n${extra.join('')}`
     }
 
@@ -379,9 +427,9 @@
       const a = S.ui.aiw
       const task = S.transient.aiwTask
       if (!a || !task || task.status !== 'done' || !task.targetFingerprint) return
-      if (!String(task.text || '').trim()) { toast('没有可应用的文字', 'warn'); return }
+      if (!String(task.text || '').trim()) { toast(tr('aiw.noTextApply'), 'warn'); return }
       const mode = task.applyMode || task.defaultApplyMode
-      if (!mode) { toast('请选择写回方式', 'warn'); return }
+      if (!mode) { toast(tr('aiw.selectWriteBackMode'), 'warn'); return }
       const pid = S.data.project.id
       task.status = 'applying'
       task.error = ''
@@ -391,7 +439,7 @@
         // 落盘改变了目标指纹时apply会返回 TARGET_STALE，让用户重新生成预览，同样不会丢本地修改。
         if (!(await flushSave()) || !(await flushLibDetailNote())) {
           task.status = 'done'
-          task.error = '当前修改尚未保存成功，已取消 AI 写入'
+          task.error = tr('aiw.currentChangesNotSavedYet')
           if (S.transient.aiwTask === task) { renderAiWritingPanel(); toast(task.error, 'err') }
           return
         }
@@ -414,7 +462,7 @@
           r = await api(`/projects/${pid}/writing-ai/apply`, { method: 'POST', body: payload() })
         } catch (err) {
           if (err && err.code === 'APPLY_NEEDS_CONFIRM') {
-            const ok = await confirmDialog({ title: '确认写入', message: aiwApplyConfirmMessage(err, task), confirmText: '确认写入' })
+            const ok = await confirmDialog({ title: tr('aiw.confirmWrite'), message: aiwApplyConfirmMessage(err, task), confirmText: tr('aiw.confirmWrite') })
             if (!ok) { task.status = 'done'; renderAiWritingPanel(); return }
             r = await api(`/projects/${pid}/writing-ai/apply`, { method: 'POST', body: { ...payload(), confirmLoss: true } })
           } else { throw err }
@@ -425,7 +473,7 @@
         task.result = r.result || null
         task.targetFingerprint = ''
         const kept = await aiwReloadProjectData(task.target, r)
-        toast(kept ? 'AI 写作内容已写入；写入期间继续编辑的内容已保留，稍后保存时会提示冲突' : 'AI 写作内容已写入，可在面板里撤销', kept ? 'warn' : 'ok', { duration: 9000, action: { label: '撤销', onClick: () => { try { void aiwUndo() } catch { /* ignore */ } } } })
+        toast(kept ? tr('aiw.aiWritingInsertedEditsMade') : tr('aiw.aiWritingInsertedUndoIt'), kept ? 'warn' : 'ok', { duration: 9000, action: { label: tr('common.undo'), onClick: () => { try { void aiwUndo() } catch { /* ignore */ } } } })
         if (S.transient.aiwTask === task) renderAiWritingPanel()
       } catch (err) {
         const current = S.transient.aiwTask === task
@@ -439,7 +487,7 @@
         }
         task.error = err && err.message ? err.message : String(err)
         if (current) { renderAiWritingPanel(); toast(task.error, 'err') }
-        else toast('AI 写作写入失败：' + task.error, 'err')
+        else toast(tr('aiw.aiWritingInsertFailed') + task.error, 'err')
       }
     }
 
@@ -473,7 +521,7 @@
         const pr = await api(`/projects/${pid}`)
         if (pr && pr.project) S.data.project = pr.project
       } catch (e) {
-        toast('写入已成功，但刷新页面数据失败：' + (e.message || e), 'warn')
+        toast(tr('aiw.insertSucceededButRefreshingPage') + (e.message || e), 'warn')
       }
       return kept
     }
@@ -492,10 +540,10 @@
       }
       try {
         if (undo.kind === 'history') {
-          if (!(await flushLibDetailNote())) { await abortUndo('当前笔记尚未保存成功，已取消撤销'); return }
+          if (!(await flushLibDetailNote())) { await abortUndo(tr('aiw.currentNoteNotSavedYet')); return }
           await restoreNoteHistoryRequest(pid, undo.noteId, undo.entryId, undo.afterUpdatedAt ? { baseUpdatedAt: undo.afterUpdatedAt } : {})
         } else if (undo.kind === 'version') {
-          if (!(await flushSave())) { await abortUndo('当前大纲尚未保存成功，已取消撤销'); return }
+          if (!(await flushSave())) { await abortUndo(tr('aiw.currentOutlineNotSavedYet')); return }
           const body = { chapterId: undo.chapterId, scope: undo.scope || 'chapter', ...(undo.afterHash ? { expectedRestoreHash: undo.afterHash } : {}) }
           await api(`/projects/${pid}/versions/${encodeURIComponent(undo.versionId)}/restore-part`, { method: 'POST', body })
         } else if (undo.kind === 'trash') {
@@ -504,12 +552,12 @@
             await del(undo.afterUpdatedAt || '')
           } catch (e) {
             if (!e || e.code !== 'NOTE_CONFLICT') throw e
-            const ok = await confirmDialog({ title: '确认撤销 AI 新建笔记', message: '这条 AI 新建的笔记在写入后又被编辑过，继续撤销会删除整条笔记（删除后可在回收站找回）。', confirmText: '仍然删除', cancelText: '保留笔记', danger: true })
+            const ok = await confirmDialog({ title: tr('aiw.confirmUndoingAICreatedNote'), message: tr('aiw.thisAICreatedNoteWas'), confirmText: tr('aiw.deleteAnyway'), cancelText: tr('aiw.keepNote'), danger: true })
             if (!ok) { task.status = 'applied'; renderAiWritingPanel(); return }
             await del('')
           }
         } else if (undo.kind === 'new_chapter') {
-          if (!(await flushSave())) { await abortUndo('当前大纲尚未保存成功，已取消撤销'); return }
+          if (!(await flushSave())) { await abortUndo(tr('aiw.currentOutlineNotSavedYet')); return }
           const o = await api(`/projects/${pid}/outline`)
           const strip = nodes => (Array.isArray(nodes) ? nodes : []).filter(n => n && n.id !== undo.chapterId).map(n => ({ ...n, children: strip(n.children) }))
           const chapters = strip(o.chapters || [])
@@ -519,11 +567,11 @@
         const kept = await aiwReloadProjectData(task.target, { updated: undo })
         task.undo = null
         task.status = 'undone'
-        toast(kept ? '已撤销这次 AI 写入；你在此期间继续编辑的内容仍保留，稍后保存时会提示冲突' : '已撤销这次 AI 写入', kept ? 'warn' : 'ok')
+        toast(kept ? tr('aiw.undidThisAIWriteYour') : tr('aiw.undidThisAIWrite'), kept ? 'warn' : 'ok')
         renderAiWritingPanel()
       } catch (e) {
         task.status = 'applied'
-        toast('撤销失败：' + (e.message || e), 'err')
+        toast(tr('version.undoFailed') + (e.message || e), 'err')
         renderAiWritingPanel()
       }
     }

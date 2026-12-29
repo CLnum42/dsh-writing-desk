@@ -6,7 +6,7 @@
       const rec = st.id ? (S.data.notes || []).find(n => n.id === st.id) : null
       if (rec && rec.kind === 'zotero-annotations') return null
       const run = async e => {
-        if (archived) { toast('项目已归档，当前为只读；取消归档后才能使用 AI 写作', 'warn'); return }
+        if (archived) { toast(tr('lib.detail.projectIsArchivedReadOnly5'), 'warn'); return }
         const btn = e.currentTarget
         const selSnap = currentNoteRichSelection()
         const draftAtClick = String(st.content || '')
@@ -21,7 +21,7 @@
       }
       return h('button', {
         class: 'wd-btn wd-btn-sm wd-note-aiw-btn', type: 'button', disabled: archived,
-        title: archived ? '项目已归档，当前为只读' : 'AI 写作：整理口述、起草、润色或改写这条笔记（先预览再写入）',
+        title: archived ? tr('home.archivedToast') : tr('lib.detail.aiWritingStructureDictationDraft'),
         dataset: { aiwEntry: 'note' }, onClick: e => { void run(e) },
-      }, ic('spark', 12), 'AI 写作')
+      }, ic('spark', 12), tr('lib.detail.aiWriting'))
     }

@@ -1,23 +1,26 @@
     /* ───────────────────────── actions: outline ───────────────────────── */
 
     /** 层级上限提示（章 / 节 / 小节，见《四段工作流改版设计稿》§8.1）。 */
-    const DEPTH_LIMIT_TIP = `最多三级大纲（章 / 节 / 小节）`
+    function levelLabel(depth) {
+      const d = Math.max(0, Math.min(2, Number(depth) || 0))
+      return tr(d === 0 ? 'outline.levelChapter' : d === 1 ? 'outline.levelSection' : 'outline.levelSubsection')
+    }
 
     function addChapter(parentId = null) {
       if (!S.data.project) return null
-      if (projectIsArchived()) { toast('项目已归档，当前为只读；取消归档后才能修改章节结构', 'warn'); return null }
+      if (projectIsArchived()) { toast(tr('outline.projectIsArchivedReadOnly'), 'warn'); return null }
       let depth = 0
       let parentHit = null
       if (parentId) {
         parentHit = findChapter(S.data.outline, parentId)
         if (!parentHit) return null
         if (parentHit.depth + 1 >= OUTLINE_MAX_DEPTH) {
-          toast(`${DEPTH_LIMIT_TIP}：「${nodeTitle(parentHit.node, parentHit.depth)}」下面不能再建层级`, 'warn')
+          toast(tr('outline.depthLimitNodeToast', { title: String(parentHit.node.title || '').trim() || tr('outline.untitledChapter') }), 'warn')
           return null
         }
         depth = parentHit.depth + 1
       }
-      const node = newChapter(`新${levelName(depth)}`)
+      const node = newChapter(defaultNewChapterTitle(depth))
       if (parentHit) {
         parentHit.node.children = parentHit.node.children || []
         parentHit.node.children.push(node)
@@ -55,10 +58,10 @@
     }
 
     function deleteChapter(chapterId) {
-      if (projectIsArchived()) { toast('项目已归档，当前为只读；取消归档后才能修改章节结构', 'warn'); return }
+      if (projectIsArchived()) { toast(tr('outline.projectIsArchivedReadOnly'), 'warn'); return }
       const hit = findChapter(S.data.outline, chapterId)
       if (!hit) return
-      confirmDialog({ title: '删除章节', message: `确定删除章节「${hit.node.title}」${hit.node.children?.length ? `及其 ${hit.node.children.length} 个子章节` : ''}吗？\n（该操作会随自动保存生效；需要找回时可从历史版本恢复）`, confirmText: '删除', danger: true }).then(ok => {
+      confirmDialog({ title: tr('outline.deleteSection'), message: (hit.node.children && hit.node.children.length ? tr('outline.deleteChapterKidsMsg', { title: hit.node.title || tr('outline.untitledChapter'), n: hit.node.children.length }) : tr('outline.deleteChapterPlainMsg', { title: hit.node.title || tr('outline.untitledChapter') })), confirmText: tr('lib.material.delete'), danger: true }).then(ok => {
         if (!ok) return
         const again = findChapter(S.data.outline, chapterId)
         if (!again) return
@@ -75,7 +78,7 @@
     }
 
     function moveChapter(chapterId, dir) {
-      if (projectIsArchived()) { toast('项目已归档，当前为只读；取消归档后才能修改章节结构', 'warn'); return }
+      if (projectIsArchived()) { toast(tr('outline.projectIsArchivedReadOnly'), 'warn'); return }
       const hit = findChapter(S.data.outline, chapterId)
       if (!hit) return
       const j = hit.index + dir
@@ -98,15 +101,15 @@
     /** 拖拽落点：before / after 放到目标同级，inside 放进目标成为最后一个子章节。 */
     function moveChapterTo(id, targetId, position) {
       if (!S.data.project || !id || !targetId || id === targetId) return false
-      if (projectIsArchived()) { toast('项目已归档，当前为只读；取消归档后才能修改章节结构', 'warn'); return false }
-      if (isDescendantOrSelf(id, targetId)) { toast('不能把章节移到它自己的子章节里', 'warn'); return false }
+      if (projectIsArchived()) { toast(tr('outline.projectIsArchivedReadOnly'), 'warn'); return false }
+      if (isDescendantOrSelf(id, targetId)) { toast(tr('outline.cannotMoveSectionIntoIts'), 'warn'); return false }
       const src = findChapter(S.data.outline, id)
       const tgt = findChapter(S.data.outline, targetId)
       if (!src || !tgt) return false
       // 层级上限：落点深度 + 被拖子树高度不能超过三级（先判再改，避免改了一半被拒）
       const placeDepth = position === 'inside' ? tgt.depth + 1 : tgt.depth
       if (placeDepth + subtreeHeight(src.node) > OUTLINE_MAX_DEPTH) {
-        toast(`${DEPTH_LIMIT_TIP}：这样放会超出层级上限`, 'warn')
+        toast(tr('outline.depthLimitMoveToast'), 'warn')
         return false
       }
       const node = src.node
@@ -122,8 +125,8 @@
       }
       scheduleSave()
       refreshChapterView()
-      const verb = position === 'inside' ? '移入' : position === 'before' ? '移到上方' : '移到下方'
-      toast(`「${node.title || '未命名章节'}」已${verb}「${tgt.node.title || '未命名章节'}」`)
+      const verb = position === 'inside' ? tr('outline.verbMoveInside') : position === 'before' ? tr('outline.verbMoveAbove') : tr('outline.verbMoveBelow')
+      toast(tr('outline.movedChapterToast', { src: String(node.title || '').trim() || tr('outline.untitledChapter'), verb, tgt: String(tgt.node.title || '').trim() || tr('outline.untitledChapter') }))
       return true
     }
 
@@ -132,7 +135,7 @@
       const flat = flatten(S.data.outline || [])
       const labels = new Map()
       const nums = numberingOf(S.data.outline || [])
-      for (const [id, v] of nums) labels.set(id, `第 ${v.number} 节`)
+      for (const [id, v] of nums) labels.set(id, xrefChapterLabel(v.number))
       let tableSeq = 0
       for (const x of flat) {
         const n = x.node || {}
@@ -140,7 +143,7 @@
         if (!md && n.doc) { try { md = richDocToMarkdown(n.doc) } catch { /* ignore */ } }
         const re = /^\s*\[\[tablecap:([^|\]\n]+)\|/gm
         let m
-        while ((m = re.exec(md))) labels.set(m[1], `表 ${++tableSeq}`)
+        while ((m = re.exec(md))) labels.set(m[1], xrefTableLabel(++tableSeq))
       }
       const patchDoc = doc => {
         let changed = false
@@ -186,10 +189,10 @@
 
     function addSiblingChapter(chapterId) {
       if (!S.data.project) return null
-      if (projectIsArchived()) { toast('项目已归档，当前为只读；取消归档后才能修改章节结构', 'warn'); return null }
+      if (projectIsArchived()) { toast(tr('outline.projectIsArchivedReadOnly'), 'warn'); return null }
       const hit = findChapter(S.data.outline, chapterId)
       if (!hit) return null
-      const node = newChapter(`新${levelName(hit.depth)}`)
+      const node = newChapter(defaultNewChapterTitle(hit.depth))
       hit.siblings.splice(hit.index + 1, 0, node)
       S.ui.selectedChapterId = node.id
       markPickedInOrganize(node.id)
@@ -268,7 +271,7 @@
     /** ③ 纸面「下一节 →」与 ⌥↑ / ⌥↓（焦点在纸面时）：按纸张单位切到上一节 / 下一节。 */
     function selectAdjacentChapterUnit(dir) {
       const id = adjacentChapterUnitId(S.ui.selectedChapterId, dir)
-      if (!id) { toast(dir > 0 ? '已经是最后一节' : '已经是第一节'); return false }
+      if (!id) { toast(dir > 0 ? tr('outline.thisIsAlreadyLastSection') : tr('outline.thisIsAlreadyFirstSection')); return false }
       expandAncestors(id)
       S.ui.selectedChapterId = id
       S.transient.sel = null
@@ -280,7 +283,7 @@
 
     /** 重命名章节：空白标题忽略（保留原名），超过 60 字拒绝，否则写回并按章节级刷新。 */
     function renameChapter(chapterId, rawTitle) {
-      if (projectIsArchived()) { toast('项目已归档，当前为只读；取消归档后才能修改章节标题', 'warn'); return false }
+      if (projectIsArchived()) { toast(tr('outline.projectIsArchivedReadOnly2'), 'warn'); return false }
       const hit = findChapter(S.data.outline, chapterId)
       if (!hit) return false
       const next = String(rawTitle || '').replace(/\s+/g, ' ').trim()
@@ -293,24 +296,24 @@
     }
 
     function openImportOutlineModal() {
-      if (projectIsArchived()) { toast('项目已归档，当前为只读；取消归档后才能导入大纲', 'warn'); return }
-      const ta = h('textarea', { class: 'wd-textarea', rows: 10, placeholder: '# 一级标题\n## 1.1 二级标题\n# 下一章…', style: { width: '100%' } })
+      if (projectIsArchived()) { toast(tr('outline.projectIsArchivedReadOnly3'), 'warn'); return }
+      const ta = h('textarea', { class: 'wd-textarea', rows: 10, placeholder: tr('outline.importMarkdownPlaceholder'), style: { width: '100%' } })
       // 默认「追加」：避免用户直接点导入就把已有大纲与规划稿整树替换；替换需要二次确认
-      const modeSel = h('select', { class: 'wd-select' }, h('option', { value: 'append' }, '追加到现有大纲末尾（默认）'), h('option', { value: 'replace' }, '替换现有大纲'))
+      const modeSel = h('select', { class: 'wd-select' }, h('option', { value: 'append' }, tr('outline.appendEndOutlineDefault')), h('option', { value: 'replace' }, tr('outline.replaceCurrentOutline')))
       const status = h('div', { class: 'wd-form-hint' })
-      const okBtn = h('button', { class: 'wd-btn wd-btn-primary' }, '导入大纲')
+      const okBtn = h('button', { class: 'wd-btn wd-btn-primary' }, tr('outline.importOutline'))
       const refreshModeHint = () => {
         const flat = flatten(S.data.outline || [])
         if (modeSel.value === 'replace' && flat.length) {
           const planWords = flat.reduce((sum, x) => sum + countWords(String(x.node.plan || '')), 0)
           status.className = 'wd-form-hint'
-          status.textContent = `替换会清空现有 ${flat.length} 个章节${planWords ? `（含规划稿约 ${planWords} 字）` : ''}、旧写作要求 / 目标字数与材料挂接；点导入后还会再确认一次。`
+          status.textContent = (planWords ? tr('outline.importReplaceWarnPlan', { n: flat.length, planWords }) : tr('outline.importReplaceWarnPlain', { n: flat.length }))
         } else if (modeSel.value === 'replace') {
           status.className = 'wd-form-hint'
-          status.textContent = '当前还没有章节，替换与追加效果相同。'
+          status.textContent = tr('outline.thereAreNoSectionsYet')
         } else {
           status.className = 'wd-form-hint'
-          status.textContent = '保留现有大纲，把导入的标题接在末尾。'
+          status.textContent = tr('outline.keepCurrentOutlineAppendImported')
         }
       }
       modeSel.addEventListener('change', refreshModeHint)
@@ -318,22 +321,22 @@
       okBtn.addEventListener('click', async () => {
         const mode = modeSel.value === 'replace' ? 'replace' : 'append'
         const body = { mode }
-        if (!ta.value.trim()) { status.textContent = '请粘贴以「# 」开头的 Markdown 标题文本'; status.className = 'wd-err-text'; return }
+        if (!ta.value.trim()) { status.textContent = tr('outline.pasteMarkdownHeadingsStarting'); status.className = 'wd-err-text'; return }
         body.markdown = ta.value
         if (mode === 'replace') {
           const flat = flatten(S.data.outline || [])
           const planWords = flat.reduce((sum, x) => sum + countWords(String(x.node.plan || '')), 0)
           const sure = await confirmDialog({
-            title: '替换现有大纲？',
-            message: `将用导入内容替换现有全部 ${flat.length} 个章节${planWords ? `（含规划稿约 ${planWords} 字）` : ''}，同时清空旧写作要求 / 目标字数与材料挂接。被替换的章节会进入回收站可从那里找回；导入前也会自动留一份版本备份。`,
-            confirmText: '替换现有大纲',
+            title: tr('outline.replaceCurrentOutline2'),
+            message: (planWords ? tr('outline.importReplaceConfirmPlan', { n: flat.length, planWords }) : tr('outline.importReplaceConfirmPlain', { n: flat.length })),
+            confirmText: tr('outline.replaceCurrentOutline'),
             danger: true,
           })
-          if (!sure) { status.className = 'wd-form-hint'; status.textContent = '已取消替换。'; return }
+          if (!sure) { status.className = 'wd-form-hint'; status.textContent = tr('outline.replaceCancelled'); return }
         }
         okBtn.disabled = true
         try {
-          if (!(await flushSave())) { status.textContent = '当前大纲尚未保存成功，请先处理保存问题'; status.className = 'wd-err-text'; okBtn.disabled = false; return }
+          if (!(await flushSave())) { status.textContent = tr('lib.material.outlineHasNotBeenSaved'); status.className = 'wd-err-text'; okBtn.disabled = false; return }
           const beforeChapters = JSON.parse(JSON.stringify(S.data.outline || []))
           body.baseRevision = S.data.outlineRevision
           const r = await api(`/projects/${S.data.project.id}/outline/import`, { method: 'POST', body })
@@ -358,32 +361,32 @@
           }
           refreshChapterView()
           const total = typeof r.importedTotal === 'number' ? r.importedTotal : (Array.isArray(serverChapters) ? flatten(serverChapters).length : r.imported)
-          const countMsg = total > r.imported ? `已导入 ${r.imported} 个一级章节，共 ${total} 节` : `已导入 ${r.imported} 个一级章节`
-          const msg = (clamped.flattened ? `${countMsg}；其中 ${clamped.flattened} 个超过三级的章节已拍平到第三层` : countMsg) + (mode === 'replace' ? '' : '')
+          const countMsg = total > r.imported ? tr('outline.importedTopAndTotal', { imported: r.imported, total }) : tr('outline.importedTopOnly', { imported: r.imported })
+          const msg = clamped.flattened ? tr('outline.importedFlattenedSuffix', { msg: countMsg, n: clamped.flattened }) : countMsg
           toast(msg, '', {
-            action: { label: '撤销导入', onClick: () => undoOutlineImport(beforeChapters, mode) },
+            action: { label: tr('outline.undoImport'), onClick: () => undoOutlineImport(beforeChapters, mode) },
             duration: 12000,
           })
         } catch (e) { status.textContent = e.message; status.className = 'wd-err-text'; okBtn.disabled = false }
       })
       showModal({
-        title: '导入大纲',
+        title: tr('outline.importOutline'),
         width: 620,
         guard: true,
         content: h('div', null,
-          h('div', { class: 'wd-form-row' }, h('label', null, 'Markdown 标题文本'), ta,
-            h('div', { class: 'wd-form-hint' }, '以「# 」开头的行生成对应层级的章节；标题里的「第一章 / 1.1 / 一、」等编号会自动去掉，由写作台统一编号。')),
-          h('div', { class: 'wd-form-row' }, h('label', null, '导入方式'), modeSel),
+          h('div', { class: 'wd-form-row' }, h('label', null, tr('outline.markdownHeadings')), ta,
+            h('div', { class: 'wd-form-hint' }, tr('outline.importMarkdownHint'))),
+          h('div', { class: 'wd-form-row' }, h('label', null, tr('outline.importMode')), modeSel),
           status,
         ),
-        footer: [h('button', { class: 'wd-btn', onClick: () => closeModal() }, '取消'), okBtn],
+        footer: [h('button', { class: 'wd-btn', onClick: () => closeModal() }, tr('common.cancel')), okBtn],
       })
     }
 
     /** 导入大纲后的「撤销导入」：用导入前的大纲结构（含规划稿 / 旧写作要求与目标字数 / 材料挂接）覆盖回去。 */
     async function undoOutlineImport(beforeChapters, mode) {
       if (!S.data.project) return
-      if (projectIsArchived()) { toast('项目已归档，当前为只读；无法撤销导入', 'warn'); return }
+      if (projectIsArchived()) { toast(tr('outline.projectIsArchivedReadOnly4'), 'warn'); return }
       try {
         const r = await api(`/projects/${S.data.project.id}/outline`, {
           method: 'PUT',
@@ -399,6 +402,6 @@
           S.ui.selectedChapterId = flat.length ? flat[0].node.id : null
         }
         refreshChapterView()
-        toast(mode === 'replace' ? '已撤销导入，恢复导入前的大纲与规划' : '已撤销导入，已移除刚导入的章节')
-      } catch (e) { toast('撤销导入失败：' + (e && e.message ? e.message : e), 'err') }
+        toast(mode === 'replace' ? tr('outline.importUndonePreviousOutlinePlans') : tr('outline.importUndoneImportedSectionsRemoved'))
+      } catch (e) { toast(tr('outline.failedUndoImport') + (e && e.message ? e.message : e), 'err') }
     }

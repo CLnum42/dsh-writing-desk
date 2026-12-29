@@ -235,6 +235,7 @@ const fakeCtx = {
 let route = null
 const dataDir = '/tmp/wd-assistant-p2-data'
 fs.rmSync(dataDir, { recursive: true, force: true })
+fs.mkdirSync(dataDir, { recursive: true })
 for (const suffix of ['.git-settings.json', '.backup-settings.json']) fs.rmSync(dataDir + suffix, { force: true })
 plugin.apply(fakeCtx, { dataDir, zoteroMcpUrl: 'http://127.0.0.1:23120/mcp' })
 const server = http.createServer((req, res) => { route.handler(req, res) })

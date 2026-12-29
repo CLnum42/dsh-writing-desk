@@ -37,7 +37,7 @@
         h('div', { class: 'wd-tree wd-scroll', 'data-scroll-key': 'body-nav' },
           S.data.outline.length
             ? renderOutlineTree(S.data.outline, 0, null, { variant: 'body' })
-            : emptyState({ compact: true, title: '还没有章节：先到「大纲」里搭出章节，正文会按大纲顺序连起来。' }),
+            : emptyState({ compact: true, title: tr('editor.noSectionsYetBuildSections') }),
         ),
       ]
     }
@@ -74,7 +74,7 @@
      */
     function renderBodySectionInner(chapterId) {
       const hit = findChapter(S.data.outline || [], chapterId)
-      if (!hit) return h('div', { class: 'wd-faint' }, '这一节已被删除')
+      if (!hit) return h('div', { class: 'wd-faint' }, tr('editor.thisSectionWasDeleted'))
       const node = hit.node
       const num = bodyNums().get(node.id)
       const mounted = S.transient.bodyMounted.has(node.id)
@@ -85,7 +85,7 @@
           : h('div', {
               class: 'wd-body-lazy',
               style: { height: (S.transient.bodyHeights.get(node.id) || BODY_MIN_HEIGHT) + 'px' },
-            }, '（滚到这里时载入这一节的正文）'),
+            }, tr('editor.bodyLoadsWhenScrolledHere')),
       ]
     }
 
@@ -116,8 +116,8 @@
       const savedHeight = subtree ? 0 : S.transient.bodyHeights.get(node.id)
       const ta = h('textarea', {
         class: 'wd-draft wd-body-draft', spellcheck: 'false', readOnly: projectIsArchived(),
-        placeholder: '在这里写这一节的正文（Markdown）…输入 [[ 可插入文献引用',
-        'aria-label': `${nodeTitle(node, 0)} 正文`,
+        placeholder: tr('editor.writeThisSectionBodyHere'),
+        'aria-label': tr('editor.body', { title: nodeTitle(node, 0) }),
         'data-focus-key': 'draft:' + node.id,
         dataset: { chapterId: node.id },
         style: savedHeight ? { height: savedHeight + 'px' } : {},
@@ -171,7 +171,7 @@
       const nums = bodyNums()
       const canRich = richEditorAvailable()
       const toolbar = canRich
-        ? h('div', { class: 'wd-chapter-flow-bar' }, buildUnifiedBodyRichToolbar('章节格式工具', '章节格式工具：点击任意一节正文后可用', { createComment: createRichChapterComment }))
+        ? h('div', { class: 'wd-chapter-flow-bar' }, buildUnifiedBodyRichToolbar(tr('editor.sectionFormattingToolbar'), tr('editor.sectionFormattingToolbarClickAny'), { createComment: createRichChapterComment }))
         : null
       const secs = nodes.map(x => {
         const node = x.node
@@ -187,7 +187,7 @@
       return h('div', { class: 'wd-paper wd-paper-subtree' },
         toolbar,
         h('div', { class: 'wd-subtree-scroll' },
-          secs.length ? secs : emptyState({ title: '这一节还没有子节点。' }),
+          secs.length ? secs : emptyState({ title: tr('editor.thisSectionHasNoSubsections') }),
         ),
       )
     }
@@ -209,8 +209,8 @@
       const titleEl = h('button', {
         class: 'wd-book-title',
         type: 'button',
-        title: proj.archivedAt ? '文章标题（项目已归档，只读）' : '文章标题（点击编辑题名：主标题 / 副标题）',
-        'aria-label': '文章标题：' + proj.name,
+        title: proj.archivedAt ? tr('project.titleArchivedTip') : tr('editor.manuscriptTitleClickEditMain'),
+        'aria-label': tr('editor.documentTitle', { name: (proj.name) }),
         dataset: { projTitle: '1' },
         onClick: () => { openProjectTitleModal() },
       }, proj.name)
@@ -234,7 +234,7 @@
           renderBodyTitleBlock(),
           flat.length
             ? flat.map(x => renderBodySection(x.node.id))
-            : emptyState({ icon: 'file', title: '还没有章节', hint: '先到「大纲」里搭出章节，正文会按大纲顺序连起来。' }),
+            : emptyState({ icon: 'file', title: tr('outline.noSectionsYet'), hint: tr('editor.buildSectionsOutlineFirstBody') }),
         ),
       )
       setTimeout(() => bodyObserve(scroller), 0)
@@ -248,14 +248,14 @@
       const aiTrigger = buildManuscriptTriggerButton('wd-body-ai-trigger')
       if (aiTrigger && !flat.length) {
         aiTrigger.disabled = true
-        aiTrigger.title = '还没有章节：先到大纲里创建章节并写正文，再使用 AI 审读'
+        aiTrigger.title = tr('editor.noSectionsYetCreateSections')
       } else if (aiTrigger && !flat.some(x => String(x.node.draft || '').trim())) {
         aiTrigger.disabled = true
-        aiTrigger.title = '还没有正文可以审读：先到 ③ 章节写一些内容'
+        aiTrigger.title = tr('editor.noBodyReviewYetWrite')
       }
       // 全文视图只有一个统一工具条（对当前获得焦点的一节生效），并入顶栏一行
       const editToolbar = (richEditorAvailable())
-        ? buildUnifiedBodyRichToolbar('全稿格式工具', '', { createComment: createRichChapterComment })
+        ? buildUnifiedBodyRichToolbar(tr('editor.manuscriptFormattingToolbar'), '', { createComment: createRichChapterComment })
         : null
       // 与章节页共用 buildDocTopbar：历史按钮 ｜ 格式工具条 ｜ AI 审读 + 版本提交，并为一行
       const totalBar = buildDocTopbar({
@@ -294,10 +294,10 @@
           else render()
         },
       }, h('span', { class: 'wd-mat-tab-label' }, label), (showZero || n > 0) ? h('span', { class: 'wd-mat-tab-n' }, String(n)) : null, extra || null)
-      return h('div', { class: 'wd-mat-tabs wd-body-tabs', role: 'tablist', 'aria-label': tr('右栏：注释 / 引用') },
-        btn('comments', '注释', cN, true, null, tr('全稿注释：按章节分组')),
-        btn('cites', '引用', refsN, false, issueN > 0
-          ? h('span', { class: 'wd-mat-tab-warn', title: tr('{n} 处引用需处理：到项目总览「规范检查」统一处理', { n: issueN }) }, `⚠${issueN}`)
+      return h('div', { class: 'wd-mat-tabs wd-body-tabs', role: 'tablist', 'aria-label': tr('editor.rightPaneNotesCitations') },
+        btn('comments', tr('editor.notes'), cN, true, null, tr('editor.manuscriptNotesGroupedSection')),
+        btn('cites', tr('lib.material.citations'), refsN, false, issueN > 0
+          ? h('span', { class: 'wd-mat-tab-warn', title: tr('editor.citationsNeedAttentionResolveThem', { n: issueN }) }, `⚠${issueN}`)
           : null, bodyCiteSummaryTitle(m)),
       )
     }
@@ -308,9 +308,9 @@
       const tab = bodyRightTabKey()
       const citeModel = buildBodyCitationsModel()
       const header = renderPaneHeader({
-        title: tab === 'cites' ? tr('引用') : tr('注释'),
-        titleTitle: tab === 'cites' ? tr('全稿引用：需处理项 + 参考文献清单') : tr('全稿注释：按章节分组'),
-        scope: '全稿', scopeTitle: '范围：全稿（当前项目全部章节与文献池）',
+        title: tab === 'cites' ? tr('lib.material.citations') : tr('editor.notes'),
+        titleTitle: tab === 'cites' ? tr('editor.manuscriptCitationsItemsResolveReference') : tr('editor.manuscriptNotesGroupedSection'),
+        scope: tr('nav.stepBody'), scopeTitle: tr('editor.scopeFullManuscriptAllSections'),
         className: 'wd-side-head',
       })
       const tabs = renderBodyRightTabs(citeModel)
@@ -324,7 +324,7 @@
         }
         const bar = paneSearchBar({
           value: S.transient.bodyCiteQuery || '', focusKey: 'filter-body-cites',
-          placeholder: '搜索作者 / 标题 / 章节…', ariaLabel: '搜索全稿引用文献',
+          placeholder: tr('editor.searchAuthorTitleSection'), ariaLabel: tr('editor.searchReferencesCitedManuscript'),
           setValue: v => { S.transient.bodyCiteQuery = v }, onChange: () => paintList(),
           trailing: bodyCiteActionNodes(citeModel),
         })
@@ -344,11 +344,11 @@
       }
       const bar = paneSearchBar({
         value: S.transient.bodyCommentQuery || '', focusKey: 'filter-body-comments',
-        placeholder: '搜索注释 / 引文 / 章节…', ariaLabel: '搜索全稿注释',
+        placeholder: tr('editor.searchNotesQuotes'), ariaLabel: tr('editor.searchManuscriptNotes'),
         setValue: v => { S.transient.bodyCommentQuery = v }, onChange: () => paintList(),
         trailing: [paneActionBtn({
-          label: '添加注释', icon: 'plus', className: 'wd-comment-add',
-          title: projectIsArchived() ? '项目已归档，当前为只读；取消归档后才能添加注释' : '在正文当前光标处插入注释标记（也可选中文字后用浮条「注释」）',
+          label: tr('editor.addNote'), icon: 'plus', className: 'wd-comment-add',
+          title: projectIsArchived() ? tr('editor.projectIsArchivedReadOnly') : tr('editor.insertNoteMarkerCurrentBody'),
           disabled: !activeId || projectIsArchived(),
           onClick: () => { if (activeId) createCommentAtCurrentPosition(activeId) },
         })],
@@ -379,7 +379,7 @@
           class: 'wd-body-stat-row' + (x.node.id === activeId ? ' on' : ''), type: 'button',
           dataset: { chapterId: x.node.id },
           style: { paddingLeft: (7 + x.depth * 12) + 'px' },
-          title: `跳到「${nodeTitle(x.node, x.depth)}」`,
+          title: (tr('editor.jump', { depth: (nodeTitle(x.node, x.depth)) })),
           onClick: () => { checksOpenChapter(x.node.id) },
         },
           h('span', { class: 'wd-body-stat-top' },
@@ -388,8 +388,8 @@
           ),
           h('span', { class: 'wd-body-stat-meta' },
             statusDot(x.node),
-            h('span', { class: 'wd-body-stat-s' }, st.key === 'dirty' ? '改动' : st.label),
-            words ? h('span', { class: 'wd-body-stat-w' }, `${words} 字`) : null,
+            h('span', { class: 'wd-body-stat-s' }, st.key === 'dirty' ? tr('editor.changed') : st.label),
+            words ? h('span', { class: 'wd-body-stat-w' }, (tr('outline.words', { words: (words) }))) : null,
           ),
         )
       })
@@ -397,19 +397,19 @@
         ? h('div', { class: 'wd-side-section wd-side-issues' },
             h('div', { class: 'wd-side-section-h is-warn' },
               ic('warn', 12),
-              h('span', null, `引用需处理`),
+              h('span', null, tr('editor.citationsResolve')),
               h('span', { class: 'wd-side-count' }, String(iss.total)),
               h('span', { class: 'grow' }),
-              iss.details.length > 4 ? h('button', { class: 'wd-linkbtn', type: 'button', onClick: () => checkIssuesDialog() }, `查看全部 ${iss.details.length} 处`) : null,
+              iss.details.length > 4 ? h('button', { class: 'wd-linkbtn', type: 'button', onClick: () => checkIssuesDialog() }, (tr('editor.viewAll', { v: (iss.details.length) }))) : null,
             ),
             h('div', { class: 'wd-side-issues-list' }, (Array.isArray(iss.items) ? iss.items : []).slice(0, 4).map(it => citeIssueRow(it))),
           )
-        : h('div', { class: 'wd-side-ok' }, ic('check', 12), h('span', null, '引用检查正常，没有需要处理的文献问题'))
+        : h('div', { class: 'wd-side-ok' }, ic('check', 12), h('span', null, tr('editor.citationCheckPassedNoReference')))
       const summary = h('div', { class: 'wd-side-summary' },
         h('div', { class: 'wd-side-summary-top' },
-          h('span', { class: 'wd-side-stat', title: target ? '全稿字数 / 全稿目标字数' : '全稿字数（未给所有章节设目标时不显示目标）' }, h('b', null, String(total)), target ? ' / ' + target + ' 字' : ' 字'),
+          h('span', { class: 'wd-side-stat', title: target ? tr('editor.manuscriptWordsTargetWords') : tr('editor.manuscriptWordsTargetHiddenUnless') }, h('b', null, String(total)), (target ? (tr('editor.message') + (target) + tr('editor.words')) : (tr('editor.words')))),
           h('span', { class: 'grow' }),
-          h('span', { class: 'wd-side-stat-muted', title: '按大纲全部节点统计，与下方列表「空白」一致' }, `${flat.length} 节${blank ? ' · ' + blank + ' 节空白' : ' · 都有正文'}`),
+          h('span', { class: 'wd-side-stat-muted', title: tr('editor.countedAcrossAllOutlineNodes') }, (blank ? tr('editor.secTotalAndBlank', { total: flat.length, blank }) : tr('editor.secTotalAllFilled', { total: flat.length }))),
         ),
         target ? h('div', { class: 'wd-draft-progress wd-side-progress' }, h('i', { style: { width: Math.min(100, Math.round(total / target * 100)) + '%' } })) : null,
       )
@@ -418,17 +418,17 @@
       const acBlock = renderAcademicChecksBlock()
       const lintBlock = renderTextHealthBlock()
       const statusBlock = h('div', { class: 'wd-side-section wd-side-status' },
-        h('div', { class: 'wd-side-section-h' }, h('span', null, '各节状态')),
-        h('div', { class: 'wd-side-list' }, rows.length ? rows : emptyState({ compact: true, title: '还没有章节' })),
+        h('div', { class: 'wd-side-section-h' }, h('span', null, tr('editor.sectionStatus'))),
+        h('div', { class: 'wd-side-list' }, rows.length ? rows : emptyState({ compact: true, title: tr('outline.noSectionsYet') })),
       )
       if (mode === 'overview') {
         return [
           h('div', { class: 'wd-ov-checks-grid' },
             h('div', { class: 'wd-ov-checks-col' },
-              h('div', { class: 'wd-ov-check-grouplabel' }, ic('warn', 12), h('span', null, '质量核查')),
+              h('div', { class: 'wd-ov-check-grouplabel' }, ic('warn', 12), h('span', null, tr('editor.qualityReview'))),
               issueBlock, acBlock, lintBlock),
             h('div', { class: 'wd-ov-checks-col' },
-              h('div', { class: 'wd-ov-check-grouplabel' }, ic('bookOpen', 12), h('span', null, '修订与结构')),
+              h('div', { class: 'wd-ov-check-grouplabel' }, ic('bookOpen', 12), h('span', null, tr('editor.revisionsStructure'))),
               summary, revBlock, argBlock, statusBlock),
           ),
         ]
@@ -505,8 +505,8 @@
     function openArgumentDiagnosis(chapterId) {
       { try { dismissChecksUi() } catch { /* ignore */ } }
       const hit = chapterId ? findChapter(S.data.outline || [], chapterId) : null
-      const title = hit ? (nodeTitle(hit.node, hit.depth) || '所选章节') : '全稿'
-      const prompt = `请只读诊断「${title}」的论证结构：论点是否清楚、论据是否充分、有没有未回应的反例或竞争解释、章节之间是否递进。只给分析与定位建议，不要改写正文。`
+      const title = hit ? (nodeTitle(hit.node, hit.depth) || tr('settings.selectedSections')) : tr('nav.stepBody')
+      const prompt = buildStructureDiagnosisPrompt(title)
       if (assistantV2Enabled() && !S.ui.focusMode && typeof assistantV2State === 'object' && assistantV2State) {
         if (hit) {
           const obj = assistantV2ChapterObject(hit.node.id)
@@ -518,31 +518,31 @@
           assistantV2FetchWorkspace(S.data.project.id).then(() => { if (assistantV2State.open) render() })
         }
         render()
-        toast('已把论证诊断问题放进助手输入框，确认后发送', 'ok')
+        toast(tr('editor.putArgumentDiagnosisQuestionsAssistant'), 'ok')
         return
       }
       {
         openAiDrawer({ prompt })
         return
       }
-      toast('请在助手中发送论证诊断请求', 'warn')
+      toast(tr('editor.sendArgumentDiagnosisRequestAssistant'), 'warn')
     }
 
     function renderArgumentStructureBlock(activeId) {
       const rows = buildArgumentStructure(S.data.outline || [])
       const withBody = rows.filter(r => r.hasBody || r.words > 0).length
       const body = !rows.length
-        ? emptyState({ compact: true, title: '还没有章节：先到大纲搭出章节，再回来查看论证结构。' })
-        : h('div', { class: 'wd-arg-list' }, rows.map(r => {
+        ? emptyState({ compact: true, title: tr('editor.noSectionsYetBuildSections2') })
+        : h('div', { class: 'wd-arg-list' }, (rows.map(r => {
             const meta = []
-            meta.push(r.words ? `${r.words} 字` : '未写正文')
-            meta.push(`引用 ${r.cites}`)
+            meta.push(r.words ? tr('outline.words', { words: (r.words) }) : tr('editor.noBodyText'))
+            meta.push(tr('editor.metaCitesCount', { n: r.cites }))
             if (r.figures || r.tables) meta.push(`${r.figures ? '图 ' + r.figures : ''}${r.figures && r.tables ? ' · ' : ''}${r.tables ? '表 ' + r.tables : ''}`)
             return h('button', {
               class: 'wd-arg-row' + (r.id === activeId ? ' on' : '') + (r.hasBody ? '' : ' is-empty'),
               type: 'button', dataset: { argChapter: r.id },
               style: { paddingLeft: (7 + r.depth * 12) + 'px' },
-              title: r.topic ? `跳到「${r.title}」\n首句：${r.topic}` : `跳到「${r.title}」`,
+              title: r.topic ? tr('editor.jumpToTitleTopicTip', { title: r.title, topic: r.topic }) : tr('editor.jump2', { title: (r.title) }),
               onClick: () => { checksOpenChapter(r.id) },
             },
               h('span', { class: 'wd-arg-top' },
@@ -550,23 +550,23 @@
                 h('span', { class: 'wd-arg-title' }, r.title),
               ),
               h('span', { class: 'wd-arg-meta' }, meta.join(' · ')),
-              r.topic ? h('span', { class: 'wd-arg-topic' }, r.topic) : h('span', { class: 'wd-arg-topic is-empty' }, '还没有正文，暂无可提炼的主题句'),
+              r.topic ? h('span', { class: 'wd-arg-topic' }, r.topic) : h('span', { class: 'wd-arg-topic is-empty' }, tr('editor.noBodyTextYet')),
             )
-          }))
+          })))
       return h('div', { class: 'wd-side-section wd-arg-block', dataset: { region: 'argument' } },
         h('div', { class: 'wd-side-section-h wd-arg-head' },
           ic('board', 12),
-          h('span', null, '论证结构'),
+          h('span', null, tr('editor.argumentStructure')),
           h('span', { class: 'wd-side-count' }, `${withBody}/${rows.length}`),
           h('span', { class: 'grow' }),
           h('button', {
             class: 'wd-linkbtn wd-arg-ai', type: 'button',
-            title: '只读诊断：把论证结构诊断问题预填进助手输入框（确认发送前不调用模型）',
+            title: tr('editor.readOnlyDiagnosisPrefillsAssistant'),
             disabled: !rows.length,
             onClick: () => openArgumentDiagnosis(activeId || (rows[0] && rows[0].id) || null),
-          }, ic('spark', 11), 'AI 论证诊断'),
+          }, ic('spark', 11), tr('editor.aiArgumentReview')),
         ),
-        h('div', { class: 'wd-side-hint' }, '按大纲列出各节篇幅、引用与首句主题句；点击任意一节定位正文。'),
+        h('div', { class: 'wd-side-hint' }, tr('editor.listsEachSectionSLength')),
         body,
       )
     }

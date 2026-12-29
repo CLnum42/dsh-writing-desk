@@ -39,27 +39,27 @@
           class: 'wd-note-nav-more wd-note-nav-tags', open: tagOpen,
           onToggle: e => { S.ui.noteNavTagOpen = e.currentTarget.open },
         },
-          h('summary', { class: 'wd-note-nav-title', title: '主题标签：可多选，同时含有选中的标签' }, '主题标签', tagFilters.length ? h('span', { class: 'wd-note-nav-n' }, String(tagFilters.length)) : null),
+          h('summary', { class: 'wd-note-nav-title', title: tr('lib.library.topicTagsMultiSelectMatches') }, tr('lib.library.topicTags'), tagFilters.length ? h('span', { class: 'wd-note-nav-n' }, String(tagFilters.length)) : null),
           h('div', { class: 'wd-note-nav-group' },
-            navBtn({ label: '未标主题', n: untagged, on: tagFilters.includes('__none__'), title: '还没有打任何标签的笔记', onClick: () => onPick('tag', '__none__') }),
+            navBtn({ label: tr('lib.library.untagged'), n: untagged, on: tagFilters.includes('__none__'), title: tr('lib.library.notesWithoutAnyTags'), onClick: () => onPick('tag', '__none__') }),
             ...tagItems.map(([t, c]) => h('div', { class: 'wd-note-tag-row' },
-              navBtn({ label: '#' + t, n: c, on: tagFilters.includes(t), title: `主题标签 #${t}：${c} 条（可与其它筛选叠加）`, onClick: () => onPick('tag', t) }),
+              navBtn({ label: '#' + t, n: c, on: tagFilters.includes(t), title: (tr('lib.library.tagFilterStackTip', { tag: t, n: c })), onClick: () => onPick('tag', t) }),
               h('button', {
                 class: 'wd-note-tag-rename', type: 'button',
-                title: `重命名标签 #${t}：批量替换 ${c} 条笔记里的这个标签（新标签已存在时自动合并）`,
-                'aria-label': `重命名标签 ${t}`,
+                title: (tr('lib.library.tagRenameStackTip', { tag: t, n: c })),
+                'aria-label': (tr('lib.library.tagRenameAria', { tag: t })),
                 onClick: async e => {
                   e.stopPropagation()
-                  const v = await promptDialog({ title: `重命名标签 #${t}`, label: `把 ${c} 条笔记里的标签 #${t} 替换为`, defaultValue: t, multiline: false, confirmText: '重命名', maxLength: 40 })
+                  const v = await promptDialog({ title: (tr('lib.library.tagRenameHashTitle', { tag: t })), label: (tr('lib.library.tagReplaceInNotesLabel', { n: c, tag: t })), defaultValue: t, multiline: false, confirmText: tr('lib.library.rename'), maxLength: 40 })
                   if (v === null || v === undefined) return
                   await renameNoteTag(t, v)
                 },
-              }, '重命名'),
+              }, tr('lib.library.rename')),
             )),
           ),
         ))
       } else if (notes.length) {
-        out.push(sec('主题标签', emptyState({ compact: true, title: '暂无主题标签' })))
+        out.push(sec(tr('lib.library.topicTags'), emptyState({ compact: true, title: tr('lib.library.noTopicTagsYet') })))
       }
 
       // 空项目（还没有任何笔记）时筛选区没有可筛内容，整组隐藏，左栏只留「类型」，减少空态噪音
@@ -74,43 +74,43 @@
       const chf = S.ui.noteChapterFilter
       const activeChapter = chf && chf !== '__none__' ? findChapter(S.data.outline || [], chf) : null
       const chapterItems = [
-        navBtn({ label: '未挂章节', n: counts.unclassified, on: chf === '__none__', title: '还没有挂到任何章节的笔记', onClick: () => onPick('chapter', '__none__') }),
+        navBtn({ label: tr('lib.library.noSection'), n: counts.unclassified, on: chf === '__none__', title: tr('lib.library.notesNotLinkedAnySection'), onClick: () => onPick('chapter', '__none__') }),
         activeChapter ? navBtn({
-          label: '章节：' + (activeChapter.node.title || '未命名章节'),
+          label: (tr('lib.library.section') + ((activeChapter.node.title || tr('lib.material.untitledSection')))),
           n: chapCounts.get(chf) || 0,
           on: true,
-          title: '只看挂在这个章节的笔记（再点取消）',
+          title: tr('lib.library.showOnlyNotesLinkedThis'),
           onClick: () => onPick('chapter', ''),
         }) : null,
         h('button', {
           class: 'wd-note-nav-item wd-note-nav-pick' + (activeChapter ? ' on' : ''),
           type: 'button',
-          title: '选择章节，只看挂在该章节的笔记',
+          title: tr('lib.library.chooseSectionShowOnlyIts'),
           'aria-haspopup': 'menu',
           onClick: e => openMenu(e.currentTarget, [
-            { label: '不限章节', checked: !chf, onClick: () => onPick('chapter', '') },
-            { label: '未挂章节', hint: String(counts.unclassified), checked: chf === '__none__', onClick: () => onPick('chapter', '__none__') },
+            { label: tr('lib.library.anySection'), checked: !chf, onClick: () => onPick('chapter', '') },
+            { label: tr('lib.library.noSection'), hint: String(counts.unclassified), checked: chf === '__none__', onClick: () => onPick('chapter', '__none__') },
             ...(flat.length ? [{ divider: true }] : []),
-            ...flat.map(x => ({ label: x.node.title || '未命名章节', hint: String(chapCounts.get(x.node.id) || 0), checked: chf === x.node.id, onClick: () => onPick('chapter', x.node.id) })),
+            ...flat.map(x => ({ label: x.node.title || tr('lib.material.untitledSection'), hint: String(chapCounts.get(x.node.id) || 0), checked: chf === x.node.id, onClick: () => onPick('chapter', x.node.id) })),
           ], 'left'),
-        }, h('span', { class: 'wd-note-nav-label' }, '选择章节…')),
+        }, h('span', { class: 'wd-note-nav-label' }, tr('lib.library.chooseSection'))),
       ].filter(Boolean)
       const sourceCounts = new Map()
       for (const n of notes) {
         const k = noteTypeKeyOf(n)
         sourceCounts.set(k, (sourceCounts.get(k) || 0) + 1)
       }
-      out.push(sec('筛选', [
-        h('div', { class: 'wd-note-filter-label' }, '章节归属'),
+      out.push(sec(tr('lib.library.filter'), [
+        h('div', { class: 'wd-note-filter-label' }, tr('lib.library.section2')),
         h('div', { class: 'wd-note-nav-group' }, chapterItems),
-        h('div', { class: 'wd-note-filter-label', title: '来源：可多选，可与其它筛选叠加' }, '来源'),
+        h('div', { class: 'wd-note-filter-label', title: tr('lib.library.sourceMultiSelectCombinesOther') }, tr('lib.library.sources')),
         // 计数为 0 的来源不占位（如还没有任何「对话摘录」）；已被选中的即使 0 条也保留，方便取消
-        h('div', { class: 'wd-note-nav-group wd-note-nav-group-wrap' }, NOTE_TYPE_DEFS.filter(([k]) => (sourceCounts.get(k) || 0) > 0 || srcFilters.includes(k)).map(([k, label]) => navBtn({
-          label,
+        h('div', { class: 'wd-note-nav-group wd-note-nav-group-wrap' }, NOTE_TYPE_DEFS.filter(([k]) => (sourceCounts.get(k) || 0) > 0 || srcFilters.includes(k)).map(([k, labelKey]) => navBtn({
+          label: tr(labelKey),
           n: sourceCounts.get(k) || 0,
           on: srcFilters.includes(k),
           class: 'wd-note-nav-src',
-          title: `来源：${label}（可与其它筛选叠加）`,
+          title: (tr('lib.library.sourceFilterStackTip', { label: tr(labelKey) })),
           onClick: () => onPick('source', k),
         }))),
       ]))
@@ -124,13 +124,13 @@
       if (colorMap.size >= 2) {
         const colorItems = [...colorMap].sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0])))
         out.push(h('details', { class: 'wd-note-nav-more' },
-          h('summary', { class: 'wd-note-nav-title' }, '颜色（更多筛选）'),
+          h('summary', { class: 'wd-note-nav-title' }, tr('lib.library.colorMoreFilters')),
           h('div', { class: 'wd-note-nav-group' }, colorItems.map(([k, c]) => navBtn({
             label: colorLabel(k === 'none' ? '' : k),
             n: c,
             on: S.ui.noteColorFilter === k,
             swatch: colorSwatch(k === 'none' ? '' : k, 10),
-            title: `${colorLabel(k === 'none' ? '' : k)}：${c} 条（点击只看这个颜色）`,
+            title: (tr('lib.library.colorFilterStackTip', { color: colorLabel(k === 'none' ? '' : k), n: c })),
             onClick: () => onPick('color', k),
           }))),
         ))
@@ -140,7 +140,7 @@
 
     /** 当前视图名（清单顶部标题）。 */
     function noteScopeLabel() {
-      return S.ui.noteScope === 'inbox' ? '收件箱' : S.ui.noteScope === 'processed' ? '已整理' : '全部笔记'
+      return S.ui.noteScope === 'inbox' ? tr('lib.library.inbox') : S.ui.noteScope === 'processed' ? tr('lib.library.processed') : tr('lib.material.allNotes')
     }
 
     /** 已生效的筛选筹码（清单顶部）：每个都带移除动作。 */
@@ -148,21 +148,21 @@
       const chips = []
       // 整理状态（全部 / 收件箱 / 已整理）由清单栏头的三段开关常驻表达，不再重复出筹码
       if (S.ui.noteKindFilter && S.ui.noteKindFilter !== 'all') {
-        chips.push({ label: '类型：' + noteTypeLabelOf(S.ui.noteKindFilter), title: '类型', clear: () => { S.ui.noteKindFilter = 'all' } })
+        chips.push({ label: (tr('lib.ref.type') + (noteTypeLabelOf(S.ui.noteKindFilter))), title: tr('lib.refField.itemType'), clear: () => { S.ui.noteKindFilter = 'all' } })
       }
       for (const t of (Array.isArray(S.ui.noteTagFilters) ? S.ui.noteTagFilters : [])) {
-        chips.push({ label: t === '__none__' ? '未标主题' : '#' + t, title: '主题标签', clear: () => { S.ui.noteTagFilters = S.ui.noteTagFilters.filter(x => x !== t) } })
+        chips.push({ label: (t === '__none__' ? (tr('lib.library.untagged')) : '#' + t), title: tr('lib.library.topicTags'), clear: () => { S.ui.noteTagFilters = S.ui.noteTagFilters.filter(x => x !== t) } })
       }
       const chf = S.ui.noteChapterFilter
       if (chf) {
         const hit = chf === '__none__' ? null : findChapter(S.data.outline || [], chf)
-        chips.push({ label: chf === '__none__' ? '未挂章节' : '章节：' + ((hit && hit.node.title) || '未命名章节'), title: '章节归属', clear: () => { S.ui.noteChapterFilter = '' } })
+        chips.push({ label: (chf === '__none__' ? (tr('lib.library.noSection')) : (tr('lib.library.section') + (((hit && hit.node.title) || tr('lib.material.untitledSection'))))), title: tr('lib.library.section2'), clear: () => { S.ui.noteChapterFilter = '' } })
       }
       for (const s of (Array.isArray(S.ui.noteSourceFilters) ? S.ui.noteSourceFilters : [])) {
-        chips.push({ label: '来源：' + noteTypeLabelOf(s), title: '来源', clear: () => { S.ui.noteSourceFilters = S.ui.noteSourceFilters.filter(x => x !== s) } })
+        chips.push({ label: (tr('lib.ref.source') + (noteTypeLabelOf(s))), title: tr('lib.library.sources'), clear: () => { S.ui.noteSourceFilters = S.ui.noteSourceFilters.filter(x => x !== s) } })
       }
       if (S.ui.noteColorFilter) {
-        chips.push({ label: '颜色：' + colorLabel(S.ui.noteColorFilter === 'none' ? '' : S.ui.noteColorFilter), title: '颜色', clear: () => { S.ui.noteColorFilter = '' } })
+        chips.push({ label: (tr('lib.library.color') + (colorLabel(S.ui.noteColorFilter === 'none' ? '' : S.ui.noteColorFilter))), title: tr('lib.zotero.changeColor'), clear: () => { S.ui.noteColorFilter = '' } })
       }
       return chips
     }
@@ -171,27 +171,27 @@
       // ② 大纲：左章节树 / 中统一规划稿编辑器 / 右全部笔记（19n-organize-board.js），自己登记局部重绘
       if (S.ui.noteView === 'board') { S.transient.libNavRefresh = null; return buildNoteOrganize() }
       boardResetHosts()
-      const navEl = h('aside', { class: 'wd-note-nav wd-scroll', 'aria-label': '笔记分类' })
-      const search = h('input', { class: 'wd-input', placeholder: '筛选笔记（标题 / 内容 / 标签）…', style: { flex: 1, minWidth: '110px' }, value: S.ui.noteFilter, 'data-focus-key': 'filter-notes' })
-      const sortSel = libSelect([['updated', '最近更新'], ['title', '标题'], ['page', '页码']], S.ui.noteSort, '排序', v => { S.ui.noteSort = v; renderList() })
+      const navEl = h('aside', { class: 'wd-note-nav wd-scroll', 'aria-label': tr('lib.library.noteCategories') })
+      const search = h('input', { class: 'wd-input', placeholder: tr('lib.library.filterNotesTitleContentTags'), style: { flex: 1, minWidth: '110px' }, value: S.ui.noteFilter, 'data-focus-key': 'filter-notes' })
+      const sortSel = libSelect([['updated', tr('lib.library.recentlyUpdated')], ['title', tr('lib.zotero.changeTitle')], ['page', tr('lib.zotero.changePage')]], S.ui.noteSort, tr('lib.material.sort'), v => { S.ui.noteSort = v; renderList() })
       const barHost = h('div', { class: 'wd-batch-host' })
       const stateHost = h('div', { class: 'wd-note-state-host' })
       const chipsHost = h('div', { class: 'wd-note-chips' })
       const listEl = h('div', { class: 'wd-left-list wd-scroll', 'data-scroll-key': 'list-notes' })
       const scopeTitle = h('span', { class: 'wd-note-scope-title' })
       const scopeCount = h('span', { class: 'wd-note-scope-count' })
-      const clearBtn = h('button', { class: 'wd-linkbtn', title: '清除所有筛选', onClick: () => { resetNoteFilters(); S.ui.noteFilter = ''; search.value = ''; paintNav(); renderList(); closeNoteNavDrawer() } }, '清除筛选')
+      const clearBtn = h('button', { class: 'wd-linkbtn', title: tr('lib.library.clearAllFilters'), onClick: () => { resetNoteFilters(); S.ui.noteFilter = ''; search.value = ''; paintNav(); renderList(); closeNoteNavDrawer() } }, tr('lib.library.clearFilters'))
       // 整理状态三段开关（全部 / 收件箱 / 已整理）：放在清单栏头，一眼可见、一键切换
       const paintStateSeg = () => {
         stateHost.innerHTML = ''
         const pool = authorNotes()
         const c0 = inboxCounts()
         const sc = S.ui.noteScope
-        stateHost.appendChild(h('div', { class: 'wd-seg wd-note-state-seg', role: 'group', 'aria-label': '整理状态' },
+        stateHost.appendChild(h('div', { class: 'wd-seg wd-note-state-seg', role: 'group', 'aria-label': tr('lib.library.status') },
           ...[
-            ['all', '全部', pool.length, '全部笔记'],
-            ['inbox', '收件箱', c0.inbox, '收件箱：未整理的笔记（新建 / 导入默认在这里）'],
-            ['processed', '已整理', c0.processed, '已标为已整理的笔记'],
+            ['all', tr('lib.material.all'), pool.length, tr('lib.material.allNotes')],
+            ['inbox', tr('lib.library.inbox'), c0.inbox, tr('lib.library.inboxUnprocessedNotesNewImported')],
+            ['processed', tr('lib.library.processed'), c0.processed, tr('lib.library.notesMarkedAsProcessed')],
           ].map(([val, label, n, tip]) => h('button', {
             class: 'wd-seg-btn' + (sc === val ? ' on' : ''), type: 'button',
             dataset: { noteScope: val }, title: tip, 'aria-pressed': String(sc === val),
@@ -207,17 +207,17 @@
       const importBtn = h('button', {
         class: 'wd-btn wd-btn-sm wd-note-import-btn', type: 'button', dataset: { importCenter: '1' },
         disabled: archived,
-        title: archived ? '项目已归档，当前为只读；取消归档后才能导入' : '导入：从 Zotero 或本地文件导入（转为笔记）',
+        title: archived ? tr('lib.import.projectIsArchivedReadOnly') : tr('lib.library.importZoteroLocalFilesBecomes'),
         'aria-haspopup': 'dialog',
         onClick: () => openImportCenter('zotero'),
-      }, ic('download', 13), '导入')
+      }, ic('download', 13), tr('lib.import.import'))
       const showHeadActions = authorNotes().length > 0
       const noteActions = !showHeadActions ? null : h('div', { class: 'wd-note-actions' },
         h('button', {
           class: 'wd-btn wd-btn-sm wd-note-select-btn',
           type: 'button', disabled: archived,
-          title: archived ? '项目已归档，当前为只读；取消归档后才能批量整理笔记' : (S.transient.noteSelectMode ? '退出选择模式（并清空已选）' : '选择：显示复选框，批量整理 / 打标签 / 挂章节'),
-          'aria-label': '选择',
+          title: archived ? tr('lib.library.projectIsArchivedReadOnly') : (S.transient.noteSelectMode ? tr('lib.library.exitSelectionModeClearSelection') : tr('lib.library.selectShowCheckboxesBulkProcessing')),
+          'aria-label': tr('lib.library.select'),
           'aria-pressed': String(!!S.transient.noteSelectMode),
           onClick: () => {
             const on = !S.transient.noteSelectMode
@@ -225,21 +225,21 @@
             if (!on) S.transient.noteSel.clear()
             renderList()
           },
-        }, ic('select', 13), '选择'),
+        }, ic('select', 13), tr('lib.library.select')),
         S.ui.noteChapterFilter === '__none__' && authorNotes().some(n => !usageOf('note', n.id).length && String(n.content || '').trim())
           ? h('button', {
             class: 'wd-btn wd-btn-sm wd-ai-classify-btn', type: 'button', dataset: { aiAction: 'notes-classify' }, disabled: archived,
-            title: archived ? '项目已归档，当前为只读；取消归档后才能修改章节关联' : 'AI 建议可挂到的章节（确认后才改关联）',
+            title: archived ? tr('lib.material.projectArchivedReadOnlyUnarchive') : tr('lib.library.sectionsAISuggestsLinkingLinks'),
             onClick: () => { runNoteClassifySuggest() },
-          }, ic('spark', 13), '建议归类')
+          }, ic('spark', 13), tr('lib.library.suggestCategory'))
           : null,
         importBtn,
         h('button', {
           class: 'wd-btn wd-btn-sm wd-btn-primary wd-note-new-btn', type: 'button', dataset: { noteNew: '1' },
-          title: '新建笔记：可选空白 / 文献笔记 / 观点卡 / 问题模板',
+          title: tr('lib.library.newNoteChooseBlankReference'),
           'aria-haspopup': 'menu',
           onClick: e => openNoteTemplateMenu(e.currentTarget),
-        }, ic('plus', 13), '新建笔记'),
+        }, ic('plus', 13), tr('lib.library.newNote')),
       )
       const shown = () => {
         const q = S.ui.noteFilter.trim().toLowerCase()
@@ -261,7 +261,7 @@
         scopeTitle.textContent = noteScopeLabel()
         // 整理状态由栏头三段开关常驻表达（每段自带计数）；只有标签 / 章节 / 来源 / 颜色等筛选生效时才显示筛出条数与「清除筛选」
         const facet = noteFilterCount() > 0
-        scopeCount.textContent = facet ? `共 ${visible.length} 条` : ''
+        scopeCount.textContent = (facet ? (tr('lib.library.totalItemsCount', { n: visible.length })) : '')
         clearBtn.style.display = facet ? 'inline-flex' : 'none'
         paintChips()
         paintStateSeg()
@@ -272,7 +272,7 @@
           const sb = col.querySelector('.wd-note-select-btn')
           if (sb) {
             sb.setAttribute('aria-pressed', String(!!S.transient.noteSelectMode))
-            sb.title = S.transient.noteSelectMode ? '退出选择模式（并清空已选）' : '选择：显示复选框，批量整理 / 打标签 / 挂章节'
+            sb.title = S.transient.noteSelectMode ? tr('lib.library.exitSelectionModeClearSelection') : tr('lib.library.selectShowCheckboxesBulkProcessing')
           }
         }
         if (S.transient.libBarRefresh) S.transient.libBarRefresh()
@@ -329,14 +329,14 @@
       const draftRow = noteDraftRow()
       if (!list.length) {
         if (draftRow) return draftRow
-        if (activeFilter) return emptyState({ icon: 'search', title: '当前筛选下还没有笔记', hint: '点上方「全部」或「清除筛选」查看全部。' })
+        if (activeFilter) return emptyState({ icon: 'search', title: tr('lib.library.noNotesUnderCurrentFilters'), hint: tr('lib.library.clickAllClearFiltersAbove') })
         const hasNotes = authorNotes().length
-        return hasNotes ? emptyState({ icon: 'search', title: '没有匹配的笔记。' })
+        return hasNotes ? emptyState({ icon: 'search', title: tr('lib.library.noMatchingNotes') })
           : emptyState({
-            icon: 'note', title: '还没有笔记', hint: '点「新建笔记」或「导入」开始；导入可来自 Zotero 或本地文件。',
+            icon: 'note', title: tr('lib.library.noNotesYet'), hint: tr('lib.library.clickNewNoteImportStart'),
             action: [
-              h('button', { class: 'wd-btn wd-btn-sm wd-btn-primary', type: 'button', 'aria-haspopup': 'menu', title: '新建笔记：可选空白 / 文献笔记 / 观点卡 / 问题模板', onClick: e => openNoteTemplateMenu(e.currentTarget) }, ic('plus', 13), '新建笔记'),
-              h('button', { class: 'wd-btn wd-btn-sm', type: 'button', 'aria-haspopup': 'dialog', onClick: () => openImportCenter('zotero') }, ic('download', 13), '导入…'),
+              h('button', { class: 'wd-btn wd-btn-sm wd-btn-primary', type: 'button', 'aria-haspopup': 'menu', title: tr('lib.library.newNoteChooseBlankReference'), onClick: e => openNoteTemplateMenu(e.currentTarget) }, ic('plus', 13), tr('lib.library.newNote')),
+              h('button', { class: 'wd-btn wd-btn-sm', type: 'button', 'aria-haspopup': 'dialog', onClick: () => openImportCenter('zotero') }, ic('download', 13), tr('lib.library.import')),
             ],
           })
       }
@@ -368,7 +368,7 @@
       const collapsed = !!S.ui.noteCollapsed[key]
       const title = noteGroupTitleOf(key, mode)
       const ids = arr.map(n => n.id)
-      const cb = h('input', { class: 'wd-group-cb', type: 'checkbox', checked: ids.every(id => S.transient.noteSel.has(id)), title: '全选本组', 'aria-label': '全选本组' })
+      const cb = h('input', { class: 'wd-group-cb', type: 'checkbox', checked: ids.every(id => S.transient.noteSel.has(id)), title: tr('lib.library.selectGroup'), 'aria-label': tr('lib.library.selectGroup') })
       S.transient.noteGroupEls.set(key, { cb, ids })
       cb.indeterminate = ids.some(id => S.transient.noteSel.has(id)) && !cb.checked
       cb.addEventListener('change', () => {
@@ -383,7 +383,7 @@
       const toggle = () => { S.ui.noteCollapsed[key] = !collapsed; if (S.transient.libListRefresh) S.transient.libListRefresh() }
       return h('div', { class: 'wd-lib-group' },
         h('div', { class: 'wd-lib-grouphead' },
-          h('button', { class: 'wd-node-caret', title: collapsed ? '展开' : '折叠', onClick: toggle }, ic(collapsed ? 'right' : 'down', 12)),
+          h('button', { class: 'wd-node-caret', title: collapsed ? tr('lib.library.expand') : tr('lib.library.collapse'), onClick: toggle }, ic(collapsed ? 'right' : 'down', 12)),
           cb,
           mode === 'color' ? colorSwatch(key === 'none' ? '' : key, 10) : null,
           h('span', { class: 'wd-lib-grouptitle', title, onClick: toggle }, title),
@@ -395,18 +395,18 @@
 
     /** ① 卡片 / 详情的整理动作前移：单击 ✓ 就地切换「已整理 / 收件箱」，不打开详情、不清勾选。 */
     async function quickToggleNoteProcessed(n, btn) {
-      if (projectIsArchived()) { toast('项目已归档，当前为只读；取消归档后才能修改整理状态', 'warn'); return }
+      if (projectIsArchived()) { toast(tr('lib.material.projectArchivedReadOnlyUnarchive2'), 'warn'); return }
       if (!n || !S.data.project) return
       const wasInbox = noteInInbox(n)
       try {
         if (btn) btn.disabled = true
         await setNoteProcessed(n.id, wasInbox)
-        toast(wasInbox ? '已标为已整理' : '已移回收件箱')
+        toast(wasInbox ? tr('lib.library.markedAsProcessed') : tr('lib.library.movedBackInbox'))
         refreshRegion('lib')
         { try { refreshFlowNavBadges() } catch { /* ignore */ } }
       } catch (e) {
         if (btn) btn.disabled = false
-        toast('更新整理状态失败：' + (e && e.message ? e.message : String(e)), 'err')
+        toast(tr('lib.library.failedUpdateProcessedState') + (e && e.message ? e.message : String(e)), 'err')
       }
     }
 
@@ -417,7 +417,7 @@
      */
     function noteRow(n, opts = {}) {
       const selected = S.transient.noteSel.has(n.id)
-      const cb = h('input', { type: 'checkbox', checked: selected, title: '选择', 'aria-label': '选择这条笔记' })
+      const cb = h('input', { type: 'checkbox', checked: selected, title: tr('lib.library.select'), 'aria-label': tr('lib.library.selectThisNote') })
       cb.addEventListener('click', e => e.stopPropagation())
       const setPicked = on => {
         cb.checked = !!on
@@ -433,8 +433,8 @@
       const linkBtn = h('button', {
         class: 'wd-iconbtn wd-li-link' + (linkTitles.length ? ' linked' : ''),
         type: 'button', disabled: archived,
-        title: archived ? '项目已归档，当前为只读；取消归档后才能修改章节关联' : (linkTitles.length ? `已挂在：${linkTitles.join('、')}。点击勾选 / 取消要挂的章节（不写入正文）` : '挂到章节…（不写入正文）'),
-        'aria-label': linkTitles.length ? '管理挂接章节' : '挂到章节…',
+        title: archived ? tr('lib.material.projectArchivedReadOnlyUnarchive') : (linkTitles.length ? tr('lib.library.linkedClickLinkUnlinkSections', { list: linkTitles.join(isEnglish() ? ', ' : '、') }) : tr('lib.library.linkSectionDoesNotWrite')),
+        'aria-label': linkTitles.length ? tr('lib.library.manageLinkedSections') : tr('lib.library.linkSection'),
         'aria-haspopup': 'menu',
         onClick: e => { e.stopPropagation(); openMenu(e.currentTarget, noteChapterMenuItems(n.id), 'right') },
       }, ic(linkTitles.length ? 'link' : 'plus', 13))
@@ -456,17 +456,17 @@
       const doneBtn = h('button', {
         class: 'wd-iconbtn wd-li-done',
         type: 'button', disabled: archived,
-        title: archived ? '项目已归档，当前为只读；取消归档后才能修改整理状态' : (inInbox ? '标为已整理（离开收件箱）' : '已整理：点击移回收件箱'),
-        'aria-label': inInbox ? '标为已整理' : '移回收件箱',
+        title: archived ? tr('lib.material.projectArchivedReadOnlyUnarchive2') : (inInbox ? tr('lib.library.markAsProcessedLeaveInbox') : tr('lib.library.processedClickMoveBackInbox')),
+        'aria-label': inInbox ? tr('lib.library.markAsProcessed') : tr('lib.library.moveBackInbox'),
         'aria-pressed': String(!inInbox),
         onClick: e => { e.stopPropagation(); quickToggleNoteProcessed(n, doneBtn) },
       }, ic(inInbox ? 'check' : 'undo', 13))
       const flags = []
       if (aiText) flags.push(aiStale
-        ? h('span', { class: 'wd-note-flag is-warn', title: '笔记已修改，可重新生成摘要' }, '摘要待更新')
-        : h('span', { class: 'wd-note-flag is-ai', title: '主行显示的是 AI 生成的内容摘要' }, 'AI'))
-      if (isNoteTruncated(n)) flags.push(h('span', { class: 'wd-note-flag is-err', title: '导入时只拿到一小段内容，可能被截断' }, '内容异常'))
-      if (n.edited) flags.push(h('span', { class: 'wd-note-flag is-warn', title: '你手动修改过，重新导入 Zotero 时会保留你的修改' }, '已修改'))
+        ? h('span', { class: 'wd-note-flag is-warn', title: tr('lib.library.noteEditedSummaryCanBe') }, tr('lib.material.summaryStale'))
+        : h('span', { class: 'wd-note-flag is-ai', title: tr('lib.library.headlineShowsAIGeneratedSummary') }, 'AI'))
+      if (isNoteTruncated(n)) flags.push(h('span', { class: 'wd-note-flag is-err', title: tr('lib.library.onlyShortExcerptWasAvailable') }, tr('lib.material.contentWarning')))
+      if (n.edited) flags.push(h('span', { class: 'wd-note-flag is-warn', title: tr('lib.library.youEditedThisManuallyYour') }, tr('lib.library.edited')))
       const metaKids = [
         color ? colorSwatch(color, 8) : null,
         sourceLabel ? h('span', { class: 'wd-note-source', title: sourceLabel }, sourceLabel) : null,
@@ -480,7 +480,7 @@
         cb,
         h('div', { class: 'wd-li-main', onFocus: () => { { try { prefetchNoteZoteroMedia(n, { high: true }) } catch { /* ignore */ } } }, onClick: () => { if (S.transient.noteSelectMode) setPicked(!cb.checked); else openLibDetail('note', n.id) } },
           h('div', { class: 'wd-li-head' },
-            inInbox ? h('span', { class: 'wd-note-state-dot is-inbox', title: '收件箱：还没整理', 'aria-label': '收件箱（未整理）' }) : null,
+            inInbox ? h('span', { class: 'wd-note-state-dot is-inbox', title: tr('lib.library.inboxUnprocessed'), 'aria-label': tr('lib.library.inboxUnprocessed2') }) : null,
             h('div', { class: 't' }, lead),
           ),
           preview ? h('div', { class: 'x wd-note-preview' }, preview) : null,
@@ -498,16 +498,14 @@
 
     /* —— 批注：Zotero 原始阅读痕迹（只读依据；可提炼为笔记） —— */
 
-    const ANNO_TYPE_LABELS = {
-      highlight: '高亮', underline: '下划线', note: '批注', text: '文本', image: '图片', ink: '手写',
-    }
+    const ANNO_TYPE_LABELS = { highlight: 'lib.annoType.highlight', underline: 'lib.annoType.underline', note: 'lib.annoType.note', text: 'lib.annoType.text', image: 'lib.annoType.image', ink: 'lib.annoType.ink' }
 
     function annoTypeOf(n) {
       return String((n && n.source && n.source.annotationType) || 'highlight').toLowerCase()
     }
 
     function annoTypeLabelOf(type) {
-      return ANNO_TYPE_LABELS[type] || '批注'
+      return ANNO_TYPE_LABELS[type] ? tr(ANNO_TYPE_LABELS[type]) : tr('lib.annoType.note')
     }
 
     function annoPageOf(n) {
@@ -518,9 +516,9 @@
     function annoWorkLabel(n) {
       const src = (n && n.source) || {}
       const ref = (S.data.refs || []).find(r => r.key === src.itemKey)
-      if (ref) return ref.shortTitle || ref.title || `条目 ${src.itemKey}`
-      if (src.itemKey) return `条目 ${src.itemKey}`
-      return '未知来源'
+      if (ref) return ref.shortTitle || ref.title || tr('lib.material.itemKeyLabel', { key: src.itemKey })
+      if (src.itemKey) return tr('lib.material.itemKeyLabel', { key: src.itemKey })
+      return tr('lib.library.unknownSource')
     }
 
     function annoSourceKeyOf(n) {

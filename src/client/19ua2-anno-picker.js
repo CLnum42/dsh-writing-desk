@@ -24,7 +24,7 @@ function openCommentPeek(anchorEl, opts) {
   return openReferencePeek({
     kind: 'comment', attrs: {}, comment, commentText: text, anchorEl: anchorEl || null,
     onEdit: typeof o.onEdit === 'function' ? o.onEdit : null,
-    editLabel: '改注释', editTitle: '打开注释编辑器（改完自动保存）',
+    editLabel: tr('rich.editNote2'), editTitle: tr('rich.openNoteEditorSavesAutomatically'),
   })
 }
 
@@ -40,10 +40,10 @@ function closeAnnoRefPicker() {
  *   edit: { pos, attrs }（attrs 是当前节点的 attrs，用于保留 key / locator 之外的语义）
  */
 function openAnnoRefPicker(anchorEl, handle, edit) {
-  if (projectIsArchived()) { toast('项目已归档，当前为只读；取消归档后才能换批注', 'warn'); return null }
+  if (projectIsArchived()) { toast(tr('rich.projectIsArchivedReadOnly3'), 'warn'); return null }
   const cur = (edit && edit.attrs) || {}
   const pos = edit && typeof edit.pos === 'number' ? edit.pos : -1
-  if (!handle || pos < 0) { toast('找不到这条批注引用的位置，请滚动到它附近再试', 'warn'); return null }
+  if (!handle || pos < 0) { toast(tr('rich.cannotFindLocationThisAnnotation'), 'warn'); return null }
   closeAnnoRefPicker()
   closeRefPeek()
   const curId = String(cur.annotationId || cur.noteId || '')
@@ -52,9 +52,9 @@ function openAnnoRefPicker(anchorEl, handle, edit) {
   const bookId = String((card && card.bookId) || (Object.prototype.hasOwnProperty.call(cur, 'bookId') ? cur.bookId : '') || '')
   const all = (() => { try { return annotationNotes() } catch { return [] } })()
   const pool = bookId ? all.filter(c => String(c.bookId || '') === bookId) : all
-  if (!pool.length) { toast('这条文献下没有其它批注可换', 'warn'); return null }
+  if (!pool.length) { toast(tr('rich.noOtherAnnotationsThisReference'), 'warn'); return null }
 
-  const pop = h('div', { class: 'wd-anno-picker', role: 'dialog', 'aria-label': '换一条批注' })
+  const pop = h('div', { class: 'wd-anno-picker', role: 'dialog', 'aria-label': tr('rich.switchAnnotation') })
   let closed = false
   let dismiss = null
   const close = () => {
@@ -69,13 +69,13 @@ function openAnnoRefPicker(anchorEl, handle, edit) {
   S.transient.activeAnnoPickerCloser = close
   dismiss = installRichPopoverDismiss(pop, close, { anchorEl: anchorEl || null })
 
-  pop.appendChild(h('div', { class: 'wd-anno-picker-head' }, '换一条批注'))
+  pop.appendChild(h('div', { class: 'wd-anno-picker-head' }, tr('rich.switchAnnotation')))
   const search = h('input', {
-    type: 'search', class: 'wd-anno-picker-search', placeholder: '搜索这条文献下的批注…',
-    'aria-label': '搜索批注', dataset: { annoPickSearch: '1' },
+    type: 'search', class: 'wd-anno-picker-search', placeholder: tr('rich.searchAnnotationsThisReference'),
+    'aria-label': tr('rich.searchAnnotations'), dataset: { annoPickSearch: '1' },
   })
   pop.appendChild(h('div', { class: 'wd-anno-picker-tools' }, search))
-  const list = h('div', { class: 'wd-anno-picker-list', role: 'listbox', 'aria-label': '批注列表' })
+  const list = h('div', { class: 'wd-anno-picker-list', role: 'listbox', 'aria-label': tr('rich.annotationList') })
   pop.appendChild(list)
 
   const paint = () => {
@@ -86,7 +86,7 @@ function openAnnoRefPicker(anchorEl, handle, edit) {
       const quote = (() => { try { return annotationQuoteText(c) } catch { return '' } })()
       return `${c.title || ''} ${quote} ${(c.tags || []).join(' ')}`.toLowerCase().includes(q)
     })
-    if (!rows.length) { list.appendChild(h('div', { class: 'wd-anno-picker-empty' }, '没有匹配的批注')); return }
+    if (!rows.length) { list.appendChild(h('div', { class: 'wd-anno-picker-empty' }, tr('rich.noMatchingAnnotations2'))); return }
     for (const c of rows) {
       const isCur = String(c.id || '') === curId
       const quote = (() => { try { return annotationQuoteText(c) } catch { return '' } })()
@@ -100,21 +100,21 @@ function openAnnoRefPicker(anchorEl, handle, edit) {
         type: 'button', class: 'wd-anno-picker-row' + (isCur ? ' is-current' : ''), role: 'option',
         'aria-selected': isCur ? 'true' : 'false',
         dataset: { annoPickId: String(c.id || '') },
-        title: isCur ? '当前引用的就是这一条' : '换成这一条批注',
+        title: isCur ? tr('rich.thisIsOneCurrentlyCited') : tr('rich.switchThisAnnotation'),
         onClick: () => {
           if (isCur) { close(); return }
           let attrs = null
           try { attrs = typeof edit.buildAttrs === 'function' ? edit.buildAttrs(String(c.id || '')) : null } catch { attrs = null }
-          if (!attrs) { toast('这条批注缺少可用的引用信息', 'warn'); return }
-          if (!updateRichEditorMarker(handle, pos, 'anno_ref', attrs)) { toast('换批注失败', 'err'); return }
+          if (!attrs) { toast(tr('rich.thisAnnotationIsMissingUsable'), 'warn'); return }
+          if (!updateRichEditorMarker(handle, pos, 'anno_ref', attrs)) { toast(tr('rich.failedSwitchAnnotation'), 'err'); return }
           close()
-          toast('已换成这条批注 · ⌘Z 可撤销')
+          toast(tr('rich.switchedThisAnnotationZUndo'))
           try { handle.focus() } catch { /* ignore */ }
         },
       },
-        h('span', { class: 'wd-anno-picker-quote' }, clipNoteText(quote, 120) || '（空批注）'),
+        h('span', { class: 'wd-anno-picker-quote' }, clipNoteText(quote, 120) || tr('rich.emptyAnnotation')),
         h('span', { class: 'wd-anno-picker-meta' },
-          h('span', { class: 'wd-anno-picker-src' }, refPeekWorkLabel(c) || '未知来源'),
+          h('span', { class: 'wd-anno-picker-src' }, refPeekWorkLabel(c) || tr('lib.library.unknownSource')),
           page ? h('span', { class: 'wd-anno-picker-page' }, page) : null),
       ))
     }

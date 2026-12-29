@@ -2,7 +2,7 @@
       if (!S.data.project) return
       const versionsNow = () => (Array.isArray(S.data.versions) ? S.data.versions : [])
       let baseMeta = versionsNow().find(v => v && v.id === baseId)
-      if (!baseMeta) { toast('基准版本不存在', 'err'); return }
+      if (!baseMeta) { toast(tr('version.baseVersionDoesNotExist'), 'err'); return }
       if (otherId !== 'current' && !versionsNow().some(v => v && v.id === otherId)) otherId = 'current'
       if (otherId === baseId) otherId = 'current'
 
@@ -51,13 +51,13 @@
           render()
           vcmpDraw()
         } catch (e) {
-          toast('重新载入当前内容失败：' + (e.message || e), 'err')
+          toast(tr('version.failedReloadCurrentContent') + (e.message || e), 'err')
         }
       }
 
       const applyRestoreResult = async (r, label) => {
         if (!r || r.unchanged) {
-          toast('当前内容已经与该版本一致，无需恢复')
+          toast(tr('version.currentContentAlreadyMatchesThis'))
           return
         }
         setOutlineData(r.chapters || S.data.outline)
@@ -74,19 +74,19 @@
         render()
         vcmpDraw()
         const isPara = r.scope === 'paragraph'
-        const title = label || '该章'
+        const title = label || tr('version.thisSection')
         const msg = isPara
-          ? (r.action === 'insert' ? '已补回这一段 · 整书可撤销' : '已恢复这一段 · 整书可撤销')
-          : `已恢复「${title}」这一章 · 整书可撤销`
+          ? (r.action === 'insert' ? tr('version.restoredThisPassageUndoApplies') : tr('version.restoredThisPassageUndoApplies2'))
+          : tr('version.restoredChapterToast', { title })
         toast(msg, '', r.beforeVersionId ? {
           duration: 10000,
-          action: { label: '撤销', onClick: () => vcmpUndoPartial(r.beforeVersionId, r.revision) },
+          action: { label: tr('common.undo'), onClick: () => vcmpUndoPartial(r.beforeVersionId, r.revision) },
         } : undefined)
       }
 
       async function vcmpUndoPartial(beforeVersionId, expectedRevision) {
         try {
-          if (!(await flushSave())) { toast('当前修改尚未保存成功，已取消撤销', 'err'); return }
+          if (!(await flushSave())) { toast(tr('version.currentChangesNotSavedYet'), 'err'); return }
           const body = typeof expectedRevision === 'number' ? { expectedRevision } : {}
           const r = await api(`/projects/${S.data.project.id}/versions/${encodeURIComponent(beforeVersionId)}/restore`, { method: 'POST', body })
           setOutlineData(r.chapters || S.data.outline)
@@ -99,10 +99,10 @@
           S.transient.preview = null
           closeAllModals()
           render()
-          toast('已撤销局部恢复')
+          toast(tr('version.partialRestoreUndone'))
         } catch (e) {
           const conflict = e && e.code === 'VERSION_RESTORE_CONFLICT'
-          toast((conflict ? '撤销已取消：' : '撤销失败：') + (e.message || e), conflict ? 'warn' : 'err')
+          toast((conflict ? tr('version.undoCancelled') : tr('version.undoFailed')) + (e.message || e), conflict ? 'warn' : 'err')
         }
       }
 
@@ -110,7 +110,7 @@
         if (state.busy) return
         const curNode = currentChapter(chapterId)
         if (!curNode) {
-          toast('当前大纲中已没有这个章节，无法局部恢复', 'err')
+          toast(tr('version.thisSectionIsNoLonger'), 'err')
           return
         }
         const isPara = scope === 'paragraph'
@@ -119,21 +119,19 @@
         let ok = false
         try {
           ok = await confirmDialog({
-            title: isPara ? '恢复这一段？' : '恢复这一章？',
-            message: isPara
-              ? `将用「${sourceLabel}」中的这一段替换当前对应段落，其余段落与章节保持不动。\n恢复前会自动保存一份「恢复前自动备份」快照，之后可在历史记录里整书回滚。`
-              : `将用「${sourceLabel}」中的「${chapterTitle}」替换当前这一章（含标题、正文、写作要求与注释；子章节保持当前不变）。\n恢复前会自动保存一份「恢复前自动备份」快照，之后可在历史记录里整书回滚。`,
-            confirmText: isPara ? '恢复这段' : '恢复这一章',
-            cancelText: '取消',
+            title: isPara ? tr('version.restoreThisPassage') : tr('version.restoreThisSection'),
+            message: (isPara ? tr('version.restorePassageConfirmMsg', { sourceLabel }) : tr('version.restoreChapterConfirmMsg', { sourceLabel, chapterTitle })),
+            confirmText: isPara ? tr('version.restoreThisPassage2') : tr('version.restoreThisSection2'),
+            cancelText: tr('common.cancel'),
           })
         } finally {
           if (!ok) state.busy = false   // 取消 / 确认框异常关闭：立刻解锁
         }
         if (!ok) return
         try {
-          if (!(await flushSave())) { toast('当前大纲尚未保存成功，已取消恢复', 'err'); return }
+          if (!(await flushSave())) { toast(tr('version.currentOutlineNotSavedYet'), 'err'); return }
           const latest = currentChapter(chapterId)
-          if (!latest) { toast('当前大纲中已没有这个章节，无法局部恢复', 'err'); return }
+          if (!latest) { toast(tr('version.thisSectionIsNoLonger'), 'err'); return }
           const body = {
             chapterId,
             scope,
@@ -146,10 +144,10 @@
         } catch (e) {
           const conflict = e && (e.code === 'VERSION_RESTORE_CONFLICT' || e.code === 'VERSION_RESTORE_CHAPTER_MISSING' || e.status === 409)
           if (conflict) {
-            toast((e.message || '当前章节已被改动') + '；已重新载入最新内容，请确认后再恢复', 'warn')
+            toast((e.message || tr('version.currentSectionHasChanged')) + tr('version.latestContentReloadedConfirmBefore'), 'warn')
             await reloadCurrentFromServer()
           } else {
-            toast('恢复失败：' + (e.message || e), 'err')
+            toast(tr('version.restoreFailed') + (e.message || e), 'err')
           }
         } finally {
           state.busy = false
@@ -164,16 +162,16 @@
         let ok = false
         try {
           ok = await confirmDialog({
-            title: '恢复历史版本',
-            message: `确定将大纲与草稿恢复到「${bm.label}」（${fmtTime(bm.createdAt)}）吗？\n当前状态会先自动备份（若与最新提交相同则复用已有记录），恢复后的内容会记为一次新的提交，不会删除任何历史版本。`,
-            confirmText: '恢复此版本',
+            title: tr('version.restoreHistoryVersion'),
+            message: tr('version.restoreWholeBookConfirmMsg', { label: bm.label, time: fmtTime(bm.createdAt) }),
+            confirmText: tr('version.restoreThisVersion'),
           })
         } finally {
           if (!ok) state.busy = false
         }
         if (!ok) return
         try {
-          if (!(await flushSave())) { toast('当前大纲尚未保存成功，已取消恢复版本', 'err'); return }
+          if (!(await flushSave())) { toast(tr('version.currentOutlineNotSavedYet2'), 'err'); return }
           const expectedRevision = typeof S.data.outlineRevision === 'number' ? S.data.outlineRevision : null
           const r = await api(`/projects/${S.data.project.id}/versions/${encodeURIComponent(bm.id)}/restore`, { method: 'POST', body: expectedRevision !== null ? { expectedRevision } : {} })
           setOutlineData(r.chapters)
@@ -190,11 +188,11 @@
           }
           closeAllModals()
           render()
-          if (r.restoredUnchanged) toast('当前内容已与该版本一致，无需恢复')
-          else toast('已恢复到该版本，并记录为一次新的提交')
+          if (r.restoredUnchanged) toast(tr('version.currentContentAlreadyMatchesThis2'))
+          else toast(tr('version.restoredThisVersionRecordedAs'))
         } catch (e) {
           const conflict = e && e.code === 'VERSION_RESTORE_CONFLICT'
-          toast((conflict ? '恢复已取消：' : '恢复失败：') + (e.message || e), conflict ? 'warn' : 'err')
+          toast((conflict ? tr('version.restoreCancelled') : tr('version.restoreFailed')) + (e.message || e), conflict ? 'warn' : 'err')
         } finally {
           state.busy = false
         }
@@ -252,7 +250,7 @@
         const isSide = state.view === 'side'
         shell.className = 'wd-vcmp' + (isSide ? ' is-side' : '') + (state.mode === 'line' ? ' is-line' : '')
 
-        const baseSel = h('select', { class: 'wd-select wd-vcmp-sel', 'data-vcmp-base': '1', 'aria-label': '基准版本' },
+        const baseSel = h('select', { class: 'wd-select wd-vcmp-sel', 'data-vcmp-base': '1', 'aria-label': tr('version.baseVersion') },
           all.map(v => h('option', { value: v.id }, vcmpVersionOption(v))))
         try { baseSel.value = state.baseId } catch { /* ignore */ }
         baseSel.addEventListener('change', () => {
@@ -261,8 +259,8 @@
           state.activeId = null
           startLoad()
         })
-        const otherSel = h('select', { class: 'wd-select wd-vcmp-sel', 'data-vcmp-other': '1', 'aria-label': '对比对象' },
-          h('option', { value: 'current' }, '当前内容'),
+        const otherSel = h('select', { class: 'wd-select wd-vcmp-sel', 'data-vcmp-other': '1', 'aria-label': tr('version.compare') },
+          h('option', { value: 'current' }, tr('version.currentContent')),
           all.filter(v => v.id !== state.baseId).map(v => h('option', { value: v.id }, vcmpVersionOption(v))))
         try { otherSel.value = state.otherId } catch { /* ignore */ }
         otherSel.addEventListener('change', () => {
@@ -279,43 +277,43 @@
         }, label)
         const bar = h('div', { class: 'wd-vcmp-bar' },
           h('div', { class: 'wd-vcmp-pick' },
-            h('span', { class: 'wd-vcmp-picklabel' }, '基准'),
+            h('span', { class: 'wd-vcmp-picklabel' }, tr('version.base')),
             baseSel,
             h('span', { class: 'wd-vcmp-arrow' }, '⟷'),
-            h('span', { class: 'wd-vcmp-picklabel' }, '对比'),
+            h('span', { class: 'wd-vcmp-picklabel' }, tr('version.compare2')),
             otherSel,
           ),
           h('div', { class: 'wd-vcmp-tools' },
-            h('div', { class: 'wd-seg wd-vcmp-seg', role: 'group', 'aria-label': '差异粒度' },
-              seg('词级', state.mode === 'word', () => { state.mode = 'word'; vcmpDraw() }),
-              seg('行级', state.mode === 'line', () => { state.mode = 'line'; vcmpDraw() }),
+            h('div', { class: 'wd-seg wd-vcmp-seg', role: 'group', 'aria-label': tr('version.diffGranularity') },
+              seg(tr('version.wordLevel'), state.mode === 'word', () => { state.mode = 'word'; vcmpDraw() }),
+              seg(tr('version.lineLevel'), state.mode === 'line', () => { state.mode = 'line'; vcmpDraw() }),
             ),
-            h('div', { class: 'wd-seg wd-vcmp-seg', role: 'group', 'aria-label': '视图' },
-              seg('并排', state.view === 'side', () => { state.view = 'side'; vcmpDraw() }),
-              seg('统一', state.view === 'split', () => { state.view = 'split'; vcmpDraw() }),
+            h('div', { class: 'wd-seg wd-vcmp-seg', role: 'group', 'aria-label': tr('version.view') },
+              seg(tr('version.sideSide'), state.view === 'side', () => { state.view = 'side'; vcmpDraw() }),
+              seg(tr('version.unified'), state.view === 'split', () => { state.view = 'split'; vcmpDraw() }),
             ),
           ),
         )
 
         const notes = []
-        if (baseEntry && baseEntry.note) notes.push(h('div', { class: 'wd-vcmp-note' }, h('b', null, '基准备注：'), baseEntry.note))
-        if (otherEntry && otherEntry.note) notes.push(h('div', { class: 'wd-vcmp-note' }, h('b', null, '对比备注：'), otherEntry.note))
+        if (baseEntry && baseEntry.note) notes.push(h('div', { class: 'wd-vcmp-note' }, h('b', null, tr('version.baseNote')), baseEntry.note))
+        if (otherEntry && otherEntry.note) notes.push(h('div', { class: 'wd-vcmp-note' }, h('b', null, tr('version.comparisonNotes')), otherEntry.note))
 
         const wrap = h('div', { class: 'wd-vcmp-wrap' }, bar)
         if (notes.length) wrap.appendChild(h('div', { class: 'wd-vcmp-notes' }, notes))
 
         if (state.loading) {
-          wrap.appendChild(h('div', { class: 'wd-vcmp-state' }, '正在载入版本快照…'))
+          wrap.appendChild(h('div', { class: 'wd-vcmp-state' }, tr('version.loadingVersionSnapshot')))
           shell.replaceChildren(wrap)
           return
         }
         if (state.error) {
-          wrap.appendChild(h('div', { class: 'wd-vcmp-state err' }, '载入失败：' + state.error))
+          wrap.appendChild(h('div', { class: 'wd-vcmp-state err' }, tr('version.failedLoad', { error: (state.error) })))
           shell.replaceChildren(wrap)
           return
         }
         if (!state.base) {
-          wrap.appendChild(h('div', { class: 'wd-vcmp-state err' }, '版本不存在或已被清理'))
+          wrap.appendChild(h('div', { class: 'wd-vcmp-state err' }, tr('version.versionDoesNotExistWas')))
           shell.replaceChildren(wrap)
           return
         }
@@ -350,7 +348,7 @@
             oldNode,
             newNode,
             curNode: curChs.get(id) || null,
-            title: (newNode || oldNode).title || '未命名章节',
+            title: (newNode || oldNode).title || tr('lib.material.untitledSection'),
             kind: !oldNode ? 'add' : (!newNode ? 'del' : 'change'),
             meta: vcmpNodeMetaLabels(oldNode, newNode),
             oldDraft,
@@ -364,8 +362,8 @@
         }
         if (!changed.length) {
           wrap.appendChild(h('div', { class: 'wd-vcmp-state' },
-            h('div', null, '两个版本内容完全一致'),
-            h('div', { class: 'wd-vcmp-state-sub' }, '可切换基准 / 对比版本查看其他差异。'),
+            h('div', null, tr('version.twoVersionsAreIdentical')),
+            h('div', { class: 'wd-vcmp-state-sub' }, tr('version.switchBaseComparisonVersionSee')),
           ))
           shell.replaceChildren(wrap)
           return
@@ -373,7 +371,7 @@
         if (!state.activeId || !changed.some(c => c.id === state.activeId)) state.activeId = changed[0].id
 
         const nav = h('div', { class: 'wd-vcmp-nav' },
-          h('div', { class: 'wd-vcmp-navtitle' }, `差异章节（${changed.length}）`),
+          h('div', { class: 'wd-vcmp-navtitle' }, String(tr('version.changedSections', { n: changed.length }))),
           changed.map(c => h('button', {
             type: 'button',
             class: 'wd-vcmp-navitem' + (c.id === state.activeId ? ' active' : ''),
@@ -382,8 +380,8 @@
           },
             h('span', { class: 'wd-vcmp-navname' }, c.title),
             h('span', { class: 'wd-vcmp-navmeta' },
-              c.kind === 'add' ? h('span', { class: 'wd-vcmp-tag add' }, '新增') : null,
-              c.kind === 'del' ? h('span', { class: 'wd-vcmp-tag del' }, '已删除') : null,
+              c.kind === 'add' ? h('span', { class: 'wd-vcmp-tag add' }, tr('lib.ref.added')) : null,
+              c.kind === 'del' ? h('span', { class: 'wd-vcmp-tag del' }, tr('version.deleted')) : null,
               h('span', { class: 'wd-vcmp-stat add' }, `+${c.stats.added}`),
               h('span', { class: 'wd-vcmp-stat del' }, `−${c.stats.removed}`),
             ),
@@ -394,18 +392,18 @@
         if (isSide) {
           main.appendChild(h('div', { class: 'wd-vcmp-colheads' },
             h('div', { class: 'wd-vcmp-colhead' }, h('span', { class: 'wd-vcmp-dot old' }), `${baseEntry ? baseEntry.label : '基准版本'}`),
-            h('div', { class: 'wd-vcmp-colhead' }, h('span', { class: 'wd-vcmp-dot new' }), state.otherId === 'current' ? '当前内容' : `${otherEntry ? otherEntry.label : '对比版本'}`),
+            h('div', { class: 'wd-vcmp-colhead' }, h('span', { class: 'wd-vcmp-dot new' }), state.otherId === 'current' ? tr('version.currentContent') : `${otherEntry ? otherEntry.label : '对比版本'}`),
           ))
         }
 
         const makeRestoreBtn = (which, chapterId, chapterTitle, source, pidx, sourceLabel) => h('button', {
           type: 'button', class: 'wd-vcmp-restore',
-          title: which === 'base' ? '把这一段恢复为基准版本内容' : '把这一段恢复为对比版本内容',
+          title: which === 'base' ? tr('version.restoreThisPassageBaseVersion') : tr('version.restoreThisPassageComparisonVersion'),
           onClick: e => {
             if (e && typeof e.stopPropagation === 'function') e.stopPropagation()
             restorePart({ chapterId, scope: 'paragraph', paragraphIndex: pidx, fromVersionId: source.id, sourceLabel, chapterTitle })
           },
-        }, '恢复这段')
+        }, tr('version.restoreThisPassage2'))
 
         const buildChapter = c => {
           const canBaseChapter = !!(c.oldNode && c.curNode && vcmpNodeChanged(c.oldNode, c.curNode))
@@ -415,22 +413,22 @@
             type: 'button', class: 'wd-btn wd-btn-sm',
             onClick: () => restorePart({
               chapterId: c.id, scope: 'chapter', fromVersionId: state.baseId,
-              sourceLabel: baseEntry ? baseEntry.label : '基准版本', chapterTitle: c.title,
+              sourceLabel: baseEntry ? baseEntry.label : tr('version.baseVersion'), chapterTitle: c.title,
             }),
-          }, '恢复基准此章'))
+          }, tr('version.restoreBase')))
           if (canOtherChapter) headBtns.push(h('button', {
             type: 'button', class: 'wd-btn wd-btn-sm',
             onClick: () => restorePart({
               chapterId: c.id, scope: 'chapter', fromVersionId: state.otherId,
-              sourceLabel: otherEntry ? otherEntry.label : '对比版本', chapterTitle: c.title,
+              sourceLabel: otherEntry ? otherEntry.label : tr('version.comparisonVersion'), chapterTitle: c.title,
             }),
-          }, '恢复对比此章'))
+          }, tr('version.restoreComparison')))
 
           const head = h('div', { class: 'wd-vcmp-chhead' },
             h('div', { class: 'wd-vcmp-chtitle' },
               h('h4', null, c.title),
-              c.kind === 'add' ? h('span', { class: 'wd-vcmp-tag add' }, '新增章节') : null,
-              c.kind === 'del' ? h('span', { class: 'wd-vcmp-tag del' }, '已删除章节') : null,
+              c.kind === 'add' ? h('span', { class: 'wd-vcmp-tag add' }, tr('version.addedSections')) : null,
+              c.kind === 'del' ? h('span', { class: 'wd-vcmp-tag del' }, tr('version.deletedSections')) : null,
               h('span', { class: 'wd-vcmp-stat add' }, `+${c.stats.added}`),
               h('span', { class: 'wd-vcmp-stat del' }, `−${c.stats.removed}`),
             ),
@@ -438,14 +436,14 @@
           )
           const card = h('div', { class: 'wd-vcmp-ch', 'data-chapter-id': c.id }, head)
           if (c.meta && c.meta.length) {
-            card.appendChild(h('div', { class: 'wd-vcmp-meta' }, `元信息差异：${c.meta.join(' / ')}`))
+            card.appendChild(h('div', { class: 'wd-vcmp-meta' }, String(tr('version.metadataDifferences', { items: c.meta.map(m => String(translateText(m))).join(' / ') }))))
           }
           if (!c.rows.length) {
-            if (!c.meta || !c.meta.length) card.appendChild(h('div', { class: 'wd-vcmp-sameline' }, '正文没有变化'))
+            if (!c.meta || !c.meta.length) card.appendChild(h('div', { class: 'wd-vcmp-sameline' }, tr('version.bodyUnchanged')))
             return card
           }
           if (state.mode === 'line') {
-            card.appendChild(h('div', { class: 'wd-vcmp-linehint' }, '行级视图按行查看；切到「词级」可按段恢复'))
+            card.appendChild(h('div', { class: 'wd-vcmp-linehint' }, tr('version.lineLevelViewComparesLine')))
           }
           const rowsEl = h('div', { class: 'wd-vcmp-rows' })
           const makeSide = (side, row) => {
@@ -466,9 +464,9 @@
             if (state.mode === 'word' && row.kind !== 'same') {
               let btn = null
               if (side === 'old' && row.a !== null && row.a !== undefined && c.baseRestore && c.baseRestore.has(row.a)) {
-                btn = makeRestoreBtn('base', c.id, c.title, { id: state.baseId }, row.a, baseEntry ? baseEntry.label : '基准版本')
+                btn = makeRestoreBtn('base', c.id, c.title, { id: state.baseId }, row.a, baseEntry ? baseEntry.label : tr('version.baseVersion'))
               } else if (side === 'new' && row.b !== null && row.b !== undefined && c.otherRestore && c.otherRestore.has(row.b)) {
-                btn = makeRestoreBtn('other', c.id, c.title, { id: state.otherId }, row.b, otherEntry ? otherEntry.label : '对比版本')
+                btn = makeRestoreBtn('other', c.id, c.title, { id: state.otherId }, row.b, otherEntry ? otherEntry.label : tr('version.comparisonVersion'))
               }
               if (btn) { cell.classList.add('has-restore'); cell.appendChild(btn) }
             }
@@ -506,9 +504,9 @@
       }
 
       const footer = [
-        h('button', { class: 'wd-btn wd-btn-danger', style: { marginRight: 'auto' }, onClick: restoreWholeBase }, '恢复整书为基准版本'),
-        h('button', { class: 'wd-btn', onClick: () => closeModal() }, '知道了'),
+        h('button', { class: 'wd-btn wd-btn-danger', style: { marginRight: 'auto' }, onClick: restoreWholeBase }, tr('version.restoreWholeBook')),
+        h('button', { class: 'wd-btn', onClick: () => closeModal() }, tr('modal.gotIt')),
       ]
-      showModal({ title: '版本对比', width: 1080, content: shell, footer })
+      showModal({ title: tr('version.versionComparison'), width: 1080, content: shell, footer })
       startLoad()
     }

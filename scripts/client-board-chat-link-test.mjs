@@ -5,11 +5,12 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { trZh } from './i18n-zh-test-util.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const fileSrc = fs.readFileSync(path.join(root, 'src', 'client', '19na1-board-plan-rich.js'), 'utf8')
 const factory = new Function(
-  'S', 'libChatsWorkspace', 'openDetailDrawer', 'openLibDetail', 'saveUiPrefs', 'refreshRegion', 'toast', 'openReferencePeek',
+  'S', 'libChatsWorkspace', 'openDetailDrawer', 'openLibDetail', 'saveUiPrefs', 'refreshRegion', 'toast', 'openReferencePeek', 'tr',
   `${fileSrc}\nreturn { boardPlanOpenChatLink }`,
 )
 
@@ -46,6 +47,7 @@ function makeHarness() {
     () => { calls.refresh++ },
     (msg, kind) => { calls.toast.push({ msg, kind }) },
     opts => { calls.refPeek.push(opts) },
+    trZh,
   )
   return { S, api, calls }
 }

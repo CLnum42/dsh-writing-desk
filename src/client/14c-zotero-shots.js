@@ -33,16 +33,16 @@ function newZoteroFigureId() {
  */
 async function materializeZoteroShotFile(im, note, projectId) {
   const pid = projectId || (S.data.project && S.data.project.id)
-  if (!pid || !im) throw new Error('没有可固化的截图')
+  if (!pid || !im) throw new Error(tr('lib.note.noScreenshotsSave'))
   const switched = () => {
-    const err = new Error('项目已切换，已取消插入')
+    const err = new Error(tr('lib.note.projectSwitchedInsertionCancelled'))
     err.code = 'PROJECT_SWITCHED'
     return err
   }
   if (!S.data.project || S.data.project.id !== pid) throw switched()
   const key = String(im.key || '')
   const att = String(im.att || '')
-  if (!key && !att) throw new Error('截图缺少标识，无法固化')
+  if (!key && !att) throw new Error(tr('lib.note.screenshotIsMissingIdentifierCannot'))
   const r = await api(`/projects/${pid}/zotero-image/materialize`, {
     method: 'POST',
     body: {
@@ -53,7 +53,7 @@ async function materializeZoteroShotFile(im, note, projectId) {
     },
   })
   const file = r && r.file
-  if (!file || !file.id) throw new Error('服务端没有返回固化后的图片文件')
+  if (!file || !file.id) throw new Error(tr('lib.note.serverDidNotReturnSaved'))
   if (!S.data.project || S.data.project.id !== pid) throw switched()
   if (!Array.isArray(S.data.files)) S.data.files = []
   const idx = S.data.files.findIndex(f => f && f.id === file.id)
@@ -86,21 +86,21 @@ function insertBlocksIntoChapter(chapter, blocks, opts = {}) {
 /** 单张截图 → 插入当前章节正文（有编辑器句柄时按当前光标，否则追加到本章末尾）。 */
 async function insertZoteroShotIntoChapter(im, note, opts = {}) {
   const ch = currentChapterForLink()
-  if (!ch) { toast('请先在左侧目录选择一个章节', 'warn'); return false }
-  if (!im || !im.exists) { toast('这张 Zotero 截图在本机找不到，无法插入', 'warn'); return false }
+  if (!ch) { toast(tr('lib.material.selectSectionContentsLeftFirst'), 'warn'); return false }
+  if (!im || !im.exists) { toast(tr('lib.note.thisZoteroScreenshotCanT'), 'warn'); return false }
   try {
-    toast('正在把 Zotero 截图固化到项目文件库…')
+    toast(tr('lib.note.savingZoteroScreenshotIntoProject'))
     const file = await materializeZoteroShotFile(im, note)
-    const where = im.page ? `p.${im.page}` : '截图'
+    const where = im.page ? `p.${im.page}` : tr('lib.note.screenshot')
     const mode = insertBlocksIntoChapter(ch, [{ type: 'figure', attrs: { id: newZoteroFigureId(), label: '', caption: '', fileId: file.id } }], { handle: opts.handle })
-    if (!mode) { toast('插入 Zotero 截图失败', 'err'); return false }
+    if (!mode) { toast(tr('lib.note.failedInsertZoteroScreenshot'), 'err'); return false }
     toast(mode === 'rich'
-      ? `已插入 Zotero 截图（${where}）并固化到项目文件库 · ⌘Z 可撤销`
-      : `已把 Zotero 截图（${where}）固化到项目文件库并插到本章末尾`)
+      ? tr('lib.note.shotInsertedAtPos', { where })
+      : tr('lib.note.shotSavedToEnd', { where }))
     return true
   } catch (e) {
     if (e && e.code === 'PROJECT_SWITCHED') return false
-    toast('插入 Zotero 截图失败：' + (e && e.message ? e.message : '未知错误'), 'err')
+    toast(tr('lib.note.failedInsertZoteroScreenshot2') + (e && e.message ? e.message : tr('settings.unknownError')), 'err')
     return false
   }
 }
@@ -108,23 +108,23 @@ async function insertZoteroShotIntoChapter(im, note, opts = {}) {
 /** 单张截图 → 插入到指定编辑器句柄的当前光标（编辑器「插入 → Zotero 截图…」用）。 */
 async function insertZoteroShotAtHandle(handle, im, note) {
   if (!handle || !handle.view) return false
-  if (!im || !im.exists) { toast('这张 Zotero 截图在本机找不到，无法插入', 'warn'); return false }
+  if (!im || !im.exists) { toast(tr('lib.note.thisZoteroScreenshotCanT'), 'warn'); return false }
   try {
-    toast('正在把 Zotero 截图固化到项目文件库…')
+    toast(tr('lib.note.savingZoteroScreenshotIntoProject'))
     const file = await materializeZoteroShotFile(im, note)
     const id = newZoteroFigureId()
     if (!insertRichEditorBlocks(handle, [{ type: 'figure', attrs: { id, label: '', caption: '', fileId: file.id } }])) {
-      toast('插入 Zotero 截图失败', 'err')
+      toast(tr('lib.note.failedInsertZoteroScreenshot'), 'err')
       return false
     }
     try { if (handle.view) hydrateRichMedia(handle.view.dom) } catch { /* ignore */ }
     scheduleSave()
     try { handle.focus() } catch { /* ignore */ }
-    toast(`已插入 Zotero 截图${im.page ? `（p.${im.page}）` : ''}并固化到项目文件库 · ⌘Z 可撤销`)
+    toast((im.page ? tr('lib.note.shotInsertedPageSaved', { page: im.page }) : tr('lib.note.shotInsertedSavedPlain')))
     return true
   } catch (e) {
     if (e && e.code === 'PROJECT_SWITCHED') return false
-    toast('插入 Zotero 截图失败：' + (e && e.message ? e.message : '未知错误'), 'err')
+    toast(tr('lib.note.failedInsertZoteroScreenshot2') + (e && e.message ? e.message : tr('settings.unknownError')), 'err')
     return false
   }
 }
@@ -183,7 +183,7 @@ async function buildNoteInsertBlocks(note, text) {
  */
 async function insertNoteFullIntoChapter(noteArg, opts = {}) {
   const ch = opts.chapter || (currentChapterForLink())
-  if (!ch) { toast('请先在左侧目录选择一个章节', 'warn'); return false }
+  if (!ch) { toast(tr('lib.material.selectSectionContentsLeftFirst'), 'warn'); return false }
   const pid = S.data.project && S.data.project.id
   if (!pid) return false
   const sameProject = () => !!(S.data.project && S.data.project.id === pid)
@@ -192,9 +192,9 @@ async function insertNoteFullIntoChapter(noteArg, opts = {}) {
     try { const got = await ensureNoteFull(note.id); if (got) note = got } catch { /* ignore */ }
     if (!sameProject()) return false
   }
-  if (!note || note.content === undefined) { toast('读取笔记全文失败', 'err'); return false }
+  if (!note || note.content === undefined) { toast(tr('lib.note.failedLoadFullNote'), 'err'); return false }
   const plain = noteExcerptText(note)
-  if (!plain) { toast('这条笔记没有可插入的文字', 'warn'); return false }
+  if (!plain) { toast(tr('lib.material.thisNoteHasNoText'), 'warn'); return false }
   const ta = draftTextarea()
   const hasPos = (ta && document.activeElement === ta && typeof S.transient.currentPaper === 'object' && S.transient.currentPaper && S.transient.currentPaper.chapterId === ch.id)
     || !!(S.transient && S.transient.caret && S.transient.caret.chapterId === ch.id)
@@ -207,8 +207,8 @@ async function insertNoteFullIntoChapter(noteArg, opts = {}) {
       const mode = insertBlocksIntoChapter(ch, prepared.blocks, { handle, pos: opts.pos })
       if (mode) {
         toast(mode === 'rich'
-          ? `已插入笔记全文，并把 ${prepared.shots} 张 Zotero 截图固化到项目文件库 · ⌘Z 可撤销`
-          : `已把笔记全文和 ${prepared.shots} 张 Zotero 截图插到本章末尾（截图已固化到项目文件库）`)
+          ? tr('lib.note.fullNoteWithShotsInserted', { n: prepared.shots })
+          : tr('lib.note.fullNoteWithShotsToEnd', { n: prepared.shots }))
         return true
       }
     }
@@ -216,11 +216,11 @@ async function insertNoteFullIntoChapter(noteArg, opts = {}) {
   if (handle && insertRichEditorPlainText(handle, plain, opts.pos)) {
     scheduleSave()
     try { handle.focus() } catch { /* ignore */ }
-    toast(hasPos ? `已插入笔记全文（${plain.length} 字）· ⌘Z 可撤销` : `已把笔记全文（${plain.length} 字）插到正文末尾`)
+    toast(hasPos ? tr('lib.note.fullNoteCharsAtCursor', { n: plain.length }) : tr('lib.note.fullNoteCharsToEnd', { n: plain.length }))
     return true
   }
   insertDraftText(ch, plain)
-  toast(`已把笔记全文（${plain.length} 字）插到正文末尾`)
+  toast(tr('lib.note.fullNoteCharsToEnd', { n: plain.length }))
   return true
 }
 
@@ -240,11 +240,11 @@ function noteDropWithZoteroShots(handle, note, plain, pos, pmDom) {
         if (insertRichEditorPlainText(handle, plain, pos)) {
           scheduleSave()
           try { handle.focus() } catch { /* ignore */ }
-          toast(`已插入笔记全文（${plain.length} 字）· ⌘Z 可撤销`)
-        } else toast('插入笔记全文失败', 'err')
+          toast(tr('lib.note.fullNoteCharsAtCursor', { n: plain.length }))
+        } else toast(tr('lib.note.failedInsertFullNote'), 'err')
         return
       }
-      if (!insertRichEditorBlocks(handle, prepared.blocks, pos)) { toast('插入笔记全文失败', 'err'); return }
+      if (!insertRichEditorBlocks(handle, prepared.blocks, pos)) { toast(tr('lib.note.failedInsertFullNote'), 'err'); return }
       try { if (handle && handle.view) hydrateRichMedia(handle.view.dom) } catch { /* ignore */ }
       scheduleSave()
       try { handle.focus() } catch { /* ignore */ }
@@ -252,9 +252,9 @@ function noteDropWithZoteroShots(handle, note, plain, pos, pmDom) {
         pmDom.classList.add('is-material-just-dropped')
         setTimeout(() => { try { pmDom.classList.remove('is-material-just-dropped') } catch { /* ignore */ } }, 720)
       }
-      toast(`已插入笔记全文，并把 ${prepared.shots} 张 Zotero 截图固化到项目文件库 · ⌘Z 可撤销`)
+      toast(tr('lib.note.fullNoteWithShotsInserted', { n: prepared.shots }))
     } catch (e) {
-      toast('插入笔记失败：' + (e && e.message ? e.message : String(e)), 'err')
+      toast(tr('lib.note.failedInsertNote') + (e && e.message ? e.message : String(e)), 'err')
     }
   })()
   return true

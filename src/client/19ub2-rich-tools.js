@@ -14,15 +14,15 @@ function findFindBarDockHost(wrapEl) {
 
 /** 给一个富文本编辑器装查找 / 替换条：⌘F 打开，Enter / ↓ 下一个，Shift+Enter / ↑ 上一个，Esc 关闭；工具条按钮可再次点击切换关闭。 */
 function installEditorFindBar(wrapEl, mountEl, getHandle, onOpenChange) {
-  const searchIn = h('input', { type: 'text', class: 'wd-find-input', placeholder: '查找…', 'aria-label': '查找', autocomplete: 'off' })
-  const replaceIn = h('input', { type: 'text', class: 'wd-find-input', placeholder: '替换为…', 'aria-label': '替换为', autocomplete: 'off' })
+  const searchIn = h('input', { type: 'text', class: 'wd-find-input', placeholder: tr('rich.find'), 'aria-label': tr('rich.find2'), autocomplete: 'off' })
+  const replaceIn = h('input', { type: 'text', class: 'wd-find-input', placeholder: tr('rich.replace'), 'aria-label': tr('rich.replace2'), autocomplete: 'off' })
   const countEl = h('span', { class: 'wd-find-count' }, '')
-  const btnPrev = h('button', { type: 'button', class: 'wd-find-btn wd-find-icon', title: '上一个（Shift+Enter / ↑）', 'aria-label': '上一个' }, ic('up', 13))
-  const btnNext = h('button', { type: 'button', class: 'wd-find-btn wd-find-icon', title: '下一个（Enter / ↓）', 'aria-label': '下一个' }, ic('down', 13))
-  const btnReplace = h('button', { type: 'button', class: 'wd-find-btn' }, '替换')
-  const btnAll = h('button', { type: 'button', class: 'wd-find-btn' }, '全部替换')
-  const btnClose = h('button', { type: 'button', class: 'wd-find-btn wd-find-icon', title: '关闭（Esc）', 'aria-label': '关闭查找' }, ic('close', 13))
-  const bar = h('div', { class: 'wd-findbar', role: 'search', 'aria-label': '查找和替换' },
+  const btnPrev = h('button', { type: 'button', class: 'wd-find-btn wd-find-icon', title: tr('rich.previousShiftEnter'), 'aria-label': tr('rich.previous') }, ic('up', 13))
+  const btnNext = h('button', { type: 'button', class: 'wd-find-btn wd-find-icon', title: tr('rich.nextEnter'), 'aria-label': tr('rich.next') }, ic('down', 13))
+  const btnReplace = h('button', { type: 'button', class: 'wd-find-btn' }, tr('rich.replace3'))
+  const btnAll = h('button', { type: 'button', class: 'wd-find-btn' }, tr('rich.replaceAll'))
+  const btnClose = h('button', { type: 'button', class: 'wd-find-btn wd-find-icon', title: tr('lib.detail.closeEsc'), 'aria-label': tr('rich.closeFind') }, ic('close', 13))
+  const bar = h('div', { class: 'wd-findbar', role: 'search', 'aria-label': tr('rich.findReplace2') },
     searchIn, countEl, btnPrev, btnNext,
     h('span', { class: 'wd-find-sep' }),
     replaceIn, btnReplace, btnAll,
@@ -72,7 +72,7 @@ function installEditorFindBar(wrapEl, mountEl, getHandle, onOpenChange) {
     btnNext.disabled = !has
     btnReplace.disabled = !has || !st.idx && st.idx !== 0
     btnAll.disabled = !(st.query && st.matches.length)
-    countEl.textContent = st.query ? (st.matches.length ? `${st.idx + 1}/${st.matches.length}` : '无匹配') : ''
+    countEl.textContent = st.query ? (st.matches.length ? `${st.idx + 1}/${st.matches.length}` : tr('rich.noMatches')) : ''
   }
   const applyActive = () => {
     const handle = getHandle()
@@ -102,7 +102,7 @@ function installEditorFindBar(wrapEl, mountEl, getHandle, onOpenChange) {
     const handle = getHandle()
     if (!handle || !handle.view || !st.matches.length || st.idx < 0) return
     const m = st.matches[st.idx]
-    if (m.isAtom) { toast('引用等对象不可直接替换文字', 'warn'); return }
+    if (m.isAtom) { toast(tr('rich.citationOtherObjectsCannotBe'), 'warn'); return }
     const keep = st.idx
     if (!replaceRichEditorRange(handle, m.from, m.to, String(replaceIn.value || ''))) return
     st.idx = keep
@@ -113,8 +113,8 @@ function installEditorFindBar(wrapEl, mountEl, getHandle, onOpenChange) {
     const handle = getHandle()
     if (!handle || !handle.view || !st.query) return
     const n = replaceAllRichEditorText(handle, st.query, String(replaceIn.value || ''))
-    if (!n) { toast('没有可替换的匹配', 'warn'); return }
-    toast(`已替换 ${n} 处`)
+    if (!n) { toast(tr('rich.noReplaceableMatches'), 'warn'); return }
+    toast(tr('editor.replacedNPlaces', { n }))
     st.idx = -1
     update(true)
     scheduleSave()

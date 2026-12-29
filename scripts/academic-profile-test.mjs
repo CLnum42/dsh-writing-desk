@@ -7,7 +7,7 @@
  * - 项目摘要与关键词提示词 / 解析。
  * 客户端跨文件源码接线由 scripts/client-wiring-guard-test.mjs 守；用户可见交互由 client-flow-test.mjs 行为测试覆盖。
  */
-import { STYLE_PRESETS, normalizeStyleProfile, normalizeStyleProfileLibrary, resolveStyleProfile, layoutTokens, extractStyleProfileHeuristics, styleProfileSummary } from '../src/shared/style-profiles.js'
+import { STYLE_PRESETS, normalizeStyleProfile, normalizeStyleProfileLibrary, resolveStyleProfile, layoutTokens, extractStyleProfileHeuristics, styleProfileSummary, styleProfileDefaultPresetId } from '../src/shared/style-profiles.js'
 import { runAcademicChecks } from '../src/shared/academic-checks.js'
 import { buildProjectMetaPrompt, parseProjectMetaResult } from '../src/prompts.js'
 import { SHORTCUT_ACTION_DEFS, eventShortcutCombo, normalizeShortcutCombo, formatShortcutCombo, sanitizeShortcutOverrides } from '../src/shared/shortcut-utils.js'
@@ -182,4 +182,9 @@ check('中文期刊 Profile：宋体正文 / 黑体标题 / 1.5 倍行距 / 首�
   check('DOI 检查认 Zotero 的大写 DOI 字段，缺 DOI 才报', !withDoi.issues.some(i => i.ruleId === 'citation.ref.doi') && noDoi.issues.some(i => i.ruleId === 'citation.ref.doi'))
 }
 
+check('预设默认名识别：未改名预设与预览 profileName 返回预设 id，自定义名返回空串',
+  styleProfileDefaultPresetId(normalizeStyleProfile({ basedOn: 'zh-journal-gb7714' })) === 'zh-journal-gb7714' &&
+  styleProfileDefaultPresetId({ name: '英文学术论文（APA 7）' }) === 'en-journal-manuscript' &&
+  styleProfileDefaultPresetId(normalizeStyleProfile({ basedOn: 'zh-journal-gb7714', name: '我的期刊格式' })) === '' &&
+  styleProfileDefaultPresetId(null) === '')
 console.log(`\n${passed} checks passed`)

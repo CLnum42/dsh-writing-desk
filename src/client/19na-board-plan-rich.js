@@ -42,13 +42,13 @@ function boardPlanNoteAttrs(noteId, prevAttrs) {
   if (!n) {
     return {
       noteId,
-      label: clipNoteText((prevAttrs && prevAttrs.label) || '笔记已删除', NOTE_LINK_LABEL_MAX),
+      label: clipNoteText((prevAttrs && prevAttrs.label) || tr('board.noteDeleted'), NOTE_LINK_LABEL_MAX),
       source: String((prevAttrs && prevAttrs.source) || '').slice(0, 160),
     }
   }
   return {
     noteId,
-    label: noteLinkLabel(n) || '未命名笔记',
+    label: noteLinkLabel(n) || tr('outline.untitledNote'),
     source: (boardSourceLabel(n)) || '',
   }
 }
@@ -57,7 +57,7 @@ function boardPlanNoteAttrs(noteId, prevAttrs) {
 function boardPlanChatAttrs(chatId, prevAttrs) {
   const s = boardPlanFindChat(chatId)
   const rawTitle = s ? String(s.title || '').trim() : ''
-  const label = clipNoteText(rawTitle || (prevAttrs && prevAttrs.label) || '新对话', CHAT_LINK_LABEL_MAX)
+  const label = clipNoteText(rawTitle || (prevAttrs && prevAttrs.label) || tr('lib.material.newChat'), CHAT_LINK_LABEL_MAX)
   return { chatId: String(chatId || ''), label }
 }
 
@@ -72,8 +72,8 @@ function boardPlanAnnoLabel(n, cite, fallback) {
   // 引用预览 APA 自带括号（(作者, 年, p. N)）；去掉外层括号后统一套一层中文括号，避免双层括号
   const bareCite = rawCite.replace(/^[（(]\s*([\s\S]*?)\s*[）)]$/, '$1').trim()
   let label = quote ? `“${quote}”` : ''
-  if (bareCite) label += `（${bareCite}）`
-  return (label || '批注').slice(0, 300)
+  if (bareCite) label += tr('board.citeParenSuffix', { cite: bareCite })
+  return (label || tr('lib.material.annotations')).slice(0, 300)
 }
 
 function boardPlanAnnoAttrs(annoId, prevAttrs) {
@@ -87,7 +87,7 @@ function boardPlanAnnoAttrs(annoId, prevAttrs) {
   if (!n || (n.kind !== 'zotero-annotation')) {
     const noteId = String(p.noteId || (n && n.id) || lookupId)
     const annotationId = String(p.annotationId || (isCard ? n.id : '') || '')
-    const out = { noteId, label: String(p.label || '批注已删除').slice(0, 300), key: String(p.key || ''), locator: String(p.locator || '') }
+    const out = { noteId, label: String(p.label || tr('board.annotationDeleted')).slice(0, 300), key: String(p.key || ''), locator: String(p.locator || '') }
     if (annotationId) out.annotationId = annotationId
     return out
   }
@@ -347,8 +347,8 @@ function boardPlanBuildChrome(hit, sections) {
   const toolbarPaint = { paint: () => {} }
   const toolbar = buildRichPlanToolbar(() => boardPlanToolbarEntry('board'), toolbarPaint)
   const primaryBtn = buildDocActionBtn({
-    tone: 'secondary', icon: 'pen', label: '章节正文', className: 'wd-plan-goto-btn',
-    title: tr('跳到 ③ 章节，进入这一节的正文编辑'),
+    tone: 'secondary', icon: 'pen', label: tr('board.sectionBody'), className: 'wd-plan-goto-btn',
+    title: tr('board.jumpSectionsEditThisSection'),
     onClick: () => boardPlanGoChapterBody(hit.node),
   })
   const aiwBtn = buildPlanAiWritingButton(hit.node.id)
@@ -365,8 +365,8 @@ function boardPlanBuildChrome(hit, sections) {
     aiwBtn,
     primaryBtn,
   )
-  const wordEl = h('span', { class: 'wd-draft-words' }, tr('{n} 字', { n: 0 }))
-  const noteEl = h('span', { class: 'wd-plan-foot-note' }, tr('{n} 条笔记', { n: 0 }))
+  const wordEl = h('span', { class: 'wd-draft-words' }, tr('board.words', { n: 0 }))
+  const noteEl = h('span', { class: 'wd-plan-foot-note' }, tr('board.notes', { n: 0 }))
   const foot = h('div', { class: 'wd-editor-foot wd-plan-foot' },
     wordEl,
     h('span', { class: 'wd-plan-foot-sep', 'aria-hidden': 'true' }, '·'),
@@ -399,19 +399,19 @@ function boardPlanPaintChrome() {
       words += (richDocWordCount(docObj))
       for (const id of boardPlanRefIdsFromDoc(docObj)) { if (!seenNotes.has(id)) { seenNotes.add(id); notes++ } }
     }
-    if (chrome.wordEl) chrome.wordEl.textContent = tr('{n} 字', { n: words })
-    if (chrome.noteEl) chrome.noteEl.textContent = tr('{n} 条笔记', { n: notes })
+    if (chrome.wordEl) chrome.wordEl.textContent = tr('board.words', { n: words })
+    if (chrome.noteEl) chrome.noteEl.textContent = tr('board.notes', { n: notes })
   } catch { /* ignore */ }
 }
 
 /** ② 大纲专用富文本工具条：复用与章节 / 全稿同一套 buildRichCommandToolbar，只把插入区换成「笔记」链接按钮。 */
 function buildRichPlanToolbar(target, paintRef) {
-  const tb = buildRichCommandToolbar(target, paintRef, 'wd-plan-rich-toolbar', '规划格式工具', {
+  const tb = buildRichCommandToolbar(target, paintRef, 'wd-plan-rich-toolbar', tr('board.planFormattingToolbar'), {
     planMode: true,
-    findDesc: '在当前规划里查找、替换（⌘F）',
+    findDesc: tr('board.findReplaceThisPlanF'),
     applyPlanPickerResult: (nodeId, res) => boardPlanApplyPickerResult(nodeId, res),
   })
-  try { tb.el.title = translateText('规划格式工具：点击正文开始编辑后可用') } catch { /* ignore */ }
+  try { tb.el.title = translateText(tr('board.outlineFormattingToolsClickText')) } catch { /* ignore */ }
   return tb
 }
 
@@ -439,7 +439,7 @@ function boardPlanInsertNoteIntoEntry(entry, noteId, pos) {
   if (!entry || !entry.handle || !noteId) return false
   try {
     if (boardPlanRefIdsFromDoc(entry.handle.view.state.doc).includes(String(noteId))) {
-      toast('这条笔记已经链接在本节了')
+      toast(tr('board.thisNoteIsAlreadyLinked'))
       return false
     }
   } catch { /* ignore */ }

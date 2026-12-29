@@ -121,6 +121,7 @@ const fakeCtx = {
 }
 const dataDir = '/tmp/wd-writing-stats-data'
 fs.rmSync(dataDir, { recursive: true, force: true })
+fs.mkdirSync(dataDir, { recursive: true })
 for (const suffix of ['.git-settings.json', '.backup-settings.json']) fs.rmSync(dataDir + suffix, { force: true })
 plugin.apply(fakeCtx, { dataDir, zoteroMcpUrl: 'http://127.0.0.1:23120/mcp' })
 const server = http.createServer((req, res) => { route.handler(req, res) })
@@ -168,7 +169,11 @@ try {
   check('首页项目列表带 todayWords / streakDays', pList && pList.todayWords === 45 && pList.streakDays === 1, JSON.stringify(pList && { today: pList.todayWords, streak: pList.streakDays }))
   const one = await J('GET', `/projects/${pid}`)
   check('打开项目 stats 也带 todayWords / streakDays', one.json.stats.todayWords === 45 && one.json.stats.streakDays === 1, JSON.stringify(one.json.stats))
-  const file = `${dataDir}/projects/${pid}/writing-stats.json`
+  const pdir = fs.readdirSync(`${dataDir}/projects`, { withFileTypes: true })
+    .filter(e => e.isDirectory() && !e.name.startsWith('.'))
+    .map(e => `${dataDir}/projects/${e.name}`)
+    .find(d => { try { return JSON.parse(fs.readFileSync(`${d}/project.json`, 'utf8')).id === pid } catch { return false } })
+  const file = `${pdir}/writing-stats.json`
   check('writing-stats.json 已落盘', fs.existsSync(file) && Object.values(JSON.parse(fs.readFileSync(file, 'utf8')).days)[0].added === 45, fs.existsSync(file) ? fs.readFileSync(file, 'utf8').slice(0, 160) : 'missing')
   const miss = await J('GET', '/projects/p_missing/stats')
   check('不存在的项目返回 404', miss.status === 404)

@@ -192,6 +192,15 @@ export function createMetaHandlers(shared) {
       })
     },
 
+    async renameProjectFolder(id) {
+      return store.withProject(id, async () => {
+        mustWritableProject(id)
+        const r = store.renameProjectFolder(id)
+        const project = mustProject(id)
+        return { ...r, projectId: id, project: projectStats(project) }
+      })
+    },
+
     async deleteProject(id, body) {
       return store.withProject(id, async () => {
         const project = mustProject(id)

@@ -23,21 +23,20 @@
       const archived = projectIsArchived()
       const page = annoPageTextOf(entry)
       const typeKey = String(entry.type || 'highlight').toLowerCase()
-      const typeLabel = typeof annoTypeLabelOf === 'function' ? annoTypeLabelOf(typeKey) : '批注'
+      const typeLabel = typeof annoTypeLabelOf === 'function' ? annoTypeLabelOf(typeKey) : tr('lib.material.annotations')
       const color = entry.color || ''
       const quote = String(entry.quote || '').trim()
       const comment = String(entry.comment || '').trim()
       const visual = typeKey === 'image' || typeKey === 'ink'
-      const quoteText = quote || (visual ? `〔${typeKey === 'image' ? '图片批注' : '手写批注'}〕原图内容请在 Zotero 中查看` : '（这条批注没有摘录文字）')
+      const quoteText = quote || (visual ? tr('lib.material.viewOriginalImageZotero', { typeKey: (typeKey === 'image' ? tr('lib.material.imageAnnotation') : tr('lib.material.handwrittenAnnotation')) }) : tr('lib.material.thisAnnotationHasNoExcerpt2'))
       const promoted = typeof promotedNoteOfAnnotation === 'function' ? promotedNoteOfAnnotation(id) : null
       return { id, book, bookId, deleted, archived, page, typeKey, typeLabel, color, quote, comment, visual, quoteText, promoted }
     }
 
     function litAnnoLocateBtn(m) {
       return zoteroOpenBtn({
-        kind: 'annotation', id: m.bookId, annotationId: m.id, label: '在 Zotero 中定位',
-        title: m.deleted ? 'Zotero 里已删除这条批注，无法定位'
-          : `在 Zotero 中打开 PDF，并跳到${m.page ? `第 ${m.page} 页` : '对应页'}这条${m.typeLabel}的位置`,
+        kind: 'annotation', id: m.bookId, annotationId: m.id, label: tr('lib.material.locateZotero'),
+        title: (m.deleted ? (tr('lib.material.thisAnnotationWasDeletedZotero')) : ((m.page ? tr('lib.material.openPdfAtAnnoPage', { page: m.page, type: m.typeLabel }) : tr('lib.material.openPdfAtAnnoFallback', { type: m.typeLabel })))),
         className: 'wd-anno-locate-btn', disabled: m.deleted || m.archived || !m.bookId,
       })
     }
@@ -57,32 +56,32 @@
         style: m.color ? { borderLeftColor: m.color } : undefined,
       }
       if (inLib) {
-        if (m.deleted) rowProps.title = 'Zotero 里已删除这条批注；清理前先保留在这里'
+        if (m.deleted) rowProps.title = tr('lib.material.thisAnnotationWasDeletedZotero3')
       } else {
-        rowProps.title = m.archived ? '项目已归档，当前为只读'
-          : (board ? '拖动到规划稿插入结构化批注引用；点「引用」也能插入' : '拖动到正文插入结构化批注引用；点「引用」也能插入')
+        rowProps.title = m.archived ? tr('home.archivedToast')
+          : (board ? tr('lib.material.dragIntoPlanInsertStructured') : tr('lib.material.dragIntoBodyInsertStructured'))
         rowProps.draggable = m.archived ? null : 'true'
       }
       const metaKids = []
       if (selectMode) {
         metaKids.push(h('input', {
           type: 'checkbox', checked: selected, disabled: m.deleted,
-          'aria-label': '选择这条批注（用于合并为阅读小结）',
+          'aria-label': tr('lib.material.selectThisAnnotationMergingInto'),
           onChange: () => { toggleAnnoSelected(m.id, !selected); litRefresh() },
           onClick: stop,
         }))
       }
       if (m.page) metaKids.push(h('span', { class: 'wd-badge' }, `p.${m.page}`))
       metaKids.push(h('span', { class: 'wd-badge' }, m.typeLabel))
-      if (inLib && entry.isNew) metaKids.push(h('span', { class: 'wd-badge wd-badge-accent' }, '新增'))
-      if (inLib && m.deleted) metaKids.push(h('span', { class: 'wd-badge wd-badge-err', title: 'Zotero 里已经删掉这条批注；清理前先保留在这里' }, 'Zotero 已删除'))
+      if (inLib && entry.isNew) metaKids.push(h('span', { class: 'wd-badge wd-badge-accent' }, tr('lib.ref.added')))
+      if (inLib && m.deleted) metaKids.push(h('span', { class: 'wd-badge wd-badge-err', title: tr('lib.material.thisAnnotationWasDeletedZotero2') }, tr('lib.material.deletedZotero')))
 
       const actKids = []
       if (inLib) {
         const convertBtn = h('button', {
           class: 'wd-btn wd-btn-sm wd-anno-convert', type: 'button', disabled: m.archived,
           dataset: { annoConvert: m.id },
-          title: m.archived ? '项目已归档，当前为只读' : (m.promoted ? '打开之前从这条批注提炼的笔记' : '把这条批注提炼为一条「我的笔记」（引文 + 出处已带好，可原地继续写）'),
+          title: m.archived ? tr('home.archivedToast') : (m.promoted ? tr('lib.material.openNotePreviouslyGeneratedThis') : tr('lib.material.turnThisAnnotationIntoMy')),
           onClick: async e => {
             stop(e)
             if (m.archived || convertBtn.disabled) return
@@ -90,15 +89,15 @@
             const ok = await convertAnnotationToNote(m.id)
             if (!ok) convertBtn.disabled = false
           },
-        }, ic('note', 12), m.promoted ? '打开已提炼的笔记' : '转为笔记')
+        }, ic('note', 12), m.promoted ? tr('lib.material.openExtractedNote') : tr('lib.material.convertNote'))
         actKids.push(convertBtn)
       } else {
         const cardRef = card
         actKids.push(h('button', {
           class: 'wd-btn wd-btn-sm wd-lit-cite-btn', type: 'button',
-          title: board ? '在规划稿光标处插入这条批注的结构化引用' : '在正文光标处插入这条批注的结构化引用',
+          title: board ? tr('lib.material.insertStructuredReferenceThisAnnotation') : tr('lib.material.insertStructuredReferenceThisAnnotation2'),
           onClick: e => { stop(e); if (!m.archived) litInsertAnnoToHost(cardRef) },
-        }, ic('link', 12), '引用'))
+        }, ic('link', 12), tr('lib.material.citations')))
       }
       actKids.push(litAnnoLocateBtn(m))
 

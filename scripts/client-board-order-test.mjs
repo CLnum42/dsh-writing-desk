@@ -4,6 +4,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { trZh } from './i18n-zh-test-util.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const fileSrc = fs.readFileSync(path.join(root, 'src', 'client', '19n-organize-board.js'), 'utf8')
@@ -63,7 +64,7 @@ function makeHarness({ persistImpl } = {}) {
   const factory = new Function(
     'S', 'findChapter', 'flatten', 'nodeTitle', 'boardPlanSyncAssociation', 'scheduleSave',
     'persistNoteOrderRequest', 'toast', 'refreshChapterView', 'rootEl', 'projectIsArchived',
-    'usageOf', 'boardRefresh', 'boardRefocus', 'expandAncestors', 'saveUiPrefs', 'setMode', 'promptDialog',
+    'usageOf', 'boardRefresh', 'boardRefocus', 'expandAncestors', 'saveUiPrefs', 'setMode', 'promptDialog', 'tr',
     src,
   )
   const q = factory(
@@ -89,6 +90,7 @@ function makeHarness({ persistImpl } = {}) {
     () => {},
     () => {},
     async () => null,
+    trZh,
   )
   return { S, q, calls }
 }

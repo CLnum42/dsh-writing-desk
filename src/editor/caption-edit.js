@@ -1,5 +1,6 @@
 /* 题注（图题 / 表题）原位编辑：点击题注文字，在原位置覆盖一个无边框编辑层，
  * Enter / 失焦提交，Esc 取消；编号自动生成且不可编辑，只编辑说明文字。 */
+import { etr } from './i18n-bridge.js'
 import { normalizePasteText } from '../shared/paste-format.js'
 
 let activeCaption = null
@@ -212,8 +213,8 @@ export function openCaptionEditor(view, pos, opts = {}) {
   const oldCaption = String(node.attrs && node.attrs[attrName] || '')
   const tableOffset = kind === 'table_caption' ? captionTableOffset(view) : 0
   const seq = captionSeq(view, pos, kind) + tableOffset
-  const prefixText = kind === 'table_note' ? '注：' : `${kind === 'figure' ? '图' : '表'} ${seq}\u3000`
-  const placeholder = kind === 'figure' ? '点击添加图题' : (kind === 'table_note' ? '点击添加表注' : '点击添加表题')
+  const prefixText = kind === 'table_note' ? etr('rich.ed.tableNoteLabel', null, '注：') : (kind === 'figure' ? etr('rich.ed.figNumPrefix', { n: seq }, `图 ${seq}\u3000`) : etr('rich.ed.tblNumPrefix', { n: seq }, `表 ${seq}\u3000`))
+  const placeholder = kind === 'figure' ? etr('rich.ed.addFigureCaption', null, '点击添加图题') : (kind === 'table_note' ? etr('rich.ed.addTableNote', null, '点击添加表注') : etr('rich.ed.addTableCaption', null, '点击添加表题'))
   const kindClass = kind === 'figure' ? 'is-figure' : (kind === 'table_note' ? 'is-tablenote' : 'is-table')
 
   const overlay = doc.createElement('div')
@@ -227,7 +228,7 @@ export function openCaptionEditor(view, pos, opts = {}) {
   editEl.className = 'wd-caption-edit-text' + (oldCaption ? '' : ' is-empty')
   editEl.setAttribute('contenteditable', 'true')
   editEl.setAttribute('role', 'textbox')
-  editEl.setAttribute('aria-label', kind === 'figure' ? '图题' : (kind === 'table_note' ? '表注' : '表题'))
+  editEl.setAttribute('aria-label', kind === 'figure' ? etr('rich.ed.ariaFigCaption', null, '图题') : (kind === 'table_note' ? etr('rich.ed.ariaTableNote', null, '表注') : etr('rich.ed.ariaTableCaption', null, '表题')))
   editEl.setAttribute('data-placeholder', placeholder)
   editEl.setAttribute('spellcheck', 'false')
   editEl.textContent = oldCaption

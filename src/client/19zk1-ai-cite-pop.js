@@ -13,7 +13,7 @@
     }
 
     function assistantCitePopNode(ref, onOpen) {
-      const kind = ASSISTANT_V2_REF_LABELS[ref.sourceType] || (ref.sourceType === 'chat' ? '对话' : '来源')
+      const kind = assistantV2RefKindLabel(ref.sourceType, ref.sourceType === 'chat' ? tr('awsp.chatLabel') : tr('awsp.sourceFallback'))
       const title = String((ref && (ref.title || ref.sourceId)) || '未命名来源')
       const loc = typeof assistantRefLocLabel === 'function' ? assistantRefLocLabel(ref.locator) : String((ref && ref.locator) || '')
       const display = typeof assistantRefExcerptDisplay === 'function'

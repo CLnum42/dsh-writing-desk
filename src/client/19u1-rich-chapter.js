@@ -70,7 +70,7 @@ async function mountRichChapterEditor(chapter, host, opts = {}) {
     let handle = null
     let entry = null
     const toolbar = isFlow ? null : buildRichChapterToolbar({ get view() { return handle && handle.view }, getDoc() { return handle && handle.getDoc() }, setDoc(d) { if (handle) handle.setDoc(d) }, focus() { if (handle) handle.focus() } }, current, paintRef, '', { createComment: createRichChapterComment })
-    if (toolbar && toolbar.el) { try { toolbar.el.title = translateText('章节格式工具：点击正文后可用') } catch { /* ignore */ } }
+    if (toolbar && toolbar.el) { try { toolbar.el.title = translateText(tr('editor.sectionFormattingToolbarClickSection')) } catch { /* ignore */ } }
     if (isFlow) paintRef.paint = () => { if (S.transient.activeRichBodyId === cid) paintUnifiedBodyRichToolbar() }
     // 工具条并入章节顶栏一行；找不到顶栏槽位（如嵌入其它容器）时仍放在纸面顶部
     if (toolbar && !(mountDocToolbarInSlot(toolbar.el))) wrapEl.appendChild(toolbar.el)
@@ -79,8 +79,8 @@ async function mountRichChapterEditor(chapter, host, opts = {}) {
     handle = mountRichEditor(mountEl, {
       onRelease: h => unregisterRichChapterHandle(h),
       doc: current.doc,
-      placeholder: isBody ? '在这里写这一节的正文…' : '在这里写这一章的正文…',
-      ariaLabel: opts.ariaLabel || '本章正文',
+      placeholder: isBody ? tr('editor.writeThisSectionSBody2') : tr('editor.writeThisSectionSBody3'),
+      ariaLabel: opts.ariaLabel || tr('editor.sectionBody'),
       focusKey: opts.focusKey || 'draft',
       commentClipboard: {
         getPayload(attrs) {
@@ -102,23 +102,23 @@ async function mountRichChapterEditor(chapter, host, opts = {}) {
       },
       onPasteImage: async (file) => {
         if (!file || !file.type || !/^image\/(png|jpe?g|webp)$/i.test(file.type)) {
-          toast('仅支持 PNG / JPEG / WebP 图片', 'warn')
-          throw new Error('仅支持 PNG / JPEG / WebP 图片')
+          toast(tr('editor.onlyPNGJPEGWebPImages'), 'warn')
+          throw new Error(tr('editor.onlyPNGJPEGWebPImages'))
         }
         if (file.size > 25 * 1024 * 1024) {
-          toast('图片不能超过 25MB', 'warn')
-          throw new Error('图片不能超过 25MB')
+          toast(tr('editor.imagesMustBeMBSmaller'), 'warn')
+          throw new Error(tr('editor.imagesMustBeMBSmaller'))
         }
-        const r = await uploadFileRaw(file, file.name || '粘贴图片.png', undefined, pid)
+        const r = await uploadFileRaw(file, file.name || tr('editor.pastedImagePng'), undefined, pid)
         if (!S.data.project || S.data.project.id !== pid) return null
         const rec = r && r.file
-        if (!rec) throw new Error('上传失败')
+        if (!rec) throw new Error(tr('editor.uploadFailed'))
         if (!S.data.files) S.data.files = []
         if (!S.data.files.some(f => f.id === rec.id)) S.data.files.push(rec)
-        return { fileId: rec.id, name: rec.name || file.name || '粘贴图片', caption: '' }
+        return { fileId: rec.id, name: rec.name || file.name || tr('editor.pastedImage'), caption: '' }
       },
-      onPasteStart() { toast('正在上传图片…') },
-      onPasteError(e) { if (!S.data.project || S.data.project.id !== pid) return; toast('粘贴图片失败：' + (e && e.message ? e.message : '未知错误'), 'err') },
+      onPasteStart() { toast(tr('editor.uploadingImage')) },
+      onPasteError(e) { if (!S.data.project || S.data.project.id !== pid) return; toast(tr('editor.failedPasteImage') + (e && e.message ? e.message : tr('settings.unknownError')), 'err') },
       onPasted(inserted) {
         try { if (handle && handle.view) hydrateRichMedia(handle.view.dom) } catch { /* ignore */ }
         try { scheduleSave() } catch { /* ignore */ }
@@ -234,21 +234,21 @@ async function mountRichChapterEditor(chapter, host, opts = {}) {
     }
     const materialDropHint = dm => {
       if (!dm) return ''
-      if (dm.kind === 'ref') return '插入文献引用'
-      if (dm.kind === 'file') return '插入文件名'
-      if (dm.kind === 'annotation') return '插入批注引用'
+      if (dm.kind === 'ref') return tr('editor.insertCitation')
+      if (dm.kind === 'file') return tr('editor.insertFileName')
+      if (dm.kind === 'annotation') return tr('board.insertAnnotationCitation')
       if (dm.kind === 'chat') {
         const session = findDropChat(dm.id)
         const len = session ? chatSessionInsertText(session).length : 0
-        return len ? `插入对话记录 · ${len} 字` : '插入对话记录'
+        return len ? tr('editor.insertChatRecordWords', { n: len }) : tr('editor.insertChatRecord')
       }
       if (dm.kind !== 'note') return ''
       const note = (S.data.notes || []).find(n => n.id === String(dm.id || ''))
-      if (!note) return '插入笔记全文'
+      if (!note) return tr('lib.material.insertFullNote')
       const len = note.content !== undefined
         ? noteDropText(note).length
         : Number(note.contentLength || (note.preview || '').length || 0)
-      return len ? `插入笔记全文 · ${len} 字` : '插入笔记全文'
+      return len ? tr('editor.insertNoteFullWords', { n: len }) : tr('lib.material.insertFullNote')
     }
     installMaterialDropTarget(host, handle, {
       payloadOf: materialDropPayload,
@@ -288,7 +288,7 @@ async function mountRichChapterEditor(chapter, host, opts = {}) {
             const cpos = locateRichEditorMarker(handle, citeEl, 'citation')
             if (cpos >= 0) {
               const res = appendRichEditorCitationKey(handle, cpos, key)
-              if (res === 'exists') { toast('这篇文献已经在这条引用中', 'warn'); return }
+              if (res === 'exists') { toast(tr('editor.thisReferenceIsAlreadyThis'), 'warn'); return }
               if (res === 'added') {
                 if (Array.isArray(current.refKeys) && current.refKeys.length && !expandCitationKeys(current.refKeys).includes(key)) current.refKeys = [...current.refKeys, key]
                 scheduleSave()
@@ -299,7 +299,7 @@ async function mountRichChapterEditor(chapter, host, opts = {}) {
               }
             }
           }
-          if (!insertRichEditorMarker(handle, 'citation', { key }, pos)) { toast('插入引用失败', 'err'); return }
+          if (!insertRichEditorMarker(handle, 'citation', { key }, pos)) { toast(tr('board.failedInsertCitation'), 'err'); return }
           if (Array.isArray(current.refKeys) && current.refKeys.length && !expandCitationKeys(current.refKeys).includes(key)) {
             current.refKeys = [...current.refKeys, key]
           }
@@ -313,18 +313,18 @@ async function mountRichChapterEditor(chapter, host, opts = {}) {
           const finishNoteInsert = fullNote => {
             if (!S.data.project || S.data.project.id !== pidAtDrop) return
             const plain = noteDropText(fullNote)
-            if (!plain) { toast('这条笔记没有可插入的文字', 'warn'); return }
+            if (!plain) { toast(tr('lib.material.thisNoteHasNoText'), 'warn'); return }
             // 批次 11：含 Zotero 截图占位的笔记由异步助手按需固化截图并替换为真实图片块；返回 false 时继续走下面的纯文字插入
             if (noteDropWithZoteroShots(handle, fullNote, plain, pos, pmDom)) return
             // 笔记拖入正文只插入纯净文字（不带 > 引用符号 / 摘录标签），整条笔记多行按普通段落插入
-            if (!insertRichEditorPlainText(handle, plain, pos)) { toast('插入笔记全文失败', 'err'); return }
+            if (!insertRichEditorPlainText(handle, plain, pos)) { toast(tr('lib.note.failedInsertFullNote'), 'err'); return }
             scheduleSave()
             try { handle.focus() } catch { /* ignore */ }
             if (pmDom) {
               pmDom.classList.add('is-material-just-dropped')
               setTimeout(() => { try { pmDom.classList.remove('is-material-just-dropped') } catch { /* ignore */ } }, 720)
             }
-            toast(`已插入笔记全文（${plain.length} 字）· ⌘Z 可撤销`)
+            toast(tr('editor.insertedNoteFullCursor', { n: plain.length }))
           }
           if (note.content !== undefined) {
             finishNoteInsert(note)
@@ -333,9 +333,9 @@ async function mountRichChapterEditor(chapter, host, opts = {}) {
             const pending = ensureNoteFull(id)
             Promise.resolve(pending).then(got => {
               const full = got || (S.data.notes || []).find(n => n.id === id)
-              if (!full || full.content === undefined) { toast('读取笔记全文失败', 'err'); return }
+              if (!full || full.content === undefined) { toast(tr('lib.note.failedLoadFullNote'), 'err'); return }
               finishNoteInsert(full)
-            }).catch(() => { toast('读取笔记全文失败', 'err') })
+            }).catch(() => { toast(tr('lib.note.failedLoadFullNote'), 'err') })
           }
         } else if (kind === 'annotation') {
           const card = noteOrAnnoById(id)
@@ -345,13 +345,13 @@ async function mountRichChapterEditor(chapter, host, opts = {}) {
             if (key && Array.isArray(current.refKeys) && current.refKeys.length && !expandCitationKeys(current.refKeys).includes(key)) current.refKeys = [...current.refKeys, key]
             scheduleSave()
             try { handle.focus() } catch { /* ignore */ }
-            toast(`已插入批注引用（${attrs.label || '批注'}）· ⌘Z 可撤销`)
+            toast(tr('lib.material.annotationCitationInsertedZUndo', { label: (attrs.label || tr('lib.material.annotations')) }))
           } else {
             const text = card ? materialInsertText('annotation', card) : ''
             if (text && insertRichEditorPlainText(handle, text, pos)) {
               scheduleSave()
               try { handle.focus() } catch { /* ignore */ }
-              toast('已插入批注摘录 · ⌘Z 可撤销')
+              toast(tr('editor.annotationExcerptInsertedZUndo'))
             }
           }
         } else if (kind === 'chat') {
@@ -360,7 +360,7 @@ async function mountRichChapterEditor(chapter, host, opts = {}) {
           if (text && insertRichEditorPlainText(handle, text, pos)) {
             scheduleSave()
             try { handle.focus() } catch { /* ignore */ }
-            toast('已插入对话记录 · ⌘Z 可撤销')
+            toast(tr('editor.chatRecordInsertedZUndo'))
           }
         } else if (kind === 'file') {
           const file = (S.data.files || []).find(f => f.id === id)
@@ -404,7 +404,7 @@ async function mountRichChapterEditor(chapter, host, opts = {}) {
           onEdit: () => {
             const openPicker = (anchorEl, h2) => {
               const pos = locateRichEditorMarker(h2, anchorEl, 'citation')
-              if (pos < 0) { toast('找不到这条引用的位置，请滚动到它附近再点一次', 'warn'); return }
+              if (pos < 0) { toast(tr('editor.cannotFindThisCitationS'), 'warn'); return }
               openRichReferencePicker(anchorEl, h2, current, {
                 pos,
                 key: anchorEl.getAttribute('data-cite-key') || '',
@@ -465,7 +465,7 @@ function scheduleRichSubtreeMount(chapter, host) {
     if (host.querySelector('.wd-rich-chapter-editor')) return
     mountRichChapterEditor(chapter, host, {
       mode: 'subtree',
-      ariaLabel: `${nodeTitle(chapter, 0)} 正文`,
+      ariaLabel: tr('editor.body', { title: nodeTitle(chapter, 0) }),
       focusKey: 'draft:' + chapter.id,
       onChange() {
         { try { refreshDraftMeta() } catch { /* ignore */ } }
@@ -551,7 +551,7 @@ function scheduleRichBodyMount(chapter, host) {
   setTimeout(() => {
     mountRichChapterEditor(chapter, host, {
       mode: 'body',
-      ariaLabel: `${nodeTitle(chapter, 0)} 正文`,
+      ariaLabel: tr('editor.body', { title: nodeTitle(chapter, 0) }),
       focusKey: 'draft:' + chapter.id,
       onChange() { refreshBodyMeta(chapter.id) },
       onFocus() { bodyActivate(chapter.id) },

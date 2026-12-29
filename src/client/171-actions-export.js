@@ -51,18 +51,20 @@ function buildSegControl(host, options, current, onPick, opts = {}) {
       // 上一次预览对应的「范围 + 样式」；变了就撤掉旧预览，免得照着旧内容导出新范围
       let previewKey = null
       const scopeKey = () => { const ids = idsFor(); return JSON.stringify([mode, ids ? [...ids].sort() : null, styleKey, noteStyle, versionId, docxUseProfile, profileChoice]) }
-      const versionRow = h('div', { class: 'wd-form-row', style: { marginTop: '10px' } }, h('label', null, '版本'))
-      const versionSel = h('select', { class: 'wd-input', 'aria-label': '导出哪个版本', style: { maxWidth: '420px' } }, h('option', { value: '' }, '当前文献库（最新稿件）'))
+      const versionRow = h('div', { class: 'wd-form-row', style: { marginTop: '10px' } }, h('label', null, tr('export.version')))
+      const versionSel = h('select', { class: 'wd-input', 'aria-label': tr('export.whichVersionExport'), style: { maxWidth: '420px' } }, h('option', { value: '' }, String(tr('export.currentVersionLatestManuscript'))))
       versionRow.appendChild(versionSel)
-      const seg = h('div', { class: 'wd-seg', role: 'group', 'aria-label': '导出范围' })
-      const styleSeg = h('div', { class: 'wd-seg', role: 'group', 'aria-label': '引用样式' })
-      const noteSeg = h('div', { class: 'wd-seg', role: 'group', 'aria-label': '注释导出方式' })
-      const tplSeg = h('div', { class: 'wd-seg', role: 'group', 'aria-label': 'DOCX 排版模板' })
+      const seg = h('div', { class: 'wd-seg', role: 'group', 'aria-label': tr('export.exportScope') })
+      const styleSeg = h('div', { class: 'wd-seg', role: 'group', 'aria-label': tr('home.citeStyleTitle') })
+      const noteSeg = h('div', { class: 'wd-seg', role: 'group', 'aria-label': tr('export.noteExport') })
+      const tplSeg = h('div', { class: 'wd-seg', role: 'group', 'aria-label': tr('export.docxLayoutTemplate') })
       const tplDesc = h('div', { class: 'wd-form-hint', style: { marginTop: '4px' } })
-      const profileSel = h('select', { class: 'wd-input', dataset: { exportProfileSel: '1' }, 'aria-label': 'Word 排版导出格式', style: { maxWidth: '320px' } })
-      profileSel.appendChild(h('option', { value: '__project__' }, `当前导出格式：${projectProfile.label || projectProfile.name || '未命名'}`))
+      const profileSel = h('select', { class: 'wd-input', dataset: { exportProfileSel: '1' }, 'aria-label': tr('export.wordLayoutFormat'), style: { maxWidth: '320px' } })
+      const presetNameMap = { 'zh-journal-gb7714': tr('export.presetZhJournal'), 'en-journal-manuscript': tr('export.presetEnJournal'), 'cn-grant-proposal': tr('export.presetCnGrant'), 'scholarly-monograph': tr('export.presetMonograph'), 'zh-thesis': tr('export.presetZhThesis') }
+      const projDefaultPresetId = styleProfileDefaultPresetId(projectProfile)
+      profileSel.appendChild(h('option', { value: '__project__' }, tr('export.currentExportFormat', { name: String((projDefaultPresetId && presetNameMap[projDefaultPresetId]) || projectProfile.name || projectProfile.label || tr('export.untitled')) })))
       if (typeof STYLE_PRESETS !== 'undefined') {
-        for (const pr of STYLE_PRESETS) profileSel.appendChild(h('option', { value: pr.id }, `临时使用预设：${pr.label}`))
+        for (const pr of STYLE_PRESETS) profileSel.appendChild(h('option', { value: pr.id }, tr('export.usePresetThisExport', { name: (presetNameMap[pr.id] || pr.label) })))
       }
       profileSel.addEventListener('change', () => {
         profileChoice = profileSel.value || '__project__'
@@ -74,14 +76,14 @@ function buildSegControl(host, options, current, onPick, opts = {}) {
       })
       const useProfileCb = h('input', { type: 'checkbox', checked: docxUseProfile, dataset: { exportUseProfile: '1' }, onChange: e => { docxUseProfile = !!e.target.checked; refresh() } })
       const profileRow = h('div', { class: 'wd-form-row', style: { marginTop: '10px' } },
-        h('label', null, 'Word 导出格式'),
+        h('label', null, tr('export.wordExportFormat')),
         h('div', { style: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px' } },
-          h('label', { style: { display: 'inline-flex', alignItems: 'center', gap: '5px', cursor: 'pointer' } }, useProfileCb, '按导出格式排版（推荐）'),
+          h('label', { style: { display: 'inline-flex', alignItems: 'center', gap: '5px', cursor: 'pointer' } }, useProfileCb, tr('export.formatUsingExportProfileRecommended')),
           profileSel,
         ),
-        h('div', { class: 'wd-form-hint', style: { marginTop: '4px' } }, '字体、行距、页边距等由导出格式统一驱动；取消勾选改用旧模板。'),
+        h('div', { class: 'wd-form-hint', style: { marginTop: '4px' } }, tr('export.fontSpacingMarginsEtcFollow')),
       )
-      const tplRow = h('div', { class: 'wd-form-row', style: { marginTop: '10px' } }, h('label', null, 'Word 排版模板（旧模板）'), tplSeg, tplDesc)
+      const tplRow = h('div', { class: 'wd-form-row', style: { marginTop: '10px' } }, h('label', null, tr('export.wordLayoutTemplateLegacy')), tplSeg, tplDesc)
       const tocCb = h('input', { type: 'checkbox', checked: docxToc, onChange: e => { docxToc = !!e.target.checked } })
       const pageCb = h('input', { type: 'checkbox', checked: docxPageNumbers, onChange: e => { docxPageNumbers = !!e.target.checked } })
       const list = h('div', { class: 'wd-pick-list', style: { maxHeight: '32vh', overflow: 'auto' } })
@@ -92,21 +94,21 @@ function buildSegControl(host, options, current, onPick, opts = {}) {
       const emptyScope = () => { const ids = idsFor(); return ids !== null && !ids.length }
 
       const refresh = () => {
-        buildSegControl(seg, [['all', '全稿'], ['current', '当前章节'], ['selected', '所选章节']], mode, k => { mode = k; refresh() }, {
+        buildSegControl(seg, [['all', tr('nav.stepBody')], ['current', tr('settings.currentSection')], ['selected', tr('settings.selectedSections')]], mode, k => { mode = k; refresh() }, {
           locked: !!versionId,
           disabledOf: k => k === 'current' && !hit,
-          titleOf: () => (versionId ? '按历史版本导出整份快照' : undefined),
+          titleOf: () => (versionId ? tr('export.exportFullSnapshotHistoricalVersion') : undefined),
         })
         buildSegControl(styleSeg, [['gb7714', 'GB/T 7714-2015'], ['apa', 'APA 7']], styleKey, k => { styleKey = k; refresh() })
-        buildSegControl(noteSeg, [['footnote', '脚注'], ['endnote', '尾注']], noteStyle, k => { noteStyle = k; refresh() })
+        buildSegControl(noteSeg, [['footnote', tr('export.footnotes')], ['endnote', tr('export.endnotes')]], noteStyle, k => { noteStyle = k; refresh() })
         profileSel.value = profileChoice
         profileSel.disabled = !docxUseProfile
         tplRow.style.display = docxUseProfile ? 'none' : ''
-        buildSegControl(tplSeg, [['standard', '标准文稿'], ['thesis', '学位论文'], ['manuscript', '投稿稿件']], docxTemplate, k => { docxTemplate = k; refresh() })
+        buildSegControl(tplSeg, [['standard', tr('settings.standardManuscript')], ['thesis', tr('settings.thesis')], ['manuscript', tr('settings.journalSubmission')]], docxTemplate, k => { docxTemplate = k; refresh() })
         tplDesc.textContent = ({
-          standard: 'A4 · 2.54cm 页边距 · 1.5 倍行距 · 宋体 12pt',
-          thesis: 'A4 · 上下 2.54cm、左 3cm、右 2.5cm · 1.5 倍行距 · 小四宋体缩进 2 字',
-          manuscript: 'A4 · 2.54cm 页边距 · 2 倍行距 · 左对齐 · 宋体 / Times New Roman 12pt',
+          standard: tr('export.cmMarginsLineSpacingPt'),
+          thesis: tr('export.cmTopBottomCmLeft'),
+          manuscript: tr('export.cmMarginsLineSpacingLeft'),
         })[docxTemplate] || ''
         const ids = idsFor()
         const locked = mode !== 'selected'
@@ -123,7 +125,7 @@ function buildSegControl(host, options, current, onPick, opts = {}) {
                 type: 'checkbox',
                 checked,
                 dataset: { id: node.id },
-                'aria-label': `导出「${node.title || '未命名章节'}」`,
+                'aria-label': String(tr('export.export', { title: node.title || String(tr('lib.material.untitledSection')) })),
                 ref: el => { el.indeterminate = partial },
                 onChange: e => {
                   const own = subtreeIds(node)
@@ -136,8 +138,8 @@ function buildSegControl(host, options, current, onPick, opts = {}) {
           list.appendChild(h('label', { class: 'wd-pick-row' + (locked && !checked ? ' is-out' : ''), style: { paddingLeft: (6 + depth * 16) + 'px', cursor: locked ? 'default' : 'pointer' } },
             cb,
             h('span', { class: 'wd-pick-main' },
-              h('span', { class: 'wd-pick-title' }, node.title || '未命名章节'),
-              h('span', { class: 'wd-node-words', style: { marginLeft: '8px' } }, words ? `${words} 字` : '空白'),
+              h('span', { class: 'wd-pick-title' }, node.title || String(tr('lib.material.untitledSection'))),
+              h('span', { class: 'wd-node-words', style: { marginLeft: '8px' } }, (words ? (tr('outline.words', { words: (words) })) : (tr('board.empty')))),
             ),
           ))
         })
@@ -156,10 +158,13 @@ function buildSegControl(host, options, current, onPick, opts = {}) {
         // 这里不能显示整书摘要，必须明说「请至少勾选一个章节」。
         if (versionId) {
           const snap = versionList.find(x => x.id === versionId)
-          summary.textContent = `将按历史版本「${versionLabel()}」导出整份快照${snap && snap.chapterCount ? `（${snap.chapterCount} 个章节` : '（'}${snap && snap.wordCount ? ` · ${snap.wordCount} 字）` : '）'}；章节与参考文献都用该版本冻结的内容，不受之后 Zotero 元信息或正文修改影响`
+          const snapParts = []
+          if (snap && snap.chapterCount) snapParts.push(String(tr('export.sections', { n: snap.chapterCount })))
+          if (snap && snap.wordCount) snapParts.push(String(tr('export.words', { n: snap.wordCount })))
+          summary.textContent = String(tr('export.exportFullSnapshotHistoryVersion', { version: versionLabel(), detail: snapParts.join(' · ') }))
           issueBox.replaceChildren()
         } else if (emptyScope() || (nodes && !nodes.length)) {
-          summary.textContent = '请至少勾选一个章节。'
+          summary.textContent = String(tr('export.selectLeastOneSection'))
           issueBox.replaceChildren()
         } else {
           const pool = new Set(S.data.refs.filter(r => r && r.status !== 'missing').map(r => r.key))
@@ -169,19 +174,19 @@ function buildSegControl(host, options, current, onPick, opts = {}) {
           })
           const cited = [...keys].filter(k => pool.has(k)).length
           const words = flat.reduce((sum, { node }) => sum + chapterWords(node), 0)
-          summary.textContent = `将导出 ${flat.length} 个章节 · 约 ${words} 字 · 正文引用 ${cited} 篇文献（参考文献按导出范围重新编号）`
+          summary.textContent = String(tr('export.exportingSectionsAboutWordsReferences', { sections: flat.length, words, cited }))
           const issues = clientIssues(nodes || S.data.outline)
           issueBox.replaceChildren()
           if (!issues.total) {
-            issueBox.appendChild(h('div', null, '✓ 所选范围内没有发现引用问题'))
+            issueBox.appendChild(h('div', null, String(tr('export.noCitationIssuesSelectedScope'))))
           } else {
-            issueBox.appendChild(h('div', { style: { color: 'var(--wd-error)' } }, `⚠ 发现 ${issues.total} 处引用问题（缺失文献在正文中会显示为 [?缺失文献:键]）：`))
+            issueBox.appendChild(h('div', { style: { color: 'var(--wd-error)' } }, String(tr('export.citationIssuesFoundMissingReferences', { n: issues.total }))))
             const ul = h('ul', { style: { margin: '4px 0 0', paddingLeft: '18px' } })
             const shown = issuesExpanded ? issues.details : issues.details.slice(0, 4)
             shown.forEach(d => ul.appendChild(h('li', null, d)))
             issueBox.appendChild(ul)
             if (issues.details.length > 4) {
-              issueBox.appendChild(h('button', { class: 'wd-linkbtn', type: 'button', style: { marginLeft: '0', marginTop: '2px' }, onClick: () => { issuesExpanded = !issuesExpanded; refresh() } }, issuesExpanded ? '收起引用问题' : `展开全部 ${issues.details.length} 处`))
+              issueBox.appendChild(h('button', { class: 'wd-linkbtn', type: 'button', style: { marginLeft: '0', marginTop: '2px' }, onClick: () => { issuesExpanded = !issuesExpanded; refresh() } }, issuesExpanded ? String(tr('export.hideIssues')) : String(tr('export.showAllOccurrences', { n: issues.details.length }))))
             }
           }
         }
@@ -192,7 +197,7 @@ function buildSegControl(host, options, current, onPick, opts = {}) {
         if (btnWp) btnWp.disabled = noScope
         if (previewKey !== null && previewKey !== scopeKey()) {
           previewKey = null
-          previewBox.replaceChildren(h('div', { class: 'wd-form-hint' }, '范围或样式已变化，请重新预览。'))
+          previewBox.replaceChildren(h('div', { class: 'wd-form-hint' }, String(tr('export.scopeStyleChangedPleasePreview'))))
         }
       }
 
@@ -200,30 +205,30 @@ function buildSegControl(host, options, current, onPick, opts = {}) {
         if (!versionId && emptyScope()) return
         const key = scopeKey()
         btnPreview.disabled = true
-        previewBox.replaceChildren(h('div', { class: 'wd-form-hint' }, '正在生成预览…'))
+        previewBox.replaceChildren(h('div', { class: 'wd-form-hint' }, String(tr('export.generatingPreview'))))
         try {
           try { await flushSave() } catch { /* ignore */ }
           const r = await requestExport({ format: 'md', chapterIds: versionId ? null : idsFor(), styleKey, noteStyle, versionId: versionId || undefined })
           if (scopeKey() !== key) {
             // 请求在途时范围 / 样式又变了：这份预览已经不对应现在的导出内容
-            previewBox.replaceChildren(h('div', { class: 'wd-form-hint' }, '范围或样式已变化，请重新预览。'))
+            previewBox.replaceChildren(h('div', { class: 'wd-form-hint' }, String(tr('export.scopeStyleChangedPleasePreview'))))
             return
           }
           previewKey = key
           const previewChildren = [
-            h('div', { class: 'wd-form-hint', style: { marginBottom: '4px' } }, `预览（未下载）· ${r.filename} · 参考文献 ${r.referenceCount} 条 · 章节 ${r.chapterCount || 0} · 约 ${r.wordCount || 0} 字`),
+            h('div', { class: 'wd-form-hint', style: { marginBottom: '4px' } }, String(tr('export.previewNotDownloadedReferencesSections', { file: r.filename, refs: r.referenceCount, chapters: r.chapterCount || 0, words: r.wordCount || 0 }))),
           ]
           if (r.warnings && r.warnings.length) {
             previewChildren.push(h('div', { class: 'wd-form-hint', style: { marginBottom: '4px', color: 'var(--wd-warn)' } },
-              h('div', { style: { fontWeight: 600 } }, `导出检查提醒（${r.warnings.length}）`),
+              h('div', { style: { fontWeight: 600 } }, String(tr('export.exportChecksWarnings', { n: r.warnings.length }))),
               h('ul', { style: { margin: '3px 0 0', paddingLeft: '18px' } }, r.warnings.map(w => h('li', null, w)))))
           }
           previewChildren.push(h('pre', { class: 'wd-filepre', style: { maxHeight: '30vh' } }, r.markdown))
           previewBox.replaceChildren(...previewChildren)
         } catch (e) {
-          previewBox.replaceChildren(h('div', { class: 'wd-err-text' }, '预览失败：' + e.message))
+          previewBox.replaceChildren(h('div', { class: 'wd-err-text' }, tr('export.previewFailedMsg', { error: (e && e.message) || String(e) })))
         } finally { btnPreview.disabled = !versionId && emptyScope() }
-      } }, '预览 Markdown')
+      } }, tr('export.previewMarkdown'))
 
       btnWp = h('button', { class: 'wd-btn wd-btn-sm', type: 'button', dataset: { previewWordLayout: '1' }, onClick: async () => {
         if (!versionId && emptyScope()) return
@@ -239,9 +244,9 @@ function buildSegControl(host, options, current, onPick, opts = {}) {
           })
           openWordLayoutPreviewModal(r)
         } catch (e) {
-          toast('Word 版式预览失败：' + ((e && e.message) || '未知错误'), 'err')
+          toast(String(tr('export.wordLayoutPreviewFailed')) + ((e && e.message) || String(tr('settings.unknownError'))), 'err')
         } finally { btnWp.disabled = !versionId && emptyScope() }
-      } }, ic('eye', 12), '预览 Word 版式')
+      } }, ic('eye', 12), tr('export.previewWordLayout'))
 
       const doExport = async format => {
         if (!versionId && emptyScope()) return
@@ -256,10 +261,10 @@ function buildSegControl(host, options, current, onPick, opts = {}) {
       // 版本列表按需取；失败不影响当前文献库导出
       api(`/projects/${S.data.project.id}/versions`).then(r => {
         versionList = Array.isArray(r && r.versions) ? r.versions : []
-        versionSel.replaceChildren(h('option', { value: '' }, '当前文献库（最新稿件）'))
+        versionSel.replaceChildren(h('option', { value: '' }, String(tr('export.currentVersionLatestManuscript'))))
         versionList.forEach(v => {
           const when = String(v.createdAt || '').slice(0, 16).replace('T', ' ')
-          const meta = [when, v.chapterCount ? `${v.chapterCount} 节` : '', v.wordCount ? `${v.wordCount} 字` : ''].filter(Boolean).join(' · ')
+          const meta = [when, v.chapterCount ? String(tr('export.sections2', { n: v.chapterCount })) : '', v.wordCount ? String(tr('export.words', { n: v.wordCount })) : ''].filter(Boolean).join(' · ')
           versionSel.appendChild(h('option', { value: v.id }, `${v.label || v.id}${meta ? '（' + meta + '）' : ''}`))
         })
         versionSel.value = versionId
@@ -268,30 +273,30 @@ function buildSegControl(host, options, current, onPick, opts = {}) {
         type: 'file', accept: '.md,.markdown,.docx', style: { display: 'none' }, 'aria-hidden': 'true', tabIndex: '-1',
         onChange: e => { const f = e.target.files && e.target.files[0]; e.target.value = ''; analyzeImportFile(f) },
       })
-      const importBtn = h('button', { class: 'wd-btn', type: 'button', title: '把外部修改后的 Markdown / Word 导回来合并', onClick: () => importInput.click() }, ic('upload', 13), '导入外部修改…')
+      const importBtn = h('button', { class: 'wd-btn', type: 'button', title: tr('export.importExternallyEditedMarkdownWord'), onClick: () => importInput.click() }, ic('upload', 13), tr('export.importEdits'))
       const footer = [
-        h('span', { class: 'wd-form-hint', style: { marginRight: 'auto' } }, '仅影响本次导出；默认值在 设置 → 当前项目 → 导出格式。'),
+        h('span', { class: 'wd-form-hint', style: { marginRight: 'auto' } }, tr('export.appliesThisExportOnlyDefaults')),
         importBtn,
-        h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '取消'),
-        h('button', { class: 'wd-btn' + (defaultFormat === 'docx' ? ' wd-btn-primary' : ''), type: 'button', dataset: { exportDefaultFormat: defaultFormat }, ref: el => { btnDocx = el }, onClick: () => doExport('docx') }, ic('download', 13), '导出 Word'),
-        h('button', { class: 'wd-btn' + (defaultFormat === 'md' ? ' wd-btn-primary' : ''), type: 'button', dataset: { exportDefaultFormat: defaultFormat }, ref: el => { btnMd = el }, onClick: () => doExport('md') }, ic('download', 13), '导出 Markdown'),
+        h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, tr('common.cancel')),
+        h('button', { class: 'wd-btn' + (defaultFormat === 'docx' ? ' wd-btn-primary' : ''), type: 'button', dataset: { exportDefaultFormat: defaultFormat }, ref: el => { btnDocx = el }, onClick: () => doExport('docx') }, ic('download', 13), tr('export.exportWord')),
+        h('button', { class: 'wd-btn' + (defaultFormat === 'md' ? ' wd-btn-primary' : ''), type: 'button', dataset: { exportDefaultFormat: defaultFormat }, ref: el => { btnMd = el }, onClick: () => doExport('md') }, ic('download', 13), tr('export.exportMarkdown')),
       ]
       refresh()
       showModal({
-        title: '导出',
+        title: tr('shell.exportAria'),
         width: 720,
         content: h('div', null,
           versionRow,
-          h('div', { class: 'wd-form-row', style: { marginTop: '10px' } }, h('label', null, '范围'), seg),
+          h('div', { class: 'wd-form-row', style: { marginTop: '10px' } }, h('label', null, tr('lib.library.scope')), seg),
           list,
-          h('div', { class: 'wd-form-row', style: { marginTop: '10px' } }, h('label', null, '引用样式'), styleSeg),
-          h('div', { class: 'wd-form-row', style: { marginTop: '10px' } }, h('label', null, '注释导出'), noteSeg),
+          h('div', { class: 'wd-form-row', style: { marginTop: '10px' } }, h('label', null, tr('home.citeStyleTitle')), styleSeg),
+          h('div', { class: 'wd-form-row', style: { marginTop: '10px' } }, h('label', null, tr('export.noteExport2')), noteSeg),
           profileRow,
           tplRow,
           h('div', { class: 'wd-form-checkline', style: { display: 'flex', alignItems: 'center', gap: '14px', marginTop: '6px', fontSize: '12px', color: 'var(--wd-text2)' } },
-            h('label', { style: { display: 'inline-flex', alignItems: 'center', gap: '5px', cursor: 'pointer' } }, tocCb, '自动目录（在 Word 中更新域生成页码）'),
-            h('label', { style: { display: 'inline-flex', alignItems: 'center', gap: '5px', cursor: 'pointer' } }, pageCb, '页脚页码'),
-            h('span', { style: { opacity: .7 } }, '仅影响 Word 导出'),
+            h('label', { style: { display: 'inline-flex', alignItems: 'center', gap: '5px', cursor: 'pointer' } }, tocCb, tr('export.autoTOCUpdateFieldsWord')),
+            h('label', { style: { display: 'inline-flex', alignItems: 'center', gap: '5px', cursor: 'pointer' } }, pageCb, tr('settings.label36')),
+            h('span', { style: { opacity: .7 } }, tr('export.affectsWordExportOnly')),
           ),
           summary,
           issueBox,

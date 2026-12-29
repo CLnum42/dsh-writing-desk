@@ -29,10 +29,10 @@
       const top = Array.isArray(S.data.outline) ? S.data.outline : []
       const planned = top.filter(node => overviewHasPlan(node)).length
       return [
-        { key: 'inbox', no: '1', label: tr('素材'), value: tr('收件箱 {inbox} 条 · 未归类 {unclassified} 条', { inbox: counts.inbox, unclassified: counts.unclassified }) },
-        { key: 'organize', no: '2', label: tr('大纲'), value: tr('已规划 {planned}/{chapters} 章', { planned, chapters: flatten(S.data.outline || []).length }) },
-        { key: 'draft', no: '3', label: tr('章节'), value: tr('{todo} 节待写 · {uncommitted} 节未提交', { todo: counts.todo, uncommitted: counts.uncommitted }) },
-        { key: 'body', no: '4', label: tr('全稿'), value: tr('引用问题 {issues} 处', { issues: counts.issues }) },
+        { key: 'inbox', no: '1', label: tr('nav.stepMaterials'), value: tr('review.inboxUnlinked', { inbox: counts.inbox, unclassified: counts.unclassified }) },
+        { key: 'organize', no: '2', label: tr('shell.paneOutline'), value: tr('review.sectionsPlanned', { planned, chapters: flatten(S.data.outline || []).length }) },
+        { key: 'draft', no: '3', label: tr('nav.stepChapter'), value: tr('review.sectionsWriteUncommitted', { todo: counts.todo, uncommitted: counts.uncommitted }) },
+        { key: 'body', no: '4', label: tr('nav.stepBody'), value: tr('review.citationIssues', { issues: counts.issues }) },
       ]
     }
 
@@ -86,10 +86,10 @@
     }
 
     function overviewStageSummary(c) {
-      return h('div', { class: 'wd-ov-stages', role: 'group', 'aria-label': tr('四段进度摘要') },
+      return h('div', { class: 'wd-ov-stages', role: 'group', 'aria-label': tr('review.workflowProgressSummary') },
         ...overviewStageModel(c).map(s => h('button', {
           class: 'wd-ov-stage', type: 'button', dataset: { overviewStage: s.key },
-          'aria-label': s.label + '：' + s.value,
+          'aria-label': s.label + (isEnglish() ? ': ' : '：') + s.value,
           onClick: () => overviewGoStage(s.key),
         },
           h('span', { class: 'wd-ov-stage-top' },
@@ -107,28 +107,28 @@
       const planned = top.filter(node => overviewHasPlan(node)).length
       const pid = project.id
       const d = (S.cache.writingStatsCaches && pid && S.cache.writingStatsCaches[pid] && S.cache.writingStatsCaches[pid].data) || null
-      const statsVal = d ? tr('{n} 字', { n: overviewNum(d.totalWords30 || 0) }) : tr('正在读取…')
+      const statsVal = d ? tr('export.words', { n: overviewNum(d.totalWords30 || 0) }) : tr('review.loading')
       const statsSub = d
-        ? tr('今日 {today} 字 · 连续 {streak} 天 · 活跃 {active} 天', {
+        ? tr('review.todayWordsDayStreakActive', {
             today: d.todayWords > 0 ? '+' + overviewNum(d.todayWords) : '0',
             streak: d.streakDays || 0,
             active: d.activeDays30 || 0,
           })
-        : tr('近 30 天写作趋势')
+        : tr('review.writingTrendLastDays')
       const tiles = [
-        { key: 'words', icon: 'bookOpen', label: tr('全稿字数'), value: tr('{words} 字', { words: overviewNum(totalWords) }),
-          sub: targetWords > 0 ? tr('目标 {target} 字 · 已达 {pct}%', { target: overviewNum(targetWords), pct: Math.min(100, Math.round(totalWords / targetWords * 100)) }) : tr('有正文 {done}/{total} 节', { done: snap.withBody, total: snap.sections }),
+        { key: 'words', icon: 'bookOpen', label: tr('review.manuscriptWords'), value: tr('review.words', { words: overviewNum(totalWords) }),
+          sub: targetWords > 0 ? tr('review.targetWordsReached', { target: overviewNum(targetWords), pct: Math.min(100, Math.round(totalWords / targetWords * 100)) }) : tr('review.sectionsText', { done: snap.withBody, total: snap.sections }),
           onClick: () => overviewGoStage('body') },
-        { key: 'chapters', icon: 'board', label: tr('章节进度'), value: tr('{ch} 章 · {sec} 节', { ch: top.length, sec: snap.sections }),
-          sub: tr('已规划 {planned}/{ch} 章 · {blank} 节空白', { planned, ch: top.length, blank: snap.blank }),
+        { key: 'chapters', icon: 'board', label: tr('review.sectionProgress'), value: tr('review.chaptersSections', { ch: top.length, sec: snap.sections }),
+          sub: tr('review.sectionsPlannedBlankSections', { planned, ch: top.length, blank: snap.blank }),
           onClick: () => overviewGoStage('organize') },
-        { key: 'materials', icon: 'note', label: tr('研究素材'), value: tr('笔记 {notes} · 文献 {refs}', { notes: snap.noteCount, refs: snap.refs }),
-          sub: tr('批注 {anno} 条 · 收件箱 {inbox} 条', { anno: snap.annoCount, inbox: snap.counts.inbox }),
+        { key: 'materials', icon: 'note', label: tr('review.researchMaterials'), value: tr('review.notesReferences', { notes: snap.noteCount, refs: snap.refs }),
+          sub: tr('review.annotationsInbox', { anno: snap.annoCount, inbox: snap.counts.inbox }),
           onClick: () => overviewGoStage('inbox') },
-        { key: 'rhythm', icon: 'spark', label: tr('写作节奏'), value: statsVal, sub: statsSub,
+        { key: 'rhythm', icon: 'spark', label: tr('review.writingRhythm'), value: statsVal, sub: statsSub,
           onClick: () => { closeModal(true); try { openWritingStatsModal(pid, (project.name || '').trim()) } catch { /* ignore */ } } },
       ]
-      return h('div', { class: 'wd-ov-kpis', role: 'group', 'aria-label': tr('关键指标') },
+      return h('div', { class: 'wd-ov-kpis', role: 'group', 'aria-label': tr('review.keyMetrics') },
         ...tiles.map(t => h('button', {
           class: 'wd-ov-kpi', type: 'button', dataset: { overviewKpi: t.key }, title: t.label + ' · ' + t.sub,
           onClick: t.onClick,
@@ -145,31 +145,31 @@
       const d = cache && cache.data
       const pending = !!(S.cache.writingStatsPending && pid && S.cache.writingStatsPending[pid])
       const head = h('div', { class: 'wd-ov-panel-h' },
-        h('span', { class: 'wd-ov-panel-title' }, ic('spark', 13), tr('近 30 天写作')),
+        h('span', { class: 'wd-ov-panel-title' }, ic('spark', 13), tr('review.writingLastDays')),
         h('span', { class: 'grow' }),
-        h('button', { class: 'wd-linkbtn', type: 'button', onClick: () => { closeModal(true); try { openWritingStatsModal(pid, ((S.data.project && S.data.project.name) || '').trim()) } catch { /* ignore */ } } }, tr('详细统计')))
+        h('button', { class: 'wd-linkbtn', type: 'button', onClick: () => { closeModal(true); try { openWritingStatsModal(pid, ((S.data.project && S.data.project.name) || '').trim()) } catch { /* ignore */ } } }, tr('review.detailedStats')))
       if (!d) {
         return h('section', { class: 'wd-ov-panel wd-ov-stats' }, head,
-          h('div', { class: 'wd-ov-panel-empty' }, pending ? tr('正在整理写作节奏…') : tr('还没有写作记录；写下第一段后会在这里显示趋势。')))
+          h('div', { class: 'wd-ov-panel-empty' }, pending ? tr('review.gatheringWritingRhythm') : tr('review.noWritingRecordYetTrend')))
       }
       const days = Array.isArray(d.days30) ? d.days30 : []
       const maxDay = Math.max(1, ...days.map(x => Number(x.words) || 0))
-      const bars = h('div', { class: 'wd-ov-spark', role: 'img', 'aria-label': tr('近 30 天每日写作字数') },
+      const bars = h('div', { class: 'wd-ov-spark', role: 'img', 'aria-label': tr('review.dailyWordsWrittenLastDays') },
         days.map(day => {
           const w = Number(day.words) || 0
           const pct = w > 0 ? Math.max(8, Math.round(w / maxDay * 100)) : 0
           return h('span', {
             class: 'wd-ov-sparkbar' + (w > 0 ? ' has' : '') + (day.isToday ? ' is-today' : ''),
-            title: tr('{date} · {words}', { date: day.date, words: w > 0 ? '+' + overviewNum(w) + ' 字' : '没写' }),
+            title: tr('{date} · {words}', { date: day.date, words: w > 0 ? String(tr('export.words', { n: '+' + overviewNum(w) })) : String(tr('review.notWritten')) }),
             style: { height: Math.max(4, pct) + '%' },
           })
         }))
       const metrics = [
-        [tr('今日'), d.todayWords > 0 ? '+' + overviewNum(d.todayWords) + ' 字' : '0 字'],
-        [tr('连续写作'), tr('{n} 天', { n: d.streakDays || 0 })],
-        [tr('近 30 天'), tr('{n} 字', { n: overviewNum(d.totalWords30 || 0) })],
-        [tr('活跃天数'), tr('{n} 天', { n: d.activeDays30 || 0 })],
-        [tr('常写时段'), d.preferredSlot ? String(d.preferredSlot) : '—'],
+        [tr('review.today'), d.todayWords > 0 ? tr('export.words', { n: '+' + overviewNum(d.todayWords) }) : tr('export.words', { n: 0 })],
+        [tr('review.streak'), tr('review.days', { n: d.streakDays || 0 })],
+        [tr('review.lastDays'), tr('export.words', { n: overviewNum(d.totalWords30 || 0) })],
+        [tr('review.activeDays'), tr('review.days', { n: d.activeDays30 || 0 })],
+        [tr('review.usualSession'), d.preferredSlot ? String(translateText(d.preferredSlot)) : '—'],
       ]
       return h('section', { class: 'wd-ov-panel wd-ov-stats' },
         head,
@@ -194,20 +194,31 @@
         .sort((a, b) => String((b && b.createdAt) || '').localeCompare(String((a && a.createdAt) || '')))
       const recent = versions.slice(0, 3)
       const head = h('div', { class: 'wd-ov-panel-h' },
-        h('span', { class: 'wd-ov-panel-title' }, ic('history', 13), tr('版本记录')),
-        h('span', { class: 'wd-ov-panel-count' }, tr('共 {n} 个快照', { n: versions.length })),
+        h('span', { class: 'wd-ov-panel-title' }, ic('history', 13), tr('review.versionHistory')),
+        h('span', { class: 'wd-ov-panel-count' }, tr('review.snapshots', { n: versions.length })),
         h('span', { class: 'grow' }),
-        versions.length ? h('button', { class: 'wd-linkbtn', type: 'button', onClick: () => { closeModal(true); try { toggleHistory(true) } catch { /* ignore */ } } }, tr('查看全部')) : null)
+        versions.length ? h('button', { class: 'wd-linkbtn', type: 'button', onClick: () => { closeModal(true); try { toggleHistory(true) } catch { /* ignore */ } } }, tr('review.viewAll')) : null)
       if (!recent.length) {
         return h('section', { class: 'wd-ov-panel wd-ov-records' }, head,
-          h('div', { class: 'wd-ov-panel-empty' }, tr('还没有版本快照；在顶栏「提交」可保存一个版本，之后可在这里对比与恢复。')))
+          h('div', { class: 'wd-ov-panel-empty' }, tr('review.noSnapshotsYetUseCommit')))
       }
       const rows = recent.map(v => h('div', { class: 'wd-ov-record' },
         h('span', { class: 'wd-ov-record-dot', 'aria-hidden': 'true' }),
         h('span', { class: 'wd-ov-record-main' },
-          h('span', { class: 'wd-ov-record-title' }, String(v.label || tr('版本快照'))),
-          h('span', { class: 'wd-ov-record-meta' }, [fmtTime(v.createdAt), v.wordCount != null ? tr('{n} 字', { n: overviewNum(v.wordCount) }) : '', v.writtenCount != null ? tr('{n} 节有正文', { n: v.writtenCount }) : ''].filter(Boolean).join(' · ')))))
+          h('span', { class: 'wd-ov-record-title' }, String(translateText(v.label || tr('review.snapshot')))),
+          h('span', { class: 'wd-ov-record-meta' }, [fmtTime(v.createdAt), v.wordCount != null ? tr('export.words', { n: overviewNum(v.wordCount) }) : '', v.writtenCount != null ? tr('review.sectionsText2', { n: v.writtenCount }) : ''].filter(Boolean).join(' · ')))))
       return h('section', { class: 'wd-ov-panel wd-ov-records' }, head, h('div', { class: 'wd-ov-records-list' }, ...rows))
+    }
+
+    function overviewUnitStatusLabel(st) {
+      if (!st) return ''
+      switch (st.label) {
+        case '空白': return tr('review.statusEmpty')
+        case '未提交': return tr('review.statusUncommitted')
+        case '有修改': return tr('review.statusModified')
+        case '已提交': return tr('review.statusCommitted')
+        default: return st.label || ''
+      }
     }
 
     function overviewChapterCard(node, num) {
@@ -220,12 +231,12 @@
       const title = nodeTitle(node, 0)
       const current = S.ui.selectedChapterId === node.id
       const metaParts = []
-      if (subs > 0) metaParts.push(tr('{n} 节', { n: subs }))
-      metaParts.push(tr('{words} 字', { words: overviewNum(words) }))
+      if (subs > 0) metaParts.push(tr('export.sections2', { n: subs }))
+      metaParts.push(tr('review.words', { words: overviewNum(words) }))
       const matParts = []
-      if (mats.noteCount) matParts.push(tr('笔记 {n}', { n: overviewNum(mats.noteCount) }))
-      if (mats.annoCount) matParts.push(tr('批注 {n}', { n: overviewNum(mats.annoCount) }))
-      if (mats.refCount) matParts.push(tr('文献 {n}', { n: overviewNum(mats.refCount) }))
+      if (mats.noteCount) matParts.push(tr('review.notes', { n: overviewNum(mats.noteCount) }))
+      if (mats.annoCount) matParts.push(tr('review.annotations', { n: overviewNum(mats.annoCount) }))
+      if (mats.refCount) matParts.push(tr('review.references', { n: overviewNum(mats.refCount) }))
       const showHint = !planned
       return h('button', {
         class: 'wd-ov-card' + (current ? ' on' : '') + (words > 0 && !planned ? ' is-draftish' : ''), type: 'button',
@@ -235,11 +246,11 @@
       },
         h('span', { class: 'wd-ov-card-top' },
           h('span', { class: 'wd-ov-card-num' }, num || ''),
-          h('span', { class: 'wd-ov-card-state' }, statusDot(node), h('span', null, tr(st.label)))),
+          h('span', { class: 'wd-ov-card-state' }, statusDot(node), h('span', null, overviewUnitStatusLabel(st)))),
         h('span', { class: 'wd-ov-card-title' }, title),
         h('span', { class: 'wd-ov-card-meta' }, metaParts.join(' · ')),
         matParts.length ? h('span', { class: 'wd-ov-card-mats' }, matParts.join(' · ')) : null,
-        showHint ? h('span', { class: 'wd-ov-card-hint' }, tr('尚未规划 · 去大纲')) : null)
+        showHint ? h('span', { class: 'wd-ov-card-hint' }, tr('review.notPlannedYetOpenOutline')) : null)
     }
 
     function overviewProjectHeader(top, totalWords) {
@@ -247,20 +258,20 @@
       const meta = project.meta || {}
       const pieces = []
       if (String(meta.docKind || '').trim()) pieces.push(String(meta.docKind).trim())
-      if (String(meta.dueDate || '').trim()) pieces.push(tr('计划完成 {date}', { date: String(meta.dueDate).trim() }))
-      pieces.push(tr('全稿 {words} 字', { words: overviewNum(totalWords) }))
+      if (String(meta.dueDate || '').trim()) pieces.push(tr('review.due', { date: String(meta.dueDate).trim() }))
+      pieces.push(tr('review.wordsManuscript', { words: overviewNum(totalWords) }))
       const targetWords = Number(meta.projectTargetWords) || 0
-      if (targetWords > 0) pieces.push(tr('目标 {target} 字', { target: overviewNum(targetWords) }))
+      if (targetWords > 0) pieces.push(tr('review.targetWords', { target: overviewNum(targetWords) }))
       const pct = targetWords > 0 ? Math.min(100, Math.round(totalWords / targetWords * 100)) : 0
       return h('div', { class: 'wd-ov-project' },
         h('div', { class: 'wd-ov-project-head' },
           h('div', { class: 'wd-ov-project-titlewrap' },
-            h('div', { class: 'wd-ov-project-kicker' }, ic('bookOpen', 12), tr('项目总览')),
-            h('h2', { class: 'wd-ov-project-title' }, String(project.name || '').trim() || tr('未命名项目')),
-            projectIsArchived() ? h('span', { class: 'wd-badge' }, tr('已归档')) : null),
+            h('div', { class: 'wd-ov-project-kicker' }, ic('bookOpen', 12), tr('shell.overviewTitle')),
+            h('h2', { class: 'wd-ov-project-title' }, String(project.name || '').trim() || tr('review.untitledProject')),
+            projectIsArchived() ? h('span', { class: 'wd-badge' }, tr('home.archivedBadge')) : null),
           h('div', { class: 'wd-ov-project-meta' }, pieces.map((p, i) => h('span', { class: 'wd-ov-chip' + (i === 0 && String(meta.docKind || '').trim() ? ' is-kind' : '') }, p)))),
         targetWords > 0
-          ? h('div', { class: 'wd-ov-project-progress', title: tr('全书目标完成 {pct}%', { pct }) },
+          ? h('div', { class: 'wd-ov-project-progress', title: tr('review.bookTargetComplete', { pct }) },
               h('span', { class: 'wd-ov-project-progressbar' }, h('i', { style: { width: pct + '%' } })),
               h('b', null, pct + '%'))
           : null)
@@ -348,16 +359,16 @@
           overviewRecordsCard()),
         overviewStageSummary(c),
         h('div', { class: 'wd-ov-sec-head' },
-          h('span', { class: 'wd-ov-sec-title' }, tr('章节')),
-          h('span', { class: 'wd-ov-sec-count' }, tr('{chapters} 章 · 共 {sections} 节', { chapters: top.length, sections: snap.sections }))),
+          h('span', { class: 'wd-ov-sec-title' }, tr('nav.stepChapter')),
+          h('span', { class: 'wd-ov-sec-count' }, tr('review.chaptersSectionsTotal', { chapters: top.length, sections: snap.sections }))),
         top.length
           ? h('div', { class: 'wd-ov-grid' }, ...top.map(node => overviewChapterCard(node, nums.get(node.id) ? nums.get(node.id).number : '')))
           : emptyState({
               icon: 'bookOpen',
               block: true,
               className: 'wd-ov-empty',
-              title: tr('还没有章节'),
-              hint: archived ? tr('项目已归档，取消归档后可添加章节') : tr('先在大纲里创建章节，再回来总览'),
+              title: tr('outline.noSectionsYet'),
+              hint: archived ? tr('review.thisProjectIsArchivedUnarchive') : tr('review.createSectionsOutlineThenCome'),
             }))
     }
 
@@ -397,9 +408,9 @@
         let snap = { blank: 0 }
         try { k = overviewCheckCounts(); snap = overviewSnapshot(Array.isArray(S.data.outline) ? S.data.outline : [], segCounts()) } catch { /* ignore */ }
         const ls = (() => { try { return textLintCurrent() } catch { return null } })()
-        if (ls && ls.error) toast(tr('检查完成，但文字体检未能读取到结果（其余检查已刷新）'), 'warn')
-        else if (k.total) toast(tr('检查完成：还有 {n} 项待处理', { n: k.total }) + (snap.blank ? tr(' · {n} 节空白', { n: snap.blank }) : ''), 'warn')
-        else toast(tr('检查完成：未发现待处理问题') + (snap.blank ? tr(' · {n} 节空白', { n: snap.blank }) : ''), 'ok')
+        if (ls && ls.error) toast(tr('review.checkFinishedButTextLint'), 'warn')
+        else if (k.total) toast(tr('review.checkFinishedPendingIssues', { n: k.total }) + (snap.blank ? tr('review.blankSections', { n: snap.blank }) : ''), 'warn')
+        else toast(tr('review.checkFinishedNoPendingIssues') + (snap.blank ? tr('review.blankSections', { n: snap.blank }) : ''), 'ok')
       }
       let p
       try { p = runTextLint() } catch (e) { p = Promise.reject(e) }
@@ -411,9 +422,9 @@
       const st = S.transient.fullCheckState || { running: false, lastAt: 0 }
       const total = k ? k.total : 0
       const statusText = st.running
-        ? tr('正在检查全稿质量…')
-        : (total ? tr('还有 {n} 项待处理', { n: total }) : tr('检查通过，没有待处理问题'))
-      const sub = [st.lastAt ? tr('上次检查 {t}', { t: fmtTime(st.lastAt) }) : tr('还没有手动检查记录'), tr('{words} 字 · {n} 节', { words: overviewNum(totalWords), n: flat.length })].join(' · ')
+        ? tr('review.checkingWholeManuscript')
+        : (total ? tr('review.pendingIssues', { n: total }) : tr('review.checkPassedNoPendingIssues'))
+      const sub = [st.lastAt ? tr('review.lastChecked', { t: fmtTime(st.lastAt) }) : tr('review.noManualCheckYet'), tr('review.wordsSections', { words: overviewNum(totalWords), n: flat.length })].join(' · ')
       return h('div', { class: 'wd-ov-check-hero' + (total ? ' is-warn' : ' is-ok') },
         h('div', { class: 'wd-ov-check-hero-main' },
           h('span', { class: 'wd-ov-check-hero-ic' }, ic(total ? 'warn' : 'check', 16)),
@@ -423,19 +434,19 @@
         h('button', {
           class: 'wd-btn wd-btn-primary wd-ov-check-run', type: 'button', dataset: { overviewCheckRun: '1' },
           disabled: st.running || !S.data.project,
-          title: tr('重新核对引用、规范、文字体检与修订清单；不调用 AI、不改写正文'),
+          title: tr('review.reCheckCitationsFormatText'),
           onClick: () => { runFullQualityCheck() },
-        }, ic('refresh', 13), h('span', null, st.running ? tr('检查中…') : tr('检查全稿'))))
+        }, ic('refresh', 13), h('span', null, st.running ? tr('review.checking3') : tr('review.checkManuscript'))))
     }
 
     function overviewCheckKpis(k, snap) {
       const tiles = [
-        { key: 'cite', label: tr('引用核对'), val: k.cite, unit: tr('处'), sub: tr('引用需处理') },
-        { key: 'ac', label: tr('规范检查'), val: k.ac, unit: tr('项'), sub: tr('格式与学术规范') },
-        { key: 'lint', label: tr('文字体检'), val: (k.lintLoading && !k.lintReady) ? '…' : k.lint, unit: k.lintReady || !k.lintLoading ? tr('处') : '', sub: tr('术语 / 标点 / 复字') },
-        { key: 'blank', label: tr('空白节'), val: snap.blank, unit: tr('节'), sub: tr('共 {n} 节', { n: snap.sections }) },
+        { key: 'cite', label: tr('review.citations'), val: k.cite, unit: tr('review.items'), sub: tr('editor.citationsResolve') },
+        { key: 'ac', label: tr('review.checks'), val: k.ac, unit: tr('review.items2'), sub: tr('review.formatAcademicRules') },
+        { key: 'lint', label: tr('review.textLint'), val: (k.lintLoading && !k.lintReady) ? '…' : k.lint, unit: k.lintReady || !k.lintLoading ? tr('review.items') : '', sub: tr('review.termsPunctuationDuplicates') },
+        { key: 'blank', label: tr('review.blankSections2'), val: snap.blank, unit: tr('outline.levelSection'), sub: tr('review.sections', { n: snap.sections }) },
       ]
-      return h('div', { class: 'wd-ov-check-kpis', role: 'group', 'aria-label': tr('检查指标') },
+      return h('div', { class: 'wd-ov-check-kpis', role: 'group', 'aria-label': tr('review.checkMetrics') },
         ...tiles.map(t => h('div', { class: 'wd-ov-check-kpi' + (Number(t.val) > 0 ? ' has' : ''), dataset: { overviewCheckKpi: t.key } },
           h('span', { class: 'wd-ov-check-kpi-k' }, t.label),
           h('span', { class: 'wd-ov-check-kpi-v' }, String(t.val), t.unit ? h('small', null, ' ' + t.unit) : null),
@@ -465,7 +476,7 @@
       const nums = numberingOf(top)
       const archived = projectIsArchived()
       let tab = initialTab === 'checks' ? 'checks' : 'overview'
-      const tabs = h('div', { class: 'wd-ov-tabs', role: 'tablist', 'aria-label': tr('项目总览页签') })
+      const tabs = h('div', { class: 'wd-ov-tabs', role: 'tablist', 'aria-label': tr('review.projectOverviewTabs') })
       const body = h('div', { class: 'wd-ov-tabbody' })
       const footHint = h('span', { class: 'wd-ov-foot-hint' })
       const paintTab = () => {
@@ -481,15 +492,15 @@
         body.innerHTML = ''
         if (tab === 'checks') body.appendChild(overviewChecksContent(top, totalWords))
         else body.appendChild(overviewOverviewContent(top, totalWords, c, nums, archived))
-        footHint.textContent = tab === 'checks' ? tr('Esc 关闭 · 点条目定位正文 · 可随时手动检查全稿') : tr('Esc 关闭 · 点击章节或摘要进入写作')
+        footHint.textContent = tab === 'checks' ? tr('review.escCloseClickItemLocate') : tr('review.escCloseClickSectionSummary')
       }
       const tabBtn = (key, label, tip) => h('button', {
         class: 'wd-ov-tab' + (tab === key ? ' on' : ''), type: 'button', role: 'tab',
         dataset: { overviewTab: key }, title: tip, 'aria-selected': String(tab === key),
         onClick: () => { if (tab === key) return; tab = key; paintTab() },
       }, label)
-      tabs.appendChild(tabBtn('overview', tr('概览'), tr('项目抬头、关键指标、写作统计与版本记录、章节卡')))
-      tabs.appendChild(tabBtn('checks', tr('检查'), tr('全稿检查摘要与手动检查：引用核对、规范检查、文字体检、修订清单与论证结构')))
+      tabs.appendChild(tabBtn('overview', tr('review.overview'), tr('review.projectHeaderKeyMetricsWriting')))
+      tabs.appendChild(tabBtn('checks', tr('review.checks2'), tr('review.fullManuscriptCheckSummaryManual')))
       const content = h('div', { class: 'wd-ov', dataset: { projectOverview: '1' } },
         overviewProjectHeader(top, totalWords),
         tabs,
@@ -501,18 +512,18 @@
               const id = overviewContinueTarget()
               if (id) overviewGoChapter(id, false)
             },
-          }, tr('继续写'))
+          }, tr('review.continueWriting'))
         : h('button', {
             class: 'wd-btn wd-btn-primary', type: 'button', dataset: { overviewContinue: '1' },
             disabled: archived,
             onClick: () => { if (!archived) overviewGoStage('organize') },
-          }, tr('去大纲创建第一章'))
+          }, tr('review.createFirstChapterOutline'))
       const footer = [
         footHint,
-        h('button', { class: 'wd-btn', type: 'button', dataset: { overviewClose: '1' }, onClick: () => closeModal() }, tr('知道了')),
+        h('button', { class: 'wd-btn', type: 'button', dataset: { overviewClose: '1' }, onClick: () => closeModal() }, tr('modal.gotIt')),
         continueBtn,
       ]
-      const overlay = showModal({ title: tr('项目总览'), width: 1040, content, footer })
+      const overlay = showModal({ title: tr('shell.overviewTitle'), width: 1040, content, footer })
       try {
         const modal = overlay && overlay.querySelector('.wd-modal')
         if (modal && modal.classList) modal.classList.add('wd-ov-modal')

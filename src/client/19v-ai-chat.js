@@ -60,7 +60,7 @@
       }).catch(err => {
         if (!S.transient.aiHistorySaveWarned) {
           S.transient.aiHistorySaveWarned = true
-          try { toast('AI 对话历史保存失败：' + ((err && err.message) || '未知错误'), 'warn') } catch { /* ignore */ }
+          try { toast(tr('aichat.failedSaveAIChatHistory') + ((err && err.message) || tr('settings.unknownError')), 'warn') } catch { /* ignore */ }
         }
       })
       S.cache.aiThreadSaveChains.set(key, next)
@@ -98,7 +98,7 @@
       const flat = flattenOutline(S.data.outline || [])
       const i = flat.findIndex(x => x.node && x.node.id === chapterId)
       if (i < 0) return { prev: null, next: null, count: 0 }
-      const pick = x => x && x.node ? { id: x.node.id, title: String(x.node.title || '未命名章节'), chars: String(x.node.draft || '').trim().length } : null
+      const pick = x => x && x.node ? { id: x.node.id, title: String(x.node.title || tr('lib.material.untitledSection')), chars: String(x.node.draft || '').trim().length } : null
       const prev = i > 0 ? pick(flat[i - 1]) : null
       const next = i < flat.length - 1 ? pick(flat[i + 1]) : null
       return { prev, next, count: (prev ? 1 : 0) + (next ? 1 : 0) }
@@ -136,7 +136,7 @@
         hit = findChapter(S.data.outline || [], cid)
       }
       const node = hit ? hit.node : null
-      const title = node ? String(node.title || '未命名章节') : ''
+      const title = node ? String(node.title || tr('lib.material.untitledSection')) : ''
       const draftChars = node ? String(node.draft || '').trim().length : 0
       const hasPlan = !!(node && (String(node.plan || '').trim() || (node.planDoc && typeof node.planDoc === 'object') || String(node.gist || '').trim()))
       const sel = S.transient.sel && S.transient.sel.chapterId === cid && S.transient.sel.text ? S.transient.sel.text : ''
@@ -152,36 +152,36 @@
       const refCount = restricted ? refs.filter(r => assignedKeys.includes(r.key)).length : refs.length
       const adjacent = aiAdjacentSections(cid)
       const adjChip = adjacent.count
-        ? `上一节 ${adjacent.prev ? adjacent.prev.title : '—'} · 下一节 ${adjacent.next ? adjacent.next.title : '—'}`
-        : '无（单独一节）'
-      const projectTitle = S.data.project ? (S.data.project.title || S.data.project.name || '未命名项目') : ''
+        ? tr('aichat.adjacentSectionsValue', { prev: adjacent.prev ? adjacent.prev.title : '—', next: adjacent.next ? adjacent.next.title : '—' })
+        : tr('aichat.noneStandaloneSection')
+      const projectTitle = S.data.project ? (S.data.project.title || S.data.project.name || tr('review.untitledProject')) : ''
       const chips = [
-        { label: '当前项目', value: projectTitle },
-        { label: '当前章节', value: title ? `${draftChars} 字` : '未选择' },
-        { label: '正文 / 规划 / 笔记 / 文献', value: '按勾选发送' },
-        { label: '相邻小节', value: adjChip },
+        { label: tr('home.wcCurrentProject'), value: projectTitle },
+        { label: tr('settings.currentSection'), value: title ? tr('aichat.charsCountValue', { n: draftChars }) : tr('aichat.notSelected') },
+        { label: tr('aichat.bodyPlanNotesReferences'), value: tr('aichat.sendBySelection') },
+        { label: tr('aichat.adjacentSections'), value: adjChip },
       ]
       return {
         key: aiThreadKey('chapter', cid), surface,
         mode: 'chapter', chapterId: cid, chapterNode: node, note: null,
-        label: title ? `章节 · ${title}` : '章节', shortLabel: '章节', chips, adjacent,
+        label: (title ? `${tr('awsp.objKindChapter')} · ${title}` : tr('nav.stepChapter')), chips, adjacent,
         ctx: { draftChars, hasPlan, selChars: sel.length, noteCount, refCount, adjacent: adjacent.count, prevTitle: adjacent.prev ? adjacent.prev.title : '', nextTitle: adjacent.next ? adjacent.next.title : '' },
       }
     }
 
     /** AI 只读「我的笔记」：文献批注不再计入助手可读范围。 */
     function aiNoteScopeCountText() {
-      return `${authorNotes().length} 条笔记`
+      return tr('aichat.notes', { v: (authorNotes().length) })
     }
 
     /** 右栏停靠页签的「问我的笔记」作用域（只在我的笔记中检索，不带章节上下文、不读文献批注）。 */
     function aiNotesScope() {
-      const projectTitle = S.data.project ? (S.data.project.title || S.data.project.name || '未命名项目') : ''
+      const projectTitle = S.data.project ? (S.data.project.title || S.data.project.name || tr('review.untitledProject')) : ''
       return {
         key: aiThreadKey('notes'), surface: 'dock',
         mode: 'notes', chapterId: '', chapterNode: null, note: null,
-        label: '笔记 · 全部笔记', shortLabel: '笔记',
-        chips: [{ label: '当前项目', value: projectTitle }, { label: '我的笔记', value: `${aiNoteScopeCountText()}，按问题检索` }],
+        label: tr('aichat.notesAllNotes'),
+        chips: [{ label: tr('home.wcCurrentProject'), value: projectTitle }, { label: tr('aichat.myNotes'), value: tr('aichat.searchByQuestionValue', { scope: aiNoteScopeCountText() }) }],
         ctx: { notesCount: (S.data.notes || []).length },
       }
     }
@@ -207,14 +207,14 @@
       if (mode === 'library') {
         const note = aiDrawerSelectedNote()
         const noteSummary = aiNoteScopeCountText()
-        const projectTitle = S.data.project ? (S.data.project.title || S.data.project.name || '未命名项目') : ''
+        const projectTitle = S.data.project ? (S.data.project.title || S.data.project.name || tr('review.untitledProject')) : ''
         return {
           key: aiThreadKey('library', note ? note.id : 'all'), surface: 'drawer',
           mode: 'library', chapterId: '', chapterNode: null, note,
-          label: note ? `素材 · ${note.title || '未命名笔记'}` : '素材 · 全部笔记', shortLabel: '素材',
+          label: (note ? `${tr('nav.stepMaterials')} · ${note.title || tr('outline.untitledNote')}` : tr('aichat.materialsAllNotes')),
           chips: [
-            { label: '当前项目', value: projectTitle },
-            { label: note ? '选中笔记' : '笔记与批注', value: note ? '随问题发送笔记全文' : `${noteSummary}，按问题检索` },
+            { label: tr('home.wcCurrentProject'), value: projectTitle },
+            { label: note ? tr('aichat.selectedNote') : tr('aichat.notesAnnotations'), value: note ? tr('aichat.sendFullNoteTextQuestion') : tr('aichat.searchByQuestionValue', { scope: noteSummary }) },
           ],
         }
       }
@@ -225,73 +225,73 @@
         const hit = findChapter(S.data.outline || [], chapterId)
         chapterNode = hit ? hit.node : null
       }
-      const title = chapterNode ? String(chapterNode.title || '未命名章节') : ''
-      const projectTitle = S.data.project ? (S.data.project.title || S.data.project.name || '未命名项目') : ''
+      const title = chapterNode ? String(chapterNode.title || tr('lib.material.untitledSection')) : ''
+      const projectTitle = S.data.project ? (S.data.project.title || S.data.project.name || tr('review.untitledProject')) : ''
       if (mode === 'outline') {
         return {
           key: aiThreadKey('outline', chapterId || ''), surface: 'drawer',
           mode: 'outline', chapterId, chapterNode, note: null,
-          label: title ? `大纲 · ${title}` : '大纲', shortLabel: '大纲',
+          label: (title ? `${tr('awsp.refKindOutline')} · ${title}` : tr('awsp.refKindOutline')),
           chips: [
-            { label: '当前项目', value: projectTitle },
-            { label: '全书大纲', value: `${flattenOutline(S.data.outline || []).length} 个节点` },
-            { label: '当前章节', value: chapterNode ? '规划与要求' : '未选择' },
+            { label: tr('home.wcCurrentProject'), value: projectTitle },
+            { label: tr('aichat.wholeOutline'), value: tr('aichat.nodeCountValue', { n: flattenOutline(S.data.outline || []).length }) },
+            { label: tr('settings.currentSection'), value: chapterNode ? tr('aichat.planRequirements') : tr('aichat.notSelected') },
           ],
         }
       }
       return {
         key: aiThreadKey('body'), surface: 'drawer',
         mode: 'body', chapterId: '', chapterNode: null, note: null,
-        label: '全稿', shortLabel: '全稿',
+        label: tr('awsp.objKindFull'),
         chips: [
-          { label: '当前项目', value: projectTitle },
-          { label: '全稿正文', value: `${(S.data.outline || []).reduce((sum, n) => sum + countWords(n.draft || ''), 0)} 字` },
-          { label: '结构与衔接', value: '只读建议，不自动改写' },
+          { label: tr('home.wcCurrentProject'), value: projectTitle },
+          { label: tr('aichat.manuscriptBody'), value: tr('aichat.charsCountValue', { n: (S.data.outline || []).reduce((sum, n) => sum + countWords(n.draft || ''), 0) }) },
+          { label: tr('aichat.structureFlow'), value: tr('aichat.readOnlySuggestValue') },
         ],
       }
     }
 
     /** 快捷任务：只预填输入框、不自动发送；带 action 的是虚线结构化流程入口（打开既有确认流程）。 */
     function aiDrawerQuickTasks(info) {
-      const closeThen = fn => () => { try { closeAiDrawer() } catch { /* ignore */ } try { if (typeof fn === 'function') fn() } catch (e) { toast((e && e.message) || '操作失败', 'err') } }
+      const closeThen = fn => () => { try { closeAiDrawer() } catch { /* ignore */ } try { if (typeof fn === 'function') fn() } catch (e) { toast((e && e.message) || tr('project.operationFailed'), 'err') } }
       if (info.mode === 'library') {
         return info.note
           ? [
-              { label: '总结这条笔记', prompt: '请总结这条笔记的核心观点，并列出可用于论文写作的要点。' },
-              { label: '可归到哪一节', prompt: '请根据项目大纲，判断这条笔记最适合挂到哪一节，并说明理由。' },
-              { label: '建议挂到（结构化确认）…', action: closeThen(() => { runNoteLinkSuggest(info.note.id) }) },
+              { label: tr('aichat.summarizeThisNote'), prompt: AI_CHAT_QUICK_PROMPTS.noteSummary },
+              { label: tr('aichat.whichSectionFits'), prompt: AI_CHAT_QUICK_PROMPTS.noteSectionFit },
+              { label: tr('aichat.suggestSectionStructuredConfirmation'), action: closeThen(() => { runNoteLinkSuggest(info.note.id) }) },
             ]
           : [
-              { label: '梳理主要观点', prompt: '请梳理我笔记里反复出现的核心观点，并标出对应笔记编号。' },
-              { label: '找出未归类线索', prompt: '我的笔记里有哪些材料还没被大纲用上？请给我具体的挂接建议。' },
-              { label: '批量建议归类（结构化确认）…', action: closeThen(() => { runNoteClassifySuggest() }) },
+              { label: tr('aichat.organizeMainPoints'), prompt: AI_CHAT_QUICK_PROMPTS.organizePoints },
+              { label: tr('aichat.findUnlinkedLeads'), prompt: AI_CHAT_QUICK_PROMPTS.unlinkedLeads },
+              { label: tr('aichat.bulkCategorySuggestionsStructuredConfirmation'), action: closeThen(() => { runNoteClassifySuggest() }) },
             ]
       }
       if (info.mode === 'outline') {
         return [
-          { label: '检查规划缺口', prompt: '请检查当前章节规划还有哪些论证缺口或需要补充的子节。' },
-          { label: '生成本章规划', prompt: '请基于大纲与已挂接的笔记，为当前章节给出分点规划建议。' },
-          { label: '检查大纲与材料', prompt: '请检查当前大纲与材料：哪些章节缺材料、哪些笔记可能挂错、相邻章节是否重复？' },
+          { label: tr('aichat.checkPlanGaps'), prompt: AI_CHAT_QUICK_PROMPTS.outlinePlanGaps },
+          { label: tr('aichat.generateSectionPlan'), prompt: AI_CHAT_QUICK_PROMPTS.outlineSectionPlan },
+          { label: tr('aichat.checkOutlineMaterials'), prompt: AI_CHAT_QUICK_PROMPTS.outlineMaterials },
         ]
       }
       if (info.mode === 'notes') {
         return [
-          { label: '总结本章笔记', prompt: '总结我关于这一章的笔记与批注' },
-          { label: '反复出现的观点', prompt: '我的笔记里有哪些反复出现的观点？' },
-          { label: '页码与引文批注', prompt: '有哪些批注提到了具体页码或引文？' },
+          { label: tr('aichat.summarizeSectionNotes'), prompt: AI_CHAT_QUICK_PROMPTS.chapterNotesSummary },
+          { label: tr('aichat.recurringViewpoints'), prompt: AI_CHAT_QUICK_PROMPTS.recurringViewpoints },
+          { label: tr('aichat.pageCitationAnnotations'), prompt: AI_CHAT_QUICK_PROMPTS.pageCitations },
         ]
       }
       if (info.mode === 'chapter') {
         return [
-          { label: '这一节最薄弱处', prompt: '这一节论证最薄弱的地方在哪？请给出具体改法。' },
-          { label: '衔接上一节', prompt: '请检查这一节与上一节、下一节的衔接是否顺畅，并给出修改建议。' },
-          { label: '检查本节（只读报告）…', action: closeThen(() => { if (info.chapterId) runSectionAudit(info.chapterId) }) },
+          { label: tr('aichat.weakestPartThisSection'), prompt: AI_CHAT_QUICK_PROMPTS.sectionWeakest },
+          { label: tr('aichat.flowPreviousSection'), prompt: AI_CHAT_QUICK_PROMPTS.sectionFlow },
+          { label: tr('aichat.checkThisSectionReadOnly'), action: closeThen(() => { if (info.chapterId) runSectionAudit(info.chapterId) }) },
         ]
       }
       return [
-        { label: 'AI 审读建议', prompt: '请通读全稿，从结构、论证衔接、重复表述、术语一致性四方面给出修改清单。' },
-        { label: '章节比例是否失衡', prompt: '请检查各章节篇幅与大纲目标是否失衡，指出需要扩写或收缩的部分。' },
-        { label: '打开 AI 审读（结构化清单）…', action: closeThen(() => { runManuscriptAudit() }) },
+        { label: tr('aichat.aiReviewSuggestions'), prompt: AI_CHAT_QUICK_PROMPTS.manuscriptReview },
+        { label: tr('aichat.areSectionsUnbalanced'), prompt: AI_CHAT_QUICK_PROMPTS.sectionBalance },
+        { label: tr('aichat.openAIReviewStructuredList'), action: closeThen(() => { runManuscriptAudit() }) },
       ]
     }
 
@@ -315,7 +315,7 @@
     }
 
     function openAiDrawer(opts) {
-      if (!S.data.project) { toast('请先打开一个写作项目', 'warn'); return }
+      if (!S.data.project) { toast(tr('settings.openWritingProjectFirst'), 'warn'); return }
       S.transient.aiDrawer.open = true
       if (opts && typeof opts.prompt === 'string') {
         const info = aiDrawerScopeInfo()
@@ -372,7 +372,7 @@
       if (thread.streaming) { aiStopThread(thread); return }
       const input = rootEl && rootEl.querySelector(aiInputSelector(surface))
       const text = String((input && input.value) || thread.draftText || '').trim()
-      if (!text) { toast('先写下你想问的问题', 'warn'); return }
+      if (!text) { toast(tr('aichat.typeYourQuestionFirst'), 'warn'); return }
       if (!requireModel()) return
       const mode = info.mode === 'notes' ? 'notes' : info.mode
       const history = thread.messages.filter(m => !m.streaming && m.content && !m.error).slice(-15).map(m => ({ role: m.role, content: m.content }))
@@ -418,27 +418,27 @@
             finish()
           } else if (evt.type === 'error') {
             live.streaming = false
-            live.error = String(evt.message || '请求失败')
+            live.error = String(evt.message || tr('aichat.requestFailed'))
             thread.error = live.error
             finish()
           } else if (evt.type === 'aborted') {
             live.streaming = false
-            if (!live.content) live.content = '（已停止）'
+            if (!live.content) live.content = tr('aichat.stopped')
             finish()
           }
         })
         if (!finished) {
           live.streaming = false
-          if (!live.content) { live.error = '连接意外中断，没有收到完整回答'; thread.error = live.error }
+          if (!live.content) { live.error = tr('aichat.connectionInterruptedBeforeAnswerWas'); thread.error = live.error }
           finish()
         }
       } catch (err) {
         if (err && (err.name === 'AbortError' || controller.signal.aborted)) {
           live.streaming = false
-          if (!live.content) live.content = '（已停止）'
+          if (!live.content) live.content = tr('aichat.stopped')
         } else {
           live.streaming = false
-          live.error = err && err.message ? err.message : '请求失败'
+          live.error = err && err.message ? err.message : tr('aichat.requestFailed')
           thread.error = live.error
         }
         finish()
@@ -449,8 +449,8 @@
       if (!noteId) return
       try {
         return openNoteModal(noteId)
-        toast('笔记详情不可用', 'err')
-      } catch (e) { toast('打开笔记失败：' + (e && e.message ? e.message : '未知错误'), 'err') }
+        toast(tr('aichat.noteDetailsUnavailable'), 'err')
+      } catch (e) { toast(tr('aichat.failedOpenNote') + (e && e.message ? e.message : tr('settings.unknownError')), 'err') }
     }
 
     /** 把回答里的 [1] 变成可点的来源标记（仅检索类回答有 sources）。 */
@@ -467,7 +467,7 @@
         if (!src) continue
         if (m.index > last) wrap.appendChild(document.createTextNode(raw.slice(last, m.index)))
         wrap.appendChild(h('button', {
-          class: 'wd-ai-cite', type: 'button', title: `${src.title || '笔记'}（点击打开原笔记）`,
+          class: 'wd-ai-cite', type: 'button', title: tr('aichat.openOriginalNoteTitle', { title: src.title || tr('awsp.objKindNote') }),
           onClick: e => { e.preventDefault(); e.stopPropagation(); aiChatOpenSource(src.id) },
         }, m[0]))
         last = m.index + m[0].length
@@ -476,29 +476,39 @@
       return wrap
     }
 
+
+    const AI_CHAT_SOURCE_KIND_LABEL_KEYS = {
+      'zotero-annotation': 'aichat.sourceKindZoteroAnnotation', 'zotero-annotations': 'aichat.sourceKindZoteroAnnotations',
+      'zotero-note': 'aichat.sourceKindZoteroNote', 'file-block': 'aichat.sourceKindFileBlock',
+      'ai-chat': 'aichat.sourceKindAiChat',
+    }
+    function aiChatSourceKindLabel(kind) {
+      return (kind && AI_CHAT_SOURCE_KIND_LABEL_KEYS[kind]) ? tr(AI_CHAT_SOURCE_KIND_LABEL_KEYS[kind]) : tr('aichat.sourceKindNote')
+    }
+
     function aiChatSourceChips(sources) {
       if (!sources || !sources.length) return null
       return h('div', { class: 'wd-ai-sources' },
-        h('div', { class: 'wd-ai-sources-head' }, ic('book', 11), '来源（点击打开原笔记）'),
+        h('div', { class: 'wd-ai-sources-head' }, ic('book', 11), tr('aichat.sourceClickOpenNote')),
         ...sources.map(s => h('button', {
           class: 'wd-ai-source', type: 'button', title: s.snippet || s.title || '',
           onClick: () => aiChatOpenSource(s.id),
-        }, h('span', { class: 'wd-ai-source-n' }, `[${s.index}]`), h('span', { class: 'wd-ai-source-t' }, `${s.title || '未命名笔记'} · ${s.kindLabel || '笔记'}`))),
+        }, h('span', { class: 'wd-ai-source-n' }, `[${s.index}]`), h('span', { class: 'wd-ai-source-t' }, tr('aichat.sourceChipLabel', { title: s.title || tr('outline.untitledNote'), kind: aiChatSourceKindLabel(s.kind) })))),
       )
     }
 
     function aiChatSuggestionCard(s, chapterId) {
       return h('div', { class: 'wd-ai-suggest' },
-        h('div', { class: 'wd-ai-sug-head' }, ic('spark', 12), '建议改法', s.reason ? h('span', { class: 'wd-ai-sug-reason' }, s.reason) : null),
-        h('div', { class: 'wd-ai-sug-orig', title: '原文（将在正文中定位这一段）' }, s.original),
+        h('div', { class: 'wd-ai-sug-head' }, ic('spark', 12), tr('aichat.suggestedRevision'), s.reason ? h('span', { class: 'wd-ai-sug-reason' }, s.reason) : null),
+        h('div', { class: 'wd-ai-sug-orig', title: tr('aichat.originalTextWillLocateThis') }, s.original),
         h('div', { class: 'wd-ai-sug-arrow' }, '↓'),
         h('div', { class: 'wd-ai-sug-rev' }, s.revised),
         h('div', { class: 'wd-ai-sug-foot' },
           h('button', {
             class: 'wd-btn wd-btn-sm wd-btn-primary', type: 'button', dataset: { aiToPreview: '1' },
-            title: '在正文中定位原句，走「修订预览」（先预览、留快照、可撤销）',
+            title: tr('aichat.locateSentenceBodyOpenRevision'),
             onClick: () => aiChatApplySuggestion(s, chapterId),
-          }, '送进修订预览'),
+          }, tr('aichat.sendPreview')),
         ),
       )
     }
@@ -507,18 +517,18 @@
     function aiChatApplySuggestion(s, chapterId) {
       if (!S.data.project || !s) return
       if (!requireModel()) return
-      if (S.transient.preview && S.transient.preview.streaming) { toast('请等待当前生成完成', 'warn'); return }
+      if (S.transient.preview && S.transient.preview.streaming) { toast(tr('ai.waitGenerationFinish'), 'warn'); return }
       const hit = findChapter(S.data.outline || [], chapterId)
-      if (!hit) { toast('章节已不存在', 'err'); return }
+      if (!hit) { toast(tr('ai.sectionNoLongerExists'), 'err'); return }
       const node = hit.node
       const draft = String(node.draft || '')
       let original = String(s.original || '')
       let start = original ? draft.indexOf(original) : -1
       if (start < 0 && original.trim()) { original = original.trim(); start = draft.indexOf(original) }
-      if (start < 0) { toast('这段原句在当前正文里找不到了（可能已经改过）；请直接对照建议手动修改', 'warn'); return }
+      if (start < 0) { toast(tr('aichat.thisSentenceIsNoLonger'), 'warn'); return }
       const sel = { chapterId, start, end: start + original.length, text: original, draft }
       S.transient.sel = sel
-      const instruction = `按以下改法重写这个选段（来自 AI 对话里的建议）：\n改法：${s.revised}\n理由：${s.reason || '保持原意与引用标记不变，让表达更准确、顺畅'}\n除改法涉及之处，尽量保持原意、事实与原引用标记不变。`
+      const instruction = buildAssistantChatRevisionInstruction(s)
       reviseSelection('revise', { sel, instruction })
     }
 
@@ -544,7 +554,7 @@
         }
         if (opts && typeof opts.onSaveThis === 'function' && !msg.streaming && msg.content && !msg.error) {
           body.push(h('div', { class: 'wd-ai-msg-actions' },
-            h('button', { class: 'wd-ai-mini', type: 'button', dataset: { aiSaveThis: '1' }, title: '把这一条问答另存为「AI 对话」笔记', onClick: opts.onSaveThis }, ic('note', 11), '保存此条'),
+            h('button', { class: 'wd-ai-mini', type: 'button', dataset: { aiSaveThis: '1' }, title: tr('aichat.saveThisQAsAI'), onClick: opts.onSaveThis }, ic('note', 11), tr('aichat.saveThis')),
           ))
         }
       }

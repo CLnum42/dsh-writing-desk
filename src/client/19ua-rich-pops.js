@@ -105,13 +105,13 @@ function closeCommentCitationPicker() {
 }
 
 function openRichCommentPopover(anchorEl, handle = null, chapter, comment, opts = {}) {
-  if (projectIsArchived()) { toast('项目已归档，当前为只读；取消归档后才能编辑注释', 'warn'); return }
+  if (projectIsArchived()) { toast(tr('rich.projectIsArchivedReadOnly'), 'warn'); return }
   if (!chapter || !comment) return
   closeRichCommentPopover()
   closeRichCitePicker()
   closeCommentCitationPicker()
   const editing = !opts.isNew
-  const pop = h('div', { class: 'wd-comment-pop', role: 'dialog', 'aria-label': editing ? '编辑注释' : '添加注释' })
+  const pop = h('div', { class: 'wd-comment-pop', role: 'dialog', 'aria-label': editing ? tr('rich.editNote') : tr('editor.addNote') })
 
   // 旧数据迁移：没有结构化 doc 的注释从 body 生成（旧 [[cite:KEY]] 变成引用对象）
   try {
@@ -124,7 +124,7 @@ function openRichCommentPopover(anchorEl, handle = null, chapter, comment, opts 
     }
   } catch { /* ignore */ }
 
-  const editorMount = h('div', { class: 'wd-comment-pop-pm', 'aria-label': '注释正文编辑器' })
+  const editorMount = h('div', { class: 'wd-comment-pop-pm', 'aria-label': tr('rich.noteTextEditor') })
   const styleKey = S.data.project && S.data.project.citationStyle === 'apa' ? 'apa' : 'gb7714'
   let commentEditor = null
 
@@ -156,7 +156,7 @@ function openRichCommentPopover(anchorEl, handle = null, chapter, comment, opts 
     try {
       document.querySelectorAll(`[data-comment-render="${comment.id}"]`).forEach(el => {
         const text = entry ? entry.text : String(comment.body || '')
-        el.textContent = text || '（空注释，点击编辑）'
+        el.textContent = text || tr('rich.emptyNoteClickEdit')
         el.classList.toggle('is-empty', !text.trim())
       })
     } catch { /* ignore */ }
@@ -175,7 +175,7 @@ function openRichCommentPopover(anchorEl, handle = null, chapter, comment, opts 
   commentEditor = mountCommentNoteEditor(editorMount, {
     doc: comment.doc,
     focusKey: 'comment-pop:' + comment.id,
-    ariaLabel: `注释 ${Number(comment.marker) || 1} 的内容`,
+    ariaLabel: tr('editor.commentContentAria', { n: Number(comment.marker) || 1 }),
     onChange: onEditorChange,
     onCitationClick: (node, nodePos) => {
       let anchor = null
@@ -187,7 +187,7 @@ function openRichCommentPopover(anchorEl, handle = null, chapter, comment, opts 
 
   if (!commentEditor) {
     // 运行时不可用时的最小兜底
-    const ta = h('textarea', { class: 'wd-comment-pop-text', rows: '4', placeholder: '写注释内容…', value: comment.body || '' })
+    const ta = h('textarea', { class: 'wd-comment-pop-text', rows: '4', placeholder: tr('rich.writeNote'), value: comment.body || '' })
     ta.addEventListener('input', () => { comment.doc = null; comment.body = ta.value; comment.updatedAt = new Date().toISOString(); scheduleSave() })
     editorMount.appendChild(ta)
   }
@@ -266,13 +266,13 @@ function openRichCommentPopover(anchorEl, handle = null, chapter, comment, opts 
   }
 
   pop.appendChild(h('div', { class: 'wd-comment-pop-head' },
-    h('span', { class: 'wd-comment-pop-title' }, editing ? `编辑注释 · [${Number(comment.marker) || 1}]` : `添加注释 · [${Number(comment.marker) || 1}]`),
+    h('span', { class: 'wd-comment-pop-title' }, (editing ? tr('editor.editCommentNum', { n: Number(comment.marker) || 1 }) : tr('editor.addCommentNum', { n: Number(comment.marker) || 1 }))),
     h('span', { class: 'grow' }),
-    h('button', { type: 'button', class: 'wd-comment-pop-x', title: '关闭（Esc）', 'aria-label': '关闭注释卡片', onClick: () => close(true) }, ic('close', 13)),
+    h('button', { type: 'button', class: 'wd-comment-pop-x', title: tr('lib.detail.closeEsc'), 'aria-label': tr('rich.closeNoteCard'), onClick: () => close(true) }, ic('close', 13)),
   ))
   if (comment.quote) pop.appendChild(h('div', { class: 'wd-comment-pop-quote', title: comment.quote }, comment.quote))
   pop.appendChild(editorMount)
-  const citeBtn = h('button', { type: 'button', class: 'wd-linkbtn', title: '在注释中插入结构化文献引用（可填页码/章节）', disabled: !commentEditor ? 'disabled' : null }, '引用')
+  const citeBtn = h('button', { type: 'button', class: 'wd-linkbtn', title: tr('rich.insertStructuredCitationNotePage'), disabled: !commentEditor ? 'disabled' : null }, tr('lib.material.citations'))
   citeBtn.addEventListener('click', e => {
     e.stopPropagation()
     if (!commentEditor) return
@@ -281,7 +281,7 @@ function openRichCommentPopover(anchorEl, handle = null, chapter, comment, opts 
   pop.appendChild(h('div', { class: 'wd-comment-pop-foot' },
     citeBtn,
     h('span', { class: 'grow' }),
-    h('button', { type: 'button', class: 'wd-btn wd-btn-sm wd-btn-primary', onClick: () => close(true) }, editing ? '完成' : '保存注释'),
+    h('button', { type: 'button', class: 'wd-btn wd-btn-sm wd-btn-primary', onClick: () => close(true) }, editing ? tr('lib.detail.done') : tr('rich.saveNote')),
   ))
 
   document.body.appendChild(pop)
@@ -316,10 +316,10 @@ function openCommentCitationEditor(anchorEl, commentEditor, comment, chapter, ed
   if (!commentEditor) return
   closeCommentCitationPicker()
   const refs = Array.isArray(S.data.refs) ? S.data.refs.filter(r => r && r.status !== 'missing') : []
-  if (!refs.length) { toast('项目文献池为空，请先到 ① 素材的「文献」里点「同步 Zotero 集合」', 'warn'); return }
+  if (!refs.length) { toast(tr('editor.referencePoolIsEmptyGo'), 'warn'); return }
   const editing = !!(edit && edit.pos >= 0)
   const prevAttrs = editing ? (edit.attrs || {}) : {}
-  const pop = h('div', { class: 'wd-comment-cite-pop', role: 'dialog', 'aria-label': editing ? '编辑注释引用' : '在注释中插入文献引用' })
+  const pop = h('div', { class: 'wd-comment-cite-pop', role: 'dialog', 'aria-label': editing ? tr('rich.editNoteCitation') : tr('rich.insertCitationNote') })
   let closed = false
   let dismiss = null
   const close = () => {
@@ -334,29 +334,29 @@ function openCommentCitationEditor(anchorEl, commentEditor, comment, chapter, ed
   const onKey = e => { if (e.key === 'Escape' && !e.isComposing) { e.preventDefault(); close() } }
   S.transient.activeCommentCitePopCloser = close
 
-  pop.appendChild(h('div', { class: 'wd-rich-cite-head' }, editing ? '编辑注释引用' : '在注释中插入文献引用'))
+  pop.appendChild(h('div', { class: 'wd-rich-cite-head' }, editing ? tr('rich.editNoteCitation') : tr('rich.insertCitationNote')))
   const body = h('div', { class: 'wd-rich-cite-body' })
   pop.appendChild(body)
   const locatorIn = h('input', {
-    type: 'text', class: 'wd-comment-locator-in', placeholder: '例如：第 12 页 / p. 12', maxlength: '80',
-    value: editing ? String(prevAttrs.locator || '') : '', 'aria-label': '引用定位（页码或章节，可选）',
+    type: 'text', class: 'wd-comment-locator-in', placeholder: tr('rich.eGP'), maxlength: '80',
+    value: editing ? String(prevAttrs.locator || '') : '', 'aria-label': tr('rich.citationLocatorPageSectionOptional'),
   })
-  body.appendChild(h('label', { class: 'wd-comment-locator' }, h('span', null, '定位（页码/章节，可选）'), locatorIn))
+  body.appendChild(h('label', { class: 'wd-comment-locator' }, h('span', null, tr('rich.locatorPageSectionOptional')), locatorIn))
 
   const footCount = h('span', { class: 'wd-rich-cite-count' }, '')
-  const delBtn = editing ? h('button', { type: 'button', class: 'wd-linkbtn wd-danger' }, '删除引用') : null
-  const confirmBtn = h('button', { type: 'button', class: 'wd-btn wd-btn-sm wd-btn-primary', disabled: 'disabled' }, editing ? '保存引用' : '插入引用')
+  const delBtn = editing ? h('button', { type: 'button', class: 'wd-linkbtn wd-danger' }, tr('rich.removeCitation')) : null
+  const confirmBtn = h('button', { type: 'button', class: 'wd-btn wd-btn-sm wd-btn-primary', disabled: 'disabled' }, editing ? tr('rich.saveCitation') : tr('board.insertCitation'))
   let sel = null
   const syncFoot = () => {
     const keys = sel ? sel.keys : []
     const key = keys[0] || ''
     if (key) {
       const ref = refs.find(r => r.key === key)
-      footCount.textContent = ref ? `已选：${ref.title || key}` : '已选 1 篇'
+      footCount.textContent = (ref ? tr('editor.selectedCiteTitle', { title: ref.title || key }) : tr('rich.referenceSelected'))
       footCount.title = footCount.textContent
       confirmBtn.removeAttribute('disabled')
     } else {
-      footCount.textContent = '请选择一篇文献'
+      footCount.textContent = tr('rich.chooseReference')
       confirmBtn.setAttribute('disabled', 'disabled')
     }
   }
@@ -427,7 +427,7 @@ function buildRefMultiPicker(parent, refs, opts = {}) {
     })
     const shown = matched.slice(0, 80)
     if (!shown.length) {
-      list.appendChild(h('div', { class: 'wd-rich-cite-empty' }, '没有匹配的文献'))
+      list.appendChild(h('div', { class: 'wd-rich-cite-empty' }, tr('lib.material.noMatchingReferences')))
       return
     }
     for (const ref of shown) {
@@ -450,23 +450,23 @@ function buildRefMultiPicker(parent, refs, opts = {}) {
       },
         h('span', { class: 'wd-rich-cite-check' + (on ? ' on' : '') }, on ? ic('check', 11) : null),
         h('span', { class: 'wd-rich-cite-txt' },
-          h('span', { class: 't' }, ref.title || ref.key || '未命名文献'),
-          h('span', { class: 's' }, `${(ref.creators || []).map(c => c.lastName || c.name || '').filter(Boolean).slice(0, 2).join(', ') || '佚名'} · ${ref.date || 'n.d.'}`),
+          h('span', { class: 't' }, ref.title || ref.key || tr('lib.material.untitledReference')),
+          h('span', { class: 's' }, `${(ref.creators || []).map(c => c.lastName || c.name || '').filter(Boolean).slice(0, 2).join(', ') || tr('lib.material.anon')} · ${ref.date || 'n.d.'}`),
         ),
       ))
     }
-    if (matched.length > shown.length) list.appendChild(h('div', { class: 'wd-rich-cite-morefaint' }, `还有 ${matched.length - shown.length} 篇，输入关键词缩小范围`))
+    if (matched.length > shown.length) list.appendChild(h('div', { class: 'wd-rich-cite-morefaint' }, tr('editor.moreRefsNarrowHint', { n: matched.length - shown.length })))
   }
   const search = h('input', {
-    type: 'search', class: 'wd-rich-cite-search', placeholder: '搜索文献标题、作者、年份…',
-    'aria-label': '搜索文献', autocomplete: 'off',
+    type: 'search', class: 'wd-rich-cite-search', placeholder: tr('rich.searchTitleAuthorYear'),
+    'aria-label': tr('lib.material.searchReferences'), autocomplete: 'off',
   })
   search.addEventListener('input', renderList)
   search.addEventListener('keydown', e => {
     if (e.key === 'Enter' && !e.isComposing && picked.length && opts.onEnter) { e.preventDefault(); opts.onEnter() }
     if (e.key === 'Escape' && !e.isComposing && opts.onEscape) { e.preventDefault(); opts.onEscape() }
   })
-  const list = h('div', { class: 'wd-rich-cite-list', role: 'listbox', 'aria-multiselectable': opts.single ? 'false' : 'true', 'aria-label': opts.single ? '外部文献' : '外部文献（可多选）' })
+  const list = h('div', { class: 'wd-rich-cite-list', role: 'listbox', 'aria-multiselectable': opts.single ? 'false' : 'true', 'aria-label': opts.single ? tr('rich.externalReference') : tr('rich.externalReferencesMultiSelect') })
   parent.appendChild(search)
   parent.appendChild(list)
   renderList()

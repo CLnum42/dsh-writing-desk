@@ -7,16 +7,16 @@ function insertRichMathAtTarget(handle, display) {
   const sel = handle.view.state.selection
   const selected = sel && !sel.empty ? handle.view.state.doc.textBetween(sel.from, sel.to, ' ') : ''
   promptDialog({
-    title: display ? '插入公式块' : '插入行内公式',
-    label: 'LaTeX 公式（支持 x^2、\\frac{a}{b}、\\int_0^1 等标准写法）',
+    title: display ? tr('rich.insertBlockFormula') : tr('rich.insertInlineFormula'),
+    label: tr('editor.latexFormulaLabel'),
     placeholder: display ? '\\sum_{i=1}^{n} a_i' : 'x^2 + y^2',
     defaultValue: selected.trim(),
     multiline: true,
-    confirmText: display ? '插入公式块' : '插入公式',
+    confirmText: display ? tr('rich.insertBlockFormula') : tr('rich.insertFormula'),
   }).then(tex => {
     if (tex === null || tex === undefined) return
     const source = String(tex).trim()
-    if (!source) { toast('公式内容不能为空', 'warn'); return }
+    if (!source) { toast(tr('editor.formulaCannotBeEmpty'), 'warn'); return }
     const ok = display
       ? insertRichEditorBlock(handle, 'math_block', { tex: source })
       : insertRichEditorMarker(handle, 'math_inline', { tex: source })
@@ -35,13 +35,13 @@ function insertRichImageFigure(handle) {
   input.addEventListener('change', async () => {
     const file = input.files && input.files[0]
     input.remove()
-    if (!file || !file.type.startsWith('image/')) { if (file) toast('请选择图片文件', 'warn'); return }
-    if (file.size > 25 * 1024 * 1024) { toast('图片不能超过 25MB', 'warn'); return }
+    if (!file || !file.type.startsWith('image/')) { if (file) toast(tr('rich.chooseImageFile'), 'warn'); return }
+    if (file.size > 25 * 1024 * 1024) { toast(tr('editor.imagesMustBeMBSmaller'), 'warn'); return }
     try {
-      toast('正在插入图片…')
+      toast(tr('rich.insertingImage'))
       const r = await uploadFileRaw(file, file.name, undefined, pid)
       const rec = r && r.file
-      if (!rec) throw new Error('上传失败')
+      if (!rec) throw new Error(tr('editor.uploadFailed'))
       if (!S.data.project || S.data.project.id !== pid) return
       if (!S.data.files) S.data.files = []
       if (!S.data.files.some(f => f.id === rec.id)) S.data.files.push(rec)
@@ -53,7 +53,7 @@ function insertRichImageFigure(handle) {
       const opened = openRichEditorCaption(handle, 'figure', id)
       if (!opened) { try { handle.focus() } catch { /* ignore */ } }
     } catch (e) {
-      if (S.data.project && S.data.project.id === pid) toast('插入图片失败：' + (e && e.message ? e.message : '未知错误'), 'err')
+      if (S.data.project && S.data.project.id === pid) toast(tr('rich.failedInsertImage') + (e && e.message ? e.message : tr('settings.unknownError')), 'err')
     }
   })
   input.click()
@@ -67,25 +67,25 @@ function openZoteroShotPicker(target) {
   const cur = typeof target === 'function' ? target() : null
   const handle = cur && cur.handle
   const chapter = cur && cur.chapter
-  if (!handle || !handle.view || !chapter) { toast('请先把光标放在章节正文里再插入', 'warn'); return }
+  if (!handle || !handle.view || !chapter) { toast(tr('rich.placeCursorSectionBodyBefore'), 'warn'); return }
   const ids = Array.isArray(chapter.noteIds) ? chapter.noteIds : []
   const notes = ids.map(id => (S.data.notes || []).find(n => n && n.id === id)).filter(n => n && isZoteroSourcedNote(n))
   const body = h('div', { class: 'wd-zshot-pick' })
   showModal({
-    title: '插入 Zotero 截图',
+    title: tr('rich.insertZoteroScreenshot'),
     width: 720,
     content: body,
     footer: [
-      h('span', { class: 'wd-form-hint' }, '点选后才固化到项目文件库'),
+      h('span', { class: 'wd-form-hint' }, tr('rich.savedProjectFileLibraryOnly')),
       h('span', { class: 'grow' }),
-      h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '知道了'),
+      h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, tr('modal.gotIt')),
     ],
   })
   if (!notes.length) {
-    body.appendChild(h('div', { class: 'wd-empty' }, '本章还没挂 Zotero 笔记；挂上带截图的笔记后可在此插入。'))
+    body.appendChild(h('div', { class: 'wd-empty' }, tr('rich.noZoteroNotesLinkedThis')))
     return
   }
-  body.appendChild(h('div', { class: 'wd-form-hint' }, '正在读取本章笔记里的 Zotero 截图…'))
+  body.appendChild(h('div', { class: 'wd-form-hint' }, tr('rich.loadingZoteroScreenshotsThisSection')))
   const pid = S.data.project && S.data.project.id
   Promise.all(notes.map(n => fetchNoteZoteroMedia(n.id, n.updatedAt).then(d => ({
     note: n,
@@ -96,17 +96,17 @@ function openZoteroShotPicker(target) {
     body.innerHTML = ''
     const total = groups.reduce((sum, g) => sum + g.images.length, 0)
     if (!total) {
-      body.appendChild(h('div', { class: 'wd-empty' }, '本章挂接的 Zotero 笔记里没有可用截图。'))
+      body.appendChild(h('div', { class: 'wd-empty' }, tr('rich.noUsableScreenshotsThisSection')))
       return
     }
-    body.appendChild(h('div', { class: 'wd-form-hint' }, `共 ${total} 张 Zotero 截图，点一张插入光标处：`))
+    body.appendChild(h('div', { class: 'wd-form-hint' }, tr('editor.zshotPickHint', { n: total })))
     const grid = h('div', { class: 'wd-zshot-grid' })
     for (const g of groups) {
       for (const im of g.images) {
-        const noteTitle = g.note.title || '未命名笔记'
+        const noteTitle = g.note.title || tr('outline.untitledNote')
         const cap = `p.${im.page || '?'} · ${noteTitle}`
         const tile = h('button', {
-          class: 'wd-zshot-tile', type: 'button', title: '插入当前光标处：' + cap,
+          class: 'wd-zshot-tile', type: 'button', title: (tr('rich.insertCurrentCursor') + (cap)),
           onClick: async () => {
             if (tile.disabled) return
             tile.disabled = true
@@ -134,16 +134,16 @@ function openZoteroShotPicker(target) {
 function insertRichLinkAtTarget(handle) {
   if (!handle) return
   promptDialog({
-    title: '插入链接',
-    label: '链接地址（以 https://、http:// 或 mailto: 开头）',
+    title: tr('editor.insertLink'),
+    label: tr('editor.linkURLStartsHttpsHttp'),
     placeholder: 'https://',
     defaultValue: 'https://',
     multiline: false,
-    confirmText: '应用链接',
+    confirmText: tr('editor.applyLink'),
   }).then(href => {
     if (href === null || href === undefined) return
     const trimmed = String(href).trim()
-    if (!/^(https?:\/\/|mailto:)/i.test(trimmed)) { toast('只支持 https://、http:// 或 mailto: 链接', 'err'); return }
+    if (!/^(https?:\/\/|mailto:)/i.test(trimmed)) { toast(tr('editor.onlyHttpsHttpMailtoLinks'), 'err'); return }
     if (execRichEditorCommand(handle, 'link', trimmed)) scheduleSave()
     try { handle.focus() } catch { /* ignore */ }
   }).catch(() => {})
@@ -168,7 +168,7 @@ function openRichToolbarMenu(anchorEl, items, opts = {}) {
     return
   }
   closeRichToolbarMenus()
-  const menu = h('div', { class: 'wd-rich-tool-menu', role: 'menu', 'aria-label': opts.label || '编辑工具菜单' })
+  const menu = h('div', { class: 'wd-rich-tool-menu', role: 'menu', 'aria-label': opts.label || tr('rich.editToolsMenu') })
   let closed = false
   let onOutside = null
   let onKey = null
@@ -263,34 +263,34 @@ function richTableOpItems(target) {
     }
   }
   return [
-    { label: '添加 / 编辑表注', action: runNote, desc: '在表格下方添加「注：」说明（数据来源、显著性等）' },
+    { label: tr('rich.addEditTableNote'), action: runNote, desc: tr('rich.addNoteCaptionBelowTable') },
     { separator: true },
     // 下方插行 / 右侧插列 / 删除行列 已常驻工具条（＋行 ＋列 删行 删列），这里只留工具条放不下的方向
-    { label: '上方插入行', action: runCmd('table_add_row_before') },
-    { label: '左侧插入列', action: runCmd('table_add_col_before') },
+    { label: tr('rich.insertRowAbove'), action: runCmd('table_add_row_before') },
+    { label: tr('rich.insertColumnLeft'), action: runCmd('table_add_col_before') },
     { separator: true },
-    { label: '上移本行', action: runCmd('table_row_up') },
-    { label: '下移本行', action: runCmd('table_row_down') },
-    { label: '左移本列', action: runCmd('table_col_left') },
-    { label: '右移本列', action: runCmd('table_col_right') },
+    { label: tr('rich.moveRowUp'), action: runCmd('table_row_up') },
+    { label: tr('rich.moveRowDown'), action: runCmd('table_row_down') },
+    { label: tr('rich.moveColumnLeft'), action: runCmd('table_col_left') },
+    { label: tr('rich.moveColumnRight'), action: runCmd('table_col_right') },
     { separator: true },
-    { label: '合并单元格', action: runCmd('table_merge') },
-    { label: '拆分单元格', action: runCmd('table_split') },
-    { label: '切换表头行', action: runCmd('table_header_row'), title: '首行作为表头（加粗并参与跨页重复）；拖动选中多格后点合并可合并单元格' },
-    { label: '切换表头列', action: runCmd('table_header_col') },
+    { label: tr('rich.mergeCells'), action: runCmd('table_merge') },
+    { label: tr('rich.splitCell'), action: runCmd('table_split') },
+    { label: tr('rich.toggleHeaderRow'), action: runCmd('table_header_row'), title: tr('rich.firstRowAsHeaderBold') },
+    { label: tr('rich.toggleHeaderColumn'), action: runCmd('table_header_col') },
     { separator: true },
-    { label: '单元格左对齐', action: runCmd('table_align_left') },
-    { label: '单元格居中', action: runCmd('table_align_center') },
-    { label: '单元格右对齐', action: runCmd('table_align_right') },
-    { label: '清除对齐', action: runCmd('table_align_clear') },
+    { label: tr('rich.alignCellLeft'), action: runCmd('table_align_left') },
+    { label: tr('rich.centerCell'), action: runCmd('table_align_center') },
+    { label: tr('rich.alignCellRight'), action: runCmd('table_align_right') },
+    { label: tr('rich.clearAlignment'), action: runCmd('table_align_clear') },
     { separator: true },
-    { label: '单元格底色：浅灰', action: runCmd('table_bg_gray') },
-    { label: '单元格底色：浅蓝', action: runCmd('table_bg_blue') },
-    { label: '单元格底色：浅黄', action: runCmd('table_bg_yellow') },
-    { label: '单元格底色：浅绿', action: runCmd('table_bg_green') },
-    { label: '清除单元格底色', action: runCmd('table_bg_clear') },
+    { label: tr('rich.cellFillLightGray'), action: runCmd('table_bg_gray') },
+    { label: tr('rich.cellFillLightBlue'), action: runCmd('table_bg_blue') },
+    { label: tr('rich.cellFillLightYellow'), action: runCmd('table_bg_yellow') },
+    { label: tr('rich.cellFillLightGreen'), action: runCmd('table_bg_green') },
+    { label: tr('rich.clearCellFill'), action: runCmd('table_bg_clear') },
     { separator: true },
-    { label: '删除整个表格', danger: true, action: runCmd('table_del') },
+    { label: tr('rich.deleteTable'), danger: true, action: runCmd('table_del') },
   ]
 }
 
@@ -318,24 +318,24 @@ function richToolbarButton(label, title, onClick, cmd, extraClass) {
 function openChapterHistoryModal(chapterId) {
   return openRevisionHistoryModal({
     id: chapterId,
-    title: '章节修订历史',
-    subtitle: '每次修改前自动留旧版；每章节最多 30 份、保留 30 天。',
-    emptyHint: '还没有修订历史：下次修改前会自动留旧版。',
-    emptyText: '（空章节）',
-    loadFailText: '读取章节修订历史失败',
-    confirmTitle: '恢复章节到这个版本',
-    confirmMessage: entry => `恢复本章到 ${fmtTime(entry.savedAt)} 的内容？\n恢复前会自动保留当前内容。`,
+    title: tr('rich.sectionRevisionHistory'),
+    subtitle: tr('rich.previousVersionIsSavedAutomatically'),
+    emptyHint: tr('lib.detail.noRevisionsYetCopyIs'),
+    emptyText: tr('rich.emptySection'),
+    loadFailText: tr('rich.failedLoadSectionRevisionHistory'),
+    confirmTitle: tr('rich.restoreSectionThisVersion'),
+    confirmMessage: entry => tr('editor.restoreHistoryConfirm', { time: fmtTime(entry.savedAt) }),
     beforeOpen: () => flushSave(),
     beforeRestore: () => flushSave(),
     fetchList: fetchChapterHistoryListRequest,
     fetchEntry: fetchChapterHistoryEntryRequest,
     restore: restoreChapterHistoryRequest,
-    entryTitle: entry => entry.title || '未命名章节',
-    detailTitle: (data, entry) => entry.title || '未命名章节',
-    listMeta: entry => (entry.wordCount != null ? ` · ${entry.wordCount} 字` : ''),
+    entryTitle: entry => entry.title || tr('lib.material.untitledSection'),
+    detailTitle: (data, entry) => entry.title || tr('lib.material.untitledSection'),
+    listMeta: entry => (entry.wordCount != null ? tr('editor.metaWordsSuffix', { n: entry.wordCount }) : ''),
     detailMeta: (data, entry) => {
       const cc = Array.isArray(data.comments) ? data.comments.length : 0
-      return (entry.wordCount != null ? ` · ${entry.wordCount} 字` : '') + (cc ? ` · ${cc} 条批注` : '')
+      return (entry.wordCount != null ? tr('editor.metaWordsSuffix', { n: entry.wordCount }) : '') + (cc ? tr('editor.metaCommentsSuffix', { n: cc }) : '')
     },
     detailBody: data => data.draft != null && data.draft !== '' ? data.draft : (() => { try { return data.doc ? richDocToMarkdown(data.doc) : '' } catch { return '' } })(),
     onRestored: (r, entry, pid) => {
@@ -375,14 +375,14 @@ function buildRichHistoryBar(target) {
     btn.addEventListener('mousedown', e => e.preventDefault())
     return btn
   }
-  const saveTitle = '立即保存全部修改（⌘S）'
+  const saveTitle = tr('rich.saveAllChangesNowS')
   const archived = projectIsArchived()
-  const saveBtn = makeBtn('save', archived ? '项目已归档，当前为只读；取消归档后才能保存修改' : saveTitle, 'save')
+  const saveBtn = makeBtn('save', archived ? tr('rich.projectIsArchivedReadOnly4') : saveTitle, 'save')
   if (archived) saveBtn.disabled = true
-  const undoBtn = makeBtn('undo', '撤销键入（⌘Z）', 'undo')
-  const redoBtn = makeBtn('redo', '重做键入（⇧⌘Z）', 'redo')
+  const undoBtn = makeBtn('undo', tr('rich.undoTypingZ'), 'undo')
+  const redoBtn = makeBtn('redo', tr('rich.redoTypingZ'), 'redo')
   // 「本章修订历史」低频，移入工具条的 ⋯ 菜单（见 buildRichCommandToolbar / buildRichPlanToolbar），顶行只留保存 / 撤销 / 重做
-  const bar = h('div', { class: 'wd-history-bar', role: 'group', 'aria-label': '保存与撤销重做' },
+  const bar = h('div', { class: 'wd-history-bar', role: 'group', 'aria-label': tr('rich.saveUndoRedo') },
     saveBtn, undoBtn, redoBtn)
 
   const setBtnIcon = (btn, name) => {
@@ -445,7 +445,7 @@ function buildRichHistoryBar(target) {
       if (ok === false) return
       saveBtn.classList.add('is-saved')
       setBtnIcon(saveBtn, 'check')
-      setSaveLabel('已保存')
+      setSaveLabel(tr('settings.saved'))
       savedTimer = setTimeout(() => { clearSavedFlash(); paint() }, 1100)
     }
     if (result && typeof result.then === 'function') {

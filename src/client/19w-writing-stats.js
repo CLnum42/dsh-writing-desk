@@ -113,7 +113,7 @@
       const st = S.transient.writingStatsModal
       if (!st || !S.transient.writingStatsBodyEl) return
       if (st.loading && !st.data) {
-        S.transient.writingStatsBodyEl.replaceChildren(h('div', { class: 'wd-ws-empty' }, '正在整理写作节奏…'))
+        S.transient.writingStatsBodyEl.replaceChildren(h('div', { class: 'wd-ws-empty' }, '正在整理写作节奏…')); applyI18nDom(S.transient.writingStatsBodyEl)
         return
       }
       if (st.error && !st.data) {
@@ -121,6 +121,7 @@
           h('div', { class: 'wd-audit-err' }, st.error),
           h('div', { class: 'wd-form-hint' }, '写作统计读取失败，不影响正文。可以关闭后稍后重试。'),
         )
+        applyI18nDom(S.transient.writingStatsBodyEl)
         return
       }
       const d = st.data || {}
@@ -196,6 +197,7 @@
         hasAny ? null : h('div', { class: 'wd-ws-empty' }, '还没有写作记录。开始写第一段，这里会安静地记下每天的节奏。'),
         daysSection, chaptersSection, hourSection,
       ].filter(Boolean))
+      applyI18nDom(S.transient.writingStatsBodyEl)
     }
 
     /* ── 会话计时：进入 ③ 章节自动开始，只安静显示在底栏角落 ── */

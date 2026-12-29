@@ -1,19 +1,19 @@
     /** 左栏标签重命名：把笔记里所有旧标签替换为新标签（新标签已存在时去重合并），逐条 PUT /notes/:id。 */
     async function renameNoteTag(oldRaw, newRaw) {
       if (!S.data.project) return false
-      if (S.transient.noteTagRenaming) { toast('正在重命名标签，请稍候', 'warn'); return false }
+      if (S.transient.noteTagRenaming) { toast(tr('lib.note.renamingTagPleaseWait'), 'warn'); return false }
       const pid = S.data.project.id
       const oldTag = String(oldRaw || '').replace(/^#+/, '').trim()
       const newTag = String(newRaw || '').replace(/^#+/, '').trim()
       if (!oldTag) return false
-      if (!newTag) { toast('新标签不能为空', 'warn'); return false }
-      if (oldTag === newTag) { toast('标签没有变化'); return false }
+      if (!newTag) { toast(tr('lib.note.newTagCannotBeEmpty'), 'warn'); return false }
+      if (oldTag === newTag) { toast(tr('lib.note.tagsUnchanged')); return false }
       // 同步上锁：逐条 PUT 期间入口仍可点，重入会互相覆盖同一批笔记的 tags
       S.transient.noteTagRenaming = true
       try {
       {
         const ok = await flushLibDetailNote()
-        if (!ok) { toast('当前笔记保存失败，请先处理后再重命名标签', 'err'); return false }
+        if (!ok) { toast(tr('lib.note.failedSaveCurrentNoteFix'), 'err'); return false }
       }
       if (!S.data.project || S.data.project.id !== pid) return false
       const affected = (S.data.notes || []).filter(n => Array.isArray(n.tags) && n.tags.includes(oldTag))
@@ -22,7 +22,7 @@
         const filters = Array.isArray(S.ui.noteTagFilters) ? S.ui.noteTagFilters : []
         if (filters.includes(oldTag)) S.ui.noteTagFilters = [...new Set(filters.map(t => t === oldTag ? newTag : t))]
         refreshRegion('lib')
-        toast(`没有笔记使用标签 #${oldTag}`, 'warn')
+        toast(tr('lib.note.noNoteUsesTag', { tag: oldTag }), 'warn')
         return false
       }
       let done = 0
@@ -40,10 +40,10 @@
         }
         if (dropped) collapsed++
         try {
-          if (!S.data.project || S.data.project.id !== pid) { failed++; lastError = '项目已切换'; break }
+          if (!S.data.project || S.data.project.id !== pid) { failed++; lastError = tr('lib.note.projectSwitched'); break }
           const r = await api(`/projects/${pid}/notes/${n.id}`, { method: 'PUT', body: { tags: next, ...(n.updatedAt ? { baseUpdatedAt: n.updatedAt } : {}) } })
           // 请求在途时换了项目 / 退回首页：旧项目回包不能写进新项目的笔记列表与详情
-          if (!S.data.project || S.data.project.id !== pid) { failed++; lastError = '项目已切换'; break }
+          if (!S.data.project || S.data.project.id !== pid) { failed++; lastError = tr('lib.note.projectSwitched'); break }
           const updated = r && r.note ? r.note : null
           if (updated) {
             replaceNoteSummary(n.id, updated)
@@ -66,8 +66,8 @@
       if (filters.includes(oldTag)) S.ui.noteTagFilters = [...new Set(filters.map(t => t === oldTag ? newTag : t))]
       refreshChapterView()
       refreshRegion('lib')
-      if (failed) toast(`已重命名 ${done} 条，${failed} 条失败（${lastError}）`, 'warn')
-      else toast(`已把标签 #${oldTag} 重命名为 #${newTag}（${done} 条笔记${collapsed ? '，合并重复标签' : ''}）`)
+      if (failed) toast(tr('lib.note.tagRenameFailedSummary', { done, failed, err: lastError }), 'warn')
+      else toast((collapsed ? tr('lib.note.tagRenamedMerged', { oldTag, newTag, done }) : tr('lib.note.tagRenamedPlain', { oldTag, newTag, done })))
       return failed === 0
       } finally { S.transient.noteTagRenaming = false }
     }

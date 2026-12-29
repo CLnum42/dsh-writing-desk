@@ -29,8 +29,8 @@ function buildRichCommandToolbar(target, paintRef, extraClass, ariaLabel, opts) 
         insertBtn.classList.toggle('on', inTable)
         insertBtn.setAttribute('data-rich-context', inTable ? 'table' : 'insert')
         const tip = translateText(inTable
-          ? '插入：表格、图片、公式（当前光标在表格内，下方出现表格工具条）'
-          : '插入：表格、图片、公式')
+          ? tr('rich.insertTableImageFormulaCursor')
+          : tr('rich.insertTableImageFormula'))
         insertBtn.title = tip
         insertBtn.setAttribute('aria-label', tip)
       }
@@ -71,37 +71,37 @@ function buildRichCommandToolbar(target, paintRef, extraClass, ariaLabel, opts) 
     const cur = target()
     const ch = cur && cur.chapter
     if (ch && ch.id) openChapterHistoryModal(ch.id)
-    else toast('当前没有打开的章节', 'warn')
+    else toast(tr('rich.noSectionOpen'), 'warn')
   }
   // 批次 12：工具条只占一行；放不下的按钮收进「⋯」菜单（排在最前，与原来的查找 / 链接 / 修订历史合并）
   let overflowed = []
   let overflowReady = false
-  const moreTitleBase = '更多编辑操作（查找 / 清除格式 / 链接 / 修订历史）'
+  const moreTitleBase = tr('rich.moreEditingActionsFindClear')
   const buildMoreItems = () => {
     const items = []
     if (overflowed.length) {
-      items.push({ heading: '工具条放不下的按钮' })
+      items.push({ heading: tr('rich.buttonsThatDidnTFit') })
       for (const b of overflowed) {
-        const label = b.getAttribute('data-rich-overflow-label') || String(b.textContent || '').trim() || '按钮'
+        const label = b.getAttribute('data-rich-overflow-label') || String(b.textContent || '').trim() || tr('rich.button')
         const desc = b.getAttribute('data-rich-overflow-desc') || b.getAttribute('title') || ''
         items.push({ label, desc, disabled: !!b.disabled, action: () => { try { b.click() } catch { /* ignore */ } } })
       }
       items.push({ separator: true })
     }
     items.push(
-      { label: '查找 / 替换…', desc: o.findDesc || '在当前章节里查找、替换（⌘F）', action: runFind },
-      { label: '清除格式', desc: '清除所选文字的格式', action: cmd('clear') },
-      { label: '链接…', desc: '给选中文字添加或修改超链接', action: () => {
+      { label: tr('rich.findReplace'), desc: o.findDesc || tr('rich.findReplaceThisSectionF'), action: runFind },
+      { label: tr('editor.clearFormatting'), desc: tr('rich.clearFormattingSelection'), action: cmd('clear') },
+      { label: tr('rich.link'), desc: tr('rich.addEditLinkSelection'), action: () => {
         const cur = target()
         if (cur && cur.handle) insertRichLinkAtTarget(cur.handle)
       } },
       { separator: true },
-      { label: '本章修订历史…', desc: '找回误改 / 误删前的内容', action: runHistory },
+      { label: tr('rich.sectionRevisionHistory2'), desc: tr('rich.recoverContentBeforeAccidentalEdits'), action: runHistory },
     )
     return items
   }
   const moreBtn = richToolbarButton(ic('more', 14), moreTitleBase, () => {
-    openRichToolbarMenu(moreBtn, buildMoreItems(), { label: '更多编辑操作', restoreFocus })
+    openRichToolbarMenu(moreBtn, buildMoreItems(), { label: tr('rich.moreEditingActions'), restoreFocus })
   }, null, 'wd-rich-icon')
   moreBtn.setAttribute('data-rich-action', 'more')
   moreBtn.setAttribute('aria-haspopup', 'menu')
@@ -109,53 +109,53 @@ function buildRichCommandToolbar(target, paintRef, extraClass, ariaLabel, opts) 
 
   // 学术插入：注释 / 引用为主操作，表格、图片、公式统一收进「插入」图标菜单；大纲规划稿模式保留「笔记」链接 +「引用」文献夹注
   if (!planMode) {
-    commentBtn = richToolbarButton('注释', '在选区末尾插入注释标记，并打开注释卡片编辑内容（可引用文献）', withTarget(cur => {
+    commentBtn = richToolbarButton(tr('editor.notes'), tr('rich.insertNoteMarkerEndSelection3'), withTarget(cur => {
       if (typeof o.createComment === 'function') o.createComment(cur.handle, cur.chapter, commentBtn)
       try { commentBtn.blur() } catch { /* ignore */ }
     }), null, 'wd-rich-primary')
-    refBtn = richToolbarButton('引用', '插入文献引用、文内交叉引用，或从批注生成引文块', withTarget(cur => {
+    refBtn = richToolbarButton(tr('lib.material.citations'), tr('rich.insertCitationCrossReferenceExcerpt'), withTarget(cur => {
       openRichReferencePicker(refBtn, cur.handle, cur.chapter)
       refBtn.blur()
     }), null, 'wd-rich-primary')
     refBtn.setAttribute('aria-haspopup', 'listbox')
     refBtn.setAttribute('aria-expanded', 'false')
-    insertBtn = richToolbarButton(ic('insert', 14), '插入：表格、图片、公式', () => {
+    insertBtn = richToolbarButton(ic('insert', 14), tr('rich.insertTableImageFormula'), () => {
       const cur = target()
       if (!cur || !cur.handle || projectIsArchived()) return
       const inTable = richEditorInTable(cur.handle)
       const items = [
-        { label: '表', desc: '插入 3×3 空表格，自动绑定表题', action: () => {
+        { label: tr('rich.table'), desc: tr('rich.insertEmptyTableCaptionBinding'), action: () => {
           const live = target()
           if (live && live.handle && !projectIsArchived()) insertRichTableBlockAtTarget(live.handle)
         } },
-        { label: '图', desc: '上传本地图片，自动绑定图题', action: () => {
+        { label: tr('rich.figure'), desc: tr('rich.uploadLocalImageCaptionBinding'), action: () => {
           const live = target()
           if (live && live.handle && !projectIsArchived()) insertRichImageFigure(live.handle)
         } },
-        { heading: '公式' },
-        { label: '行内公式', desc: '插在光标所在句子里', action: () => {
+        { heading: tr('rich.formula') },
+        { label: tr('rich.inlineFormula'), desc: tr('rich.insertSentenceCursor'), action: () => {
           const live = target()
           if (live && live.handle && !projectIsArchived()) insertRichMathAtTarget(live.handle, false)
         } },
-        { label: '独立公式', desc: '在当前段落后单独成块', action: () => {
+        { label: tr('rich.blockFormula'), desc: tr('rich.insertAsBlockAfterCurrent'), action: () => {
           const live = target()
           if (live && live.handle && !projectIsArchived()) insertRichMathAtTarget(live.handle, true)
         } },
-        { label: 'Zotero', desc: '从本章笔记的 Zotero 截图里选一张插入（点选时才固化到项目文件库）', action: () => {
+        { label: 'Zotero', desc: tr('rich.pickZoteroScreenshotThisSection'), action: () => {
           const live = target()
           if (live && live.handle && !projectIsArchived()) openZoteroShotPicker(target)
         } },
       ]
       if (inTable) {
-        items.push({ separator: true }, { heading: '当前表格' }, ...richTableOpItems(target))
+        items.push({ separator: true }, { heading: tr('rich.currentTable') }, ...richTableOpItems(target))
       }
-      openRichToolbarMenu(insertBtn, items, { label: '插入', restoreFocus })
+      openRichToolbarMenu(insertBtn, items, { label: tr('board.insert'), restoreFocus })
     }, null, 'wd-rich-icon wd-rich-insert')
     insertBtn.setAttribute('aria-haspopup', 'menu')
     insertBtn.setAttribute('aria-expanded', 'false')
     insertBtn.setAttribute('data-rich-context', 'insert')
   } else {
-    noteBtn = richToolbarButton(h('span', { class: 'wd-rich-note-label' }, ic('note', 12), '笔记'), '插入笔记链接（从项目笔记中勾选，插到当前光标处）', () => {
+    noteBtn = richToolbarButton(h('span', { class: 'wd-rich-note-label' }, ic('note', 12), tr('lib.import.notes')), tr('rich.insertNoteLinkPickProject'), () => {
       const cur = target()
       if (!cur || !cur.handle) return
       openLinksModal('note', cur.nodeId, {
@@ -164,7 +164,7 @@ function buildRichCommandToolbar(target, paintRef, extraClass, ariaLabel, opts) 
       })
     }, null, 'wd-rich-primary wd-rich-note-btn')
     noteBtn.setAttribute('data-rich-action', 'note-link')
-    refBtn = richToolbarButton('引用', '插入文献引用、文内交叉引用，或从批注生成引文块', () => {
+    refBtn = richToolbarButton(tr('lib.material.citations'), tr('rich.insertCitationCrossReferenceExcerpt'), () => {
       const cur = target()
       if (!cur || !cur.handle || projectIsArchived()) return
       openRichReferencePicker(refBtn, cur.handle, cur.chapter)
@@ -176,19 +176,19 @@ function buildRichCommandToolbar(target, paintRef, extraClass, ariaLabel, opts) 
   }
 
   // 文字格式
-  const styleGroup = h('div', { class: 'wd-rich-group wd-rich-group-format', role: 'group', 'aria-label': '文字格式' },
-    richToolbarButton('B', '加粗（⌃⌥B；⌘B 被 DSH 宿主占用）', cmd('bold'), 'bold'),
-    richToolbarButton('I', '斜体（⌘I）', cmd('italic'), 'italic'),
-    richToolbarButton('H2', '二级标题', cmd('h2'), 'h2'),
-    richToolbarButton('H3', '三级标题', cmd('h3'), 'h3'),
-    richToolbarButton('❝', '引用块（blockquote）', cmd('quote'), 'quote'),
-    richToolbarButton('•', '无序列表', cmd('bullet'), 'bullet'),
-    richToolbarButton('1.', '有序列表', cmd('ordered'), 'ordered'),
+  const styleGroup = h('div', { class: 'wd-rich-group wd-rich-group-format', role: 'group', 'aria-label': tr('rich.textFormat') },
+    richToolbarButton('B', tr('rich.boldBBIsTaken'), cmd('bold'), 'bold'),
+    richToolbarButton('I', tr('editor.italicI'), cmd('italic'), 'italic'),
+    richToolbarButton('H2', tr('editor.heading'), cmd('h2'), 'h2'),
+    richToolbarButton('H3', tr('editor.heading2'), cmd('h3'), 'h3'),
+    richToolbarButton('❝', tr('rich.blockquote'), cmd('quote'), 'quote'),
+    richToolbarButton('•', tr('editor.bulletList'), cmd('bullet'), 'bullet'),
+    richToolbarButton('1.', tr('editor.numberedList'), cmd('ordered'), 'ordered'),
   )
   const insertGroup = planMode
-    ? h('div', { class: 'wd-rich-group wd-rich-group-insert', role: 'group', 'aria-label': '大纲插入' }, noteBtn, refBtn)
-    : h('div', { class: 'wd-rich-group wd-rich-group-insert', role: 'group', 'aria-label': '学术插入' }, commentBtn, refBtn, insertBtn)
-  const toolsGroup = h('div', { class: 'wd-rich-group wd-rich-group-tools', role: 'group', 'aria-label': '编辑工具' },
+    ? h('div', { class: 'wd-rich-group wd-rich-group-insert', role: 'group', 'aria-label': tr('rich.outlineInsert') }, noteBtn, refBtn)
+    : h('div', { class: 'wd-rich-group wd-rich-group-insert', role: 'group', 'aria-label': tr('rich.academicInsert') }, commentBtn, refBtn, insertBtn)
+  const toolsGroup = h('div', { class: 'wd-rich-group wd-rich-group-tools', role: 'group', 'aria-label': tr('rich.editTools') },
     moreBtn)
 
   // #9 表格上下文工具条：光标进入表格才出现，把最常用的列 / 行 / 合并 / 拆分 / 表头 / 更多摆在手边
@@ -207,32 +207,32 @@ function buildRichCommandToolbar(target, paintRef, extraClass, ariaLabel, opts) 
     return b
   }
   let ctxMoreBtn = null
-  ctxBar = h('div', { class: 'wd-table-ctxbar', dataset: { tableCtxbar: '1' }, role: 'group', 'aria-label': '表格操作', style: { display: 'none' } },
-    h('span', { class: 'wd-table-ctx-label', title: '光标在表格内时出现的快捷操作' }, '表格'),
-    ctxBtn('＋行', '在下方插入一行', runTableCmd('table_add_row'), 'add-row'),
-    ctxBtn('＋列', '在右侧插入一列', runTableCmd('table_add_col'), 'add-col'),
-    ctxBtn('删行', '删除当前行（表格只剩一行时删除整个表格）', runTableCmd('table_del_row'), 'del-row', 'is-danger'),
-    ctxBtn('删列', '删除当前列（表格只剩一列时删除整个表格）', runTableCmd('table_del_col'), 'del-col', 'is-danger'),
-    ctxBtn('合并', '合并选中的多个单元格（先拖选多格）', runTableCmd('table_merge'), 'merge'),
-    ctxBtn('拆分', '拆分当前跨行 / 跨列的单元格', runTableCmd('table_split'), 'split'),
-    ctxBtn('表头', '切换当前行是否为表头行', runTableCmd('table_header_row'), 'header-row'),
-    ctxBtn('表注', '在表格下方添加 / 编辑表注（数据来源等）', () => {
+  ctxBar = h('div', { class: 'wd-table-ctxbar', dataset: { tableCtxbar: '1' }, role: 'group', 'aria-label': tr('rich.tableActions'), style: { display: 'none' } },
+    h('span', { class: 'wd-table-ctx-label', title: tr('rich.quickActionsShownWhenCursor') }, tr('rich.table2')),
+    ctxBtn(tr('rich.row'), tr('rich.insertRowBelow'), runTableCmd('table_add_row'), 'add-row'),
+    ctxBtn(tr('rich.col'), tr('rich.insertColumnRight'), runTableCmd('table_add_col'), 'add-col'),
+    ctxBtn(tr('rich.deleteRow'), tr('rich.deleteCurrentRowDeletesWhole'), runTableCmd('table_del_row'), 'del-row', 'is-danger'),
+    ctxBtn(tr('rich.deleteColumn'), tr('rich.deleteCurrentColumnDeletesWhole'), runTableCmd('table_del_col'), 'del-col', 'is-danger'),
+    ctxBtn(tr('rich.merge'), tr('rich.mergeSelectedCellsDragSelect'), runTableCmd('table_merge'), 'merge'),
+    ctxBtn(tr('rich.split'), tr('rich.splitCurrentSpanningCell'), runTableCmd('table_split'), 'split'),
+    ctxBtn(tr('rich.header'), tr('rich.toggleCurrentRowAsHeader'), runTableCmd('table_header_row'), 'header-row'),
+    ctxBtn(tr('rich.ed.ariaTableNote'), tr('rich.addEditTableNoteBelow'), () => {
       const live = target()
       if (!live || !live.handle || projectIsArchived()) return
       if (insertRichEditorTableNote(live.handle)) scheduleSave()
       paintUnifiedBodyRichToolbar()
     }, 'note'),
     (() => {
-      ctxMoreBtn = ctxBtn('更多…', '更多表格操作：上方插入、移动、对齐、底色、表头列、删除表格', () => {
+      ctxMoreBtn = ctxBtn(tr('rich.more'), tr('rich.moreTableActionsInsertAbove'), () => {
         if (projectIsArchived()) return
-        openRichToolbarMenu(ctxMoreBtn, richTableOpItems(target), { label: '更多表格操作', restoreFocus })
+        openRichToolbarMenu(ctxMoreBtn, richTableOpItems(target), { label: tr('rich.moreTableActions'), restoreFocus })
       }, 'more')
       ctxMoreBtn.setAttribute('aria-haspopup', 'menu')
       ctxMoreBtn.setAttribute('aria-expanded', 'false')
       return ctxMoreBtn
     })(),
   )
-  const bar = h('div', { class: 'wd-rich-toolbar wd-rich-cmd-toolbar' + (extraClass ? ' ' + extraClass : ''), role: 'toolbar', 'aria-label': ariaLabel || '章节格式工具' },
+  const bar = h('div', { class: 'wd-rich-toolbar wd-rich-cmd-toolbar' + (extraClass ? ' ' + extraClass : ''), role: 'toolbar', 'aria-label': ariaLabel || tr('editor.sectionFormattingToolbar') },
     styleGroup,
     h('span', { class: 'wd-rich-sep' }),
     insertGroup,
@@ -245,11 +245,11 @@ function buildRichCommandToolbar(target, paintRef, extraClass, ariaLabel, opts) 
   /* ── 批次 12：工具条始终单行，放不下的按钮收进「⋯」菜单 ──
    * 分组顺序（从左到右保持稳定）：文字格式（B / I / H2 / H3 / 引用块 / 列表）｜学术插入（注释 / 引用 / 插入，笔记本模式为「笔记」）｜⋯
    * 空间不足时的保留优先级：B I H2 H3 → 注释 / 引用 / 插入（或笔记）→ 引用块 / 无序 / 有序（最容易被收进 ⋯）。 */
-  const OV_LABELS = { bold: '加粗', italic: '斜体', h2: '二级标题', h3: '三级标题', quote: '引用块', bullet: '无序列表', ordered: '有序列表' }
+  const OV_LABELS = { bold: tr('rich.bold'), italic: tr('rich.italic'), h2: tr('editor.heading'), h3: tr('editor.heading2'), quote: tr('editor.quoteBlock'), bullet: tr('editor.bulletList'), ordered: tr('editor.numberedList') }
   const styleBtns = Array.from(styleGroup.querySelectorAll ? styleGroup.querySelectorAll('.wd-rich-tool') : [])
   for (const b of styleBtns) {
     const c = b.getAttribute('data-rich-cmd') || ''
-    b.setAttribute('data-rich-overflow-label', OV_LABELS[c] || String(b.textContent || '').trim() || '按钮')
+    b.setAttribute('data-rich-overflow-label', OV_LABELS[c] || String(b.textContent || '').trim() || tr('rich.button'))
     b.setAttribute('data-rich-overflow-desc', b.getAttribute('title') || '')
   }
   const tagOv = (b, label, desc) => {
@@ -257,10 +257,10 @@ function buildRichCommandToolbar(target, paintRef, extraClass, ariaLabel, opts) 
     b.setAttribute('data-rich-overflow-label', label)
     if (desc) b.setAttribute('data-rich-overflow-desc', desc)
   }
-  tagOv(commentBtn, '注释', '在选区末尾插入注释标记并编辑内容')
-  tagOv(refBtn, '引用', '插入文献引用、文内交叉引用，或从批注生成引文块')
-  tagOv(insertBtn, '插入', '表格 / 图片 / 公式 / Zotero 截图')
-  tagOv(noteBtn, '笔记链接', '从项目笔记中勾选并插入笔记链接')
+  tagOv(commentBtn, tr('editor.notes'), tr('rich.insertNoteMarkerEndSelection4'))
+  tagOv(refBtn, tr('lib.material.citations'), tr('rich.insertCitationCrossReferenceExcerpt'))
+  tagOv(insertBtn, tr('board.insert'), tr('rich.tableImageFormulaZoteroScreenshot'))
+  tagOv(noteBtn, tr('rich.noteLink'), tr('rich.pickInsertNoteLinkProject'))
   const overflowButtons = Array.from(bar.querySelectorAll ? bar.querySelectorAll('.wd-rich-tool') : []).filter(b => b !== moreBtn)
   const byCmd = c => overflowButtons.find(b => b.getAttribute('data-rich-cmd') === c) || null
   const keepOrder = planMode
@@ -322,7 +322,7 @@ function buildRichCommandToolbar(target, paintRef, extraClass, ariaLabel, opts) 
     overflowed = overflowButtons.filter(b => hidden.has(b))
     overflowReady = true
     const tip = translateText(overflowed.length
-      ? `更多（含工具条放不下的 ${overflowed.length} 项，以及查找 / 清除格式 / 链接 / 修订历史）`
+      ? tr('rich.moreItemsDonTFit', { v: (overflowed.length) })
       : moreTitleBase)
     moreBtn.setAttribute('title', tip)
     moreBtn.setAttribute('aria-label', tip)
@@ -350,7 +350,7 @@ function buildRichChapterToolbar(handle, chapter, paintRef, extraClass, opts) {
     if (!active || !active.handle || !active.handle.view || active.handle.view !== handle.view) return null
     return { handle, chapter }
   }
-  return buildRichCommandToolbar(target, paintRef, extraClass, '章节格式工具', opts)
+  return buildRichCommandToolbar(target, paintRef, extraClass, tr('editor.sectionFormattingToolbar'), opts)
 }
 
 function activeRichBodyEntry() {
@@ -404,8 +404,8 @@ function paintUnifiedBodyRichToolbar() {
 /** 全文视图顶部唯一一条编辑器工具条：未聚焦时仍保留与 ②③ 同一套完整工具栏（按钮禁用退到 text3），不隐藏、不换行。 */
 function buildUnifiedBodyRichToolbar(ariaLabel, titleText, opts) {
   const paintRef = { paint: () => {} }
-  const bar = buildRichCommandToolbar(() => activeRichBodyEntry(), paintRef, 'wd-body-rich-toolbar', ariaLabel || '全稿格式工具', opts).el
-  bar.title = translateText(titleText || '全稿格式工具：点击任意一节正文后可用')
+  const bar = buildRichCommandToolbar(() => activeRichBodyEntry(), paintRef, 'wd-body-rich-toolbar', ariaLabel || tr('editor.manuscriptFormattingToolbar'), opts).el
+  bar.title = translateText(titleText || tr('rich.manuscriptFormattingToolbarClickAny'))
   // 未聚焦只切状态类（按钮由工具条自身的 disabled 逻辑统一禁用），骨架与位置保持不变，点进正文不跳变
   const basePaint = paintRef.paint
   bar._paint = () => {

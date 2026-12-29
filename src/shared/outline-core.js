@@ -197,6 +197,20 @@ export function levelName(depth) {
   return LEVEL_NAMES[Math.min(d, LEVEL_NAMES.length - 1)]
 }
 
+/** 新建章节的默认标题（持久化文档内容标识，固定中文格式，不随界面语言改变）。 */
+export function defaultNewChapterTitle(depth) {
+  return `新${levelName(depth)}`
+}
+
+/** 正文交叉引用标签（文档内容标识，固定中文格式，与 xref 节点既有格式一致）。 */
+export function xrefChapterLabel(n) {
+  return `第 ${n} 节`
+}
+
+export function xrefTableLabel(n) {
+  return `表 ${n}`
+}
+
 /** 节点的显示标题：空标题按层级给「未命名章 / 节 / 小节」。 */
 export function nodeTitle(node, depth = 0) {
   const t = String((node && node.title) || '').trim()

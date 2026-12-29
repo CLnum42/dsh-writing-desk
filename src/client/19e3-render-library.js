@@ -1,29 +1,29 @@
     function renderRefsTab() {
-      const navEl = h('aside', { class: 'wd-note-nav wd-ref-nav wd-scroll', 'aria-label': '文献分类' })
-      const search = h('input', { class: 'wd-input', placeholder: '筛选文献（标题 / 作者 / 年份 / 类型 / 键）…', style: { flex: 1, minWidth: '100px' }, value: S.ui.refFilter, 'data-focus-key': 'filter-refs' })
-      const sortSel = libSelect([['year', '年份（新→旧）'], ['yearAsc', '年份（旧→新）'], ['title', '标题']], S.ui.refSort, '排序', v => { S.ui.refSort = v; renderList() })
-      const syncLbl = h('span', { class: 'wd-faint wd-ref-sync-lbl', title: S.data.project && S.data.project.lastSyncAt ? `上次同步：${fmtTime(S.data.project.lastSyncAt)}` : '尚未同步' }, S.data.project && S.data.project.lastSyncAt ? `同步于 ${fmtTime(S.data.project.lastSyncAt)}` : '尚未同步')
+      const navEl = h('aside', { class: 'wd-note-nav wd-ref-nav wd-scroll', 'aria-label': tr('lib.library.referenceCategories') })
+      const search = h('input', { class: 'wd-input', placeholder: tr('lib.library.filterReferencesTitleAuthorYear'), style: { flex: 1, minWidth: '100px' }, value: S.ui.refFilter, 'data-focus-key': 'filter-refs' })
+      const sortSel = libSelect([['year', tr('lib.library.yearNewOld')], ['yearAsc', tr('lib.library.yearOldNew')], ['title', tr('lib.zotero.changeTitle')]], S.ui.refSort, tr('lib.material.sort'), v => { S.ui.refSort = v; renderList() })
+      const syncLbl = h('span', { class: 'wd-faint wd-ref-sync-lbl', title: (S.data.project && S.data.project.lastSyncAt ? (tr('lib.library.lastSyncTitle', { time: fmtTime(S.data.project.lastSyncAt) })) : (tr('lib.library.notSyncedYet'))) }, (S.data.project && S.data.project.lastSyncAt ? (tr('lib.library.lastSyncShort', { time: fmtTime(S.data.project.lastSyncAt) })) : (tr('lib.library.notSyncedYet'))))
       const chipsHost = h('div', { class: 'wd-note-chips' })
       const filterBadge = h('span', { class: 'wd-ref-filter-n', style: { display: 'none' } }, '0')
       const filterBtn = h('button', {
         class: 'wd-btn wd-btn-sm wd-ref-filter-btn', type: 'button', dataset: { refFilterBtn: '1' },
-        title: '按文献类型、主题标签筛选（可多选）', 'aria-haspopup': 'dialog', 'aria-expanded': 'false',
+        title: tr('lib.library.filterItemTypeTagsMulti'), 'aria-haspopup': 'dialog', 'aria-expanded': 'false',
         onClick: () => openLibFilterPop(filterBtn, (box, refresh, foot) => renderFilterPop(box, refresh, foot)),
-      }, ic('select', 13), '筛选', filterBadge, ic('down', 11))
+      }, ic('select', 13), tr('lib.library.filter'), filterBadge, ic('down', 11))
       // 未绑定 Zotero 集合的本地项目没有可同步的对象：隐藏「同步」按钮，避免给出“已同步 0 条”的假成功反馈
       const zoteroBound = !!(S.data.project && S.data.project.zotero && S.data.project.zotero.collectionKey)
       const syncBtn = zoteroBound ? h('button', {
         class: 'wd-btn wd-btn-sm wd-ref-sync-btn', type: 'button', dataset: { refSyncZotero: '1' },
-        title: '同步 Zotero 书目与集合目录（不改正文）',
-        'aria-label': '同步 Zotero 文献',
+        title: tr('lib.library.syncZoteroBibliographyCollectionList'),
+        'aria-label': tr('lib.library.syncZoteroReferences'),
         onClick: () => runRefSyncFromZotero(syncBtn),
-      }, ic('refresh', 13), '同步') : null
+      }, ic('refresh', 13), tr('lib.import.sync')) : null
       // 栏头右端操作簇：列表模式动作「筛选」+ 类别主操作「同步」（导入中心在笔记清单栏头「导入」）
       const refActions = h('div', { class: 'wd-note-actions' }, filterBtn, syncBtn)
       const listEl = h('div', { class: 'wd-left-list wd-scroll', 'data-scroll-key': 'list-refs' })
       const scopeTitle = h('span', { class: 'wd-note-scope-title' })
       const scopeCount = h('span', { class: 'wd-note-scope-count' })
-      const clearBtn = h('button', { class: 'wd-linkbtn', title: '回到全部文献并清除所有筛选', onClick: () => { resetRefFilters(); paintNav(); renderList(); closeNoteNavDrawer() } }, '清除筛选')
+      const clearBtn = h('button', { class: 'wd-linkbtn', title: tr('lib.library.backAllReferencesClearFilters'), onClick: () => { resetRefFilters(); paintNav(); renderList(); closeNoteNavDrawer() } }, tr('lib.library.clearFilters'))
 
       // 筛选浮层内容（每次选择后重绘自身，浮层保持打开以便连续多选）
       const renderFilterPop = (box, refresh, foot) => {
@@ -35,14 +35,14 @@
         }
         const typeOn = new Set(S.ui.refTypeFilters || [])
         box.appendChild(h('div', { class: 'wd-filter-pop-sec' },
-          h('div', { class: 'wd-filter-pop-label' }, '类型（可多选）'),
+          h('div', { class: 'wd-filter-pop-label' }, tr('lib.library.typeMultiSelect')),
           typeCounts.size
             ? h('div', { class: 'wd-filter-pop-chips' }, ...[...typeCounts.entries()].sort((a, b) => b[1] - a[1] || refTypeLabel(a[0]).localeCompare(refTypeLabel(b[0]), 'zh')).map(([type, count]) => h('button', {
               class: 'wd-filter-chip' + (typeOn.has(type) ? ' on' : ''), type: 'button', dataset: { refType: type },
-              'aria-pressed': String(typeOn.has(type)), title: `类型：${refTypeLabel(type)}（可与其它筛选叠加）`,
+              'aria-pressed': String(typeOn.has(type)), title: (tr('lib.library.typeFilterStackTip', { type: refTypeLabel(type) })),
               onClick: () => { onPick('type', type); refresh() },
             }, h('span', null, refTypeLabel(type)), h('span', { class: 'wd-filter-chip-n' }, String(count)))))
-            : h('div', { class: 'wd-faint' }, '同步文献后显示类型'),
+            : h('div', { class: 'wd-faint' }, tr('lib.library.syncReferencesSeeTypes')),
         ))
         const tagCounts = new Map()
         for (const r of refs) {
@@ -56,24 +56,24 @@
         // 已选中的标签即使排在 30 名之外也要显示，方便取消
         for (const t of tagOn) if (tagCounts.has(t) && !shownTags.some(([k]) => k === t)) shownTags.push([t, tagCounts.get(t)])
         box.appendChild(h('div', { class: 'wd-filter-pop-sec' },
-          h('div', { class: 'wd-filter-pop-label' }, '主题标签（可多选）'),
+          h('div', { class: 'wd-filter-pop-label' }, tr('lib.library.topicTagsMultiSelect')),
           shownTags.length
             ? h('div', { class: 'wd-filter-pop-chips' }, ...shownTags.map(([tag, count]) => h('button', {
               class: 'wd-filter-chip' + (tagOn.has(tag) ? ' on' : ''), type: 'button', dataset: { refTag: tag },
-              'aria-pressed': String(tagOn.has(tag)), title: `主题标签 #${tag}：${count} 条（多选为同时包含）`,
+              'aria-pressed': String(tagOn.has(tag)), title: (tr('lib.library.tagFilterMultiTip', { tag, n: count })),
               onClick: () => { onPick('tag', tag); refresh() },
             }, '#' + tag, h('span', { class: 'wd-filter-chip-n' }, String(count)))))
-            : h('div', { class: 'wd-faint' }, '文献还没有 Zotero 标签'),
+            : h('div', { class: 'wd-faint' }, tr('lib.library.noZoteroTagsReferencesYet')),
         ))
         const activeN = typeOn.size + tagOn.size
         foot.appendChild(h('div', { class: 'wd-filter-pop-foot-inner' },
-          h('span', { class: 'wd-faint' }, activeN ? `已选 ${activeN} 项` : '可多选；再点一次取消'),
+          h('span', { class: 'wd-faint' }, (activeN ? (tr('lib.library.selectedOptionsCount', { n: activeN })) : (tr('lib.library.multiSelectClickAgainClear')))),
           h('span', { class: 'grow' }),
           h('button', {
             class: 'wd-btn wd-btn-sm', type: 'button', disabled: !activeN, dataset: { refFilterClear: '1' },
-            title: '只清除类型与标签筛选（保留范围 / 集合 / 章节）',
+            title: tr('lib.library.clearOnlyTypeTagFilters'),
             onClick: () => { S.ui.refTypeFilters = []; S.ui.refTagFilters = []; paintNav(); renderList(); refresh() },
-          }, '清除类型与标签'),
+          }, tr('lib.library.clearTypeTag')),
         ))
       }
       const updateFilterBtn = () => {
@@ -91,7 +91,7 @@
         appendChildren(listEl, [buildRefItems(visible)])
         listEl.scrollTop = top
         scopeTitle.textContent = refScopeLabel()
-        scopeCount.textContent = refHasPrimaryFilter() ? `共 ${visible.length} 条` : ''
+        scopeCount.textContent = (refHasPrimaryFilter() ? (tr('lib.library.totalItemsCount', { n: visible.length })) : '')
         clearBtn.style.display = refHasPrimaryFilter() ? 'inline-flex' : 'none'
         updateFilterBtn()
         paintChips()
@@ -122,18 +122,18 @@
         const secs = []
 
         secs.push(h('div', { class: 'wd-note-nav-sec' },
-          h('div', { class: 'wd-note-nav-title' }, '范围'),
+          h('div', { class: 'wd-note-nav-title' }, tr('lib.library.scope')),
           h('button', {
             class: 'wd-note-nav-item' + (!S.ui.refCollectionKey ? ' active' : ''),
             type: 'button', dataset: { refScope: 'all' },
-            title: '不限集合，显示项目文献池里的全部文献',
+            title: tr('lib.library.anyCollectionShowAllReferences'),
             onClick: () => onPick('collection', ''),
-          }, h('span', { class: 'wd-note-nav-label' }, '全部文献'), h('span', { class: 'wd-note-nav-n' }, String(refs.length))),
+          }, h('span', { class: 'wd-note-nav-label' }, tr('lib.material.allReferences')), h('span', { class: 'wd-note-nav-n' }, String(refs.length))),
         ))
 
-        const collSec = h('div', { class: 'wd-note-nav-sec' }, h('div', { class: 'wd-note-nav-title' }, 'Zotero 集合'))
+        const collSec = h('div', { class: 'wd-note-nav-sec' }, h('div', { class: 'wd-note-nav-title' }, tr('lib.library.zoteroCollections')))
         if (!nodes.length) {
-          collSec.appendChild(emptyState({ compact: true, title: S.data.project && S.data.project.zotero && S.data.project.zotero.collectionKey ? '同步 Zotero 后显示集合目录' : '尚未绑定 Zotero 集合' }))
+          collSec.appendChild(emptyState({ compact: true, title: S.data.project && S.data.project.zotero && S.data.project.zotero.collectionKey ? tr('lib.library.syncZoteroSeeCollections') : tr('lib.library.noZoteroCollectionBound') }))
         } else {
           const byParent = new Map()
           for (const node of nodes) {
@@ -151,8 +151,8 @@
               children.length
                 ? h('button', {
                   class: 'wd-ref-tree-toggle', type: 'button',
-                  title: collapsed ? '展开子集合' : '折叠子集合',
-                  'aria-label': collapsed ? '展开子集合' : '折叠子集合',
+                  title: collapsed ? tr('lib.library.expandSubcollections') : tr('lib.library.collapseSubcollections'),
+                  'aria-label': collapsed ? tr('lib.library.expandSubcollections') : tr('lib.library.collapseSubcollections'),
                   'aria-expanded': String(!collapsed),
                   onClick: e => {
                     e.stopPropagation()
@@ -165,9 +165,9 @@
               h('button', {
                 class: 'wd-note-nav-item' + (S.ui.refCollectionKey === node.key ? ' active' : ''),
                 type: 'button', dataset: { collectionKey: node.key },
-                title: (node.name || '未命名集合') + (children.length ? '（含子集合）' : ''),
+                title: tr('settings.message', { part: ((node.name || tr('lib.ref.untitledCollection')) + (children.length ? tr('lib.library.inclSubcollections') : '')) }),
                 onClick: () => onPick('collection', node.key),
-              }, h('span', { class: 'wd-note-nav-label' }, node.name || '未命名集合'), h('span', { class: 'wd-note-nav-n' }, String(count))),
+              }, h('span', { class: 'wd-note-nav-label' }, node.name || tr('lib.ref.untitledCollection')), h('span', { class: 'wd-note-nav-n' }, String(count))),
             ))
             if (!collapsed) for (const ch of children) walk(ch, depth + 1)
           }
@@ -177,24 +177,24 @@
         secs.push(collSec)
 
         // 类型 / 主题标签筛选移入清单栏头「筛选」弹出的浮层（可多选、不占左栏高度），左栏只留范围 / 集合 / 所选章节
-        const chapterTitle = ctx.hit && ctx.hit.node ? (ctx.hit.node.title || '未命名章节') : ''
-        const chapterSec = h('div', { class: 'wd-note-nav-sec' }, h('div', { class: 'wd-note-nav-title' }, '所选章节'))
+        const chapterTitle = ctx.hit && ctx.hit.node ? (ctx.hit.node.title || tr('lib.material.untitledSection')) : ''
+        const chapterSec = h('div', { class: 'wd-note-nav-sec' }, h('div', { class: 'wd-note-nav-title' }, tr('settings.selectedSections')))
         if (ctx.hit) chapterSec.appendChild(h('div', { class: 'wd-ref-chapter-name', title: chapterTitle }, chapterTitle))
-        else chapterSec.appendChild(emptyState({ compact: true, title: '先在 ② 大纲里选一个章节' }))
+        else chapterSec.appendChild(emptyState({ compact: true, title: tr('lib.library.selectSectionOutlineFirst') }))
         chapterSec.appendChild(h('button', {
           class: 'wd-note-nav-item' + (S.ui.refOnlyChapter ? ' active' : ''),
           type: 'button', dataset: { refFlag: 'chapter' },
           disabled: !ctx.hit,
-          title: ctx.hit ? `只看已加入所选章节「${chapterTitle}」可引范围的文献` : '先选一个章节',
+          title: (ctx.hit ? (tr('lib.library.onlyReferencesCitableScopeSelected', { chapterTitle: (chapterTitle) })) : (tr('lib.library.selectSectionFirst'))),
           onClick: () => onPick('chapter'),
-        }, h('span', { class: 'wd-note-nav-label' }, '可引范围'), h('span', { class: 'wd-note-nav-n' }, String(ctx.chapterKeys.size))))
+        }, h('span', { class: 'wd-note-nav-label' }, tr('lib.library.citableScope')), h('span', { class: 'wd-note-nav-n' }, String(ctx.chapterKeys.size))))
         chapterSec.appendChild(h('button', {
           class: 'wd-note-nav-item' + (S.ui.refOnlyCited ? ' active' : ''),
           type: 'button', dataset: { refFlag: 'cited' },
           disabled: !ctx.hit,
-          title: ctx.hit ? `只看所选章节「${chapterTitle}」正文已经引用过的文献` : '先选一个章节',
+          title: (ctx.hit ? (tr('lib.library.onlyReferencesAlreadyCitedBody', { chapterTitle: (chapterTitle) })) : (tr('lib.library.selectSectionFirst'))),
           onClick: () => onPick('cited'),
-        }, h('span', { class: 'wd-note-nav-label' }, '已引用'), h('span', { class: 'wd-note-nav-n' }, String(ctx.cited.size))))
+        }, h('span', { class: 'wd-note-nav-label' }, tr('lib.material.cited2')), h('span', { class: 'wd-note-nav-n' }, String(ctx.cited.size))))
         secs.push(chapterSec)
 
         setLibNavContent(navEl, secs)
@@ -235,20 +235,20 @@
       const ctx = refContext()
       if (!list.length) {
         if (S.data.refs.length && (refHasPrimaryFilter() || S.ui.refFilter.trim())) {
-          return emptyState({ icon: 'search', title: '当前筛选下还没有文献', hint: '取消左栏筛选，或点上方「清除筛选」。' })
+          return emptyState({ icon: 'search', title: tr('lib.library.noReferencesUnderCurrentFilters'), hint: tr('lib.library.clearLeftPaneFilterClick') })
         }
-        if (S.data.refs.length) return emptyState({ icon: 'search', title: '没有匹配的文献。' })
+        if (S.data.refs.length) return emptyState({ icon: 'search', title: tr('lib.material.noMatchingReferences2') })
         return S.data.project && S.data.project.zotero?.collectionKey
           ? emptyState({
-              icon: 'book', title: 'Zotero 集合中还没有文献',
-              hint: `在 Zotero 中给集合「${S.data.project.name}」添加文献后，点下面的「同步 Zotero 集合」拉取书目（只同步书目，不改你写的内容）。`,
+              icon: 'book', title: tr('lib.library.noReferencesThisZoteroCollection'),
+              hint: (tr('lib.library.zoteroCollectionSyncHint', { name: S.data.project.name })),
               action: h('button', {
                 class: 'wd-btn wd-btn-sm wd-btn-primary', type: 'button', dataset: { refEmptySync: '1' },
-                title: '从 Zotero 集合同步文献，并刷新集合目录与文献归属',
+                title: tr('lib.library.syncReferencesZoteroCollectionRefresh'),
                 onClick: e => runRefSyncFromZotero((e && e.currentTarget) || null),
-              }, ic('refresh', 13), '同步 Zotero 集合'),
+              }, ic('refresh', 13), tr('lib.library.syncZoteroCollections')),
             })
-          : emptyState({ icon: 'book', title: '暂无文献。' })
+          : emptyState({ icon: 'book', title: tr('lib.library.noReferencesYet') })
       }
       // 中栏文献清单与 ②③ 文献批注共用同一套行（批注数徽标 / 状态徽标）；点击只在右栏切换批注，不再打开独立文献详情卡
       return h('div', { class: 'wd-lit-list' }, list.map(r => litRefRow(r)))
@@ -277,15 +277,15 @@
       const key = String(S.transient.matRefKey || '')
       const ref = key ? refs.find(r => r && String(r.key) === key) : null
       if (!ref) {
-        return h('section', { class: 'wd-lib-detail wd-lib-detail-empty wd-refanno-empty', 'aria-label': '文献批注' },
+        return h('section', { class: 'wd-lib-detail wd-lib-detail-empty wd-refanno-empty', 'aria-label': tr('lib.material.referenceAnnotations') },
           emptyState({
             icon: 'book', block: true,
-            title: refs.length ? '从中间选一篇文献看批注' : '文献池里还没有文献',
-            hint: refs.length ? '右栏会列出这篇文献的 Zotero 批注；题录与摘要收在「文献详情」按钮里。' : '先在中间栏点「同步」拉取 Zotero 集合里的文献。',
+            title: refs.length ? tr('lib.library.pickReferenceMiddlePaneSee') : tr('lib.material.noReferencesLibraryYet'),
+            hint: refs.length ? tr('lib.library.rightPaneListsThisReference') : tr('lib.library.clickSyncCenterPaneFirst'),
           }),
         )
       }
-      const sec = h('section', { class: 'wd-lib-detail wd-refanno-pane', 'data-detail-kind': 'lit-annos', 'aria-label': '文献批注' })
+      const sec = h('section', { class: 'wd-lib-detail wd-refanno-pane', 'data-detail-kind': 'lit-annos', 'aria-label': tr('lib.material.referenceAnnotations') })
       appendChildren(sec, [buildLitAnnotationsBody(ref)])
       return sec
     }

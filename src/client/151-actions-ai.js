@@ -3,7 +3,7 @@
       if (!S.data.project || !requireModel()) return
       const hit = findChapter(S.data.outline || [], chapterId)
       if (!hit) return
-      if (!String(hit.node.draft || '').trim()) { toast('这一节还没有正文可以检查；先写一段或生成初稿再检查', 'warn'); return }
+      if (!String(hit.node.draft || '').trim()) { toast(tr('ai.thisSectionHasNoBody2'), 'warn'); return }
       closeAiPopover()
       S.transient.aiAudit = { chapterId, loading: true, error: null, result: null }
       openSectionAuditModal(chapterId)
@@ -12,17 +12,17 @@
 
     function openSectionAuditModal(chapterId) {
       const hit = findChapter(S.data.outline || [], chapterId)
-      const title = (hit && hit.node.title) || '未命名章节'
+      const title = (hit && hit.node.title) || tr('lib.material.untitledSection')
       const overlay = showModal({
-        title: `本节 AI 检查：${title}`,
+        title: tr('ai.sectionAICheck', { name: title }),
         width: 720,
         content: h('div', { class: 'wd-audit' }),
         footer: [
-          h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '知道了'),
+          h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, tr('modal.gotIt')),
           h('button', {
             class: 'wd-btn wd-btn-primary', type: 'button',
             onClick: () => { const st = S.transient.aiAudit; if (st && st.loading) return; executeSectionAudit(chapterId) },
-          }, ic('refresh', 13), '重新检查'),
+          }, ic('refresh', 13), tr('review.checkAgain')),
         ],
         onClose: () => { S.transient.auditBodyEl = null; S.transient.aiAudit = null },
       })
@@ -50,51 +50,58 @@
     function paintSectionAudit() {
       if (!S.transient.auditBodyEl) return
       const st = S.transient.aiAudit
-      if (!st) { S.transient.auditBodyEl.replaceChildren(h('div', { class: 'wd-empty' }, '还没有检查结果')); return }
+      if (!st) { S.transient.auditBodyEl.replaceChildren(h('div', { class: 'wd-empty' }, tr('ai.noCheckResultsYet'))); return }
       const hit = findChapter(S.data.outline || [], st.chapterId)
-      const title = (hit && hit.node.title) || '未命名章节'
+      const title = (hit && hit.node.title) || tr('lib.material.untitledSection')
       if (st.loading) {
-        S.transient.auditBodyEl.replaceChildren(h('div', { class: 'wd-audit-loading' }, ic('spark', 14), `AI 正在通读「${title}」并核对论证、结构、语言与引用…`))
+        S.transient.auditBodyEl.replaceChildren(h('div', { class: 'wd-audit-loading' }, ic('spark', 14), tr('ai.sectionAuditReadingLoading', { title })))
         return
       }
       if (st.error) {
         S.transient.auditBodyEl.replaceChildren(
-          h('div', { class: 'wd-audit-err' }, '检查失败：' + st.error),
-          h('div', { class: 'wd-form-hint' }, '不会改动任何正文。可以点「重新检查」再试一次，或关闭后继续写作。'),
+          h('div', { class: 'wd-audit-err' }, (tr('lib.library.checkFailed') + (st.error))),
+          h('div', { class: 'wd-form-hint' }, tr('ai.noBodyTextWillBe')),
         )
         return
       }
       const r = st.result || {}
       const issues = Array.isArray(r.issues) ? r.issues : []
       const meta = h('div', { class: 'wd-audit-meta' },
-        `检查范围：本章正文 ${r.wordCount || 0} 字` + (r.targetWords ? `（目标 ${r.targetWords} 字）` : '')
-        + ` · 参考挂接笔记 ${(r.context && r.context.notesCount) || 0} 条 · 模型 ${r.modelLabel || r.model || aiModelLabel()}`,
+        tr('ai.sectionAuditScopeMeta', { words: r.wordCount || 0, target: r.targetWords ? tr('ai.targetWordsParen', { n: r.targetWords }) : '', notes: (r.context && r.context.notesCount) || 0, model: r.modelLabel || r.model || aiModelLabel() }),
       )
-      const hint = h('div', { class: 'wd-form-hint' }, '只读检查，不改正文；点「定位」跳到原句，修改建议先预览再写入。')
+      const hint = h('div', { class: 'wd-form-hint' }, tr('ai.readOnlyCheckBodyUnchanged'))
       if (!issues.length) {
-        S.transient.auditBodyEl.replaceChildren(meta, hint, h('div', { class: 'wd-empty' }, '没有发现需要处理的问题。AI 检查仅供参考，仍建议通读一遍。'))
+        S.transient.auditBodyEl.replaceChildren(meta, hint, h('div', { class: 'wd-empty' }, tr('ai.noIssuesHandleAIChecks')))
         return
       }
       const rows = issues.map((issue, i) => h('div', { class: 'wd-audit-item' },
         h('div', { class: 'wd-audit-item-head' },
-          h('span', { class: 'wd-badge wd-badge-accent' }, issue.categoryLabel || issue.category || '问题'),
+          h('span', { class: 'wd-badge wd-badge-accent' }, auditCategoryLabel(issue.category)),
           h('span', { class: 'wd-audit-idx' }, String(i + 1)),
         ),
-        h('div', { class: 'wd-audit-quote' }, `「${issue.quote || ''}」`),
+        h('div', { class: 'wd-audit-quote' }, tr('ai.quoteText', { quote: issue.quote || '' })),
         issue.problem ? h('div', { class: 'wd-audit-problem' }, issue.problem) : null,
-        issue.suggestion ? h('div', { class: 'wd-audit-suggestion' }, '建议：' + issue.suggestion) : null,
+        issue.suggestion ? h('div', { class: 'wd-audit-suggestion' }, (tr('ai.suggestion') + (issue.suggestion))) : null,
         h('div', { class: 'wd-audit-actions' },
-          h('button', { class: 'wd-btn wd-btn-sm', type: 'button', onClick: () => locateAuditIssue(st.chapterId, issue) }, '定位'),
-          h('button', { class: 'wd-btn wd-btn-sm wd-btn-primary', type: 'button', onClick: () => applyAuditIssueAsRevision(st.chapterId, issue) }, ic('spark', 12), '生成修改建议'),
+          h('button', { class: 'wd-btn wd-btn-sm', type: 'button', onClick: () => locateAuditIssue(st.chapterId, issue) }, tr('review.locate')),
+          h('button', { class: 'wd-btn wd-btn-sm wd-btn-primary', type: 'button', onClick: () => applyAuditIssueAsRevision(st.chapterId, issue) }, ic('spark', 12), tr('ai.generateSuggestedEdits')),
         ),
       ))
       S.transient.auditBodyEl.replaceChildren(meta, hint, h('div', { class: 'wd-audit-list' }, rows))
     }
 
+    function auditCategoryLabel(cat) {
+      const map = {
+        evidence: tr('ai.catEvidence'), structure: tr('ai.catStructure'), language: tr('ai.catLanguage'),
+        citation: tr('ai.catCitation'), length: tr('ai.catLength'),
+      }
+      return map[cat] || tr('review.issue')
+    }
+
     /** 在章节正文里选中并滚动到 issue.quote 所在位置（富文本与旧 textarea 都支持）。 */
     function locateAuditIssue(chapterId, issue) {
       const hit = findChapter(S.data.outline || [], chapterId)
-      if (!hit) { toast('章节已不存在', 'err'); return }
+      if (!hit) { toast(tr('ai.sectionNoLongerExists'), 'err'); return }
       closeAllModals()
       if (S.ui.mode !== 'write') setMode('write')
       if (S.ui.selectedChapterId !== chapterId) {
@@ -113,11 +120,11 @@
     /** 把一条审稿问题转成修订请求：只把该 quote 选段送入预览，确认后才写入。 */
     function applyAuditIssueAsRevision(chapterId, issue) {
       const hit = findChapter(S.data.outline || [], chapterId)
-      if (!hit) { toast('章节已不存在', 'err'); return }
+      if (!hit) { toast(tr('ai.sectionNoLongerExists'), 'err'); return }
       const draft = String(hit.node.draft || '')
       const quote = String(issue.quote || '')
       const start = draft.indexOf(quote)
-      if (start < 0) { toast('原句已在正文中变化，无法定位；请重新检查后再试', 'warn'); return }
+      if (start < 0) { toast(tr('ai.originalSentenceChangedBodyCannot'), 'warn'); return }
       closeAllModals()
       if (S.ui.mode !== 'write') setMode('write')
       if (S.ui.selectedChapterId !== chapterId) {
@@ -126,6 +133,6 @@
       }
       const sel = { chapterId, start, end: start + quote.length, text: quote, draft }
       S.transient.sel = sel
-      const instruction = `针对以下审稿问题修改这个选段；除问题所指之处，尽量保持原意、事实和原引用标记不变：\n问题：${issue.problem || '按审稿建议改进'}\n修改建议：${issue.suggestion || '在不改变原意与引用标记的前提下改进表达'}`
+      const instruction = buildSectionAuditRevisionInstruction(issue)
       setTimeout(() => { reviseSelection('revise', { sel, instruction }) }, 100)
     }

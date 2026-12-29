@@ -1,40 +1,40 @@
     /* ───────────────────────── actions: refs ───────────────────────── */
 
     const REF_TYPE_LABELS = {
-      journalArticle: '期刊论文',
-      magazineArticle: '杂志文章',
-      newspaperArticle: '报纸文章',
-      book: '图书',
-      bookSection: '图书章节',
-      conferencePaper: '会议论文',
-      thesis: '学位论文',
-      report: '报告',
-      webpage: '网页',
-      manuscript: '手稿',
-      letter: '信件',
-      interview: '访谈',
-      presentation: '演示文稿',
-      computerProgram: '软件',
-      dataset: '数据集',
-      document: '文档',
-      standard: '标准',
-      patent: '专利',
-      encyclopediaArticle: '百科条目',
-      dictionaryEntry: '词典条目',
-      artwork: '艺术作品',
-      audioRecording: '录音',
-      videoRecording: '视频',
-      podcast: '播客',
-      blogPost: '博客文章',
-      forumPost: '论坛帖子',
-      preprint: '预印本',
-      annotation: '批注',
-      note: '笔记',
-      attachment: '附件',
+      journalArticle: 'lib.refType.journalArticle',
+      magazineArticle: 'lib.refType.magazineArticle',
+      newspaperArticle: 'lib.refType.newspaperArticle',
+      book: 'lib.refType.book',
+      bookSection: 'lib.refType.bookSection',
+      conferencePaper: 'lib.refType.conferencePaper',
+      thesis: 'lib.refType.thesis',
+      report: 'lib.refType.report',
+      webpage: 'lib.refType.webpage',
+      manuscript: 'lib.refType.manuscript',
+      letter: 'lib.refType.letter',
+      interview: 'lib.refType.interview',
+      presentation: 'lib.refType.presentation',
+      computerProgram: 'lib.refType.computerProgram',
+      dataset: 'lib.refType.dataset',
+      document: 'lib.refType.document',
+      standard: 'lib.refType.standard',
+      patent: 'lib.refType.patent',
+      encyclopediaArticle: 'lib.refType.encyclopediaArticle',
+      dictionaryEntry: 'lib.refType.dictionaryEntry',
+      artwork: 'lib.refType.artwork',
+      audioRecording: 'lib.refType.audioRecording',
+      videoRecording: 'lib.refType.videoRecording',
+      podcast: 'lib.refType.podcast',
+      blogPost: 'lib.refType.blogPost',
+      forumPost: 'lib.refType.forumPost',
+      preprint: 'lib.refType.preprint',
+      annotation: 'lib.refType.annotation',
+      note: 'lib.refType.note',
+      attachment: 'lib.refType.attachment',
     }
 
     function refTypeLabel(itemType) {
-      return REF_TYPE_LABELS[itemType] || itemType || '文献'
+      return REF_TYPE_LABELS[itemType] ? tr(REF_TYPE_LABELS[itemType]) : (itemType || tr('lib.ref.fallbackLabel'))
     }
 
     /** Zotero 日期原样可能是 2017 / 2017-5 / 2017-5-1 / 2017-05-01 12:00:00，统一成 2017 / 2017-05 / 2017-05-01。 */
@@ -72,7 +72,7 @@
       let cur = nodes.find(n => n.key === key)
       let guard = 0
       while (cur && guard++ < 30) {
-        chain.unshift(cur.name || '未命名集合')
+        chain.unshift(cur.name || tr('lib.ref.untitledCollection'))
         cur = cur.parentKey ? nodes.find(n => n.key === cur.parentKey) : null
       }
       return chain.join(' / ')
@@ -108,34 +108,34 @@
       } catch { collPaths = [] }
       const archived = projectIsArchived()
       showModal({
-        title: '文献详情',
+        title: tr('lib.ref.referenceDetails'),
         width: 620,
         content: h('div', { class: 'wd-refdetail' },
-          ref.status === 'leftProject' ? h('div', { class: 'wd-form-hint' }, '已移出项目集合；记录与引用保留，移回后下次同步自动恢复。') : null,
-          ref.status === 'missing' ? h('div', { class: 'wd-form-hint', style: { color: 'var(--wd-error)' } }, 'Zotero 里已查不到；记录与引用保留，恢复条目后下次同步自动恢复。') : null,
-          ovFields.length ? h('div', { class: 'wd-form-hint' }, '本地已修正：' + ovFields.map(f => REF_OVERRIDE_LABELS[f] || f).join('、') + '；引用与导出以修正值为准，清空可恢复。') : null,
-          ref.attachmentChangedAt ? h('div', { class: 'wd-form-hint' }, '附件有变化，已导入批注的页码或定位可能需要核对。') : null,
-          row('标题：', ref.title),
-          row('作者：', authors),
-          row('年份：', fmtRefDate(ref.date)),
-          row('来源：', ref.publication || ref.publisher),
-          row('卷期页：', [ref.volume, ref.issue, ref.pages].filter(Boolean).join(' / ')),
-          row('类型：', refTypeLabel(ref.itemType)),
-          row('DOI：', ref.DOI),
-          row('Zotero 键：', ref.key),
-          collPaths.length ? row('所属集合：', collPaths.join('；')) : null,
-          row('标签：', (ref.tags || []).join('；')),
-          ref.abstractNote ? h('div', { class: 'row', style: { marginTop: '8px' } }, h('span', { class: 'k' }, '摘要：'), h('div', null, ref.abstractNote)) : null,
+          ref.status === 'leftProject' ? h('div', { class: 'wd-form-hint' }, tr('lib.ref.removedProjectCollectionRecordCitations')) : null,
+          ref.status === 'missing' ? h('div', { class: 'wd-form-hint', style: { color: 'var(--wd-error)' } }, tr('lib.ref.notFoundZoteroRecordCitations')) : null,
+          ovFields.length ? h('div', { class: 'wd-form-hint' }, (tr('lib.ref.localCorrection') + (ovFields.map(f => REF_OVERRIDE_LABELS[f] || f).join(tr('lib.ref.listSep'))) + tr('lib.ref.citationsExportsUseCorrectionClear'))) : null,
+          ref.attachmentChangedAt ? h('div', { class: 'wd-form-hint' }, tr('lib.ref.attachmentChangedPageNumbersLocations')) : null,
+          row(tr('lib.ref.title'), ref.title),
+          row(tr('lib.ref.author'), authors),
+          row(tr('lib.ref.year'), fmtRefDate(ref.date)),
+          row(tr('lib.ref.source'), ref.publication || ref.publisher),
+          row(tr('lib.ref.volumeIssuePage'), [ref.volume, ref.issue, ref.pages].filter(Boolean).join(' / ')),
+          row(tr('lib.ref.type'), refTypeLabel(ref.itemType)),
+          row(tr('lib.ref.doiLabel'), ref.DOI),
+          row(tr('lib.ref.zoteroKey'), ref.key),
+          collPaths.length ? row(tr('lib.ref.collection'), collPaths.join(tr('lib.ref.semicolonSep'))) : null,
+          row(tr('lib.ref.tags'), (ref.tags || []).join(tr('lib.ref.semicolonSep'))),
+          ref.abstractNote ? h('div', { class: 'row', style: { marginTop: '8px' } }, h('span', { class: 'k' }, tr('lib.ref.abstract')), h('div', null, ref.abstractNote)) : null,
         ),
         footer: [
-          h('button', { class: 'wd-btn', onClick: () => closeModal() }, '知道了'),
+          h('button', { class: 'wd-btn', onClick: () => closeModal() }, tr('modal.gotIt')),
           h('button', {
             class: 'wd-btn', type: 'button', disabled: archived,
-            title: archived ? '项目已归档，当前为只读' : '修正这篇文献在写作台里的引用字段（不会写回 Zotero）',
+            title: archived ? tr('home.archivedToast') : tr('lib.ref.fixThisReferenceSCitation'),
             onClick: () => { closeModal(); setTimeout(() => { try { openRefOverrideModal(ref) } catch { /* ignore */ } }, 0) },
-          }, ic('pen', 13), ovFields.length ? `修正引用字段（${ovFields.length}）` : '修正引用字段'),
+          }, ic('pen', 13), (ovFields.length ? (tr('lib.ref.fixFieldsCount', { n: ovFields.length })) : (tr('lib.ref.fixCitationFields')))),
           h('span', { class: 'grow' }),
-          h('button', { class: 'wd-btn wd-btn-primary', onClick: () => openExternal('ref', ref.key) }, ic('external', 13), '在 Zotero 中打开'),
+          h('button', { class: 'wd-btn wd-btn-primary', onClick: () => openExternal('ref', ref.key) }, ic('external', 13), tr('lib.ref.openZotero')),
         ],
       })
     }
@@ -145,9 +145,9 @@
 
     /** 覆盖字段的 Zotero 原值展示文本（作者 / 标签的数组换成分号一行，便于阅读）。 */
     function refOverrideHintText(field, value) {
-      if (field === 'itemType') return value ? refTypeLabel(String(value)) : '（空）'
+      if (field === 'itemType') return value ? refTypeLabel(String(value)) : tr('modal.empty')
       const s = overrideDisplayValue(field, value)
-      return String(s).replace(/\s*\n\s*/g, '；') || '（空）'
+      return String(s).replace(/\s*\n\s*/g, tr('lib.ref.semicolonSep')) || tr('modal.empty')
     }
 
     /** P2 本地元数据修正：逐字段修改引用信息（不写回 Zotero），留空保存 = 恢复 Zotero 原值。
@@ -164,14 +164,14 @@
         if (field === 'itemType') {
           control = h('select', { class: 'wd-input', 'aria-label': label })
           const cur = String(ref.itemType || '')
-          control.appendChild(h('option', { value: cur }, cur ? refTypeLabel(cur) : '（未设置）'))
+          control.appendChild(h('option', { value: cur }, cur ? refTypeLabel(cur) : tr('lib.ref.notSet')))
           for (const t of Object.keys(REF_TYPE_LABELS)) if (t !== cur) control.appendChild(h('option', { value: t }, refTypeLabel(t)))
           control.value = cur
           initialValue = cur
         } else if (field === 'creators') {
           const originalCreators = Array.isArray(ref[field]) ? ref[field] : []
           const initialCreators = parseOverrideCreators(overrideDisplayValue(field, originalCreators), originalCreators)
-          control = h('textarea', { class: 'wd-input', rows: '3', 'aria-label': label, placeholder: '每行一位作者；外文写「姓, 名」，中文直接写姓名' })
+          control = h('textarea', { class: 'wd-input', rows: '3', 'aria-label': label, placeholder: tr('lib.ref.oneAuthorPerLineNon') })
           control.value = overrideDisplayValue(field, ref[field])
           initialValue = initialCreators
           const typesWrap = h('div', { class: 'wd-creator-types' })
@@ -183,7 +183,7 @@
             const lines = String(control.value || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean)
             lines.forEach((line, i) => {
               const cur = creatorTypes[i] || 'author'
-              const sel = h('select', { class: 'wd-input', 'aria-label': `第 ${i + 1} 位作者类型` })
+              const sel = h('select', { class: 'wd-input', 'aria-label': (tr('lib.ref.authorTypePos', { pos: i + 1 })) })
               const opts = REF_CREATOR_TYPE_OPTIONS.slice()
               if (!opts.some(o => o.value === cur)) opts.push({ value: cur, label: cur })
               for (const o of opts) sel.appendChild(h('option', { value: o.value }, o.label))
@@ -207,21 +207,21 @@
             },
           })
         } else if (field === 'abstractNote') {
-          control = h('textarea', { class: 'wd-input', rows: '4', 'aria-label': label, placeholder: ov ? '留空恢复 Zotero 原值' : '与 Zotero 一致' })
+          control = h('textarea', { class: 'wd-input', rows: '4', 'aria-label': label, placeholder: ov ? tr('lib.ref.leaveEmptyRestoreZoteroOriginal') : tr('lib.ref.matchesZotero') })
           control.value = overrideDisplayValue(field, ref[field])
           initialValue = control.value
         } else if (field === 'tags') {
-          control = h('input', { class: 'wd-input', type: 'text', 'aria-label': label, placeholder: '多个标签用分号分隔' })
+          control = h('input', { class: 'wd-input', type: 'text', 'aria-label': label, placeholder: tr('lib.ref.separateMultipleTagsSemicolons') })
           control.value = overrideDisplayValue(field, ref[field])
           initialValue = control.value
         } else {
-          control = h('input', { class: 'wd-input', type: 'text', 'aria-label': label, placeholder: ov ? '留空恢复 Zotero 原值' : '与 Zotero 一致' })
+          control = h('input', { class: 'wd-input', type: 'text', 'aria-label': label, placeholder: ov ? tr('lib.ref.leaveEmptyRestoreZoteroOriginal') : tr('lib.ref.matchesZotero') })
           control.value = overrideDisplayValue(field, ref[field])
           initialValue = control.value
         }
         if (!controls.has(field)) controls.set(field, { el: control, initial: initialValue })
-        const helper = field === 'creators' ? '每行一位；外文写「姓, 名」，中文写姓名。'
-          : field === 'tags' ? '多个标签用分号（；）分隔。'
+        const helper = field === 'creators' ? tr('lib.ref.onePerLineNonChinese')
+          : field === 'tags' ? tr('lib.ref.separateMultipleTagsSemicolons2')
             : ''
         box.appendChild(h('div', { class: 'wd-form-row' },
           h('label', { title: label }, label),
@@ -229,19 +229,19 @@
             control,
             controls.get(field).extra || null,
             helper ? h('div', { class: 'wd-form-hint' }, helper) : null,
-            ov ? h('div', { class: 'wd-form-hint' }, 'Zotero 原值：' + refOverrideHintText(field, (ref.localOverrideOriginals || {})[field]) + ' · 本地已修正，' + (field === 'itemType' ? '选回原值保存即恢复' : '留空保存即恢复')) : null,
+            ov ? h('div', { class: 'wd-form-hint' }, (tr('lib.ref.zoteroOriginal') + (refOverrideHintText(field, (ref.localOverrideOriginals || {})[field])) + tr('lib.ref.fixedLocally') + ((field === 'itemType' ? tr('lib.ref.saveOriginalValueRestore') : tr('lib.ref.saveEmptyRestore'))))) : null,
           ),
         ))
       }
       showModal({
-        title: '修正引用字段',
+        title: tr('lib.ref.fixCitationFields'),
         width: 640,
         content: h('div', null,
-          h('div', { class: 'wd-form-hint', style: { marginBottom: '8px' } }, '本地修正只影响引用、参考文献与导出，不写回 Zotero。'),
+          h('div', { class: 'wd-form-hint', style: { marginBottom: '8px' } }, tr('lib.ref.localCorrectionsAffectCitationsReferences')),
           box,
         ),
         footer: [
-          h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '取消'),
+          h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, tr('common.cancel')),
           h('button', { class: 'wd-btn wd-btn-primary', type: 'button', onClick: async () => {
             const pid = S.data.project && S.data.project.id
             if (!pid) return
@@ -258,8 +258,8 @@
                 await api(`/projects/${pid}/refs/${encodeURIComponent(ref.key)}/override`, { method: 'PATCH', body: { field, value } })
                 n++
               }
-            } catch (e) { toast('保存修正失败：' + e.message, 'err'); return }
-            if (!n) { toast('没有改动'); return }
+            } catch (e) { toast(tr('lib.ref.failedSaveCorrections') + e.message, 'err'); return }
+            if (!n) { toast(tr('lib.ref.noChanges')); return }
             try {
               const r = await api(`/projects/${pid}/refs`)
               S.data.refs = r.refs || S.data.refs
@@ -267,8 +267,8 @@
               refreshRegion('lib')
             } catch { /* ignore */ }
             closeModal()
-            toast(`已保存 ${n} 项本地修正（不写回 Zotero）`)
-          } }, '保存修正'),
+            toast(tr('lib.ref.savedLocalFixes', { n }))
+          } }, tr('lib.ref.saveCorrections')),
         ],
       })
     }
@@ -276,7 +276,7 @@
     /** Insert [[cite:KEY]] at the draft caret (falls back to the end of the chapter). */
     function insertCitation(key) {
       const hit = findChapter(S.data.outline, S.ui.selectedChapterId)
-      if (!hit) { toast('请先选择一个章节', 'warn'); return }
+      if (!hit) { toast(tr('lib.ref.selectSectionFirst'), 'warn'); return }
       const chapter = hit.node
       const marker = `[[cite:${key}]]`
       let addedToPool = false
@@ -292,17 +292,13 @@
       } else {
         insertDraftText(chapter, marker)
       }
-      toast(addedToPool ? '已插入引用，并加入本章可引文献' : '已插入引用')
+      toast(addedToPool ? tr('lib.ref.citationInsertedAddedThisSection') : tr('lib.ref.citationInserted'))
     }
 
-    const REF_FIELD_LABELS = {
-      title: '题名', itemType: '类型', creators: '作者', date: '年份', publication: '出版信息', publicationTitle: '期刊',
-      publisher: '出版社', place: '出版地', volume: '卷', issue: '期', pages: '页码', DOI: 'DOI', url: '链接',
-      abstractNote: '摘要', tags: '标签', citationKey: '引用键', shortTitle: '短题名', language: '语言',
-    }
+    const REF_FIELD_LABELS = { title: 'lib.refField.title', itemType: 'lib.refField.itemType', creators: 'lib.refField.creators', date: 'lib.refField.date', publication: 'lib.refField.publication', publicationTitle: 'lib.refField.publicationTitle', publisher: 'lib.refField.publisher', place: 'lib.refField.place', volume: 'lib.refField.volume', issue: 'lib.refField.issue', pages: 'lib.refField.pages', DOI: 'lib.refField.DOI', url: 'lib.refField.url', abstractNote: 'lib.refField.abstractNote', tags: 'lib.refField.tags', citationKey: 'lib.refField.citationKey', shortTitle: 'lib.refField.shortTitle', language: 'lib.refField.language' }
 
     function formatRefDiffValue(field, value) {
-      if (value == null || value === '') return '（空）'
+      if (value == null || value === '') return tr('modal.empty')
       if (field === 'itemType') return refTypeLabel(String(value)) || String(value)
       if (Array.isArray(value)) {
         const parts = value.map(v => {
@@ -311,10 +307,10 @@
           if (typeof v === 'object') return v.name || [v.lastName, v.firstName].filter(Boolean).join(', ') || v.firstName || ''
           return String(v)
         }).filter(Boolean)
-        return parts.length ? parts.join('、') : '（空）'
+        return parts.length ? parts.join(tr('lib.ref.listSep')) : tr('modal.empty')
       }
       const text = String(value).replace(/\s+/g, ' ').trim()
-      if (!text) return '（空）'
+      if (!text) return tr('modal.empty')
       return text.length > 80 ? text.slice(0, 80) + '…' : text
     }
 
@@ -332,79 +328,79 @@
         ? h('div', { class: 'wd-sync-sec' },
           h('div', { class: 'wd-sync-sec-title' }, `${title}（${items.length}）`),
           ...items.slice(0, 30).map(render),
-          items.length > 30 ? h('div', { class: 'wd-faint' }, `…共 ${items.length} 条，仅列出前 30 条`) : null)
+          items.length > 30 ? h('div', { class: 'wd-faint' }, (tr('lib.ref.moreThanThirtyShown', { total: items.length }))) : null)
         : null
       const body = h('div', { class: 'wd-sync' },
         h('div', { class: 'wd-sync-stats' },
-          stat((c.added || []).length, '条新增', 'accent'),
-          stat((c.updated || []).length, '条元信息有更新', 'accent'),
-          stat((c.moved || []).length, '条集合归属变化'),
-          stat((c.leftProject || []).length, '条已移出项目集合', 'warn'),
-          stat((c.missing || []).length, '条已不在 Zotero', 'err'),
-          stat((c.restored || []).length, '条恢复'),
-          stat((c.attachments || []).length, '条附件有变化', 'warn'),
-          stat(c.unchanged || 0, '条一致'),
+          stat((c.added || []).length, tr('lib.ref.itemsAdded'), 'accent'),
+          stat((c.updated || []).length, tr('lib.ref.itemsHaveMetadataUpdates'), 'accent'),
+          stat((c.moved || []).length, tr('lib.ref.itemCollectionMembershipChanged')),
+          stat((c.leftProject || []).length, tr('lib.ref.itemsRemovedProjectCollection'), 'warn'),
+          stat((c.missing || []).length, tr('lib.ref.itemsNoLongerZotero'), 'err'),
+          stat((c.restored || []).length, tr('lib.ref.itemsRestored')),
+          stat((c.attachments || []).length, tr('lib.ref.itemAttachmentsChanged'), 'warn'),
+          stat(c.unchanged || 0, tr('lib.ref.itemsMatch')),
         ),
-        h('div', { class: 'wd-form-hint' }, '书目元数据以 Zotero 为准，已自动跟随；引用与导出按最新文献渲染。'),
-        sec('元信息更新', c.updated, it => {
+        h('div', { class: 'wd-form-hint' }, tr('lib.ref.bibliographicMetadataFollowsZoteroAutomatically')),
+        sec(tr('lib.ref.metadataUpdated'), c.updated, it => {
           const diffs = it.fieldDiffs || null
           const fields = it.fields || []
-          const diffLines = diffs ? fields.filter(f => diffs[f]).map(f => `${REF_FIELD_LABELS[f] || f}：${formatRefDiffValue(f, diffs[f].from)} → ${formatRefDiffValue(f, diffs[f].to)}`) : []
+          const diffLines = diffs ? fields.filter(f => diffs[f]).map(f => `${REF_FIELD_LABELS[f] ? tr(REF_FIELD_LABELS[f]) : f}：${formatRefDiffValue(f, diffs[f].from)} → ${formatRefDiffValue(f, diffs[f].to)}`) : []
           return h('div', null,
             h('div', { class: 'wd-sync-inline' },
               h('span', { class: 'wd-sync-title' }, it.title || it.key), ' · ',
-              h('span', { class: 'wd-faint' }, diffLines.length ? `${fields.length} 个字段有变化` : fields.map(f => REF_FIELD_LABELS[f] || f).join('、'))),
-            diffLines.length ? h('div', { class: 'wd-form-hint' }, diffLines.join('；')) : null)
+              h('span', { class: 'wd-faint' }, (diffLines.length ? (tr('lib.ref.fieldsChangedCount', { n: fields.length })) : fields.map(f => REF_FIELD_LABELS[f] ? tr(REF_FIELD_LABELS[f]) : f).join(tr('lib.ref.listSep'))))),
+            diffLines.length ? h('div', { class: 'wd-form-hint' }, diffLines.join(tr('lib.ref.semicolonSep'))) : null)
         }),
-        sec('新增', c.added, titleRow),
-        sec('集合归属变化', c.moved, it => h('div', { class: 'wd-sync-inline' },
+        sec(tr('lib.ref.added'), c.added, titleRow),
+        sec(tr('lib.ref.collectionMembershipChanged'), c.moved, it => h('div', { class: 'wd-sync-inline' },
           h('span', { class: 'wd-sync-title' }, it.title || it.key), ' · ',
-          h('span', { class: 'wd-faint' }, `${(it.from || []).length} 个集合 → ${(it.to || []).length} 个集合`))),
-        sec('附件变化', c.attachments, it => {
+          h('span', { class: 'wd-faint' }, (tr('lib.ref.collectionMoveCounts', { fromN: (it.from || []).length, toN: (it.to || []).length }))))),
+        (sec(tr('lib.ref.attachmentChanged'), c.attachments, it => {
           const d = it.details || {}
           const bits = []
-          for (const a of d.removed || []) bits.push(`移除：${a.filename || a.title || a.key}`)
-          for (const a of d.added || []) bits.push(`新增：${a.filename || a.title || a.key}`)
+          for (const a of d.removed || []) bits.push(tr('lib.ref.remove', { key: (a.filename || a.title || a.key) }))
+          for (const a of d.added || []) bits.push(tr('lib.ref.diffAddedItem', { name: a.filename || a.title || a.key }))
           for (const a of d.modified || []) {
             const size = a.before && a.after && a.before.size && a.after.size && a.before.size !== a.after.size
-              ? `（${a.before.size} → ${a.after.size} 字节）` : ''
-            bits.push(`变更：${a.filename || a.title || a.key}${size}`)
+              ? tr('lib.ref.diffBytesSize', { fromB: a.before.size, toB: a.after.size }) : ''
+            bits.push(tr('lib.ref.diffModifiedItem', { name: a.filename || a.title || a.key, size }))
           }
           return h('div', null,
             h('div', { class: 'wd-sync-inline' },
               h('span', { class: 'wd-sync-title' }, it.title || it.key), ' · ',
-              h('span', { class: 'wd-faint' }, ({ replaced: 'PDF 附件已更换', removed: '有附件被移除', modified: '附件有变化', added: '新增了附件' })[it.kind] || '附件有变化')),
-            bits.length ? h('div', { class: 'wd-form-hint' }, bits.join('；')) : null,
+              h('span', { class: 'wd-faint' }, ({ replaced: tr('lib.ref.pdfAttachmentReplaced'), removed: tr('lib.ref.attachmentWasRemoved'), modified: tr('lib.ref.attachmentChanged2'), added: tr('lib.ref.attachmentAdded') })[it.kind] || tr('lib.ref.attachmentChanged2'))),
+            bits.length ? h('div', { class: 'wd-form-hint' }, bits.join(tr('lib.ref.semicolonSep'))) : null,
           )
-        }),
-        (c.attachments || []).length ? h('div', { class: 'wd-form-hint' }, '附件更换可能让旧批注定位失效；已导入批注请在笔记同步面板核验。') : null,
+        })),
+        (c.attachments || []).length ? h('div', { class: 'wd-form-hint' }, tr('lib.ref.attachmentReplacementMayInvalidateOld')) : null,
         (c.leftProject || []).length ? h('div', { class: 'wd-sync-sec' },
-          h('div', { class: 'wd-sync-sec-title' }, `已移出项目集合（${c.leftProject.length}）`),
-          h('div', { class: 'wd-form-hint' }, '仍在 Zotero 文献库，只是移出了本项目集合；引用不受影响，移回后同步恢复。'),
+          h('div', { class: 'wd-sync-sec-title' }, (tr('lib.ref.removedFromProjectCollections', { n: c.leftProject.length }))),
+          h('div', { class: 'wd-form-hint' }, tr('lib.ref.stillZoteroLibraryJustRemoved')),
           ...c.leftProject.slice(0, 30).map(titleRow)) : null,
         (c.missing || []).length ? h('div', { class: 'wd-sync-sec' },
-          h('div', { class: 'wd-sync-sec-title' }, `已不在 Zotero（${c.missing.length}）`),
-          h('div', { class: 'wd-form-hint' }, 'Zotero 里已查不到；记录与引用保留，恢复条目后同步恢复。'),
+          h('div', { class: 'wd-sync-sec-title' }, (tr('lib.ref.missingFromZoteroCount', { n: c.missing.length }))),
+          h('div', { class: 'wd-form-hint' }, tr('lib.ref.noLongerFoundZoteroRecord')),
           ...c.missing.slice(0, 30).map(titleRow)) : null,
-        sec('恢复在项目集合中', c.restored, titleRow),
+        sec(tr('lib.ref.restoreProjectCollection'), c.restored, titleRow),
         (c.unverified || []).length ? h('div', { class: 'wd-sync-sec' },
-          h('div', { class: 'wd-sync-sec-title' }, `这次没能核验（${c.unverified.length}）`),
-          h('div', { class: 'wd-form-hint' }, 'Zotero 暂未返回状态，按「已移出项目集合」处理，下次同步再核验。'),
+          h('div', { class: 'wd-sync-sec-title' }, (tr('lib.ref.unverifiedCount', { n: c.unverified.length }))),
+          h('div', { class: 'wd-form-hint' }, tr('lib.ref.zoteroHasNotReturnedStatus')),
           ...c.unverified.slice(0, 30).map(titleRow)) : null,
       )
-      showModal({ title: '文献同步结果', width: 680, content: body, footer: [h('button', { class: 'wd-btn wd-btn-primary', onClick: () => closeModal() }, '知道了')] })
+      showModal({ title: tr('lib.ref.referenceSyncResult'), width: 680, content: body, footer: [h('button', { class: 'wd-btn wd-btn-primary', onClick: () => closeModal() }, tr('modal.gotIt'))] })
     }
 
     async function syncRefsFromZotero() {
       if (!S.data.project || S.transient._syncingRefs) return
       // 未绑定 Zotero 集合的本地项目：直接拦截，不写 lastSyncAt、不提示“已同步 0 条”的假成功
       if (!(S.data.project.zotero && S.data.project.zotero.collectionKey)) {
-        toast('本项目未绑定 Zotero 集合，无法同步文献；请在新建项目时选择要绑定的 Zotero 集合', 'warn')
+        toast(tr('lib.ref.thisProjectIsNotBound'), 'warn')
         return
       }
       S.transient._syncingRefs = true
       const pid = S.data.project.id
-      toast('正在同步 Zotero 文献…')
+      toast(tr('settings.syncingZoteroReferences'))
       try {
         const r = await api(`/projects/${pid}/sync`, { method: 'POST', body: {} })
         // 远程同步可能要几十秒：返回时已经换了项目 / 回到首页，就不能把旧项目的文献写进当前项目（或对 null 赋值报「同步失败」）
@@ -415,6 +411,6 @@
         if (S.ui.refCollectionKey && !S.data.project.zoteroTree.some(n => n.key === S.ui.refCollectionKey)) S.ui.refCollectionKey = ''
         refreshChapterView()
         if (refSyncChangeTotal(r.changes)) openRefSyncResultModal(r)
-        else toast(`已同步 ${r.count} 条文献${r.incremental ? '（增量检查：无改动）' : (r.changes ? '，没有变化' : '')}`)
-      } catch (e) { if (S.data.project && S.data.project.id === pid) toast('同步失败：' + e.message, 'err') } finally { S.transient._syncingRefs = false }
+        else toast((r.incremental ? tr('lib.ref.syncedIncrementalNoChange', { n: r.count }) : (r.changes ? tr('lib.ref.syncedRefsNoChange', { n: r.count }) : tr('lib.ref.syncedRefsCount', { n: r.count }))))
+      } catch (e) { if (S.data.project && S.data.project.id === pid) toast(tr('settings.syncFailed') + e.message, 'err') } finally { S.transient._syncingRefs = false }
     }

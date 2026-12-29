@@ -21,6 +21,7 @@ const ROUTES = [
   ['GET', /^\/projects$/, 'listProjects'],
   ['POST', /^\/projects$/, 'createProject'],
   ['GET', /^\/projects\/([\w-]+)$/, 'getProject'],
+  ['POST', /^\/projects\/([\w-]+)\/folder\/rename$/, 'renameProjectFolder'],
   ['GET', /^\/projects\/([\w-]+)\/stats$/, 'projectWritingStats'],
   ['PATCH', /^\/projects\/([\w-]+)$/, 'patchProject'],
   ['POST', /^\/projects\/([\w-]+)\/meta\/generate$/, 'generateProjectMeta'],
@@ -149,6 +150,12 @@ const ROUTES = [
   ['POST', /^\/projects\/([\w-]+)\/export\/import\/preview$/, 'previewExportImport'],
   ['POST', /^\/projects\/([\w-]+)\/export\/import\/apply$/, 'applyExportImport'],
   ['POST', /^\/projects\/([\w-]+)\/backup$/, 'backupProject'],
+  ['GET', /^\/data\/location$/, 'dataLocation'],
+  ['POST', /^\/data\/location\/set$/, 'setDataLocation'],
+  ['POST', /^\/data\/location\/change$/, 'changeDataLocation'],
+  ['POST', /^\/data\/location\/revert$/, 'revertDataLocation'],
+  ['POST', /^\/data\/location\/retry$/, 'retryDataLocation'],
+  ['POST', /^\/data\/location\/cleanup$/, 'cleanupLocationTarget'],
   ['GET', /^\/data\/status$/, 'dataStatus'],
   ['GET', /^\/data\/health$/, 'dataHealth'],
   ['GET', /^\/data\/writing-activity$/, 'writingActivity'],
@@ -195,8 +202,23 @@ export async function dispatch(app, req, res, timingLog) {
     sendJson(res, 404, { error: `未知接口：${req.method} ${sub}` })
     return
   }
+  const block = typeof runtime.getBlock === 'function' ? runtime.getBlock() : null
+  const BLOCK_ALLOW = new Set(['health', 'dataLocation', 'revertDataLocation', 'retryDataLocation', 'changeDataLocation', 'cleanupLocationTarget'])
+  if (block && !BLOCK_ALLOW.has(hit.key)) {
+    const code = block.mode === 'migrating' ? 'DATA_DIR_MIGRATING' : 'DATA_DIR_RESTART_REQUIRED'
+    sendJson(res, 503, { error: block.message || '数据目录正在切换，请稍候或重启 DSH', code })
+    return
+  }
+  const handler = handlers[hit.key]
+  if (typeof handler !== 'function') {
+    if (runtime.location && !runtime.store) {
+      sendJson(res, 503, { error: runtime.location.info().reason || '数据目录暂不可用，请先在设置中确认数据目录', code: 'DATA_DIR_UNAVAILABLE' })
+    } else {
+      sendJson(res, 404, { error: `未知接口：${req.method} ${sub}` })
+    }
+    return
+  }
   try {
-    const handler = handlers[hit.key]
     const aiStore = runtime.store || null
     let result
     if (hit.call === 'raw') {
@@ -222,7 +244,7 @@ export async function dispatch(app, req, res, timingLog) {
     const rawMessage = error?.message || String(error)
     // 5xx 默认只回固定文案：内部异常 message 可能含绝对路径、远程地址等，完整细节只进宿主日志。
     // DATA_CORRUPT 的消息是面向用户的数据损坏提示（只含文件名），保留以便排查。
-    const exposeMessage = status < 500 || (error && error.code === 'DATA_CORRUPT')
+    const exposeMessage = status < 500 || status === 503 || (error && (error.code === 'DATA_CORRUPT' || error.code === 'MIGRATION_FAILED'))
     const message = exposeMessage ? rawMessage : '服务器内部错误，请查看宿主日志'
     if (!res.headersSent) {
       const payload = { error: message }

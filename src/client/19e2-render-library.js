@@ -41,9 +41,9 @@
       const key = S.ui.refCollectionKey
       if (key) {
         const node = refTreeNodes().find(n => n.key === key)
-        return node ? node.name : '所选集合'
+        return node ? node.name : tr('lib.library.selectedCollection')
       }
-      return '全部文献'
+      return tr('lib.material.allReferences')
     }
 
     function refContext() {
@@ -96,15 +96,15 @@
       const nodes = refTreeNodes()
       if (S.ui.refCollectionKey) {
         const node = nodes.find(n => n.key === S.ui.refCollectionKey)
-        chips.push({ key: 'collection', label: '集合：' + (node ? node.name : S.ui.refCollectionKey), title: 'Zotero 集合（含子集合）', clear: () => { S.ui.refCollectionKey = '' } })
+        chips.push({ key: 'collection', label: (tr('lib.library.collection') + ((node ? node.name : S.ui.refCollectionKey))), title: tr('lib.library.zoteroCollectionsInclSubcollections'), clear: () => { S.ui.refCollectionKey = '' } })
       }
       for (const t of (S.ui.refTypeFilters || [])) {
-        chips.push({ key: 'type:' + t, label: '类型：' + refTypeLabel(t), clear: () => { S.ui.refTypeFilters = (S.ui.refTypeFilters || []).filter(x => x !== t) } })
+        chips.push({ key: 'type:' + t, label: (tr('lib.ref.type') + (refTypeLabel(t))), clear: () => { S.ui.refTypeFilters = (S.ui.refTypeFilters || []).filter(x => x !== t) } })
       }
       for (const tag of (S.ui.refTagFilters || [])) {
         chips.push({ key: 'tag:' + tag, label: '#' + tag, clear: () => { S.ui.refTagFilters = (S.ui.refTagFilters || []).filter(x => x !== tag) } })
       }
-      if (S.ui.refOnlyCited) chips.push({ key: 'cited', label: '章节：已引用', title: '所选章节正文已引用文献', clear: () => { S.ui.refOnlyCited = false } })
-      if (S.ui.refOnlyChapter) chips.push({ key: 'chapter', label: '章节：可引范围', title: '所选章节的可引范围', clear: () => { S.ui.refOnlyChapter = false } })
+      if (S.ui.refOnlyCited) chips.push({ key: 'cited', label: tr('lib.library.sectionCited'), title: tr('lib.library.referencesAlreadyCitedSelectedSection'), clear: () => { S.ui.refOnlyCited = false } })
+      if (S.ui.refOnlyChapter) chips.push({ key: 'chapter', label: tr('lib.library.sectionCitableScope'), title: tr('lib.library.citableScopeSelectedSection'), clear: () => { S.ui.refOnlyChapter = false } })
       return chips
     }

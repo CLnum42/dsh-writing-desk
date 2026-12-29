@@ -1,3 +1,4 @@
+import fs from 'node:fs'
 import { HttpError } from './http.js'
 import { DEFAULT_SETTINGS, nowIso } from './backup-codec.js'
 import { readJsonQuarantined, writeJsonAtomic } from './json-file.js'
@@ -6,12 +7,13 @@ import {
   normalizeEmbeddingEndpoint, normalizeEmbeddingModel,
 } from './embedding.js'
 
-/** 备份设置（旁置文件读取/保存、校验记录与脱敏展示）。 */
-export function createBackupSettings(settingsFile) {
+/** 备份设置（读取/保存、校验记录与脱敏展示）；新位置在 <dataDir>/state/，兼容读旧旁置文件但不回写旧文件。 */
+export function createBackupSettings(settingsFile, legacyFile = '') {
 let corruptWarning = null
 
 function readSettings() {
-  const read = readJsonQuarantined(settingsFile, {})
+  const source = !fs.existsSync(settingsFile) && legacyFile && fs.existsSync(legacyFile) ? legacyFile : settingsFile
+  const read = readJsonQuarantined(source, {})
   if (read.corrupt) corruptWarning = read.corrupt
   const raw = read.value
   const s = raw && typeof raw === 'object' ? raw : {}

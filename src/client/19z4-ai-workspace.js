@@ -13,44 +13,44 @@
       const object = assistantV2CurrentObject()
       let sessionSel = null
       if ((ws.sessions || []).length) {
-        sessionSel = h('select', { class: 'wd-aw-select wd-aw-session-select', 'aria-label': '切换助手会话', dataset: { awSessionSelect: '1' }, onChange: e => assistantV2SetActiveSession(e.currentTarget.value) })
-        for (const s of ws.sessions) sessionSel.appendChild(h('option', { value: s.id }, `${s.title || '新对话'} · ${(s.messages || []).length} 条`))
+        sessionSel = h('select', { class: 'wd-aw-select wd-aw-session-select', 'aria-label': tr('awsp.switchAssistantChat'), dataset: { awSessionSelect: '1' }, onChange: e => assistantV2SetActiveSession(e.currentTarget.value) })
+        for (const s of ws.sessions) sessionSel.appendChild(h('option', { value: s.id }, tr('awsp.sessionOptionLabel', { title: s.title || tr('awsp.newChatDefaultLabel'), n: (s.messages || []).length })))
         sessionSel.value = ws.activeSessionId || ''
       }
       const head = h('div', { class: 'wd-aw-head' },
-        h('div', { class: 'wd-aw-title' }, ic('spark', 15), h('span', null, '助手')),
+        h('div', { class: 'wd-aw-title' }, ic('spark', 15), h('span', null, tr('shell.assistantLabel'))),
         sessionSel,
         h('div', { class: 'wd-aw-head-actions' },
-          h('button', { class: 'wd-iconbtn wd-aw-new', type: 'button', title: '新会话', 'aria-label': '新会话', dataset: { awNew: '1' }, disabled: !ws || !!st.busy || st.loading, onClick: () => assistantV2NewSession() }, ic('plus', 14)),
-          h('button', { class: 'wd-iconbtn wd-aw-close', type: 'button', title: '关闭助手（Esc）', 'aria-label': '关闭助手', dataset: { awClose: '1' }, onClick: () => closeAssistantV2() }, ic('close', 14)),
+          h('button', { class: 'wd-iconbtn wd-aw-new', type: 'button', title: tr('awsp.newChat'), 'aria-label': tr('awsp.newChat'), dataset: { awNew: '1' }, disabled: !ws || !!st.busy || st.loading, onClick: () => assistantV2NewSession() }, ic('plus', 14)),
+          h('button', { class: 'wd-iconbtn wd-aw-close', type: 'button', title: tr('awsp.closeAssistantEsc'), 'aria-label': tr('awsp.closeAssistant'), dataset: { awClose: '1' }, onClick: () => closeAssistantV2() }, ic('close', 14)),
         ),
       )
       const body = [head]
-      if (st.loading && !ws) body.push(h('div', { class: 'wd-aw-state' }, '正在读取助手工作区…'))
+      if (st.loading && !ws) body.push(h('div', { class: 'wd-aw-state' }, tr('awsp.loadingAssistantWorkspace')))
       else if (st.error && !ws) body.push(h('div', { class: 'wd-aw-state is-error' },
-        h('div', null, '读取助手工作区失败：' + st.error),
-        h('button', { class: 'wd-btn wd-btn-sm', type: 'button', onClick: () => { assistantV2FetchWorkspace(S.data.project.id).then(() => render()) } }, '重试'),
+        h('div', null, (tr('awsp.failedReadAssistantWorkspace') + (st.error))),
+        h('button', { class: 'wd-btn wd-btn-sm', type: 'button', onClick: () => { assistantV2FetchWorkspace(S.data.project.id).then(() => render()) } }, tr('ai.retry')),
       ))
-      else if (!ws) body.push(h('div', { class: 'wd-aw-state' }, '助手工作区尚未加载。'))
+      else if (!ws) body.push(h('div', { class: 'wd-aw-state' }, tr('awsp.assistantWorkspaceIsNotLoaded')))
       else if (!session && st.busy) {
         // 首次点任务（例如 ④「AI 审读」）：会话还没建好但任务已在跑，必须给出进行中状态，不能显示空态引导
         body.push(h('div', { class: 'wd-aw-state wd-aw-state-empty', dataset: { awBusyFirst: '1' } },
-          h('div', { class: 'wd-aw-empty-t', role: 'status' }, assistantV2BusyText() || '助手正在处理…'),
-          h('div', { class: 'wd-aw-empty-s' }, '任务完成后会在这里出现成果卡，不用再点一次。'),
+          h('div', { class: 'wd-aw-empty-t', role: 'status' }, assistantV2BusyText() || tr('awsp.assistantIsWorking')),
+          h('div', { class: 'wd-aw-empty-s' }, tr('awsp.resultCardWillAppearHere')),
         ))
       }
       else if (!session) {
         body.push(h('div', { class: 'wd-aw-state wd-aw-state-empty' },
-          h('div', { class: 'wd-aw-empty-t' }, '从当前写作步骤开始'),
-          h('div', { class: 'wd-aw-empty-s' }, '新建会话会以当前位置为「本次对象」；切换视图不会换会话。'),
+          h('div', { class: 'wd-aw-empty-t' }, tr('awsp.startCurrentWritingStep')),
+          h('div', { class: 'wd-aw-empty-s' }, tr('awsp.newChatUsesCurrentLocation')),
           h('div', { class: 'wd-aw-state-actions' },
-            h('button', { class: 'wd-btn wd-btn-primary', type: 'button', dataset: { awNewFirst: '1' }, disabled: !!st.busy, onClick: () => assistantV2NewSession() }, ic('plus', 12), '新建会话'),
-            h('button', { class: 'wd-btn wd-btn-sm', type: 'button', onClick: () => { assistantV2State.open = false; render() } }, '先不用助手'),
+            h('button', { class: 'wd-btn wd-btn-primary', type: 'button', dataset: { awNewFirst: '1' }, disabled: !!st.busy, onClick: () => assistantV2NewSession() }, ic('plus', 12), tr('awsp.newChat2')),
+            h('button', { class: 'wd-btn wd-btn-sm', type: 'button', onClick: () => { assistantV2State.open = false; render() } }, tr('awsp.skipAssistant')),
           ),
         ))
       } else {
         const objectOptions = assistantV2ObjectOptions()
-        const objectSel = h('select', { class: 'wd-aw-select wd-aw-object-select', 'aria-label': '本次对象', title: '本次对象：决定助手回答时参照的写作范围', dataset: { awObjectSelect: '1' }, onChange: e => {
+        const objectSel = h('select', { class: 'wd-aw-select wd-aw-object-select', 'aria-label': tr('awsp.thisTurnSObject2'), title: tr('awsp.thisTurnSObjectWriting'), dataset: { awObjectSelect: '1' }, onChange: e => {
           const picked = objectOptions.find(o => o.value === e.currentTarget.value)
           if (picked) { assistantV2State.object = picked.object; assistantV2State.notice = ''; render(); if (typeof assistantV2PatchSessionObject === 'function') assistantV2PatchSessionObject(picked.object) }
         } })
@@ -61,12 +61,12 @@
         const followBtn = defObj && assistantV2ObjectValue(defObj) !== assistantV2ObjectValue(object)
           ? h('button', {
               class: 'wd-iconbtn wd-aw-object-follow', type: 'button', dataset: { awObjectFollow: '1' },
-              title: `用当前：把本次对象设为当前步骤的默认（${assistantV2ObjectLabel(defObj)}）`, 'aria-label': '用当前（把本次对象设为当前步骤的默认）',
+              title: tr('awsp.useCurrentObjectDefaultTitle', { label: assistantV2ObjectLabel(defObj) }), 'aria-label': tr('awsp.useCurrentSetThisTurn'),
               onClick: () => { assistantV2State.object = defObj; assistantV2State.notice = ''; render(); if (typeof assistantV2PatchSessionObject === 'function') assistantV2PatchSessionObject(defObj) },
             }, ic('check', 13))
           : null
         body.push(h('div', { class: 'wd-aw-object-bar' },
-          h('span', { class: 'wd-aw-kicker' }, '在写'),
+          h('span', { class: 'wd-aw-kicker' }, tr('awsp.writing')),
           objectSel,
           followBtn,
           h('span', { class: 'grow' }),
@@ -81,9 +81,9 @@
         if (refsRow) list.appendChild(refsRow)
         const msgs = Array.isArray(session.messages) ? session.messages : []
         if (!msgs.length) list.appendChild(h('div', { class: 'wd-aw-empty' },
-          h('div', { class: 'wd-aw-empty-t' }, '从这个对象开始'),
+          h('div', { class: 'wd-aw-empty-t' }, tr('awsp.startThisObject')),
           h('div', { class: 'wd-aw-suggests' }, ...assistantV2SuggestionButtons()),
-          h('div', { class: 'wd-aw-empty-hint' }, '先检索项目材料，只把采用的片段（最多 6 条）交给模型。'),
+          h('div', { class: 'wd-aw-empty-hint' }, tr('awsp.searchProjectMaterialsFirstSend')),
         ))
         let turnRefs = []
         for (const m of msgs) {
@@ -93,26 +93,26 @@
         }
         const arts = (ws.artifacts || []).filter(a => a.sessionId === session.id).sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')))
         if (arts.length) {
-          list.appendChild(h('div', { class: 'wd-aw-section-title' }, '成果', h('span', null, `${arts.length} 个`)))
+          list.appendChild(h('div', { class: 'wd-aw-section-title' }, tr('awsp.artifactFallback'), h('span', null, (tr('awsp.message', { v: (arts.length) })))))
           for (const a of arts) list.appendChild(assistantV2ArtifactCard(a))
         }
         if (st.busy === 'send' || st.busy === 'read') {
           list.appendChild(h('div', { class: 'wd-aw-msg is-assistant is-live', dataset: { awLiveMsg: '1' } },
-            h('div', { class: 'wd-aw-text wd-aw-md wd-aw-live-text', title: '正在生成回答' }, st.streamingText || '正在整理回答…'),
+            h('div', { class: 'wd-aw-text wd-aw-md wd-aw-live-text', title: tr('awsp.generatingAnswer') }, st.streamingText || tr('awsp.organizingAnswer')),
           ))
         }
         list.appendChild(h('button', {
           class: 'wd-aw-st-jump' + (st.liveStick === false ? ' is-on' : ''), type: 'button', dataset: { awJumpLatest: '1' },
-          title: st.busy === 'send' ? '回到正在生成的最新内容' : '回到最新一条回答', 'aria-label': '跳到最新',
+          title: st.busy === 'send' ? tr('awsp.backLatestContentBeingGenerated') : tr('awsp.backLatestAnswer'), 'aria-label': tr('awsp.jumpLatest'),
           onClick: () => assistantV2JumpToLatest(),
-        }, '跳到最新 ↓'))
+        }, tr('awsp.jumpLatest2')))
         body.push(list)
         if (assistantV2State.notice) body.push(h('div', { class: 'wd-aw-notice' }, assistantV2State.notice))
         if (assistantV2State.error) body.push(h('div', { class: 'wd-aw-error' }, assistantV2State.error))
         const input = h('textarea', {
-          class: 'wd-aw-input', rows: '2', placeholder: '问助手…（输入 @ 选来源）',
-          title: 'Enter 发送 · Shift+Enter 换行 · @ 选来源',
-          value: assistantV2State.draft || '', dataset: { awInput: '1' }, 'aria-label': '给助手的消息',
+          class: 'wd-aw-input', rows: '2', placeholder: tr('awsp.askAssistantTypePickSources'),
+          title: tr('awsp.enterSendShiftEnterNew'),
+          value: assistantV2State.draft || '', dataset: { awInput: '1' }, 'aria-label': tr('awsp.messageAssistant'),
           onInput: e => { assistantV2State.draft = e.currentTarget.value; assistantV2AutoGrowInput(e.currentTarget) },
           onKeyDown: e => {
             if (assistantV2AtKeyOpensPicker(e, assistantV2ActiveSession())) return
@@ -122,7 +122,7 @@
         const send = h('button', {
           class: 'wd-btn wd-btn-primary wd-aw-send', type: 'button', dataset: { awSend: '1' },
           disabled: !!(st.busy || assistantV2State.loading), onClick: () => assistantV2Send(),
-        }, st.busy ? (st.busy === 'prepare' ? '准备中…' : st.busy === 'send' ? '生成中…' : '处理中…') : '发送')
+        }, st.busy ? (st.busy === 'prepare' ? tr('awsp.preparing') : st.busy === 'send' ? tr('lib.detail.generating') : tr('awsp.working')) : tr('awsp.send'))
         body.push(h('div', { class: 'wd-aw-composer' },
           assistantAttachmentChipsNode(),
           input,
@@ -136,13 +136,13 @@
       }
       const overlayForm = !assistantV2DockedRail()
       const resizeHandle = overlayForm ? h('div', {
-        class: 'wd-aw-resize', role: 'separator', 'aria-orientation': 'vertical', 'aria-label': '拖动调整助手面板宽度',
-        title: '拖动调整宽度；双击恢复默认', tabindex: '0', dataset: { awResize: '1' },
+        class: 'wd-aw-resize', role: 'separator', 'aria-orientation': 'vertical', 'aria-label': tr('awsp.dragResizeAssistantPanel'),
+        title: tr('awsp.dragResizeDoubleClickReset'), tabindex: '0', dataset: { awResize: '1' },
         onPointerdown: e => startAiOverlayResize(e),
         onDblclick: () => { applyAiOverlayWidth(resizeHandle, ASSISTANT_PANE_LIMITS.def) },
         onKeydown: e => onAiOverlayHandleKey(e, resizeHandle),
       }) : null
-      const sheetProps = { class: 'wd-aw-sheet', role: 'dialog', 'aria-label': '助手工作区', 'aria-modal': 'false' }
+      const sheetProps = { class: 'wd-aw-sheet', role: 'dialog', 'aria-label': tr('awsp.assistantWorkspace'), 'aria-modal': 'false' }
       // 覆盖层宽度走 aiWidth 偏好（与停靠形态共用）；< 640px 时不写 inline 宽度，交给 CSS 的 100vw
       if (overlayForm && (aiOverlayEditable())) sheetProps.style = { width: aiOverlayWidthPx() + 'px' }
       return h('aside', sheetProps, resizeHandle, ...body)
@@ -186,21 +186,21 @@
       const msg = assistantV2RefMessage(session)
       const refs = msg ? msg.refs : []
       const included = refs.filter(r => r && r.included === true)
-      if (!included.length) { toast('本次回执没有已采用片段，不能保存证据表', 'warn'); return }
+      if (!included.length) { toast(tr('awsp.thisReceiptHasNoAdopted'), 'warn'); return }
       const msgs = session.messages || []
       const at = msgs.indexOf(msg)
       const qMsg = msgs.slice(0, at + 1).reverse().find(m => m && m.role === 'user' && String(m.content || '').trim())
-      const question = String(qMsg && qMsg.content || st.lastReceipt && st.lastReceipt.query || '未写问题的证据表').trim()
+      const question = String(qMsg && qMsg.content || st.lastReceipt && st.lastReceipt.query || tr('awsp.evidenceTableWithoutQuestions')).trim()
       const ok = await confirmDialog({
-        title: '保存证据表？',
-        message: `将把本次检索的 ${included.length} 条已采用片段保存为证据表。另有 ${refs.length - included.length} 条省略片段只记数量，不写成证据。\n\n「关系」先标为「待作者判断」；只新增成果卡，不会修改正文、大纲或材料。`,
-        confirmText: '保存证据表',
+        title: tr('awsp.saveEvidenceTable'),
+        message: tr('awsp.saveEvidenceConfirmMessage', { n: included.length, omitted: refs.length - included.length }),
+        confirmText: tr('awsp.saveEvidenceTable2'),
       })
       if (!ok || !sameProject()) return
       const receipt = st.lastReceipt && st.lastReceipt.query === question ? st.lastReceipt : null
       const rows = included.map((r, i) => ({
         id: `ev_${i + 1}`, claim: question, material: r.excerpt || '',
-        source: r.title || r.sourceId || '', locator: r.locator || '', relation: '待作者判断',
+        source: r.title || r.sourceId || '', locator: r.locator || '', relation: AI_EVIDENCE_DEFAULT_RELATION,
         sourceType: r.sourceType || '', sourceId: r.sourceId || '', chunkId: r.chunkId || '', excerptHash: r.excerptHash || '',
       }))
       st.busy = 'evidence'; st.error = ''; st.notice = ''
@@ -208,14 +208,11 @@
       try {
         const created = await createAssistantArtifactRequest(pid, {
             sessionId: session.id, type: 'evidence_table',
-            title: `证据表 · ${question.replace(/\s+/g, ' ').slice(0, 24)}`,
+            title: buildAssistantEvidenceTableArtifactTitle(question),
             payload: {
               kind: 'evidence_table', query: question, mode: 'keyword-v1',
               indexVersion: receipt ? receipt.indexVersion : '',
-              columns: [
-                { key: 'claim', label: '观点 / 问题' }, { key: 'material', label: '材料摘录' },
-                { key: 'source', label: '来源' }, { key: 'locator', label: '位置' }, { key: 'relation', label: '关系' },
-              ],
+              columns: buildAssistantEvidenceTableColumns(),
               rows, candidateCount: refs.length, omittedCount: refs.length - included.length,
               budget: receipt ? receipt.budget : null,
             },
@@ -224,11 +221,11 @@
         if (!sameProject()) return false
         st.workspace = created.workspace
         st.expandedArtifactId = created.artifact && created.artifact.id || ''
-        st.notice = `已保存证据表「${created.artifact && created.artifact.title || question.slice(0, 24)}」：${rows.length} 条采用；未写回正文或材料。`
+        st.notice = tr('awsp.evidenceSavedNotice', { title: (created.artifact && created.artifact.title) || question.slice(0, 24), n: rows.length })
       } catch (e) {
         if (!sameProject()) return false
         st.error = (e && e.message) || String(e)
-        toast('保存证据表失败：' + st.error, 'err')
+        toast(tr('awsp.failedSaveEvidenceTable') + st.error, 'err')
       } finally {
         if (sameProject() && st.busy === 'evidence') {
           st.busy = ''
@@ -271,13 +268,13 @@
         render()
         return true
       } catch (e) {
-        if (S.data.project && S.data.project.id === pid && st.projectId === pid) toast('保存钉住参考失败：' + ((e && e.message) || String(e)), 'err')
+        if (S.data.project && S.data.project.id === pid && st.projectId === pid) toast(tr('awsp.failedSavePinnedReferences') + ((e && e.message) || String(e)), 'err')
         return false
       }
     }
 
     async function assistantV2AddPins(session, refs) {
-      if (!session) { toast('先发一个问题或新建会话，再钉住参考', 'warn'); return false }
+      if (!session) { toast(tr('awsp.sendQuestionStartChatFirst'), 'warn'); return false }
       const cur = assistantV2PinList(session).slice()
       const seen = new Set(cur.map(assistantV2PinKey))
       let added = 0
@@ -293,11 +290,11 @@
         added += 1
       }
       if (!added) {
-        toast(full ? `每个会话最多钉住 ${ASSISTANT_V2_PINS_LIMIT} 条参考` : '所选参考已在钉住列表里', 'warn')
+        toast(full ? tr('awsp.pinLimitToast', { max: ASSISTANT_V2_PINS_LIMIT }) : tr('awsp.selectedReferenceIsAlreadyPinned'), 'warn')
         return false
       }
       const ok = await assistantV2SavePins(session, cur)
-      if (ok) toast(full ? `已钉住 ${added} 条（已达上限 ${ASSISTANT_V2_PINS_LIMIT} 条，其余未加入）` : `已钉住 ${added} 条参考：之后每轮优先送入`)
+      if (ok) toast(full ? tr('awsp.pinnedPartialToast', { added, max: ASSISTANT_V2_PINS_LIMIT }) : tr('awsp.pinnedAllToast', { added }))
       return ok
     }
 
@@ -305,7 +302,7 @@
       if (!session) return false
       const next = assistantV2PinList(session).filter(p => assistantV2PinKey(p) !== assistantV2PinKey(pin))
       const ok = await assistantV2SavePins(session, next)
-      if (ok) toast('已移除钉住参考：下一轮不再优先送入')
+      if (ok) toast(tr('awsp.removedPinnedReferenceItWill'))
       return ok
     }
 
@@ -313,26 +310,26 @@
     function assistantV2PinBox(session) {
       const pins = assistantV2PinList(session)
       const addBtn = h('button', {
-        class: 'wd-aw-mini-btn', type: 'button', dataset: { awPinAdd: '1' }, title: '挑选要长期参考的材料',
+        class: 'wd-aw-mini-btn', type: 'button', dataset: { awPinAdd: '1' }, title: tr('awsp.pickMaterialsLongTermReference'),
         onClick: () => assistantV2OpenPinPicker(),
-      }, '＋ 添加参考')
+      }, tr('awsp.addReference'))
       const box = h('div', { class: 'wd-aw-pinbox', dataset: { awPins: '1' } },
         h('div', { class: 'wd-aw-pinbox-head' },
-          h('span', { class: 'wd-aw-sec-h' }, `钉住（${pins.length}/${ASSISTANT_V2_PINS_LIMIT}）`),
+          h('span', { class: 'wd-aw-sec-h' }, tr('awsp.pinnedHeaderCount', { n: pins.length, max: ASSISTANT_V2_PINS_LIMIT })),
           addBtn,
         ),
       )
       if (!pins.length) {
-        box.appendChild(h('div', { class: 'wd-aw-ref-hint' }, '还没有钉住参考；钉住的材料每轮都会优先送入模型。'))
+        box.appendChild(h('div', { class: 'wd-aw-ref-hint' }, tr('awsp.noPinnedReferencesYetPinned')))
         return box
       }
       box.appendChild(h('div', { class: 'wd-aw-pinlist' }, ...pins.map(p => h('div', { class: 'wd-aw-pinrow', dataset: { awPin: `${p.sourceType}|${p.sourceId}|${p.locator || ''}` } },
-        h('span', { class: 'wd-aw-ref-kind' }, ASSISTANT_V2_REF_LABELS[p.sourceType] || p.sourceType || '来源'),
-        h('span', { class: 'wd-aw-pin-title' }, String(p.title || p.sourceId || '未命名') + (p.locator ? ` · ${p.locator}` : '')),
+        h('span', { class: 'wd-aw-ref-kind' }, assistantV2RefKindLabel(p.sourceType)),
+        h('span', { class: 'wd-aw-pin-title' }, tr('settings.message', { part: (String(p.title || p.sourceId || tr('export.untitled')) + (p.locator ? ` · ${p.locator}` : '')) })),
         h('button', {
-          class: 'wd-aw-ref-locate', type: 'button', dataset: { awPinRemove: `${p.sourceType}|${p.sourceId}|${p.locator || ''}` }, title: '移除后下一轮起不再优先送入',
+          class: 'wd-aw-ref-locate', type: 'button', dataset: { awPinRemove: `${p.sourceType}|${p.sourceId}|${p.locator || ''}` }, title: tr('awsp.afterRemovalItWillNot'),
           onClick: e => { if (e && e.stopPropagation) e.stopPropagation(); assistantV2RemovePin(session, p) },
-        }, '移除'),
+        }, tr('awsp.remove')),
       ))))
       return box
     }
@@ -345,7 +342,7 @@
         const key = `${type}|${id}`
         if (!id || seen.has(key)) return
         seen.add(key)
-        out.push({ sourceType: type, sourceId: String(id), title: String(title || '未命名'), locator: '', hint: hint || '' })
+        out.push({ sourceType: type, sourceId: String(id), title: String(title || tr('export.untitled')), locator: '', hint: hint || '' })
       }
       const nodes = S.data.outline || []
       const flat = flattenOutline(nodes)
@@ -354,16 +351,16 @@
       for (const item of flat) {
         const node = item && item.node
         if (!node || !node.id) continue
-        if (String(node.draft || '').trim()) push('chapter', node.id, titleOf('chapter', node.id, node.title || '未命名章节'), '章节正文')
-        if (String(node.plan || '').trim() || (node.planDoc && node.planDoc.type === 'doc')) push('plan', node.id, '规划 · ' + titleOf('plan', node.id, node.title || '未命名章节'), '章节规划')
+        if (String(node.draft || '').trim()) push('chapter', node.id, titleOf('chapter', node.id, node.title || tr('lib.material.untitledSection')), tr('awsp.readKindChapter'))
+        if (String(node.plan || '').trim() || (node.planDoc && node.planDoc.type === 'doc')) push('plan', node.id, tr('awsp.plan') + titleOf('plan', node.id, node.title || tr('lib.material.untitledSection')), tr('awsp.readKindPlan'))
       }
       for (const n of (S.data.notes || [])) {
         if (!n || !n.id || !assistantSourceNoteEligible(n)) continue
-        push('note', n.id, titleOf('note', n.id, n.title || '未命名笔记'), n.kind === 'zotero-annotations' ? '文献批注' : '笔记')
+        push('note', n.id, titleOf('note', n.id, n.title || tr('outline.untitledNote')), n.kind === 'zotero-annotations' ? tr('lib.material.referenceAnnotations') : tr('lib.import.notes'))
       }
       for (const r of (S.data.refs || [])) {
         if (!r || !r.key || r.status === 'missing') continue
-        push('ref', r.key, titleOf('ref', r.key, r.title || '未命名文献'), '文献')
+        push('ref', r.key, titleOf('ref', r.key, r.title || tr('lib.material.untitledReference')), tr('lib.material.references'))
       }
       return out
     }
@@ -371,11 +368,11 @@
     function assistantV2OpenPinPicker() {
       if (!S.data.project) return
       const session = assistantV2ActiveSession()
-      if (!session) { toast('先发一个问题或新建会话，再钉住参考', 'warn'); return }
+      if (!session) { toast(tr('awsp.sendQuestionStartChatFirst'), 'warn'); return }
       const existing = new Set(assistantV2PinList(session).map(assistantV2PinKey))
       const room = Math.max(0, ASSISTANT_V2_PINS_LIMIT - existing.size)
       const all = assistantV2PinCandidates()
-      const qIn = h('input', { class: 'wd-input', type: 'search', placeholder: '搜索章节 / 笔记 / 文献标题…', dataset: { awPinSearch: '1' }, 'aria-label': '搜索要钉住的参考' })
+      const qIn = h('input', { class: 'wd-input', type: 'search', placeholder: tr('awsp.searchSectionNoteReferenceTitle'), dataset: { awPinSearch: '1' }, 'aria-label': tr('awsp.searchReferencesPin') })
       const listBox = h('div', { class: 'wd-aw-pinpicker-list', dataset: { awPinList: '1' } })
       const picked = new Map()
       const paint = () => {
@@ -392,24 +389,24 @@
           return h('label', { class: 'wd-aw-pinpick-row' }, ck,
             h('span', { class: 'wd-aw-ref-kind' }, x.hint),
             h('span', { class: 'wd-aw-pinpick-title' }, x.title))
-        }) : [h('div', { class: 'wd-aw-muted' }, q ? '没有匹配的可钉住材料' : '项目里还没有可钉住的材料')]))
+        }) : [h('div', { class: 'wd-aw-muted' }, q ? tr('awsp.noMatchingPinAbleMaterials') : tr('awsp.noPinAbleMaterialsProject'))]))
       }
       qIn.addEventListener('input', paint)
       paint()
       const saveBtn = h('button', { class: 'wd-btn wd-btn-primary', type: 'button', dataset: { awPinSave: '1' }, onClick: async () => {
         const refs = [...picked.values()]
-        if (!refs.length) { toast('先勾选要钉住的参考', 'warn'); return }
+        if (!refs.length) { toast(tr('awsp.firstSelectReferencesPin'), 'warn'); return }
         saveBtn.disabled = true
         const ok = await assistantV2AddPins(session, refs)
         saveBtn.disabled = false
         if (ok) closeModal()
-      } }, '钉住所选')
+      } }, tr('awsp.pinSelected'))
       showModal({
-        title: '添加钉住参考', width: 640,
+        title: tr('awsp.addPinnedReference'), width: 640,
         content: h('div', { class: 'wd-aw-memory-dialog' },
-          h('div', { class: 'wd-data-sub' }, `钉住的参考每轮优先送入模型；已钉 ${existing.size} 条，还可添加 ${room} 条。`),
+          h('div', { class: 'wd-data-sub' }, tr('awsp.pinDialogIntro', { pinned: existing.size, room })),
           qIn, listBox),
-        footer: [h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '取消'), saveBtn],
+        footer: [h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, tr('common.cancel')), saveBtn],
       })
     }
 
@@ -427,12 +424,14 @@
       const expanded = !!assistantV2State.refsOpen
       const pinCount = included.filter(r => r && r.origin === 'pin').length
       const main = refs.length
-        ? `已读 ${included.length} 段 · ${chars} 字${pinCount ? ` · 钉住 ${pinCount}` : ''}${omitted ? ` · 省略 ${omitted}` : ''}`
-        : '本次未命中 · 0 条'
+        ? tr('awsp.readRefsSummaryBase', { n: included.length, chars })
+          + (pinCount ? tr('awsp.readRefsPinnedSuffix', { n: pinCount }) : '')
+          + (omitted ? tr('awsp.readRefsOmittedSuffix', { n: omitted }) : '')
+        : tr('awsp.noHitsThisTimeItems')
       const row = h('div', { class: 'wd-aw-refrow' + (expanded ? ' is-open' : ''), dataset: { awRefs: '1' } },
         h('button', {
           class: 'wd-aw-refrow-toggle', type: 'button', dataset: { awRefsToggle: '1' }, 'aria-expanded': expanded ? 'true' : 'false',
-          title: '本次模型使用的参考来源',
+          title: tr('awsp.referenceSourcesUsedModelThis'),
           onClick: () => { assistantV2State.refsOpen = !assistantV2State.refsOpen; render() },
         },
           h('span', { class: 'wd-aw-refrow-main' }, main),
@@ -446,14 +445,14 @@
         const citeNos = assistantV2RefCiteNumbers(refs)
         panel.appendChild(h('div', { class: 'wd-aw-ref-list' }, ...refs.map((r, i) => assistantV2RefNode(r, citeNos[i]))))
         panel.appendChild(h('div', { class: 'wd-aw-ref-actions' },
-          h('span', { class: 'wd-aw-ref-hint' }, '标「未发送」的候选未进入模型。'),
+          h('span', { class: 'wd-aw-ref-hint' }, tr('awsp.candidatesMarkedNotSentDid')),
           included.length ? h('button', {
             class: 'wd-aw-evidence-btn', type: 'button', dataset: { awEvidence: '1' }, disabled: !!assistantV2State.busy,
             onClick: e => { try { e.preventDefault(); e.stopPropagation() } catch { /* ignore */ } assistantV2SaveEvidenceTable() },
-          }, '存为证据表') : null,
+          }, tr('awsp.saveTable')) : null,
         ))
       } else {
-        panel.appendChild(h('div', { class: 'wd-aw-ref-hint' }, '本地未命中材料，未调用模型，也不会凑答案。'))
+        panel.appendChild(h('div', { class: 'wd-aw-ref-hint' }, tr('awsp.noLocalMatchesModelNot')))
       }
       row.appendChild(panel)
       return row

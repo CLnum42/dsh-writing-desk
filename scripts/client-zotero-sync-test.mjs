@@ -5,13 +5,14 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { trZh } from './i18n-zh-test-util.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const fileSrc = fs.readFileSync(path.join(root, 'src', 'client', '19p-zotero-sync.js'), 'utf8')
 const factory = new Function(
   'S', 'h', 'ic', 'showModal', 'closeModal', 'topModal', 'toast', 'refreshChapterView',
   'setNotesData', 'fetchNotesSummaryRequest', 'applyZoteroSyncRequest', 'checkZoteroSyncRequest',
-  'resolveZoteroSyncNoteRequest', 'colorSwatch', 'colorLabel',
+  'resolveZoteroSyncNoteRequest', 'colorSwatch', 'colorLabel', 'tr',
   `${fileSrc}\nreturn { openZoteroSyncModal }`,
 )
 
@@ -126,6 +127,7 @@ function makeHarnessWithPendingApply(opts = {}) {
     },
     () => '',
     v => String(v),
+    trZh,
   )
   return { S, api, calls, modal: () => modalOpts }
 }

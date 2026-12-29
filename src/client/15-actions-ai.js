@@ -1,17 +1,14 @@
     /* ───────────────────────── actions: AI generate / continue / revise / polish ───────────────────────── */
 
     /** 选区浮条的 AI 改写预设：只改默认指令，结果仍然走同一个修订接口和预览面板。 */
-    const AI_REVISE_PRESETS = {
-      academic: { label: '更学术', instruction: '在不改变原意、事实和引用标记的前提下，使表达更符合学术书面语，删去口语化、空泛和重复的措辞。' },
-      concise: { label: '压缩', instruction: '在不改变原意、事实和引用标记的前提下，压缩冗余表达，使文字更简洁（约减少 20%–30% 字数）。' },
-      expand: { label: '扩写', instruction: '在不改变原意、不编造事实或文献的前提下，补充必要的解释、限定或过渡，使论证更充分（适度扩写，避免注水）。' },
-      argue: { label: '加强论证', instruction: '在不改变原意、事实和引用标记的前提下，加强论证：明确论断与理由 / 证据之间的关系，补足必要的推理衔接，不编造材料。' },
-      flow: { label: '改善衔接', instruction: '在不改变原意、事实和引用标记的前提下，改善句子与段落之间的衔接，去除重复和生硬过渡。' },
+    const AI_REVISE_PRESET_LABEL_KEYS = {
+      academic: 'aiw.presetAcademic', concise: 'aiw.presetConcise', expand: 'aiw.actExpand',
+      argue: 'aiw.presetArgue', flow: 'aiw.presetFlow',
     }
 
     function aiModelLabel() {
       const m = S.ui.model
-      if (!m || !m.model) return '未选择模型'
+      if (!m || !m.model) return tr('ai.noModelSelected')
       const hit = (S.data.models || []).find(x => x && x.provider === m.provider && x.model === m.model)
       return (hit && (hit.name || hit.model)) || m.model
     }
@@ -83,9 +80,9 @@
       if (p && p.kind === 'revise') {
         const old = countWords(p.selection || '')
         const delta = next - old
-        return `${old} → ${next} 字（${delta > 0 ? '+' : ''}${delta}）`
+        return tr('ai.wordsDeltaCount', { old, next, delta: (delta > 0 ? '+' : '') + delta })
       }
-      return `${next} 字`
+      return tr('ai.wordsCountLabel', { n: next })
     }
 
     /** 把服务端 start 事件里的 scope 或修订上下文整理成预览面板可展示的「本次参考」。 */
@@ -93,31 +90,32 @@
       const m = p && p.context
       if (!m) return null
       const model = p.modelLabel || aiModelLabel()
+      const chapterTitle = p.chapterTitle || tr('lib.material.untitledSection')
       const lines = []
       if (m.kind === 'revise') {
-        lines.push(`章节：${p.chapterTitle || '未命名章节'}`)
-        lines.push(`选段：${m.selectionChars || 0} 字；前文 ${m.contextBeforeChars || 0} 字、后文 ${m.contextAfterChars || 0} 字`)
-        lines.push(`模型：${model}`)
-        return { summary: `选段 ${m.selectionChars || 0} 字 · 前文 ${m.contextBeforeChars || 0} 字 / 后文 ${m.contextAfterChars || 0} 字 · 模型 ${model}`, lines }
+        lines.push(tr('ai.fieldChapterLabel', { title: chapterTitle }))
+        lines.push(tr('ai.fieldSelectionScopeLabel', { sel: m.selectionChars || 0, before: m.contextBeforeChars || 0, after: m.contextAfterChars || 0 }))
+        lines.push(tr('ai.fieldModelLabel', { model }))
+        return { summary: tr('ai.revSummaryLabel', { sel: m.selectionChars || 0, before: m.contextBeforeChars || 0, after: m.contextAfterChars || 0, model }), lines }
       }
       const bits = []
-      if (m.planIncluded) bits.push('本节规划 ✓')
-      if (m.outlineIncluded) bits.push('作者提纲 ✓')
-      if (m.lengthHint) bits.push(`约 ${m.lengthHint} 字`)
-      if (m.requirementIncluded) bits.push(m.inheritedRequirement ? '写作要求（继承）✓' : '写作要求 ✓')
-      if (m.prevTailIncluded) bits.push('前一节结尾 ✓')
-      bits.push(`关联笔记 ${m.notesSent || 0}/${m.notesTotal || 0}${m.notesTitledOnly ? `（${m.notesTitledOnly} 条仅标题）` : ''}`)
-      bits.push(`可用文献 ${m.refsTotal || 0} 篇`)
-      bits.push(`模型 ${model}`)
-      lines.push(`章节：${p.chapterTitle || '未命名章节'}`)
-      lines.push(`本节规划：${m.planIncluded ? '已带入' : '未填写（未带入）'}`)
-      if (m.outlineIncluded) lines.push(`作者确认的段落提纲：已带入（${m.outlineChars || 0} 字）`)
-      if (m.lengthHint) lines.push(`篇幅要求：约 ${m.lengthHint} 字`)
-      lines.push(`写作要求：${m.requirementIncluded ? (m.inheritedRequirement ? '继承自上级要求' : '已填写') : '未填写'}`)
-      lines.push(`上一部分结尾：${m.prevTailIncluded ? '已带入（仅作衔接参考）' : '无'}`)
-      lines.push(`关联笔记：送入 ${m.notesSent || 0}/${m.notesTotal || 0} 条${m.notesTitledOnly ? `；因篇幅预算另有 ${m.notesTitledOnly} 条仅列标题` : ''}`)
-      lines.push(`可用文献：${m.refsTotal || 0} 篇${m.refsRestricted ? `（本章指定范围；项目池内共 ${m.refsPoolTotal || 0} 篇）` : ''}`)
-      lines.push(`模型：${model}`)
+      if (m.planIncluded) bits.push(tr('ai.sectionPlan'))
+      if (m.outlineIncluded) bits.push(tr('ai.authorOutline'))
+      if (m.lengthHint) bits.push(tr('ai.briefLengthHint', { n: m.lengthHint }))
+      if (m.requirementIncluded) bits.push(m.inheritedRequirement ? tr('ai.writingBriefInherited') : tr('ai.writingBrief'))
+      if (m.prevTailIncluded) bits.push(tr('ai.endPreviousSection'))
+      bits.push(tr('ai.linkedNotesChip', { sent: m.notesSent || 0, total: m.notesTotal || 0, suffix: m.notesTitledOnly ? tr('ai.titledOnlyParen', { n: m.notesTitledOnly }) : '' }))
+      bits.push(tr('ai.refsAvailableChip', { n: m.refsTotal || 0 }))
+      bits.push(tr('ai.fieldModelLabel', { model }))
+      lines.push(tr('ai.fieldChapterLabel', { title: chapterTitle }))
+      lines.push(tr('ai.fieldPlanIncluded', { state: m.planIncluded ? tr('ai.stateIncluded') : tr('ai.stateNotFilledIncluded') }))
+      if (m.outlineIncluded) lines.push(tr('ai.fieldOutlineIncluded', { chars: m.outlineChars || 0 }))
+      if (m.lengthHint) lines.push(tr('ai.fieldLengthHint', { n: m.lengthHint }))
+      lines.push(tr('ai.fieldRequirementState', { state: m.requirementIncluded ? (m.inheritedRequirement ? tr('ai.stateInheritedFromParent') : tr('ai.stateFilled')) : tr('ai.stateNotFilled') }))
+      lines.push(tr('ai.fieldPrevTailIncluded', { state: m.prevTailIncluded ? tr('ai.statePrevTailIncluded') : tr('ai.noPrevTailShort') }))
+      lines.push(tr('ai.fieldNotesSentDetail', { sent: m.notesSent || 0, total: m.notesTotal || 0, suffix: m.notesTitledOnly ? tr('ai.titledOnlySemiSuffix', { n: m.notesTitledOnly }) : '' }))
+      lines.push(tr('ai.fieldRefsDetail', { n: m.refsTotal || 0, suffix: m.refsRestricted ? tr('ai.refsPoolScopeSuffix', { total: m.refsPoolTotal || 0 }) : '' }))
+      lines.push(tr('ai.fieldModelLabel', { model }))
       return { summary: bits.join(' · '), lines }
     }
 
@@ -209,9 +207,9 @@
 
     function previewLabel(p) {
       if (!p) return ''
-      if (p.kind === 'generate') return p.mode === 'continue' ? 'AI 续写' : 'AI 生成初稿'
+      if (p.kind === 'generate') return p.mode === 'continue' ? tr('ai.continuation') : tr('ai.draftGeneration')
       if (p.presetLabel) return `AI ${p.presetLabel}`
-      return p.mode === 'polish' ? 'AI 润色' : 'AI 修订'
+      return p.mode === 'polish' ? tr('ai.aiPolish') : tr('rich.aiRevision')
     }
 
     /**
@@ -257,14 +255,14 @@
 
     async function startGenerate(chapterId, opts = {}) {
       if (!S.data.project || !requireModel()) return null
-      if (S.transient.preview && S.transient.preview.streaming) { toast('已有生成任务正在进行，请稍候或先停止', 'warn'); return null }
+      if (S.transient.preview && S.transient.preview.streaming) { toast(tr('ai.generationTaskIsAlreadyRunning'), 'warn'); return null }
       const hit = findChapter(S.data.outline, chapterId)
       if (!hit) return null
       const mode = opts.mode === 'continue' ? 'continue' : 'draft'
       const hasDraft = String(hit.node.draft || '').trim().length > 0
-      if (mode === 'continue' && !hasDraft) { toast('本章还没有正文，续写需要先有内容；可以先「生成初稿」', 'warn'); return null }
+      if (mode === 'continue' && !hasDraft) { toast(tr('ai.thisSectionHasNoBody'), 'warn'); return null }
       if (mode === 'draft' && hasDraft && !opts.regenerate) {
-        const ok = await confirmDialog({ title: 'AI 重写本章', message: `本章已有 ${chapterWords(hit.node)} 字草稿。\n生成的内容会先显示在预览区，不会直接覆盖现有草稿；确认后可以选择「替换本章 / 插入到光标 / 追加到末尾 / 另存为新章节」。`, confirmText: '开始生成' })
+        const ok = await confirmDialog({ title: tr('ai.aiRewriteThisSection'), message: tr('ai.overwriteChapterDraftConfirmMsg', { words: chapterWords(hit.node) }), confirmText: tr('ai.startGenerating') })
         if (!ok) return null
       }
       const prev = opts.regenerate ? snapshotPrev(S.transient.preview) : null
@@ -298,7 +296,7 @@
           } else if (evt.type === 'done') {
             p.final = evt
           } else if (evt.type === 'error') {
-            throw new Error(evt.message || '模型生成失败')
+            throw new Error(evt.message || tr('ai.modelGenerationFailed'))
           }
         })
         if (!isCurrent()) return null
@@ -338,17 +336,16 @@
     /** mode: 'revise'（按修改要求改写选段）| 'polish'（默认润色指令，不需要要求）。opts.instruction 优先，其次 opts.preset，再其次本章在 ✦ AI 浮层里填的要求。 */
     async function reviseSelection(mode = 'revise', opts = {}) {
       if (!S.data.project || !requireModel()) return
-      if (S.transient.preview && S.transient.preview.streaming) { toast('请等待当前生成完成', 'warn'); return }
+      if (S.transient.preview && S.transient.preview.streaming) { toast(tr('ai.waitGenerationFinish'), 'warn'); return }
       const sel = opts.sel || S.transient.sel
       if (!sel || sel.chapterId !== S.ui.selectedChapterId || !sel.text || !sel.text.trim()) {
-        toast('请先在草稿中选中要修改的文字', 'warn')
+        toast(tr('ai.selectTextEditDraftFirst'), 'warn')
         return
       }
-      const presetKey = opts.preset && AI_REVISE_PRESETS[opts.preset] ? opts.preset : ''
-      const preset = presetKey ? AI_REVISE_PRESETS[presetKey] : null
+      const presetKey = opts.preset && AI_REVISE_PRESET_INSTRUCTIONS[opts.preset] ? opts.preset : ''
       const fallbackInstruction = getAiInstructionForChapter(sel.chapterId)
       const instruction = mode === 'polish' ? ''
-        : String(opts.instruction !== undefined ? opts.instruction : (preset ? preset.instruction : fallbackInstruction)).trim()
+        : String(opts.instruction !== undefined ? opts.instruction : (presetKey ? AI_REVISE_PRESET_INSTRUCTIONS[presetKey] : fallbackInstruction)).trim()
       if (mode !== 'polish' && !instruction) {
         // 没有修改要求：就地弹出输入框（工具条内），不再提示去填一个可能根本不存在的「AI 指示」框
         openRevisePrompt(sel)
@@ -364,7 +361,7 @@
         kind: 'revise', mode, chapterId: sel.chapterId, chapterTitle: hit.node.title,
         streaming: true, error: null, text: '',
         selection: sel.text, start: sel.start, end: sel.end, draftAtRequest: sel.draft, instruction, prev, showPrev: false, final: null,
-        preset: presetKey, presetLabel: preset ? preset.label : '',
+        preset: presetKey, presetLabel: presetKey ? tr(AI_REVISE_PRESET_LABEL_KEYS[presetKey]) : '',
         context: { kind: 'revise', selectionChars: sel.text.length, contextBeforeChars: contextBefore.length, contextAfterChars: contextAfter.length },
         modelLabel: aiModelLabel(), diffView: 'inline',
       }
@@ -390,7 +387,7 @@
           } else if (evt.type === 'done') {
             p.final = evt
           } else if (evt.type === 'error') {
-            throw new Error(evt.message || '模型修订失败')
+            throw new Error(evt.message || tr('ai.modelRevisionFailed'))
           }
         })
         if (!isCurrent()) return
@@ -435,12 +432,12 @@
       const text = p.showPrev && p.prev ? p.prev.text : p.text
       if (!text) return
       const hit = findChapter(S.data.outline, p.chapterId)
-      if (!hit) { toast('章节已不存在', 'err'); S.transient.preview = null; refreshRegions(['center']); return }
+      if (!hit) { toast(tr('ai.sectionNoLongerExists'), 'err'); S.transient.preview = null; refreshRegions(['center']); return }
       const node = hit.node
       const isRevise = p.kind === 'revise'
       const staleSel = previewSelectionStale(p)
       if (isRevise && how === 'replace' && staleSel) {
-        toast('原选段已变化，不能直接替换；请改用插入、追加或另存。', 'warn')
+        toast(tr('ai.originalSelectionChangedCannotBe'), 'warn')
         return
       }
       // 同步上锁：flushSave / 引用确认 / 快照 POST 期间按钮仍可点，双击不能应用两次
@@ -450,12 +447,12 @@
         const delta = citationDeltaStats(p.selection, text, p.chapterId)
         if (delta.lost.length || delta.unknown.length) {
           const parts = []
-          if (delta.lost.length) parts.push(`丢失引用：${delta.lost.join('、')}`)
-          if (delta.unknown.length) parts.push(`出现不可用或不在本章范围的引用：${delta.unknown.join('、')}`)
+          if (delta.lost.length) parts.push(tr('ai.citationLostLine', { keys: delta.lost.join(tr('lib.ref.listSep')) }))
+          if (delta.unknown.length) parts.push(tr('ai.citationUnknownLine', { keys: delta.unknown.join(tr('lib.ref.listSep')) }))
           const ok = await confirmDialog({
-            title: '引用变化确认',
-            message: `这次修改会改变引用标记：\n${parts.join('\n')}\n\n确认仍要应用吗？可以先去预览里检查，或重新生成。`,
-            confirmText: '仍然应用', cancelText: '返回检查', danger: true,
+            title: tr('ai.confirmCitationChanges'),
+            message: tr('ai.citationChangeConfirmMsg', { parts: parts.join('\n') }),
+            confirmText: tr('ai.applyAnyway'), cancelText: tr('ai.backChecks'), danger: true,
           })
           if (!ok) return
         }
@@ -466,7 +463,7 @@
       try {
         // 等 flushSave / 引用确认期间，章节可能已被恢复、导入替换或换了项目：节点必须是当前大纲里的同一个对象
         const hitBefore = findChapter(S.data.outline, sourceChapterId)
-        if (!hitBefore || hitBefore.node !== node || !S.data.project) { toast('章节已发生变化，请重新生成预览后再应用', 'warn'); return }
+        if (!hitBefore || hitBefore.node !== node || !S.data.project) { toast(tr('ai.sectionHasChangedRegeneratePreview'), 'warn'); return }
         const hadContent = String(node.draft || '').trim().length > 0
         // 统一快照：所有应用方式写前都先留一份版本（空章首次写入也留，保证提示条始终能撤销）
         // 快照失败即中止写入——宁可让用户重试，也不能交出没有回退路径的正文
@@ -477,17 +474,17 @@
           S.data.versions = r.versions || S.data.versions
           snapshotId = (r.version && r.version.id) || null
         } catch (e) {
-          toast('未能保存历史版本，已取消写入：' + (e && e.message ? e.message : String(e)), 'err')
+          toast(tr('ai.couldNotSaveHistoricalVersion') + (e && e.message ? e.message : String(e)), 'err')
           return
         }
-        if (!snapshotId) { toast('未能保存历史版本，已取消写入', 'err'); return }
+        if (!snapshotId) { toast(tr('ai.couldNotSaveHistoricalVersion2'), 'err'); return }
         // 快照请求在途时用户可能继续输入，或大纲被别的操作换掉：写入前一刻重新定位节点并重新采样最新正文
         const hitNow = findChapter(S.data.outline, sourceChapterId)
-        if (!hitNow || hitNow.node !== node || !S.data.project) { toast('应用前章节已发生变化，未写入；请重新生成预览后再应用', 'warn'); return }
+        if (!hitNow || hitNow.node !== node || !S.data.project) { toast(tr('ai.sectionChangedBeforeApplyingNothing'), 'warn'); return }
         const cur = String(node.draft || '')
-        const undoToast = () => ({ duration: 9000, action: { label: '撤销', onClick: () => { undoAiApply(snapshotId, sourceChapterId, undoRevision) } } })
+        const undoToast = () => ({ duration: 9000, action: { label: tr('common.undo'), onClick: () => { undoAiApply(snapshotId, sourceChapterId, undoRevision) } } })
         if (how === 'newChapter') {
-          const suffix = isRevise ? '修订稿' : p.mode === 'continue' ? '续写' : 'AI 稿'
+          const suffix = isRevise ? tr('ai.revisedDraft') : p.mode === 'continue' ? tr('ai.continue') : tr('ai.aiDraft')
           const created = newChapter(`${node.title}（${suffix}）`)
           aiWriteChapterDraft(created, text)
           hitNow.siblings.splice(hitNow.index + 1, 0, created)
@@ -499,7 +496,7 @@
           refreshChapterView()
           refreshRichCitationsInDom()
           try { syncRichToolbarForChapter(created.id) } catch { /* ignore */ }
-          toast(`已另存为新章节「${created.title}」`, '', undoToast())
+          toast(tr('ai.savedAsNewChapterToast', { title: created.title }), '', undoToast())
           return
         }
         if (how === 'append') {
@@ -535,7 +532,7 @@
               const i = cur.indexOf(p.selection)
               if (i >= 0) next = cur.slice(0, i) + text + cur.slice(i + p.selection.length)
             }
-            if (next === null) { toast('原选段已变化，无法定位替换位置；可改用「插入到光标」或「追加到末尾」', 'err'); return }
+            if (next === null) { toast(tr('ai.originalSelectionChangedReplacementLocation'), 'err'); return }
             aiWriteChapterDraft(node, next)
           } else {
             aiWriteChapterDraft(node, text)
@@ -548,14 +545,14 @@
         refreshChapterView()
         refreshRichCitationsInDom()
         try { S.transient.activeRichBodyId = node.id; syncRichToolbarForChapter(node.id) } catch { /* ignore */ }
-        toast(how === 'append' ? '已追加到本章末尾'
-          : how === 'insert' ? '已插入到光标处'
-            : how === 'replaceBlock' ? '已替换这一段'
-              : isRevise ? '已应用修订（修改前状态已保存为历史版本）'
-                : hadContent ? '已替换本章草稿（原草稿已保存为历史版本）'
-                  : '已写入本章草稿（写入前状态已保存为历史版本，可撤销）', '', undoToast())
+        toast(how === 'append' ? tr('ai.appendedEndThisSection')
+          : how === 'insert' ? tr('ai.insertedCursor')
+            : how === 'replaceBlock' ? tr('ai.replacedThisPassage')
+              : isRevise ? tr('ai.revisionAppliedPreChangeState')
+                : hadContent ? tr('ai.replacedThisSectionSDraft')
+                  : tr('ai.insertedIntoThisSectionS'), '', undoToast())
       } catch (e) {
-        toast('应用失败：' + e.message, 'err')
+        toast(tr('ai.applyFailed') + e.message, 'err')
       }
       } finally { p._applying = false }
     }

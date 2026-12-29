@@ -236,7 +236,7 @@
     }
 
     function statusTip(st) {
-      return st.label + '：' + (STATUS_TIP[st.key] || '')
+      return String(tr(st.label)) + (isEnglish() ? ': ' : '：') + String(tr(STATUS_TIP[st.key] || ''))
     }
 
     /** 章节状态点（8px 圆点）：空白 = 空心灰环、草稿 = 灰蓝、接近目标 = 蓝、定稿 = 绿。 */
@@ -245,7 +245,7 @@
       return h('span', {
         class: 'wd-dot wd-dot-' + st.key + (extraClass ? ' ' + extraClass : ''),
         title: statusTip(st),
-        'aria-label': st.label,
+        'aria-label': String(tr(st.label)),
       })
     }
 

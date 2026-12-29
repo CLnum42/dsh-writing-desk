@@ -106,13 +106,13 @@
       return h('button', {
         class: 'wd-lint-row' + (compact ? ' is-compact' : ''), type: 'button',
         dataset: { chapterId: issue.chapterId || '', lintCategory: issue.category || '' },
-        title: `${chap ? '跳到「' + chap + '」：' : ''}${issue.problem}${issue.suggestion ? '\n建议：' + issue.suggestion : ''}`,
+        title: (chap ? tr('review.lintTipJumpLine', { chap, problem: issue.problem || '' }) : String(issue.problem || '')) + (issue.suggestion ? '\n' + tr('review.suggestionLine', { suggestion: issue.suggestion }) : ''),
         onClick: () => jumpToTextLintIssue(issue),
       },
         h('span', { class: 'wd-lint-row-top' },
-          h('span', { class: 'wd-lint-tag is-' + (issue.category || 'typo') }, issue.categoryLabel || '问题'),
+          h('span', { class: 'wd-lint-tag is-' + (issue.category || 'typo') }, issue.category === 'terminology' ? tr('review.catTerminology') : issue.category === 'punctuation' ? tr('review.catPunctuation') : issue.category === 'typo' ? tr('review.catTypo') : (issue.categoryLabel || tr('review.issue'))),
           chap ? h('span', { class: 'wd-lint-chap' }, chap) : null,
-          h('span', { class: 'wd-lint-match' }, issue.match ? `「${issue.match}」` : ''),
+          h('span', { class: 'wd-lint-match' }, issue.match ? tr('review.quotedMatch', { text: issue.match }) : ''),
         ),
         h('span', { class: 'wd-lint-problem' }, issue.problem),
         issue.suggestion ? h('span', { class: 'wd-lint-suggest' }, '→ ' + issue.suggestion) : null,
@@ -130,27 +130,27 @@
       const termsCount = res && typeof res.termsCount === 'number' ? res.termsCount : textLintTermsOfProject().length
       const head = h('div', { class: 'wd-side-section-h wd-lint-head' },
         ic('check', 12),
-        h('span', null, '本机文字体检'),
+        h('span', null, tr('settings.localTextLint')),
         res ? h('span', { class: 'wd-side-count' + (res.total ? ' is-warn' : '') }, String(res.total || 0)) : null,
         h('span', { class: 'grow' }),
-        h('button', { class: 'wd-linkbtn', type: 'button', title: '管理统一用词：统一术语与常见异体 / 误写', onClick: () => openTerminologyModal() }, `统一用词${termsCount ? ' ' + termsCount : ''}`),
-        h('button', { class: 'wd-linkbtn', type: 'button', disabled: loading, title: '重新运行本机体检（只读，不调用 AI）', onClick: () => runTextLint() }, loading ? '体检中…' : '重新体检'),
+        h('button', { class: 'wd-linkbtn', type: 'button', title: tr('review.managePreferredTermsUnifyTerminology'), onClick: () => openTerminologyModal() }, (termsCount ? tr('review.manageTermsWithCount', { n: termsCount }) : tr('review.manageTerms'))),
+        h('button', { class: 'wd-linkbtn', type: 'button', disabled: loading, title: tr('review.rerunLocalCheckReadOnly'), onClick: () => runTextLint() }, loading ? tr('review.checking2') : tr('review.recheck')),
       )
       const kids = [head]
       if (st && st.error) {
-        kids.push(h('div', { class: 'wd-side-issues-list' }, h('div', { class: 'wd-side-issue' }, `体检失败：${st.error}`)))
+        kids.push(h('div', { class: 'wd-side-issues-list' }, h('div', { class: 'wd-side-issue' }, tr('review.lintFailedMsg', { error: st.error }))))
       } else if (!res) {
-        kids.push(h('div', { class: 'wd-lint-hint' }, loading ? '正在体检全稿正文（术语 / 标点 / 用字）…' : '进入本页后会自动做一次只读体检'))
+        kids.push(h('div', { class: 'wd-lint-hint' }, loading ? tr('review.checkingManuscriptBodyTermsPunctuation') : tr('review.readOnlyLintCheckRuns')))
       } else if (!res.total) {
         kids.push(h('div', { class: 'wd-side-ok' }, ic('check', 12), h('span', null,
-          termsCount ? '未发现术语不一致、中文标点或重复用字问题' : '未发现标点或重复用字问题；还没有统一用词，可点「统一用词」添加统一译名')))
+          termsCount ? tr('review.noTermInconsistenciesPunctuationIssues') : tr('review.noPunctuationRepeatedCharacterIssues'))))
       } else {
         const top = res.issues.slice(0, 4)
         kids.push(h('div', { class: 'wd-side-issues-list wd-lint-list' }, top.map(it => textLintIssueRow(it, true))))
         if (res.issues.length > top.length) {
           kids.push(h('div', { class: 'wd-lint-more' },
-            h('button', { class: 'wd-linkbtn', type: 'button', onClick: () => openTextLintModal() }, `查看全部 ${res.issues.length} 处`),
-            h('span', { class: 'wd-lint-more-hint' }, `术语 ${res.counts.terminology || 0} · 标点 ${res.counts.punctuation || 0} · 用字 ${res.counts.typo || 0}`),
+            h('button', { class: 'wd-linkbtn', type: 'button', onClick: () => openTextLintModal() }, (tr('editor.viewAll', { v: (res.issues.length) }))),
+            h('span', { class: 'wd-lint-more-hint' }, tr('review.lintCountsLine', { terminology: res.counts.terminology || 0, punctuation: res.counts.punctuation || 0, typo: res.counts.typo || 0 })),
           ))
         }
       }
@@ -164,13 +164,13 @@
       let st = textLintCurrent()
       if (!st || !st.result || st.error) runTextLint()
       showModal({
-        title: '本机文字体检',
+        title: tr('settings.localTextLint'),
         width: 820,
         content: box,
         footer: [
-          h('button', { class: 'wd-btn', type: 'button', onClick: () => openTerminologyModal() }, '管理统一用词…'),
-          h('button', { class: 'wd-btn wd-btn-primary', type: 'button', onClick: () => { runTextLint(); } }, ic('refresh', 13), '重新体检'),
-          h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '知道了'),
+          h('button', { class: 'wd-btn', type: 'button', onClick: () => openTerminologyModal() }, tr('review.managePreferredTerms')),
+          h('button', { class: 'wd-btn wd-btn-primary', type: 'button', onClick: () => { runTextLint(); } }, ic('refresh', 13), tr('review.recheck')),
+          h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, tr('modal.gotIt')),
         ],
         onClose: () => { S.transient.textLintModalBody = null },
       })
@@ -184,9 +184,9 @@
       const st = textLintCurrent()
       const res = textLintVisibleResult()
       const loading = !!(st && st.loading)
-      const seg = h('div', { class: 'wd-seg', role: 'group', 'aria-label': '按类别筛选体检问题' })
+      const seg = h('div', { class: 'wd-seg', role: 'group', 'aria-label': tr('review.filterIssuesCategory') })
       const counts = (res && res.counts) || {}
-      const defs = [['all', `全部 ${res ? res.total : 0}`], ['terminology', `用词 ${counts.terminology || 0}`], ['punctuation', `标点 ${counts.punctuation || 0}`], ['typo', `用字 ${counts.typo || 0}`]]
+      const defs = [['all', `${tr('review.filterAll')} ${res ? res.total : 0}`], ['terminology', `${tr('review.filterTerminology')} ${counts.terminology || 0}`], ['punctuation', `${tr('review.filterPunctuation')} ${counts.punctuation || 0}`], ['typo', `${tr('review.filterTypo')} ${counts.typo || 0}`]]
       for (const [k, label] of defs) {
         seg.appendChild(h('button', {
           class: 'wd-seg-btn' + (S.ui.textLintFilter === k ? ' on' : ''), type: 'button', 'aria-pressed': S.ui.textLintFilter === k ? 'true' : 'false',
@@ -195,23 +195,23 @@
       }
       const head = h('div', { class: 'wd-lint-modal-head' },
         seg,
-        h('span', { class: 'wd-form-hint' }, loading ? '正在体检…' : (res ? `检查了 ${res.checkedChapters || 0} 节有正文的章节 · 共 ${res.wordCount || 0} 字 · 统一用词 ${res.termsCount || 0} 条` : '')),
+        h('span', { class: 'wd-form-hint' }, loading ? tr('review.checking') : (res ? tr('review.checkedSectionsBodyTextWords', { n: res.checkedChapters || 0, words: res.wordCount || 0, count: res.termsCount || 0 }) : '')),
         h('span', { class: 'grow' }),
-        h('button', { class: 'wd-btn wd-btn-sm', type: 'button', onClick: () => openTerminologyModal() }, '编辑统一用词…'),
+        h('button', { class: 'wd-btn wd-btn-sm', type: 'button', onClick: () => openTerminologyModal() }, tr('review.editPreferredTerms')),
       )
       let main
       if (!res) {
-        main = h('div', { class: 'wd-lint-empty' }, loading ? '正在扫描全稿正文…' : (st && st.error ? `体检失败：${st.error}` : '还没有体检结果'))
+        main = h('div', { class: 'wd-lint-empty' }, (loading ? (tr('review.scanningManuscriptBody')) : ((st && st.error ? tr('review.lintFailedMsg', { error: st.error }) : tr('review.noCheckResultsYet')))))
       } else {
         const list = S.ui.textLintFilter === 'all' ? res.issues : res.issues.filter(x => x.category === S.ui.textLintFilter)
         if (!list.length) {
-          main = h('div', { class: 'wd-lint-empty' }, S.ui.textLintFilter === 'all' ? '全稿未发现术语、标点或重复用字问题。' : '这一类没有问题。')
+          main = h('div', { class: 'wd-lint-empty' }, S.ui.textLintFilter === 'all' ? tr('review.noTerminologyPunctuationRepeatedCharacter') : tr('review.noIssuesThisCategory'))
         } else {
           main = h('div', { class: 'wd-lint-modal-list' }, list.map(it => textLintIssueRow(it, false)))
         }
       }
       box.replaceChildren(h('div', { class: 'wd-lint-modal-inner' },
-        h('div', { class: 'wd-form-hint', style: { marginBottom: '8px' } }, '检查术语不一致、标点与重复用字；点击条目可跳到正文定位。不调用 AI，不自动改稿。'),
+        h('div', { class: 'wd-form-hint', style: { marginBottom: '8px' } }, tr('review.checksTerminologyInconsistencyPunctuationRepeated')),
         head, main))
     }
 
@@ -225,18 +225,18 @@
       const addRow = (row) => {
         const r = row || { term: '', variants: '', note: '' }
         const inp = (val, ph, key, width) => h('input', { class: 'wd-input', type: 'text', value: val || '', placeholder: ph, style: { minWidth: width || '0' }, dataset: { termField: key } })
-        const termIn = inp(r.term, '统一写法，如：翻译研究', 'term', '150px')
-        const varIn = inp(r.variants, '要避免的写法，逗号分隔', 'variants')
-        const noteIn = inp(r.note, '备注（可选）', 'note', '160px')
-        const del = h('button', { class: 'wd-iconbtn', type: 'button', title: '删除这一条', 'aria-label': '删除这一条统一用词', onClick: () => rowEl.remove() }, ic('trash', 12))
+        const termIn = inp(r.term, tr('review.consistentSpellingEGTranslation'), 'term', '150px')
+        const varIn = inp(r.variants, tr('review.patternsAvoidCommaSeparated'), 'variants')
+        const noteIn = inp(r.note, tr('review.notesOptional'), 'note', '160px')
+        const del = h('button', { class: 'wd-iconbtn', type: 'button', title: tr('review.deleteThisEntry'), 'aria-label': tr('review.deleteThisPreferredSpelling'), onClick: () => rowEl.remove() }, ic('trash', 12))
         const rowEl = h('div', { class: 'wd-term-row' }, termIn, varIn, noteIn, del)
         rows.appendChild(rowEl)
         return termIn
       }
       draft.forEach(r => addRow(r))
       if (!draft.length) addRow(null)
-      const addBtn = h('button', { class: 'wd-btn wd-btn-sm', type: 'button', style: { marginTop: '6px' }, onClick: () => { const el = addRow(null); try { el.focus() } catch { /* ignore */ } } }, ic('plus', 12), '添加一条')
-      const saveBtn = h('button', { class: 'wd-btn wd-btn-primary', type: 'button' }, '保存统一用词')
+      const addBtn = h('button', { class: 'wd-btn wd-btn-sm', type: 'button', style: { marginTop: '6px' }, onClick: () => { const el = addRow(null); try { el.focus() } catch { /* ignore */ } } }, ic('plus', 12), tr('review.addEntry'))
+      const saveBtn = h('button', { class: 'wd-btn wd-btn-primary', type: 'button' }, tr('review.savePreferredTerms'))
       let modalOverlay = null
       saveBtn.addEventListener('click', async () => {
         const pid = S.data.project && S.data.project.id
@@ -251,7 +251,7 @@
         }
         saveBtn.disabled = true
         status.className = 'wd-form-hint'
-        status.textContent = '正在保存…'
+        status.textContent = tr('lib.detail.saving')
         try {
           const r = await saveTerminologyRequest(pid, payload)
           const top = topModal()
@@ -269,7 +269,7 @@
             const nextTerms = r && r.project && r.project.terminology ? r.project.terminology : payload
             try { onSaved(Array.isArray(nextTerms) ? nextTerms : payload) } catch { /* ignore */ }
           }
-          toast(`统一用词已保存（${payload.length} 条），已重新体检`)
+          toast(tr('review.termsSavedRechecked', { n: payload.length }))
         } catch (e) {
           const top = topModal()
           if (!S.data.project || S.data.project.id !== pid) {
@@ -277,20 +277,20 @@
             return
           }
           status.className = 'wd-err-text'
-          status.textContent = '保存失败：' + ((e && e.message) || String(e))
+          status.textContent = (tr('review.saveFailed') + (((e && e.message) || String(e))))
           saveBtn.disabled = false
         }
       })
       modalOverlay = showModal({
-        title: '统一用词',
+        title: tr('settings.label18'),
         width: 860,
         guard: true,
         content: h('div', null,
-          h('div', { class: 'wd-form-hint', style: { marginBottom: '8px' } }, '每行一条：统一写法 + 要避免的写法；体检会提示，AI 写作时沿用。不会自动改稿。'),
+          h('div', { class: 'wd-form-hint', style: { marginBottom: '8px' } }, tr('review.onePerLinePreferredSpelling')),
           rows,
           addBtn,
           status,
         ),
-        footer: [h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '取消'), saveBtn],
+        footer: [h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, tr('common.cancel')), saveBtn],
       })
     }

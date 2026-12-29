@@ -8,7 +8,7 @@
      * 只读 Zotero，不写 Zotero。
      */
 
-    const SYNC_CHANGE_LABEL = { content: '内容', title: '标题', tags: '标签', color: '颜色', page: '页码', type: '类型' }
+    const SYNC_CHANGE_LABEL = { content: 'lib.zotero.changeContent', title: 'lib.zotero.changeTitle', tags: 'lib.zotero.changeTags', color: 'lib.zotero.changeColor', page: 'lib.zotero.changePage', type: 'lib.zotero.changeType' }
 
     function syncClip(text, n) {
       const s = String(text == null ? '' : text)
@@ -26,24 +26,24 @@
         h('b', null, String(n)), ' ', text)
 
       const diffBlock = (oldText, newText) => h('div', { class: 'wd-sync-diff' },
-        h('div', { class: 'wd-sync-old', title: '项目里现在的（旧）' }, syncClip(oldText, 240) || '（空）'),
-        h('div', { class: 'wd-sync-new', title: 'Zotero 里的（新）' }, syncClip(newText, 360) || '（空）'),
+        h('div', { class: 'wd-sync-old', title: tr('lib.library.currentProjectOld') }, syncClip(oldText, 240) || tr('modal.empty')),
+        h('div', { class: 'wd-sync-new', title: tr('lib.library.newZotero') }, syncClip(newText, 360) || tr('modal.empty')),
       )
 
       const memberChangeDetail = m => {
         const ch = Array.isArray(m.changes) ? m.changes : []
         const out = [h('div', { class: 'wd-sync-member-head' },
-          h('span', { class: 'wd-badge wd-badge-accent' }, `成员 ${m.index}`),
+          h('span', { class: 'wd-badge wd-badge-accent' }, (tr('lib.zotero.memberIndexBadge', { n: m.index }))),
           h('span', { class: 'wd-sync-title', title: m.annotationId || '' }, syncClip(m.title || m.annotationId || '', 70)),
-          ...ch.map(c => h('span', { class: 'wd-badge' }, SYNC_CHANGE_LABEL[c] || c)),
+          ...ch.map(c => h('span', { class: 'wd-badge' }, SYNC_CHANGE_LABEL[c] ? tr(SYNC_CHANGE_LABEL[c]) : c)),
         )]
-        if (m.legacy) out.push(h('div', { class: 'wd-form-hint' }, '旧合并笔记没有逐成员快照：只比较了成员内容'))
+        if (m.legacy) out.push(h('div', { class: 'wd-form-hint' }, tr('lib.library.legacyMergedNoteHasNo')))
         if (ch.includes('content')) out.push(diffBlock(m.from.content, m.to.content))
         if (ch.includes('title')) out.push(h('div', { class: 'wd-sync-inline' }, h('span', { class: 'wd-sync-old' }, syncClip(m.from.title, 90)), ' → ', h('span', { class: 'wd-sync-new' }, syncClip(m.to.title, 90))))
-        if (ch.includes('color')) out.push(h('div', { class: 'wd-sync-inline' }, '颜色：', colorSwatch(m.from.color, 11), ' ', h('span', { class: 'wd-faint' }, colorLabel(m.from.color)), ' → ', colorSwatch(m.to.color, 11), ' ', h('span', null, colorLabel(m.to.color))))
-        if (ch.includes('page')) out.push(h('div', { class: 'wd-sync-inline' }, `页码：${m.from.page === null || m.from.page === undefined ? '无' : 'p.' + m.from.page} → ${m.to.page === null || m.to.page === undefined ? '无' : 'p.' + m.to.page}`))
-        if (ch.includes('tags')) out.push(h('div', { class: 'wd-sync-inline' }, `标签：${(m.from.tags || []).join('、') || '无'} → ${(m.to.tags || []).join('、') || '无'}`))
-        if (ch.includes('type')) out.push(h('div', { class: 'wd-sync-inline' }, '类型（批注 / 笔记）有变化'))
+        if (ch.includes('color')) out.push(h('div', { class: 'wd-sync-inline' }, tr('lib.library.color'), colorSwatch(m.from.color, 11), ' ', h('span', { class: 'wd-faint' }, colorLabel(m.from.color)), ' → ', colorSwatch(m.to.color, 11), ' ', h('span', null, colorLabel(m.to.color))))
+        if (ch.includes('page')) out.push(h('div', { class: 'wd-sync-inline' }, (tr('lib.zotero.pageDiff', { fromP: m.from.page == null ? tr('lib.zotero.noneValue') : 'p.' + m.from.page, toP: m.to.page == null ? tr('lib.zotero.noneValue') : 'p.' + m.to.page }))))
+        if (ch.includes('tags')) out.push(h('div', { class: 'wd-sync-inline' }, (tr('lib.zotero.tagsDiff', { fromT: (m.from.tags || []).join(tr('lib.ref.listSep')) || tr('lib.zotero.noneValue'), toT: (m.to.tags || []).join(tr('lib.ref.listSep')) || tr('lib.zotero.noneValue') }))))
+        if (ch.includes('type')) out.push(h('div', { class: 'wd-sync-inline' }, tr('lib.library.typeAnnotationNoteChanged')))
         return h('div', { class: 'wd-sync-member' }, ...out)
       }
 
@@ -51,25 +51,25 @@
         const out = []
         if (Array.isArray(row.memberDiffs) && row.memberDiffs.length) {
           out.push(h('div', { class: 'wd-sync-members' },
-            h('div', { class: 'wd-sync-members-head' }, `Zotero 成员变化（${row.memberDiffs.length}）：`),
+            h('div', { class: 'wd-sync-members-head' }, (tr('lib.zotero.memberChangesHead', { n: row.memberDiffs.length }))),
             ...row.memberDiffs.map(memberChangeDetail),
           ))
           return out
         }
         if (row.changes.includes('content')) out.push(diffBlock(row.from.content, row.to.content))
         if (row.changes.includes('title')) out.push(h('div', { class: 'wd-sync-inline' }, h('span', { class: 'wd-sync-old' }, syncClip(row.from.title, 90)), ' → ', h('span', { class: 'wd-sync-new' }, syncClip(row.to.title, 90))))
-        if (row.changes.includes('color')) out.push(h('div', { class: 'wd-sync-inline' }, '颜色：', colorSwatch(row.from.color, 11), ' ', h('span', { class: 'wd-faint' }, colorLabel(row.from.color)), ' → ', colorSwatch(row.to.color, 11), ' ', h('span', null, colorLabel(row.to.color))))
-        if (row.changes.includes('page')) out.push(h('div', { class: 'wd-sync-inline' }, `页码：${row.from.page === null || row.from.page === undefined ? '无' : 'p.' + row.from.page} → ${row.to.page === null || row.to.page === undefined ? '无' : 'p.' + row.to.page}`))
-        if (row.changes.includes('tags')) out.push(h('div', { class: 'wd-sync-inline' }, `标签：${(row.from.tags || []).join('、') || '无'} → ${(row.to.tags || []).join('、') || '无'}`))
-        if (row.changes.includes('type')) out.push(h('div', { class: 'wd-sync-inline' }, '类型（批注 / 笔记）有变化'))
+        if (row.changes.includes('color')) out.push(h('div', { class: 'wd-sync-inline' }, tr('lib.library.color'), colorSwatch(row.from.color, 11), ' ', h('span', { class: 'wd-faint' }, colorLabel(row.from.color)), ' → ', colorSwatch(row.to.color, 11), ' ', h('span', null, colorLabel(row.to.color))))
+        if (row.changes.includes('page')) out.push(h('div', { class: 'wd-sync-inline' }, (tr('lib.zotero.pageDiff', { fromP: row.from.page == null ? tr('lib.zotero.noneValue') : 'p.' + row.from.page, toP: row.to.page == null ? tr('lib.zotero.noneValue') : 'p.' + row.to.page }))))
+        if (row.changes.includes('tags')) out.push(h('div', { class: 'wd-sync-inline' }, (tr('lib.zotero.tagsDiff', { fromT: (row.from.tags || []).join(tr('lib.ref.listSep')) || tr('lib.zotero.noneValue'), toT: (row.to.tags || []).join(tr('lib.ref.listSep')) || tr('lib.zotero.noneValue') }))))
+        if (row.changes.includes('type')) out.push(h('div', { class: 'wd-sync-inline' }, tr('lib.library.typeAnnotationNoteChanged')))
         return out
       }
 
-      const badges = row => (row.changes || []).map(c => h('span', { class: 'wd-badge' + (c === 'content' ? ' wd-badge-accent' : '') }, SYNC_CHANGE_LABEL[c] || c))
+      const badges = row => (row.changes || []).map(c => h('span', { class: 'wd-badge' + (c === 'content' ? ' wd-badge-accent' : '') }, SYNC_CHANGE_LABEL[c] ? tr(SYNC_CHANGE_LABEL[c]) : c))
 
       const changedRow = row => {
         const on = st.sel.has(row.noteId)
-        const cb = h('input', { type: 'checkbox', checked: on, 'aria-label': `更新「${row.title || '未命名笔记'}」` })
+        const cb = h('input', { type: 'checkbox', checked: on, 'aria-label': (tr('lib.zotero.updateNoteTitle', { title: row.title || tr('lib.zotero.untitledNoteName') })) })
         cb.addEventListener('change', () => {
           if (cb.checked) st.sel.add(row.noteId); else st.sel.delete(row.noteId)
           rowWrap.classList.toggle('on', cb.checked)
@@ -78,7 +78,7 @@
         const rowWrap = h('label', { class: 'wd-sync-row' + (on ? ' on' : '') },
           cb,
           h('div', { class: 'wd-sync-main' },
-            h('div', { class: 'wd-sync-head' }, h('span', { class: 'wd-sync-title' }, row.title || '未命名笔记'), ...badges(row)),
+            h('div', { class: 'wd-sync-head' }, h('span', { class: 'wd-sync-title' }, row.title || tr('lib.note.untitledNote')), ...badges(row)),
             ...changeDetail(row),
           ),
         )
@@ -94,25 +94,25 @@
       const paintFoot = () => {
         foot.innerHTML = ''
         if (st.loading || st.error || !st.data) {
-          foot.appendChild(h('button', { class: 'wd-btn', onClick: () => closeModal() }, '知道了'))
+          foot.appendChild(h('button', { class: 'wd-btn', onClick: () => closeModal() }, tr('modal.gotIt')))
           return
         }
         const n = st.sel.size
         const total = (st.data.changed || []).length
-        foot.appendChild(h('span', { class: 'wd-faint', style: { marginRight: 'auto' } }, total ? `已选 ${n} / ${total} 条可更新` : ''))
+        foot.appendChild(h('span', { class: 'wd-faint', style: { marginRight: 'auto' } }, (total ? (tr('lib.zotero.selectedUpdatableRatio', { n, total })) : '')))
         foot.appendChild(h('button', {
           class: 'wd-btn wd-btn-primary',
           disabled: !n || st.applying,
-          title: !n ? '先勾选要更新的笔记' : '把勾选的笔记更新为 Zotero 现在的内容（你手动改过的不会动）',
+          title: !n ? tr('lib.library.firstSelectNotesUpdate') : tr('lib.library.updateCheckedNotesZoteroS'),
           onClick: applySync,
-        }, st.applying ? '正在更新…' : (n ? `更新所选（${n}）` : '更新所选')))
-        foot.appendChild(h('button', { class: 'wd-btn', onClick: () => closeModal() }, '知道了'))
+        }, (st.applying ? (tr('lib.library.updating')) : ((n ? tr('lib.zotero.updateSelectedCount', { n }) : tr('lib.library.updateSelected'))))))
+        foot.appendChild(h('button', { class: 'wd-btn', onClick: () => closeModal() }, tr('modal.gotIt')))
       }
 
       const paint = () => {
         body.innerHTML = ''
         if (st.loading) {
-          body.appendChild(h('div', { class: 'wd-empty' }, '正在对照 Zotero 检查项目里的笔记……'))
+          body.appendChild(h('div', { class: 'wd-empty' }, tr('lib.library.checkingProjectNotesAgainstZotero')))
           paintFoot()
           return
         }
@@ -124,23 +124,23 @@
         const d = st.data
         const hasAny = d.changed.length || d.edited.length || d.deleted.length
         body.appendChild(h('div', { class: 'wd-sync-stats' },
-          d.changed.length ? chip(d.changed.length, '条有改动', 'accent') : null,
-          d.edited.length ? chip(d.edited.length, '条两边都改过', 'warn') : null,
-          d.deleted.length ? chip(d.deleted.length, '条在 Zotero 里已找不到', 'err') : null,
-          d.unchanged ? chip(d.unchanged, '条一致') : null,
-          d.failed ? chip(d.failed, '条所属文献抓取失败') : null,
-          d.orphaned ? chip(d.orphaned, '条所属文献不在项目里') : null,
+          d.changed.length ? chip(d.changed.length, tr('lib.library.itemsChanged'), 'accent') : null,
+          d.edited.length ? chip(d.edited.length, tr('lib.library.itemsChangedBothSides'), 'warn') : null,
+          d.deleted.length ? chip(d.deleted.length, tr('lib.library.itemsNoLongerFoundZotero'), 'err') : null,
+          d.unchanged ? chip(d.unchanged, tr('lib.ref.itemsMatch')) : null,
+          d.failed ? chip(d.failed, tr('lib.library.itemSReferenceCouldNot')) : null,
+          d.orphaned ? chip(d.orphaned, tr('lib.library.itemSReferenceIsNot')) : null,
         ))
         if (d.incremental) {
-          body.appendChild(h('div', { class: 'wd-form-hint' }, '没有发现改动，未重新抓取批注。'))
+          body.appendChild(h('div', { class: 'wd-form-hint' }, tr('lib.library.noChangesFoundAnnotationsNot')))
         }
         if (d.errors && d.errors.length) {
-          body.appendChild(h('div', { class: 'wd-form-hint' }, `${d.errors.length} 篇文献这次没抓到：${d.errors.slice(0, 3).map(e => e.title || e.key).join('、')}${d.errors.length > 3 ? ' 等' : ''}（这些文献下的笔记没有参与检查）`))
+          body.appendChild(h('div', { class: 'wd-form-hint' }, ((d.errors.length > 3 ? tr('lib.zotero.fetchFailedSome', { n: d.errors.length, names: d.errors.slice(0, 3).map(e => e.title || e.key).join(tr('lib.ref.listSep')) }) : tr('lib.zotero.fetchFailedAll', { n: d.errors.length, names: d.errors.slice(0, 3).map(e => e.title || e.key).join(tr('lib.ref.listSep')) })))))
         }
         if (!d.checked && !d.edited.length && !d.deleted.length) {
-          body.appendChild(h('div', { class: 'wd-empty' }, d.orphaned ? '所属文献已不在项目文献列表，无法对照。' : '项目里还没有从 Zotero 采纳的笔记。'))
+          body.appendChild(h('div', { class: 'wd-empty' }, d.orphaned ? tr('lib.library.sourceReferenceIsNoLonger') : tr('lib.library.noNotesAdoptedZoteroProject')))
         } else if (!hasAny) {
-          body.appendChild(h('div', { class: 'wd-empty' }, `对照了 ${d.checked} 条来自 Zotero 的笔记，和 Zotero 现在的内容一致，没有需要同步的改动。`))
+          body.appendChild(h('div', { class: 'wd-empty' }, (tr('lib.zotero.zoteroNotesUpToDate', { n: d.checked }))))
         }
         if (d.changed.length) {
           const allOn = d.changed.every(r => st.sel.has(r.noteId))
@@ -151,51 +151,51 @@
               else for (const r of d.changed) st.sel.add(r.noteId)
               paint()
             },
-          }, allOn ? '取消全选' : '全选')
-          body.appendChild(sectionHead(`有改动（${d.changed.length}）`, '勾选后点「更新所选」，对齐 Zotero 内容。', toggle))
+          }, allOn ? tr('lib.library.clearSelection') : tr('lib.material.selectAll2'))
+          body.appendChild(sectionHead(tr('lib.zotero.sectionChangedCount', { n: d.changed.length }), tr('lib.library.selectItemsClickUpdateSelected'), toggle))
           const list = h('div', { class: 'wd-sync-list' }, d.changed.map(changedRow))
           body.appendChild(list)
         }
         if (d.edited.length) {
-          body.appendChild(sectionHead(`两边都改过（${d.edited.length}）`, '两边都改过，默认不覆盖；请逐条选择保留我的、采用 Zotero 或并存两条。'))
+          body.appendChild(sectionHead(tr('lib.zotero.sectionEditedBothCount', { n: d.edited.length }), tr('lib.library.bothSidesChangedNothingIs')))
           body.appendChild(h('div', { class: 'wd-sync-list locked' }, d.edited.map(row => h('div', { class: 'wd-sync-row locked' },
-            h('span', { class: 'wd-sync-lock', title: '你手动改过，Zotero 也有新版本' }, ic('pen', 12)),
+            h('span', { class: 'wd-sync-lock', title: tr('lib.library.youEditedItManuallyZotero') }, ic('pen', 12)),
             h('div', { class: 'wd-sync-main' },
-              h('div', { class: 'wd-sync-head' }, h('span', { class: 'wd-sync-title' }, row.title || '未命名笔记'), ...badges(row)),
+              h('div', { class: 'wd-sync-head' }, h('span', { class: 'wd-sync-title' }, row.title || tr('lib.note.untitledNote')), ...badges(row)),
               ...changeDetail(row),
               h('div', { class: 'wd-sync-actions' },
                 h('button', {
                   class: 'wd-btn wd-btn-sm wd-btn-primary', disabled: st.busy,
-                  title: '保留本地版；Zotero 再改动前不再提示',
-                  onClick: () => noteAction(row.noteId, 'keep-local', '已保留你的版本；Zotero 再改动前不再提示'),
-                }, '保留我的'),
+                  title: tr('lib.library.keepLocalVersionDonT'),
+                  onClick: () => noteAction(row.noteId, 'keep-local', tr('lib.library.yourVersionWasKeptWon')),
+                }, tr('lib.library.keepMine')),
                 h('button', {
                   class: 'wd-btn wd-btn-sm', disabled: st.busy,
-                  title: '用 Zotero 版覆盖（旧版自动备份）',
-                  onClick: () => noteAction(row.noteId, 'take-remote', '已采用 Zotero 版本（旧版已备份）'),
-                }, '采用 Zotero'),
+                  title: tr('lib.library.overwriteZoteroVersionOldVersion'),
+                  onClick: () => noteAction(row.noteId, 'take-remote', tr('lib.library.usedZoteroVersionOldVersion')),
+                }, tr('lib.library.useZotero')),
                 h('button', {
                   class: 'wd-btn wd-btn-sm', disabled: st.busy,
-                  title: 'Zotero 新版另存为新笔记，本地保留',
-                  onClick: () => noteAction(row.noteId, 'fork-both', '已按 Zotero 新版另存为新笔记，你的版本已保留'),
-                }, '并存两条'),
+                  title: tr('lib.library.newZoteroVersionSavedAs'),
+                  onClick: () => noteAction(row.noteId, 'fork-both', tr('lib.library.savedNewZoteroVersionAs')),
+                }, tr('lib.library.keepBoth')),
               ),
             ),
           ))))
         }
         if (d.deleted.length) {
-          body.appendChild(sectionHead(`在 Zotero 里已找不到（${d.deleted.length}）`, 'Zotero 里已找不到；不会自动删除，可转为独立笔记或回素材页处理。'))
+          body.appendChild(sectionHead(tr('lib.zotero.sectionMissingInZoteroCount', { n: d.deleted.length }), tr('lib.library.noLongerFoundZoteroIt')))
           body.appendChild(h('div', { class: 'wd-sync-list locked' }, d.deleted.map(row => h('div', { class: 'wd-sync-row locked' },
             h('span', { class: 'wd-sync-lock' }, ic('warn', 12)),
             h('div', { class: 'wd-sync-main' },
-              h('div', { class: 'wd-sync-head' }, h('span', { class: 'wd-sync-title' }, row.title || '未命名笔记'), row.page !== null && row.page !== undefined ? h('span', { class: 'wd-badge' }, 'p.' + row.page) : null),
-              (row.missingMemberIds && row.missingMemberIds.length) ? h('div', { class: 'wd-form-hint' }, `缺少成员：${row.missingMemberIds.join('、')}`) : null,
+              h('div', { class: 'wd-sync-head' }, h('span', { class: 'wd-sync-title' }, row.title || tr('lib.note.untitledNote')), row.page !== null && row.page !== undefined ? h('span', { class: 'wd-badge' }, 'p.' + row.page) : null),
+              (row.missingMemberIds && row.missingMemberIds.length) ? h('div', { class: 'wd-form-hint' }, (tr('lib.zotero.missingMembersLine', { ids: row.missingMemberIds.join(tr('lib.ref.listSep')) }))) : null,
               h('div', { class: 'wd-sync-actions' },
                 h('button', {
                   class: 'wd-btn wd-btn-sm', disabled: st.busy,
-                  title: '解除同步，保留本地内容。',
-                  onClick: () => noteAction(row.noteId, 'detach', '已转为独立笔记，不再随 Zotero 同步'),
-                }, '转为独立笔记'),
+                  title: tr('lib.library.unlinkSyncKeepLocalContent'),
+                  onClick: () => noteAction(row.noteId, 'detach', tr('lib.library.convertedStandaloneNoteNoLonger')),
+                }, tr('lib.library.convertStandaloneNote')),
               ),
             ),
           ))))
@@ -219,14 +219,14 @@
           refreshChapterView()
           const top = typeof topModal === 'function' ? topModal() : null
           if (top && top.overlay === modalOverlay) closeModal(true)
-          const parts = [`已更新 ${r.updated} 条笔记`]
-          if (r.skipped) parts.push(`跳过 ${r.skipped} 条（你手动改过，或 Zotero 里已找不到）`)
-          if (r.errors && r.errors.length) parts.push(`${r.errors.length} 篇文献抓取失败`)
-          toast(parts.join('，'))
+          const parts = [tr('lib.zotero.notesUpdatedCount', { n: r.updated })]
+          if (r.skipped) parts.push(tr('lib.zotero.notesSkippedLocalOrMissing', { n: r.skipped }))
+          if (r.errors && r.errors.length) parts.push(tr('lib.zotero.refsFetchFailedCount', { n: r.errors.length }))
+          toast(parts.join(tr('lib.material.commaSep')))
         } catch (e) {
           if (!sameProject()) return
           st.applying = false
-          st.error = '更新失败：' + (e && e.message ? e.message : String(e))
+          st.error = tr('lib.library.updateFailed') + (e && e.message ? e.message : String(e))
           paint()
         }
       }
@@ -244,7 +244,7 @@
           })
           .catch(e => {
             st.loading = false
-            st.error = '检查失败：' + (e && e.message ? e.message : String(e))
+            st.error = tr('lib.library.checkFailed') + (e && e.message ? e.message : String(e))
             paint()
           })
       }
@@ -268,13 +268,13 @@
           await runCheck()
         } catch (e) {
           if (!sameProject()) return
-          toast('操作失败：' + (e && e.message ? e.message : String(e)), 'err')
+          toast(tr('lib.library.actionFailed') + (e && e.message ? e.message : String(e)), 'err')
         } finally {
           st.busy = false
           paint()
         }
       }
 
-      const modalOverlay = showModal({ title: '同步 Zotero 改动', width: 820, content: body, footer: foot })
+      const modalOverlay = showModal({ title: tr('lib.library.syncZoteroChanges'), width: 820, content: body, footer: foot })
       runCheck()
     }

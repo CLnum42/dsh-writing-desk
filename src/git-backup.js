@@ -12,7 +12,8 @@ import {
 
 export function createGitBackupService(store) {
   const dataDir = store.dataDir
-  const settingsFile = `${dataDir}.git-settings.json`
+  const settingsFile = path.join(dataDir, 'state', 'git-settings.json')
+  const legacySettingsFile = `${dataDir}.git-settings.json`
   const logFile = path.join(dataDir, 'backups', 'git-log.json')
   const gitDir = path.join(dataDir, '.git')
 
@@ -21,7 +22,7 @@ export function createGitBackupService(store) {
   let syncQueue = Promise.resolve()
   let restoring = false
 
-  const gitState = createGitBackupState({ settingsFile, logFile })
+  const gitState = createGitBackupState({ settingsFile, legacyFile: legacySettingsFile, logFile })
   const { readSettings, writeSettings, readLog, appendLog } = gitState
   const retryCtl = createGitRetryController({
     readSettings,
@@ -87,6 +88,11 @@ export function createGitBackupService(store) {
       'backups/',
       'trash/',
       'derived/',
+      'state/',
+      '.migrating',
+      '.restore-tmp-*',
+      'projects/.conflicts/',
+      'projects/*.replacing-*',
       '**/.trash/',
       '**/.history/',
       '**/.sync-backups/',
@@ -136,7 +142,6 @@ export function createGitBackupService(store) {
     }
     writeGitignore(settings.includeFiles)
     if (!(await hasHead())) {
-      // 空仓库：确保当前分支名与设置一致
       await runGit(['symbolic-ref', 'HEAD', `refs/heads/${settings.branch}`])
     }
     if (settings.remoteUrl) {
@@ -145,7 +150,6 @@ export function createGitBackupService(store) {
       const changed = !cur.ok || cur.stdout.trim() !== remote
       if (cur.ok && changed) await runGit(['remote', 'set-url', 'origin', remote])
       else if (!cur.ok) await runGit(['remote', 'add', 'origin', remote])
-      // 绑定到新的远程仓库时清掉旧的远程跟踪引用，否则旧提交会被误判为「已推送」而跳过首次推送
       if (changed) await runGit(['update-ref', '-d', `refs/remotes/origin/${settings.branch}`])
     }
     return true
@@ -215,7 +219,6 @@ export function createGitBackupService(store) {
       await ensureRepo(settings)
       const st = await statusPorcelain()
       if (!st.ok) throw new Error(mapGitError(st.result, 'git status 失败'))
-      // 单文件超过 45MB：不进入 Git（GitHub 单文件上限 100MB），写入本地 .git/info/exclude 并记录提示
       for (const item of st.paths) {
         if (!item.path || item.renamedFrom) continue
         const full = path.join(dataDir, item.path)
@@ -316,12 +319,13 @@ export function createGitBackupService(store) {
     syncQueue = next.catch(() => null)
     return next
   }
+  /** 迁移 / 切换数据目录前等待在途同步结束。 */
+  function waitIdle() { return enqueueSync(() => null) }
 
   /** 提交并推送（队列串行，避免并发 git 锁）；opts: {kind, message, push}；永不 force push */
   function sync(opts = {}) {
     let cfg = null
     try { cfg = readSettings() } catch { cfg = null }
-    // 未启用 / 未配置远程：静默跳过（版本提交、恢复、外部导入等内部调用不应因此报“同步失败”）
     if (!cfg || !cfg.enabled || !cfg.remoteUrl) {
       return Promise.resolve({ ok: true, skipped: true, skippedReason: 'not-configured', committed: false, pushed: false, commit: null })
     }
@@ -430,7 +434,6 @@ export function createGitBackupService(store) {
     let s
     try { s = readSettings() } catch { return }
     if (!s.enabled || !s.remoteUrl) return
-    // 固定等待一次（不因持续自动保存而反复重置），连续写作时也能按固定节奏提交
     if (writeTimer) return
     writeTimer = setTimeout(() => {
       writeTimer = null
@@ -489,7 +492,7 @@ export function createGitBackupService(store) {
   })
 
   return {
-    readSettings, saveSettings, createPrivateRepo, sync, syncNow, tickAuto, onStoreWrite, status, settingsPublic, health, dispose, restoreFromRemote,
+    readSettings, saveSettings, createPrivateRepo, sync, syncNow, tickAuto, onStoreWrite, status, settingsPublic, health, dispose, restoreFromRemote, waitIdle,
     settingsFile, _normalizeGitRemote: normalizeGitRemote,
   }
 }

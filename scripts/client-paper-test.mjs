@@ -17,7 +17,7 @@ const clientDir = path.join(root, 'src', 'client')
 const read = f => fs.readFileSync(path.join(clientDir, f), 'utf8')
 const readFamily = f => readClientSource(clientDir, f)
 
-const src = 'var rootEl = null;\nconst richChapterFallbackReason = () => \'no rich bundle\'\nconst scheduleRichChapterMount = () => {}\nconst scheduleRichSubtreeMount = () => {}\nconst projectIsArchived = () => !!(S && S.data && S.data.project && S.data.project.archivedAt)\n' + sharedSources(root).join('\n') + '\n' + read('01-constants.js') + '\n' + read('02-dom.js') + '\n' + readFamily('19h-storyboard.js') + '\n' + readFamily('19l-paper-mirror.js') + '\n' + readFamily('19pa-comments.js') + '\n' + readFamily('19q-paper-flow.js') + '\n' + readFamily('19i-pane-resize.js') + `
+const src = 'var rootEl = null;\nconst tr = (s, vars) => String(s).replace(/\\{(\\w+)\\}/g, (m, k) => vars && k in vars ? String(vars[k]) : m)\nconst richChapterFallbackReason = () => \'no rich bundle\'\nconst scheduleRichChapterMount = () => {}\nconst scheduleRichSubtreeMount = () => {}\nconst projectIsArchived = () => !!(S && S.data && S.data.project && S.data.project.archivedAt)\n' + sharedSources(root).join('\n') + '\n' + read('01-constants.js') + '\n' + read('02-dom.js') + '\n' + readFamily('19h-storyboard.js') + '\n' + readFamily('19l-paper-mirror.js') + '\n' + readFamily('19pa-comments.js') + '\n' + readFamily('19q-paper-flow.js') + '\n' + readFamily('19i-pane-resize.js') + `
   return {
     parseDraftBlocks, renderPaperFlow, buildPaperMirror, paperFloor, solveWidthBudget,
     addStoryboardCard, removeStoryboardCard,
@@ -320,16 +320,16 @@ check('CRLF 换行也能切出 2 块', crlf.length === 2 && crlf[0].text === 'a\
   const style = read('01d-styles-paper-rich.js')
   const editorSrc = readEditorSource(root)
   check('统一富文本占位节点已接入三处编辑器（笔记 / 规划 / 章节）',
-    /placeholder: '在这里写笔记…'/.test(readFamily('19g-render-lib-detail.js'))
+    /placeholder: tr\('lib\.detail\.writeNoteHere'\)/.test(readFamily('19g-render-lib-detail.js'))
       && /placeholder: placeholderText/.test(readFamily('19na-board-plan-rich.js'))
-      && /placeholder: isBody \? '在这里写这一节的正文…' : '在这里写这一章的正文…'/.test(readFamily('19u-rich-chapter.js'))
+      && /placeholder: isBody \? tr\('editor\.writeThisSectionSBody2'\) : tr\('editor\.writeThisSectionSBody3'\)/.test(readFamily('19u-rich-chapter.js'))
       && /wd-rich-placeholder/.test(style) && !/\.wd-rich-box\.is-empty .*::before|\.wd-rich-chapter-mount .*\.is-empty::before|\.wd-plan-rich-mount\.is-empty::before/.test(style)
   )
   check('占位文案由独立节点渲染，编辑器文档变动时实时刷新空态',
     /className = 'wd-rich-placeholder'/.test(editorSrc) && /if \(tr\.docChanged\) \{\s*syncEmpty\(\)/.test(editorSrc)
       && /mount\.classList\.toggle\('is-empty', empty\)/.test(editorSrc))
   check('③ 右栏「大纲」不显示规划占位文案（只有 ② 大纲整页空规划显示占位，避免重复与字号不协调）',
-    /const placeholderText = ctx === 'material' \? '' : `写本\$\{levelName\(hit\.depth\)\}主旨与思路/.test(readFamily('19na-board-plan-rich.js')))
+    /const placeholderText = ctx === 'material' \? '' : tr\('board\.planPlaceholder', \{ level: levelLabel\(hit\.depth\) \}\)/.test(readFamily('19na-board-plan-rich.js')))
   check('规划稿空态占位随栏宽折行时撑开挂载区、非空时清掉临时高度，不会盖住下一节标题',
     /classList\.contains\('wd-plan-rich-mount'\)/.test(editorSrc) && /placeholderEl\.offsetHeight/.test(editorSrc)
       && /mount\.style\.minHeight = `\$\{Math\.ceil\(domT \+ pt \+ phH\)\}px`/.test(editorSrc)
@@ -360,10 +360,10 @@ check('CRLF 换行也能切出 2 块', crlf.length === 2 && crlf[0].text === 'a\
     /const savedot = S\.data\.project \? renderSaveDot\(\{ compact: true \}\) : null/.test(readFamily('19a-render-shell.js'))
       && !/renderSaveDot\(\)/.test(read('19q-editor-chrome.js')) && !/renderSaveDot\(\)/.test(readFamily('19na-board-plan-rich.js')))
   check('右栏文案统一为「大纲规划 / 文献批注 / 正文注释」与 ②「素材」标题 + 范围芯片，全文右栏用「全稿」',
-    /materialsHeadTitle/.test(read('19d-render-materials.js')) && /'大纲规划'/.test(read('19d-render-materials.js')) && /'正文注释'/.test(read('19d-render-materials.js')) && /'文献批注'/.test(read('19d-render-materials.js'))
+    /materialsHeadTitle/.test(read('19d-render-materials.js')) && /lib\.material\.tabPlan/.test(read('19d-render-materials.js')) && /lib\.material\.tabBodyNotes/.test(read('19d-render-materials.js')) && /lib\.material\.tabRefAnno/.test(read('19d-render-materials.js'))
       && !/本节参考/.test(read('19d-render-materials.js'))
-      && !/素材笔记/.test(readFamily('19n-organize-board.js')) && /'素材'/.test(readFamily('19n-organize-board.js')) && /'我的笔记'/.test(readFamily('19n-organize-board.js'))
-      && /全部章节/.test(readFamily('19n-organize-board.js')) && /'全稿'/.test(read('19r-body-flow.js'))
+      && !/素材笔记/.test(readFamily('19n-organize-board.js')) && /nav\.stepMaterials/.test(readFamily('19n-organize-board.js')) && /lib\.library\.tabMyNotes/.test(readFamily('19n-organize-board.js'))
+      && /board\.allSections/.test(readFamily('19n-organize-board.js')) && /nav\.stepBody/.test(read('19r-body-flow.js'))
       && !/作用域：全书/.test(allClient) && !/资料 · 全书/.test(allClient) && !/全书检查/.test(readFamily('19a-render-shell.js')))
 
   check('标签重命名按钮默认隐藏，标签行悬停 / 聚焦显示，触屏常显',
@@ -380,13 +380,13 @@ check('CRLF 换行也能切出 2 块', crlf.length === 2 && crlf[0].text === 'a\
       && /\.wd-preview-diff \.new \{ background: var\(--wd-diff-add-bg\); \}/.test(panels)
       && /--wd-diff-add-bg: color-mix\(in srgb, var\(--wd-ok\) 22%/.test(read('01a-styles.js'))
       && /wd-diff-legend/.test(read('19c-render-editor.js'))
-      && /h\('del', \{ class: 'wd-diff-del' \}, '删除'\)/.test(read('19c-render-editor.js')) && /h\('ins', \{ class: 'wd-diff-add' \}, '新增'\)/.test(read('19c-render-editor.js')))
+      && /h\('del', \{ class: 'wd-diff-del' \}, tr\('editor\.diffLegendDel'\)\)/.test(read('19c-render-editor.js')) && /h\('ins', \{ class: 'wd-diff-add' \}, tr\('editor\.diffLegendAdd'\)\)/.test(read('19c-render-editor.js')))
   check('第一批 1.2：AI 写入优先走可撤销事务 replaceDoc（setDoc 仍保留给整体换文档）',
     /typeof entry\.handle\.replaceDoc === 'function'/.test(read('15-actions-ai.js')) && /entry\.handle\.replaceDoc\(nextDoc\)/.test(read('15-actions-ai.js'))
       && /replaceDoc\(nextDoc\) \{/.test(editorSrc) && /export function replaceRichDocTr/.test(editorSrc) && /closeHistory/.test(editorSrc))
   check('第一批 1.1：空章应用也建 before-generate-empty 快照，失败中止写入，提示条固定带撤销',
-    /before-generate-empty/.test(read('15-actions-ai.js')) && /未能保存历史版本，已取消写入/.test(read('15-actions-ai.js'))
-      && /const undoToast = \(\) => \(\{ duration: 9000, action: \{ label: '撤销'/.test(read('15-actions-ai.js'))
+    /before-generate-empty/.test(read('15-actions-ai.js')) && /ai\.couldNotSaveHistoricalVersion/.test(read('15-actions-ai.js'))
+      && /const undoToast = \(\) => \(\{ duration: 9000, action: \{ label: tr\('common\.undo'\)/.test(read('15-actions-ai.js'))
       && /before-generate-empty/.test(fs.readFileSync(path.join(root, 'src', 'versions.js'), 'utf8'))
       && /generate\|generate-empty/.test(read('19f-render-history.js')))
   // 2026-12-23 真机复核：撤销 AI 应用后界面仍是修改后的文字（局部重绘保留旧 ProseMirror 实例）；
@@ -500,8 +500,8 @@ check('CRLF 换行也能切出 2 块', crlf.length === 2 && crlf[0].text === 'a\
       && !/\.wd-plan-rich-mount \.wd-rd-note\s*\{[^}]*text-decoration-line: underline/.test(read('01d-styles-paper-rich.js')) && (read('01d-styles-paper-rich.js').match(/\.wd-plan-rich-mount \.wd-rd-anno,\n\.wd-plan-static \.wd-rd-anno \{/g) || []).length === 1
       && !/::before\s*\{[^}]*background: var\(--wd-comment\)/.test(read('01d-styles-paper-rich.js')))
   check('第四批 4.7：改名 toast 带「撤销」写回旧标题；长文案 toast 限宽 + 任意处折行 + 行高 1.5',
-    /label: '撤销'/.test(read('19b-render-outline.js')) && /h2\.node\.title = oldTitle/.test(read('19n-organize-board.js'))
-      && /label: '撤销'/.test(read('19n-organize-board.js'))
+    /label: tr\('common\.undo'\)/.test(read('19b-render-outline.js')) && /h2\.node\.title = oldTitle/.test(read('19n-organize-board.js'))
+      && /label: tr\('common\.undo'\)/.test(read('19n-organize-board.js'))
       && /overflow-wrap: anywhere; line-height: 1\.5/.test(read('01b-styles-panels.js')) && /max-width: min\(70vw, 520px\)/.test(read('01b-styles-panels.js')))
   // 第五批 · 质感收敛
   check('第五批 5.1：选中态统一为「浅蓝底 + 2px 墨蓝描边」（--wd-sel-bg / --wd-sel-ring），章节行 / 列表项 / 页签 / 步骤条同一符号',
@@ -538,10 +538,10 @@ check('CRLF 换行也能切出 2 块', crlf.length === 2 && crlf[0].text === 'a\
       && !/icon \? ic\(icon, 12\)/.test(read('19d-render-materials.js'))
       && !/icon \? ic\(icon, 12\)/.test(read('19r-body-flow.js')))
   check('5.3：④ 右栏面板头显示当前页签名「注释 / 引用」+ 对象芯片「全稿」，页签为 注释 / 引用（规范检查迁入总览）',
-    /scope: '全稿'/.test(read('19r-body-flow.js')) && /title: tab === 'cites' \? tr\('引用'\) : tr\('注释'\)/.test(read('19r-body-flow.js'))
-      && /btn\('cites', '引用', refsN, false/.test(read('19r-body-flow.js')) && /右栏：注释 \/ 引用/.test(read('19r-body-flow.js'))
+    /scope: tr\('nav\.stepBody'\)/.test(read('19r-body-flow.js')) && /title: tab === 'cites' \? tr\('lib\.material\.citations'\) : tr\('editor\.notes'\)/.test(read('19r-body-flow.js'))
+      && /btn\('cites', tr\('lib\.material\.citations'\), refsN, false/.test(read('19r-body-flow.js')) && /editor\.rightPaneNotesCitations/.test(read('19r-body-flow.js'))
       && !/对话'/.test(read('19r-body-flow.js'))
-      && /tabBtn\('checks', tr\('检查'\)/.test(read('20d-project-overview.js')))
+      && /tabBtn\('checks', tr\('review\.checks2'\)/.test(read('20d-project-overview.js')))
   check('第五批 5.4：审读成果卡状态是无边框灰字，动作按钮加描边（border: var(--wd-border)）',
     /\.wd-aw-item-state \{ flex: none; padding: 0; border-radius: 0; background: transparent; color: var\(--wd-text3\);/.test(read('01d-styles-paper-rich.js'))
       && /\.wd-aw-mini-btn \{ [^}]*border: 1px solid var\(--wd-border\);/.test(read('01d-styles-paper-rich.js'))
@@ -580,12 +580,12 @@ check('CRLF 换行也能切出 2 块', crlf.length === 2 && crlf[0].text === 'a\
       && /\.wd-shortcut-row \{ display: grid;/.test(read('01d-styles-paper-rich.js')))
   check('真机核查修复：助手工作区无会话但任务在跑时显示进行中状态（data-aw-busy-first），不显示「从当前写作步骤开始」',
     /else if \(!session && st\.busy\) \{/.test(read('19z4-ai-workspace.js')) && /awBusyFirst: '1'/.test(read('19z4-ai-workspace.js'))
-      && /assistantV2BusyText\(\) \|\| '助手正在处理…'/.test(read('19z4-ai-workspace.js')))
+      && /assistantV2BusyText\(\) \|\| tr\('awsp\.assistantIsWorking'\)/.test(read('19z4-ai-workspace.js')))
   check('文献池为空 / 无引用的文案统一指向 ① 素材 › 文献 ›「同步 Zotero 集合」，不再写不存在的「笔记视图的引用」',
     !/笔记」视图的「引用」/.test(read('12b-cite-picker.js') + read('14-actions-materials.js') + read('19ua-rich-pops.js') + read('19ua1-rich-pops.js') + read('19d-render-materials.js') + read('19r-body-flow.js') + read('19r2-body-cites.js'))
-      && /① 素材的「文献」里点「同步 Zotero 集合」/.test(read('12b-cite-picker.js')) && /① 素材的「文献」里点「同步 Zotero 集合」/.test(read('19ua-rich-pops.js'))
-      && /① 素材的「文献」里点「同步 Zotero 集合」/.test(read('19ua1-rich-pops.js')) && /① 素材的「文献」里点「同步 Zotero 集合」/.test(read('14-actions-materials.js'))
-      && /title: tr\('全稿还没有引用文献'\)/.test(read('19r2-body-cites.js')))
+      && /editor\.referencePoolIsEmptyGo/.test(read('12b-cite-picker.js')) && /editor\.referencePoolIsEmptyGo/.test(read('19ua-rich-pops.js'))
+      && /rich\.referencePoolIsEmptyGo/.test(read('19ua1-rich-pops.js')) && read('14-actions-materials.js').includes('lib.material.referencePoolIsEmptyGo')
+      && /title: tr\('editor\.noReferencesCitedManuscriptYet'\)/.test(read('19r2-body-cites.js')))
 }
 
 {

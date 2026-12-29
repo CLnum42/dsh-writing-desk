@@ -3,7 +3,8 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { I18N_EN, I18N_EN_PATTERNS } from '../src/shared/i18n-en.js'
+import { I18N_EN } from '../src/shared/i18n-en.js'
+import { I18N_EN_PATTERNS } from '../src/shared/i18n-en-patterns.js'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const args = process.argv.slice(2)

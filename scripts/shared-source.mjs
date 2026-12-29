@@ -21,5 +21,19 @@ export function sharedSources(root) {
     }
     const body = stripped.replace(/^export\s+(?=(const|let|var|function|async function|class)\b)/gm, '')
     return `/* ── shared/${n}（服务端与客户端共用，勿在客户端另写一份） ── */\n${body.trimEnd()}\n`
+  }).concat(localeSources(root))
+}
+
+/** 把 src/locales/*.js（纯语义文案数据）转成客户端闭包可拼接的 const 声明片段。 */
+export function localeSources(root) {
+  const dir = path.join(root, 'src', 'locales')
+  if (!fs.existsSync(dir)) return []
+  return fs.readdirSync(dir).filter(n => /\.js$/.test(n) && !n.startsWith('_')).sort().map(n => {
+    const raw = fs.readFileSync(path.join(dir, n), 'utf8')
+    if (/^\s*import\b/m.test(raw) || /^\s*export\s+(?!\s*const\b)/m.test(raw) || /\b(?:window|document|process)\s*[.\[]/.test(raw)) {
+      throw new Error(`src/locales/${n} 只能是纯文案 const 数据（禁止 import / 非 const 导出 / 宿主环境访问）`)
+    }
+    const body = raw.replace(/^export\s+(?=const\b)/gm, '')
+    return `/* ── locales/${n}（语义文案资源） ── */\n${body.trimEnd()}\n`
   })
 }

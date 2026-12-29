@@ -6,9 +6,9 @@
       const src = it.source
       if (src && src.itemKey) {
         const ref = S.data.refs.find(r => r.key === src.itemKey)
-        return (ref && ref.title) || `条目 ${src.itemKey}`
+        return (ref && ref.title) || tr('lib.material.itemKeyLabel', { key: src.itemKey })
       }
-      return '本地笔记'
+      return tr('lib.noteSource.localNote')
     }
 
     /** 批注摘录文本（拖入大纲 / 正文时插入的引文正文）。 */
@@ -47,7 +47,7 @@
       const out = []
       for (const m of msgs) {
         if (!m) continue
-        const role = m.role === 'user' ? '我' : m.role === 'assistant' ? '助手' : ''
+        const role = m.role === 'user' ? tr('lib.material.me') : m.role === 'assistant' ? tr('shell.assistantLabel') : ''
         if (!role) continue
         const raw = String(m.content == null ? '' : m.content).trim()
         if (!raw) continue
@@ -77,27 +77,27 @@
     }
 
     const MATERIAL_DRAG_META = {
-      ref: { typeLabel: '文献', icon: 'book' },
-      note: { typeLabel: '笔记', icon: 'note' },
-      annotation: { typeLabel: '批注', icon: 'comment' },
-      chat: { typeLabel: '对话', icon: 'spark' },
-      file: { typeLabel: '资料', icon: 'file' },
+      ref: { labelKey: 'lib.material.dragRef', icon: 'book' },
+      note: { labelKey: 'lib.material.dragNote', icon: 'note' },
+      annotation: { labelKey: 'lib.material.dragAnnotation', icon: 'comment' },
+      chat: { labelKey: 'lib.material.dragChat', icon: 'spark' },
+      file: { labelKey: 'lib.material.dragFile', icon: 'file' },
     }
 
     /** 右栏卡片拖拽时的统一纸签文案：类型 + 当前项短标题（最多 18 字）。 */
     function materialDragSpec(kind, it) {
-      const meta = MATERIAL_DRAG_META[kind] || { typeLabel: '材料', icon: 'link' }
+      const meta = MATERIAL_DRAG_META[kind] || { labelKey: 'lib.material.dragMaterial', icon: 'link' }
       let label = ''
       if (kind === 'note') label = noteLinkLabel(it, 18)
       else if (kind === 'annotation') {
         let quote = ''
         try { quote = annotationQuoteText(it) || '' } catch { quote = '' }
-        label = clipNoteText(quote || (it && it.title) || '批注', 18)
-      } else if (kind === 'chat') label = clipNoteText((it && it.title) || '新对话', 18)
-      else if (kind === 'ref') label = clipNoteText((it && (it.title || it.key)) || '文献', 18)
-      else if (kind === 'file') label = clipNoteText((it && it.name) || '资料', 18)
+        label = clipNoteText(quote || (it && it.title) || tr('lib.material.annotations'), 18)
+      } else if (kind === 'chat') label = clipNoteText((it && it.title) || tr('lib.material.newChat'), 18)
+      else if (kind === 'ref') label = clipNoteText((it && (it.title || it.key)) || tr('lib.material.references'), 18)
+      else if (kind === 'file') label = clipNoteText((it && it.name) || tr('lib.material.files'), 18)
       else label = clipNoteText((it && (it.title || it.name)) || '', 18)
-      return { kind, label, icon: meta.icon, typeLabel: meta.typeLabel }
+      return { kind, label, icon: meta.icon, typeLabel: tr(meta.labelKey) }
     }
 
     /** Drag a material into the draft: refs insert a citation, notes insert the full plain text, files insert the file name.
@@ -125,7 +125,7 @@
     /** 行内「插入」：在正文光标处插入引用节点 / 纯文字（光标不在正文时追加到本章末尾）。 */
     function insertMaterial(kind, it) {
       const hit = findChapter(S.data.outline, S.ui.selectedChapterId)
-      if (!hit) { toast('请先选择一个章节', 'warn'); return }
+      if (!hit) { toast(tr('lib.ref.selectSectionFirst'), 'warn'); return }
       if (kind === 'ref') { insertCitation(it.key); return }
       // 批注：插入结构化批注引用节点（anno_ref：引文 + 出处，点击可预览 / 打开批注卡）；无法插入节点时才退回纯文字
       if (kind === 'annotation' && it && it.kind === 'zotero-annotation' && typeof boardPlanAnnoAttrs === 'function') {
@@ -137,7 +137,7 @@
           if (key && Array.isArray(chapter.refKeys) && chapter.refKeys.length && !expandCitationKeys(chapter.refKeys).includes(key)) chapter.refKeys = [...chapter.refKeys, key]
           scheduleSave()
           try { handle.focus() } catch { /* ignore */ }
-          toast(`已插入批注引用（${attrs.label || '批注'}）· ⌘Z 可撤销`)
+          toast(tr('lib.material.annotationCitationInsertedZUndo', { label: (attrs.label || tr('lib.material.annotations')) }))
           return
         }
       }
@@ -148,20 +148,20 @@
       }
       const chapter = hit.node
       const text = materialInsertText(kind, it)
-      if (!text) { toast(kind === 'note' ? '这条笔记没有可插入的文字' : '这条资料没有可插入的文件名', 'warn'); return }
+      if (!text) { toast(kind === 'note' ? tr('lib.material.thisNoteHasNoText') : tr('lib.material.thisFileHasNoInsertable'), 'warn'); return }
       const handle = richHandleForMaterial(chapter)
       if (handle && insertRichEditorPlainText(handle, text)) {
         scheduleSave()
         try { handle.focus() } catch { /* ignore */ }
-        toast(kind === 'note' ? `已插入笔记全文（${text.length} 字）· ⌘Z 可撤销` : '已插入资料名称')
+        toast(kind === 'note' ? tr('lib.material.insertedFullNoteChars', { n: text.length }) : tr('lib.material.insertedFileName'))
         return
       }
       insertDraftText(chapter, text)
-      toast(kind === 'note' ? `已插入笔记全文（${text.length} 字）· ⌘Z 可撤销` : '已插入资料名称')
+      toast(kind === 'note' ? tr('lib.material.insertedFullNoteChars', { n: text.length }) : tr('lib.material.insertedFileName'))
     }
 
     function openLinksModal(kind, nodeId, opts = {}) {
-      if (projectIsArchived()) { toast('项目已归档，当前为只读；取消归档后才能插入材料', 'warn'); return }
+      if (projectIsArchived()) { toast(tr('lib.material.projectIsArchivedReadOnly'), 'warn'); return }
       const hit = findChapter(S.data.outline, nodeId || S.ui.selectedChapterId)
       if (!hit) return
       const chapter = hit.node
@@ -176,7 +176,7 @@
 
       const titleOf = it => (isNote ? noteCardLead(it, 70) : it.name) || ''
       const textOf = it => (isNote ? `${it.title || ''} ${notePlainText(noteText(it))}` : `${it.name || ''} ${it.relPath || ''}`).toLowerCase()
-      const filter = h('input', { class: 'wd-input', placeholder: isNote ? '搜索标题或内容…' : '搜索文件名或路径…', style: { flex: 1, minWidth: 0 } })
+      const filter = h('input', { class: 'wd-input', placeholder: isNote ? tr('lib.material.searchTitleContent') : tr('lib.material.searchFileNamePath'), style: { flex: 1, minWidth: 0 } })
       const hiddenInbox = isNote && writingHideInboxEnabled() ? S.data.notes.filter(n => noteInInbox(n) && !selected.has(n.id)).length : 0
       const countEl = h('span', { class: 'wd-faint', style: { fontSize: '11.5px', whiteSpace: 'nowrap' } })
       const listEl = h('div', { class: 'wd-pick-list wd-scroll' })
@@ -184,7 +184,7 @@
         const q = filter.value.trim().toLowerCase()
         return items.filter(it => !q || textOf(it).includes(q))
       }
-      const updateCount = () => { countEl.textContent = `已选 ${selected.size} / ${items.length}` }
+      const updateCount = () => { countEl.textContent = (tr('lib.material.selectedRatio', { sel: selected.size, total: items.length })) }
 
       const renderList = () => {
         listEl.innerHTML = ''
@@ -192,10 +192,10 @@
         updateCount()
         if (!list.length) {
           listEl.appendChild(items.length
-            ? emptyState({ compact: true, icon: 'search', title: '没有匹配的项目。' })
+            ? emptyState({ compact: true, icon: 'search', title: tr('lib.material.noMatchingProjects') })
             : emptyState({
               compact: true, icon: isNote ? 'note' : 'book',
-              title: isNote ? (hiddenInbox ? '未整理的笔记不会进入正文候选' : '还没有笔记。可在「笔记」视图中新建或从 Zotero 导入。') : '还没有资料。可在素材页的「资料」页签点「导入文件」或「＋ 导入」。',
+              title: isNote ? (hiddenInbox ? tr('lib.material.unprocessedNotesDoNotEnter') : tr('lib.material.noNotesYetCreateOne')) : tr('lib.material.noFilesYetOpenFiles'),
             }))
           return
         }
@@ -221,21 +221,21 @@
               h('div', { class: 'wd-pick-main', onClick: () => { cb.checked = !cb.checked; cb.dispatchEvent(new Event('change')) } },
                 h('div', { class: 'wd-pick-title' }, titleOf(it),
                   isNote ? h('span', { class: 'wd-badge', style: { marginLeft: '6px' } }, noteKindLabel(it)) : null,
-                  isNote && isNoteTruncated(it) ? h('span', { class: 'wd-badge wd-badge-err', style: { marginLeft: '4px' } }, '内容异常') : null,
-                  usage.length ? h('span', { class: 'wd-badge', style: { marginLeft: '4px' }, title: '已关联：' + usage.map(x => x.node.title || '未命名章节').join('、') }, `已用于 ${usage.length} 节`) : null,
+                  isNote && isNoteTruncated(it) ? h('span', { class: 'wd-badge wd-badge-err', style: { marginLeft: '4px' } }, tr('lib.material.contentWarning')) : null,
+                  usage.length ? h('span', { class: 'wd-badge', style: { marginLeft: '4px' }, title: (tr('lib.material.linked') + (usage.map(x => x.node.title || tr('lib.material.untitledSection')).join(tr('lib.ref.listSep')))) }, (tr('lib.material.usedSections', { v: (usage.length) }))) : null,
                   isNote && it.source && it.source.page ? h('span', { class: 'wd-faint', style: { marginLeft: '6px', fontSize: '11px' } }, `p.${it.source.page}`) : null,
                 ),
                 h('div', { class: 'wd-pick-x' }, previewText),
                 isOpen ? h('div', { class: 'wd-pick-full' }, isNote
-                  ? (it.content !== undefined ? noteReadableText(noteText(it)) || '（空）' : '正在读取全文…')
-                  : (it.text ? String(it.text).slice(0, 1200) : '（未提取文字）')) : null,
+                  ? (it.content !== undefined ? noteReadableText(noteText(it)) || tr('modal.empty') : tr('lib.material.loadingFullText'))
+                  : (it.text ? String(it.text).slice(0, 1200) : tr('lib.material.textNotExtracted'))) : null,
               ),
               isNote ? h('button', { class: 'wd-linkbtn', onClick: () => {
                 if (isOpen) { expanded.delete(id); renderList(); return }
                 expanded.add(id)
                 renderList()
                 if (it.content === undefined) ensureNoteFull(id).then(() => { if (!closed) renderList() })
-              } }, isOpen ? '收起' : '预览') : null,
+              } }, isOpen ? tr('home.wcCollapse') : tr('lib.material.preview')) : null,
             ))
           }
         }
@@ -246,25 +246,25 @@
         renderList()
       }
       filter.addEventListener('input', renderList)
-      const targetName = chapter.title ? `「${chapter.title}」` : '本章'
+      const targetName = chapter.title ? (isEnglish() ? chapter.title : `「${chapter.title}」`) : (isEnglish() ? 'this section' : tr('lib.material.thisSection'))
       showModal({
-        title: isNote ? `关联笔记到${targetName}` : `关联资料到${targetName}`,
+        title: isNote ? tr('lib.material.linkNotes', { name: targetName }) : tr('lib.material.linkMaterials', { name: targetName }),
         width: 680,
         content: h('div', null,
           h('div', { class: 'wd-form-hint', style: { marginBottom: '8px' } }, planMode
-            ? '勾选笔记作为链接插入规划稿光标处；取消勾选会移除链接（笔记保留）。'
-            : '只影响本节关联，不修改原始内容；之后可在右栏继续调整。'),
+            ? tr('lib.material.checkNotesInsertAsLinks')
+            : tr('lib.material.affectsOnlyThisSectionS')),
           h('div', { class: 'wd-pick-tools' },
             filter,
-            h('button', { class: 'wd-btn wd-btn-sm', onClick: () => selectShown(true) }, '全选当前'),
-            h('button', { class: 'wd-btn wd-btn-sm', onClick: () => selectShown(false) }, '清空'),
+            h('button', { class: 'wd-btn wd-btn-sm', onClick: () => selectShown(true) }, tr('lib.material.selectAll')),
+            h('button', { class: 'wd-btn wd-btn-sm', onClick: () => selectShown(false) }, tr('lib.material.clear')),
             countEl,
           ),
-          hiddenInbox ? h('div', { class: 'wd-form-hint', style: { marginBottom: '6px' } }, `已隐藏 ${hiddenInbox} 条未整理笔记；可在 设置 → 写作习惯 中显示。`) : null,
+          hiddenInbox ? h('div', { class: 'wd-form-hint', style: { marginBottom: '6px' } }, (tr('lib.material.hiddenInboxNotesHint', { n: hiddenInbox }))) : null,
           listEl,
         ),
         footer: [
-          h('button', { class: 'wd-btn', onClick: () => closeModal() }, '取消'),
+          h('button', { class: 'wd-btn', onClick: () => closeModal() }, tr('common.cancel')),
           h('button', { class: 'wd-btn wd-btn-primary', onClick: () => {
             const prev = new Set(chapter[key] || [])
             const next = [...selected]
@@ -278,7 +278,7 @@
                 selected: next,
               })
             } else refreshChapterView()
-          } }, '确定'),
+          } }, tr('modal.ok')),
         ],
       })
       renderList()
@@ -291,7 +291,7 @@
       if (!hit) return
       const chapter = hit.node
       const selected = new Set(expandCitationKeys(chapter.refKeys))
-      const filter = h('input', { class: 'wd-input', placeholder: '搜索文献（标题 / 作者 / 年份 / 键）…', style: { flex: 1, minWidth: 0 } })
+      const filter = h('input', { class: 'wd-input', placeholder: tr('lib.material.searchReferencesTitleAuthorYear'), style: { flex: 1, minWidth: 0 } })
       const countEl = h('span', { class: 'wd-faint', style: { fontSize: '11.5px', whiteSpace: 'nowrap' } })
       const listEl = h('div', { class: 'wd-pick-list wd-scroll' })
       const textOf = r => `${r.title || ''} ${(r.creators || []).map(c => `${c.lastName || ''} ${c.firstName || ''} ${c.name || ''}`).join(' ')} ${r.date || ''} ${r.publication || ''} ${r.key}`.toLowerCase()
@@ -299,14 +299,14 @@
         const q = filter.value.trim().toLowerCase()
         return S.data.refs.filter(r => !q || textOf(r).includes(q))
       }
-      const updateCount = () => { countEl.textContent = selected.size ? `已限定 ${selected.size} 篇` : `未限定（全部 ${S.data.refs.length} 篇）` }
+      const updateCount = () => { countEl.textContent = (selected.size ? (tr('lib.material.restrictedRefsCount', { n: selected.size })) : (tr('lib.material.allRefsCount', { n: S.data.refs.length }))) }
       const cited = citedKeysOf(chapter)
       const renderList = () => {
         listEl.innerHTML = ''
         const list = shown()
         updateCount()
         if (!list.length) {
-          listEl.appendChild(S.data.refs.length ? emptyState({ compact: true, icon: 'search', title: '没有匹配的文献' }) : emptyState({ compact: true, icon: 'book', title: '项目文献池为空。请在 ① 素材的「文献」里点「同步 Zotero 集合」。' }))
+          listEl.appendChild(S.data.refs.length ? emptyState({ compact: true, icon: 'search', title: tr('lib.material.noMatchingReferences') }) : emptyState({ compact: true, icon: 'book', title: tr('lib.material.referencePoolIsEmptyGo') }))
           return
         }
         for (const r of list) {
@@ -317,9 +317,9 @@
             cb,
             h('div', { class: 'wd-pick-main', onClick: () => { cb.checked = !cb.checked; cb.dispatchEvent(new Event('change')) } },
               h('div', { class: 'wd-pick-title' }, r.title || r.key,
-                cited.has(r.key) ? h('span', { class: 'wd-badge wd-badge-ok', style: { marginLeft: '6px' }, title: '本章正文已经引用了这篇文献' }, '本章已引') : null,
+                cited.has(r.key) ? h('span', { class: 'wd-badge wd-badge-ok', style: { marginLeft: '6px' }, title: tr('lib.material.alreadyCitedHere') }, tr('lib.material.citedThisSection')) : null,
               ),
-              h('div', { class: 'wd-pick-x' }, `${authors || '佚名'} · ${fmtRefDate(r.date)} · ${refTypeLabel(r.itemType)} · ${r.key}`),
+              h('div', { class: 'wd-pick-x' }, `${authors || tr('lib.material.anon')} · ${fmtRefDate(r.date)} · ${refTypeLabel(r.itemType)} · ${r.key}`),
             ),
           ))
         }
@@ -330,27 +330,27 @@
       }
       filter.addEventListener('input', renderList)
       showModal({
-        title: '为本章分配参考文献（来自 Zotero 集合）',
+        title: tr('lib.material.assignReferencesThisSectionZotero'),
         width: 680,
         content: h('div', null,
-          h('div', { class: 'wd-form-hint', style: { marginBottom: '8px' } }, 'AI 只引用这里勾选的文献；不勾选则可用项目文献池全部文献。'),
+          h('div', { class: 'wd-form-hint', style: { marginBottom: '8px' } }, tr('lib.material.aiCitesOnlyReferencesChecked')),
           h('div', { class: 'wd-pick-tools' },
             filter,
-            h('button', { class: 'wd-btn wd-btn-sm', onClick: () => selectShown(true) }, '全选当前'),
-            h('button', { class: 'wd-btn wd-btn-sm', onClick: () => selectShown(false) }, '清空'),
+            h('button', { class: 'wd-btn wd-btn-sm', onClick: () => selectShown(true) }, tr('lib.material.selectAll')),
+            h('button', { class: 'wd-btn wd-btn-sm', onClick: () => selectShown(false) }, tr('lib.material.clear')),
             countEl,
           ),
           listEl,
         ),
         footer: [
-          h('button', { class: 'wd-btn', onClick: () => closeModal() }, '取消'),
+          h('button', { class: 'wd-btn', onClick: () => closeModal() }, tr('common.cancel')),
           h('button', { class: 'wd-btn wd-btn-primary', onClick: () => {
             chapter.refKeys = [...selected]
             scheduleSave()
             closeModal(true)
             if (S.ui.mode === 'body') { try { refreshMaterialPane() } catch { try { render() } catch { /* ignore */ } } }
             else { try { refreshChapterView() } catch { try { render() } catch { /* ignore */ } } }
-          } }, '确定'),
+          } }, tr('modal.ok')),
         ],
       })
       renderList()
@@ -359,21 +359,21 @@
 
     /** 素材页批量操作：把选中的笔记 / 资料关联到章节（可多选章节，只增不删）。 */
     function openSendToChapterModal(kind) {
-      if (projectIsArchived()) { toast('项目已归档，当前为只读；取消归档后才能修改章节关联', 'warn'); return }
+      if (projectIsArchived()) { toast(tr('lib.material.projectArchivedReadOnlyUnarchive'), 'warn'); return }
       if (!S.data.project) return
       const isNote = kind === 'note'
       const ids = [...(isNote ? S.transient.noteSel : S.transient.fileSel)]
       if (!ids.length) return
       const key = isNote ? 'noteIds' : 'fileIds'
       const flat = flatten(S.data.outline)
-      if (!flat.length) { toast('还没有章节，先在大纲里建立章节', 'warn'); return }
+      if (!flat.length) { toast(tr('lib.material.noSectionsYetCreateSections'), 'warn'); return }
       const selected = new Set()
       // 默认勾选当前章节：搜索 → 勾选 → 发送到章节… → 回车，四步就能挂上。
       if (S.ui.selectedChapterId && flat.some(x => x.node.id === S.ui.selectedChapterId)) selected.add(S.ui.selectedChapterId)
       const countEl = h('span', { class: 'wd-faint', style: { fontSize: '11.5px', whiteSpace: 'nowrap' } })
       let okBtn = null
       const listEl = h('div', { class: 'wd-pick-list wd-scroll' })
-      const updateCount = () => { countEl.textContent = `已选 ${selected.size} / ${flat.length} 章` }
+      const updateCount = () => { countEl.textContent = (tr('lib.material.selectedSectionsRatio', { sel: selected.size, total: flat.length })) }
       const renderList = () => {
         listEl.innerHTML = ''
         updateCount()
@@ -384,26 +384,26 @@
           listEl.appendChild(h('div', { class: 'wd-pick-row' },
             cb,
             h('div', { class: 'wd-pick-main', onClick: () => { cb.checked = !cb.checked; cb.dispatchEvent(new Event('change')) } },
-              h('div', { class: 'wd-pick-title', style: { paddingLeft: (x.depth * 14) + 'px' } }, x.node.title || '未命名章节'),
-              h('div', { class: 'wd-pick-x' }, already ? `已有其中 ${already} 条` : '尚未关联'),
+              h('div', { class: 'wd-pick-title', style: { paddingLeft: (x.depth * 14) + 'px' } }, x.node.title || tr('lib.material.untitledSection')),
+              h('div', { class: 'wd-pick-x' }, (already ? (tr('lib.material.alreadyIncludedCount', { n: already })) : (tr('lib.material.notLinkedYet')))),
             ),
           ))
         }
       }
       showModal({
-        title: `把 ${ids.length} 条${isNote ? '笔记' : '资料'}发送到章节`,
+        title: ((isNote ? tr('lib.material.sendNotesToSectionsBtn', { n: ids.length }) : tr('lib.material.sendMaterialsToSectionsBtn', { n: ids.length }))),
         width: 560,
         content: h('div', null,
-          h('div', { class: 'wd-form-hint', style: { marginBottom: '8px' } }, '只新增关联，不改动章节内容或原始材料。'),
+          h('div', { class: 'wd-form-hint', style: { marginBottom: '8px' } }, tr('lib.material.addsLinksOnlyDoesNot')),
           h('div', { class: 'wd-pick-tools' },
-            h('button', { class: 'wd-btn wd-btn-sm', onClick: () => { for (const x of flat) selected.add(x.node.id); renderList() } }, '全选'),
-            h('button', { class: 'wd-btn wd-btn-sm', onClick: () => { selected.clear(); renderList() } }, '清空'),
+            h('button', { class: 'wd-btn wd-btn-sm', onClick: () => { for (const x of flat) selected.add(x.node.id); renderList() } }, tr('lib.material.selectAll2')),
+            h('button', { class: 'wd-btn wd-btn-sm', onClick: () => { selected.clear(); renderList() } }, tr('lib.material.clear')),
             countEl,
           ),
           listEl,
         ),
         footer: [
-          h('button', { class: 'wd-btn', onClick: () => closeModal() }, '取消'),
+          h('button', { class: 'wd-btn', onClick: () => closeModal() }, tr('common.cancel')),
           h('button', { class: 'wd-btn wd-btn-primary', ref: el => { okBtn = el }, onClick: () => {
             let chapters = 0
             let linked = 0
@@ -416,13 +416,13 @@
               linked += cur.size - before
               chapters++
             }
-            if (!chapters) { toast('没有选择章节', 'warn'); return }
+            if (!chapters) { toast(tr('lib.material.noSectionSelected'), 'warn'); return }
             if (isNote) S.transient.noteSel.clear(); else S.transient.fileSel.clear()
             scheduleSave()
             closeModal(true)
             refreshChapterView()
-            toast(`已把 ${ids.length} 条${isNote ? '笔记' : '资料'}发送到 ${chapters} 个章节（新增关联 ${linked} 处）`)
-          } }, '确定'),
+            toast((isNote ? tr('lib.material.sentNotesToSectionsSummary', { n: ids.length, chapters, linked }) : tr('lib.material.sentMaterialsToSectionsSummary', { n: ids.length, chapters, linked })))
+          } }, tr('modal.ok')),
         ],
       })
       renderList()
@@ -444,11 +444,11 @@
 
     /** 批量「标为已整理 / 移回收件箱」：逐条 PUT processedAt，成功后清空勾选并整体重绘笔记区。 */
     async function batchSetNotesProcessed(notes, processed) {
-      if (projectIsArchived()) { toast('项目已归档，当前为只读；取消归档后才能修改整理状态', 'warn'); return }
+      if (projectIsArchived()) { toast(tr('lib.material.projectArchivedReadOnlyUnarchive2'), 'warn'); return }
       if (!S.data.project || !notes.length) return
       {
         const ok = await flushLibDetailNote()
-        if (!ok) { toast('当前笔记保存失败，请先处理后再标记', 'err'); return }
+        if (!ok) { toast(tr('lib.material.failedSaveCurrentNoteFix'), 'err'); return }
       }
       let ok = 0
       let failed = 0
@@ -462,8 +462,8 @@
       S.transient.noteSel.clear()
       refreshChapterView()
       refreshRegion('lib')
-      if (failed) toast(`已更新 ${ok} 条，${failed} 条失败（${lastError}）`, 'warn')
-      else toast(processed ? `已标为已整理 ${ok} 条` : `已移回收件箱 ${ok} 条`)
+      if (failed) toast(tr('lib.material.updatedFailedSummary', { ok, failed, err: lastError }), 'warn')
+      else toast(processed ? tr('lib.material.markedOrganizedCount', { n: ok }) : tr('lib.material.movedToInboxCount', { n: ok }))
     }
 
     /** 批量「打标签」：只改所选笔记的 tags（逐条 PUT /notes/:id），不改标题和正文。 */
@@ -478,14 +478,14 @@
         for (const t of new Set(Array.isArray(n.tags) ? n.tags.filter(Boolean) : [])) tagCounts.set(t, (tagCounts.get(t) || 0) + 1)
       }
       const allTags = [...tagCounts].sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0]), 'zh')).map(x => x[0])
-      const input = h('input', { class: 'wd-input', type: 'text', placeholder: '输入标签，用逗号分隔（如：研究方法, 理论框架）', 'data-focus-key': 'batch-note-tags' })
+      const input = h('input', { class: 'wd-input', type: 'text', placeholder: tr('lib.material.enterTagsSeparatedCommasE'), 'data-focus-key': 'batch-note-tags' })
       const replaceCb = h('input', { type: 'checkbox' })
       const suggestions = h('div', { class: 'wd-tag-suggest' })
       for (const t of allTags.slice(0, 40)) {
         suggestions.appendChild(h('button', {
           class: 'wd-tag-chip',
           type: 'button',
-          title: `加入标签 #${t}`,
+          title: (tr('lib.material.addTagAction', { tag: t })),
           onClick: () => {
             const cur = parseNoteTagInput(input.value)
             if (!cur.includes(t)) cur.push(t)
@@ -495,35 +495,35 @@
         }, '#' + t))
       }
       showModal({
-        title: `给 ${ids.length} 条笔记打标签`,
+        title: (tr('lib.material.tagNotesTitle', { n: ids.length })),
         width: 540,
         content: h('div', { class: 'wd-form-col' },
           h('div', { class: 'wd-form-row' },
-            h('div', { class: 'wd-form-label' }, '标签'),
+            h('div', { class: 'wd-form-label' }, tr('lib.refField.tags')),
             input,
           ),
-          h('label', { class: 'wd-picker-check', style: { marginBottom: '8px' } }, replaceCb, '替换这些笔记原有的标签（不勾选 = 只追加）'),
+          h('label', { class: 'wd-picker-check', style: { marginBottom: '8px' } }, replaceCb, tr('lib.material.replaceExistingTagsTheseNotes')),
           allTags.length ? h('div', { class: 'wd-form-row' },
-            h('div', { class: 'wd-form-label' }, '项目里已有的标签（点击加入）'),
+            h('div', { class: 'wd-form-label' }, tr('lib.material.existingTagsProjectClickAdd')),
             suggestions,
           ) : null,
-          h('div', { class: 'wd-form-hint' }, '只改所选笔记的标签，不改标题和正文。勾选「替换」并留空可清空这些笔记的标签。'),
+          h('div', { class: 'wd-form-hint' }, tr('lib.material.onlyTagsSelectedNotesChange')),
         ),
         footer: [
-          h('button', { class: 'wd-btn', onClick: () => closeModal() }, '取消'),
+          h('button', { class: 'wd-btn', onClick: () => closeModal() }, tr('common.cancel')),
           h('button', {
             class: 'wd-btn wd-btn-primary',
             onClick: async e => {
               const add = parseNoteTagInput(input.value)
               const replace = !!replaceCb.checked
-              if (!add.length && !replace) { toast('请输入要添加的标签（或勾选「替换」来清空标签）', 'warn'); return }
+              if (!add.length && !replace) { toast(tr('lib.material.enterTagsAddCheckReplace'), 'warn'); return }
               const btn = e.currentTarget
               if (btn && btn.disabled) return
               if (btn) btn.disabled = true
               try {
                 {
                   const ok = await flushLibDetailNote()
-                  if (!ok) { toast('当前笔记保存失败，请先处理后再打标签', 'err'); return }
+                  if (!ok) { toast(tr('lib.material.failedSaveCurrentNoteFix2'), 'err'); return }
                 }
                 let done = 0
                 let changed = 0
@@ -560,15 +560,15 @@
                 S.transient.noteSel.clear()
                 closeModal(true)
                 refreshChapterView()
-                if (failed) toast(`已更新 ${done} 条，${failed} 条失败（${lastError}）`, 'warn')
-                else toast(`已为 ${done} 条笔记${replace ? '更新' : '添加'}标签${add.length ? '：' + add.map(t => '#' + t).join(' ') : '（已清空）'}`)
+                if (failed) toast(tr('lib.material.updatedFailedSummaryDone', { done, failed, err: lastError }), 'warn')
+                else toast((replace ? tr('lib.material.notesTagsUpdated', { n: done, tags: add.length ? add.map(t => '#' + t).join(', ') : tr('lib.material.clearedInline') }) : tr('lib.material.notesTagsAdded', { n: done, tags: add.length ? add.map(t => '#' + t).join(', ') : tr('lib.material.clearedInline') })))
               } catch (err) {
-                toast('打标签失败：' + (err && err.message ? err.message : String(err)), 'err')
+                toast(tr('lib.material.failedAddTag') + (err && err.message ? err.message : String(err)), 'err')
               } finally {
                 if (btn) btn.disabled = false
               }
             },
-          }, '确定'),
+          }, tr('modal.ok')),
         ],
       })
       setTimeout(() => input.focus(), 30)

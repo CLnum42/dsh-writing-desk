@@ -50,7 +50,7 @@ function assistantStudioContextToggleNode(session, key, label, help) {
   const on = key === 'writing' ? co.writing : co.webSearch
   return h('button', {
     class: 'wd-aw-ctx-toggle' + (on ? ' is-on' : ''), type: 'button', role: 'switch',
-    'aria-checked': on ? 'true' : 'false', 'aria-label': label + (on ? '（已开启）' : '（已关闭）'),
+    'aria-checked': on ? 'true' : 'false', 'aria-label': String(tr(label)) + (isEnglish() ? ' ' : '') + String(tr(on ? '（已开启）' : '（已关闭）')),
     dataset: { awCtxToggle: key }, title: help,
     disabled: !!assistantV2State.busy,
     onClick: () => assistantContextToggle(session, key),
@@ -67,11 +67,12 @@ function assistantV2TraceSummary(trace) {
   const webSearch = list.filter(e => e && e.kind === 'webSearch').length
   const web = list.filter(e => e && e.kind === 'web').length
   const parts = []
-  if (reads) parts.push(`已读 ${reads} 条来源`)
-  if (searches) parts.push(`搜索来源 ${searches} 次`)
-  if (writing) parts.push(`读写作正文 ${writing} 次`)
-  if (webSearch || web) parts.push(`网页搜索 ${webSearch} 次` + (web ? ` · 打开网页 ${web} 条` : ''))
-  return '思考与读取 · ' + (parts.length ? parts.join(' · ') : '未调用读取工具')
+  if (reads) parts.push(String(tr('已读 {n} 条来源', { n: reads })))
+  if (searches) parts.push(String(tr('搜索来源 {n} 次', { n: searches })))
+  if (writing) parts.push(String(tr('读写作正文 {n} 次', { n: writing })))
+  if (webSearch) parts.push(String(tr('网页搜索 {n} 次', { n: webSearch })))
+  if (web) parts.push(String(tr('打开网页 {n} 条', { n: web })))
+  return String(tr('思考与读取 · {parts}', { parts: parts.length ? parts.join(' · ') : String(tr('未调用读取工具')) }))
 }
 
 /** 轨迹里的一行：读取行可点开来源片段，网页行外链，其余只读。 */
@@ -89,7 +90,7 @@ function assistantV2TraceRow(ev, refs) {
   const cls = 'wd-aw-trace-row is-' + kind + (clickable ? ' is-clickable' : '')
   if (clickable) {
     return h('button', {
-      class: cls, type: 'button', title: '查看这次实际读到的片段（可再打开原笔记）',
+      class: cls, type: 'button', title: String(tr('查看这次实际读到的片段（可再打开原笔记）')),
       onClick: e => { e.preventDefault(); e.stopPropagation(); assistantV2OpenRefPreview(ref, e.currentTarget) },
     }, h('span', { class: 'wd-aw-trace-dot', 'aria-hidden': 'true' }), h('span', null, text))
   }
@@ -98,7 +99,7 @@ function assistantV2TraceRow(ev, refs) {
   if (kind === 'web' && isWeb) {
     return h('a', {
       class: cls, href: ev.url, target: '_blank', rel: 'noopener noreferrer',
-      title: '在新窗口打开这个网页',
+      title: String(tr('在新窗口打开这个网页')),
       onClick: e => e.stopPropagation(),
     }, h('span', { class: 'wd-aw-trace-dot', 'aria-hidden': 'true' }), h('span', null, text))
   }
@@ -114,9 +115,9 @@ function assistantV2TraceNode(trace, opts = {}) {
   return h('details', {
     class: 'wd-aw-trace' + (opts.live ? ' is-live' : ''), dataset: { awTrace: opts.live ? 'live' : 'msg', awTraceRows: String(list.length) },
   },
-    h('summary', { class: 'wd-aw-trace-sum', title: '助手实际执行的读取与搜索操作（不是原始思维链）' },
+    h('summary', { class: 'wd-aw-trace-sum', title: String(tr('助手实际执行的读取与搜索操作（不是原始思维链）')) },
       h('span', { class: 'wd-aw-trace-caret', 'aria-hidden': 'true' }, '▸'),
-      h('span', { class: 'wd-aw-trace-label' }, summary + (opts.live ? ' · 进行中…' : '')),
+      h('span', { class: 'wd-aw-trace-label' }, summary + (opts.live ? ' · ' + String(tr('进行中…')) : '')),
     ),
     h('div', { class: 'wd-aw-trace-body' }, ...rows),
   )
@@ -148,7 +149,7 @@ function assistantV2PaintTraceLiveNow() {
     return
   }
   const label = slot.querySelector('.wd-aw-trace-label')
-  if (label) label.textContent = assistantV2TraceSummary(list) + ' · 进行中…'
+  if (label) label.textContent = assistantV2TraceSummary(list) + ' · ' + String(tr('进行中…'))
   const body = slot.querySelector('.wd-aw-trace-body')
   const have = Number(slot.dataset.awTraceRows) || 0
   if (body) {

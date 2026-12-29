@@ -4,22 +4,22 @@
       if (!target) return ''
       if (target.kind === 'note') {
         const n = (S.data.notes || []).find(x => x && x.id === target.targetId)
-        return `笔记 · ${(n && n.title) || '未命名笔记'}`
+        return `${tr('aiw.kindNote')} · ${(n && n.title) || tr('outline.untitledNote')}`
       }
       if (target.kind === 'plan' || target.kind === 'chapter') {
         const hit = findChapter(S.data.outline || [], target.targetId)
-        return `${target.kind === 'plan' ? '规划' : '章节正文'} · ${(hit && hit.node && hit.node.title) || '未命名章节'}`
+        return `${target.kind === 'plan' ? tr('aiw.kindPlan') : tr('aiw.kindSectionText')} · ${(hit && hit.node && hit.node.title) || tr('lib.material.untitledSection')}`
       }
       if (target.kind === 'selection') {
         const ownerKind = target.sourceKind || ''
         if (ownerKind === 'note') {
           const n = (S.data.notes || []).find(x => x && x.id === target.targetId)
-          return `笔记选区 · ${(n && n.title) || '未命名笔记'}`
+          return `${tr('aiw.kindNoteSelection')} · ${(n && n.title) || tr('outline.untitledNote')}`
         }
         const hit = findChapter(S.data.outline || [], target.targetId)
-        return `${ownerKind === 'plan' ? '规划选区' : '正文选区'} · ${(hit && hit.node && hit.node.title) || '未命名章节'}`
+        return `${ownerKind === 'plan' ? tr('aiw.kindPlanSelection') : tr('aiw.kindTextSelection')} · ${(hit && hit.node && hit.node.title) || tr('lib.material.untitledSection')}`
       }
-      return 'AI 写作'
+      return tr('lib.detail.aiWriting')
     }
 
     function aiwNarrowMode() {
@@ -69,38 +69,38 @@
 
     function aiwContextHint(target, actionId) {
       if (!target) return ''
-      if (target.kind === 'selection') return '只处理选中的文字，带入前后少量上下文；不联网、不调用检索。'
-      if (target.kind === 'note') return '只使用这条笔记的标题、标签与正文（整篇上限 12,000 字）；不联网、不调用检索。'
+      if (target.kind === 'selection') return tr('aiw.onlySelectedTextIsHandled')
+      if (target.kind === 'note') return tr('aiw.useOnlyThisNoteS')
       const act = writingAiAction(actionId)
       if (target.kind === 'plan') {
         const usesNotes = !!(act && (act.needsNotes || (act.target === 'plan' && act.group === 'draft')))
         return usesNotes
-          ? '使用本节规划、写作要求与挂接笔记，只写规划不写正文；不联网。'
-          : '只使用本节规划、写作要求与目标字数；不联网。'
+          ? tr('aiw.useThisSectionSPlan')
+          : tr('aiw.useOnlyThisSectionS')
       }
-      if (actionId === 'chapter.polish') return '只使用本节正文（上限 12,000 字）；不联网、不跑工具循环。'
+      if (actionId === 'chapter.polish') return tr('aiw.useThisSectionSBody')
       const hit = target.kind === 'chapter' ? findChapter(S.data.outline || [], target.targetId) : null
       const targetWords = hit && hit.node ? Number(hit.node.targetWords) || 0 : 0
       const drafting = actionId === 'chapter.draft_from_plan' || actionId === 'chapter.continue' || actionId === 'chapter.custom'
       const lenHint = drafting && !targetWords
-        ? (actionId === 'chapter.continue' ? ' 未设目标字数，默认再写约 400 字。' : ' 未设目标字数，默认约 600 字。')
+        ? (actionId === 'chapter.continue' ? tr('aiw.noTargetSetWritingAbout') : tr('aiw.noTargetSetAboutWords'))
         : ''
-      return '使用本节规划、写作要求、挂接笔记与文献（沿用既有预算）；不联网、不跑工具循环。' + lenHint
+      return tr('aiw.usesThisSectionSPlan') + (lenHint ? ' ' + lenHint : '')
     }
 
     function aiwEmptyHint(target) {
       if (!target) return ''
-      if (target.kind === 'note') return '这条笔记当前为空：可以先写几句要点，或直接用「按我的要求写…」起草。'
-      if (target.kind === 'chapter') return '这一节还没有正文：默认按规划起草；写入正文后会自动出现续写、润色等动作。'
-      if (target.kind === 'plan') return '这一节还没有规划：可以从挂接笔记生成，或用「按我的要求写…」起草。'
+      if (target.kind === 'note') return tr('aiw.thisNoteIsCurrentlyEmpty')
+      if (target.kind === 'chapter') return tr('aiw.thisSectionHasNoBody')
+      if (target.kind === 'plan') return tr('aiw.thisSectionHasNoPlan')
       return ''
     }
 
     function aiwGroupLabel(group) {
-      if (group === 'draft') return '起草'
-      if (group === 'organize') return '整理'
-      if (group === 'revise') return '修改'
-      return '自定义'
+      if (group === 'draft') return tr('aiw.draft2')
+      if (group === 'organize') return tr('aiw.organize')
+      if (group === 'revise') return tr('aiw.edit')
+      return tr('aiw.custom2')
     }
 
     function aiwModelInfo(task) {
@@ -112,9 +112,9 @@
       const ids = info.actions
       if (!ids.length) {
         return h('div', { class: 'wd-aiw-config' },
-          h('div', { class: 'wd-aiw-msg is-warn', role: 'status' }, ic('warn', 13), info.message || '当前内容没有可用的写作动作'),
+          h('div', { class: 'wd-aiw-msg is-warn', role: 'status' }, ic('warn', 13), info.message || tr('aiw.noAvailableWritingActionsCurrent')),
           h('div', { class: 'wd-aiw-foot' },
-            h('button', { type: 'button', class: 'wd-btn wd-btn-sm', onClick: () => aiwClose() }, '关闭'),
+            h('button', { type: 'button', class: 'wd-btn wd-btn-sm', onClick: () => aiwClose() }, tr('modal.close')),
           ),
         )
       }
@@ -130,9 +130,9 @@
             return h('button', {
               type: 'button', class: 'wd-aiw-act' + (a.actionId === id ? ' is-on' : ''),
               dataset: { aiwAction: id }, 'aria-pressed': a.actionId === id ? 'true' : 'false',
-              title: act.instruction || '按你的要求生成，先预览后应用',
+              title: tr('aiw.reviseTip'),
               onClick: () => aiwSetAction(id),
-            }, act.label)
+            }, aiwActionDisplayLabel(id, act.label))
           })),
         ))
       }
@@ -142,8 +142,8 @@
       const reqBox = h('textarea', {
         class: 'wd-textarea wd-aiw-req', rows: '3', 'data-aiw-req': '1',
         maxlength: String(WRITING_AI_REQUIREMENT_MAX), 'aria-invalid': 'false',
-        placeholder: isCustom ? '写下你的写作要求，例如：把这段口述整理成三段，保留术语并补上过渡' : '补充要求（可选），例如：少用长句、保留术语、更克制',
-        'aria-label': isCustom ? '写作要求' : '补充要求',
+        placeholder: isCustom ? tr('aiw.writeYourInstructionEG') : tr('aiw.additionalRequirementsOptionalEG'),
+        'aria-label': isCustom ? tr('version.writingBrief') : tr('aiw.extraRequirements'),
       })
       reqBox.value = reqVal
       const reqCount = h('span', { class: 'wd-aiw-req-count', 'data-aiw-req-count': '1', 'aria-hidden': 'true' }, `${reqVal.length}/${WRITING_AI_REQUIREMENT_MAX}`)
@@ -160,13 +160,13 @@
           void aiwGenerate()
         }
       })
-      const errEl = h('div', { class: 'wd-aiw-field-err', 'data-aiw-req-err': '1', role: 'alert' }, ic('warn', 12), '请填写你的写作要求')
+      const errEl = h('div', { class: 'wd-aiw-field-err', 'data-aiw-req-err': '1', role: 'alert' }, ic('warn', 12), tr('aiw.enterYourWritingBrief'))
       return h('div', { class: 'wd-aiw-config' },
         info.empty ? h('div', { class: 'wd-aiw-hint wd-aiw-emptyhint' }, ic('info', 12), aiwEmptyHint(target)) : null,
         h('div', { class: 'wd-aiw-acts-wrap' }, grid),
         h('label', { class: 'wd-aiw-field' },
           h('span', { class: 'wd-aiw-field-head' },
-            h('span', { class: 'wd-aiw-field-t' }, isCustom ? '写作要求（必填）' : '补充要求（可选）'),
+            h('span', { class: 'wd-aiw-field-t' }, isCustom ? tr('aiw.writingBriefRequired') : tr('aiw.additionalRequirementsOptional')),
             reqCount,
           ),
           reqBox,
@@ -174,12 +174,12 @@
         ),
         h('div', { class: 'wd-aiw-hint' }, ic('info', 12), aiwContextHint(target, a.actionId)),
         h('div', { class: 'wd-aiw-foot' },
-          h('button', { type: 'button', class: 'wd-btn wd-btn-sm', onClick: () => aiwClose() }, '取消'),
+          h('button', { type: 'button', class: 'wd-btn wd-btn-sm', onClick: () => aiwClose() }, tr('common.cancel')),
           h('button', {
             type: 'button', class: 'wd-btn wd-btn-sm wd-btn-primary', 'data-aiw-generate': '1',
-            title: '生成预览（⌘/Ctrl + Enter）',
+            title: tr('aiw.generatePreviewCtrlEnter'),
             onClick: () => { void aiwGenerate() },
-          }, ic('spark', 13), '生成预览'),
+          }, ic('spark', 13), tr('aiw.generatePreview')),
         ),
       )
     }
@@ -190,24 +190,24 @@
       if (pv.wordDelta) {
         const d = pv.wordDelta
         const sign = d.delta > 0 ? '+' : ''
-        out.push(h('span', { class: 'wd-aiw-stat' }, `字数 ${d.before} → ${d.after}（${sign}${d.delta}）`))
+        out.push(h('span', { class: 'wd-aiw-stat' }, tr('aiw.statWordsDelta', { before: d.before, after: d.after, delta: sign + d.delta })))
       } else if (task.status === 'streaming') {
-        out.push(h('span', { class: 'wd-aiw-stat' }, `已生成 ${countWords(task.text)} 字`))
+        out.push(h('span', { class: 'wd-aiw-stat' }, tr('aiw.wordsGenerated', { n: countWords(task.text) })))
       }
       const c = pv.citationDelta
       if (c && (c.beforeTotal > 0 || c.afterTotal > 0 || (c.kept > 0) || (c.lost && c.lost.length) || (c.added && c.added.length) || (c.unknown && c.unknown.length))) {
         const bits = []
-        if (c.beforeTotal > 0 || c.kept > 0 || (c.lost && c.lost.length)) bits.push(`保留 ${c.kept}`)
-        if (c.added && c.added.length) bits.push(`新增 ${c.added.length}`)
-        if (c.lost && c.lost.length) bits.push(`丢失 ${c.lost.length}`)
-        if (c.unknown && c.unknown.length) bits.push(`未知新增 ${c.unknown.length}`)
-        out.push(h('span', { class: 'wd-aiw-stat' + ((c.lost && c.lost.length) || (c.unknown && c.unknown.length) ? ' is-warn' : '') }, `引用：${bits.join(' · ')}`))
+        if (c.beforeTotal > 0 || c.kept > 0 || (c.lost && c.lost.length)) bits.push(tr('aiw.citKeptBit', { n: c.kept }))
+        if (c.added && c.added.length) bits.push(tr('aiw.citAddedBit', { n: c.added.length }))
+        if (c.lost && c.lost.length) bits.push(tr('aiw.citLostBit', { n: c.lost.length }))
+        if (c.unknown && c.unknown.length) bits.push(tr('aiw.citUnknownBit', { n: c.unknown.length }))
+        out.push(h('span', { class: 'wd-aiw-stat' + ((c.lost && c.lost.length) || (c.unknown && c.unknown.length) ? ' is-warn' : '') }, tr('aiw.citationStatsLine', { bits: bits.join(' · ') })))
       }
       if (task.context && task.context.lengthHint) {
-        out.push(h('span', { class: 'wd-aiw-stat' }, `篇幅约 ${task.context.lengthHint} 字`))
+        out.push(h('span', { class: 'wd-aiw-stat' }, tr('aiw.statLengthHint', { n: task.context.lengthHint })))
       }
       if (task.context && task.context.truncated && task.context.truncated.length) {
-        out.push(h('span', { class: 'wd-aiw-stat is-warn' }, '材料过长，已截断'))
+        out.push(h('span', { class: 'wd-aiw-stat is-warn' }, tr('aiw.materialTooLongTruncated')))
       }
       return out.length ? h('div', { class: 'wd-aiw-stats' }, out) : null
     }
@@ -225,16 +225,16 @@
       if (!changed) {
         return h('div', {
           class: 'wd-aiw-diff is-same', 'data-aiw-stream': '1', 'data-aiw-diff': 'same',
-          tabindex: '0', 'aria-label': 'AI 写作对比原文：内容没有变化',
-        }, ic('check', 13), '与原文相同，未检测到改动。')
+          tabindex: '0', 'aria-label': tr('aiw.aiWritingVsOriginalNo'),
+        }, ic('check', 13), tr('aiw.identicalOriginalNoChangesDetected'))
       }
       return h('div', {
         class: 'wd-aiw-diff', 'data-aiw-stream': '1', 'data-aiw-diff': '1',
-        tabindex: '0', 'aria-label': 'AI 写作结果对比原文',
+        tabindex: '0', 'aria-label': tr('aiw.aiWritingResultVsOriginal'),
       },
       h('div', { class: 'wd-aiw-diff-legend' },
-        h('span', { class: 'wd-aiw-diff-tag is-del' }, '删除'),
-        h('span', { class: 'wd-aiw-diff-tag is-add' }, '新增'),
+        h('span', { class: 'wd-aiw-diff-tag is-del' }, tr('lib.material.delete')),
+        h('span', { class: 'wd-aiw-diff-tag is-add' }, tr('lib.ref.added')),
       ),
       h('div', { class: 'wd-aiw-diff-body' }, ops.map(o => o.t === 'same'
         ? o.s
@@ -248,44 +248,44 @@
       const applied = st === 'applied' || st === 'undoing' || st === 'undone'
       const warnings = (task.preview && task.preview.warnings) || task.warnings || []
       const mainErr = task.error ? h('div', { class: 'wd-aiw-msg is-err', role: 'alert' }, ic('warn', 13), task.error) : null
-      const stale = st === 'stale' ? h('div', { class: 'wd-aiw-msg is-warn', role: 'alert' }, ic('warn', 13), '原文在预览后已经变化，这次结果不能安全写回。请重新生成，避免覆盖新内容。') : null
+      const stale = st === 'stale' ? h('div', { class: 'wd-aiw-msg is-warn', role: 'alert' }, ic('warn', 13), tr('aiw.sourceChangedAfterPreviewSo')) : null
       const warnList = warnings.length ? h('div', { class: 'wd-aiw-warns', 'data-aiw-warnings': '1' }, warnings.map(w => h('div', { class: 'wd-aiw-warnline' + (w.level === 'error' ? ' is-err' : ''), dataset: { aiwWarn: w.code || '' } }, ic('warn', 12), w.message))) : null
       const diffBefore = !streaming && st === 'done' ? aiwSelectionDiffBefore(task) : ''
       const streamEl = diffBefore
         ? aiwBuildDiff(diffBefore, String(task.text || ''))
-        : h('pre', { class: 'wd-aiw-text', 'data-aiw-stream': '1', tabindex: '0', 'aria-label': 'AI 写作结果预览' }, String(task.text || ''))
+        : h('pre', { class: 'wd-aiw-text', 'data-aiw-stream': '1', tabindex: '0', 'aria-label': tr('aiw.aiWritingResultPreview') }, String(task.text || ''))
       const stats = aiwBuildStats(task)
       const actions = []
       if (streaming) {
-        actions.push(h('button', { type: 'button', class: 'wd-btn wd-btn-sm wd-btn-danger', 'data-aiw-stop': '1', onClick: () => aiwStop() }, '停止生成'))
+        actions.push(h('button', { type: 'button', class: 'wd-btn wd-btn-sm wd-btn-danger', 'data-aiw-stop': '1', onClick: () => aiwStop() }, tr('aiw.stopGenerating')))
       } else if (st === 'done') {
-        actions.push(h('button', { type: 'button', class: 'wd-btn wd-btn-sm', onClick: () => aiwResetPreview() }, '返回修改'))
-        actions.push(h('button', { type: 'button', class: 'wd-btn wd-btn-sm', 'data-aiw-regen': '1', onClick: () => { void aiwGenerate() } }, ic('refresh', 12), '重新生成'))
+        actions.push(h('button', { type: 'button', class: 'wd-btn wd-btn-sm', onClick: () => aiwResetPreview() }, tr('aiw.backEditing')))
+        actions.push(h('button', { type: 'button', class: 'wd-btn wd-btn-sm', 'data-aiw-regen': '1', onClick: () => { void aiwGenerate() } }, ic('refresh', 12), tr('editor.regenerate')))
       } else if (st === 'stale' || st === 'error') {
-        actions.push(h('button', { type: 'button', class: 'wd-btn wd-btn-sm', onClick: () => aiwResetPreview() }, '返回修改'))
-        actions.push(h('button', { type: 'button', class: 'wd-btn wd-btn-sm wd-btn-primary', 'data-aiw-regen': '1', onClick: () => { void aiwGenerate() } }, ic('refresh', 12), '重新生成'))
+        actions.push(h('button', { type: 'button', class: 'wd-btn wd-btn-sm', onClick: () => aiwResetPreview() }, tr('aiw.backEditing')))
+        actions.push(h('button', { type: 'button', class: 'wd-btn wd-btn-sm wd-btn-primary', 'data-aiw-regen': '1', onClick: () => { void aiwGenerate() } }, ic('refresh', 12), tr('editor.regenerate')))
       } else if (st === 'applied' || st === 'undoing') {
-        if (task.undo) actions.push(h('button', { type: 'button', class: 'wd-btn wd-btn-sm', 'data-aiw-undo': '1', disabled: st === 'undoing', onClick: () => { void aiwUndo() } }, ic('undo', 12), st === 'undoing' ? '撤销中…' : '撤销写入'))
-        actions.push(h('button', { type: 'button', class: 'wd-btn wd-btn-sm', onClick: () => aiwClose() }, '完成'))
+        if (task.undo) actions.push(h('button', { type: 'button', class: 'wd-btn wd-btn-sm', 'data-aiw-undo': '1', disabled: st === 'undoing', onClick: () => { void aiwUndo() } }, ic('undo', 12), st === 'undoing' ? tr('aiw.undoing') : tr('aiw.undoWrite')))
+        actions.push(h('button', { type: 'button', class: 'wd-btn wd-btn-sm', onClick: () => aiwClose() }, tr('lib.detail.done')))
       } else if (st === 'undone') {
-        actions.push(h('button', { type: 'button', class: 'wd-btn wd-btn-sm', onClick: () => aiwClose() }, '完成'))
+        actions.push(h('button', { type: 'button', class: 'wd-btn wd-btn-sm', onClick: () => aiwClose() }, tr('lib.detail.done')))
       }
       let modeRow = null
       if (!streaming && !applied && st !== 'stale' && Array.isArray(task.applyOptions) && task.applyOptions.length) {
-        const sel = h('select', { class: 'wd-select wd-aiw-mode', 'data-aiw-mode': '1', 'aria-label': '写回方式', disabled: st === 'applying' },
+        const sel = h('select', { class: 'wd-select wd-aiw-mode', 'data-aiw-mode': '1', 'aria-label': tr('aiw.writeBackMode'), disabled: st === 'applying' },
           task.applyOptions.map(m => {
-            const label = WRITING_AI_APPLY_LABELS[m] || m
-            const finalLabel = (task.target && task.target.kind === 'note' && m === 'replace' && task.context && task.context.targetKind === 'note' && isZoteroWritingTarget(task.target)) ? '替换正文（需确认）' : label
+            const label = WRITING_AI_APPLY_LABEL_KEYS[m] ? tr(WRITING_AI_APPLY_LABEL_KEYS[m]) : m
+            const finalLabel = (task.target && task.target.kind === 'note' && m === 'replace' && task.context && task.context.targetKind === 'note' && isZoteroWritingTarget(task.target)) ? tr('aiw.replaceBodyConfirmRequired') : label
             return h('option', { value: m }, finalLabel)
           }))
         try { sel.value = task.applyMode || task.defaultApplyMode || '' } catch { /* ignore */ }
         sel.addEventListener('change', () => aiwSetApplyMode(sel.value))
-        modeRow = h('label', { class: 'wd-aiw-mode-row' }, h('span', null, '应用方式'), sel)
+        modeRow = h('label', { class: 'wd-aiw-mode-row' }, h('span', null, tr('aiw.applyMode')), sel)
       }
       const applyBtn = st === 'done' && task.targetFingerprint
-        ? h('button', { type: 'button', class: 'wd-btn wd-btn-sm wd-btn-primary', 'data-aiw-apply': '1', onClick: () => { void aiwApply() } }, '应用更改')
-        : (st === 'applying' ? h('button', { type: 'button', class: 'wd-btn wd-btn-sm wd-btn-primary', disabled: true, 'data-aiw-apply': '1' }, '写入中…') : null)
-      const appliedMsg = applied ? h('div', { class: 'wd-aiw-msg is-ok', role: 'status' }, ic('check', 13), st === 'undone' ? '已撤销这次写入，原文已恢复。' : (st === 'undoing' ? '正在撤销…' : '已写入目标内容，写前版本已保留。')) : null
+        ? h('button', { type: 'button', class: 'wd-btn wd-btn-sm wd-btn-primary', 'data-aiw-apply': '1', onClick: () => { void aiwApply() } }, tr('aiw.applyChanges'))
+        : (st === 'applying' ? h('button', { type: 'button', class: 'wd-btn wd-btn-sm wd-btn-primary', disabled: true, 'data-aiw-apply': '1' }, tr('aiw.inserting')) : null)
+      const appliedMsg = applied ? h('div', { class: 'wd-aiw-msg is-ok', role: 'status' }, ic('check', 13), st === 'undone' ? tr('aiw.writeUndoneOriginalTextIs') : (st === 'undoing' ? tr('aiw.undoing2') : tr('aiw.insertedTargetContentPreWrite'))) : null
       return h('div', { class: 'wd-aiw-preview' },
         stale, mainErr, appliedMsg, warnList, stats,
         streamEl,
@@ -311,7 +311,7 @@
       el.textContent = String(task.text || '')
       try { el.scrollTop = el.scrollHeight } catch { /* ignore */ }
       const stats = S.transient.aiwEl.querySelector('.wd-aiw-stats')
-      if (stats && stats.firstElementChild) stats.firstElementChild.textContent = `已生成 ${countWords(task.text)} 字`
+      if (stats && stats.firstElementChild) stats.firstElementChild.textContent = tr('aiw.wordsGenerated', { n: countWords(task.text) })
     }
 
     /** 渲染统一 AI 写作面板到 body：宽屏锚定浮层、窄窗居中弹层；只读状态，不直接写项目数据。 */
@@ -342,28 +342,28 @@
       const action = writingAiAction(inPreview ? task.actionId : a.actionId)
       const title = h('div', { class: 'wd-aiw-titlewrap' },
         h('span', { class: 'wd-aiw-mark', 'aria-hidden': 'true' }, ic('spark', 14)),
-        h('span', { class: 'wd-aiw-title' }, 'AI 写作'),
+        h('span', { class: 'wd-aiw-title' }, tr('lib.detail.aiWriting')),
         h('span', { class: 'wd-aiw-target', title: aiwTargetLabel(target) }, aiwTargetLabel(target)),
       )
       const modelSel = buildAiModelSelect('wd-aiw-model', { aiwModel: '1' }, () => { /* 模型跟随全局选择 */ })
-      if (inPreview && task.status === 'streaming') { modelSel.disabled = true; modelSel.title = '生成中，暂不能切换模型' }
+      if (inPreview && task.status === 'streaming') { modelSel.disabled = true; modelSel.title = tr('aiw.generatingCannotSwitchModelRight') }
       const head = h('div', { class: 'wd-aiw-head' },
         title,
         h('div', { class: 'wd-aiw-head-right' },
           modelSel,
-          h('button', { type: 'button', class: 'wd-iconbtn wd-aiw-close', 'aria-label': '关闭 AI 写作', title: '关闭（Esc）', onClick: () => aiwClose() }, ic('close', 14)),
+          h('button', { type: 'button', class: 'wd-iconbtn wd-aiw-close', 'aria-label': tr('aiw.closeAIWriting'), title: tr('lib.detail.closeEsc'), onClick: () => aiwClose() }, ic('close', 14)),
         ),
       )
       const bar = h('div', { class: 'wd-aiw-statusbar' },
-        h('span', { class: 'wd-aiw-action-tag' }, action ? action.label : 'AI 写作'),
+        h('span', { class: 'wd-aiw-action-tag' }, action ? aiwActionDisplayLabel(inPreview ? task.actionId : a.actionId, action.label) : tr('lib.detail.aiWriting')),
         h('span', { class: 'wd-aiw-modelinfo' }, aiwModelInfo(task)),
-        inPreview && task.status === 'streaming' ? h('span', { class: 'wd-aiw-live' }, '生成中…') : null,
-        inPreview && task.status === 'applied' ? h('span', { class: 'wd-aiw-live is-ok' }, '已写入') : null,
-        inPreview && task.status === 'undone' ? h('span', { class: 'wd-aiw-live' }, '已撤销') : null,
+        inPreview && task.status === 'streaming' ? h('span', { class: 'wd-aiw-live' }, tr('lib.detail.generating')) : null,
+        inPreview && task.status === 'applied' ? h('span', { class: 'wd-aiw-live is-ok' }, tr('aiw.written')) : null,
+        inPreview && task.status === 'undone' ? h('span', { class: 'wd-aiw-live' }, tr('aiw.undone')) : null,
       )
       const body = inPreview ? aiwBuildPreview(a, task) : aiwBuildConfig(a, target)
       const panel = h('div', {
-        class: 'wd-aiw-panel', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'AI 写作', tabindex: '-1',
+        class: 'wd-aiw-panel', role: 'dialog', 'aria-modal': 'true', 'aria-label': tr('lib.detail.aiWriting'), tabindex: '-1',
         'aria-busy': inPreview && task.status === 'streaming' ? 'true' : 'false',
         dataset: { aiwPanel: '1', aiwTargetKind: target.kind, aiwState: inPreview ? task.status : 'config', aiwSourceKind: target.sourceKind || '' },
       }, head, bar, body)

@@ -7,7 +7,7 @@
     function assistantStudioCenterHead(session, object) {
       const objectOptions = assistantV2ObjectOptions()
       const objectSel = h('select', {
-        class: 'wd-aw-select wd-aw-object-select', 'aria-label': '写作上下文', title: '写作上下文：助手会自动读它来理解你正在写的内容；不算来源，也不作为引用证据',
+        class: 'wd-aw-select wd-aw-object-select', 'aria-label': tr('awsp.writingContext'), title: tr('awsp.writingContextAssistantReadsIt'),
         dataset: { awObjectSelect: '1', awQuickScope: '1' },
         onChange: e => {
           const picked = objectOptions.find(o => o.value === e.currentTarget.value)
@@ -20,21 +20,21 @@
       const followBtn = defObj && assistantV2ObjectValue(defObj) !== assistantV2ObjectValue(object)
         ? h('button', {
             class: 'wd-iconbtn wd-aw-object-follow', type: 'button', dataset: { awObjectFollow: '1' },
-            title: `用当前：把写作上下文设为当前步骤的默认（${assistantV2ObjectLabel(defObj)}）`, 'aria-label': '用当前（把写作上下文设为当前步骤的默认）',
+            title: tr('awsp.useCurrentWritingDefaultTitle', { label: assistantV2ObjectLabel(defObj) }), 'aria-label': tr('awsp.useCurrentSetWritingContext'),
             onClick: () => assistantStudioSetQuickObject(defObj),
           }, ic('check', 13))
         : null
       const co = assistantSessionContextOptions(session)
       objectSel.disabled = !co.writing
-      if (!co.writing) objectSel.title = '写作正文已隔离：助手读不到任何章节正文 / 规划；打开下方「写作正文」开关后恢复'
-      const modelLabel = (S.ui.model && (S.ui.model.model || S.ui.model.provider)) || '未选择模型'
+      if (!co.writing) objectSel.title = tr('awsp.writingBodyIsolatedAssistantCannot')
+      const modelLabel = (S.ui.model && (S.ui.model.model || S.ui.model.provider)) || tr('ai.noModelSelected')
       // 下拉永远占同一个位置（关闭时只是禁用 + 后缀「已隔离」），开关本身只在输入框下方说一次，避免同一件事说两遍、也不让下拉左右跳
       return h('div', { class: 'wd-aw-st-midhead' },
-        h('div', { class: 'wd-aw-st-midtitle', title: String(session && session.title || '新对话') }, String(session && session.title || '新对话')),
+        h('div', { class: 'wd-aw-st-midtitle', title: String(session && session.title || tr('lib.material.newChat')) }, String(session && session.title || tr('lib.material.newChat'))),
         h('div', { class: 'wd-aw-st-midtools' },
           objectSel,
-          co.writing ? followBtn : h('span', { class: 'wd-aw-ctx-off', dataset: { awCtxOff: '1' }, title: '写作正文开关已关闭：助手看不到任何正文 / 规划' }, '已隔离'),
-          h('span', { class: 'wd-aw-st-model', title: '当前使用的模型（在设置 → AI 里切换）', dataset: { awStudioModel: '1' } }, modelLabel),
+          co.writing ? followBtn : h('span', { class: 'wd-aw-ctx-off', dataset: { awCtxOff: '1' }, title: tr('awsp.writingBodySwitchIsOff') }, tr('awsp.isolated')),
+          h('span', { class: 'wd-aw-st-model', title: tr('awsp.currentModelSwitchSettingsAI'), dataset: { awStudioModel: '1' } }, modelLabel),
         ),
       )
     }
@@ -46,9 +46,9 @@
       const msgs = Array.isArray(session.messages) ? session.messages : []
       if (!msgs.length) {
         list.appendChild(h('div', { class: 'wd-aw-empty wd-aw-st-empty' },
-          h('div', { class: 'wd-aw-empty-t' }, '从这一步的材料开始'),
+          h('div', { class: 'wd-aw-empty-t' }, tr('awsp.startThisStepSMaterials')),
           h('div', { class: 'wd-aw-suggests' }, ...assistantV2SuggestionButtons()),
-          h('div', { class: 'wd-aw-empty-hint' }, '助手只读右侧勾选的来源笔记；「写作正文」「网页搜索」在输入框下方单独开关。没勾来源就不读笔记，也不会偷偷检索全项目。'),
+          h('div', { class: 'wd-aw-empty-hint' }, tr('awsp.assistantReadsOnlySourceNotes')),
         ))
       }
       let turnRefs = []
@@ -59,25 +59,25 @@
       }
       const arts = (ws.artifacts || []).filter(a => a.sessionId === session.id).sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')))
       if (arts.length) {
-        list.appendChild(h('div', { class: 'wd-aw-section-title' }, '成果', h('span', null, `${arts.length} 个`)))
+        list.appendChild(h('div', { class: 'wd-aw-section-title' }, tr('awsp.artifactFallback'), h('span', null, (tr('awsp.message', { v: (arts.length) })))))
         for (const a of arts) list.appendChild(assistantV2ArtifactCard(a))
       }
       if (st.busy === 'send' || st.busy === 'read' || st.busy === 'digest' || st.busy === 'draft' || st.busy === 'relation') {
-        const liveTitle = st.busy === 'digest' ? '正在整理素材' : st.busy === 'draft' ? '正在起草' : st.busy === 'relation' ? '正在做关联分析' : '正在生成回答'
+        const liveTitle = st.busy === 'digest' ? tr('awsp.organizingMaterials') : st.busy === 'draft' ? tr('awsp.drafting') : st.busy === 'relation' ? tr('awsp.runningLinkingAnalysis') : tr('awsp.generatingAnswer')
         const liveTraceNode = st.busy === 'send' && Array.isArray(st.liveTrace) && st.liveTrace.length
           ? assistantV2TraceNode(st.liveTrace, { live: true, refs: st.liveRefs })
           : null
         list.appendChild(h('div', { class: 'wd-aw-msg is-assistant is-live', dataset: { awLiveMsg: '1' } },
           liveTraceNode,
-          h('div', { class: 'wd-aw-text wd-aw-md wd-aw-live-text', title: liveTitle }, st.streamingText || (liveTraceNode ? '正在读材料…' : '正在整理回答…')),
+          h('div', { class: 'wd-aw-text wd-aw-md wd-aw-live-text', title: liveTitle }, st.streamingText || (liveTraceNode ? tr('awsp.readingMaterials') : tr('awsp.organizingAnswer'))),
         ))
       }
       // 用户上滚看历史时给一个「跳到最新」：不抢滚动，但一键能回到生成中的那一行
       list.appendChild(h('button', {
         class: 'wd-aw-st-jump' + (st.liveStick === false ? ' is-on' : ''), type: 'button', dataset: { awJumpLatest: '1' },
-        title: st.busy === 'send' ? '回到正在生成的最新内容' : '回到最新一条回答', 'aria-label': '跳到最新',
+        title: st.busy === 'send' ? tr('awsp.backLatestContentBeingGenerated') : tr('awsp.backLatestAnswer'), 'aria-label': tr('awsp.jumpLatest'),
         onClick: () => assistantV2JumpToLatest(),
-      }, '跳到最新 ↓'))
+      }, tr('awsp.jumpLatest2')))
       return list
     }
 
@@ -103,15 +103,15 @@
       const sourceBtn = assistantSourcePillNode(session, { className: 'wd-aw-st-source-pill' })
       const action = busySend
         ? h('button', {
-            class: 'wd-btn wd-aw-send wd-aw-stop', type: 'button', dataset: { awStop: '1' }, title: '停止生成（保留已经生成的部分）',
+            class: 'wd-btn wd-aw-send wd-aw-stop', type: 'button', dataset: { awStop: '1' }, title: tr('awsp.stopGeneratingKeepWhatHas'),
             onClick: () => assistantStudioStopGeneration(),
-          }, ic('stop', 11), h('span', null, '停止'))
+          }, ic('stop', 11), h('span', null, tr('editor.stop')))
         : h('button', {
-            class: 'wd-btn wd-btn-primary wd-aw-send', type: 'button', dataset: { awSend: '1' }, title: '发送（Enter 发送，Shift+Enter 换行）',
+            class: 'wd-btn wd-btn-primary wd-aw-send', type: 'button', dataset: { awSend: '1' }, title: tr('awsp.sendEnterSendShiftEnter'),
             disabled: !!(st.busy || st.loading), onClick: () => assistantV2Send(),
-          }, ic('send', 13), h('span', null, st.busy ? (st.busy === 'prepare' ? '准备中…' : st.busy === 'send' ? '生成中…' : '处理中…') : '发送'))
-      const writingToggle = assistantStudioContextToggleNode(session, 'writing', '写作正文', '写作正文开关：开启时助手可读当前写作上下文来对齐写作；关闭后完全隔离正文 / 规划 / 章节片段')
-      const webToggle = assistantStudioContextToggleNode(session, 'webSearch', '网页搜索', '网页搜索开关：开启后助手可联网检索并打开网页核对（只发关键词，不发笔记全文；网页结果与项目来源分开）')
+          }, ic('send', 13), h('span', null, st.busy ? (st.busy === 'prepare' ? tr('awsp.preparing') : st.busy === 'send' ? tr('lib.detail.generating') : tr('awsp.working')) : tr('awsp.send')))
+      const writingToggle = assistantStudioContextToggleNode(session, 'writing', tr('awsp.writingBody'), tr('awsp.writingBodySwitchWhenAssistant'))
+      const webToggle = assistantStudioContextToggleNode(session, 'webSearch', tr('awsp.webSearch'), tr('awsp.webSearchSwitchWhenAssistant'))
       return h('div', { class: 'wd-aw-st-composer-foot' },
         h('div', { class: 'wd-aw-st-composer-left' }, sourceBtn, writingToggle, webToggle),
         h('div', { class: 'wd-aw-st-composer-right' }, action),
@@ -128,9 +128,9 @@
     function assistantStudioComposer(session, object) {
       const st = assistantV2State
       const input = h('textarea', {
-        class: 'wd-aw-input', rows: '2', placeholder: '问助手，或输入 @ 选择来源',
-        title: 'Enter 发送 · Shift+Enter 换行 · @ 选来源',
-        value: st.draft || '', dataset: { awInput: '1', focusKey: 'aw-input' }, 'aria-label': '给助手的消息',
+        class: 'wd-aw-input', rows: '2', placeholder: tr('awsp.askAssistantTypePickSources2'),
+        title: tr('awsp.enterSendShiftEnterNew'),
+        value: st.draft || '', dataset: { awInput: '1', focusKey: 'aw-input' }, 'aria-label': tr('awsp.messageAssistant'),
         onInput: e => { st.draft = e.currentTarget.value; assistantV2AutoGrowInput(e.currentTarget) },
         onKeyDown: e => {
           if (assistantV2AtKeyOpensPicker(e, session)) return
@@ -143,30 +143,30 @@
     /** 中栏整体：标题 / 进行中状态 / 消息 / 提示 / 错误 / 输入框。 */
     function assistantStudioCenter(session, ws, object) {
       const st = assistantV2State
-      const col = h('section', { class: 'wd-aw-st-mid', dataset: { awCol: 'center' }, 'aria-label': '当前对话' })
+      const col = h('section', { class: 'wd-aw-st-mid', dataset: { awCol: 'center' }, 'aria-label': tr('awsp.currentChat') })
       if (!ws) {
         col.appendChild(st.loading
-          ? h('div', { class: 'wd-aw-state' }, '正在读取助手工作区…')
+          ? h('div', { class: 'wd-aw-state' }, tr('awsp.loadingAssistantWorkspace'))
           : (st.error
             ? h('div', { class: 'wd-aw-state is-error' },
-                h('div', null, '读取助手工作区失败：' + st.error),
-                h('button', { class: 'wd-btn wd-btn-sm', type: 'button', onClick: () => { assistantV2FetchWorkspace(S.data.project.id).then(() => render()) } }, '重试'))
-            : h('div', { class: 'wd-aw-state' }, '助手工作区尚未加载。')))
+                h('div', null, (tr('awsp.failedReadAssistantWorkspace') + (st.error))),
+                h('button', { class: 'wd-btn wd-btn-sm', type: 'button', onClick: () => { assistantV2FetchWorkspace(S.data.project.id).then(() => render()) } }, tr('ai.retry')))
+            : h('div', { class: 'wd-aw-state' }, tr('awsp.assistantWorkspaceIsNotLoaded'))))
         return col
       }
       if (!session) {
         if (st.busy) {
           col.appendChild(h('div', { class: 'wd-aw-state wd-aw-state-empty', dataset: { awBusyFirst: '1' } },
-            h('div', { class: 'wd-aw-empty-t', role: 'status' }, assistantV2BusyText() || '助手正在处理…'),
-            h('div', { class: 'wd-aw-empty-s' }, '任务完成后会在这里出现成果卡，不用再点一次。'),
+            h('div', { class: 'wd-aw-empty-t', role: 'status' }, assistantV2BusyText() || tr('awsp.assistantIsWorking')),
+            h('div', { class: 'wd-aw-empty-s' }, tr('awsp.resultCardWillAppearHere')),
           ))
           return col
         }
         col.appendChild(h('div', { class: 'wd-aw-state wd-aw-state-empty wd-aw-st-welcome' },
-          h('div', { class: 'wd-aw-empty-t' }, ic('spark', 15), '写作助手'),
-          h('div', { class: 'wd-aw-empty-s' }, '它是随写作全程在场的资料员：只依据你给的素材摘录与笔记回答并标出处，没查到就直说。先新建一个对话，或在左侧选一个已有对话继续。'),
+          h('div', { class: 'wd-aw-empty-t' }, ic('spark', 15), tr('awsp.writingAssistant')),
+          h('div', { class: 'wd-aw-empty-s' }, tr('awsp.itIsResearchAssistantPresent')),
           h('div', { class: 'wd-aw-state-actions' },
-            h('button', { class: 'wd-btn wd-btn-primary', type: 'button', dataset: { awNewFirst: '1' }, disabled: !!st.busy, onClick: () => assistantStudioNewSession() }, ic('plus', 12), '新建对话'),
+            h('button', { class: 'wd-btn wd-btn-primary', type: 'button', dataset: { awNewFirst: '1' }, disabled: !!st.busy, onClick: () => assistantStudioNewSession() }, ic('plus', 12), tr('awsp.newChat3')),
           ),
         ))
         return col
@@ -218,7 +218,7 @@
             finalTrace = Array.isArray(evt.trace) ? evt.trace : (Array.isArray(st.liveTrace) ? st.liveTrace.slice() : [])
             finalRefs = Array.isArray(evt.sources) ? evt.sources : (Array.isArray(st.liveRefs) ? st.liveRefs.slice() : [])
           } else if (evt.type === 'error') {
-            streamError = String(evt.message || '模型调用失败')
+            streamError = String(evt.message || tr('awsp.modelCallFailed'))
           } else if (evt.type === 'aborted') {
             aborted = true
           }
@@ -232,13 +232,13 @@
       if (aborted) {
         const partial = String(st.streamingText || '').trim()
         return {
-          finalText: partial || '（已停止生成）', needRequests: [], needQuestion: '', invalidCitations: [],
+          finalText: partial || tr('awsp.generationStopped'), needRequests: [], needQuestion: '', invalidCitations: [],
           trace: Array.isArray(st.liveTrace) ? st.liveTrace.slice() : [], refs: Array.isArray(st.liveRefs) ? st.liveRefs.slice() : [], aborted: true,
         }
       }
       if (streamError) throw new Error(streamError)
       st.error = ''
       // 连接被中间层 / 网络异常切断时可能没有 error 帧也没有 done：不能把半截文字当成完整回答保存。
-      if (!gotDone) throw new Error('回答流意外中断（未收到完成标记），已生成的部分未保存，请重新发送问题重试')
+      if (!gotDone) throw new Error(tr('awsp.responseStreamWasInterruptedUnexpectedly'))
       return { finalText, needRequests, needQuestion, invalidCitations, trace: finalTrace, refs: finalRefs, aborted: false }
     }

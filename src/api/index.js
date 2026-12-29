@@ -19,8 +19,14 @@ import { createReviewHandlers } from './review-list.js'
 import { createBookSearchHandlers } from './book-search.js'
 import { createWritingAiHandlers } from './writing-ai.js'
 import { createEmbeddingHandlers } from './embedding.js'
+import { createLocationHandlers } from './location.js'
 
-export function createHandlers(ctx, store, zotero) {
+export function createLocationOnlyHandlers(location) {
+  return createLocationHandlers(location)
+}
+
+export function createHandlers(ctx, store, zotero, opts = {}) {
+  const location = opts.location || null
   const backup = createBackupService(store)
   const git = createGitBackupService(store)
   store.addAfterWrite(backup.onStoreWrite)
@@ -45,6 +51,7 @@ export function createHandlers(ctx, store, zotero) {
     ...createReviewHandlers(shared),
     ...createBookSearchHandlers(shared),
     ...createWritingAiHandlers(shared),
+    ...(location ? createLocationHandlers(location) : {}),
   }
   // 路由运行期依赖显式分开，不再挂在 handlers 对象上伪装成 HTTP 处理器。
   const runtime = {
@@ -61,5 +68,5 @@ export function createHandlers(ctx, store, zotero) {
     backup.dispose()
     git.dispose()
   }
-  return { handlers, runtime, dispose }
+  return { handlers, runtime, dispose, services: { backup, git, trash, history } }
 }

@@ -4,36 +4,50 @@
      */
 
 
-    const ASSISTANT_V2_ARTIFACT_LABELS = {
-      answer: '回答分析',
-      evidence_table: '证据表',
-      material_digest: '素材整理',
-      relation_map: '关联分析',
-      structure_proposal: '结构提案',
-      work_draft: '工作稿',
-      review_report: '审阅报告',
-      revision_proposal: '修改提案',
-      response_plan: '审稿回应',
-      research_gap: '研究缺口',
-      framework_compare: '理论框架比较',
-      web_search: '外部检索',
+    const ASSISTANT_V2_ARTIFACT_LABEL_KEYS = {
+      answer: 'awsp.artTypeAnswer', evidence_table: 'awsp.artTypeEvidence', material_digest: 'awsp.artTypeDigest',
+      relation_map: 'awsp.artTypeRelation', structure_proposal: 'awsp.artTypeStructure', work_draft: 'awsp.artTypeDraft',
+      review_report: 'awsp.artTypeReview', revision_proposal: 'awsp.artTypeRevision', response_plan: 'awsp.artTypeResponse',
+      research_gap: 'awsp.artTypeGap', framework_compare: 'awsp.artTypeFramework', web_search: 'awsp.artTypeWeb',
     }
-    const ASSISTANT_V2_OBJECT_LABELS = {
-      chapter: '章节', subtree: '子树', chapters: '多节', selection: '选区',
-      note: '笔记', 'note-group': '笔记组', full: '全稿', project: '整个项目',
+    const ASSISTANT_V2_OBJECT_LABEL_KEYS = {
+      chapter: 'awsp.objKindChapter', subtree: 'awsp.objKindSubtree', chapters: 'awsp.objKindChapters', selection: 'awsp.objKindSelection',
+      note: 'awsp.objKindNote', 'note-group': 'awsp.objKindNoteGroup', full: 'awsp.objKindFull', project: 'awsp.objKindProject',
     }
-    const ASSISTANT_V2_REF_LABELS = {
-      chapter: '正文', plan: '规划', outline: '大纲', note: '笔记',
-      annotation: '批注', ref: '文献', refFulltext: '文献全文', fileChunk: '文件片段',
+    const ASSISTANT_V2_REF_LABEL_KEYS = {
+      chapter: 'awsp.refKindChapter', plan: 'awsp.refKindPlan', outline: 'awsp.refKindOutline', note: 'awsp.refKindNote',
+      annotation: 'awsp.refKindAnnotation', ref: 'awsp.refKindRef', refFulltext: 'awsp.refKindRefFulltext', fileChunk: 'awsp.refKindFileChunk',
     }
-    const ASSISTANT_V2_ARTIFACT_STATUS_LABELS = {
-      ready: '待审阅', applied: '已应用', partially_applied: '部分应用', rejected: '已拒绝', stale: '已过期',
+    const ASSISTANT_V2_ARTIFACT_STATUS_LABEL_KEYS = {
+      ready: 'awsp.artStatusReady', applied: 'awsp.artStatusApplied', partially_applied: 'awsp.artStatusPartiallyApplied',
+      rejected: 'awsp.artStatusRejected', stale: 'awsp.artStatusStale',
     }
-    const ASSISTANT_V2_ITEM_STATUS_LABELS = {
-      pending: '待处理', accepted: '已接受', rejected: '已忽略', applied: '已应用', stale: '已过期',
+    const ASSISTANT_V2_ITEM_STATUS_LABEL_KEYS = {
+      pending: 'awsp.itemStatusPending', accepted: 'awsp.itemStatusAccepted', rejected: 'awsp.itemStatusRejected',
+      applied: 'awsp.itemStatusApplied', stale: 'awsp.itemStatusStale',
     }
-    const ASSISTANT_V2_OMIT_LABELS = {
-      off: '未勾选', budget: '超预算', duplicate: '去重', notRelevant: '不相关', other: '省略',
+    const ASSISTANT_V2_OMIT_LABEL_KEYS = {
+      off: 'awsp.omitOff', budget: 'awsp.omitBudget', duplicate: 'awsp.omitDuplicate', notRelevant: 'awsp.omitNotRelevant', other: 'awsp.omitOther',
+    }
+
+    function assistantV2ArtifactTypeLabel(t) {
+      return (t && ASSISTANT_V2_ARTIFACT_LABEL_KEYS[t]) ? tr(ASSISTANT_V2_ARTIFACT_LABEL_KEYS[t]) : tr('awsp.artifactFallback')
+    }
+    function assistantV2ObjectKindLabel(kind) {
+      return (kind && ASSISTANT_V2_OBJECT_LABEL_KEYS[kind]) ? tr(ASSISTANT_V2_OBJECT_LABEL_KEYS[kind]) : tr('awsp.objKindGeneric')
+    }
+    function assistantV2RefKindLabel(sourceType, fallbackText) {
+      if (sourceType && ASSISTANT_V2_REF_LABEL_KEYS[sourceType]) return tr(ASSISTANT_V2_REF_LABEL_KEYS[sourceType])
+      return fallbackText || sourceType || tr('awsp.sourceFallback')
+    }
+    function assistantV2ArtifactStatusLabel(st) {
+      return (st && ASSISTANT_V2_ARTIFACT_STATUS_LABEL_KEYS[st]) ? tr(ASSISTANT_V2_ARTIFACT_STATUS_LABEL_KEYS[st]) : (st || tr('awsp.artStatusReady'))
+    }
+    function assistantV2ItemStatusLabel(st) {
+      return (st && ASSISTANT_V2_ITEM_STATUS_LABEL_KEYS[st]) ? tr(ASSISTANT_V2_ITEM_STATUS_LABEL_KEYS[st]) : (st || tr('awsp.itemStatusPending'))
+    }
+    function assistantV2OmitLabel(reason) {
+      return (reason && ASSISTANT_V2_OMIT_LABEL_KEYS[reason]) ? tr(ASSISTANT_V2_OMIT_LABEL_KEYS[reason]) : tr('awsp.omitOther')
     }
 
     function assistantV2Enabled() {
@@ -61,7 +75,7 @@
     function assistantV2YieldDockForPane() {
       if (!assistantV2DockedRail()) return false
       assistantV2State.open = false
-      toast('已暂时收起助手，点顶栏「助手」可切回')
+      toast(tr('awsp.assistantTemporarilyHiddenClickAssistant'))
       return true
     }
 
@@ -109,7 +123,7 @@
       const hit = assistantV2ChapterHit(cid)
       if (!hit) return null
       const node = hit.node
-      const title = String(node.title || '').trim() || '未命名章节'
+      const title = String(node.title || '').trim() || assistantFixedObjectText('chapter').title
       return {
         kind: 'chapter', targetId: node.id, targetIds: [],
         title, pathAtTime: title, baseFingerprint: chapterHash(node),
@@ -119,12 +133,13 @@
     function assistantV2FullObject() {
       const flat = flattenOutline(S.data.outline || [])
       const fp = flat.map(x => `${x.node.id}:${chapterHash(x.node)}`).join('|')
-      return { kind: 'full', targetId: '', targetIds: [], title: '全稿', pathAtTime: '全稿', baseFingerprint: draftFingerprint(fp) }
+      const fixed = assistantFixedObjectText('full')
+      return { kind: 'full', targetId: '', targetIds: [], title: fixed.title, pathAtTime: fixed.pathAtTime, baseFingerprint: draftFingerprint(fp) }
     }
 
     function assistantV2ProjectObject() {
       return {
-        kind: 'project', targetId: '', targetIds: [], title: '整个项目', pathAtTime: '项目',
+        kind: 'project', targetId: '', targetIds: [], title: assistantFixedObjectText('project').title, pathAtTime: assistantFixedObjectText('project').pathAtTime,
         baseFingerprint: `outline:${S.data.outlineRevision || 0}:${flattenOutline(S.data.outline || []).length}`,
       }
     }
@@ -133,8 +148,8 @@
       const note = (S.data.notes || []).find(n => n && n.id === noteId)
       if (!note) return null
       return {
-        kind: 'note', targetId: note.id, targetIds: [], title: String(note.title || '').trim() || '未命名笔记',
-        pathAtTime: '素材', baseFingerprint: draftFingerprint(String(note.content || '')),
+        kind: 'note', targetId: note.id, targetIds: [], title: String(note.title || '').trim() || assistantFixedObjectText('note').title,
+        pathAtTime: assistantFixedObjectText('note').pathAtTime, baseFingerprint: draftFingerprint(String(note.content || '')),
       }
     }
 
@@ -159,12 +174,13 @@
     }
 
     function assistantV2ObjectLabel(object) {
-      if (!object) return '未选择'
-      const kind = ASSISTANT_V2_OBJECT_LABELS[object.kind] || '对象'
+      if (!object) return String(tr('awsp.noObjectSelected'))
+      const kind = assistantV2ObjectKindLabel(object.kind)
       if (object.kind === 'full' || object.kind === 'project') return kind
       let tail = ''
       if (object.kind === 'selection') tail = String(object.selection && object.selection.excerpt || '').replace(/\s+/g, ' ').slice(0, 24)
-      else if (object.kind === 'chapters' || object.kind === 'note-group') tail = `${(object.targetIds || []).length} 项`
+      else if (object.kind === 'chapters' || object.kind === 'note-group') tail = String(tr('awsp.objectItemsCount', { n: (object.targetIds || []).length }))
+      else if (isAssistantUntitledObjectTitle(object.title) && (object.title || object.kind === 'note')) tail = String(object.kind === 'note' ? tr('outline.untitledNote') : tr('lib.material.untitledSection'))
       else tail = String(object.title || object.targetId || '').replace(/\s+/g, ' ').slice(0, 34)
       return tail ? `${kind} · ${tail}` : kind
     }
@@ -191,9 +207,9 @@
       const start = Math.max(0, Number(sel.start) || 0)
       const end = Math.max(start, Number(sel.end) || 0)
       if (end <= start) return null
-      const title = String(hit.node.title || '').trim() || '未命名章节'
+      const title = String(hit.node.title || '').trim() || tr('lib.material.untitledSection')
       return {
-        kind: 'selection', targetId: sel.chapterId, targetIds: [], title: `选区 · ${title}`,
+        kind: 'selection', targetId: sel.chapterId, targetIds: [], title: buildAssistantSelectionObjectTitle(title),
         pathAtTime: title, baseFingerprint: chapterHash(hit.node),
         selection: { start, end, excerpt: String(sel.text || '').slice(0, 4000), occurrence: 0 },
       }
@@ -211,20 +227,20 @@
       if (cur) add(assistantV2ObjectValue(cur), assistantV2ObjectLabel(cur), cur)
       for (const item of flattenOutline(S.data.outline || [])) {
         const node = item.node
-        const title = String(node.title || '').trim() || '未命名章节'
-        add(`chapter:${node.id}`, `章节 · ${title}`, assistantV2ChapterObject(node.id))
+        const title = String(node.title || '').trim() || tr('lib.material.untitledSection')
+        add(`chapter:${node.id}`, `${assistantV2ObjectKindLabel('chapter')} · ${title}`, assistantV2ChapterObject(node.id))
       }
       if (S.transient.sel) {
         const selectionObject = assistantV2SelectionObject(S.transient.sel)
-        if (selectionObject) add(assistantV2ObjectValue(selectionObject), `选区 · ${selectionObject.selection.excerpt.replace(/\s+/g, ' ').slice(0, 24)}`, selectionObject)
+        if (selectionObject) add(assistantV2ObjectValue(selectionObject), `${assistantV2ObjectKindLabel('selection')} · ${selectionObject.selection.excerpt.replace(/\s+/g, ' ').slice(0, 24)}`, selectionObject)
       }
       const detail = S.ui.libDetail
       if (detail && detail.kind === 'note' && detail.id) {
         const noteObject = assistantV2NoteObject(detail.id)
-        if (noteObject) add(`note:${noteObject.targetId}`, `笔记 · ${noteObject.title}`, noteObject)
+        if (noteObject) add(`note:${noteObject.targetId}`, `${assistantV2ObjectKindLabel('note')} · ${noteObject.title}`, noteObject)
       }
-      add('full', '全稿', assistantV2FullObject())
-      add('project', '整个项目', assistantV2ProjectObject())
+      add('full', tr('awsp.objKindFull'), assistantV2FullObject())
+      add('project', tr('awsp.objKindProject'), assistantV2ProjectObject())
       return out
     }
 
@@ -371,7 +387,7 @@
         assistantV2EnsureObject()
       } catch (e) {
         assistantV2Notice((e && e.message) || String(e), 'error')
-        toast(failPrefix + '：' + ((e && e.message) || '未知错误'), 'err')
+        toast(tr('awsp.requestFailedWithReason', { prefix: failPrefix, msg: (e && e.message) || tr('settings.unknownError') }), 'err')
       } finally {
         assistantV2State.busy = ''
         render()
@@ -383,10 +399,10 @@
       const inherited = typeof assistantInheritedSessionContext === 'function' ? assistantInheritedSessionContext(prev) : null
       return assistantV2SessionTransition(
         pid => createAssistantSessionRequest(pid, {
-          title: '新对话', baseRevision: assistantV2State.workspace.revision,
+          title: ASSISTANT_DEFAULT_SESSION_TITLE, baseRevision: assistantV2State.workspace.revision,
           ...(inherited ? { scope: inherited.scope, context: inherited.context } : {}),
         }),
-        '新建助手会话失败',
+        tr('awsp.failedCreateAssistantChat'),
       )
     }
 
@@ -395,7 +411,7 @@
       if (assistantV2State.workspace && assistantV2State.workspace.activeSessionId === sid) return
       return assistantV2SessionTransition(
         pid => updateAssistantSessionRequest(pid, sid, { active: true, baseRevision: assistantV2State.workspace.revision }),
-        '切换助手会话失败',
+        tr('awsp.failedSwitchAssistantChat'),
       )
     }
 
@@ -420,7 +436,7 @@
       if (existing) return existing
       if (!S.data.project || !assistantV2State.workspace) return null
       const pid = S.data.project.id
-      const r = await createAssistantSessionRequest(pid, { title: '新对话', baseRevision: assistantV2State.workspace.revision })
+      const r = await createAssistantSessionRequest(pid, { title: ASSISTANT_DEFAULT_SESSION_TITLE, baseRevision: assistantV2State.workspace.revision })
       if (!assistantV2SameProject(pid)) return null
       assistantV2State.workspace = r.workspace
       return r.session || assistantV2ActiveSession()
@@ -449,7 +465,7 @@
     function assistantV2PaintLiveNow() {
       if (!rootEl) return
       const el = rootEl.querySelector('.wd-aw-live-text')
-      if (el) assistantV2FillMarkdown(el, assistantV2State.streamingText || '正在整理回答…', { streaming: true, citeMap: assistantV2LiveCiteMap(), memMap: assistantV2MemCiteMap(), decorateCite: assistantV2DecorateCitation })
+      if (el) assistantV2FillMarkdown(el, assistantV2State.streamingText || tr('awsp.organizingAnswer'), { streaming: true, citeMap: assistantV2LiveCiteMap(), memMap: assistantV2MemCiteMap(), decorateCite: assistantV2DecorateCitation })
       assistantV2StickNow()
     }
 
@@ -494,8 +510,9 @@
     }
 
     function assistantV2CiteLabel(ref) {
-      const kind = ASSISTANT_V2_REF_LABELS[ref && ref.sourceType] || '来源'
-      return [kind, String((ref && ref.title) || ''), String((ref && ref.locator) || '')].filter(Boolean).join(' · ')
+      const kind = assistantV2RefKindLabel(ref && ref.sourceType)
+      const locator = String((ref && ref.locator) || '')
+      return [kind, String((ref && ref.title) || ''), locator ? (typeof translateText === 'function' ? translateText(locator) : locator) : ''].filter(Boolean).join(' · ')
     }
 
     /**
@@ -508,7 +525,7 @@
       const loc = String(ref.locator || '')
       if (!loc) return ''
       const m = loc.match(/第\s*(\d+)\s*页/)
-      if (m) return '第' + m[1] + '页'
+      if (m) return String(tr('awsp.p', { n: m[1] }))
       const pr = loc.match(/p\.?\s*(\d+)(?:\s*[-–—~]\s*(\d+))?/i)
       if (pr) return 'p.' + pr[1] + (pr[2] ? '–' + pr[2] : '')
       const sec = loc.match(/§([^·]+)/)
@@ -523,7 +540,7 @@
       if (key[0] === 'R') {
         const ref = opts && opts.citeMap ? opts.citeMap[key] : null
         if (!ref) return false
-        const label = '查看引用 ' + key + '：' + assistantV2CiteLabel(ref)
+        const label = String(tr('awsp.viewCitation', { key, label: assistantV2CiteLabel(ref) }))
         const locShort = assistantV2CiteLocShort(ref)
         const chip = h('button', {
           class: 'wd-aw-cite', type: 'button', dataset: { awCite: '1', cite: key }, title: label, 'aria-label': label,
@@ -541,7 +558,7 @@
       if (key[0] === 'M') {
         const mem = opts && opts.memMap ? opts.memMap[key] : null
         if (!mem) return false
-        const chip = h('span', { class: 'wd-aw-cite is-mem', dataset: { awCiteMem: key }, title: '项目约定 ' + key + '：' + String(mem.text || '') }, key)
+        const chip = h('span', { class: 'wd-aw-cite is-mem', dataset: { awCiteMem: key }, title: String(tr('awsp.projectConvention', { key, text: String(mem.text || '') })) }, key)
         parent.insertBefore(chip, mk)
         parent.removeChild(mk)
         return true

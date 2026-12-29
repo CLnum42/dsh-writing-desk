@@ -61,9 +61,9 @@
     }
 
     function boardColTitle(key) {
-      if (key === BOARD_NONE) return '未归类'
+      if (key === BOARD_NONE) return tr('board.unlinked')
       const hit = findChapter(S.data.outline || [], key)
-      return hit ? nodeTitle(hit.node, hit.depth) : '未归类'
+      return hit ? nodeTitle(hit.node, hit.depth) : tr('board.unlinked')
     }
 
     /** 某一章挂着的笔记 id（按章节材料原样）。 */
@@ -156,7 +156,7 @@
     function boardAttachNote(noteId, fromKey, toKey) {
       let changed = false
       const target = findChapter(S.data.outline || [], toKey)
-      if (!target) throw new Error('目标章节已不存在')
+      if (!target) throw new Error(tr('board.targetSectionNoLongerExists'))
       const ids = target.node.noteIds || []
       if (!ids.includes(noteId)) { target.node.noteIds = [...ids, noteId]; boardPlanSyncAssociation(target.node, [noteId], []); changed = true }
       if (fromKey && fromKey !== toKey) {
@@ -181,7 +181,7 @@
 
     /** 整理页里的「挂到本章 / 移出本章」开关（右栏行尾的 ＋ / ✓，也是键盘可达路径）；同时把顺序记到 noteOrder。 */
     async function boardToggleChapter(noteId, key) {
-      if (projectIsArchived()) { toast('项目已归档，当前为只读；取消归档后才能修改章节关联', 'warn'); return }
+      if (projectIsArchived()) { toast(tr('lib.material.projectArchivedReadOnlyUnarchive'), 'warn'); return }
       const hit = findChapter(S.data.outline || [], key)
       if (!hit) return
       const ids = hit.node.noteIds || []
@@ -211,11 +211,11 @@
       refreshChapterView()
       if (had) {
         const msg = before.hadPlanRef
-          ? `已从「${boardColTitle(key)}」的素材里移出（同时移除了规划稿里的笔记链接）`
-          : `已从「${boardColTitle(key)}」的素材里移出`
+          ? tr('board.removedFromMaterialsPlanLink', { title: boardColTitle(key) })
+          : tr('board.removedFromMaterials', { title: boardColTitle(key) })
         toast(msg, '', {
           action: {
-            label: '撤销',
+            label: tr('common.undo'),
             onClick: () => {
               const cur = findChapter(S.data.outline || [], key)
               if (!cur) return
@@ -223,13 +223,13 @@
               if (before.planDoc) { cur.node.planDoc = before.planDoc; cur.node.plan = before.plan }
               scheduleSave()
               refreshChapterView()
-              toast('已撤销移出，素材与规划稿链接已恢复')
+              toast(tr('board.removalUndoneMaterialPlanLinks'))
             },
           },
           duration: 10000,
         })
       } else {
-        toast(`已挂到「${boardColTitle(key)}」的素材，并同步在规划稿补上笔记链接（不写入正文）`)
+        toast(tr('board.attachedToMaterialsPlanLink', { title: boardColTitle(key) }))
       }
     }
 
@@ -269,7 +269,7 @@
 
       if (toKey === BOARD_NONE) {
         if (boardDetachAll(noteId)) {
-          toast('已解除全部章节关联（未归类）')
+          toast(tr('board.unlinkedAllSections'))
           refreshChapterView()
         }
         boardRefocus(noteId)
@@ -291,11 +291,11 @@
         next[toKey] = ids
         if ((await boardSaveOrder(next)) === false) return
         if (!S.data.project || S.data.project.id !== pid) return
-        if (src && src !== toKey) toast(`已从「${boardColTitle(src)}」改挂到「${boardColTitle(toKey)}」`)
-        else if (moved) toast(`已挂到「${boardColTitle(toKey)}」${elsewhere ? `（它在其它 ${elsewhere} 章的关联保留）` : ''}`)
+        if (src && src !== toKey) toast(tr('board.movedMaterialScope', { from: boardColTitle(src), to: boardColTitle(toKey) }))
+        else if (moved) toast(elsewhere ? tr('board.attachedKeptElsewhere', { title: boardColTitle(toKey), n: elsewhere }) : tr('board.attachedToMaterials', { title: boardColTitle(toKey) }))
       } catch (e) {
         if (!S.data.project || S.data.project.id !== pid) return
-        toast(moved ? '已改挂章节，但顺序没保存成功：' + boardErr(e) : '移动失败：' + boardErr(e), 'err')
+        toast(moved ? tr('board.movedNewSectionButSaving') + boardErr(e) : tr('board.moveFailed') + boardErr(e), 'err')
       }
       if (moved && S.ui.mode === 'library') refreshChapterView()
       else boardRefresh()
@@ -314,9 +314,9 @@
 
     /** 中栏 ⋯ → 重命名章节（就地改大纲里的标题，随自动保存落盘）。 */
     async function boardRenameChapter(node) {
-      if (projectIsArchived()) { toast('项目已归档，当前为只读；取消归档后才能修改章节标题', 'warn'); return }
+      if (projectIsArchived()) { toast(tr('outline.projectIsArchivedReadOnly2'), 'warn'); return }
       if (!node) return
-      const name = await promptDialog({ title: '重命名章节', label: '章节标题', defaultValue: node.title || '', multiline: false, confirmText: '保存', maxLength: CHAPTER_TITLE_MAX })
+      const name = await promptDialog({ title: tr('outline.renameSection'), label: tr('outline.sectionTitle'), defaultValue: node.title || '', multiline: false, confirmText: tr('board.save'), maxLength: CHAPTER_TITLE_MAX })
       if (name === null) return
       const clean = String(name).replace(/\s+/g, ' ').trim()
       if (!clean || clean === node.title) return
@@ -325,17 +325,17 @@
       scheduleSave()
       refreshChapterView()
       // 4.7：改名提示带「撤销」，写回旧标题
-      toast(`已改名为「${clean}」`, '', {
+      toast(tr('board.renamedTo', { title: clean }), '', {
         duration: 8000,
         action: {
-          label: '撤销',
+          label: tr('common.undo'),
           onClick: () => {
             const h2 = findChapter(S.data.outline || [], node.id)
             if (!h2) return
             h2.node.title = oldTitle
             scheduleSave()
             refreshChapterView()
-            toast('已恢复原章节名')
+            toast(tr('outline.sectionTitleRestored'))
           },
         },
       })
@@ -353,7 +353,7 @@
       S.transient.panePrefs.left = true
       saveUiPrefs()
       render()
-      toast('在左侧目录点「章节 ▾」可以添加章节或导入大纲')
+      toast(tr('board.useSectionsContentsPaneAdd'))
     }
 
     /* —— 卡片（中栏） —— */
@@ -391,9 +391,9 @@
       const treeHost = h('div', { class: 'wd-tree wd-scroll', 'data-scroll-key': 'org-outline' },
         cols.length
           ? renderOutlineTree(S.data.outline, 0, null, { variant: 'organize' })
-          : h('div', { class: 'wd-org-empty' }, '还没有章节。点右上角「＋ 章节」手动添加或导入大纲。'),
+          : h('div', { class: 'wd-org-empty' }, tr('board.noSectionsYetClickSection')),
       )
-      return h('aside', { class: 'wd-org-outline', 'aria-label': '目录', style: { width: paneWidthPx('left') + 'px', flexBasis: paneWidthPx('left') + 'px' } },
+      return h('aside', { class: 'wd-org-outline', 'aria-label': tr('outline.contents'), style: { width: paneWidthPx('left') + 'px', flexBasis: paneWidthPx('left') + 'px' } },
         renderOutlineHead('organize'),
         renderOutlineProgress(),
         treeHost,
@@ -403,19 +403,19 @@
     /* —— 中栏：选中章节的资料板 —— */
 
     function boardGate() {
-      return h('section', { class: 'wd-org-board gate', 'aria-label': '大纲规划' },
+      return h('section', { class: 'wd-org-board gate', 'aria-label': tr('lib.material.outlinePlan') },
         h('div', { class: 'wd-org-gate' },
-          h('div', { class: 'wd-org-gate-t' }, '先在大纲里搭出章节，再写规划、挂笔记'),
-          h('div', { class: 'wd-org-gate-s' }, '左栏搭大纲，中栏写规划，右栏拖笔记。'),
-          h('button', { class: 'wd-btn wd-btn-primary', type: 'button', onClick: orgGoEditOutline }, ic('pen', 13), '去编辑大纲'),
+          h('div', { class: 'wd-org-gate-t' }, tr('board.buildSectionsOutlineFirstThen')),
+          h('div', { class: 'wd-org-gate-s' }, tr('board.outlineLeftPlanMiddleDrag')),
+          h('button', { class: 'wd-btn wd-btn-primary', type: 'button', onClick: orgGoEditOutline }, ic('pen', 13), tr('board.editOutline')),
         ))
     }
 
     function boardPickGate() {
-      return h('section', { class: 'wd-org-board gate', 'aria-label': '大纲规划' },
+      return h('section', { class: 'wd-org-board gate', 'aria-label': tr('lib.material.outlinePlan') },
         h('div', { class: 'wd-org-gate' },
-          h('div', { class: 'wd-org-gate-t' }, '先在左侧选择一个节点'),
-          h('div', { class: 'wd-org-gate-s' }, '点左栏节点，中栏显示其规划稿；可直接写正文，也能从右栏拖笔记挂到本节。'),
+          h('div', { class: 'wd-org-gate-t' }, tr('board.selectNodeLeftFirst')),
+          h('div', { class: 'wd-org-gate-s' }, tr('board.clickNodeLeftPaneShow')),
         ))
     }
 

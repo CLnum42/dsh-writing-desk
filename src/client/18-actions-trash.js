@@ -311,10 +311,10 @@
         if (pkg.projectName) bits.push(pkg.projectName)
         if (pkg.createdAt) bits.push(fmtTime(pkg.createdAt))
         bits.push(fmtSize(pkg.bytes || 0))
-        if (pkg.encrypted) bits.push('已加密（AES-256-GCM，校验/恢复需口令）')
+        if (pkg.encrypted) bits.push(tr('已加密（AES-256-GCM，校验/恢复需口令）'))
         else {
-          bits.push(pkg.includeFiles === false ? '仅文本（不含原件）' : '含项目附件原件')
-          if (pkg.fileCount != null) bits.push(`${pkg.fileCount} 个文件`)
+          bits.push(pkg.includeFiles === false ? tr('仅文本（不含原件）') : tr('含项目附件原件'))
+          if (pkg.fileCount != null) bits.push(tr('{n} 个文件', { n: pkg.fileCount }))
         }
         const pwdInput = pkg.encrypted ? h('input', { class: 'wd-input wd-input-sm wd-data-pkg-pwd', type: 'password', placeholder: '输入口令', autocomplete: 'off', 'aria-label': '加密备份包口令' }) : null
         return h('div', { class: 'wd-data-pkg' + (pkg.encrypted ? ' is-encrypted' : '') },
@@ -401,6 +401,7 @@
           body.appendChild(h('div', { class: 'wd-data-section-t' }, '最近的删除前快照目录'))
           body.appendChild(h('div', { class: 'wd-data-sub' }, d.recentPrePurger.join('、')))
         }
+        applyI18nDom(body)
       }
 
       paint(data)

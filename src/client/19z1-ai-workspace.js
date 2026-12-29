@@ -1,21 +1,17 @@
 /** 项目约定的类型选项（新增 / 编辑弹窗共用；文案与 value 映射保持不变）。 */
-const ASSISTANT_MEMORY_KIND_OPTIONS = [
-  ['question', '核心研究问题'],
-  ['thesis', '中心论点'],
-  ['concept', '概念定义'],
-  ['term', '术语约定'],
-  ['counterargument', '反例及拟回应'],
-  ['constraint', '写作要求'],
-]
+const ASSISTANT_MEMORY_KIND_KEYS = {
+  question: 'awsp.memKindQuestion', thesis: 'awsp.memKindThesis', concept: 'awsp.memKindConcept',
+  term: 'awsp.memKindTerm', counterargument: 'awsp.memKindCounterargument', constraint: 'awsp.memKindConstraint',
+}
     async function assistantV2Send() {
       const st = assistantV2State
       if (!st.workspace || !S.data.project) return
       while (st.busy === 'scope' || st.busy === 'context') await new Promise(r => setTimeout(r, 15))
       if (st.busy) return
       const text = String(st.draft || '').trim()
-      if (!text) { toast('先写下想问助手的问题', 'warn'); return }
+      if (!text) { toast(tr('awsp.typeYourQuestionFirst'), 'warn'); return }
       const object = assistantV2CurrentObject()
-      if (!object) { toast('还没有可用的本次对象，请先选择章节或笔记', 'warn'); return }
+      if (!object) { toast(tr('awsp.noObjectSelectedYetChoose'), 'warn'); return }
       const pid = S.data.project.id
       const usedModel = S.ui.model ? { provider: S.ui.model.provider, model: S.ui.model.model } : null
       // 本轮流令牌：切走再切回同一项目时 projectId 会重新相等，旧流不能凭这个继续收尾 / 清掉新一轮的 busy
@@ -64,7 +60,7 @@ const ASSISTANT_MEMORY_KIND_OPTIONS = [
       try {
         if (!session) session = await assistantV2EnsureServerSession()
         if (!sameProject()) return
-        if (!session) throw new Error('没有可用的助手会话')
+        if (!session) throw new Error(tr('awsp.noAssistantSessionAvailable'))
         const sent = await postMessageWithRefresh(session.id, { role: 'user', content: text, turn: { object }, refs: [], baseRevision: st.workspace.revision })
         if (!sent) return
         if (!sameProject()) return
@@ -93,18 +89,18 @@ const ASSISTANT_MEMORY_KIND_OPTIONS = [
         st.streamingText = ''
         // 用户若在生成中上滚看历史（liveStick=false），回答收尾不再把人拽回底部；仍贴底时才落下到最新
         if (st.liveStick !== false) st.scrollTop = 1e9
-        if (aborted) { st.notice = '已停止生成（保留已生成的部分）'; return }
+        if (aborted) { st.notice = tr('awsp.generationStoppedPartialOutputKept'); return }
         {
           const notices = []
-          if (sentAttachCount) notices.push(`「仅这一轮」${sentAttachCount} 条已随本轮送入（发送后自动清空）`)
-          if (Array.isArray(invalidCitations) && invalidCitations.length) notices.push(`有 ${invalidCitations.length} 处引用编号不在本轮来源中（${invalidCitations.slice(0, 3).join('、')}），已在正文标注「未在来源中核实」`)
+          if (sentAttachCount) notices.push(tr('awsp.onceAttachSentNotice', { n: sentAttachCount }))
+          if (Array.isArray(invalidCitations) && invalidCitations.length) notices.push(tr('awsp.invalidCitationNotice', { n: invalidCitations.length, ids: invalidCitations.slice(0, 3).join(tr('lib.ref.listSep')) }))
           st.notice = notices.join(' ')
         }
         const researchKind = (st.researchKind === 'gap' || st.researchKind === 'framework') ? st.researchKind : ''
         if (researchKind) st.researchKind = ''
         if (researchKind) {
           const artType = researchKind === 'gap' ? 'research_gap' : 'framework_compare'
-          const artLabel = researchKind === 'gap' ? '研究缺口' : '理论框架比较'
+          const artLabel = researchKind === 'gap' ? tr('awsp.artTypeGap') : tr('awsp.theoryComparison')
           try {
             const created = await createAssistantArtifactRequest(pid, {
               sessionId: session.id, type: artType, title: `${artLabel} · ${text.slice(0, 28)}`,
@@ -114,7 +110,7 @@ const ASSISTANT_MEMORY_KIND_OPTIONS = [
             if (!sameProject()) return
             st.workspace = created.workspace
             st.expandedArtifactId = created.artifact ? created.artifact.id : ''
-          } catch (e) { st.error = '研究结论保存为成果失败：' + ((e && e.message) || String(e)) }
+          } catch (e) { st.error = tr('awsp.failedSaveResearchConclusionAs') + ((e && e.message) || String(e)) }
         }
       } catch (e) {
         if (!sameProject()) return
@@ -130,11 +126,11 @@ const ASSISTANT_MEMORY_KIND_OPTIONS = [
             })
             if (savedErr && sameProject() && savedErr.workspace) {
               st.workspace = savedErr.workspace
-              st.notice = '本轮回答失败已记录在对话中；可重新发送问题重试。'
+              st.notice = tr('awsp.thisTurnSFailureWas')
             }
           } catch { /* 网络不可用时无法落盘错误消息，保留顶部错误提示即可 */ }
         }
-        toast('助手请求失败：' + st.error, 'err')
+        toast(tr('awsp.assistantRequestFailed') + st.error, 'err')
       } finally {
         if (st.runToken === runToken) { st.busy = ''; st.controller = null; st.runToken = null; st.liveTrace = []; st.liveRefs = []; render() }
       }
@@ -242,10 +238,10 @@ const ASSISTANT_MEMORY_KIND_OPTIONS = [
       let chapterId = ''
       if (kind === 'section') {
         chapterId = options.chapterId || assistantV2ObjectChapterId(object)
-        if (!chapterId) { toast('先选择一节，再检查本节', 'warn'); return }
+        if (!chapterId) { toast(tr('awsp.selectSectionBeforeCheckingIt'), 'warn'); return }
       }
       if ((kind === 'manuscript') && !flattenOutline(S.data.outline || []).some(x => String(x.node.draft || '').trim())) {
-        toast('还没有正文可以审读', 'warn'); return
+        toast(tr('awsp.noBodyTextReviewYet'), 'warn'); return
       }
       const pid = S.data.project.id
       const baseRevision = st.workspace.revision
@@ -259,7 +255,7 @@ const ASSISTANT_MEMORY_KIND_OPTIONS = [
         let session = assistantV2ActiveSession()
         if (!session) session = await assistantV2EnsureServerSession()
         if (!sameProject()) return false
-        if (!session) throw new Error('没有可用的助手会话')
+        if (!session) throw new Error(tr('awsp.noAssistantSessionAvailable'))
         let r
         r = await assistantAuditRequest(kind, pid, chapterId, { provider: model.provider, model: model.model })
         if (!sameProject()) return false
@@ -272,14 +268,10 @@ const ASSISTANT_MEMORY_KIND_OPTIONS = [
             : { kind: 'manuscript_audit', issues, coverage: r.coverage || {}, countsByCategory: r.countsByCategory || {}, warnings: Array.isArray(r.warnings) ? r.warnings.slice(0, 30) : [], model: r.model || '', checkedAt: r.checkedAt || '' }
         const base = {
           fingerprint: assistantV2ReviewFingerprint(payload.kind, chapterId), kind: payload.kind,
-          chapterId: chapterId || '', label: '审阅基线',
+          chapterId: chapterId || '', label: tr('awsp.reviewBaseline'),
         }
         const items = assistantV2ReviewItems(payload.kind, issues, chapterId)
-        const title = kind === 'section'
-          ? `本节检查 · ${hit ? (hit.node.title || '未命名章节') : '章节'}`
-          : kind === 'outline'
-            ? `大纲检查 · ${fmtTime(new Date().toISOString())}`
-            : `全稿审读 · ${fmtTime(new Date().toISOString())}`
+        const title = buildAssistantReviewReportArtifactTitle(kind, Boolean(hit), hit ? hit.node.title : '', fmtTime(new Date().toISOString()))
         const created = await createAssistantArtifactRequest(pid, { sessionId: session.id, type: 'review_report', title, payload, base, items, baseRevision })
         if (!sameProject()) return false
         st.workspace = created.workspace
@@ -292,11 +284,11 @@ const ASSISTANT_MEMORY_KIND_OPTIONS = [
             st.workspace = patched.workspace
           }
         }
-        st.notice = `已生成「${title}」成果卡（${issues.length} 项）。逐项接受 / 忽略或重查不会自动改正文；生成和写入的是成果与快照。`
+        st.notice = tr('awsp.reviewArtifactGeneratedNotice', { title, n: issues.length })
       } catch (e) {
         if (!sameProject()) return false
         st.error = (e && e.message) || String(e)
-        toast('检查失败：' + st.error, 'err')
+        toast(tr('lib.library.checkFailed') + st.error, 'err')
       } finally {
         if (sameProject() && st.busy === kind) {
           st.busy = ''
@@ -306,7 +298,7 @@ const ASSISTANT_MEMORY_KIND_OPTIONS = [
     }
 
     function assistantV2MemoryTypeLabel(kind) {
-      return ({ question: '核心研究问题', thesis: '中心论点', concept: '概念定义', term: '术语约定', counterargument: '反例及拟回应', constraint: '写作要求' })[kind] || '项目约定'
+      return ({ question: tr('awsp.memKindQuestion'), thesis: tr('awsp.memKindThesis'), concept: tr('awsp.conceptDefinitions'), term: tr('awsp.terminologyConventions'), counterargument: tr('awsp.counterexamplesResponses'), constraint: tr('version.writingBrief') })[kind] || tr('awsp.projectConventions')
     }
 
     async function assistantV2RemoveMemory(id) {
@@ -318,10 +310,10 @@ const ASSISTANT_MEMORY_KIND_OPTIONS = [
         if (!sameProject()) return false
         assistantV2State.memories = r && r.memory && Array.isArray(r.memory.items) ? r.memory.items : []
         render()
-        toast('已删除这条项目约定；不会影响过去已保存的回答。')
+        toast(tr('awsp.deletedThisProjectConventionPast'))
         return true
       } catch (e) {
-        if (sameProject()) toast('删除项目约定失败：' + ((e && e.message) || String(e)), 'err')
+        if (sameProject()) toast(tr('awsp.failedDeleteProjectConvention') + ((e && e.message) || String(e)), 'err')
         return false
       }
     }
@@ -329,14 +321,14 @@ const ASSISTANT_MEMORY_KIND_OPTIONS = [
     function assistantV2EditMemoryDialog(item) {
       if (!S.data.project || !item) return
       const pid = S.data.project.id
-      const kindSel = h('select', { class: 'wd-input', 'aria-label': '约定类型', dataset: { awMemoryEditKind: '1' } },
-        ...ASSISTANT_MEMORY_KIND_OPTIONS.map(([value, label]) => h('option', { value }, label)))
+      const kindSel = h('select', { class: 'wd-input', 'aria-label': tr('awsp.conventionType'), dataset: { awMemoryEditKind: '1' } },
+        ...Object.entries(ASSISTANT_MEMORY_KIND_KEYS).map(([value, key]) => h('option', { value }, tr(key))))
       kindSel.value = item.kind || 'thesis'
       const textIn = h('textarea', { class: 'wd-input wd-form-textarea', rows: '3', maxlength: '1000', dataset: { awMemoryEditText: '1' } })
       textIn.value = String(item.text || '')
       const saveBtn = h('button', { class: 'wd-btn wd-btn-primary', type: 'button', dataset: { awMemoryEditSave: '1' }, onClick: async () => {
         const text = String(textIn.value || '').trim()
-        if (!text) { toast('项目约定内容不能为空', 'warn'); return }
+        if (!text) { toast(tr('awsp.projectConventionCannotBeEmpty'), 'warn'); return }
         saveBtn.disabled = true
         try {
           const r = await patchAssistantMemoryRequest(pid, item.id, { kind: kindSel.value, text })
@@ -346,18 +338,18 @@ const ASSISTANT_MEMORY_KIND_OPTIONS = [
           closeModal(true)
           assistantV2OpenMemoryDialog()
           render()
-          toast('已更新这条项目约定；来源保留不变，不影响过去已保存的回答。')
-        } catch (e) { if (assistantV2SameProject(pid)) { toast('更新项目约定失败：' + ((e && e.message) || String(e)), 'err'); saveBtn.disabled = false } }
-      } }, '保存修改')
+          toast(tr('awsp.updatedThisProjectConventionSources'))
+        } catch (e) { if (assistantV2SameProject(pid)) { toast(tr('awsp.failedUpdateProjectConvention') + ((e && e.message) || String(e)), 'err'); saveBtn.disabled = false } }
+      } }, tr('awsp.saveChanges'))
       showModal({
-        title: '编辑项目约定', width: 560,
+        title: tr('awsp.editProjectConvention'), width: 560,
         content: h('div', { class: 'wd-aw-memory-dialog' },
-          h('div', { class: 'wd-data-sub' }, '只修改这条约定的类型 / 文字；来源保留不变。'),
+          h('div', { class: 'wd-data-sub' }, tr('awsp.onlyTypeTextChangeSource')),
           kindSel, textIn,
-          h('div', { class: 'wd-data-sub' }, '来源：' + ((item.source && item.source.label) || '作者手动确认') + '。作者明确确认的约定才会被带入，不是证据。'),
+          h('div', { class: 'wd-data-sub' }, (tr('lib.ref.source') + (((item.source && item.source.label) || tr('awsp.authorConfirmed'))) + tr('awsp.onlyConventionsExplicitlyConfirmedAuthor'))),
         ),
         footer: [
-          h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '取消'),
+          h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, tr('common.cancel')),
           saveBtn,
         ],
       })
@@ -366,54 +358,54 @@ const ASSISTANT_MEMORY_KIND_OPTIONS = [
     function assistantV2OpenMemoryDialog() {
       if (!S.data.project) return
       const pid = S.data.project.id
-      const kindSel = h('select', { class: 'wd-input', 'aria-label': '约定类型' },
-        ...ASSISTANT_MEMORY_KIND_OPTIONS.map(([value, label]) => h('option', { value }, label)))
+      const kindSel = h('select', { class: 'wd-input', 'aria-label': tr('awsp.conventionType') },
+        ...Object.entries(ASSISTANT_MEMORY_KIND_KEYS).map(([value, key]) => h('option', { value }, tr(key))))
       kindSel.value = 'thesis'
-      const textIn = h('textarea', { class: 'wd-input wd-form-textarea', rows: '3', maxlength: '1000', dataset: { awMemoryText: '1' }, placeholder: '写一条作者确认过、之后所有提问都要遵守的约定…' })
-      const sourceIn = h('input', { class: 'wd-input', type: 'text', maxlength: '200', dataset: { awMemorySource: '1' }, placeholder: '来源说明（可选；默认「作者手动确认」）' })
+      const textIn = h('textarea', { class: 'wd-input wd-form-textarea', rows: '3', maxlength: '1000', dataset: { awMemoryText: '1' }, placeholder: tr('awsp.writeAuthorConfirmedConventionFollow') })
+      const sourceIn = h('input', { class: 'wd-input', type: 'text', maxlength: '200', dataset: { awMemorySource: '1' }, placeholder: tr('awsp.sourceNoteOptionalDefaultsAuthor') })
       const rows = (assistantV2State.memories || []).map(item => h('div', { class: 'wd-aw-memory-row', dataset: { awMemoryItem: item.id } },
         h('div', { class: 'wd-aw-memory-main' },
           h('span', { class: 'wd-aw-art-tag' }, assistantV2MemoryTypeLabel(item.kind)),
           h('span', { class: 'wd-aw-memory-text' }, String(item.text || '').slice(0, 500)),
-          h('span', { class: 'wd-aw-muted' }, `来源：${(item.source && item.source.label) || '作者手动确认'}`),
+          h('span', { class: 'wd-aw-muted' }, tr('awsp.memorySourceLabel', { label: (item.source && item.source.label) || ASSISTANT_MEMORY_DEFAULT_SOURCE_LABEL })),
         ),
         h('span', { class: 'wd-aw-memory-acts' },
           h('button', {
             class: 'wd-aw-mini-btn', type: 'button', dataset: { awMemoryEdit: item.id },
             onClick: () => assistantV2EditMemoryDialog(item),
-          }, '编辑'),
+          }, tr('review.edit')),
           h('button', {
             class: 'wd-aw-mini-btn', type: 'button', dataset: { awMemoryDelete: item.id },
             onClick: async () => { const ok = await assistantV2RemoveMemory(item.id); if (ok) { closeModal(); assistantV2OpenMemoryDialog() } },
-          }, '删除'),
+          }, tr('lib.material.delete')),
         ),
       ))
       const saveBtn = h('button', {
         class: 'wd-btn wd-btn-primary', type: 'button', dataset: { awMemorySave: '1' },
         onClick: async () => {
           const text = String(textIn.value || '').trim()
-          if (!text) { toast('先写一条项目约定', 'warn'); return }
+          if (!text) { toast(tr('awsp.writeProjectConventionFirst'), 'warn'); return }
           saveBtn.disabled = true
           try {
-            const r = await createAssistantMemoryRequest(pid, { kind: kindSel.value, text, source: { type: 'manual', label: String(sourceIn.value || '').trim() || '作者手动确认' } })
+            const r = await createAssistantMemoryRequest(pid, { kind: kindSel.value, text, source: { type: 'manual', label: String(sourceIn.value || '').trim() || ASSISTANT_MEMORY_DEFAULT_SOURCE_LABEL } })
             if (!assistantV2SameProject(pid)) return
             assistantV2State.memories = r && r.memory && Array.isArray(r.memory.items) ? r.memory.items : []
             render()
             closeModal()
-            toast('已保存为项目约定；之后的提问会带入并显示采用范围。')
-          } catch (e) { if (assistantV2SameProject(pid)) { toast('保存项目约定失败：' + ((e && e.message) || String(e)), 'err'); saveBtn.disabled = false } }
+            toast(tr('awsp.savedAsProjectConventionFuture'))
+          } catch (e) { if (assistantV2SameProject(pid)) { toast(tr('awsp.failedSaveProjectConvention') + ((e && e.message) || String(e)), 'err'); saveBtn.disabled = false } }
         },
-      }, '保存为约定')
+      }, tr('awsp.saveAsConvention'))
       const content = h('div', { class: 'wd-aw-memory-dialog' },
-        h('div', { class: 'wd-data-sub' }, '只放作者确认的约定（研究问题、论点、术语、反例、写作要求）；随提问带入，但不作证据。'),
-        h('div', { class: 'wd-aw-memory-list' }, ...(rows.length ? rows : [h('div', { class: 'wd-aw-muted' }, '还没有项目约定。')])),
+        h('div', { class: 'wd-data-sub' }, tr('awsp.holdsOnlyAuthorConfirmedConventions')),
+        h('div', { class: 'wd-aw-memory-list' }, ...(rows.length ? rows : [h('div', { class: 'wd-aw-muted' }, tr('awsp.noProjectConventionsYet'))])),
         h('div', { class: 'wd-aw-memory-form' },
           kindSel, textIn, sourceIn, h('div', { class: 'wd-aw-item-actions' }, saveBtn),
         ),
       )
       showModal({
-        title: `项目约定（${(assistantV2State.memories || []).length} 条已确认）`, width: 640, content,
-        footer: [h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '知道了')],
+        title: tr('awsp.projectConventionsConfirmedTitle', { n: (assistantV2State.memories || []).length }), width: 640, content,
+        footer: [h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, tr('modal.gotIt'))],
       })
     }
 
@@ -423,10 +415,10 @@ const ASSISTANT_MEMORY_KIND_OPTIONS = [
       return h('button', {
         class: 'wd-aw-memory-chip' + (items.length ? '' : ' is-empty'), type: 'button',
         dataset: { awMemoryStrip: '1', awMemoryOpen: '1' },
-        title: items.length ? `项目约定（${items.length} 条）：随提问带入，但不作证据` : '添加项目约定',
-        'aria-label': items.length ? `项目约定 ${items.length} 条，点开管理` : '添加项目约定',
+        title: (items.length ? tr('awsp.projectConventionsChipTitle', { n: items.length }) : tr('awsp.addProjectConvention')),
+        'aria-label': (items.length ? tr('awsp.projectConventionsChipAria', { n: items.length }) : tr('awsp.addProjectConvention')),
         onClick: () => assistantV2OpenMemoryDialog(),
-      }, items.length ? `约定 ${items.length}` : '约定 +')
+      }, (items.length ? tr('awsp.conventionCountChip', { n: items.length }) : tr('awsp.convention')))
     }
 
     function assistantV2OpenReviewerResponseDialog() {
@@ -434,13 +426,13 @@ const ASSISTANT_MEMORY_KIND_OPTIONS = [
       const pid = S.data.project.id
       const area = h('textarea', {
         class: 'wd-input wd-form-textarea', rows: '8', maxlength: '16000', dataset: { awReviewerComments: '1' },
-        placeholder: '粘贴审稿意见。一行一条；每行会成为一条回应任务。',
+        placeholder: tr('awsp.pasteReviewCommentsOnePer'),
       })
       const btn = h('button', {
         class: 'wd-btn wd-btn-primary', type: 'button', dataset: { awReviewerPlan: '1' },
         onClick: async () => {
           const comments = String(area.value || '').trim()
-          if (!comments) { toast('先粘贴审稿意见', 'warn'); return }
+          if (!comments) { toast(tr('awsp.pasteReviewCommentsFirst'), 'warn'); return }
           btn.disabled = true
           try {
             const tasks = comments.split(/\n+/).map(s => s.trim()).filter(Boolean).slice(0, 80)
@@ -448,27 +440,27 @@ const ASSISTANT_MEMORY_KIND_OPTIONS = [
             let session = assistantV2ActiveSession()
             if (!session) session = await assistantV2EnsureServerSession()
             if (!assistantV2SameProject(pid)) return
-            if (!session) throw new Error('没有可用的助手会话')
+            if (!session) throw new Error(tr('awsp.noAssistantSessionAvailable'))
             const created = await createAssistantArtifactRequest(pid, {
-                sessionId: session.id, type: 'response_plan', title: `审稿回应 · ${tasks[0].text.slice(0, 22)}`,
+                sessionId: session.id, type: 'response_plan', title: buildAssistantResponsePlanArtifactTitle(tasks[0].text),
                 payload: { kind: 'reviewer_response', comments: comments.slice(0, 16000), tasks, letter: '', model: '', generatedAt: '' },
                 baseRevision: assistantV2State.workspace ? assistantV2State.workspace.revision : 0,
             })
             if (!assistantV2SameProject(pid)) return
             assistantV2State.workspace = created.workspace
             assistantV2State.expandedArtifactId = created.artifact && created.artifact.id || ''
-            assistantV2State.notice = `已把审稿意见拆成 ${tasks.length} 条任务。先核对任务，再点「生成回应稿」；不会自动写正文。`
+            assistantV2State.notice = tr('awsp.reviewerCommentsSplitNotice', { n: tasks.length })
             closeModal()
             render()
-          } catch (e) { if (assistantV2SameProject(pid)) { toast('建立审稿任务失败：' + ((e && e.message) || String(e)), 'err'); btn.disabled = false } }
+          } catch (e) { if (assistantV2SameProject(pid)) { toast(tr('awsp.failedCreateReviewTask') + ((e && e.message) || String(e)), 'err'); btn.disabled = false } }
         },
-      }, '拆成任务')
+      }, tr('awsp.splitIntoTasks'))
       const content = h('div', { class: 'wd-aw-memory-dialog' },
-        h('div', { class: 'wd-data-sub' }, '先拆成任务，再起草回应稿；模型不得编造修改，也不会改正文。'),
+        h('div', { class: 'wd-data-sub' }, tr('awsp.breakIntoTasksFirstThen')),
         area,
         h('div', { class: 'wd-aw-item-actions' }, btn),
       )
-      showModal({ title: '审稿意见 → 任务 → 回应稿', width: 660, content, footer: [h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '知道了')] })
+      showModal({ title: tr('awsp.reviewCommentsTasksResponseDraft'), width: 660, content, footer: [h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, tr('modal.gotIt'))] })
     }
 
     async function assistantV2GenerateResponseLetter(art) {
@@ -485,7 +477,7 @@ const ASSISTANT_MEMORY_KIND_OPTIONS = [
         const r = await assistantReviewerResponseRequest(pid, { comments: art.payload.comments || '', tasks: art.payload.tasks || [], provider: model.provider, model: model.model })
         if (!assistantV2SameProject(pid)) return
         const letter = String(r && r.text || '').trim()
-        if (!letter) throw new Error('模型没有返回可用的回应稿')
+        if (!letter) throw new Error(tr('awsp.modelReturnedNoUsableResponse'))
         const patched = await patchAssistantArtifactRequest(pid, art.id, {
             payload: { ...art.payload, letter, model: r.model || '', generatedAt: r.generatedAt || new Date().toISOString() },
             baseRevision,
@@ -493,11 +485,11 @@ const ASSISTANT_MEMORY_KIND_OPTIONS = [
         if (!assistantV2SameProject(pid)) return
         st.workspace = patched.workspace
         st.expandedArtifactId = art.id
-        st.notice = '回应稿已保存；请核对真实修改与承诺。'
+        st.notice = tr('awsp.responseDraftSavedVerifyActual')
       } catch (e) {
         if (!assistantV2SameProject(pid)) return
         st.error = (e && e.message) || String(e)
-        toast('生成回应稿失败：' + st.error, 'err')
+        toast(tr('awsp.failedGenerateResponseDraft') + st.error, 'err')
       } finally {
         if (assistantV2SameProject(pid)) { st.busy = ''; render() }
       }
@@ -519,12 +511,12 @@ const ASSISTANT_MEMORY_KIND_OPTIONS = [
         const r = await patchAssistantArtifactRequest(pid, art.id, { payload: { ...art.payload, tasks: nextTasks }, baseRevision })
         if (!assistantV2SameProject(pid)) return
         st.workspace = r.workspace
-        st.notice = nextStatus === 'done' ? '已标为已完成（仅任务状态，不代表已改正文）。'
-          : '已把这条审稿任务恢复为「待处理」。'
+        st.notice = nextStatus === 'done' ? tr('awsp.markedAsDoneTaskStatus')
+          : tr('awsp.reviewTaskRestoredPending')
       } catch (e) {
         if (!assistantV2SameProject(pid)) return
         st.error = (e && e.message) || String(e)
-        toast('审稿任务状态更新失败：' + st.error, 'err')
+        toast(tr('awsp.failedUpdateReviewTaskStatus') + st.error, 'err')
       } finally {
         if (assistantV2SameProject(pid)) { st.busy = ''; render() }
       }
@@ -533,14 +525,14 @@ const ASSISTANT_MEMORY_KIND_OPTIONS = [
     function assistantV2OpenWebSearchDialog() {
       if (!S.data.project) return
       const pid = S.data.project.id
-      const qIn = h('input', { class: 'wd-input', type: 'search', placeholder: '输入要检索的关键词（最多 200 字）', maxlength: '200', dataset: { awWebQuery: '1' }, 'aria-label': '外部检索关键词' })
+      const qIn = h('input', { class: 'wd-input', type: 'search', placeholder: tr('awsp.enterSearchKeywordsMaxChars'), maxlength: '200', dataset: { awWebQuery: '1' }, 'aria-label': tr('awsp.externalSearchKeywords') })
       const resultBox = h('div', { class: 'wd-aw-web-results' })
       let results = []
       const searchBtn = h('button', { class: 'wd-btn wd-btn-primary', type: 'button', dataset: { awWebSearchBtn: '1' }, onClick: async () => {
         const q = String(qIn.value || '').trim()
-        if (!q) { toast('先输入检索关键词', 'warn'); return }
+        if (!q) { toast(tr('awsp.enterSearchKeywordsFirst'), 'warn'); return }
         searchBtn.disabled = true
-        resultBox.replaceChildren(h('div', { class: 'wd-aw-muted' }, '正在检索…（只发送关键词，不发送正文或笔记）'))
+        resultBox.replaceChildren(h('div', { class: 'wd-aw-muted' }, tr('awsp.searchingOnlyKeywordsAreSent')))
         try {
           const r = await assistantWebSearchRequest(pid, q)
           if (!assistantV2SameProject(pid)) return
@@ -553,28 +545,28 @@ const ASSISTANT_MEMORY_KIND_OPTIONS = [
               h('span', { class: 'wd-aw-muted' }, String(it.url || '').slice(0, 400)),
               it.snippet ? h('span', null, String(it.snippet).slice(0, 400)) : null),
           ))
-          resultBox.replaceChildren(...(rows.length ? rows : [h('div', { class: 'wd-aw-muted' }, '没有返回网页线索；可换一个关键词再试。')]))
+          resultBox.replaceChildren(...(rows.length ? rows : [h('div', { class: 'wd-aw-muted' }, tr('awsp.noWebLeadsReturnedTry'))]))
           if (rows.length) resultBox.appendChild(h('div', { class: 'wd-aw-item-actions' },
             h('button', { class: 'wd-btn wd-btn-primary', type: 'button', dataset: { awWebSave: '1' }, onClick: async () => {
               const chosen = results.filter((_, i) => { const ck = resultBox.querySelector(`[data-aw-web-result-ck="${i}"]`); return ck && ck.checked })
-              if (!chosen.length) { toast('先勾选要保留的网页线索', 'warn'); return }
+              if (!chosen.length) { toast(tr('awsp.selectWebLeadsKeepFirst'), 'warn'); return }
               try {
                 let session = assistantV2ActiveSession()
                 if (!session) session = await assistantV2EnsureServerSession()
                 if (!assistantV2SameProject(pid)) return
-                if (!session) throw new Error('没有可用的助手会话')
-                const created = await createAssistantArtifactRequest(pid, { sessionId: session.id, type: 'web_search', title: `外部检索 · ${S.transient.lastWebQuery.slice(0, 28)}`,
+                if (!session) throw new Error(tr('awsp.noAssistantSessionAvailable'))
+                const created = await createAssistantArtifactRequest(pid, { sessionId: session.id, type: 'web_search', title: buildAssistantWebSearchArtifactTitle(S.transient.lastWebQuery),
                     payload: { kind: 'web_search', query: S.transient.lastWebQuery, provider: 'bing-rss', results: chosen, generatedAt: new Date().toISOString() },
                     baseRevision: assistantV2State.workspace ? assistantV2State.workspace.revision : 0 })
                 if (!assistantV2SameProject(pid)) return
                 assistantV2State.workspace = created.workspace
                 assistantV2State.expandedArtifactId = created.artifact ? created.artifact.id : ''
-                assistantV2State.notice = '已把所选网页线索保存为外部检索成果（只作线索，不是证据，未改动正文）。'
+                assistantV2State.notice = tr('awsp.selectedWebLeadsSavedAs')
                 closeModal()
                 render()
-                toast('已保存外部检索成果')
-              } catch (e) { if (assistantV2SameProject(pid)) toast('保存外部检索成果失败：' + ((e && e.message) || String(e)), 'err') }
-            } }, '保存所选线索为成果'),
+                toast(tr('awsp.externalSearchArtifactSaved'))
+              } catch (e) { if (assistantV2SameProject(pid)) toast(tr('awsp.failedSaveExternalSearchArtifact') + ((e && e.message) || String(e)), 'err') }
+            } }, tr('awsp.saveLeads')),
           ))
         } catch (e) {
           if (!assistantV2SameProject(pid)) return
@@ -582,16 +574,16 @@ const ASSISTANT_MEMORY_KIND_OPTIONS = [
         }
         if (!assistantV2SameProject(pid)) return
         searchBtn.disabled = false
-      } }, '检索')
+      } }, tr('awsp.search'))
       qIn.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); searchBtn.click() } })
       const modal = showModal({
-        title: '外部网页检索', width: 660,
+        title: tr('awsp.externalWebSearch'), width: 660,
         content: h('div', { class: 'wd-aw-memory-dialog' },
-          h('div', { class: 'wd-data-sub' }, '只发送关键词给 Bing，不发送正文、笔记或项目数据；返回线索不会自动作证据或入库。'),
+          h('div', { class: 'wd-data-sub' }, tr('awsp.sendsOnlyKeywordsBingNever')),
           h('div', { class: 'wd-set-inline' }, qIn, searchBtn),
           resultBox,
         ),
-        footer: [h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '知道了')],
+        footer: [h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, tr('modal.gotIt'))],
       })
       try { if (modal && modal.querySelector) setTimeout(() => { try { qIn.focus() } catch { /* ignore */ } }, 30) } catch { /* ignore */ }
     }

@@ -31,6 +31,20 @@
     }
 
     async function bootstrap() {
+      // 0) 先确认数据目录位置：首次使用 / 目录不可用 / 迁移后只读时先进入位置门禁，避免其它接口 503 后误以为空库。
+      try {
+        const loc = await api('/data/location', { timeout: 6000 })
+        if (!disposed && loc && typeof loc === 'object') {
+          S.data.dataLocation = loc
+          if (loc.dataDir) S.data.dataDir = loc.dataDir
+        }
+      } catch { /* 旧版宿主没有该接口时继续原有启动流程 */ }
+      if (disposed) return
+      if (S.data.dataLocation && (S.data.dataLocation.needsSetup || S.data.dataLocation.readOnly || S.data.dataLocation.available === false)) {
+        S.transient.ready = true
+        render()
+        return
+      }
       // 1) 先用缓存，保证界面尽快可用（模型列表与 Zotero 状态都在后台刷新）
       try { migrateR6AssistantDefaultOn() } catch { /* ignore */ }
       refreshBackupHealth()

@@ -11,6 +11,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { trZh } from './i18n-zh-test-util.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const clientDir = path.join(root, 'src', 'client')
@@ -77,7 +78,7 @@ const peekSrc = fs.readFileSync(path.join(clientDir, '19zd-reference-peek.js'), 
 const peekFactory = new Function(
   'S', 'h', 'ic', 'document', 'window', 'installRichPopoverDismiss', 'openExternal',
   'noteReadableText', 'noteSourceLabel', 'isZoteroSourcedNote', 'projectIsArchived', 'refTypeLabel',
-  'splitCiteKeys', 'openRefModal', 'openDetailDrawer',
+  'splitCiteKeys', 'openRefModal', 'openDetailDrawer', 'tr', 'applyI18nDom',
   peekSrc + '\nreturn { openReferencePeek, openCitationPeek, closeRefPeek };',
 )
 
@@ -98,6 +99,8 @@ function makePeekHarness(refs) {
     () => '', () => '', () => false, () => false, t => t || '文献',
     splitKeys, key => calls.modal.push(key),
     (kind, id) => { calls.drawer.push({ kind, id }) },
+    (key, vars) => { let out = String(key); if (vars) for (const k of Object.keys(vars)) out = out.split('{' + k + '}').join(String(vars[k])); return out },
+    el => el,
   )
   return { S, api, calls }
 }
@@ -161,7 +164,7 @@ const REF_B = {
 const citeSrc = fs.readFileSync(path.join(clientDir, '19na2-board-plan-rich.js'), 'utf8')
 const citeFactory = new Function(
   'S', 'toast', 'splitCiteKeys', 'activateCitationReference', 'openReferencePeek', 'boardPlanRefAnchor',
-  'openRefModal', 'resetLibDetail', 'saveUiPrefs', 'render', 'refreshRegion', 'rootEl', 'flushLibDetailNote', 'openDetailDrawer',
+  'openRefModal', 'resetLibDetail', 'saveUiPrefs', 'render', 'refreshRegion', 'rootEl', 'flushLibDetailNote', 'openDetailDrawer', 'tr',
   citeSrc + '\nreturn { boardPlanOpenCitationLink };',
 )
 const REFS = [REF_A, REF_B]
@@ -180,6 +183,7 @@ function makeCiteHarness({ mode = 'write', noteView = 'board' } = {}) {
     key => calls.modal.push(key),
     () => {}, () => {}, () => {}, () => {}, null, () => {},
     (kind, id) => { calls.drawer.push({ kind, id }) },
+    trZh,
   )
   return { S, api, calls }
 }

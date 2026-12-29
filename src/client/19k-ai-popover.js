@@ -20,10 +20,10 @@
     function buildAiTriggerButton(getChapter, extraClass) {
       const archived = projectIsArchived()
       return buildDocActionBtn({
-        tone: 'primary', icon: 'spark', label: 'AI 写作', labelClass: 'wd-ai-trigger-label',
+        tone: 'primary', icon: 'spark', label: tr('lib.detail.aiWriting'), labelClass: 'wd-ai-trigger-label',
         className: 'wd-ai-trigger' + (extraClass ? ' ' + extraClass : ''),
         disabled: archived,
-        title: archived ? '项目已归档，当前为只读；取消归档后才能使用 AI 写作' : 'AI 写作：按规划起草、续写、重写或润色本节（先预览再写入）',
+        title: archived ? tr('lib.detail.projectIsArchivedReadOnly5') : tr('aiw.aiWritingDraftContinueRewrite'),
         dataset: { aiBtn: '1', aiwEntry: 'chapter' }, haspopup: 'dialog',
         onClick: e => {
           if (archived) return
@@ -64,9 +64,9 @@
       const models = Array.isArray(S.data.models) ? S.data.models : []
       const sel = h('select', {
         class: 'wd-select ' + (className || ''), dataset: dataset || {},
-        title: '切换生成用的模型（与右上角模型选择同步）', 'aria-label': '生成模型',
+        title: tr('aiw.switchModelSyncedTopBar'), 'aria-label': tr('aiw.generationModel'),
       },
-        h('option', { value: '' }, models.length ? '选择模型…' : '无可用模型'),
+        h('option', { value: '' }, models.length ? tr('aiw.chooseModel') : tr('aiw.noModelsAvailable')),
         models.map(m => {
           const label = m.name || m.model || ''
           const full = m.name && m.model && m.name !== m.model ? `${m.name} · ${m.model}` : label
@@ -99,7 +99,7 @@
           saveModelPref(S.ui.model)
           try { sel.value = S.ui.model ? modelValue(S.ui.model) : '' } catch { /* ignore */ }
           try { refreshRegion('topbar') } catch { /* ignore */ }
-          toast('模型切换未保存：' + ((e && e.message) || '未知错误'), 'err')
+          toast(tr('aiw.modelSwitchNotSaved') + ((e && e.message) || tr('settings.unknownError')), 'err')
         }
       })
       return sel
@@ -170,31 +170,31 @@
       const ctxInfo = previewContextInfo({ context: ctx, modelLabel: aiModelLabel(), chapterTitle: chapter.title })
       const chips = []
       if (hasPlan) {
-        chips.push(h('span', { class: 'wd-dc-chip is-ok', dataset: { dcChip: 'plan' }, title: '本节规划已整理进下方提纲，可逐行改' }, '规划 ✓'))
+        chips.push(h('span', { class: 'wd-dc-chip is-ok', dataset: { dcChip: 'plan' }, title: tr('aiw.sectionPlanOrganizedIntoOutline') }, tr('aiw.plan')))
       } else {
         chips.push(h('button', {
           class: 'wd-dc-chip is-gap', type: 'button', dataset: { dcPlanGap: '1' },
-          title: '去 ② 大纲给这一节补两句规划，再回 ③ 起草',
+          title: tr('aiw.addCouplePlanLinesOutline'),
           onClick: e => {
             if (e) { e.preventDefault(); e.stopPropagation() }
             closeAiPopover()
             setSeg('organize')
             boardSelectChapter(chapter.id)
-            toast('先在 ② 大纲给这一节补两句规划，再回 ③ 起草', 'ok')
+            toast(tr('aiw.addCouplePlanLinesOutline2'), 'ok')
           },
-        }, '本节还没写规划 · 去 ② 大纲补两句'))
+        }, tr('aiw.noPlanThisSectionYet')))
       }
-      chips.push(h('span', { class: 'wd-dc-chip', dataset: { dcChip: 'notes' }, title: '本节及下级小节挂接的笔记' }, `笔记 ${ctx.notesTotal || 0} 条`))
-      chips.push(h('span', { class: 'wd-dc-chip', dataset: { dcChip: 'refs' }, title: '本章可用的项目文献' }, `文献 ${ctx.refsTotal || 0} 篇`))
-      chips.push(h('span', { class: 'wd-dc-chip', dataset: { dcChip: 'target' }, title: '本节目标字数（历史设定只读）' }, chapter.targetWords ? `目标 ${chapter.targetWords} 字` : '未设目标'))
+      chips.push(h('span', { class: 'wd-dc-chip', dataset: { dcChip: 'notes' }, title: tr('aiw.notesLinkedThisSectionIts') }, (tr('aiw.notes', { notesTotal: (ctx.notesTotal || 0) }))))
+      chips.push(h('span', { class: 'wd-dc-chip', dataset: { dcChip: 'refs' }, title: tr('aiw.projectReferencesAvailableThisSection') }, (tr('aiw.references', { refsTotal: (ctx.refsTotal || 0) }))))
+      chips.push(h('span', { class: 'wd-dc-chip', dataset: { dcChip: 'target' }, title: tr('aiw.targetWordsThisSectionPrevious') }, (chapter.targetWords ? (tr('aiw.targetWords', { targetWords: (chapter.targetWords) })) : (tr('aiw.noTarget')))))
       const detailLines = (ctxInfo ? ctxInfo.lines : []).filter(l => !/^模型：/.test(l) && !/^章节：/.test(l))
 
       // 3) 本节提纲：空章自动带入规划要点（可改）；已有正文续写时不预填
       const storedOutline = S.transient.aiPopOutlineChapterId === chapter.id ? String(S.transient.aiPopOutline || '') : ''
       const outline = h('textarea', {
         class: 'wd-input wd-dc-outline', rows: 3, spellcheck: 'false', dataset: { dcOutline: '1' },
-        placeholder: hasDraft ? '每行一个要点，按它接着写' : '每行一个要点；留空则按规划与材料生成',
-        'aria-label': hasDraft ? '接下来写什么（可选）' : '本节提纲（可选）',
+        placeholder: hasDraft ? tr('aiw.onePointPerLineContinue') : tr('aiw.onePointPerLineLeave'),
+        'aria-label': hasDraft ? tr('aiw.whatComesNextOptional') : tr('aiw.sectionOutlineOptional'),
       })
       outline.value = storedOutline || (!hasDraft ? planDerived : '')
       outline.addEventListener('input', () => {
@@ -205,27 +205,27 @@
       // 4) 补充要求（按章节记忆）：多行文本，长要求不被单行输入框截断
       const input = h('textarea', {
         class: 'wd-input wd-ai-instruction wd-dc-req', rows: 2, spellcheck: 'false', maxlength: '1000',
-        placeholder: '例如：多用短句、避免第一人称',
-        'aria-label': '补充要求（可选）', dataset: { dcReq: '1' },
+        placeholder: tr('aiw.eGUseShortSentences'),
+        'aria-label': tr('aiw.additionalRequirementsOptional'), dataset: { dcReq: '1' },
       })
       input.value = getAiInstructionForChapter(chapter.id)
       input.addEventListener('input', () => setAiInstructionForChapter(chapter.id, input.value))
 
       // 5) 约束：篇幅（可自定义字数）+ 引证开关
       const targetW = Number(chapter.targetWords) || 0
-      const lengthSel = h('select', { class: 'wd-select wd-dc-length', dataset: { dcLength: '1' }, title: '本次生成的篇幅', 'aria-label': '篇幅' },
-        targetW > 0 ? h('option', { value: 'target' }, `跟随目标（${targetW} 字）`) : null,
-        h('option', { value: '400' }, '约 400 字'),
-        h('option', { value: '800' }, '约 800 字'),
-        h('option', { value: '1500' }, '约 1500 字'),
-        h('option', { value: 'custom' }, '自定义…'),
+      const lengthSel = h('select', { class: 'wd-select wd-dc-length', dataset: { dcLength: '1' }, title: tr('aiw.lengthThisGeneration'), 'aria-label': tr('aiw.length') },
+        targetW > 0 ? h('option', { value: 'target' }, tr('aiw.followTargetOption', { n: targetW })) : null,
+        h('option', { value: '400' }, tr('aiw.aboutWords')),
+        h('option', { value: '800' }, tr('aiw.aboutWords2')),
+        h('option', { value: '1500' }, tr('aiw.aboutWords3')),
+        h('option', { value: 'custom' }, tr('aiw.custom')),
       )
       lengthSel.value = targetW > 0 ? 'target' : '800'
       const lengthNum = h('input', {
         class: 'wd-input wd-dc-length-num', type: 'number', min: '100', max: '4000', step: '50', value: '1000',
-        'aria-label': '自定义字数', dataset: { dcLengthNum: '1' },
+        'aria-label': tr('aiw.customWordCount'), dataset: { dcLengthNum: '1' },
       })
-      const lengthCustom = h('span', { class: 'wd-dc-length-customwrap', hidden: true }, lengthNum, h('span', { class: 'wd-dc-unit' }, '字'))
+      const lengthCustom = h('span', { class: 'wd-dc-length-customwrap', hidden: true }, lengthNum, h('span', { class: 'wd-dc-unit' }, tr('aiw.words')))
       lengthCustom.hidden = true
       const syncLengthUi = () => {
         const custom = lengthSel.value === 'custom'
@@ -236,12 +236,12 @@
       const citeCk = h('input', { type: 'checkbox', dataset: { dcCite: '1' } })
       citeCk.checked = true
       const citeLabel = h('label', {
-        class: 'wd-dc-cite', title: '允许插入 [[cite:键]] 文献引用；关闭则不插引用',
-      }, citeCk, h('span', null, '只用项目文献池的引用'))
+        class: 'wd-dc-cite', title: tr('aiw.allowInsertingCiteKeyCitations'),
+      }, citeCk, h('span', null, tr('aiw.citationsOnlyProjectReferencePool')))
 
       const run = mode => {
         const baseIns = String(input.value || '').trim()
-        const instruction = [baseIns, citeCk.checked ? '' : '不要插入任何 [[cite:...]] 文献引用标记，也不要引用具体文献（本段为纯论述，不引证）。'].filter(Boolean).join('\n')
+        const instruction = [baseIns, citeCk.checked ? '' : AIW_NO_CITE_INSTRUCTION].filter(Boolean).join('\n')
         const outVal = String(outline.value || '').trim().slice(0, 1500)
         let lengthHint = String(lengthSel.value || '')
         if (lengthHint === 'custom') {
@@ -256,15 +256,15 @@
       primaryBtn = h('button', {
         class: 'wd-btn wd-btn-sm wd-btn-primary wd-dc-primary', type: 'button',
         dataset: { dcPrimary: '1', aiAction: primaryMode }, disabled: !S.ui.model || busy,
-        title: hasDraft ? '以正文结尾为上下文续写，按提纲与要求接着写（先预览，确认后才写入）' : '按提纲、写作要求与关联材料生成本节初稿（先预览，确认后才写入）',
+        title: hasDraft ? tr('aiw.continueEndBodyFollowingOutline') : tr('aiw.generateThisSectionSDraft'),
         onClick: () => run(primaryMode),
-      }, ic(hasDraft ? 'plus' : 'spark', 13), hasDraft ? '续写预览' : '生成预览')
+      }, ic(hasDraft ? 'plus' : 'spark', 13), hasDraft ? tr('aiw.continuePreview') : tr('aiw.generatePreview'))
       rewriteBtn = hasDraft ? h('button', {
         class: 'wd-btn wd-btn-sm wd-dc-rewrite', type: 'button', dataset: { dcRewrite: '1', aiAction: 'draft' },
         disabled: !S.ui.model || busy,
-        title: '按提纲、写作要求与关联材料重写全节；先预览，不直接覆盖现有草稿',
+        title: tr('aiw.rewriteWholeSectionOutlineWriting'),
         onClick: () => run('draft'),
-      }, ic('refresh', 13), '重写全节…') : null
+      }, ic('refresh', 13), tr('aiw.rewriteSection')) : null
 
       const onPopKey = e => {
         if (e.key === 'Escape' && !e.isComposing) { e.preventDefault(); e.stopPropagation(); closeAiPopover(); try { anchor.focus() } catch { /* ignore */ } }
@@ -274,41 +274,41 @@
       input.addEventListener('keydown', onPopKey)
       lengthNum.addEventListener('keydown', onPopKey)
 
-      const pop = h('div', { class: 'wd-aipop wd-draftcard', role: 'dialog', 'aria-label': 'AI 起草', dataset: { aiPop: 'draft' } },
+      const pop = h('div', { class: 'wd-aipop wd-draftcard', role: 'dialog', 'aria-label': tr('aiw.aiDraft'), dataset: { aiPop: 'draft' } },
         h('div', { class: 'wd-dc-head' },
           h('div', { class: 'wd-dc-titles' },
-            h('div', { class: 'wd-aipop-title' }, `起草 · ${chapter.title || '未命名章节'}`),
-            h('div', { class: 'wd-dc-sub' }, hasDraft ? '接着当前正文往下写' : '按本节规划与材料生成初稿'),
+            h('div', { class: 'wd-aipop-title' }, (tr('aiw.draft', { title: (chapter.title || tr('lib.material.untitledSection')) }))),
+            h('div', { class: 'wd-dc-sub' }, hasDraft ? tr('aiw.continueWritingCurrentBody') : tr('aiw.generateDraftThisSectionS')),
           ),
           modelSel,
         ),
         h('details', { class: 'wd-dc-mats', dataset: { dcMats: '1' } },
-          h('summary', { class: 'wd-dc-mats-sum', title: '本节可用的材料；点开看明细（不含模型）' },
+          h('summary', { class: 'wd-dc-mats-sum', title: tr('aiw.materialsAvailableThisSectionExpand') },
             h('span', { class: 'wd-dc-chips' }, chips),
-            h('span', { class: 'wd-dc-mats-more' }, '明细', ic('down', 12)),
+            h('span', { class: 'wd-dc-mats-more' }, tr('aiw.details'), ic('down', 12)),
           ),
           h('div', { class: 'wd-dc-mats-list' },
-            detailLines.length ? detailLines.map(line => h('div', { class: 'wd-aipop-context-line' }, line)) : h('div', { class: 'wd-aipop-context-line' }, '本期没有挂接笔记或可用文献。'),
-            h('div', { class: 'wd-aipop-context-note' }, '篇幅预算与仅标题条目以生成开始后的预览为准。'),
+            detailLines.length ? detailLines.map(line => h('div', { class: 'wd-aipop-context-line' }, line)) : h('div', { class: 'wd-aipop-context-line' }, tr('aiw.noLinkedNotesUsableReferences')),
+            h('div', { class: 'wd-aipop-context-note' }, tr('aiw.lengthBudgetTitleOnlyEntries')),
           ),
         ),
         h('div', { class: 'wd-dc-field' },
           h('div', { class: 'wd-dc-labelrow' },
-            h('label', { class: 'wd-dc-label' }, hasDraft ? '接下来写什么' : '本节提纲'),
-            h('span', { class: 'wd-dc-opt' }, hasDraft ? '可选' : (hasPlan ? '已带入本节规划，可改' : '可选')),
+            h('label', { class: 'wd-dc-label' }, hasDraft ? tr('aiw.whatWriteNext') : tr('aiw.sectionOutline')),
+            h('span', { class: 'wd-dc-opt' }, hasDraft ? tr('settings.optional') : (hasPlan ? tr('aiw.sectionPlanIncludedEditable') : tr('settings.optional'))),
           ),
           outline,
         ),
         h('div', { class: 'wd-dc-field' },
           h('div', { class: 'wd-dc-labelrow' },
-            h('label', { class: 'wd-dc-label' }, '补充要求'),
-            h('span', { class: 'wd-dc-opt' }, '可选 · 按节记忆'),
+            h('label', { class: 'wd-dc-label' }, tr('aiw.extraRequirements')),
+            h('span', { class: 'wd-dc-opt' }, tr('aiw.optionalRememberedPerSection')),
           ),
           input,
         ),
         h('div', { class: 'wd-dc-constraints' },
           h('div', { class: 'wd-dc-length-group' },
-            h('span', { class: 'wd-dc-label' }, '本次篇幅'),
+            h('span', { class: 'wd-dc-label' }, tr('aiw.lengthThisRun')),
             lengthSel,
             lengthCustom,
           ),
@@ -316,8 +316,8 @@
         ),
         h('div', { class: 'wd-aipop-actions wd-dc-actions' }, primaryBtn, rewriteBtn),
         h('div', { class: 'wd-aipop-hint wd-dc-foot' }, S.ui.model
-          ? '先在预览里确认，再写入；写入前自动留版本。⌘↵ 开始'
-          : '还没有选择模型，请先在右上角或卡头选择。'),
+          ? tr('aiw.confirmPreviewThenInsertVersion')
+          : tr('aiw.noModelSelectedChooseOne')),
       )
       syncModelButtons()
       mountAiPopover(anchor, pop, outline)

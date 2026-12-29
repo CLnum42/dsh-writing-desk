@@ -9,6 +9,14 @@
      */
 
 
+    /** 快捷跳转类型徽标：中文原词不变，英文用单数短标签。 */
+    function quickJumpKindLabel(zh) {
+      if (!isEnglish()) return zh
+      const map = { '命令': 'Command', '章节': 'Section', '笔记': 'Note', '文献': 'Reference', '正文': 'Text' }
+      const hit = map[zh]
+      return hit || String(tr(zh))
+    }
+
     /** 章节草稿 → 去 Markdown 修饰的纯文字（正文搜索与片段展示用；按节点对象缓存，草稿变了重算）。 */
     function quickJumpPlainDraft(node) {
       const draft = String(node && node.draft || '')
@@ -74,13 +82,13 @@
         { let p = pos; while (p >= 0 && count < 50) { count++; p = low.indexOf(needle, p + needle.length) } }
         const title = String(n.title || '（未命名章节）')
         const num = nums && nums.get && nums.get(n.id) ? String(nums.get(n.id).number || '') : ''
-        const label = num ? `第 ${num} 章 · ${title}` : title
+        const label = num ? String(tr('第 {n} 章', { n: num })) + ' · ' + title : title
         let shown = 0
         while (pos >= 0 && shown < 3 && out.length < 12) {
           const sn = quickJumpSnippet(plain, pos, needle.length)
           out.push({
-            kind: 'bodyhit', id: n.id, icon: 'search', kindLabel: '正文',
-            title: label, sub: sn + (count > 1 && shown === 0 ? ` · 本章 ${count} 处` : ''),
+            kind: 'bodyhit', id: n.id, icon: 'search', kindLabel: quickJumpKindLabel('正文'),
+            title: label, sub: sn + (count > 1 && shown === 0 ? ' · ' + String(tr('本章 {n} 处', { n: count })) : ''),
             subNode: quickJumpHighlightNode(sn, tokens),
             needle, hay: low,
           })
@@ -95,7 +103,7 @@
     /** 命令面板的可执行动作（run 在关闭面板后执行；suggest = 不看关键词时默认列出）。 */
     function quickJumpCommands() {
       const cmds = []
-      const add = (id, title, sub, icon, hay, run, suggest) => cmds.push({ kind: 'cmd', id, icon, kindLabel: '命令', title, sub: sub || '', hay: (title + ' ' + (sub || '') + ' ' + hay).toLowerCase(), run, suggest: !!suggest })
+      const add = (id, title, sub, icon, hay, run, suggest) => cmds.push({ kind: 'cmd', id, icon, kindLabel: quickJumpKindLabel('命令'), title, sub: sub || '', hay: (title + ' ' + (sub || '') + ' ' + hay).toLowerCase(), run, suggest: !!suggest })
       add('new-note', '新建笔记', '在 ① 素材新建空白笔记', 'plus', '新建 笔记 空白 记录 写 note new', () => { openNoteModal(null) }, true)
       add('new-chapter', '新建章节', '在大纲末尾新增一章', 'plus', '新建 章节 加一章 chapter new', () => {
         addChapter(null)
@@ -192,8 +200,8 @@
         const n = x.node
         const title = String(n.title || '（未命名章节）')
         const num = nums && nums.get && nums.get(n.id) ? String(nums.get(n.id).number || '') : ''
-        const kids = n.children && n.children.length ? ` · 含 ${n.children.length} 个子节` : ''
-        return { kind: 'chapter', id: n.id, icon: 'pen', kindLabel: '章节', title, sub: `章节${num ? ' ' + num : ''}${kids}`, hay: (num + ' ' + title + ' ' + (n.draft || '').slice(0, 80)) }
+        const kids = n.children && n.children.length ? ' · ' + String(tr('含 {n} 个子节', { n: n.children.length })) : ''
+        return { kind: 'chapter', id: n.id, icon: 'pen', kindLabel: quickJumpKindLabel('章节'), title, sub: (num ? String(tr('章节 {n}', { n: num })) : String(tr('章节'))) + kids, hay: (num + ' ' + title + ' ' + (n.draft || '').slice(0, 80)) }
       })
       pushGroup('chapter', chapterRows, tokens.length ? 8 : 99)
       // 笔记（写作者的笔记，不含 Zotero 原始批注）
@@ -204,14 +212,14 @@
         plain = String(plain || '').replace(/\s+/g, ' ').trim()
         const title = String(n.title || '').trim() || (plain ? plain.slice(0, 36) : '（无标题笔记）')
         const label = noteKindLabel(n)
-        return { kind: 'note', id: n.id, icon: 'note', kindLabel: '笔记', title, sub: label + (plain && plain !== title ? ' · ' + plain.slice(0, 48) : ''), hay: (title + ' ' + plain) }
+        return { kind: 'note', id: n.id, icon: 'note', kindLabel: quickJumpKindLabel('笔记'), title, sub: label + (plain && plain !== title ? ' · ' + plain.slice(0, 48) : ''), hay: (title + ' ' + plain) }
       })
       pushGroup('note', noteRows, tokens.length ? 8 : 8)
       // 文献（Zotero 资料池）
       const refRows = (S.data.refs || []).map(r => {
         const title = String(r.title || r.shortTitle || r.key || '').trim() || '（无题文献）'
         const authors = refAuthorsLine(r)
-        return { kind: 'ref', id: r.key, icon: 'book', kindLabel: '文献', title, sub: [authors, r.publication || ''].filter(Boolean).join(' · '), hay: (title + ' ' + (r.shortTitle || '') + ' ' + authors + ' ' + (r.publication || '') + ' ' + String(r.key || '') + ' ' + (r.abstract || '')).slice(0, 600) }
+        return { kind: 'ref', id: r.key, icon: 'book', kindLabel: quickJumpKindLabel('文献'), title, sub: [authors, r.publication || ''].filter(Boolean).join(' · '), hay: (title + ' ' + (r.shortTitle || '') + ' ' + authors + ' ' + (r.publication || '') + ' ' + String(r.key || '') + ' ' + (r.abstract || '')).slice(0, 600) }
       })
       pushGroup('ref', refRows, tokens.length ? 8 : 8)
       return out
@@ -401,7 +409,8 @@
         state.rows = []
         listEl.innerHTML = ''
         if (!state.items.length) {
-          listEl.appendChild(h('div', { class: 'wd-qj-empty' }, String(input.value || '').trim() ? '没有匹配的章节、笔记、文献、正文或命令' : '还没有可跳转的内容'))
+          listEl.appendChild(h('div', { class: 'wd-qj-empty' }, String(input.value || '').trim() ? tr('没有匹配的章节、笔记、文献、正文或命令') : tr('还没有可跳转的内容')))
+          applyI18nDom(listEl)
           return
         }
         state.items.forEach((it, i) => {
@@ -424,6 +433,7 @@
           state.rows.push(row)
           listEl.appendChild(row)
         })
+        applyI18nDom(listEl)
         if (seq === S.transient.qiSeq) setTimeout(() => { if (seq === S.transient.qiSeq && state.rows[state.idx] && state.rows[state.idx].classList) state.rows[state.idx].classList.add('on') }, 0)
       }
       input.addEventListener('input', () => { state.idx = 0; paintList() })

@@ -3,7 +3,7 @@
       if (!key) return boardColumns().length ? boardPickGate() : boardGate()
       const hit = findChapter(S.data.outline || [], key)
       if (!hit) return boardPickGate()
-      const lvl = levelName(hit.depth)
+      const lvl = levelLabel(hit.depth)
       const title = boardColTitle(key)
       const sections = boardPlanSections(key)
       const rootNode = hit.node
@@ -17,9 +17,9 @@
         class: 'wd-board-title-input',
         type: 'text',
         value: nodeTitle(rootNode, hit.depth),
-        placeholder: `未命名${lvl}`,
-        'aria-label': `${lvl}标题`,
-        title: archived ? '项目已归档，当前为只读；取消归档后才能修改章节标题' : '可直接修改标题，自动同步到左侧目录',
+        placeholder: tr('outline.untitledLevel', { level: lvl }),
+        'aria-label': tr('outline.levelTitleAria', { level: lvl }),
+        title: archived ? tr('outline.projectIsArchivedReadOnly2') : tr('board.editTitleDirectlySyncedContents'),
         spellcheck: 'false',
         maxlength: '200',
       })
@@ -30,7 +30,7 @@
           const rows = rootEl.querySelectorAll(`.wd-node-row[data-chapter-id="${key}"]`)
           for (const r of rows) {
             const t = r.querySelector ? r.querySelector('.wd-node-title') : null
-            if (t) t.textContent = text || `未命名${lvl}`
+            if (t) t.textContent = (text || tr('outline.untitledLevel', { level: lvl }))
           }
         } catch { /* ignore */ }
       }
@@ -84,7 +84,7 @@
         if (!pText) pText = String(hit.parent.plan || hit.parent.gist || '').trim()
         if (pText) {
           parentPlanBlock = h('details', { class: 'wd-plan-parent', open: true, dataset: { planParent: hit.parent.id || '1' } },
-            h('summary', null, `父章规划 · ${hit.parent.title || '未命名章节'}`, h('span', { class: 'wd-plan-parent-hint' }, '只读对照')),
+            h('summary', null, (tr('board.parentPlan', { hit: (hit.parent.title || tr('outline.untitledChapter')) })), h('span', { class: 'wd-plan-parent-hint' }, tr('board.readOnlyReference'))),
             h('div', { class: 'wd-plan-parent-body' }, pText),
           )
         }
@@ -97,24 +97,24 @@
           h('button', {
             class: 'wd-iconbtn',
             type: 'button',
-            title: '章节操作',
-            'aria-label': '章节操作',
+            title: tr('board.sectionActions'),
+            'aria-label': tr('board.sectionActions'),
             onClick: e => {
               // 与目录行 ⋯ 菜单能力一致：打开 / 新建同级与子章节 / 重命名 / 上移下移 / 删除
               const flatAll = flatten(S.data.outline || [])
               const idx = flatAll.findIndex(x => x.node.id === hit.node.id)
               const canChild = (hit.depth || 0) + 1 < OUTLINE_MAX_DEPTH
               openMenu(e.currentTarget, [
-                { label: `打开这一${lvl}`, icon: 'pen', onClick: () => boardOpenChapter(hit.node) },
+                { label: tr('outline.openThisLevel', { level: lvl }), icon: 'pen', onClick: () => boardOpenChapter(hit.node) },
                 { divider: true },
-                { label: '新建同级章节', hint: '⇧Enter', icon: 'plus', disabled: archived, onClick: () => addSiblingChapter(hit.node.id) },
-                { label: canChild ? '新建子章节' : '新建子章节（已是第三级）', icon: 'plus', disabled: archived || !canChild, onClick: () => addChapter(hit.node.id) },
-                { label: '重命名', hint: '双击标题', icon: 'note', disabled: archived, onClick: () => { if (!(startOutlineRename(hit.node.id))) boardRenameChapter(hit.node) } },
+                { label: tr('outline.newSiblingSection'), hint: '⇧Enter', icon: 'plus', disabled: archived, onClick: () => addSiblingChapter(hit.node.id) },
+                { label: canChild ? tr('outline.newSubsection') : tr('outline.newSubsectionAlreadyLevel'), icon: 'plus', disabled: archived || !canChild, onClick: () => addChapter(hit.node.id) },
+                { label: tr('lib.library.rename'), hint: tr('outline.doubleClickTitle'), icon: 'note', disabled: archived, onClick: () => { if (!(startOutlineRename(hit.node.id))) boardRenameChapter(hit.node) } },
                 { divider: true },
-                { label: '上移', hint: '⌥↑', icon: 'up', disabled: archived || idx <= 0, onClick: () => moveChapter(hit.node.id, -1) },
-                { label: '下移', hint: '⌥↓', icon: 'down', disabled: archived || idx < 0 || idx >= flatAll.length - 1, onClick: () => moveChapter(hit.node.id, 1) },
+                { label: tr('outline.moveUp'), hint: '⌥↑', icon: 'up', disabled: archived || idx <= 0, onClick: () => moveChapter(hit.node.id, -1) },
+                { label: tr('outline.moveDown'), hint: '⌥↓', icon: 'down', disabled: archived || idx < 0 || idx >= flatAll.length - 1, onClick: () => moveChapter(hit.node.id, 1) },
                 { divider: true },
-                { label: '删除章节', hint: '⌘⌫', icon: 'trash', disabled: archived, onClick: () => deleteChapter(hit.node.id) },
+                { label: tr('outline.deleteSection'), hint: '⌘⌫', icon: 'trash', disabled: archived, onClick: () => deleteChapter(hit.node.id) },
               ], 'right')
             },
           }, ic('more', 13)),
@@ -126,7 +126,7 @@
       const el = h('section', {
         class: 'wd-org-board wd-org-board-rich',
         dataset: { chapterId: key },
-        'aria-label': tr('本{level}大纲规划：{title}', { level: tr(lvl), title }),
+        'aria-label': tr('outline.levelPlanAria', { level: lvl, title }),
       },
         chrome.top,
         h('div', { class: 'wd-scroll wd-plan-scroll', 'data-scroll-key': 'org-plan' }, paper),
@@ -165,22 +165,22 @@
       const now = new Date()
       if (d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate()) {
         const p = n => String(n).padStart(2, '0')
-        return `今天 ${p(d.getHours())}:${p(d.getMinutes())}`
+        return tr('board.todayAt', { time: `${p(d.getHours())}:${p(d.getMinutes())}` })
       }
       return fmtTime(iso)
     }
 
     function boardPoolItems(list, key, canDrop) {
       const poolHasNotes = (authorNotes().length) > 0
-      if (!poolHasNotes) return emptyState({ icon: 'note', title: '还没有笔记', hint: '点右上角 ⋯ 新建笔记，或从 ① 素材导入 / 把批注转为笔记。' })
+      if (!poolHasNotes) return emptyState({ icon: 'note', title: tr('lib.library.noNotesYet'), hint: tr('board.clickTopRightCreateNote') })
       if (!list.length) {
         const scope = boardNoteScopeNow(key)
         const emptyScoped = (boardNoteScopeCounts(key)[scope] || 0) === 0
         const icon = scope === 'unused' && emptyScoped ? 'check' : 'search'
-        const title = !emptyScoped ? '没有匹配的笔记。'
-          : scope === 'unused' ? '没有未归类的笔记。'
-            : scope === 'chapter' ? '本章还没有挂接笔记。' : '没有匹配的笔记。'
-        const hint = scope === 'chapter' && emptyScoped ? '在「全部」里把笔记拖到左侧章节，或点卡片上的「挂到本章」。' : undefined
+        const title = !emptyScoped ? tr('lib.library.noMatchingNotes')
+          : scope === 'unused' ? tr('board.noUnlinkedNotes')
+            : scope === 'chapter' ? tr('board.noNotesLinkedThisSection') : tr('lib.library.noMatchingNotes')
+        const hint = scope === 'chapter' && emptyScoped ? tr('board.allDragNotesOntoSection') : undefined
         return emptyState({ icon, title, hint })
       }
       // 同一来源连续出现时，后续卡片不再重复来源行（与 ① 素材清单同一套去重口径）
@@ -232,26 +232,26 @@
       const chapterBtn = key ? h('button', {
         class: 'wd-btn wd-btn-sm wd-rp-action' + (inChapter ? ' linked' : ''),
         type: 'button', disabled: archived,
-        title: archived ? '项目已归档，当前为只读；取消归档后才能修改章节关联' : (inChapter ? `已挂在「${boardColTitle(key)}」，点击移出素材（同时移除规划稿里的笔记链接，可撤销）` : `挂到「${boardColTitle(key)}」的素材（会同时在规划稿补上笔记链接，不写入正文）`),
-        'aria-label': inChapter ? '从本章素材移出（同时移除规划稿链接）' : '挂到本章素材',
+        title: archived ? tr('lib.material.projectArchivedReadOnlyUnarchive') : (inChapter ? tr('board.linkedClickRemoveAlsoRemoves', { title: boardColTitle(key) }) : tr('board.linkMaterialsAlsoAddsNote', { title: boardColTitle(key) })),
+        'aria-label': inChapter ? tr('board.removeThisSectionSMaterials') : tr('board.linkSectionMaterials'),
         onClick: e => { e.stopPropagation(); boardToggleChapter(n.id, key) },
-      }, ic(inChapter ? 'check' : 'plus', 12), inChapter ? '已挂本章' : '挂到本章') : (boardColumns().length ? (() => {
+      }, ic(inChapter ? 'check' : 'plus', 12), inChapter ? tr('board.linked2') : tr('board.linkSection')) : (boardColumns().length ? (() => {
         const titles = linkedChapterTitles(n.id)
         return h('button', {
           class: 'wd-btn wd-btn-sm wd-rp-action' + (titles.length ? ' linked' : ''),
           type: 'button', disabled: archived,
-          title: archived ? '项目已归档，当前为只读；取消归档后才能修改章节关联' : (titles.length ? `已挂在：${titles.join('、')}。点击选择要挂的章节` : '挂到章节…（不写入正文）'),
-          'aria-label': '挂到章节…',
+          title: (archived ? (tr('lib.material.projectArchivedReadOnlyUnarchive')) : ((titles.length ? tr('board.linkedClickChooseSections', { titles: (titles.join(tr('lib.ref.listSep'))) }) : tr('lib.library.linkSectionDoesNotWrite')))),
+          'aria-label': tr('lib.library.linkSection'),
           'aria-haspopup': 'menu',
           onClick: e => { e.stopPropagation(); openMenu(e.currentTarget, noteChapterMenuItems(n.id), 'right') },
-        }, ic(titles.length ? 'check' : 'plus', 12), titles.length ? '已挂章节' : '挂到章节…')
+        }, ic(titles.length ? 'check' : 'plus', 12), titles.length ? tr('board.linked3') : tr('lib.library.linkSection'))
       })() : null)
       const row = h('div', {
         class: 'wd-org-row wd-rp-card' + (isActiveLibDetail('note', n.id) ? ' active' : '') + (inScope ? ' in-chapter' : ''),
         style: color && !inScope ? { borderLeftColor: color } : undefined,
         draggable: canDropNow ? 'true' : null,
         dataset: { noteId: n.id },
-        title: canDropNow ? `单击打开；拖到中间规划稿的落点 = 在该处插入笔记链接（当前选的是「${boardColTitle(key)}」）` : '单击打开',
+        title: canDropNow ? tr('board.clickOpenDragDropPoint', { title: boardColTitle(key) }) : tr('board.clickOpen'),
       },
         canDropNow ? h('span', { class: 'wd-drag-handle', 'aria-hidden': 'true' }, ic('grip', 14)) : null,
         h('div', { class: 'wd-li-main wd-rp-main' },
@@ -260,18 +260,18 @@
           o.hideSource ? null : noteCardSourceLine(n),
           // 状态徽标独占一行（徽标多时只在本行内自然换行），页脚只留「颜色 / 标签 / 时间」+ 右侧动作，避免和按钮挤在同一行
           h('div', { class: 'wd-rp-badges' },
-            noteAiSummaryText(n) ? h('span', { class: 'wd-badge wd-badge-accent', title: '主行是 AI 生成的内容摘要' }, 'AI 摘要') : null,
-            noteAiSummaryStale(n) ? h('span', { class: 'wd-badge wd-badge-warn', title: '笔记内容在生成摘要后改过，可重新生成摘要' }, '摘要待更新') : null,
-            n.kind === 'zotero-annotation' ? h('span', { class: 'wd-badge wd-badge-accent' }, 'Zotero 批注')
-              : n.kind === 'zotero-note' ? h('span', { class: 'wd-badge wd-badge-accent' }, 'Zotero 笔记')
-                : n.kind === 'file-block' ? h('span', { class: 'wd-badge wd-badge-accent', title: (n.source && n.source.fileName) || '' }, '文件段落')
-                  : n.kind === 'image-note' ? h('span', { class: 'wd-badge wd-badge-accent', title: (n.source && n.source.fileName) || '' }, '图片')
-                    : n.source && n.source.kind === 'local-file' ? h('span', { class: 'wd-badge wd-badge-accent', title: n.source.fileName || '' }, '导入文档')
+            noteAiSummaryText(n) ? h('span', { class: 'wd-badge wd-badge-accent', title: tr('lib.material.headlineIsAIGeneratedSummary') }, tr('lib.material.aiSummary')) : null,
+            noteAiSummaryStale(n) ? h('span', { class: 'wd-badge wd-badge-warn', title: tr('lib.material.noteChangedAfterSummaryRegenerate') }, tr('lib.material.summaryStale')) : null,
+            n.kind === 'zotero-annotation' ? h('span', { class: 'wd-badge wd-badge-accent' }, tr('lib.material.zoteroAnnotation'))
+              : n.kind === 'zotero-note' ? h('span', { class: 'wd-badge wd-badge-accent' }, tr('lib.noteSource.zoteroNote'))
+                : n.kind === 'file-block' ? h('span', { class: 'wd-badge wd-badge-accent', title: (n.source && n.source.fileName) || '' }, tr('lib.material.fileExcerpt'))
+                  : n.kind === 'image-note' ? h('span', { class: 'wd-badge wd-badge-accent', title: (n.source && n.source.fileName) || '' }, tr('lib.annoType.image'))
+                    : n.source && n.source.kind === 'local-file' ? h('span', { class: 'wd-badge wd-badge-accent', title: n.source.fileName || '' }, tr('lib.detail.importedDocument'))
                       : null,
-            isNoteTruncated(n) ? h('span', { class: 'wd-badge wd-badge-err', title: '导入时只拿到一小段内容，可能被截断' }, '内容异常') : null,
-            n.edited ? h('span', { class: 'wd-badge wd-badge-warn', title: '你手动修改过，重新导入 Zotero 时会保留你的修改' }, '已修改') : null,
-            inScope ? h('span', { class: 'wd-badge wd-badge-ok', title: inChapter ? `已经挂在「${boardColTitle(key)}」` : '已经挂在当前大纲范围内的小节下' }, inChapter ? '在本章' : '在本节') : null,
-            others.length ? h('span', { class: 'wd-badge', title: tr('已挂在：{list}', { list: others.map(x => x.node.title || '未命名章节').join('、') }) }, tr('已用于 {n} 节', { n: others.length })) : null,
+            isNoteTruncated(n) ? h('span', { class: 'wd-badge wd-badge-err', title: tr('lib.library.onlyShortExcerptWasAvailable') }, tr('lib.material.contentWarning')) : null,
+            n.edited ? h('span', { class: 'wd-badge wd-badge-warn', title: tr('lib.library.youEditedThisManuallyYour') }, tr('lib.library.edited')) : null,
+            inScope ? h('span', { class: 'wd-badge wd-badge-ok', title: (inChapter ? tr('board.alreadyAttachedUnderTitle', { title: boardColTitle(key) }) : tr('board.alreadyAttachedUnderSectionCurrent')) }, inChapter ? tr('board.thisSection') : tr('board.thisSection2')) : null,
+            others.length ? h('span', { class: 'wd-badge', title: tr('board.linked', { list: others.map(x => x.node.title || tr('outline.untitledChapter')).join(tr('lib.ref.listSep')) }) }, tr('board.usedSections', { n: others.length })) : null,
           ),
           h('div', { class: 's wd-rp-foot' },
             h('div', { class: 'wd-rp-meta' },
@@ -428,31 +428,31 @@
       const preview = boardChatPreview(s)
       const insertBtn = key ? h('button', {
         class: 'wd-btn wd-btn-sm wd-rp-action wd-chat-insert-btn', type: 'button', disabled: archived,
-        title: archived ? '项目已归档，当前为只读；取消归档后才能插入对话链接' : '在规划稿光标处插入对话链接（也可以直接拖进规划稿）',
-        'aria-label': '插入对话链接到规划稿',
+        title: archived ? tr('board.projectIsArchivedReadOnly') : tr('board.insertChatLinkPlanCursor'),
+        'aria-label': tr('board.insertChatLinkIntoPlan'),
         onClick: e => {
           e.stopPropagation()
           if (archived) return
           const entry = boardPlanActiveEntry('board')
           const nodeId = entry ? entry.nodeId : orgChapterId()
-          if (!nodeId) { toast('请先在左侧目录选择一个章节', 'warn'); return }
+          if (!nodeId) { toast(tr('lib.material.selectSectionContentsLeftFirst'), 'warn'); return }
           boardPlanApplyMaterialDrop(entry, nodeId, 'board', { kind: 'chat', id: s.id }, null)
         },
-      }, ic('plus', 12), '插入') : null
+      }, ic('plus', 12), tr('board.insert')) : null
       const row = h('div', {
         class: 'wd-org-row wd-chat-pool-row wd-rp-card' + (active ? ' active' : ''),
         dataset: { chatId: s.id },
         draggable: canDropNow ? 'true' : null,
-        title: canDropNow ? '单击查看；拖到规划稿即插入对话链接' : '单击查看',
+        title: canDropNow ? tr('board.clickViewDragPlanInsert') : tr('board.clickView'),
       },
         canDropNow ? h('span', { class: 'wd-drag-handle', 'aria-hidden': 'true' }, ic('grip', 14)) : null,
         h('div', { class: 'wd-li-main wd-rp-main' },
-          h('div', { class: 't' }, (s.pinned === true ? '★ ' : '') + (String(s.title || '').trim() || '新对话')),
+          h('div', { class: 't' }, tr('settings.message', { part: ((s.pinned === true ? '★ ' : '') + (String(s.title || '').trim() || tr('lib.material.newChat'))) })),
           preview ? h('div', { class: 'x wd-chat-pool-preview' }, preview) : null,
           objLabel ? h('div', { class: 'wd-rp-badges' }, h('span', { class: 'wd-badge' }, objLabel)) : null,
           h('div', { class: 's wd-rp-foot' },
             h('div', { class: 'wd-rp-meta' },
-              h('span', null, `${count} 条消息`),
+              h('span', null, (tr('board.messages', { count: (count) }))),
               time ? h('span', { class: 'wd-rp-when' }, time) : null,
             ),
             insertBtn ? h('div', { class: 'wd-rp-acts' }, insertBtn) : null,
@@ -482,14 +482,14 @@
 
     function boardChatItems(list, key, canDrop) {
       const enabled = libChatsEnabled()
-      if (!enabled) return emptyState({ icon: 'spark', title: '未开启对话保留', hint: '在设置 → 助手里开启对话记录后显示。' })
+      if (!enabled) return emptyState({ icon: 'spark', title: tr('board.chatRetentionIsOff'), hint: tr('board.shownAfterEnablingChatHistory') })
       const ws = libChatsWorkspace()
       const loading = typeof S.transient.libChatsState === 'object' && S.transient.libChatsState && S.transient.libChatsState.loading
-      if (!ws && loading) return h('div', { class: 'wd-org-empty' }, '正在读取对话…')
-      if (!ws) return emptyState({ icon: 'spark', title: '还没有对话', hint: '在助手面板发起对话后显示，可拖进大纲。' })
+      if (!ws && loading) return h('div', { class: 'wd-org-empty' }, tr('board.loadingChats'))
+      if (!ws) return emptyState({ icon: 'spark', title: tr('board.noChatsYet'), hint: tr('board.shownAfterStartingChatAssistant') })
       const all = boardChatUniverse()
-      if (!all.length) return emptyState({ icon: 'spark', title: '还没有对话', hint: '在助手面板发起对话后显示，可拖进大纲。' })
-      if (!list.length) return emptyState({ icon: 'search', title: '没有匹配的对话。' })
+      if (!all.length) return emptyState({ icon: 'spark', title: tr('board.noChatsYet'), hint: tr('board.shownAfterStartingChatAssistant') })
+      if (!list.length) return emptyState({ icon: 'search', title: tr('board.noMatchingConversations') })
       const q = String(S.ui.boardChatFilter || '').trim()
       return list.map(s => {
         const rowNode = boardChatRow(s, key, canDrop)
@@ -502,7 +502,7 @@
           if (prevEl && hitMsg) {
             let text = String(hitMsg.content || '')
             try { text = notePlainText(text) || text } catch { /* ignore */ }
-            paneSearchFillPreview(prevEl, `${hitMsg.role === 'user' ? '我' : '助手'}：${text}`, q, { minVisible: 22, windowLen: 96 })
+            paneSearchFillPreview(prevEl, tr('board.chatPreviewLine', { speaker: hitMsg.role === 'user' ? tr('board.speakerMe') : tr('board.speakerAssistant'), text }), q, { minVisible: 22, windowLen: 96 })
           }
         }
         return rowNode

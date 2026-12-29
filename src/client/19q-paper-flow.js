@@ -19,17 +19,17 @@
         class: 'wd-chapter-title-editor' + (opts.variant === 'body' ? ' wd-body-title-input' : ''),
         type: 'text',
         value: chapter.title || '',
-        placeholder: '章节标题',
-        'aria-label': '章节标题',
+        placeholder: tr('outline.sectionTitle'),
+        'aria-label': tr('outline.sectionTitle'),
         'data-chapter-id': chapter.id,
         'data-focus-key': opts.focusKey || 'chapter-title',
         spellcheck: 'false',
         maxlength: String(CHAPTER_TITLE_MAX),
       })
-      if (archived) { input.readOnly = true; input.title = '项目已归档，当前为只读；取消归档后才能修改章节标题' }
+      if (archived) { input.readOnly = true; input.title = tr('outline.projectIsArchivedReadOnly2') }
       const syncDom = () => {
         const value = String(chapter.title || '')
-        const label = value || '未命名章节'
+        const label = value || tr('lib.material.untitledSection')
         if (typeof rootEl === 'undefined' || !rootEl) return
         const cid = String(chapter.id || '').replace(/"/g, '\\"')
         for (const el of Array.from(rootEl.querySelectorAll(`.wd-chapter-title-editor[data-chapter-id="${cid}"]`))) {
@@ -52,7 +52,7 @@
         // 4.5：标题上限 60 字（粘贴 / 程序赋值超限时截断并提示；手输由 maxlength 拦截）
         if (chapterTitleLen(input.value) > CHAPTER_TITLE_MAX) {
           input.value = Array.from(String(input.value).replace(/\s+/g, ' ').trim()).slice(0, CHAPTER_TITLE_MAX).join('')
-          try { toast(`章节标题最多 ${CHAPTER_TITLE_MAX} 字，已截断`, 'warn') } catch { /* ignore */ }
+          try { toast(tr('editor.titleTruncatedToast', { max: CHAPTER_TITLE_MAX }), 'warn') } catch { /* ignore */ }
         }
         chapter.title = input.value
         syncDom()
@@ -63,7 +63,7 @@
       input.addEventListener('blur', () => {
         if (archived) return
         if (!String(chapter.title || '').trim()) {
-          chapter.title = '未命名章节'
+          chapter.title = tr('lib.material.untitledSection')
           input.value = chapter.title
           syncDom()
           scheduleSave()
@@ -321,8 +321,8 @@
       const ta = h('textarea', {
         class: 'wd-draft', spellcheck: 'false',
         readonly: !!(S.data.project && S.data.project.archivedAt),
-        placeholder: '在这里写这一章的正文（Markdown）…输入 [[ 可插入文献引用',
-        'aria-label': '本章正文',
+        placeholder: tr('editor.writeThisSectionSBody'),
+        'aria-label': tr('editor.sectionBody'),
         'data-focus-key': 'draft',
         'data-scroll-key': 'draft:' + chapter.id,
         dataset: { chapterId: chapter.id },

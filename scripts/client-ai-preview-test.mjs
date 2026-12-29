@@ -4,6 +4,8 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { trZh } from './i18n-zh-test-util.mjs'
+import { AI_REVISE_PRESET_INSTRUCTIONS } from '../src/shared/writing-ai-actions.js'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const fileSrc = fs.readFileSync(path.join(root, 'src', 'client', '15-actions-ai.js'), 'utf8')
@@ -50,6 +52,7 @@ function makeHarness() {
     'refreshRegions', 'postSse', 'countWords', 'els', 'getAiInstructionForChapter', 'openRevisePrompt',
     'citationMarkerParts', 'formatCitationPreviewText', 'previewFullDraft', 'snapshotPrev',
     'api', 'flushSave', 'newChapter', 'saveOutlineNow', 'refreshChapterView', 'refreshRichCitationsInDom', 'syncRichToolbarForChapter',
+    'tr', 'AI_REVISE_PRESET_INSTRUCTIONS',
     src,
   )
   const q = factory(
@@ -77,6 +80,7 @@ function makeHarness() {
     () => {},
     () => {},
     () => {},
+    trZh, AI_REVISE_PRESET_INSTRUCTIONS,
   )
   return { S, q, calls, toasts, apiCalls, setApi: fn => { apiImpl = fn } }
 }

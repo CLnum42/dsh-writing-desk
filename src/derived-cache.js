@@ -40,20 +40,27 @@ export function derivedStats(dataDir) {
   return { bytes: idx.bytes, indexFiles: idx.files, embeddingBytes: emb.bytes, embeddingFiles: emb.files }
 }
 
-/* ── 向量库构建的删除代次（放在数据目录外的旁置状态里，derived/ 被清空也不受影响） ── */
+/* ── 向量库构建的删除代次（<dataDir>/state/derived/，不随 derived/ 清理受影响；兼容读旧旁置目录） ── */
 function derivedStateDir(dataDir) {
+  return path.join(path.resolve(String(dataDir || '')), 'state', 'derived')
+}
+function legacyDerivedStateDir(dataDir) {
   return `${path.resolve(String(dataDir || ''))}.derived-state`
 }
 export function derivedLockPath(dataDir) {
   return path.join(derivedStateDir(dataDir), 'derived.lock')
 }
 const genScope = scope => String(scope || 'global').replace(/[^\w-]/g, '_') || 'global'
-const genFile = (dataDir, scope) => path.join(derivedStateDir(dataDir), `${genScope(scope)}.gen`)
+const genFile = (dataDir, scope, base = derivedStateDir(dataDir)) => path.join(base, `${genScope(scope)}.gen`)
+function readGenFile(dataDir, scope) {
+  for (const base of [derivedStateDir(dataDir), legacyDerivedStateDir(dataDir)]) {
+    try { return fs.readFileSync(genFile(dataDir, scope, base), 'utf8') } catch { /* try next */ }
+  }
+  return ''
+}
 export function readDerivedGeneration(dataDir, pid) {
-  let global = ''
-  let project = ''
-  try { global = fs.readFileSync(genFile(dataDir, 'global'), 'utf8') } catch { /* missing */ }
-  try { project = fs.readFileSync(genFile(dataDir, pid), 'utf8') } catch { /* missing */ }
+  const global = readGenFile(dataDir, 'global')
+  const project = readGenFile(dataDir, pid)
   return `${global}|${project}`
 }
 function bumpDerivedGeneration(dataDir, scope = 'global') {
@@ -68,12 +75,14 @@ export function markDerivedGeneration(dataDir, pid) {
   bumpDerivedGeneration(dataDir, pid)
 }
 
-/** 清空全部 derived/（索引 + 向量缓存 + 旧版残留的 fulltext 目录）；返回清理前占用。 */
+/** 清空 derived/ 下的已知缓存子目录（索引 + 向量缓存 + 旧版残留的 fulltext）；不再整目录删除。 */
 export async function cleanDerived(dataDir) {
   return withFileLock(derivedLockPath(dataDir), () => {
     bumpDerivedGeneration(dataDir, 'global')
     const before = derivedStats(dataDir)
-    fs.rmSync(derivedRoot(dataDir), { recursive: true, force: true })
+    for (const sub of ['index', 'embeddings', 'fulltext']) {
+      fs.rmSync(path.join(derivedRoot(dataDir), sub), { recursive: true, force: true })
+    }
     return { removed: true, ...before }
   })
 }

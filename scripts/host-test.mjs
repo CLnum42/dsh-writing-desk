@@ -7,6 +7,19 @@ import { normalizeGitRemote } from '../src/git-backup-common.js'
 
 const dataDir = '/tmp/wd-test-data'
 fs.rmSync(dataDir, { recursive: true, force: true })
+fs.mkdirSync(dataDir, { recursive: true })
+function pdir(id, base = dataDir) {
+  try {
+    for (const e of fs.readdirSync(path.join(base, 'projects'), { withFileTypes: true })) {
+      if (!e.isDirectory() || e.name.startsWith('.')) continue
+      try {
+        const p = JSON.parse(fs.readFileSync(path.join(base, 'projects', e.name, 'project.json'), 'utf8'))
+        if (p && p.id === id) return path.join(base, 'projects', e.name)
+      } catch { /* skip */ }
+    }
+  } catch { /* ignore */ }
+  return path.join(base, 'projects', '__missing__')
+}
 // 数据目录旁的设置文件不会随目录删除，测试前一并清理，避免上次运行残留影响基线
 fs.rmSync(`${dataDir}.git-settings.json`, { force: true })
 fs.rmSync(`${dataDir}.backup-settings.json`, { force: true })
@@ -289,7 +302,8 @@ const fakeCtx = {
 plugin.apply(fakeCtx, { dataDir, zoteroMcpUrl: 'http://127.0.0.1:23120/mcp' })
 console.log('route', route && route.path, route && route.kind)
 
-const server = http.createServer((req, res) => { route.handler(req, res) })
+// 测试夹具禁用 keep-alive：长同步 git/文件测试块后复用刚被服务端关闭的连接会导致 fetch ECONNRESET 偶发失败
+const server = http.createServer((req, res) => { res.setHeader('connection', 'close'); route.handler(req, res) })
 await new Promise(r => server.listen(0, '127.0.0.1', r))
 const port = server.address().port
 const base = `http://127.0.0.1:${port}/api/writing-desk`
@@ -745,9 +759,9 @@ const upSvg2Res = await fetch(`${base}/projects/${pid}/files/raw-upload?name=${e
 const upSvg2 = await upSvg2Res.json()
 const svgRaw = await fetch(`${base}/projects/${pid}/files/${upSvg2.file.id}/raw`)
 if (svgRaw.headers.get('content-type') !== 'application/octet-stream' || !(svgRaw.headers.get('content-disposition') || '').startsWith('attachment') || svgRaw.headers.get('x-content-type-options') !== 'nosniff') throw new Error('SVG raw 应降级为附件下载：' + JSON.stringify([svgRaw.headers.get('content-type'), svgRaw.headers.get('content-disposition')]))
-const filesJsonRaw = fs.readFileSync(`${dataDir}/projects/${pid}/files.json`, 'utf8')
+const filesJsonRaw = fs.readFileSync(`${pdir(pid)}/files.json`, 'utf8')
 if (filesJsonRaw.includes('测试文本内容')) throw new Error('files.json should not embed extracted text')
-if (!fs.existsSync(`${dataDir}/projects/${pid}/filesText/${upTxt.file.id}.txt`)) throw new Error('filesText sidecar missing')
+if (!fs.existsSync(`${pdir(pid)}/filesText/${upTxt.file.id}.txt`)) throw new Error('filesText sidecar missing')
 const upDocxRes = await fetch(`${base}/projects/${pid}/files/raw-upload?name=${encodeURIComponent('原始流大纲.docx')}`, { method: 'POST', body: buf })
 const upDocx = await upDocxRes.json()
 if (upDocxRes.status !== 200 || upDocx.file.kind !== 'docx' || !upDocx.file.hasText) throw new Error('raw docx upload failed: ' + JSON.stringify(upDocx))
@@ -838,7 +852,7 @@ console.log('raw-upload docx', upDocxRes.status, upDocx.file.kind, 'hasText', up
 }
 // —— 取消上传：客户端 abort 后服务端不得落盘成“幽灵”资料 ——
 {
-  const filesDir = `${dataDir}/projects/${pid}/files`
+  const filesDir = `${pdir(pid)}/files`
   const tmpLeft = () => fs.readdirSync(filesDir).filter(n => n.startsWith('.upload-')).length
   // 1) 正文传到一半就取消（AbortController.abort）
   const ac = new AbortController()
@@ -905,7 +919,7 @@ const openFile = await J('POST', `/projects/${pid}/open`, { kind: 'file', id: up
 console.log('open file', openFile.mode, fs.existsSync(openFile.path))
 if (openFile.mode !== 'default-app' || !fs.existsSync(openFile.path)) throw new Error('open file failed')
 // Zotero 批注（带 PDF 附件 key）应生成 open-pdf 深链
-const notesFile = `${dataDir}/projects/${pid}/notes.json`
+const notesFile = `${pdir(pid)}/notes.json`
 const noteArr = JSON.parse(fs.readFileSync(notesFile, 'utf8'))
 noteArr.push({ id: 'n_zot_ann_test', title: '锚定批注', content: '批注内容', kind: 'zotero-annotation', tags: [], source: { kind: 'zotero-annotation', itemKey: 'ITEMKEY', attachmentKey: 'ATTACHKEY', annotationId: 'ANNKEY', annotationType: 'highlight', page: 12 }, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() })
 fs.writeFileSync(notesFile, JSON.stringify(noteArr))
@@ -1065,7 +1079,7 @@ const delFile = await J('DELETE', `/projects/${pid}/files/${upTxt.file.id}`)
 const hasFileLink = JSON.stringify(delFile.chapters).includes(upTxt.file.id)
 if (hasFileLink) throw new Error('deleted file id still referenced in outline')
 if (!(delFile.revision > putLinked.revision)) throw new Error('delete file should bump outline revision')
-const trashFilesDir = `${dataDir}/projects/${pid}/.trash/files`
+const trashFilesDir = `${pdir(pid)}/.trash/files`
 if (!fs.existsSync(trashFilesDir) || !fs.readdirSync(trashFilesDir).length) throw new Error('deleted file not backed up to .trash')
 const afterDelFileProj = (await J('GET', `/projects/${pid}`)).project
 if (JSON.stringify(afterDelFileProj.noteOrder[sortChapterId]) !== JSON.stringify([n1.note.id])) throw new Error('删除资料不应触碰笔记排序：' + JSON.stringify(afterDelFileProj.noteOrder))
@@ -1074,7 +1088,7 @@ const delNote = await J('DELETE', `/projects/${pid}/notes/${n1.note.id}`)
 if (JSON.stringify(delNote.chapters).includes(n1.note.id)) throw new Error('deleted note id still referenced in outline')
 const afterDelNoteProj = (await J('GET', `/projects/${pid}`)).project
 if (JSON.stringify(afterDelNoteProj.noteOrder || {}).includes(n1.note.id) || JSON.stringify(afterDelNoteProj.noteRank || {}).includes(n1.note.id)) throw new Error('删除笔记应剪掉 noteOrder / noteRank：' + JSON.stringify({ order: afterDelNoteProj.noteOrder, rank: afterDelNoteProj.noteRank }))
-const trashNotesDir = `${dataDir}/projects/${pid}/.trash/notes`
+const trashNotesDir = `${pdir(pid)}/.trash/notes`
 if (!fs.existsSync(trashNotesDir) || !fs.readdirSync(trashNotesDir).length) throw new Error('deleted note not backed up to .trash')
 const outlineAfterDelete = await J('GET', `/projects/${pid}/outline`)
 if (JSON.stringify(outlineAfterDelete.chapters).includes(upTxt.file.id) || JSON.stringify(outlineAfterDelete.chapters).includes(n1.note.id)) throw new Error('outline associations not persisted cleaned')
@@ -1130,13 +1144,13 @@ fs.rmSync(legacyDir, { recursive: true, force: true })
 
 const delRes = await J('DELETE', `/projects/${pid}`)
 console.log('delete', JSON.stringify(delRes))
-if (fs.existsSync(`${dataDir}/projects/${pid}`)) throw new Error('project dir should be moved out of projects')
+if (fs.existsSync(`${pdir(pid)}`)) throw new Error('project dir should be moved out of projects')
 if (!fs.readdirSync(`${dataDir}/trash/projects`).some(n => n.startsWith(pid))) throw new Error('project not backed up to trash')
 const trashProjects = await J('GET', '/trash')
 const projEntry = trashProjects.projects.find(x => x.id === pid)
 if (!projEntry) throw new Error('trash list missing deleted project')
 const restoredProj = await J('POST', '/trash/restore', { type: 'project', backupId: projEntry.backupId })
-if (restoredProj.id !== pid || !fs.existsSync(`${dataDir}/projects/${pid}`)) throw new Error('restore project failed')
+if (restoredProj.id !== pid || !fs.existsSync(`${pdir(pid)}`)) throw new Error('restore project failed')
 const projAfterRestore = await J('GET', `/projects/${pid}`)
 if (projAfterRestore.project.id !== pid) throw new Error('restored project unreadable')
 console.log('trash project restore ok')
@@ -1171,7 +1185,7 @@ console.log('trash project restore ok')
   const notesAfterDeniedOpen = (await J('GET', `/projects/${spid}/notes`)).notes || []
   if (deniedNoteOpen.status !== 409 || deniedNoteOpenBody.code !== 'PROJECT_ARCHIVED') throw new Error('archived project note open should 409 PROJECT_ARCHIVED: ' + deniedNoteOpen.status + ' ' + JSON.stringify(deniedNoteOpenBody))
   if (notesAfterDeniedOpen.find(n => n.id === archiveNote.id)?.content !== '归档前内容') throw new Error('archived project note open must not modify note content')
-  if (fs.existsSync(`${dataDir}/projects/${spid}/notes/${archiveNote.id}.md`)) throw new Error('archived project note open must not write notes markdown')
+  if (fs.existsSync(`${pdir(spid)}/notes/${archiveNote.id}.md`)) throw new Error('archived project note open must not write notes markdown')
   // 归档项目禁止覆盖恢复（与其它写接口一致返回 409 PROJECT_ARCHIVED），备份包可在归档期间只读导出
   const spBackup = await J('POST', `/projects/${spid}/backup`, {})
   if (!spBackup.backup || !spBackup.backup.backupId) throw new Error('archived project backup export should succeed')
@@ -1237,7 +1251,7 @@ console.log('trash project restore ok')
   if (purgeManifest.kind !== 'empty' || (purgeManifest.items || []).length < 2) throw new Error('pre-purge manifest should record emptied sources: ' + JSON.stringify(purgeManifest.items))
   const afterEmptyAll = await J('GET', '/trash')
   if (afterEmptyAll.projects.length || afterEmptyAll.notes.length || afterEmptyAll.files.length || afterEmptyAll.chapters.length) throw new Error('trash should be empty after DELETE /trash')
-  if (fs.existsSync(`${dataDir}/projects/${spid}/.trash`)) throw new Error('project .trash should be removed after empty')
+  if (fs.existsSync(`${pdir(spid)}/.trash`)) throw new Error('project .trash should be removed after empty')
   console.log('P0 empty trash pre-purge ok', purgeManifest.items.length)
 
   // 6) 数据与备份面板 API：状态 + 快速备份 zip + 日志
@@ -1253,7 +1267,7 @@ console.log('trash project restore ok')
 
   // ── P1：完整备份包（manifest + SHA-256） / 校验 / 副本与覆盖恢复 / 自动滚动 / 异盘镜像 ──
   {
-    const pdir = `${dataDir}/projects/${spid}`
+    const pdirPath = `${pdir(spid)}`
     const p1Note = await J('POST', `/projects/${spid}/notes`, { title: 'P1 重要笔记', content: '必须在恢复后保留的笔记内容' })
     const p1FileContent = '原始资料附件内容-P1-12345'
     const p1File = await J('POST', `/projects/${spid}/files`, { name: 'P1资料.txt', mime: 'text/plain', dataBase64: Buffer.from(p1FileContent, 'utf8').toString('base64') })
@@ -1303,7 +1317,7 @@ console.log('trash project restore ok')
     }
 
     // 3) 数据丢失（项目目录被删）后按原 ID 恢复：笔记 / 资料原件 / 章节 / 版本都在
-    fs.rmSync(pdir, { recursive: true, force: true })
+    fs.rmSync(pdirPath, { recursive: true, force: true })
     const missingRes = await fetch(`${base}/projects/${spid}`)
     if (missingRes.status === 200) throw new Error('project should be gone after deleting its dir')
     const restoredMissing = await J('POST', '/backups/restore', { backupId: full.backupId, mode: 'copy' })
@@ -1327,7 +1341,7 @@ console.log('trash project restore ok')
     const copyId = copyRes.projectId
     const copyFiles = await J('GET', `/projects/${copyId}/files`)
     if (!copyFiles.files.some(f => f.id === p1File.file.id)) throw new Error('text-only backup should keep file metadata record')
-    if (fs.existsSync(`${dataDir}/projects/${copyId}/files`)) throw new Error('text-only backup restored copy should not contain files/ originals')
+    if (fs.existsSync(`${pdir(copyId)}/files`)) throw new Error('text-only backup restored copy should not contain files/ originals')
     const copyNotes = await J('GET', `/projects/${copyId}/notes?summary=1`)
     if (!copyNotes.notes.some(n => n.title === 'P1 重要笔记')) throw new Error('restored copy missing note')
     console.log('P1 restore copy mode ok')
@@ -1362,7 +1376,7 @@ console.log('trash project restore ok')
     const auto2 = await J('POST', '/backups/auto-run', { force: true })
     const a2 = (auto2.created || []).find(x => x.projectId === spid)
     if (!a2) throw new Error('auto backup should be created after change: ' + JSON.stringify(auto2).slice(0, 300))
-    fs.rmSync(`${pdir}/notes.json`, { force: true })
+    fs.rmSync(`${pdir(spid)}/notes.json`, { force: true })
     const autoRestore = await J('POST', '/backups/restore', { backupId: a2.backupId, mode: 'overwrite', confirmName: '安全测试项目' })
     if (!autoRestore.ok || !autoRestore.preRestore) throw new Error('auto restore overwrite missing preRestore')
     const notesAuto = await J('GET', `/projects/${spid}/notes?summary=1`)
@@ -1372,7 +1386,7 @@ console.log('trash project restore ok')
     console.log('P1 auto rolling backup + lost notes.json recovery ok', stAuto.autoCount)
 
     // 7) 云盘 / 异盘镜像已下线：设置、状态、接口与健康检查都不再出现 external / mirror；本机备份设置仍可用
-    const sf = `${dataDir}.backup-settings.json`
+    const sf = path.join(dataDir, 'state', 'backup-settings.json')
     const noExt = await J('PATCH', '/data/settings', { externalDir: '/tmp/should-be-ignored', autoBackup: true, includeFiles: true })
     if ('externalDir' in (noExt.settings || {}) || 'external' in (noExt.settings || {}) || 'mirror' in noExt) throw new Error('cloud mirror fields should be removed from settings response')
     const openExtRes = await fetch(`${base}/data/open-external`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })
@@ -1419,7 +1433,7 @@ console.log('trash project restore ok')
       const hcid = chol[0].id
       await J('PUT', `/projects/${spid}/chapters/${hcid}/draft`, { draft: '章节修订 v1' })
       // 前面 P1 测试已对该章留下过历史，这里清掉测试目录里的旧历史，保证节流窗口内首版就是 v1
-      fs.rmSync(path.join(pdir, '.history', 'chapters', hcid), { recursive: true, force: true })
+      fs.rmSync(path.join(pdir(spid), '.history', 'chapters', hcid), { recursive: true, force: true })
       await J('PUT', `/projects/${spid}/chapters/${hcid}/draft`, { draft: '章节修订 v2' })
       let chist = await J('GET', `/projects/${spid}/history/chapters/${hcid}`)
       if (!chist.entries.length || !chist.entries[0].preview.includes('章节修订 v1')) throw new Error('chapter history should contain v1: ' + JSON.stringify(chist.entries).slice(0, 200))
@@ -1500,7 +1514,7 @@ console.log('trash project restore ok')
       const oldNote = (await J('POST', `/projects/${spid}/notes`, { title: '超期回收站笔记', content: '仅提示不自动删' })).note
       await J('DELETE', `/projects/${spid}/notes/${oldNote.id}`)
       const trashN = (await J('GET', '/trash')).notes.find(x => x.id === oldNote.id)
-      const trashFile = `${pdir}/.trash/notes/${trashN.backupId}${trashN.backupId.endsWith('.json') ? '' : '.json'}`
+      const trashFile = `${pdir(spid)}/.trash/notes/${trashN.backupId}${trashN.backupId.endsWith('.json') ? '' : '.json'}`
       const trashJson = JSON.parse(fs.readFileSync(trashFile, 'utf8'))
       trashJson.deletedAt = new Date(Date.now() - 40 * 86400000).toISOString()
       fs.writeFileSync(trashFile, JSON.stringify(trashJson, null, 2))
@@ -1543,9 +1557,9 @@ console.log('trash project restore ok')
       const healthCorruptBackup = await J('GET', '/data/health')
       if (!healthCorruptBackup.messages.some(m => m.includes('备份设置文件损坏'))) throw new Error('health should warn about corrupt backup settings: ' + JSON.stringify(healthCorruptBackup.messages))
       if (fs.existsSync(sf)) throw new Error('corrupt backup settings file should be moved away')
-      const backupCorrupts = fs.readdirSync(path.dirname(dataDir)).filter(n => n.startsWith(`${path.basename(dataDir)}.backup-settings.json.corrupt-`))
+      const backupCorrupts = fs.readdirSync(path.join(dataDir, 'state')).filter(n => n.startsWith('backup-settings.json.corrupt-'))
       if (backupCorrupts.length !== 1) throw new Error('corrupt backup settings should be quarantined once, got ' + backupCorrupts.length)
-      const backupCorruptPath = path.join(path.dirname(dataDir), backupCorrupts[0])
+      const backupCorruptPath = path.join(dataDir, 'state', backupCorrupts[0])
       if (fs.readFileSync(backupCorruptPath, 'utf8') !== corruptBackupRaw) throw new Error('quarantined backup settings should preserve original content')
       const stCorruptBackup = await J('GET', '/data/status')
       if (stCorruptBackup.settings.autoKeepRecent !== 24 || stCorruptBackup.settings.healthReminder !== true) throw new Error('corrupt backup settings should fall back to defaults: ' + JSON.stringify(stCorruptBackup.settings))
@@ -1560,11 +1574,11 @@ console.log('trash project restore ok')
     // ── Git / GitHub 私有仓库云备份（本地裸仓库模拟 remote + 假 gh） ──
     {
       const { execFileSync } = await import('node:child_process')
-      const git = (args, cwd = dataDir, env = {}) => execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8', env: { ...process.env, GIT_TERMINAL_PROMPT: '0', ...env } }).trim()
+      const git = (args, cwd = dataDir, env = {}) => execFileSync('git', ['-C', cwd, '-c', 'core.quotePath=false', ...args], { encoding: 'utf8', env: { ...process.env, GIT_TERMINAL_PROMPT: '0', ...env } }).trim()
       const remoteDir = '/tmp/wd-test-git-remote.git'
       fs.rmSync(remoteDir, { recursive: true, force: true })
       execFileSync('git', ['init', '--bare', remoteDir], { stdio: 'ignore' })
-      const gsFile = `${dataDir}.git-settings.json`
+      const gsFile = path.join(dataDir, 'state', 'git-settings.json')
       fs.rmSync(gsFile, { force: true })
       fs.writeFileSync('/tmp/wd-test-gh-mode', 'private')
 
@@ -1581,25 +1595,28 @@ console.log('trash project restore ok')
       const firstRemote = git(['log', '--oneline', '-1'], remoteDir)
       if (!firstRemote.includes('配置 Git 备份并首次提交')) throw new Error('remote missing initial commit: ' + firstRemote)
       const gi = fs.readFileSync(`${dataDir}/.gitignore`, 'utf8')
-      for (const pat of ['backups/', 'trash/', 'derived/', '**/.trash/', '**/.history/', '**/.sync-backups/', '**/exports/']) if (!gi.includes(pat)) throw new Error('.gitignore missing ' + pat)
+      for (const pat of ['backups/', 'trash/', 'derived/', 'state/', '.migrating', '.restore-tmp-*', 'projects/.conflicts/', 'projects/*.replacing-*', '**/.trash/', '**/.history/', '**/.sync-backups/', '**/exports/']) if (!gi.includes(pat)) throw new Error('.gitignore missing ' + pat)
+      fs.mkdirSync(path.join(dataDir, 'state'), { recursive: true })
+      fs.writeFileSync(path.join(dataDir, 'state', 'local-only.json'), '{"secret":true}')
+      await J('POST', '/git/sync', {})
       const tracked0 = git(['ls-files']).split('\n')
       if (!tracked0.some(f => f.endsWith('/project.json')) || !tracked0.some(f => f.endsWith('/notes.json')) || !tracked0.some(f => f.endsWith('/outline.json'))) throw new Error('core data not tracked: ' + tracked0.slice(0, 10).join(','))
-      if (tracked0.some(f => f.startsWith('backups/') || f.startsWith('trash/') || f.includes('/.trash/') || f.includes('/.history/') || f.includes('/.sync-backups/'))) throw new Error('runtime data should be ignored: ' + tracked0.filter(f => /backups|trash|history|sync-backups/.test(f)).join(','))
+      if (tracked0.some(f => f.startsWith('backups/') || f.startsWith('trash/') || f.startsWith('state/') || f.includes('/.trash/') || f.includes('/.history/') || f.includes('/.sync-backups/'))) throw new Error('runtime data should be ignored: ' + tracked0.filter(f => /backups|trash|state|history|sync-backups/.test(f)).join(','))
       // 项目 exports/（导出后自动打开的副本）不进入 Git
-      const expRel = `projects/${spid}/exports/ignored.md`
-      fs.mkdirSync(`${dataDir}/projects/${spid}/exports`, { recursive: true })
+      const expRel = `projects/${path.basename(pdir(spid))}/exports/ignored.md`
+      fs.mkdirSync(`${pdir(spid)}/exports`, { recursive: true })
       fs.writeFileSync(`${dataDir}/${expRel}`, '自动打开的导出副本')
       const syncExp = await J('POST', '/git/sync', {})
       if (!syncExp.ok || syncExp.committed) throw new Error('exports-only change should not produce a git commit: ' + JSON.stringify(syncExp).slice(0, 200))
       if (git(['ls-files']).includes(expRel)) throw new Error('project exports/ should be ignored by git')
-      fs.rmSync(`${dataDir}/projects/${spid}/exports`, { recursive: true, force: true })
+      fs.rmSync(`${pdir(spid)}/exports`, { recursive: true, force: true })
       console.log('Git config + initial commit/push + gitignore ok')
 
       // 3) 手动同步：写入后提交并推送
       await J('POST', `/projects/${spid}/notes`, { title: 'Git 同步笔记', content: '手动同步内容' })
       const sync1 = await J('POST', '/git/sync', {})
       if (!sync1.ok || !sync1.committed || !sync1.pushed) throw new Error('manual sync failed: ' + JSON.stringify(sync1).slice(0, 400))
-      const remoteNotes = git(['show', `HEAD:projects/${spid}/notes.json`], remoteDir)
+      const remoteNotes = git(['show', `HEAD:${expRel.replace('exports/ignored.md','notes.json')}`], remoteDir)
       if (!remoteNotes.includes('Git 同步笔记')) throw new Error('remote notes.json missing new note')
       console.log('Git manual sync commit+push ok', sync1.commit)
 
@@ -1649,16 +1666,16 @@ console.log('trash project restore ok')
       }
       delete process.env.WRITING_DESK_GIT_RETRY_MS
       if (!retryOk) throw new Error('push should auto-retry and recover without user action: ' + JSON.stringify((await J('GET', '/git/status')).state))
-      const remoteRetry = git(['show', `HEAD:projects/${spid}/notes.json`], remoteDir)
+      const remoteRetry = git(['show', `HEAD:projects/${path.basename(pdir(spid))}/notes.json`], remoteDir)
       if (!remoteRetry.includes('重试推送笔记')) throw new Error('auto retry should push local commit to remote')
       if (!(retryOk.log || []).some(l => l.kind === 'retry')) throw new Error('git log should record retry schedule: ' + JSON.stringify(retryOk.log))
       if (retryOk.state.retryCount !== 0) throw new Error('retry count should reset after success: ' + retryOk.state.retryCount)
       console.log('Git push failure auto retry (backoff) ok')
 
       // 6) 单文件 >45MB 自动跳过并提示，不进入 Git / 不推送
-      const bigRel = `projects/${spid}/files/oversize-test.bin`
+      const bigRel = `projects/${path.basename(pdir(spid))}/files/oversize-test.bin`
       const bigAbs = `${dataDir}/${bigRel}`
-      fs.mkdirSync(`${dataDir}/projects/${spid}/files`, { recursive: true })
+      fs.mkdirSync(`${pdir(spid)}/files`, { recursive: true })
       fs.writeFileSync(bigAbs, Buffer.alloc(46 * 1024 * 1024, 1))
       const syncBig = await J('POST', '/git/sync', {})
       if (!syncBig.ok || !Array.isArray(syncBig.largeSkipped) || !syncBig.largeSkipped.includes(bigRel)) throw new Error('oversize file should be skipped: ' + JSON.stringify(syncBig.largeSkipped))
@@ -1730,15 +1747,15 @@ console.log('trash project restore ok')
       const healthCorruptGit = await J('GET', '/data/health')
       if (!healthCorruptGit.messages.some(m => m.includes('Git 设置文件损坏'))) throw new Error('health should warn about corrupt git settings: ' + JSON.stringify(healthCorruptGit.messages))
       if (fs.existsSync(gsFile)) throw new Error('corrupt git settings file should be moved away')
-      const gitCorrupts = fs.readdirSync(path.dirname(dataDir)).filter(n => n.startsWith(`${path.basename(dataDir)}.git-settings.json.corrupt-`))
+      const gitCorrupts = fs.readdirSync(path.join(dataDir, 'state')).filter(n => n.startsWith('git-settings.json.corrupt-'))
       if (gitCorrupts.length !== 1) throw new Error('corrupt git settings should be quarantined once, got ' + gitCorrupts.length)
-      if (fs.readFileSync(path.join(path.dirname(dataDir), gitCorrupts[0]), 'utf8') !== corruptGitRaw) throw new Error('quarantined git settings should preserve original content')
+      if (fs.readFileSync(path.join(dataDir, 'state', gitCorrupts[0]), 'utf8') !== corruptGitRaw) throw new Error('quarantined git settings should preserve original content')
       const gitStatusAfterCorrupt = await J('GET', '/git/status')
       if (gitStatusAfterCorrupt.enabled || gitStatusAfterCorrupt.configured) throw new Error('corrupt git settings should fall back to unconfigured defaults')
       await J('PUT', '/git/settings', { remoteUrl: remoteDir, autoPush: false, includeFiles: true })
       const healthClearedGit = await J('GET', '/data/health')
       if (healthClearedGit.messages.some(m => m.includes('Git 设置文件损坏'))) throw new Error('git settings corrupt warning should clear after resave: ' + JSON.stringify(healthClearedGit.messages))
-      for (const n of gitCorrupts) fs.rmSync(path.join(path.dirname(dataDir), n), { force: true })
+      for (const n of gitCorrupts) fs.rmSync(path.join(dataDir, 'state', n), { force: true })
       console.log('Git corrupt settings quarantined + health warning ok')
 
       fs.rmSync(otherDir, { recursive: true, force: true })
@@ -1827,6 +1844,9 @@ if (looksCut('一句以省略号结尾的正常批注……')) throw new Error('
 const unitDir = '/tmp/wd-test-data-unit'
 fs.rmSync(unitDir, { recursive: true, force: true })
 const unitStore = createStore(unitDir)
+fs.mkdirSync(path.join(unitDir, 'projects', 'p_unit_zotero'), { recursive: true })
+fs.writeFileSync(path.join(unitDir, 'projects', 'p_unit_zotero', 'project.json'), JSON.stringify({ id: 'p_unit_zotero', name: '单测项目' }))
+unitStore.registerProjectFolder('p_unit_zotero', 'p_unit_zotero')
 const unitProject = { id: 'p_unit_zotero', zotero: { libraryID: 1 } }
 const fakeZotero = {
   calls: [],
@@ -2060,7 +2080,7 @@ console.log('zotero import unit ok')
   if (m2.get('R3').status !== 'leftProject' || !m2.get('R3').leftAt || m2.get('R3').title !== '丙') throw new Error('R3 应保留记录并标 leftProject')
   if (m2.get('R4').status !== 'missing' || !m2.get('R4').missingAt) throw new Error('R4 应保留记录并标 missing')
   if (m2.get('R1').title !== '甲（修订）') throw new Error('R1 元信息应自动跟随')
-  const backups = fs.existsSync(path.join(dir, 'projects', pid, '.sync-backups')) ? fs.readdirSync(path.join(dir, 'projects', pid, '.sync-backups')).filter(f => f.startsWith('refs-')) : []
+  const backups = fs.existsSync(path.join(pdir(pid, dir), '.sync-backups')) ? fs.readdirSync(path.join(pdir(pid, dir), '.sync-backups')).filter(f => f.startsWith('refs-')) : []
   if (!backups.length) throw new Error('有变化的文献同步前应写备份')
   const slog = st.getSyncLog(pid)
   if (!slog.some(e => e.action === 'refs-sync' && e.missing === 1 && e.leftProject === 1)) throw new Error('同步日志应记录 refs-sync 计数：' + JSON.stringify(slog))
@@ -2139,7 +2159,7 @@ console.log('zotero import unit ok')
   if (nById('n_new').tags.join(',') !== '甲,乙' || nById('n_new').sourceTags.join(',') !== '甲,乙') throw new Error('标签镜像与展示标签应为 甲,乙')
   if (nById('n_usertag').tags.join(',') !== '我的标签,甲,乙') throw new Error('更新后应保留写作台自己的标签：' + JSON.stringify(nById('n_usertag').tags))
   if (nById('n_dirty').content !== '我在写作台改过的内容') throw new Error('本地改过的笔记不能被覆盖')
-  const notesBackups = fs.existsSync(path.join(dir, 'projects', np, '.sync-backups')) ? fs.readdirSync(path.join(dir, 'projects', np, '.sync-backups')).filter(f => f.startsWith('notes-')) : []
+  const notesBackups = fs.existsSync(path.join(pdir(np, dir), '.sync-backups')) ? fs.readdirSync(path.join(pdir(np, dir), '.sync-backups')).filter(f => f.startsWith('notes-')) : []
   if (!notesBackups.length) throw new Error('笔记同步应用前应写备份')
   if (!st.getSyncLog(np).some(e => e.action === 'notes-sync' && e.updated === 2)) throw new Error('同步日志应记录 notes-sync')
   // 取消修改标记：重置基线后回到可更新列表，并可被更新为 Zotero 版本
@@ -2187,7 +2207,7 @@ console.log('zotero import unit ok')
   if (!txtFrozen.includes('冻结时的题名') || txtFrozen.includes('后来改过的题名')) throw new Error('按版本导出应使用冻结的文献表：' + txtFrozen.slice(0, 400))
   if (!txtNow.includes('后来改过的题名')) throw new Error('当前导出应使用最新文献信息：' + txtNow.slice(0, 400))
   fs.rmSync(dir, { recursive: true, force: true })
-  fs.rmSync(path.join('/tmp/wd-test-data', 'projects', apid), { recursive: true, force: true })
+  fs.rmSync(pdir(apid), { recursive: true, force: true })
   console.log('P0 zotero data exchange ok')
 }
 
@@ -2358,7 +2378,7 @@ console.log('zotero import unit ok')
     if (!rt.changed || nTake.content !== 'Zotero 新版 v2' || !nTake.localBackup || nTake.localBackup.content !== '我的版本（采用 Zotero）') throw new Error('take-remote 应覆盖并保留 localBackup：' + JSON.stringify(nTake).slice(0, 300))
     if (nTake.sourceBase.hash !== noteBaseHash(nTake.title, 'Zotero 新版 v2') || k_hasEdited(nTake)) throw new Error('take-remote 后应刷新基线并清手动标记')
     if (nTake.doc !== undefined || nTake.docVersion !== undefined) throw new Error('take-remote 改了正文后应清掉过期富文本 doc 缓存：' + JSON.stringify(nTake.doc))
-    const bfiles = fs.readdirSync(path.join(dir, 'projects', np, '.sync-backups')).filter(f => f.startsWith('notes-'))
+    const bfiles = fs.readdirSync(path.join(pdir(np, dir), '.sync-backups')).filter(f => f.startsWith('notes-'))
     if (!bfiles.length) throw new Error('take-remote 覆盖前应写笔记备份文件')
     if (!st.getSyncLog(np).some(e => e.action === 'note-take-remote' && e.noteId === 'n_take')) throw new Error('应记录 note-take-remote 日志')
 
@@ -2371,7 +2391,7 @@ console.log('zotero import unit ok')
     if (!rf.changed || !copyF || nn.length !== beforeCount + 1) throw new Error('fork-both 应新建一条笔记：' + JSON.stringify({ changed: rf.changed, count: nn.length }))
     if (copyF.content !== 'Zotero 新版 v2' || copyF.source.annotationId !== 'A4' || copyF.forkedFrom !== 'n_fork' || !copyF.sourceBase) throw new Error('并存的新笔记应挂同一来源并带新基线：' + JSON.stringify(copyF).slice(0, 300))
     if (localF.content !== '我的版本（并存两条）' || localF.source !== null || localF.kind !== 'note' || !localF.forkedFromZotero || localF.forkedFromZotero.noteId !== copyF.id) throw new Error('本地版本应保留正文、解除来源并记 forkedFromZotero：' + JSON.stringify(localF).slice(0, 300))
-    if (!fs.readdirSync(path.join(dir, 'projects', np, '.sync-backups')).some(f => f.startsWith('notes-'))) throw new Error('fork-both 前应备份')
+    if (!fs.readdirSync(path.join(pdir(np, dir), '.sync-backups')).some(f => f.startsWith('notes-'))) throw new Error('fork-both 前应备份')
     const c2 = await checkZoteroSync(st, nz, st.getProject(np))
     if (c2.edited.some(r => r.noteId === 'n_fork') || c2.changed.some(r => ['n_fork', copyF.id].includes(r.noteId))) throw new Error('并存后本地与副本都不应再出现在冲突 / 改动列表：' + JSON.stringify({ changed: c2.changed.map(r => r.noteId), edited: c2.edited.map(r => r.noteId) }))
     if (c2.deleted.some(r => r.noteId === 'n_fork')) throw new Error('解除来源的本地笔记不应列为 deleted')
@@ -2503,7 +2523,7 @@ console.log('zotero import unit ok')
   if (po.ref.localOverrideOriginals.title !== 'Zotero 原标题') throw new Error('应保留 Zotero 原值')
   const rawRefs = seed.getRefs(opid)
   if (rawRefs[0].title !== 'Zotero 原标题') throw new Error('refs.json 应保持 Zotero 原始投影，不被覆盖改写')
-  if (!fs.existsSync(path.join('/tmp/wd-test-data', 'projects', opid, 'ref-overrides.json'))) throw new Error('应写入 ref-overrides.json')
+  if (!fs.existsSync(path.join(pdir(opid), 'ref-overrides.json'))) throw new Error('应写入 ref-overrides.json')
   const listOf = await J('GET', `/projects/${opid}/refs`)
   if (listOf.refs[0].title !== '本地修正题名' || !listOf.refs[0].localOverrides) throw new Error('GET refs 应返回有效（叠加修正）文献')
   const mdO = await J('POST', `/projects/${opid}/export`, { format: 'md' })
@@ -2592,7 +2612,7 @@ console.log('zotero import unit ok')
   if (badTypeStatus !== 400) throw new Error('非法的 itemType 应 400')
   if (missStatus !== 404) throw new Error('不存在的文献应 404')
   fs.rmSync(dir, { recursive: true, force: true })
-  fs.rmSync(path.join('/tmp/wd-test-data', 'projects', opid), { recursive: true, force: true })
+  fs.rmSync(pdir(opid), { recursive: true, force: true })
   console.log('P2 zotero data exchange ok')
 }
 
@@ -2893,23 +2913,23 @@ console.log('zotero import unit ok')
   const manuals = archIndex.filter(v => !isAutoSnapshot(v))
   if (autos.length !== AUTO_SNAPSHOT_KEEP) throw new Error(`自动快照应保留 ${AUTO_SNAPSHOT_KEEP} 个，实际 ${autos.length}`)
   if (manuals.length !== 1) throw new Error('手动快照不应被裁剪')
-  const snapFiles = fs.readdirSync(`${archDir}/projects/${archPid}/versions`)
+  const snapFiles = fs.readdirSync(`${pdir(archPid, archDir)}/versions`)
   if (snapFiles.length !== archIndex.length) throw new Error(`快照文件数（${snapFiles.length}）应与索引条数（${archIndex.length}）一致`)
   // 自动快照裁剪后，被裁快照独占的正文 blob 应一起回收：versionBlobs/ 剩下的必须正好是剩余快照引用的那些
-  const archBlobDir = `${archDir}/projects/${archPid}/versionBlobs`
+  const archBlobDir = `${pdir(archPid, archDir)}/versionBlobs`
   const archBlobs = fs.readdirSync(archBlobDir).sort()
   const archRefs = new Set()
   for (const f of snapFiles) {
-    const snap = JSON.parse(fs.readFileSync(`${archDir}/projects/${archPid}/versions/${f}`, 'utf8'))
+    const snap = JSON.parse(fs.readFileSync(`${pdir(archPid, archDir)}/versions/${f}`, 'utf8'))
     const walkRefs = nodes => { for (const n of (Array.isArray(nodes) ? nodes : [])) { if (n && n.draftRef) archRefs.add(n.draftRef); if (n) walkRefs(n.children) } }
     walkRefs(snap.chapters)
   }
   if (archBlobs.join(',') !== [...archRefs].sort().join(',')) throw new Error(`versionBlobs 应与剩余快照引用一致：blob=${archBlobs.length} refs=${archRefs.size}`)
   // 快照损坏读不出来时整体放弃回收，不删任何 blob
-  fs.writeFileSync(`${archDir}/projects/${archPid}/versions/v_corrupt.json`, '{bad json')
+  fs.writeFileSync(`${pdir(archPid, archDir)}/versions/v_corrupt.json`, '{bad json')
   const gcRes = archStore.gcVersionBlobs(archPid)
   if (!gcRes.skipped || fs.readdirSync(archBlobDir).length !== archBlobs.length) throw new Error('快照损坏时 gcVersionBlobs 应跳过而非删 blob')
-  fs.rmSync(`${archDir}/projects/${archPid}/versions/v_corrupt.json`)
+  fs.rmSync(`${pdir(archPid, archDir)}/versions/v_corrupt.json`)
   if (!archStore.getVersionSnapshot(archPid, archIndex[0].id).contentHash) throw new Error('快照应带 contentHash')
   fs.rmSync(archDir, { recursive: true, force: true })
   console.log('shared fns / snapshot dedupe / retention ok', autos.length, manuals.length)
@@ -2934,9 +2954,9 @@ console.log('zotero import unit ok')
   if (c1.reason !== 'commit' || !/^未命名提交 \d{2}-\d{2} \d{2}:\d{2}$/.test(c1.label)) throw new Error('commit snapshot default label/reason wrong: ' + c1.label)
   if (!c1.chapterMeta || c1.chapterMeta.c0.h !== draftFingerprint('第一章初稿内容') || c1.chapterMeta.c0.t !== '第0章' || c1.chapterMeta.c0.w !== countWords('第一章初稿内容')) throw new Error('commit chapterMeta mismatch')
   if (!Array.isArray(c1.chapterOrder) || c1.chapterOrder.join(',') !== 'c0,c1') throw new Error('commit chapterOrder mismatch')
-  const blobDir = `${dir}/projects/${pid}/versionBlobs`
+  const blobDir = `${pdir(pid, dir)}/versionBlobs`
   if (fs.readdirSync(blobDir).length !== 2) throw new Error('commit should write one blob per non-empty chapter')
-  const manifest1 = fs.readFileSync(`${dir}/projects/${pid}/versions/${c1.id}.json`, 'utf8')
+  const manifest1 = fs.readFileSync(`${pdir(pid, dir)}/versions/${c1.id}.json`, 'utf8')
   if (manifest1.includes('第一章初稿内容')) throw new Error('snapshot manifest should reference blobs instead of duplicating full drafts')
 
   chapters[0] = { ...chapters[0], draft: '第一章初稿内容（改）' }
@@ -2967,7 +2987,7 @@ console.log('zotero import unit ok')
 
   // 旧格式快照（直接存完整 draft）仍可读取
   const legacy = { id: 'v_legacy', label: '旧快照', reason: 'manual', createdAt: now, wordCount: 5, chapterCount: 1, writtenCount: 1, contentHash: 'legacy', chapters: [{ id: 'old', title: '旧章', draft: '旧格式正文', children: [] }] }
-  fs.writeFileSync(`${dir}/projects/${pid}/versions/v_legacy.json`, JSON.stringify(legacy))
+  fs.writeFileSync(`${pdir(pid, dir)}/versions/v_legacy.json`, JSON.stringify(legacy))
   const legacySnap = store.getVersionSnapshot(pid, 'v_legacy')
   if (!legacySnap || legacySnap.chapters[0].draft !== '旧格式正文') throw new Error('legacy full-draft snapshot should remain readable')
   fs.rmSync(dir, { recursive: true, force: true })
@@ -2985,7 +3005,7 @@ console.log('zotero import unit ok')
   const sp = 'p_split'
   const now = new Date().toISOString()
   st.createProject({ id: sp, name: '拆分回归', createdAt: now, updatedAt: now })
-  const dir = `${splitDir}/projects/${sp}`
+  const dir = `${pdir(sp, splitDir)}`
 
   // 1) 旧格式（草稿内联在 outline.json）首次读取即拆分，并保留备份
   const legacy = [
@@ -3053,13 +3073,13 @@ console.log('zotero import unit ok')
   const oldFp = draftFingerprint(target.draft || '')
   const put1 = await J('PUT', `/projects/${pid}/chapters/${target.id}/draft`, { draft: '按章保存的正文', baseHash: oldFp })
   if (put1.hash !== draftFingerprint('按章保存的正文') || put1.revision !== cur.revision) throw new Error('按章保存应返回新指纹，且不改动结构 revision')
-  if (fs.readFileSync(`${dataDir}/projects/${pid}/chapters/${target.id}.md`, 'utf8') !== '按章保存的正文') throw new Error('按章保存应写入章节文件')
+  if (fs.readFileSync(`${pdir(pid)}/chapters/${target.id}.md`, 'utf8') !== '按章保存的正文') throw new Error('按章保存应写入章节文件')
   const got = await J('GET', `/projects/${pid}/outline`)
   if (got.chapters[0].draft !== '按章保存的正文') throw new Error('按章保存后应能读回')
-  if (JSON.stringify(JSON.parse(fs.readFileSync(`${dataDir}/projects/${pid}/outline.json`, 'utf8'))).includes('按章保存的正文')) throw new Error('outline.json 不应含草稿正文')
+  if (JSON.stringify(JSON.parse(fs.readFileSync(`${pdir(pid)}/outline.json`, 'utf8'))).includes('按章保存的正文')) throw new Error('outline.json 不应含草稿正文')
   const stale = await fetch(`${base}/projects/${pid}/chapters/${target.id}/draft`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ draft: '别人的正文', baseHash: oldFp }) })
   if (stale.status !== 409 || (await stale.json()).code !== 'CHAPTER_CONFLICT') throw new Error('baseHash 过期应返回 409 CHAPTER_CONFLICT，实际 ' + stale.status)
-  if (fs.readFileSync(`${dataDir}/projects/${pid}/chapters/${target.id}.md`, 'utf8') !== '按章保存的正文') throw new Error('冲突时不应改动章节文件')
+  if (fs.readFileSync(`${pdir(pid)}/chapters/${target.id}.md`, 'utf8') !== '按章保存的正文') throw new Error('冲突时不应改动章节文件')
   const missing = await fetch(`${base}/projects/${pid}/chapters/c_nope/draft`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ draft: 'x' }) })
   if (missing.status !== 404) throw new Error('未知章节应返回 404，实际 ' + missing.status)
   const forced = await J('PUT', `/projects/${pid}/chapters/${target.id}/draft`, { draft: '强制覆盖的正文' })
@@ -3083,7 +3103,7 @@ console.log('zotero import unit ok')
   if (keepMine.chapters[0].draft !== '窗口B的新正文') throw new Error('结构-only 保存不应覆盖别处新写的正文：' + keepMine.chapters[0].draft)
   const gotAfterStruct = await J('GET', `/projects/${pid}/outline`)
   if (gotAfterStruct.chapters[0].draft !== '窗口B的新正文') throw new Error('结构-only 保存后读回正文应保持一致')
-  if (fs.readFileSync(`${dataDir}/projects/${pid}/chapters/${target.id}.md`, 'utf8') !== '窗口B的新正文') throw new Error('结构-only 保存不应改写章节文件')
+  if (fs.readFileSync(`${pdir(pid)}/chapters/${target.id}.md`, 'utf8') !== '窗口B的新正文') throw new Error('结构-only 保存不应改写章节文件')
   const staleStruct = await fetch(`${base}/projects/${pid}/outline`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ chapters: structA, baseRevision: snapA.revision }) })
   if (staleStruct.status !== 409 || (await staleStruct.json()).code !== 'OUTLINE_CONFLICT') throw new Error('结构 revision 过期应 409 OUTLINE_CONFLICT，实际 ' + staleStruct.status)
 
@@ -3340,7 +3360,7 @@ console.log('zotero import unit ok')
   const bad = await fetch(`${base}/projects/${cp}/chapters/c_doc/doc`, { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ doc: newDoc, baseHash: 'stale' }) })
   if (bad.status !== 409) throw new Error('stale doc baseHash should return 409: ' + bad.status)
   // 单章保存也要刷新 project.updatedAt（首页项目列表按它排序 / 显示最近编辑）
-  const pjFile = `${dataDir}/projects/${cp}/project.json`
+  const pjFile = `${pdir(cp)}/project.json`
   const pjOld = JSON.parse(fs.readFileSync(pjFile, 'utf8')); pjOld.updatedAt = '2000-01-01T00:00:00.000Z'; fs.writeFileSync(pjFile, JSON.stringify(pjOld, null, 1))
   const saved = await J('PUT', `/projects/${cp}/chapters/c_doc/doc`, { doc: newDoc, baseHash: g0.hash })
   if (typeof saved.hash !== 'string' || typeof saved.docHash !== 'string' || saved.wordCount < 3) throw new Error('put chapter doc should return hashes and word count: ' + JSON.stringify(saved))
@@ -3616,7 +3636,7 @@ console.log('zotero import unit ok')
   })
   if (p2o.chapters.length !== 3) throw new Error('P2 大纲夹具创建失败')
   // 直接向 notes.json 追加两条 Zotero 批注夹具（POST /notes 只创建作者笔记）
-  const p2NotesFile = `${dataDir}/projects/${p2}/notes.json`
+  const p2NotesFile = `${pdir(p2)}/notes.json`
   const p2NotesArr = JSON.parse(fs.readFileSync(p2NotesFile, 'utf8'))
   const tAnn = '2026-12-20T10:00:00.000Z'
   p2NotesArr.push(
@@ -3958,7 +3978,7 @@ console.log('zotero import unit ok')
 {
   const tr = await J('GET', `/projects/${pid}/ai-tasks`)
   if (!Array.isArray(tr.tasks) || !tr.tasks.length) throw new Error('AI 任务记录为空：未在模型调用后落盘')
-  if (!fs.existsSync(path.join(dataDir, 'projects', pid, 'ai-tasks.json'))) throw new Error('ai-tasks.json 缺失')
+  if (!fs.existsSync(path.join(pdir(pid), 'ai-tasks.json'))) throw new Error('ai-tasks.json 缺失')
   const genTask = tr.tasks.find(x => x.route === 'generateChapter')
   if (!genTask || !genTask.prompt || !genTask.response || !genTask.model || !genTask.scope.chapterTitle) throw new Error('生成任务记录缺字段：' + JSON.stringify(genTask).slice(0, 300))
   if (!tr.tasks.some(x => x.route === 'chapterAudit' && x.scope.chapterId) || !tr.tasks.some(x => x.route === 'revise')) throw new Error('缺少检查 / 修订任务记录')
@@ -4045,7 +4065,7 @@ console.log('zotero import unit ok')
   if (wsess.messages[2].refs.length !== 2 || wsess.messages[2].refs[0].excerptHash.length !== 64
     || wsess.messages[2].refs[1].included !== false || wsess.messages[2].refs[1].omitReason !== 'budget') throw new Error('R2 参考回执字段不符')
   if (wsess.messages[3].turnId !== 'wturn_full' || wsess.title !== '引言讨论') throw new Error('R2 消息 turnId / 会话标题不符')
-  if (!fs.existsSync(path.join(dataDir, 'projects', wpid, 'ai-workspace.json'))) throw new Error('R2 未写入 ai-workspace.json（可能误写旧 ai-threads）')
+  if (!fs.existsSync(path.join(pdir(wpid), 'ai-workspace.json'))) throw new Error('R2 未写入 ai-workspace.json（可能误写旧 ai-threads）')
 
   // 旧 ai-threads.json 仍可单独保存，新接口只读返回，不和项目级新文档混用。
   await J('PUT', `/projects/${wpid}/assistant/threads`, { key: `${wpid}::notes`, messages: [{ role: 'user', content: '旧线程保留' }] })
@@ -4106,7 +4126,7 @@ console.log('zotero import unit ok')
   if (afterBad.workspace.revision !== rev || afterBad.workspace.sessions.find(s => s.id === sid).messages.length !== 4) throw new Error('R2 坏对象不应写入或 bump revision')
 
   // 工作区文件损坏：沿用 readJson 的保留损坏副本规则，不能静默当空文档。
-  const wdir = path.join(dataDir, 'projects', wpid)
+  const wdir = pdir(wpid)
   fs.writeFileSync(path.join(wdir, 'ai-workspace.json'), '{broken workspace')
   let corruptCaught = false
   try { await J('GET', `/projects/${wpid}/assistant/workspace`) } catch (e) { corruptCaught = /数据文件损坏/.test(e.message) }
@@ -4147,8 +4167,11 @@ console.log('zotero import unit ok')
   if (!fs.existsSync(idxCache)) throw new Error('R4 retrieve 应在 derived/index/<pid>.json 写持久索引缓存')
   const ds1 = await J('GET', '/derived/status')
   if (!(ds1.indexFiles >= 1) || !(ds1.bytes > 0) || 'fulltextCount' in ds1) throw new Error('derived/status 应只报 indexFiles / bytes：' + JSON.stringify(ds1))
+  const derivedKeep = path.join(dataDir, 'derived', '用户自放说明.txt')
+  fs.writeFileSync(derivedKeep, '不是缓存')
   const cleanedDerived = await J('DELETE', '/derived')
-  if (!cleanedDerived.removed || fs.existsSync(path.join(dataDir, 'derived'))) throw new Error('DELETE /derived 应清空派生缓存目录')
+  if (!cleanedDerived.removed || ['index','embeddings','fulltext'].some(sub => fs.existsSync(path.join(dataDir, 'derived', sub)))) throw new Error('DELETE /derived 应清空派生缓存子目录')
+  if (!fs.existsSync(derivedKeep)) throw new Error('DELETE /derived 不应删除白名单子目录以外的文件')
   const rrAfterClean = await J('POST', `/projects/${r4pid}/assistant/retrieve`, { query: '紫藤花架 园林叙事', object: { kind: 'project' } })
   if (!rrAfterClean.receipt.included.length || !fs.existsSync(idxCache)) throw new Error('清空 derived 后再次检索应按需重建索引缓存并命中')
   if (rrAfterClean.receipt.included.some(r => r.sourceType === 'fileChunk' || r.sourceType === 'refFulltext')) throw new Error('重建索引后也不应出现全文 / 资料片段')
@@ -4590,7 +4613,7 @@ console.log('zotero import unit ok')
   const gAfter = await J('GET', `/projects/${pd}/chapters/cd/doc`)
   const docStr = JSON.stringify(gAfter.doc)
   if (!gAfter.hasDoc || !docStr.includes('改后原句') || !docStr.includes('"type":"strong"') || !docStr.includes('KEY1')) throw new Error('R5b 写回后富文本文档未同步保留格式 / 引用：' + docStr.slice(0, 400))
-  if (fs.existsSync(path.join(dataDir, 'projects', pd, '.trash', 'chapters'))) throw new Error('R5b AI 写回不应把旧富文本 doc 移进回收站')
+  if (fs.existsSync(path.join(pdir(pd), '.trash', 'chapters'))) throw new Error('R5b AI 写回不应把旧富文本 doc 移进回收站')
   console.log('R5b rich-text writeback keeps chapter doc ok')
 }
 
@@ -4601,7 +4624,7 @@ console.log('zotero import unit ok')
   if (!m0.memory || m0.memory.revision !== 0 || m0.memory.items.length !== 0) throw new Error('P3 空记忆初始值不对')
   const m1 = await J('POST', `/projects/${p6}/assistant/memory`, { kind: 'thesis', text: '  本文的中心论点是合译分工塑造译者风格。 ', source: { type: 'manual', label: '作者确认：研究提纲' } })
   if (m1.memory.revision !== 1 || m1.item.text !== '本文的中心论点是合译分工塑造译者风格。' || m1.item.source.label !== '作者确认：研究提纲') throw new Error('P3 项目记忆新增未保存来源 / 文字')
-  if (!fs.existsSync(path.join(dataDir, 'projects', p6, 'project-memory.json'))) throw new Error('P3 项目记忆文件未写入')
+  if (!fs.existsSync(path.join(pdir(p6), 'project-memory.json'))) throw new Error('P3 项目记忆文件未写入')
   const m2 = await J('PATCH', `/projects/${p6}/assistant/memory/${m1.item.id}`, { text: '本文的中心论点是接续式合译分工塑造译者风格。', kind: 'concept' })
   if (m2.item.kind !== 'concept' || m2.memory.revision !== 2) throw new Error('P3 项目记忆修改失败')
   const m3 = await J('DELETE', `/projects/${p6}/assistant/memory/${m1.item.id}`)
@@ -4634,7 +4657,7 @@ console.log('zotero import unit ok')
 // —— 上传元数据保存失败：不留下未登记的孤儿附件 / 提取文字 ——
 {
   const pRollback = (await J('POST', '/projects', { name: '上传回滚测试', zotero: { mode: 'none' } })).project.id
-  const projDir = `${dataDir}/projects/${pRollback}`
+  const projDir = `${pdir(pRollback)}`
   fs.writeFileSync(`${projDir}/files.json`, '{broken')
   const badUpload = await fetch(`${base}/projects/${pRollback}/files`, {
     method: 'POST', headers: { 'content-type': 'application/json' },
@@ -4651,7 +4674,7 @@ console.log('zotero import unit ok')
 if (typeof process.getuid === 'function' && process.getuid() !== 0) {
   const pStream = (await J('POST', '/projects', { name: '附件读取测试', zotero: { mode: 'none' } })).project.id
   const streamFile = (await J('POST', `/projects/${pStream}/files`, { name: '不可读附件.txt', mime: 'text/plain', dataBase64: Buffer.from('权限测试内容').toString('base64') })).file
-  const streamBlobPath = `${dataDir}/projects/${pStream}/files/${streamFile.storedName || streamFile.id}`
+  const streamBlobPath = `${pdir(pStream)}/files/${streamFile.storedName || streamFile.id}`
   fs.chmodSync(streamBlobPath, 0o000)
   let uncaughtStreamError = null
   const captureUncaught = err => { uncaughtStreamError = err }
@@ -4731,6 +4754,7 @@ if (typeof process.getuid === 'function' && process.getuid() !== 0) {
   fs.rmSync(dir, { recursive: true, force: true })
   fs.rmSync(`${dir}.backup-settings.json`, { force: true })
   const s = createStore(dir)
+  s.createProject({ id: 'p_dispose', name: 'x', schemaVersion: 1, outlineRevision: 0 })
   let n = 0
   const hook = () => { n++ }
   s.addAfterWrite(hook)
@@ -4775,6 +4799,7 @@ if (typeof process.getuid === 'function' && process.getuid() !== 0) {
   fs.rmSync(unloadDir, { recursive: true, force: true })
   fs.rmSync(`${unloadDir}.backup-settings.json`, { force: true })
   fs.rmSync(`${unloadDir}.git-settings.json`, { force: true })
+  fs.mkdirSync(unloadDir, { recursive: true })
   plugin.apply(ctx2, { dataDir: unloadDir, zoteroMcpUrl: 'http://127.0.0.1:1' })
   if (!cleanups.length) throw new Error('plugin.apply should register unload cleanup')
   for (const d of cleanups) d()
@@ -4935,7 +4960,7 @@ if (typeof process.getuid === 'function' && process.getuid() !== 0) {
   const gRestored = await J('GET', `/projects/${pd}/chapters/dc1/doc`)
   const restoredStr = JSON.stringify(gRestored.doc)
   if (!outAfterRestore.chapters[0].hasDoc || !gRestored.hasDoc || !restoredStr.includes('"type":"strong"') || !restoredStr.includes('K1')) throw new Error('整书恢复后富文本 doc 丢失：' + restoredStr.slice(0, 300))
-  if (fs.existsSync(path.join(dataDir, 'projects', pd, '.trash', 'chapters'))) throw new Error('整书恢复不应把富文本章节 doc 移进回收站')
+  if (fs.existsSync(path.join(pdir(pd), '.trash', 'chapters'))) throw new Error('整书恢复不应把富文本章节 doc 移进回收站')
 
   // AI 写回后撤销：写前快照也必须记下当前 doc，撤销后仍保留 strong / citation
   const outD = await J('GET', `/projects/${pd}/outline`)
@@ -4969,6 +4994,9 @@ if (typeof process.getuid === 'function' && process.getuid() !== 0) {
   const annDir = '/tmp/wd-test-data-ann'
   fs.rmSync(annDir, { recursive: true, force: true })
   const annStore = createStore(annDir)
+  fs.mkdirSync(path.join(annDir, 'projects', 'p_ann'), { recursive: true })
+  fs.writeFileSync(path.join(annDir, 'projects', 'p_ann', 'project.json'), JSON.stringify({ id: 'p_ann', name: '批注测试' }))
+  annStore.registerProjectFolder('p_ann', 'p_ann')
   const pA = { id: 'p_ann', zotero: { libraryID: 1 } }
   annStore.saveRefs('p_ann', [{ key: 'ITEMA', title: '文献甲', shortTitle: '文献甲' }])
   const t0 = '2026-12-20T10:00:00.000Z'
@@ -5030,7 +5058,7 @@ if (typeof process.getuid === 'function' && process.getuid() !== 0) {
   const clean = await ann.cleanupDeletedAnnotations(annStore, pA, book.id)
   const bookClean = annStore.getNotes('p_ann').find(n => n.id === book.id)
   if (clean.removed !== 1 || bookClean.annotations.length !== 1 || String(bookClean.content).includes('新批注三') || String(bookClean.content).includes('Zotero 已删除')) throw new Error('清理应移除已删除条目并重派生正文：' + JSON.stringify({ clean, n: bookClean.annotations.length }).slice(0, 200))
-  if (!fs.existsSync(`${annDir}/projects/p_ann/notes.json`)) throw new Error('清理后笔记仍应落盘')
+  if (!fs.existsSync(`${pdir('p_ann', annDir)}/notes.json`)) throw new Error('清理后笔记仍应落盘')
 
   // 图片批注（没有文字）也要收成条目，能定位回原 PDF 页
   const fakeImgZotero = { async getAnnotations() { return [{ id: 'IMG1', type: 'image', page: 5, color: '#ffd400', parentKey: 'ATTA', sortIndex: 3 }] } }
@@ -5064,7 +5092,7 @@ if (typeof process.getuid === 'function' && process.getuid() !== 0) {
 
   // 接口层：listNotes?kind=zotero-annotations 只返回批注笔记；批注笔记只读（PUT 400）
   const pAnn = (await J('POST', '/projects', { name: '批注笔记接口测试', zotero: { mode: 'none' } })).project
-  const pAnnNotesFile = `${dataDir}/projects/${pAnn.id}/notes.json`
+  const pAnnNotesFile = `${pdir(pAnn.id)}/notes.json`
   const pAnnNotes = JSON.parse(fs.readFileSync(pAnnNotesFile, 'utf8'))
   pAnnNotes.push({ ...JSON.parse(JSON.stringify(bookClean)), id: 'ab_api', source: { ...bookClean.source } }, { id: 'n_author', title: '作者笔记', content: '正文', kind: 'markdown', tags: [], source: null, createdAt: t0, updatedAt: t0 })
   fs.writeFileSync(pAnnNotesFile, JSON.stringify(pAnnNotes))

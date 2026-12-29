@@ -7,10 +7,7 @@
      */
 
     /** Zotero 默认高亮色 → 色名。颜色没有固定含义，只用来区分色块。 */
-    const NOTE_COLOR_NAMES = {
-      '#ffd400': '黄', '#ff6666': '红', '#5fb236': '绿', '#2ea8e5': '蓝',
-      '#a28ae5': '紫', '#e56eee': '粉', '#f19837': '橙', '#aaaaaa': '灰',
-    }
+    const NOTE_COLOR_NAMES = { '#ffd400': 'lib.noteColor.yellow', '#ff6666': 'lib.noteColor.red', '#5fb236': 'lib.noteColor.green', '#2ea8e5': 'lib.noteColor.blue', '#a28ae5': 'lib.noteColor.purple', '#e56eee': 'lib.noteColor.pink', '#f19837': 'lib.noteColor.orange', '#aaaaaa': 'lib.noteColor.gray' }
 
     function noteColorOf(note) {
       const c = note && note.source && note.source.color
@@ -19,8 +16,8 @@
 
     function colorLabel(hex) {
       const key = String(hex || '').trim().toLowerCase()
-      if (!key) return '无颜色'
-      return NOTE_COLOR_NAMES[key] || key
+      if (!key) return tr('lib.noteColor.none')
+      return NOTE_COLOR_NAMES[key] ? tr(NOTE_COLOR_NAMES[key]) : key
     }
 
     /** 项目级批注颜色含义（项目设置里可选填写；空串表示没写）。 */

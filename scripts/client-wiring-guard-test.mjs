@@ -33,24 +33,27 @@ function check(name, cond, extra) {
   const mod = read('18c-style-profile.js')
   const styles = read('01d-styles-paper-rich.js')
   check('设置中心：当前项目有「导出格式」面板并渲染 buildStyleProfileSettingsTab',
-    settings.includes("['style-profile', '导出格式']") && settings.includes('buildStyleProfileSettingsTab()') && settings.includes('initialTab') && settings.includes("style: 'style-profile'"))
+    settings.includes("['style-profile', 'settings.panelExportFormat']") && settings.includes('buildStyleProfileSettingsTab()') && settings.includes('initialTab') && settings.includes("style: 'style-profile'"))
   check('导出格式页签：通用版式预设 / 字体 / 页边距 / 引用 / 注释 / 自动保存',
-    ['stylePresetSel', 'styleBodySize', 'styleBodyLineHeight', 'styleMarginTop', 'styleCitationSel', 'styleNotesSel', 'stylePageSel', 'styleToc', 'styleLineNumbers', '所有更改自动保存'].every(k => mod.includes(k)))
+    ['stylePresetSel', 'styleBodySize', 'styleBodyLineHeight', 'styleMarginTop', 'styleCitationSel', 'styleNotesSel', 'stylePageSel', 'styleToc', 'styleLineNumbers', "tr('settings.allChangesAreSavedAutomatically')"].every(k => mod.includes(k)))
   check('导出格式不再有投稿要求 / 指南提取 / 多套格式 / 手动保存按钮',
-    ['styleGuideText', 'styleGuideExtract', 'styleRuleToggle', 'styleIgnoreWordsInput', 'styleProfilePick', 'styleProfileCopy', 'styleProfileDelete', 'styleProfileSaveBtn'].every(k => !mod.includes(k)) && !mod.includes('对应摘要字数') && mod.includes('只设置 Word 导出样式'))
+    ['styleGuideText', 'styleGuideExtract', 'styleRuleToggle', 'styleIgnoreWordsInput', 'styleProfilePick', 'styleProfileCopy', 'styleProfileDelete', 'styleProfileSaveBtn'].every(k => !mod.includes(k)) && !mod.includes('对应摘要字数') && mod.includes("tr('review.setsWordExportStylesOnly')"))
   check('规范检查接入项目总览「规范检查」页签（论证结构、规范检查区块、文字体检都在；不再有写作节奏块）',
     body.includes('renderAcademicChecksBlock()') && body.includes('renderArgumentStructureBlock(activeId)') && body.includes('renderTextHealthBlock()')
       && body.includes('checksPanelNodes') && body.includes('wd-ov-checks-grid') && !body.includes('rhythmBlock') && !body.includes('renderWritingStatsCheckBlock'))
   check('规范检查块：分组折叠 / 定位 / 忽略 / 投稿清单勾选（不再提供已移除的规则开关入口）',
-    ['openAcademicChecksModal', 'acIssueRow', 'acIssueAction', '已确认', '忽略'].every(k => mod.includes(k)) && !mod.includes("'忽略本规则'") && !mod.includes('规则开关 / 粘贴指南提取'))
+    ['openAcademicChecksModal', 'acIssueRow', 'acIssueAction', "tr('review.confirmed')", "tr('review.ignore')"].every(k => mod.includes(k)) && !mod.includes("'忽略本规则'") && !mod.includes('规则开关 / 粘贴指南提取'))
   check('导出弹窗默认按项目 Profile 排版，传 layout.styleProfile，并支持本次临时换预设 / 回退旧模板',
     exp.includes("appPref('exportUseProfile', true)") && exp.includes('styleProfile: profileForExport()') && exp.includes('exportProfileSel') && exp.includes('exportUseProfile') && exp.includes('template: docxTemplate'))
   check('导出弹窗：预览 Word 版式调用 layout-preview 并打开近似样张弹窗',
-    exp.includes('/export/layout-preview') && exp.includes('openWordLayoutPreviewModal') && mod.includes('wordPreviewTokensCss') && mod.includes('近似样张') && mod.includes('Word 最终显示为准'))
+    exp.includes('/export/layout-preview') && exp.includes('openWordLayoutPreviewModal') && mod.includes('wordPreviewTokensCss') && mod.includes("tr('review.wordLayoutPreviewApproximate')") && mod.includes("tr('review.approximatePreviewPaginationTableWrapping')"))
   check('样式表补齐规范检查 / Word 预览 / 规范表单样式',
     ['.wd-ac-issue', '.wd-ac-group', '.wd-wp-sheet', '.wd-set-inline', '.wd-style-rule-grid'].every(c => styles.includes(c)))
-  check('设置页规则开关：表格规则标签已登记',
-    ['format.table.caption', 'format.table.header.empty', 'format.table.width', 'format.table.long', 'format.table.cell'].every(k => fs.readFileSync(path.join(root, 'src', 'client', '18c-style-profile.js'), 'utf8').includes(`'${k}'`)))
+  const revSrc = read('143-revision-checklist.js')
+  check('修订清单分类标签按语义 key 派生显示（不直出持久化中文 categoryLabel）',
+    revSrc.includes('function revisionCategoryDisplayLabel(it)') && revSrc.includes('revisionCategoryDisplayLabel(it)].filter(Boolean)') && revSrc.includes('categories.set(it.category, revisionCategoryDisplayLabel(it))') && mod.includes('styleProfileDisplayName(profile)'))
+  check('规范检查列表按条目 ruleId / title 渲染（规则开关与静态标签表已移除）',
+    mod.includes('function acIssueRow(it, opts = {})') && mod.includes('dataset: { acRule: it.ruleId }') && mod.includes('it.title') && !mod.includes('AC_RULE_LABELS'))
   const built = fs.readFileSync(path.join(root, 'client.js'), 'utf8')
   check('构建产物 client.js 含共享函数（renderAcademicChecksBlock / buildStyleProfileSettingsTab / runAcademicChecks / extractStyleProfileHeuristics）',
     built.includes('renderAcademicChecksBlock') && built.includes('buildStyleProfileSettingsTab') && built.includes('runAcademicChecks') && built.includes('extractStyleProfileHeuristics'))
@@ -58,13 +61,13 @@ function check(name, cond, extra) {
 
 /* ───── 2) AI 设置 / AI 抽屉 / 助手上下文 ───── */
 {
-  const settings = read('18b-settings.js')
+  const settings = ['18b-settings.js', '18b1-settings.js', '18b2-settings.js', '18b3-settings.js', '18b4-settings-embedding.js'].map(read).join('\n')
   const aiChat = read('19v-ai-chat.js')
   const detail = read('19g-render-lib-detail.js')
   const state = read('04-state.js')
   const bootstrap = read('07-bootstrap.js')
   check('AI 设置：应用默认（模型 / 语气 / 术语 / 默认上下文与隐私）与项目覆盖两层',
-    ['appAiModelSel', 'appAiToneInput', 'appAiTerminologyInput', 'appAiAutoRead', 'appAiRetainChats', 'appAiWorkspaceV2', 'aiModelSel', 'aiToneInput', 'aiTerminologyInput'].every(k => settings.includes(k)) && !settings.includes('appAiSendNotes') && !settings.includes('appAiSendFullText') && settings.includes("api('/data/settings'") && settings.includes('继承应用默认'))
+    ['appAiModelSel', 'appAiToneInput', 'appAiTerminologyInput', 'appAiAutoRead', 'appAiRetainChats', 'appAiWorkspaceV2', 'aiModelSel', 'aiToneInput', 'aiTerminologyInput'].every(k => settings.includes(k)) && !settings.includes('appAiSendNotes') && !settings.includes('appAiSendFullText') && settings.includes("api('/data/settings'") && settings.includes('settings.leaveBlankInheritAppDefault'))
   check('AI 应用偏好：localStorage 持久化 + 默认模型回落 + 切换项目按保留策略清线程',
     state.includes('aiDefaultModel') && state.includes('assistantAutoRead') && bootstrap.includes("appPref('aiDefaultModel'") && bootstrap.includes("appPref('aiRetainChats'") && bootstrap.includes('aiDrawerThreads.clear()'))
   check('AI 抽屉：章节 / 全文模式上下文 chips 可点选增删，payload 按勾选发送',
@@ -73,7 +76,7 @@ function check(name, cond, extra) {
   check('抽屉与右栏 AI 页签共用同一个 renderAiConversation（drawer / dock 两种形态）与同一线程池',
     aiChat.includes('function renderAiConversation(info, surface, opts)') && aiChat.includes("renderAiConversation(info, 'dock')") && aiChat.includes("renderAiConversation(info, 'drawer'") && aiChat.includes('const aiChatThreads = S.cache.aiThreads') && aiChat.includes('const aiDrawerThreads = S.cache.aiThreads') && aiChat.includes('function aiAssistantSend(info)') && aiChat.includes("function aiChapterScope(chapterId, surface = 'dock')") && aiChat.includes('function aiNotesScope()') && aiChat.includes("aiChatModeNow() === 'notes' ? aiNotesScope() : aiChapterScope(chapter && chapter.id, 'dock')") && aiChat.includes("if (info.mode === 'notes') return { ...base, mode: 'notes' }"))
   check('章节上下文新增「相邻小节」可点选 chip，payload 带 include.adjacent',
-    aiChat.includes("key: 'adjacent'") && aiChat.includes("label: '相邻小节'") && aiChat.includes('adjacent: inc.adjacent !== false') && aiChat.includes('function aiAdjacentSections') && aiChat.includes('dataset: { aiInclude: d.key, aiDrawerInc: d.key }') && aiChat.includes('上一节 / 下一节的正文一起送给 AI'))
+    aiChat.includes("key: 'adjacent'") && aiChat.includes("label: tr('aichat.adjacentSections')") && aiChat.includes('adjacent: inc.adjacent !== false') && aiChat.includes('function aiAdjacentSections') && aiChat.includes('dataset: { aiInclude: d.key, aiDrawerInc: d.key }') && aiChat.includes("tr('aichat.sendPreviousNextSectionBody')"))
   check('服务端 adjacent 上下文按展开顺序取相邻章节正文进提示词',
     assistantSrc.includes('export function adjacentChapterUnits') && assistantSrc.includes('if (inc.adjacent === true && node)') && assistantSrc.includes('【相邻小节（供衔接参考）】') && assistantSrc.includes('上一节') && assistantSrc.includes('下一节'))
   check('AI 抽屉：快捷任务保留结构化流程入口（④ 审读 / 笔记归类），大纲页不再挂 AI 规划 / 检查大纲入口（已收进助手任务）',
@@ -81,7 +84,7 @@ function check(name, cond, extra) {
   check('AI 对话笔记：保存时可勾选「同时关联到本章」并落盘章节 noteIds',
     aiChat.includes('aiAttachChapter') && aiChat.includes('aiDrawer.attachChapter') && aiChat.includes('hit.node.noteIds = [...ids, note.id]'))
   check('AI 对话笔记详情：来源 / 范围 / 模型 / 时间 / 上下文引用面板（只读，可点开章节与笔记）',
-    detail.includes('noteAiChatSourceBlock') && detail.includes('aiChatSource') && detail.includes("r.kind === 'note' && r.id") && detail.includes("r.kind === 'chapter' && r.id") && detail.includes('AI 回答不是文献来源'))
+    detail.includes('noteAiChatSourceBlock') && detail.includes('aiChatSource') && detail.includes("r.kind === 'note' && r.id") && detail.includes("r.kind === 'chapter' && r.id") && detail.includes('lib.detail.sourceAiChat'))
 }
 
 /* ───── 3) 富文本表格工具与已移除补丁 ───── */
@@ -92,7 +95,7 @@ function check(name, cond, extra) {
   check('单元格底色命令与菜单、表内 TSV 粘贴填充、表格复制 TSV 已接线',
     read('19ub-rich-tools.js').includes('table_bg_blue') && fs.readFileSync(path.join(root, 'src', 'editor', 'paste.js'), 'utf8').includes('fillTableFromPastedTable') && readEditorSource(root).includes('fragmentToTsv'))
   check('表注与单元格引用已接线（表注菜单 / 表引用选择 / 表号偏移 / 交叉引用点击跳转 / 样式 / 回导）',
-    read('19ub-rich-tools.js').includes('insertRichEditorTableNote') && read('19ub-rich-tools.js').includes('添加 / 编辑表注') && read('19ua-rich-pops.js').includes('collectProjectTableRefs()') && read('19ua-rich-pops.js').includes('表格（交叉引用）') && read('19u-rich-chapter.js').includes('data-tbl-offset') && read('19u-rich-chapter.js').includes('counterReset') && read('19u-rich-chapter.js').includes('onXrefClick') && read('20c-quick-jump.js').includes('function jumpToXrefTarget') && styles.includes('.wd-rd-tablenote') && styles.includes('.wd-caption-editor.is-tablenote') && styles.includes('.wd-rd-tablecap.is-xref-target') && fs.readFileSync(path.join(root, 'src', 'academic.js'), 'utf8').includes('tableSeqById') && fs.readFileSync(path.join(root, 'src', 'export-canonical.js'), 'utf8').includes('tablenoteMarker'))
+    read('19ub-rich-tools.js').includes('insertRichEditorTableNote') && read('19ub-rich-tools.js').includes('rich.addEditTableNote') && read('19ua-rich-pops.js').includes('collectProjectTableRefs()') && read('19ua-rich-pops.js').includes('rich.tableCrossReference') && read('19u-rich-chapter.js').includes('data-tbl-offset') && read('19u-rich-chapter.js').includes('counterReset') && read('19u-rich-chapter.js').includes('onXrefClick') && read('20c-quick-jump.js').includes('function jumpToXrefTarget') && styles.includes('.wd-rd-tablenote') && styles.includes('.wd-caption-editor.is-tablenote') && styles.includes('.wd-rd-tablecap.is-xref-target') && fs.readFileSync(path.join(root, 'src', 'academic.js'), 'utf8').includes('tableSeqById') && fs.readFileSync(path.join(root, 'src', 'export-canonical.js'), 'utf8').includes('tablenoteMarker'))
   check('data-flush 兼容补丁已移除',
     !mount.includes('data-flush') && !mount.includes("setAttribute('data-flush'") && !boardCss.includes('data-flush'))
 }
@@ -121,7 +124,7 @@ function check(name, cond, extra) {
 {
   const styles = read('01d-styles-paper-rich.js')
   const stSrc = read('04-state.js')
-  const lookSrc = read('18b-settings.js')
+  const lookSrc = ['18b-settings.js', '18b1-settings.js', '18b3-settings.js'].map(read).join('\n')
   const expSrc = read('17-actions-export.js')
   const mountSrc = read('21-mount.js')
   const rootSrc = read('20-render-root.js')
@@ -129,17 +132,17 @@ function check(name, cond, extra) {
   const editorSrc = readEditorSource(root)
   const mountRich = read('19t-rich-editor.js')
   check('界面密度：偏好默认与解析 + lookTab 选项 + setUiDensity + data-density 应用与紧凑 CSS',
-    stSrc.includes("uiDensity: 'comfortable'") && stSrc.includes("raw.uiDensity === 'compact'") && lookSrc.includes('appearanceDensity') === false && lookSrc.includes('lookDensity') && lookSrc.includes('setUiDensity(k)') && mountSrc.includes('function applyDensityDom') && mountSrc.includes('function setUiDensity') && rootSrc.includes('applyDensityDom()') && styles.includes('.wd-root[data-density="compact"]') && styles.includes('.wd-density-opt') && styles.includes('--wd-ctl-h: 24px'))
-  check('语言字段：设置中心去掉只有一个选项的假「界面语言」下拉（字段与偏好保留）',
-    stSrc.includes("uiLanguage: 'zh-CN'") && !lookSrc.includes('appUiLanguageSel') && !lookSrc.includes('当前版本只提供简体中文界面'))
+    stSrc.includes("uiDensity: 'comfortable'") && stSrc.includes("raw.uiDensity === 'compact'") && !lookSrc.includes('dataset: { appearanceDensity') && lookSrc.includes('lookDensity') && lookSrc.includes('setUiDensity(k)') && mountSrc.includes('function applyDensityDom') && mountSrc.includes('function setUiDensity') && rootSrc.includes('applyDensityDom()') && styles.includes('.wd-root[data-density="compact"]') && styles.includes('.wd-density-opt') && styles.includes('--wd-ctl-h: 24px'))
+  check('语言字段：界面语言默认 auto（跟随宿主），偏好白名单与三档入口保留，无假「界面语言」下拉',
+    stSrc.includes("uiLanguage: 'auto'") && stSrc.includes("out.uiLanguage = raw.uiLanguage === 'en' ? 'en' : raw.uiLanguage === 'zh-CN' ? 'zh-CN' : 'auto'") && !lookSrc.includes('appUiLanguageSel') && !lookSrc.includes('当前版本只提供简体中文界面'))
   check('智能引号：编辑器 handleTextInput 插件 + mountRichEditor 默认跟随偏好 + 编辑器设置开关',
-    editorSrc.includes('function smartQuotesPlugin') && editorSrc.includes('handleTextInput(view, from, to, text)') && editorSrc.includes('smartQuoteChar(text, before)') && editorSrc.includes('smartQuotesPlugin(opts.smartQuotes)') && mountRich.includes("appPref('smartQuotes', true) !== false") && lookSrc.includes('appSmartQuotes') && lookSrc.includes("row('智能引号'") && stSrc.includes('smartQuotes: true'))
+    editorSrc.includes('function smartQuotesPlugin') && editorSrc.includes('handleTextInput(view, from, to, text)') && editorSrc.includes('smartQuoteChar(text, before)') && editorSrc.includes('smartQuotesPlugin(opts.smartQuotes)') && mountRich.includes("appPref('smartQuotes', true) !== false") && lookSrc.includes('appSmartQuotes') && lookSrc.includes('settings.smartQuotes') && stSrc.includes('smartQuotes: true'))
   check('导出后自动打开：偏好/设置项/导出请求 openAfter/响应 savedPath 接线',
-    stSrc.includes('exportOpenAfter: false') && lookSrc.includes('appExportOpenAfter') && lookSrc.includes('exportOpenAfter: !!openCk.checked') && expSrc.includes('if (openAfter) payload.openAfter = true') && expSrc.includes("appPref('exportOpenAfter', false) === true") && expSrc.includes('x-writing-desk-saved-path') && expSrc.includes("savedPath: r.savedPath || ''") && expSrc.includes('已在项目 exports/ 下自动打开'))
+    stSrc.includes('exportOpenAfter: false') && lookSrc.includes('appExportOpenAfter') && lookSrc.includes('exportOpenAfter: !!openCk.checked') && expSrc.includes('if (openAfter) payload.openAfter = true') && expSrc.includes("appPref('exportOpenAfter', false) === true") && expSrc.includes('x-writing-desk-saved-path') && expSrc.includes("savedPath: r.savedPath || ''") && expSrc.includes("tr('export.openedAutomaticallyUnderProjectExports')"))
   check('应用设置导入导出：aboutTab 按钮 + applyAppSettingsPack + readAppPrefs(source) + 服务端同步',
     lookSrc.includes('appSettingsExportBtn') && lookSrc.includes('appSettingsImportBtn') && lookSrc.includes('appSettingsImportFile') && lookSrc.includes('function applyAppSettingsPack') && lookSrc.includes("kind !== 'app-settings'") && lookSrc.includes("api('/data/settings', { method: 'PATCH', body: patch })") && lookSrc.includes('writing-desk-app-settings.json') && stSrc.includes('function readAppPrefs(source)') && stSrc.includes('sanitizeShortcutOverrides(raw.shortcutOverrides)'))
   check('快捷键自定义：设置中心快捷键面板 + 录制/冲突检测/自动保存 + 20b 覆写优先与默认让位',
-    lookSrc.includes("['shortcuts', '快捷键']") && lookSrc.includes('function buildShortcuts()') && lookSrc.includes('appKeyCapture') && lookSrc.includes('appKeysResetAll') && lookSrc.includes('冲突，请换一个组合') && !lookSrc.includes('appKeysSaveBtn') && scSrc.includes('function shortcutOverridesMap') && scSrc.includes('function shortcutMoved') && scSrc.includes('function runShortcutAction') && scSrc.includes('runShortcutAction(hit)') && scSrc.includes("shortcutMoved('exportMd')") && scSrc.includes("shortcutMoved('quickJump')") && scSrc.includes("shortcutMoved('focus')") && scSrc.includes("shortcutMoved('aiDrawer')") && scSrc.includes("shortcutMoved('shortcutsHelp')") && scSrc.includes("shortcutMoved('seg' + digit)"))
+    lookSrc.includes("['shortcuts', 'settings.panelShortcuts']") && lookSrc.includes('function buildShortcuts()') && lookSrc.includes('appKeyCapture') && lookSrc.includes('appKeysResetAll') && lookSrc.includes('settings.conflictsChooseAnotherCombination') && !lookSrc.includes('appKeysSaveBtn') && scSrc.includes('function shortcutOverridesMap') && scSrc.includes('function shortcutMoved') && scSrc.includes('function runShortcutAction') && scSrc.includes('runShortcutAction(hit)') && scSrc.includes("shortcutMoved('exportMd')") && scSrc.includes("shortcutMoved('quickJump')") && scSrc.includes("shortcutMoved('focus')") && scSrc.includes("shortcutMoved('aiDrawer')") && scSrc.includes("shortcutMoved('shortcutsHelp')") && scSrc.includes("shortcutMoved('seg' + digit)"))
   {
     const aboutSrc = read('18b3-settings.js')
     check('快捷键改键：录制 keydown 在 preventDefault 前检查弹窗仍在文档中，弹窗被关掉时摘监听不吞按键',
@@ -210,9 +213,9 @@ function check(name, cond, extra) {
       && /const hasMaterials = context\.sources\.length > 0 \|\| writingItems\.length > 0 \|\| co\.webSearch \|\| atts\.length > 0/.test(z1)
       && /if \(hasMaterials && typeof requireModel/.test(z1)
       && !/retrieveAssistantRequest|scope:\s*scopePayload/.test(z1)
-      && /aborted: true/.test(center) && /已停止生成（保留已生成的部分）/.test(z1)
+      && /aborted: true/.test(center) && z1.includes("tr('awsp.generationStoppedPartialOutputKept')")
       && /const raw = session && session\.scope/.test(scope)
-      && /有 N 处引用编号不在本轮来源中|处引用编号不在本轮来源中/.test(z1))
+      && z1.includes("tr('awsp.invalidCitationNotice'") && fs.readFileSync(path.join(root, 'src/locales/zh-awsp.js'), 'utf8').includes('处引用编号不在本轮来源中'))
   check('P1：范围模型常量与上限（60 项 / 精读 12 项），范围写入走 18d 的 updateAssistantSessionRequest（渲染层不直连 api）',
     /ASSISTANT_SCOPE_LIMIT = 60/.test(scope) && /ASSISTANT_SCOPE_READ_LIMIT = 12/.test(scope)
       && /updateAssistantSessionRequest\(pid, session\.id, \{ scope: next/.test(scope)
@@ -225,10 +228,10 @@ function check(name, cond, extra) {
       && /\.wd-ai-global-btn\.is-on \{[^}]*background: var\(--wd-sel-bg\)/.test(css4)
       && !/\.wd-aw-st-top\b/.test(css4) && !/renderAssistantStudioTopbar/.test(studio))
   check('B1：③ 章节右栏改为 大纲规划（只读 + 范围搜索）/ 文献批注 / 正文注释；④ 全稿右栏只留 注释 / 引用；编辑器接 onChatRefClick 与 onAnnoRefClick；① 素材对话「继续这段对话」进全屏',
-    /tabBtn\('plan', '大纲规划'/.test(mats) && /tabBtn\('lit', '文献批注'/.test(mats) && /tabBtn\('comments', '正文注释'/.test(mats) && /buildLiteratureTabBody\(\)/.test(mats)
+    /tabBtn\('plan', tr\('lib.material.tabPlan'\)/.test(mats) && /tabBtn\('lit', tr\('lib.material.tabRefAnno'\)/.test(mats) && /tabBtn\('comments', tr\('lib.material.tabBodyNotes'\)/.test(mats) && /buildLiteratureTabBody\(\)/.test(mats)
       && /planFindBlock\(chapter\)/.test(mats) && !/writingFindBlock/.test(mats) && !/tabBtn\('mats', '本节参考'/.test(mats) && !/buildChapterRefsBody/.test(mats)
       && !/buildWritingChatsBody/.test(mats) && !/tabBtn\('chats'/.test(mats)
-      && !/btn\('chats'/.test(bodyFlow) && /btn\('cites', '引用'/.test(bodyFlow) && /btn\('comments', '注释'/.test(bodyFlow)
+      && !/btn\('chats'/.test(bodyFlow) && /btn\('cites', tr\('lib\.material\.citations'\)/.test(bodyFlow) && /btn\('comments', tr\('editor\.notes'\)/.test(bodyFlow)
       && /onChatRefClick: \(attrs\) => \{ try \{ writingOpenChatRef\(attrs && attrs\.chatId\) \}/.test(ed1)
       && /onAnnoRefClick: \(attrs, pos, ev\) => \{ try \{ writingOpenAnnoRef\(attrs, ev, \{ pos, getHandle: \(\) => handle \}\) \}/.test(ed1)
       && /await assistantStudioOpen\(sid\)/.test(libChats) && !/if \(!assistantV2State\.open\) assistantV2State\.open = true/.test(libChats)
@@ -330,6 +333,44 @@ function check(name, cond, extra) {
       && /projectReqSeq/.test(read('07-bootstrap.js')) && /noteTagRenaming/.test(read('14a-actions-note-tags.js'))
       && /projectReqSeq/.test(fs.readFileSync(path.join(root, 'scripts', 'client-state-test.mjs'), 'utf8'))
       && /noteTagRenaming/.test(fs.readFileSync(path.join(root, 'scripts', 'client-state-test.mjs'), 'utf8')))
+}
+
+/* ───── 21) 数据目录与项目文件夹 ───── */
+{
+  const loc = read('07e-data-location.js')
+  const boot = read('07-bootstrap.js')
+  const rootRender = read('20-render-root.js')
+  const settings = read('18b2-settings.js')
+  const guard = read('01b-styles-panels.js')
+  check('数据位置：启动先读 /data/location，首次引导 / 不可用 / 只读时进入位置门禁',
+    boot.includes("api('/data/location'") && boot.includes('needsSetup') && boot.includes('readOnly') && boot.includes('available === false')
+      && rootRender.includes('dataLocationGateMode') && rootRender.includes('renderLocationGate'))
+  check('首次引导：允许选路径、给出子文件夹建议、同步风险二次确认，成功后重新 bootstrap',
+    loc.includes("api('/data/location/set'") && loc.includes('TARGET_NOT_EMPTY') && loc.includes('DATA_DIR_SYNC_RISK')
+      && loc.includes('locationUseSuggest') && loc.includes('reloadAppAfterLocation') && loc.includes('await bootstrap()'))
+  check('目录不可用：降级页支持重试 / 改选位置 / 回退 / 清理迁移残留且不显示正常工作区',
+    loc.includes("api('/data/location/retry'") && loc.includes('retryDataLocation') && loc.includes('revertDataLocation')
+      && loc.includes('cleanupIncompleteDataLocation') && loc.includes("api('/data/location/cleanup'") && loc.includes('无法打开写作台数据目录'))
+  check('迁移后只读：显示重启步骤、支持回退旧位置、前端不继续发业务写请求',
+    loc.includes('renderLocationReadonly') && loc.includes('完全退出并重新打开 DSH') && loc.includes('readOnlyMessage') && loc.includes('回退到旧位置'))
+  check('设置中心：数据与备份显示当前位置来源 / 风险提示，并提供「更改位置…」弹窗与回退入口',
+    settings.includes("dataset: { dataLocationChange: '1' }") && settings.includes('openChangeLocationModal()')
+      && loc.includes("api('/data/location/change'") && loc.includes('TARGET_INCOMPLETE') && loc.includes("api('/data/location/revert'"))
+  check('设置导航当前项目名：题名保存后同步刷新，无需关闭设置',
+    fs.readFileSync(path.join(root, 'src/client/18b3-settings.js'), 'utf8').includes("dataset: { settingsProjectName: '1' }")
+      && fs.readFileSync(path.join(root, 'src/client/08-actions-projects.js'), 'utf8').includes("document.querySelectorAll('[data-settings-project-name]')"))
+  check('项目设置：提供「按标题重命名文件夹」按钮，确认后调 POST /projects/:id/folder/rename',
+    settings.includes('projectFolderRenameButton(proj, archived)') && settings.includes('appendLocationMeta(S.data.dataLocation, frag)') && loc.includes("dataset: { projectRenameFolder: '1' }") && loc.includes('/folder/rename') && loc.includes('按标题重命名项目文件夹'))
+  check('数据位置：更改位置 / 首次引导 / 不可用页接宿主原生文件夹选择，拿不到能力回退手动输入',
+    fs.readFileSync(path.join(root, 'src/client/22-plugin-entry.js'), 'utf8').includes('setHostWorkspaceContext(ctx)')
+      && loc.includes('__DSH_DIRECTORY_PICKER__') && loc.includes('desktopFolderPickerBridge')
+      && loc.includes('ctx.uiWorkspace') && loc.includes('.pickDirectory()')
+      && loc.includes('async function openChangeLocationModal(prefillPath)')
+      && loc.includes('const picked = await pickHostFolderPath()')
+      && loc.includes("dataset: { locationPickFolder: '1' }"))
+  check('位置门禁样式使用 --wd-* 令牌且已构建进 client.js',
+    guard.includes('.wd-loc-card') && guard.includes('.wd-loc-error') && !/\.wd-loc-[^{]*\{(?:[^}]|\n)*(?:padding|gap|margin|font-size|border-radius)[^;}]*[0-9]+px/.test(guard.slice(guard.indexOf('/* 数据目录位置门禁')))
+      && fs.readFileSync(path.join(root, 'client.js'), 'utf8').includes('dataLocationGateMode'))
 }
 
 if (fails > 0) {

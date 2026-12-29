@@ -38,23 +38,22 @@
 
     /** 新建笔记模板（轻量约定，写进空文档初始结构，可随意改；不改存储协议）。 */
     const NOTE_TEMPLATES = [
-      { key: 'blank', label: '空白笔记', hint: '从零开始写', content: '' },
-      { key: 'lit', label: '文献笔记', hint: '摘录 → 出处 → 我的评论', content: '摘录：\n\n出处：\n\n我的评论：\n' },
-      { key: 'claim', label: '观点卡', hint: '一句话判断 → 论据 / 例证 → 出处', content: '一句话判断：\n\n论据 / 例证：\n\n出处：\n' },
-      { key: 'question', label: '问题', hint: '待查证的问题 → 线索', content: '待查证的问题：\n\n线索：\n' },
+      { key: 'blank', labelKey: 'lib.detail.tplBlank', hintKey: 'lib.detail.tplBlankHint', contentKey: '' }, { key: 'lit', labelKey: 'lib.detail.tplLit', hintKey: 'lib.detail.tplLitHint', contentKey: 'lib.detail.tplLitBody' },
+      { key: 'claim', labelKey: 'lib.detail.tplClaim', hintKey: 'lib.detail.tplClaimHint', contentKey: 'lib.detail.tplClaimBody' },
+      { key: 'question', labelKey: 'lib.detail.tplQuestion', hintKey: 'lib.detail.tplQuestionHint', contentKey: 'lib.detail.tplQuestionBody' },
     ]
 
     function noteTemplateOf(key) {
-      return NOTE_TEMPLATES.find(t => t.key === key) || null
+      const hit = NOTE_TEMPLATES.find(t => t.key === key); return hit ? { key: hit.key, label: tr(hit.labelKey), hint: tr(hit.hintKey), content: hit.contentKey ? tr(hit.contentKey) : '' } : null
     }
 
     /** 新建笔记菜单：空白 + 三套模板；所有入口共用同一份模板定义。 */
     function noteTemplateMenuItems(opts = {}) {
       return NOTE_TEMPLATES.map((t, i) => ({
-        label: t.label,
-        hint: t.hint,
+        label: tr(t.labelKey),
+        hint: tr(t.hintKey),
         icon: i === 0 ? 'plus' : 'note',
-        onClick: () => { closeMenus(); if (S.data.project && S.data.project.archivedAt) { toast('项目已归档，当前为只读；取消归档后才能新建笔记', 'warn'); return } openLibDetail('note', null, { template: t.key }) },
+        onClick: () => { closeMenus(); if (S.data.project && S.data.project.archivedAt) { toast(tr('lib.detail.projectIsArchivedReadOnly'), 'warn'); return } openLibDetail('note', null, { template: t.key }) },
       }))
     }
 
@@ -132,13 +131,13 @@
       let annoBookTarget = null
       if (kind === 'note' || kind === 'anno') {
         const n = (S.data.notes || []).find(x => x && x.id === id)
-        if (!n) { toast(kind === 'anno' ? '这条批注已不存在' : '这条笔记已不存在', 'warn'); return false }
+        if (!n) { toast(kind === 'anno' ? tr('lib.detail.thisAnnotationNoLongerExists') : tr('lib.detail.thisNoteNoLongerExists'), 'warn'); return false }
         if (isAnnotationNote(n)) annoBookTarget = n
         S.ui.boardPoolKind = annoBookTarget ? 'annos' : 'notes'
       } else if (kind === 'chat') {
         S.ui.boardPoolKind = 'chats'
       } else if (kind === 'ref') {
-        if (!(S.data.refs || []).find(r => String(r.key) === String(id))) { toast('文献池里找不到这篇文献', 'warn'); return false }
+        if (!(S.data.refs || []).find(r => String(r.key) === String(id))) { toast(tr('lib.detail.referenceNotFoundReferencePool'), 'warn'); return false }
         S.ui.boardPoolKind = 'notes'
       } else return false
       // 离开当前视图：收掉写作态的选区 / 预览与浮层，退出专注模式，右栏保持展开
@@ -152,7 +151,7 @@
       if (annoBookTarget) {
         // 文献批注不再有独立的「批注笔记详情卡」：在 ② 大纲右栏切到「文献批注」，选中所属文献并定位到那条批注
         const itemKey = String((annoBookTarget.source && annoBookTarget.source.itemKey) || '')
-        if (!itemKey || !(S.data.refs || []).some(r => String(r.key) === itemKey)) { toast('这篇文献批注所属的文献已不在项目文献池里', 'warn'); return false }
+        if (!itemKey || !(S.data.refs || []).some(r => String(r.key) === itemKey)) { toast(tr('lib.detail.referenceThisReferenceAnnotationIs'), 'warn'); return false }
         if (!(await flushLibDetailNote())) return false
         resetLibDetail()
         S.ui.libDetail = null
@@ -183,7 +182,7 @@
 
     async function openLibDetail(kind, id, opts = {}) {
       if (!S.data.project) return false
-      if (kind === 'note' && !id && S.data.project.archivedAt) { toast('项目已归档，当前为只读；取消归档后才能新建笔记', 'warn'); return false }
+      if (kind === 'note' && !id && S.data.project.archivedAt) { toast(tr('lib.detail.projectIsArchivedReadOnly'), 'warn'); return false }
       const targetId = kind === 'note' ? (id || null) : id
       const cur = S.ui.libDetail
       const retemplate = !!(kind === 'note' && !targetId && opts.template && cur && cur.kind === 'note' && cur.id === null && S.transient.libDetailState && S.transient.libDetailState.isNew)
@@ -303,8 +302,8 @@
 
     /** ① 笔记右栏空状态：三栏布局始终保留右侧阅读 / 编辑区，避免打开笔记时布局跳动。只留图标 + 一句短标题 + 新建入口。 */
     function renderNoteDetailEmpty() {
-      return h('section', { class: 'wd-lib-detail wd-lib-detail-empty', 'aria-label': '笔记阅读与编辑' },
-        emptyState({ icon: 'note', title: '从中间选一条笔记', block: true, action: h('button', { class: 'wd-btn wd-btn-sm', 'aria-haspopup': 'menu', title: '新建笔记：可选空白 / 文献笔记 / 观点卡 / 问题模板', onClick: e => openNoteTemplateMenu(e.currentTarget) }, ic('plus', 13), '新建笔记') }),
+      return h('section', { class: 'wd-lib-detail wd-lib-detail-empty', 'aria-label': tr('lib.detail.readEditNotes') },
+        emptyState({ icon: 'note', title: tr('lib.detail.selectNoteMiddlePane'), block: true, action: h('button', { class: 'wd-btn wd-btn-sm', 'aria-haspopup': 'menu', title: tr('lib.library.newNoteChooseBlankReference'), onClick: e => openNoteTemplateMenu(e.currentTarget) }, ic('plus', 13), tr('lib.library.newNote')) }),
       )
     }
 
@@ -312,7 +311,7 @@
       if (!syncLibDetailState()) return null
       const d = S.ui.libDetail
       if (!d) return null
-      const backLabel = opts.backLabel || '列表'
+      const backLabel = opts.backLabel || tr('lib.library.list')
       const headHost = opts.headHost || null
       const onBack = typeof opts.onBack === 'function' ? opts.onBack : null   // 返回 / Esc 落点由容器决定（素材列表 / 大纲右栏）
       if (d.kind === 'chat') return renderChatDetail(d.id)
@@ -333,14 +332,14 @@
     function linkedChapterTitles(noteId) {
       return flatten(S.data.outline || [])
         .filter(({ node }) => (node.noteIds || []).includes(noteId))
-        .map(({ node }) => String(node.title || '').trim() || '未命名章节')
+        .map(({ node }) => String(node.title || '').trim() || tr('lib.material.untitledSection'))
     }
 
     /** 把笔记挂到 / 移出指定章节（显式选择章节时调用；不依赖任何隐式的「当前章」）。 */
     function toggleNoteChapterById(noteId, chapterId) {
       const hit = findChapter(S.data.outline || [], chapterId)
       if (!hit) return
-      const title = String(hit.node.title || '').trim() || '未命名章节'
+      const title = String(hit.node.title || '').trim() || tr('lib.material.untitledSection')
       const ids = hit.node.noteIds || []
       const had = ids.includes(noteId)
       const before = {
@@ -354,9 +353,9 @@
       scheduleSave()
       refreshChapterView()
       if (had) {
-        toast(before.hadPlanRef ? `已从「${title}」移出（笔记保留，规划稿里的链接一并移除）` : `已从「${title}」移出（笔记保留）`, '', {
+        toast(before.hadPlanRef ? tr('lib.detail.removedFromTitlePlanRef', { title }) : tr('lib.detail.removedFromTitlePlain', { title }), '', {
           action: {
-            label: '撤销',
+            label: tr('common.undo'),
             onClick: () => {
               const cur = findChapter(S.data.outline || [], chapterId)
               if (!cur) return
@@ -364,24 +363,24 @@
               if (before.planDoc) { cur.node.planDoc = before.planDoc; cur.node.plan = before.plan }
               scheduleSave()
               refreshChapterView()
-              toast('已撤销移出，材料与规划稿链接已恢复')
+              toast(tr('lib.detail.removalUndoneMaterialsPlanLink'))
             },
           },
           duration: 10000,
         })
       } else {
-        toast(`已挂到「${title}」（会同步在规划稿补上笔记链接，不写入正文）`)
+        toast(tr('lib.detail.linkedToTitleNote', { title }))
       }
     }
 
     /** 「挂到章节…」菜单：列出大纲里的全部章节，已挂的带勾；点击切换挂接（可挂多章）。 */
     function noteChapterMenuItems(noteId) {
       const flat = flatten(S.data.outline || [])
-      if (!flat.length) return [{ label: '还没有章节，先在大纲里新建章节', disabled: true }]
+      if (!flat.length) return [{ label: tr('lib.detail.noSectionsYetCreateOne'), disabled: true }]
       return flat.map(({ node, depth }) => {
         const linked = (node.noteIds || []).includes(noteId)
         return {
-          label: (depth ? '　'.repeat(Math.min(depth, 4)) + '↳ ' : '') + (String(node.title || '').trim() || '未命名章节'),
+          label: tr('settings.message', { part: ((depth ? '　'.repeat(Math.min(depth, 4)) + '↳ ' : '') + (String(node.title || '').trim() || tr('lib.material.untitledSection'))) }),
           checked: linked,
           icon: linked ? null : 'plus',
           onClick: () => toggleNoteChapterById(noteId, node.id),
@@ -395,44 +394,44 @@
       if (!note || !note.source) return ''
       if (note.source.kind === 'ai-chat') {
         const src = note.source || {}
-        const mode = src.scope && src.scope.mode ? ({ body: '全稿', chapter: '章节', outline: '大纲', library: '素材', notes: '笔记' }[src.scope.mode] || src.scope.mode) : '对话'
-        return `来自 AI 助手对话（${mode}${src.model ? ' · ' + src.model : ''}${src.savedAt ? ' · ' + String(src.savedAt).slice(0, 16).replace('T', ' ') : ''}）；AI 回答仅供参考，不是文献来源，不参与 Word 导出与引文检查`
+        const mode = src.scope && src.scope.mode ? ({ body: tr('nav.stepBody'), chapter: tr('nav.stepChapter'), outline: tr('shell.paneOutline'), library: tr('nav.stepMaterials'), notes: tr('lib.import.notes') }[src.scope.mode] || src.scope.mode) : tr('lib.detail.chats')
+        return tr('lib.detail.sourceAiChat', { info: mode + (src.model ? ' · ' + src.model : '') + (src.savedAt ? ' · ' + String(src.savedAt).slice(0, 16).replace('T', ' ') : '') })
       }
       const desc = note.source.kind === 'zotero-annotation'
-        ? `来自 Zotero 批注（条目 ${note.source.itemKey}${note.source.page ? '，第 ' + note.source.page + ' 页' : ''}）`
-        : note.source.kind === 'zotero-note' ? `来自 Zotero 笔记（条目 ${note.source.itemKey}）`
-          : note.source.kind === 'file-block' ? `来自文件 ${note.source.fileName || ''}${note.source.heading ? ' · ' + note.source.heading : ''}`
-            : note.source.kind === 'image-file' ? `来自本机图片 ${note.source.fileName || ''}（图片本身 + 你写的说明）`
-              : note.source.kind === 'local-file' ? `来自本地文件 ${note.source.fileName || ''}（${note.source.fileKind === 'docx' ? 'Word 已转为 Markdown' : note.source.fileKind === 'pdf' ? 'PDF 已提取文字' : '全文导入'}）` : ''
-      const keep = note.source.kind === 'file-block' ? '再次从这份文件导入时会跳过已导入的段落，保留你的修改。'
-        : note.source.kind === 'image-file' ? '图片笔记的图片和说明由你掌握，不会被覆盖。'
-          : note.source.kind === 'local-file' ? '这是独立笔记，内容由你掌握，不会被覆盖。'
-          : '重新导入 Zotero 时会保留你的修改。'
+        ? (note.source.page ? tr('lib.detail.sourceZoteroAnnoPage', { key: note.source.itemKey, page: note.source.page }) : tr('lib.detail.sourceZoteroAnno', { key: note.source.itemKey }))
+        : note.source.kind === 'zotero-note' ? tr('lib.detail.sourceZoteroNote', { key: note.source.itemKey })
+          : note.source.kind === 'file-block' ? tr('lib.detail.sourceFileBlock', { name: note.source.fileName || '', heading: note.source.heading ? ' · ' + note.source.heading : '' })
+            : note.source.kind === 'image-file' ? tr('lib.detail.sourceImageFile', { name: note.source.fileName || '' })
+              : note.source.kind === 'local-file' ? tr('lib.detail.sourceLocalFile', { name: note.source.fileName || '', kind: note.source.fileKind === 'docx' ? tr('lib.detail.fileKindDocx') : (note.source.fileKind === 'pdf' ? tr('lib.detail.fileKindPdf') : tr('lib.detail.fileKindFull')) }) : ''
+      const keep = note.source.kind === 'file-block' ? tr('lib.detail.reImportingThisFileSkips')
+        : note.source.kind === 'image-file' ? tr('lib.detail.imageCaptionImageNotesAre')
+          : note.source.kind === 'local-file' ? tr('lib.detail.thisIsStandaloneNoteIts')
+          : tr('lib.detail.yourEditsAreKeptWhen')
       return desc + (note.edited
-        ? '；你已手动修改过这条笔记，' + keep
-        : '；手动修改后，' + keep)
+        ? tr('lib.detail.youHaveManuallyEditedThis') + keep
+        : tr('lib.detail.afterManualEdits') + keep)
     }
 
     function noteReadMeta(note) {
       const bits = []
       const srcLabel = noteSourceLabel(note)
       if (srcLabel) bits.push(h('span', { class: 'wd-note-srcbadge', title: srcLabel }, srcLabel))
-      if (note && note.fromAnnotationId) bits.push(h('span', { class: 'wd-badge wd-badge-accent', title: '这条笔记由一条 Zotero 批注提炼而来；原文已作为引文带入' }, '由批注提炼'))
-      if (noteAiSummaryText(note)) bits.push(h('span', { class: 'wd-badge wd-badge-accent', title: '卡片主行显示的是 AI 生成的内容摘要' }, 'AI 摘要'))
-      if (noteAiSummaryStale(note)) bits.push(h('span', { class: 'wd-badge wd-badge-warn', title: '笔记内容在生成摘要后改过，可重新生成摘要' }, '摘要待更新'))
-      if (noteAiKeypoints(note).length) bits.push(h('span', { class: 'wd-badge wd-badge-accent', title: '已生成 AI 要点（独立字段，不覆盖正文）' }, 'AI 要点'))
-      if (noteAiKeypointsStale(note)) bits.push(h('span', { class: 'wd-badge wd-badge-warn', title: '笔记内容在生成要点后改过，可重新提炼要点' }, '要点待更新'))
-      bits.push(note && note.kind === 'zotero-annotation' ? h('span', { class: 'wd-badge wd-badge-accent' }, 'Zotero 批注')
-        : note && note.kind === 'zotero-note' ? h('span', { class: 'wd-badge wd-badge-accent' }, 'Zotero 笔记')
-          : note && note.kind === 'file-block' ? h('span', { class: 'wd-badge wd-badge-accent', title: (note.source && note.source.fileName) || '' }, '文件段落')
-            : note && note.kind === 'image-note' ? h('span', { class: 'wd-badge wd-badge-accent', title: (note.source && note.source.fileName) || '' }, '图片')
-              : note && note.kind === 'ai-chat' ? h('span', { class: 'wd-badge wd-badge-accent', title: `AI 对话记录${note.source && note.source.model ? ' · ' + note.source.model : ''}` }, 'AI 对话')
-                : note && note.source && note.source.kind === 'local-file' ? h('span', { class: 'wd-badge wd-badge-accent', title: (note.source && note.source.fileName) || '' }, '导入文档')
-                : h('span', { class: 'wd-badge' }, '笔记'))
-      if (isNoteTruncated(note)) bits.push(h('span', { class: 'wd-badge wd-badge-err', title: '导入时只拿到一小段内容，可能被截断' }, '内容异常'))
-      if (note && note.edited) bits.push(h('span', { class: 'wd-badge wd-badge-warn', title: note.source && note.source.kind === 'file-block' ? '你手动修改过，再次从这份文件导入时会保留你的修改' : '你手动修改过，重新导入 Zotero 时会保留你的修改' }, '已修改'))
+      if (note && note.fromAnnotationId) bits.push(h('span', { class: 'wd-badge wd-badge-accent', title: tr('lib.detail.extractedZoteroAnnotationOriginalText') }, tr('lib.detail.extractedAnnotation')))
+      if (noteAiSummaryText(note)) bits.push(h('span', { class: 'wd-badge wd-badge-accent', title: tr('lib.detail.cardTitleShowsAIGenerated') }, tr('lib.material.aiSummary')))
+      if (noteAiSummaryStale(note)) bits.push(h('span', { class: 'wd-badge wd-badge-warn', title: tr('lib.material.noteChangedAfterSummaryRegenerate') }, tr('lib.material.summaryStale')))
+      if (noteAiKeypoints(note).length) bits.push(h('span', { class: 'wd-badge wd-badge-accent', title: tr('lib.detail.aiKeyPointsGeneratedSeparate') }, tr('lib.detail.aiKeyPoints')))
+      if (noteAiKeypointsStale(note)) bits.push(h('span', { class: 'wd-badge wd-badge-warn', title: tr('lib.detail.noteChangedAfterKeyPoints') }, tr('lib.detail.keyPointsStale')))
+      bits.push(note && note.kind === 'zotero-annotation' ? h('span', { class: 'wd-badge wd-badge-accent' }, tr('lib.material.zoteroAnnotation'))
+        : note && note.kind === 'zotero-note' ? h('span', { class: 'wd-badge wd-badge-accent' }, tr('lib.noteSource.zoteroNote'))
+          : note && note.kind === 'file-block' ? h('span', { class: 'wd-badge wd-badge-accent', title: (note.source && note.source.fileName) || '' }, tr('lib.material.fileExcerpt'))
+            : note && note.kind === 'image-note' ? h('span', { class: 'wd-badge wd-badge-accent', title: (note.source && note.source.fileName) || '' }, tr('lib.annoType.image'))
+              : note && note.kind === 'ai-chat' ? h('span', { class: 'wd-badge wd-badge-accent', title: (note.source && note.source.model ? tr('lib.detail.aiChatRecordTitle', { model: note.source.model }) : tr('lib.detail.aiChatRecordPlain')) }, tr('lib.material.aiChats'))
+                : note && note.source && note.source.kind === 'local-file' ? h('span', { class: 'wd-badge wd-badge-accent', title: (note.source && note.source.fileName) || '' }, tr('lib.detail.importedDocument'))
+                : h('span', { class: 'wd-badge' }, tr('lib.import.notes')))
+      if (isNoteTruncated(note)) bits.push(h('span', { class: 'wd-badge wd-badge-err', title: tr('lib.library.onlyShortExcerptWasAvailable') }, tr('lib.material.contentWarning')))
+      if (note && note.edited) bits.push(h('span', { class: 'wd-badge wd-badge-warn', title: note.source && note.source.kind === 'file-block' ? tr('lib.detail.youEditedItManuallyYour') : tr('lib.library.youEditedThisManuallyYour') }, tr('lib.library.edited')))
       for (const t of (note && note.tags) || []) bits.push(h('span', { class: 'wd-note-tag' }, '#' + t))
-      if (note && note.updatedAt) bits.push(h('span', { class: 'wd-note-time' }, '更新于 ' + fmtTime(note.updatedAt)))
+      if (note && note.updatedAt) bits.push(h('span', { class: 'wd-note-time' }, tr('settings.updated', { updatedAt: (fmtTime(note.updatedAt)) })))
       return h('div', { class: 'wd-note-meta' }, bits)
     }
 
@@ -441,10 +440,10 @@
       if (!note || note.kind !== 'ai-chat') return null
       const src = note.source && typeof note.source === 'object' ? note.source : {}
       const scope = src.scope && typeof src.scope === 'object' ? src.scope : {}
-      const modeLabel = { body: '全稿', chapter: '当前章节', outline: '大纲与规划', library: '素材 / 笔记', notes: '笔记检索' }[scope.mode] || scope.mode || '未知范围'
+      const modeLabel = { body: tr('nav.stepBody'), chapter: tr('settings.currentSection'), outline: tr('lib.detail.outlinePlan'), library: tr('lib.detail.materialsNotes'), notes: tr('lib.detail.noteSearch') }[scope.mode] || scope.mode || tr('lib.detail.unknownScope')
       const refs = Array.isArray(src.contextRefs) ? src.contextRefs : []
       const refNode = r => {
-        const kindLabel = r.kind === 'chapter' ? '章节' : r.kind === 'note' ? '笔记' : r.kind === 'project' ? '项目' : r.kind || '上下文'
+        const kindLabel = r.kind === 'chapter' ? tr('nav.stepChapter') : r.kind === 'note' ? tr('lib.import.notes') : r.kind === 'project' ? tr('lib.detail.project') : r.kind || tr('lib.detail.context')
         const label = String(r.label || r.id || '').trim() || kindLabel
         const canOpen = (r.kind === 'chapter' && r.id) || (r.kind === 'note' && r.id)
         const onClick = () => {
@@ -457,18 +456,18 @@
           } catch { /* ignore */ }
         }
         return canOpen
-          ? h('button', { class: 'wd-note-ai-ref', type: 'button', title: `打开${kindLabel}：${label}`, onClick }, `${kindLabel} · ${label}`)
+          ? h('button', { class: 'wd-note-ai-ref', type: 'button', title: (tr('lib.detail.openKindLabelTitle', { kindLabel, label })), onClick }, `${kindLabel} · ${label}`)
           : h('span', { class: 'wd-note-ai-ref' }, `${kindLabel} · ${label}`)
       }
       const rows = []
-      rows.push(h('div', { class: 'wd-note-ai-row' }, h('span', { class: 'k' }, '上下文范围'), h('span', { class: 'v' }, modeLabel)))
-      if (src.model) rows.push(h('div', { class: 'wd-note-ai-row' }, h('span', { class: 'k' }, '模型'), h('span', { class: 'v' }, String(src.model))))
-      if (src.savedAt) rows.push(h('div', { class: 'wd-note-ai-row' }, h('span', { class: 'k' }, '保存时间'), h('span', { class: 'v' }, fmtTime(src.savedAt) || String(src.savedAt))))
-      if (refs.length) rows.push(h('div', { class: 'wd-note-ai-row' }, h('span', { class: 'k' }, '参考'), h('span', { class: 'v wd-note-ai-refs' }, ...refs.map(refNode))))
+      rows.push(h('div', { class: 'wd-note-ai-row' }, h('span', { class: 'k' }, tr('lib.detail.contextScope')), h('span', { class: 'v' }, modeLabel)))
+      if (src.model) rows.push(h('div', { class: 'wd-note-ai-row' }, h('span', { class: 'k' }, tr('lib.detail.model')), h('span', { class: 'v' }, String(src.model))))
+      if (src.savedAt) rows.push(h('div', { class: 'wd-note-ai-row' }, h('span', { class: 'k' }, tr('lib.detail.saved')), h('span', { class: 'v' }, fmtTime(src.savedAt) || String(src.savedAt))))
+      if (refs.length) rows.push(h('div', { class: 'wd-note-ai-row' }, h('span', { class: 'k' }, tr('lib.detail.references')), h('span', { class: 'v wd-note-ai-refs' }, ...refs.map(refNode))))
       return h('details', { class: 'wd-note-ai-src', dataset: { aiChatSource: '1' } },
-        h('summary', null, ic('spark', 11), ' AI 对话来源与上下文'),
+        h('summary', null, ic('spark', 11), tr('lib.detail.aiChatSourcesContext')),
         h('div', { class: 'wd-note-ai-src-body' }, ...rows,
-          h('div', { class: 'wd-note-ai-src-note' }, 'AI 回答不是文献来源；不参与导出与引文检查。'),
+          h('div', { class: 'wd-note-ai-src-note' }, tr('lib.detail.aiAnswersAreNotSources')),
         ),
       )
     }
@@ -478,10 +477,10 @@
       if (!st || !st.id || !S.data.project) return
       const cur = S.data.notes.find(x => x.id === st.id)
       if (!cur) return
-      const ok = await confirmDialog({ title: '删除笔记', message: `确定删除笔记「${cur.title}」吗？关联它的章节将自动解除关联。`, confirmText: '删除', danger: true })
+      const ok = await confirmDialog({ title: tr('lib.detail.deleteNote'), message: (tr('lib.detail.confirmDeleteNoteMsg', { title: cur.title })), confirmText: tr('lib.material.delete'), danger: true })
       if (!ok) return
       // 删除会返回服务端解除关联后的新大纲；先把本地未保存的大纲编辑落盘，避免被返回值覆盖掉
-      if (!(await flushSave())) { toast('当前大纲尚未保存成功，请先处理保存问题', 'err'); return }
+      if (!(await flushSave())) { toast(tr('lib.material.outlineHasNotBeenSaved'), 'err'); return }
       try {
         const r = await deleteNoteRequest(S.data.project.id, st.id)
         removeNoteSummary(st.id)
@@ -490,10 +489,10 @@
         S.transient.noteSel.delete(st.id)
         resetLibDetail(); S.ui.libDetail = null
         refreshChapterView()
-        toast('笔记已删除（原数据已备份到项目 .trash 目录）')
+        toast(tr('lib.detail.noteDeletedBackedUpProject'))
       } catch (e) {
         st.error = e && e.message ? e.message : String(e)
-        toast('删除失败：' + st.error, 'err')
+        toast(tr('lib.detail.deleteFailed') + st.error, 'err')
       }
     }
 

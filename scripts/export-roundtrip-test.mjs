@@ -21,6 +21,7 @@ import { canonicalizeImportedBody } from '../src/export-canonical.js'
 
 const dataDir = '/tmp/wd-roundtrip-data'
 fs.rmSync(dataDir, { recursive: true, force: true })
+fs.mkdirSync(dataDir, { recursive: true })
 for (const suffix of ['.git-settings.json', '.backup-settings.json']) fs.rmSync(dataDir + suffix, { force: true })
 
 let route = null

@@ -259,7 +259,7 @@
           title: '只看某一篇文献的 Zotero 笔记（默认全部）',
           onChange: () => { st.scope = scopeSel.value; st.sel = new Set(); st.focusKey = null; fetchPickerCandidates() },
         },
-          h('option', { value: '' }, `全部文献（${refs.length}）`),
+          h('option', { value: '' }, tr('全部文献（{n}）', { n: refs.length })),
           optionItems.map(it =>
             h('option', { value: it.key }, `${it.title}${it.count === null ? '' : `（${it.count}）`}${it.error ? ' ⚠' : ''}`)),
         )

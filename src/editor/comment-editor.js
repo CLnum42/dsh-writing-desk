@@ -1,3 +1,4 @@
+import { etr } from './i18n-bridge.js'
 import { EditorState, TextSelection } from 'prosemirror-state'
 import { EditorView } from 'prosemirror-view'
 import { Fragment, Slice } from 'prosemirror-model'
@@ -15,7 +16,7 @@ function commentDocFromJSON(input) {
   try { return commentSchema.nodeFromJSON(normalized) } catch { return commentSchema.node('doc', null, [commentSchema.node('paragraph')]) }
 }
 
-export function createCommentEditor({ mount, doc, readOnly = false, ariaLabel = '注释内容', focusKey = 'comment-body', onChange, onCitationClick, onEscape }) {
+export function createCommentEditor({ mount, doc, readOnly = false, ariaLabel = '', focusKey = 'comment-body', onChange, onCitationClick, onEscape }) {
   let view
   const initial = commentDocFromJSON(doc)
   const keys = { 'Mod-z': undo, 'Mod-y': redo, 'Mod-Shift-z': redo }
@@ -32,7 +33,7 @@ export function createCommentEditor({ mount, doc, readOnly = false, ariaLabel = 
       class: 'wd-comment-pm',
       role: 'textbox',
       'aria-multiline': 'true',
-      'aria-label': ariaLabel,
+      'aria-label': ariaLabel || etr('rich.ed.ariaCommentBody', null, '注释内容'),
       spellcheck: 'false',
       'data-focus-key': focusKey,
     },

@@ -68,6 +68,7 @@ check('无效分支名被拒绝', /分支名无效/.test(branchErr), branchErr)
 // 2) 正常恢复（先写入一份带旧自动重试计划的设置，恢复后应清掉）
 const preSettings = svc.readSettings()
 preSettings.state = { ...preSettings.state, lastError: '旧推送失败', lastPushOk: false, nextRetryAt: new Date(Date.now() + 60000).toISOString(), retryCount: 3 }
+fs.mkdirSync(path.dirname(svc.settingsFile), { recursive: true })
 fs.writeFileSync(svc.settingsFile, JSON.stringify(preSettings))
 const r = await svc.restoreFromRemote({ remoteUrl: remote, branch: 'main' })
 check('返回恢复结果：1 个项目、云端版本', r.ok && r.projectCount === 1 && r.projects[0].name === '云端版本', r && r.projects)

@@ -91,6 +91,11 @@ function acScanTables(draft) {
 }
 
 /** 规范化并运行检查（不依赖 DOM / Node）。 */
+/** AI 论证结构诊断提示词（模型输入，固定中文模板，不随界面语言改写）。 */
+export function buildStructureDiagnosisPrompt(title) {
+  return `请只读诊断「${title}」的论证结构：论点是否清楚、论据是否充分、有没有未回应的反例或竞争解释、章节之间是否递进。只给分析与定位建议，不要改写正文。`
+}
+
 export function runAcademicChecks(input = {}) {
   const project = input.project && typeof input.project === 'object' ? input.project : {}
   const chapters = Array.isArray(input.chapters) ? input.chapters : []

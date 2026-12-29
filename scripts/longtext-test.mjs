@@ -11,7 +11,18 @@ import { createSnapshot } from '../src/versions.js'
 import { buildMarkdown, buildDocx } from '../src/docx.js'
 
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'wd-longtext-'))
-const projectDir = pid => path.join(dataDir, 'projects', pid)
+const projectDir = pid => {
+  try {
+    for (const e of fs.readdirSync(path.join(dataDir, 'projects'), { withFileTypes: true })) {
+      if (!e.isDirectory() || e.name.startsWith('.')) continue
+      try {
+        const p = JSON.parse(fs.readFileSync(path.join(dataDir, 'projects', e.name, 'project.json'), 'utf8'))
+        if (p && p.id === pid) return path.join(dataDir, 'projects', e.name)
+      } catch { /* skip */ }
+    }
+  } catch { /* ignore */ }
+  return path.join(dataDir, 'projects', '__missing__')
+}
 const sha = text => text ? createHash('sha256').update(String(text)).digest('hex') : ''
 let fails = 0
 let total = 0

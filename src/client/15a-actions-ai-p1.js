@@ -7,9 +7,9 @@
 
     function buildManuscriptTriggerButton(extraClass) {
       return buildDocActionBtn({
-        tone: 'primary', icon: 'spark', label: 'AI 审读', labelClass: 'wd-ai-trigger-label',
+        tone: 'primary', icon: 'spark', label: tr('ai.aiReview'), labelClass: 'wd-ai-trigger-label',
         className: 'wd-ai-trigger wd-body-ai-trigger' + (extraClass ? ' ' + extraClass : ''),
-        title: tr('AI 审读：只读通读全稿，检查章节衔接、重复与矛盾、术语统一、规划完成度、引用与结构；问题可定位、可转成修订预览'),
+        title: tr('ai.aiReviewReadOnlyPass'),
         dataset: { aiBtn: '1', aiAction: 'manuscript-audit' }, haspopup: 'dialog',
         onClick: e => toggleManuscriptAuditPopover(e.currentTarget),
       })
@@ -21,9 +21,9 @@
       if (owner === 'manuscript-audit') { closeAiPopover(); return }
       if (!S.data.project) return
       const flat = flattenOutline(S.data.outline || [])
-      if (!flat.length) { toast('还没有章节：先到 ② 大纲里建立章节并写正文', 'warn'); return }
+      if (!flat.length) { toast(tr('ai.noSectionsYetCreateSections'), 'warn'); return }
       const drafted = flat.filter(x => String(x.node.draft || '').trim())
-      if (!drafted.length) { toast('还没有正文可以审读：请先在至少一章写一些内容', 'warn'); return }
+      if (!drafted.length) { toast(tr('ai.noBodyReviewYetWrite'), 'warn'); return }
       const totalWords = flat.reduce((sum, x) => sum + chapterWords(x.node), 0)
       const refCount = (Array.isArray(S.data.refs) ? S.data.refs : []).filter(r => r && r.status !== 'missing').length
       const emptyN = flat.length - drafted.length
@@ -33,19 +33,19 @@
       const modelSel = buildAiModelSelect('wd-ac-model', { acModel: '1' }, syncBtn)
       const chip = (key, text, cls, title) => h('span', { class: 'wd-dc-chip' + (cls ? ' ' + cls : ''), dataset: { acChip: key }, title }, text)
       const scopeChips = [
-        chip('chapters', `全稿 ${flat.length} 节`, '', '按当前大纲顺序审读所有章节'),
-        chip('draft', `有正文 ${drafted.length} 节`, '', '没有正文的章节会跳过模型扫描，只做结构检查'),
-        chip('words', `${totalWords} 字`, '', '全稿正文总字数'),
-        chip('refs', `文献 ${refCount} 篇`, '', '项目文献池中可用的文献'),
+        chip('chapters', tr('ai.manuscriptSections', { v: (flat.length) }), '', tr('ai.reviewAllSectionsCurrentOutline')),
+        chip('draft', tr('ai.draft', { v: (drafted.length) }), '', tr('ai.sectionsWithoutBodySkipModel')),
+        chip('words', tr('ai.wordsChipText', { n: totalWords }), '', tr('ai.totalWordsManuscriptBody')),
+        chip('refs', tr('ai.references', { refCount: (refCount) }), '', tr('ai.referencesAvailableProjectReferencePool')),
       ]
-      if (emptyN > 0) scopeChips.push(chip('empty', `空白 ${emptyN} 章`, 'is-warn', '空白章节会被列为「结构与篇幅」问题'))
+      if (emptyN > 0) scopeChips.push(chip('empty', tr('ai.blankChipText', { n: emptyN }), 'is-warn', tr('ai.emptySectionsAreListedAs')))
       const cats = [
-        ['结构与篇幅', '空章、篇幅与目标偏差'],
-        ['章节衔接', '跨章逻辑、过渡与呼应'],
-        ['重复与矛盾', '前后重复或相互矛盾'],
-        ['术语与人名', '术语、人名、译名统一'],
-        ['规划完成度', '正文是否落实本节规划'],
-        ['引用与文献', '未知 / 超范围引用、文献池未用'],
+        [tr('ai.structureLength'), tr('ai.emptySectionsLengthTargetDeviation')],
+        [tr('ai.sectionTransitions'), tr('ai.crossSectionLogicTransitionsCallbacks')],
+        [tr('ai.repetitionContradictions'), tr('ai.repetitionContradictionAcrossSections')],
+        [tr('ai.terminologyNames'), tr('ai.terminologyNamesTranslatedNamesConsistency')],
+        [tr('ai.planCompleteness'), tr('ai.whetherBodyFollowsThisSection')],
+        [tr('ai.citationsReferences'), tr('ai.unknownOutScopeCitationsUnused')],
       ]
       const checks = h('div', { class: 'wd-ac-checks' }, cats.map(([label, desc]) => h('div', { class: 'wd-ac-check' },
         h('span', { class: 'wd-ac-dot', 'aria-hidden': 'true' }),
@@ -57,28 +57,28 @@
       startBtn = h('button', {
         class: 'wd-btn wd-btn-sm wd-btn-primary wd-ac-start', type: 'button', dataset: { acStart: '1' },
         disabled: busy || !S.ui.model,
-        title: busy ? '助手正在处理另一项任务' : '开始只读审读：不改正文，结果生成在右侧助手 / 审读弹窗',
+        title: busy ? tr('ai.assistantIsHandlingAnotherTask') : tr('ai.startReadOnlyReviewBody'),
         onClick: () => { if (busy || !S.ui.model) return; closeAiPopover(); runManuscriptAudit() },
-      }, ic('spark', 13), busy ? '助手正忙' : '开始审读')
-      const footText = busy ? '助手正在处理另一项任务，完成后再开始。'
-        : !S.ui.model ? '先选择模型，再开始审读。'
-          : '只读检查，不改正文；未改动章节自动复用缓存，结果可定位、可生成修改建议。'
-      const pop = h('div', { class: 'wd-aipop wd-auditcard', role: 'dialog', 'aria-label': 'AI 审读', dataset: { aiPop: 'manuscript-audit' } },
+      }, ic('spark', 13), busy ? tr('ai.assistantIsBusy') : tr('ai.startReview'))
+      const footText = busy ? tr('ai.assistantIsHandlingAnotherTask2')
+        : !S.ui.model ? tr('ai.selectModelFirstThenStart')
+          : tr('ai.readOnlyCheckBodyUnchanged4')
+      const pop = h('div', { class: 'wd-aipop wd-auditcard', role: 'dialog', 'aria-label': tr('ai.aiReview'), dataset: { aiPop: 'manuscript-audit' } },
         h('div', { class: 'wd-dc-head' },
           h('div', { class: 'wd-dc-titles' },
-            h('div', { class: 'wd-aipop-title' }, '审读 · 全稿'),
-            h('div', { class: 'wd-dc-sub' }, '只读通读全稿，不改正文'),
+            h('div', { class: 'wd-aipop-title' }, tr('ai.reviewWholeManuscript')),
+            h('div', { class: 'wd-dc-sub' }, tr('ai.readOnlyPassOverManuscript')),
           ),
           modelSel,
         ),
         h('div', { class: 'wd-ac-scope' },
           h('span', { class: 'wd-dc-chips' }, scopeChips),
-          h('div', { class: 'wd-ac-scope-note' }, '确定性规则检查结构与引用；AI 分章扫描正文，再做跨章一致性检查。'),
+          h('div', { class: 'wd-ac-scope-note' }, tr('ai.deterministicRulesCheckStructureCitations')),
         ),
         h('div', { class: 'wd-dc-field' },
           h('div', { class: 'wd-dc-labelrow' },
-            h('span', { class: 'wd-dc-label' }, '会检查什么'),
-            h('span', { class: 'wd-dc-opt' }, '6 类 · 只读'),
+            h('span', { class: 'wd-dc-label' }, tr('ai.whatGetsChecked')),
+            h('span', { class: 'wd-dc-opt' }, tr('ai.categoriesReadOnly')),
           ),
           checks,
         ),
@@ -92,20 +92,20 @@
       if (assistantV2TakeoverLegacyTask('manuscript')) return
       if (!S.data.project || !requireModel()) return
       const flat = flattenOutline(S.data.outline || [])
-      if (!flat.length) { toast('还没有章节：先到 ② 大纲里建立章节并写正文', 'warn'); return }
-      if (!flat.some(x => String(x.node.draft || '').trim())) { toast('还没有正文可以审读：请先在至少一章写一些内容', 'warn'); return }
+      if (!flat.length) { toast(tr('ai.noSectionsYetCreateSections'), 'warn'); return }
+      if (!flat.some(x => String(x.node.draft || '').trim())) { toast(tr('ai.noBodyReviewYetWrite'), 'warn'); return }
       S.transient.manuscriptAuditModal = { loading: true, error: '', result: null, filter: 'all' }
       const body = h('div', { class: 'wd-audit wd-manuscript-audit' })
       const overlay = showModal({
-        title: 'AI 审读 · 全稿（只读）',
+        title: tr('ai.aiReviewWholeManuscriptRead'),
         width: 900,
         content: body,
         footer: [
-          h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '知道了'),
+          h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, tr('modal.gotIt')),
           h('button', {
             class: 'wd-btn wd-btn-primary', type: 'button', dataset: { msAction: 'recheck' },
             onClick: () => { if (S.transient.manuscriptAuditModal && S.transient.manuscriptAuditModal.loading) return; executeManuscriptAudit() },
-          }, ic('refresh', 13), '重新检查'),
+          }, ic('refresh', 13), tr('review.checkAgain')),
         ],
         onClose: () => { S.transient.manuscriptAuditModal = null; S.transient.manuscriptAuditBodyEl = null },
       })
@@ -175,10 +175,10 @@
 
     function manuscriptCategoryLabel(cat) {
       const map = {
-        cohesion: '章节衔接', duplication: '重复与矛盾', terminology: '术语与人名统一',
-        planning: '规划完成度', citation: '引用与文献', structure: '结构完整性',
+        cohesion: tr('ai.sectionTransitions'), duplication: tr('ai.repetitionContradictions'), terminology: tr('ai.terminologyNameConsistency'),
+        planning: tr('ai.planCompleteness'), citation: tr('ai.citationsReferences'), structure: tr('ai.structureLength'),
       }
-      return map[cat] || cat || '问题'
+      return map[cat] || cat || tr('review.issue')
     }
 
     function paintManuscriptAudit() {
@@ -186,15 +186,15 @@
       if (!st || !S.transient.manuscriptAuditBodyEl) return
       if (st.loading && !st.result) {
         S.transient.manuscriptAuditBodyEl.replaceChildren(
-          h('div', { class: 'wd-audit-loading' }, ic('spark', 14), 'AI 正在分章扫描全稿并做跨章一致性检查…'),
-          h('div', { class: 'wd-form-hint' }, '只读检查，不改正文；未改动章节会复用缓存，只扫描有变化的章节。'),
+          h('div', { class: 'wd-audit-loading' }, ic('spark', 14), tr('ai.aiIsScanningManuscriptSection')),
+          h('div', { class: 'wd-form-hint' }, tr('ai.readOnlyCheckBodyUnchanged2')),
         )
         return
       }
       if (st.error) {
         S.transient.manuscriptAuditBodyEl.replaceChildren(
-          h('div', { class: 'wd-audit-err' }, '审读失败：' + st.error),
-          h('div', { class: 'wd-form-hint' }, '正文没有被改动。可以点「重新检查」再试一次，或关闭后继续写作。'),
+          h('div', { class: 'wd-audit-err' }, (tr('ai.reviewFailed') + (st.error))),
+          h('div', { class: 'wd-form-hint' }, tr('ai.bodyWasNotChangedClick')),
         )
         return
       }
@@ -205,22 +205,21 @@
       for (const it of issues) counts[it.category] = (counts[it.category] || 0) + 1
       const cov = r.coverage || {}
       const warnings = Array.isArray(r.warnings) ? r.warnings : []
-      const cacheInfo = (cov.cachedChapters || cov.freshChapters) ? `（本次新扫 ${cov.freshChapters || 0} 章 · 复用缓存 ${cov.cachedChapters || 0} 章${cov.deferredChapters ? ` · 待下次 ${cov.deferredChapters} 章` : ''}）` : ''
+      const cacheInfo = (cov.cachedChapters || cov.freshChapters) ? tr('ai.cacheInfoParen', { fresh: cov.freshChapters || 0, cached: cov.cachedChapters || 0, deferred: cov.deferredChapters ? tr('ai.cacheDeferredParen', { n: cov.deferredChapters }) : '' }) : ''
       const meta = h('div', { class: 'wd-audit-meta' },
-        `已扫描 ${cov.scannedChapters || 0}/${cov.totalChapters || 0} 章${cacheInfo} · 全稿 ${cov.totalWords || 0} 字（扫描 ${cov.scannedWords || 0} 字）· 模型 ${r.modelLabel || r.model || aiModelLabel()}`
-        + (st.loading ? ' · 正在扫描…' : ''),
+        tr('ai.msAuditMetaLine', { scannedChapters: cov.scannedChapters || 0, totalChapters: cov.totalChapters || 0, cacheInfo, totalWords: cov.totalWords || 0, scannedWords: cov.scannedWords || 0, model: r.modelLabel || r.model || aiModelLabel() }) + (st.loading ? tr('ai.scanning') : ''),
       )
       const hint = h('div', { class: 'wd-form-hint' },
-        '只读检查，不改正文；点「定位」跳到原句，「生成修改建议」先预览再写入。',
+        tr('ai.readOnlyCheckBodyUnchanged3'),
       )
       const deferredN = Number(cov.deferredChapters != null ? cov.deferredChapters : cov.skippedChapters) || 0
       const skipNote = deferredN ? h('div', { class: 'wd-form-hint wd-ms-warn wd-ms-deferred', dataset: { msDeferred: String(deferredN) } },
-        `受篇幅预算限制，还有 ${deferredN} 章待下次扫描（仍参与跨章一致性、结构与引用检查）。已扫描的章节已写入缓存，继续时不会重复调用模型。`,
+        tr('ai.deferredBudgetNote', { n: deferredN }),
         h('button', {
           class: 'wd-btn wd-btn-sm wd-ms-continue', type: 'button', dataset: { msAction: 'continue' },
           disabled: !!st.loading,
           onClick: () => { if (!S.transient.manuscriptAuditModal || S.transient.manuscriptAuditModal.loading) return; executeManuscriptAudit() },
-        }, ic('spark', 12), `继续扫描剩余 ${deferredN} 章`),
+        }, ic('spark', 12), tr('ai.continueRemainingSections', { n: deferredN })),
       ) : null
       const warnBlock = warnings.length ? h('div', { class: 'wd-ms-warn' }, warnings.map(w => h('div', null, '· ' + w))) : null
       const filter = st.filter || 'all'
@@ -229,49 +228,49 @@
         dataset: { msFilter: key },
         onClick: () => { if (!S.transient.manuscriptAuditModal) return; S.transient.manuscriptAuditModal.filter = key; paintManuscriptAudit() },
       }, label, h('span', { class: 'wd-ms-filter-n' }, String(n)))
-      const chips = h('div', { class: 'wd-ms-filters', role: 'group', 'aria-label': '按类别筛选审读问题' },
-        chip('all', '全部', issues.length),
+      const chips = h('div', { class: 'wd-ms-filters', role: 'group', 'aria-label': tr('ai.filterReviewIssuesCategory') },
+        chip('all', tr('review.filterAll'), issues.length),
         ...manuscriptCategoryOrder().map(k => chip(k, manuscriptCategoryLabel(k), counts[k] || 0)),
       )
       const shown = filter === 'all' ? issues : issues.filter(i => i.category === filter)
       const head = [meta, hint, skipNote, warnBlock, issues.length ? chips : null].filter(Boolean)
       if (!issues.length) {
-        S.transient.manuscriptAuditBodyEl.replaceChildren(...head, h('div', { class: 'wd-empty' }, '没有发现需要处理的审读问题。AI 检查仅供参考，仍建议通读一遍。'))
+        S.transient.manuscriptAuditBodyEl.replaceChildren(...head, h('div', { class: 'wd-empty' }, tr('ai.noReviewIssuesHandleAI')))
         return
       }
       if (!shown.length) {
-        S.transient.manuscriptAuditBodyEl.replaceChildren(...head, h('div', { class: 'wd-empty' }, `「${manuscriptCategoryLabel(filter)}」类别下没有待处理问题。`))
+        S.transient.manuscriptAuditBodyEl.replaceChildren(...head, h('div', { class: 'wd-empty' }, tr('ai.categoryEmptyFilterHint', { cat: manuscriptCategoryLabel(filter) })))
         return
       }
       const rows = shown.map((issue, i) => {
         const hit = issue.chapterId ? findChapter(S.data.outline || [], issue.chapterId) : null
-        const title = hit ? (hit.node.title || '未命名章节') : (issue.chapterTitle || '')
+        const title = hit ? (hit.node.title || tr('lib.material.untitledSection')) : (issue.chapterTitle || '')
         const rel = issue.relatedChapterId ? findChapter(S.data.outline || [], issue.relatedChapterId) : null
-        const relTitle = rel ? (rel.node.title || '未命名章节') : (issue.relatedChapterTitle || '')
-        let where = '全稿 · 文献池'
+        const relTitle = rel ? (rel.node.title || tr('lib.material.untitledSection')) : (issue.relatedChapterTitle || '')
+        let where = tr('ai.manuscriptReferencePool')
         if (title && relTitle) where = `${title} ↔ ${relTitle}`
         else if (title) where = title
         const canRevise = !!(issue.chapterId && issue.quote)
         return h('div', { class: 'wd-audit-item', dataset: { msCategory: issue.category || '', msChapter: issue.chapterId || '' } },
           h('div', { class: 'wd-audit-item-head' },
-            h('span', { class: 'wd-badge wd-badge-accent' }, issue.categoryLabel || manuscriptCategoryLabel(issue.category)),
+            h('span', { class: 'wd-badge wd-badge-accent' }, manuscriptCategoryLabel(issue.category)),
             h('span', { class: 'wd-audit-idx' }, String(i + 1)),
-            h('span', { class: 'wd-outline-audit-where' }, `位置：${where}`),
+            h('span', { class: 'wd-outline-audit-where' }, tr('ai.locationLine', { where })),
           ),
-          issue.quote ? h('div', { class: 'wd-audit-quote' }, `「${issue.quote}」`) : null,
-          issue.relatedQuote ? h('div', { class: 'wd-audit-quote wd-ms-relquote' }, `相关原句：「${issue.relatedQuote}」`) : null,
-          issue.refKey ? h('div', { class: 'wd-outline-audit-note' }, `文献键：${issue.refKey}`) : null,
+          issue.quote ? h('div', { class: 'wd-audit-quote' }, tr('ai.quoteText', { quote: issue.quote })) : null,
+          issue.relatedQuote ? h('div', { class: 'wd-audit-quote wd-ms-relquote' }, tr('ai.relatedQuoteLine', { quote: issue.relatedQuote })) : null,
+          issue.refKey ? h('div', { class: 'wd-outline-audit-note' }, tr('ai.refKeyLine', { key: issue.refKey })) : null,
           issue.problem ? h('div', { class: 'wd-audit-problem' }, issue.problem) : null,
-          issue.suggestion ? h('div', { class: 'wd-audit-suggestion' }, '建议：' + issue.suggestion) : null,
+          issue.suggestion ? h('div', { class: 'wd-audit-suggestion' }, (tr('ai.suggestion') + (issue.suggestion))) : null,
           (issue.chapterId || canRevise) ? h('div', { class: 'wd-audit-actions' },
             issue.chapterId ? h('button', {
               class: 'wd-btn wd-btn-sm', type: 'button', dataset: { msLocate: issue.chapterId },
               onClick: () => locateManuscriptIssue(issue),
-            }, '定位') : null,
+            }, tr('review.locate')) : null,
             canRevise ? h('button', {
               class: 'wd-btn wd-btn-sm wd-btn-primary', type: 'button', dataset: { msRevise: issue.chapterId },
               onClick: () => applyManuscriptIssueAsRevision(issue),
-            }, ic('spark', 12), '生成修改建议') : null,
+            }, ic('spark', 12), tr('ai.generateSuggestedEdits')) : null,
           ) : null,
         )
       })
@@ -281,7 +280,7 @@
     function locateManuscriptIssue(issue) {
       closeAllModals(true)
       const hit = findChapter(S.data.outline || [], issue.chapterId)
-      if (!hit) { toast('章节已不存在', 'err'); return }
+      if (!hit) { toast(tr('ai.sectionNoLongerExists'), 'err'); return }
       if (S.ui.mode !== 'body') setMode('body')
       const run = () => {
         try {
@@ -296,16 +295,15 @@
     /** 把一条审读问题转成修订请求：只把该原句选段送入预览，作者确认后才会写入。 */
     function applyManuscriptIssueAsRevision(issue) {
       const hit = findChapter(S.data.outline || [], issue.chapterId)
-      if (!hit) { toast('章节已不存在', 'err'); return }
+      if (!hit) { toast(tr('ai.sectionNoLongerExists'), 'err'); return }
       const quote = String(issue.quote || '')
-      if (!quote) { toast('这条问题没有可定位的原句，请先用「定位」进入本章手动修改', 'warn'); return }
+      if (!quote) { toast(tr('ai.thisIssueHasNoLocatable'), 'warn'); return }
       const draft = String(hit.node.draft || '')
       const start = draft.indexOf(quote)
-      if (start < 0) { toast('原句已在正文中变化，无法定位；请重新审读后再试', 'warn'); return }
+      if (start < 0) { toast(tr('ai.originalSentenceChangedBodyCannot2'), 'warn'); return }
       closeAllModals(true)
       if (S.ui.mode !== 'body') setMode('body')
-      const relate = issue.relatedChapterTitle ? `（关联章节：${issue.relatedChapterTitle}）` : ''
-      const instruction = `针对以下全稿审读问题修改这个选段；除问题所指之处，尽量保持原意、事实和原引用标记不变：\n问题：${issue.problem || '按审读建议改进'}${relate}\n修改建议：${issue.suggestion || '在不改变原意与引用标记的前提下改进表达'}`
+      const instruction = buildManuscriptAuditRevisionInstruction(issue)
       setTimeout(() => {
         try {
           bodyJumpTo(issue.chapterId)
@@ -323,15 +321,15 @@
 
     function noteTitleOf(noteId) {
       const n = (S.data.notes || []).find(x => x.id === noteId)
-      return (n && n.title) || '未命名笔记'
+      return (n && n.title) || tr('outline.untitledNote')
     }
 
     function runNoteLinkSuggest(noteId) {
       if (!S.data.project || !requireModel()) return
       const note = (S.data.notes || []).find(n => n.id === noteId)
-      if (!note) { toast('这条笔记不存在或尚未保存', 'err'); return }
-      if (!String(note.content || '').trim()) { toast('这条笔记还没有内容，无法判断适合挂到哪一章', 'warn'); return }
-      if (!flattenOutline(S.data.outline || []).length) { toast('项目还没有章节大纲：先到 ② 大纲里建立章节', 'warn'); return }
+      if (!note) { toast(tr('ai.thisNoteDoesNotExist'), 'err'); return }
+      if (!String(note.content || '').trim()) { toast(tr('ai.thisNoteHasNoContent'), 'warn'); return }
+      if (!flattenOutline(S.data.outline || []).length) { toast(tr('ai.projectHasNoOutlineYet'), 'warn'); return }
       closeAiPopover()
       const st = { noteId, loading: true, error: '', result: null, selected: new Set(), busy: false }
       S.transient.noteLinkModal = st
@@ -339,18 +337,18 @@
       const confirmBtn = h('button', {
         class: 'wd-btn wd-btn-primary', type: 'button', dataset: { linkConfirm: '1' }, disabled: true,
         onClick: () => applyNoteLinkSuggestions(),
-      }, '确认挂接')
+      }, tr('ai.confirmLink'))
       S.transient.noteLinkConfirmBtn = confirmBtn
       const overlay = showModal({
-        title: '建议挂到… · ' + (note.title || '未命名笔记'),
+        title: tr('ai.suggestLinkingNoteTitle', { title: note.title || tr('outline.untitledNote') }),
         width: 720,
         content: body,
         footer: [
-          h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '知道了'),
+          h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, tr('modal.gotIt')),
           h('button', {
             class: 'wd-btn', type: 'button',
             onClick: () => { if (S.transient.noteLinkModal && S.transient.noteLinkModal.loading) return; executeNoteLinkSuggest(st.noteId) },
-          }, ic('refresh', 13), '重新建议'),
+          }, ic('refresh', 13), tr('ai.suggestAgain')),
           confirmBtn,
         ],
         onClose: () => { S.transient.noteLinkModal = null; S.transient.noteLinkBodyEl = null; S.transient.noteLinkConfirmBtn = null; st.selected = new Set() },
@@ -398,7 +396,7 @@
       const n = S.transient.noteLinkModal.selected ? S.transient.noteLinkModal.selected.size : 0
       const busy = !!(S.transient.noteLinkModal.busy || S.transient.noteLinkModal.loading || S.transient.noteLinkModal.error)
       S.transient.noteLinkConfirmBtn.disabled = busy || n === 0
-      S.transient.noteLinkConfirmBtn.textContent = S.transient.noteLinkModal.busy ? '挂接中…' : (n ? `确认挂到 ${n} 个章节` : '确认挂接')
+      S.transient.noteLinkConfirmBtn.textContent = (S.transient.noteLinkModal.busy ? (tr('ai.linking')) : ((n ? tr('ai.confirmLinkToN', { n }) : tr('ai.confirmLink'))))
     }
 
     function paintNoteLinkModal() {
@@ -406,16 +404,16 @@
       if (!st || !S.transient.noteLinkBodyEl) return
       if (st.loading) {
         S.transient.noteLinkBodyEl.replaceChildren(
-          h('div', { class: 'wd-audit-loading' }, ic('spark', 14), `AI 正在阅读「${noteTitleOf(st.noteId)}」并对照大纲判断适合挂到哪一章…`),
-          h('div', { class: 'wd-form-hint' }, '只读建议，不会改动任何章节关联。'),
+          h('div', { class: 'wd-audit-loading' }, ic('spark', 14), tr('ai.noteLinkReadingLoading', { title: noteTitleOf(st.noteId) })),
+          h('div', { class: 'wd-form-hint' }, tr('ai.readOnlySuggestionsNoSection')),
         )
         updateNoteLinkConfirmState()
         return
       }
       if (st.error) {
         S.transient.noteLinkBodyEl.replaceChildren(
-          h('div', { class: 'wd-audit-err' }, '生成建议失败：' + st.error),
-          h('div', { class: 'wd-form-hint' }, '笔记和章节关联都没有被改动。可以点「重新建议」再试。'),
+          h('div', { class: 'wd-audit-err' }, (tr('ai.failedGenerateSuggestions') + (st.error))),
+          h('div', { class: 'wd-form-hint' }, tr('ai.notesSectionLinksAreUnchanged')),
         )
         updateNoteLinkConfirmState()
         return
@@ -424,25 +422,25 @@
       const suggestions = Array.isArray(r.suggestions) ? r.suggestions : []
       const linked = (Array.isArray(r.currentChapterIds) ? r.currentChapterIds : []).map(id => {
         const hit = findChapter(S.data.outline || [], id)
-        return hit ? (hit.node.title || '未命名章节') : id
+        return hit ? (hit.node.title || tr('lib.material.untitledSection')) : id
       })
       const meta = h('div', { class: 'wd-audit-meta' },
-        `笔记「${r.noteTitle || noteTitleOf(st.noteId)}」 · 大纲 ${(r.context && r.context.chapters) || flattenOutline(S.data.outline || []).length} 节 · 模型 ${r.modelLabel || r.model || aiModelLabel()}`,
+        tr('ai.noteLinkMetaLine', { title: r.noteTitle || noteTitleOf(st.noteId), chapters: (r.context && r.context.chapters) || flattenOutline(S.data.outline || []).length, model: r.modelLabel || r.model || aiModelLabel() }),
       )
-      const current = h('div', { class: 'wd-form-hint' }, linked.length ? `目前挂在：${linked.join('、')}` : '目前还没有挂到任何章节')
-      const hint = h('div', { class: 'wd-form-hint' }, 'AI 只提出候选章节；确认后追加关联，不改正文，应用前自动备份。')
+      const current = h('div', { class: 'wd-form-hint' }, (linked.length ? tr('ai.currentlyLinkedToLine', { titles: linked.join(tr('lib.ref.listSep')) }) : tr('ai.notLinkedAnySectionYet')))
+      const hint = h('div', { class: 'wd-form-hint' }, tr('ai.aiOnlySuggestsCandidateSections'))
       if (!suggestions.length) {
         S.transient.noteLinkBodyEl.replaceChildren(meta, current, hint,
-          h('div', { class: 'wd-empty' }, linked.length ? '没有发现其它明显适合的新章节。' : '没有明显适合的章节；可补充各章规划，或手动挂接。'))
+          h('div', { class: 'wd-empty' }, linked.length ? tr('ai.noOtherClearlySuitableNew') : tr('ai.noClearlySuitableSectionsAdd')))
         updateNoteLinkConfirmState()
         return
       }
       const rows = suggestions.map(s => {
         const hit = findChapter(S.data.outline || [], s.chapterId)
-        const title = hit ? (hit.node.title || '未命名章节') : (s.chapterTitle || '未命名章节')
+        const title = hit ? (hit.node.title || tr('lib.material.untitledSection')) : (s.chapterTitle || tr('lib.material.untitledSection'))
         const cb = h('input', {
           type: 'checkbox', checked: st.selected.has(s.chapterId), 'data-link-chapter': s.chapterId,
-          'aria-label': `挂到「${title}」`,
+          'aria-label': tr('ai.linkToChapterAria', { title }),
           onChange: e => {
             if (!S.transient.noteLinkModal) return
             if (e.target.checked) S.transient.noteLinkModal.selected.add(s.chapterId)
@@ -454,7 +452,7 @@
           cb,
           h('div', { class: 'wd-link-sug-body' },
             h('div', { class: 'wd-link-sug-title' }, title, hit ? h('span', { class: 'wd-link-sug-path' }, ` · ${s.label || s.path || ''}`) : null),
-            h('div', { class: 'wd-link-sug-reason' }, s.reason || 'AI 认为这条笔记与该章相关'),
+            h('div', { class: 'wd-link-sug-reason' }, s.reason || tr('ai.aiConsidersThisNoteRelevant')),
           ),
         )
       })
@@ -469,7 +467,7 @@
       const r = st.result || {}
       const all = Array.isArray(r.suggestions) ? r.suggestions : []
       const chosen = all.filter(s => s && st.selected.has(s.chapterId))
-      if (!chosen.length) { toast('请先勾选要挂到的章节', 'warn'); return }
+      if (!chosen.length) { toast(tr('ai.selectSectionsLinkFirst'), 'warn'); return }
       if (!S.data.project) return
       st.busy = true
       st.error = ''
@@ -490,7 +488,7 @@
           added.push(s.chapterId)
         }
         if (!added.length) {
-          toast('所选章节已经挂过这条笔记了，无需重复挂接')
+          toast(tr('ai.thisNoteIsAlreadyLinked'))
           if (S.transient.noteLinkModal === st) closeModal(true)
           return
         }
@@ -503,15 +501,15 @@
         }
         if (S.transient.noteLinkModal === st) closeModal(true)
         const opts = snapshotId
-          ? { duration: 9000, action: { label: '撤销', onClick: () => { undoAiApply(snapshotId, null) } } }
+          ? { duration: 9000, action: { label: tr('common.undo'), onClick: () => { undoAiApply(snapshotId, null) } } }
           : {}
-        toast(`已把「${noteTitleOf(st.noteId)}」挂到 ${added.length} 个章节（未改动正文）`, 'ok', opts)
+        toast(tr('ai.linkedNotesToast', { title: noteTitleOf(st.noteId), n: added.length }), 'ok', opts)
       } catch (e) {
         if (S.transient.noteLinkModal === st) {
           st.busy = false
           st.error = (e && e.message) || String(e)
           paintNoteLinkModal()
         }
-        toast('挂接失败：' + ((e && e.message) || String(e)), 'err')
+        toast(tr('ai.linkFailed') + ((e && e.message) || String(e)), 'err')
       }
     }

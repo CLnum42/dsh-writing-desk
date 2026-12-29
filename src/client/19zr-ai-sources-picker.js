@@ -45,7 +45,7 @@
         h('div', { class: 'wd-aw-src-ghead' },
           h('button', {
             class: 'wd-aw-src-gtoggle', type: 'button', 'aria-expanded': open ? 'true' : 'false',
-            title: open ? `收起${g.label}` : `展开${g.label}`, dataset: { awSourceGroupToggle: g.key },
+            title: open ? String(tr('收起{name}', { name: g.label })) : String(tr('展开{name}', { name: g.label })), dataset: { awSourceGroupToggle: g.key },
             onClick: onToggleOpen,
           },
           h('span', { class: 'wd-aw-src-chev' }, open ? '▾' : '▸'),
@@ -55,7 +55,7 @@
             class: 'wd-aw-src-gcheck', type: 'button', role: 'checkbox',
             'aria-checked': gMixed ? 'mixed' : (gOn ? 'true' : 'false'), disabled: !visible.length,
             dataset: { awSourceGroupCheck: g.key },
-            title: gOn ? `取消本组全部笔记（${g.label}）` : `全选本组笔记：${g.label}（当前 ${visible.length} 条）`,
+            title: gOn ? String(tr('取消本组全部笔记（{name}）', { name: g.label })) : String(tr('全选本组笔记：{name}（当前 {n} 条）', { name: g.label, n: visible.length })),
             onClick: e => { if (e && e.stopPropagation) e.stopPropagation(); onToggleItems(visible, !gOn) },
           }, assistantSourceCheckBox(gOn, gMixed))))
       if (open) {
@@ -130,20 +130,22 @@
     /** 输入框里的来源提示按钮（全屏与覆盖层共用）：0 个显示「选择来源」，N 个显示「N 个来源」；只计研究笔记。 */
     function assistantSourcePillNode(session, opts = {}) {
       const info = assistantSourceCount(session)
-      const label = info.count ? `${info.count} 个来源` : '选择来源'
+      const label = info.count ? String(tr('{n} 个来源', { n: info.count })) : String(tr('选择来源'))
+      const writingText = info.writing ? (typeof translateText === 'function' ? translateText(info.writing) : info.writing) : ''
+      const locText = info.loc ? (typeof translateText === 'function' ? translateText(info.loc) : info.loc) : ''
       const bits = []
       if (info.count) {
-        bits.push(`${info.count} 个来源（我的笔记）`, '只读所选来源')
-        if (info.loc) bits.push(`选段 ${info.loc}`)
+        bits.push(String(tr('{n} 个来源（我的笔记）', { n: info.count })), String(tr('只读所选来源')))
+        if (locText) bits.push(String(tr('选段 {loc}', { loc: locText })))
       } else {
-        bits.push('未选来源', info.writing ? `只读写作上下文：${info.writing}` : '未设范围：不读笔记')
+        bits.push(String(tr('未选来源')), writingText ? String(tr('只读写作上下文：{writing}', { writing: writingText })) : String(tr('未设范围：不读笔记')))
       }
-      if (info.writing && info.count) bits.push(`写作上下文：${info.writing}（自动带入，不计入来源）`)
-      if (info.atts) bits.push(`仅这一轮 ${info.atts} 条（不计入来源）`)
-      const title = '来源：' + bits.join(' · ') + '（点击选择 / 调整来源）'
+      if (writingText && info.count) bits.push(String(tr('写作上下文：{writing}（自动带入，不计入来源）', { writing: writingText })))
+      if (info.atts) bits.push(String(tr('仅这一轮 {n} 条（不计入来源）', { n: info.atts })))
+      const title = String(tr('来源：{bits}（点击选择 / 调整来源）', { bits: bits.join(' · ') }))
       return h('button', {
         class: 'wd-aw-scope-chip wd-aw-source-pill' + (info.count ? '' : ' is-empty') + (opts.className ? ' ' + opts.className : ''),
-        type: 'button', title, 'aria-label': `来源：${label}，点击选择来源`, 'aria-haspopup': 'dialog',
+        type: 'button', title, 'aria-label': String(tr('来源：{label}，点击选择来源', { label })), 'aria-haspopup': 'dialog',
         dataset: { awScopeChip: '1', awSourcePill: '1' },
         onClick: e => assistantSourceOpen(session, { anchor: e && e.currentTarget }),
       },
@@ -212,7 +214,7 @@
         const s = liveSession()
         if (!s) { close(); return }
         assistantSourceToggleItems(s, items, wantOn).catch(e => {
-          if (!closed) toast('保存来源失败：' + ((e && e.message) || String(e)), 'err')
+          if (!closed) toast(String(tr('保存来源失败：')) + ((e && e.message) || String(e)), 'err')
         })
       }
       function emptyTextFor(state) {
@@ -229,7 +231,7 @@
         const nSel = visibleAll.filter(c => selected.has(c.key)).length
         const allOn = !onlySel && total > 0 && nSel === total
         const allMixed = !onlySel && nSel > 0 && nSel < total
-        const topLabel = qv ? `全选当前 ${total} 条` : '全选'
+        const topLabel = qv ? String(tr('全选当前 {n} 条', { n: total })) : String(tr('全选'))
         const barNodes = [
           h('button', {
             class: 'wd-aw-src-all' + (allOn ? ' is-on' : '') + (allMixed ? ' is-mixed' : ''), type: 'button',
@@ -237,7 +239,7 @@
             disabled: !total || onlySel, dataset: { awSourceAll: '1' }, title: onlySel ? '只看已选时不能全选' : (allOn ? '取消全选当前列表' : '全选当前列表中的来源'),
             onClick: () => enqueueToggle(visibleAll, !allOn),
           }, assistantSourceCheckBox(allOn, allMixed), h('span', null, topLabel)),
-          h('span', { class: 'wd-aw-src-sum', dataset: { awSourceSum: '1' } }, `已选 ${info.count} 个来源`),
+          h('span', { class: 'wd-aw-src-sum', dataset: { awSourceSum: '1' } }, String(tr('已选 {n} 个来源', { n: info.count }))),
           h('button', {
             class: 'wd-aw-src-act' + (onlySel ? ' is-on' : ''), type: 'button', dataset: { awSourceOnlySelected: '1' },
             title: onlySel ? '显示全部来源' : '只看已经勾选的来源', onClick: () => { onlySel = !onlySel; paint() },
@@ -263,16 +265,17 @@
         if (!bodyNodes.length) bodyNodes.push(h('div', { class: 'wd-aw-src-empty is-all', dataset: { awSourceEmpty: 'all' } }, emptyTextFor(state)))
         body.replaceChildren(...bodyNodes)
 
-        const footSum = info.count ? `已选 ${info.count} 个来源` : '尚未选择来源'
-        const footHint = info.count ? `只读已勾选来源 · 写作正文${info.writingOn ? '已带入' : '已隔离'} · 网页搜索${info.webSearch ? '开' : '关'}`
-          : (info.writing ? `未选来源：不读笔记；仅写作正文（${info.writing}）` : '未选来源：不读笔记，也不会按问题检索全项目')
+        const footSum = info.count ? String(tr('已选 {n} 个来源', { n: info.count })) : String(tr('尚未选择来源'))
+        const footHint = info.count ? String(tr('只读已勾选来源 · 写作正文{writing} · 网页搜索{web}', { writing: String(tr(info.writingOn ? '已带入' : '已隔离')), web: String(tr(info.webSearch ? '开' : '关')) }))
+          : (info.writing ? String(tr('未选来源：不读笔记；仅写作正文（{writing}）', { writing: info.writing })) : String(tr('未选来源：不读笔记，也不会按问题检索全项目')))
         foot.replaceChildren(
           h('span', { class: 'wd-aw-src-footsum', dataset: { awSourceFootSum: '1' } }, footSum),
           h('span', { class: 'wd-aw-src-foothint' }, footHint),
           h('button', {
             class: 'wd-btn wd-btn-sm wd-btn-primary', type: 'button', dataset: { awSourceDone: '1' },
-            title: '关闭来源面板（已选来源已保存）', onClick: close,
-          }, '完成'))
+            title: String(tr('关闭来源面板（已选来源已保存）')), onClick: close,
+          }, String(tr('完成'))))
+        try { applyI18nDom(bar); applyI18nDom(body); applyI18nDom(foot) } catch { /* ignore */ }
       }
 
       searchIn = h('input', {

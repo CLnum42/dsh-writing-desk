@@ -27,10 +27,10 @@
 
     /** 保存状态文案（顶栏保存状态共用）。 */
     function saveStateLabel() {
-      return S.transient.saveState === 'saving' ? '保存中…' : S.transient.saveState === 'error' ? '保存失败' : `已保存 ${fmtTime(S.transient.lastSavedAt)}`
+      return S.transient.saveState === 'saving' ? tr('shell.saveSaving') : S.transient.saveState === 'error' ? tr('shell.saveError') : tr('shell.savedLabel', { time: fmtTime(S.transient.lastSavedAt) })
     }
     function saveStateTip() {
-      return S.transient.saveState === 'saving' ? '正在自动保存…' : S.transient.saveState === 'error' ? '保存失败' : `已自动保存 ${fmtTime(S.transient.lastSavedAt)}`
+      return S.transient.saveState === 'saving' ? tr('shell.saveTipSaving') : S.transient.saveState === 'error' ? tr('shell.saveError') : tr('shell.saveTipSaved', { time: fmtTime(S.transient.lastSavedAt) })
     }
     /** 保存状态点：四段流程统一放在顶栏，不再随视图挪到底栏。compact = 只留圆点（时间在悬停提示里）。 */
     function renderSaveDot(opts = {}) {

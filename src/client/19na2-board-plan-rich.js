@@ -4,7 +4,7 @@ function boardPlanOpenCitationLink(attrs, context, event, fallbackEl) {
   const keys = splitCiteKeys(raw)
   const refs = S.data.refs || []
   const valid = keys.filter(k => k && refs.some(r => r && String(r.key) === k))
-  if (!valid.length) { toast(`文献池里找不到这篇文献（${keys.join('、') || '空键'}）`, 'warn'); return }
+  if (!valid.length) { toast(tr('lib.material.referenceNotFoundReferencePool', { keys: (keys.join(tr('lib.ref.listSep')) || tr('lib.material.emptyKey')) }), 'warn'); return }
   if (context === 'material') {
     // ③ 章节右栏「大纲规划」：与笔记 / 批注 / 对话链接同层级——先就地弹只读参考浮层，
     // 不再整窗弹「文献详情」；点浮层里的「打开详情」才落到文献详情弹窗（与正文其他地方一致）。
@@ -76,10 +76,10 @@ function boardPlanRichSection(sec, opts) {
     sec.number ? h('span', { class: 'wd-plan-sec-no' }, sec.number) : null,
     h('h3', { class: 'wd-plan-sec-title' }, sec.title),
     showActs ? h('span', { class: 'wd-plan-sec-head-acts' },
-      h('span', { class: 'wd-plan-sec-note-n' }, noteCount ? tr('{n} 条笔记', { n: noteCount }) : ''),
+      h('span', { class: 'wd-plan-sec-note-n' }, noteCount ? tr('board.notes', { n: noteCount }) : ''),
       h('button', {
         class: 'wd-iconbtn wd-plan-addbtn', type: 'button', disabled: projectIsArchived(),
-        title: projectIsArchived() ? '项目已归档，当前为只读；取消归档后才能插入笔记链接' : '给这一节插入笔记链接', 'aria-label': '给这一节插入笔记链接',
+        title: projectIsArchived() ? tr('board.projectIsArchivedReadOnly2') : tr('board.addNoteLink'), 'aria-label': tr('board.addNoteLink'),
         onClick: e => { e.stopPropagation(); openLinksModal('note', nodeKey, { planMode: true, onApplied: res => boardPlanApplyPickerResult(nodeKey, res) }) },
       }, ic('plus', 12)),
     ) : null,

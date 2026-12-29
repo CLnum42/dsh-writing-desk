@@ -21,7 +21,7 @@
       const d = new Date(t)
       if (Number.isNaN(d.getTime())) return ''
       const p = n => String(n).padStart(2, '0')
-      return tr('数据截至 {time}', { time: `${p(d.getHours())}:${p(d.getMinutes())}` })
+      return tr('home.wcAtLabel', { time: `${p(d.getHours())}:${p(d.getMinutes())}` })
     }
 
     function homeWcFmt(n) {
@@ -34,7 +34,7 @@
       if (isEnglish()) {
         return `${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][Number(m[2]) - 1]} ${Number(m[3])}, ${m[1]}`
       }
-      return `${m[1]} 年 ${Number(m[2])} 月 ${Number(m[3])} 日`
+      return tr('home.wcDateYmd', { year: m[1], month: Number(m[2]), day: Number(m[3]) })
     }
 
     async function loadHomeWritingActivity(force) {
@@ -47,7 +47,7 @@
         S.cache.writingActivityError = ''
         S.cache.writingActivityAt = Date.now()
       } catch (e) {
-        if (!S.cache.writingActivity) { S.cache.writingActivityError = (e && e.message) || '读取写作记录失败'; S.cache.writingActivityAt = 0 }
+        if (!S.cache.writingActivity) { S.cache.writingActivityError = (e && e.message) || tr('home.wcReadFailed'); S.cache.writingActivityAt = 0 }
       }
       S.transient.homeWcPending = false
       repaintHomeWritingCalendar()
@@ -86,11 +86,11 @@
       const data = S.cache.writingActivity
       const pid = S.ui.writingCalendarProject || 'all'
       if (!data) {
-        return h('section', { class: 'wd-wc-card is-loading', dataset: { writingCalendar: '1' }, 'aria-label': tr('写作记录') },
+        return h('section', { class: 'wd-wc-card is-loading', dataset: { writingCalendar: '1' }, 'aria-label': tr('home.wcTitle') },
           h('div', { class: 'wd-wc-head' },
-            h('div', { class: 'wd-wc-title-wrap' }, h('div', { class: 'wd-wc-title' }, tr('写作记录')), h('div', { class: 'wd-wc-sub' }, tr('每天写下的字数'))),
+            h('div', { class: 'wd-wc-title-wrap' }, h('div', { class: 'wd-wc-title' }, tr('home.wcTitle')), h('div', { class: 'wd-wc-sub' }, tr('home.wcSubtitle'))),
           ),
-          h('div', { class: 'wd-wc-loading', dataset: { wcLoading: '1' } }, S.cache.writingActivityError || tr('正在读取写作记录…')),
+          h('div', { class: 'wd-wc-loading', dataset: { wcLoading: '1' } }, S.cache.writingActivityError || tr('home.wcLoading')),
         )
       }
       const projects = Array.isArray(data.projects) ? data.projects : []
@@ -126,7 +126,7 @@
           if (w === 0) { lastMonth = mon; continue }
           // 只有与本周有实际重叠的月份才标（避免第一列标出上上个月）
           const en = isEnglish()
-          const label = en ? ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][Number(mon) - 1] : `${mon} 月`
+          const label = en ? ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][Number(mon) - 1] : tr('home.wcMonthNum', { m: mon })
           months.push(h('span', { class: 'wd-wc-month', style: { gridColumn: String(w + 1) } }, label))
           lastMonth = mon
         }
@@ -136,17 +136,17 @@
         h('div', { class: 'wd-wc-body' },
           h('div', { class: 'wd-wc-weekdays', 'aria-hidden': 'true' },
             [0, 1, 2, 3, 4, 5, 6].map(d => h('span', { class: 'wd-wc-wd' + (d === 0 || d === 2 || d === 4 ? ' is-shown' : '') },
-              isEnglish() ? (d === 0 ? 'M' : d === 2 ? 'W' : d === 4 ? 'F' : '') : (d === 0 ? '一' : d === 2 ? '三' : d === 4 ? '五' : ''))),
+              d === 0 ? tr('home.wcWd0') : d === 2 ? tr('home.wcWd2') : d === 4 ? tr('home.wcWd4') : '')),
           ),
           h('div', { class: 'wd-wc-gridwrap' },
             h('div', { class: 'wd-wc-months', 'aria-hidden': 'true' }, ...months),
-            h('div', { class: 'wd-wc-grid', role: 'grid', 'aria-label': tr('写作记录日历：近 53 周每天写下的字数'), dataset: { wcGrid: '1' } },
+            h('div', { class: 'wd-wc-grid', role: 'grid', 'aria-label': tr('home.wcGridAria'), dataset: { wcGrid: '1' } },
               ...cells.map(c => {
                 if (!c.inRange) {
-                  return h('span', { class: 'wd-wc-cell is-out' + (c.isToday ? ' is-today' : ''), 'aria-hidden': 'true', title: c.isFuture ? tr('{date}（还没到）', { date: c.key }) : '' }, '')
+                  return h('span', { class: 'wd-wc-cell is-out' + (c.isToday ? ' is-today' : ''), 'aria-hidden': 'true', title: c.isFuture ? tr('home.wcDateUpcoming', { date: c.key }) : '' }, '')
                 }
                 const words = homeWcDayAdded(viewActivity[c.key], 'all')
-                const title = words > 0 ? tr('{date} · 新增 {words} 字', { date: homeWcDateTitle(c.key), words: homeWcFmt(words) }) : tr('{date} · 没有写作记录', { date: homeWcDateTitle(c.key) })
+                const title = words > 0 ? tr('home.wcDateAdded', { date: homeWcDateTitle(c.key), words }) : tr('home.wcDateNone', { date: homeWcDateTitle(c.key) })
                 return h('button', {
                   class: 'wd-wc-cell lv' + c.level + (c.isToday ? ' is-today' : '') + (selKey === c.key ? ' is-sel' : ''),
                   type: 'button', role: 'gridcell',
@@ -163,9 +163,9 @@
         ),
       )
 
-      const projectSel = h('select', { class: 'wd-input wd-select wd-select-sm wd-wc-proj', dataset: { wcProject: '1' }, title: '按项目筛选写作记录', 'aria-label': '按项目筛选写作记录' },
-        h('option', { value: 'all' }, data.totals ? tr('{name}（{words} 字）', { name: tr('全部项目'), words: homeWcFmt(data.totals.added) }) : tr('全部项目')),
-        ...projects.map(p => h('option', { value: p.id }, tr('{name} · {words} 字', { name: p.name + (p.archived ? tr('（已归档）') : ''), words: homeWcFmt(p.added) }))),
+      const projectSel = h('select', { class: 'wd-input wd-select wd-select-sm wd-wc-proj', dataset: { wcProject: '1' }, title: tr('home.wcFilterLabel'), 'aria-label': tr('home.wcFilterLabel') },
+        h('option', { value: 'all' }, data.totals ? tr('home.allProjectsWithWords', { words: Number(data.totals.added) || 0 }) : tr('home.allProjects')),
+        ...projects.map(p => h('option', { value: p.id }, tr('home.projectWithWords', { name: p.name + (p.archived ? tr('home.archivedInline') : ''), words: Math.max(0, Number(p.added) || 0) }))),
       )
       projectSel.value = curPid
       projectSel.addEventListener('change', () => {
@@ -174,12 +174,12 @@
         repaintHomeWritingCalendar()
       })
 
-      const legend = h('div', { class: 'wd-wc-legend', 'aria-label': tr('色阶图例：每天写下的字数') },
-        h('span', { class: 'wd-wc-legend-l' }, tr('少')),
+      const legend = h('div', { class: 'wd-wc-legend', 'aria-label': tr('home.wcHeatLegendAria') },
+        h('span', { class: 'wd-wc-legend-l' }, tr('home.wcLess')),
         ...[0, 1, 2, 3, 4].map(l => h('span', { class: 'wd-wc-cell wd-wc-legend-cell lv' + l, title: (WRITING_HEAT_LEVELS[l] && WRITING_HEAT_LEVELS[l].label) || '' }, '')),
-        h('span', { class: 'wd-wc-legend-r' }, tr('多')),
+        h('span', { class: 'wd-wc-legend-r' }, tr('home.wcMore')),
         h('span', { class: 'wd-wc-legend-sep', 'aria-hidden': 'true' }, '·'),
-        h('span', { class: 'wd-wc-legend-note' }, tr('1–199 / 200–499 / 500–999 / 1000+ 字')),
+        h('span', { class: 'wd-wc-legend-note' }, tr('home.wcHeatScale')),
       )
 
       let detail = null
@@ -197,39 +197,39 @@
         } else {
           const p = projects.find(x => x.id === curPid)
           const a = homeWcDayAdded(day, curPid)
-          if (a > 0) breakdown.push({ id: curPid, name: p ? p.name : '当前项目', added: a, archived: p && p.archived })
+          if (a > 0) breakdown.push({ id: curPid, name: p ? p.name : tr('home.wcCurrentProject'), added: a, archived: p && p.archived })
         }
         const total = homeWcDayAdded(day, allProj ? 'all' : curPid)
-        detail = h('div', { class: 'wd-wc-detail', dataset: { wcDetail: selKey }, role: 'region', 'aria-label': homeWcDateTitle(selKey) + '写作明细' },
+        detail = h('div', { class: 'wd-wc-detail', dataset: { wcDetail: selKey }, role: 'region', 'aria-label': tr('home.wcDetailAria', { date: homeWcDateTitle(selKey) }) },
           h('div', { class: 'wd-wc-detail-head' },
             h('div', { class: 'wd-wc-detail-date' }, homeWcDateTitle(selKey)),
-            h('div', { class: 'wd-wc-detail-total' }, total > 0 ? tr('写下 {words} 字', { words: homeWcFmt(total) }) : tr('这一天没有写作记录')),
+            h('div', { class: 'wd-wc-detail-total' }, total > 0 ? tr('home.wcWroteWords', { words: total }) : tr('home.wcNoRecordDay')),
             h('span', { class: 'grow' }),
-            h('button', { class: 'wd-linkbtn', type: 'button', dataset: { wcDetailClose: '1' }, title: tr('收起当天明细'), onClick: () => { S.ui.writingCalendarDay = ''; repaintHomeWritingCalendar() } }, tr('收起')),
+            h('button', { class: 'wd-linkbtn', type: 'button', dataset: { wcDetailClose: '1' }, title: tr('home.wcCollapseDay'), onClick: () => { S.ui.writingCalendarDay = ''; repaintHomeWritingCalendar() } }, tr('home.wcCollapse')),
           ),
           detailRows(detail, breakdown, allProj, projects, curPid),
         )
       }
 
-      const scopeName = curPid === 'all' ? tr('全部项目 · 近一年') : tr('{name} · 近一年', { name: (projects.find(p => p.id === curPid) || {}).name || curPid })
+      const scopeName = curPid === 'all' ? tr('home.wcScopeAll') : tr('home.wcScopeOne', { name: (projects.find(p => p.id === curPid) || {}).name || curPid })
       const atLabel = homeWcAtLabel(S.cache.writingActivityAt)
-      return h('section', { class: 'wd-wc-card', dataset: { writingCalendar: '1' }, 'aria-label': tr('写作记录') },
+      return h('section', { class: 'wd-wc-card', dataset: { writingCalendar: '1' }, 'aria-label': tr('home.wcTitle') },
         h('div', { class: 'wd-wc-head' },
           h('div', { class: 'wd-wc-title-wrap' },
             h('div', { class: 'wd-wc-title-row' },
-              h('div', { class: 'wd-wc-title' }, tr('写作记录')),
+              h('div', { class: 'wd-wc-title' }, tr('home.wcTitle')),
               h('span', { class: 'wd-wc-scope', dataset: { wcScope: '1' } }, scopeName),
-              h('div', { class: 'wd-wc-sum', dataset: { wcSummary: '1' } }, tr('近一年写下 {added} 字 · 活跃 {days} 天', { added: homeWcFmt(totalAdded), days: activeDays })),
+              h('div', { class: 'wd-wc-sum', dataset: { wcSummary: '1' } }, tr('home.wcYearSummary', { added: totalAdded, days: activeDays })),
             ),
-            h('div', { class: 'wd-wc-sub' }, tr('每一天写下的字数，颜色越深写得越多；点任意一天看当天明细。'),
+            h('div', { class: 'wd-wc-sub' }, tr('home.wcSubHint'),
               atLabel ? h('span', { class: 'wd-wc-at', dataset: { wcAt: '1' } }, ' · ' + atLabel) : null),
           ),
           h('div', { class: 'wd-wc-tools' },
             projectSel,
-            h('button', { class: 'wd-iconbtn wd-wc-refresh', type: 'button', title: tr('刷新写作记录'), 'aria-label': tr('刷新写作记录'), dataset: { wcRefresh: '1' }, onClick: () => { void loadHomeWritingActivity(true) } }, ic('refresh', 13)),
+            h('button', { class: 'wd-iconbtn wd-wc-refresh', type: 'button', title: tr('home.wcRefresh'), 'aria-label': tr('home.wcRefresh'), dataset: { wcRefresh: '1' }, onClick: () => { void loadHomeWritingActivity(true) } }, ic('refresh', 13)),
           ),
         ),
-        projects.length ? grid : h('div', { class: 'wd-wc-empty', dataset: { wcEmpty: '1' } }, tr('还没有写作记录。开始写作后，每天写下的字数会安静地出现在这里。')),
+        projects.length ? grid : h('div', { class: 'wd-wc-empty', dataset: { wcEmpty: '1' } }, tr('home.wcEmpty')),
         projects.length ? h('div', { class: 'wd-wc-foot' }, legend) : null,
         detail,
       )
@@ -240,12 +240,12 @@
       if (breakdown.length) {
         for (const b of breakdown) {
           kids.push(h('div', { class: 'wd-wc-detail-row', dataset: { wcDetailRow: b.id } },
-            h('span', { class: 'wd-wc-detail-name' }, b.name + (b.archived ? tr('（已归档）') : '')),
-            h('span', { class: 'wd-wc-detail-words' }, tr('+{words} 字', { words: homeWcFmt(b.added) })),
+            h('span', { class: 'wd-wc-detail-name' }, b.name + (b.archived ? tr('home.archivedInline') : '')),
+            h('span', { class: 'wd-wc-detail-words' }, tr('home.wcPlusWords', { words: b.added })),
           ))
         }
       } else {
-        kids.push(h('div', { class: 'wd-wc-detail-empty' }, allProj ? tr('这一天所有项目都没有写入记录。') : tr('这一天这个项目没有写入记录。')))
+        kids.push(h('div', { class: 'wd-wc-detail-empty' }, allProj ? tr('home.wcDayAllNone') : tr('home.wcDayOneNone')))
       }
       return h('div', { class: 'wd-wc-detail-list' }, ...kids)
     }

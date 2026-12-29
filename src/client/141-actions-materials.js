@@ -1,6 +1,6 @@
     async function removeNotesByIds(ids) {
       if (!S.data.project) return { done: 0, failed: 0, lastError: '' }
-      if (!(await flushSave())) return { done: 0, failed: ids.length, lastError: '当前大纲尚未保存成功，请先处理保存问题' }
+      if (!(await flushSave())) return { done: 0, failed: ids.length, lastError: tr('lib.material.outlineHasNotBeenSaved') }
       let done = 0
       let failed = 0
       let lastError = ''
@@ -26,16 +26,15 @@
       const isNote = kind === 'note'
       const ids = [...(isNote ? S.transient.noteSel : S.transient.fileSel)]
       if (!ids.length) return
-      const label = isNote ? '笔记' : '资料'
-      const ok = await confirmDialog({ title: `删除${label}`, message: `确定删除选中的 ${ids.length} 条${label}吗？关联它们的章节会自动解除关联。`, confirmText: '删除', danger: true })
+      const ok = await confirmDialog({ title: (isNote ? tr('lib.material.deleteNotesTitle') : tr('lib.material.deleteFilesTitle')), message: (isNote ? tr('lib.material.confirmDeleteNotesMsg', { n: ids.length }) : tr('lib.material.confirmDeleteFilesMsg', { n: ids.length })), confirmText: tr('lib.material.delete'), danger: true })
       if (!ok) return
       if (isNote) {
         const r = await removeNotesByIds(ids)
-        if (r.failed) toast(`已删除 ${r.done} 条，${r.failed} 条失败（${r.lastError}）`, 'warn')
-        else toast(`已删除 ${r.done} 条笔记（原数据已备份到项目 .trash 目录）`)
+        if (r.failed) toast(tr('lib.material.deletedFailedSummary', { done: r.done, failed: r.failed, err: r.lastError }), 'warn')
+        else toast(tr('lib.material.deletedNotesTrashBackup', { n: r.done }))
         return
       }
-      if (!(await flushSave())) { toast('当前大纲尚未保存成功，请先处理保存问题', 'err'); return }
+      if (!(await flushSave())) { toast(tr('lib.material.outlineHasNotBeenSaved'), 'err'); return }
       let done = 0
       let failed = 0
       let lastError = ''
@@ -52,8 +51,8 @@
       S.transient.fileSel.clear()
       if (S.transient.matPreview && ids.includes(S.transient.matPreview.id)) S.transient.matPreview = null
       refreshChapterView()
-      if (failed) toast(`已删除 ${done} 条，${failed} 条失败（${lastError}）`, 'warn')
-      else toast(`已删除 ${done} 条资料（原数据已备份到项目 .trash 目录）`)
+      if (failed) toast(tr('lib.material.deletedFailedSummaryDone', { done, failed, err: lastError }), 'warn')
+      else toast(tr('lib.material.deletedFilesTrashBackup', { n: done }))
     }
 
     /** 这条笔记来自可重新导入的来源（Zotero 批注 / 笔记，或资料文件的某个段落）——移出项目后可在「导入」面板重新导入。 */
@@ -73,17 +72,17 @@
       const notes = ids.map(id => S.data.notes.find(n => n.id === id)).filter(Boolean)
       const pool = notes.filter(noteHasSourcePool)
       const skip = notes.length - pool.length
-      if (!pool.length) { toast('选中的都是本地手写笔记，没有可退回的来源', 'warn'); return }
+      if (!pool.length) { toast(tr('lib.material.allSelectedAreLocalHandwritten'), 'warn'); return }
       const ok = await confirmDialog({
-        title: '退回未导入',
-        message: `把选中的 ${pool.length} 条笔记退回未导入？\n\n它们会从项目笔记里移出（章节里的关联一并解除）；Zotero 批注 / 笔记或文件段落以后可在「导入」面板重新导入。${skip ? `\n另有 ${skip} 条本地手写笔记没有可退回的来源，会跳过不动。` : ''}`,
-        confirmText: `退回 ${pool.length} 条`,
+        title: tr('lib.material.returnUnimported'),
+        message: (skip ? tr('lib.material.returnNotesToPoolMsgSkip', { n: pool.length, skip }) : tr('lib.material.returnNotesToPoolMsgPlain', { n: pool.length })),
+        confirmText: (tr('lib.material.returnNBtn', { n: pool.length })),
       })
       if (!ok) return
       const r = await removeNotesByIds(pool.map(n => n.id))
-      if (r.failed && !r.done) { toast(`退回失败：${r.lastError}`, 'err'); return }
-      if (r.failed) toast(`已退回 ${r.done} 条，${r.failed} 条失败（${r.lastError}）`, 'warn')
-      else toast(`已把 ${r.done} 条笔记退回未导入${skip ? `（跳过 ${skip} 条本地笔记）` : ''}，以后可在「导入」面板重新导入`)
+      if (r.failed && !r.done) { toast(tr('lib.material.returnFailedErr', { err: r.lastError }), 'err'); return }
+      if (r.failed) toast(tr('lib.material.returnedFailedSummary', { done: r.done, failed: r.failed, err: r.lastError }), 'warn')
+      else toast((skip ? tr('lib.material.returnedNotesSkipLocal', { done: r.done, skip }) : tr('lib.material.returnedNotesPlain', { done: r.done })))
     }
 
 

@@ -1,29 +1,29 @@
     /* ───────────────────────── 设置中心（4 组 13 面板） ───────────────────────── */
 
     function gitSyncMessage(r) {
-      if (!r) return '没有返回同步结果'
-      if (r.skipped) return r.reason || '已跳过本次同步'
+      if (!r) return tr('settings.noSyncResultReturned')
+      if (r.skipped) return r.reason || tr('settings.skippedThisSync')
       if (r.ok) {
-        if (r.committed && r.pushed) return `已提交 ${r.commit || ''} 并推送到 GitHub`
-        if (r.pushed) return '已推送到 GitHub（没有新的改动需要提交）'
-        if (r.committed) return `已在本地提交 ${r.commit || ''}（自动推送已关闭，未推送到 GitHub）`
-        return '没有新的改动，也无需推送'
+        if (r.committed && r.pushed) return tr('settings.committedPushedGitHub', { commit: (r.commit || '') })
+        if (r.pushed) return tr('settings.pushedGitHubNoNewChanges')
+        if (r.committed) return tr('settings.committedLocallyAutoPushIs', { commit: (r.commit || '') })
+        return tr('settings.noNewChangesNothingPush')
       }
-      const retryTail = r.retryScheduled ? '（已安排自动重试）' : ''
-      if (r.pushError) return '已提交到本地，但推送失败：' + r.pushError + retryTail
-      return '同步失败：' + (r.error || r.pushError || '未知错误') + retryTail
+      const retryTail = r.retryScheduled ? tr('settings.automaticRetryScheduled') : ''
+      if (r.pushError) return tr('settings.committedLocallyButPushFailed') + r.pushError + retryTail
+      return tr('settings.syncFailed') + (r.error || r.pushError || tr('settings.unknownError')) + retryTail
     }
 
     function gitLogLine(entry) {
-      const kindLabel = { commit: '提交', push: entry.ok ? '推送成功' : '推送失败', init: '初始化本地仓库', 'repo-create': '创建私有仓库', error: '同步异常' }[entry.kind] || entry.kind || '记录'
+      const kindLabel = { commit: tr('settings.commit'), push: entry.ok ? tr('settings.pushed') : tr('settings.pushFailed'), init: tr('settings.initializeLocalRepository'), 'repo-create': tr('settings.label66'), error: tr('settings.syncError') }[entry.kind] || entry.kind || tr('settings.record')
       const main = entry.kind === 'commit'
-        ? (entry.message || '') + (entry.commit ? `（${entry.commit}）` : '') + (entry.files != null ? ` · ${entry.files} 项改动` : '')
+        ? (entry.message || '') + (entry.commit ? `（${entry.commit}）` : '') + (entry.files != null ? tr('settings.changedItems', { files: (entry.files) }) : '')
         : entry.kind === 'push'
-          ? (entry.ok ? `提交 ${entry.commit || ''} · 分支 ${entry.branch || ''}` : (entry.error || '推送失败'))
+          ? (entry.ok ? tr('settings.commitBranch', { commit: (entry.commit || ''), branch: (entry.branch || '') }) : (entry.error || tr('settings.pushFailed')))
           : entry.kind === 'repo-create'
-            ? `${entry.repo || ''}（私有仓库）`
+            ? tr('settings.privateRepository', { repo: (entry.repo || '') })
             : entry.kind === 'init'
-              ? `分支 ${entry.branch || 'main'}`
+              ? tr('settings.branch', { branch: (entry.branch || 'main') })
               : (entry.error || '')
       return h('div', { class: 'wd-git-logline' },
         h('span', { class: 't' }, fmtTime(entry.at) || ''),
@@ -48,24 +48,24 @@
       style: 'style-profile',
     })
 
-    /** 左侧导航：4 组 13 面板。每项 = [面板 id, 标题]。 */
+    /** 左侧导航：4 组 13 面板。每项 = [面板 id, 标题语义 key]。 */
     const SETTINGS_PANEL_GROUPS = [
-      { id: 'desk', label: '写作台', items: [
-        ['appearance', '外观'],
-        ['writing', '写作习惯'],
-        ['checks', '检查与规范'],
-        ['assistant', '助手'],
-        ['export', '导出'],
+      { id: 'desk', labelKey: 'shell.brand', items: [
+        ['appearance', 'settings.panelAppearance'],
+        ['writing', 'settings.panelWriting'],
+        ['checks', 'settings.panelChecks'],
+        ['assistant', 'shell.assistantLabel'],
+        ['export', 'shell.exportAria'],
       ] },
-      { id: 'project', label: '当前项目', items: [
-        ['project-info', '项目信息'],
-        ['style-profile', '导出格式'],
-        ['terminology', '统一用词'],
-        ['project-ai', 'AI 偏好'],
-        ['embedding', '语义向量库'],
+      { id: 'project', labelKey: 'home.wcCurrentProject', items: [
+        ['project-info', 'settings.panelProjectInfo'],
+        ['style-profile', 'settings.panelExportFormat'],
+        ['terminology', 'settings.panelTerminology'],
+        ['project-ai', 'settings.panelAiPreferences'],
+        ['embedding', 'settings.panelEmbedding'],
       ] },
-      { id: 'data', label: '数据', items: [['backup', '备份与同步']] },
-      { id: 'other', label: '其他', items: [['shortcuts', '快捷键'], ['about', '关于与诊断']] },
+      { id: 'data', labelKey: 'settings.groupData', items: [['backup', 'settings.panelBackupSync']] },
+      { id: 'other', labelKey: 'settings.groupOther', items: [['shortcuts', 'settings.panelShortcuts'], ['about', 'settings.panelAbout']] },
     ]
 
     const SETTINGS_PANEL_LABELS = (() => {
@@ -106,80 +106,80 @@
       'export.openAfter': 'exportOpenAfter',
     }
     const SETTINGS_PROJECT_PANELS = { 'project-info': 1, 'style-profile': 1, terminology: 1, 'project-ai': 1, embedding: 1 }
-    /** 设置搜索索引：面板 + 行标签 / 关键词（小写匹配用中文原串）。 */
+    /** 设置搜索索引：面板 + 行标签语义 key（labelKey）+ 中英关键词（keywords，仅用于搜索匹配不直接渲染）。 */
     const SETTINGS_SEARCH_ENTRIES = [
-      { panel: 'appearance', label: '界面语言', text: '语言 English 中文 界面语言 language', key: 'appearance.language' },
-      { panel: 'appearance', label: '纸色', text: '纸色 纸面主题 宣纸 暖纸 象牙白 竹青 藕荷 古卷 灯下墨 夜读蓝 时段自动 跟随宿主 主题 纸面 深色 浅色 字体' },
-      { panel: 'appearance', label: '界面密度', text: '舒适 紧凑 密度 间距' },
-      { panel: 'appearance', label: '正文首行缩进 2 字符', text: '首行缩进 缩进', key: 'appearance.indent' },
-      { panel: 'appearance', label: '纸纹微噪点', text: '纸纹 噪声 纹理', key: 'appearance.grain' },
-      { panel: 'writing', label: '启动时打开', text: '启动 首页 上次项目', key: 'writing.startup' },
-      { panel: 'writing', label: '自动收起 DSH 侧栏', text: '占满窗口 侧栏 收起 全宽', key: 'writing.shell' },
-      { panel: 'writing', label: '自动保存延迟', text: '自动保存 延迟 保存', key: 'writing.autoSaveDelay' },
-      { panel: 'writing', label: '智能引号', text: '引号 标点 弯引号', key: 'writing.smartQuotes' },
-      { panel: 'writing', label: '新建章节默认目标字数', text: '目标字数 章节 字数', key: 'writing.defaultChapterTarget' },
-      { panel: 'writing', label: '段落聚焦', text: '专注 段落 聚焦 高亮 降噪', key: 'writing.focusParagraph' },
-      { panel: 'writing', label: '未整理不进正文候选', text: '未整理 收件箱 候选 写作 笔记池 规划稿 正文候选', key: 'writing.hideInbox' },
-      { panel: 'checks', label: '默认导出格式预设', text: '导出 格式 预设 默认 Style Profile 模板', key: 'checks.defaultStylePreset' },
-      { panel: 'checks', label: '术语不一致', text: '文字体检 术语 规则', key: 'checks.lintRule.terminology' },
-      { panel: 'checks', label: '中文标点与重复标点', text: '文字体检 标点 规则', key: 'checks.lintRule.punctuation' },
-      { panel: 'checks', label: '常见重复用字', text: '文字体检 用字 重复 规则', key: 'checks.lintRule.typo' },
-      { panel: 'checks', label: '忽略词', text: '文字体检 忽略词 lintIgnoreWords', key: 'checks.ignoreWords' },
-      { panel: 'checks', label: '统一用词', text: '术语 词汇 统一用词 glossary terminology' },
-      { panel: 'assistant', label: '默认模型', text: '助手 AI 模型 默认', key: 'assistant.defaultModel' },
-      { panel: 'assistant', label: '默认学术语气', text: '助手 AI 语气 学术 默认', key: 'assistant.tone' },
-      { panel: 'assistant', label: '默认术语与人名偏好', text: '助手 AI 术语 人名 偏好', key: 'assistant.terminology' },
-      { panel: 'assistant', label: '助手自动读取项目内材料', text: '助手 自动读取 延伸阅读 权限 上下文 隐私', key: 'assistant.autoRead' },
-      { panel: 'assistant', label: 'AI 对话历史随项目保存', text: '对话 历史 保存 隐私', key: 'assistant.retainChats' },
-      { panel: 'assistant', label: '项目级助手工作区', text: '工作区 助手 回退 旧入口', key: 'assistant.workspaceV2' },
-      { panel: 'assistant', label: '本地向量服务', text: '本地 embedding 向量 语义检索 LM Studio Ollama 模型 server', },
-      { panel: 'assistant', label: '本地向量服务地址', text: 'embedding 端点 endpoint 地址 1234 LM Studio', key: 'assistant.embeddingEndpoint' },
-      { panel: 'assistant', label: '向量模型名', text: 'embedding 模型 model 名称', key: 'assistant.embeddingModel' },
-      { panel: 'embedding', label: '语义向量库', text: '向量库 向量化 embedding 语义检索 建库 手动 素材 笔记 状态' },
-      { panel: 'embedding', label: '建立 / 更新向量库', text: '建立 更新 重建 重算 进度 中止' },
-      { panel: 'embedding', label: '删除向量库', text: '删除 清空 移除 向量库' },
-      { panel: 'assistant', label: 'AI 任务记录', text: '任务 记录 模型调用' },
-      { panel: 'export', label: '默认导出格式', text: '导出 word docx markdown md 格式', key: 'export.format' },
-      { panel: 'export', label: '默认导出范围', text: '导出 范围 全稿 当前章节 所选章节', key: 'export.scope' },
-      { panel: 'export', label: '按项目导出格式排版', text: '导出 排版 Word 格式 exportUseProfile', key: 'export.useProfile' },
-      { panel: 'export', label: '自动目录', text: '导出 目录 toc', key: 'export.toc' },
-      { panel: 'export', label: '页脚页码', text: '导出 页码 页脚', key: 'export.pageNumbers' },
-      { panel: 'export', label: '导出后自动打开', text: '导出 打开 自动', key: 'export.openAfter' },
-      { panel: 'export', label: '旧模板', text: '导出 模板 标准 学位论文 投稿稿件' },
-      { panel: 'project-info', label: '题名', text: '题目 项目名称 标题 name' },
-      { panel: 'project-info', label: '副标题', text: 'subtitle' },
-      { panel: 'project-info', label: '作者', text: '作者 author 机构 单位' },
-      { panel: 'project-info', label: '摘要', text: '摘要 abstract 概述' },
-      { panel: 'project-info', label: '关键词', text: '关键词 keywords 主题词' },
-      { panel: 'project-info', label: '基金 / 项目资助', text: '基金 资助 funding' },
-      { panel: 'project-info', label: '计划完成日期', text: '日期 计划 due' },
-      { panel: 'project-info', label: '文体 / 写作类型', text: '文体 类型 docKind' },
-      { panel: 'project-info', label: '全书目标字数', text: '目标字数 target' },
-      { panel: 'project-info', label: '默认引用样式', text: '引用 样式 APA GB/T 7714' },
-      { panel: 'project-info', label: '同步时包含 Zotero 子集合中的文献', text: 'Zotero 子集合 文献', key: 'project-info.includeSubcollections' },
-      { panel: 'project-info', label: '标记为重要项目', text: '重要 置顶', key: 'project-info.important' },
-      { panel: 'project-info', label: '立即同步文献', text: 'Zotero 同步 文献' },
-      { panel: 'project-info', label: '归档项目', text: '归档 只读' },
-      { panel: 'project-info', label: '移到回收站', text: '删除 回收站' },
-      { panel: 'style-profile', label: '导出格式', text: 'Style Profile 导出格式 Word 排版 字体 字号 行距 页边距 引用样式 注释 目录 行号 预设' },
-      { panel: 'terminology', label: '项目统一用词', text: '术语 统一用词 统一术语 误写 变体' },
-      { panel: 'project-ai', label: '项目默认模型', text: 'AI 模型 项目 覆盖', key: 'project-ai.model' },
-      { panel: 'project-ai', label: '长期学术语气', text: 'AI 语气 项目 覆盖' },
-      { panel: 'project-ai', label: '术语与人名偏好', text: 'AI 术语 人名 项目 覆盖' },
-      { panel: 'backup', label: '自动滚动备份', text: '备份 自动 本机', key: 'backup.autoBackup' },
-      { panel: 'backup', label: '手动导出默认包含项目附件原件', text: '导出 项目附件 原件 includeFiles', key: 'backup.includeFiles' },
-      { panel: 'backup', label: '手动导出默认加密备份包', text: '加密 备份 口令 encrypt', key: 'backup.encrypt' },
-      { panel: 'backup', label: '首页显示备份健康提醒', text: '健康 提醒 备份 首页', key: 'backup.healthReminder' },
-      { panel: 'backup', label: '备份保留策略', text: '保留 份数 天数 回收站 超期', key: 'backup.retention' },
-      { panel: 'backup', label: '备份与恢复', text: '备份包 校验 恢复 pre-restore' },
-      { panel: 'backup', label: 'Git / GitHub 云备份', text: 'GitHub git 云备份 私有仓库 推送 同步', key: 'backup.git' },
-      { panel: 'backup', label: '创建私有仓库', text: 'GitHub 仓库 创建' },
-      { panel: 'backup', label: '从 GitHub 覆盖恢复', text: 'GitHub 恢复 覆盖 换机' },
-      { panel: 'shortcuts', label: '快捷键', text: '快捷键 改键 组合键 键盘' },
-      { panel: 'about', label: '关于与诊断', text: '版本 诊断 数据目录' },
-      { panel: 'about', label: '应用设置导入导出', text: '导入 导出 设置 JSON' },
-      { panel: 'about', label: '重置布局偏好', text: '布局 重置 侧栏 宽度' },
-      { panel: 'about', label: '清理缓存', text: '缓存 清理' },
+      { panel: 'appearance', labelKey: 'settings.language', key: 'appearance.language', keywords: '语言 English 中文 界面语言 language' },
+      { panel: 'appearance', labelKey: 'settings.label2', keywords: '纸色 纸面主题 宣纸 暖纸 象牙白 竹青 藕荷 古卷 灯下墨 夜读蓝 时段自动 跟随宿主 主题 纸面 深色 浅色 字体' },
+      { panel: 'appearance', labelKey: 'settings.label3', keywords: '舒适 紧凑 密度 间距' },
+      { panel: 'appearance', labelKey: 'settings.label4', key: 'appearance.indent', keywords: '首行缩进 缩进' },
+      { panel: 'appearance', labelKey: 'settings.label5', key: 'appearance.grain', keywords: '纸纹 噪声 纹理' },
+      { panel: 'writing', labelKey: 'settings.label6', key: 'writing.startup', keywords: '启动 首页 上次项目' },
+      { panel: 'writing', labelKey: 'settings.label7', key: 'writing.shell', keywords: '占满窗口 侧栏 收起 全宽' },
+      { panel: 'writing', labelKey: 'settings.label8', key: 'writing.autoSaveDelay', keywords: '自动保存 延迟 保存' },
+      { panel: 'writing', labelKey: 'settings.label9', key: 'writing.smartQuotes', keywords: '引号 标点 弯引号' },
+      { panel: 'writing', labelKey: 'settings.label10', key: 'writing.defaultChapterTarget', keywords: '目标字数 章节 字数' },
+      { panel: 'writing', labelKey: 'settings.label11', key: 'writing.focusParagraph', keywords: '专注 段落 聚焦 高亮 降噪' },
+      { panel: 'writing', labelKey: 'settings.label12', key: 'writing.hideInbox', keywords: '未整理 收件箱 候选 写作 笔记池 规划稿 正文候选' },
+      { panel: 'checks', labelKey: 'settings.label13', key: 'checks.defaultStylePreset', keywords: '导出 格式 预设 默认 Style Profile 模板' },
+      { panel: 'checks', labelKey: 'settings.label14', key: 'checks.lintRule.terminology', keywords: '文字体检 术语 规则' },
+      { panel: 'checks', labelKey: 'settings.label15', key: 'checks.lintRule.punctuation', keywords: '文字体检 标点 规则' },
+      { panel: 'checks', labelKey: 'settings.label16', key: 'checks.lintRule.typo', keywords: '文字体检 用字 重复 规则' },
+      { panel: 'checks', labelKey: 'settings.label17', key: 'checks.ignoreWords', keywords: '文字体检 忽略词 lintIgnoreWords' },
+      { panel: 'checks', labelKey: 'settings.label18', keywords: '术语 词汇 统一用词 glossary terminology' },
+      { panel: 'assistant', labelKey: 'settings.label19', key: 'assistant.defaultModel', keywords: '助手 AI 模型 默认' },
+      { panel: 'assistant', labelKey: 'settings.label20', key: 'assistant.tone', keywords: '助手 AI 语气 学术 默认' },
+      { panel: 'assistant', labelKey: 'settings.label21', key: 'assistant.terminology', keywords: '助手 AI 术语 人名 偏好' },
+      { panel: 'assistant', labelKey: 'settings.label22', key: 'assistant.autoRead', keywords: '助手 自动读取 延伸阅读 权限 上下文 隐私' },
+      { panel: 'assistant', labelKey: 'settings.label23', key: 'assistant.retainChats', keywords: '对话 历史 保存 隐私' },
+      { panel: 'assistant', labelKey: 'settings.label24', key: 'assistant.workspaceV2', keywords: '工作区 助手 回退 旧入口' },
+      { panel: 'assistant', labelKey: 'settings.label25', keywords: '本地 embedding 向量 语义检索 LM Studio Ollama 模型 server' },
+      { panel: 'assistant', labelKey: 'settings.label26', key: 'assistant.embeddingEndpoint', keywords: 'embedding 端点 endpoint 地址 1234 LM Studio' },
+      { panel: 'assistant', labelKey: 'settings.label27', key: 'assistant.embeddingModel', keywords: 'embedding 模型 model 名称' },
+      { panel: 'embedding', labelKey: 'settings.label28', keywords: '向量库 向量化 embedding 语义检索 建库 手动 素材 笔记 状态' },
+      { panel: 'embedding', labelKey: 'settings.label29', keywords: '建立 更新 重建 重算 进度 中止' },
+      { panel: 'embedding', labelKey: 'settings.label30', keywords: '删除 清空 移除 向量库' },
+      { panel: 'assistant', labelKey: 'settings.label31', keywords: '任务 记录 模型调用' },
+      { panel: 'export', labelKey: 'settings.label32', key: 'export.format', keywords: '导出 word docx markdown md 格式' },
+      { panel: 'export', labelKey: 'settings.label33', key: 'export.scope', keywords: '导出 范围 全稿 当前章节 所选章节' },
+      { panel: 'export', labelKey: 'settings.label34', key: 'export.useProfile', keywords: '导出 排版 Word 格式 exportUseProfile' },
+      { panel: 'export', labelKey: 'settings.label35', key: 'export.toc', keywords: '导出 目录 toc' },
+      { panel: 'export', labelKey: 'settings.label36', key: 'export.pageNumbers', keywords: '导出 页码 页脚' },
+      { panel: 'export', labelKey: 'settings.label37', key: 'export.openAfter', keywords: '导出 打开 自动' },
+      { panel: 'export', labelKey: 'settings.label38', keywords: '导出 模板 标准 学位论文 投稿稿件' },
+      { panel: 'project-info', labelKey: 'settings.label39', keywords: '题目 项目名称 标题 name' },
+      { panel: 'project-info', labelKey: 'settings.label40', keywords: 'subtitle' },
+      { panel: 'project-info', labelKey: 'settings.label41', keywords: '作者 author 机构 单位' },
+      { panel: 'project-info', labelKey: 'settings.label42', keywords: '摘要 abstract 概述' },
+      { panel: 'project-info', labelKey: 'settings.label43', keywords: '关键词 keywords 主题词' },
+      { panel: 'project-info', labelKey: 'settings.label44', keywords: '基金 资助 funding' },
+      { panel: 'project-info', labelKey: 'settings.label45', keywords: '日期 计划 due' },
+      { panel: 'project-info', labelKey: 'settings.label46', keywords: '文体 类型 docKind' },
+      { panel: 'project-info', labelKey: 'settings.label47', keywords: '目标字数 target' },
+      { panel: 'project-info', labelKey: 'settings.label48', keywords: '引用 样式 APA GB/T 7714' },
+      { panel: 'project-info', labelKey: 'settings.label49', key: 'project-info.includeSubcollections', keywords: 'Zotero 子集合 文献' },
+      { panel: 'project-info', labelKey: 'settings.label50', key: 'project-info.important', keywords: '重要 置顶' },
+      { panel: 'project-info', labelKey: 'settings.label51', keywords: 'Zotero 同步 文献' },
+      { panel: 'project-info', labelKey: 'home.archive', keywords: '归档 只读' },
+      { panel: 'project-info', labelKey: 'project.moveToTrashConfirm', keywords: '删除 回收站' },
+      { panel: 'style-profile', labelKey: 'settings.panelExportFormat', keywords: 'Style Profile 导出格式 Word 排版 字体 字号 行距 页边距 引用样式 注释 目录 行号 预设' },
+      { panel: 'terminology', labelKey: 'settings.label55', keywords: '术语 统一用词 统一术语 误写 变体' },
+      { panel: 'project-ai', labelKey: 'settings.label56', key: 'project-ai.model', keywords: 'AI 模型 项目 覆盖' },
+      { panel: 'project-ai', labelKey: 'settings.label57', keywords: 'AI 语气 项目 覆盖' },
+      { panel: 'project-ai', labelKey: 'settings.label58', keywords: 'AI 术语 人名 项目 覆盖' },
+      { panel: 'backup', labelKey: 'settings.label59', key: 'backup.autoBackup', keywords: '备份 自动 本机' },
+      { panel: 'backup', labelKey: 'settings.label60', key: 'backup.includeFiles', keywords: '导出 项目附件 原件 includeFiles' },
+      { panel: 'backup', labelKey: 'settings.label61', key: 'backup.encrypt', keywords: '加密 备份 口令 encrypt' },
+      { panel: 'backup', labelKey: 'settings.label62', key: 'backup.healthReminder', keywords: '健康 提醒 备份 首页' },
+      { panel: 'backup', labelKey: 'settings.label63', key: 'backup.retention', keywords: '保留 份数 天数 回收站 超期' },
+      { panel: 'backup', labelKey: 'home.backupRestore', keywords: '备份包 校验 恢复 pre-restore' },
+      { panel: 'backup', labelKey: 'settings.label65', key: 'backup.git', keywords: 'GitHub git 云备份 私有仓库 推送 同步' },
+      { panel: 'backup', labelKey: 'settings.label66', keywords: 'GitHub 仓库 创建' },
+      { panel: 'backup', labelKey: 'settings.label67', keywords: 'GitHub 恢复 覆盖 换机' },
+      { panel: 'shortcuts', labelKey: 'settings.label68', keywords: '快捷键 改键 组合键 键盘' },
+      { panel: 'about', labelKey: 'settings.panelAbout', keywords: '版本 诊断 数据目录' },
+      { panel: 'about', labelKey: 'settings.label70', keywords: '导入 导出 设置 JSON' },
+      { panel: 'about', labelKey: 'settings.label71', keywords: '布局 重置 侧栏 宽度' },
+      { panel: 'about', labelKey: 'settings.label72', keywords: '缓存 清理' },
     ]
 
 
@@ -197,7 +197,7 @@
           const [gr, dr] = await Promise.allSettled([api('/git/status'), api('/data/status')])
           const git = gr.status === 'fulfilled' ? gr.value : null
           const data = dr.status === 'fulfilled' ? dr.value : null
-          const err = gr.status === 'rejected' ? ((gr.reason && gr.reason.message) || '读取 Git 状态失败') : ''
+          const err = gr.status === 'rejected' ? ((gr.reason && gr.reason.message) || tr('settings.failedReadGitStatus')) : ''
           if (git) { S.cache.settingsGitCache = git; S.cache.settingsGitErrorCache = '' }
           else if (err) S.cache.settingsGitErrorCache = err
           if (data) S.cache.settingsDataCache = data
@@ -246,23 +246,23 @@
       let searchQuery = ''
       let searchInput = null
 
-      const statusEl = h('span', { class: 'wd-set-status', role: 'status', 'aria-live': 'polite' }, tr('所有更改自动保存'))
-      const sideEl = h('div', { class: 'wd-set-side', role: 'navigation', 'aria-label': tr('设置分类') })
+      const statusEl = h('span', { class: 'wd-set-status', role: 'status', 'aria-live': 'polite' }, tr('settings.allChangesAreSavedAutomatically'))
+      const sideEl = h('div', { class: 'wd-set-side', role: 'navigation', 'aria-label': tr('settings.settingsCategories') })
       const mainEl = h('div', { class: 'wd-set-main' })
       const centerEl = h('div', { class: 'wd-set' }, sideEl, mainEl)
 
       function setStatus(text, cls) {
         if (!statusEl) return
-        statusEl.textContent = translateText(text || '所有更改自动保存')
+        statusEl.textContent = translateText(text || tr('settings.allChangesAreSavedAutomatically'))
         statusEl.className = 'wd-set-status' + (cls ? ' ' + cls : '')
         clearTimeout(statusTimer)
         if (!cls || cls === 'wd-ok-text') {
           statusTimer = setTimeout(() => {
-            statusEl.textContent = tr('所有更改自动保存'); statusEl.className = 'wd-set-status'
+            statusEl.textContent = tr('settings.allChangesAreSavedAutomatically'); statusEl.className = 'wd-set-status'
           }, 3600)
         }
       }
-      function noteSaved(text) { setStatus(text || tr('已保存'), 'wd-ok-text') }
+      function noteSaved(text) { setStatus(text || tr('settings.saved'), 'wd-ok-text') }
 
       /** 设置行：左标签 + 至多一行说明，右侧控件。 */
       function row(label, desc, ctl, key, reset) {
@@ -270,7 +270,7 @@
         const prefKey = key && SETTING_KEY_TO_PREF[key]
         const doReset = reset || (prefKey ? () => resetAppPref(prefKey, label) : null)
         if (doReset) titleNode.appendChild(h('button', {
-          class: 'wd-set-reset', type: 'button', title: '恢复默认', 'aria-label': '恢复默认：' + label,
+          class: 'wd-set-reset', type: 'button', title: tr('settings.restoreDefault2'), 'aria-label': tr('settings.restoreDefault', { label: translateText(String(label == null ? '' : label)) }),
           dataset: { settingReset: prefKey || key || label },
           onClick: ev => { if (ev) { ev.preventDefault(); ev.stopPropagation() } doReset() },
         }, '↺'))
@@ -283,7 +283,7 @@
 
       function resetGlyph(prefKey, label) {
         return h('button', {
-          class: 'wd-set-reset', type: 'button', title: '恢复默认', 'aria-label': '恢复默认：' + label,
+          class: 'wd-set-reset', type: 'button', title: tr('settings.restoreDefault2'), 'aria-label': tr('settings.restoreDefault', { label: translateText(String(label == null ? '' : label)) }),
           dataset: { settingReset: prefKey },
           onClick: ev => { if (ev) { ev.preventDefault(); ev.stopPropagation() } resetAppPref(prefKey, label) },
         }, '↺')
@@ -324,12 +324,12 @@
         const prev = appPref(key)
         const dv = DEFAULT_APP_PREFS[key]
         const def = dv && typeof dv === 'object' ? JSON.parse(JSON.stringify(dv)) : dv
-        if (JSON.stringify(prev) === JSON.stringify(def)) { noteSaved('已是默认值'); return false }
+        if (JSON.stringify(prev) === JSON.stringify(def)) { noteSaved(tr('settings.alreadyDefault')); return false }
         saveAppPrefs({ [key]: def })
         try { applyPrefSideEffect(key, def) } catch { /* ignore */ }
-        const text = '已恢复默认：' + (label || key)
+        const text = tr('settings.restoredDefault', { label: translateText(String(label || key)) })
         noteSaved(text)
-        toast(text, '', { action: { label: '撤销', onClick: () => {
+        toast(text, '', { action: { label: tr('common.undo'), onClick: () => {
           saveAppPrefs({ [key]: prev })
           try { applyPrefSideEffect(key, prev) } catch { /* ignore */ }
           renderPanel()
@@ -372,7 +372,7 @@
             const ok = await saver(v)
             if (ok !== false) last = v
           } catch (e) {
-            setStatus((e && e.message) || '保存失败', 'wd-err-text')
+            setStatus((e && e.message) || tr('shell.saveError'), 'wd-err-text')
           }
           busy = false
           if (again) { again = false; commit() }
@@ -420,7 +420,7 @@
               if (String(input.value) === raw && String(input.value) !== String(v)) input.value = String(v)
             }
           } catch (e) {
-            setStatus((e && e.message) || '保存失败', 'wd-err-text')
+            setStatus((e && e.message) || tr('shell.saveError'), 'wd-err-text')
           }
           busy = false
           if (again) { again = false; commit(false) }
@@ -437,7 +437,7 @@
         ck.addEventListener('change', () => {
           saveAppPrefs({ [key]: !!ck.checked })
           if (after) { try { after(!!ck.checked) } catch { /* ignore */ } }
-          noteSaved('已保存')
+          noteSaved(tr('settings.saved'))
         })
         return ck
       }
@@ -449,17 +449,17 @@
           if (r && r.settings) data = { ...data, settings: r.settings }
           try { data = await api('/data/status') } catch { /* keep old */ }
           S.cache.settingsDataCache = data
-          noteSaved(okMsg || '已保存')
+          noteSaved(okMsg || tr('settings.saved'))
           { try { refreshBackupHealth() } catch { /* ignore */ } }
           return true
         } catch (e) {
-          setStatus((e && e.message) || '保存失败', 'wd-err-text')
+          setStatus((e && e.message) || tr('shell.saveError'), 'wd-err-text')
           return false
         }
       }
 
       async function reloadGit(statusText, cls) {
-        try { git = await api('/git/status'); gitError = '' } catch (e) { gitError = e.message || '读取 Git 状态失败' }
+        try { git = await api('/git/status'); gitError = '' } catch (e) { gitError = e.message || tr('settings.failedReadGitStatus') }
         if (git) {
           S.cache.settingsGitCache = git
           remoteDraft = git.remoteUrl || ''
@@ -472,7 +472,7 @@
       }
 
       async function reloadAll(statusText, cls) {
-        try { git = await api('/git/status'); gitError = '' } catch (e) { gitError = e.message || '读取 Git 状态失败' }
+        try { git = await api('/git/status'); gitError = '' } catch (e) { gitError = e.message || tr('settings.failedReadGitStatus') }
         try { data = await api('/data/status') } catch { /* keep old */ }
         if (git) {
           S.cache.settingsGitCache = git
@@ -489,7 +489,7 @@
 
       async function doSyncNow(btn) {
         if (btn) btn.disabled = true
-        setStatus('正在提交并推送到 GitHub…')
+        setStatus(tr('settings.committingPushingGitHub'))
         try {
           const r = await api('/git/sync', { method: 'POST', body: {} })
           if (r.status) git = r.status
@@ -498,12 +498,12 @@
           renderPanel()
           const msg = gitSyncMessage(r)
           setStatus(msg + (r.warning ? `；${r.warning}` : ''), r.ok ? (r.warning ? 'wd-warn-text' : 'wd-ok-text') : 'wd-err-text')
-          if (r.ok) toast(r.committed ? (r.pushed ? '已提交并推送到 GitHub' : '已提交到本地（自动推送已关闭）') : '没有新的改动需要提交')
-          else toast(msg, 'err', r.retryScheduled ? { action: { label: '重试推送', onClick: () => { doSyncNow() } } } : {})
+          if (r.ok) toast(r.committed ? (r.pushed ? tr('settings.committedPushedGitHub2') : tr('settings.committedLocallyAutoPushOff')) : tr('settings.noNewChangesCommit'))
+          else toast(msg, 'err', r.retryScheduled ? { action: { label: tr('settings.retryPush'), onClick: () => { doSyncNow() } } } : {})
           refreshBackupHealth()
         } catch (e) {
-          setStatus(e.message || '同步失败', 'wd-err-text')
-          toast(e.message || '同步失败', 'err')
+          setStatus(e.message || tr('settings.syncFailed2'), 'wd-err-text')
+          toast(e.message || tr('settings.syncFailed2'), 'err')
         }
         if (btn) btn.disabled = false
       }

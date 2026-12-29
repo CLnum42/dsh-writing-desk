@@ -22,8 +22,8 @@
             if (seen.has(sig)) continue
             seen.add(sig)
             const text = reason === 'missing'
-              ? `「${node.title}」引用了不在文献池中的键 ${key}`
-              : `「${node.title}」引用了未分配给本章的文献 ${key}`
+              ? tr('export.citesKeyWhichIsNot', { title: (node.title), key: (key) })
+              : tr('export.citesReferenceWhichIsNot', { title: (node.title), key: (key) })
             // items 带上章节与文献键，总览「规范检查」页签与引用检查弹窗里每一条都能点开说明并跳到对应章节处理
             const item = { chapterId: node.id, chapterTitle: node.title || '', key, reason, text }
             if (!(opts && opts.includeHandled) && revisionIsHandledStatus(revisionStatusOfCitation(item))) continue
@@ -82,7 +82,7 @@
       if (!res.ok) {
         let msg = ''
         try { const j = await res.json(); msg = j.error || '' } catch { /* ignore */ }
-        throw new Error(msg || `导出失败（HTTP ${res.status}）`)
+        throw new Error(msg || tr('export.httpFailedMsg', { status: res.status }))
       }
       if (format === 'md') {
         const r = await res.json()
@@ -123,19 +123,19 @@
       if (!S.data.project) return false
       try { await flushSave() } catch { /* ignore */ }
       const ac = new AbortController()
-      const note = progressToast({ title: format === 'docx' ? '正在生成 Word 文档…' : '正在生成 Markdown…', onCancel: () => ac.abort() })
+      const note = progressToast({ title: format === 'docx' ? tr('export.generatingWordDocument') : tr('export.generatingMarkdown'), onCancel: () => ac.abort() })
       try {
         const openAfter = appPref('exportOpenAfter', false) === true
         const r = await requestExport({ format, chapterIds: versionId ? null : chapterIds, styleKey, noteStyle, versionId, layout, signal: ac.signal, openAfter })
         downloadBlob(r.blob, r.filename)
         if (r.warnings.length) toast(r.warnings[0], 'warn')
-        const scoped = versionId ? '（按历史版本）' : (Array.isArray(chapterIds) && chapterIds.length ? '（所选章节）' : '')
-        const openedTip = r.savedPath ? '，已在项目 exports/ 下自动打开' : ''
-        note.finish((format === 'docx' ? `已导出 Word 文档${scoped}` : `已导出 Markdown${scoped}（${r.referenceCount || 0} 条参考文献）`) + openedTip)
+        const scoped = versionId ? tr('export.scopeSuffixHistory') : (Array.isArray(chapterIds) && chapterIds.length ? tr('export.scopeSuffixSelected') : '')
+        const openedTip = r.savedPath ? tr('export.openedAutomaticallyUnderProjectExports') : ''
+        note.finish((format === 'docx' ? tr('export.exportedWordDone', { scope: scoped }) : tr('export.exportedMdDone', { scope: scoped, refs: r.referenceCount || 0 })) + openedTip)
         return true
       } catch (e) {
-        if (ac.signal.aborted || (e && e.name === 'AbortError')) note.finish('已取消导出', 'warn')
-        else note.finish('导出失败：' + e.message, 'err')
+        if (ac.signal.aborted || (e && e.name === 'AbortError')) note.finish(tr('export.exportCancelled'), 'warn')
+        else note.finish(tr('export.exportFailedMsg', { error: (e && e.message) || String(e) }), 'err')
         return false
       }
     }
@@ -146,9 +146,9 @@
       const issues = clientIssues()
       if (issues.total > 0) {
         const ok = await confirmDialog({
-          title: '引用检查提醒',
-          message: `发现 ${issues.total} 处引用问题：\n${issues.details.slice(0, 8).join('\n')}${issues.details.length > 8 ? '\n…' : ''}\n\n仍要继续导出吗？（缺失文献会在正文中显示为 [?缺失文献:键]）`,
-          confirmText: '仍然导出',
+          title: tr('export.citationCheckReminder'),
+          message: tr('export.citationIssuesConfirmMsg', { total: issues.total, details: issues.details.slice(0, 8).join('\n') + (issues.details.length > 8 ? '\n…' : '') }),
+          confirmText: tr('export.exportAnyway'),
         })
         if (!ok) return
       }
@@ -173,18 +173,18 @@
           const idx = s.indexOf(',')
           resolve(idx >= 0 ? s.slice(idx + 1) : s)
         }
-        fr.onerror = () => reject(fr.error || new Error('读取文件失败'))
+        fr.onerror = () => reject(fr.error || new Error(tr('export.failedReadFile')))
         fr.readAsDataURL(file)
       })
     }
 
     function gitSyncSuffix(g) {
       if (!g || g.skipped) return ''
-      if (g.ok && g.pushed) return '，已同步推送到 GitHub'
-      if (g.ok && g.committed && !g.pushed) return '（本地 Git 已提交，未推送到 GitHub）'
-      if (g.ok) return '（GitHub 已是最新）'
-      if (g.pushError) return '；但 GitHub 推送失败，稍后会自动重试：' + g.pushError
-      if (g.error) return '；但 Git 同步失败：' + g.error
+      if (g.ok && g.pushed) return tr('export.syncedPushedGitHub')
+      if (g.ok && g.committed && !g.pushed) return tr('export.localGitCommittedNotPushed')
+      if (g.ok) return tr('export.githubIsUpDate')
+      if (g.pushError) return tr('export.gitPushFailedSuffixMsg', { error: g.pushError })
+      if (g.error) return tr('export.gitSyncFailedSuffixMsg', { error: g.error })
       return ''
     }
 
@@ -194,19 +194,19 @@
       const rows = chapters.map(item => {
         const changed = item.status === 'changed'
         const badges = []
-        badges.push(h('span', { class: 'wd-badge ' + (changed ? 'wd-badge-accent' : 'wd-badge-ok') }, changed ? '有修改' : '未变化'))
-        if (item.staleSinceExport) badges.push(h('span', { class: 'wd-badge wd-badge-warn', title: '导出后本地又改过；导入时未改段落仍保留原结构' }, '导出后本地有修改'))
-        if (item.structuredRefsAtRisk) badges.push(h('span', { class: 'wd-badge wd-badge-warn', title: '部分引用无法还原为结构化对象，将保留为普通文字' }, '含结构化引用'))
+        badges.push(h('span', { class: 'wd-badge ' + (changed ? 'wd-badge-accent' : 'wd-badge-ok') }, changed ? tr('export.modified') : tr('export.unchanged')))
+        if (item.staleSinceExport) badges.push(h('span', { class: 'wd-badge wd-badge-warn', title: tr('export.editedLocallyAfterExportUnchanged') }, tr('export.localFileModifiedAfterExport')))
+        if (item.structuredRefsAtRisk) badges.push(h('span', { class: 'wd-badge wd-badge-warn', title: tr('export.someCitationsCannotBeRestored') }, tr('export.includesStructuredCitations')))
         const detail = []
-        if (item.titleChanged) detail.push(`标题：「${item.title}」→「${item.importedTitle}」`)
-        if (item.bodyChanged) detail.push(`改动段落 ${item.blocksChanged} 块 · 字数 ${item.deltaWords >= 0 ? '+' : ''}${item.deltaWords}（${item.oldWords} → ${item.newWords}）`)
-        if (item.notesAdded || item.notesUpdated) detail.push(`注释：更新 ${item.notesUpdated || 0} 条 / 新增 ${item.notesAdded || 0} 条`)
-        if (item.preservedStructured) detail.push(`保留结构化段落 ${item.preservedStructured} 块`)
-        if (item.restoredStructured) detail.push(`已还原结构化引用 ${item.restoredStructured} 处`)
-        if (!detail.length) detail.push('内容与导出版本一致')
+        if (item.titleChanged) detail.push(tr('export.diffTitleChanged', { oldTitle: item.title, newTitle: item.importedTitle }))
+        if (item.bodyChanged) detail.push(tr('export.diffBodyChanged', { blocks: item.blocksChanged, delta: (item.deltaWords >= 0 ? '+' : '') + item.deltaWords, oldWords: item.oldWords, newWords: item.newWords }))
+        if (item.notesAdded || item.notesUpdated) detail.push(tr('export.diffNotesChanged', { updated: item.notesUpdated || 0, added: item.notesAdded || 0 }))
+        if (item.preservedStructured) detail.push(tr('export.diffStructuredPreserved', { n: item.preservedStructured }))
+        if (item.restoredStructured) detail.push(tr('export.diffStructuredRestored', { n: item.restoredStructured }))
+        if (!detail.length) detail.push(tr('export.contentMatchesExportedVersion'))
         return h('div', { class: 'wd-import-preview-row', style: { padding: '8px 10px', border: '1px solid var(--wd-border-soft)', borderRadius: '8px', marginBottom: '6px', background: 'var(--wd-bg)' } },
           h('div', { style: { display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '6px' } },
-            h('strong', { style: { fontSize: '13px' } }, item.importedTitle || item.title || '未命名章节'),
+            h('strong', { style: { fontSize: '13px' } }, item.importedTitle || item.title || tr('lib.material.untitledSection')),
             ...badges,
           ),
           h('div', { class: 'wd-form-hint', style: { marginTop: '4px' } }, detail.join(' · ')),
@@ -216,15 +216,15 @@
       if (preview.hasMeta && preview.meta) {
         const m = preview.meta
         const when = m.exportedAt ? String(m.exportedAt).slice(0, 16).replace('T', ' ') : ''
-        infoLines.push(`来源：${m.projectName || '未记录项目名'}${when ? ' · 导出时间 ' + when : ''}${m.versionId ? ' · 历史版本 ' + m.versionId : ''}`)
-        infoLines.push(`${m.scope === 'selected' ? '所选章节导出' : '全稿导出'} · 引用样式 ${m.styleKey === 'apa' ? 'APA 7' : 'GB/T 7714-2015'} · 注释 ${m.noteStyle === 'endnote' ? '尾注' : '脚注'}`)
+        infoLines.push(tr('export.importSourceProject', { name: m.projectName || tr('export.unrecordedProjectName') }) + (when ? tr('export.importSourceTime', { when }) : '') + (m.versionId ? tr('export.importSourceVersion', { id: m.versionId }) : ''))
+        infoLines.push(tr('export.importScopeStyleLine', { scope: m.scope === 'selected' ? tr('export.scopeSelectedExport') : tr('export.scopeFullExport'), style: m.styleKey === 'apa' ? 'APA 7' : 'GB/T 7714-2015', notes: m.noteStyle === 'endnote' ? tr('export.endnotes') : tr('export.footnotes') }))
       } else {
-        infoLines.push('未找到导出标记，已按章节标题匹配，请核对下方章节。')
+        infoLines.push(tr('export.noExportMarkerFoundMatched'))
       }
       const warnings = Array.isArray(preview.warnings) ? preview.warnings : []
       const warningBox = warnings.length
         ? h('div', { class: 'wd-form-hint', style: { marginTop: '8px', color: 'var(--wd-warn)' } },
-            h('div', { style: { fontWeight: 600 } }, `导入提醒（${warnings.length}）`),
+            h('div', { style: { fontWeight: 600 } }, tr('export.importWarningsTitle', { n: warnings.length })),
             h('ul', { style: { margin: '4px 0 0', paddingLeft: '18px' } }, warnings.map(w => h('li', null, w))))
         : null
       let staleOk = !preview.requiresStaleConfirm
@@ -233,17 +233,17 @@
       const staleRow = preview.requiresStaleConfirm
         ? h('label', { class: 'wd-form-hint', style: { display: 'flex', alignItems: 'flex-start', gap: '8px', marginTop: '10px', padding: '8px 10px', borderRadius: '8px', background: 'var(--wd-warn-soft)', color: 'var(--wd-warn)' } },
             h('input', { type: 'checkbox', onChange: e => { staleOk = !!e.target.checked; syncApply() } }),
-            h('span', null, '导出后本地有新修改；继续会以文件内容为准覆盖，未改段落保留原结构。应用前自动备份。'),
+            h('span', null, tr('export.thereAreLocalEditsNewer')),
           )
         : null
       const notice = h('div', { class: 'wd-form-hint', style: { marginTop: '8px' } },
-        '只更新文件中出现的章节，不删除本地章节；应用前自动备份，应用后生成新版本并同步 Git。')
+        tr('export.updatesOnlySectionsPresentFile'))
       applyBtn = h('button', { class: 'wd-btn wd-btn-primary', type: 'button', ref: el => { applyBtn = el }, onClick: async () => {
         if (applyBtn.disabled) return
         applyBtn.disabled = true
-        applyBtn.textContent = '正在导入…'
+        applyBtn.textContent = tr('export.importing')
         try {
-          if (!(await flushSave())) throw new Error('当前修改尚未保存成功')
+          if (!(await flushSave())) throw new Error(tr('export.currentChangesNotSavedYet'))
           const r = await api(`/projects/${S.data.project.id}/export/import/apply`, {
             method: 'POST',
             body: { filename: upload.filename, format: upload.format, dataBase64: upload.dataBase64, allowStale: staleOk },
@@ -261,34 +261,34 @@
           closeAllModals()
           render()
           const appliedCount = Array.isArray(r.applied) ? r.applied.length : 0
-          const versionLabel = (r.version && r.version.label) || '新版本'
-          toast(`已导入 ${appliedCount} 个章节的外部修改，并生成新版本「${versionLabel}」${gitSyncSuffix(r.git)}`, r.git && !r.git.ok ? 'warn' : '')
+          const versionLabel = (r.version && r.version.label) || tr('export.newVersion')
+          toast(tr('export.importAppliedToast', { n: appliedCount, label: versionLabel, sync: gitSyncSuffix(r.git) }), r.git && !r.git.ok ? 'warn' : '')
         } catch (e) {
           applyBtn.disabled = false
-          applyBtn.textContent = '导入并生成新版本'
+          applyBtn.textContent = tr('export.importNewVersion')
           syncApply()
-          toast('导入失败：' + e.message, 'err')
+          toast(tr('settings.importFailed') + e.message, 'err')
         }
-      } }, '导入并生成新版本')
+      } }, tr('export.importNewVersion'))
       syncApply()
       const metaLine = h('div', { class: 'wd-form-hint', style: { marginBottom: '8px' } },
         infoLines.map((line, i) => h('div', { key: i }, line)))
       const summaryLine = h('div', { style: { marginBottom: '8px', fontSize: '13px' } },
-        h('strong', null, preview.filename || upload.filename || '导入文件'),
-        ` · ${preview.changedCount || 0} 章有修改 · ${preview.unchangedCount || 0} 章未变化${preview.canApply ? '' : '（没有可应用的修改）'}`)
+        h('strong', null, preview.filename || upload.filename || tr('export.importFile')),
+        ' · ' + tr('export.importSummaryCounts', { changed: preview.changedCount || 0, unchanged: preview.unchangedCount || 0, blocked: preview.canApply ? '' : tr('export.noApplicableChangesParen') }))
       showModal({
-        title: '导入外部修改',
+        title: tr('export.importExternalChanges'),
         width: 720,
         content: h('div', null,
           metaLine,
           summaryLine,
-          h('div', { style: { maxHeight: '44vh', overflow: 'auto', paddingRight: '2px' } }, rows.length ? rows : h('div', { class: 'wd-empty' }, '没有可预览的章节')),
+          h('div', { style: { maxHeight: '44vh', overflow: 'auto', paddingRight: '2px' } }, rows.length ? rows : h('div', { class: 'wd-empty' }, tr('export.noSectionsPreview'))),
           warningBox,
           staleRow,
           notice,
         ),
         footer: [
-          h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '取消'),
+          h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, tr('common.cancel')),
           applyBtn,
         ],
       })
@@ -297,23 +297,23 @@
     /** 选择导出的 .md / .docx 文件 → 上传预览 → 打开回导预览弹窗。 */
     async function analyzeImportFile(file) {
       if (!file) return
-      if (file.size > 30 * 1024 * 1024) { toast('导入文件超过 30 MB 限制', 'err'); return }
+      if (file.size > 30 * 1024 * 1024) { toast(tr('export.importFileExceedsMBLimit'), 'err'); return }
       const filename = file.name || 'export.md'
       const fmt = /\.docx$/i.test(filename) ? 'docx' : 'md'
-      const note = progressToast({ title: `正在分析「${filename}」…` })
+      const note = progressToast({ title: tr('export.analyzingFile', { name: filename }) })
       try {
-        if (!(await flushSave())) throw new Error('当前修改尚未保存成功')
+        if (!(await flushSave())) throw new Error(tr('export.currentChangesNotSavedYet'))
         const dataBase64 = await fileToBase64(file)
         const preview = await api(`/projects/${S.data.project.id}/export/import/preview`, {
           method: 'POST',
           body: { filename, format: fmt, dataBase64 },
         })
-        note.finish('分析完成')
+        note.finish(tr('export.analysisComplete'))
         const upload = { filename, format: fmt, dataBase64 }
         if (document.querySelector('.wd-overlay')) closeModal(true)
         openImportPreview(preview, upload)
       } catch (e) {
-        note.finish('分析失败：' + e.message, 'err')
+        note.finish(tr('export.analysisFailed') + e.message, 'err')
       }
     }
 

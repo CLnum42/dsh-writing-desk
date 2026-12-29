@@ -7,6 +7,23 @@ const STYLE_PROFILE_VERSION = 1
 
 function deepClone(v) { return JSON.parse(JSON.stringify(v)) }
 
+/** 前置页摘要 / 关键词默认文档标签（与导出内容回退值一致，固定中文，不随界面语言翻译）。 */
+export function defaultFrontMatterLabel(kind) {
+  return kind === 'abstract' ? '摘要' : '关键词'
+}
+
+/** 若 Profile 名称仍是内置预设的默认中文标签（用户未自定义改名），返回对应预设 id，供界面按语言显示预设名；自定义名返回空串。 */
+export function styleProfileDefaultPresetId(profile) {
+  if (!profile || typeof profile !== 'object') return ''
+  const baseId = String(profile.basedOn || '')
+  const name = String(profile.name || profile.label || '').trim()
+  if (!name) return ''
+  const byBase = STYLE_PRESETS.find(p => p && p.id === baseId)
+  if (byBase && name === String(byBase.label || '').trim()) return byBase.id
+  const byLabel = STYLE_PRESETS.find(p => p && String(p.label || '').trim() === name)
+  return byLabel ? byLabel.id : ''
+}
+
 export const STYLE_PRESETS = [
   {
     id: 'zh-journal-gb7714',

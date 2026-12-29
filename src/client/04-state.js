@@ -13,7 +13,7 @@
       data: {
         health: null, models: [], zoteroCollections: null,
         backupHealth: null,        // GET /data/health：首页备份健康提醒（只读、可忽略）
-        dataDir: '', projects: [], project: null, stats: null,
+        dataDir: '', dataLocation: null, projects: [], project: null, stats: null,
         refs: [], notes: [], files: [], versions: [], outline: [],
         outlineRevision: 0,
         reviewList: { schema: 1, items: {} },  // P0-3 修订清单：项目级 review-list.json 的本地副本（只含已忽略 / 已解决）
@@ -111,6 +111,7 @@
         fullCheckState: { running: false, lastAt: 0 }, // 项目总览「检查全稿」：是否正在检查 + 上次手动检查时间戳
         healthPending: false,
         backupHealthDismissed: false, // 首页备份健康细条「忽略本次」（仅本次会话）
+        locationBusy: false, locationError: '', locationInput: '', locationSuggest: '', // 数据目录引导 / 更改 / 重试 / 降级页暂态（进行中 / 错误 / 路径输入 / 非空目录建议）
         loadingProject: false,
         projectReqSeq: 0,         // 项目选择请求序号：只让最后一次 selectProject 生效
         matPreview: null,         // { kind: 'note' | 'file' | 'ref', id }
@@ -461,7 +462,7 @@
       lintIgnoreWords: [],
       // #8 界面密度 / 语言 / 智能引号 / 导出后自动打开 / 快捷键自定义
       uiDensity: 'comfortable',  // 'comfortable' | 'compact'
-      uiLanguage: 'zh-CN',       // 'zh-CN' | 'en'（界面语言；设置 → 外观 第一行）
+      uiLanguage: 'auto',        // 'auto'（默认跟随宿主 DSH 语言）| 'zh-CN' | 'en'（写作台独立覆盖；设置 → 外观 第一行）
       smartQuotes: true,         // 直引号自动替换为中文弯引号
       writingHideInbox: false,   // 写作侧（② 大纲笔记池 / 规划稿笔记候选）隐藏未整理（收件箱）笔记
       exportOpenAfter: false,    // 导出后把副本写到项目 exports/ 并用系统默认应用打开
@@ -512,7 +513,7 @@
         }
         if (Array.isArray(raw.lintIgnoreWords)) out.lintIgnoreWords = raw.lintIgnoreWords.map(x => String(x || '').trim()).filter(Boolean).slice(0, 200)
         if (raw.uiDensity === 'compact' || raw.uiDensity === 'comfortable') out.uiDensity = raw.uiDensity
-        out.uiLanguage = raw.uiLanguage === 'en' ? 'en' : 'zh-CN'
+        out.uiLanguage = raw.uiLanguage === 'en' ? 'en' : raw.uiLanguage === 'zh-CN' ? 'zh-CN' : 'auto'
         if (typeof raw.smartQuotes === 'boolean') out.smartQuotes = raw.smartQuotes
         if (typeof raw.exportOpenAfter === 'boolean') out.exportOpenAfter = raw.exportOpenAfter
         if (typeof raw.writingHideInbox === 'boolean') out.writingHideInbox = raw.writingHideInbox

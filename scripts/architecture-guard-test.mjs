@@ -208,7 +208,16 @@ const DEAD_EXPORT_BASELINE = {
     if (/from\s+['"]node:/.test(raw)) offenders.push(`${name} 引用 node:`)
     if (/^\s*import\b/m.test(raw) && /^\s*import\b[^\n]*\.\.\//m.test(raw)) offenders.push(`${name} 越级引用 shared 之外`)
   }
-  check('src/shared 只可同目录具名 import、不 re-export、不碰宿主与 Node 环境', offenders.length === 0, offenders.slice(0, 8).join('\n     '))
+  const localesDir = path.join(root, 'src', 'locales')
+  if (fs.existsSync(localesDir)) {
+    for (const name of fs.readdirSync(localesDir).filter(n => n.endsWith('.js'))) {
+      const raw = contents.get(path.join(localesDir, name)) || ''
+      const code = stripCode(raw)
+      if (/^\s*import\b/m.test(raw) || /^\s*export\s+(?!\s*const\b)/m.test(raw)) offenders.push(`locales/${name} 只能导出 const 纯数据、禁止 import`)
+      if (/\bprocess\.env\b/.test(code) || /\b(?:window|document)\s*\./.test(code)) offenders.push(`locales/${name} 访问宿主 / Node 环境`)
+    }
+  }
+  check('src/shared 只可同目录具名 import、不 re-export、不碰宿主与 Node 环境；src/locales 只导出纯 const 数据', offenders.length === 0, offenders.slice(0, 8).join('\n     '))
 }
 
 /* ───────── 5) 体量红线 ───────── */

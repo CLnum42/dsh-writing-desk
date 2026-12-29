@@ -7,6 +7,7 @@
  */
 import http from 'node:http'
 import fs from 'node:fs'
+import path from 'node:path'
 import * as plugin from '../index.js'
 import { buildDocx } from '../src/docx.js'
 import {
@@ -100,6 +101,7 @@ check('上传解析：Markdown 文本可用', upMd.format === 'md' && upMd.secti
 /* ── 4. HTTP 接口（临时数据目录） ── */
 const dataDir = '/tmp/wd-manuscript-data'
 fs.rmSync(dataDir, { recursive: true, force: true })
+fs.mkdirSync(dataDir, { recursive: true })
 for (const suffix of ['.git-settings.json', '.backup-settings.json']) fs.rmSync(dataDir + suffix, { force: true })
 let route = null
 const fakeCtx = {
@@ -132,7 +134,11 @@ try {
   check('接口：baseRevision 过期返回 409 OUTLINE_CONFLICT', conflict.status === 409 && conflict.json && conflict.json.code === 'OUTLINE_CONFLICT', JSON.stringify(conflict.json))
 
   const cur = await J('GET', `/projects/${pid}/outline`)
-  fs.writeFileSync(`${dataDir}/projects/${pid}/versions.json`, '{broken')
+  const metaDir = fs.readdirSync(path.join(dataDir, 'projects'), { withFileTypes: true })
+  .filter(e => e.isDirectory() && !e.name.startsWith('.'))
+  .map(e => path.join(dataDir, 'projects', e.name))
+  .find(d => { try { return JSON.parse(fs.readFileSync(path.join(d, 'project.json'), 'utf8')).id === pid } catch { return false } })
+  fs.writeFileSync(`${metaDir}/versions.json`, '{broken')
   const failedSnapshot = await J('POST', `/projects/${pid}/manuscript/import`, { mode: 'replace', baseRevision: cur.json.revision, markdown: '# 快照失败不应覆盖\n\n新正文。', filename: '不应导入.md', format: 'md' })
   const afterFailed = await J('GET', `/projects/${pid}/outline`)
   check('接口：替换导入前快照失败（版本索引损坏）→ 中止导入，原大纲与修订号不变',

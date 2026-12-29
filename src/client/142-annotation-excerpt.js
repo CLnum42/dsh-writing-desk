@@ -29,7 +29,7 @@ function annotationExcerptDisplayText(n, quoteOverride) {
   const bits = []
   if (payload.source) bits.push(payload.source)
   if (payload.locator) bits.push(`p.${payload.locator}`)
-  return bits.length ? `${quote}（${bits.join('，')}）` : quote
+  return bits.length ? tr('lib.material.quoteWithMetaParen', { quote, meta: bits.join(tr('lib.material.commaSep')) }) : quote
 }
 
 /** 编辑器不可用时的 Markdown 降级：引用块 + 结构化引用标记（后续加载会迁移回 doc 节点）。 */
@@ -64,39 +64,39 @@ function annotationExcerptApplyToEditor(handle, chapter, n, quoteOverride, pos) 
 /** 长摘录先给作者一次删减机会；短摘录直接确认。 */
 function annotationExcerptRequestText(n, onConfirm) {
   const full = annotationQuoteText(n)
-  if (!full) { toast('这条批注没有可插入的摘录文字', 'warn'); return }
+  if (!full) { toast(tr('lib.material.thisAnnotationHasNoExcerpt'), 'warn'); return }
   if (full.length <= ANNOTATION_EXCERPT_SOFT_LIMIT) { onConfirm(full); return }
   const ta = h('textarea', {
-    class: 'wd-input wd-anno-excerpt-input', rows: '8', 'aria-label': '要引用的摘录文字',
-    placeholder: '只保留真正要引用的句子…',
+    class: 'wd-input wd-anno-excerpt-input', rows: '8', 'aria-label': tr('lib.material.excerptTextQuote'),
+    placeholder: tr('lib.material.keepOnlySentencesYouActually'),
   })
   ta.value = full
   const count = h('div', { class: 'wd-form-hint wd-anno-excerpt-count' }, '')
   const syncCount = () => {
     const len = String(ta.value || '').trim().length
-    count.textContent = `当前 ${len} 字 · 建议只保留真正要引用的句子`
+    count.textContent = (tr('lib.material.excerptLenAdvice', { len }))
   }
   ta.addEventListener('input', syncCount)
   syncCount()
   showModal({
-    title: '选择要引用的摘录',
+    title: tr('lib.material.chooseExcerptQuote'),
     width: 620,
     content: h('div', { class: 'wd-anno-excerpt-edit' },
-      h('div', { class: 'wd-form-hint' }, `这条批注较长（${full.length} 字）。插入前可以删减；源文与页码会自动保留，插入后仍可继续改。`),
+      h('div', { class: 'wd-form-hint' }, (tr('lib.material.longAnnoExcerptHint', { n: full.length }))),
       ta,
       count,
     ),
     footer: [
-      h('button', { type: 'button', class: 'wd-btn', onClick: () => closeModal() }, '取消'),
+      h('button', { type: 'button', class: 'wd-btn', onClick: () => closeModal() }, tr('common.cancel')),
       h('button', {
         type: 'button', class: 'wd-btn wd-btn-primary',
         onClick: () => {
           const text = String(ta.value || '').trim()
-          if (!text) { toast('摘录不能为空', 'warn'); return }
+          if (!text) { toast(tr('lib.material.excerptCannotBeEmpty'), 'warn'); return }
           closeModal()
           onConfirm(text)
         },
-      }, '插入摘录'),
+      }, tr('lib.material.insertExcerpt')),
     ],
   })
   setTimeout(() => { try { ta.focus() } catch { /* ignore */ } }, 30)

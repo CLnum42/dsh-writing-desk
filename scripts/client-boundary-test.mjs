@@ -59,6 +59,10 @@ const MODULE_LET_WHITELIST = {
     reason: '核心运行时句柄：根节点 / 销毁标记 / 保存防抖与脏标记 / toast 定时器（不承载界面数据）',
     names: ['rootEl', 'disposed', 'saveTimer', 'saveDirty', 'toastTimer'],
   },
+  '07e-data-location.js': {
+    reason: '宿主集成句柄：只保存插件 ctx，按需读取 uiWorkspace 的原生目录选择服务（不承载界面数据）',
+    names: ['hostWorkspaceCtx'],
+  },
   '21-mount.js': {
     reason: '挂载生命周期句柄：主题与布局观察器 / resize 与时段主题定时器 / 媒体查询监听 / 宿主侧栏状态',
     names: ['accentObserver', 'themeObserver', 'timeThemeTimer', 'onTimeThemeVisibility', 'hostThemeMediaQuery', 'onHostThemeMediaChange', 'accentMediaQuery', 'onAccentMediaChange', 'hostLayout', 'autoCollapsedHostSidebar', 'hostSidebarObserver', 'resizeTimer', 'resizeObserver', 'bodyScrollActiveEl', 'bodyScrollCleanupTimer'],

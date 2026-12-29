@@ -1,15 +1,15 @@
     function renderFocusOverlay(side, content) {
       if (!S.ui.focusMode || S.ui.focusPane !== side) return null
-      const label = side === 'left' ? '大纲' : '右栏'
+      const label = side === 'left' ? tr('shell.paneOutline') : tr('shell.paneRight')
       return h('div', { class: 'wd-focus-overlay is-' + side, dataset: { focusOverlay: side } },
-        h('button', { class: 'wd-focus-overlay-backdrop', type: 'button', title: '收起' + label, 'aria-label': '收起' + label, onClick: () => { S.ui.focusPane = ''; render() } }),
-        h('div', { class: 'wd-focus-pane wd-pane-' + side, role: 'complementary', 'aria-label': label + '（专注覆盖面板）' }, content),
+        h('button', { class: 'wd-focus-overlay-backdrop', type: 'button', title: tr('shell.collapseOverlayTitle', { pane: label }), 'aria-label': tr('shell.collapseOverlayTitle', { pane: label }), onClick: () => { S.ui.focusPane = ''; render() } }),
+        h('div', { class: 'wd-focus-pane wd-pane-' + side, role: 'complementary', 'aria-label': tr('shell.focusOverlayAria', { pane: label }) }, content),
       )
     }
 
     function renderWorkspace() {
       if (S.transient.loadingProject) {
-        return h('div', { class: 'wd-loading' }, '正在载入项目…')
+        return h('div', { class: 'wd-loading' }, tr('shell.loadingProject'))
       }
       if (S.ui.mode === 'library') {
         return h('div', { class: 'wd-ws lib' }, renderLibrary(), renderHistoryDrawer())
@@ -35,47 +35,47 @@
 
     /** 首页项目行：整行可点；标题 / 关键事实 / 素材计数三层，项目菜单在右上。 */
     function homeProjectCard(p) {
-      const fmtN = v => String(Math.max(0, Number(v) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ',')
       const updated = fmtTime(p.updatedAt)
       const archived = !!p.archivedAt
       const important = p.important === true
       const counts = []
-      if (Number(p.refCount) > 0) counts.push(`文献 ${fmtN(p.refCount)}`)
-      if (Number(p.noteCount) > 0) counts.push(`笔记 ${fmtN(p.noteCount)}`)
+      if (Number(p.refCount) > 0) counts.push(tr('home.refCount', { n: Number(p.refCount) }))
+      if (Number(p.noteCount) > 0) counts.push(tr('home.noteCount', { n: Number(p.noteCount) }))
       // 批次 4 #4：项目卡节奏行改为按钮——直接打开该项目的「写作节奏与统计」弹窗，不必先进入项目
+      const rhythmText = (Number(p.todayWords) > 0 ? tr('home.todayWords', { words: Math.round(Number(p.todayWords)) }) : tr('home.todayNone'))
+        + (Number(p.streakDays) > 0 ? ' · ' + tr('home.streakPart', { days: Number(p.streakDays) }) : '')
       const rhythm = h('button', {
         class: 'wd-proj-rhythm', type: 'button',
         dataset: { projectRhythm: p.id, region: 'project-rhythm' },
-        title: '查看写作节奏与统计',
+        title: tr('home.rhythmTitle'),
         onClick: e => {
           e.stopPropagation()
           openWritingStatsModal(p.id, p.name)
         },
       },
         ic('spark', 11),
-        h('span', null, (Number(p.todayWords) > 0 ? `今日 +${fmtN(Math.round(Number(p.todayWords)))} 字` : '今日还没写')
-          + (Number(p.streakDays) > 0 ? ` · 连续 ${Number(p.streakDays)} 天` : '')),
-        h('span', { class: 'wd-proj-rhythm-go' }, '统计 ›'))
+        h('span', null, rhythmText),
+        h('span', { class: 'wd-proj-rhythm-go' }, tr('home.statsLink')))
       const moreBtn = h('button', {
         class: 'wd-iconbtn wd-proj-more', type: 'button',
-        title: '项目操作：标记重要 / 归档 / 移除', 'aria-label': '项目操作',
+        title: tr('home.projectActionsTitle'), 'aria-label': tr('home.projectActionsAria'),
         dataset: { projectMenu: p.id },
         onClick: e => {
           e.stopPropagation()
           openMenu(e.currentTarget, [
             {
-              label: important ? '取消重要标记' : '标记为重要',
+              label: important ? tr('home.unmarkImportant') : tr('home.markImportant'),
               icon: 'pin',
               checked: important,
-              onClick: () => patchProjectFlag(p.id, { important: !important }, important ? '已取消重要标记' : '已标记为重要项目'),
+              onClick: () => patchProjectFlag(p.id, { important: !important }, important ? tr('home.unmarkedToast') : tr('home.markedToast')),
             },
             {
-              label: archived ? '取消归档' : '归档项目',
+              label: archived ? tr('home.unarchive') : tr('home.archive'),
               icon: 'archive',
-              onClick: () => patchProjectFlag(p.id, { archivedAt: archived ? null : new Date().toISOString() }, archived ? '已取消归档，可以继续编辑' : '项目已归档，当前为只读'),
+              onClick: () => patchProjectFlag(p.id, { archivedAt: archived ? null : new Date().toISOString() }, archived ? tr('home.unarchivedToast') : tr('home.archivedToast')),
             },
             { divider: true },
-            { label: '移到回收站…', icon: 'trash', onClick: () => deleteProjectFlow(p) },
+            { label: tr('home.moveToTrashMenu'), icon: 'trash', onClick: () => deleteProjectFlow(p) },
           ])
         },
       }, ic('more', 15))
@@ -83,7 +83,7 @@
         h('div', {
           class: 'wd-card wd-proj-card',
           role: 'button', tabindex: '0',
-          'aria-label': (archived ? '打开已归档项目（只读）：' : '打开项目：') + p.name,
+          'aria-label': tr(archived ? 'home.openArchivedAria' : 'home.openProjectAria', { name: p.name }),
           onClick: () => selectProject(p.id),
           onKeydown: e => {
             if ((e.key === 'Enter' || e.key === ' ') && !e.isComposing) { e.preventDefault(); selectProject(p.id) }
@@ -91,23 +91,23 @@
         },
           h('div', { class: 'wd-proj-titleline' },
             h('span', { class: 'wd-card-title' }, p.name),
-            important ? h('span', { class: 'wd-proj-badge important', title: '重要项目：首页置顶，删除需输入项目名' }, ic('pin', 10), '重要') : null,
-            archived ? h('span', { class: 'wd-proj-badge archived', title: '已归档项目：默认只读' }, '已归档') : null,
-            h('span', { class: 'wd-proj-style', title: '引用样式' }, p.citationStyle === 'apa' ? 'APA 7' : 'GB/T 7714'),
+            important ? h('span', { class: 'wd-proj-badge important', title: tr('home.importantBadgeTitle') }, ic('pin', 10), tr('home.importantBadge')) : null,
+            archived ? h('span', { class: 'wd-proj-badge archived', title: tr('home.archivedBadgeTitle') }, tr('home.archivedBadge')) : null,
+            h('span', { class: 'wd-proj-style', title: tr('home.citeStyleTitle') }, p.citationStyle === 'apa' ? 'APA 7' : 'GB/T 7714'),
           ),
           h('div', { class: 'wd-proj-meta1' },
-            `${Math.max(0, Number(p.chapterCount) || 0)} 节 · ${fmtN(p.wordCount)} 字 · ` + (updated ? '更新于 ' + updated : '尚未保存修改')),
+            tr('home.cardMeta', { count: Math.max(0, Number(p.chapterCount) || 0), words: Math.max(0, Number(p.wordCount) || 0), updated: updated ? tr('home.updatedAt', { time: updated }) : tr('home.neverSaved') })),
           h('div', { class: 'wd-proj-meta2' },
             rhythm,
             counts.length ? h('span', { class: 'wd-proj-counts' }, counts.join(' · ')) : null,
             !archived ? h('button', {
               class: 'wd-proj-continue', type: 'button', dataset: { projectContinue: p.id },
-              title: '回到上次写的章节与光标，继续写',
+              title: tr('home.continueTitle'),
               onClick: e => {
                 e.stopPropagation()
                 selectProject(p.id, { resume: true })
               },
-            }, ic('pen', 11), h('span', null, '继续上次')) : null),
+            }, ic('pen', 11), h('span', null, tr('home.continueLast'))) : null),
         ),
         moreBtn,
       )
@@ -121,18 +121,18 @@
         try {
           const r = await restoreArchivedProjectRequest(S.data.project.id)
           S.data.project = r.project
-          toast('已取消归档，可以继续编辑')
+          toast(tr('home.unarchivedToast'))
           render()
         } catch (e) {
           btn.disabled = false
-          toast(e.message || '取消归档失败', 'err')
+          toast(e.message || tr('home.archiveCancelFailed'), 'err')
         }
-      } }, '取消归档')
+      } }, tr('home.unarchive'))
       return h('div', { class: 'wd-archive-banner', role: 'status' },
         ic('archive', 15),
         h('div', { class: 'wd-archive-banner-main' },
-          h('b', null, '此项目已归档，当前为只读'),
-          h('span', null, `归档于 ${fmtTime(S.data.project.archivedAt) || '—'}；只读，取消归档后可修改。`),
+          h('b', null, tr('home.archiveBannerTitle')),
+          h('span', null, tr('home.archiveBannerMeta', { time: fmtTime(S.data.project.archivedAt) || '—' })),
         ),
         btn,
       )
@@ -150,21 +150,21 @@
       const statusCls = zPending ? ' pending' : zOk ? '' : ' off'
       const bh = S.data.backupHealth
       const showBackupHealth = !!(bh && bh.enabled !== false && bh.ok === false && Array.isArray(bh.messages) && bh.messages.length && !S.transient.backupHealthDismissed)
-      const statusLabel = zPending ? tr('正在检查 Zotero…') : zOk ? tr('Zotero 已连接') : tr('Zotero 未连接')
+      const statusLabel = zPending ? tr('home.zoteroChecking') : zOk ? tr('home.zoteroConnected') : tr('home.zoteroDisconnected')
       const statusTip = zPending
-        ? '正在检查本地 Zotero MCP 连接…'
+        ? tr('home.zoteroTipChecking')
         : zOk
-          ? '本地 Zotero MCP 已连接，可以创建项目并同步文献。'
-          : '未连接到本地 Zotero MCP 服务（http://127.0.0.1:23120/mcp）。请确认 Zotero 与 Zotero MCP 插件正在运行。'
-      const newBtn = (cls) => h('button', { class: cls, type: 'button', title: tr('从 Zotero 或空白项目开始写作'), onClick: openNewProjectModal }, ic('plus', 15), tr('新建写作项目'))
+          ? tr('home.zoteroTipOk')
+          : tr('home.zoteroTipOff')
+      const newBtn = (cls) => h('button', { class: cls, type: 'button', title: tr('home.newProjectTitle'), onClick: openNewProjectModal }, ic('plus', 15), tr('home.newProject'))
       const hasProjects = projects.length > 0
-      const subParts = [tr('{n} 个进行中', { n: active.length })]
-      if (archived.length) subParts.push(tr('{n} 个已归档', { n: archived.length }))
+      const subParts = [tr('home.activeCount', { n: active.length })]
+      if (archived.length) subParts.push(tr('home.archivedCount', { n: archived.length }))
       return h('div', { class: 'wd-home wd-scroll', 'data-scroll-key': 'home' },
         h('div', { class: 'wd-home-inner' },
           h('div', { class: 'wd-home-headrow' },
             h('div', { class: 'wd-home-heading' },
-              h('h1', null, tr('写作项目')),
+              h('h1', null, tr('home.title')),
               h('div', { class: 'wd-home-sub' }, subParts.join(' · ')),
             ),
             h('div', { class: 'wd-home-actions' },
@@ -175,42 +175,42 @@
           !zOk && !zPending ? h('div', { class: 'wd-home-notice', role: 'status' },
             ic('warn', 15),
             h('div', { class: 'wd-home-notice-main' },
-              h('div', { class: 'wd-home-notice-t' }, tr('未连接到本地 Zotero MCP 服务')),
-              h('div', { class: 'wd-home-notice-s' }, '请确认 Zotero 与 Zotero MCP 插件正在运行（http://127.0.0.1:23120/mcp）。' + (zErr ? '（' + zErr + '）' : '')),
+              h('div', { class: 'wd-home-notice-t' }, tr('home.zoteroNoticeTitle')),
+              h('div', { class: 'wd-home-notice-s' }, tr('home.zoteroNoticeBody') + (zErr ? tr('home.zoteroNoticeErr', { err: zErr }) : '')),
             ),
           ) : null,
           showBackupHealth ? h('div', { class: 'wd-home-health', role: 'status', dataset: { backupHealth: '1' } },
             ic('warn', 15),
             h('div', { class: 'wd-home-health-main' },
-              h('div', { class: 'wd-home-health-t' }, tr('备份健康提醒')),
-              h('div', { class: 'wd-home-health-s' }, bh.messages.slice(0, 2).join('；')),
+              h('div', { class: 'wd-home-health-t' }, tr('home.backupHealthTitle')),
+              h('div', { class: 'wd-home-health-s' }, bh.messages.slice(0, 2).join(isEnglish() ? '; ' : '；')),
             ),
-            h('button', { class: 'wd-btn wd-btn-sm', type: 'button', onClick: () => openDataPanel() }, tr('查看备份')),
-            h('button', { class: 'wd-iconbtn wd-home-health-x', type: 'button', title: '本次忽略（可在 备份与同步 重新开启）', 'aria-label': tr('忽略本次提醒'), onClick: (e) => { if (e && e.stopPropagation) e.stopPropagation(); S.transient.backupHealthDismissed = true; render() } }, ic('close', 12)),
+            h('button', { class: 'wd-btn wd-btn-sm', type: 'button', onClick: () => openDataPanel() }, tr('home.viewBackups')),
+            h('button', { class: 'wd-iconbtn wd-home-health-x', type: 'button', title: tr('home.dismissHealthTitle'), 'aria-label': tr('home.dismissHealthAria'), onClick: (e) => { if (e && e.stopPropagation) e.stopPropagation(); S.transient.backupHealthDismissed = true; render() } }, ic('close', 12)),
           ) : null,
           h('div', { class: 'wd-wc-home-slot', dataset: { writingCalendarHome: '1' } }, renderHomeWritingCalendar()),
           !(S.transient.homeWcPending) && homeWritingActivityStale() ? (() => { void loadHomeWritingActivity(false); return null })() : null,
           active.length
             ? h('div', { class: 'wd-proj-list', dataset: { homeGroup: 'active' } }, active.map(homeProjectCard))
             : (archived.length
-                ? h('div', { class: 'wd-home-group-empty' }, tr('没有进行中的项目；已归档的项目在下方，可随时取消归档。'))
+                ? h('div', { class: 'wd-home-group-empty' }, tr('home.noActiveOnlyArchived'))
                 : h('div', { class: 'wd-home-empty' }, emptyState({
                     icon: 'folder',
-                    title: '还没有写作项目',
-                    hint: '点击「新建写作项目」开始；可绑定 Zotero 集合，也可暂不绑定、只建本地项目。',
+                    title: tr('home.emptyTitle'),
+                    hint: tr('home.emptyHint'),
                     block: true,
                     action: newBtn('wd-btn wd-btn-primary wd-btn-sm'),
                   }))),
           archived.length ? h('details', { class: 'wd-home-archived', dataset: { homeGroup: 'archived' } },
-            h('summary', { class: 'wd-home-archived-sum' }, tr('已归档 · {n}', { n: archived.length })),
+            h('summary', { class: 'wd-home-archived-sum' }, tr('home.archivedSummary', { n: archived.length })),
             h('div', { class: 'wd-proj-list is-archived' }, archived.map(homeProjectCard)),
           ) : null,
           h('div', { class: 'wd-home-foot' },
-            h('span', { class: 'wd-home-path', title: dataDir ? '本机数据目录：' + dataDir : '' }, ic('folder', 12), h('span', null, dataDir || tr('项目数据保存在本机'))),
+            h('span', { class: 'wd-home-path', title: dataDir ? tr('home.dataDirTitle', { dir: dataDir }) : '' }, ic('folder', 12), h('span', null, dataDir || tr('home.dataLocal'))),
             h('span', { class: 'wd-home-footlinks' },
-              h('button', { class: 'wd-linkbtn', type: 'button', dataset: { homeBackupLink: '1' }, onClick: () => openDataPanel() }, tr('备份与恢复')),
+              h('button', { class: 'wd-linkbtn', type: 'button', dataset: { homeBackupLink: '1' }, onClick: () => openDataPanel() }, tr('home.backupRestore')),
               h('span', { class: 'wd-home-footsep', 'aria-hidden': 'true' }, '·'),
-              h('button', { class: 'wd-linkbtn', type: 'button', dataset: { homeSettingsLink: '1' }, onClick: () => openSettingsPanel() }, tr('设置')),
+              h('button', { class: 'wd-linkbtn', type: 'button', dataset: { homeSettingsLink: '1' }, onClick: () => openSettingsPanel() }, tr('common.settings')),
             ),
           ),
         ))

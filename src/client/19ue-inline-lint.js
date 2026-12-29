@@ -97,7 +97,7 @@
 
     function inlineLintShowPopover(handle, chapter, issue, idx, rect) {
       inlineLintHidePopoverNow()
-      const catLabel = issue.categoryLabel || '文字体检'
+      const catLabel = issue.category === 'terminology' ? tr('review.catTerminology') : issue.category === 'punctuation' ? tr('review.catPunctuation') : issue.category === 'typo' ? tr('review.catTypo') : tr('review.textLint')
       const actionBtn = (label, title, cls, onClick) => h('button', {
         type: 'button', class: 'wd-lint-pop-btn' + (cls ? ' ' + cls : ''), title,
         onClick: e => { if (e && e.stopPropagation) e.stopPropagation(); onClick() },
@@ -110,19 +110,19 @@
           refreshChecksSurface()
         },
       })
-      el = h('div', { class: 'wd-lint-pop', role: 'dialog', 'aria-label': '行内体检提示' },
+      el = h('div', { class: 'wd-lint-pop', role: 'dialog', 'aria-label': tr('review.inlineLintTip') },
         h('div', { class: 'wd-lint-pop-head' },
           h('span', { class: 'wd-lint-pop-tag' }, catLabel),
-          h('span', { class: 'wd-lint-pop-match' }, issue.match ? `「${issue.match}」` : ''),
-          h('button', { type: 'button', class: 'wd-lint-pop-x', title: '关闭提示', 'aria-label': '关闭提示', onClick: () => inlineLintHidePopoverNow() }, ic('close', 11)),
+          h('span', { class: 'wd-lint-pop-match' }, issue.match ? tr('review.quotedMatch', { text: issue.match }) : ''),
+          h('button', { type: 'button', class: 'wd-lint-pop-x', title: tr('review.closeTip'), 'aria-label': tr('review.closeTip'), onClick: () => inlineLintHidePopoverNow() }, ic('close', 11)),
         ),
-        h('div', { class: 'wd-lint-pop-problem' }, issue.problem || '文字体检提示'),
-        issue.suggestion ? h('div', { class: 'wd-lint-pop-suggest' }, '建议：' + issue.suggestion) : null,
+        h('div', { class: 'wd-lint-pop-problem' }, issue.problem || tr('review.textLintNotice')),
+        issue.suggestion ? h('div', { class: 'wd-lint-pop-suggest' }, tr('review.suggestionLine', { suggestion: issue.suggestion })) : null,
         h('div', { class: 'wd-lint-pop-actions' },
-          actionBtn('定位', '选中正文中的问题文字', 'is-primary', () => { try { handle.focusLintIssue(idx) } catch { /* ignore */ } inlineLintHidePopoverNow() }),
+          actionBtn(tr('review.locate'), tr('review.selectProblematicTextBody'), 'is-primary', () => { try { handle.focusLintIssue(idx) } catch { /* ignore */ } inlineLintHidePopoverNow() }),
           h('span', { class: 'grow' }),
-          actionBtn('忽略', '忽略这一条，写入项目修订清单，不再重复报警', '', () => closeAndRefresh('ignored')),
-          actionBtn('已解决', '标记为已解决，写入项目修订清单', '', () => closeAndRefresh('resolved')),
+          actionBtn(tr('review.ignore'), tr('review.ignoreThisItemAddIt'), '', () => closeAndRefresh('ignored')),
+          actionBtn(tr('review.resolved'), tr('review.markAsResolvedAddProject'), '', () => closeAndRefresh('resolved')),
         ),
       )
       try {

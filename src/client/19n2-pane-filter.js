@@ -10,8 +10,8 @@ function paneFilterButton(opts = {}) {
   const o = opts || {}
   const badge = h('span', { class: 'wd-rp-actbtn-n', style: { display: 'none' } }, '0')
   const btn = paneActionBtn({
-    label: tr('筛选排序'), icon: 'select', className: 'wd-pane-filterbtn',
-    title: tr('筛选与排序'), ariaLabel: tr('筛选排序'),
+    label: tr('lib.material.filterSort'), icon: 'select', className: 'wd-pane-filterbtn',
+    title: tr('board.filterSort'), ariaLabel: tr('lib.material.filterSort'),
     dataset: o.dataset, haspopup: 'dialog', onClick: o.onClick,
   })
   btn.appendChild(badge)
@@ -55,5 +55,5 @@ function paneFilterFoot(foot, opts = {}) {
       class: 'wd-btn wd-btn-sm', type: 'button', disabled: o.resetDisabled ? true : null,
       dataset: o.resetDataset || undefined, title: o.resetTitle || undefined,
       onClick: () => { if (!o.resetDisabled && typeof o.onReset === 'function') o.onReset() },
-    }, o.resetLabel || tr('恢复默认'))))
+    }, o.resetLabel || tr('settings.restoreDefault2'))))
 }

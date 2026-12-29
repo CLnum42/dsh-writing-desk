@@ -8,6 +8,8 @@ import { inputRules, wrappingInputRule, textblockTypeInputRule, undoInputRule, I
 import { wrapInList, splitListItem, liftListItem, sinkListItem } from 'prosemirror-schema-list'
 import { addRowBefore, addRowAfter, addColumnBefore, addColumnAfter, deleteRow, deleteColumn, isInTable, mergeCells, splitCell, toggleHeaderRow, toggleHeaderColumn, setCellAttr, goToNextCell, columnResizing, tableEditing, moveTableRow, moveTableColumn, selectedRect } from 'prosemirror-tables'
 import { richSchema, commentSchema, renderMathHtml } from './schema.js'
+import { etr } from './i18n-bridge.js'
+export { setEditorTranslator } from './i18n-bridge.js'
 import { normalizeCommentDoc } from '../shared/citations-format.js'
 import { normalizeRichDoc, richDocIsEmpty } from '../shared/rich-text.js'
 import { createPastePlugin } from './paste.js'
@@ -22,11 +24,9 @@ import { caretAfterBlock, insertRichTable, richTableInfo, richInTable, insertRic
 import { createCommentEditor } from './comment-editor.js'
 import { lintMarksPlugin, setLintMarks as applyEditorLintMarks, getLintIssueAt, focusLintIssue as focusEditorLintIssue } from './lint-marks.js'
 import { focusScopePlugin, setFocusScope as applyEditorFocusScope, WD_FOCUS_SCOPE_KEY } from './focus-scope.js'
-
 export { findRichMatches, highlightRichSearch, selectRichRange, replaceRichRange, replaceAllRichText } from './find.js'
 export { caretAfterBlock, insertRichTable, richTableInfo, richInTable, insertRichTableCaption, insertRichTableNote, openRichCaptionEditor } from './tables.js'
 export { createCommentEditor } from './comment-editor.js'
-
 function safeNormalize(doc) {
   try { return normalizeRichDoc(doc) } catch { return { type: 'doc', content: [{ type: 'paragraph' }] } }
 }
@@ -190,7 +190,7 @@ function richEditorBlankClick(view, event) {
   return false
 }
 
-export function createRichEditor({ mount, doc, readOnly = false, ariaLabel = '笔记正文', focusKey = 'lib-detail-content', placeholder = '', onChange, onSelectionChange, onSave, onEscape, onFocus, onBlur, onPasteImage, onPasted, onPasteError, onPasteStart, onMathEdit, onNoteRefClick, onChatRefClick, onAnnoRefClick, onCitationClick, onXrefClick, noteZotero, smartQuotes }) {
+export function createRichEditor({ mount, doc, readOnly = false, ariaLabel = '', focusKey = 'lib-detail-content', placeholder = '', onChange, onSelectionChange, onSave, onEscape, onFocus, onBlur, onPasteImage, onPasted, onPasteError, onPasteStart, onMathEdit, onNoteRefClick, onChatRefClick, onAnnoRefClick, onCitationClick, onXrefClick, noteZotero, smartQuotes }) {
   const initial = docFromJSON(doc)
   const noteZHolder = noteZotero ? { data: null } : null
   const pluginOpts = { onSave, onEscape, onPasteImage, onPasted, onPasteError, onPasteStart, noteZotero, noteZHolder, smartQuotes }
@@ -220,7 +220,7 @@ export function createRichEditor({ mount, doc, readOnly = false, ariaLabel = '�
       class: 'wd-rich-pm',
       role: 'textbox',
       'aria-multiline': 'true',
-      'aria-label': ariaLabel,
+      'aria-label': ariaLabel || etr('rich.ed.ariaNoteBody', null, '笔记正文'),
       spellcheck: 'false',
       'data-focus-key': focusKey,
     },

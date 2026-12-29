@@ -55,8 +55,8 @@ function boardPlanApplyPickerResult(nodeId, res) {
     if (entry && entry.handle && typeof entry.handle.getDoc === 'function') boardPlanCommitDoc(nodeId, entry.handle.getDoc())
   } catch { /* ignore */ }
   boardPlanPaintChrome()
-  if (added.length) toast(`已插入 ${added.length} 条笔记链接`)
-  else if (removed.length) toast(`已移除 ${removed.length} 条笔记链接（笔记本身保留）`)
+  if (added.length) toast(tr('board.insertedNoteLinksToast', { n: added.length }))
+  else if (removed.length) toast(tr('board.removedNoteLinksToast', { n: removed.length }))
 }
 
 /** 被点的行内链接 DOM 节点：浮层贴着它弹出；键盘 / 测试环境没有 target 时回退到节点本身。 */
@@ -74,7 +74,7 @@ function boardPlanOpenNoteLink(attrs, context, event, fallbackEl) {
   const id = String(attrs && attrs.noteId || '')
   if (!id) return
   const n = boardPlanFindNote(id)
-  if (!n) { toast('这条笔记已不存在', 'warn'); return }
+  if (!n) { toast(tr('lib.detail.thisNoteNoLongerExists'), 'warn'); return }
   if (context === 'material') {
     const anno = (() => { try { return isAnnotationNote(n) } catch { return false } })()
     // ③ 章节右栏：只读参考浮层就地预览，不切到 ②、不卸载编辑器；「打开详情」进详情抽屉（仍在写作现场）
@@ -94,7 +94,7 @@ function boardPlanOpenAnnoLink(attrs, context, event, fallbackEl, edit) {
   const lookupId = String(a.annotationId || a.noteId || '')
   if (!lookupId) return
   const card = boardPlanFindNote(lookupId)
-  if (!card || card.kind !== 'zotero-annotation') { toast('这条批注已不存在', 'warn'); return }
+  if (!card || card.kind !== 'zotero-annotation') { toast(tr('lib.detail.thisAnnotationNoLongerExists'), 'warn'); return }
   // 批注笔记化：新节点的 noteId 是所属批注笔记 id（旧节点 noteId 是旧逐条批注笔记 id）
   const bookId = String(card.bookId || a.noteId || '')
   const annotationId = String(card.id || a.annotationId || '')
@@ -108,7 +108,7 @@ function boardPlanOpenAnnoLink(attrs, context, event, fallbackEl, edit) {
       onSwap: pickPos >= 0 && pickHandle
         ? () => { openAnnoRefPicker(boardPlanRefAnchor(event, fallbackEl), pickHandle, { pos: pickPos, attrs: a, buildAttrs: id => boardPlanAnnoAttrs(id, a) }) }
         : null,
-      swapTitle: '在这条文献的其它批注里换一条（⌘Z 可撤销）',
+      swapTitle: tr('board.switchAnotherAnnotationThisReference'),
     })
     return
   }
@@ -122,7 +122,7 @@ function boardPlanOpenChatLink(attrs, context, event, fallbackEl) {
   const id = String(attrs && attrs.chatId || '')
   if (!id) return
   const s = boardPlanFindChat(id)
-  if (!s) { toast('这段对话已不存在', 'warn'); return }
+  if (!s) { toast(tr('board.thisChatNoLongerExists'), 'warn'); return }
   if (context === 'material') {
     openReferencePeek({
       kind: 'chat', attrs, session: s,
@@ -167,7 +167,7 @@ function boardPlanInstallNoteRefDrag(host, context) {
         e.dataTransfer.setData('text/plain', id)
         e.dataTransfer.setData('application/x-wd-material', JSON.stringify({ kind: 'note', id }))
       } catch { /* ignore */ }
-      try { setWDDragGhost(e, { kind: 'note', label: noteLinkLabel(n, 18), icon: 'note', typeLabel: '笔记' }) } catch { /* ignore */ }
+      try { setWDDragGhost(e, { kind: 'note', label: noteLinkLabel(n, 18), icon: 'note', typeLabel: tr('lib.import.notes') }) } catch { /* ignore */ }
     }
     el.classList.add('is-dragging')
   })
@@ -180,7 +180,7 @@ function boardPlanInstallNoteRefDrag(host, context) {
 
 function boardPlanStaticBlock(doc, context, nodeId, opts) {
   const readOnly = !!(opts && opts.readOnly)
-  const wrap = h('div', { class: 'wd-plan-static wd-rich-pm', role: readOnly ? 'article' : 'textbox', 'aria-label': '规划正文', 'aria-multiline': readOnly ? 'false' : 'true', 'aria-readonly': readOnly ? 'true' : null })
+  const wrap = h('div', { class: 'wd-plan-static wd-rich-pm', role: readOnly ? 'article' : 'textbox', 'aria-label': tr('board.planText'), 'aria-multiline': readOnly ? 'false' : 'true', 'aria-readonly': readOnly ? 'true' : null })
   const renderInline = (nodes, into) => {
     for (const n of Array.isArray(nodes) ? nodes : []) {
       if (!n) continue
@@ -188,21 +188,24 @@ function boardPlanStaticBlock(doc, context, nodeId, opts) {
       else if (n.type === 'hard_break') into.appendChild(h('br'))
       else if (n.type === 'note_ref') {
         const attrs = n.attrs || {}
+        const noteLabel = attrs.label || (isEnglish() ? 'Note' : tr('lib.import.notes'))
+        const noteSource = attrs.source ? ` · ${attrs.source}` : ''
+        const noteTip = (context === 'material' ? tr('board.clickPreviewNoteReadOnly') : tr('board.clickOpenNote')) + ((context === 'material' && readOnly) ? '' : tr('board.dragIntoBodyInsertWhole'))
         const el = h('span', {
           class: 'wd-rd-note', 'data-note-ref': '1', 'data-note-id': attrs.noteId || '', 'data-note-label': attrs.label || '',
           'data-note-source': attrs.source || '',
-          title: `笔记链接：${attrs.label || '笔记'}${attrs.source ? ` · ${attrs.source}` : ''}（${context === 'material' ? '点击预览笔记（只读浮层，不离开本章节）' : '点击打开笔记'}${context === 'material' && readOnly ? '' : '；拖到正文可插入整条笔记文字'}）`,
+          title: tr('board.noteLink', { label: noteLabel, source: noteSource, tip: noteTip }),
           role: 'link', tabindex: '0', draggable: readOnly ? 'false' : 'true',
-        }, attrs.label || '笔记')
+        }, noteLabel)
         el.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); boardPlanOpenNoteLink(attrs, context, e, el) })
         into.appendChild(el)
       } else if (n.type === 'chat_ref') {
         const attrs = n.attrs || {}
         const el = h('span', {
           class: 'wd-rd-chat', 'data-chat-ref': '1', 'data-chat-id': attrs.chatId || '', 'data-chat-label': attrs.label || '',
-          title: `对话链接：${attrs.label || '对话'}（${context === 'material' ? '点击预览对话（只读浮层）' : '点击在右栏打开'}）`,
+          title: tr('board.chatLink', { label: attrs.label || (isEnglish() ? 'Chat' : tr('lib.detail.chats')), tip: context === 'material' ? tr('board.clickPreviewChatReadOnly') : tr('board.clickOpenRightPane') }),
           role: 'link', tabindex: '0', draggable: readOnly ? 'false' : 'true',
-        }, attrs.label || '对话')
+        }, attrs.label || (isEnglish() ? 'Chat' : tr('lib.detail.chats')))
         el.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); boardPlanOpenChatLink(attrs, context, e, el) })
         into.appendChild(el)
       } else if (n.type === 'anno_ref') {
@@ -210,9 +213,9 @@ function boardPlanStaticBlock(doc, context, nodeId, opts) {
         const el = h('span', {
           class: 'wd-rd-anno', 'data-anno-ref': '1', 'data-anno-id': attrs.noteId || '', 'data-anno-label': attrs.label || '',
           'data-anno-key': attrs.key || '', 'data-anno-locator': attrs.locator || '', 'data-anno-annotation-id': attrs.annotationId || '',
-          title: `批注引用：${attrs.label || '批注'}（${context === 'material' ? '点击预览批注与引用（只读浮层）' : '点击在右栏打开批注卡片'}）`,
+          title: tr('board.annotationReference', { label: attrs.label || (isEnglish() ? 'Annotation' : tr('lib.material.annotations')), tip: context === 'material' ? tr('board.clickPreviewAnnotationCitationRead') : tr('board.clickOpenAnnotationCardRight') }),
           role: 'link', tabindex: '0', draggable: readOnly ? 'false' : 'true',
-        }, attrs.label || '批注')
+        }, attrs.label || (isEnglish() ? 'Annotation' : tr('lib.material.annotations')))
         el.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); boardPlanOpenAnnoLink(attrs, context, e, el) })
         into.appendChild(el)
       } else if (n.type === 'citation') {
@@ -220,7 +223,7 @@ function boardPlanStaticBlock(doc, context, nodeId, opts) {
         const el = h('span', {
           class: 'wd-rd-cite', 'data-cite-key': attrs.key || '',
           'data-cite-locator': attrs.locator || '',
-          title: `文献引用：${attrs.key || ''}（${context === 'material' ? '点击查看文献引用信息' : '点击在右栏打开文献批注'}）`,
+          title: tr('board.citation', { key: attrs.key || '', tip: context === 'material' ? tr('board.clickViewCitationInfo') : tr('board.clickOpenReferenceAnnotationsRight') }),
           role: 'link', tabindex: '0',
         }, `[${attrs.key || ''}]`)
         el.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); boardPlanOpenCitationLink(attrs, context, e, el) })
@@ -279,18 +282,18 @@ function boardPlanDropHint(dm) {
   if (dm.kind === 'note') {
     const n = boardPlanFindNote(id)
     const label = n ? noteLinkLabel(n, 18) : ''
-    return '插入笔记链接' + (label ? ` · ${label}` : '')
+    return tr('board.insertNoteLink') + (label ? ` · ${label}` : '')
   }
   if (dm.kind === 'annotation') {
     const attrs = boardPlanAnnoAttrs(id)
-    return '插入批注引用' + (attrs.label ? ` · ${attrs.label}` : '')
+    return tr('board.insertAnnotationCitation') + (attrs.label ? ` · ${attrs.label}` : '')
   }
   if (dm.kind === 'chat') {
     const s = boardPlanFindChat(id)
     const label = s ? clipNoteText(boardPlanChatAttrs(id).label, 18) : ''
-    return '插入对话链接' + (label ? ` · ${label}` : '')
+    return tr('board.insertChatLink') + (label ? ` · ${label}` : '')
   }
-  if (dm.kind === 'ref') return '插入引用'
+  if (dm.kind === 'ref') return tr('board.insertCitation')
   return ''
 }
 
@@ -323,10 +326,10 @@ function boardPlanResolveMaterial(dm) {
 
 function boardPlanMaterialToast(plan) {
   if (!plan) return ''
-  if (plan.kind === 'note') return '已插入笔记链接 · 点击在右栏打开 · ⌘Z 可撤销'
-  if (plan.kind === 'annotation') return `已插入批注引用（${plan.annoAttrs && plan.annoAttrs.label || '批注'}）· 点击打开批注卡片 · ⌘Z 可撤销`
-  if (plan.kind === 'chat') return '已插入对话链接 · 点击在右栏打开 · ⌘Z 可撤销'
-  if (plan.kind === 'ref') return '已插入引用'
+  if (plan.kind === 'note') return tr('board.noteLinkInsertedClickOpen')
+  if (plan.kind === 'annotation') return tr('board.insertedAnnoCiteToast', { label: (plan.annoAttrs && plan.annoAttrs.label) || tr('board.annotationFallback') })
+  if (plan.kind === 'chat') return tr('board.chatLinkInsertedClickOpen')
+  if (plan.kind === 'ref') return tr('lib.ref.citationInserted')
   return ''
 }
 
@@ -383,22 +386,22 @@ function boardPlanDropIntoEntry(entry, plan, pos) {
     if (msg) toast(msg)
   }
   if (plan.kind === 'note') {
-    if (!insertRichEditorMarker(handle, 'note_ref', plan.noteAttrs, pos)) { toast('插入笔记链接失败', 'err'); return false }
+    if (!insertRichEditorMarker(handle, 'note_ref', plan.noteAttrs, pos)) { toast(tr('board.failedInsertNoteLink'), 'err'); return false }
     afterInsert()
     return true
   }
   if (plan.kind === 'annotation') {
-    if (!insertRichEditorMarker(handle, 'anno_ref', plan.annoAttrs, pos)) { toast('插入批注引用失败', 'err'); return false }
+    if (!insertRichEditorMarker(handle, 'anno_ref', plan.annoAttrs, pos)) { toast(tr('board.failedInsertAnnotationReference'), 'err'); return false }
     afterInsert()
     return true
   }
   if (plan.kind === 'chat') {
-    if (!insertRichEditorMarker(handle, 'chat_ref', plan.chatAttrs, pos)) { toast('插入对话链接失败', 'err'); return false }
+    if (!insertRichEditorMarker(handle, 'chat_ref', plan.chatAttrs, pos)) { toast(tr('board.failedInsertChatLink'), 'err'); return false }
     afterInsert()
     return true
   }
   if (plan.kind === 'ref') {
-    if (!plan.key || !insertRichEditorMarker(handle, 'citation', { key: plan.key }, pos)) { toast('插入引用失败', 'err'); return false }
+    if (!plan.key || !insertRichEditorMarker(handle, 'citation', { key: plan.key }, pos)) { toast(tr('board.failedInsertCitation'), 'err'); return false }
     afterInsert()
     return true
   }
@@ -412,7 +415,7 @@ function boardPlanDropIntoEntry(entry, plan, pos) {
 function boardPlanApplyMaterialDrop(entry, nodeId, context, dm, pos) {
   const plan = boardPlanResolveMaterial(dm)
   if (!plan) {
-    if (dm && dm.kind !== 'file') toast('拖入的内容已不存在', 'warn')
+    if (dm && dm.kind !== 'file') toast(tr('board.draggedItemNoLongerExists'), 'warn')
     return false
   }
   const targetNodeId = nodeId || (entry && entry.nodeId) || ''
@@ -492,7 +495,7 @@ function boardPlanMountHost(host, context) {
     return null
   }
   // ③ 右栏「大纲规划」已有小节标题，空规划再显示占位文案既重复又与其他文字的字号 / 行距不协调；只在 ② 大纲整页保留占位提示
-  const placeholderText = ctx === 'material' ? '' : `写本${levelName(hit.depth)}主旨与思路：先写什么、分几步、每步用哪些材料…`
+  const placeholderText = ctx === 'material' ? '' : tr('board.planPlaceholder', { level: levelLabel(hit.depth) })
   const mountEl = h('div', { class: 'wd-plan-rich-mount' })
   host.appendChild(mountEl)
   let entry = null
@@ -501,7 +504,7 @@ function boardPlanMountHost(host, context) {
     doc,
     readOnly,
     placeholder: placeholderText,
-    ariaLabel: `${nodeTitle(node, hit.depth)}内容规划`,
+    ariaLabel: tr('board.plan', { title: nodeTitle(node, hit.depth) }),
     focusKey: `org-plan-${ctx}-${nodeId}`,
     onChange(nextDoc) {
       if (readOnly) return
@@ -554,18 +557,18 @@ function boardPlanMountHost(host, context) {
 function boardPlanDecorateReadonlyLinks(host) {
   if (!host || typeof host.querySelectorAll !== 'function') return
   for (const el of host.querySelectorAll('.wd-rd-cite')) {
-    try { el.setAttribute('title', `文献引用：${el.textContent || ''}（点击就地预览这篇文献，只读）`) } catch { /* ignore */ }
+    try { el.setAttribute('title', tr('board.citationClickPreviewThisReference', { text: el.textContent || '' })) } catch { /* ignore */ }
   }
   for (const el of host.querySelectorAll('.wd-rd-note, .wd-rd-anno, .wd-rd-chat')) {
     try { el.setAttribute('draggable', 'false') } catch { /* ignore */ }
     const label = el.getAttribute('data-note-label') || el.getAttribute('data-anno-label') || el.getAttribute('data-chat-label') || el.textContent || ''
     if (el.classList && el.classList.contains('wd-rd-note')) {
       const src = el.getAttribute('data-note-source') || ''
-      el.setAttribute('title', `笔记链接：${label || '笔记'}${src ? ` · ${src}` : ''}（点击预览笔记，只读）`)
+      el.setAttribute('title', tr('board.noteLinkClickPreviewNote', { label: label || (isEnglish() ? 'Note' : tr('lib.import.notes')), source: src ? ` · ${src}` : '' }))
     } else if (el.classList && el.classList.contains('wd-rd-anno')) {
-      el.setAttribute('title', `批注引用：${label || '批注'}（点击预览批注与引用，只读）`)
+      el.setAttribute('title', tr('board.annotationReferenceClickPreviewAnnotation', { label: label || (isEnglish() ? 'Annotation' : tr('lib.material.annotations')) }))
     } else if (el.classList && el.classList.contains('wd-rd-chat')) {
-      el.setAttribute('title', `对话链接：${label || '对话'}（点击预览对话，只读）`)
+      el.setAttribute('title', tr('board.chatLinkClickPreviewChat', { label: label || (isEnglish() ? 'Chat' : tr('lib.detail.chats')) }))
     }
   }
 }

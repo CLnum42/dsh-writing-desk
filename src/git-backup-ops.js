@@ -90,6 +90,14 @@ export function createGitBackupOps(env) {
       return await enqueueSync(async () => {
         let tempDir = ''
         try {
+          // 克隆临时目录必须与数据目录同盘同级（随后要原子改名成数据目录），点开头避免干扰用户目录
+          try {
+            for (const old of fs.readdirSync(path.dirname(dataDir))) {
+              if (!old.startsWith('.wd-restore-clone-')) continue
+              const full = path.join(path.dirname(dataDir), old)
+              try { if (Date.now() - fs.statSync(full).mtimeMs > 3600000) fs.rmSync(full, { recursive: true, force: true }) } catch { /* ignore */ }
+            }
+          } catch { /* ignore */ }
           tempDir = fs.mkdtempSync(path.join(path.dirname(dataDir), '.wd-restore-clone-'))
           const clone = await execCmd(gitBin(), ['clone', '--depth', '1', '--branch', branch, parsed.url, tempDir], {
             cwd: path.dirname(dataDir), timeout: GIT_TIMEOUT_MS,
@@ -112,13 +120,19 @@ export function createGitBackupOps(env) {
               if (st.isDirectory()) stack.push(full)
             }
           }
-          const projectDirs = fs.readdirSync(projRoot, { withFileTypes: true }).filter(e => e.isDirectory() && fs.existsSync(path.join(projRoot, e.name, 'project.json')))
+          const projectDirs = fs.readdirSync(projRoot, { withFileTypes: true }).filter(e =>
+            e.isDirectory() && !e.name.startsWith('.') && !/\.replacing-|\.restore-tmp-/.test(e.name) && fs.existsSync(path.join(projRoot, e.name, 'project.json')))
           if (!projectDirs.length) throw new HttpError(400, '这个仓库的 projects/ 里没有可恢复的项目（缺少 project.json），已中止恢复')
-          // 目录换位之前先读出项目名（换位后 tempDir 路径就失效了）。
+          // 目录换位之前先读出项目名（换位后 tempDir 路径就失效了）；项目身份认 project.json 里的 id，不认文件夹名。
           const projectSummaries = projectDirs.map(e => {
             let name = e.name
-            try { name = JSON.parse(fs.readFileSync(path.join(projRoot, e.name, 'project.json'), 'utf8')).name || e.name } catch { /* ignore */ }
-            return { id: e.name, name }
+            let id = e.name
+            try {
+              const pj = JSON.parse(fs.readFileSync(path.join(projRoot, e.name, 'project.json'), 'utf8'))
+              if (pj && typeof pj.name === 'string' && pj.name) name = pj.name
+              if (pj && typeof pj.id === 'string' && pj.id) id = pj.id
+            } catch { /* ignore */ }
+            return { id, name }
           })
 
           const oldHead = await runGit(['rev-parse', '--short', 'HEAD'], { timeout: 10000 })

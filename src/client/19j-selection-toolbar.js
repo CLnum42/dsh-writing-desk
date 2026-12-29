@@ -122,33 +122,33 @@
       const keepSel = e => e.preventDefault()   // 按钮不抢走正文的焦点与选区
       const bar = h('div', {
         class: 'wd-selbar',
-        role: 'toolbar', 'aria-label': '对选中文字的操作',
+        role: 'toolbar', 'aria-label': tr('rich.actionsSelectedText'),
         dataset: { sel: selKeyOf(sel), mode: 'idle' },
       })
       bar.appendChild(h('button', {
-        class: 'wd-btn wd-btn-sm', type: 'button', title: '在选区末尾插入注释标记，并在右栏撰写脚注 / 尾注内容（不改动选中的文字）',
+        class: 'wd-btn wd-btn-sm', type: 'button', title: tr('rich.insertNoteMarkerEndSelection'),
         onMousedown: keepSel,
         onClick: () => {
           closeSelToolbar()
           const snap = { chapterId: sel.chapterId, start: sel.start, end: sel.end, text: sel.text }
           createCommentFromSelection(snap)
         },
-      }, ic('comment', 13), '注释'))
+      }, ic('comment', 13), tr('editor.notes')))
       bar.appendChild(h('button', {
-        class: 'wd-btn wd-btn-sm', type: 'button', title: '在选区末尾插入文献引用（不改动选中的文字）',
+        class: 'wd-btn wd-btn-sm', type: 'button', title: tr('rich.insertCitationEndSelectionSelected'),
         onMousedown: keepSel,
         onClick: () => {
           closeSelToolbar()
           try { ta.focus(); ta.setSelectionRange(sel.end, sel.end) } catch { /* ignore */ }
           openCitePickerAtCaret()
         },
-      }, ic('link', 13), '引用'))
+      }, ic('link', 13), tr('lib.material.citations')))
       bar.appendChild(h('button', {
-        class: 'wd-btn wd-btn-sm wd-aw-selask', type: 'button', title: '把选中文字作为「仅这一轮」发给助手（只送这一轮，不离开写作界面可停靠）',
+        class: 'wd-btn wd-btn-sm wd-aw-selask', type: 'button', title: tr('rich.sendSelectedTextAssistantAs'),
         onMousedown: keepSel, dataset: { awSelAsk: '1' },
-        onClick: () => { closeSelToolbar(); try { askAssistantAboutSelection(sel) } catch (err) { toast('加入助手失败：' + (err && err.message ? err.message : '未知错误'), 'err') } },
-      }, ic('spark', 13), '问助手'))
-      bar.appendChild(h('span', { class: 'wd-selbar-count' }, `${sel.text.length} 字`))
+        onClick: () => { closeSelToolbar(); try { askAssistantAboutSelection(sel) } catch (err) { toast(tr('rich.failedAddAssistant') + (err && err.message ? err.message : tr('settings.unknownError')), 'err') } },
+      }, ic('spark', 13), tr('lib.detail.askAssistant')))
+      bar.appendChild(h('span', { class: 'wd-selbar-count' }, (tr('rich.words', { v: (sel.text.length) }))))
       document.body.appendChild(bar)
       S.transient.selBarEl = bar
       const reposition = () => positionSelToolbar()
@@ -348,17 +348,17 @@
       const key = richSelKeyOf(sel)
       const input = h('input', {
         class: 'wd-input wd-selbar-input', type: 'text',
-        placeholder: '修订要求：例如 更凝练，保留原意与术语', 'aria-label': 'AI 修订要求',
+        placeholder: tr('rich.revisionBriefEGMore'), 'aria-label': tr('rich.aiRevisionBrief'),
       })
-      const bar = h('div', { class: 'wd-selbar prompt wd-rich-selbar', role: 'dialog', 'aria-label': 'AI 修订', dataset: { sel: key } },
+      const bar = h('div', { class: 'wd-selbar prompt wd-rich-selbar', role: 'dialog', 'aria-label': tr('rich.aiRevision'), dataset: { sel: key } },
         ic('spark', 13),
         input,
-        h('button', { class: 'wd-btn wd-btn-sm', type: 'button', onClick: () => { hideRichSelectionBar(); try { sel.view && sel.view.focus() } catch { /* ignore */ } } }, '取消'),
-        h('button', { class: 'wd-btn wd-btn-sm wd-btn-primary', type: 'button', onClick: submit }, '开始修订'),
+        h('button', { class: 'wd-btn wd-btn-sm', type: 'button', onClick: () => { hideRichSelectionBar(); try { sel.view && sel.view.focus() } catch { /* ignore */ } } }, tr('common.cancel')),
+        h('button', { class: 'wd-btn wd-btn-sm wd-btn-primary', type: 'button', onClick: submit }, tr('rich.startRevision')),
       )
       function submit() {
         const v = String(input.value || '').trim()
-        if (!v) { try { toast('请填写修改要求', 'warn') } catch { /* ignore */ } try { input.focus() } catch { /* ignore */ } return }
+        if (!v) { try { toast(tr('rich.enterRevisionInstructions'), 'warn') } catch { /* ignore */ } try { input.focus() } catch { /* ignore */ } return }
         const snapshot = { chapterId: sel.chapterId, start: sel.start, end: sel.end, text: sel.text, draft: sel.draft }
         hideRichSelectionBar()
         S.transient.sel = snapshot
@@ -383,13 +383,13 @@
       hideRichSelectionBar()
       const key = richSelKeyOf(sel)
       const isChapter = sel.sourceKind !== 'note' && sel.sourceKind !== 'plan' && !!sel.chapterId
-      const bar = h('div', { class: 'wd-selbar wd-rich-selbar', role: 'toolbar', 'aria-label': '选区操作：注释 / 引用 / AI 写作', dataset: { sel: key } })
+      const bar = h('div', { class: 'wd-selbar wd-rich-selbar', role: 'toolbar', 'aria-label': tr('rich.selectionActionsNoteCiteAI'), dataset: { sel: key } })
       // 点浮条不丢正文选区
       bar.addEventListener('mousedown', e => { if (e.target && e.target.tagName !== 'INPUT') e.preventDefault() })
       const selRect = () => { try { const r = bar.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height } } catch { return null } }
       const openAiw = (actionId, autoRun, rectOverride) => {
         const target = aiwTargetFromSelection(sel)
-        if (!target) { toast('选区位置无法唯一确定，请多选一点上下文后再试', 'warn'); return }
+        if (!target) { toast(tr('rich.selectionLocationCannotBeDetermined'), 'warn'); return }
         const rect = rectOverride || richSelBarAnchorRect(sel) || selRect()
         const returnFocus = sel.view && sel.view.dom && typeof sel.view.dom.focus === 'function' ? sel.view.dom : null
         openAiWritingPanel(target, null, { ...(actionId ? { actionId } : {}), ...(rect ? { rect } : {}), returnFocus, autoRun: !!autoRun })
@@ -397,40 +397,40 @@
       const selNodeHit = isChapter ? findChapter(S.data.outline || [], sel.chapterId) : null
       const selNode = selNodeHit ? selNodeHit.node : (isChapter && currentDraftRoot() ? currentDraftRoot().node : null)
       const nodes = [
-        h('span', { class: 'wd-selbar-count', title: `已选「${sel.text.replace(/\s+/g, ' ').trim().slice(0, 24)}…」` }, `已选 ${countWords(sel.text)} 字`),
+        h('span', { class: 'wd-selbar-count', title: tr('editor.selectedPreviewTitle', { text: sel.text.replace(/\s+/g, ' ').trim().slice(0, 24) }) }, tr('editor.selectedWordsCount', { n: countWords(sel.text) })),
       ]
       if (isChapter) {
         nodes.push(
-          h('button', { class: 'wd-btn wd-btn-sm', type: 'button', title: '在选区末尾插入注释标记，并打开注释卡片', onClick: () => { try { createRichChapterComment(sel.handle, selNode, bar) } catch (e) { toast('插入注释失败：' + (e && e.message ? e.message : '未知错误'), 'err') } } }, ic('comment', 13), '注释'),
-          h('button', { class: 'wd-btn wd-btn-sm', type: 'button', title: '为选中的文字插入或编辑文献引用', onClick: () => { try { openRichReferencePicker(bar, sel.handle, selNode) } catch (e) { toast('插入引用失败：' + (e && e.message ? e.message : '未知错误'), 'err') } } }, ic('book', 13), '引用'),
-          h('button', { class: 'wd-btn wd-btn-sm wd-aw-selask', type: 'button', title: '把选中文字作为「仅这一轮」发给助手（只送这一轮）', dataset: { awSelAsk: '1' }, onClick: () => { try { askAssistantAboutSelection(sel) } catch (e) { toast('加入助手失败：' + (e && e.message ? e.message : '未知错误'), 'err') } } }, ic('spark', 13), '问助手')
+          h('button', { class: 'wd-btn wd-btn-sm', type: 'button', title: tr('rich.insertNoteMarkerEndSelection2'), onClick: () => { try { createRichChapterComment(sel.handle, selNode, bar) } catch (e) { toast(tr('rich.failedInsertNote') + (e && e.message ? e.message : tr('settings.unknownError')), 'err') } } }, ic('comment', 13), tr('editor.notes')),
+          h('button', { class: 'wd-btn wd-btn-sm', type: 'button', title: tr('rich.insertEditCitationSelectedText'), onClick: () => { try { openRichReferencePicker(bar, sel.handle, selNode) } catch (e) { toast(tr('rich.failedInsertCitation') + (e && e.message ? e.message : tr('settings.unknownError')), 'err') } } }, ic('book', 13), tr('lib.material.citations')),
+          h('button', { class: 'wd-btn wd-btn-sm wd-aw-selask', type: 'button', title: tr('rich.sendSelectedTextAssistantAs2'), dataset: { awSelAsk: '1' }, onClick: () => { try { askAssistantAboutSelection(sel) } catch (e) { toast(tr('rich.failedAddAssistant') + (e && e.message ? e.message : tr('settings.unknownError')), 'err') } } }, ic('spark', 13), tr('lib.detail.askAssistant'))
         )
       }
       nodes.push(
         h('span', { class: 'wd-selbar-sep', 'aria-hidden': 'true' }),
-        h('button', { class: 'wd-btn wd-btn-sm wd-selbar-polish', type: 'button', title: 'AI 润色选段：只改表达、不改原意（生成后先预览再应用）', onClick: () => openAiw('selection.polish', true) }, ic('spark', 13), '润色'),
+        h('button', { class: 'wd-btn wd-btn-sm wd-selbar-polish', type: 'button', title: tr('rich.aiPolishSelectionImproveWording'), onClick: () => openAiw('selection.polish', true) }, ic('spark', 13), tr('rich.polish')),
         h('button', {
-          class: 'wd-btn wd-btn-sm wd-btn-primary wd-selbar-aiw', type: 'button', title: 'AI 写作：按固定动作或自己的要求改这段文字（先预览再应用）',
-          'aria-haspopup': 'menu', 'aria-label': 'AI 写作',
+          class: 'wd-btn wd-btn-sm wd-btn-primary wd-selbar-aiw', type: 'button', title: tr('rich.aiWritingReviseThisText'),
+          'aria-haspopup': 'menu', 'aria-label': tr('lib.detail.aiWriting'),
           onClick: e => {
             const menu = []
             // 菜单项点击时 openMenu 会先把焦点还给浮条按钮并触发编辑器失焦，浮条可能已被移除；
             // 因此必须在打开菜单前捕获稳定锚点，否则面板会退到视口左上角。
             const selAnchor = richSelBarAnchorRect(sel) || selRect()
             const preset = [
-              ['selection.academic', '更学术'], ['selection.concise', '压缩'], ['selection.expand', '扩写'],
-              ['selection.argue', '加强论证'], ['selection.flow', '改善衔接'],
+              ['selection.academic', tr('rich.moreAcademic')], ['selection.concise', tr('rich.compress')], ['selection.expand', tr('rich.extend')],
+              ['selection.argue', tr('rich.strengthenArgument')], ['selection.flow', tr('rich.improveTransitions')],
             ]
-            for (const [id, label] of preset) menu.push({ label, hint: '生成后先预览再应用', onClick: () => openAiw(id, false, selAnchor) })
+            for (const [id, label] of preset) menu.push({ label, hint: tr('rich.previewAfterGenerationThenApply'), onClick: () => openAiw(id, false, selAnchor) })
             menu.push({ divider: true })
-            menu.push({ label: '整理成段落', hint: '把口述 / 碎片整理为段落', onClick: () => openAiw('selection.organize_paragraphs', false, selAnchor) })
-            menu.push({ label: '整理成提纲', hint: '整理为分层提纲', onClick: () => openAiw('selection.organize_outline', false, selAnchor) })
-            menu.push({ label: '按要求修订…', hint: '在面板里写下自己的写作要求', onClick: () => openAiw('selection.custom', false, selAnchor) })
+            menu.push({ label: tr('rich.organizeIntoParagraphs'), hint: tr('rich.organizeDictationFragmentsIntoParagraphs'), onClick: () => openAiw('selection.organize_paragraphs', false, selAnchor) })
+            menu.push({ label: tr('rich.organizeIntoOutline'), hint: tr('rich.organizeIntoHierarchicalOutline'), onClick: () => openAiw('selection.organize_outline', false, selAnchor) })
+            menu.push({ label: tr('rich.revisePerInstructions'), hint: tr('rich.writeYourOwnInstructionPanel'), onClick: () => openAiw('selection.custom', false, selAnchor) })
             menu.push({ divider: true })
-            menu.push({ label: '更多动作…', hint: '打开完整 AI 写作面板', onClick: () => openAiw('', false, selAnchor) })
+            menu.push({ label: tr('rich.moreActions'), hint: tr('rich.openFullAIWritingPanel'), onClick: () => openAiw('', false, selAnchor) })
             openMenu(e.currentTarget, menu)
           },
-        }, ic('spark', 13), 'AI 写作', ic('down', 11)),
+        }, ic('spark', 13), tr('lib.detail.aiWriting'), ic('down', 11)),
       )
       appendChildren(bar, nodes)
       document.body.appendChild(bar)

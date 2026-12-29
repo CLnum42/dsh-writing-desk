@@ -95,7 +95,7 @@
 
       for (const x of flat) {
         const node = x.node
-        const title = nodeTitle(node, x.depth) || '未命名章节'
+        const title = nodeTitle(node, x.depth) || tr('lib.material.untitledSection')
         const number = nums.get(node.id)?.number || ''
         const draft = String(node.draft || '')
         const re = /\[\[cite:([^\]]+)\]\]/g
@@ -169,12 +169,12 @@
     /** 引用页签的悬停说明：总篇数 / 正文与注释引用处数 / 需处理数 + 排序口径（可见工具行不再重复计数）。 */
     function bodyCiteSummaryTitle(model) {
       const m = model || { totalRefs: 0, totalBodyMarks: 0, totalCommentMarks: 0, issueCount: 0 }
-      const statsText = tr('全稿共引 {refs} 篇 · 正文 {body} 处 · 注释 {comments} 处 · {issues} 处需处理', { refs: m.totalRefs, body: m.totalBodyMarks, comments: m.totalCommentMarks, issues: m.issueCount })
+      const statsText = tr('editor.referencesCitedManuscriptBodyNotes', { refs: m.totalRefs, body: m.totalBodyMarks, comments: m.totalCommentMarks, issues: m.issueCount })
       const apa = S.data.project && S.data.project.citationStyle === 'apa'
       const hintText = apa
-        ? tr('需处理项（文献池缺失 / 章节未分配）置顶，其余按全稿首次引用顺序排列（含正文与注释）；APA 导出参考文献由 CSL 按作者—年份排序。点条目跳到首次引用，点「展开全部」查看每一处。')
-        : tr('需处理项（文献池缺失 / 章节未分配）置顶，其余按全稿首次引用顺序排列（含正文与注释），序号与 GB/T 7714 参考文献编号一致。点条目跳到首次引用，点「展开全部」查看每一处。')
-      return statsText + '。' + hintText
+        ? tr('editor.itemsResolveMissingLibrarySection')
+        : tr('editor.itemsResolveMissingLibrarySection2')
+      return statsText + (isEnglish() ? '. ' : '。') + hintText
     }
 
     /** 引用搜索行右侧的操作节点：需处理警示徽标（可点去规范检查）+「+ 添加引用」。 */
@@ -183,13 +183,13 @@
       if (model.issueCount > 0) {
         out.push(paneActWarn({
           className: 'wd-cite-sum-warn', text: `⚠${model.issueCount}`,
-          title: tr('{n} 处引用需处理，点击查看项目规范检查', { n: model.issueCount }),
+          title: tr('editor.citationIssueSReviewClick', { n: model.issueCount }),
           onClick: () => openProjectOverview('checks'),
         }))
       }
       out.push(paneActionBtn({
-        label: '添加引用', icon: 'plus', className: 'wd-cite-add',
-        title: tr('在正文当前光标处插入文献引用（也可在正文输入 [[ 或按 ⇧⌘K）'),
+        label: tr('editor.addCitation'), icon: 'plus', className: 'wd-cite-add',
+        title: tr('editor.insertCitationCurrentBodyCaret'),
         disabled: projectIsArchived(),
         onClick: () => { if (!projectIsArchived()) openCitePickerAtCaret() },
       }))
@@ -202,17 +202,17 @@
       const entries = q ? model.entries.filter(e => bodyCiteEntryMatches(e, q)) : model.entries
       if (!model.entries.length) {
         return [emptyState({
-          compact: true, icon: 'book', title: tr('全稿还没有引用文献'),
-          hint: tr('在正文输入 [[ 或 @ 选择要引用的文献，正文或注释中的引用都会自动列在这里。'),
+          compact: true, icon: 'book', title: tr('editor.noReferencesCitedManuscriptYet'),
+          hint: tr('editor.typeBodyPickReferenceCitations'),
           action: paneActionBtn({
-            label: '添加引用', icon: 'plus', className: 'wd-cite-add',
-            title: tr('在正文当前光标处插入文献引用（也可在正文输入 [[ 或按 ⇧⌘K）'),
+            label: tr('editor.addCitation'), icon: 'plus', className: 'wd-cite-add',
+            title: tr('editor.insertCitationCurrentBodyCaret'),
             disabled: projectIsArchived(),
             onClick: () => { if (!projectIsArchived()) openCitePickerAtCaret() },
           }),
         })]
       }
-      if (q && !entries.length) return [paneSearchEmptyBlock('引用文献', q, opts.onClearSearch)]
+      if (q && !entries.length) return [paneSearchEmptyBlock(tr('editor.references2'), q, opts.onClearSearch)]
       const jumpFirst = e => {
         const first = e.firstOccurrence
         if (!first) return
@@ -223,15 +223,15 @@
       const restRows = []
       entries.forEach(e => {
         const ref = e.ref || {}
-        const authors = e.missing ? '未收录到文献池' : refAuthorsLine(ref)
+        const authors = e.missing ? tr('editor.notReferencePool') : refAuthorsLine(ref)
         const meta = e.missing
-          ? `引用键 ${e.key} · ${authors}`
+          ? tr('editor.citeKeyMeta', { key: e.key, authors })
           : `${authors}${ref.publication ? ' · ' + ref.publication : ''}`
-        const chaps = e.chapters.map(c => `${c.number ? c.number + ' ' : ''}${c.title}`).join('、')
+        const chaps = e.chapters.map(c => `${c.number ? c.number + ' ' : ''}${c.title}`).join(tr('lib.ref.listSep'))
         const total = e.occurrences.length
         const countText = e.bodyCount && e.commentCount
-          ? `正文 ${e.bodyCount} · 注释 ${e.commentCount}`
-          : e.commentCount ? `注释 ${e.commentCount} 处` : `共 ${e.bodyCount} 处`
+          ? tr('editor.countBodyAndNote', { body: e.bodyCount, note: e.commentCount })
+          : e.commentCount ? tr('editor.countNoteOnly', { n: e.commentCount }) : tr('editor.matches', { bodyCount: (e.bodyCount) })
         const need = e.missing || e.unassignedChapters.length > 0
         const open = S.transient.bodyCiteOpen === e.key
         const rowClass = 'wd-cite-row' + (e.missing ? ' is-missing' : e.unassignedChapters.length ? ' is-unassigned' : '')
@@ -241,18 +241,18 @@
           const groupN = occ.groupKeys && occ.groupKeys.length > 1 ? occ.groupKeys.length : 0
           const headRow = h('span', { class: 'wd-cite-occ-head' },
             h('span', { class: 'wd-cite-occ-chap' }, chap),
-            h('span', { class: 'wd-cite-occ-tag' + (isNote ? ' is-note' : '') }, isNote ? `注释${occ.commentMarker ? ' ' + occ.commentMarker : ''}` : '正文'),
+            h('span', { class: 'wd-cite-occ-tag' + (isNote ? ' is-note' : '') }, (isNote ? (occ.commentMarker ? tr('editor.noteTagWithMarker', { m: occ.commentMarker }) : tr('editor.noteTagShort')) : tr('editor.body2'))),
             groupN ? h('span', {
               class: 'wd-cite-occ-tag is-group',
-              title: `与 ${occ.groupKeys.filter(k => k !== e.key).join('、')} 在同一处引用`,
-            }, `合引 ${groupN} 篇`) : null,
+              title: tr('editor.groupCiteWithTip', { keys: occ.groupKeys.filter(k => k !== e.key).join(tr('lib.ref.listSep')) }),
+            }, tr('editor.groupCiteN', { n: groupN })) : null,
             h('span', { class: 'wd-cite-occ-go' }, ic('right', 10)),
           )
           const quote = isNote
-            ? h('span', { class: 'wd-cite-occ-quote' }, occ.snippet.text || '（注释内容为空）')
+            ? h('span', { class: 'wd-cite-occ-quote' }, occ.snippet.text || tr('editor.noteContentIsEmpty'))
             : h('span', { class: 'wd-cite-occ-quote' },
               occ.snippet.before ? occ.snippet.before + ' ' : '',
-              h('span', { class: 'wd-cite-occ-hit' }, '引用'),
+              h('span', { class: 'wd-cite-occ-hit' }, tr('lib.material.citations')),
               occ.snippet.after ? ' ' + occ.snippet.after : '',
             )
           const onClick = () => {
@@ -262,7 +262,7 @@
           return h('button', {
             class: 'wd-cite-occ', type: 'button',
             dataset: { citeKey: e.key, citeOccKind: occ.kind, citeCommentId: occ.commentId || '' },
-            title: isNote ? '打开这条注释' : '跳到这一处引用并选中',
+            title: isNote ? tr('editor.openThisNote') : tr('editor.jumpThisCitationSelectIt'),
             onClick,
           },
             headRow,
@@ -276,16 +276,16 @@
           h('button', {
             class: rowClass,
             type: 'button', dataset: { citeKey: e.key, citeIndex: String(e.refNo) },
-            title: `跳到首次引用位置（${e.firstChapterTitle || '章节'}）`,
+            title: (tr('editor.jumpFirstCitation', { firstChapterTitle: (e.firstChapterTitle || tr('nav.stepChapter')) })),
             onClick: () => jumpFirst(e),
           },
             h('span', { class: 'wd-cite-no' }, String(e.refNo)),
             h('span', { class: 'wd-cite-main' },
               h('span', { class: 'wd-cite-titleline' },
-                h('span', { class: 'wd-cite-title' }, paneSearchMarkChildren(e.missing ? `未收录文献：${e.key}` : (ref.title || e.key), q)),
-                e.missing ? h('span', { class: 'wd-cite-badge is-missing' }, '文献池缺失') : null,
-                e.unassignedChapters.length ? h('span', { class: 'wd-cite-badge is-unassigned', title: '这些章节限定了可引文献，但未把这篇加入范围' }, `${e.unassignedChapters.length} 节未分配`) : null,
-                e.commentCount ? h('span', { class: 'wd-cite-badge is-note', title: '该文献在注释中也被引用' }, `注释 ${e.commentCount}`) : null,
+                h('span', { class: 'wd-cite-title' }, (paneSearchMarkChildren(e.missing ? tr('editor.unlistedRefTitle', { key: e.key }) : (ref.title || e.key), q))),
+                e.missing ? h('span', { class: 'wd-cite-badge is-missing' }, tr('editor.missingReference')) : null,
+                e.unassignedChapters.length ? h('span', { class: 'wd-cite-badge is-unassigned', title: tr('editor.excludedSectionScope') }, (tr('editor.unassigned', { v: (e.unassignedChapters.length) }))) : null,
+                e.commentCount ? h('span', { class: 'wd-cite-badge is-note', title: tr('editor.alsoCitedNotes') }, tr('editor.notesCountBadge', { n: e.commentCount })) : null,
               ),
               h('span', { class: 'wd-cite-meta' }, paneSearchMarkChildren(meta, q)),
               h('span', { class: 'wd-cite-chapters' },
@@ -299,7 +299,7 @@
             class: 'wd-cite-toggle', type: 'button',
             'aria-expanded': open ? 'true' : 'false',
             dataset: { citeToggle: e.key },
-            title: open ? '收起出现位置' : `展开这篇文献的全部 ${total} 处出现位置`,
+            title: (open ? (tr('editor.hideOccurrences')) : (tr('editor.showAllOccurrencesThisReference', { total: (total) }))),
             onClick: () => {
               S.transient.bodyCiteOpen = open ? '' : e.key
               if (rootEl && rootEl.querySelector('[data-region="body-checks"]')) refreshRegion('body-checks')
@@ -307,7 +307,7 @@
             },
           },
             h('span', { class: 'wd-cite-caret' }, ic('right', 10)),
-            h('span', { class: 'wd-cite-toggle-label' }, open ? '收起出现位置' : `展开全部 ${total} 处`),
+            h('span', { class: 'wd-cite-toggle-label' }, (open ? (tr('editor.hideOccurrences')) : (tr('editor.showAllOccurrences', { total: (total) })))),
           ),
           occList,
         )
@@ -316,25 +316,25 @@
       if (q) {
         return [h('div', {
           class: 'wd-cite-list wd-cite-search-list',
-          title: tr('搜索「{q}」：命中 {shown} / {total} 篇', { q, shown: entries.length, total: model.totalRefs }),
+          title: tr('editor.searchMatched', { q, shown: entries.length, total: model.totalRefs }),
         }, ...needRows, ...restRows)]
       }
       const out = []
       if (needRows.length) {
         out.push(h('div', { class: 'wd-cite-group' },
-          h('span', { class: 'wd-cite-group-t' }, tr('需处理 · {n} 处', { n: model.issueCount })),
+          h('span', { class: 'wd-cite-group-t' }, tr('editor.resolve', { n: model.issueCount })),
           h('span', { class: 'grow' }),
           h('button', {
             class: 'wd-linkbtn wd-cite-grouplink', type: 'button',
-            title: tr('打开项目总览「规范检查」，统一处理缺失文献与章节未分配的引用'),
+            title: tr('editor.openOverviewChecksResolveMissing'),
             onClick: () => { try { openProjectOverview('checks') } catch { /* ignore */ } },
-          }, tr('去总览处理')),
+          }, tr('editor.openChecks')),
         ))
         out.push(h('div', { class: 'wd-cite-list wd-cite-list-need' }, needRows))
-        if (restRows.length) out.push(h('div', { class: 'wd-cite-group' }, h('span', { class: 'wd-cite-group-t' }, tr('其余参考文献 · {n} 篇', { n: restRows.length }))))
+        if (restRows.length) out.push(h('div', { class: 'wd-cite-group' }, h('span', { class: 'wd-cite-group-t' }, tr('editor.otherReferences', { n: restRows.length }))))
         if (restRows.length) out.push(h('div', { class: 'wd-cite-list' }, restRows))
       } else {
-        out.push(h('div', { class: 'wd-cite-group' }, h('span', { class: 'wd-cite-group-t' }, tr('参考文献 · {n} 篇', { n: restRows.length }))))
+        out.push(h('div', { class: 'wd-cite-group' }, h('span', { class: 'wd-cite-group-t' }, tr('editor.references', { n: restRows.length }))))
         out.push(h('div', { class: 'wd-cite-list' }, restRows))
       }
       return out

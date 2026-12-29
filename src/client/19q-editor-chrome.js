@@ -13,8 +13,8 @@
       const on = !!S.ui.focusMode
       return h('button', {
         class: 'wd-iconbtn wd-focus-toggle' + (on ? ' on' : ''), type: 'button',
-        title: on ? '退出专注模式（⌘\\）' : '专注模式（⌘\\）',
-        'aria-label': '专注模式', 'aria-pressed': String(on),
+        title: on ? tr('editor.exitFocusMode') : tr('editor.focusMode'),
+        'aria-label': tr('editor.focusMode2'), 'aria-pressed': String(on),
         dataset: { focusBtn: '1' },
         onClick: () => {
           if (S.ui.historyOpen) toggleHistory(false)
@@ -99,7 +99,7 @@
     function editorFootWordLabel(words, target) {
       const w = Number(words) || 0
       const t = Number(target) || 0
-      return t ? `${w} / ${t} 字` : `${w} 字`
+      return t ? tr('editor.wordTargetProgress', { w, t }) : tr('editor.wordsCountShort', { n: w })
     }
 
     /** 章节页与全文页一致的底部状态栏：字数 + 目标进度 + 引用检查数。 */
@@ -112,26 +112,26 @@
       const pct = target ? Math.min(100, Math.round(words / target * 100)) : 0
       return h('div', { class: 'wd-editor-foot' + (o.className ? ' ' + o.className : '') },
         h('span', { class: 'wd-draft-words' }, editorFootWordLabel(words, target)),
-        target ? h('span', { class: 'wd-draft-progress', title: `目标 ${target} 字，已完成 ${pct}%` }, h('i', { style: { width: `${pct}%` } })) : null,
+        target ? h('span', { class: 'wd-draft-progress', title: tr('editor.wordTargetTitle', { target, pct }) }, h('i', { style: { width: `${pct}%` } })) : null,
         h('span', { class: 'grow' }),
         // 批次 12：下一节极简入口（不遮挡正文；原纸面吸底预览条已移除）
         o.next ? h('button', {
           class: 'wd-next-sec-mini', type: 'button',
-          title: `跳到下一节：${o.next.label}（⌥↓）`,
+          title: (tr('editor.nextSection2', { label: (o.next.label) })),
           dataset: { nextChapterPreview: o.next.id },
           onClick: e => { if (e && e.preventDefault) e.preventDefault(); if (typeof o.next.onClick === 'function') o.next.onClick() },
         },
-          h('span', { class: 'wd-next-sec-mini-k' }, '下节'),
+          h('span', { class: 'wd-next-sec-mini-k' }, tr('editor.next')),
           h('span', { class: 'wd-next-sec-mini-t' }, o.next.label),
           ic('right', 11),
         ) : null,
-        o.sessionTimer ? h('span', { class: 'wd-session-timer', 'aria-live': 'off', title: '本次进入本节后的会话计时（只安静记录，不打扰写作；切到别的章节重新计时）' }, writingSessionLabel()) : null,
+        o.sessionTimer ? h('span', { class: 'wd-session-timer', 'aria-live': 'off', title: tr('editor.timeSpentThisSectionThis') }, writingSessionLabel()) : null,
         h('span', {
           class: 'wd-draft-issues wd-issue-link',
-          title: '点击查看引用检查',
+          title: tr('editor.clickViewCitationCheck'),
           style: { display: total ? '' : 'none' },
           onClick: () => { if (clientIssues().total) checkIssuesDialog() },
-        }, total ? `⚠ ${total} 处引用需检查` : ''),
+        }, (total ? (tr('editor.citationIssuesCheck', { total: (total) })) : '')),
       )
     }
 
@@ -145,7 +145,7 @@
       const bar = footEl.querySelector('.wd-draft-progress > i')
       if (bar) bar.style.width = t ? `${Math.min(100, Math.round(w / t * 100))}%` : '0%'
       const prog = footEl.querySelector('.wd-draft-progress')
-      if (prog) prog.title = t ? `目标 ${t} 字，已完成 ${Math.min(100, Math.round(w / t * 100))}%` : ''
+      if (prog) prog.title = t ? tr('editor.wordTargetTitle', { target: t, pct: Math.min(100, Math.round(w / t * 100)) }) : ''
     }
 
     /** 就地刷新底栏引用检查数。 */
@@ -155,6 +155,6 @@
       if (!el) return
       const s = issues || (clientIssues())
       const total = s && Number(s.total) ? Number(s.total) : 0
-      el.textContent = total ? `⚠ ${total} 处引用需检查` : ''
+      el.textContent = (total ? (tr('editor.citationIssuesCheck', { total: (total) })) : '')
       try { el.style.display = total ? '' : 'none' } catch { /* ignore */ }
     }

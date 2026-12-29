@@ -3,6 +3,8 @@ import path from 'node:path'
 import { randomBytes, createHash } from 'node:crypto'
 import { withFileLock } from './file-lock.js'
 import { createStorage } from './storage.js'
+import { HttpError } from './http.js'
+import { runtimeDirFor, allocateFolderName } from './data-location-fs.js'
 import { createOutlineStore } from './store-outline.js'
 import { createVersionStore } from './store-versions.js'
 import { createStorePersistence } from './store-persistence.js'
@@ -24,18 +26,81 @@ export function createStore(dataDir) {
   fs.mkdirSync(projectsRoot, { recursive: true })
   const storage = createStorage(dataDir)
   let afterWriteHandlers = []
+  const PROJECT_ID_RE = /^[\w.-]+$/
+  const folderById = new Map()
+  let folderConflicts = []
 
-  const dirOf = id => path.join(projectsRoot, id)
+  function projectMetaOfFolder(folder) {
+    try {
+      const raw = fs.readFileSync(path.join(projectsRoot, folder, 'project.json'), 'utf8')
+      const p = JSON.parse(raw)
+      if (!p || typeof p.id !== 'string' || !PROJECT_ID_RE.test(p.id) || p.id === '.' || p.id === '..') return null
+      const t = Date.parse(p.updatedAt || '')
+      return { id: p.id, updatedAt: Number.isFinite(t) ? t : 0 }
+    } catch { return null }
+  }
+  const skipFolderName = name => !name || name.startsWith('.') || name.includes('.replacing-') || name.includes('.restore-tmp-')
+  function quarantineFolder(folder, id) {
+    const conflictsRoot = path.join(projectsRoot, '.conflicts')
+    fs.mkdirSync(conflictsRoot, { recursive: true })
+    let destName = `${folder}-${Date.now()}`
+    if (fs.existsSync(path.join(conflictsRoot, destName))) destName = `${destName}-${randomBytes(2).toString('hex')}`
+    const dest = path.join(conflictsRoot, destName)
+    try { fs.renameSync(path.join(projectsRoot, folder), dest) } catch { return false }
+    folderConflicts = [...folderConflicts, { id, folder, movedTo: `projects/.conflicts/${destName}` }]
+    return true
+  }
+  /** 扫描 projects/ 建 id → 文件夹索引；同 ID 多份时按 updatedAt 较新者生效，另一份隔离到 .conflicts（仅启动时）。 */
+  function scanProjects({ quarantine = false } = {}) {
+    folderById.clear()
+    let entries = []
+    try { entries = fs.readdirSync(projectsRoot, { withFileTypes: true }) } catch { return }
+    const byId = new Map()
+    for (const ent of entries) {
+      if (!ent.isDirectory() || skipFolderName(ent.name)) continue
+      const meta = projectMetaOfFolder(ent.name)
+      if (!meta) continue
+      if (!byId.has(meta.id)) byId.set(meta.id, [])
+      byId.get(meta.id).push({ folder: ent.name, updatedAt: meta.updatedAt })
+    }
+    for (const [id, list] of byId) {
+      list.sort((a, b) => b.updatedAt - a.updatedAt || a.folder.localeCompare(b.folder))
+      const winner = list[0]
+      folderById.set(id, winner.folder)
+      for (const loser of list.slice(1)) {
+        if (quarantine && quarantineFolder(loser.folder, id)) continue
+        folderConflicts = [...folderConflicts, { id, folder: loser.folder, movedTo: '' }]
+      }
+    }
+  }
+  scanProjects({ quarantine: true })
+  /** 项目身份认 IDs、落盘用文件夹名；索引里记录的目录不在了（被外部改名/移走）先重扫确认，绝不按旧名新建目录。 */
+  function folderForId(id) {
+    const pid = String(id ?? '')
+    if (!PROJECT_ID_RE.test(pid) || pid === '.' || pid === '..') return null
+    let folder = folderById.get(pid)
+    if (folder && fs.existsSync(path.join(projectsRoot, folder, 'project.json'))) return folder
+    if (!folder || !fs.existsSync(path.join(projectsRoot, folder))) scanProjects({ quarantine: false })
+    else scanProjects({ quarantine: false })
+    folder = folderById.get(pid) || null
+    if (folder && fs.existsSync(path.join(projectsRoot, folder, 'project.json'))) return folder
+    return null
+  }
+  const dirOf = id => {
+    const folder = folderForId(id)
+    if (!folder) throw new HttpError(404, '项目目录不存在或已被移出', 'PROJECT_DIR_MISSING')
+    return path.join(projectsRoot, folder)
+  }
   const fileOf = (id, name) => path.join(dirOf(id), name)
 
   // 数据目录级写队列 + 跨进程文件锁：同一数据目录可能被多个插件实例共享（宿主重载、多窗口），
   // 进程内队列只保证单实例串行，文件锁放在数据目录之外（备份/恢复换目录时锁路径不变），保证跨实例串行。
   // 约定：凡是「读 → 改 → 写」的操作都必须放进 withProject / withExclusive，回调内保持同步；
   // 耗时的外部调用（Zotero、LLM、网络检索）放在锁外，拿到结果后再入队重新校验并落盘。
-  const absDataDir = path.resolve(dataDir)
-  const writeLockPath = `${absDataDir}.write.lock`
-  const namedLocksDir = `${absDataDir}.locks`
-  const uploadsDir = `${absDataDir}.uploads`
+  const runtimeDir = runtimeDirFor(dataDir)
+  const writeLockPath = path.join(runtimeDir, 'write.lock')
+  const namedLocksDir = path.join(runtimeDir, 'locks')
+  const uploadsDir = path.join(runtimeDir, 'uploads')
   let writeQueue = Promise.resolve()
   let closed = false
 
@@ -106,7 +171,7 @@ export function createStore(dataDir) {
   function commitUploadStage(id, name, storedName) {
     const stage = uploadStagePath(name)
     if (path.basename(String(storedName || '')) !== String(storedName || '')) throw new Error('非法的附件文件名')
-    const target = path.join(projectsRoot, id, 'files', String(storedName))
+    const target = path.join(dirOf(id), 'files', String(storedName))
     fs.mkdirSync(path.dirname(target), { recursive: true })
     try {
       fs.renameSync(stage, target)
@@ -173,11 +238,11 @@ export function createStore(dataDir) {
   const {
     getVersionIndex, saveVersionIndex, saveVersionSnapshot, getVersionSnapshot, updateVersionSnapshotMeta, deleteVersionSnapshot, gcVersionBlobs,
   } = versionStore
-  const persistence = createStorePersistence(storage, notifyAfterWrite)
+  const persistence = createStorePersistence(storage, notifyAfterWrite, folderForId)
   const reviewStore = createReviewStore({ fileOf, readJson, writeJson })
   const { getReviewList, saveReviewList } = reviewStore
   const {
-    projectDirExists, projectPath, projectFileExists, projectFileStat, readProjectFile, readProjectFileText,
+    projectRel, projectDirExists, projectPath, projectFileExists, projectFileStat, readProjectFile, readProjectFileText,
     readProjectJson, writeProjectFile, writeProjectJson, removeProjectFile, moveProjectFile, listProjectDir,
     listProjectTree, projectDirSize, ensureProjectDir,
     fileBlobPath, fileBlobExists, fileBlobStat, writeFileBlob, readFileBlob, readFileBlobHead, removeFileBlob,
@@ -195,16 +260,32 @@ export function createStore(dataDir) {
 
 
   function listProjectIds() {
-    try {
-      return fs
-        .readdirSync(projectsRoot, { withFileTypes: true })
-        .filter(d => d.isDirectory())
-        .map(d => d.name)
-        .filter(id => fs.existsSync(fileOf(id, 'project.json')))
-    } catch {
-      return []
-    }
+    scanProjects({ quarantine: false })
+    return Array.from(folderById.keys())
   }
+  function projectFolder(id) { return folderForId(id) || '' }
+  function hasProjectId(id) { return !!folderForId(id) }
+  function registerProjectFolder(id, folder) {
+    const pid = String(id ?? '')
+    const name = String(folder ?? '')
+    if (!PROJECT_ID_RE.test(pid) || !name || name !== path.basename(name) || name.startsWith('.') || skipFolderName(name)) throw new Error('无效的项目文件夹登记')
+    folderById.set(pid, name)
+  }
+  function allocateProjectFolderName(title) { return allocateFolderName(projectsRoot, title) }
+  function renameProjectFolder(id) {
+    const folder = folderForId(id)
+    if (!folder) throw new HttpError(404, '项目不存在')
+    const project = getProject(id)
+    if (!project) throw new HttpError(404, '项目不存在')
+    const next = allocateFolderName(projectsRoot, project.name || '未命名项目', folder)
+    if (next === folder) return { ok: true, unchanged: true, folder }
+    const oldDir = path.join(projectsRoot, folder)
+    const newDir = path.join(projectsRoot, next)
+    fs.renameSync(oldDir, newDir)
+    folderById.set(id, next)
+    return { ok: true, unchanged: false, folder: next, oldFolder: folder }
+  }
+  function listFolderConflicts() { return folderConflicts.slice() }
 
   function migrateProject(project) {
     if (!project || typeof project !== 'object') return project
@@ -230,7 +311,10 @@ export function createStore(dataDir) {
   }
 
   function getProject(id) {
-    return migrateProject(readJson(fileOf(id, 'project.json'), null))
+    const folder = folderForId(id)
+    if (!folder) return null
+    const project = migrateProject(readJson(path.join(projectsRoot, folder, 'project.json'), null))
+    return project && project.id === id ? project : (project || null)
   }
 
   function saveProject(project) {
@@ -254,28 +338,34 @@ export function createStore(dataDir) {
     if (typeof project.outlineRevision !== 'number') project.outlineRevision = 0
     if (typeof project.important !== 'boolean') project.important = false
     if (project.archivedAt === undefined) project.archivedAt = null
-    fs.mkdirSync(dirOf(project.id), { recursive: true })
-    fs.mkdirSync(fileOf(project.id, 'files'), { recursive: true })
-    fs.mkdirSync(fileOf(project.id, 'filesText'), { recursive: true })
-    fs.mkdirSync(fileOf(project.id, 'versions'), { recursive: true })
-    fs.mkdirSync(fileOf(project.id, 'chapters'), { recursive: true })
-    writeJson(fileOf(project.id, 'project.json'), project)
-    writeJson(fileOf(project.id, 'notes.json'), [])
-    writeJson(fileOf(project.id, 'outline.json'), [])
-    writeJson(fileOf(project.id, 'refs.json'), [])
-    writeJson(fileOf(project.id, 'files.json'), [])
-    writeJson(fileOf(project.id, 'versions.json'), [])
+    const folder = allocateFolderName(projectsRoot, project.name || '未命名项目')
+    const dir = path.join(projectsRoot, folder)
+    fs.mkdirSync(dir, { recursive: true })
+    fs.mkdirSync(path.join(dir, 'files'), { recursive: true })
+    fs.mkdirSync(path.join(dir, 'filesText'), { recursive: true })
+    fs.mkdirSync(path.join(dir, 'versions'), { recursive: true })
+    fs.mkdirSync(path.join(dir, 'chapters'), { recursive: true })
+    folderById.set(project.id, folder)
+    writeJson(path.join(dir, 'project.json'), project)
+    writeJson(path.join(dir, 'notes.json'), [])
+    writeJson(path.join(dir, 'outline.json'), [])
+    writeJson(path.join(dir, 'refs.json'), [])
+    writeJson(path.join(dir, 'files.json'), [])
+    writeJson(path.join(dir, 'versions.json'), [])
     return project
   }
 
   function deleteProject(id) {
-    const dir = dirOf(id)
+    const folder = folderForId(id)
+    if (!folder) return null
+    const dir = path.join(projectsRoot, folder)
     if (!fs.existsSync(dir)) return null
     // Soft-delete: move the whole project directory into <dataDir>/trash instead of rm -rf.
     const trashDir = path.join(trashRoot, 'projects')
     fs.mkdirSync(trashDir, { recursive: true })
     const dest = path.join(trashDir, `${id}-${Date.now()}`)
     fs.renameSync(dir, dest)
+    folderById.delete(id)
     return dest
   }
 
@@ -300,6 +390,12 @@ export function createStore(dataDir) {
     commitUploadStage,
     listProjects,
     getProject,
+    projectFolder,
+    hasProjectId,
+    registerProjectFolder,
+    allocateProjectFolderName,
+    renameProjectFolder,
+    listFolderConflicts,
     saveProject,
     touchProject,
     createProject,
@@ -353,6 +449,7 @@ export function createStore(dataDir) {
     getWritingStats,
     listProjectIds,
     /* 持久化边界（批次 3）：项目内文件 / 资料原件 / 数据目录级文件 */
+    projectRel,
     projectDirExists,
     projectPath,
     projectFileExists,

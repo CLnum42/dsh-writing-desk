@@ -1,12 +1,14 @@
 /** Git 备份设置（含 state）与操作日志的读写；坏文件隔离提示由 corruptWarning 暴露给健康检查。 */
+import fs from 'node:fs'
 import { DEFAULT_BRANCH, LOG_KEEP, nowIso, validateBranch } from './git-backup-common.js'
 import { readJsonQuarantined, writeJsonAtomic } from './json-file.js'
 
-export function createGitBackupState({ settingsFile, logFile }) {
+export function createGitBackupState({ settingsFile, legacyFile = '', logFile }) {
   let corruptWarning = null
 
   function readSettings() {
-    const read = readJsonQuarantined(settingsFile, {})
+    const source = !fs.existsSync(settingsFile) && legacyFile && fs.existsSync(legacyFile) ? legacyFile : settingsFile
+    const read = readJsonQuarantined(source, {})
     if (read.corrupt) corruptWarning = read.corrupt
     const raw = read.value
     const s = raw && typeof raw === 'object' ? raw : {}

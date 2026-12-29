@@ -4,35 +4,6 @@
      * 项目总览「规范检查」页签：规范检查分组列表（只读历史能力），可定位、忽略。
      * 导出弹窗：默认使用项目 Profile；Word 版式近似预览与 docx.js 共用 layoutTokens。 */
 
-    const AC_RULE_LABELS = {
-      'structure.abstract.missing': '摘要缺失',
-      'structure.abstract.short': '摘要偏短',
-      'structure.abstract.long': '摘要超限',
-      'structure.keywords.missing': '关键词缺失',
-      'structure.keywords.few': '关键词偏少',
-      'structure.keywords.many': '关键词偏多',
-      'structure.chapter.empty': '空白章节',
-      'structure.sections.recommended': '建议章节缺失',
-      'structure.words.target': '全稿字数偏离目标',
-      'structure.words.range': '全稿字数超出规范',
-      'submission.anonymize.meta': '匿名：项目信息含作者',
-      'submission.anonymize.draft': '匿名：正文身份信息',
-      'citation.ref.duplicate': '重复文献条目',
-      'citation.ref.missing': '引用键不存在',
-      'citation.ref.unused': '文献未被引用',
-      'citation.ref.metadata': '文献元数据不完整',
-      'citation.ref.doi': '文献缺 DOI',
-      'format.table.caption': '表格缺少表题',
-      'format.table.header.empty': '表头有空单元格',
-      'format.table.width': '表格列数较多',
-      'format.table.long': '表格较长可能跨页',
-      'format.table.cell': '单元格文字过长',
-      'format.heading.depth': '标题层级较深',
-      'format.notes.chapter': '脚注按章编号提示',
-      'format.manuscript.empty': '还没有正文',
-      'language.textlint': '本机文字体检摘要',
-      'language.spelling': '疑似英文拼写',
-    }
     const AC_SEV_ICON = { block: 'error', warn: 'warn', info: 'info' }
     const AC_SEV_CLASS = { block: 'is-block', warn: 'is-warn', info: 'is-info' }
 
@@ -57,7 +28,7 @@
       } catch { return '' }
     }
 
-    async function styleProfileSaveToProject(profile, okMsg = '导出格式已保存') {
+    async function styleProfileSaveToProject(profile, okMsg = tr('review.exportFormatSaved')) {
       const proj = S.data.project
       if (!proj) return null
       const normalized = normalizeStyleProfile(profile)
@@ -74,23 +45,20 @@
       return S.data.project
     }
 
-    const STYLE_RULE_GROUPS = [
-      ['structure', '结构与篇幅'], ['citations', '引文与参考文献'], ['format', '格式与规范'], ['language', '文字与用词'], ['submission', '投稿清单'],
-    ]
 
     /** 当前项目 → 导出格式：只控制 Word 导出的文稿样式，不再承载投稿要求。 */
     function buildStyleProfileSettingsTab() {
       const proj = S.data.project
       const frag = h('div', { class: 'wd-set-tab wd-style-tab wd-export-format' })
       if (!proj) {
-        frag.appendChild(h('div', { class: 'wd-data-note' }, ic('warn', 14), h('span', null, '当前没有打开写作项目；请先进入项目再配置导出格式。')))
+        frag.appendChild(h('div', { class: 'wd-data-note' }, ic('warn', 14), h('span', null, tr('review.noWritingProjectIsOpen'))))
         return frag
       }
       let draft = normalizeStyleProfile(styleProfileActive() || {})
       let saveTimer = 0
       let saveBusy = false
       let saveAgain = false
-      const status = h('div', { class: 'wd-form-hint wd-export-format-status' }, '所有更改自动保存')
+      const status = h('div', { class: 'wd-form-hint wd-export-format-status' }, tr('settings.allChangesAreSavedAutomatically'))
 
       async function saveNow() {
         clearTimeout(saveTimer)
@@ -99,15 +67,15 @@
         if (saveBusy) { saveAgain = true; return }
         saveBusy = true
         status.className = 'wd-form-hint'
-        status.textContent = '正在保存导出格式…'
+        status.textContent = tr('review.savingExportFormat')
         try {
           await styleProfileSaveToProject(normalizeStyleProfile(draft), '')
           { try { applyAppearance() } catch { /* ignore */ } }
           status.className = 'wd-form-hint'
-          status.textContent = '所有更改自动保存'
+          status.textContent = tr('settings.allChangesAreSavedAutomatically')
         } catch (e) {
           status.className = 'wd-err-text'
-          status.textContent = '保存失败：' + ((e && e.message) || String(e))
+          status.textContent = tr('review.saveFailedMsg', { error: (e && e.message) || String(e) })
         }
         saveBusy = false
         if (saveAgain) { saveAgain = false; await saveNow() }
@@ -117,7 +85,7 @@
       function paint() {
         frag.replaceChildren()
         frag.appendChild(h('div', { class: 'wd-set-note wd-export-format-intro', dataset: { exportFormatIntro: '1' } },
-          '只设置 Word 导出样式（字体、版式、引用、注释），不改正文。'))
+          tr('review.setsWordExportStylesOnly')))
 
         const set = fn => { fn(); commit() }
         const textIn = (value, dataset, apply) => {
@@ -145,29 +113,32 @@
         const field = (label, node, hint) => h('div', { class: 'wd-set-field' }, h('label', null, label), node, hint ? h('div', { class: 'wd-data-sub' }, hint) : null)
         const sec = (title, nodes) => h('section', { class: 'wd-set-sec' }, h('div', { class: 'wd-set-sec-t' }, title), nodes)
 
-        const presetSel = selIn(draft.basedOn, STYLE_PRESETS.map(p => [p.id, p.label]), { stylePresetSel: '1' }, v => {
+        const presetNameMap = { 'zh-journal-gb7714': tr('export.presetZhJournal'), 'en-journal-manuscript': tr('export.presetEnJournal'), 'cn-grant-proposal': tr('export.presetCnGrant'), 'scholarly-monograph': tr('export.presetMonograph'), 'zh-thesis': tr('export.presetZhThesis') }
+        const presetDescMap = { 'zh-journal-gb7714': tr('export.presetDescZhJournal'), 'en-journal-manuscript': tr('export.presetDescEnJournal'), 'cn-grant-proposal': tr('export.presetDescCnGrant'), 'scholarly-monograph': tr('export.presetDescMonograph'), 'zh-thesis': tr('export.presetDescZhThesis') }
+        const presetSel = selIn(draft.basedOn, STYLE_PRESETS.map(p => [p.id, presetNameMap[p.id] || p.label]), { stylePresetSel: '1' }, v => {
           draft = normalizeStyleProfile({ basedOn: v })
           paint()
         })
-        const presetHint = (STYLE_PRESETS.find(p => p.id === draft.basedOn) || {}).desc || ''
-        frag.appendChild(field('文稿形式', presetSel, presetHint + ' 下方可继续微调，更改自动保存。'))
+        const presetHint = presetDescMap[draft.basedOn] || (STYLE_PRESETS.find(p => p.id === draft.basedOn) || {}).desc || ''
+        const presetHintText = presetHint ? presetHint + tr('review.fineTuneBelowChangesAre') : ''
+        frag.appendChild(field(tr('review.manuscriptFormat'), presetSel, presetHintText))
 
-        const styleSel = selIn(draft.citation.style === 'apa' ? 'apa' : 'gb7714', [['gb7714', 'GB/T 7714-2015（顺序编码）'], ['apa', 'APA 7（著者-出版年）']], { styleCitationSel: '1' }, v => {
+        const styleSel = selIn(draft.citation.style === 'apa' ? 'apa' : 'gb7714', [['gb7714', tr('review.gbTNumeric')], ['apa', tr('review.apaAuthorDate')]], { styleCitationSel: '1' }, v => {
           draft.citation.style = v
           draft.citation.inText = v === 'apa' ? 'author-date' : 'numeric'
         })
-        const notesSel = selIn(['footnote', 'endnote', 'none'].includes(draft.notes.style) ? draft.notes.style : 'footnote', [['footnote', '脚注（页下注）'], ['endnote', '尾注'], ['none', '不导出注释']], { styleNotesSel: '1' }, v => { draft.notes.style = v })
-        const numSel = selIn(['continuous', 'chapter'].includes(draft.notes.numbering) ? draft.notes.numbering : 'continuous', [['continuous', '全篇连续编号'], ['chapter', '每章重新编号']], { styleNotesNumberingSel: '1' }, v => { draft.notes.numbering = v })
+        const notesSel = selIn(['footnote', 'endnote', 'none'].includes(draft.notes.style) ? draft.notes.style : 'footnote', [['footnote', tr('review.footnoteBottomPage')], ['endnote', tr('export.endnotes')], ['none', tr('review.doNotExportNotes')]], { styleNotesSel: '1' }, v => { draft.notes.style = v })
+        const numSel = selIn(['continuous', 'chapter'].includes(draft.notes.numbering) ? draft.notes.numbering : 'continuous', [['continuous', tr('review.continuousNumberingThroughout')], ['chapter', tr('review.renumberEachChapter')]], { styleNotesNumberingSel: '1' }, v => { draft.notes.numbering = v })
 
-        frag.appendChild(sec('引用与注释', [
-          h('div', { class: 'wd-set-grid2' }, field('引用样式', styleSel), field('注释方式', notesSel)),
-          h('div', { class: 'wd-set-grid2' }, field('注释编号', numSel)),
+        frag.appendChild(sec(tr('review.citationsNotes'), [
+          h('div', { class: 'wd-set-grid2' }, field(tr('home.citeStyleTitle'), styleSel), field(tr('review.noteStyle'), notesSel)),
+          h('div', { class: 'wd-set-grid2' }, field(tr('review.noteNumber'), numSel)),
         ]))
 
-        frag.appendChild(sec('页面与版式', [
+        frag.appendChild(sec(tr('review.pagesLayout'), [
           h('div', { class: 'wd-set-grid2' },
-            field('纸张', selIn(draft.layout.page, [['A4', 'A4'], ['Letter', 'Letter']], { stylePageSel: '1' }, v => { draft.layout.page = v })),
-            field('页边距 mm（上 / 下 / 左 / 右）', h('div', { class: 'wd-set-inline' },
+            field(tr('review.paper'), selIn(draft.layout.page, [['A4', 'A4'], ['Letter', 'Letter']], { stylePageSel: '1' }, v => { draft.layout.page = v })),
+            field(tr('review.pageMarginsMmTopBottom'), h('div', { class: 'wd-set-inline' },
               numIn(draft.layout.marginsMm.top, { styleMarginTop: '1' }, v => { draft.layout.marginsMm.top = v }),
               numIn(draft.layout.marginsMm.bottom, { styleMarginBottom: '1' }, v => { draft.layout.marginsMm.bottom = v }),
               numIn(draft.layout.marginsMm.left, { styleMarginLeft: '1' }, v => { draft.layout.marginsMm.left = v }),
@@ -175,46 +146,46 @@
             )),
           ),
           h('div', { class: 'wd-set-grid2' },
-            field('正文字体（中文 / 西文）', h('div', { class: 'wd-set-inline' },
+            field(tr('review.bodyFontChineseLatin'), h('div', { class: 'wd-set-inline' },
               textIn(draft.layout.body.eastAsia, { styleBodyEastAsia: '1' }, v => { draft.layout.body.eastAsia = v }),
               textIn(draft.layout.body.latin, { styleBodyLatin: '1' }, v => { draft.layout.body.latin = v }),
             )),
-            field('正文排版', h('div', { class: 'wd-set-inline' },
-              h('span', null, '字号'), numIn(draft.layout.body.sizePt, { styleBodySize: '1' }, v => { draft.layout.body.sizePt = v }, { step: '0.5' }), h('span', null, 'pt'),
-              h('span', null, '行距'), numIn(draft.layout.body.lineHeight, { styleBodyLineHeight: '1' }, v => { draft.layout.body.lineHeight = v }), h('span', null, '倍'),
-              h('span', null, '首行缩进'), numIn(draft.layout.body.firstLineIndentChars, { styleBodyIndent: '1' }, v => { draft.layout.body.firstLineIndentChars = v }, { step: '1' }), h('span', null, '字符'),
+            field(tr('review.bodyLayout'), h('div', { class: 'wd-set-inline' },
+              h('span', null, tr('review.fontSize')), numIn(draft.layout.body.sizePt, { styleBodySize: '1' }, v => { draft.layout.body.sizePt = v }, { step: '0.5' }), h('span', null, 'pt'),
+              h('span', null, tr('review.lineSpacing')), numIn(draft.layout.body.lineHeight, { styleBodyLineHeight: '1' }, v => { draft.layout.body.lineHeight = v }), h('span', null, tr('review.times')),
+              h('span', null, tr('review.firstLineIndent')), numIn(draft.layout.body.firstLineIndentChars, { styleBodyIndent: '1' }, v => { draft.layout.body.firstLineIndentChars = v }, { step: '1' }), h('span', null, tr('review.characters')),
             )),
           ),
         ]))
 
         const flags = h('div', { class: 'wd-set-stack' },
-          chkIn(draft.layout.lineNumbers, { styleLineNumbers: '1' }, v => { draft.layout.lineNumbers = v }, '连续行号'),
-          chkIn(draft.layout.toc, { styleToc: '1' }, v => { draft.layout.toc = v }, '自动目录（Word TOC 域）'),
-          chkIn(draft.layout.chapterPageBreak, { styleChapterPageBreak: '1' }, v => { draft.layout.chapterPageBreak = v }, '每章另起一页'),
-          chkIn(draft.layout.referencesHanging, { styleRefsHanging: '1' }, v => { draft.layout.referencesHanging = v }, '参考文献悬挂缩进'),
-          chkIn(draft.submission.anonymize, { styleAnonymize: '1' }, v => { draft.submission.anonymize = v }, '匿名导出（隐藏作者 / 单位 / 基金）'),
+          chkIn(draft.layout.lineNumbers, { styleLineNumbers: '1' }, v => { draft.layout.lineNumbers = v }, tr('review.continuousLineNumbers')),
+          chkIn(draft.layout.toc, { styleToc: '1' }, v => { draft.layout.toc = v }, tr('review.automaticTableContentsWordTOC')),
+          chkIn(draft.layout.chapterPageBreak, { styleChapterPageBreak: '1' }, v => { draft.layout.chapterPageBreak = v }, tr('review.eachChapterStartsNewPage')),
+          chkIn(draft.layout.referencesHanging, { styleRefsHanging: '1' }, v => { draft.layout.referencesHanging = v }, tr('review.hangingIndentReferences')),
+          chkIn(draft.submission.anonymize, { styleAnonymize: '1' }, v => { draft.submission.anonymize = v }, tr('review.anonymousExportHideAuthorAffiliation')),
         )
-        frag.appendChild(sec('常用选项', [flags]))
+        frag.appendChild(sec(tr('review.commonOptions'), [flags]))
 
         const tableRepeat = h('input', { type: 'checkbox', checked: draft.tables.repeatHeaderRow !== false, dataset: { styleTableRepeatHeader: '1' }, onChange: e => set(() => { draft.tables.repeatHeaderRow = !!e.target.checked }) })
         frag.appendChild(h('details', { class: 'wd-set-adv wd-export-format-more' },
-          h('summary', null, '更多排版设置（标题、表格）'),
+          h('summary', null, tr('review.moreFormattingSettingsHeadingsTables')),
           h('div', { class: 'wd-style-full-body' },
             h('div', { class: 'wd-set-grid2' },
-              field('标题字体（中文 / 西文）', h('div', { class: 'wd-set-inline' },
+              field(tr('review.headingFontChineseLatin'), h('div', { class: 'wd-set-inline' },
                 textIn(draft.layout.heading.eastAsia, { styleHeadingEastAsia: '1' }, v => { draft.layout.heading.eastAsia = v }),
                 textIn(draft.layout.heading.latin, { styleHeadingLatin: '1' }, v => { draft.layout.heading.latin = v }),
-                chkIn(draft.layout.heading.bold, { styleHeadingBold: '1' }, v => { draft.layout.heading.bold = v }, '加粗'),
+                chkIn(draft.layout.heading.bold, { styleHeadingBold: '1' }, v => { draft.layout.heading.bold = v }, tr('rich.bold')),
               )),
-              field('标题字号 pt（H1 / H2 / H3）', h('div', { class: 'wd-set-inline' },
+              field(tr('review.headingFontSizePtH'), h('div', { class: 'wd-set-inline' },
                 numIn(draft.layout.heading.sizes.h1, { styleH1Size: '1' }, v => { draft.layout.heading.sizes.h1 = v }, { step: '0.5' }),
                 numIn(draft.layout.heading.sizes.h2, { styleH2Size: '1' }, v => { draft.layout.heading.sizes.h2 = v }, { step: '0.5' }),
                 numIn(draft.layout.heading.sizes.h3, { styleH3Size: '1' }, v => { draft.layout.heading.sizes.h3 = v }, { step: '0.5' }),
               )),
             ),
             h('div', { class: 'wd-set-grid2' },
-              field('表格样式', selIn(draft.tables.style, [['three-line', '三线表'], ['grid', '网格表']], { styleTableStyle: '1' }, v => { draft.tables.style = v })),
-              field('表头跨页重复', h('label', { class: 'wd-set-check' }, tableRepeat, ' 重复表头')),
+              field(tr('review.tableStyle'), selIn(draft.tables.style, [['three-line', tr('review.threeLineTable')], ['grid', tr('review.gridTable')]], { styleTableStyle: '1' }, v => { draft.tables.style = v })),
+              field(tr('review.repeatHeaderAcrossPages'), h('label', { class: 'wd-set-check' }, tableRepeat, tr('review.duplicateHeader'))),
             ),
           ),
         ))
@@ -224,7 +195,7 @@
             draft = normalizeStyleProfile({ basedOn: draft.basedOn })
             paint()
             commit()
-          } }, '恢复此文稿形式的默认值'),
+          } }, tr('review.restoreDefaultsThisManuscriptFormat')),
         ))
       }
 
@@ -273,7 +244,7 @@
     }
 
     function acSeverityIcon(sev) {
-      return h('span', { class: 'wd-ac-sev ' + (AC_SEV_CLASS[sev] || 'is-info'), title: { block: '阻塞', warn: '提醒', info: '提示' }[sev] || '提示', 'aria-label': ({ block: '阻塞', warn: '提醒', info: '提示' }[sev] || '提示') }, sev === 'block' ? '!' : sev === 'warn' ? '▲' : 'i')
+      return h('span', { class: 'wd-ac-sev ' + (AC_SEV_CLASS[sev] || 'is-info'), title: { block: tr('review.blocking'), warn: tr('review.reminder'), info: tr('review.hint') }[sev] || tr('review.hint'), 'aria-label': ({ block: tr('review.blocking'), warn: tr('review.reminder'), info: tr('review.hint') }[sev] || tr('review.hint')) }, sev === 'block' ? '!' : sev === 'warn' ? '▲' : 'i')
     }
 
     function acIssueAction(it, opts = {}) {
@@ -291,33 +262,44 @@
         if (opts.onModalClose) opts.onModalClose()
         checksOpenChapter(it.chapterId)
       }
-      if (it.action === 'locate') return () => { if (opts.onModalClose) opts.onModalClose(); if (S.ui.mode === 'body') toast('问题位于全稿范围，请滚动全稿或按章节查看') }
+      if (it.action === 'locate') return () => { if (opts.onModalClose) opts.onModalClose(); if (S.ui.mode === 'body') toast(tr('review.issueIsManuscriptWideScroll')) }
       return null
     }
 
-    const AC_SEV_TEXT = { block: '阻塞 · 导出前必须处理', warn: '提醒 · 建议定稿前处理', info: '提示 · 供核对' }
-    const AC_ACT_LABEL = {
-      'project-settings': '去项目信息',
-      'style-profile': '去导出格式',
-      'refs': '去文献池',
-      'export-preview': '打开导出预览',
-      'text-lint': '打开文字体检',
+    function styleProfileDisplayName(p, fallbackText) {
+      const presetNames = { 'zh-journal-gb7714': tr('export.presetZhJournal'), 'en-journal-manuscript': tr('export.presetEnJournal'), 'cn-grant-proposal': tr('export.presetCnGrant'), 'scholarly-monograph': tr('export.presetMonograph'), 'zh-thesis': tr('export.presetZhThesis') }
+      const pid = styleProfileDefaultPresetId(p)
+      return (pid && presetNames[pid]) || (p && (p.name || p.label)) || fallbackText || tr('review.untitledExportFormat')
     }
-    const AC_ACT_HINT = {
-      'project-settings': '去 设置 → 项目信息 修改',
-      'style-profile': '去 设置 → 导出格式 修改',
-      'refs': '去 ① 素材的「文献」页签处理',
-      'export-preview': '去 导出预览 核对',
-      'text-lint': '用上方「本机文字体检」逐条定位',
-      'checklist': '核对无误后勾选「已核对这一项」',
-      'locate': '全稿范围问题，请在正文中通读确认',
+
+    function acGroupDisplayLabel(g) {
+      const m = { structure: 'review.groupStructure', citations: 'review.groupCitations', format: 'review.groupFormat', language: 'review.groupLanguage', submission: 'review.groupSubmission' }
+      return g && m[g.key] ? tr(m[g.key]) : ((g && g.label) || '')
+    }
+
+    const AC_SEV_TEXT_KEYS = { block: 'review.blockingMustHandleBeforeExport', warn: 'review.reminderRecommendedBeforeFinalizing', info: 'review.hintVerification' }
+    const AC_ACT_LABEL_KEYS = {
+      'project-settings': 'review.goProjectInfo',
+      'style-profile': 'review.goExportFormat',
+      'refs': 'lib.material.goReferences',
+      'export-preview': 'review.openExportPreview',
+      'text-lint': 'review.openTextLint',
+    }
+    const AC_ACT_HINT_KEYS = {
+      'project-settings': 'review.goSettingsProjectInfoChange',
+      'style-profile': 'review.goSettingsExportFormatChange',
+      'refs': 'review.handleItMaterialsReferencesTab',
+      'export-preview': 'review.goExportPreviewCheck',
+      'text-lint': 'review.useLocalTextLintAbove',
+      'checklist': 'review.afterVerifyingCheckCheckedThis',
+      'locate': 'review.wholeManuscriptIssuesReadThrough',
     }
 
     /** 行尾快捷按钮文案：能直接定位的写「定位」，其余只作说明的不重复按钮（避免和「查看」混淆）。 */
     function acIssueActionLabel(it) {
-      if (it.action === 'locate') return it.chapterId ? '定位' : ''
+      if (it.action === 'locate') return it.chapterId ? tr('review.locate') : ''
       if (it.action === 'checklist' || it.sectionKey) return ''
-      return AC_ACT_LABEL[it.action] || ''
+      return AC_ACT_LABEL_KEYS[it.action] ? tr(AC_ACT_LABEL_KEYS[it.action]) : ''
     }
 
     /** 问题说明弹窗：只读提示类问题不强行“一键修复”，讲清是什么、为什么、去哪里改，再给去处按钮或人工确认勾选。 */
@@ -326,34 +308,34 @@
       const isCheck = it.action === 'checklist' || !!it.sectionKey
       const actionLabel = acIssueActionLabel(it)
       const runAction = actionLabel ? acIssueAction(it, opts) : null
-      const groupLabel = (typeof AC_GROUP_LABEL === 'object' && AC_GROUP_LABEL && AC_GROUP_LABEL[it.group]) || ''
-      const detail = String(it.detail || '').trim() || '这一条是只读提示，不需要在写作台里逐项修改，定稿前核对即可。'
-      const hintText = AC_ACT_HINT[it.action] || ''
+      const groupLabel = acGroupDisplayLabel({ key: it.group })
+      const detail = String(it.detail || '').trim() || tr('review.thisIsReadOnlyNotice')
+      const hintText = AC_ACT_HINT_KEYS[it.action] ? tr(AC_ACT_HINT_KEYS[it.action]) : ''
       const confirmChk = isCheck
         ? h('label', { class: 'wd-ac-detail-check' },
             h('input', { type: 'checkbox', checked: !!st.checked[it.ruleId], onChange: e => { st.checked[it.ruleId] = !!e.target.checked; if (opts.rerender) opts.rerender() } }),
-            ' 已核对这一项')
+            tr('review.checkedThisItem'))
         : null
       showModal({
-        title: groupLabel ? `规范检查 · ${groupLabel}` : '规范检查',
+        title: (groupLabel ? tr('review.academicGroupDetailTitle', { group: groupLabel }) : tr('review.checks')),
         width: 520,
         content: h('div', { class: 'wd-ac-detail', dataset: { acRule: it.ruleId } },
           h('div', { class: 'wd-ac-detail-head' },
             acSeverityIcon(it.severity),
-            h('span', { class: 'wd-ac-detail-sev ' + (AC_SEV_CLASS[it.severity] || 'is-info') }, AC_SEV_TEXT[it.severity] || '提示'),
+            h('span', { class: 'wd-ac-detail-sev ' + (AC_SEV_CLASS[it.severity] || 'is-info') }, (AC_SEV_TEXT_KEYS[it.severity] ? tr(AC_SEV_TEXT_KEYS[it.severity]) : tr('review.hint'))),
           ),
           h('div', { class: 'wd-ac-detail-title' }, it.title),
-          it.location ? h('div', { class: 'wd-ac-detail-loc' }, '位置：' + it.location) : null,
+          it.location ? h('div', { class: 'wd-ac-detail-loc' }, tr('review.locationLine', { location: it.location })) : null,
           h('div', { class: 'wd-ac-detail-body' }, detail),
           hintText ? h('div', { class: 'wd-ac-detail-hint' }, hintText) : null,
           confirmChk,
         ),
         footer: [
-          h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '知道了'),
+          h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, tr('modal.gotIt')),
           (() => {
             const mk = /^structure\.abstract\./.test(it.ruleId) ? 'abstract' : /^structure\.keywords\./.test(it.ruleId) ? 'keywords' : ''
             if (!mk) return null
-            return h('button', { class: 'wd-btn wd-btn-sm wd-meta-ai-btn', type: 'button', dataset: { acAiMeta: mk }, title: 'AI 生成' + (mk === 'abstract' ? '摘要' : '关键词') + '草稿（预览确认后写回）', onClick: () => { closeAllModals(); openMetaGenerateModal(mk, { reopenSettings: false }) } }, ic('spark', 13), mk === 'abstract' ? 'AI 生成摘要' : 'AI 生成关键词')
+            return h('button', { class: 'wd-btn wd-btn-sm wd-meta-ai-btn', type: 'button', dataset: { acAiMeta: mk }, title: (mk === 'abstract' ? tr('review.aiAbstractDraftTitle') : tr('review.aiKeywordsDraftTitle')), onClick: () => { closeAllModals(); openMetaGenerateModal(mk, { reopenSettings: false }) } }, ic('spark', 13), mk === 'abstract' ? tr('review.generateAbstractAI') : tr('settings.generateKeywordsAI'))
           })(),
           actionLabel && runAction
             ? h('button', { class: 'wd-btn wd-btn-primary', type: 'button', dataset: { acDetailGo: '1' }, onClick: () => { closeAllModals(); runAction() } }, actionLabel)
@@ -377,7 +359,7 @@
         h('button', {
           class: 'wd-ac-issue-main', type: 'button',
           dataset: { acOpen: canLocate ? 'locate' : 'detail' },
-          title: canLocate ? `跳到正文位置${it.location ? '：' + it.location : ''}` : '查看这条提示的说明与处理方式',
+          title: (canLocate ? (it.location ? tr('review.jumpToBodyAt', { location: it.location }) : tr('review.jumpToBodyPosPlain')) : tr('review.viewThisHintSExplanation')),
           onClick: openRow,
         },
           h('span', { class: 'wd-ac-issue-title' }, it.title),
@@ -385,12 +367,12 @@
           !compact && it.detail ? h('span', { class: 'wd-ac-issue-detail' }, it.detail) : null,
         ),
         h('div', { class: 'wd-ac-issue-actions' },
-          isCheck ? h('label', { class: 'wd-ac-checkmark', title: '人工确认项' }, h('input', { type: 'checkbox', checked, onChange: e => { st.checked[it.ruleId] = e.target.checked } }), ' 已确认') : null,
-          canLocate ? h('button', { class: 'wd-linkbtn', type: 'button', dataset: { acAct: 'locate' }, onClick: action }, '定位') : null,
-          !canLocate && !isCheck ? h('button', { class: 'wd-linkbtn', type: 'button', dataset: { acAct: 'detail' }, title: '查看说明与处理方式', onClick: openDetail }, '查看') : null,
+          isCheck ? h('label', { class: 'wd-ac-checkmark', title: tr('review.manualConfirmationItems') }, h('input', { type: 'checkbox', checked, onChange: e => { st.checked[it.ruleId] = e.target.checked } }), tr('review.confirmed')) : null,
+          canLocate ? h('button', { class: 'wd-linkbtn', type: 'button', dataset: { acAct: 'locate' }, onClick: action }, tr('review.locate')) : null,
+          !canLocate && !isCheck ? h('button', { class: 'wd-linkbtn', type: 'button', dataset: { acAct: 'detail' }, title: tr('review.viewExplanationResolution'), onClick: openDetail }, tr('review.view')) : null,
           !opts.noIgnore ? h('button', {
             class: 'wd-linkbtn', type: 'button', dataset: { acAct: 'ignore' },
-            title: '忽略这一条（写入项目修订清单，不再重复报警；可在修订清单恢复）',
+            title: tr('review.ignoreThisItemAddProject'),
             onClick: e => {
               if (e && e.stopPropagation) e.stopPropagation()
               revisionSetAcademicStatus(it, 'ignored', {
@@ -401,7 +383,7 @@
                 },
               })
             },
-          }, '忽略') : null,
+          }, tr('review.ignore')) : null,
         ),
       )
     }
@@ -412,37 +394,37 @@
       const box = h('div', { class: 'wd-ac-modal' })
       const paint = () => {
         const res = runClientAcademicChecks()
-        if (!res || res.error) { box.replaceChildren(h('div', { class: 'wd-err-text' }, '规范检查失败：' + ((res && res.error) || '未知错误'))); return }
-        const defs = [['all', `全部 ${res.counts.total}`], ...res.groups.map(g => [g.key, `${g.label} ${g.items.length}`])]
-        const seg = h('div', { class: 'wd-seg', role: 'group', 'aria-label': '按维度筛选规范检查' }, ...defs.map(([k, label]) => h('button', {
+        if (!res || res.error) { box.replaceChildren(h('div', { class: 'wd-err-text' }, (tr('review.conventionCheckFailed') + (((res && res.error) || tr('settings.unknownError')))))); return }
+        const defs = [['all', `${tr('review.filterAll')} ${res.counts.total}`], ...res.groups.map(g => [g.key, `${acGroupDisplayLabel(g)} ${g.items.length}`])]
+        const seg = h('div', { class: 'wd-seg', role: 'group', 'aria-label': tr('review.filterConventionChecksDimension') }, ...defs.map(([k, label]) => h('button', {
           class: 'wd-seg-btn' + (filter === k ? ' on' : ''), type: 'button', 'aria-pressed': filter === k ? 'true' : 'false',
           onClick: () => { filter = k; paint() },
         }, label)))
         const profile = res.profile || styleProfileActive() || {}
         const head = h('div', { class: 'wd-ac-modal-head' },
-          h('div', { class: 'wd-ac-modal-sum' }, `导出格式：${profile.name || '未命名'} · 阻塞 ${res.counts.block || 0} · 提醒 ${res.counts.warn || 0} · 提示 ${res.counts.info || 0}`),
+          h('div', { class: 'wd-ac-modal-sum' }, tr('review.exportFormatBlockingWarningsNotes', { name: profile.name || tr('export.untitled'), block: res.counts.block || 0, warn: res.counts.warn || 0, info: res.counts.info || 0 })),
           h('span', { class: 'grow' }),
           seg,
         )
         const groups = filter === 'all' ? res.groups : res.groups.filter(g => g.key === filter)
         const list = h('div', { class: 'wd-ac-modal-list' },
           groups.length ? groups.map(g => h('div', { class: 'wd-ac-group' },
-            h('div', { class: 'wd-ac-group-h' }, h('span', null, g.label), h('span', { class: 'wd-side-count' }, String(g.items.length))),
+            h('div', { class: 'wd-ac-group-h' }, h('span', null, acGroupDisplayLabel(g)), h('span', { class: 'wd-side-count' }, String(g.items.length))),
             h('div', { class: 'wd-ac-group-list' }, g.items.map(it => acIssueRow(it, { rerender: paint, onModalClose: () => closeModal(true) }))),
-          )) : h('div', { class: 'wd-side-ok' }, ic('check', 12), h('span', null, '当前筛选下没有问题')),
+          )) : h('div', { class: 'wd-side-ok' }, ic('check', 12), h('span', null, tr('review.noIssuesUnderCurrentFilter'))),
         )
         box.replaceChildren(head, list)
-      }
+        }
       paint()
       showModal({
-        title: '规范检查（只读 · 不调用 AI）',
+        title: tr('review.conventionChecksReadOnlyNo'),
         width: 860,
         content: box,
         footer: [
-          h('button', { class: 'wd-btn wd-btn-sm', type: 'button', onClick: () => { closeModal(true); openSettingsPanel('style-profile') } }, ic('settings', 12), '编辑导出格式…'),
+          h('button', { class: 'wd-btn wd-btn-sm', type: 'button', onClick: () => { closeModal(true); openSettingsPanel('style-profile') } }, ic('settings', 12), tr('review.editExportFormat')),
           h('span', { class: 'grow' }),
-          h('button', { class: 'wd-btn', type: 'button', onClick: () => { paint(); refreshChecksSurface() } }, ic('refresh', 13), '重新检查'),
-          h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '知道了'),
+          h('button', { class: 'wd-btn', type: 'button', onClick: () => { paint(); refreshChecksSurface() } }, ic('refresh', 13), tr('review.checkAgain')),
+          h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, tr('modal.gotIt')),
         ],
       })
     }
@@ -453,24 +435,24 @@
       const res = runClientAcademicChecks()
       if (!res || res.error) {
         return h('div', { class: 'wd-side-section wd-ac-block', dataset: { region: 'academic' } },
-          h('div', { class: 'wd-side-section-h' }, ic('warn', 12), h('span', null, '规范检查')),
-          h('div', { class: 'wd-side-issue' }, '规范检查暂时不可用：' + ((res && res.error) || '未知错误')),
+          h('div', { class: 'wd-side-section-h' }, ic('warn', 12), h('span', null, tr('review.checks'))),
+          h('div', { class: 'wd-side-issue' }, (tr('review.conventionCheckTemporarilyUnavailable') + (((res && res.error) || tr('settings.unknownError'))))),
         )
       }
       const profile = res.profile || styleProfileActive() || {}
       const st = academicStateForProject()
       const head = h('div', { class: 'wd-side-section-h wd-ac-head' },
-        h('span', null, '规范检查'),
+        h('span', null, tr('review.checks')),
         h('span', { class: 'wd-side-count' + (res.counts.total ? ' is-warn' : '') }, String(res.counts.total)),
         h('span', { class: 'grow' }),
-        h('button', { class: 'wd-linkbtn', type: 'button', title: '编辑项目导出格式（版式 / 引用 / 注释）', onClick: () => { openSettingsPanel('style-profile') } }, '导出格式'),
-        h('button', { class: 'wd-linkbtn', type: 'button', title: '按类别查看全部规范检查问题', onClick: () => openAcademicChecksModal('all') }, '查看全部'),
+        h('button', { class: 'wd-linkbtn', type: 'button', title: tr('review.editProjectExportFormatLayout'), onClick: () => { openSettingsPanel('style-profile') } }, tr('settings.panelExportFormat')),
+        h('button', { class: 'wd-linkbtn', type: 'button', title: tr('review.viewAllConventionCheckIssues'), onClick: () => openAcademicChecksModal('all') }, tr('review.viewAll')),
       )
       const kids = [head,
-        h('div', { class: 'wd-ac-profile-line', title: styleProfileSummaryLine(profile) }, `${profile.name || '未命名导出格式'} · ${profile.genre || ''} · 阻塞 ${res.counts.block || 0} · 提醒 ${res.counts.warn || 0} · 提示 ${res.counts.info || 0}${res.hiddenCount ? ` · 已忽略 ${res.hiddenCount}` : ''}`),
+        h('div', { class: 'wd-ac-profile-line', title: styleProfileSummaryLine(profile) }, tr('review.acProfileCountsLine', { name: styleProfileDisplayName(profile), genre: profile.genre || '', block: res.counts.block || 0, warn: res.counts.warn || 0, info: res.counts.info || 0, hidden: res.hiddenCount ? tr('review.ignoredSuffixCount', { n: res.hiddenCount }) : '' })),
       ]
       if (!res.groups.length) {
-        kids.push(h('div', { class: 'wd-side-ok' }, ic('check', 12), h('span', null, '导出格式下的结构、引文、格式与投稿清单检查均无问题')))
+        kids.push(h('div', { class: 'wd-side-ok' }, ic('check', 12), h('span', null, tr('review.noIssuesStructureCitationsFormatting'))))
       } else {
         for (const g of res.groups) {
           const collapsed = !!st.collapsed[g.key]
@@ -479,12 +461,12 @@
           kids.push(h('div', { class: 'wd-ac-group' + (collapsed ? ' is-collapsed' : ''), dataset: { acGroup: g.key } },
             h('button', { class: 'wd-ac-group-h', type: 'button', 'aria-expanded': String(!collapsed), onClick: () => { st.collapsed[g.key] = !collapsed; refreshChecksSurface() } },
               ic(collapsed ? 'right' : 'down', 10),
-              h('span', null, g.label),
+              h('span', null, acGroupDisplayLabel(g)),
               h('span', { class: 'wd-side-count' + (g.items.some(x => x.severity === 'block') ? ' is-warn' : '') }, String(g.items.length)),
             ),
             collapsed ? null : h('div', { class: 'wd-ac-group-list' },
               items.map(it => acIssueRow(it, { compact: true, onModalClose: () => closeModal(true), rerender: () => refreshChecksSurface() })),
-              g.items.length > 3 ? h('button', { class: 'wd-linkbtn wd-ac-more', type: 'button', onClick: () => { st.collapsed['__all_' + g.key] = !showAll; refreshChecksSurface() } }, showAll ? '收起' : `展开本组全部 ${g.items.length} 条`) : null,
+              g.items.length > 3 ? h('button', { class: 'wd-linkbtn wd-ac-more', type: 'button', onClick: () => { st.collapsed['__all_' + g.key] = !showAll; refreshChecksSurface() } }, (showAll ? tr('home.wcCollapse') : tr('review.expandAllGroupCount', { n: g.items.length }))) : null,
             ),
           ))
         }
@@ -547,13 +529,13 @@
       const tk = wordPreviewTokensCss(tokens)
       const warnings = Array.isArray(result.warnings) ? result.warnings : []
       const issues = result.issues || {}
-      const issueLine = `导出前检查：阻塞 ${issues.block || 0} · 提醒 ${issues.warn || 0} · 提示 ${issues.info || 0}`
+      const issueLine = tr('review.checksLineWithProfile', { block: issues.block || 0, warn: issues.warn || 0, info: issues.info || 0 })
       const head = h('div', { class: 'wd-wp-head' },
         h('div', null,
-          h('b', null, `Word 版式近似预览 · ${result.profileName || (result.profile && result.profile.name) || '当前规范'}`),
-          ` · ${result.chapterCount || 0} 节 · 参考文献 ${result.referenceCount || 0} 条 · ${issueLine}`,
+          h('b', null, tr('review.wordPreviewTitle', { name: styleProfileDisplayName({ name: result.profileName || (result.profile && result.profile.name) || '' }, tr('review.currentStyleProfileName')) })),
+          ' · ' + tr('review.wordPreviewMeta', { chapters: result.chapterCount || 0, refs: result.referenceCount || 0, issues: issueLine }),
         ),
-        h('div', { class: 'wd-wp-hint' }, '近似样张；分页、表格换行和脚注位置以 Word 最终显示为准。'),
+        h('div', { class: 'wd-wp-hint' }, tr('review.approximatePreviewPaginationTableWrapping')),
       )
       if (warnings.length) {
         head.appendChild(h('ul', { class: 'wd-wp-warnings' }, ...warnings.map(w => h('li', null, w))))
@@ -563,12 +545,12 @@
           tokens.lineNumbers ? h('div', { class: 'wd-wp-linenums', style: { fontSize: tk.ptPx(9) + 'px' } }, '1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12') : null,
           result.frontMatter && !(result.frontMatter.anonymize) ? h('div', { style: { marginBottom: '16px', paddingBottom: '10px', borderBottom: '1px solid #ddd' } },
             result.frontMatter.author ? h('div', { style: { textAlign: 'center', marginBottom: '4px' } }, result.frontMatter.author + (result.frontMatter.affiliation ? ' · ' + result.frontMatter.affiliation : '')) : null,
-            result.frontMatter.abstract ? h('p', { style: { margin: '6px 0', fontSize: '0.92em' } }, `${result.frontMatter.abstractLabel || '摘要'}：${result.frontMatter.abstract}`) : null,
-            result.frontMatter.keywords ? h('p', { style: { margin: '4px 0', fontSize: '0.92em' } }, `关键词：${result.frontMatter.keywords}`) : null,
+            result.frontMatter.abstract ? h('p', { style: { margin: '6px 0', fontSize: '0.92em' } }, tr('review.fieldColonLine', { label: result.frontMatter.abstractLabel || defaultFrontMatterLabel('abstract'), text: result.frontMatter.abstract })) : null,
+            result.frontMatter.keywords ? h('p', { style: { margin: '4px 0', fontSize: '0.92em' } }, tr('review.fieldColonLine', { label: result.frontMatter.keywordsLabel || defaultFrontMatterLabel('keywords'), text: result.frontMatter.keywords })) : null,
           ) : null,
           ...(Array.isArray(result.blocks) ? result.blocks : []).map(b => renderWordPreviewBlock(b, tk, tokens)),
-          tokens.toc ? h('div', { style: { margin: '14px 0', padding: '8px 10px', border: '1px dashed #bbb', fontSize: '0.9em', color: '#555' } }, '［自动目录 TOC 域：在 Word 中右键目录 →「更新域」生成带页码目录］') : null,
-          h('div', { style: { marginTop: '18px', paddingTop: '6px', borderTop: '1px solid #ccc', fontSize: '0.85em', color: '#555', textAlign: 'center' } }, '— 1 —（页脚页码）'),
+          tokens.toc ? h('div', { style: { margin: '14px 0', padding: '8px 10px', border: '1px dashed #bbb', fontSize: '0.9em', color: '#555' } }, tr('review.autoTOCFieldRightClick')) : null,
+          h('div', { style: { marginTop: '18px', paddingTop: '6px', borderTop: '1px solid #ccc', fontSize: '0.85em', color: '#555', textAlign: 'center' } }, tr('review.pageFooterNumber')),
         ),
       )
       return h('div', { class: 'wd-wp' }, head, sheet)
@@ -576,12 +558,12 @@
 
     function openWordLayoutPreviewModal(result) {
       showModal({
-        title: 'Word 版式预览（近似样张）',
+        title: tr('review.wordLayoutPreviewApproximate'),
         width: 900,
         content: renderWordLayoutPreviewContent(result),
         footer: [
-          h('span', { class: 'wd-form-hint', style: { marginRight: 'auto' } }, '请在 Word / Pages 中打开最终 DOCX 确认分页与字体。'),
-          h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '知道了'),
+          h('span', { class: 'wd-form-hint', style: { marginRight: 'auto' } }, tr('review.openFinalDOCXWordPages')),
+          h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, tr('modal.gotIt')),
         ],
       })
     }

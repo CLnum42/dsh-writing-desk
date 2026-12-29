@@ -12,9 +12,9 @@
  *   环境变量 WRITING_DESK_DATA_DIR 可指定数据目录（默认 ~/.dsh/writing-desk）
  */
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import { createStore } from '../src/store.js'
+import { resolveDataLocation } from '../src/data-location.js'
 import { ZoteroClient } from '../src/zotero.js'
 import { looksCut, looksTruncated, refetchAnnotation } from '../src/zotero-sync.js'
 
@@ -22,7 +22,7 @@ const argv = process.argv.slice(2)
 const dryRun = argv.includes('--dry-run')
 const projectArg = argv.includes('--project') ? argv[argv.indexOf('--project') + 1] : null
 const all = argv.includes('--all')
-const dataDir = process.env.WRITING_DESK_DATA_DIR || path.join(os.homedir(), '.dsh', 'writing-desk')
+const dataDir = resolveDataLocation().dataDir
 
 if (!projectArg && !all) {
   console.error('用法：node scripts/repair-truncated-notes.mjs --project <id> | --all [--dry-run]')
@@ -83,7 +83,7 @@ for (const project of projects) {
     continue
   }
 
-  const notesPath = path.join(dataDir, 'projects', project.id, 'notes.json')
+  const notesPath = store.projectPath(project.id, 'notes.json')
   const backup = `${notesPath}.repair-${Date.now()}`
   fs.copyFileSync(notesPath, backup)
   await store.withProject(project.id, async () => {

@@ -1,10 +1,10 @@
     /* ───────────────────────── actions: projects ───────────────────────── */
 
     function openNewProjectModal() {
-      const nameInput = h('input', { class: 'wd-input', placeholder: '例如：英语抗战小说研究', style: { width: '100%' }, dataset: { wdRole: 'project-name' } })
-      const subInput = h('input', { class: 'wd-input', placeholder: '可选，例如：霍克思与闵福德的译笔比较', style: { width: '100%' } })
+      const nameInput = h('input', { class: 'wd-input', placeholder: tr('project.namePlaceholder'), style: { width: '100%' }, dataset: { wdRole: 'project-name' } })
+      const subInput = h('input', { class: 'wd-input', placeholder: tr('project.subtitlePlaceholder'), style: { width: '100%' } })
       const styleSel = h('select', { class: 'wd-select', style: { width: '100%' } },
-        h('option', { value: 'gb7714' }, 'GB/T 7714-2015（顺序编码制）'),
+        h('option', { value: 'gb7714' }, tr('project.styleGbOption')),
         h('option', { value: 'apa' }, 'APA 7'),
       )
       const subChk = h('input', { type: 'checkbox' })
@@ -23,11 +23,11 @@
       const radioOld = h('input', { type: 'radio', name: 'wd-zmode', dataset: { zmode: 'existing' } })
       const radioNone = h('input', { type: 'radio', name: 'wd-zmode', dataset: { zmode: 'none' } })
       const existingSelect = h('select', { class: 'wd-select', style: { width: '100%' } },
-        h('option', { value: '' }, '加载 Zotero 集合中…'))
+        h('option', { value: '' }, tr('project.loadingCollections')))
       const existingWrap = h('div', { style: { display: 'none', marginTop: '2px' } },
         existingSelect,
         zErr,
-        h('label', { class: 'wd-radio-row' }, subChk, h('span', null, '包含子集合中的文献')),
+        h('label', { class: 'wd-radio-row' }, subChk, h('span', null, tr('project.includeSubcollections'))),
       )
       nameInput.addEventListener('input', () => { createRequestId = ''; if (nameErr.textContent) setFieldErr(nameInput, nameErr, '') })
       subInput.addEventListener('input', () => { createRequestId = '' })
@@ -47,21 +47,21 @@
         }
       })
 
-      const createBtn = h('button', { class: 'wd-btn wd-btn-primary', dataset: { wdRole: 'create-project' } }, '创建项目')
+      const createBtn = h('button', { class: 'wd-btn wd-btn-primary', dataset: { wdRole: 'create-project' } }, tr('project.createBtn'))
       createBtn.addEventListener('click', async () => {
         const name = nameInput.value.trim()
         setFieldErr(nameInput, nameErr, '')
         setFieldErr(existingSelect, zErr, '')
         errBox.textContent = ''
-        if (!name) { setFieldErr(nameInput, nameErr, '请填写题目'); nameInput.focus(); return }
+        if (!name) { setFieldErr(nameInput, nameErr, tr('project.nameRequired')); nameInput.focus(); return }
         const requestedMode = mode
         const zBody = { mode: requestedMode, includeSubcollections: requestedMode !== 'none' && subChk.checked }
         if (requestedMode === 'existing') {
-          if (!existingSelect.value) { setFieldErr(existingSelect, zErr, '请选择一个 Zotero 集合'); existingSelect.focus(); return }
+          if (!existingSelect.value) { setFieldErr(existingSelect, zErr, tr('project.collectionRequired')); existingSelect.focus(); return }
           zBody.collectionKey = existingSelect.value
         }
         createBtn.disabled = true
-        createBtn.textContent = requestedMode === 'new' ? '正在创建 Zotero 集合并同步文献…' : (requestedMode === 'none' ? '正在创建项目…' : '正在创建项目并同步文献…')
+        createBtn.textContent = requestedMode === 'new' ? tr('project.creatingZoteroSync') : (requestedMode === 'none' ? tr('project.creatingLocal') : tr('project.creatingExistingSync'))
         errBox.textContent = ''
         // 同一份表单保留同一个 requestId：服务端已创建但响应丢失时，重试直接取回原项目，不重复建项目和 Zotero 集合。
         if (!createRequestId) createRequestId = `pr-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
@@ -71,7 +71,7 @@
         } catch (e) {
           errBox.textContent = e.message
           createBtn.disabled = false
-          createBtn.textContent = '创建项目'
+          createBtn.textContent = tr('project.createBtn')
           return
         }
         closeModal(true)
@@ -79,45 +79,45 @@
           S.data.projects = (await api('/projects')).projects || []
           await selectProject(r.project.id, { initialMode: 'library' })
           if (r.warning) toast(r.warning, 'warn')
-          else if (requestedMode === 'none') toast('已创建本地项目（未绑定 Zotero）')
-          else toast(`已创建项目，并同步 ${r.refs?.length || 0} 条文献`)
+          else if (requestedMode === 'none') toast(tr('project.createdLocalToast'))
+          else toast(tr('project.createdWithRefsToast', { n: r.refs?.length || 0 }))
         } catch (e) {
           // 项目已经创建成功，这里只是刷新列表 / 打开项目失败：不让用户误以为创建失败而重复点击
-          toast('项目已创建，但载入项目失败：' + ((e && e.message) || e), 'warn')
+          toast(tr('project.createdLoadFailedToast', { msg: (e && e.message) || e }), 'warn')
         }
       })
 
       showModal({
-        title: '新建写作项目',
+        title: tr('home.newProject'),
         width: 540,
         guard: true,
         content: h('div', null,
           h('div', { class: 'wd-form-row' },
-            h('label', null, '题目'),
+            h('label', null, tr('project.fieldTitle')),
             nameInput,
             nameErr,
-            h('div', { class: 'wd-form-hint' }, '用作导出文件名；绑定 Zotero 时也用作集合名。'),
+            h('div', { class: 'wd-form-hint' }, tr('project.titleHint')),
           ),
           h('div', { class: 'wd-form-row' },
-            h('label', null, '副标题（可选）'),
+            h('label', null, tr('project.fieldSubtitle')),
             subInput,
           ),
           h('div', { class: 'wd-form-row' },
-            h('label', null, 'Zotero 文献集合'),
-            h('label', { class: 'wd-radio-row' }, radioNew, h('span', null, '自动新建集合：在 Zotero 的「写作项目」下新建同名文件夹')),
-            h('label', { class: 'wd-radio-row' }, radioOld, h('span', null, '绑定已有的 Zotero 集合')),
-            h('label', { class: 'wd-radio-row' }, radioNone, h('span', null, '暂不绑定 Zotero：仅创建本地写作项目，不连接 Zotero')),
+            h('label', null, tr('project.zoteroCollectionLabel')),
+            h('label', { class: 'wd-radio-row' }, radioNew, h('span', null, tr('project.zmodeNew'))),
+            h('label', { class: 'wd-radio-row' }, radioOld, h('span', null, tr('project.zmodeExisting'))),
+            h('label', { class: 'wd-radio-row' }, radioNone, h('span', null, tr('project.zmodeNone'))),
             existingWrap,
-            h('div', { class: 'wd-form-hint' }, '暂不绑定也可正常写作、导入和导出。'),
+            h('div', { class: 'wd-form-hint' }, tr('project.zoteroNoneHint')),
           ),
           h('div', { class: 'wd-form-row' },
-            h('label', null, '默认引用样式（之后可随时切换）'),
+            h('label', null, tr('project.defaultStyleLabel')),
             styleSel,
           ),
           errBox,
         ),
         footer: [
-          h('button', { class: 'wd-btn', onClick: () => closeModal() }, '取消'),
+          h('button', { class: 'wd-btn', onClick: () => closeModal() }, tr('common.cancel')),
           createBtn,
         ],
       })
@@ -130,13 +130,13 @@
           const r = await api('/zotero/collections')
           S.data.zoteroCollections = r.collections || []
         } catch (e) {
-          if (selectEl) selectEl.innerHTML = `<option value="">加载失败：${escapeText(e.message)}</option>`
+          if (selectEl) selectEl.innerHTML = `<option value="">${escapeText(tr('project.collectionsLoadFailed', { msg: e.message }))}</option>`
           return
         }
       }
       if (selectEl) {
         selectEl.innerHTML = ''
-        selectEl.appendChild(h('option', { value: '' }, '请选择 Zotero 集合…'))
+        selectEl.appendChild(h('option', { value: '' }, tr('project.chooseCollection')))
         for (const c of S.data.zoteroCollections) {
           selectEl.appendChild(h('option', { value: c.key }, c.path))
         }
@@ -156,7 +156,7 @@
         toast(message)
         return r.project
       } catch (e) {
-        toast(e.message || '操作失败', 'err')
+        toast(e.message || tr('project.operationFailed'), 'err')
         return null
       }
     }
@@ -165,17 +165,18 @@
     async function deleteProjectFlow(project, { current = false } = {}) {
       if (!project || !project.id) return false
       const stats = current ? (S.data.stats || project) : project
-      const summary = `章节 ${stats.chapterCount || 0} · 笔记 ${stats.noteCount || 0}${stats.annotationCount ? ` · 批注 ${stats.annotationCount}` : ''} · 文献 ${stats.refCount || 0}`
-      const base = `确定把项目「${project.name}」移到回收站吗？\n包含：${summary}。\n不会删除 Zotero 中的集合；移到回收站后可从「回收站」恢复。`
+      const summaryVars = { ch: stats.chapterCount || 0, notes: stats.noteCount || 0, refs: stats.refCount || 0 }
+      const summary = stats.annotationCount ? tr('project.deleteSummaryWithAnno', { ...summaryVars, anno: stats.annotationCount }) : tr('project.deleteSummaryNoAnno', summaryVars)
+      const base = tr('project.deleteConfirmBody', { name: project.name, summary })
       const ok = project.important
         ? await confirmTypedDialog({
-            title: '删除重要项目',
-            message: base + '\n\n这是标记为重要的项目，请再确认一次。',
+            title: tr('project.deleteImportantTitle'),
+            message: tr('project.deleteImportantMessage', { base }),
             expected: project.name,
-            confirmText: '移到回收站',
-            hint: '项目会移到回收站，仍建议确认名称。',
+            confirmText: tr('project.moveToTrashConfirm'),
+            hint: tr('project.typedConfirmHint'),
           })
-        : await confirmDialog({ title: '移到回收站', message: base, confirmText: '移到回收站', danger: true })
+        : await confirmDialog({ title: tr('project.moveToTrashConfirm'), message: base, confirmText: tr('project.moveToTrashConfirm'), danger: true })
       if (!ok) return false
       try {
         const r = await api(`/projects/${project.id}`, { method: 'DELETE', body: project.important ? { confirmName: project.name } : undefined })
@@ -186,22 +187,22 @@
         } else {
           await loadProjects()
         }
-        toast(`已把「${project.name}」移到回收站`, '', {
+        toast(tr('project.movedToTrashToast', { name: project.name }), '', {
           duration: 10000,
           action: {
-            label: '撤销',
+            label: tr('common.undo'),
             onClick: async () => {
               try {
                 await api('/trash/restore', { method: 'POST', body: { type: 'project', backupId: r.backupId } })
                 await loadProjects()
-                toast(`已恢复项目「${project.name}」`)
-              } catch (e) { toast(e.message || '撤销失败', 'err') }
+                toast(tr('project.restoredToast', { name: project.name }))
+              } catch (e) { toast(e.message || tr('project.undoFailed'), 'err') }
             },
           },
         })
         return true
       } catch (e) {
-        toast(e.message || '删除项目失败', 'err')
+        toast(e.message || tr('project.deleteFailed'), 'err')
         return false
       }
     }
@@ -221,9 +222,9 @@
     /** 保存题名（主标题 name、副标题 subtitle）：合并成一次 PATCH，同步当前项目、首页列表与页面标题节点。 */
     async function commitProjectTitle({ name, subtitle }) {
       const proj = S.data.project
-      if (!proj) return { ok: false, error: '没有打开的项目' }
+      if (!proj) return { ok: false, error: tr('project.noOpenProject') }
       const cleanName = String(name || '').replace(/\s+/g, ' ').trim()
-      if (!cleanName) return { ok: false, error: '主标题不能为空' }
+      if (!cleanName) return { ok: false, error: tr('project.titleEmpty') }
       const cleanSub = String(subtitle || '').replace(/\s+/g, ' ').trim()
       const body = {}
       if (cleanName !== String(proj.name || '')) body.name = cleanName
@@ -238,11 +239,11 @@
         syncProjectTitleDom()
         return { ok: true, changed: true }
       } catch (e) {
-        return { ok: false, error: e.message || '修改题名失败' }
+        return { ok: false, error: e.message || tr('project.renameFailed') }
       }
     }
 
-    /** 不重绘整树，把页面上所有题名相关节点（顶栏 + ④ 纸面：主标题 / 副标题）同步成最新项目字段。 */
+    /** 不重绘整树，把页面上所有题名相关节点（顶栏 + ④ 纸面：主标题 / 副标题 + 设置导航当前项目名）同步成最新项目字段。 */
     function syncProjectTitleDom() {
       if (!rootEl || !S.data.project) return
       const proj = S.data.project
@@ -251,11 +252,17 @@
       for (const el of rootEl.querySelectorAll('[data-proj-title]')) {
         if (el.tagName === 'TEXTAREA') { if (el.value !== name) el.value = name; continue }
         el.textContent = name
-        if (el.getAttribute('aria-label')) el.setAttribute('aria-label', '文章标题：' + name)
+        if (el.getAttribute('aria-label')) el.setAttribute('aria-label', tr('project.titleAria', { name }))
       }
       for (const el of rootEl.querySelectorAll('[data-proj-subtitle]')) {
         el.textContent = sub
         if (sub) el.removeAttribute('hidden'); else el.setAttribute('hidden', '')
+      }
+      if (typeof document !== 'undefined') {
+        for (const el of document.querySelectorAll('[data-settings-project-name]')) {
+          el.textContent = name
+          el.title = name
+        }
       }
     }
 
@@ -263,7 +270,7 @@
     function openProjectTitleModal() {
       const proj = S.data.project
       if (!proj) return false
-      if (proj.archivedAt) { toast('项目已归档，当前为只读；取消归档后才能修改标题'); return false }
+      if (proj.archivedAt) { toast(tr('project.archivedReadOnlyToast')); return false }
       const mkField = (label, value, placeholder, keyName, maxLen) => {
         const input = h('input', {
           class: 'wd-input', type: 'text', spellcheck: 'false', placeholder: placeholder || '',
@@ -273,34 +280,34 @@
         if (maxLen) input.maxLength = maxLen
         return { input, row: h('div', { class: 'wd-form-row' }, h('label', null, label), input) }
       }
-      const fName = mkField('主标题', proj.name, '论文或专著的题名（必填）', 'projectTitleNameInput')
-      const fSub = mkField('副标题（可选）', proj.subtitle, '如：理论、方法与实践', 'projectTitleSubtitleInput', 200)
+      const fName = mkField(tr('project.mainTitleLabel'), proj.name, tr('project.mainTitlePlaceholder'), 'projectTitleNameInput')
+      const fSub = mkField(tr('project.fieldSubtitle'), proj.subtitle, tr('project.subtitlePlaceholderShort'), 'projectTitleSubtitleInput', 200)
       const pvMain = h('div', { class: 'wd-title-preview-main' })
       const pvSub = h('div', { class: 'wd-title-preview-sub' })
       const preview = h('div', { class: 'wd-title-preview' },
-        h('div', { class: 'wd-title-preview-cap' }, '纸面题名预览'),
+        h('div', { class: 'wd-title-preview-cap' }, tr('project.paperTitlePreview')),
         pvMain, pvSub,
       )
       const errBox = h('div', { class: 'wd-err-text' })
       const paint = () => {
         const n = fName.input.value.trim()
         const s = fSub.input.value.trim()
-        pvMain.textContent = n || '（主标题）'
+        pvMain.textContent = n || tr('project.mainTitleFallback')
         if (n) pvMain.classList.remove('is-empty'); else pvMain.classList.add('is-empty')
         pvSub.textContent = s
         if (s) pvSub.removeAttribute('hidden'); else pvSub.setAttribute('hidden', '')
         errBox.textContent = ''
       }
-      const saveBtn = h('button', { class: 'wd-btn wd-btn-primary', type: 'button', dataset: { projectTitleSave: '1' } }, '保存题名')
+      const saveBtn = h('button', { class: 'wd-btn wd-btn-primary', type: 'button', dataset: { projectTitleSave: '1' } }, tr('project.saveTitle'))
       const submit = async () => {
-        if (!fName.input.value.trim()) { errBox.textContent = '主标题不能为空'; fName.input.focus(); return }
+        if (!fName.input.value.trim()) { errBox.textContent = tr('project.titleEmpty'); fName.input.focus(); return }
         if (saveBtn.disabled) return
         saveBtn.disabled = true
         const r = await commitProjectTitle({ name: fName.input.value, subtitle: fSub.input.value })
         saveBtn.disabled = false
-        if (!r.ok) { errBox.textContent = r.error || '修改题名失败'; return }
+        if (!r.ok) { errBox.textContent = r.error || tr('project.renameFailed'); return }
         closeModal(true)
-        if (r.changed) toast('题名已更新')
+        if (r.changed) toast(tr('project.titleUpdatedToast'))
       }
       saveBtn.addEventListener('click', submit)
       for (const f of [fName, fSub]) {
@@ -311,15 +318,15 @@
       }
       paint()
       showModal({
-        title: '编辑题名',
+        title: tr('project.editTitle'),
         width: 560,
         guard: true,
         content: h('div', { class: 'wd-title-modal' },
-          h('div', { class: 'wd-form-hint' }, '主标题同步顶栏与首页；副标题用于题名区和整书导出。'),
+          h('div', { class: 'wd-form-hint' }, tr('project.titleModalHint')),
           fName.row, fSub.row, preview, errBox,
         ),
         footer: [
-          h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '取消'),
+          h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, tr('common.cancel')),
           saveBtn,
         ],
       })
@@ -335,8 +342,8 @@
       const titleEl = h('button', {
         class: 'wd-proj-title',
         type: 'button',
-        title: archived ? '文章标题（项目已归档，只读）' : '编辑题名（主标题 / 副标题）',
-        'aria-label': '文章标题：' + proj.name,
+        title: archived ? tr('project.titleArchivedTip') : tr('project.titleEditTip'),
+        'aria-label': tr('project.titleAria', { name: proj.name }),
         dataset: { projTitle: '1' },
         onClick: () => openProjectTitleModal(),
       }, proj.name)

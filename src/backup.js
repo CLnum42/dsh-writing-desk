@@ -26,7 +26,8 @@ export function createBackupService(store) {
   const preRestoreRoot = path.join(backupsRoot, 'pre-restore')
   const logFile = path.join(backupsRoot, 'backup-log.json')
   const autoStateFile = path.join(autoRoot, 'state.json')
-  const settingsFile = `${dataDir}.backup-settings.json`
+  const settingsFile = path.join(dataDir, 'state', 'backup-settings.json')
+  const legacySettingsFile = `${dataDir}.backup-settings.json`
   fs.mkdirSync(backupsRoot, { recursive: true })
 
   let busy = 0
@@ -42,7 +43,6 @@ export function createBackupService(store) {
     return withBusy(() => {
       const list = readLog()
       list.push({ at: nowIso(), ...entry })
-      // 日志直写：不经项目写入钩子，避免备份自身写日志再次触发自动备份检查
       try { store.writeDataJson('backups/backup-log.json', list.slice(-200)) } catch { /* 日志失败不影响本体 */ }
       return entry
     })
@@ -56,9 +56,9 @@ export function createBackupService(store) {
     }
   }
 
-  /* ── 设置（旁置文件：数据目录整体丢失后，备份偏好仍可读取） ── */
+  /* ── 设置（<dataDir>/state/；兼容读取旧旁置文件，保存时写进 state/） ── */
 
-  const settingsApi = createBackupSettings(settingsFile)
+  const settingsApi = createBackupSettings(settingsFile, legacySettingsFile)
   const { readSettings, writeSettings, recordVerify, saveSettings, settingsPublic } = settingsApi
 
   /* ── 完整备份包 ── */
@@ -70,7 +70,6 @@ export function createBackupService(store) {
       const kind = opts.kind || 'manual'
       const includeFiles = opts.includeFiles !== false
       const destDir = opts.destDir || exportsRoot
-      // 仅手动导出允许加密；自动备份 / 覆盖前保护包始终为普通 ZIP，避免用户忘记口令导致自动恢复链断掉
       const password = kind === 'manual' ? validatePassword(opts.password) : ''
       const encrypted = Boolean(password)
       const ext = encrypted ? ENC_EXT : ZIP_EXT
@@ -225,7 +224,6 @@ export function createBackupService(store) {
     if (input.file && typeof input.file === 'string') {
       const f = input.file.trim()
       if (f && path.isAbsolute(f)) {
-        // 只接受数据目录 backups/ 之内的文件（按真实路径判断，含符号链接解析），避免接口沦为任意路径读取 / 恢复入口
         try {
           const rel = path.relative(fs.realpathSync(backupsRoot), fs.realpathSync(f))
           if (!rel || rel.startsWith('..') || path.isAbsolute(rel) || !fs.statSync(f).isFile()) return ''
@@ -295,6 +293,7 @@ export function createBackupService(store) {
         let targetName = project.name || manifest.projectName || '恢复的项目'
         let preRestore = null
         let copied = false
+        let targetFolder = ''
         if (mode === 'overwrite') {
           if (existing) {
             if (existing.archivedAt) { const err = new HttpError(409, '项目已归档，当前为只读；取消归档后才能覆盖恢复'); err.code = 'PROJECT_ARCHIVED'; throw err }
@@ -305,10 +304,11 @@ export function createBackupService(store) {
               throw err
             }
             preRestore = createPackage(existing, { kind: 'pre-restore', destDir: preRestoreRoot, includeFiles: true })
+            targetFolder = store.projectFolder(manifest.projectId)
           }
         } else {
           if (existing) {
-            do { targetId = `p_${Date.now().toString(36)}${randomBytes(2).toString('hex')}` } while (store.projectDirExists(targetId))
+            do { targetId = `p_${Date.now().toString(36)}${randomBytes(2).toString('hex')}` } while (store.hasProjectId(targetId))
             const baseName = project.name || manifest.projectName || '恢复的项目'
             targetName = `${baseName}（恢复副本）`
             copied = true
@@ -320,16 +320,16 @@ export function createBackupService(store) {
             store.writeDataJson(projRel, project)
           }
         }
-        // 防御：copy 生成的 ID 或 overwrite 的旧 ID 都需要安全字符
         if (!SAFE_ID.test(targetId)) throw new HttpError(400, '恢复目标项目 ID 无效')
-        const destRel = `projects/${targetId}`
-        const oldTmpRel = existing && mode === 'overwrite' ? `${destRel}.replacing-${stampId()}` : null
+        if (!targetFolder) targetFolder = store.allocateProjectFolderName(targetName)
+        const destRel = `projects/${targetFolder}`
+        const oldTmpRel = existing && mode === 'overwrite' ? `projects/.replacing-${targetId}-${stampId()}` : null
         if (existing && mode === 'overwrite') store.moveDataFile(destRel, oldTmpRel)
         try {
-          if (store.projectDirExists(targetId)) store.removeDataFile(destRel, { recursive: true })
           store.moveDataFile(tmpRel, destRel)
+          store.registerProjectFolder(targetId, targetFolder)
         } catch (error) {
-          if (oldTmpRel && store.dataExists(oldTmpRel) && !store.projectDirExists(targetId)) {
+          if (oldTmpRel && store.dataExists(oldTmpRel) && !store.dataExists(destRel)) {
             try { store.moveDataFile(oldTmpRel, destRel) } catch { /* ignore rollback failure */ }
           }
           throw error

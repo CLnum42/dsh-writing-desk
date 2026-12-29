@@ -310,7 +310,7 @@
     function renderCornerSettings() {
       return h('button', {
         class: 'wd-iconbtn wd-settings-btn', type: 'button', dataset: { settingsBtn: '1' },
-        title: tr('设置'), 'aria-label': tr('设置'),
+        title: tr('common.settings'), 'aria-label': tr('common.settings'),
         onClick: () => openSettingsPanel(),
       }, ic('settings', 15))
     }
@@ -331,9 +331,9 @@
         ? h('button', {
             class: 'wd-ai-global-btn' + (aiWorkspaceOn ? ' is-v2' : '') + (aiActive ? ' is-on' : ''), type: 'button',
             title: aiWorkspaceOn
-              ? (aiActive ? tr('助手（⌥⌘A）· 当前在助手工作区，点击返回写作') : tr('助手（⌥⌘A）· 项目级工作区'))
-              : tr('AI 助手（⌥⌘A）· 当前视图上下文'),
-            'aria-label': aiWorkspaceOn ? tr('助手') : tr('AI 助手'),
+              ? (aiActive ? tr('shell.assistantTitleStudioActive') : tr('shell.assistantTitleStudio'))
+              : tr('shell.assistantTitleDrawer'),
+            'aria-label': aiWorkspaceOn ? tr('shell.assistantLabel') : tr('shell.assistantShort'),
             'aria-pressed': aiWorkspaceOn ? (aiActive ? 'true' : 'false') : null,
             dataset: { aiGlobalBtn: '1', aiActive: aiActive ? '1' : '0' },
             onClick: e => {
@@ -341,26 +341,26 @@
               if (aiWorkspaceOn) toggleAssistantV2OrDrawer()
               else toggleAiDrawer()
             },
-          }, ic('spark', 14), h('span', null, aiWorkspaceOn ? tr('助手') : 'AI'))
+          }, ic('spark', 14), h('span', null, aiWorkspaceOn ? tr('shell.assistantLabel') : 'AI'))
         : null
 
       // 项目总览：独立于四段步骤条的只读全局入口，放在 AI 助手左侧；窄窗只留图标。
       const overviewBtn = S.data.project
         ? h('button', {
-            class: 'wd-ov-trigger', type: 'button', title: tr('项目总览'), 'aria-label': tr('项目总览'),
+            class: 'wd-ov-trigger', type: 'button', title: tr('shell.overviewTitle'), 'aria-label': tr('shell.overviewTitle'),
             'aria-haspopup': 'dialog', dataset: { overviewBtn: '1' },
             onClick: e => { e.preventDefault(); openProjectOverview() },
-          }, ic('bookOpen', 14), h('span', { class: 'wd-ov-trigger-t' }, tr('总览')))
+          }, ic('bookOpen', 14), h('span', { class: 'wd-ov-trigger-t' }, tr('shell.overview')))
         : null
 
       const historyBtn = S.data.project
-        ? h('button', { class: 'wd-iconbtn', type: 'button', title: tr('提交历史（对比 / 恢复）'), 'aria-label': tr('提交历史'), 'aria-haspopup': 'dialog', 'aria-expanded': String(!!S.ui.historyOpen), dataset: { historyBtn: '1' }, onClick: () => toggleHistory() }, ic('history', 15))
+        ? h('button', { class: 'wd-iconbtn', type: 'button', title: tr('shell.historyTitle'), 'aria-label': tr('shell.historyAria'), 'aria-haspopup': 'dialog', 'aria-expanded': String(!!S.ui.historyOpen), dataset: { historyBtn: '1' }, onClick: () => toggleHistory() }, ic('history', 15))
         : null
 
       // 导出按钮：单击直接打开导出弹窗（范围：整书 / 当前章节 / 所选章节 都在弹窗里切），不再弹多余的下拉菜单。
       // 若历史抽屉正开着，先关掉再开弹窗（避免弹窗叠在抽屉上）。
       const exportBtn = S.data.project
-        ? h('button', { class: 'wd-iconbtn', type: 'button', title: tr('导出（范围 / 预览 / 格式）'), 'aria-label': tr('导出'), 'aria-haspopup': 'dialog', dataset: { exportBtn: '1' }, onClick: () => {
+        ? h('button', { class: 'wd-iconbtn', type: 'button', title: tr('shell.exportTitle'), 'aria-label': tr('shell.exportAria'), 'aria-haspopup': 'dialog', dataset: { exportBtn: '1' }, onClick: () => {
             if (S.ui.historyOpen) toggleHistory(false)
             openExportModal({})
           } }, ic('download', 15))
@@ -371,19 +371,19 @@
 
       // 「更多」只放不常驻顶栏的低频命令；设置与备份统一从齿轮进入，项目设置从设置中心进入。
       const moreItems = []
-      if (S.ui.view !== 'project') moreItems.push({ label: tr('刷新项目列表'), icon: 'refresh', onClick: () => loadProjects() })
+      if (S.ui.view !== 'project') moreItems.push({ label: tr('shell.refreshProjects'), icon: 'refresh', onClick: () => loadProjects() })
       if (S.data.project) {
-        moreItems.push({ label: tr('快速跳转 / 命令…（⌥⌘K）'), icon: 'search', onClick: () => openQuickJump('') })
-        moreItems.push({ label: tr('全书搜索与替换…（⌃⌥F）'), icon: 'search', onClick: () => openBookSearch({ replace: true }) })
+        moreItems.push({ label: tr('shell.quickJump'), icon: 'search', onClick: () => openQuickJump('') })
+        moreItems.push({ label: tr('shell.bookSearch'), icon: 'search', onClick: () => openBookSearch({ replace: true }) })
         moreItems.push({ divider: true })
-        moreItems.push({ label: tr('快捷键一览'), icon: 'note', onClick: openShortcutsModal })
+        moreItems.push({ label: tr('shell.shortcuts'), icon: 'note', onClick: openShortcutsModal })
         moreItems.push({ divider: true })
       } else {
-        moreItems.push({ label: tr('快捷键一览'), icon: 'note', onClick: openShortcutsModal })
+        moreItems.push({ label: tr('shell.shortcuts'), icon: 'note', onClick: openShortcutsModal })
         moreItems.push({ divider: true })
       }
-      moreItems.push({ label: tr('回收站'), icon: 'trash', onClick: openTrashModal })
-      const moreBtn = h('button', { class: 'wd-iconbtn', type: 'button', title: tr('更多（快速跳转 / 快捷键 / 回收站）'), 'aria-label': tr('更多'), 'aria-haspopup': 'menu', dataset: { moreBtn: '1' }, onClick: e => {
+      moreItems.push({ label: tr('shell.trash'), icon: 'trash', onClick: openTrashModal })
+      const moreBtn = h('button', { class: 'wd-iconbtn', type: 'button', title: tr('shell.moreTitle'), 'aria-label': tr('shell.moreAria'), 'aria-haspopup': 'menu', dataset: { moreBtn: '1' }, onClick: e => {
         let anchor = e.currentTarget
         if (S.ui.historyOpen) { toggleHistory(false); anchor = rootEl && rootEl.querySelector('[data-more-btn]') }
         if (anchor) openMenu(anchor, moreItems)
@@ -391,8 +391,8 @@
 
       // 项目内最左入口是「返回写作台首页」按钮：用左箭头 + 轻胶囊底，区别于首页静态品牌标
       const brandEl = S.data.project
-        ? h('button', { class: 'wd-brand wd-brand-home', type: 'button', title: tr('返回写作台首页（项目列表）'), 'aria-label': tr('返回写作台首页'), dataset: { brandHome: '1' }, onClick: () => backHome() }, ic('left', 15), h('span', null, tr('写作台')))
-        : h('div', { class: 'wd-brand' }, ic('logo', 22), h('span', null, tr('写作台')))
+        ? h('button', { class: 'wd-brand wd-brand-home', type: 'button', title: tr('shell.backHomeTitle'), 'aria-label': tr('shell.backHomeAria'), dataset: { brandHome: '1' }, onClick: () => backHome() }, ic('left', 15), h('span', null, tr('shell.brand')))
+        : h('div', { class: 'wd-brand' }, ic('logo', 22), h('span', null, tr('shell.brand')))
       return h('header', {
         class: 'wd-topbar',
         onKeyDown: aiActive && typeof assistantStudioTopbarEscape === 'function' ? assistantStudioTopbarEscape : undefined,
@@ -431,14 +431,16 @@
       if (rootEl && rootEl.setAttribute && rootEl.getAttribute('data-wd-lang') !== loc) rootEl.setAttribute('data-wd-lang', loc)
     }
 
-    /** 切换界面语言的唯一入口：写运行时 + HTML 标记 + 外观属性；persist=false 时用于启动恢复（不回落偏好）。 */
-    function setUiLanguage(lang, { persist = true } = {}) {
-      const v = normalizeLocale(lang)
-      if (persist) saveAppPrefs({ uiLanguage: v })
-      setLocale(v)
+    /** 切换界面语言唯一入口：pref 支持 'auto'（跟随宿主）/ 'zh-CN' / 'en'；返回生效语言并同步 <html lang> / data-wd-lang / 宿主词典版本。 */
+    function setUiLanguage(lang, { persist = true, skipHostSync = false } = {}) {
+      const pref = lang === 'en' || lang === 'zh-CN' || lang === 'auto' ? lang : 'auto'
+      const eff = resolveEffectiveLocale(pref, browserFallbackLocale())
+      if (persist) saveAppPrefs({ uiLanguage: pref })
+      setLocale(eff)
       applyLocaleDom()
       applyAppearance()
-      return v
+      if (!skipHostSync) { try { syncHostLocaleDictionaries() } catch { /* ignore */ } }
+      return eff
     }
 
     /** 纸面主题（批次 8）：八种纸色（宣纸 / 暖纸 / 象牙白 / 竹青 / 藕荷 / 古卷 / 灯下墨 / 夜读蓝）+ 两种自动模式（跟随宿主 / 时段自动）。 */
@@ -450,11 +452,10 @@
       saveUiPrefs()
       applyHostTheme()
       applyAppearance()
-      const names = { xuan: '宣纸', warm: '暖纸', ivory: '象牙白', bamboo: '竹青', lotus: '藕荷', gujuan: '古卷', ink: '灯下墨', nightblue: '夜读蓝' }
-      let msg = names[v] ? '纸面主题：' + names[v] : '纸面主题：跟随宿主'
+      const nameKeys = { xuan: 'paper.xuan', warm: 'paper.warm', ivory: 'paper.ivory', bamboo: 'paper.bamboo', lotus: 'paper.lotus', gujuan: 'paper.gujuan', ink: 'paper.ink', nightblue: 'paper.nightblue' }
+      let msg = tr('shell.paperThemeToast', { name: nameKeys[v] ? tr(nameKeys[v]) : tr('paper.followHost') })
       if (v === 'auto-time') {
-        const night = isNightHour()
-        msg = night ? '纸面主题：时段自动 · 现在夜间，用灯下墨（06:00 起回到宣纸）' : '纸面主题：时段自动 · 现在白天，用宣纸（18:00 起转入灯下墨）'
+        msg = isNightHour() ? tr('shell.paperThemeAutoTimeNight') : tr('shell.paperThemeAutoTimeDay')
       }
       toast(msg)
     }
@@ -479,7 +480,7 @@
             : h('span', { class: 'wd-pane-title' + (opts.titleClass ? ' ' + opts.titleClass : ''), title: opts.titleTitle || opts.title }, title))
       return h('div', { class: 'wd-mat-head wd-side-head wd-pane-head-u' + (opts.className ? ' ' + opts.className : '') },
         titleNode,
-        scope ? h('span', { class: 'wd-scope-chip', title: opts.scopeTitle || ('范围：' + scope) }, scope) : null,
+        scope ? h('span', { class: 'wd-scope-chip', title: opts.scopeTitle || tr('shell.scopeLabel', { scope }) }, scope) : null,
         h('span', { class: 'grow' }),
         opts.meta || null,
         opts.actions || null,

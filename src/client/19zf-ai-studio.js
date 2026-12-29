@@ -64,7 +64,7 @@
         try {
           const r = await updateAssistantSessionRequest(pid, sessionId, { active: true, baseRevision: assistantV2State.workspace.revision })
           if (S.data.project && S.data.project.id === pid && !assistantV2State.busy && r && r.workspace) assistantV2State.workspace = r.workspace
-        } catch (e) { toast('切换对话失败：' + ((e && e.message) || e), 'err') }
+        } catch (e) { toast(tr('awsp.failedSwitchChat') + ((e && e.message) || e), 'err') }
       }
       if (!S.ui.assistantFull) return
       assistantV2EnsureObject()
@@ -131,7 +131,7 @@
       const st = assistantV2State
       if (!sid || !st.workspace) return
       if (st.workspace.activeSessionId === sid) { assistantStudioFocusInput(); return }
-      if (st.busy) { toast('助手正在处理中，等它完成或先点「停止」', 'warn'); return }
+      if (st.busy) { toast(tr('awsp.assistantIsBusyWaitIt'), 'warn'); return }
       if (typeof assistantPickerClose === 'function') assistantPickerClose()
       S.ui.awStudio.cardStack = []
       S.ui.awStudio.cardRestore = null
@@ -144,17 +144,17 @@
     async function assistantStudioRenameSession(s) {
       const st = assistantV2State
       if (!s || !S.data.project || !st.workspace || st.busy) return
-      const title = await promptDialog({ title: '重命名对话', label: '对话标题', defaultValue: s.title || '新对话', placeholder: '例如：导论 文献要点', multiline: false, confirmText: '保存', maxLength: 120 })
+      const title = await promptDialog({ title: tr('awsp.renameChat'), label: tr('awsp.chatTitle'), defaultValue: s.title || tr('lib.material.newChat'), placeholder: tr('awsp.eGIntroductionKeyLiterature'), multiline: false, confirmText: tr('board.save'), maxLength: 120 })
       if (title == null) return
       const next = String(title).trim()
-      if (!next) { toast('标题不能为空', 'warn'); return }
+      if (!next) { toast(tr('awsp.titleCannotBeEmpty'), 'warn'); return }
       const pid = S.data.project.id
       try {
         const r = await updateAssistantSessionRequest(pid, s.id, { title: next, baseRevision: st.workspace.revision })
         if (!assistantV2SameProject(pid) || !r || !r.workspace) return
         st.workspace = r.workspace
         render()
-      } catch (e) { toast('重命名失败：' + ((e && e.message) || e), 'err') }
+      } catch (e) { toast(tr('awsp.renameFailed') + ((e && e.message) || e), 'err') }
     }
 
     async function assistantStudioDeleteSession(s) {
@@ -162,9 +162,9 @@
       if (!s || !S.data.project || !st.workspace || st.busy) return
       const n = Array.isArray(s.messages) ? s.messages.length : 0
       const ok = await confirmDialog({
-        title: '删除这段对话？',
-        message: `「${s.title || '新对话'}」及其 ${n} 条消息、相关成果会被删除，不能恢复。`,
-        confirmText: '删除', cancelText: '保留', danger: true,
+        title: tr('awsp.deleteThisChat'),
+        message: tr('awsp.deleteChatConfirmMessage', { title: s.title || tr('awsp.newChatDefaultLabel'), n }),
+        confirmText: tr('lib.material.delete'), cancelText: tr('awsp.keep'), danger: true,
       })
       if (!ok) return
       const pid = S.data.project.id
@@ -175,8 +175,8 @@
         st.lastReceipt = null
         assistantV2EnsureObject()
         render()
-        toast('已删除对话')
-      } catch (e) { toast('删除失败：' + ((e && e.message) || e), 'err') }
+        toast(tr('awsp.chatDeleted'))
+      } catch (e) { toast(tr('lib.detail.deleteFailed') + ((e && e.message) || e), 'err') }
     }
 
     function assistantStudioDateLabel(iso) {
@@ -187,7 +187,7 @@
       const sameDay = d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate()
       const hh = String(d.getHours()).padStart(2, '0')
       const mm = String(d.getMinutes()).padStart(2, '0')
-      if (sameDay) return `今天 ${hh}:${mm}`
+      if (sameDay) return tr('awsp.todayTimeLabel', { time: `${hh}:${mm}` })
       return `${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
     }
 
@@ -211,33 +211,34 @@
     /** 左栏时间分组：今天 / 昨天 / 近 7 天 / 更早（按本地日历日分桶，不改会话数据与排序）。 */
     function assistantSessionGroupLabel(updatedAt) {
       const t = Date.parse(String(updatedAt || '')) || 0
-      if (!t) return '更早'
+      if (!t) return tr('awsp.earlier')
       const now = new Date()
       const startToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime()
       const d = new Date(t)
       const startDay = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
       const days = Math.round((startToday - startDay) / 86400000)
-      if (days <= 0) return '今天'
-      if (days === 1) return '昨天'
-      if (days < 7) return '近 7 天'
-      return '更早'
+      if (days <= 0) return tr('awsp.today')
+      if (days === 1) return tr('awsp.yesterday')
+      if (days < 7) return tr('awsp.lastDays')
+      return tr('awsp.earlier')
     }
 
     /** 左侧对话列表的一行：标题（可带星标图标）+ 最近内容预览与条数 + 悬停「⋯」菜单（重命名 / 删除）。 */
     function assistantStudioSessionRow(s, active) {
       const count = Array.isArray(s.messages) ? s.messages.length : 0
       const timeLabel = assistantStudioDateLabel(s.updatedAt)
-      const titleText = String(s.title || '新对话')
+      const titleText = String(s.title || tr('lib.material.newChat'))
       const preview = assistantSessionPreview(s)
-      const fullTitle = titleText + (timeLabel ? ' · ' + timeLabel : '') + (preview ? '\n最近：' + preview.slice(0, 90) : '')
+      const timeLabelText = timeLabel ? String(timeLabel) : ''
+      const fullTitle = titleText + (timeLabelText ? ' · ' + timeLabelText : '') + (preview ? '\n' + String(tr('awsp.latest')) + preview.slice(0, 90) : '')
       const moreBtn = h('button', {
-        class: 'wd-iconbtn wd-aw-st-sess-more', type: 'button', title: '重命名 / 删除这段对话', 'aria-label': '对话操作', 'aria-haspopup': 'menu',
+        class: 'wd-iconbtn wd-aw-st-sess-more', type: 'button', title: tr('awsp.renameDeleteThisChat'), 'aria-label': tr('awsp.chatActions'), 'aria-haspopup': 'menu',
         dataset: { awSessMore: s.id },
         onClick: e => {
           if (e && e.stopPropagation) e.stopPropagation()
           openMenu(e.currentTarget, [
-            { label: '重命名…', icon: 'note', onClick: () => assistantStudioRenameSession(s) },
-            { label: '删除这段对话…', icon: 'trash', onClick: () => assistantStudioDeleteSession(s) },
+            { label: tr('awsp.rename'), icon: 'note', onClick: () => assistantStudioRenameSession(s) },
+            { label: tr('awsp.deleteThisChat2'), icon: 'trash', onClick: () => assistantStudioDeleteSession(s) },
           ])
         },
       }, ic('more', 14))
@@ -248,11 +249,11 @@
           onClick: () => assistantStudioPickSession(s.id),
         },
           h('div', { class: 'wd-aw-st-sess-headline' },
-            s.pinned ? h('span', { class: 'wd-aw-st-pin', title: '已星标', 'aria-hidden': 'true' }, ic('pin', 11)) : null,
+            s.pinned ? h('span', { class: 'wd-aw-st-pin', title: tr('board.starred'), 'aria-hidden': 'true' }, ic('pin', 11)) : null,
             h('span', { class: 'wd-aw-st-sess-title' }, titleText)),
           h('div', { class: 'wd-aw-st-sess-meta' },
-            h('span', { class: 'wd-aw-st-sess-preview' }, count ? (preview || '（无文本预览）') : '尚未开始对话'),
-            h('span', { class: 'wd-aw-st-sess-count' }, count + ' 条')),
+            h('span', { class: 'wd-aw-st-sess-preview' }, count ? (preview || tr('awsp.noTextPreview')) : tr('awsp.noChatYet')),
+            h('span', { class: 'wd-aw-st-sess-count' }, String(tr('awsp.messages', { n: count })))),
         ),
         moreBtn,
       )
@@ -261,14 +262,14 @@
     function assistantStudioLeft(ws, activeId) {
       const st = assistantV2State
       const sorted = [...((ws && ws.sessions) || [])].sort((a, b) => String(b && b.updatedAt || '').localeCompare(String(a && a.updatedAt || '')) || String(b && b.id || '').localeCompare(String(a && a.id || '')))
-      const qIn = h('input', { class: 'wd-input wd-aw-st-search', type: 'search', placeholder: '搜索对话标题…', 'aria-label': '搜索对话标题', dataset: { awSessSearch: '1' } })
+      const qIn = h('input', { class: 'wd-input wd-aw-st-search', type: 'search', placeholder: tr('awsp.searchChatTitle'), 'aria-label': tr('awsp.searchChatTitle2'), dataset: { awSessSearch: '1' } })
       const listBox = h('div', { class: 'wd-aw-st-sesslist', dataset: { awSessList: '1' }, 'data-scroll-key': 'aw-st-sess' })
       const paint = () => {
         const q = String(qIn.value || '').trim().toLowerCase()
-        const rows = sorted.filter(s => !q || String(s && s.title || '新对话').toLowerCase().includes(q))
+        const rows = sorted.filter(s => !q || String(s && s.title || tr('lib.material.newChat')).toLowerCase().includes(q))
         listBox.replaceChildren()
         if (!rows.length) {
-          listBox.appendChild(h('div', { class: 'wd-aw-led-hint' }, q ? '没有匹配的对话' : '还没有对话；点上方「新对话」开始。'))
+          listBox.appendChild(h('div', { class: 'wd-aw-led-hint' }, q ? tr('awsp.noMatchingChats') : tr('awsp.noChatsYetClickNew')))
           return
         }
         let lastGroup = ''
@@ -282,13 +283,13 @@
       }
       qIn.addEventListener('input', paint)
       paint()
-      return h('aside', { class: 'wd-aw-st-left', dataset: { awCol: 'left' }, 'aria-label': '对话列表' },
+      return h('aside', { class: 'wd-aw-st-left', dataset: { awCol: 'left' }, 'aria-label': tr('awsp.conversations') },
         h('div', { class: 'wd-aw-st-lefthead' },
-          h('span', { class: 'wd-aw-st-lefttitle' }, '对话', h('span', { class: 'wd-aw-st-count' }, String(sorted.length)))),
+          h('span', { class: 'wd-aw-st-lefttitle' }, tr('lib.detail.chats'), h('span', { class: 'wd-aw-st-count' }, String(sorted.length)))),
         h('button', {
           class: 'wd-btn wd-btn-primary wd-aw-st-new', type: 'button', dataset: { awNew: '1' }, disabled: !ws || !!st.busy || st.loading,
-          title: '新建对话（继承当前来源与写作正文 / 网页搜索开关）', onClick: () => assistantStudioNewSession(),
-        }, ic('plus', 14), h('span', null, '新对话')),
+          title: tr('awsp.newChatInheritsCurrentSources'), onClick: () => assistantStudioNewSession(),
+        }, ic('plus', 14), h('span', null, tr('lib.material.newChat'))),
         h('div', { class: 'wd-aw-st-searchwrap' }, h('span', { class: 'wd-aw-st-search-ic', 'aria-hidden': 'true' }, ic('search', 12)), qIn),
         listBox,
       )
@@ -434,13 +435,13 @@
     /** 全屏工作台整条栏缝的拖拽热区：从顶到底覆盖左右栏与中栏之间的留白，悬停 / 双击 / 按住拖动与四步骤分隔条一致。
      *  边界把手（.wd-aw-st-edge）是它的兄弟节点，z-index 更高，按住把手拖动仍走同一套位移阈值判定。 */
     function assistantStudioSplit(side) {
-      const name = side === 'left' ? tr('对话列表') : tr('来源列表')
+      const name = side === 'left' ? tr('awsp.conversations') : tr('awsp.sources')
       return h('div', {
         class: 'wd-aw-st-split is-' + side,
         role: 'separator',
         'aria-orientation': 'vertical',
-        'aria-label': tr('拖动调整{pane}宽度', { pane: name }),
-        title: tr('拖动调整{pane}宽度（最宽至窗口约一半）；双击恢复默认 {def}px', { pane: name, def: AW_STUDIO_COL_DEFAULT[side] }),
+        'aria-label': tr('awsp.dragResize', { pane: isEnglish() ? String(name).toLowerCase() : name }),
+        title: tr('awsp.dragResizeUpAboutHalf', { pane: isEnglish() ? String(name).toLowerCase() : name, def: AW_STUDIO_COL_DEFAULT[side] }),
         onPointerdown: e => startAssistantStudioColResize(e, side),
         onDblclick: () => resetAssistantStudioColWidth(side),
       })
@@ -452,7 +453,7 @@
       return renderPaneEdge(side, {
         open: assistantStudioColOpen(side),
         assist: false,
-        name: side === 'left' ? '对话列表' : '来源列表',
+        name: side === 'left' ? tr('awsp.conversations') : tr('awsp.sources'),
         className: 'wd-aw-st-edge',
         onSplit: true,
         onDragStart: e => startAssistantStudioColResize(e, side),
@@ -490,11 +491,13 @@
       }
       const btn = wrap.querySelector('.wd-aw-st-edge.is-' + side)
       if (!btn) return
-      const label = side === 'left' ? '对话列表' : '来源列表'
+      const actionKey = open ? 'home.wcCollapse' : 'lib.library.expand'
+      const panelKey = side === 'left' ? 'awsp.conversations' : 'awsp.sources'
       const key = side === 'left' ? '[' : ']'
+      const ariaText = String(tr('awsp.panelActionLabel', { action: tr(actionKey), panel: tr(panelKey) }))
       btn.setAttribute('aria-expanded', String(open))
-      btn.setAttribute('aria-label', `${open ? '收起' : '展开'}${label}`)
-      btn.title = `${open ? '收起' : '展开'}${label}（⌥⌘${key}）`
+      btn.setAttribute('aria-label', ariaText)
+      btn.title = String(tr('awsp.panelActionTitle', { label: ariaText, key }))
       btn.classList.toggle('is-open', open)
       btn.classList.toggle('is-closed', !open)
       const ico = btn.querySelector('.wd-ic')
@@ -531,8 +534,8 @@
       },
         narrow
           ? h('div', { class: 'wd-aw-st-narrowbar' },
-              h('div', { class: 'wd-aw-st-narrowseg', role: 'tablist', 'aria-label': '窄窗栏位切换' },
-                ...[['left', '对话'], ['center', '当前'], ['right', '来源']].map(([val, label]) => h('button', {
+              h('div', { class: 'wd-aw-st-narrowseg', role: 'tablist', 'aria-label': tr('awsp.narrowWindowPaneSwitch') },
+                ...[['left', tr('lib.detail.chats')], ['center', tr('awsp.current')], ['right', tr('lib.library.sources')]].map(([val, label]) => h('button', {
                   class: 'wd-aw-st-narrowbtn' + (col === val ? ' is-on' : ''), type: 'button', role: 'tab', 'aria-selected': col === val ? 'true' : 'false',
                   dataset: { awNarrowSeg: val },
                   onClick: () => { ui.narrow = val; render() },

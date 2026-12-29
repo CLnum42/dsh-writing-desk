@@ -78,7 +78,7 @@
 
     /** 行内就地重命名：把标题临时换成输入框，Enter / 失焦提交，Esc 取消。 */
     function beginOutlineRename(row, titleEl, node) {
-      if (projectIsArchived()) { toast('项目已归档，当前为只读；取消归档后才能修改章节标题', 'warn'); return false }
+      if (projectIsArchived()) { toast(tr('outline.projectIsArchivedReadOnly2'), 'warn'); return false }
       if (!row || !titleEl || !node || row.dataset.editing === '1') return false
       row.dataset.editing = '1'
       try { row.draggable = false } catch { /* ignore */ }
@@ -87,8 +87,8 @@
         class: 'wd-node-edit',
         type: 'text',
         value: oldTitle,
-        placeholder: '章节标题',
-        'aria-label': '重命名章节',
+        placeholder: tr('outline.sectionTitle'),
+        'aria-label': tr('outline.renameSection'),
         'data-focus-key': 'outline-rename',
       })
       // 4.5：上限 60 字——输入时显示计数器，超限标红并拒绝回车提交（失焦按取消处理，保留原名）
@@ -98,7 +98,7 @@
       const paintCount = () => {
         const len = chapterTitleLen(input.value)
         const over = len > CHAPTER_TITLE_MAX
-        countEl.textContent = over ? `${len}/${CHAPTER_TITLE_MAX} · 最多 ${CHAPTER_TITLE_MAX} 字，请缩短后再回车` : `${len}/${CHAPTER_TITLE_MAX}`
+        countEl.textContent = (over ? tr('outline.titleOverLimit', { len, max: CHAPTER_TITLE_MAX }) : `${len}/${CHAPTER_TITLE_MAX}`)
         countEl.classList.toggle('is-over', over)
         input.classList.toggle('is-invalid', over)
         if (over) input.setAttribute('aria-invalid', 'true')
@@ -116,22 +116,22 @@
         try { countEl.remove() } catch { /* ignore */ }
         const next = String(input.value || '').replace(/\s+/g, ' ').trim()
         const over = chapterTitleLen(next) > CHAPTER_TITLE_MAX
-        if (commit && over) toast(`标题最多 ${CHAPTER_TITLE_MAX} 字，已保留原名`, 'warn')
+        if (commit && over) toast(tr('outline.titleTooLongKept', { max: CHAPTER_TITLE_MAX }), 'warn')
         const changed = commit && !over && next && next !== oldTitle
         if (changed) {
           if (!renameChapter(node.id, next)) { node.title = next; scheduleSave(); refreshChapterView() }
           // 4.7：改名提示带「撤销」，写回旧标题（章节还在才恢复）
-          toast('已重命名', '', {
+          toast(tr('outline.renamed'), '', {
             duration: 8000,
             action: {
-              label: '撤销',
+              label: tr('common.undo'),
               onClick: () => {
                 const h2 = findChapter(S.data.outline, node.id)
                 if (!h2) return
                 h2.node.title = oldTitle
                 scheduleSave()
                 refreshChapterView()
-                toast('已恢复原章节名')
+                toast(tr('outline.sectionTitleRestored'))
               },
             },
           })
@@ -179,20 +179,20 @@
       const archived = projectIsArchived()
       const openDraft = variant !== 'write'
         ? [
-            { icon: 'pen', label: '去 ③ 章节写这一节', hint: '起草工位', onClick: () => { boardOpenChapter(node) } },
+            { icon: 'pen', label: tr('outline.goSectionsWriteThisSection'), hint: tr('outline.draftWorkspace'), onClick: () => { boardOpenChapter(node) } },
             { divider: true },
           ]
         : []
       return [
         ...openDraft,
-        { icon: 'plus', label: '新建同级章节', hint: '⇧Enter', disabled: archived, onClick: () => addSiblingChapter(node.id) },
-        { icon: 'plus', label: canAddChild ? '新建子章节' : '新建子章节（已是第三级）', disabled: archived || !canAddChild, onClick: () => addChapter(node.id) },
-        { icon: 'pen', label: '重命名', hint: '双击标题', disabled: archived, onClick: () => beginOutlineRename(row, titleEl, node) },
+        { icon: 'plus', label: tr('outline.newSiblingSection'), hint: '⇧Enter', disabled: archived, onClick: () => addSiblingChapter(node.id) },
+        { icon: 'plus', label: canAddChild ? tr('outline.newSubsection') : tr('outline.newSubsectionAlreadyLevel'), disabled: archived || !canAddChild, onClick: () => addChapter(node.id) },
+        { icon: 'pen', label: tr('lib.library.rename'), hint: tr('outline.doubleClickTitle'), disabled: archived, onClick: () => beginOutlineRename(row, titleEl, node) },
         { divider: true },
-        { icon: 'up', label: '上移', hint: '⌥↑', disabled: archived || flatIdx <= 0, onClick: () => moveChapter(node.id, -1) },
-        { icon: 'down', label: '下移', hint: '⌥↓', disabled: archived || flatIdx < 0 || flatIdx >= flatAll.length - 1, onClick: () => moveChapter(node.id, 1) },
+        { icon: 'up', label: tr('outline.moveUp'), hint: '⌥↑', disabled: archived || flatIdx <= 0, onClick: () => moveChapter(node.id, -1) },
+        { icon: 'down', label: tr('outline.moveDown'), hint: '⌥↓', disabled: archived || flatIdx < 0 || flatIdx >= flatAll.length - 1, onClick: () => moveChapter(node.id, 1) },
         { divider: true },
-        { icon: 'trash', label: '删除章节', hint: '⌘⌫', disabled: archived, onClick: () => deleteChapter(node.id) },
+        { icon: 'trash', label: tr('outline.deleteSection'), hint: '⌘⌫', disabled: archived, onClick: () => deleteChapter(node.id) },
       ]
     }
 
@@ -218,16 +218,16 @@
         const caret = h('button', {
           class: 'wd-node-caret' + (hasKids ? '' : ' leaf'),
           type: 'button',
-          title: collapsed ? '展开' : '折叠',
-          'aria-label': collapsed ? '展开' : '折叠',
+          title: collapsed ? tr('lib.library.expand') : tr('lib.library.collapse'),
+          'aria-label': collapsed ? tr('lib.library.expand') : tr('lib.library.collapse'),
           onClick: e => { e.stopPropagation(); S.ui.collapsed[node.id] = !collapsed; outlineRerender() },
         }, ic(collapsed ? 'right' : 'down', 12))
         const rowTip = isOrg
-          ? tr('拖动改章节顺序；单击选中；双击 / F2 重命名；Enter 去 ③ 章节；⇧Enter 新建同级；可拖笔记到这一章')
+          ? tr('outline.dragReorderSectionsClickSelect')
           : isBody
-            ? tr('拖动改章节顺序；单击跳到这一节；双击 / F2 重命名；Enter 进入正文；⇧Enter 新建同级')
-            : tr('拖动改章节顺序；单击选中；双击 / F2 重命名；Enter 进入正文；⇧Enter 新建同级')
-        const titleEl = h('span', { class: 'wd-node-title', title: nodeTitle(node, depth) }, nodeTitle(node, depth))
+            ? tr('outline.dragReorderSectionsClickJump')
+            : tr('outline.dragReorderSectionsClickSelect2')
+        const titleEl = h('span', { class: 'wd-node-title', title: String(node.title || '').trim() || tr('outline.untitledLevel', { level: levelLabel(depth) }) }, String(node.title || '').trim() || tr('outline.untitledLevel', { level: levelLabel(depth) }))
         const row = h('div', {
           class: 'wd-node-row' + (active ? ' active' : '') + (isOrg ? ' wd-org-ch' : '') + (isBody ? ' wd-body-nav-row' : ''),
           style: { paddingLeft: '2px' },
@@ -292,13 +292,13 @@
         },
           h('span', { class: 'wd-node-grip', 'aria-hidden': 'true' }, ic('grip', 10)),
           caret,
-          num ? h('span', { class: 'wd-node-num', title: `第 ${num.number} ${levelName(depth)}` }, num.number) : null,
+          num ? h('span', { class: 'wd-node-num', title: tr('outline.levelNumTip', { n: num.number, level: levelLabel(depth) }) }, num.number) : null,
           titleEl,
           h('button', {
             class: 'wd-iconbtn wd-node-more',
             type: 'button',
-            title: '更多操作',
-            'aria-label': '更多操作',
+            title: tr('lib.detail.moreActions'),
+            'aria-label': tr('lib.detail.moreActions'),
             onClick: e => {
               e.stopPropagation()
               openMenu(e.currentTarget, outlineNodeMenuItems(row, titleEl, node, canAddChild, flatIdx, flatAll, variant))
@@ -315,7 +315,7 @@
     function buildOutlineTreeRegion(variant = 'write') {
       return S.data.outline.length
         ? renderOutlineTree(S.data.outline, 0, null, { variant })
-        : emptyState({ icon: 'file', title: '还没有章节', hint: '点右上「＋ 章节」添加，或导入大纲 / 完整稿件。' })
+        : emptyState({ icon: 'file', title: tr('outline.noSectionsYet'), hint: tr('outline.clickSectionTopRightAdd') })
     }
 
     /** 大纲头部（三种视图同一套：标题 + 「＋ 章节」菜单（新建 / 导入都收在这里）+ 更多；收起走中栏两端的栏开关）。 */
@@ -329,31 +329,31 @@
       const canChild = !!hit && hit.depth + 1 < OUTLINE_MAX_DEPTH
       const items = []
       if (hit) {
-        items.push({ icon: 'plus', label: '新建同级章节', hint: '⇧Enter', disabled: projectIsArchived(), onClick: () => addSiblingChapter(hit.node.id) })
-        items.push({ icon: 'plus', label: canChild ? '新建子章节' : '新建子章节（已是第三级）', disabled: !canChild, onClick: () => addChapter(hit.node.id) })
+        items.push({ icon: 'plus', label: tr('outline.newSiblingSection'), hint: '⇧Enter', disabled: projectIsArchived(), onClick: () => addSiblingChapter(hit.node.id) })
+        items.push({ icon: 'plus', label: canChild ? tr('outline.newSubsection') : tr('outline.newSubsectionAlreadyLevel'), disabled: !canChild, onClick: () => addChapter(hit.node.id) })
         items.push({ divider: true })
       }
-      items.push({ icon: 'plus', label: hit ? '在末尾新建一级章' : '新建一级章节', onClick: () => addChapter(null) })
-      items.push({ icon: 'upload', label: '导入大纲（Markdown）', onClick: openImportOutlineModal })
-      items.push({ icon: 'upload', label: '导入完整稿件（Word / Markdown）', onClick: openImportManuscriptModal })
+      items.push({ icon: 'plus', label: hit ? tr('outline.newTopLevelSectionEnd') : tr('outline.newTopLevelSection'), onClick: () => addChapter(null) })
+      items.push({ icon: 'upload', label: tr('outline.importOutlineMarkdown'), onClick: openImportOutlineModal })
+      items.push({ icon: 'upload', label: tr('outline.importFullManuscriptWordMarkdown'), onClick: openImportManuscriptModal })
       const issues = clientIssues()
       return h('div', { class: 'wd-pane-head wd-org-head' },
-        h('span', { class: 'wd-pane-title wd-outline-title wd-org-head-t' }, '目录'),
+        h('span', { class: 'wd-pane-title wd-outline-title wd-org-head-t' }, tr('outline.contents')),
         h('span', { class: 'grow' }),
         h('button', {
           class: 'wd-btn wd-btn-sm',
           type: 'button', disabled: archived,
-          title: archived ? tr('项目已归档，当前为只读；取消归档后才能新建或导入章节') : tr('新建或导入章节'),
+          title: archived ? tr('outline.projectIsArchivedReadOnly6') : tr('outline.newImportSections'),
           onClick: e => openMenu(e.currentTarget, items, 'left'),
-        }, ic('plus', 13), tr('章节'), ic('down', 11)),
+        }, ic('plus', 13), tr('nav.stepChapter'), ic('down', 11)),
         h('button', {
           class: 'wd-iconbtn',
           type: 'button',
-          title: tr('更多：引用检查'),
-          'aria-label': '更多',
+          title: tr('outline.moreCitationCheck'),
+          'aria-label': tr('shell.moreAria'),
           'aria-haspopup': 'menu',
           onClick: e => openMenu(e.currentTarget, [
-            { icon: 'warn', label: issues.total ? `引用检查（${issues.total} 处待处理）` : '引用检查', onClick: checkIssuesDialog },
+            { icon: 'warn', label: (issues.total ? (tr('outline.citationCheckResolve', { total: (issues.total) })) : (tr('outline.citationCheck'))), onClick: checkIssuesDialog },
           ], 'right'),
         }, ic('more', 14)),
       )
@@ -376,11 +376,11 @@
       const totalW = flat.reduce((s, x) => s + chapterWords(x.node), 0)
       const withBody = flat.filter(x => String(x.node && x.node.draft || '').trim()).length
       const pct = Math.round(withBody / flat.length * 100)
-      const progTitle = tr('全书已写 {n} 字，{total} 节中 {done} 节有正文', { n: totalW, total: flat.length, done: withBody })
+      const progTitle = tr('outline.manuscriptWordsSectionsHaveBody', { n: totalW, total: flat.length, done: withBody })
       return h('div', { class: 'wd-outline-progress', title: progTitle, 'aria-label': progTitle },
-        h('span', { class: 'wd-outline-progress-text' }, tr('已写 {n} 字', { n: totalW })),
+        h('span', { class: 'wd-outline-progress-text' }, tr('outline.writtenWords', { n: totalW })),
         h('span', { class: 'wd-outline-progress-bar', 'aria-hidden': 'true' }, h('i', { style: { width: pct + '%' } })),
-        h('b', null, tr('{done}/{total} 节', { done: withBody, total: flat.length })))
+        h('b', null, tr('outline.sections', { done: withBody, total: flat.length })))
     }
 
     /** 选中的节点（写作页 = 当前章节；整理页 = 已显式点选的章节）。 */
@@ -419,7 +419,7 @@
       }
       const hit = findChapter(S.data.outline || [], chapterId)
       const title = hit && hit.node ? String(nodeTitle(hit.node, 0) || hit.node.title || '').trim() : ''
-      try { setWDDragGhost(e, { kind: 'chapter', label: clipNoteText(title || '章节', 18), icon: 'rows', typeLabel: '章节' }) } catch { /* ignore */ }
+      try { setWDDragGhost(e, { kind: 'chapter', label: clipNoteText(title || tr('nav.stepChapter'), 18), icon: 'rows', typeLabel: tr('nav.stepChapter') }) } catch { /* ignore */ }
       const row = e.currentTarget
       if (row && row.classList) row.classList.add('dragging')
     }

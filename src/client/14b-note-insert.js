@@ -29,14 +29,14 @@
     /** 在正文光标处插入纯文字；正文没有焦点 / 没有记录光标时插到本章末尾。 */
     function insertNoteExcerpt(note, pickedText) {
       const ch = currentChapterForLink()
-      if (!ch) { toast('请先在左侧目录选择一个章节', 'warn'); return }
+      if (!ch) { toast(tr('lib.material.selectSectionContentsLeftFirst'), 'warn'); return }
       // 批次 11：Zotero 来源笔记的整条插入交给异步助手——含 [图片批注 · p.N] 截图占位时先按需固化截图并替换为 figure 块；其余仍走纯文字
       if (!pickedText && isZoteroSourcedNote(note)) {
         insertNoteFullIntoChapter(note, { handle: richHandleForMaterial(ch) })
         return
       }
       const text = noteExcerptText(note, pickedText)
-      if (!text) { toast('这条笔记没有可插入的文字', 'warn'); return }
+      if (!text) { toast(tr('lib.material.thisNoteHasNoText'), 'warn'); return }
       const ta = draftTextarea()
       const hasPos = (ta && document.activeElement === ta && S.transient.currentPaper.chapterId === ch.id)
         || (S.transient.caret && S.transient.caret.chapterId === ch.id)
@@ -47,6 +47,6 @@
       } else {
         insertDraftText(ch, text)
       }
-      if (pickedText) toast(`已插入选中的文字（${text.length} 字）`)
-      else toast(hasPos ? `已插入笔记全文（${text.length} 字）· ⌘Z 可撤销` : `已把笔记全文（${text.length} 字）插到正文末尾`)
+      if (pickedText) toast(tr('editor.insertedSelectedTextToast', { n: text.length }))
+      else toast(hasPos ? tr('editor.insertedNoteFullCursor', { n: text.length }) : tr('editor.insertedNoteFullEnd', { n: text.length }))
     }

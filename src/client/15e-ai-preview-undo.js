@@ -4,7 +4,7 @@
       if (!snapshotId || !S.data.project) return
       try {
         // 撤销会整份替换大纲：先把待保存的本地修改落盘，保存失败就中止，避免覆盖未保存内容
-        if (!(await flushSave())) { toast('当前修改尚未保存成功，已取消撤销', 'err'); return }
+        if (!(await flushSave())) { toast(tr('version.currentChangesNotSavedYet'), 'err'); return }
         const body = typeof expectedRevision === 'number' ? { expectedRevision } : {}
         const r = await api(`/projects/${S.data.project.id}/versions/${snapshotId}/restore`, { method: 'POST', body })
         // 版本恢复会换掉整棵大纲；先释放正在编辑的 ProseMirror 实例，重绘后才会按恢复后的章节重新挂载，
@@ -25,9 +25,9 @@
         if (S.ui.mode === 'library' && S.ui.noteView === 'board') { try { boardRefresh() } catch { /* ignore */ } }
         { try { boardPlanPaintChrome() } catch { /* ignore */ } }
         refreshRichCitationsInDom()
-        toast('已撤销本次 AI 修改，恢复到应用前状态')
+        toast(tr('ai.undidThisAIEditRestored'))
       } catch (e) {
         const conflict = e && e.code === 'VERSION_RESTORE_CONFLICT'
-        toast((conflict ? '撤销已取消：' : '撤销失败：') + (e && e.message ? e.message : String(e)), conflict ? 'warn' : 'err')
+        toast((conflict ? tr('version.undoCancelled') : tr('version.undoFailed')) + (e && e.message ? e.message : String(e)), conflict ? 'warn' : 'err')
       }
     }

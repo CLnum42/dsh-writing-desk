@@ -15,7 +15,7 @@
     }
 
     function zoteroShotCaption(im, i, total) {
-      return `Zotero 截图${im && im.page ? ` · 第 ${im.page} 页` : ''}（${i + 1}/${total}）`
+      return (im && im.page ? tr('lib.detail.shotPageIndex', { page: im.page, i: i + 1, total }) : tr('lib.detail.shotIndexPlain', { i: i + 1, total }))
     }
 
     function openZoteroShotModal(images, startIndex, note) {
@@ -35,19 +35,19 @@
           h('span', { class: 'wd-shotview-cap' }, zoteroShotCaption(im, idx, okShots.length)),
           h('span', { class: 'grow' }),
           okShots.length > 1 ? h('span', { class: 'wd-shotview-nav' },
-            h('button', { class: 'wd-btn wd-btn-sm', type: 'button', title: '上一张', 'aria-label': '上一张截图', onClick: () => { idx = (idx - 1 + okShots.length) % okShots.length; paint() } }, '‹ 上一张'),
+            h('button', { class: 'wd-btn wd-btn-sm', type: 'button', title: tr('lib.detail.previous'), 'aria-label': tr('lib.detail.previousScreenshot'), onClick: () => { idx = (idx - 1 + okShots.length) % okShots.length; paint() } }, tr('lib.detail.prev')),
             h('span', { class: 'wd-shotview-count' }, `${idx + 1} / ${okShots.length}`),
-            h('button', { class: 'wd-btn wd-btn-sm', type: 'button', title: '下一张', 'aria-label': '下一张截图', onClick: () => { idx = (idx + 1) % okShots.length; paint() } }, '下一张 ›'),
+            h('button', { class: 'wd-btn wd-btn-sm', type: 'button', title: tr('lib.detail.next'), 'aria-label': tr('lib.detail.nextScreenshot'), onClick: () => { idx = (idx + 1) % okShots.length; paint() } }, tr('lib.detail.next2')),
           ) : null,
         ))
         // 页脚胶囊跟着当前这张图走：有 zotero:// 定位链接就直达该截图所在页 / 批注，否则退回打开这条笔记
         if (footJump) {
           footJump.innerHTML = ''
           if (im && im.url) {
-            const label = im.page ? `在 Zotero 中打开第 ${im.page} 页` : '在 Zotero 中打开这页截图'
-            footJump.appendChild(zoteroOpenBtn({ kind: 'url', id: im.url, label, title: '在 Zotero 中打开这张截图对应的原文位置（页码 + 批注）', className: 'wd-zlink-lg' }))
+            const label = im.page ? tr('lib.detail.openZoteroPageN', { page: im.page }) : tr('lib.detail.openThisScreenshotPageZotero')
+            footJump.appendChild(zoteroOpenBtn({ kind: 'url', id: im.url, label, title: tr('lib.detail.openThisScreenshotSourceZotero'), className: 'wd-zlink-lg' }))
           } else if (note && note.id) {
-            footJump.appendChild(zoteroOpenBtn({ kind: 'note', id: note.id, label: '在 Zotero 中打开这条笔记', title: '在 Zotero 中打开这条 Zotero 笔记 / 批注', className: 'wd-zlink-lg' }))
+            footJump.appendChild(zoteroOpenBtn({ kind: 'note', id: note.id, label: tr('lib.detail.openThisNoteZotero'), title: tr('lib.detail.openThisZoteroNoteAnnotation'), className: 'wd-zlink-lg' }))
           }
         }
       }
@@ -56,22 +56,22 @@
       const insertBtn = h('button', {
         class: 'wd-btn wd-btn-sm wd-btn-primary wd-shotview-insert',
         type: 'button',
-        title: '固化到项目并插入当前章节正文',
+        title: tr('lib.detail.storeProjectInsertIntoThis'),
         onClick: async () => {
           if (insertBtn.disabled) return
           insertBtn.disabled = true
           try { await insertZoteroShotIntoChapter(okShots[idx], note, { handle: richHandleForMaterial(currentChapterForLink()) }) } finally { insertBtn.disabled = false }
         },
-      }, ic('image', 13), '插入到正文')
+      }, ic('image', 13), tr('lib.detail.insertIntoText'))
       showModal({
-        title: 'Zotero 截图',
+        title: tr('lib.detail.zoteroScreenshot'),
         width: 760,
         content: host,
         footer: [
           footJump,
           insertBtn,
           h('span', { class: 'grow' }),
-          h('span', { class: 'wd-form-hint' }, 'Esc 关闭'),
+          h('span', { class: 'wd-form-hint' }, tr('lib.detail.escClose')),
         ],
       })
     }
@@ -89,25 +89,25 @@
             class: 'wd-shot',
             type: 'button',
             draggable: 'false',
-            title: '点击看大图：' + cap,
-            'aria-label': '查看大图：' + cap,
+            title: (tr('lib.detail.clickEnlarge') + (cap)),
+            'aria-label': (tr('lib.detail.viewLarge') + (cap)),
             onClick: () => openZoteroShotModal(images, i, note),
           },
             h('img', { src: zoteroShotUrl(im), alt: cap, loading: 'lazy', draggable: 'false' }),
-            h('span', { class: 'wd-shot-zoom', 'aria-hidden': 'true' }, '看大图'),
+            h('span', { class: 'wd-shot-zoom', 'aria-hidden': 'true' }, tr('lib.detail.viewLarge2')),
             im.page ? h('span', { class: 'wd-shot-page' }, 'p.' + im.page) : null,
           ))
         } else {
-          row.appendChild(h('div', { class: 'wd-shot is-missing', title: '本机 Zotero 目录里找不到这张截图' },
+          row.appendChild(h('div', { class: 'wd-shot is-missing', title: tr('lib.detail.screenshotNotFoundLocalZotero') },
             ic('image', 16),
-            h('span', null, im && im.page ? 'p.' + im.page + ' 未找到' : '截图未找到'),
+            h('span', null, (im && im.page ? (tr('lib.detail.p') + (im.page) + tr('lib.detail.notFound')) : (tr('lib.detail.screenshotNotFound')))),
           ))
         }
       })
-      host.appendChild(h('section', { class: 'wd-note-shots', 'aria-label': 'Zotero 截图' },
+      host.appendChild(h('section', { class: 'wd-note-shots', 'aria-label': tr('lib.detail.zoteroScreenshot') },
         h('div', { class: 'wd-note-shots-head' },
-          h('span', { class: 'wd-shots-label' }, ic('image', 12), `Zotero 截图 · ${images.length} 张`),
-          h('span', { class: 'wd-shots-hint' }, (okCount < images.length ? `${images.length - okCount} 张未找到 · ` : '按原文顺序 · ') + '点开看大图'),
+          h('span', { class: 'wd-shots-label' }, ic('image', 12), (tr('lib.detail.zoteroShotsTotal', { n: images.length }))),
+          h('span', { class: 'wd-shots-hint' }, (((okCount < images.length ? tr('lib.detail.shotsMissingSep', { n: images.length - okCount }) : tr('lib.detail.sourceOrder'))) + tr('lib.detail.clickEnlarge2'))),
         ),
         row,
       ))
@@ -117,12 +117,12 @@
       if (!refs || !refs.length) return
       const list = h('div', { class: 'wd-note-refs-list' })
       for (const r of refs) {
-        const label = r.label || '引用了这条笔记的 Zotero 笔记'
+        const label = r.label || tr('lib.detail.zoteroNotesCitingThisNote')
         list.appendChild(h('button', {
           class: 'wd-zref',
           type: 'button',
-          title: '在 Zotero 中打开：' + label,
-          'aria-label': '在 Zotero 中打开：' + label,
+          title: tr('lib.detail.openZotero', { label: (label) }),
+          'aria-label': tr('lib.detail.openZotero', { label: (label) }),
           onClick: e => {
             if (e && e.stopPropagation) e.stopPropagation()
             openExternal('url', r.url)
@@ -131,18 +131,18 @@
         }, ic('link', 12), h('span', { class: 'wd-zref-t' }, label), ic('external', 11)))
       }
       showModal({
-        title: `被引用于（${refs.length}）`,
+        title: (tr('lib.detail.referenced', { v: (refs.length) })),
         width: 560,
         content: h('div', { class: 'wd-note-refs-modal' },
-          h('div', { class: 'wd-note-refs-lead' }, ic('link', 12), h('span', null, '引用了这条笔记的 Zotero 笔记')),
+          h('div', { class: 'wd-note-refs-lead' }, ic('link', 12), h('span', null, tr('lib.detail.zoteroNotesCitingThisNote'))),
           list,
         ),
         footer: [
           (note && note.source && note.source.kind === 'zotero-note')
-            ? zoteroOpenBtn({ kind: 'note', id: note.id, label: '在 Zotero 中打开这条笔记', title: '在 Zotero 中打开这条 Zotero 笔记', className: 'wd-zlink' })
+            ? zoteroOpenBtn({ kind: 'note', id: note.id, label: tr('lib.detail.openThisNoteZotero'), title: tr('lib.detail.openThisZoteroNoteZotero'), className: 'wd-zlink' })
             : h('span', { class: 'grow' }),
           h('span', { class: 'grow' }),
-          h('span', { class: 'wd-form-hint' }, 'Esc 关闭'),
+          h('span', { class: 'wd-form-hint' }, tr('lib.detail.escClose')),
         ],
       })
     }
@@ -155,8 +155,8 @@
       host.appendChild(h('button', {
         class: 'wd-iconbtn wd-note-refs-btn',
         type: 'button',
-        title: `被引用于：${refs.length} 条 Zotero 回链（点击查看）`,
-        'aria-label': `被引用于：${refs.length} 条 Zotero 回链`,
+        title: (tr('lib.detail.zoteroBacklinksClickView', { v: (refs.length) })),
+        'aria-label': (tr('lib.detail.zoteroBacklinks', { v: (refs.length) })),
         'aria-haspopup': 'dialog',
         onClick: e => { if (e && e.stopPropagation) e.stopPropagation(); openNoteRefsModal(refs, note) },
       }, ic('link', 13), h('span', { class: 'wd-note-refs-n' }, String(refs.length))))
@@ -183,23 +183,23 @@
     function openNoteHistoryModal(noteId) {
       return openRevisionHistoryModal({
         id: noteId,
-        title: '笔记修订历史',
-        subtitle: '每次修改前自动留旧版；每笔记最多 20 份、保留 30 天。',
-        emptyHint: '还没有修订历史：下次修改前会自动留旧版。',
-        emptyText: '（空笔记）',
-        loadFailText: '读取修订历史失败',
-        confirmTitle: '恢复笔记到这个版本',
-        confirmMessage: entry => `把这条笔记恢复到 ${fmtTime(entry.savedAt)} 的内容（${entry.title || '未命名笔记'}）？\n恢复前会自动保留当前内容。`,
+        title: tr('lib.detail.noteRevisionHistory'),
+        subtitle: tr('lib.detail.revisionIsKeptBeforeEach'),
+        emptyHint: tr('lib.detail.noRevisionsYetCopyIs'),
+        emptyText: tr('lib.note.emptyNote'),
+        loadFailText: tr('lib.detail.failedLoadRevisionHistory'),
+        confirmTitle: tr('lib.detail.restoreNoteThisRevision'),
+        confirmMessage: entry => tr('lib.detail.restoreNoteConfirmMsg', { time: fmtTime(entry.savedAt), title: entry.title || tr('lib.zotero.untitledNoteName') }),
         // 详情里有防抖窗口内未落盘的草稿：打开前 / 恢复前都先保存，失败则中止恢复，避免草稿被旧版本静默覆盖
         beforeOpen: () => flushLibDetailNote(),
         beforeRestore: () => flushLibDetailNote(),
         fetchList: fetchNoteHistoryListRequest,
         fetchEntry: fetchNoteHistoryEntryRequest,
         restore: restoreNoteHistoryRequest,
-        entryTitle: entry => entry.title || '未命名笔记',
-        detailTitle: data => data.title || '未命名笔记',
-        listMeta: entry => (entry.wordCount != null ? ` · ${entry.wordCount} 字` : ''),
-        detailMeta: data => (Array.isArray(data.tags) && data.tags.length ? ` · 标签：${data.tags.join('、')}` : ''),
+        entryTitle: entry => entry.title || tr('lib.note.untitledNote'),
+        detailTitle: data => data.title || tr('lib.note.untitledNote'),
+        listMeta: entry => (entry.wordCount != null ? tr('lib.detail.wordsSuffixMeta', { n: entry.wordCount }) : ''),
+        detailMeta: data => (Array.isArray(data.tags) && data.tags.length ? tr('lib.detail.tagsSuffixMeta', { tags: data.tags.join(tr('lib.ref.listSep')) }) : ''),
         detailBody: data => data.content != null && data.content !== '' ? data.content : (() => { try { return data.doc ? richDocToMarkdown(data.doc) : '' } catch { return '' } })(),
         onRestored: r => {
           const note = r && r.note

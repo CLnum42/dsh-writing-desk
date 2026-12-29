@@ -113,7 +113,7 @@
         applyI18nDom(host)
       } catch (e) {
         host.innerHTML = ''
-        host.appendChild(h('div', { class: 'wd-loading' }, '界面渲染出错：' + (e && e.message ? e.message : String(e))))
+        host.appendChild(h('div', { class: 'wd-loading' }, tr('shell.renderError', { msg: e && e.message ? e.message : String(e) })))
       }
       for (const pr of preservedRich) {
         const newHost = host.querySelector(`.wd-rich-chapter-host[data-chapter-id="${pr.cid}"]`) || host.querySelector(`.wd-rich-body-host[data-chapter-id="${pr.cid}"]`)
@@ -209,10 +209,10 @@
       }
       if (S.ui.mode !== 'write' && S.ui.mode !== 'body') {
         setSeg('draft')
-        setTimeout(() => { if (!focusHere()) toast('先在大纲里创建章节，再写正文', 'warn') }, 0)
+        setTimeout(() => { if (!focusHere()) toast(tr('shell.noChapterForBody'), 'warn') }, 0)
         return
       }
-      if (!focusHere()) toast('先在大纲里创建章节，再写正文', 'warn')
+      if (!focusHere()) toast(tr('shell.noChapterForBody'), 'warn')
     }
 
     function render() {
@@ -234,6 +234,23 @@
       const scroll = captureScroll()
       els.previewText = null
       els.previewCount = null
+      const locGate = typeof dataLocationGateMode === 'function' ? dataLocationGateMode() : ''
+      if (locGate) {
+        try {
+          destroyRichEditors(rootEl)
+          rootEl.innerHTML = ''
+          const gateApp = h('div', { class: 'wd-app wd-app-gate', tabindex: '-1' }, renderLocationGate(locGate))
+          applyAppearance(gateApp)
+          applyI18nDom(gateApp)
+          rootEl.appendChild(gateApp)
+          applyShellOverlayDom()
+        } catch (e) {
+          destroyRichEditors(rootEl)
+          rootEl.innerHTML = ''
+          rootEl.appendChild(h('div', { class: 'wd-loading' }, tr('shell.renderError', { msg: e && e.message ? e.message : String(e) })))
+        }
+        return
+      }
       // P1：AI 助手工作区——沿用写作台共享顶栏，只把顶栏下的工作区换成三栏；不再另造一套顶条
       const studioOn = typeof assistantStudioActive === 'function' && assistantStudioActive()
       try {
@@ -244,13 +261,13 @@
           studioOn ? null : h('a', {
             class: 'wd-skip-link', href: '#', dataset: { skipLink: '1' },
             onClick: e => { if (e && e.preventDefault) e.preventDefault(); focusBodyForSkipLink() },
-          }, tr('跳到正文')),
+          }, tr('shell.skipToBody')),
           renderTopbar(),
           (S.ui.view === 'project' && S.data.project) ? renderArchiveBanner() : null,
           !S.transient.ready
-            ? h('div', { class: 'wd-loading' }, '正在加载写作台…')
+            ? h('div', { class: 'wd-loading' }, tr('shell.loading'))
             : S.transient.initError
-              ? h('div', { class: 'wd-loading' }, `初始化失败：${S.transient.initError}`)
+              ? h('div', { class: 'wd-loading' }, tr('shell.initFailed', { msg: S.transient.initError }))
               : studioOn
                 ? renderAssistantStudio()
                 : (S.ui.view === 'project' && S.data.project
@@ -267,7 +284,7 @@
       } catch (e) {
         destroyRichEditors(rootEl)
         rootEl.innerHTML = ''
-        rootEl.appendChild(h('div', { class: 'wd-loading' }, '界面渲染出错：' + (e && e.message ? e.message : String(e))))
+        rootEl.appendChild(h('div', { class: 'wd-loading' }, tr('shell.renderError', { msg: e && e.message ? e.message : String(e) })))
       }
       restoreScroll(scroll)
       if (S.transient.preview && S.transient.preview.streaming && els.previewText) {

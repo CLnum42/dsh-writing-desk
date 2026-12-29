@@ -73,28 +73,24 @@
       const info = citePickerScopeInfo(p.chapterId)
       p.scope = info
       S.transient.pickerEl.appendChild(h('div', { class: 'wd-cp-head' },
-        h('span', null, p.query ? `搜索「${p.query}」` : '选择要引用的文献'),
+        h('span', null, (p.query ? tr('editor.searchQueryParen', { q: p.query }) : tr('editor.chooseReferenceCite'))),
         h('span', { class: 'grow' }),
-        h('span', { class: 'wd-faint' }, '↑↓ 选择 · Enter 插入 · Esc 关闭'),
+        h('span', { class: 'wd-faint' }, tr('editor.selectEnterInsertEscClose')),
       ))
       S.transient.pickerEl.appendChild(h('div', { class: 'wd-cp-scope' },
         h('span', { class: 'wd-cp-scope-t' },
-          info.limited
-            ? `本节限定 ${info.limitedKeys.length} 篇文献`
-            : `本节未限定 · 可用文献池全部 ${(S.data.refs || []).filter(r => r && r.status !== 'missing').length} 篇`,
-          info.cited.size ? ` · 本章已引 ${info.cited.size} 篇` : ''),
+          (info.limited ? tr('editor.secLimitedCount', { n: info.limitedKeys.length }) : tr('editor.secUnlimitedPoolCount', { n: (S.data.refs || []).filter(r => r && r.status !== 'missing').length })),
+          (info.cited.size ? tr('editor.secAlreadyCitedSuffix', { n: info.cited.size }) : '')),
         h('span', { class: 'grow' }),
         h('button', {
           class: 'wd-linkbtn wd-cp-scope-btn', type: 'button',
-          title: '指定只让 AI 和引用选择器使用本节勾选的那几篇文献；不勾选则可用整个文献池',
+          title: tr('editor.restrictAICitationPickerReferences'),
           onMousedown: e => { e.preventDefault(); e.stopPropagation(); closeCitePicker(); try { openRefPickerModal(p.chapterId) } catch { /* ignore */ } },
-        }, info.limited ? '调整本节限定…' : '限定本节文献…'),
+        }, info.limited ? tr('editor.adjustReferences') : tr('editor.limitReferences')),
       ))
       if (!p.items.length) {
         S.transient.pickerEl.appendChild(h('div', { class: 'wd-cp-empty' },
-          S.data.refs.length
-            ? (info.limited ? `本节限定的 ${info.limitedKeys.length} 篇里没有匹配的文献；可点上方「调整本节限定」` : '没有匹配的文献')
-            : '项目文献池为空，请先到 ① 素材的「文献」里点「同步 Zotero 集合」'))
+          (S.data.refs.length ? ((info.limited ? tr('editor.noMatchInLimitedRef', { n: info.limitedKeys.length }) : tr('lib.material.noMatchingReferences'))) : (tr('editor.referencePoolIsEmptyGo')))))
       } else {
         p.items.forEach((r, i) => {
           const authors = (r.creators || []).map(c => c.lastName || c.name || c.firstName || '').filter(Boolean).slice(0, 2).join(', ')
@@ -104,8 +100,8 @@
             onMousedown: e => { e.preventDefault(); pickCite(ta, r) },
           },
             h('div', { class: 't' }, r.title || r.key,
-              info.cited.has(r.key) ? h('span', { class: 'wd-cp-tag is-cited', title: '本章正文已经引用了这篇文献' }, '已引') : null),
-            h('div', { class: 's' }, `${authors || '佚名'} · ${r.date || 'n.d.'} · ${r.key}`),
+              info.cited.has(r.key) ? h('span', { class: 'wd-cp-tag is-cited', title: tr('lib.material.alreadyCitedHere') }, tr('lib.material.cited')) : null),
+            h('div', { class: 's' }, `${authors || tr('lib.material.anon')} · ${r.date || 'n.d.'} · ${r.key}`),
           ))
         })
       }
@@ -263,7 +259,7 @@
       const chapterId = (richEntry && richEntry.chapter && richEntry.chapter.id) || S.ui.selectedChapterId
       const hit = chapterId ? findChapter(S.data.outline, chapterId) : null
       const ta = draftTextareaOf(chapterId)
-      if (!ta || !hit) { toast('先把光标放到正文里，再按 ⇧⌘K 插入文献引用', 'warn'); return }
+      if (!ta || !hit) { toast(tr('editor.placeCursorBodyFirstThen'), 'warn'); return }
       const start = typeof ta.selectionStart === 'number' ? ta.selectionStart : ta.value.length
       const end = typeof ta.selectionEnd === 'number' ? ta.selectionEnd : start
       const next = ta.value.slice(0, start) + '[[' + ta.value.slice(end)

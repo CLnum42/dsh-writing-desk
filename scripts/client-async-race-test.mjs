@@ -4,6 +4,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { trZh } from './i18n-zh-test-util.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const clientDir = path.join(root, 'src', 'client')
@@ -33,7 +34,7 @@ const tick = () => new Promise(r => setTimeout(r, 0))
   const apiCalls = []
   let apiImpl = async () => ({ ok: true })
   const q = new Function(
-    'S', 'toast', 'api', 'refreshChapterView', 'openRefSyncResultModal', 'refSyncChangeTotal', 'REF_OVERRIDE_FIELD_LABELS', 'REF_OVERRIDE_FIELD_ORDER',
+    'S', 'toast', 'api', 'refreshChapterView', 'openRefSyncResultModal', 'refSyncChangeTotal', 'REF_OVERRIDE_FIELD_LABELS', 'REF_OVERRIDE_FIELD_ORDER', 'tr',
     src,
   )(
     S,
@@ -44,6 +45,7 @@ const tick = () => new Promise(r => setTimeout(r, 0))
     () => 0,
     {},
     [],
+    trZh,
   )
 
   // 正常同步：同项目时照常写回
@@ -102,7 +104,7 @@ const tick = () => new Promise(r => setTimeout(r, 0))
   let apiImpl = async () => ({ note: null })
   const lookup = id => S.data.notes.find(n => n.id === id)
   const q = new Function(
-    'S', 'toast', 'api', 'flushLibDetailNote', 'refreshRegion', 'refreshChapterView', 'replaceNoteSummary', 'syncLibDetailNoteTags',
+    'S', 'toast', 'api', 'flushLibDetailNote', 'refreshRegion', 'refreshChapterView', 'replaceNoteSummary', 'syncLibDetailNoteTags', 'tr',
     src,
   )(
     S,
@@ -113,6 +115,7 @@ const tick = () => new Promise(r => setTimeout(r, 0))
     () => {},
     (id, note) => { const n = lookup(id); if (n) Object.assign(n, note) },
     (id, tags) => { const n = lookup(id); if (n) n.tags = tags },
+    trZh,
   )
 
   let release = null
@@ -178,6 +181,7 @@ const tick = () => new Promise(r => setTimeout(r, 0))
   const q = new Function(
     'S', 'toast', 'api', 'flushSave', 'flushLibDetailNote', 'outlineHasPendingChanges', 'renderAiWritingPanel', 'confirmDialog', 'setNotesData', 'releaseLiveRichChapterEditors',
     'setOutlineData', 'markOutlineSynced', 'refreshRegions', 'reloadLibDetailNoteFromServer', 'restoreNoteHistoryRequest',
+    'tr',
     src,
   )(
     S,
@@ -195,6 +199,7 @@ const tick = () => new Promise(r => setTimeout(r, 0))
     () => {},
     async () => true,
     async () => {},
+    trZh,
   )
 
   // 1) applying 期间关闭面板：任务保留、提示正在写入；silent 不提示
@@ -266,7 +271,7 @@ const tick = () => new Promise(r => setTimeout(r, 0))
     streamingText: '', liveTrace: [], liveRefs: [], lastReceipt: null,
   }
   const zSrc = `${read('19z-ai-workspace.js')}\nreturn { assistantV2ClearState, assistantV2SameProject }`
-  const z = new Function('S', 'assistantV2State', zSrc)(S, assistantV2State)
+  const z = new Function('S', 'assistantV2State', 'tr', zSrc)(S, assistantV2State, trZh)
   let aborted = false
   const ctl = { abort: () => { aborted = true } }
   assistantV2State.controller = ctl
@@ -279,15 +284,16 @@ const tick = () => new Promise(r => setTimeout(r, 0))
   // onEvent 只认自己这一路流：ClearState 之后迟到的 delta / done / refs 一律丢弃
   const S2 = { data: { project: { id: 'p1' } }, ui: {}, transient: {}, cache: {} }
   const st2 = { controller: null, runToken: { t: 1 }, open: true, projectId: 'p1', workspace: { revision: 1 }, busy: 'send', draft: 'q', streamingText: '', liveTrace: [], liveRefs: [] }
-  const z2 = new Function('S', 'assistantV2State', zSrc)(S2, st2)
+  const z2 = new Function('S', 'assistantV2State', 'tr', zSrc)(S2, st2, trZh)
   let streamCtlObj = null
   const hSrc = `${read('19zh-ai-studio-center.js')}\nreturn { assistantV2CollectChatStream }`
   const h = new Function(
-    'S', 'assistantV2State', 'assistantV2SameProject', 'assistantV2PaintLive', 'assistantV2PaintTraceLive', 'streamAssistantChatRequest',
+    'S', 'assistantV2State', 'assistantV2SameProject', 'assistantV2PaintLive', 'assistantV2PaintTraceLive', 'streamAssistantChatRequest', 'tr',
     hSrc,
   )(
     S2, st2, z2.assistantV2SameProject, () => {}, () => {},
     (pid, payload, signal, onEvent) => new Promise((resolve, reject) => { streamCtlObj = { pid, payload, signal, onEvent, resolve, reject } }),
+    trZh,
   )
   const pStream = h.assistantV2CollectChatStream('p1', { q: 'test' }, st2)
   const ctl2 = st2.controller
@@ -317,7 +323,7 @@ const tick = () => new Promise(r => setTimeout(r, 0))
     'S', 'assistantV2State', 'toast', 'render', 'requireModel', 'assistantV2CurrentObject', 'assistantV2ActiveSession',
     'assistantSessionContextOptions', 'assistantScopeSourceItems', 'assistantWritingContextItems', 'postAssistantMessageRequest',
     'fetchAssistantWorkspaceRequest', 'assistantV2EnsureServerSession', 'assistantV2ChatPayload', 'assistantV2CollectChatStream',
-    'assistantV2ResearchPoints', 'createAssistantArtifactRequest',
+    'assistantV2ResearchPoints', 'createAssistantArtifactRequest', 'tr',
     sendSrc,
   )(
     S, assistantV2State, () => {}, () => {}, () => true,
@@ -329,7 +335,7 @@ const tick = () => new Promise(r => setTimeout(r, 0))
     async () => null, async () => null,
     () => ({ mode: 'workspace' }),
     () => new Promise(r => { collectDeferred = r }),
-    () => [], async () => ({ workspace: assistantV2State.workspace }),
+    () => [], async () => ({ workspace: assistantV2State.workspace }), trZh,
   )
   const pSend = q.assistantV2Send()
   for (let i = 0; i < 20 && !collectDeferred; i++) await tick()
@@ -381,6 +387,7 @@ const tick = () => new Promise(r => setTimeout(r, 0))
   const q = new Function(
     'S', 'toast', 'api', 'flushSave', 'flushLibDetailNote', 'outlineHasPendingChanges', 'renderAiWritingPanel', 'confirmDialog', 'setNotesData', 'releaseLiveRichChapterEditors',
     'setOutlineData', 'markOutlineSynced', 'refreshRegions', 'reloadLibDetailNoteFromServer', 'restoreNoteHistoryRequest',
+    'tr',
     src,
   )(
     S,
@@ -398,6 +405,7 @@ const tick = () => new Promise(r => setTimeout(r, 0))
     () => {},
     async () => true,
     async (...args) => { lastRestoreHistory = args },
+    trZh,
   )
   const baseTask = extra => ({
     status: 'done', actionId: 'a1', target: { kind: 'chapter', targetId: 'c1' }, targetFingerprint: 'fp', text: 'AI 文本',
@@ -492,6 +500,7 @@ const tick = () => new Promise(r => setTimeout(r, 0))
   const q = new Function(
     'S', 'toast', 'api', 'flushSave', 'releaseLiveRichChapterEditors', 'setOutlineData', 'clearWordCountCache',
     'markOutlineSynced', 'setSaveState', 'flatten', 'findChapter', 'refreshChapterView', 'boardRefresh', 'boardPlanPaintChrome', 'refreshRichCitationsInDom',
+    'tr',
     src,
   )(
     S,
@@ -500,6 +509,7 @@ const tick = () => new Promise(r => setTimeout(r, 0))
     async () => true,
     () => {}, () => {}, () => {}, () => {}, () => {}, () => [],
     () => null, () => {}, () => {}, () => {}, () => {},
+    trZh,
   )
   await q.undoAiApply('v_ai', 'c1', 7)
   const call = apiCalls.find(c => c.p.includes('/versions/v_ai/restore'))
@@ -536,12 +546,13 @@ check('SYNC-3：局部恢复撤销与全书替换撤销同源带上写后 expect
   const prefs = []
   const toasts = []
   let patchImpl = async (pid, model) => ({ project: { id: pid, model: { ...model } } })
-  const q = new Function('h', 'modelValue', 'S', 'saveModelPref', 'updateProjectModelRequest', 'refreshRegion', 'toast', src)(
+  const q = new Function('h', 'modelValue', 'S', 'saveModelPref', 'updateProjectModelRequest', 'refreshRegion', 'toast', 'tr', src)(
     h, modelValue, S,
     m => prefs.push(m ? `${m.provider}/${m.model}` : ''),
     (pid, model) => patchImpl(pid, model),
     () => {},
     (msg, kind) => toasts.push({ msg, kind }),
+    trZh,
   )
   const sel = q.buildAiModelSelect('t', {}, () => {})
   sel.value = 'p2/m2'

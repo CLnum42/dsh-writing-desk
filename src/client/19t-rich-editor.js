@@ -9,7 +9,10 @@
 
 function richEditorRuntime() {
   try {
-    if (typeof __WD_RICH_EDITOR__ !== 'undefined' && __WD_RICH_EDITOR__) return __WD_RICH_EDITOR__
+    if (typeof __WD_RICH_EDITOR__ !== 'undefined' && __WD_RICH_EDITOR__) {
+      if (typeof __WD_RICH_EDITOR__.setEditorTranslator === 'function') __WD_RICH_EDITOR__.setEditorTranslator(tr)
+      return __WD_RICH_EDITOR__
+    }
   } catch { /* ignore */ }
   return null
 }
@@ -194,7 +197,7 @@ function buildRichNoteToolbar(st, opts = {}) {
       class: 'wd-rich-tool' + (iconName ? ' wd-rich-tool-ico' : ''),
       'data-rich-cmd': cmd,
       disabled: opts.readOnly === true,
-      title: opts.readOnly ? '项目已归档，当前为只读；取消归档后才能编辑' : title,
+      title: opts.readOnly ? tr('editor.projectIsArchivedReadOnly2') : title,
       'aria-label': title,
       onClick: async () => {
         if (opts.readOnly === true) return
@@ -202,16 +205,16 @@ function buildRichNoteToolbar(st, opts = {}) {
         if (!handle) return
         if (cmd === 'link') {
           const href = await promptDialog({
-            title: '插入链接',
-            label: '链接地址（以 https://、http:// 或 mailto: 开头）',
+            title: tr('editor.insertLink'),
+            label: tr('editor.linkURLStartsHttpsHttp'),
             placeholder: 'https://',
             defaultValue: 'https://',
             multiline: false,
-            confirmText: '应用链接',
+            confirmText: tr('editor.applyLink'),
           })
           if (!href) return
           const trimmed = String(href).trim()
-          if (!/^(https?:\/\/|mailto:)/i.test(trimmed)) { toast('只支持 https://、http:// 或 mailto: 链接', 'err'); return }
+          if (!/^(https?:\/\/|mailto:)/i.test(trimmed)) { toast(tr('editor.onlyHttpsHttpMailtoLinks'), 'err'); return }
           execRichEditorCommand(handle, 'link', trimmed)
         } else {
           execRichEditorCommand(handle, cmd)
@@ -225,20 +228,20 @@ function buildRichNoteToolbar(st, opts = {}) {
     return b
   }
   const sep = () => h('span', { class: 'wd-rich-sep', 'aria-hidden': 'true' })
-  const bar = h('div', { class: 'wd-rich-toolbar', role: 'toolbar', 'aria-label': '笔记格式工具' },
-    mk('bold', 'B', '加粗（⌃⌥B）'),
-    mk('italic', 'I', '斜体（⌘I）'),
+  const bar = h('div', { class: 'wd-rich-toolbar', role: 'toolbar', 'aria-label': tr('editor.noteFormattingTools') },
+    mk('bold', 'B', tr('editor.boldB')),
+    mk('italic', 'I', tr('editor.italicI')),
     sep(),
-    mk('h2', 'H2', '二级标题'),
-    mk('h3', 'H3', '三级标题'),
+    mk('h2', 'H2', tr('editor.heading')),
+    mk('h3', 'H3', tr('editor.heading2')),
     sep(),
-    mk('quote', '引用', '引用块'),
+    mk('quote', tr('lib.material.citations'), tr('editor.quoteBlock')),
     sep(),
-    mk('bullet', '• 列表', '无序列表'),
-    mk('ordered', '1. 列表', '有序列表'),
+    mk('bullet', tr('editor.list'), tr('editor.bulletList')),
+    mk('ordered', tr('editor.list2'), tr('editor.numberedList')),
     sep(),
-    mk('link', null, '插入或切换链接（⌘K）', 'link'),
-    mk('clear', null, '清除格式', 'clearFormat'),
+    mk('link', null, tr('editor.insertEditLinkK'), 'link'),
+    mk('clear', null, tr('editor.clearFormatting'), 'clearFormat'),
   )
   const paint = () => {
     const active = richEditorActiveState(st && st._richEditor)
@@ -374,7 +377,7 @@ function hydrateRichCitations(root) {
     const locator = el.getAttribute('data-cite-locator') || ''
     const rendered = formatCitationPreview(raw, { ...opts, prefix, suffix, locator })
     el.textContent = rendered
-    el.title = `文献引用：${rendered}（点击可编辑）`
+    el.title = tr('editor.citeRefEditTip', { label: rendered })
     el.setAttribute('data-cite-rendered', '1')
   }
 }
@@ -405,8 +408,8 @@ function richMediaBlobEntry(pid, fid) {
   entry.promise = (async () => {
     const res = await fetchFileRawRequest(pid, fid)
     const blob = await res.blob()
-    if (S.transient.richMediaBlobProject !== pid) throw new Error('项目已切换')
-    if (!blob || !blob.size) throw new Error('图片内容为空')
+    if (S.transient.richMediaBlobProject !== pid) throw new Error(tr('lib.note.projectSwitched'))
+    if (!blob || !blob.size) throw new Error(tr('editor.imageContentIsEmpty'))
     const url = URL.createObjectURL(blob)
     entry.url = url
     return url
@@ -423,7 +426,7 @@ function markRichImageMissing(img, msg) {
     img.removeAttribute('src')
     img.classList.remove('is-loading')
     img.classList.add('is-missing')
-    img.alt = msg || '图片缺失'
+    img.alt = msg || tr('editor.imageMissing')
     img.setAttribute('data-rich-file', img.getAttribute('data-file-id') || '')
     if (img.parentElement) img.parentElement.setAttribute('data-missing-image', '1')
   } catch { /* ignore */ }
@@ -442,9 +445,9 @@ function hydrateRichMedia(root) {
     if (img.getAttribute('data-rich-file') === fid && img.classList.contains('is-loading')) continue
     if (img.getAttribute('data-rich-file') === fid && img.classList.contains('is-missing')) continue
     const file = (S.data.files || []).find(f => f.id === fid)
-    if (!file || file.kind !== 'image') { markRichImageMissing(img, '图片缺失'); continue }
+    if (!file || file.kind !== 'image') { markRichImageMissing(img, tr('editor.imageMissing')); continue }
     const entry = richMediaBlobEntry(pid, fid)
-    if (!entry) { markRichImageMissing(img, '图片缺失'); continue }
+    if (!entry) { markRichImageMissing(img, tr('editor.imageMissing')); continue }
     img.setAttribute('data-rich-file', fid)
     const fig = img.closest ? img.closest('figure.wd-rd-figure') : null
     const caption = fig ? (fig.getAttribute('data-figure-caption') || '') : ''
@@ -473,7 +476,7 @@ function hydrateRichMedia(root) {
     }).catch(() => {
       if (!img.isConnected) return
       if ((img.getAttribute('data-file-id') || '') !== fid) return
-      markRichImageMissing(img, '图片加载失败')
+      markRichImageMissing(img, tr('editor.imageFailedLoad'))
     })
   }
 }
@@ -487,16 +490,16 @@ function editRichMathAt(handle, node, pos) {
   const display = node.type && node.type.name === 'math_block'
   const current = String(node.attrs && node.attrs.tex || '')
   promptDialog({
-    title: display ? '编辑公式块' : '编辑行内公式',
-    label: 'LaTeX 公式（支持 x^2、\\frac{a}{b}、\\int_0^1 等标准写法）',
+    title: display ? tr('editor.editFormulaBlock') : tr('editor.editInlineFormula'),
+    label: tr('editor.latexFormulaLabel'),
     placeholder: display ? '\\sum_{i=1}^{n} a_i' : 'x^2 + y^2',
     defaultValue: current,
     multiline: true,
-    confirmText: '应用公式',
+    confirmText: tr('editor.applyFormula'),
   }).then(tex => {
     if (tex === null || tex === undefined) return
     const next = String(tex).trim()
-    if (!next) { toast('公式内容不能为空', 'warn'); return }
+    if (!next) { toast(tr('editor.formulaCannotBeEmpty'), 'warn'); return }
     if (updateRichEditorMath(handle, pos, next)) {
       try { handle.focus() } catch { /* ignore */ }
     }

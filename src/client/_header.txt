@@ -11,5 +11,5 @@ window.__ModuleLoader__.load({
     const exports = module.exports
     const React = require('react')
 
-    const inject = ['slots', 'layout']
+    const inject = ['slots', 'layout', 'uiWorkspace', 'locale']
 

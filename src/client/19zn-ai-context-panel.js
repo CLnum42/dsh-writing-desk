@@ -33,7 +33,7 @@
       function toggle(items, wantOn) {
         if (!items || !items.length) return
         assistantSourceToggleItems(session, items, wantOn).catch(e => {
-          toast('保存来源失败：' + ((e && e.message) || String(e)), 'err')
+          toast(String(tr('保存来源失败：')) + ((e && e.message) || String(e)), 'err')
         })
       }
 
@@ -53,7 +53,7 @@
                 h('span', { class: 'wd-aw-src-rowt' }, h('span', { class: 'wd-aw-src-rowtitle' }, `${a.title || '选中片段'}${a.locator ? ' · ' + a.locator : ''}`)),
                 h('span', { class: 'wd-aw-src-rows' }, `${String(a.excerpt || '').length} 字`)),
               h('button', {
-                class: 'wd-aw-scope-x', type: 'button', title: '移除这条仅这一轮的素材', 'aria-label': `移除：${a.title || '片段'}`,
+                class: 'wd-aw-scope-x', type: 'button', title: '移除这条仅这一轮的素材', 'aria-label': String(tr('移除：{title}', { title: a.title || String(tr('片段')) })),
                 dataset: { awScopeAttachRemove: String(i) },
                 onClick: e => { if (e && e.stopPropagation) e.stopPropagation(); assistantAttachmentRemoveAt(i) },
               }, '×')))))
@@ -80,10 +80,10 @@
         const nSel = visibleAll.filter(c => selected.has(c.key)).length
         const allOn = !onlySel && total > 0 && nSel === total
         const allMixed = !onlySel && nSel > 0 && nSel < total
-        const topLabel = qv ? `全选当前 ${total} 条` : '全选'
+        const topLabel = qv ? String(tr('全选当前 {n} 条', { n: total })) : String(tr('全选'))
         const sumText = info.count
-          ? `已选 ${info.count} 个来源` + (qv ? ` · 当前 ${total} 条` : '')
-          : (info.writing ? '未选来源 · 只读写作上下文' : '未选来源 · 不读笔记')
+          ? String(tr('已选 {n} 个来源', { n: info.count })) + (qv ? ' · ' + String(tr('当前 {n} 条', { n: total })) : '')
+          : (info.writing ? String(tr('未选来源 · 只读写作上下文')) : String(tr('未选来源 · 不读笔记')))
         if (countEl) {
           countEl.textContent = sumText
           countEl.title = sumText
@@ -98,9 +98,9 @@
         if (s && linkedNew.length) {
           acts.push(h('button', {
             class: 'wd-aw-src-act', type: 'button', dataset: { awSourceBringChapter: linkedChapterId },
-            title: `把本节挂接的 ${linkedNew.length} 条我的笔记加入来源（正文与规划仍由写作上下文自动带入）`,
+            title: String(tr('把本节挂接的 {n} 条我的笔记加入来源（正文与规划仍由写作上下文自动带入）', { n: linkedNew.length })),
             onClick: () => toggle(linkedNew, true),
-          }, `带入本节笔记（${linkedNew.length}）`))
+          }, String(tr('带入本节笔记（{n}）', { n: linkedNew.length }))))
         }
         if (info.count) {
           acts.push(h('button', {
@@ -120,7 +120,7 @@
 
         const bodyNodes = []
         const pruned = s && typeof assistantScopePrunedAnnotationCount === 'function' ? assistantScopePrunedAnnotationCount(s) : 0
-        if (pruned) bodyNodes.push(h('div', { class: 'wd-form-hint wd-aw-src-pruned', dataset: { awSourcePruned: '1' } }, `已自动移除 ${pruned} 条文献批注：AI 来源只收「我的笔记」。`))
+        if (pruned) bodyNodes.push(h('div', { class: 'wd-form-hint wd-aw-src-pruned', dataset: { awSourcePruned: '1' } }, String(tr('已自动移除 {n} 条文献批注：AI 来源只收「我的笔记」。', { n: pruned }))))
         for (const g of groups) {
           const open = !!qv || onlySel || !!expanded[g.key]
           const node = assistantSourceGroupSectionNode(g, g.visible, selected, open, () => {
@@ -138,6 +138,7 @@
           bodyNodes.push(h('div', { class: 'wd-aw-src-empty is-all', dataset: { awSourceEmpty: qv ? 'all' : (s ? 'all' : 'session') } }, s ? empty : '还没有当前对话：新建或选择一个对话，再在这里勾选来源。'))
         }
         body.replaceChildren(...bodyNodes)
+        try { applyI18nDom(countEl); applyI18nDom(bar); applyI18nDom(body) } catch { /* ignore */ }
       }
 
       const srcSearchBar = paneSearchBar({

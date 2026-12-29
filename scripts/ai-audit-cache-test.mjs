@@ -49,6 +49,7 @@ const fakeCtx = {
 let route = null
 const dataDir = '/tmp/wd-audit-cache-data'
 fs.rmSync(dataDir, { recursive: true, force: true })
+fs.mkdirSync(dataDir, { recursive: true })
 for (const suffix of ['.git-settings.json', '.backup-settings.json']) fs.rmSync(dataDir + suffix, { force: true })
 plugin.apply(fakeCtx, { dataDir, zoteroMcpUrl: 'http://127.0.0.1:23120/mcp' })
 const server = http.createServer((req, res) => { route.handler(req, res) })
@@ -77,7 +78,11 @@ try {
   check('缓存元信息：hits=0 / misses=3 / deferred=1', r1.json.cache && r1.json.cache.hits === 0 && r1.json.cache.misses === 3 && r1.json.cache.deferred === 1 && r1.json.cache.hasMore === true, JSON.stringify(r1.json.cache))
   check('只对 3 章调用局部模型 + 1 次跨章模型', localCalls.length === 3 && localCalls.map(c => c.title).join() === '第一章,第二章,第三章', localCalls.map(c => c.title).join())
   check('第一章问题正常产出并带合法引文', r1.json.issues.some(i => i.category === 'terminology' && i.chapterId === 'ch1' && i.quote === '第一章需要统一的术语写法。'), JSON.stringify(r1.json.issues[0]))
-  const cachePath = `${dataDir}/projects/${pid}/audit-cache.json`
+  const cacheDir = fs.readdirSync(`${dataDir}/projects`, { withFileTypes: true })
+    .filter(e => e.isDirectory() && !e.name.startsWith('.'))
+    .map(e => `${dataDir}/projects/${e.name}`)
+    .find(d => { try { return JSON.parse(fs.readFileSync(`${d}/project.json`, 'utf8')).id === pid } catch { return false } })
+  const cachePath = `${cacheDir}/audit-cache.json`
   check('缓存已落盘 audit-cache.json（含 3 章条目）', fs.existsSync(cachePath) && Object.keys(JSON.parse(fs.readFileSync(cachePath, 'utf8')).entries).sort().join() === 'ch1,ch2,ch3', fs.existsSync(cachePath) ? Object.keys(JSON.parse(fs.readFileSync(cachePath, 'utf8')).entries).join() : 'missing')
 
   /* 2. 继续扫描：只补扫第 4 章 */

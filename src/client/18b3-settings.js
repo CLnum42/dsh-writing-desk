@@ -12,7 +12,7 @@
         }
         const persist = msg => {
           saveAppPrefs({ shortcutOverrides: cleanDraft() })
-          noteSaved(msg || '快捷键已保存')
+          noteSaved(msg || tr('settings.shortcutsSaved'))
         }
         const paintRows = () => {
           for (const a of SHORTCUT_ACTION_DEFS) {
@@ -25,20 +25,20 @@
         }
         for (const a of SHORTCUT_ACTION_DEFS) {
           const kbd = h('kbd', { class: 'wd-kbd', dataset: { appKeyKbd: a.id } })
-          const capBtn = h('button', { class: 'wd-btn wd-btn-sm', type: 'button', dataset: { appKeyCapture: a.id } }, '改键…')
-          const resetBtn = h('button', { class: 'wd-btn wd-btn-sm', type: 'button', dataset: { appKeyReset: a.id } }, '默认')
+          const capBtn = h('button', { class: 'wd-btn wd-btn-sm', type: 'button', dataset: { appKeyCapture: a.id } }, tr('settings.rebind'))
+          const resetBtn = h('button', { class: 'wd-btn wd-btn-sm', type: 'button', dataset: { appKeyReset: a.id } }, tr('settings.default'))
           const row = h('div', { class: 'wd-shortcut-row' },
-            h('span', null, a.label, h('span', { class: 'wd-data-sub', style: { marginLeft: '6px', display: 'inline' } }, `默认 ${formatShortcutCombo(a.def)}`)),
+            h('span', null, a.label, h('span', { class: 'wd-data-sub', style: { marginLeft: '6px', display: 'inline' } }, (tr('settings.default2', { def: (formatShortcutCombo(a.def)) })))),
             h('span', { class: 'wd-shortcut-keys' }, kbd, capBtn, resetBtn),
           )
           rows[a.id] = { kbd, reset: resetBtn, row }
-          resetBtn.addEventListener('click', () => { delete draft[a.id]; paintRows(); persist('快捷键已恢复默认') })
+          resetBtn.addEventListener('click', () => { delete draft[a.id]; paintRows(); persist(tr('settings.shortcutRestoredDefault')) })
           capBtn.addEventListener('click', () => {
             let done = false
             const finish = () => {
               if (done) return
               done = true
-              capBtn.textContent = '改键…'
+              capBtn.textContent = tr('settings.rebind')
               document.removeEventListener('keydown', onKey, true)
             }
             const onKey = ev => {
@@ -51,30 +51,30 @@
               if (ev.key === 'Escape' && !ev.metaKey && !ev.altKey && !ev.shiftKey && !ev.ctrlKey) { finish(); return }
               if (['Shift', 'Alt', 'Meta', 'Control', 'CapsLock'].includes(ev.key)) return
               const combo = eventShortcutCombo(ev)
-              if (!combo) { toast('这个按键不能单独作为组合键，请加 ⌘ 或 ⌥', 'warn'); return }
+              if (!combo) { toast(tr('settings.thisKeyCannotBeShortcut'), 'warn'); return }
               const clash = SHORTCUT_ACTION_DEFS.find(x => x.id !== a.id && (draft[x.id] || x.def) === combo)
-              if (clash) { toast(`与「${clash.label}」的 ${formatShortcutCombo(combo)} 冲突，请换一个组合`, 'warn'); return }
+              if (clash) { toast(tr('settings.conflictsChooseAnotherCombination', { label: (clash.label), formatShortcutCombo: (formatShortcutCombo(combo)) }), 'warn'); return }
               if (combo === a.def) delete draft[a.id]
               else draft[a.id] = combo
               paintRows()
               finish()
-              persist('快捷键已保存')
+              persist(tr('settings.shortcutsSaved'))
             }
             document.addEventListener('keydown', onKey, true)
-            capBtn.textContent = '请按新组合键…（Esc 取消）'
+            capBtn.textContent = tr('settings.pressNewShortcutEscCancel')
           })
           frag.appendChild(row)
         }
         paintRows()
-        frag.appendChild(h('div', { class: 'wd-data-note', style: { marginTop: '8px' } }, ic('warn', 14), h('span', null, '⌘/、⌘K、⌘B、⌘N 会被 DSH 宿主优先响应；建议改用带 ⌥ 的组合（⌥⌘/、⌥⌘K、⌃⌥B、⌃⌥F、⌥1–⌥4）；⌘W / ⌘Q 不建议占用。')))
+        frag.appendChild(h('div', { class: 'wd-data-note', style: { marginTop: '8px' } }, ic('warn', 14), h('span', null, tr('settings.kBNAreHandled'))))
         frag.appendChild(h('div', { class: 'wd-set-actions' },
           h('button', { class: 'wd-btn', type: 'button', dataset: { appKeysResetAll: '1' }, onClick: () => {
             saveAppPrefs({ shortcutOverrides: {} })
             for (const a of SHORTCUT_ACTION_DEFS) delete draft[a.id]
             paintRows()
-            toast('快捷键已全部恢复默认')
-            noteSaved('快捷键已全部恢复默认')
-          } }, ic('refresh', 13), '全部恢复默认'),
+            toast(tr('settings.allShortcutsRestoredDefaults'))
+            noteSaved(tr('settings.allShortcutsRestoredDefaults'))
+          } }, ic('refresh', 13), tr('settings.restoreAllDefaults')),
         ))
         return frag
       }
@@ -83,7 +83,7 @@
 
       async function applyAppSettingsPack(pack) {
         if (!pack || pack.app !== 'writing-desk' || pack.kind !== 'app-settings' || !pack.appPrefs || typeof pack.appPrefs !== 'object' || Array.isArray(pack.appPrefs)) {
-          throw new Error('不是写作台应用设置文件（需要 kind=app-settings 的 JSON）')
+          throw new Error(tr('settings.notWritingDeskAppSettings'))
         }
         const clean = readAppPrefs(pack.appPrefs)
         // 不把别的设备 / 别的包里的「上次打开的项目」带进来
@@ -106,7 +106,7 @@
         const nextShell = clean.shellOverlay !== false
         if (prevShell !== nextShell) { try { setShellOverlay(nextShell) } catch { /* ignore */ } }
         else { try { render() } catch { /* ignore */ } }
-        toast(serverSynced ? '应用设置已导入并生效' : '本机应用设置已导入（服务端设置未同步）')
+        toast(serverSynced ? tr('settings.appSettingsImportedApplied') : tr('settings.localAppSettingsImportedServer'))
       }
 
       function buildAbout() {
@@ -133,10 +133,10 @@
         }
         const diagText = () => JSON.stringify(diag, null, 2)
 
-        frag.appendChild(sec('当前环境', [
-          h('div', { class: 'wd-data-sub' }, `版本：${version} · 插件：dsh-writing-desk`),
-          h('div', { class: 'wd-data-sub', title: dataDir }, `数据目录：${dataDir || '（未返回）'}`),
-          h('div', { class: 'wd-data-sub' }, `项目 ${diag.counts.projects} · 章节 ${diag.counts.chapters} · 笔记 ${diag.counts.notes} · 文献 ${diag.counts.refs} · 版本 ${diag.counts.versions} · 模型 ${diag.counts.models}`),
+        frag.appendChild(sec(tr('settings.currentEnvironment'), [
+          h('div', { class: 'wd-data-sub' }, (tr('settings.versionPluginDshWritingDesk', { version: (version) }))),
+          h('div', { class: 'wd-data-sub', title: dataDir }, (tr('settings.dataFolder', { dataDir: (dataDir || tr('settings.notReturned')) }))),
+          h('div', { class: 'wd-data-sub' }, (tr('settings.projectsSectionsNotesReferencesVersions', { projects: (diag.counts.projects), chapters: (diag.counts.chapters), notes: (diag.counts.notes), refs: (diag.counts.refs), versions: (diag.counts.versions), models: (diag.counts.models) }))),
         ]))
 
         const ta = h('textarea', { class: 'wd-input wd-form-textarea', rows: 8, readonly: 'readonly', dataset: { appAboutDiag: '1' } })
@@ -144,16 +144,16 @@
         ta.style.fontSize = 'var(--wd-fs-micro)'
         ta.value = diagText()
         frag.appendChild(h('details', { class: 'wd-set-adv' },
-          h('summary', null, '诊断信息'),
+          h('summary', null, tr('settings.diagnostics')),
           ta,
           h('div', { class: 'wd-set-actions' },
             h('button', { class: 'wd-btn wd-btn-sm', type: 'button', dataset: { appAboutCopyDiag: '1' }, onClick: async () => {
               try {
                 if (navigator.clipboard && navigator.clipboard.writeText) await navigator.clipboard.writeText(diagText())
                 else { ta.select(); document.execCommand('copy') }
-                toast('诊断信息已复制')
-              } catch { toast('复制失败，请手动选择文本框内容复制', 'warn') }
-            } }, ic('note', 12), '复制诊断信息'),
+                toast(tr('settings.diagnosticsCopied'))
+              } catch { toast(tr('settings.copyFailedSelectTextBox'), 'warn') }
+            } }, ic('note', 12), tr('settings.copyDiagnostics')),
             h('button', { class: 'wd-btn wd-btn-sm', type: 'button', dataset: { appAboutDownloadDiag: '1' }, onClick: () => {
               const blob = new Blob([diagText()], { type: 'application/json' })
               const url = URL.createObjectURL(blob)
@@ -161,12 +161,12 @@
               a.href = url; a.download = 'writing-desk-diagnostics.json'; a.style.display = 'none'
               document.body.appendChild(a); a.click(); a.remove()
               setTimeout(() => { try { URL.revokeObjectURL(url) } catch { /* ignore */ } }, 2000)
-            } }, ic('download', 12), '下载诊断 JSON'),
+            } }, ic('download', 12), tr('settings.downloadJSON')),
           ),
         ))
 
-        frag.appendChild(sec('应用设置导入导出', [
-          h('div', { class: 'wd-data-sub' }, '打包本机应用偏好与服务端设置；不含正文、笔记、文献或密钥。'),
+        frag.appendChild(sec(tr('settings.label70'), [
+          h('div', { class: 'wd-data-sub' }, tr('settings.packagesLocalAppPreferencesServer')),
         ]))
         const importInput = h('input', { type: 'file', accept: '.json,application/json', style: { display: 'none' }, dataset: { appSettingsImportFile: '1' } })
         importInput.addEventListener('change', async () => {
@@ -175,51 +175,51 @@
           try {
             const txt = await f.text()
             await applyAppSettingsPack(JSON.parse(txt))
-          } catch (e) { toast('导入失败：' + ((e && e.message) || '文件格式不正确'), 'err') }
+          } catch (e) { toast(tr('settings.importFailed') + ((e && e.message) || tr('settings.incorrectFileFormat')), 'err') }
           try { importInput.value = '' } catch { /* ignore */ }
         })
         frag.appendChild(importInput)
         frag.appendChild(h('div', { class: 'wd-set-actions' },
-          h('button', { class: 'wd-btn wd-btn-sm', type: 'button', dataset: { appSettingsExportBtn: '1' }, onClick: async () => {
+          (h('button', { class: 'wd-btn wd-btn-sm', type: 'button', dataset: { appSettingsExportBtn: '1' }, onClick: async () => {
             try {
               let serverSettings = {}
               try { const st = await api('/data/status'); serverSettings = (st && st.settings) || {} } catch { /* ignore */ }
               const pack = { app: 'writing-desk', kind: 'app-settings', version: 1, exportedAt: new Date().toISOString(), appPrefs: readAppPrefs(), serverSettings }
               downloadBlob(new Blob([JSON.stringify(pack, null, 2)], { type: 'application/json' }), 'writing-desk-app-settings.json')
-              toast('应用设置已导出（writing-desk-app-settings.json）')
-            } catch (e) { toast('导出设置失败：' + ((e && e.message) || '未知错误'), 'err') }
-          } }, ic('download', 12), '导出应用设置 JSON'),
-          h('button', { class: 'wd-btn wd-btn-sm', type: 'button', dataset: { appSettingsImportBtn: '1' }, onClick: () => { try { importInput.click() } catch { /* ignore */ } } }, ic('note', 12), '导入应用设置…'),
+              toast(tr('settings.appSettingsExportedWritingDesk'))
+            } catch (e) { toast(tr('settings.failedSaveExportSettings') + ((e && e.message) || tr('settings.unknownError')), 'err') }
+          } }, ic('download', 12), tr('settings.exportSettings'))),
+          h('button', { class: 'wd-btn wd-btn-sm', type: 'button', dataset: { appSettingsImportBtn: '1' }, onClick: () => { try { importInput.click() } catch { /* ignore */ } } }, ic('note', 12), tr('settings.importSettings')),
         ))
-        frag.appendChild(h('div', { class: 'wd-data-sub' }, '外观、密度与窗口壳立即生效；其余设置在下次使用时生效。'))
+        frag.appendChild(h('div', { class: 'wd-data-sub' }, tr('settings.appearanceDensityWindowShellApply')))
 
-        frag.appendChild(sec('重置与清理', [
+        frag.appendChild(sec(tr('settings.resetCleanup'), [
           h('div', { class: 'wd-set-actions' },
             h('button', { class: 'wd-btn wd-btn-sm', type: 'button', dataset: { appAboutResetLayout: '1' }, onClick: async () => {
-              const ok = await confirmDialog({ title: '重置布局偏好？', message: '恢复四个视图的侧栏开关与宽度；不改动文稿、笔记和主题。', confirmText: '重置布局' })
+              const ok = await confirmDialog({ title: tr('settings.resetLayoutPreferences'), message: tr('settings.restoresSidebarTogglesWidthsAll'), confirmText: tr('settings.resetLayout') })
               if (!ok) return
               try { localStorage.removeItem('writing-desk:layout') } catch { /* ignore */ }
               S.transient.panePrefs = { left: true, right: true, outlineWidth: 260, rightWidth: 320 }
               S.transient.activePaneLayoutKey = currentPaneLayoutKey()
               applyPaneLayout(S.transient.activePaneLayoutKey)
               savePaneLayoutSnapshot(S.transient.activePaneLayoutKey)
-              noteSaved('布局偏好已重置（侧栏开关与宽度恢复默认）')
-              toast('布局偏好已重置')
+              noteSaved(tr('settings.layoutPreferencesResetSidebarToggles'))
+              toast(tr('settings.layoutPreferencesReset'))
               { try { render() } catch { /* ignore */ } }
-            } }, ic('refresh', 12), '重置布局偏好'),
+            } }, ic('refresh', 12), tr('settings.label71')),
             h('button', { class: 'wd-btn wd-btn-sm', type: 'button', dataset: { appAboutClearCache: '1' }, onClick: async () => {
-              const ok = await confirmDialog({ title: '清理缓存与检索索引？', message: '清空笔记全文、文件文本、模型列表与检索索引缓存；不影响项目数据，下次检索时重建。', confirmText: '清理缓存' })
+              const ok = await confirmDialog({ title: tr('settings.clearCacheSearchIndex'), message: tr('settings.clearsNoteFullTextFile'), confirmText: tr('settings.label72') })
               if (!ok) return
               S.cache.noteFull = {}; S.cache.fileText = {}; S.cache.candidateCount = null
               try { if (typeof MODELS_CACHE_KEY !== 'undefined') localStorage.removeItem(MODELS_CACHE_KEY) } catch { /* ignore */ }
               try { await api('/derived', { method: 'DELETE' }) } catch { /* 索引缓存清理失败不影响客户端缓存清理 */ }
-              noteSaved('缓存与检索索引已清理')
-              toast('缓存与检索索引已清理')
+              noteSaved(tr('settings.cacheSearchIndexCleared'))
+              toast(tr('settings.cacheSearchIndexCleared'))
               { try { render() } catch { /* ignore */ } }
-            } }, ic('trash', 12), '清理缓存'),
+            } }, ic('trash', 12), tr('settings.label72')),
           ),
         ]))
-        frag.appendChild(h('div', { class: 'wd-data-note' }, ic('warn', 14), h('span', null, '排障时先复制上方诊断信息，再描述复现步骤。')))
+        frag.appendChild(h('div', { class: 'wd-data-note' }, ic('warn', 14), h('span', null, tr('settings.whenTroubleshootingCopyDiagnosticsAbove'))))
         return frag
       }
 
@@ -227,18 +227,18 @@
 
       function buildNav() {
         sideEl.innerHTML = ''
-        const navSelect = h('select', { class: 'wd-set-navselect', 'aria-label': tr('设置分类'), dataset: { settingsPanelSelect: '1' }, onChange: e => go(e.currentTarget.value) })
+        const navSelect = h('select', { class: 'wd-set-navselect', 'aria-label': tr('settings.settingsCategories'), dataset: { settingsPanelSelect: '1' }, onChange: e => go(e.currentTarget.value) })
         for (const g of SETTINGS_PANEL_GROUPS) {
           if (g.id === 'project' && !S.data.project) continue
-          for (const [id, label] of g.items) navSelect.appendChild(h('option', { value: id }, `${tr(g.label)} · ${tr(label)}`))
+          for (const [id, labelKey] of g.items) navSelect.appendChild(h('option', { value: id }, `${tr(g.labelKey)} · ${tr(labelKey)}`))
         }
         navSelect.value = panel
         sideEl.appendChild(navSelect)
         for (const g of SETTINGS_PANEL_GROUPS) {
           if (g.id === 'project' && !S.data.project) continue
           const head = h('div', { class: 'wd-set-group' },
-            h('span', { class: 'wd-set-group-t' }, tr(g.label)),
-            g.id === 'project' ? h('span', { class: 'wd-set-group-sub', title: S.data.project ? S.data.project.name : '' }, S.data.project ? S.data.project.name : '') : null,
+            h('span', { class: 'wd-set-group-t' }, tr(g.labelKey)),
+            g.id === 'project' ? h('span', { class: 'wd-set-group-sub', dataset: { settingsProjectName: '1' }, title: S.data.project ? S.data.project.name : '' }, S.data.project ? S.data.project.name : '') : null,
           )
           sideEl.appendChild(head)
           for (const [id, label] of g.items) {
@@ -250,7 +250,7 @@
           }
         }
         sideEl.appendChild(h('div', { class: 'wd-set-side-foot' },
-          h('button', { class: 'wd-linkbtn', type: 'button', dataset: { settingsResetAll: '1' }, onClick: () => openResetDefaultsDialog() }, tr('恢复默认设置…')),
+          h('button', { class: 'wd-linkbtn', type: 'button', dataset: { settingsResetAll: '1' }, onClick: () => openResetDefaultsDialog() }, tr('settings.restoreDefaults')),
         ))
       }
 
@@ -285,25 +285,25 @@
           patchDataSettings({
             aiTone: patch.aiTone || '', aiTerminology: patch.aiTerminology || '', aiRetainChats: patch.aiRetainChats !== false,
             embeddingEndpoint: 'http://127.0.0.1:1234', embeddingModel: 'text-embedding-qwen3-embedding-0.6b',
-          }, '已恢复默认设置')
+          }, tr('settings.defaultsRestored'))
         }
         renderPanel()
-        noteSaved('已恢复默认设置')
-        toast('已恢复默认设置')
+        noteSaved(tr('settings.defaultsRestored'))
+        toast(tr('settings.defaultsRestored'))
       }
 
       function openResetDefaultsDialog() {
         const defs = [
-          ['appearance', '外观', '纸面主题、界面密度、首行缩进、纸纹'],
-          ['writing', '写作习惯', '启动时打开、自动保存延迟、智能引号、专注默认等'],
-          ['checks', '检查与规范', '默认规范预设、文字体检规则、忽略词'],
-          ['assistant', '助手', '应用默认模型 / 语气 / 术语，上下文与隐私'],
-          ['export', '导出', '默认格式、范围、排版与导出后打开'],
-          ['shortcuts', '快捷键', '全部恢复默认键位'],
+          ['appearance', tr('settings.panelAppearance'), tr('settings.paperThemeInterfaceDensityFirst')],
+          ['writing', tr('settings.panelWriting'), tr('settings.openStartupAutosaveDelaySmart')],
+          ['checks', tr('settings.checksConventions'), tr('settings.defaultConventionPresetsTextLint')],
+          ['assistant', tr('shell.assistantLabel'), tr('settings.appDefaultModelToneTerminology')],
+          ['export', tr('shell.exportAria'), tr('settings.defaultFormatScopeLayoutOpen')],
+          ['shortcuts', tr('settings.label68'), tr('settings.restoreAllDefaultShortcuts')],
         ]
         const boxes = {}
         const content = h('div', null,
-          h('p', { class: 'wd-data-sub' }, '只重置应用偏好；不会改动项目数据、正文或备份。'),
+          h('p', { class: 'wd-data-sub' }, tr('settings.resetsAppPreferencesOnlyProject')),
           defs.map(([id, label, desc]) => {
             const cb = h('input', { type: 'checkbox', dataset: { settingsResetGroup: id } })
             cb.checked = true
@@ -312,16 +312,16 @@
           }),
         )
         showModal({
-          title: '恢复默认设置', width: 460, content,
+          title: tr('settings.restoreDefaults2'), width: 460, content,
           footer: [
-            h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, '取消'),
+            h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, tr('common.cancel')),
             h('button', { class: 'wd-btn wd-btn-primary', type: 'button', dataset: { settingsResetApply: '1' }, onClick: () => {
               const groups = {}
               for (const id of Object.keys(boxes)) groups[id] = !!boxes[id].checked
               if (!Object.keys(groups).some(k => groups[k])) return
               closeModal(true)
               applyDefaultGroups(groups)
-            } }, '恢复所选项'),
+            } }, tr('settings.restoreSelected')),
           ],
         })
       }
@@ -351,15 +351,19 @@
         const ql = q.toLowerCase()
         const tokens = ql.split(/\s+/).filter(Boolean)
         const hits = SETTINGS_SEARCH_ENTRIES.filter(e => {
-          const blob = (e.label + ' ' + (e.text || '')).toLowerCase()
+          const label = tr(e.labelKey)
+          const blob = (label + ' ' + (e.keywords || '') + ' ' + e.labelKey).toLowerCase()
           return tokens.every(t => blob.indexOf(t) >= 0)
         })
-        if (!hits.length) return h('div', { class: 'wd-set-empty' }, `没有找到匹配「${q}」的设置项。`)
+        if (!hits.length) return h('div', { class: 'wd-set-empty' }, (tr('settings.noSettingsMatch', { q: (q) })))
         return h('div', { class: 'wd-set-results' },
-          hits.slice(0, 60).map(e => h('button', {
-            class: 'wd-set-result', type: 'button', dataset: { settingsResult: e.key || e.label },
-            onClick: () => jumpSetting(e),
-          }, h('span', { class: 'wd-set-result-t' }, e.label), h('span', { class: 'wd-set-result-p' }, SETTINGS_PANEL_LABELS[e.panel] || ''))),
+          hits.slice(0, 60).map(e => {
+            const label = tr(e.labelKey)
+            return h('button', {
+              class: 'wd-set-result', type: 'button', dataset: { settingsResult: e.key || e.labelKey },
+              onClick: () => jumpSetting(e),
+            }, h('span', { class: 'wd-set-result-t' }, label), h('span', { class: 'wd-set-result-p' }, tr(SETTINGS_PANEL_LABELS[e.panel] || 'common.settings')))
+          }),
         )
       }
 
@@ -383,7 +387,7 @@
         let target = null
         const nodes = mainEl.querySelectorAll('.wd-set-row-t, .wd-set-field > label, .wd-set-sec-t, summary')
         for (const n of nodes) {
-          if ((n.textContent || '').indexOf(e.label) >= 0) { target = n.closest('.wd-set-row, .wd-set-field, .wd-set-sec, details') || n; break }
+          if ((n.textContent || '').indexOf(tr(e.labelKey)) >= 0) { target = n.closest('.wd-set-row, .wd-set-field, .wd-set-sec, details') || n; break }
         }
         if (target) {
           try { target.scrollIntoView({ block: 'center' }) } catch { /* ignore */ }
@@ -407,7 +411,7 @@
           case 'backup': return buildBackup()
           case 'shortcuts': return buildShortcuts()
           case 'about': return buildAbout()
-          default: return h('div', { class: 'wd-data-note' }, '未知的设置面板')
+          default: return h('div', { class: 'wd-data-note' }, tr('settings.unknownSettingsPanel'))
         }
       }
 
@@ -421,7 +425,7 @@
           mainEl.dataset.settingsPanel = 'search'
           mainEl.setAttribute('data-search-results', '1')
           mainEl.appendChild(h('div', { class: 'wd-set-head' },
-            h('h2', { class: 'wd-set-title' }, '搜索设置'),
+            h('h2', { class: 'wd-set-title' }, tr('settings.searchSettings2')),
           ))
           const sscroll = h('div', { class: 'wd-settings-panel' }, buildSearchResults(sq))
           mainEl.appendChild(sscroll)
@@ -432,12 +436,12 @@
         mainEl.removeAttribute('data-search-results')
         mainEl.dataset.settingsPanel = panel
         mainEl.appendChild(h('div', { class: 'wd-set-head' },
-          h('h2', { class: 'wd-set-title' }, SETTINGS_PANEL_LABELS[panel] || '设置'),
+          h('h2', { class: 'wd-set-title' }, tr(SETTINGS_PANEL_LABELS[panel] || 'common.settings')),
         ))
         const scroll = h('div', { class: 'wd-settings-panel' })
         let built
         try { built = buildPanel(panel) } catch (e) {
-          built = h('div', { class: 'wd-data-note' }, ic('warn', 14), h('span', null, '设置渲染失败：' + (e && e.message ? e.message : String(e))))
+          built = h('div', { class: 'wd-data-note' }, ic('warn', 14), h('span', null, tr('settings.settingsRenderFailed', { e: ((e && e.message ? e.message : String(e))) })))
         }
         appendChildren(scroll, [built])
         mainEl.appendChild(scroll)
@@ -447,19 +451,19 @@
       }
 
       const overlay = showModal({
-        title: tr('设置'),
+        title: tr('common.settings'),
         width: 920,
         content: centerEl,
         footer: [
           h('div', { class: 'wd-modal-foot-left' }, statusEl),
-          h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, tr('知道了')),
+          h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, tr('modal.gotIt')),
         ],
       })
       const modalEl = overlay && overlay.querySelector ? overlay.querySelector('.wd-modal') : null
       if (modalEl) modalEl.classList.add('wd-settings-center-modal')
       const headEl = modalEl && modalEl.querySelector ? modalEl.querySelector('.wd-modal-head') : null
       if (headEl) {
-        searchInput = h('input', { class: 'wd-input wd-set-search', type: 'search', placeholder: tr('搜索设置…'), 'aria-label': tr('搜索设置'), dataset: { settingsSearch: '1' } })
+        searchInput = h('input', { class: 'wd-input wd-set-search', type: 'search', placeholder: tr('settings.searchSettings'), 'aria-label': tr('settings.searchSettings2'), dataset: { settingsSearch: '1' } })
         let searchRaf = 0
         searchInput.addEventListener('input', () => {
           searchQuery = searchInput.value

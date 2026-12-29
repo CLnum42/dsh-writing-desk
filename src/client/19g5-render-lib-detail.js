@@ -18,7 +18,7 @@
       const created = st.isNew
       if (created && !st.clientRequestId) st.clientRequestId = `n-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
       const payload = {
-        title: st.title.trim() || '未命名笔记',
+        title: st.title.trim() || tr('lib.note.untitledNote'),
         content: st.content,
         ...(st.doc ? { doc: st.doc } : {}),
         tags: st.tags.split(/[,，]/).map(s => s.trim()).filter(Boolean),
@@ -76,11 +76,11 @@
           st.templateUntouched = false
           // 已落盘到服务端：清掉卸载 / 关窗时留下的应急草稿，下次打开不再弹恢复提示
           if (typeof clearLibDetailEmergency === 'function') clearLibDetailEmergency(pid, st.id)
-          if (!silent && !st._disposed) toast(created ? '笔记已创建' : '笔记已保存')
+          if (!silent && !st._disposed) toast(created ? tr('lib.detail.noteCreated') : tr('lib.detail.noteSaved'))
           return true
         } catch (e) {
           if (!sameProject()) return false
-          st.error = e && e.name === 'AbortError' ? '保存超时，请重试' : e && e.message ? e.message : String(e)
+          st.error = e && e.name === 'AbortError' ? tr('lib.detail.saveTimedOutTryAgain') : e && e.message ? e.message : String(e)
           if (e && e.code === 'NOTE_CONFLICT') {
             st.conflict = true
             // 同一次冲突只提示一次：自动保存 / 失焦 / 离开详情可能连续触发多次保存，不再叠多条同文案 toast
@@ -130,7 +130,7 @@
         if (st._richEditor) { try { st._richEditor.setDoc(st.doc) } catch { /* ignore */ } }
         refreshRegion('lib')
         return true
-      } catch (e) { toast('载入最新笔记失败：' + (e.message || e), 'err'); return false }
+      } catch (e) { toast(tr('lib.detail.failedLoadLatestNote') + (e.message || e), 'err'); return false }
     }
 
     /** 切换 / 关闭 / 切页签之前：把未保存的笔记草稿存掉；空白新笔记直接丢弃。 */
@@ -145,7 +145,7 @@
         // 保存期间切项目 / 详情被重置：这次保存已经作废，不再拿新状态的错误字段拼提示
         if (S.transient.libDetailState !== st || !S.data.project || S.data.project.id !== pid) return false
         // 冲突已在保存时提示过一次，这里不再叠第二条同文案 toast
-        if (!st.conflict) toast('当前笔记保存失败，仍停留在这一条：' + (st.error || ''), 'err')
+        if (!st.conflict) toast(tr('lib.detail.failedSaveCurrentNoteStill') + (st.error || ''), 'err')
       }
       return ok
     }

@@ -79,8 +79,10 @@ export function createTrashService(store, backup = null) {
     const project = got.value
     if (got.corrupt) throw new HttpError(400, '备份项目信息损坏，原文件已备份为 .corrupt-*，无法直接恢复')
     if (!project || !project.id || !SAFE_NAME.test(project.id)) throw new HttpError(400, '备份项目信息损坏')
-    if (store.projectDirExists(project.id)) throw new HttpError(409, '同 ID 的项目已存在，无法恢复')
-    store.moveDataFile(rel, `projects/${project.id}`)
+    if (store.hasProjectId(project.id)) throw new HttpError(409, '同 ID 的项目已存在，无法恢复')
+    const folder = store.allocateProjectFolderName(project.name || '未命名项目')
+    store.moveDataFile(rel, `projects/${folder}`)
+    store.registerProjectFolder(project.id, folder)
     return { type: 'project', id: project.id, name: project.name || '未命名项目' }
   }
 
@@ -238,17 +240,17 @@ export function createTrashService(store, backup = null) {
     if (type === 'note') {
       const rel = `${noteTrashRel(projectId)}/${backupId}`
       if (!store.projectFileExists(projectId, rel)) throw new HttpError(404, '回收站笔记不存在')
-      return [{ label: `projects/${projectId}/.trash/notes/${backupId}`, rel: `projects/${projectId}/${rel}` }]
+      return [{ label: `projects/${projectId}/.trash/notes/${backupId}`, rel: store.projectRel(projectId, rel) }]
     }
     if (type === 'file') {
       const rel = `${fileTrashRel(projectId)}/${backupId}`
       if (!store.projectDirExists(projectId, rel)) throw new HttpError(404, '回收站资料不存在')
-      return [{ label: `projects/${projectId}/.trash/files/${backupId}`, rel: `projects/${projectId}/${rel}` }]
+      return [{ label: `projects/${projectId}/.trash/files/${backupId}`, rel: store.projectRel(projectId, rel) }]
     }
     if (type === 'chapter') {
       const rel = `${chapterDeletedRel(projectId)}/${backupId}`
       if (!store.projectFileExists(projectId, rel)) throw new HttpError(404, '回收站章节不存在')
-      return [{ label: `projects/${projectId}/.trash/chapters/deleted/${backupId}`, rel: `projects/${projectId}/${rel}` }]
+      return [{ label: `projects/${projectId}/.trash/chapters/deleted/${backupId}`, rel: store.projectRel(projectId, rel) }]
     }
     throw new HttpError(400, '不支持的回收站条目类型')
   }
@@ -292,7 +294,7 @@ export function createTrashService(store, backup = null) {
         const st = store.projectFileStat(projectId, rel)
         if (!st) continue
         // 目录存在就整体备份与删除，保留空目录里可能残留的损坏文件，避免静默丢失
-        items.push({ label: `projects/${projectId}/.trash/${sub}`, rel: `projects/${projectId}/${rel}` })
+        items.push({ label: `projects/${projectId}/.trash/${sub}`, rel: store.projectRel(projectId, rel) })
       }
     })
     if (!items.length) {

@@ -24,7 +24,7 @@
      */
     function zoteroOpenBtn({ kind, id, annotationId, label, title, className, icon, disabled, ariaLabel }) {
       const cls = 'wd-zlink' + (className ? ' ' + className : '')
-      const aria = ariaLabel || ('在 Zotero 中打开' + (label ? '：' + String(label) : ''))
+      const aria = ariaLabel || (tr('在 Zotero 中打开') + (label ? (isEnglish() ? ': ' : '：') + tr(String(label)) : ''))
       const btn = h('button', {
         type: 'button',
         class: cls,

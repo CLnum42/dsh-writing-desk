@@ -4,8 +4,6 @@
  *   - 只存 ignored / resolved 两种非默认状态，未处理不落盘；
  *   - 运行期把记录与当前检查结果合并，消失的记录会作为「原文已变，待复核」露出。 */
 
-export const REVISION_SOURCE_LABELS = { academic: '规范检查', 'text-lint': '文字体检', citation: '引用检查' }
-export const REVISION_SEVERITY_LABELS = { block: '阻塞', warn: '提醒', info: '提示' }
 const REVISION_MAX_ITEMS = 5000
 
 const REVISION_STATUSES = ['pending', 'ignored', 'resolved']

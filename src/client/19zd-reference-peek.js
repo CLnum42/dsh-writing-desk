@@ -276,11 +276,11 @@ function openReferencePeek(opts) {
 
   const el = h('div', {
     class: 'wd-ref-peek' + (kind === 'annotation' ? ' is-annotation' : kind === 'chat' ? ' is-chat' : kind === 'citation' ? ' is-citation' : ' is-note'),
-    role: 'dialog', 'aria-label': `参考预览：${title}`,
+    role: 'dialog', 'aria-label': tr('参考预览：{name}', { name: tr(title) }),
     dataset: { refPeek: '1', refPeekKind: kind },
   },
     h('div', { class: 'wd-ref-peek-head' },
-      h('span', { class: 'wd-ref-peek-kind' }, kindLabel),
+      h('span', { class: 'wd-ref-peek-kind' }, tr(kindLabel)),
       h('span', { class: 'wd-ref-peek-heading' }, '只读预览'),
       h('button', {
         type: 'button', class: 'wd-ref-peek-x', title: '关闭（Esc）', 'aria-label': '关闭参考预览',
@@ -351,6 +351,7 @@ function openReferencePeek(opts) {
 
   try {
     document.body.appendChild(el)
+    applyI18nDom(el)
     const ar = (() => {
       try {
         if (o.anchorEl && typeof o.anchorEl.getBoundingClientRect === 'function') return o.anchorEl.getBoundingClientRect()

@@ -69,7 +69,7 @@
       const orphan = !item
       const quote = commentContextQuote(chapter, comment, item)
       const badge = orphan ? '?' : String(comment.marker || '?')
-      const bodyText = commentDisplayText(chapter, comment) || '（空注释，点击编辑）'
+      const bodyText = commentDisplayText(chapter, comment) || tr('rich.emptyNoteClickEdit')
       const openEditor = anchorEl => {
         setActiveCommentCard(comment.id)
         openRichCommentPopover(anchorEl, null, chapter, comment)
@@ -81,8 +81,8 @@
         'data-focus-key': 'comment:' + comment.id,
         tabindex: '0',
         role: 'button',
-        title: orphan ? '双击编辑注释（可插入结构化文献引用）' : '点击定位到正文标记；双击编辑注释',
-        'aria-label': orphan ? tr('注释 {n} 的内容，双击编辑', { n: badge }) : tr('注释 {n} 的内容，点击定位到正文标记', { n: badge }),
+        title: orphan ? tr('review.doubleClickEditNoteStructured') : tr('review.clickLocateBodyMarkerDouble'),
+        'aria-label': orphan ? tr('review.noteContentDoubleClickEdit', { n: badge }) : tr('review.noteContentClickLocateIts', { n: badge }),
       }, bodyText)
       const q = String(opts.query || '').trim()
       if (q && commentDisplayText(chapter, comment)) {
@@ -125,28 +125,28 @@
           h('div', { class: 'wd-comment-top' },
             h('button', {
               class: 'wd-comment-badge' + (orphan ? ' orphan' : ''), type: 'button',
-              title: orphan ? '正文里已找不到对应标记；可点下方「插回正文」' : tr('定位到正文标记 [^{n}]', { n: comment.marker }),
+              title: orphan ? tr('review.correspondingMarkerNoLongerFound') : tr('review.locateBodyMarker', { n: comment.marker }),
               onClick: e => { e.stopPropagation(); if (!orphan) locateComment(chapter.id, comment.id) },
-            }, tr('注 {n}', { n: badge })),
+            }, tr('review.note', { n: badge })),
           ),
           bodyBox,
           quoteBox,
           h('div', { class: 'wd-comment-foot wd-rp-foot' },
             h('div', { class: 'wd-rp-meta' },
               orphan
-                ? h('span', { class: 'wd-badge wd-badge-warn' }, '正文标记已丢失')
-                : h('span', { class: 'wd-comment-markmeta' }, tr('正文标记 [^{n}]', { n: comment.marker })),
+                ? h('span', { class: 'wd-badge wd-badge-warn' }, tr('review.bodyMarkerLost'))
+                : h('span', { class: 'wd-comment-markmeta' }, tr('review.bodyMarker', { n: comment.marker })),
             ),
             h('div', { class: 'wd-rp-acts' },
               orphan
-                ? h('button', { class: 'wd-btn wd-btn-sm wd-rp-action', type: 'button', disabled: projectIsArchived(), title: projectIsArchived() ? '项目已归档，当前为只读；取消归档后才能修改注释' : '在当前光标处（或本章末尾）重新插入注释标记', onClick: e => { e.stopPropagation(); reinsertCommentMarker(chapter, comment.id) } }, '插回正文')
+                ? h('button', { class: 'wd-btn wd-btn-sm wd-rp-action', type: 'button', disabled: projectIsArchived(), title: projectIsArchived() ? tr('review.projectIsArchivedReadOnly2') : tr('review.reinsertNoteMarkerCurrentCursor'), onClick: e => { e.stopPropagation(); reinsertCommentMarker(chapter, comment.id) } }, tr('review.insertBackIntoBody'))
                 : null,
               h('button', {
-                class: 'wd-btn wd-btn-sm wd-rp-action wd-comment-editbtn', type: 'button', disabled: projectIsArchived(), title: projectIsArchived() ? '项目已归档，当前为只读；取消归档后才能编辑注释' : '编辑注释内容（可插入结构化文献引用）', 'aria-label': `编辑注释 [${badge}]`,
+                class: 'wd-btn wd-btn-sm wd-rp-action wd-comment-editbtn', type: 'button', disabled: projectIsArchived(), title: projectIsArchived() ? tr('rich.projectIsArchivedReadOnly') : tr('review.editNoteContentStructuredCitations'), 'aria-label': tr('review.editNoteAria', { badge }),
                 onClick: e => { e.stopPropagation(); openEditor(e.currentTarget) },
-              }, ic('pen', 12), '编辑'),
+              }, ic('pen', 12), tr('review.edit')),
               h('button', {
-                class: 'wd-iconbtn wd-danger wd-comment-delbtn', type: 'button', disabled: projectIsArchived(), title: projectIsArchived() ? '项目已归档，当前为只读；取消归档后才能删除注释' : '删除注释（同时移除正文标记）', 'aria-label': '删除注释',
+                class: 'wd-iconbtn wd-danger wd-comment-delbtn', type: 'button', disabled: projectIsArchived(), title: projectIsArchived() ? tr('review.projectIsArchivedReadOnly') : tr('review.deleteNoteAlsoRemovesBody'), 'aria-label': tr('review.deleteNote'),
                 onClick: e => { e.stopPropagation(); deleteComment(chapter.id, comment.id) },
               }, ic('trash', 12)),
             ),
@@ -178,13 +178,13 @@
 
     function emptyCommentsBlock(chapterId) {
       return h('div', { class: 'wd-comments-empty' },
-        h('div', { class: 'wd-comments-empty-t' }, '还没有注释'),
-        h('div', { class: 'wd-comments-empty-d' }, '选中文字后点浮条「注释」，或直接在光标处添加；导出时可作为脚注或尾注。'),
+        h('div', { class: 'wd-comments-empty-t' }, tr('review.noNotesYet')),
+        h('div', { class: 'wd-comments-empty-d' }, tr('review.selectTextClickNoteToolbar')),
         chapterId ? h('button', {
           class: 'wd-btn wd-btn-sm wd-comments-empty-act', type: 'button', disabled: projectIsArchived(),
-          title: projectIsArchived() ? '项目已归档，当前为只读；取消归档后才能添加注释' : undefined,
+          title: projectIsArchived() ? tr('editor.projectIsArchivedReadOnly') : undefined,
           onClick: () => createCommentAtCurrentPosition(chapterId),
-        }, ic('plus', 12), '在光标处添加注释') : null,
+        }, ic('plus', 12), tr('review.addNoteCursor')) : null,
       )
     }
 
@@ -202,25 +202,25 @@
         const shownNodes = commentListItems(chapter, chapterCommentInfo(chapter), q)
         listHost.innerHTML = ''
         if (shownNodes.length) appendChildren(listHost, shownNodes)
-        else appendChildren(listHost, [paneSearchEmptyBlock('本节注释', q, () => bar.clear())])
+        else appendChildren(listHost, [paneSearchEmptyBlock(tr('review.sectionNotes'), q, () => bar.clear())])
       }
       // 搜索框 + 右侧操作按钮同一行（与 ③ 大纲规划、④ 引用/注释一致）；总数已由页签徽标承担，不再重复「共 N 条」。
       // 丢失正文标记的注释收成 ⚠N 徽标，悬停说明数量，详情在下方孤儿卡片的「插回正文」。
       const bar = paneSearchBar({
         value: S.transient.matCommentQuery || '', focusKey: 'filter-mat-comments',
-        placeholder: '搜索本节注释 / 引文…', ariaLabel: '搜索本节注释或引文',
+        placeholder: tr('review.searchSectionNotesQuotes'), ariaLabel: tr('review.searchSectionNotesQuotes2'),
         setValue: v => { S.transient.matCommentQuery = v }, onChange: () => paintList(),
         trailing: [
           info.orphans.length
             ? paneActWarn({
               className: 'wd-comments-orphan-n', text: `⚠${info.orphans.length}`,
-              title: tr('{n} 条注释的正文标记已丢失，可在下方对应卡片点「插回正文」', { n: info.orphans.length }),
+              title: tr('review.noteMarkersLostUseReinsert', { n: info.orphans.length }),
             })
             : null,
           paneActionBtn({
-            label: '添加注释', icon: 'plus', className: 'wd-comment-add',
+            label: tr('editor.addNote'), icon: 'plus', className: 'wd-comment-add',
             disabled: projectIsArchived(),
-            title: projectIsArchived() ? '项目已归档，当前为只读；取消归档后才能添加注释' : '在正文当前光标处插入注释标记',
+            title: projectIsArchived() ? tr('editor.projectIsArchivedReadOnly') : tr('review.insertNoteMarkerCurrentBody'),
             onClick: () => createCommentAtCurrentPosition(chapter.id),
           }),
         ],
@@ -253,7 +253,7 @@
         if (matchedCount) {
           shown += matchedCount
           groups.push(h('div', { class: 'wd-comment-group' },
-            h('button', { class: 'wd-comment-grouphead', type: 'button', title: '跳到这一节', onClick: () => bodyJumpTo(x.node.id) },
+            h('button', { class: 'wd-comment-grouphead', type: 'button', title: tr('review.jumpThisSection'), onClick: () => bodyJumpTo(x.node.id) },
               h('span', { class: 'wd-node-num' }, (nums.get(x.node.id) || {}).number || ''),
               h('span', { class: 'wd-comment-group-t' }, chapTitle),
               h('span', { class: 'wd-comment-group-n' }, String(matchedCount)),
@@ -266,7 +266,7 @@
       scheduleFitCommentAreas()
       if (!total) return { el: emptyCommentsBlock(bodyActiveId()), shown: 0, total: 0 }
       if (q && !shown) {
-        return { el: h('div', { class: 'wd-comments-list wd-comments-book' }, paneSearchEmptyBlock('全稿注释', q, onClear)), shown: 0, total }
+        return { el: h('div', { class: 'wd-comments-list wd-comments-book' }, paneSearchEmptyBlock(tr('review.manuscriptNotes'), q, onClear)), shown: 0, total }
       }
       return { el: h('div', { class: 'wd-comments-list wd-comments-book' }, groups), shown, total }
     }

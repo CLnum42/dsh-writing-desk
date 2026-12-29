@@ -99,8 +99,17 @@ class El {
   removeChild(c) { const i = this.children.indexOf(c); if (i >= 0) { this.children.splice(i, 1); c.parentElement = null } return c }
   remove() { if (this.parentElement) this.parentElement.removeChild(this) }
   replaceWith(n) { const p = this.parentElement; if (!p) return; const i = p.children.indexOf(this); if (i >= 0) { p.children[i] = n; n.parentElement = p; this.parentElement = null } }
+  get childNodes() {
+    if (this.children.length) return this.children
+    if (!this._text) return []
+    if (!this._textNode) {
+      const self = this
+      this._textNode = { nodeType: 3, parentElement: this, get nodeValue() { return self._text }, set nodeValue(v) { self._text = String(v) }, get textContent() { return self._text }, set textContent(v) { self._text = String(v) } }
+    }
+    return [this._textNode]
+  }
   get textContent() { return this.children.length ? this.children.map(c => c.textContent).join('') : this._text }
-  set textContent(v) { this.children = []; this._text = String(v) }
+  set textContent(v) { this.children = []; this._textNode = null; this._text = String(v) }
   get innerHTML() { return '' }
   set innerHTML(v) { this.children = []; this._text = '' }
   replaceChildren(...kids) {
@@ -109,7 +118,7 @@ class El {
     for (const k of kids) {
       if (k === null || k === undefined || k === false) continue
       if (typeof k === 'object' && k.nodeType) { this.appendChild(k); continue }
-      const t = { nodeType: 3, _text: String(k), parentElement: null, get textContent() { return this._text }, set textContent(v) { this._text = String(v) } }
+      const t = { nodeType: 3, _text: String(k), parentElement: null, get nodeValue() { return this._text }, set nodeValue(v) { this._text = String(v) }, get textContent() { return this._text }, set textContent(v) { this._text = String(v) } }
       t.parentElement = this; this.children.push(t)
     }
   }
@@ -141,7 +150,7 @@ const doc = {
   documentElement: new El('html'),
   activeElement: null,
   createElement: t => new El(t),
-  createTextNode: s => ({ nodeType: 3, _text: String(s), parentElement: null, get textContent() { return this._text }, set textContent(v) { this._text = String(v) } }),
+  createTextNode: s => ({ nodeType: 3, _text: String(s), parentElement: null, get nodeValue() { return this._text }, set nodeValue(v) { this._text = String(v) }, get textContent() { return this._text }, set textContent(v) { this._text = String(v) } }),
   createDocumentFragment: () => new El('div'),
   getElementById(id) {
     let found = null
@@ -1823,7 +1832,7 @@ const factorySrc = `
     selectQuoteInChapterEditor, bodyLocateLintInRichEditor, quickJumpRevealInEditor, bookSearchLocateInRichView, focusHandleEscape,
     richInlineCiteMatches, detectInlineCiteToken, isNightHour, effectivePaperTheme,
     selectAdjacentChapterUnit, adjacentChapterUnitId, emptyState, fmtDayShort, fmtTime,
-    renderHome, renderTopbar, homeProjectCard, loadHomeWritingActivity, setUiLanguage, setLocale, getLocale, tr, tn, translateText, applyI18nDom, normalizeLocale,
+    apply, renderHome, renderTopbar, homeProjectCard, loadHomeWritingActivity, setUiLanguage, setLocale, getLocale, tr, tn, translateText, applyI18nDom, normalizeLocale, attachHostLocale, syncHostLocaleDictionaries, resolveEffectiveLocale, hostActiveLocaleId,
     setHostLayout, hostSidebarCollapsed, collapseHostSidebarForDesk, releaseHostSidebarIfNeeded,
     matItem, pickerMatches, citePickerScopeInfo, buildBodyCitationsModel, buildBodyCitationsBody, bodyCiteActionNodes, bodyCiteSummaryTitle, checksPanelNodes, openMaterialRefsView, localFileImportKind, importFileList, pickFiles,
     openZoteroSyncModal, openRefSyncResultModal, refSyncChangeTotal,
@@ -1831,6 +1840,7 @@ const factorySrc = `
     assistantV2RefNode, assistantRefExcerptDisplay,
     openProjectSettings, openTrashModal, openDataPanel, deleteProjectFlow, patchProjectFlag,
     openProjectTitleModal, commitProjectTitle, syncProjectTitleDom,
+    setHostWorkspaceContext, openChangeLocationModal,
     openNoteHistoryModal, openChapterHistoryModal, refreshBackupHealth,
     openSettingsPanel, showSettingsPanel, gitSyncMessage, openCommitDialog,
     openVersionCompare, openVersionMetaDialog,
@@ -1838,7 +1848,7 @@ const factorySrc = `
     applyPreview, runSectionAudit, diffDisplayTokens, citationDeltaStats, previewSelectionStale, aiwTargetAvailability,
     activeRichBodyEntry, syncRichToolbarForChapter, paintUnifiedBodyRichToolbar,
     previewContextInfo, aiChapterContextInfo, previewCountLabel, citationKeyCounts, closeMenus, buildRichSelBar, syncRichSelectionBar,
-    mountAiPopover, closeAiPopover, citePickerKey,
+    mountAiPopover, closeAiPopover, openAiWritingPanel, aiwClose, citePickerKey,
     runManuscriptAudit, executeManuscriptAudit, filterManuscriptIssues,
     buildManuscriptTriggerButton, runNoteLinkSuggest, executeNoteLinkSuggest, applyNoteLinkSuggestions,
     runNoteClassifySuggest, executeNoteClassifySuggest, applyClassifySuggestions,
@@ -3583,7 +3593,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   const footSrc = readClientFile('19g2-render-lib-detail.js')
   check('统一详情卡页脚：Zotero 来源笔记渲染文字按钮「在 Zotero 中打开」并走 openExternal(note)',
     /dataset: \{ noteFootExt: zoteroSourced \? 'zotero' : 'default' \}/.test(footSrc)
-      && /'在 Zotero 中打开'/.test(footSrc)
+      && footSrc.includes("tr('lib.ref.openZotero')")
       && /openExternal\('note', st\.id, zoteroSourced \? undefined : \{ defaultApp: true \}\)/.test(footSrc)
       && /zoteroSourced/.test(footSrc))
   // 点「材料」标题回到 ② 右栏材料池
@@ -3828,13 +3838,13 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
       && /insertRichEditorPlainText\(handle, plain, pos\)/.test(uSrc))
   check('拖入正文有落点光标 + 「插入笔记全文 · N 字」等提示 + 插入后 toast / 高亮',
     /installMaterialDropTarget\(host, handle, \{[\s\S]*?payloadOf: materialDropPayload[\s\S]*?hintOf: materialDropHint/.test(uSrc)
-      && /插入笔记全文 · \$\{len\} 字/.test(uSrc)
-      && /if \(dm\.kind === 'annotation'\) return '插入批注引用'/.test(uSrc)
-      && /插入对话记录 · \$\{len\} 字/.test(uSrc)
-      && /已插入笔记全文（\$\{plain\.length\} 字）· ⌘Z 可撤销/.test(uSrc)
+      && /tr\('editor\.insertNoteFullWords', \{ n: len \}\)/.test(uSrc)
+      && /if \(dm\.kind === 'annotation'\) return tr\('board\.insertAnnotationCitation'\)/.test(uSrc)
+      && /tr\('editor\.insertChatRecordWords', \{ n: len \}\)/.test(uSrc)
+      && /tr\('editor\.insertedNoteFullCursor', \{ n: plain\.length \}\)/.test(uSrc)
       && /insertRichEditorMarker\(handle, 'anno_ref', attrs, pos\)/.test(uSrc)
-      && /已插入批注引用（\$\{attrs\.label \|\| '批注'\}）· ⌘Z 可撤销/.test(uSrc)
-      && /已插入对话记录 · ⌘Z 可撤销/.test(uSrc))
+      && /tr\('lib\.material\.annotationCitationInsertedZUndo', \{ label: \(attrs\.label \|\| tr\('lib\.material\.annotations'\)\) \}\)/.test(uSrc)
+      && /tr\('editor\.chatRecordInsertedZUndo'\)/.test(uSrc))
   check('编辑框拖拽落点样式与提示气泡样式齐全（含常驻呼吸落点线），提示气泡不再继承旧全屏 dropzone 的 inset:0',
     /\.wd-drop-hint\s*\{[^}]*display:\s*none[^}]*inset:\s*auto/.test(css)
       && /\.wd-drop-caret::before\s*\{/.test(css) && /wd-drop-breathe/.test(css)
@@ -3894,7 +3904,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     check('隐藏落点后光标与气泡一起移除', !doc.body.querySelector('.wd-drop-hint') && !doc.body.querySelector('.wd-drop-caret'))
   }
   check('笔记插入正文统一为「笔记全文」：阅读区按钮 / 详情按钮不再叫「插入摘录」，且不截断 200 字',
-    !/插入摘录/.test(peekSrc) && /插入笔记全文/.test(peekSrc) && /插入笔记全文/.test(readClientFile('19g-render-lib-detail.js'))
+    !/插入摘录/.test(peekSrc) && /插入笔记全文/.test(peekSrc) && readClientFile('19g2-render-lib-detail.js').includes('lib.material.insertFullNote')
       && !/\.slice\(0, 200\)/.test(peekSrc))
 }
 
@@ -4182,19 +4192,19 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
       && /aria-expanded="true"/.test(richCss)
       && !/\.wd-rich-split/.test(richCss))
   check('插入菜单按表 → 图 → 公式排序且不再有单独题注插入代码',
-    /label: '表'[\s\S]*label: '图'[\s\S]*heading: '公式'/.test(toolsSrc)
+    /label: tr\('rich\.table'\)[\s\S]*label: tr\('rich\.figure'\)[\s\S]*heading: tr\('rich\.formula'\)/.test(toolsSrc)
       && !/仅插入图题占位|插入表题|insertRichFigureAtTarget|insertRichTableCaptionAtTarget/.test(toolsSrc))
   check('光标在表格内时插入图标进入上下文并追加当前表格操作',
     /insertBtn\.classList\.toggle\('on', inTable\)/.test(toolsSrc)
       && /insertBtn\.setAttribute\('data-rich-context', inTable \? 'table' : 'insert'\)/.test(toolsSrc)
-      && /heading: '当前表格'/.test(toolsSrc)
+      && /heading: tr\('rich\.currentTable'\)/.test(toolsSrc)
       && /richTableOpItems\(target\)/.test(toolsSrc))
   check('查找 / 清除格式 / 链接 / 修订历史收进 ⋯ 菜单（查找条仍可再次点击切换关闭）；插入 / 引用菜单仍带展开状态',
     /const runFind = \(\) => \{[\s\S]*?openCurrentEditorFindBar\(cur\.handle, true\)/.test(toolsSrc)
       && /const toggle = \(\) => \{[\s\S]*?if \(st\.open\)[\s\S]*?close\(\)/.test(toolsSrc)
-      && /label: '查找 \/ 替换…'/.test(toolsSrc)
-      && /label: '清除格式'/.test(toolsSrc)
-      && /label: '本章修订历史…'/.test(toolsSrc)
+      && /label: tr\('rich\.findReplace'\)/.test(toolsSrc)
+      && /label: tr\('editor\.clearFormatting'\)/.test(toolsSrc)
+      && /label: tr\('rich\.sectionRevisionHistory2'\)/.test(toolsSrc)
       && !/let searchBtn|searchBtn\.setAttribute/.test(toolsSrc)
       && /moreBtn\.setAttribute\('data-rich-action', 'more'\)/.test(toolsSrc)
       && /moreBtn\.setAttribute\('aria-haspopup', 'menu'\)/.test(toolsSrc)
@@ -4506,7 +4516,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
       && /function syncNoteZoteroInline/.test(detailSrc) && /ed\.setNoteZotero\(data\)/.test(detailSrc)
       && /planZoteroNoteInline\(ed\.getDoc\(\), data\)/.test(detailSrc)
       && /kind: 'url', id: im\.url, label/.test(detailSrc)
-      && /在 Zotero 中打开这条笔记/.test(detailSrc)
+      && detailSrc.includes('lib.detail.openThisNoteZotero')
       && /if \(!inline && shotsHost && \(data\.images \|\| \[\]\)\.length\) paintNoteShots\(shotsHost, data, note\)/.test(detailSrc))
   check('P8 清单摘要降噪源码：notePreviewPlain 剥离 [图片批注] / 引文括号 / Referred in，纯截图笔记兜底「Zotero 截图 ×N」',
     /function notePreviewPlain/.test(notesActionSrc) && /\[图片批注/.test(notesActionSrc) && /Referred in/.test(notesActionSrc)
@@ -5258,10 +5268,10 @@ function cardsBeforeProjects(home) {
   const matSrc = readClientFile('19d-render-materials.js')
   const bodySrc = readClientFile('19r-body-flow.js')
   check('P13 章节右栏页签：只保留 大纲规划 / 文献批注 / 正文注释，不再有本节参考 / 独立文献 / 对话页签',
-    /tabBtn\('plan', '大纲规划'/.test(matSrc) && /tabBtn\('comments', '正文注释'/.test(matSrc) && /tabBtn\('lit', '文献批注'/.test(matSrc)
+    /tabBtn\('plan', tr\('lib.material.tabPlan'\)/.test(matSrc) && /tabBtn\('comments', tr\('lib.material.tabBodyNotes'\)/.test(matSrc) && /tabBtn\('lit', tr\('lib.material.tabRefAnno'\)/.test(matSrc)
       && !/tabBtn\('mats'/.test(matSrc) && !/tabBtn\('chats'/.test(matSrc) && !/tabBtn\('refs'/.test(matSrc) && !matSrc.includes('matTab === \'refs\'') && !matSrc.includes('本章节参考'))
   check('P13 全稿右栏页签：只保留 注释 / 引用，不再有「对话」页签，规范检查与文献页签已迁出',
-    /btn\('comments', '注释'/.test(bodySrc) && /btn\('cites', '引用'/.test(bodySrc) && !/btn\('chats'/.test(bodySrc)
+    /btn\('comments', tr\('editor\.notes'\)/.test(bodySrc) && /btn\('cites', tr\('lib\.material\.citations'\)/.test(bodySrc) && !/btn\('chats'/.test(bodySrc)
       && !/btn\('refs'/.test(bodySrc) && !/btn\('checks'/.test(bodySrc))
   const actMatSrc = readClientFile('14-actions-materials.js')
   const chRichSrc = readClientFile('19u1-rich-chapter.js')
@@ -6864,8 +6874,8 @@ function cardsBeforeProjects(home) {
     const wsSrc13 = readClientFile('19z-ai-workspace.js')
     const orgSrc13 = readClientFile('19n-organize-board.js')
     check('#13 助手任务仍保留「检查大纲」「AI 规划」（唯一 AI 入口），服务端接口保留给助手任务',
-      /id: 'outline', label: '检查大纲'/.test(wsSrc13)
-        && /id: 'plan', label: 'AI 规划'/.test(wsSrc13)
+      /id: 'outline', label: tr\('awsp\.checkOutline'\)/.test(wsSrc13)
+        && /id: 'plan', label: tr\('awsp\.aiPlan'\)/.test(wsSrc13)
         && /assistantV2RunReport\('outline'\)/.test(wsSrc13)
         && /assistantV2RunPlan\(\)/.test(wsSrc13)
         && /buildOutlineAuditPrompt/.test(fs.readFileSync(path.join(root, 'src/prompts-planning.js'), 'utf8')))
@@ -7555,13 +7565,13 @@ function cardsBeforeProjects(home) {
   const richCss2 = readClientFile('01d-styles-paper-rich.js')
   check('完整稿件导入：弹窗、文件 / 粘贴两种输入、追加 / 替换两种方式与自动备份说明齐全',
     /function openImportManuscriptModal\(/.test(impSrc) && /\/manuscript\/import/.test(impSrc)
-      && /导入完整稿件（Word \/ Markdown）/.test(impSrc) && /dataBase64/.test(impSrc) && /\.md,\.markdown,\.docx/.test(impSrc)
-      && /追加到现有大纲末尾/.test(impSrc) && /替换现有大纲（自动备份）/.test(impSrc)
+      && /outline\.importFullManuscriptWordMarkdown/.test(impSrc) && /dataBase64/.test(impSrc) && /\.md,\.markdown,\.docx/.test(impSrc)
+      && /outline\.appendEndExistingOutline/.test(impSrc) && /outline\.replaceExistingOutlineAutomaticBackup/.test(impSrc)
       && /baseRevision/.test(impSrc) && /textarea/.test(impSrc) && /toast\(/.test(impSrc))
-  check('大纲菜单与命令面板接入完整稿件导入', /openImportManuscriptModal/.test(outlineSrc) && /导入完整稿件（Word \/ Markdown）/.test(outlineSrc) && /import-manuscript/.test(quickSrc))
+  check('大纲菜单与命令面板接入完整稿件导入', /openImportManuscriptModal/.test(outlineSrc) && /outline\.importFullManuscriptWordMarkdown/.test(outlineSrc) && /import-manuscript/.test(quickSrc))
   check('DOCX 排版模板：导出弹窗三套模板、自动目录与页脚页码勾选、layout 透传导出接口',
-    /Word 排版模板/.test(expSrc) && /docxTemplate/.test(expSrc) && /docxToc/.test(expSrc) && /docxPageNumbers/.test(expSrc)
-      && /自动目录/.test(expSrc) && /页脚页码/.test(expSrc) && /template: docxTemplate/.test(expSrc)
+    /tr\('export\.wordLayoutTemplateLegacy'\)/.test(expSrc) && /docxTemplate/.test(expSrc) && /docxToc/.test(expSrc) && /docxPageNumbers/.test(expSrc)
+      && /tr\('export\.autoTOCUpdateFieldsWord'\)/.test(expSrc) && /tr\('settings\.label36'\)/.test(expSrc) && /template: docxTemplate/.test(expSrc)
 )
   check('导出客户端：runExport / requestExport 透传 layout 到 DOCX 导出', /layout/.test(expSrc) && /format === 'docx'/.test(expSrc))
   check('本机文字体检：右栏区块、结果弹窗、统一用词弹窗与保存后自动重跑',
@@ -7602,7 +7612,7 @@ function cardsBeforeProjects(home) {
     /getAuditCache/.test(storeSrc) && /saveAuditCache/.test(storeSrc) && /audit-cache\.json/.test(storeSrc)
       && /auditPromptKey/.test(manuscriptAuditSrc) && /reused/.test(manuscriptAuditSrc) && /deferredChapterIds/.test(manuscriptAuditSrc) && /hasMore/.test(manuscriptAuditSrc) && /saveAuditCache/.test(manuscriptAuditSrc))
   check('#8 统稿弹窗显示缓存 / 待下次章数，并支持「继续扫描」',
-    /cacheInfo/.test(aiP1) && /复用缓存/.test(aiP1) && /待下次/.test(aiP1) && /wd-ms-continue/.test(aiP1) && /msDeferred/.test(aiP1) && /executeManuscriptAudit/.test(aiP1))
+    /ai\.cacheInfoParen/.test(aiP1) && /ai\.cacheDeferredParen/.test(aiP1) && /wd-ms-continue/.test(aiP1) && /msDeferred/.test(aiP1) && /executeManuscriptAudit/.test(aiP1))
   check('#6 写作统计：共享模块、store 增量记录、GET /projects/:id/stats、列表 / 详情返回 todayWords & streakDays',
     /recordWritingDelta/.test(statsShared) && /summarizeWritingStats/.test(statsShared) && /WRITING_SLOTS/.test(statsShared)
       && /writing-stats\.json/.test(storeSrc) && /recordWritingDelta/.test(storeSrc) && /getWritingStats/.test(storeSrc)
@@ -8291,7 +8301,7 @@ function cardsBeforeProjects(home) {
 
   // 素材列表类型筛选含「AI 对话」
   const libSrcForAi = readClientFile('19e-render-library.js')
-  check('第三批 #16：笔记类型定义与筛选新增 对话摘录（ai-chat，独立于本地笔记；B3 改名）', /\['ai-chat', '对话摘录'\]/.test(libSrcForAi) && /if \(n\.kind === 'ai-chat'\) return 'ai-chat'/.test(libSrcForAi) && /k === 'ai-chat'/.test(libSrcForAi), '')
+  check('第三批 #16：笔记类型定义与筛选新增 对话摘录（ai-chat，独立于本地笔记；B3 改名）', /\['ai-chat', 'lib\.noteSource\./.test(libSrcForAi) && /if \(n\.kind === 'ai-chat'\) return 'ai-chat'/.test(libSrcForAi) && /k === 'ai-chat'/.test(libSrcForAi), '')
 
   /* ── 批次二：AI 对话历史恢复与清空确认 ── */
   {
@@ -8375,15 +8385,15 @@ function cardsBeforeProjects(home) {
 {
   const aiTasksSrc = readClientFile('19y-ai-tasks.js')
   const css1d = readClientFile('01d-styles-paper-rich.js')
-  const settingsSrc = readClientFile('18b-settings.js')
+  const settingsSrc = readClientFile('18b-settings.js') + '\n' + readClientFile('18b2-settings.js')
   check('第七轮：AI 任务记录入口（命令面板 / 设置 → AI 辅助）与弹窗实现存在',
     client.quickJumpEntries('ai 任务 记录').some(it => it.id === 'ai-tasks')
       && /aiOpenTasks/.test(settingsSrc)
-      && /function openAiTasksModal/.test(aiTasksSrc) && /提示词/.test(aiTasksSrc) && /清空记录/.test(aiTasksSrc),
+      && /function openAiTasksModal/.test(aiTasksSrc) && aiTasksSrc.includes('aichat.promptCharsLabel') && aiTasksSrc.includes("tr('aichat.clearLog')"),
     client.quickJumpEntries('ai 任务 记录').map(x => x.id))
   check('第七轮：AI 任务记录样式走令牌（--wd-fs / --wd-s / --wd-bg1）', /\.wd-aitasks/.test(css1d) && /\.wd-aitask/.test(css1d) && /var\(--wd-fs-lead\)|var\(--wd-fs-pane\)/.test(css1d))
   check('第七轮：Zotero 增量检查提示（文献 toast 与批注检查弹窗）', /r\.incremental/.test(readClientFile('12-actions-refs.js')) && /d\.incremental/.test(readClientFile('19p-zotero-sync.js')))
-  check('第七轮：Git 设置页签有从 GitHub 覆盖恢复入口与确认框', /gitRestoreBtn/.test(settingsSrc) && /git\/restore/.test(settingsSrc) && /confirmTypedDialog/.test(settingsSrc) && /覆盖恢复/.test(settingsSrc))
+  check('第七轮：Git 设置页签有从 GitHub 覆盖恢复入口与确认框', /gitRestoreBtn/.test(settingsSrc) && /git\/restore/.test(settingsSrc) && /confirmTypedDialog/.test(settingsSrc) && settingsSrc.includes('settings.overwriteRestorePhrase'))
   const gitback = ['git-backup.js', 'git-backup-ops.js', 'git-backup-common.js']
     .map(f => fs.readFileSync(path.join(dir, '..', f), 'utf8')).join('\n')
   check('第七轮：Git 覆盖恢复服务先备份再换目录，且校验符号链接', /restoreFromRemote/.test(gitback) && /pre-restore-git/.test(gitback) && /isSymbolicLink/.test(gitback))
@@ -9047,7 +9057,7 @@ function cardsBeforeProjects(home) {
   const src19u1 = readClientFile('19u1-rich-chapter.js')
   const src19a = readClientFile('19a-render-shell.js')
   check('B1：④ 全稿右栏只留 注释 / 引用（不再有「对话」页签与 buildWritingChatsBody），偏好白名单允许 cites / comments',
-    /btn\('comments',\s*'注释'/.test(src19r) && /btn\('cites',\s*'引用'/.test(src19r)
+    /btn\('comments',\s*tr\('editor\.notes'\)/.test(src19r) && /btn\('cites',\s*tr\('lib\.material\.citations'\)/.test(src19r)
       && !/btn\('chats'/.test(src19r) && !/buildWritingChatsBody/.test(src19r)
       && /'cites'/.test(src19a) && /'comments'/.test(src19a))
   check('B1：正文对话链接（chat_ref）点击 → writingOpenChatRef 走 openDetailInBoard（③ 就地开在右栏，④ 切到 ② 右栏对话池）',
@@ -9618,7 +9628,7 @@ function cardsBeforeProjects(home) {
       !src19na.includes("label: '写作设定'") && !src19na.includes('wd-plan-setting') && !src19na.includes('boardPlanCloseSettingsPopover') && !src19na.includes('toggleBoardPlanSettingsPopover')
         && !readClientFile('19n-organize-board.js').includes('boardPlanMetaDetails') && !readClientFile('19n-organize-board.js').includes('bindTargetWordsInput')
         && !readClientFile('19na2-board-plan-rich.js').includes('boardPlanMetaDetails')
-        && !readClientFile('19q-ai-writing.js').includes('写作设定') && readClientFile('19q-ai-writing.js').includes('未设目标字数，默认约 600 字。'))
+        && !readClientFile('19q-ai-writing.js').includes('写作设定') && readClientFile('19q-ai-writing.js').includes('aiw.noTargetSetAboutWords') && fs.readFileSync(path.join(root, 'src/locales/zh-aiw.js'), 'utf8').includes('未设目标字数，默认约 600 字。'))
     const cssToolSrc = readClientFile('01d-styles-paper-rich.js')
     check('③ 章节顶栏自适应静态：中栏变窄时收紧间距并把 AI 写作 / 版本提交收成图标，把宽度让给格式工具条',
       /@container \(max-width: 900px\)[\s\S]*\.wd-chapter-actions \.wd-doc-toolbar-tools/.test(cssToolSrc)
@@ -11290,9 +11300,9 @@ function cardsBeforeProjects(home) {
   const bodySrcNow = readClientFile('19r-body-flow.js')
   const awSrc = readClientFile('19z-ai-workspace.js')
   check('「AI 统稿」改名「AI 审读」：④ 顶栏按钮、弹窗标题、助手任务清单与流程提示同步为审读口径',
-    richSrc.includes("'AI 审读'") && richSrc.includes('AI 审读 · 全稿（只读）') && !/统稿检查失败/.test(richSrc)
-      && bodySrcNow.includes('再使用 AI 审读') && bodySrcNow.includes('还没有正文可以审读')
-      && awSrc.includes("label: 'AI 审读'") && awSrc.includes('全稿审读 · ') && !/还没有正文可以统稿/.test(awSrc),
+    richSrc.includes("tr('ai.aiReview')") && richSrc.includes("tr('ai.aiReviewWholeManuscriptRead')") && fs.readFileSync(path.join(root, 'src/locales/zh-ai.js'), 'utf8').includes('AI 审读 · 全稿（只读）') && !/统稿检查失败/.test(richSrc)
+      && bodySrcNow.includes('noSectionsYetCreateSections') && bodySrcNow.includes('noBodyReviewYetWrite')
+      && awSrc.includes("label: tr('ai.aiReview')") && fs.readFileSync(path.join(root, 'src/shared/assistant-prompts.js'), 'utf8').includes('全稿审读 · ') && !/还没有正文可以统稿/.test(awSrc),
     '审读文案同步')
 
   // 恢复项目数据，避免影响其它断言
@@ -11330,10 +11340,10 @@ function cardsBeforeProjects(home) {
   const ai1Src = readClientFile('15a-actions-ai-p1.js')
   const histSrc = readClientFile('19f-render-history.js')
   check('#6 顶栏第四步统一为「全稿」：流程名为全稿，AI 审读标题「全稿（只读）」、导出范围「全稿」、空态提示「全稿」',
-    navSrc.includes("{ key: 'body', no: '4', label: '全稿'") && navSrc.includes('素材 → 大纲 → 章节 → 全稿')
-      && ai1Src.includes("'AI 审读 · 全稿（只读）'") && ai1Src.includes('只读通读全稿')
-      && exportSrc.includes("['all', '全稿']") && exportSrc.includes('全稿导出')
-      && histSrc.includes('点「版本提交」保存整书版本')
+    navSrc.includes("{ key: 'body', no: '4', labelKey: 'nav.stepBody'") && fs.readFileSync(path.join(root, 'src/locales/zh-core.js'), 'utf8').includes('素材 → 大纲 → 章节 → 全稿')
+      && ai1Src.includes("tr('ai.aiReviewWholeManuscriptRead')") && ai1Src.includes("tr('ai.readOnlyPassOverManuscript')")
+      && exportSrc.includes("['all', tr('nav.stepBody')]") && exportSrc.includes("tr('export.scopeFullExport')")
+      && histSrc.includes("tr('version.afterWritingClickCommitVersion')")
       && readClientFile('20b-shortcuts.js').includes('① 素材 / ② 大纲 / ③ 章节 / ④ 全稿')
       && readClientFile('19ze-library-chats.js').includes("['full', '全稿']"),
     '全稿统称')
@@ -11485,7 +11495,7 @@ function cardsBeforeProjects(home) {
   const boardSrcB2 = [readClientFile('19n0-organize-board.js'), readClientFile('19n1-organize-board.js'), readClientFile('19n-organize-board.js')].join('\n')
   const shellSrcB2 = readClientFile('19a-render-shell.js')
   check('批次10 ② 大纲右栏单池：栏头「素材」+ 类型切换 我的笔记 / 文献批注 / AI 对话（窄屏短标签），不再用顶层页签；旧顶层层页签与「体检 / 本章」已移除',
-    /wd-board-typeseg/.test(boardSrcB2) && /title: '素材'/.test(boardSrcB2) && /kindBtn\('notes', '我的笔记', '笔记'/.test(boardSrcB2) && /kindBtn\('annos', '文献批注', '文献'/.test(boardSrcB2) && /kindBtn\('chats', 'AI 对话', '对话'/.test(boardSrcB2)
+    /wd-board-typeseg/.test(boardSrcB2) && /title: tr\('nav\.stepMaterials'\)/.test(boardSrcB2) && /kindBtn\('notes', tr\('lib\.library\.tabMyNotes'\), tr\('board\.notesShort'\)/.test(boardSrcB2) && /kindBtn\('annos', tr\('lib\.material\.tabRefAnno'\), tr\('board\.refsShort'\)/.test(boardSrcB2) && /kindBtn\('chats', tr\('lib\.library\.tabAiChats'\), tr\('board\.chatsShort'\)/.test(boardSrcB2)
       && !/assistantPackButton|function assistantOpenSectionPack/.test(readClientFile('19n1-organize-board.js'))
       && !/wd-board-tabs/.test(boardSrcB2) && !/function boardRightTabKey/.test(boardSrcB2)
       && !/function buildOutlineHealth|function renderBoardChecks|function renderBoardChapter|wd-board-health|wd-board-chapter/.test(boardSrcB2))
@@ -11575,7 +11585,7 @@ function cardsBeforeProjects(home) {
   const enHome = client.renderHome()
   const enHomeCard = enHome.querySelector('[data-writing-calendar]')
   check('英文首页：标题 / 新建按钮 / 写作记录卡 / 色阶图例 / 项目操作均为英文，且无中文残留',
-    textOf(enHome).includes('Writing Projects') && textOf(enHome).includes('New writing project') &&
+    textOf(enHome).includes('Writing Projects') && textOf(enHome).includes('New project') &&
       !!enHomeCard && textOf(enHomeCard).includes('Writing log') && textOf(enHomeCard).includes('420 words written this year') &&
       textOf(enHomeCard).includes('All projects (420 words)') && textOf(enHomeCard).includes('Less') && textOf(enHomeCard).includes('More') &&
       !/[\u4e00-\u9fff]/.test(textOf(enHomeCard)),
@@ -11599,13 +11609,25 @@ function cardsBeforeProjects(home) {
       textOf(smEn.querySelector('.wd-set-status')).includes('All changes are saved automatically'),
     smEn ? textOf(smEn).slice(0, 220) : 'no modal')
   const langOptsEn = langSelEn ? [...langSelEn.querySelectorAll('option')] : []
-  check('设置 → 外观 第一行：界面语言选择器（zh-CN / en），位于纸面主题之前',
-    !!langSelEn && langSelEn.value === 'en' && langOptsEn.length === 2 &&
-      langOptsEn.map(o => o.value).join(',') === 'zh-CN,en' &&
-      textOf(langOptsEn[0]) === '简体中文' && textOf(langOptsEn[1]) === 'English' &&
+  check('设置 → 外观 第一行：界面语言三档选择器（auto / zh-CN / en），位于纸面主题之前',
+    !!langSelEn && langSelEn.value === 'en' && langOptsEn.length === 3 &&
+      langOptsEn.map(o => o.value).join(',') === 'auto,zh-CN,en' &&
+      textOf(langOptsEn[0]) === 'Follow DSH language' && textOf(langOptsEn[1]) === '简体中文' && textOf(langOptsEn[2]) === 'English' &&
       !!firstRowEn && [...smEn.querySelectorAll('[data-setting-key]')][0] === firstRowEn &&
       textOf(firstRowEn).includes('Interface language'),
     { hasSel: !!langSelEn, value: langSelEn && langSelEn.value, optVals: langOptsEn.map(o => o.value), optTexts: langOptsEn.map(o => textOf(o)), hasRow: !!firstRowEn, rowText: firstRowEn && textOf(firstRowEn), firstKeyIsLang: !!firstRowEn && [...smEn.querySelectorAll('[data-setting-key]')][0] === firstRowEn })
+
+  // 英文设置搜索：关键词检索出英文结果（不依赖 applyI18nDom 补翻）
+  const searchEn = smEn && smEn.querySelector('[data-settings-search]')
+  if (searchEn) { searchEn.value = 'shortcut'; fire(searchEn, 'input', { target: searchEn }) }
+  await sleep(40)
+  const smSearchEn = [...doc.body.querySelectorAll('.wd-modal')].pop()
+  const resEn = smSearchEn ? Array.from(smSearchEn.querySelectorAll('.wd-set-result')) : []
+  check('英文设置搜索：输入 shortcut 出英文结果，标题与所属面板无中文残留',
+    resEn.length > 0 && resEn.every(b => !/[\u4e00-\u9fff]/.test(textOf(b))),
+    resEn.slice(0, 5).map(textOf))
+  if (searchEn) { searchEn.value = ''; fire(searchEn, 'input', { target: searchEn }) }
+  await sleep(20)
 
   // 在设置里切回中文：保存 + 重开面板恢复中文
   if (langSelEn) { langSelEn.value = 'zh-CN'; fire(langSelEn, 'change', { target: langSelEn }) }
@@ -11649,9 +11671,79 @@ function cardsBeforeProjects(home) {
     { g: nGoal.nodeValue, i: nImport.nodeValue, c: nComment.nodeValue, h: nHealth.nodeValue, dyn: nDyn.nodeValue, m: bMerge.attrs.title })
   client.setLocale('zh-CN')
 
+  // 试点域不依赖根节点 applyI18nDom：直接 renderHome / openNewProjectModal / openProjectTitleModal / deleteProjectFlow 也是英文
+  client.setUiLanguage('en')
+  const directHome = client.renderHome()
+  const directCard = directHome.querySelector('.wd-proj-card') || directHome.querySelector('[data-project-card]')
+  const directCardText = directCard ? textOf(directCard) : textOf(directHome)
+  check('英文试点：不经根 applyI18nDom 直接渲染首页，项目卡节数/字数/文献数与菜单无中文残留（项目名除外）',
+    directCardText.includes('sections') && directCardText.includes('words') && directCardText.includes('25') && !/[\u4e00-\u9fff]/.test(directCardText.replace(/Proj/g, '')),
+    directCardText.slice(0, 200))
+
+  client.openNewProjectModal()
+  const npModal = doc.body.querySelector('.wd-modal')
+  const npText = npModal ? textOf(npModal) : ''
+  check('英文试点：新建项目弹窗直接渲染英文（标题 / 创建项目 / 字段 / 单选项 / 按钮）且无中文残留',
+    !!npModal && npText.includes('New project') && npText.includes('Create project') && npText.includes('Title') && !/[\u4e00-\u9fff]/.test(npText),
+    npText.slice(0, 200))
+  try { client.closeModal(true) } catch { /* ignore */ }
+
+  const prevProjForTitle = S.data.project
+  S.data.project = { id: 'p1', name: 'Proj', subtitle: '' }
+  client.openProjectTitleModal()
+  const tModalEn = doc.body.querySelector('.wd-modal')
+  const tTextEn = tModalEn ? textOf(tModalEn) : ''
+  check('英文试点：编辑题名弹窗与空标题校验提示直接为英文',
+    !!tModalEn && tTextEn.includes('Edit title') && tTextEn.includes('Save title') && !/[\u4e00-\u9fff]/.test(tTextEn.replace('Proj', '')),
+    tTextEn.slice(0, 200))
+  try { client.closeModal(true) } catch { /* ignore */ }
+
+  const delFlowP = client.deleteProjectFlow({ id: 'p_demo_del', name: 'DemoProj', chapterCount: 1, noteCount: 2, refCount: 3 }, { current: false })
+  await sleep(10)
+  const delModal = [...doc.body.querySelectorAll('.wd-modal')].pop()
+  const delText = delModal ? textOf(delModal) : ''
+  check('英文试点：删除项目确认弹窗用完整英文模板与 ICU 单复数（1 section / 2 notes / 3 references）',
+    !!delModal && delText.includes('Move project "DemoProj" to Trash?') && delText.includes('1 section') && delText.includes('2 notes') && delText.includes('3 references') &&
+      !/[\u4e00-\u9fff]/.test(delText),
+    delText)
+  if (delModal) { const cancelB = [...delModal.querySelectorAll('button')].find(b => textOf(b).includes('Cancel')); if (cancelB) cancelB.click() }
+  await delFlowP
+  S.data.project = prevProjForTitle
+
+  // 宿主语言桥：真实 apply(ctx) 订阅 ctx.locale——uiLanguage='auto' 跟随 mock 宿主语言切换；显式覆盖不改宿主
+  let hostActive = 'zh'
+  const hostListeners = new Set()
+  let hostSetLocaleCalls = 0
+  const mockLocaleSvc = {
+    getSnapshot: () => ({ active: hostActive, locales: ['zh', 'en'], revision: 1 }),
+    subscribe: fn => { hostListeners.add(fn); return () => hostListeners.delete(fn) },
+    register: () => () => {},
+    setLocale: () => { hostSetLocaleCalls++ },
+  }
+  const effectCleanups = []
+  const mockCtx = {
+    locale: mockLocaleSvc,
+    slots: { inject() {} },
+    effect: (fn, label) => { if (label === 'writing-desk: host locale') effectCleanups.push(fn()) },
+  }
+  client.apply(mockCtx)
+  client.setUiLanguage('auto')
+  const autoFollowedZh = client.getLocale() === 'zh-CN' && client.appPref('uiLanguage', 'auto') === 'auto'
+  hostActive = 'en'; for (const fn of [...hostListeners]) fn()
+  const autoFollowedEn = client.getLocale() === 'en' && client.appPref('uiLanguage', 'auto') === 'auto'
+  client.setUiLanguage('zh-CN')
+  hostActive = 'en'; for (const fn of [...hostListeners]) fn()
+  const explicitKeptZh = client.getLocale() === 'zh-CN' && client.appPref('uiLanguage', 'zh-CN') === 'zh-CN'
+  for (const c of effectCleanups.splice(0)) { try { if (typeof c === 'function') c() } catch { /* ignore */ } }
+  client.setUiLanguage('auto')
+  const afterDisposeFallback = client.getLocale() === 'en' && hostListeners.size === 0
+  check('多语言联动：apply 订阅宿主 locale 后 auto 跟随宿主 active（zh→zh-CN，en→en），显式 zh-CN 覆盖不被冲掉，dispose 后不再监听且不写宿主偏好',
+    autoFollowedZh && autoFollowedEn && explicitKeptZh && afterDisposeFallback && hostSetLocaleCalls === 0,
+    { autoFollowedZh, autoFollowedEn, explicitKeptZh, afterDisposeFallback, listenersLeft: hostListeners.size, hostSetLocaleCalls })
+
   // 恢复
   S.cache.writingActivity = saveActH; S.data.projects = saveProjH; S.data.health = saveHealthH; S.transient.healthPending = savePendingH; S.transient.backupHealthDismissed = saveDisH
-  client.saveAppPrefs({ uiLanguage: oldLang === 'en' ? 'en' : 'zh-CN' })
+  client.saveAppPrefs({ uiLanguage: oldLang === 'en' ? 'en' : oldLang === 'auto' ? 'auto' : 'zh-CN' })
   client.setLocale(oldLang === 'en' ? 'en' : 'zh-CN')
 }
 
@@ -11668,7 +11760,7 @@ function cardsBeforeProjects(home) {
   const toolsSrcB1 = readClientFile('19ub-rich-tools.js')
   check('#14 表格上下文按钮带文案（不再空白）+ 删行 / 删列常驻工具条，更多菜单去掉重复项',
     /h\('button', \{ class: 'wd-table-ctx-btn'[^\n]*\}, tex\)/.test(toolsSrcB1)
-      && toolsSrcB1.includes("ctxBtn('删行'") && toolsSrcB1.includes("ctxBtn('删列'")
+      && toolsSrcB1.includes("ctxBtn(tr('rich.deleteRow'") && toolsSrcB1.includes("ctxBtn(tr('rich.deleteColumn'")
       && toolsSrcB1.includes("'del-row'") && toolsSrcB1.includes("'del-col'")
       && !toolsSrcB1.includes("{ label: '下方插入行'") && !toolsSrcB1.includes("{ label: '右侧插入列'") && !toolsSrcB1.includes("{ label: '删除当前行'") && !toolsSrcB1.includes("{ label: '删除当前列'"))
   const detailSrcB1 = readClientFile('19g-render-lib-detail.js')
@@ -11743,7 +11835,7 @@ function cardsBeforeProjects(home) {
       && !/\.wd-comment-card\.memo/.test(panelCssB2) && !/\.wd-comment-export/.test(panelCssB2)
       && /\.wd-comment-badge \{[^}]*background: transparent; color: var\(--wd-text3\);/.test(panelCssB2)
       && /\.wd-comment-quote \{[^}]*border-left: 2px solid var\(--wd-border-soft\);/.test(panelCssB2)
-      && commentsSrcB2.includes('tr(\'注 {n}\', { n: badge })')
+      && commentsSrcB2.includes("tr('review.note', { n: badge })")
       && /\.wd-rich-chapter-mount \.wd-rich-pm \.wd-rd-comment \{[^}]*color: var\(--wd-text2\); background: transparent;/.test(richCssB2)
       && !/\.wd-rich-chapter-mount \.wd-rich-pm \.wd-rd-comment \{[^}]*--wd-comment/.test(richCssB2))
 
@@ -11848,13 +11940,13 @@ function cardsBeforeProjects(home) {
       && /installEditorFindBar\(wrapEl, mountEl, \(\) => liveHandle/.test(readClientFile('19u-rich-chapter.js')))
 
   check('批次 9 大纲工具条复用 buildRichCommandToolbar（planMode）：只换插入区为「笔记」，其余结构 / 菜单 / 样式与章节全稿一致',
-    /function buildRichPlanToolbar\(target, paintRef\) \{\s*(?:const tb = )?buildRichCommandToolbar\(target, paintRef, 'wd-plan-rich-toolbar', '规划格式工具', \{\s*planMode: true,\s*findDesc: '在当前规划里查找、替换（⌘F）',/.test(planSrcB9)
+    /function buildRichPlanToolbar\(target, paintRef\) \{\s*(?:const tb = )?buildRichCommandToolbar\(target, paintRef, 'wd-plan-rich-toolbar', tr\('board\.planFormattingToolbar'\), \{\s*planMode: true,\s*findDesc: tr\('board\.findReplaceThisPlanF'\),/.test(planSrcB9)
       && !/wd-rich-group-format/.test(planSrcB9)
       && /const planMode = !!o\.planMode/.test(toolsSrcB9)
-      && /if \(!planMode\) \{[\s\S]*?commentBtn = richToolbarButton\('注释'/.test(toolsSrcB9)
-      && /else \{\s*noteBtn = richToolbarButton\(h\('span', \{ class: 'wd-rich-note-label' \}, ic\('note', 12\), '笔记'\)/.test(toolsSrcB9)
-      && toolsSrcB9.includes("aria-label': '大纲插入'") && toolsSrcB9.includes("role: 'group', 'aria-label': '学术插入'")
-      && /desc: o\.findDesc \|\| '在当前章节里查找、替换（⌘F）'/.test(toolsSrcB9))
+      && /if \(!planMode\) \{[\s\S]*?commentBtn = richToolbarButton\(tr\('editor\.notes'\)/.test(toolsSrcB9)
+      && /else \{\s*noteBtn = richToolbarButton\(h\('span', \{ class: 'wd-rich-note-label' \}, ic\('note', 12\), tr\('lib\.import\.notes'\)\)/.test(toolsSrcB9)
+      && toolsSrcB9.includes("aria-label': tr('rich.outlineInsert')") && toolsSrcB9.includes("role: 'group', 'aria-label': tr('rich.academicInsert')")
+      && /desc: o\.findDesc \|\| tr\('rich\.findReplaceThisSectionF'\)/.test(toolsSrcB9))
 
   check('批次 9/12 大纲中栏与左右卡片等高：通高纸面卡片 + 纸卡去边框无缝 min-height + 顶栏/底栏居中同宽',
     /\.wd-org-board-rich \{[^}]*background: var\(--wd-bg\);[^}]*border: 1px solid var\(--wd-border-soft\);[^}]*border-radius: var\(--wd-r-lg\);[^}]*box-shadow: var\(--wd-shadow-paper\);[^}]*overflow: hidden;/.test(richCssB9)
@@ -11939,7 +12031,7 @@ function cardsBeforeProjects(home) {
       && /insertRichEditorBlocks\(handle, blocks, opts\.pos\)/.test(shotSrc))
   check('批次11 三个插入入口都接上：截图大图弹窗「插入到正文」/ 编辑器插入菜单「Zotero 截图…」/ 插入笔记全文与拖入正文',
     /wd-shotview-insert[\s\S]*?insertZoteroShotIntoChapter\(okShots\[idx\], note, \{ handle: richHandleForMaterial\(currentChapterForLink\(\)\) \}\)/.test(detailSrc11)
-      && /label: 'Zotero', desc: '从本章笔记的 Zotero 截图里选一张插入/.test(toolsSrc11)
+      && /label: 'Zotero', desc: tr\('rich\.pickZoteroScreenshotThisSection'\)/.test(toolsSrc11)
       && /function openZoteroShotPicker\(target\)/.test(toolsSrc11) && /insertZoteroShotAtHandle\(handle, im, g\.note\)/.test(toolsSrc11)
       && /noteDropWithZoteroShots\(handle, fullNote, plain, pos, pmDom\)/.test(uSrc11)
       && /insertNoteFullIntoChapter\(note, \{ handle: richHandleForMaterial\(ch\) \}\)/.test(peekSrc11)
@@ -13202,7 +13294,7 @@ function cardsBeforeProjects(home) {
   // 6) 富文本粘贴图片上传显式带原项目 id，返回后校验项目
   const pasteSrc88 = readClientFile('19u1-rich-chapter.js')
   check('第 88 轮：富文本粘贴图片上传固定传原项目 id，并在 await 返回后校验项目仍一致',
-    /uploadFileRaw\(file, file\.name \|\| '粘贴图片\.png', undefined, pid\)/.test(pasteSrc88)
+    /uploadFileRaw\(file, file\.name \|\| tr\('editor\.pastedImagePng'\), undefined, pid\)/.test(pasteSrc88)
       && /if \(!S\.data\.project \|\| S\.data\.project\.id !== pid\) return null/.test(pasteSrc88),
     pasteSrc88.slice(pasteSrc88.indexOf('onPasteImage'), pasteSrc88.indexOf('onPasteImage') + 700))
   const noteOpen88 = readClientFile('09-actions-notes.js')
@@ -14312,6 +14404,107 @@ function cardsBeforeProjects(home) {
   check('BE-1：迟到的项目响应被丢弃：不覆盖首页、不写回项目数据',
     selRes === false && S.data.project === null && S.ui.view === 'home' && S.transient.loadingProject === false,
     { selRes, view: S.ui.view, project: S.data.project && S.data.project.id, loading: S.transient.loadingProject })
+}
+
+/* ── 数据位置：更改位置优先弹宿主原生文件夹选择窗口，取消不弹确认框，降级手动输入 ── */
+{
+  const prevLoc = S.data.dataLocation
+  const prevProj = S.data.project
+  const picks = ['/tmp/写作台新位置', '/tmp/写作台改选位置', '']
+  client.setHostWorkspaceContext({ get: k => k === 'uiWorkspace' ? { pickDirectory: async () => picks.shift() || '' } : null })
+  S.data.dataLocation = { canChange: true, dataDir: '/Users/x/data', sourceLabel: '默认位置', available: true }
+  await client.openChangeLocationModal()
+  const cm = doc.body.querySelector('.wd-modal')
+  const pathIn = cm && cm.querySelector('[data-location-path-input]')
+  const pickBtn = cm && cm.querySelector('[data-location-pick-folder]')
+  check('数据位置：更改位置先弹原生文件夹选择并把所选路径带入确认弹窗',
+    !!pathIn && pathIn.value === '/tmp/写作台新位置' && !!pickBtn,
+    pathIn && pathIn.value)
+  if (pickBtn) pickBtn.click()
+  await sleep(5)
+  check('数据位置：确认弹窗内可再次打开原生文件夹选择并更新路径',
+    !!pathIn && pathIn.value === '/tmp/写作台改选位置', pathIn && pathIn.value)
+  client.closeModal()
+  await client.openChangeLocationModal()
+  check('数据位置：原生文件夹选择取消时不弹确认弹窗', !doc.body.querySelector('.wd-modal'))
+  client.closeModal()
+  client.setHostWorkspaceContext(null)
+  const prevBridge = globalThis.__DSH_DIRECTORY_PICKER__
+  globalThis.__DSH_DIRECTORY_PICKER__ = { pick: async () => '/tmp/桌面桥接选择' }
+  client.setHostWorkspaceContext({ get: k => k === 'uiWorkspace' ? { pickDirectory: async () => '/tmp/服务选择' } : null })
+  await client.openChangeLocationModal()
+  const bm = doc.body.querySelector('.wd-modal')
+  const bmIn = bm && bm.querySelector('[data-location-path-input]')
+  check('数据位置：桌面端原生目录桥优先于 uiWorkspace 服务并带入所选路径',
+    !!bmIn && bmIn.value === '/tmp/桌面桥接选择', bmIn && bmIn.value)
+  client.closeModal()
+  globalThis.__DSH_DIRECTORY_PICKER__ = { pick: async () => { throw new Error('desktop bridge failed') } }
+  await client.openChangeLocationModal()
+  const um = doc.body.querySelector('.wd-modal')
+  const umIn = um && um.querySelector('[data-location-path-input]')
+  check('数据位置：桌面桥接失败时回退 uiWorkspace 原生选择',
+    !!umIn && umIn.value === '/tmp/服务选择', umIn && umIn.value)
+  client.closeModal()
+  client.setHostWorkspaceContext({ get: k => k === 'uiWorkspace' ? { pickDirectory: async () => { throw new Error('service failed') } } : null })
+  S.data.dataLocation = { canChange: true, dataDir: '/Users/x/data', sourceLabel: '默认位置', available: true }
+  await client.openChangeLocationModal()
+  const em = doc.body.querySelector('.wd-modal')
+  const emIn = em && em.querySelector('[data-location-path-input]')
+  check('数据位置：原生选择器全部失败时回退手动输入弹窗而非无响应',
+    !!em && !!emIn && emIn.value === '/Users/x/data', emIn && emIn.value)
+  client.closeModal()
+  if (prevBridge === undefined) delete globalThis.__DSH_DIRECTORY_PICKER__
+  else globalThis.__DSH_DIRECTORY_PICKER__ = prevBridge
+  client.setHostWorkspaceContext(null)
+  S.data.dataLocation = { canChange: true, dataDir: '/Users/x/data', sourceLabel: '默认位置', available: true }
+  await client.openChangeLocationModal()
+  const fm = doc.body.querySelector('.wd-modal')
+  const fmIn = fm && fm.querySelector('[data-location-path-input]')
+  check('数据位置：宿主无原生选择能力时退回手动输入弹窗',
+    !!fm && !fm.querySelector('[data-location-pick-folder]') && !!fmIn && fmIn.value === '/Users/x/data')
+  client.closeModal()
+  S.data.dataLocation = prevLoc
+  S.data.project = prevProj
+}
+
+/* ── 英文本地化补漏回归：AI 写作面板 / 公共 AI 浮层挂载后已翻译，无裸中文残留 ── */
+{
+  const prevLang = client.getLocale()
+  const prevProject = S.data.project
+  const prevOutline = S.data.outline
+  S.data.project = { id: 'p1', name: '英文回归项目' }
+  S.data.outline = JSON.parse(JSON.stringify(outline))
+  client.saveAppPrefs({ uiLanguage: 'en' })
+  client.setLocale('en')
+  const targetId = S.data.outline[0].id
+  client.openAiWritingPanel({ kind: 'chapter', targetId }, null)
+  const aiw = S.transient.aiwEl
+  const aiwText = aiw ? textOf(aiw) : ''
+  const closeBtn = aiw ? aiw.querySelector('.wd-aiw-close') : null
+  check('英文本地化：AI 写作面板挂载即渲染语义英文文案（关闭钮与正文标签全英文）',
+    !!aiw && !!closeBtn && closeBtn.getAttribute('aria-label') === 'Close AI Writing' &&
+      aiwText.includes('AI Writing') && !/重写本节|润色本节|按我的要求写|章节正文|使用本节规划|未设目标字数/.test(aiwText),
+    { closeAria: closeBtn && closeBtn.getAttribute('aria-label'), text: aiwText.slice(0, 200) })
+  client.aiwClose()
+  check('英文本地化：AI 写作面板关闭后清理挂载节点', !S.transient.aiwEl)
+
+  const popAnchor = new El('button')
+  doc.body.appendChild(popAnchor)
+  const enPop = client.h('div', null, client.h('span', null, client.tr('aiw.actChapterRewrite')), client.h('span', null, client.tr('aiw.actCustomWrite')), client.h('span', null, client.tr('aiw.references', { refsTotal: 1 })))
+  client.mountAiPopover(popAnchor, enPop)
+  const bareText = textOf(enPop)
+  const popSrcText = readClientFile('19k-ai-popover.js')
+  check('英文本地化：mountAiPopover 不再依赖 applyI18nDom，语义 tr 文案全英文且无混血串',
+    bareText.includes('Rewrite section') && bareText.includes('Write to your instructions…') && !bareText.includes('重写本节') &&
+      !/\bReferences? 1 篇/.test(bareText) && !popSrcText.includes('applyI18nDom(') && !readClientFile('15a-actions-ai-p1.js').includes('applyI18nDom('),
+    bareText)
+  client.closeAiPopover()
+  popAnchor.remove()
+
+  client.saveAppPrefs({ uiLanguage: 'zh-CN' })
+  client.setLocale('zh-CN')
+  S.data.project = prevProject
+  S.data.outline = prevOutline
 }
 
 console.log(fails ? `\n${fails} 项失败 / 共 ${total} 项` : `\nclient flow ok（${total} 项）`)

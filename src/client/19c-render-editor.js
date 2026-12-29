@@ -24,7 +24,7 @@
       const row = document.querySelector('.wd-node-row.active')
       if (row) {
         const rw = row.querySelector('.wd-node-words')
-        if (rw) rw.textContent = words ? `${words} 字` : ''
+        if (rw) rw.textContent = (words ? (tr('outline.words', { words: (words) })) : '')
       }
       // 引用检查与全稿字数要扫整棵大纲：每键都算太贵，改成防抖（第 17 章：写作时每次击键不该重算全稿）
       scheduleHeavyMeta()
@@ -51,7 +51,7 @@
       const info = previewContextInfo(p)
       if (!info) return null
       return h('details', { class: 'wd-preview-context' },
-        h('summary', null, `本次参考：${info.summary}`),
+        h('summary', null, (tr('editor.referencesThisTime', { summary: (info.summary) }))),
         h('div', { class: 'wd-preview-context-list' }, (info.lines || []).map(line => h('div', { class: 'wd-preview-context-line' }, line))),
       )
     }
@@ -61,21 +61,21 @@
       if (!p) return null
       const isGen = p.kind === 'generate'
       const label = previewLabel(p)
-      const headText = p.streaming ? `${label}中：${p.chapterTitle}` : p.error ? `${label}出错：${p.chapterTitle}` : p.aborted ? `${label}已停止` : `${label}预览：${p.chapterTitle}`
+      const headText = p.streaming ? tr('editor.aiBarHeadRunning', { label, title: p.chapterTitle }) : p.error ? tr('editor.aiBarHeadError', { label, title: p.chapterTitle }) : p.aborted ? tr('editor.aiBarHeadStopped', { label }) : tr('editor.aiBarHeadPreview', { label, title: p.chapterTitle })
       const showingPrev = !!(p.showPrev && p.prev)
       const shownText = showingPrev ? p.prev.text : p.text
       // 折叠态：一行状态条（点一下展开），不占正文高度
       if (S.transient.previewMin) {
         return h('div', { class: 'wd-preview wd-preview-min' },
           h('button', {
-            class: 'wd-preview-minbar', type: 'button', title: '展开预览', 'aria-label': '展开预览',
+            class: 'wd-preview-minbar', type: 'button', title: tr('lib.material.expandPreview'), 'aria-label': tr('lib.material.expandPreview'),
             onClick: () => { S.transient.previewMin = false; refreshRegions(['center']) },
           },
             ic('spark', 13),
             h('span', { class: 't' }, `${label}${p.streaming ? '中' : ''} · ${p.chapterTitle}`),
             h('span', { class: 'grow' }),
             h('span', { class: 'wd-faint' }, previewCountLabel(p, shownText)),
-            h('span', { class: 'wd-faint' }, '展开'),
+            h('span', { class: 'wd-faint' }, tr('lib.library.expand')),
             ic('up', 12),
           ),
         )
@@ -83,24 +83,24 @@
       const staleSel = previewSelectionStale(p)
       const head = h('div', { class: 'wd-preview-head' },
         ic('spark', 14),
-        h('span', { class: p.streaming ? 'wd-dots' : null }, headText + (showingPrev ? '（上次结果）' : '')),
-        p.modelLabel ? h('span', { class: 'wd-preview-model', title: '本次使用的模型' }, p.modelLabel) : null,
+        h('span', { class: p.streaming ? 'wd-dots' : null }, tr('settings.message', { part: (headText + (showingPrev ? tr('editor.previousResult') : '')) })),
+        p.modelLabel ? h('span', { class: 'wd-preview-model', title: tr('editor.modelUsedThisTime') }, p.modelLabel) : null,
         h('span', { class: 'grow' }),
         !isGen && !p.streaming && !p.error
           ? h('button', {
-              class: 'wd-btn wd-btn-sm', type: 'button', title: '切换词句差异 / 并排对比',
+              class: 'wd-btn wd-btn-sm', type: 'button', title: tr('editor.toggleDiffSideSide'),
               onClick: () => { p.diffView = p.diffView === 'split' ? 'inline' : 'split'; refreshRegions(['center']) },
-            }, p.diffView === 'split' ? '词句差异' : '并排对比')
+            }, p.diffView === 'split' ? tr('editor.diff') : tr('editor.sideSide'))
           : null,
         h('span', { class: 'wd-faint', style: { fontWeight: 400 }, ref: el => { els.previewCount = el } }, previewCountLabel(p, shownText)),
         p.streaming
-          ? h('button', { class: 'wd-btn wd-btn-sm', onClick: stopGeneration }, ic('stop', 11), '停止')
-          : h('button', { class: 'wd-btn wd-btn-sm', title: '保留这次结果，再生成一次用于对比', onClick: regeneratePreview }, ic('refresh', 12), '重新生成'),
+          ? h('button', { class: 'wd-btn wd-btn-sm', onClick: stopGeneration }, ic('stop', 11), tr('editor.stop'))
+          : h('button', { class: 'wd-btn wd-btn-sm', title: tr('editor.keepThisResultGenerateAgain'), onClick: regeneratePreview }, ic('refresh', 12), tr('editor.regenerate')),
         p.prev && !p.streaming
-          ? h('button', { class: 'wd-btn wd-btn-sm' + (showingPrev ? ' wd-btn-primary' : ''), title: '在「本次结果」和「上次结果」之间切换', onClick: () => { p.showPrev = !p.showPrev; refreshRegions(['center']) } }, showingPrev ? '看本次结果' : '看上次结果')
+          ? h('button', { class: 'wd-btn wd-btn-sm' + (showingPrev ? ' wd-btn-primary' : ''), title: tr('editor.switchBetweenThisResultLast'), onClick: () => { p.showPrev = !p.showPrev; refreshRegions(['center']) } }, showingPrev ? tr('editor.viewThisResult') : tr('editor.viewPreviousResult'))
           : null,
-        h('button', { class: 'wd-iconbtn', title: '折叠成一行状态条', 'aria-label': '折叠预览', onClick: () => { S.transient.previewMin = true; refreshRegions(['center']) } }, ic('down', 13)),
-        h('button', { class: 'wd-iconbtn', title: '放弃预览', onClick: () => { if (p.streaming) stopGeneration(); S.transient.preview = null; refreshRegions(['center']) } }, ic('close', 13)),
+        h('button', { class: 'wd-iconbtn', title: tr('editor.collapseStatusBar'), 'aria-label': tr('editor.collapsePreview'), onClick: () => { S.transient.previewMin = true; refreshRegions(['center']) } }, ic('down', 13)),
+        h('button', { class: 'wd-iconbtn', title: tr('editor.discardPreview'), onClick: () => { if (p.streaming) stopGeneration(); S.transient.preview = null; refreshRegions(['center']) } }, ic('close', 13)),
       )
       const body = h('div', { class: 'wd-preview-body wd-scroll', 'data-scroll-key': 'preview' })
       const fullDraftFor = txt => {
@@ -122,49 +122,49 @@
       const ctxBlock = previewContextBlock(p)
       if (ctxBlock) body.appendChild(ctxBlock)
       if (p.aborted && !p.text && !showingPrev) {
-        body.appendChild(h('div', { class: 'wd-faint', style: { padding: '6px 2px' } }, '已停止，本次没有产生结果。可以在 ✦ AI 里调整要求后重试。'))
+        body.appendChild(h('div', { class: 'wd-faint', style: { padding: '6px 2px' } }, tr('editor.stoppedNothingWasGeneratedAdjust')))
       } else if (!isGen && !p.streaming && !p.error) {
         if (p.diffView === 'split') {
           body.appendChild(h('div', { class: 'wd-preview-diff' },
             h('div', null,
-              h('div', { class: 'lbl' }, `原文（选中的 ${p.selection.length} 字符）`),
+              h('div', { class: 'lbl' }, (tr('editor.sourceSelectedCharacters', { v: (p.selection.length) }))),
               h('div', { class: 'box old' }, oldDisplay),
             ),
             h('div', null,
-              h('div', { class: 'lbl' }, (showingPrev ? '上次结果' : '修改后') + (p.presetLabel ? ` · ${p.presetLabel}` : p.instruction ? ' · ' + p.instruction : p.mode === 'polish' ? ' · 润色' : '')),
+              h('div', { class: 'lbl' }, tr('settings.message', { part: ((showingPrev ? tr('editor.previousResult2') : tr('editor.modified')) + (p.presetLabel ? ` · ${p.presetLabel}` : p.instruction ? ' · ' + p.instruction : p.mode === 'polish' ? tr('editor.polish') : '')) })),
               h('div', { class: 'box new' }, newDisplay),
             ),
           ))
         } else {
           const ops = diffDisplayTokens(oldDisplay, newDisplay)
           body.appendChild(h('div', { class: 'wd-preview-inline' },
-            h('div', { class: 'lbl wd-diff-legend' }, '词句差异（原文 → 修改后）',
-              h('span', { class: 'wd-diff-legend-sample' }, h('del', { class: 'wd-diff-del' }, '删除'), '原句'),
-              h('span', { class: 'wd-diff-legend-sample' }, h('ins', { class: 'wd-diff-add' }, '新增'), '改后'),
+            h('div', { class: 'lbl wd-diff-legend' }, tr('editor.wordPhraseChangesOriginalEdited'),
+              h('span', { class: 'wd-diff-legend-sample' }, h('del', { class: 'wd-diff-del' }, tr('editor.diffLegendDel')), tr('editor.originalSentence')),
+              h('span', { class: 'wd-diff-legend-sample' }, h('ins', { class: 'wd-diff-add' }, tr('editor.diffLegendAdd')), tr('editor.after')),
             ),
             h('div', { class: 'wd-preview-diff-inline' }, ops.map(op => op.t === 'same'
               ? h('span', null, op.s)
               : op.t === 'del'
-                ? h('del', { class: 'wd-diff-del', title: '删除' }, op.s)
-                : h('ins', { class: 'wd-diff-add', title: '新增' }, op.s))),
+                ? h('del', { class: 'wd-diff-del', title: tr('lib.material.delete') }, op.s)
+                : h('ins', { class: 'wd-diff-add', title: tr('lib.ref.added') }, op.s))),
           ))
         }
         if (delta) {
           body.appendChild(h('div', { class: 'wd-preview-cites' + (delta.lost.length || delta.unknown.length ? ' has-warn' : '') },
-            h('div', { class: 'wd-preview-cites-sum' }, `引用标记：保留 ${delta.kept} 处 · 丢失 ${delta.lost.length} 处 · 新增 ${delta.added.length} 处`),
-            delta.lost.length ? h('div', { class: 'wd-preview-cite-warn' }, `⚠ 丢失引用：${delta.lost.join('、')}`) : null,
-            delta.unknown.length ? h('div', { class: 'wd-preview-cite-warn' }, `⚠ 不可用或不在本章范围的引用：${delta.unknown.join('、')}`) : null,
+            h('div', { class: 'wd-preview-cites-sum' }, tr('editor.citeDeltaSummary', { kept: delta.kept, lost: delta.lost.length, added: delta.added.length })),
+            delta.lost.length ? h('div', { class: 'wd-preview-cite-warn' }, (tr('editor.lostCitations', { delta: (delta.lost.join(tr('lib.ref.listSep'))) }))) : null,
+            delta.unknown.length ? h('div', { class: 'wd-preview-cite-warn' }, (tr('editor.citationsUnavailableOutsideThisSection', { delta: (delta.unknown.join(tr('lib.ref.listSep'))) }))) : null,
           ))
         }
         if (staleSel) {
-          body.appendChild(h('div', { class: 'wd-preview-stale', role: 'status' }, '原选段已变化，不能直接替换；已改为「插入到光标」。'))
+          body.appendChild(h('div', { class: 'wd-preview-stale', role: 'status' }, tr('editor.selectionChangedCannotReplaceSwitched')))
         }
       } else if (p.error) {
         if (shownText) {
           const pre = h('pre', { class: 'wd-preview-text wd-preview-text-er' }, fmtPreview(shownText, fullDraftFor(shownText)))
           body.appendChild(pre)
         }
-        body.appendChild(h('div', { class: 'wd-preview-err', style: { marginTop: '8px' } }, `错误：${p.error}`))
+        body.appendChild(h('div', { class: 'wd-preview-err', style: { marginTop: '8px' } }, (tr('editor.error', { error: (p.error) }))))
       } else {
         const pre = h('pre', { class: 'wd-preview-text', ref: el => { els.previewText = el } }, fmtPreview((p.streaming ? p.text : shownText) || '', fullDraftFor(p.streaming ? p.text : shownText)))
         body.appendChild(pre)
@@ -174,40 +174,40 @@
       const canApply = !p.streaming && !p.error && !!shownText
       const primaryHow = staleSel ? 'insert' : isGen ? (hadContent ? 'append' : 'replace') : 'replace'
       const APPLY_LABEL = {
-        replace: isGen ? '替换本章' : '替换选段',
-        replaceBlock: '替换这一段',
-        append: '追加到末尾',
-        insert: '插入到光标',
-        newChapter: '另存为新章节',
+        replace: isGen ? tr('editor.replaceSection') : tr('editor.replaceSelection'),
+        replaceBlock: tr('editor.replaceParagraph'),
+        append: tr('editor.appendEnd'),
+        insert: tr('editor.insertCursor'),
+        newChapter: tr('editor.saveAsNewSection'),
       }
       const APPLY_TITLE = {
-        replace: isGen ? '用这段内容替换本章现有草稿（会先保存历史版本）' : '用修改后的文字替换原选段（会先保存历史版本）',
-        replaceBlock: '只替换正文光标所在的那一段（会先保存历史版本）',
-        append: '接在本章正文末尾',
-        insert: staleSel ? '原选段已变化，改为插到正文光标所在位置（会先保存历史版本）' : '插到正文光标所在位置',
-        newChapter: '不动本章，新建一个章节保存这段结果',
+        replace: isGen ? tr('editor.replaceThisSectionSCurrent') : tr('editor.replaceOriginalSelectionEditedText'),
+        replaceBlock: tr('editor.replaceOnlyParagraphBodyCursor'),
+        append: tr('editor.appendEndThisSectionS'),
+        insert: staleSel ? tr('editor.originalSelectionChangedInsertingBody') : tr('editor.insertBodyCursor'),
+        newChapter: tr('editor.leaveThisSectionUnchangedCreate'),
       }
-      const footText = staleSel ? '原选段已变化，已改为「插入到光标」。'
-        : showingPrev ? '当前显示的是上次结果。'
-          : p.error ? '生成失败，可调整后「重新生成」。'
-            : p.aborted ? (shownText ? '已停止：保留的是停止前生成的部分，可直接应用或「重新生成」。' : '已停止，本次没有产生结果。')
+      const footText = staleSel ? tr('editor.selectionChangedSwitchedInsertCursor')
+        : showingPrev ? tr('editor.showingPreviousResult')
+          : p.error ? tr('editor.generationFailedAdjustRegenerate')
+            : p.aborted ? (shownText ? tr('editor.stoppedPartialOutputGeneratedBefore') : tr('editor.stoppedNoResultThisTime'))
               : isGen
                 ? (p.issues && p.issues.length
-                  ? `⚠ ${p.issues.length} 处引用问题：${p.issues.slice(0, 2).map(i => i.key).join(', ')}${p.issues.length > 2 ? '…' : ''}`
-                  : p.streaming ? '生成中…' : hadContent ? '本章已有内容：默认「追加到末尾」，不会覆盖。' : '预览内容尚未写入草稿。')
-                : (p.streaming ? '正在修订…' : delta && (delta.lost.length || delta.unknown.length) ? '⚠ 引用标记有变化：应用前会再次确认，请先检查上方提示。' : '确认后才会修改草稿中的选段。')
+                  ? tr('editor.citationIssues', { v: (p.issues.length), p: (p.issues.slice(0, 2).map(i => i.key).join(', ')), p2: (p.issues.length > 2 ? '…' : '') })
+                  : p.streaming ? tr('lib.detail.generating') : hadContent ? tr('editor.thisSectionAlreadyHasContent') : tr('editor.previewHasNotBeenWritten'))
+                : (p.streaming ? tr('editor.revising') : delta && (delta.lost.length || delta.unknown.length) ? tr('editor.citationMarkersChangedYouWill') : tr('editor.draftSelectionIsChangedOnly'))
       // 动作条收敛：一个主按钮（最常用）+「其他应用方式」菜单
       const moreBtn = h('button', {
         class: 'wd-btn wd-btn-sm', type: 'button', disabled: !canApply,
-        title: '其他应用方式', 'aria-haspopup': 'menu',
+        title: tr('editor.otherWaysApply'), 'aria-haspopup': 'menu',
         onClick: e => openMenu(e.currentTarget, ['replace', 'append', 'insert', 'replaceBlock', 'newChapter']
           .filter(how => how !== primaryHow && (how !== 'replaceBlock' || isGen) && !(staleSel && how === 'replace'))
-          .map(how => ({ label: APPLY_LABEL[how], hint: how === 'replace' ? '会先保存历史版本' : '', onClick: () => applyPreview(how) }))),
-      }, '其他应用方式', ic('down', 11))
+          .map(how => ({ label: APPLY_LABEL[how], hint: how === 'replace' ? tr('editor.historyVersionIsSavedFirst') : '', onClick: () => applyPreview(how) }))),
+      }, tr('editor.otherWaysApply'), ic('down', 11))
       const foot = h('div', { class: 'wd-preview-foot' },
         h('span', { class: p.error || staleSel || (isGen && p.issues && p.issues.length) || (delta && (delta.lost.length || delta.unknown.length)) ? 'wd-err-text' : 'wd-faint' }, footText),
         h('span', { class: 'grow' }),
-        h('button', { class: 'wd-btn wd-btn-sm', disabled: p.streaming, onClick: () => { S.transient.preview = null; refreshRegions(['center']) } }, '放弃'),
+        h('button', { class: 'wd-btn wd-btn-sm', disabled: p.streaming, onClick: () => { S.transient.preview = null; refreshRegions(['center']) } }, tr('editor.discard')),
         moreBtn,
         h('button', {
           class: 'wd-btn wd-btn-sm wd-btn-primary', type: 'button', disabled: !canApply,
@@ -216,8 +216,8 @@
       )
       return h('div', { class: 'wd-preview wd-preview-sheet', style: { height: `${Math.round(Math.max(0.2, Math.min(0.6, S.transient.previewH || 0.38)) * 100)}%` } },
         h('div', {
-          class: 'wd-preview-grip', role: 'separator', 'aria-orientation': 'horizontal', 'aria-label': '拖动调整预览高度',
-          title: '拖动调整预览高度（双击恢复默认）',
+          class: 'wd-preview-grip', role: 'separator', 'aria-orientation': 'horizontal', 'aria-label': tr('editor.dragResizePreview'),
+          title: tr('editor.dragResizePreviewDoubleClick'),
           onPointerdown: e => startPreviewResize(e),
           onDblclick: () => { S.transient.previewH = 0.38; refreshRegions(['center']) },
         }),
@@ -257,14 +257,14 @@
           h('div', { class: 'wd-editor-empty' },
             h('div', { class: 'wd-empty-cards' },
               h('div', { class: 'wd-empty-card' },
-                h('div', { class: 't' }, '导入大纲'),
-                h('div', { class: 's' }, '粘贴 Markdown 标题，或选择已导入的 Word 文件'),
-                h('button', { class: 'wd-btn wd-btn-sm', onClick: openImportOutlineModal }, '导入'),
+                h('div', { class: 't' }, tr('outline.importOutline')),
+                h('div', { class: 's' }, tr('editor.pasteMarkdownHeadingsChooseImported')),
+                h('button', { class: 'wd-btn wd-btn-sm', onClick: openImportOutlineModal }, tr('lib.import.import')),
               ),
               h('div', { class: 'wd-empty-card' },
-                h('div', { class: 't' }, '手动添加'),
-                h('div', { class: 's' }, '先建一个章节，边写边补'),
-                h('button', { class: 'wd-btn wd-btn-sm', onClick: () => addChapter(null) }, '添加章节'),
+                h('div', { class: 't' }, tr('editor.addManually')),
+                h('div', { class: 's' }, tr('editor.createSectionFillItAs')),
+                h('button', { class: 'wd-btn wd-btn-sm', onClick: () => addChapter(null) }, tr('editor.addSection')),
               ),
             ),
           ))
@@ -273,12 +273,12 @@
       return h('div', { class: 'wd-editor-wrap' },
         h('div', { class: 'wd-editor-empty' },
           h('div', { class: 'wd-chapter-cards' },
-            h('div', { class: 'wd-faint', style: { marginBottom: '4px' } }, '选择一个章节开始写作：'),
+            h('div', { class: 'wd-faint', style: { marginBottom: '4px' } }, tr('editor.chooseSectionStartWriting')),
             flat.map(x => {
               return h('button', { class: 'wd-chapter-card', onClick: () => { S.ui.selectedChapterId = x.node.id; S.transient.sel = null; refreshChapterView(); setTimeout(focusSelectedChapter, 20) } },
                 statusDot(x.node),
-                h('span', { class: 't' }, x.node.title || '未命名章节'),
-                h('span', { class: 'wd-faint' }, `${chapterWords(x.node)} 字`),
+                h('span', { class: 't' }, x.node.title || tr('lib.material.untitledSection')),
+                h('span', { class: 'wd-faint' }, tr('editor.wordsCountShort', { n: chapterWords(x.node) })),
               )
             }),
           ),
@@ -318,7 +318,7 @@
         const nextTitle = nh ? nodeTitle(nh.node, nh.depth) : ''
         nextUnit = {
           id: nextUnitId,
-          label: String(nextTitle || '').trim() || (nh ? '未命名章节' : '下一节'),
+          label: String(nextTitle || '').trim() || (nh ? tr('lib.material.untitledSection') : tr('editor.nextSection')),
           onClick: () => selectAdjacentChapterUnit(1),
         }
       }
@@ -369,14 +369,14 @@
     /* ── 引用问题：统一说明弹窗 + 就地处理入口（④ 右栏检查、底栏、大纲与「查看全部」弹窗共用） ── */
     function citeIssueReasonText(reason) {
       return reason === 'missing'
-        ? '文献池里没有这个引用键，导出时会显示为 [?缺失文献:键]。'
-        : '文献在池中，但尚未分配给本章；仅提醒，不影响导出。'
+        ? tr('editor.citationKeyNotReferencePool')
+        : tr('editor.referenceExistsButIsNot')
     }
 
     function citeIssueHowtoText(reason) {
       return reason === 'missing'
-        ? '到 ① 素材的「文献」页签补上此文献，或把正文里的引用键改正确。'
-        : '点正文里的引用或重新插入引用（引用选择器里可调整「本节限定」）；不需要可忽略。'
+        ? tr('editor.addThisReferenceMaterialsReferences')
+        : tr('editor.clickCitationBodyInsertIt')
     }
 
     /** 在 ③ 章节编辑器里高亮某篇文献的引用标记（富文本优先，旧 textarea 兜底）。 */
@@ -453,7 +453,7 @@
       return h('button', {
         class: 'wd-side-issue wd-side-issue-btn', type: 'button',
         dataset: { citeKey: item.key || '', citeReason: item.reason || '', chapterId: item.chapterId || '' },
-        title: `${why} ${howto} 点击直接定位到正文。`,
+        title: tr('editor.citeIssueWhyHowTip', { why, howto }),
         onClick: () => { try { gotoCiteIssueFix(item) } catch { /* ignore */ } },
       },
         h('span', { class: 'wd-side-issue-text' }, item.text || ''),
@@ -466,15 +466,15 @@
       const iss = clientIssues()
       const issues = Array.isArray(iss.items) ? iss.items : []
       showModal({
-        title: `引用检查（${issues.length} 处）`,
+        title: (tr('editor.citationCheck', { v: (issues.length) })),
         width: 600,
         content: issues.length
           ? h('div', { class: 'wd-dialog-text' },
               h('div', { class: 'wd-cite-issues-list' }, issues.map(i => citeIssueRow(i))),
-              h('div', { class: 'wd-form-hint', style: { marginTop: '8px' } }, '点击条目直接定位到正文并高亮引用；正文修正后底栏计数和此清单会自动更新。「缺失」导出时显示为 [?缺失文献:键]。'),
+              h('div', { class: 'wd-form-hint', style: { marginTop: '8px' } }, tr('editor.citeIssueListHint')),
             )
-          : h('div', { class: 'wd-dialog-text' }, '没有发现引用问题。'),
-        footer: [h('button', { class: 'wd-btn', onClick: () => closeModal() }, '知道了')],
+          : h('div', { class: 'wd-dialog-text' }, tr('editor.noCitationIssuesFound')),
+        footer: [h('button', { class: 'wd-btn', onClick: () => closeModal() }, tr('modal.gotIt'))],
       })
     }
 

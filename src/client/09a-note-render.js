@@ -55,7 +55,7 @@
       s = s
         .replace(/<!--[\s\S]*?-->/g, '')
         .replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi, '')
-        .replace(/<img\b[^>]*>/gi, ' [图片] ')
+        .replace(/<img\b[^>]*>/gi, tr('lib.note.image2'))
         .replace(/<br\s*\/?>/gi, ' ')
         .replace(/<\/?(?:p|div|section|article|h[1-6]|li|ul|ol|blockquote|pre|tr|td|th|table|figure|figcaption|dl|dt|dd|header|footer|main|aside)\b[^>]*>/gi, ' ')
         .replace(/<[^>]+>/g, '')
@@ -131,7 +131,7 @@
         if (html.trim()) { box.innerHTML = html; hydrateRichMedia(box); return }
       }
       const raw = String(content == null ? '' : content)
-      if (!raw.trim()) { box.appendChild(h('div', { class: 'wd-note-empty' }, '（这条笔记没有正文）')); return }
+      if (!raw.trim()) { box.appendChild(h('div', { class: 'wd-note-empty' }, tr('lib.note.thisNoteHasNoBody'))); return }
       if (noteLooksHtml(raw)) {
         box.appendChild(sanitizeNoteFragment(raw))
       } else {
@@ -150,16 +150,16 @@
     /** 图片笔记的图片容器：原图要带鉴权取，所以走 api raw → blob URL。 */
     function buildNoteImage(note, extraClass) {
       const src = (note && note.source) || {}
-      const wrap = h('div', { class: 'wd-mediawrap wd-note-image' + (extraClass ? ' ' + extraClass : '') }, '加载图片中…')
-      if (!S.data.project || !src.fileId) { wrap.textContent = '这条图片笔记的图片找不到了'; return wrap }
+      const wrap = h('div', { class: 'wd-mediawrap wd-note-image' + (extraClass ? ' ' + extraClass : '') }, tr('lib.note.loadingImage'))
+      if (!S.data.project || !src.fileId) { wrap.textContent = tr('lib.note.imageThisImageNoteCannot'); return wrap }
       api(`/projects/${S.data.project.id}/files/${src.fileId}/raw`, { raw: true })
         .then(res => res.blob())
         .then(blob => {
           const url = URL.createObjectURL(blob)
           wrap.innerHTML = ''
-          wrap.appendChild(h('img', { src: url, alt: src.fileName || '图片' }))
+          wrap.appendChild(h('img', { src: url, alt: src.fileName || tr('lib.annoType.image') }))
         })
-        .catch(e => { wrap.textContent = '图片加载失败：' + (e && e.message ? e.message : e) })
+        .catch(e => { wrap.textContent = (tr('lib.note.imageFailedLoad') + ((e && e.message ? e.message : e))) })
       return wrap
     }
 

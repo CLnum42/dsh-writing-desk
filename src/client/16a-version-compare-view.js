@@ -31,15 +31,15 @@
     }
 
     function vcmpNodeMetaLabels(a, b) {
-      if (!a) return ['新增章节']
-      if (!b) return ['已删除章节']
+      if (!a) return [tr('version.addedSections')]
+      if (!b) return [tr('version.deletedSections')]
       const out = []
-      if (!vcmpTextsEqual(a.title, b.title)) out.push('标题')
-      if (!vcmpTextsEqual(a.requirement, b.requirement)) out.push('写作要求')
-      if (!vcmpTextsEqual(a.gist, b.gist)) out.push('摘要')
-      if (!vcmpTextsEqual(a.plan, b.plan)) out.push('大纲规划')
-      if (!vcmpTextsEqual(a.targetWords || '', b.targetWords || '')) out.push('目标字数')
-      if (vcmpCommentsKey(a) !== vcmpCommentsKey(b)) out.push('注释')
+      if (!vcmpTextsEqual(a.title, b.title)) out.push(tr('lib.zotero.changeTitle'))
+      if (!vcmpTextsEqual(a.requirement, b.requirement)) out.push(tr('version.writingBrief'))
+      if (!vcmpTextsEqual(a.gist, b.gist)) out.push(tr('settings.label42'))
+      if (!vcmpTextsEqual(a.plan, b.plan)) out.push(tr('lib.material.outlinePlan'))
+      if (!vcmpTextsEqual(a.targetWords || '', b.targetWords || '')) out.push(tr('version.targetWords'))
+      if (vcmpCommentsKey(a) !== vcmpCommentsKey(b)) out.push(tr('editor.notes'))
       return out
     }
 
@@ -86,17 +86,17 @@
     function vcmpReasonLabel(v) {
       if (!v) return ''
       const r = String(v.reason || '')
-      if (r === 'commit') return '提交'
-      if (r === 'manual') return '手工'
-      if (r === 'before-restore') return '恢复前自动'
-      if (r === 'before-replace') return '替换前自动'
-      if (r === 'before-conflict-overwrite') return '冲突覆盖前自动'
-      if (r.indexOf('before') === 0 || r.indexOf('ai') === 0 || r === 'zotero-import' || r === 'export-before') return '自动'
+      if (r === 'commit') return tr('settings.commit')
+      if (r === 'manual') return tr('version.manual')
+      if (r === 'before-restore') return tr('version.autoBeforeRestore')
+      if (r === 'before-replace') return tr('version.autoBeforeReplacing')
+      if (r === 'before-conflict-overwrite') return tr('version.autoSavedBeforeConflictOverwrite')
+      if (r.indexOf('before') === 0 || r.indexOf('ai') === 0 || r === 'zotero-import' || r === 'export-before') return tr('modal.auto')
       return ''
     }
 
     function vcmpVersionOption(v) {
-      const label = (v && v.label) || '未命名版本'
+      const label = String(translateText((v && v.label) || tr('version.untitledVersion')))
       const time = v && v.createdAt ? fmtTime(v.createdAt) : ''
       return time ? `${label} · ${time}` : label
     }
@@ -104,14 +104,14 @@
     /** 版本命名 / 备注编辑弹窗（从历史抽屉的铅笔按钮进入）。 */
     function openVersionMetaDialog(v) {
       if (!v || !v.id || !S.data.project) return
-      const labelIn = h('input', { class: 'wd-input', type: 'text', maxlength: '80', value: v.label || '', 'aria-label': '版本名称' })
-      const noteIn = h('textarea', { class: 'wd-textarea', rows: '3', maxlength: '500', placeholder: '可选：这一版改了什么、为什么保留', 'aria-label': '版本备注' })
+      const labelIn = h('input', { class: 'wd-input', type: 'text', maxlength: '80', value: v.label || '', 'aria-label': tr('version.versionName') })
+      const noteIn = h('textarea', { class: 'wd-textarea', rows: '3', maxlength: '500', placeholder: tr('version.optionalWhatChangedThisVersion2'), 'aria-label': tr('version.versionNotes') })
       noteIn.value = v.note || ''
-      const saveBtn = h('button', { class: 'wd-btn wd-btn-primary' }, '保存')
-      const cancelBtn = h('button', { class: 'wd-btn' }, '取消')
+      const saveBtn = h('button', { class: 'wd-btn wd-btn-primary' }, tr('board.save'))
+      const cancelBtn = h('button', { class: 'wd-btn' }, tr('common.cancel'))
       const submit = async () => {
         const label = String(labelIn.value || '').trim()
-        if (!label) { toast('版本名称不能为空', 'err'); try { labelIn.focus() } catch { /* ignore */ } return }
+        if (!label) { toast(tr('version.versionNameCannotBeEmpty'), 'err'); try { labelIn.focus() } catch { /* ignore */ } return }
         saveBtn.disabled = true
         try {
           const r = await api(`/projects/${S.data.project.id}/versions/${encodeURIComponent(v.id)}`, {
@@ -121,22 +121,22 @@
           S.data.versions = r.versions || S.data.versions
           closeModal()
           refreshRegions(['history'])
-          toast('已更新版本名称与备注')
+          toast(tr('version.versionNameNotesUpdated'))
         } catch (e) {
           saveBtn.disabled = false
-          toast('保存失败：' + (e.message || e), 'err')
+          toast(tr('review.saveFailed') + (e.message || e), 'err')
         }
       }
       saveBtn.addEventListener('click', submit)
       cancelBtn.addEventListener('click', () => closeModal())
       labelIn.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); submit() } })
       showModal({
-        title: '版本名称与备注',
+        title: tr('version.versionNameNotes'),
         width: 480,
         content: h('div', { class: 'wd-vcmp-metaform' },
-          h('div', { class: 'wd-form-row' }, h('label', null, '版本名称'), labelIn),
-          h('div', { class: 'wd-form-row', style: { marginTop: '10px' } }, h('label', null, '备注（可选）'), noteIn),
-          h('div', { class: 'wd-form-hint' }, `自动记录原因：${vcmpReasonLabel(v) || '手工'}`),
+          h('div', { class: 'wd-form-row' }, h('label', null, tr('version.versionName')), labelIn),
+          h('div', { class: 'wd-form-row', style: { marginTop: '10px' } }, h('label', null, tr('review.notesOptional')), noteIn),
+          h('div', { class: 'wd-form-hint' }, tr('version.autoReasonLine', { reason: vcmpReasonLabel(v) || tr('version.manualReason') })),
         ),
         footer: [cancelBtn, saveBtn],
       })

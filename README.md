@@ -2,7 +2,7 @@
 
 面向学术写作的 DSH 插件：把 Zotero 文献与批注、研究笔记、章节大纲、成稿和 AI 辅助放进同一张桌面。入口在 DSH 左栏「写作台」。
 
-四步工作流：**① 素材 → ② 大纲 → ③ 章节 → ④ 全稿**；顶栏「总览」随时查看项目进度与检查结果。项目数据保存在本机 `~/.dsh/writing-desk`（可用 `WRITING_DESK_DATA_DIR` 覆盖），并与 Zotero 本机数据协同。
+四步工作流：**① 素材 → ② 大纲 → ③ 章节 → ④ 全稿**；顶栏「总览」随时查看项目进度与检查结果。项目数据保存在本机你自己选定的数据文件夹（首次启动向导选择，默认沿用老位置 `~/.dsh/writing-desk`；可在设置 → 数据与备份里迁移 / 切换，环境变量 `WRITING_DESK_DATA_DIR` 可固定位置；每个项目是一个可读题名的文件夹），并与 Zotero 本机数据协同。
 
 ## 功能概览
 
@@ -31,7 +31,7 @@
 rsync -a --delete --delete-excluded --exclude .git --exclude node_modules ./ ~/.dsh/profiles/desktop/node_modules/dsh-writing-desk/
 ```
 
-数据保存在本机 `~/.dsh/writing-desk`。Zotero 连接、Git / GitHub 云备份、设置中心与外观等详细配置见 [docs/使用说明.md](./docs/使用说明.md)。
+数据保存在本机选定的数据目录（老用户默认 `~/.dsh/writing-desk`，新用户首次启动时选择；可在设置 → 数据与备份中迁移）。Zotero 连接、Git / GitHub 云备份、设置中心与外观等详细配置见 [docs/使用说明.md](./docs/使用说明.md)。
 
 ## 不使用 Zotero 也能写作
 
