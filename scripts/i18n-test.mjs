@@ -24,6 +24,10 @@ import { EN_AIW_MESSAGES } from '../src/locales/en-aiw.js'
 import { ZH_AWSP_MESSAGES } from '../src/locales/zh-awsp.js'
 import { EN_AWSP_MESSAGES } from '../src/locales/en-awsp.js'
 import { ZH_AICHAT_MESSAGES } from '../src/locales/zh-aichat.js'
+import { ZH_HOME_MESSAGES } from '../src/locales/zh-home.js'
+import { EN_HOME_MESSAGES } from '../src/locales/en-home.js'
+import { ZH_LIB_LIBRARY_MESSAGES } from '../src/locales/zh-lib-library.js'
+import { EN_LIB_LIBRARY_MESSAGES } from '../src/locales/en-lib-library.js'
 import { EN_AICHAT_MESSAGES } from '../src/locales/en-aichat.js'
 import { AI_CHAT_QUICK_PROMPTS, ASSISTANT_DEFAULT_SESSION_TITLE, buildAssistantReviewReportArtifactTitle, buildAssistantSectionPlanArtifactTitle, buildAssistantDrawerNoteTitle, formatAssistantAnswerNoteContent, buildAssistantChatRevisionInstruction } from '../src/shared/assistant-prompts.js'
 import { AIW_NO_CITE_INSTRUCTION, writingAiAction } from '../src/shared/writing-ai-actions.js'
@@ -44,8 +48,8 @@ function check(name, cond, detail) {
 
 registerLocaleDict('en', I18N_EN)
 registerLocalePatterns('en', I18N_EN_PATTERNS)
-registerLocaleMessages('zh-CN', { ...ZH_REVIEW_MESSAGES, ...ZH_EXPORT_MESSAGES, ...ZH_VERSION_MESSAGES, ...ZH_SETTINGS_MESSAGES, ...ZH_AI_MESSAGES, ...ZH_AIW_MESSAGES, ...ZH_AWSP_MESSAGES, ...ZH_AICHAT_MESSAGES })
-registerLocaleMessages('en', { ...EN_REVIEW_MESSAGES, ...EN_EXPORT_MESSAGES, ...EN_VERSION_MESSAGES, ...EN_SETTINGS_MESSAGES, ...EN_AI_MESSAGES, ...EN_AIW_MESSAGES, ...EN_AWSP_MESSAGES, ...EN_AICHAT_MESSAGES })
+registerLocaleMessages('zh-CN', { ...ZH_HOME_MESSAGES, ...ZH_LIB_LIBRARY_MESSAGES, ...ZH_REVIEW_MESSAGES, ...ZH_EXPORT_MESSAGES, ...ZH_VERSION_MESSAGES, ...ZH_SETTINGS_MESSAGES, ...ZH_AI_MESSAGES, ...ZH_AIW_MESSAGES, ...ZH_AWSP_MESSAGES, ...ZH_AICHAT_MESSAGES })
+registerLocaleMessages('en', { ...EN_HOME_MESSAGES, ...EN_LIB_LIBRARY_MESSAGES, ...EN_REVIEW_MESSAGES, ...EN_EXPORT_MESSAGES, ...EN_VERSION_MESSAGES, ...EN_SETTINGS_MESSAGES, ...EN_AI_MESSAGES, ...EN_AIW_MESSAGES, ...EN_AWSP_MESSAGES, ...EN_AICHAT_MESSAGES })
 
 check('语言列表含 zh-CN / en，normalizeLocale 容错', I18N_LOCALES.length === 2 && I18N_LOCALES[0].id === 'zh-CN' && I18N_LOCALES[1].id === 'en' &&
   normalizeLocale('en') === 'en' && normalizeLocale('en-US') === 'en' && normalizeLocale('EN') === 'en' && normalizeLocale('') === 'zh-CN' && normalizeLocale('fr') === 'zh-CN')
@@ -240,15 +244,29 @@ check('确认补漏：动态提示 / 编辑器无障碍标签 / 恢复默认 / A
   t('{title}内容规划', { title: '五、讨论' }) === '五、讨论 plan' &&
   t('{title} 正文', { title: '一、引言' }) === '一、引言 body' &&
   t('本章正文') === 'Section body' &&
-  t('收起对话列表（⌥⌘{key}）', { key: '[' }) === 'Hide conversations (⌥⌘[)' &&
-  t('展开对话列表') === 'Show conversations' && t('收起来源列表') === 'Hide sources' && t('展开来源列表') === 'Show sources' &&
+  (() => {
+    setLocale('zh-CN')
+    const zhLabelL = t('awsp.panelActionLabel', { action: t('home.wcCollapse'), panel: t('awsp.conversations') })
+    const zhTitleL = t('awsp.panelActionTitle', { label: zhLabelL, key: '[' })
+    const zhLabelR = t('awsp.panelActionLabel', { action: t('lib.library.expand'), panel: t('awsp.sources') })
+    const zhTitleR = t('awsp.panelActionTitle', { label: zhLabelR, key: ']' })
+    setLocale('en')
+    const enLabelL = t('awsp.panelActionLabel', { action: t('home.wcCollapse'), panel: t('awsp.conversations') })
+    const enTitleL = t('awsp.panelActionTitle', { label: enLabelL, key: '[' })
+    const enLabelR = t('awsp.panelActionLabel', { action: t('lib.library.expand'), panel: t('awsp.sources') })
+    const enTitleR = t('awsp.panelActionTitle', { label: enLabelR, key: ']' })
+    return zhLabelL === '收起对话列表' && zhTitleL === '收起对话列表（⌥⌘[）' &&
+      zhLabelR === '展开来源列表' && zhTitleR === '展开来源列表（⌥⌘]）' &&
+      enLabelL === 'Collapse Conversations' && enTitleL === 'Collapse Conversations (⌥⌘[)' &&
+      enLabelR === 'Expand Sources' && enTitleR === 'Expand Sources (⌥⌘])'
+  })() &&
   t('恢复默认：{label}', { label: translateText('正文首行缩进 2 字符') }) === 'Restore default: First-line indent: 2 characters' &&
   t('已恢复默认：{label}', { label: translateText('自动保存延迟') }) === 'Restored default: Autosave delay' &&
   fs.readFileSync(path.join(root, 'src/client/18b-settings.js'), 'utf8').includes("tr('settings.restoreDefault'") &&
-  fs.readFileSync(path.join(root, 'src/client/19zf-ai-studio.js'), 'utf8').includes("tr(action + panel + '（⌥⌘{key}）'") &&
+  fs.readFileSync(path.join(root, 'src/client/19zf-ai-studio.js'), 'utf8').includes("tr('awsp.panelActionLabel'") && fs.readFileSync(path.join(root, 'src/client/19zf-ai-studio.js'), 'utf8').includes("tr('awsp.panelActionTitle'") && !fs.readFileSync(path.join(root, 'src/client/19zf-ai-studio.js'), 'utf8').includes("tr(action + panel") &&
   fs.readFileSync(path.join(root, 'src/client/19r2-body-cites.js'), 'utf8').includes("isEnglish() ? '. ' : '。'") &&
   fs.readFileSync(path.join(root, 'src/client/19u1-rich-chapter.js'), 'utf8').includes("ariaLabel: tr('editor.body'"),
-  [t('收起对话列表（⌥⌘{key}）', { key: '[' }), t('恢复默认：{label}', { label: translateText('正文首行缩进 2 字符') })])
+  [t('awsp.panelActionTitle', { label: t('awsp.panelActionLabel', { action: t('home.wcCollapse'), panel: t('awsp.conversations') }), key: '[' }), t('恢复默认：{label}', { label: translateText('正文首行缩进 2 字符') })])
 const src01d = fs.readFileSync(path.join(root, 'src/client/01d-styles-paper-rich.js'), 'utf8')
 check('批次 7 英文排版：data-wd-lang=en 使用拉丁 UI / 衬线正文字体栈，收紧字距与窄屏内边距，弹窗同步字体',
   src01d.includes('.wd-app[data-wd-lang="en"]') && src01d.includes('Segoe UI') &&
