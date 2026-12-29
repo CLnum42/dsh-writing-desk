@@ -444,19 +444,25 @@
     async function batchSetNotesProcessed(notes, processed) {
       if (projectIsArchived()) { toast(tr('lib.material.projectArchivedReadOnlyUnarchive2'), 'warn'); return }
       if (!S.data.project || !notes.length) return
+      const pid = S.data.project.id
+      const sameProject = () => !!(S.data.project && S.data.project.id === pid)
       {
         const ok = await flushLibDetailNote()
+        if (!sameProject()) return
         if (!ok) { toast(tr('lib.material.failedSaveCurrentNoteFix'), 'err'); return }
       }
       let ok = 0
       let failed = 0
       let lastError = ''
       for (const n of notes) {
+        if (!sameProject()) return
         try {
           await setNoteProcessed(n.id, processed)
+          if (!sameProject()) return
           ok++
         } catch (err) { failed++; lastError = err && err.message ? err.message : String(err) }
       }
+      if (!sameProject()) return
       S.transient.noteSel.clear()
       refreshMaterialViews()
       if (failed) toast(tr('lib.material.updatedFailedSummary', { ok, failed, err: lastError }), 'warn')
@@ -518,8 +524,11 @@
               if (btn && btn.disabled) return
               if (btn) btn.disabled = true
               try {
+                const pid = S.data.project && S.data.project.id
+                const sameProject = () => !!(S.data.project && S.data.project.id === pid)
                 {
                   const ok = await flushLibDetailNote()
+                  if (!sameProject()) return
                   if (!ok) { toast(tr('lib.material.failedSaveCurrentNoteFix2'), 'err'); return }
                 }
                 let done = 0
@@ -527,6 +536,7 @@
                 let failed = 0
                 let lastError = ''
                 for (const n of notes) {
+                  if (!sameProject()) return
                   const cur = Array.isArray(n.tags) ? n.tags.filter(Boolean) : []
                   let next
                   if (replace) next = [...add]
@@ -538,7 +548,8 @@
                   const same = next.length === cur.length && next.every(t => cur.includes(t))
                   if (same) { done++; continue }
                   try {
-                    const r = await api(`/projects/${S.data.project.id}/notes/${n.id}`, { method: 'PUT', body: { tags: next, ...(n.updatedAt ? { baseUpdatedAt: n.updatedAt } : {}) } })
+                    const r = await api(`/projects/${pid}/notes/${n.id}`, { method: 'PUT', body: { tags: next, ...(n.updatedAt ? { baseUpdatedAt: n.updatedAt } : {}) } })
+                    if (!sameProject()) return
                     const updated = r && r.note ? r.note : null
                     if (updated) {
                       replaceNoteSummary(n.id, updated)
@@ -554,9 +565,10 @@
                     done++
                   } catch (err) { failed++; lastError = err && err.message ? err.message : String(err) }
                 }
+                if (!sameProject()) return
                 S.transient.noteSel.clear()
                 closeModal(true)
-                refreshChapterView()
+                refreshMaterialViews()
                 if (failed) toast(tr('lib.material.updatedFailedSummaryDone', { done, failed, err: lastError }), 'warn')
                 else toast((replace ? tr('lib.material.notesTagsUpdated', { n: done, tags: add.length ? add.map(t => '#' + t).join(', ') : tr('lib.material.clearedInline') }) : tr('lib.material.notesTagsAdded', { n: done, tags: add.length ? add.map(t => '#' + t).join(', ') : tr('lib.material.clearedInline') })))
               } catch (err) {

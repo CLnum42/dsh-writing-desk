@@ -71,19 +71,22 @@
       try { annoBookSeenRequest(S.data.project.id, note.id).catch(() => {}) } catch { /* ignore */ }
     }
 
-    /** 重新取回这篇文献批注并刷新当前区域（同步 / 清理后用）。 */
+    /** 重新取回这篇文献批注并刷新当前区域（同步 / 清理后用）；切项目后丢弃旧项目的回包。 */
     async function reloadAnnotationBook(noteId) {
       if (!S.data.project || !noteId) return
+      const pid = S.data.project.id
+      const sameProject = () => !!(S.data.project && S.data.project.id === pid)
       try {
-        const r = await noteFullRequest(S.data.project.id, noteId)
+        const r = await noteFullRequest(pid, noteId)
+        if (!sameProject()) return
         const full = r && r.note
         if (full) {
           S.cache.noteFull = S.cache.noteFull || {}
           S.cache.noteFull[noteId] = full
           updateNoteSummary(noteId, full)
         }
-      } catch { /* ignore */ }
-      refreshMaterialViews()
+      } catch { if (!sameProject()) return }
+      if (sameProject()) refreshMaterialViews()
     }
 
     /** 重新同步这篇文献的批注：先对账（只读）→ 作者确认 → 写入（写前自动备份）。 */
@@ -91,14 +94,16 @@
       if (!S.data.project || !note) return
       if (projectIsArchived()) { toast(tr('lib.import.projectIsArchivedReadOnly2'), 'warn'); return }
       const pid = S.data.project.id
+      const sameProject = () => !!(S.data.project && S.data.project.id === pid)
       const itemKey = (note.source && note.source.itemKey) || ''
       if (!itemKey) { toast(tr('lib.detail.thisReferenceAnnotationHasNo2'), 'warn'); return }
       try {
         const chk = await annoSyncCheckRequest(pid, { itemKeys: [itemKey] })
+        if (!sameProject()) return
         const hit = chk && Array.isArray(chk.items) ? chk.items[0] : null
         if (!hit) {
           await reloadAnnotationBook(note.id)
-          toast(tr('lib.detail.upDateAnnotationsZoteroHave'))
+          if (sameProject()) toast(tr('lib.detail.upDateAnnotationsZoteroHave'))
           return
         }
         const added = (hit.added || []).length
@@ -115,14 +120,16 @@
           message: (tr('lib.detail.zoteroDiffConfirmMsg', { parts: parts.join(tr('lib.ref.listSep')) || tr('lib.detail.contentChangedFallback') })),
           confirmText: tr('lib.import.sync'),
         })
-        if (!ok) return
+        if (!ok || !sameProject()) return
         const res = await annoSyncApplyRequest(pid, { decisions: [{ itemKey, add: true, update: true }] })
+        if (!sameProject()) return
         await reloadAnnotationBook(note.id)
+        if (!sameProject()) return
         const firstErr = res && Array.isArray(res.errors) && res.errors[0]
         if (firstErr) toast(tr('lib.detail.syncIncompleteToast', { err: firstErr.message || firstErr }), 'err')
         else toast(tr('lib.detail.syncedWithPartsToast', { parts: parts.join(tr('lib.ref.listSep')) || tr('lib.detail.updatedFallback') }))
       } catch (e) {
-        toast(tr('lib.detail.failedSyncAnnotations') + ((e && e.message) || String(e)), 'err')
+        if (sameProject()) toast(tr('lib.detail.failedSyncAnnotations') + ((e && e.message) || String(e)), 'err')
       }
     }
 
@@ -132,18 +139,22 @@
       if (projectIsArchived()) { toast(tr('lib.detail.projectIsArchivedReadOnly6'), 'warn'); return }
       const st = annoBookStats(note)
       if (!st.deleted) { toast(tr('lib.detail.noDeletedAnnotationsCleanUp')); return }
+      const pid = S.data.project.id
+      const sameProject = () => !!(S.data.project && S.data.project.id === pid)
       const ok = await confirmDialog({
         title: tr('lib.detail.cleanUpDeletedAnnotations'),
         message: (tr('lib.detail.deletedAnnoCleanupMsg', { n: st.deleted })),
         confirmText: (tr('lib.detail.cleanCountBtn', { n: st.deleted })), danger: true,
       })
-      if (!ok) return
+      if (!ok || !sameProject()) return
       try {
-        const r = await annoBookCleanupRequest(S.data.project.id, note.id)
+        const r = await annoBookCleanupRequest(pid, note.id)
+        if (!sameProject()) return
         await reloadAnnotationBook(note.id)
+        if (!sameProject()) return
         toast(tr('lib.detail.cleanedDeletedToast', { n: r && typeof r.removed === 'number' ? r.removed : st.deleted }))
       } catch (e) {
-        toast(tr('lib.detail.cleanupFailed') + ((e && e.message) || String(e)), 'err')
+        if (sameProject()) toast(tr('lib.detail.cleanupFailed') + ((e && e.message) || String(e)), 'err')
       }
     }
 

@@ -208,8 +208,9 @@
         refreshRegion('lib')
       } else {
         refreshRegions(['materials', 'body-checks', 'outline'])
-        try { refreshFlowNavBadges() } catch { /* ignore */ }
       }
+      // 顶部步骤条的收件箱 / 待写 / 检查计数在所有视图都跟着素材变化刷新
+      try { refreshFlowNavBadges() } catch { /* ignore */ }
       if (opts && opts.citations) { try { refreshRichCitationsInDom() } catch { /* ignore */ } }
     }
 

@@ -216,7 +216,9 @@
         S.transient.matQuery = ''
         S.ui.matTab = 'plan'
         S.cache.fileText = {}
-        S.cache.noteFull = {}
+        invalidateNoteFullCache()
+        S.transient.noteSummaryBusy = null
+        S.transient.noteKeypointsBusy = null
         S.transient.caret = null
         S.transient.picker = null
         S.transient.notePicker = null

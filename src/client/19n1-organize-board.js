@@ -147,7 +147,14 @@ function boardPoolCol() {
       )
       // 右栏不做批量勾选：选中只来自中栏卡片，「全选当前」不出现
       S.transient.noteShownIds = []
-      S.transient.libListRefresh = () => { try { refreshMaterialViews() } catch { /* ignore */ } }
+      // 详情打开时右栏只剩详情 DOM：自动保存 / 新建回包触发的列表刷新不能重建整个素材池，否则会销毁 ProseMirror、丢焦点与光标；
+      // 关闭详情（closeLibDetail）或切换类型时再统一刷新清单与计数。
+      S.transient.libListRefresh = () => {
+        try {
+          if (S.ui.mode === 'library' && S.ui.noteView === 'board' && S.ui.libDetail) return
+          refreshMaterialViews()
+        } catch { /* ignore */ }
+      }
       S.transient.libBarRefresh = boardPaintBar
       boardPaintBar()
       return org

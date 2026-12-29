@@ -49,7 +49,9 @@
     }
 
     async function libChatsLoad(pid) {
-      if (!pid || S.transient.libChatsState.loading) return false
+      if (!pid) return false
+      // 同一项目的请求已在途才去重；旧项目的请求还没回来时切到新项目，必须允许新项目立即发起（旧回包按 pid 丢弃）
+      if (S.transient.libChatsState.loading && S.transient.libChatsState.pid === pid) return false
       if (S.transient.libChatsState.pid === pid && S.transient.libChatsState.workspace) return true
       S.transient.libChatsState.pid = pid
       S.transient.libChatsState.loading = true
@@ -163,9 +165,10 @@
     }
 
     /** 统一的会话写操作：带 baseRevision；409 时提示并重新载入。 */
-    async function libChatsCall(method, path, body) {
+    async function libChatsCall(method, path, body, expectedPid) {
       const pid = libChatsCurrentPid()
       if (!pid) return null
+      if (expectedPid && expectedPid !== pid) return null
       const ws = libChatsWorkspace()
       const payload = Object.assign({}, body || {}, ws && ws.revision != null && (body && body.baseRevision === undefined) ? { baseRevision: ws.revision } : {})
       try {
@@ -217,30 +220,36 @@
     async function libChatsRename(sid, title) {
       const t = String(title || '').trim()
       if (!sid || !t) return false
-      const r = await libChatsCall('PATCH', `/assistant/sessions/${sid}`, { title: t })
+      const pid = libChatsCurrentPid()
+      const r = await libChatsCall('PATCH', `/assistant/sessions/${sid}`, { title: t }, pid)
+      if (!r) return false
       libChatsAfterChange()
-      return !!r
+      return true
     }
 
     async function libChatsToggleStar(sid) {
       const ws = libChatsWorkspace()
       const s = ws && (ws.sessions || []).find(x => x.id === sid)
       if (!s) return false
-      const r = await libChatsCall('PATCH', `/assistant/sessions/${sid}`, { pinned: !(s.pinned === true) })
+      const pid = libChatsCurrentPid()
+      const r = await libChatsCall('PATCH', `/assistant/sessions/${sid}`, { pinned: !(s.pinned === true) }, pid)
+      if (!r) return false
       libChatsAfterChange()
-      return !!r
+      return true
     }
 
     async function libChatsDeleteSession(sid) {
       const ws = libChatsWorkspace()
       const s = ws && (ws.sessions || []).find(x => x.id === sid)
       if (!s) return false
+      const pid = libChatsCurrentPid()
       const ok = await confirmDialog({ title: tr('libChats.deleteChat'), message: tr('libChats.deleteConversationItsMessagesLinked', { v1: (String(s.title || tr('lib.material.newChat')).slice(0, 40)), n: ((s.messages || []).length) }), confirmText: tr('lib.material.delete'), danger: true })
-      if (!ok) return false
-      const r = await libChatsCall('DELETE', `/assistant/sessions/${sid}`, {})
-      if (r && S.ui.libDetail && S.ui.libDetail.kind === 'chat' && S.ui.libDetail.id === sid) S.ui.libDetail = null
+      if (!ok || libChatsCurrentPid() !== pid) return false
+      const r = await libChatsCall('DELETE', `/assistant/sessions/${sid}`, {}, pid)
+      if (!r) return false
+      if (S.ui.libDetail && S.ui.libDetail.kind === 'chat' && S.ui.libDetail.id === sid) S.ui.libDetail = null
       libChatsAfterChange()
-      return !!r
+      return true
     }
 
     function libChatsEditStart(msg) {
@@ -263,7 +272,8 @@
       if (!sid || !mid) return false
       const content = String(S.transient.libChatsState.editDraft == null ? '' : S.transient.libChatsState.editDraft)
       if (!content.trim()) { S.transient.libChatsState.editError = tr('libChats.messageCannotBeEmpty'); libChatsAfterChange({ editingKeep: true }); return false }
-      const r = await libChatsCall('PATCH', `/assistant/sessions/${sid}/messages/${mid}`, { content })
+      const pid = libChatsCurrentPid()
+      const r = await libChatsCall('PATCH', `/assistant/sessions/${sid}/messages/${mid}`, { content }, pid)
       if (!r) return false
       toast(tr('libChats.messageChangesSaved'))
       S.transient.libChatsState.editingId = ''
@@ -286,7 +296,8 @@
         confirmText: tr('lib.material.delete'), danger: true,
       })
       if (!ok) return false
-      const r = await libChatsCall('DELETE', `/assistant/sessions/${sid}/messages/${mid}`, {})
+      const pid = libChatsCurrentPid()
+      const r = await libChatsCall('DELETE', `/assistant/sessions/${sid}/messages/${mid}`, {}, pid)
       if (!r) return false
       if (S.transient.libChatsState.editingId === mid) { S.transient.libChatsState.editingId = ''; S.transient.libChatsState.editDraft = ''; S.transient.libChatsState.editError = '' }
       libChatsAfterChange({ editingKeep: true })

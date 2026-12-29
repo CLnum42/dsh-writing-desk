@@ -397,14 +397,17 @@
     async function quickToggleNoteProcessed(n, btn) {
       if (projectIsArchived()) { toast(tr('lib.material.projectArchivedReadOnlyUnarchive2'), 'warn'); return }
       if (!n || !S.data.project) return
+      const pid = S.data.project.id
+      const sameProject = () => !!(S.data.project && S.data.project.id === pid)
       const wasInbox = noteInInbox(n)
       try {
         if (btn) btn.disabled = true
         await setNoteProcessed(n.id, wasInbox)
+        if (!sameProject()) return
         toast(wasInbox ? tr('lib.library.markedAsProcessed') : tr('lib.library.movedBackInbox'))
         refreshMaterialViews()
-        { try { refreshFlowNavBadges() } catch { /* ignore */ } }
       } catch (e) {
+        if (!sameProject()) return
         if (btn) btn.disabled = false
         toast(tr('lib.library.failedUpdateProcessedState') + (e && e.message ? e.message : String(e)), 'err')
       }

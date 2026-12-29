@@ -109,8 +109,11 @@
     async function reloadLibDetailNoteFromServer() {
       const st = S.transient.libDetailState
       if (!st || st.kind !== 'note' || !st.id || !S.data.project) return false
+      const pid = S.data.project.id
+      const sameProject = () => !!(S.data.project && S.data.project.id === pid)
       try {
-        const r = await fetchNoteDetailRequest(S.data.project.id, st.id)
+        const r = await fetchNoteDetailRequest(pid, st.id)
+        if (!sameProject() || S.transient.libDetailState !== st) return false
         if (!r || !r.note) return false
         const note = r.note
         const i = S.data.notes.findIndex(n => n.id === note.id)
@@ -130,7 +133,7 @@
         if (st._richEditor) { try { st._richEditor.setDoc(st.doc) } catch { /* ignore */ } }
         refreshMaterialViews()
         return true
-      } catch (e) { toast(tr('lib.detail.failedLoadLatestNote') + (e.message || e), 'err'); return false }
+      } catch (e) { if (sameProject()) toast(tr('lib.detail.failedLoadLatestNote') + (e.message || e), 'err'); return false }
     }
 
     /** 切换 / 关闭 / 切页签之前：把未保存的笔记草稿存掉；空白新笔记直接丢弃。 */

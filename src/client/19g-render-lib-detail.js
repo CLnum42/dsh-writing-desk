@@ -475,24 +475,25 @@
     async function deleteNoteFromDetail() {
       const st = S.transient.libDetailState
       if (!st || !st.id || !S.data.project) return
-      const cur = S.data.notes.find(x => x.id === st.id)
-      if (!cur) return
+      const pid = S.data.project.id, sameProject = () => !!(S.data.project && S.data.project.id === pid)
+      const cur = S.data.notes.find(x => x.id === st.id); if (!cur) return
       const ok = await confirmDialog({ title: tr('lib.detail.deleteNote'), message: (tr('lib.detail.confirmDeleteNoteMsg', { title: cur.title })), confirmText: tr('lib.material.delete'), danger: true })
-      if (!ok) return
+      if (!ok || !sameProject()) return
       // 删除会返回服务端解除关联后的新大纲；先把本地未保存的大纲编辑落盘，避免被返回值覆盖掉
-      if (!(await flushSave())) { toast(tr('lib.material.outlineHasNotBeenSaved'), 'err'); return }
+      if (!(await flushSave())) { if (sameProject()) toast(tr('lib.material.outlineHasNotBeenSaved'), 'err'); return }
+      if (!sameProject()) return
       try {
-        const r = await deleteNoteRequest(S.data.project.id, st.id)
+        const r = await deleteNoteRequest(pid, st.id)
+        if (!sameProject()) return
         removeNoteSummary(st.id)
+        invalidateNoteFullCache([st.id])
         if (r && Array.isArray(r.chapters)) { setOutlineData(r.chapters); markOutlineSynced() }
         if (r && typeof r.revision === 'number') S.data.outlineRevision = r.revision
-        S.transient.noteSel.delete(st.id)
-        resetLibDetail(); S.ui.libDetail = null
+        S.transient.noteSel.delete(st.id); resetLibDetail(); S.ui.libDetail = null
         refreshChapterView()
         toast(tr('lib.detail.noteDeletedBackedUpProject'))
       } catch (e) {
-        st.error = e && e.message ? e.message : String(e)
-        toast(tr('lib.detail.deleteFailed') + st.error, 'err')
+        if (sameProject()) { st.error = e && e.message ? e.message : String(e); toast(tr('lib.detail.deleteFailed') + st.error, 'err') }
       }
     }
 

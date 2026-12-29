@@ -252,15 +252,18 @@
         disabled: archived,
         title: archived ? tr('lib.material.projectArchivedReadOnlyUnarchive2') : tr('lib.detail.markAsProcessedClickAgain'),
         onClick: async () => {
-          if (!st.id) return
+          if (!st.id || !S.data.project) return
+          const pid = S.data.project.id
+          const sameProject = () => !!(S.data.project && S.data.project.id === pid)
           const ok = await saveNow()
-          if (!ok) return
+          if (!ok || !sameProject()) return
           try {
             const wasInbox = inInbox()
             await setNoteProcessed(st.id, wasInbox)
+            if (!sameProject()) return
             toast(wasInbox ? tr('lib.library.markedAsProcessed') : tr('lib.library.movedBackInbox'))
             refreshMaterialViews()
-          } catch (e) { toast(tr('lib.library.failedUpdateProcessedState') + (e && e.message ? e.message : e), 'err') }
+          } catch (e) { if (sameProject()) toast(tr('lib.library.failedUpdateProcessedState') + (e && e.message ? e.message : e), 'err') }
         },
       }, ic('check', 13), inboxLabel)
       if (!st.id) inboxBtn.style.display = 'none'
@@ -292,12 +295,15 @@
           disabled: !!pub && !pubStale,
           title: (!pub ? (tr('lib.detail.publishAsZoteroChildNote')) : (pubStale ? (tr('lib.detail.updatePublishedZoteroChildNote')) : (tr('lib.detail.matchesPublishedZoteroChildNote') + ((pub.at || '').slice(0, 16).replace('T', ' ')) + tr('lib.detail.message')))),
           onClick: async () => {
-            if (!publishBtn || publishBtn.disabled) return
+            if (!publishBtn || publishBtn.disabled || !S.data.project) return
+            const pid = S.data.project.id
+            const sameProject = () => !!(S.data.project && S.data.project.id === pid)
             const ok = await saveNow()
-            if (!ok) return
+            if (!ok || !sameProject()) return
             publishBtn.disabled = true
             try {
-              const r = await publishNoteToZoteroRequest(S.data.project.id, st.id)
+              const r = await publishNoteToZoteroRequest(pid, st.id)
+              if (!sameProject()) return
               if (r && r.note && r.note.zoteroPublished) {
                 updateNoteSummary(st.id, { zoteroPublished: r.note.zoteroPublished })
                 try { S.cache.noteFull = S.cache.noteFull || {}; if (S.cache.noteFull[st.id]) S.cache.noteFull[st.id].zoteroPublished = r.note.zoteroPublished } catch { /* ignore */ }
@@ -306,7 +312,7 @@
               else if (r && r.recreated) toast(tr('lib.detail.originalZoteroSubNoteNo'))
               else toast(r && r.mode === 'update' ? tr('lib.detail.zoteroSubNoteUpdated') : tr('lib.detail.publishedAsZoteroSubNote'))
               refreshMaterialViews()
-            } catch (e) { toast(tr('lib.detail.publishFailed') + (e && e.message ? e.message : e), 'err'); publishBtn.disabled = false }
+            } catch (e) { if (!sameProject()) return; toast(tr('lib.detail.publishFailed') + (e && e.message ? e.message : e), 'err'); publishBtn.disabled = false }
           },
         }, ic('note', 13), pubLabel)
         if (pub) {
@@ -554,8 +560,10 @@ async function convertAnnotationToNote(annoId) {
         : tr('lib.detail.thisAnnotationHasNoText')
       const content = tr('lib.detail.excerptQuoteBody', { quote: quoteMd, cite })
       const title = tr('lib.detail.excerptAnnoTitle', { work, page: page ? ' · p.' + page : '' })
+      const pid = S.data.project.id
+      const sameProject = () => !!(S.data.project && S.data.project.id === pid)
       try {
-        const r = await createNoteRequest(S.data.project.id, {
+        const r = await createNoteRequest(pid, {
             title,
             content,
             tags: Array.isArray(full.tags) ? full.tags : [],
@@ -563,13 +571,13 @@ async function convertAnnotationToNote(annoId) {
           })
         const note = r && r.note
         if (!note) throw new Error(tr('lib.detail.serverReturnedNoNewNote'))
+        if (!sameProject()) return false
         prependNoteSummary(note)
         S.cache.noteFull = S.cache.noteFull || {}
         S.cache.noteFull[note.id] = note
         // 原地停留：不跳页签、不改当前详情（锚点与滚动位置都保留），只刷新当前区域让按钮变成「打开已提炼的笔记」
-        if (S.ui.mode === 'library' && S.ui.noteView === 'board') refreshRegion('board-pool')
-        else if (S.ui.mode === 'library') refreshMaterialViews()
-        else { try { render() } catch { /* ignore */ } }
+        // ③ / ④ 只刷素材分区，不整页 render()（保住章节编辑器的焦点与选区）
+        refreshMaterialViews()
         toast(tr('lib.detail.convertedNoteKeepWritingMy'))
         return true
       } catch (e) {

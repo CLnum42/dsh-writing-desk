@@ -1,19 +1,35 @@
     async function removeNotesByIds(ids) {
-      if (!S.data.project) return { done: 0, failed: 0, lastError: '' }
+      if (!S.data.project || !ids.length) return { done: 0, failed: 0, lastError: '' }
+      const pid = S.data.project.id
+      const sameProject = () => !!(S.data.project && S.data.project.id === pid)
+      // 批量删除前先把当前打开笔记的未保存草稿落盘：否则随后的列表 / 大纲重绘会丢掉输入或旧定时器继续回写已删笔记
+      if (typeof flushLibDetailNote === 'function') {
+        const okDetail = await flushLibDetailNote()
+        if (!sameProject()) return { done: 0, failed: ids.length, lastError: '' }
+        if (!okDetail) return { done: 0, failed: ids.length, lastError: tr('lib.material.failedSaveCurrentNoteFix') }
+      }
       if (!(await flushSave())) return { done: 0, failed: ids.length, lastError: tr('lib.material.outlineHasNotBeenSaved') }
+      if (!sameProject()) return { done: 0, failed: ids.length, lastError: '' }
       let done = 0
       let failed = 0
       let lastError = ''
       for (const id of ids) {
+        if (!sameProject()) break
         try {
-          const r = await api(`/projects/${S.data.project.id}/notes/${id}`, { method: 'DELETE' })
+          const r = await api(`/projects/${pid}/notes/${id}`, { method: 'DELETE' })
+          if (!sameProject()) break
           removeNoteSummary(id)
-          delete S.cache.noteFull[id]
+          invalidateNoteFullCache([id])
+          if (S.ui.libDetail && S.ui.libDetail.kind === 'note' && S.ui.libDetail.id === id) {
+            resetLibDetail()
+            S.ui.libDetail = null
+          }
           if (r && Array.isArray(r.chapters)) { setOutlineData(r.chapters); markOutlineSynced() }
           if (r && typeof r.revision === 'number') S.data.outlineRevision = r.revision
           done++
         } catch (e) { failed++; lastError = e && e.message ? e.message : String(e) }
       }
+      if (!sameProject()) return { done, failed, lastError }
       S.transient.noteSel.clear()
       if (S.transient.matPreview && ids.includes(S.transient.matPreview.id)) S.transient.matPreview = null
       refreshChapterView()
@@ -34,13 +50,18 @@
         else toast(tr('lib.material.deletedNotesTrashBackup', { n: r.done }))
         return
       }
-      if (!(await flushSave())) { toast(tr('lib.material.outlineHasNotBeenSaved'), 'err'); return }
+      const pid = S.data.project.id
+      const sameProject = () => !!(S.data.project && S.data.project.id === pid)
+      if (!(await flushSave())) { if (sameProject()) toast(tr('lib.material.outlineHasNotBeenSaved'), 'err'); return }
+      if (!sameProject()) return
       let done = 0
       let failed = 0
       let lastError = ''
       for (const id of ids) {
+        if (!sameProject()) return
         try {
-          const r = await api(`/projects/${S.data.project.id}/files/${id}`, { method: 'DELETE' })
+          const r = await api(`/projects/${pid}/files/${id}`, { method: 'DELETE' })
+          if (!sameProject()) return
           S.data.files = S.data.files.filter(f => f.id !== id)
           delete S.cache.fileText[id]
           if (r && Array.isArray(r.chapters)) { setOutlineData(r.chapters); markOutlineSynced() }

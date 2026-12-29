@@ -215,7 +215,7 @@
           try { fresh = (await fetchNotesSummaryRequest(pid)).notes } catch { /* ignore */ }
           if (!sameProject()) return
           if (Array.isArray(fresh)) setNotesData(fresh)
-          S.cache.noteFull = {}
+          invalidateNoteFullCache()
           refreshMaterialViews()
           const top = typeof topModal === 'function' ? topModal() : null
           if (top && top.overlay === modalOverlay) closeModal(true)
@@ -262,7 +262,7 @@
           try { fresh = (await fetchNotesSummaryRequest(pid)).notes } catch { /* ignore */ }
           if (!sameProject()) return
           if (Array.isArray(fresh)) setNotesData(fresh)
-          S.cache.noteFull = {}
+          invalidateNoteFullCache()
           refreshMaterialViews()
           toast(okMsg, r && r.changed === false ? 'warn' : undefined)
           await runCheck()

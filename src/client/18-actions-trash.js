@@ -25,23 +25,32 @@
       }
 
       async function refreshCurrentProjectAfterRestore(type, projectId) {
-        if (!S.data.project || projectId !== S.data.project.id) return
+        const sameProject = () => !!(S.data.project && projectId === S.data.project.id)
+        if (!sameProject()) return
         if (type === 'note') {
-          const r = await api(`/projects/${projectId}/notes?summary=1`)
-          setNotesData(r.notes || [])
-          S.cache.noteFull = {}
+          invalidateNoteFullCache()
+          let r
+          try { r = await api(`/projects/${projectId}/notes?summary=1`) } catch { return }
+          if (!sameProject()) return
+          if (r && Array.isArray(r.notes)) setNotesData(r.notes)
         } else if (type === 'file') {
-          const r = await api(`/projects/${projectId}/files`)
+          let r
+          try { r = await api(`/projects/${projectId}/files`) } catch { return }
+          if (!sameProject()) return
           S.data.files = r.files || []
         } else if (type === 'chapter') {
-          const [outline, pr] = await Promise.all([api(`/projects/${projectId}/outline`), api(`/projects/${projectId}`)])
+          let outline, pr
+          try {
+            ;[outline, pr] = await Promise.all([api(`/projects/${projectId}/outline`), api(`/projects/${projectId}`)])
+          } catch { return }
+          if (!sameProject()) return
           setOutlineData(outline.chapters || [])
           S.data.outlineRevision = typeof outline.revision === 'number' ? outline.revision : 0
           S.data.stats = pr.stats || S.data.stats
           S.data.project = pr.project || S.data.project
           markOutlineSynced()
         }
-        render()
+        if (sameProject()) render()
       }
 
       async function restoreItem(type, item, btn) {

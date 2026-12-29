@@ -139,17 +139,22 @@
       const keys = [...st.sel]
       const isFile = st.source === 'file'
       if (isFile) { st.adopting = false; st.error = tr('zoteroPick.legacyPickPassagesFromFiles'); if (S.transient.pickerPaint) S.transient.pickerPaint(); return }
+      const sameProject = () => !!(S.data.project && S.data.project.id === pid)
       try {
         const r = await adoptZoteroNotesRequest(pid, keys)
-        if (S.transient.notePicker !== st) return
+        if (S.transient.notePicker !== st || !sameProject()) return
         const picked = new Set(keys)
         for (const c of st.candidates) if (picked.has(c.key)) c.adopted = true
         if (st.source !== 'file') S.cache.candidateCount = st.candidates.filter(c => !pickerImported(c)).length
         st.sel = new Set()
+        let freshNotes = null
         try {
-          setNotesData((await fetchNotesSummaryRequest(pid)).notes || S.data.notes)
+          const sum = await fetchNotesSummaryRequest(pid)
+          if (sum && Array.isArray(sum.notes)) freshNotes = sum.notes
         } catch { /* 列表刷新失败不影响已入库的结果 */ }
-        S.cache.noteFull = {}
+        if (!sameProject() || S.transient.notePicker !== st) return
+        if (freshNotes) setNotesData(freshNotes)
+        invalidateNoteFullCache()
         refreshMaterialViews()
         const parts = [tr('zoteroPick.notesImported', { added: (r.added) })]
         if (r.skipped) parts.push(tr('zoteroPick.skippedAlreadyProject', { skipped: (r.skipped) }))

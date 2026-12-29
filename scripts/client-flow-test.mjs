@@ -304,7 +304,14 @@ function makeFetch() {
       const versions = [{ id: 'v_bs_1', label: '全书替换前（自动）', reason: 'before-replace', createdAt: '2026-12-25T10:00:00.000Z' }]
       return json({ applied, chapters: changed.has('c1') && changed.has('c2') ? [{ chapterId: 'c1', title: '第一章', number: '1', count: 2 }, { chapterId: 'c2', title: '第二章', number: '2', count: 1 }] : [{ chapterId: [...changed][0], title: '第一章', number: '1', count: applied }], revision, wordCount: 999, outline: JSON.parse(JSON.stringify(afterOutline)), version: versions[0], versions, undoVersionId: 'v_bs_1' })
     }
-    if (method === 'GET' && p === '/projects/p1/assistant/workspace') return json({ workspace: JSON.parse(JSON.stringify(awDoc())) })
+    if (method === 'GET' && p === '/projects/p1/assistant/workspace') {
+      if (server.chatGateP1) await server.chatGateP1
+      return json({ workspace: JSON.parse(JSON.stringify(awDoc())) })
+    }
+    if (method === 'GET' && p === '/projects/p2/assistant/workspace') {
+      if (server.chatGateP2) await server.chatGateP2
+      return json({ workspace: awEmpty() })
+    }
     if (method === 'POST' && p === '/projects/p1/assistant/scope/preview') {
       server.previewCalls = (server.previewCalls || 0) + 1
       if (server.__failPreview > 0) { server.__failPreview -= 1; return json({ error: '预检服务暂时不可用' }, 503) }
@@ -1881,7 +1888,7 @@ const factorySrc = `
     assistantV2DecorateCitation, assistantV2OpenRefPreview, assistantV2CiteMapFromRefs, assistantV2RefCiteNumbers,
     openMaterialPeek, materialPeekPreviewable, materialPeekPageOf, openNotePeekModal,
     assistantV2PinCandidates, assistantV2PinFromRef, assistantV2PinKey, assistantV2AddPins, assistantV2RemovePin,
-    libChatsReset, libChatsWorkspace, libChatsSessions, libChatsObjectLabel, libChatsOpen, libChatsContinue,
+    libChatsReset, libChatsLoad, libChatsWorkspace, libChatsSessions, libChatsObjectLabel, libChatsOpen, libChatsContinue,
     libChatsRename, libChatsToggleStar, libChatsDeleteSession, libChatsEditStart, libChatsEditCancel, libChatsEditSave,
     libChatsDeleteMessage, libChatsSaveNote, libChatsVisibleSessions, libChatsEnabled,
     onBodyScrollCapture, renderMaterialsPane, clientIssues, acIssueRow, acIssueActionLabel, openAcademicIssueDetail, citeIssueRow, checkIssuesDialog,
@@ -14735,6 +14742,28 @@ function cardsBeforeProjects(home) {
     progressRule.includes('flex: 0 0 auto') && progressRule.includes('white-space: nowrap') && !progressRule.includes('max-width') && !progressRule.includes('ellipsis')
       && progressBar.includes('flex: 1 1') && progressRuleD.includes('flex: 0 0 auto') && !progressRuleD.includes('max-width'),
     { progressRule, progressBar, progressRuleD })
+
+  // 素材 AI 对话：旧项目会话加载在途时切到新项目，新项目仍立即发起加载；旧回包不覆盖新项目工作区
+  {
+    const prevProjChat = S.data.project
+    const prevChatState = S.transient.libChatsState
+    let releaseP1Chat
+    server.chatGateP1 = new Promise(r => { releaseP1Chat = r })
+    S.data.project = { id: 'p1', name: 'Chat race p1' }
+    S.transient.libChatsState = { pid: '', workspace: null, loading: false, error: '', loadedAt: '', editingId: '', editDraft: '', editError: '', saving: '' }
+    const pendingP1 = client.libChatsLoad('p1')
+    await sleep(5)
+    S.data.project = { id: 'p2', name: 'Chat race p2' }
+    const p2Ok = await client.libChatsLoad('p2')
+    check('AI 对话加载：旧项目请求在途时切到新项目，新项目仍立即载入工作区', p2Ok === true && S.transient.libChatsState.pid === 'p2' && Array.isArray((client.libChatsWorkspace() || {}).sessions),
+      { p2Ok, state: S.transient.libChatsState })
+    releaseP1Chat(); await sleep(10); await pendingP1
+    check('AI 对话加载：旧项目迟到回包不覆盖新项目工作区、不错误清除新项目 loading', S.transient.libChatsState.pid === 'p2' && Array.isArray((client.libChatsWorkspace() || {}).sessions) && S.transient.libChatsState.loading === false,
+      { state: S.transient.libChatsState })
+    server.chatGateP1 = null
+    S.transient.libChatsState = prevChatState
+    S.data.project = prevProjChat
+  }
 
   S.data.outline = prevOutlineQ
   S.ui.mode = prevModeQ; S.ui.selectedChapterId = prevSelQ; S.ui.matTab = prevMatQ; S.ui.view = prevViewQ

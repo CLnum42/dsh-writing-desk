@@ -117,7 +117,7 @@ function check(name, cond, extra) {
   check('规范与检查：默认 Style Profile 预设回落 + 本机体检规则与忽略词过滤',
     state.includes('defaultStylePreset') && state.includes('lintRules') && state.includes('lintIgnoreWords') && mod.includes("appPref('defaultStylePreset'") && lint.includes('function textLintApplyPrefs') && lint.includes('textLintApplyPrefs(r || null)') && lint.includes('function textLintReset') && settings.includes('textLintReset()'))
   check('关于与诊断：版本 / 数据目录 / 诊断 JSON 复制下载 / 重置布局 / 清理缓存',
-    settings.includes('appAboutCopyDiag') && settings.includes('appAboutDownloadDiag') && settings.includes('appAboutResetLayout') && settings.includes('appAboutClearCache') && settings.includes("writing-desk:layout") && settings.includes('S.cache.noteFull = {}'))
+    settings.includes('appAboutCopyDiag') && settings.includes('appAboutDownloadDiag') && settings.includes('appAboutResetLayout') && settings.includes('appAboutClearCache') && settings.includes("writing-desk:layout") && settings.includes('invalidateNoteFullCache()'))
 }
 
 /* ───── 5) 零散界面项：密度 / 语言 / 智能引号 / 导出后自动打开 / 应用设置导入导出 / 快捷键 ───── */

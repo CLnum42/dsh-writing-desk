@@ -210,7 +210,7 @@
             h('button', { class: 'wd-btn wd-btn-sm', type: 'button', dataset: { appAboutClearCache: '1' }, onClick: async () => {
               const ok = await confirmDialog({ title: tr('settings.clearCacheSearchIndex'), message: tr('settings.clearsNoteFullTextFile'), confirmText: tr('settings.label72') })
               if (!ok) return
-              S.cache.noteFull = {}; S.cache.fileText = {}; S.cache.candidateCount = null
+              invalidateNoteFullCache(); S.cache.fileText = {}; S.cache.candidateCount = null
               try { if (typeof MODELS_CACHE_KEY !== 'undefined') localStorage.removeItem(MODELS_CACHE_KEY) } catch { /* ignore */ }
               try { await api('/derived', { method: 'DELETE' }) } catch { /* 索引缓存清理失败不影响客户端缓存清理 */ }
               noteSaved(tr('settings.cacheSearchIndexCleared'))

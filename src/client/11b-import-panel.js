@@ -188,7 +188,9 @@
           try {
             const decisions = [...st.picked].map(itemKey => ({ itemKey, add: true, update: true }))
             const r = await api(`/projects/${pid}/annotations/sync/apply`, { method: 'POST', body: { decisions } })
+            if (!S.data.project || S.data.project.id !== pid) return
             await refreshNotesAfterAnnoSync()
+            if (!S.data.project || S.data.project.id !== pid) return
             const firstErr = r && Array.isArray(r.errors) && r.errors[0]
             if (firstErr) {
               st.busy = false
@@ -259,6 +261,7 @@
           for (let i = 0; i < targetKeys.length; i += chunkSize) {
             const keys = targetKeys.slice(i, i + chunkSize)
             const res = await api(`/projects/${pid}/annotations/sync/check`, { method: 'POST', body: { itemKeys: keys } })
+            if (!S.data.project || S.data.project.id !== pid) return
             const r = res || {}
             agg.checkedAt = r.checkedAt || agg.checkedAt
             agg.checked += Number(r.checked) || 0
@@ -287,12 +290,15 @@
     /** 导入批注后刷新笔记清单（文献批注的条目与时间以服务端为准）。 */
     async function refreshNotesAfterAnnoSync() {
       if (!S.data.project) return
+      const pid = S.data.project.id
+      const sameProject = () => !!(S.data.project && S.data.project.id === pid)
       // 文献批注条目 / 发布时间以服务端为准：丢掉旧的全文缓存，避免详情仍显示同步前的条目
-      S.cache.noteFull = {}
-      try { if (S.cache.noteFullPending && S.cache.noteFullPending.clear) S.cache.noteFullPending.clear() } catch { /* ignore */ }
+      invalidateNoteFullCache()
       try {
-        const sum = await api(`/projects/${S.data.project.id}/notes?summary=1`)
+        const sum = await api(`/projects/${pid}/notes?summary=1`)
+        if (!sameProject()) return
         if (sum && Array.isArray(sum.notes)) setNotesData(sum.notes)
       } catch { /* ignore */ }
+      if (!sameProject()) return
       try { refreshMaterialViews() } catch { /* ignore */ }
     }

@@ -245,9 +245,11 @@
           h('button', { class: 'wd-btn wd-btn-primary', type: 'button', onClick: async () => {
             const pid = S.data.project && S.data.project.id
             if (!pid) return
+            const sameProject = () => !!(S.data.project && S.data.project.id === pid)
             let n = 0
             try {
               for (const field of REF_OVERRIDE_FIELDS) {
+                if (!sameProject()) return
                 const c = controls.get(field)
                 const val = c.read ? c.read() : String(c.el.value == null ? '' : c.el.value).trim()
                 const same = Array.isArray(val)
@@ -256,15 +258,19 @@
                 if (same) continue
                 const value = Array.isArray(val) ? (val.length ? val : null) : (val === '' ? null : val)
                 await api(`/projects/${pid}/refs/${encodeURIComponent(ref.key)}/override`, { method: 'PATCH', body: { field, value } })
+                if (!sameProject()) return
                 n++
               }
-            } catch (e) { toast(tr('lib.ref.failedSaveCorrections') + e.message, 'err'); return }
+            } catch (e) { if (sameProject()) toast(tr('lib.ref.failedSaveCorrections') + e.message, 'err'); return }
+            if (!sameProject()) return
             if (!n) { toast(tr('lib.ref.noChanges')); return }
             try {
               const r = await api(`/projects/${pid}/refs`)
+              if (!sameProject()) return
               S.data.refs = r.refs || S.data.refs
               refreshMaterialViews({ citations: true })
             } catch { /* ignore */ }
+            if (!sameProject()) return
             closeModal()
             toast(tr('lib.ref.savedLocalFixes', { n }))
           } }, tr('lib.ref.saveCorrections')),

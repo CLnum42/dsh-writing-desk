@@ -26,14 +26,17 @@
       const id = typeof noteOrId === 'string' ? noteOrId : (noteOrId && noteOrId.id)
       const busyKey = opts.busyKey
       if (!id || !S.data.project || S.transient[busyKey]) return false
+      const pid = S.data.project.id
+      const sameProject = () => !!(S.data.project && S.data.project.id === pid)
       if (typeof opts.beforeStart === 'function' && !opts.beforeStart()) return false
       S.transient[busyKey] = id
       try {
         refreshMaterialViews()
-        const r = await api(`/projects/${S.data.project.id}/notes/${id}${opts.pathSuffix}`, {
+        const r = await api(`/projects/${pid}/notes/${id}${opts.pathSuffix}`, {
           method: 'POST',
           body: { provider: S.ui.model && S.ui.model.provider, model: S.ui.model && S.ui.model.model },
         })
+        if (!sameProject()) return false
         const fresh = r && r.note
         if (fresh) {
           updateNoteSummary(id, fresh)
@@ -44,11 +47,13 @@
         toast(opts.okToast)
         return true
       } catch (e) {
-        toast(opts.failPrefix + (e && e.message ? e.message : String(e)), 'err')
+        if (sameProject()) toast(opts.failPrefix + (e && e.message ? e.message : String(e)), 'err')
         return false
       } finally {
-        S.transient[busyKey] = null
-        refreshMaterialViews()
+        if (sameProject()) {
+          if (S.transient[busyKey] === id) S.transient[busyKey] = null
+          refreshMaterialViews()
+        }
       }
     }
 
@@ -373,8 +378,9 @@
           if (!S.data.project || S.data.project.id !== pid) return
           if (S.ui.noteFilter.trim().toLowerCase() !== q) return
           S.transient.noteSearchHits = { q, ids: (r && Array.isArray(r.notes) ? r.notes : []).map(n => n.id) }
-          if (S.transient.libListRefresh) S.transient.libListRefresh()
-          boardPaintPool()
+          // 只重画结果列表：② 不重建搜索框 / 详情，① 只重画中栏清单
+          if (S.ui.mode === 'library' && S.ui.noteView === 'board') boardPaintPool()
+          else if (S.transient.libListRefresh) S.transient.libListRefresh()
         } catch { /* 网络失败时退回本地预览筛选 */ }
       }, 220)
     }
@@ -386,9 +392,36 @@
       if (S && S.transient) S.transient.noteSearchHits = null
     }
 
+    /**
+     * 作废笔记全文缓存并让在途全文响应失效：
+     *   · 传 ids 数组时只作废这些条目（如批量改标签后整条替换）；否则清空全部（Zotero 同步 / 批注同步 / 导入 / 清缓存）。
+     *   · noteFullEpoch 递增后，作废前发出的请求即使晚回来也不会写回缓存或覆盖新摘要。
+     */
+    function invalidateNoteFullCache(ids) {
+      if (!S.cache.noteFull || typeof S.cache.noteFull !== 'object') S.cache.noteFull = {}
+      if (!S.cache.noteFullPending || typeof S.cache.noteFullPending.delete !== 'function') S.cache.noteFullPending = new Map()
+      if (!S.cache.noteFullFailed || typeof S.cache.noteFullFailed.delete !== 'function') S.cache.noteFullFailed = new Set()
+      if (Array.isArray(ids)) {
+        for (const id of ids) {
+          if (!id) continue
+          delete S.cache.noteFull[id]
+          try { S.cache.noteFullPending.delete(id) } catch { /* ignore */ }
+          try { S.cache.noteFullFailed.delete(id) } catch { /* ignore */ }
+        }
+      } else {
+        S.cache.noteFull = {}
+        try { S.cache.noteFullPending.clear() } catch { S.cache.noteFullPending = new Map() }
+        try { S.cache.noteFullFailed.clear() } catch { S.cache.noteFullFailed = new Set() }
+      }
+      S.cache.noteFullEpoch = (S.cache.noteFullEpoch || 0) + 1
+    }
+
     /** Lazily fetch one note's full body (the project list only carries previews). */
     async function ensureNoteFull(noteId) {
       if (!S.data.project || !noteId) return null
+      const pid = S.data.project.id
+      const epoch = S.cache.noteFullEpoch || 0
+      const sameSnapshot = () => !disposed && !!(S.data.project && S.data.project.id === pid) && (S.cache.noteFullEpoch || 0) === epoch
       const idx = S.data.notes.findIndex(n => n.id === noteId)
       const cur = idx >= 0 ? S.data.notes[idx] : null
       if (cur && cur.content !== undefined) return cur
@@ -399,7 +432,8 @@
       if (!S.cache.noteFullPending || typeof S.cache.noteFullPending.get !== 'function') S.cache.noteFullPending = new Map()
       const pending = S.cache.noteFullPending.get(noteId)
       if (pending) return pending
-      const req = api(`/projects/${S.data.project.id}/notes/${noteId}`).then(r => {
+      const req = api(`/projects/${pid}/notes/${noteId}`).then(r => {
+        if (!sameSnapshot()) return null
         if (r && r.note) {
           S.cache.noteFull[noteId] = r.note
           updateNoteSummary(noteId, r.note)
@@ -407,10 +441,10 @@
         }
         return null
       }).catch(e => {
-        toast(tr('lib.note.failedReadNoteFullText') + e.message, 'err')
+        if (sameSnapshot()) toast(tr('lib.note.failedReadNoteFullText') + e.message, 'err')
         return null
       }).finally(() => {
-        try { S.cache.noteFullPending.delete(noteId) } catch { /* ignore */ }
+        try { if (S.cache.noteFullPending.get(noteId) === req) S.cache.noteFullPending.delete(noteId) } catch { /* ignore */ }
       })
       S.cache.noteFullPending.set(noteId, req)
       return req

@@ -273,6 +273,7 @@
       if (!pid || !noteId) return null
       const now = new Date().toISOString()
       const r = await updateNoteProcessedRequest(pid, noteId, processed ? now : null)
+      if (!S.data.project || S.data.project.id !== pid) return null
       const stamp = processed ? ((r && r.note && r.note.processedAt) || now) : null
       const local = (S.data.notes || []).find(n => n.id === noteId)
       const cached = S.cache.noteFull && S.cache.noteFull[noteId]
