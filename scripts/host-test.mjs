@@ -520,6 +520,13 @@ console.log('revise text len', rev.text.length)
   const staleBody = await staleApply.json()
   if (staleApply.status !== 409 || staleBody.code !== 'TARGET_STALE') throw new Error('writing-ai 指纹过期应 409 TARGET_STALE：' + staleApply.status + ' ' + JSON.stringify(staleBody))
   console.log('writing-ai preview/apply/undo/stale ok')
+  const val = await J('POST', `/projects/${pid}/writing-ai/validate`, { actionId: 'note.polish', target, text: '草稿内容', applyMode: 'append' })
+  if (!val || !val.wordCount || val.empty !== false || !val.wordDelta || !Array.isArray(val.warnings)) throw new Error('writing-ai validate 回包不对：' + JSON.stringify(val))
+  const valEmpty = await J('POST', `/projects/${pid}/writing-ai/validate`, { actionId: 'note.polish', target, text: '  ', applyMode: 'append' })
+  if (!valEmpty || valEmpty.empty !== true || !valEmpty.warnings.some(w => w.code === 'EMPTY_OUTPUT')) throw new Error('writing-ai validate 空草稿校验不对：' + JSON.stringify(valEmpty))
+  const valBadRes = await fetch(`${base}/projects/${pid}/writing-ai/validate`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ actionId: 'note.polish', target, text: 'x', applyMode: 'new_chapter' }) })
+  if (valBadRes.status !== 400) throw new Error('writing-ai validate 不可用写回方式应 400：' + valBadRes.status)
+  console.log('writing-ai validate ok')
 }
 // AI 写作收尾优化：中文弯引号、字数与大纲同口径、未设目标字数时默认克制篇幅（600 / 续写 400）
 {

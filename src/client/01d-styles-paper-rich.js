@@ -2842,6 +2842,16 @@ html[lang="en"] .wd-modal textarea { font-family: -apple-system, BlinkMacSystemF
 .wd-aiw-diff-body { white-space: pre-wrap; overflow-wrap: anywhere; }
 .wd-aiw-diff-del { background: var(--wd-error-soft); color: var(--wd-err); text-decoration: line-through; }
 .wd-aiw-diff-add { background: var(--wd-diff-add-bg); text-decoration: underline; text-underline-offset: 2px; }
+.wd-aiw-draftwrap { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: var(--wd-s-u6); }
+.wd-aiw-draft-tabs { flex: none; display: flex; align-items: center; gap: var(--wd-s-u4); }
+.wd-aiw-draft-tab.is-on { border-color: var(--wd-accent); color: var(--wd-accent); background: var(--wd-accent-soft); }
+.wd-aiw-draft { flex: 1 1 auto; width: 100%; min-height: 160px; max-height: 320px; resize: vertical; white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 2; }
+.wd-aiw-draft-meta { flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--wd-s-u6); min-height: var(--wd-s-8); }
+.wd-aiw-restore[hidden] { display: none; }
+.wd-aiw-validate-host { display: flex; align-items: center; min-height: var(--wd-s-u6); }
+.wd-aiw-validate { font-size: var(--wd-fs-tiny); line-height: 1.5; color: var(--wd-text3); }
+.wd-aiw-validate.is-hidden { visibility: hidden; }
+.wd-aiw-validate.is-err { color: var(--wd-warn); }
 .wd-plan-aiw-btn { flex: none; }
 @media (prefers-reduced-motion: reduce) { .wd-aiw-act { transition: none; } }
 

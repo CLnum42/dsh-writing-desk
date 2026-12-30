@@ -185,4 +185,10 @@ export const EN_AIW_MESSAGES = {
   'aiw.writingBriefRequired': 'Writing brief (required)',
   'aiw.writingYouWillBeNotified': 'Writing; you will be notified when done, or undo from History',
   'aiw.written': 'Written',
+  'aiw.viewCompare': 'Compare',
+  'aiw.viewEditDraft': 'Edit draft',
+  'aiw.editableDraftAria': 'AI writing draft (editable)',
+  'aiw.restoreAiDraft': 'Restore AI original',
+  'aiw.updatingValidation': 'Updating validation…',
+  'aiw.validateUnavailable': 'Couldn’t refresh validation right now; applying still checks on the server.',
 }

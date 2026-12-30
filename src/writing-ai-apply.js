@@ -26,7 +26,7 @@ function assertFresh(state, body) {
   if (fp !== state.fingerprint) throw applyError(409, '目标内容在预览后已经发生变化，请重新生成预览后再应用', 'TARGET_STALE')
 }
 
-function allowedModesFor(state, action) {
+export function allowedModesFor(state, action) {
   let modes = action.applyModes.filter(m => {
     if (m === 'replace_selection' || m === 'insert_after_selection') return state.kind === 'selection'
     return state.kind !== 'selection'

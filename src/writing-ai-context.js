@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { HttpError } from './http.js'
 import { str } from './util.js'
-import { findChapter } from './outline.js'
+import { findChapter, countWords } from './outline.js'
 import { richDocToPlainText, richDocFingerprint, markdownToRichDoc } from './shared/rich-text.js'
 import { citationMarkerParts } from './shared/citations-format.js'
 import { WRITING_AI_MAX_CHARS, WRITING_AI_SELECTION_MAX_CHARS, WRITING_AI_PLAN_MAX_CHARS, writingAiAction } from './shared/writing-ai-actions.js'
@@ -277,6 +277,12 @@ export function chapterDocForText(node, nextText) {
   return null
 }
 
+
+/** 预览 / 校验 / 写回共用的字数基线：选区替换只比选区，其他目标比写回前全文。 */
+export function writingAiBaseWords(state, mode) {
+  if (state.kind === 'selection') return mode === 'replace_selection' ? countWords(state.selectionText) : 0
+  return countWords(state.text)
+}
 
 /** 预览阶段的引用 / 结构差量：只统计本次实际会被改动范围，选区不把整章其他位置的引用算进来。 */
 export function writingAiPreviewDeltas(state, finalText, mode, refs) {

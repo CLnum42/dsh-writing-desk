@@ -185,4 +185,10 @@ export const ZH_AIW_MESSAGES = {
   'aiw.writingBriefRequired': '写作要求（必填）',
   'aiw.writingYouWillBeNotified': '正在写入，完成后会提示；也可在历史记录里撤销',
   'aiw.written': '已写入',
+  'aiw.viewCompare': '对比',
+  'aiw.viewEditDraft': '编辑草稿',
+  'aiw.editableDraftAria': 'AI 写作结果草稿，可直接编辑',
+  'aiw.restoreAiDraft': '恢复 AI 原始结果',
+  'aiw.updatingValidation': '正在更新校验…',
+  'aiw.validateUnavailable': '暂时无法更新校验，应用时以服务端最终校验为准',
 }

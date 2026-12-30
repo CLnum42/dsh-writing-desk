@@ -902,6 +902,23 @@ function makeFetch() {
           wordDelta: { before: 20, after: out.length, delta: out.length - 20 }, warnings: [{ code: 'TEST_WARN', message: '测试提醒：写入前请先看预览', level: 'warn' }], truncated: false },
       ])
     }
+    if (method === 'POST' && p === '/projects/p1/writing-ai/validate') {
+      server.writingValidateCalls = server.writingValidateCalls || []
+      server.writingValidateCalls.push(JSON.parse(JSON.stringify(body || {})))
+      if (server.writingValidateGate) { const g = server.writingValidateGate; server.writingValidateGate = null; await g }
+      if (server.writingValidateFail) return json({ error: '校验服务暂时不可用' }, 503)
+      const text = String((body && body.text) || '')
+      const words = text.replace(/\s+/g, '').length
+      const empty = !text.trim()
+      return json({
+        wordCount: words, charCount: text.length,
+        wordDelta: { before: 20, after: words, delta: words - 20 },
+        citationDelta: { kept: 0, lost: [], added: [], unknown: [], beforeTotal: 0, afterTotal: 0 },
+        structureDelta: { removedTotal: 0, addedTotal: 0, removedTypes: {}, addedTypes: {} },
+        warnings: empty ? [{ code: 'EMPTY_OUTPUT', message: '草稿为空，不能应用', level: 'error' }] : (server.writingValidateWarnings || []),
+        empty,
+      })
+    }
     if (method === 'POST' && p === '/projects/p1/writing-ai/apply') {
       server.writingApplyCalls = server.writingApplyCalls || []
       server.writingApplyCalls.push(JSON.parse(JSON.stringify(body || {})))
@@ -1929,7 +1946,11 @@ function check(name, cond, detail) {
   console.error('FAIL ' + name + (detail !== undefined ? '\n     got: ' + JSON.stringify(detail) : ''))
 }
 const sleep = ms => new Promise(r => setTimeout(r, ms))
-function textOf(el) { return String(el.textContent || '').replace(/\s+/g, ' ').trim() }
+function textOf(el) {
+  if (!el) return ''
+  const raw = (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT') && el.value != null ? el.value : el.textContent
+  return String(raw || '').replace(/\s+/g, ' ').trim()
+}
 
 /* ── 数据：两级大纲（1 个待写叶子、2 个已写叶子，尚无提交）+ 3 条笔记（1 条已挂、2 条未归类） ── */
 const ch = (id, title, draft, extra = {}) => ({ id, title, requirement: '', targetWords: 0, draft, noteIds: [], fileIds: [], refKeys: [], storyboard: [], children: [], ...extra })
@@ -15455,6 +15476,177 @@ function cardsBeforeProjects(home) {
     try { if (sideEl()) await closeSideViaBtn() } catch { /* ignore */ }
     client.render(); await sleep(10)
   }
+}
+
+
+/* ── 阶段 D：AI 写作预览草稿可编辑 / 选区对比切换 / 无模型校验 ── */
+{
+  const prev = {
+    project: S.data.project, outline: S.data.outline, mode: S.ui.mode, leftOpen: S.ui.leftOpen, rightOpen: S.ui.rightOpen,
+    selected: S.ui.selectedChapterId, aiw: JSON.parse(JSON.stringify(S.ui.aiw)), view: S.ui.view,
+    previewCalls: server.writingPreviewCalls, applyCalls: server.writingApplyCalls, validateCalls: server.writingValidateCalls,
+    validateGate: server.writingValidateGate, validateFail: server.writingValidateFail,
+  }
+  try { client.aiwClose({ silent: true }) } catch { /* ignore */ }
+  client.setRoot(host)
+  S.data.project = { id: 'p1', name: '四段导航冒烟' }
+  S.data.outline = JSON.parse(JSON.stringify(outline))
+  S.ui.view = 'project'; S.transient.loadingProject = false
+  S.ui.mode = 'write'; S.ui.leftOpen = true; S.ui.rightOpen = true
+  S.ui.selectedChapterId = 'c2'
+  S.ui.aiw = { open: false, target: null, targetKey: '', actionId: '', customInstruction: '', drafts: {} }
+  server.writingPreviewCalls = []; server.writingApplyCalls = []; server.writingValidateCalls = []
+  server.writingValidateGate = null; server.writingValidateFail = false
+  client.render(); await sleep(5)
+  client.openAiWritingPanel({ kind: 'chapter', targetId: 'c2' }, null); await sleep(5)
+  let dPanel = doc.body.querySelector('.wd-aiw-panel')
+  const dGen = dPanel && dPanel.querySelector('[data-aiw-generate]')
+  if (dGen) { fire(dGen, 'click', { target: dGen, currentTarget: dGen }); await sleep(90) }
+  dPanel = doc.body.querySelector('.wd-aiw-panel')
+  let ta = dPanel && dPanel.querySelector('[data-aiw-draft-editor]')
+  const restore0 = dPanel && dPanel.querySelector('[data-aiw-restore-original]')
+  const dTask = S.transient.aiwTask
+  check('D：生成完成后预览为可编辑草稿 textarea，记录 AI 原始结果，未修改时不显示恢复按钮',
+    !!dTask && dTask.status === 'done' && !!ta && ta.value.includes('AI 写回后的正文结果')
+      && dTask.originalText === dTask.text && dTask.draftView === 'edit'
+      && !!restore0 && restore0.hidden === true && !!dPanel.querySelector('[data-aiw-validate-status]'),
+    { status: dTask && dTask.status, ta: !!ta, hidden: restore0 && restore0.hidden })
+
+  // 编辑草稿：本地立即生效，防抖后 POST validate，原位更新统计不重绘面板、不抢焦点
+  const panelRef = dPanel
+  ta.focus()
+  ta.value = '我手改的草稿。'
+  fire(ta, 'input', { target: ta })
+  const callsBeforeEdit = server.writingValidateCalls.length
+  check('D：编辑草稿立即更新本地文本并显示校验中，恢复按钮出现（防抖前不发请求）',
+    dTask.text === '我手改的草稿。' && server.writingValidateCalls.length === callsBeforeEdit
+      && dTask.validationState === 'pending' && restore0 && restore0.hidden === false
+      && textOf(dPanel.querySelector('[data-aiw-validate-status]')).includes('正在更新校验'),
+    { state: dTask.validationState, hidden: restore0 && restore0.hidden, calls: server.writingValidateCalls.length, text: dTask.text })
+  await sleep(260)
+  const vCall = server.writingValidateCalls[server.writingValidateCalls.length - 1]
+  check('D：防抖后调用无模型 validate（actionId / target / 编辑后 text / applyMode），统计原位更新且面板与焦点保持',
+    !!vCall && vCall.actionId === dTask.actionId && vCall.target && vCall.target.targetId === 'c2'
+      && vCall.text === '我手改的草稿。' && vCall.applyMode === dTask.applyMode
+      && dTask.validationState === 'idle' && dTask.preview.wordDelta && dTask.preview.wordDelta.after === '我手改的草稿。'.replace(/\s+/g, '').length
+      && doc.body.querySelector('.wd-aiw-panel') === panelRef && doc.activeElement === ta
+      && textOf(panelRef.querySelector('[data-aiw-stats-host]')).includes('字数 20 →')
+      && !textOf(panelRef).includes('null'),
+    { call: vCall, state: dTask.validationState, same: doc.body.querySelector('.wd-aiw-panel') === panelRef, active: doc.activeElement === ta })
+
+  // 恢复 AI 原始结果：原地恢复文本并立刻重新校验
+  const restore1 = panelRef.querySelector('[data-aiw-restore-original]')
+  if (restore1) { fire(restore1, 'click', { target: restore1, currentTarget: restore1 }); await sleep(60) }
+  check('D：恢复 AI 原始结果还原模型文本并触发校验，按钮再次隐藏',
+    dTask.text === dTask.originalText && ta.value === dTask.originalText
+      && server.writingValidateCalls[server.writingValidateCalls.length - 1].text === dTask.originalText
+      && restore1.hidden === true,
+    { text: dTask.text, hidden: restore1 && restore1.hidden })
+
+  // 输入法组合期间不发校验请求，compositionend 后再补发
+  const beforeIme = server.writingValidateCalls.length
+  fire(ta, 'compositionstart', { target: ta })
+  ta.value = '组合中的草稿'; fire(ta, 'input', { target: ta })
+  await sleep(260)
+  const imeNoCall = server.writingValidateCalls.length === beforeIme && dTask.text === '组合中的草稿'
+  fire(ta, 'compositionend', { target: ta }); await sleep(260)
+  check('D：输入法组合期间不触发校验，compositionend 后再防抖校验',
+    imeNoCall && server.writingValidateCalls.length === beforeIme + 1
+      && server.writingValidateCalls[server.writingValidateCalls.length - 1].text === '组合中的草稿',
+    { before: beforeIme, after: server.writingValidateCalls.length })
+
+  // 校验失败：保留旧统计并提示，不丢草稿
+  const statsBeforeFail = JSON.stringify(dTask.preview.wordDelta)
+  server.writingValidateFail = true
+  ta.value = '失败时保留的草稿'; fire(ta, 'input', { target: ta }); await sleep(260)
+  const statusFail = panelRef.querySelector('[data-aiw-validate-status]')
+  check('D：校验请求失败时保留旧统计、草稿不丢并提示暂时无法更新校验',
+    dTask.validationState === 'error' && JSON.stringify(dTask.preview.wordDelta) === statsBeforeFail
+      && dTask.text === '失败时保留的草稿' && !!statusFail && textOf(statusFail).includes('暂时无法更新校验')
+      && statusFail.classList.contains('is-err') && panelRef.querySelector('[data-aiw-apply]'),
+    { state: dTask.validationState, status: textOf(statusFail), delta: dTask.preview.wordDelta })
+  server.writingValidateFail = false
+
+  // 旧响应不覆盖新输入：第一次请求挂起，第二次立刻返回，再放行第一次
+  let releaseOldV = null
+  server.writingValidateGate = new Promise(r => { releaseOldV = r })
+  ta.value = '第一版旧草稿'; fire(ta, 'input', { target: ta }); await sleep(260)
+  ta.value = '第二版新草稿，应保留这个统计'; fire(ta, 'input', { target: ta }); await sleep(260)
+  const afterNew = JSON.stringify(dTask.preview.wordDelta)
+  releaseOldV(); await sleep(40)
+  const expectedNewWords = '第二版新草稿，应保留这个统计'.replace(/\s+/g, '').length
+  check('D：校验请求带序号保护，迟到的旧响应不覆盖最新草稿统计',
+    dTask.validationState === 'idle' && dTask.text === '第二版新草稿，应保留这个统计'
+      && JSON.stringify(dTask.preview.wordDelta) === afterNew && dTask.preview.wordDelta.after === expectedNewWords,
+    { text: dTask.text, delta: dTask.preview.wordDelta, expectedNewWords })
+
+  // 空草稿禁止应用 + 空草稿警告；恢复后解除
+  ta.value = '   \n '; fire(ta, 'input', { target: ta }); await sleep(260)
+  const applyEmpty = panelRef.querySelector('[data-aiw-apply]')
+  check('D：草稿为空时禁用应用并显示不能应用警告',
+    !!applyEmpty && applyEmpty.disabled === true && dTask.emptyDraft === true
+      && textOf(panelRef.querySelector('[data-aiw-warnings-host]')).includes('草稿为空，不能应用'),
+    { disabled: applyEmpty && applyEmpty.disabled, empty: dTask.emptyDraft, warnings: textOf(panelRef.querySelector('[data-aiw-warnings-host]')).slice(0, 80) })
+  const restore2 = panelRef.querySelector('[data-aiw-restore-original]')
+  if (restore2) { fire(restore2, 'click', { target: restore2, currentTarget: restore2 }); await sleep(60) }
+  const applyBack = panelRef.querySelector('[data-aiw-apply]')
+  check('D：空草稿点击恢复后应用重新可用', !!applyBack && applyBack.disabled === false && dTask.text === dTask.originalText)
+
+  // 应用发送编辑后的文本
+  ta.value = '手改后应用文本。'; fire(ta, 'input', { target: ta }); await sleep(260)
+  const applyEdited = panelRef.querySelector('[data-aiw-apply]')
+  if (applyEdited) { fire(applyEdited, 'click', { target: applyEdited, currentTarget: applyEdited }); await sleep(90) }
+  const editedCall = (server.writingApplyCalls || [])[server.writingApplyCalls.length - 1]
+  check('D：应用发送编辑后的草稿文本而非模型原始结果',
+    !!editedCall && editedCall.text === '手改后应用文本。' && editedCall.actionId === dTask.actionId
+      && editedCall.target && editedCall.target.targetId === 'c2',
+    editedCall && { text: editedCall.text, action: editedCall.actionId })
+
+  // 选区替换：默认「对比」只读 diff，可切「编辑草稿」；编辑时保留修改
+  try { client.aiwClose({ silent: true }) } catch { /* ignore */ }
+  const selT = { kind: 'selection', sourceKind: 'chapter', targetId: 'c2', selection: { quote: '已经写了一段。', before: '', after: '' } }
+  S.ui.aiw = { open: true, target: selT, targetKey: 'sel-d', actionId: 'selection.polish', customInstruction: '', drafts: {} }
+  const selTaskD = {
+    status: 'done', actionId: 'selection.polish', target: selT, targetKey: 'sel-d',
+    targetSnapshot: client.aiwCaptureTargetSnapshot(selT), targetFingerprint: 'fp_sel_d',
+    applyOptions: ['replace_selection', 'insert_after_selection'], defaultApplyMode: 'replace_selection', applyMode: 'replace_selection',
+    text: '按你的要求改后的选段文字。', originalText: '按你的要求改后的选段文字。',
+    preview: { wordDelta: { before: 7, after: 14, delta: 7 }, warnings: [] }, warnings: [], context: null, error: '', modelLabel: 'mock',
+    validateTimer: null, validateSeq: 0, validationState: 'idle', validationError: '', composing: false, draftView: 'compare',
+  }
+  S.transient.aiwTask = selTaskD
+  client.renderAiWritingPanel(); await sleep(10)
+  let selPanelD = doc.body.querySelector('.wd-aiw-panel')
+  const cmpBtn = selPanelD && selPanelD.querySelector('[data-aiw-draft-view="compare"]')
+  const editBtn = selPanelD && selPanelD.querySelector('[data-aiw-draft-view="edit"]')
+  const cmpActive = !!cmpBtn && cmpBtn.getAttribute('aria-pressed') === 'true'
+  check('D：选区替换默认显示对比（只读 diff）与「对比 / 编辑草稿」切换',
+    !!selPanelD && cmpActive && !!editBtn && !!selPanelD.querySelector('[data-aiw-diff="1"]')
+      && !selPanelD.querySelector('[data-aiw-draft-editor]'),
+    { cmp: !!cmpBtn, edit: !!editBtn, diff: selPanelD && !!selPanelD.querySelector('[data-aiw-diff="1"]') })
+  if (editBtn) { editBtn.focus(); fire(editBtn, 'click', { target: editBtn, currentTarget: editBtn }); await sleep(20) }
+  selPanelD = doc.body.querySelector('.wd-aiw-panel')
+  const selTa = selPanelD && selPanelD.querySelector('[data-aiw-draft-editor]')
+  check('D：切到「编辑草稿」显示 textarea，并聚焦草稿框',
+    !!selTa && selTaskD.draftView === 'edit' && doc.activeElement === selTa,
+    { ta: !!selTa, view: selTaskD.draftView, active: doc.activeElement && doc.activeElement.tagName })
+  if (selTa) { selTa.value = '选区手改草稿。'; fire(selTa, 'input', { target: selTa }); await sleep(30) }
+  const cmpBtn2 = selPanelD && selPanelD.querySelector('[data-aiw-draft-view="compare"]')
+  if (cmpBtn2) { fire(cmpBtn2, 'click', { target: cmpBtn2, currentTarget: cmpBtn2 }); await sleep(20) }
+  selPanelD = doc.body.querySelector('.wd-aiw-panel')
+  check('D：编辑后再切回对比，diff 使用编辑后的草稿文本且修改保留',
+    !!selPanelD && textOf(selPanelD.querySelector('[data-aiw-diff="1"]')).includes('选区手改草稿') && selTaskD.text === '选区手改草稿。',
+    selPanelD && textOf(selPanelD.querySelector('[data-aiw-diff="1"]')).slice(0, 100))
+
+  // 清理
+  try { client.aiwClose({ silent: true }) } catch { /* ignore */ }
+  try { S.transient.aiwTask && client.aiwResetPreview && client.aiwResetPreview() } catch { /* ignore */ }
+  S.ui.mode = prev.mode; S.ui.leftOpen = prev.leftOpen; S.ui.rightOpen = prev.rightOpen
+  S.ui.selectedChapterId = prev.selected; S.ui.aiw = prev.aiw; S.ui.view = prev.view
+  S.data.project = prev.project; S.data.outline = prev.outline
+  server.writingPreviewCalls = prev.previewCalls; server.writingApplyCalls = prev.applyCalls; server.writingValidateCalls = prev.validateCalls
+  server.writingValidateGate = prev.validateGate; server.writingValidateFail = prev.validateFail
+  client.render(); await sleep(10)
 }
 
 console.log(fails ? `\n${fails} 项失败 / 共 ${total} 项` : `\nclient flow ok（${total} 项）`)

@@ -209,12 +209,12 @@
       const localStale = (streaming || st === 'done') ? aiwTaskLocalStaleReason(task) : ''
       const staleLocal = localStale ? h('div', { class: 'wd-aiw-msg is-warn', role: 'alert', dataset: { aiwStaleLocal: '1' } }, ic('warn', 13), h('span', null, aiwStaleLocalMessage(localStale))) : null
       const stale = st === 'stale' ? h('div', { class: 'wd-aiw-msg is-warn', role: 'alert' }, ic('warn', 13), tr('aiw.sourceChangedAfterPreviewSo')) : null
-      const warnList = warnings.length ? h('div', { class: 'wd-aiw-warns', 'data-aiw-warnings': '1' }, warnings.map(w => h('div', { class: 'wd-aiw-warnline' + (w.level === 'error' ? ' is-err' : ''), dataset: { aiwWarn: w.code || '' } }, ic('warn', 12), w.message))) : null
-      const diffBefore = !streaming && st === 'done' ? aiwSelectionDiffBefore(task) : ''
-      const streamEl = diffBefore
-        ? aiwBuildDiff(diffBefore, String(task.text || ''))
+      const warnList = h('div', { class: 'wd-aiw-warnings-host', 'data-aiw-warnings-host': '1' }, aiwBuildWarningsNode(warnings))
+      const isDone = !streaming && st === 'done'
+      const streamEl = isDone
+        ? aiwBuildDraftBlock(task)
         : h('pre', { class: 'wd-aiw-text', 'data-aiw-stream': '1', tabindex: '0', 'aria-label': tr('aiw.aiWritingResultPreview') }, String(task.text || ''))
-      const stats = aiwBuildStats(task)
+      const stats = h('div', { class: 'wd-aiw-stats-host', 'data-aiw-stats-host': '1' }, aiwBuildStats(task))
       const selCard = task.target && task.target.kind === 'selection' ? aiwSelectionExcerptCard(task.target) : null
       const actions = []
       if (streaming) {
@@ -243,8 +243,10 @@
         sel.addEventListener('change', () => aiwSetApplyMode(sel.value))
         modeRow = h('label', { class: 'wd-aiw-mode-row' }, h('span', null, tr('aiw.applyMode')), sel)
       }
+      const emptyDraft = isDone && aiwDraftIsEmpty(task)
+      const applyDisabled = !!localStale || emptyDraft
       const applyBtn = st === 'done' && task.targetFingerprint
-        ? h('button', { type: 'button', class: 'wd-btn wd-btn-sm wd-btn-primary', 'data-aiw-apply': '1', disabled: !!localStale, ...(localStale ? { 'aria-disabled': 'true' } : {}), onClick: () => { void aiwApply() } }, tr('aiw.applyChanges'))
+        ? h('button', { type: 'button', class: 'wd-btn wd-btn-sm wd-btn-primary', 'data-aiw-apply': '1', disabled: applyDisabled, ...(applyDisabled ? { 'aria-disabled': 'true' } : {}), onClick: () => { void aiwApply() } }, tr('aiw.applyChanges'))
         : (st === 'applying' ? h('button', { type: 'button', class: 'wd-btn wd-btn-sm wd-btn-primary', disabled: true, 'data-aiw-apply': '1' }, tr('aiw.inserting')) : null)
       const appliedMsg = applied ? h('div', { class: 'wd-aiw-msg is-ok', role: 'status' }, ic('check', 13), st === 'undone' ? tr('aiw.writeUndoneOriginalTextIs') : (st === 'undoing' ? tr('aiw.undoing2') : tr('aiw.insertedTargetContentPreWrite'))) : null
       return h('div', { class: 'wd-aiw-preview' },
@@ -289,6 +291,7 @@
       const activeEl = document.activeElement
       const hadFocus = !!(oldPanel && activeEl && oldPanel.contains(activeEl))
       const focusAction = (hadFocus && activeEl && activeEl.getAttribute) ? String(activeEl.getAttribute('data-aiw-action') || '') : ''
+      const focusDraftView = (hadFocus && activeEl && activeEl.getAttribute) ? String(activeEl.getAttribute('data-aiw-draft-view') || '') : ''
       const focusAttr = (!hadFocus || !activeEl) ? '' : (
         (activeEl.hasAttribute && activeEl.hasAttribute('data-aiw-req')) ? 'req'
           : (activeEl.hasAttribute && activeEl.hasAttribute('data-aiw-mode')) ? 'mode'
@@ -360,6 +363,8 @@
         else if (nextState === 'applied' && (focusAttr === 'apply' || prevState === 'applying' || prevState === 'done')) focusSel = '[data-aiw-undo]'
         else if (nextState === 'undone') focusSel = '.wd-aiw-close'
         else if (focusAttr === 'mode') focusSel = '[data-aiw-mode]'
+        else if (focusDraftView === 'compare') focusSel = '[data-aiw-draft-view="compare"]'
+        else if (focusDraftView === 'edit') focusSel = '[data-aiw-draft-editor]'
         else if (focusAttr === 'req') focusSel = '[data-aiw-req]'
         else if (focusAttr === 'action' && focusAction) focusSel = `[data-aiw-action="${focusAction}"]`
         else if (focusAttr === 'generate') focusSel = '[data-aiw-generate]'

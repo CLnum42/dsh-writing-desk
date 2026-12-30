@@ -2,12 +2,13 @@
 import fs from 'node:fs'
 import { createStore } from '../src/store.js'
 import { createHistoryService } from '../src/history.js'
-import { makeChapter, findChapter, flattenOutline } from '../src/outline.js'
+import { makeChapter, findChapter, flattenOutline, countWords } from '../src/outline.js'
 import { applyWritingAi } from '../src/writing-ai-apply.js'
 import { restoreVersionPart } from '../src/versions.js'
 import { markdownToRichDoc, richDocToPlainText } from '../src/shared/rich-text.js'
 import { writingAiPreviewDeltas, resolveWritingTarget } from '../src/writing-ai-context.js'
 import { prepareWritingAi } from '../src/writing-ai-prompts.js'
+import { validateWritingAi } from '../src/writing-ai-validate.js'
 import { buildChapterPrompt, buildRevisePrompt } from '../src/prompts-core.js'
 import { buildPlanPrompt } from '../src/prompts-planning.js'
 import { runAiText } from '../src/ai-run.js'
@@ -269,5 +270,20 @@ const fpOf = (target) => {
   setLocale(prevLocale || 'zh-CN')
   check('界面语言与写作语言隔离：UI=en 时中文项目仍是中文 system 与中文交付规则',
     chZhUnderEnUi.system.includes('中文学术写作') && !chZhUnderEnUi.prompt.includes('【项目写作语言】English') && revZhUnderEnUi.system.includes('中文学术写作编辑') && sysZh.includes('都必须用中文学术表达撰写'))
+}
+/* 阶段 D：无模型草稿校验（与 preview done / apply 同口径，不写项目） */
+{
+  const beforeNotes = JSON.stringify(store.getNotes(pid))
+  const noteT = { kind: 'note', targetId: 'n2' }
+  const v = validateWritingAi({ store, id: pid, body: { actionId: 'note.polish', target: noteT, text: '校验用的新正文。', applyMode: 'replace' } })
+  check('校验接口：返回统计 / 警告且不写项目', v && v.wordCount > 0 && v.empty === false && Array.isArray(v.warnings) && JSON.stringify(store.getNotes(pid)) === beforeNotes, v)
+  const vEmpty = validateWritingAi({ store, id: pid, body: { actionId: 'note.polish', target: noteT, text: '   \n', applyMode: 'replace' } })
+  check('校验接口：空草稿标 empty 并给出不能应用警告', vEmpty.empty === true && vEmpty.warnings.some(w => w.code === 'EMPTY_OUTPUT' && w.message.includes('草稿为空，不能应用')), vEmpty.warnings)
+  let badMode = null
+  try { validateWritingAi({ store, id: pid, body: { actionId: 'note.polish', target: noteT, text: 'x', applyMode: 'new_chapter' } }) } catch (e) { badMode = e }
+  check('校验接口：目标不允许的写回方式与 apply 同口径拒绝', !!badMode && (badMode.status === 400 || /不支持|允许/.test(badMode.message || '')), badMode && badMode.message)
+  const selT = { kind: 'selection', sourceKind: 'chapter', targetId: 'c1', selection: { quote: '选段重复句。', before: '开头。', after: '中间。' } }
+  const vSel = validateWritingAi({ store, id: pid, body: { actionId: 'selection.polish', target: selT, text: '改后的选段。', applyMode: 'replace_selection' } })
+  check('校验接口：选区替换只按选区统计字数基线', vSel && vSel.wordDelta && vSel.wordDelta.before === countWords('选段重复句。') && vSel.wordDelta.after === countWords('改后的选段。'), vSel && vSel.wordDelta)
 }
 console.log(`\nwriting-ai ok（${passed} 项）`)

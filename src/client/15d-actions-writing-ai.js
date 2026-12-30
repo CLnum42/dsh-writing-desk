@@ -176,6 +176,7 @@
       aiwClearBodyHighlight()
       const wasInFlow = typeof aiwSlotInFlow === 'function' && aiwSlotInFlow()
       const task = S.transient.aiwTask
+      if (task) aiwCancelDraftValidation(task)
       if (task && task.abortController && task.status === 'streaming') { try { task.abortController.abort() } catch { /* ignore */ } }
       // 正在写入（applying）时不能把 task 丢掉：请求已经在服务端执行，丢了之后成功没有撤销入口、失败也没有任何提示
       const applying = !!(task && task.status === 'applying')
@@ -229,13 +230,17 @@
       if (!S.ui.aiw) return
       S.ui.aiw.applyMode = String(mode || '')
       const task = S.transient.aiwTask
-      if (task && task.status === 'done') { task.applyMode = mode; task.warningAccepted = false }
+      if (task && task.status === 'done') {
+        task.applyMode = mode; task.warningAccepted = false
+        aiwScheduleDraftValidation(task, 0)
+      }
       aiwSaveDraft()
       renderAiWritingPanel()
     }
 
     function aiwResetPreview() {
       const task = S.transient.aiwTask
+      if (task) aiwCancelDraftValidation(task)
       if (task && task.abortController && task.status === 'streaming') { try { task.abortController.abort() } catch { /* ignore */ } }
       S.transient.aiwTask = null
       renderAiWritingPanel()
@@ -295,7 +300,10 @@
         targetSnapshot: aiwCaptureTargetSnapshot(a.target), localStaleReason: '',
         clientTaskId: `aiw-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
         applyRequestId: `aiw-apply-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        originalText: '', draftView: '', validateTimer: null, validateSeq: 0,
+        validationState: 'idle', validationError: '', composing: false,
       }
+      if (prevTask) aiwCancelDraftValidation(prevTask)
       S.transient.aiwTask = task
       if (prevTask && prevTask.abortController && prevTask.abortController !== ctrl) { try { prevTask.abortController.abort() } catch { /* ignore */ } }
       renderAiWritingPanel()
@@ -324,6 +332,8 @@
           } else if (evt.type === 'done') {
             task.status = 'done'
             task.text = evt.text || task.text
+            task.originalText = task.text
+            task.draftView = ''
             task.preview = {
               wordDelta: evt.wordDelta || null,
               citationDelta: evt.citationDelta || null,
@@ -344,6 +354,7 @@
         if (task.aborted) {
           if (String(task.text || '').trim()) {
             task.status = 'done'
+            if (task.originalText == null || task.originalText === '') { task.originalText = task.text; task.draftView = '' }
             task.preview = task.preview || { warnings: [{ code: 'ABORTED', message: tr('aiw.generationStoppedPartialOutputIs'), level: 'warn' }] }
             task.warnings = task.preview.warnings
             renderAiWritingPanel()
@@ -366,7 +377,7 @@
       } catch (e) {
         if (S.transient.aiwTask !== task) return
         if (e && e.name === 'AbortError') {
-          if (String(task.text || '').trim()) { task.status = 'done'; task.aborted = true; task.preview = task.preview || { warnings: [{ code: 'ABORTED', message: tr('aiw.generationStoppedPartialOutputIs'), level: 'warn' }] }; task.warnings = task.preview.warnings; renderAiWritingPanel() }
+          if (String(task.text || '').trim()) { task.status = 'done'; task.aborted = true; if (task.originalText == null || task.originalText === '') { task.originalText = task.text; task.draftView = '' }; task.preview = task.preview || { warnings: [{ code: 'ABORTED', message: tr('aiw.generationStoppedPartialOutputIs'), level: 'warn' }] }; task.warnings = task.preview.warnings; renderAiWritingPanel() }
           else { S.transient.aiwTask = null; renderAiWritingPanel() }
           return
         }
@@ -406,6 +417,7 @@
         return
       }
       const pid = S.data.project.id
+      aiwCancelDraftValidation(task)
       task.status = 'applying'
       task.error = ''
       aiwSetApplyingReadOnly(task, true)

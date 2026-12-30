@@ -324,3 +324,73 @@ function aiwTargetAvailability(target) {
 function aiwActionListForTarget(target) {
   return aiwTargetAvailability(target).actions
 }
+
+/** 草稿为空禁止应用；判断与输入框值保持同一字符串口径。 */
+function aiwDraftIsEmpty(task) {
+  return !String(task && task.text != null ? task.text : '').trim()
+}
+
+/** 当前草稿是否已偏离模型原始结果（决定「恢复 AI 原始结果」按钮是否显示）。 */
+function aiwDraftIsModified(task) {
+  if (!task) return false
+  return String(task.text == null ? '' : task.text) !== String(task.originalText == null ? '' : task.originalText)
+}
+
+/** 取消排队中的草稿校验，并让在途校验响应失效。 */
+function aiwCancelDraftValidation(task) {
+  if (!task) return
+  if (task.validateTimer) { try { clearTimeout(task.validateTimer) } catch { /* ignore */ } task.validateTimer = null }
+  task.validateSeq = (Number(task.validateSeq) || 0) + 1
+}
+
+/** 编辑草稿后短防抖校验；输入法组合阶段由调用方跳过，compositionend 后再排。 */
+function aiwScheduleDraftValidation(task, delay) {
+  if (!task || S.transient.aiwTask !== task || task.status !== 'done') return
+  if (task.validateTimer) { try { clearTimeout(task.validateTimer) } catch { /* ignore */ } task.validateTimer = null }
+  task.validationState = 'pending'
+  task.validationError = ''
+  if (typeof task.validateNotify === 'function') task.validateNotify(task)
+  const wait = Number.isFinite(Number(delay)) ? Math.max(0, Number(delay)) : 180
+  task.validateTimer = setTimeout(() => {
+    task.validateTimer = null
+    if (S.transient.aiwTask !== task || task.status !== 'done') return
+    void aiwRunDraftValidation(task)
+  }, wait)
+}
+
+/** POST /writing-ai/validate：无模型、不改数据；请求序号兜底旧响应不覆盖新输入，失败保留旧统计。 */
+async function aiwRunDraftValidation(task) {
+  if (!task || !S.data.project || S.transient.aiwTask !== task || task.status !== 'done') return
+  const pid = S.data.project.id
+  const seq = (Number(task.validateSeq) || 0) + 1
+  task.validateSeq = seq
+  task.validationState = 'pending'
+  task.validationError = ''
+  if (typeof task.validateNotify === 'function') task.validateNotify(task)
+  const mode = task.applyMode || task.defaultApplyMode || ''
+  try {
+    const r = await api(`/projects/${pid}/writing-ai/validate`, { method: 'POST', body: {
+      actionId: task.actionId, target: task.target, text: String(task.text == null ? '' : task.text), applyMode: mode,
+    } })
+    if (S.transient.aiwTask !== task || task.status !== 'done' || task.validateSeq !== seq) return
+    task.preview = {
+      ...(task.preview || {}),
+      wordCount: r && typeof r.wordCount === 'number' ? r.wordCount : null,
+      charCount: r && typeof r.charCount === 'number' ? r.charCount : null,
+      wordDelta: r && r.wordDelta ? r.wordDelta : null,
+      citationDelta: r && r.citationDelta ? r.citationDelta : null,
+      structureDelta: r && r.structureDelta ? r.structureDelta : null,
+      warnings: r && Array.isArray(r.warnings) ? r.warnings : [],
+    }
+    task.warnings = task.preview.warnings
+    task.emptyDraft = !!(r && r.empty)
+    task.validationState = 'idle'
+    task.validationError = ''
+    if (typeof task.validateNotify === 'function') task.validateNotify(task)
+  } catch (e) {
+    if (S.transient.aiwTask !== task || task.status !== 'done' || task.validateSeq !== seq) return
+    task.validationState = 'error'
+    task.validationError = e && e.message ? e.message : String(e || '')
+    if (typeof task.validateNotify === 'function') task.validateNotify(task)
+  }
+}

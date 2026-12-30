@@ -98,6 +98,7 @@ const ROUTES = [
   ['POST', /^\/projects\/([\w-]+)\/revise$/, 'revise', 'stream'],
   ['POST', /^\/projects\/([\w-]+)\/writing-ai\/preview$/, 'writingAiPreview', 'stream'],
   ['POST', /^\/projects\/([\w-]+)\/writing-ai\/apply$/, 'writingAiApply'],
+  ['POST', /^\/projects\/([\w-]+)\/writing-ai\/validate$/, 'writingAiValidate'],
   ['POST', /^\/projects\/([\w-]+)\/assistant\/chat$/, 'assistantChat', 'stream'],
   ['POST', /^\/projects\/([\w-]+)\/assistant\/digest$/, 'assistantDigest', 'stream'],
   ['POST', /^\/projects\/([\w-]+)\/assistant\/draft$/, 'assistantDraft'],
