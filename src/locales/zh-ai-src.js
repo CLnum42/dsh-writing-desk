@@ -1,6 +1,6 @@
 /* 语义文案资源（ai-src 域 · 简体中文）：纯 const 扁平字典，与同域另一语言文件键集一致。 */
 export const ZH_AI_SRC_MESSAGES = {
-  'aiSrc.addNotesLinkedSectionSources': '把本节挂接的 {n} 条我的笔记加入来源（正文与规划仍由写作上下文自动带入）',
+  'aiSrc.addNotesLinkedSectionSources': '把本节挂接的 {n} 条我的笔记加入来源（正文与规划仍由参照位置自动带入）',
   'aiSrc.addSections': '补选段',
   'aiSrc.addSources': '加入 {added} 个来源',
   'aiSrc.addedTurnOnlyAlwaysSent': '已加入「仅这一轮」：下一轮提问固定送入，发送后清空',
@@ -89,7 +89,7 @@ export const ZH_AI_SRC_MESSAGES = {
   'aiSrc.noSourcesSelectedNotesNot': '未选来源：不读笔记；仅写作正文（{writing}）',
   'aiSrc.noSourcesSelectedYet': '尚未选择来源',
   'aiSrc.noSourcesSelectedYetTurn': '还没有选择来源，取消「只看已选」查看全部',
-  'aiSrc.noSourcesWritingContextOnly': '未选来源 · 只读写作上下文',
+  'aiSrc.noSourcesWritingContextOnly': '未选来源 · 只读参照位置',
   'aiSrc.nothingMatchesCurrentSearch': '当前搜索下没有匹配',
   'aiSrc.nothingPreflightRightNow': '暂时没有可预检的内容。',
   'aiSrc.off': '（已关闭）',
@@ -160,7 +160,7 @@ export const ZH_AI_SRC_MESSAGES = {
   'aiSrc.sourcesClickChooseAdjustSources': '来源：{bits}（点击选择 / 调整来源）',
   'aiSrc.sourcesClickChooseSources': '来源：{label}，点击选择来源',
   'aiSrc.sourcesMyNotes': '{n} 个来源（我的笔记）',
-  'aiSrc.sourcesOnlyIncludeMyNotes': '来源只收我的笔记；写作上下文自动带入，不算来源',
+  'aiSrc.sourcesOnlyIncludeMyNotes': '来源只收我的笔记；参照位置自动带入，不算来源',
   'aiSrc.sourcesSelected': '已选 {n} 个来源',
   'aiSrc.switchAlwaysRead': '换为每轮都读',
   'aiSrc.switchFindByQuestion': '换为按问题查找',
@@ -180,7 +180,7 @@ export const ZH_AI_SRC_MESSAGES = {
   'aiSrc.viewExcerptsActuallyReadTime': '查看这次实际读到的片段（可再打开原笔记）',
   'aiSrc.viewOriginalTextRightPane': '在右栏看原文',
   'aiSrc.viewText': '看原文',
-  'aiSrc.writingContextAutomaticallyIncludedNot': '写作上下文：{writing}（自动带入，不计入来源）',
-  'aiSrc.writingContextOnly': '只读写作上下文：{writing}',
+  'aiSrc.writingContextAutomaticallyIncludedNot': '参照位置：{writing}（自动带入，不计入来源）',
+  'aiSrc.writingContextOnly': '只读参照位置：{writing}',
   'aiSrc.writingNowChapterBody': '正在写 · 章节正文',
 }

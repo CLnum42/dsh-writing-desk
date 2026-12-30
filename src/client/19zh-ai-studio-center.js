@@ -3,7 +3,7 @@
      * 流式绘制沿用 assistantV2PaintLive（全局查询 .wd-aw-live-text / .wd-aw-list）；全屏时 19a/19n1/19r1/19e
      * 都不渲染工作区，页面里只有这一处消息列表，避免与右栏停靠同时命中。 */
 
-    /** 中栏顶部：会话标题 + 写作上下文（自动带入，不算来源；只有笔记对象会顺带加入来源）。 */
+    /** 中栏顶部：会话标题 + 参照位置（自动带入，不算来源；只有笔记对象会顺带加入来源）+ 缩小到侧栏。 */
     function assistantStudioCenterHead(session, object) {
       const objectOptions = assistantV2ObjectOptions()
       const objectSel = h('select', {
@@ -35,6 +35,10 @@
           objectSel,
           co.writing ? followBtn : h('span', { class: 'wd-aw-ctx-off', dataset: { awCtxOff: '1' }, title: tr('awsp.writingBodySwitchIsOff') }, tr('awsp.isolated')),
           h('span', { class: 'wd-aw-st-model', title: tr('awsp.currentModelSwitchSettingsAI'), dataset: { awStudioModel: '1' } }, modelLabel),
+          h('button', {
+            class: 'wd-iconbtn wd-aw-st-collapse', type: 'button', title: tr('awsp.collapseToSidePanel'), 'aria-label': tr('awsp.collapseToSidePanel'),
+            dataset: { awCollapseDock: '1' }, onClick: () => assistantStudioCollapseToDock(),
+          }, ic('collapseSide', 14)),
         ),
       )
     }
@@ -110,7 +114,10 @@
             class: 'wd-btn wd-btn-primary wd-aw-send', type: 'button', dataset: { awSend: '1' }, title: tr('awsp.sendEnterSendShiftEnter'),
             disabled: !!(st.busy || st.loading), onClick: () => assistantV2Send(),
           }, ic('send', 13), h('span', null, st.busy ? (st.busy === 'prepare' ? tr('awsp.preparing') : st.busy === 'send' ? tr('lib.detail.generating') : tr('awsp.working')) : tr('awsp.send')))
-      const writingToggle = assistantStudioContextToggleNode(session, 'writing', tr('awsp.writingBody'), tr('awsp.writingBodySwitchWhenAssistant'))
+      // 写作正文开启时在开关上带当前参照对象的短提示（章节标题 / 全稿 / 多节），让用户不展开来源面板也知道助手会读哪段
+      const writingShort = assistantSessionContextOptions(session).writing && typeof assistantWritingContextLabel === 'function' ? String(assistantWritingContextLabel(object) || '') : ''
+      const writingLabel = writingShort ? `${tr('awsp.writingBody')} · ${writingShort}` : tr('awsp.writingBody')
+      const writingToggle = assistantStudioContextToggleNode(session, 'writing', writingLabel, tr('awsp.writingBodySwitchWhenAssistant'))
       const webToggle = assistantStudioContextToggleNode(session, 'webSearch', tr('awsp.webSearch'), tr('awsp.webSearchSwitchWhenAssistant'))
       return h('div', { class: 'wd-aw-st-composer-foot' },
         h('div', { class: 'wd-aw-st-composer-left' }, sourceBtn, writingToggle, webToggle),

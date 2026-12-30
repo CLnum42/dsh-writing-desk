@@ -9145,7 +9145,7 @@ function cardsBeforeProjects(home) {
       && !!p1Right.querySelector('[data-aw-source-group-sec]') && !!p1Right.querySelector('[data-aw-source-row]')
       && textOf(p1Right.querySelector('[data-aw-source-sum]')).includes('未选来源')
       && textOf(host.querySelector('[data-aw-scope-chip]')).includes('选择来源')
-      && String(host.querySelector('[data-aw-scope-chip]').title || '').includes('只读写作上下文'),
+      && String(host.querySelector('[data-aw-scope-chip]').title || '').includes('只读参照位置'),
     textOf(p1Right || host).slice(0, 180))
   check('P1：中栏有输入框、发送按钮；左栏有新建对话；左右栏开合统一走边界把手（共享顶栏不再放列开关）',
     !!host.querySelector('.wd-aw-st-composer textarea') && !!host.querySelector('.wd-aw-st-composer [data-aw-send]')
@@ -9534,7 +9534,7 @@ function cardsBeforeProjects(home) {
       && textOf(rightPane().querySelector('[data-aw-source-sum]')).includes('已选 1 个来源')
       && !textOf(rightPane().querySelector('[data-aw-source-bar]')).includes('null')
       && textOf(host.querySelector('[data-aw-scope-chip]')).includes('1 个来源')
-      && String(host.querySelector('[data-aw-scope-chip]').title || '').includes('写作上下文：第二章')
+      && String(host.querySelector('[data-aw-scope-chip]').title || '').includes('参照位置：第二章')
       && !host.querySelector('[data-aw-ctx-head],[data-aw-ctx-limits],[data-aw-ctx-budget],[data-aw-preflight-host],[data-aw-scope-bound],[data-aw-scope-add],[data-aw-receipt-misses]')
       && !textOf(rightPane()).includes('每轮都读') && !textOf(rightPane()).includes('按问题查找') && !textOf(rightPane()).includes('项目约定') && !textOf(rightPane()).includes('送入与回执'),
     textOf(rightPane() || host).slice(0, 220))
@@ -9790,7 +9790,7 @@ function cardsBeforeProjects(home) {
     const emptyPayload = client.assistantScopePayload({ id: 's_empty_src', scope: { v: 1, bounded: true, items: [] } })
     client.assistantV2State.object = savedObj
     check('来源：0 个来源时输入框显示「选择来源」；当前是章节时提示只读写作上下文，非写作对象时提示未设范围·不读笔记且检索载荷为 null；右栏显示未选来源',
-      textOf(emptyNode).includes('选择来源') && String(emptyNode.title || '').includes('只读写作上下文：第二章')
+      textOf(emptyNode).includes('选择来源') && String(emptyNode.title || '').includes('只读参照位置：第二章')
         && textOf(emptyProjectNode).includes('选择来源') && String(emptyProjectNode.title || '').includes('未设范围：不读笔记')
         && emptyPayload === null
         && textOf(rightPane().querySelector('[data-aw-source-sum]')).includes('未选来源'))
@@ -9953,14 +9953,26 @@ function cardsBeforeProjects(home) {
       && !textOf(mid().querySelector('.wd-aw-st-midhead')).includes('写作正文'),
     { w: wToggle() && wToggle().getAttribute('aria-checked'), web: webToggle() && webToggle().getAttribute('aria-checked') })
 
-  // 关闭写作正文：PATCH context 持久化；顶栏写作上下文显示「已隔离」、对象选择不可用
+  const objSelNow = mid().querySelector('.wd-aw-st-midhead [data-aw-object-select]')
+  const collapseBtn0 = mid().querySelector('.wd-aw-st-midtools [data-aw-collapse-dock]')
+  check('全屏顶栏：写作上下文改称「参照位置」，右侧有「缩小到侧栏」图标按钮（与 expand / focus 图标区分）',
+    !!objSelNow && objSelNow.getAttribute('aria-label') === '参照位置' && String(objSelNow.title || '').includes('参照位置')
+      && !String(objSelNow.title || '').includes('写作上下文')
+      && !!collapseBtn0 && collapseBtn0.classList.contains('wd-iconbtn') && collapseBtn0.title === '缩小到侧栏'
+      && collapseBtn0.getAttribute('aria-label') === '缩小到侧栏'
+      && mid().querySelector('.wd-aw-st-midtools').lastElementChild === collapseBtn0
+      && !!collapseBtn0.querySelector('.wd-ic') && collapseBtn0.querySelector('.wd-ic').innerHTML.includes('<rect')
+      && !collapseBtn0.querySelector('.wd-ic').innerHTML.includes('M15 4h5v5'),
+    { aria: objSelNow && objSelNow.getAttribute('aria-label'), title: objSelNow && objSelNow.title, hasCollapse: !!collapseBtn0 })
+
+  // 关闭写作正文：PATCH context 持久化；顶栏参照位置显示「已隔离」、对象选择不可用
   const beforeCtxPatch = calls.length
   wToggle().click(); await sleep(35)
   const patchW = calls.slice(beforeCtxPatch).find(c => c.method === 'PATCH' && c.path === '/projects/p1/assistant/sessions/s_new_ctx' && c.body && c.body.context)
   check('上下文开关：关「写作正文」→ PATCH context {writing:false, webSearch:false} 并回写会话；顶栏显示「已隔离」、章节选择禁用',
     !!patchW && patchW.body.context.writing === false && patchW.body.context.webSearch === false && patchW.body.baseRevision != null
       && sessNow().contextOptions && sessNow().contextOptions.writing === false
-      && wToggle().getAttribute('aria-checked') === 'false' && textOf(wToggle()).includes('写作正文') && !textOf(wToggle()).includes('写作正文 关') && !!wToggle().querySelector('.wd-aw-ctx-track .wd-aw-ctx-thumb')
+      && wToggle().getAttribute('aria-checked') === 'false' && textOf(wToggle()) === '写作正文' && !textOf(wToggle()).includes('写作正文 关') && !!wToggle().querySelector('.wd-aw-ctx-track .wd-aw-ctx-thumb')
       && !!mid().querySelector('[data-aw-ctx-off]') && textOf(mid()).includes('已隔离')
       // 位置不跳：关闭后下拉仍在中栏头同一个位置，只是禁用
       && !!mid().querySelector('.wd-aw-st-midhead [data-aw-object-select]')
@@ -9994,7 +10006,7 @@ function cardsBeforeProjects(home) {
   const sendBtnNow = foot().querySelector('[data-aw-send]')
   const footDiag = [footLeftNodes.length, !!pillChev, !!sendBtnNow, !!(sendBtnNow && sendBtnNow.querySelector('.wd-ic')), textOf(wToggle()), textOf(webToggle())]
   check('输入框底栏：来源胶囊带下拉小箭头、开关为标签 + 轨道滑块（无「关」字后缀）、发送钮带纸飞机图标',
-    footDiag[0] === 2 && footDiag[1] && footDiag[2] && footDiag[3] && footDiag[4] === '写作正文' && footDiag[5] === '网页搜索', footDiag)
+    footDiag[0] === 2 && footDiag[1] && footDiag[2] && footDiag[3] && String(footDiag[4]).startsWith('写作正文') && footDiag[5] === '网页搜索', footDiag)
   const cssAw = fs.readFileSync(path.join(root, 'src/client/01d-styles-paper-rich.js'), 'utf8')
   check('助手页样式收口：压过 .wd-app button 的引用 chip 与消息操作按钮样式、30px 同高底栏控件、开关滑块规则齐全',
     /\.wd-app \.wd-aw-cite \{[^}]*font-size: var\(--wd-fs-caption\)/.test(cssAw) && /\.wd-app \.wd-aw-cite \{[^}]*color: var\(--wd-accent\)/.test(cssAw)
@@ -10071,6 +10083,29 @@ function cardsBeforeProjects(home) {
   const srcBtn = foot() && foot().querySelector('.wd-aw-st-source-pill')
   check('上下文开关布局：输入框底部同时有「来源」按钮与两枚开关，均可见且可点',
     !!srcBtn && !srcBtn.disabled && !!wToggle() && !wToggle().disabled && !!webToggle() && !webToggle().disabled)
+
+  // 开关章节提示：把参照位置切到章节 c2，写作正文开启时开关带章节短提示
+  const objSel2 = mid().querySelector('.wd-aw-st-midhead [data-aw-object-select]')
+  objSel2.value = 'chapter:c2'; fire(objSel2, 'change', { target: objSel2 }); await sleep(30)
+  check('开关章节提示：写作正文开启时显示「写作正文 · 第二章」',
+    textOf(wToggle()).startsWith('写作正文 · 第二章'), textOf(wToggle()))
+  // 切到全稿：参照位置与当前写作位置不同 → 出现「跟随当前」按钮（旧「用当前」）
+  const objSel3 = mid().querySelector('.wd-aw-st-midhead [data-aw-object-select]')
+  objSel3.value = 'full'; fire(objSel3, 'change', { target: objSel3 }); await sleep(30)
+  const followBtn2 = mid().querySelector('.wd-aw-st-midhead [data-aw-object-follow]')
+  check('全屏顶栏：「用当前」改为「跟随当前」，切到非当前位置时出现，标题写明把参照位置设为当前写作位置',
+    !!followBtn2 && String(followBtn2.title || '').includes('跟随当前') && String(followBtn2.title || '').includes('参照位置')
+      && String(followBtn2.getAttribute('aria-label') || '').includes('跟随当前'),
+    followBtn2 && followBtn2.title)
+  // 缩小到侧栏：退出全屏并打开右栏侧栏，保持当前会话
+  const activeBeforeCollapse = client.assistantV2State.workspace && client.assistantV2State.workspace.activeSessionId
+  const collapseBtn = mid().querySelector('[data-aw-collapse-dock]')
+  collapseBtn.click(); await sleep(50)
+  check('缩小到侧栏：全屏中栏右上角按钮退出全屏并打开右栏侧栏，保持同一活动会话',
+    client.S.ui.assistantFull === false && client.assistantV2State.open === true
+      && !!host.querySelector('.wd-aw-side')
+      && !!client.assistantV2State.workspace && client.assistantV2State.workspace.activeSessionId === activeBeforeCollapse,
+    { full: client.S.ui.assistantFull, open: client.assistantV2State.open, side: !!host.querySelector('.wd-aw-side') })
 
   client.closeAssistantV2(); await sleep(10)
   client.S.data.notes = oldClientNotes

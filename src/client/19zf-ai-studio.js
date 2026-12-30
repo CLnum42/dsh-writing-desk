@@ -74,6 +74,13 @@
       if (S.ui.awStudio.focusComposer) assistantStudioFocusInput()
     }
 
+    /** 全屏工作台「缩小到侧栏」：退出全屏并把当前对话收回右栏侧栏（保持当前会话与草稿）。 */
+    function assistantStudioCollapseToDock() {
+      if (!S.ui.assistantFull) return
+      S.ui.awStudio.returnToDock = true
+      assistantStudioClose()
+    }
+
     function assistantStudioClose(opts = {}) {
       if (!S.ui.assistantFull) return
       if (typeof assistantPickerClose === 'function') assistantPickerClose()

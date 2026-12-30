@@ -1,6 +1,6 @@
 /* 语义文案资源（ai-src 域 · English）：纯 const 扁平字典，与同域另一语言文件键集一致。 */
 export const EN_AI_SRC_MESSAGES = {
-  'aiSrc.addNotesLinkedSectionSources': 'Add the {n} notes linked to this section to sources (body and plan are still included via writing context)',
+  'aiSrc.addNotesLinkedSectionSources': 'Add the {n} notes linked to this section to sources (body and plan are still included via reference position)',
   'aiSrc.addSections': 'Add sections',
   'aiSrc.addSources': 'Add {added} sources',
   'aiSrc.addedTurnOnlyAlwaysSent': 'Added to "This turn only": always sent with the next question, cleared after sending',
@@ -89,7 +89,7 @@ export const EN_AI_SRC_MESSAGES = {
   'aiSrc.noSourcesSelectedNotesNot': 'No sources selected: notes not read; body only ({writing})',
   'aiSrc.noSourcesSelectedYet': 'No sources selected yet',
   'aiSrc.noSourcesSelectedYetTurn': 'No sources selected yet; turn off "Selected only" to see all',
-  'aiSrc.noSourcesWritingContextOnly': 'No sources · Writing context only',
+  'aiSrc.noSourcesWritingContextOnly': 'No sources · Reference position only',
   'aiSrc.nothingMatchesCurrentSearch': 'Nothing matches the current search',
   'aiSrc.nothingPreflightRightNow': 'Nothing to preflight right now.',
   'aiSrc.off': '(off)',
@@ -160,7 +160,7 @@ export const EN_AI_SRC_MESSAGES = {
   'aiSrc.sourcesClickChooseAdjustSources': 'Sources: {bits} (click to choose / adjust sources)',
   'aiSrc.sourcesClickChooseSources': 'Sources: {label}, click to choose sources',
   'aiSrc.sourcesMyNotes': '{n} sources (my notes)',
-  'aiSrc.sourcesOnlyIncludeMyNotes': 'Sources only include my notes; writing context is included automatically and is not a source',
+  'aiSrc.sourcesOnlyIncludeMyNotes': 'Sources only include my notes; reference position is included automatically and is not a source',
   'aiSrc.sourcesSelected': '{n} sources selected',
   'aiSrc.switchAlwaysRead': 'Switch to always read',
   'aiSrc.switchFindByQuestion': 'Switch to find by question',
@@ -180,7 +180,7 @@ export const EN_AI_SRC_MESSAGES = {
   'aiSrc.viewExcerptsActuallyReadTime': 'View the excerpts actually read this time (can open original notes)',
   'aiSrc.viewOriginalTextRightPane': 'View original text in the right pane',
   'aiSrc.viewText': 'View text',
-  'aiSrc.writingContextAutomaticallyIncludedNot': 'Writing context: {writing} (automatically included, not counted as source)',
-  'aiSrc.writingContextOnly': 'Writing context only: {writing}',
+  'aiSrc.writingContextAutomaticallyIncludedNot': 'Reference position: {writing} (automatically included, not counted as source)',
+  'aiSrc.writingContextOnly': 'Reference position only: {writing}',
   'aiSrc.writingNowChapterBody': 'Writing now · Chapter body',
 }

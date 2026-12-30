@@ -3103,6 +3103,8 @@ html[lang="en"] .wd-modal textarea { font-family: -apple-system, BlinkMacSystemF
 .wd-app .wd-aw-st-composer .wd-aw-ctx-toggle:hover { border-color: var(--wd-accent-ring); color: var(--wd-text); }
 .wd-app .wd-aw-st-composer .wd-aw-ctx-toggle.is-on { border-color: var(--wd-accent-ring); background: var(--wd-accent-soft); color: var(--wd-accent); }
 .wd-aw-ctx-label { line-height: 1; }
+.wd-aw-st-composer .wd-aw-ctx-label { max-width: 11em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wd-aw-st-midtools .wd-aw-st-collapse { flex: none; }
 .wd-aw-ctx-track { box-sizing: border-box; flex: 0 0 auto; display: inline-flex; align-items: center; width: var(--wd-s-6); height: var(--wd-s-4); padding: var(--wd-s-u2); border-radius: 999px; background: var(--wd-bg3); transition: background-color var(--wd-dur) var(--wd-ease); }
 .wd-aw-ctx-thumb { display: block; width: var(--wd-s-3); height: var(--wd-s-3); border-radius: 999px; background: var(--wd-panel); box-shadow: var(--wd-shadow-1); transition: transform var(--wd-dur) var(--wd-ease); }
 .wd-aw-ctx-toggle.is-on .wd-aw-ctx-track { background: var(--wd-accent); }
