@@ -52,7 +52,7 @@ function assistantStudioContextToggleNode(session, key, label, help) {
     class: 'wd-aw-ctx-toggle' + (on ? ' is-on' : ''), type: 'button', role: 'switch',
     'aria-checked': on ? 'true' : 'false', 'aria-label': String(tr(label)) + (isEnglish() ? ' ' : '') + String((on ? tr('aiSrc.on') : tr('aiSrc.off'))),
     dataset: { awCtxToggle: key }, title: help,
-    disabled: !!assistantV2State.busy,
+    disabled: !!assistantV2State.busy || !session,
     onClick: () => assistantContextToggle(session, key),
   },
   h('span', { class: 'wd-aw-ctx-label' }, label),

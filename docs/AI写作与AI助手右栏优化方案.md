@@ -4,7 +4,7 @@
 >
 > 用途：指导接下来的分批开发。实施稳定后，把现行结论并入 `使用说明.md`、`架构与实现现状.md`、`视觉规范.md`、`AI助手功能与设计.md`，本设计稿用 `git mv` 移入 `docs/archive/`。
 >
-> 进展：阶段 A 已完成（2026-12-30：服务端目标指纹收敛、客户端结果过期与 applying 短暂只读、统一右栏槽位 / 宽窗 940px / `rightWidth`）；阶段 B 已完成（2026-12-30：选区浮条合并为单个「AI 写作」直接打开右栏配置态、选区原文卡片与扁平动作、统一要求框、切选区确认、正文淡高亮与写回后定位滚动）；阶段 C–D 待实施。
+> 进展：阶段 A 已完成（2026-12-30：服务端目标指纹收敛、客户端结果过期与 applying 短暂只读、统一右栏槽位 / 宽窗 940px / `rightWidth`）；阶段 B 已完成（2026-12-30：选区浮条合并为单个「AI 写作」直接打开右栏配置态、选区原文卡片与扁平动作、统一要求框、切选区确认、正文淡高亮与写回后定位滚动）；阶段 C 已完成（2026-12-30：顶栏 / ⌥⌘A 默认右侧对话侧栏与全屏按钮；侧栏紧凑复用消息 / 输入 / 卡片和来源 pill 浮层；全屏 returnToDock 返回；选区 / 素材问助手侧栏化且不自动发送；无会话懒建并继承可用笔记来源 / 开关 / 对象；关闭后台流与忙碌标记 / 轻提示；窄窗覆盖层与 Esc 分层）；阶段 D 待实施。
 
 ## 1. 结论摘要与已确认口径
 
@@ -282,7 +282,7 @@
 | --- | --- | --- | --- |
 | A | 服务端指纹收敛；取消硬锁改结果过期；applying 短锁；右栏槽位协调与宽度 / 阈值统一；快照字段登记 | `src/writing-ai-context.js`、`src/writing-ai-apply.js`、`src/client/19q-ai-writing.js`、`src/client/15d-actions-writing-ai.js`、`src/client/19a1-render-shell.js`、`src/client/19i-pane-resize.js`、`src/editor/index.js`、`scripts/writing-ai-test.mjs`、`scripts/client-flow-test.mjs`、`scripts/client-state-test.mjs` | A4 验收全过；单独提交可回滚 |
 | B | 选区浮条直开右栏；选区原文卡片；扁平常用动作；统一要求框；选区间切换确认；旧菜单与独立润色入口清理 | `src/client/19j-selection-toolbar.js`、`src/client/19q-ai-writing.js`（拆出选区渲染新文件）、`src/client/15d-actions-writing-ai.js`、`src/client/01d-styles-paper-rich.js`、`scripts/client-flow-test.mjs` | B4 验收全过；真机选中→右栏→生成→替换→撤销闭环 |
-| C | 顶栏默认侧栏；全屏按钮 / 返回；侧栏紧凑复用现有消息 / 输入 / 卡片；选区问助手附件；lazy 会话；关闭后台流；窄窗覆盖层 | `src/client/19z-ai-workspace.js`、`src/client/19zf-ai-studio.js`、`src/client/19z4-ai-workspace.js`、`src/client/19zh-ai-studio-center.js`、`src/client/19zl-ai-context.js`、`src/client/19a-render-shell.js`、新增侧栏外层客户端文件、`scripts/client-flow-test.mjs`、`scripts/assistant-*.mjs` | C6 验收全过；真机边写边问、AI 写作 ↔ 助手切换、窄窗验收 |
+| C | 顶栏默认侧栏；全屏按钮 / 返回；侧栏紧凑复用现有消息 / 输入 / 卡片；选区问助手附件；lazy 会话；关闭后台流；窄窗覆盖层 | `src/client/19z6-ai-dock-side.js`、`src/client/19z7-ai-side-flow.js`、`19z-ai-workspace.js`、`19zf-ai-studio.js`、`19z4-ai-workspace.js`、`19zh-ai-studio-center.js`、`19zl-ai-context.js`、`19zo-ai-entries.js`、`19a-render-shell.js`、`scripts/client-flow-test.mjs`、`scripts/host-test.mjs` | **已完成（2026-12-30）**：C6 均补齐客户端流程 / 宿主机接口测试并全量 `npm test` 通过；真机边写边问 / 窄窗复核待做 |
 | D | 预览草稿可编辑 + 无模型校验接口；恢复原文；整体视觉 / i18n / 性能 / 焦点收口；文档与归档 | `src/client/19q-*` 拆出预览编辑文件（新建）、`src/api/writing-ai.js`、新增服务端校验模块、`src/client/01d-styles-paper-rich.js`、文档与测试记录 | D2 验收 + 全量 `npm test` + 中英文真机验收 |
 
 每个阶段独立一个提交，阶段完成即跑 `node scripts/build-client.mjs && npm test` 并同步安装副本做真机复核；不把阶段 B / C 的界面改动混进阶段 A 的提交。

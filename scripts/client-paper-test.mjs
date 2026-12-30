@@ -412,7 +412,7 @@ check('CRLF 换行也能切出 2 块', crlf.length === 2 && crlf[0].text === 'a\
       && /if \(!ro && bar\.isConnected\) armRO\(\)/.test(read('19ub1-rich-tools.js'))
       && /syncRichToolbarForChapter\(node\.id\)/.test(read('15-actions-ai.js')) && /syncRichToolbarForChapter\(created\.id\)/.test(read('15-actions-ai.js')))
   check('第二批 2.3：覆盖层关闭按钮 28×28 + 6px 命中外扩，遮罩点击可关闭',
-    /wd-aw-close/.test(read('19z4-ai-workspace.js')) && /\.wd-aw-close \{ position: relative; width: 28px; height: 28px; \}/.test(read('01d-styles-paper-rich.js'))
+    /wd-aw-close/.test(read('19z6-ai-dock-side.js')) && /\.wd-aw-close \{ position: relative; width: 28px; height: 28px; \}/.test(read('01d-styles-paper-rich.js'))
       && /\.wd-aw-close::before \{ content: ''; position: absolute; inset: -6px;/.test(read('01d-styles-paper-rich.js'))
       && /class: 'wd-aw-backdrop', onClick: \(\) => closeAssistantV2\(\)/.test(read('19z4-ai-workspace.js')))
   // 第三批 · 入口可达、数据可信
@@ -579,8 +579,8 @@ check('CRLF 换行也能切出 2 块', crlf.length === 2 && crlf[0].text === 'a\
       && !/wd-shortcut-row/.test(read('20b-shortcuts.js')) && /wd-shortcut-help-row is-taken/.test(read('20b-shortcuts.js'))
       && /\.wd-shortcut-row \{ display: grid;/.test(read('01d-styles-paper-rich.js')))
   check('真机核查修复：助手工作区无会话但任务在跑时显示进行中状态（data-aw-busy-first），不显示「从当前写作步骤开始」',
-    /else if \(!session && st\.busy\) \{/.test(read('19z4-ai-workspace.js')) && /awBusyFirst: '1'/.test(read('19z4-ai-workspace.js'))
-      && /assistantV2BusyText\(\) \|\| tr\('awsp\.assistantIsWorking'\)/.test(read('19z4-ai-workspace.js')))
+    /else if \(!session && st\.busy\) \{/.test(read('19z6-ai-dock-side.js')) && /awBusyFirst: '1'/.test(read('19z6-ai-dock-side.js'))
+      && /assistantV2BusyText\(\) \|\| tr\('awsp\.assistantIsWorking'\)/.test(read('19z6-ai-dock-side.js')))
   check('文献池为空 / 无引用的文案统一指向 ① 素材 › 文献 ›「同步 Zotero 集合」，不再写不存在的「笔记视图的引用」',
     !/笔记」视图的「引用」/.test(read('12b-cite-picker.js') + read('14-actions-materials.js') + read('19ua-rich-pops.js') + read('19ua1-rich-pops.js') + read('19d-render-materials.js') + read('19r-body-flow.js') + read('19r2-body-cites.js'))
       && /editor\.referencePoolIsEmptyGo/.test(read('12b-cite-picker.js')) && /editor\.referencePoolIsEmptyGo/.test(read('19ua-rich-pops.js'))

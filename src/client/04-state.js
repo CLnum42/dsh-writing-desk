@@ -1,5 +1,4 @@
     /* ───────────────────────── App state ───────────────────────── */
-
     /* 纸面主题（批次 8）：8 种具体纸色 + 2 个自动模式（auto 跟随宿主 / auto-time 时段自动）。
        ink / nightblue 是深色纸色：整站切到深色令牌（data-wd-theme="dark"），纸色令牌再在 .wd-app[data-paper] 上覆盖。 */
     const WD_PAPER_THEMES = ['xuan', 'warm', 'ivory', 'bamboo', 'lotus', 'gujuan', 'ink', 'nightblue'];
@@ -100,6 +99,7 @@
           cardRestore: null,      // 打开卡片前的右栏快照：{ right, narrow, ledgerTop }；关闭时原样恢复
           receiptMsgId: '',       // 账本回执当前查看的是哪一条用户消息（'' = 最近一轮）
           pickerOpen: false,      // 上下文选择器（19zl）是否打开（仅用于 aria / 焦点标记）
+          returnToDock: false,    // 从侧栏「全屏」进入工作台：关闭 / Esc 时恢复侧栏
           rowMenu: '',            // 右栏范围条目展开的「⋯」菜单键：sessionId|kind|id|locKey
           inlineLoc: null,        // 右栏条目内联选段面板：{ key, sessionId, kind, id, title, loading, error, sections, totalMessages, chars, page }
           scopeUndo: null,        // 最近一次范围改动的撤销快照：{ sessionId, label, scope }
@@ -314,6 +314,7 @@
           _scopePreviewTimer: null,   // 预检防抖定时器（内部）
           _scopePreviewInflight: '',  // 正在请求的预检键（同键不重复发，内部）
           pickerSessionId: '', // 上下文选择器当前会话（关闭清空）
+          openTriggerEl: null, // 打开侧栏前的焦点元素（用户关闭后归还焦点）
         },
         acUiState: { projectId: '', ignored: {}, collapsed: {}, checked: {}, profileName: '' },
         planFind: { chapterId: '', query: '', results: null, busy: false, open: false, error: '', token: 0, timer: 0 }, // ③ 右栏「大纲规划」范围内搜索：只搜规划正文与规划中链接的笔记全文

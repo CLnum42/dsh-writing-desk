@@ -24,7 +24,7 @@
       return body || title || ''
     }
 
-    /** 素材页「就这条问助手」：打开助手并把该素材放进「仅这一轮」，光标落在提问框。 */
+    /** 素材页「就这条问助手」：打开右侧助手并把该素材挂进「仅这一轮」；不预先建空会话，发送时再建。 */
     async function assistantAskAboutMaterial(kind, id) {
       if (!assistantV2Enabled()) { toast(tr('aiSrc.turnWritingAssistantSettingsAI'), 'warn'); return }
       if (!kind || !id || !S.data.project) return
@@ -33,17 +33,20 @@
       const excerpt = assistantMaterialAskExcerpt(kind, id, title)
       if (!String(excerpt || '').trim()) { toast(tr('aiSrc.itemHasNoTextContent'), 'warn'); return }
       const pid = S.data.project.id
-      await assistantStudioOpen()
-      if (!S.data.project || S.data.project.id !== pid || !S.ui.assistantFull) return
-      if (!assistantV2ActiveSession()) {
-        await assistantStudioNewSession()
-        if (!S.data.project || S.data.project.id !== pid || !S.ui.assistantFull) return
+      if (S.ui.assistantFull) {
+        const okFull = assistantAttachmentAdd({ sourceType: kind, sourceId: id, title, locator: ASSISTANT_ENTRY_LOCATOR_MATERIAL, excerpt }, { quiet: true })
+        if (okFull) toast(tr('aiSrc.addedTurnOnlyJustType', { title: (title) }))
+        render()
+        assistantStudioFocusInput()
+        return
       }
+      const opened = await assistantV2OpenSide()
+      if (!opened || !S.data.project || S.data.project.id !== pid || S.ui.assistantFull) return
       const locator = kind === 'ref' ? ASSISTANT_ENTRY_LOCATOR_REF : ASSISTANT_ENTRY_LOCATOR_MATERIAL
       const ok = assistantAttachmentAdd({ sourceType: kind, sourceId: id, title, locator, excerpt }, { quiet: true })
       if (ok) toast(tr('aiSrc.addedTurnOnlyJustType', { title: (title) }))
       render()
-      assistantStudioFocusInput()
+      if (typeof assistantDockFocusInput === 'function') assistantDockFocusInput()
     }
 
     /** 本章挂接的「我的笔记」来源条目：只收可进 AI 来源的我的笔记；正文与规划由写作上下文自动带入。 */

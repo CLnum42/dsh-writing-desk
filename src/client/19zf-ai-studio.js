@@ -38,12 +38,14 @@
     }
 
     /** 打开全屏工作台；sessionId 省略时保持当前会话。返回 Promise（工作区加载完毕后 resolve）。 */
-    async function assistantStudioOpen(sessionId) {
+    async function assistantStudioOpen(sessionId, opts = {}) {
       if (!assistantV2Enabled() || !S.data.project) return
+      const fromDock = !!(opts && opts.fromDock)
       try { if (typeof S.transient.aiDrawer !== 'undefined' && S.transient.aiDrawer.open) closeAiDrawer() } catch { /* ignore */ }
-      // 全屏与右栏停靠 / 覆盖层互斥：进入全屏先把旧的停靠层收起，退出后再由顶栏按需打开
+      // 全屏与右栏停靠 / 覆盖层互斥：进入全屏先把旧的停靠层收起；从侧栏「全屏」进入时记住退出要回侧栏
       assistantV2State.open = false
       S.ui.assistantFull = true
+      S.ui.awStudio.returnToDock = fromDock
       S.ui.awStudio.focusComposer = true
       // 进入全屏是新的阅读现场：清掉上一轮的卡片栈与按轮回执选择（会话本身不变）
       S.ui.awStudio.cardStack = []
@@ -57,7 +59,7 @@
       const pid = S.data.project.id
       render()
       if (assistantV2State.projectId !== pid || !assistantV2State.workspace) {
-        await assistantV2HydrateProject(pid)
+        await assistantV2HydrateProject(pid, { keepFull: true, keepDockReturn: S.ui.awStudio.returnToDock })
       }
       if (!S.ui.assistantFull || !S.data.project || S.data.project.id !== pid) return
       if (sessionId && assistantV2State.workspace && assistantV2State.workspace.activeSessionId !== sessionId) {
@@ -75,12 +77,26 @@
     function assistantStudioClose(opts = {}) {
       if (!S.ui.assistantFull) return
       if (typeof assistantPickerClose === 'function') assistantPickerClose()
+      const toDock = !!S.ui.awStudio.returnToDock
+      S.ui.awStudio.returnToDock = false
       S.ui.assistantFull = false
       S.ui.awStudio.focusComposer = false
       S.ui.awStudio.cardStack = []
       S.ui.awStudio.cardRestore = null
       S.ui.awStudio.receiptMsgId = ''
-      if (opts && opts.skipRender) return
+      const restoreDock = toDock && assistantV2Enabled() && !!S.data.project
+      if (restoreDock) assistantV2State.open = true
+      if (opts && opts.skipRender) {
+        if (restoreDock && !assistantV2State.workspace && !assistantV2State.loading) setTimeout(() => { if (assistantV2State.open && !S.ui.assistantFull) void assistantV2OpenSide({ captureTrigger: false }) }, 0)
+        else if (restoreDock) setTimeout(() => { if (assistantV2State.open && !S.ui.assistantFull && typeof assistantDockFocusInput === 'function') assistantDockFocusInput() }, 40)
+        return
+      }
+      if (restoreDock) {
+        if (!assistantV2State.workspace && !assistantV2State.loading) { void assistantV2OpenSide({ captureTrigger: false }); return }
+        render()
+        if (typeof assistantDockFocusInput === 'function') assistantDockFocusInput()
+        return
+      }
       render()
       assistantStudioReturnFocus()
     }

@@ -348,7 +348,7 @@ export function createAssistantHandlers(shared) {
       const b = body && typeof body === 'object' ? body : {}
       return mutateWorkspace(id, b, doc => AssistantWorkspace.createAssistantSession(
         doc,
-        { title: b.title, activate: b.activate, at: b.at, id: b.sessionId || b.id, ...(Object.prototype.hasOwnProperty.call(b, 'scope') ? { scope: b.scope } : {}), ...(Object.prototype.hasOwnProperty.call(b, 'context') ? { context: b.context } : {}) },
+        { title: b.title, activate: b.activate, at: b.at, id: b.sessionId || b.id, ...(Object.prototype.hasOwnProperty.call(b, 'scope') ? { scope: b.scope } : {}), ...(Object.prototype.hasOwnProperty.call(b, 'context') ? { context: b.context } : {}), ...(Object.prototype.hasOwnProperty.call(b, 'object') ? { object: b.object } : {}) },
       ))
     },
 

@@ -3309,6 +3309,39 @@ body.wd-col-resizing .wd-aw-st-left, body.wd-col-resizing .wd-aw-st-right, body.
   .wd-ov-check-hero { flex-direction: column; align-items: stretch; }
   .wd-ov-check-run { justify-content: center; }
 }
+
+/* ── 阶段 C：助手右侧对话（停靠右栏 / 窄窗覆盖层） ── */
+.wd-aw-side { container-type: inline-size; container-name: aw-side; }
+.wd-aw-side-head { flex-wrap: nowrap; align-items: center; gap: var(--wd-s-u5); padding: var(--wd-s-2) var(--wd-s-3); border-bottom: 1px solid var(--wd-border-soft); }
+.wd-aw-side-head .wd-aw-title { flex: none; gap: var(--wd-s-u4); font-size: var(--wd-fs-ui); }
+.wd-aw-side-head .wd-aw-session-select { flex: 1 1 auto; min-width: 0; max-width: none; height: var(--wd-ctl-h-sm); font-size: var(--wd-fs-pane); }
+.wd-aw-side-head .wd-aw-head-actions { gap: var(--wd-s-u3); }
+.wd-aw-side-ctx { flex-wrap: nowrap; gap: var(--wd-s-u5); padding: var(--wd-s-u6) var(--wd-s-3); border-bottom: 1px solid var(--wd-border-soft); background: var(--wd-bg); }
+.wd-aw-side-ctx .wd-aw-kicker { flex: none; }
+.wd-aw-side-ctx .wd-aw-select { flex: 1 1 140px; min-width: 0; height: var(--wd-ctl-h-sm); font-size: var(--wd-fs-pane); }
+.wd-aw-side-list { padding: var(--wd-s-3); gap: var(--wd-s-u6); }
+.wd-aw-side-list .wd-aw-refrow { margin: calc(-1 * var(--wd-s-3)) calc(-1 * var(--wd-s-3)) 0; }
+.wd-aw-side-empty { padding: var(--wd-s-4) var(--wd-s-2); }
+.wd-aw-side-empty .wd-aw-empty-t { display: inline-flex; align-items: center; gap: var(--wd-s-u5); }
+.wd-aw-side .wd-aw-composer { width: auto; margin: 0 var(--wd-s-3) var(--wd-s-3); padding: var(--wd-s-u6) var(--wd-s-2) var(--wd-s-u5); border-radius: var(--wd-r-md); box-shadow: none; }
+.wd-aw-side .wd-aw-st-composer-foot { gap: var(--wd-s-u4); }
+.wd-aw-side .wd-aw-st-composer-left { gap: var(--wd-s-u4); }
+.wd-aw-side .wd-aw-notice, .wd-aw-side .wd-aw-error { margin: 0 var(--wd-s-3) var(--wd-s-u5); }
+.wd-aw-side .wd-aw-state { padding: var(--wd-s-4) var(--wd-s-3); }
+.wd-ai-global-btn.is-busy { position: relative; }
+.wd-ai-global-btn.is-busy::after { content: ''; position: absolute; top: var(--wd-s-2); right: var(--wd-s-2); width: var(--wd-s-2); height: var(--wd-s-2); border-radius: 50%; background: var(--wd-accent); box-shadow: 0 0 0 2px var(--wd-bg); }
+@container aw-side (max-width: 340px) {
+  .wd-aw-side-head { gap: var(--wd-s-u3); padding-left: var(--wd-s-2); padding-right: var(--wd-s-2); }
+  .wd-aw-side-head .wd-aw-title span { display: none; }
+  .wd-aw-side-head .wd-aw-head-actions { gap: var(--wd-s-u1); }
+  .wd-aw-side-ctx { flex-wrap: wrap; }
+  .wd-aw-side-ctx .grow { display: none; }
+  .wd-aw-side-ctx .wd-aw-select { flex-basis: 100%; order: 2; }
+  .wd-aw-side .wd-aw-st-composer-left { width: 100%; }
+  .wd-aw-side .wd-aw-st-composer-right { width: 100%; }
+  .wd-aw-side .wd-aw-send { width: 100%; justify-content: center; }
+}
+
 `
 
     /* 样式表按区域拆成 4 个源文件（01a–01d），按上面的顺序直接拼接；顺序即 CSS 级联顺序。 */

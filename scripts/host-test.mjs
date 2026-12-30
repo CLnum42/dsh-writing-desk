@@ -4118,8 +4118,18 @@ console.log('zotero import unit ok')
   w = await J('GET', `/projects/${wpid}/assistant/workspace`)
   if (w.workspace.sessions.length !== 1 || w.workspace.sessions[0].messages[0].id !== 'wm_chapter') throw new Error('R2 工作区混入旧线程')
 
-  const extra = await J('POST', `/projects/${wpid}/assistant/sessions`, { title: '临时会话', baseRevision: rev })
+  const extra = await J('POST', `/projects/${wpid}/assistant/sessions`, {
+    title: '临时会话', baseRevision: rev,
+    scope: { v: 1, bounded: true, items: [{ kind: 'note', id: wnote.id, role: 'search' }] },
+    context: { writing: false, webSearch: true },
+    object: { kind: 'chapter', targetId: wc1, title: '第一章', pathAtTime: '第一章', baseFingerprint: 'fp_ch' },
+  })
   rev = extra.workspace.revision
+  if (!extra.session || !extra.session.scope || extra.session.scope.items.length !== 1 || extra.session.scope.items[0].id !== wnote.id
+    || !extra.session.contextOptions || extra.session.contextOptions.writing !== false || extra.session.contextOptions.webSearch !== true
+    || !extra.session.object || extra.session.object.kind !== 'chapter' || extra.session.object.targetId !== wc1) {
+    throw new Error('会话创建应持久化 scope / context / object：' + JSON.stringify(extra.session).slice(0, 500))
+  }
   const afterDel = await J('DELETE', `/projects/${wpid}/assistant/sessions/${extra.session.id}`, { baseRevision: rev })
   rev = afterDel.workspace.revision
   if (afterDel.workspace.sessions.length !== 1 || afterDel.workspace.activeSessionId !== sid) throw new Error('R2 删除临时会话后 active 回落不符')

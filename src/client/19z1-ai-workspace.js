@@ -29,20 +29,21 @@ const ASSISTANT_MEMORY_KIND_KEYS = {
       const sentAttachCount = atts.length
       let session = assistantV2ActiveSession()
       const historySession = session
-      const sourceItems = typeof assistantScopeSourceItems === 'function' ? assistantScopeSourceItems(session) : []
-      const co = assistantSessionContextOptions(session)
-      const context = {
-        sources: sourceItems.map(it => String(it.id)).filter(Boolean),
-        writing: co.writing, webSearch: co.webSearch,
-        ...(atts.length ? { attachments: atts } : {}),
-      }
-      const writingItems = co.writing && typeof assistantWritingContextItems === 'function' ? assistantWritingContextItems(object) : []
-      const hasMaterials = context.sources.length > 0 || writingItems.length > 0 || co.webSearch || atts.length > 0
-      if (hasMaterials && typeof requireModel === 'function' && !requireModel()) { st.busy = ''; render(); return }
+      // 没有活动会话时首次发送会懒建会话并继承上一会话的来源 / 开关；先按将被继承的上下文做材料预检，避免无模型时白建会话。
+      const hasAnySessions = st.workspace && Array.isArray(st.workspace.sessions) && st.workspace.sessions.length > 0
+      const prevPreview = session || (hasAnySessions
+        ? (st.workspace.sessions.find(s => s && s.id === st.workspace.activeSessionId) || st.workspace.sessions[st.workspace.sessions.length - 1] || null)
+        : null)
+      const previewCo = assistantSessionContextOptions(prevPreview)
+      const previewSourceItems = typeof assistantScopeSourceItems === 'function' ? assistantScopeSourceItems(prevPreview) : []
+      const previewWriting = previewCo.writing && typeof assistantWritingContextItems === 'function' ? assistantWritingContextItems(object) : []
+      const previewHasMaterials = previewSourceItems.length > 0 || previewWriting.length > 0 || previewCo.webSearch || atts.length > 0
+      if (previewHasMaterials && typeof requireModel === 'function' && !requireModel()) { st.busy = ''; render(); return }
       st.runToken = runToken
       render()
       let sentUser = null
       let turnId = ''
+      let sendCompleted = false
       // 流式期间工作区可能被其他窗口 / 标签页更新：遇 409 只刷新 revision 后重试一次（服务端未应用冲突请求，不会重复写入）。
       const postMessageWithRefresh = async (sessionId, body) => {
         try {
@@ -61,6 +62,13 @@ const ASSISTANT_MEMORY_KIND_KEYS = {
         if (!session) session = await assistantV2EnsureServerSession()
         if (!sameProject()) return
         if (!session) throw new Error(tr('awsp.noAssistantSessionAvailable'))
+        const sendSourceItems = typeof assistantScopeSourceItems === 'function' ? assistantScopeSourceItems(session) : []
+        const sendCo = assistantSessionContextOptions(session)
+        const sendContext = {
+          sources: sendSourceItems.map(it => String(it.id)).filter(Boolean),
+          writing: sendCo.writing, webSearch: sendCo.webSearch,
+          ...(atts.length ? { attachments: atts } : {}),
+        }
         const sent = await postMessageWithRefresh(session.id, { role: 'user', content: text, turn: { object }, refs: [], baseRevision: st.workspace.revision })
         if (!sent) return
         if (!sameProject()) return
@@ -70,7 +78,7 @@ const ASSISTANT_MEMORY_KIND_KEYS = {
         st.scrollTop = 1e9
         if (sentAttachCount) { st.attachments = []; st.scopePreview = null }
         turnId = sent.message && (sent.message.turnId || (sent.message.turn && sent.message.turn.id) || '')
-        const payload = assistantV2ChatPayload(object, historySession || { id: session.id, messages: [] }, text, { context })
+        const payload = assistantV2ChatPayload(object, historySession || { id: session.id, messages: [] }, text, { context: sendContext })
         st.busy = 'send'
         render()
         const { finalText, invalidCitations, aborted, trace, refs } = await assistantV2CollectChatStream(pid, payload, st)
@@ -87,6 +95,7 @@ const ASSISTANT_MEMORY_KIND_KEYS = {
         if (!sameProject()) return
         st.workspace = reply.workspace
         st.streamingText = ''
+        if (!aborted) sendCompleted = true
         // 用户若在生成中上滚看历史（liveStick=false），回答收尾不再把人拽回底部；仍贴底时才落下到最新
         if (st.liveStick !== false) st.scrollTop = 1e9
         if (aborted) { st.notice = tr('awsp.generationStoppedPartialOutputKept'); return }
@@ -132,18 +141,19 @@ const ASSISTANT_MEMORY_KIND_KEYS = {
         }
         toast(tr('awsp.assistantRequestFailed') + st.error, 'err')
       } finally {
-        if (st.runToken === runToken) { st.busy = ''; st.controller = null; st.runToken = null; st.liveTrace = []; st.liveRefs = []; render() }
+        if (st.runToken === runToken) {
+          const wasBusy = st.busy
+          const sideClosed = !st.open && !S.ui.assistantFull
+          st.busy = ''; st.controller = null; st.runToken = null; st.liveTrace = []; st.liveRefs = []
+          if (sideClosed && S.data.project && S.data.project.id === pid && st.projectId === pid) {
+            // 侧栏收起时在后台收尾：不整窗重绘打断写作，只更新顶栏忙碌标记并轻提示
+            if (typeof assistantV2SyncBusyChrome === 'function') assistantV2SyncBusyChrome()
+            if (sendCompleted && wasBusy === 'send') toast(tr('awsp.answerCompletedInBackground'))
+          } else {
+            render()
+          }
+        }
       }
-    }
-
-    function assistantV2ObjectChapterId(object) {
-      if (!object) return ''
-      if (object.kind === 'chapter' || object.kind === 'subtree' || object.kind === 'selection') return object.targetId || ''
-      return ''
-    }
-
-    function assistantV2PlanText(node) {
-      return planningPlainText(node)
     }
 
     /** 与 src/assistant-writeback.js reviewBaseFingerprint 同一公式（共享 reviewFingerprint）；用于显示 / 保存过期基线。 */

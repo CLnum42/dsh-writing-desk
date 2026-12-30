@@ -431,8 +431,8 @@
       }, 30)
     }
 
-    /** 选区浮条「问助手」：把选中文字作为本轮附加放进助手输入框，直接问（不切走写作上下文可停靠）。 */
-    function askAssistantAboutSelection(sel) {
+    /** 选区浮条「问助手」：打开右侧助手，把选中文字挂成本轮附件；工作区未加载 / 加载失败也不丢附件。 */
+    async function askAssistantAboutSelection(sel) {
       if (!assistantV2Enabled()) { toast(tr('aiSrc.turnWritingAssistantSettingsAI'), 'warn'); return }
       const text = String((sel && sel.text) || '')
       if (text.trim().length < 1) return
@@ -441,23 +441,28 @@
       const title = (hit && hit.node && String(hit.node.title || '').trim()) || tr('settings.currentSection')
       const start = Number.isFinite(Number(sel && sel.start)) ? Math.max(0, Math.floor(Number(sel.start))) : 0
       const end = Number.isFinite(Number(sel && sel.end)) ? Math.max(start, Math.floor(Number(sel.end))) : start + text.length
-      const added = assistantAttachmentAdd({
+      const att = {
         sourceType: 'chapter', sourceId: chId, title: tr('aiSrc.selection', { title: (title) }),
         locator: buildAssistantCharsLocator(start, end), excerpt: text.slice(0, ASSISTANT_ATTACHMENT_CHARS),
-      }, { quiet: true })
-      if (!added) { toast(tr('aiSrc.selectionIsAlreadyTurnOnly'), 'warn'); return }
+      }
       try { if (typeof closeSelToolbar === 'function') closeSelToolbar() } catch { /* ignore */ }
       try { if (typeof hideRichSelectionBar === 'function') hideRichSelectionBar() } catch { /* ignore */ }
-      const st = assistantV2State
-      if (S.ui.assistantFull) { render(); assistantV2FocusComposerSoon(); return }
-      st.open = true
-      if (!st.workspace && S.data.project && typeof assistantV2HydrateProject === 'function') {
-        const pid = S.data.project.id
-        assistantV2HydrateProject(pid).then(() => { render(); assistantV2FocusComposerSoon() })
-      } else {
-        render()
-        assistantV2FocusComposerSoon()
+      if (S.ui.assistantFull) {
+        const okFull = assistantAttachmentAdd(att, { quiet: true })
+        if (!okFull) toast(tr('aiSrc.selectionIsAlreadyTurnOnly'), 'warn')
+        render(); assistantStudioFocusInput()
+        return
       }
+      const triggerEl = (sel && sel.view && sel.view.dom) || document.activeElement
+      const opened = await assistantV2OpenSide({ captureTrigger: false })
+      if (!opened) return
+      const st = assistantV2State
+      if (S.ui.assistantFull) { render(); assistantStudioFocusInput(); return }
+      if (triggerEl) st.openTriggerEl = triggerEl
+      const added = assistantAttachmentAdd(att, { quiet: true })
+      if (!added) toast(tr('aiSrc.selectionIsAlreadyTurnOnly'), 'warn')
+      render()
+      if (typeof assistantDockFocusInput === 'function') assistantDockFocusInput()
     }
 
     /** 输入框里在开头或空白后键入 @：打开素材选择器（不把 @ 写进草稿）；其它位置照常输入。 */

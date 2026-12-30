@@ -330,16 +330,22 @@
       const modeSwitch = renderSegNav()
 
       const aiWorkspaceOn = assistantV2Enabled()
-      const aiActive = aiWorkspaceOn && typeof assistantStudioActive === 'function' && assistantStudioActive()
+      const aiStudioOn = aiWorkspaceOn && typeof assistantStudioActive === 'function' && assistantStudioActive()
+      const aiSideOn = aiWorkspaceOn && typeof assistantV2IsOpen === 'function' && assistantV2IsOpen()
+      const aiActive = aiStudioOn || aiSideOn
+      const aiBusy = aiWorkspaceOn && !aiStudioOn && !!assistantV2State.busy
+      const aiBtnTitle = !aiWorkspaceOn ? tr('shell.assistantTitleDrawer')
+        : aiStudioOn ? tr('shell.assistantTitleStudioActive')
+          : aiSideOn ? tr('shell.assistantTitleSideOpen')
+            : tr('shell.assistantTitleSide')
       const aiBtn = S.data.project
         ? h('button', {
-            class: 'wd-ai-global-btn' + (aiWorkspaceOn ? ' is-v2' : '') + (aiActive ? ' is-on' : ''), type: 'button',
-            title: aiWorkspaceOn
-              ? (aiActive ? tr('shell.assistantTitleStudioActive') : tr('shell.assistantTitleStudio'))
-              : tr('shell.assistantTitleDrawer'),
+            class: 'wd-ai-global-btn' + (aiWorkspaceOn ? ' is-v2' : '') + (aiActive ? ' is-on' : '') + (aiBusy ? ' is-busy' : ''), type: 'button',
+            title: aiBtnTitle + (aiBusy ? ' · ' + tr('shell.assistantTitleBusySuffix') : ''),
             'aria-label': aiWorkspaceOn ? tr('shell.assistantLabel') : tr('shell.assistantShort'),
             'aria-pressed': aiWorkspaceOn ? (aiActive ? 'true' : 'false') : null,
-            dataset: { aiGlobalBtn: '1', aiActive: aiActive ? '1' : '0' },
+            'aria-busy': aiBusy ? 'true' : null,
+            dataset: { aiGlobalBtn: '1', aiActive: aiActive ? '1' : '0', aiBusy: aiBusy ? '1' : '0' },
             onClick: e => {
               e.preventDefault()
               if (aiWorkspaceOn) toggleAssistantV2OrDrawer()

@@ -306,6 +306,7 @@ function makeFetch() {
     }
     if (method === 'GET' && p === '/projects/p1/assistant/workspace') {
       if (server.chatGateP1) await server.chatGateP1
+      if (server.failAssistantWorkspaceOnce) { server.failAssistantWorkspaceOnce = false; return json({ error: '助手工作区暂时不可用' }, 503) }
       return json({ workspace: JSON.parse(JSON.stringify(awDoc())) })
     }
     if (method === 'GET' && p === '/projects/p2/assistant/workspace') {
@@ -382,6 +383,9 @@ function makeFetch() {
       }
       if (body.context && typeof body.context === 'object') {
         session.contextOptions = { writing: body.context.writing !== false, webSearch: body.context.webSearch === true }
+      }
+      if (body.object && typeof body.object === 'object') {
+        session.object = JSON.parse(JSON.stringify(body.object))
       }
       doc.sessions.push(session); doc.activeSessionId = id; doc.revision++; doc.updatedAt = at
       return awReply(doc, { session })
@@ -9074,6 +9078,18 @@ function cardsBeforeProjects(home) {
   const p1Top = host.querySelector('[data-ai-global-btn]')
   fire(p1Top, 'click', {})
   await sleep(60)
+  const p1Side = host.querySelector('.wd-aw-side')
+  check('P1-C：顶栏「助手」默认打开右侧对话侧栏（不再直接进全屏）；标题 / 会话下拉 / 新对话 / 全屏 / 关闭齐全，带上下文行与输入区',
+    !!p1Side && !host.querySelector('[data-assistant-studio]') && client.assistantV2State.open === true && !client.S.ui.assistantFull
+      && !!p1Side.querySelector('[data-aw-session-select]') && !!p1Side.querySelector('[data-aw-new]') && !!p1Side.querySelector('[data-aw-full]') && !!p1Side.querySelector('[data-aw-close]')
+      && !!p1Side.querySelector('[data-aw-dock-ctx] [data-aw-object-select]') && !!p1Side.querySelector('[data-aw-dock-ctx] [data-aw-memory-open]')
+      && !!p1Side.querySelector('[data-aw-list]') && !!p1Side.querySelector('[data-aw-input]')
+      && textOf(p1Side.querySelector('[data-aw-list]')).includes('按范围总结这一章')
+      && !!host.querySelector('.wd-ai-global-btn.is-on') && host.querySelector('.wd-ai-global-btn').getAttribute('aria-pressed') === 'true',
+    { side: !!p1Side, full: client.S.ui.assistantFull, open: client.assistantV2State.open })
+  const p1Full = host.querySelector('[data-aw-full]')
+  if (p1Full) fire(p1Full, 'click', {})
+  await sleep(80)
   const studio = host.querySelector('[data-assistant-studio]')
   check('P1：顶栏「助手」打开助手工作区（共享写作台顶栏 + 左对话 / 中对话 / 右来源），旧工作区不渲染',
     !!studio && !!host.querySelector('.wd-topbar') && host.querySelectorAll('.wd-topbar').length === 1
@@ -9187,22 +9203,28 @@ function cardsBeforeProjects(home) {
         && !host.querySelector('[data-aw-source-pane] [data-aw-source-group-sec="notes"]')
         && !host.querySelector('[data-aw-source-pane] [data-aw-source-group-sec="writing"]'))
   }
-  // 共享顶栏直接切步骤：点当前步骤也退出助手工作区，回到写作视图
+  // 共享顶栏直接切步骤：从侧栏全屏进入后，点当前步骤也退出全屏并按 returnToDock 恢复右侧对话
   const draftSegBtn = host.querySelectorAll('.wd-flowseg-btn')[2]
   fire(draftSegBtn, 'click', {})
-  await sleep(40)
-  check('P1：点共享顶栏任一步骤（含当前步骤）退出助手工作区，回到写作视图且顶栏仍正常',
+  await sleep(60)
+  check('P1-C：从侧栏「全屏」进入工作区后，点共享顶栏任一步骤退出全屏并恢复右侧对话侧栏（returnToDock）',
     !host.querySelector('[data-assistant-studio]') && !client.S.ui.assistantFull
       && client.S.ui.mode === 'write' && !!host.querySelector('.wd-topbar')
-      && !host.querySelector('.wd-ai-global-btn.is-on') && host.querySelector('.wd-ai-global-btn').getAttribute('aria-pressed') === 'false')
-  // 再点顶栏「助手」重新进入，随后再点一次返回写作（开关等价）
+      && !!host.querySelector('.wd-aw-side') && !!host.querySelector('.wd-ai-global-btn.is-on') && host.querySelector('.wd-ai-global-btn').getAttribute('aria-pressed') === 'true',
+    { side: !!host.querySelector('.wd-aw-side'), full: client.S.ui.assistantFull, mode: client.S.ui.mode })
+  // 顶栏按钮开关等价：再点一次收起侧栏，不残留选中态
   fire(host.querySelector('[data-ai-global-btn]'), 'click', {})
   await sleep(60)
-  const reopen = !!host.querySelector('[data-assistant-studio]') && !!host.querySelector('.wd-ai-global-btn.is-on')
+  check('P1-C：写作视图中顶栏「助手」再次点击收起侧栏，不残留选中态',
+    !host.querySelector('.wd-aw-side') && !host.querySelector('[data-assistant-studio]') && !client.S.ui.assistantFull
+      && !host.querySelector('.wd-ai-global-btn.is-on') && host.querySelector('.wd-ai-global-btn').getAttribute('aria-pressed') === 'false')
   fire(host.querySelector('[data-ai-global-btn]'), 'click', {})
-  await sleep(40)
-  check('P1：共享顶栏「助手」按钮再次点击可返回写作，不残留选中态',
-    reopen && !host.querySelector('[data-assistant-studio]') && !client.S.ui.assistantFull && !host.querySelector('.wd-ai-global-btn.is-on'))
+  await sleep(80)
+  const reopen = !!host.querySelector('.wd-aw-side') && !!host.querySelector('.wd-ai-global-btn.is-on') && !host.querySelector('[data-assistant-studio]')
+  fire(host.querySelector('[data-ai-global-btn]'), 'click', {})
+  await sleep(60)
+  check('P1-C：顶栏「助手」可反复打开 / 收起右侧对话，不残留在全屏工作区',
+    reopen && !host.querySelector('.wd-aw-side') && !host.querySelector('[data-assistant-studio]') && !client.S.ui.assistantFull && !host.querySelector('.wd-ai-global-btn.is-on'))
   // ③ 章节右栏「大纲规划（只读 + 当前范围搜索）/ 文献批注 / 正文注释」
   client.S.ui.mode = 'write'; client.S.ui.selectedChapterId = 'c2'; client.S.ui.matTab = 'plan'
   client.render(); await sleep(30)
@@ -9238,8 +9260,10 @@ function cardsBeforeProjects(home) {
   check('B1：正文对话链接（chat_ref）点击 → writingOpenChatRef 走 openDetailInBoard（③ 就地开在右栏，④ 切到 ② 右栏对话池）',
     /onChatRefClick:\s*\(attrs\)\s*=>\s*\{[^}]*writingOpenChatRef/.test(src19u1)
       && /function writingOpenChatRef\([^)]*\)\s*\{[^}]*openDetailInBoard\('chat'/.test(readClientFile('19zi-writing-chats.js')))
-  check('P1：旧停靠层开关保留（测试与回退），用户入口走全屏；退出全屏后右栏可再进停靠层',
-    /function toggleAssistantV2\(\)/.test(readClientFile('19z-ai-workspace.js')) && /toggleAssistantV2OrDrawer\(\)/.test(src19a))
+  check('P1-C：顶栏助手入口走 toggleAssistantV2OrDrawer（默认侧栏），全屏时走全屏关闭 / 返回；旧 toggleAssistantV2 保留为侧栏开关',
+    /function toggleAssistantV2OrDrawer\(\)/.test(readClientFile('19z7-ai-side-flow.js'))
+      && /function toggleAssistantV2\(\)/.test(readClientFile('19z7-ai-side-flow.js'))
+      && /toggleAssistantV2OrDrawer\(\)/.test(src19a))
   server.aiWorkspace = oldWsP1
   client.saveAppPrefs({ assistantWorkspaceV2: oldPrefP1 })
 }
@@ -9266,8 +9290,7 @@ function cardsBeforeProjects(home) {
   await client.selectProject('p1'); await sleep(50)
   client.S.ui.mode = 'write'; client.S.ui.selectedChapterId = 'c2'
   client.render(); await sleep(20)
-  const p2Top = host.querySelector('[data-ai-global-btn]')
-  if (p2Top) fire(p2Top, 'click', {})
+  await client.assistantStudioOpen()
   await sleep(60)
   const confirmBtnOf = async label => {
     const btn = Array.from(doc.body.querySelectorAll('.wd-modal .wd-btn')).find(b => textOf(b) === label)
@@ -9458,8 +9481,7 @@ function cardsBeforeProjects(home) {
   client.S.ui.awStudio.sourceQuery = ''
   client.assistantV2State.attachments = []
   client.render(); await sleep(20)
-  const ctxTop = host.querySelector('[data-ai-global-btn]')
-  if (ctxTop) fire(ctxTop, 'click', {})
+  await client.assistantStudioOpen()
   await sleep(320)
   const ctxSession = () => client.assistantV2ActiveSession()
   const rightPane = () => host.querySelector('.wd-aw-st-right[data-aw-source-pane]')
@@ -9890,7 +9912,7 @@ function cardsBeforeProjects(home) {
   check('来源资格：从对话存成的 ai-chat 笔记仍可选作来源；Zotero 批注不进入来源',
     client.assistantSourceNoteEligible(chatNote) === true && client.assistantSourceNoteEligible(annoNote) === false)
   client.S.ui.mode = 'write'; client.S.ui.selectedChapterId = 'c2'; client.render(); await sleep(10)
-  fire(host.querySelector('[data-ai-global-btn]'), 'click', {}); await sleep(60)
+  await client.assistantStudioOpen(); await sleep(60)
   const mid = () => host.querySelector('.wd-aw-st-mid')
   const foot = () => host.querySelector('.wd-aw-st-composer')
   const wToggle = () => foot() && foot().querySelector('[data-aw-ctx-toggle="writing"]')
@@ -10051,7 +10073,7 @@ function cardsBeforeProjects(home) {
   }
   await client.selectProject('p1'); await sleep(50)
   client.S.ui.mode = 'write'; client.S.ui.selectedChapterId = 'c2'; client.render(); await sleep(10)
-  fire(host.querySelector('[data-ai-global-btn]'), 'click', {}); await sleep(60)
+  await client.assistantStudioOpen(); await sleep(60)
   const prevInh = client.assistantV2ActiveSession()
   const inh = client.assistantInheritedSessionContext(prevInh)
   check('新对话继承：仅继承可用的研究笔记来源（旧章节条目丢弃）与原会话的写作正文 / 网页搜索开关',
@@ -10821,15 +10843,15 @@ function cardsBeforeProjects(home) {
     const rrDone = client.assistantV2State.workspace.artifacts.find(a => a.id === rrArt.id)
     check('P3 补齐：点「标为完成」把审稿任务状态写入成果 payload，显示已完成 1/2 并可标为待办',
       !!rrDone && rrDone.payload.tasks[0].status === 'done'
-        && textOf(host.querySelector('.wd-aw-layer')).includes('已完成 1/2')
-        && textOf(host.querySelector('.wd-aw-layer')).includes('标为待办'))
+        && textOf(host.querySelector('.wd-aw-side')).includes('已完成 1/2')
+        && textOf(host.querySelector('.wd-aw-side')).includes('标为待办'))
   }
   await client.assistantV2GenerateResponseLetter(rrArt); await sleep(30)
   const rrArt2 = client.assistantV2State.workspace.artifacts.find(a => a.id === rrArt.id)
   check('P3：生成回应稿后只更新成果草稿（带来源、任务、模型与时间），不改正文',
     !!rrArt2 && rrArt2.payload.letter.includes('回应稿草稿') && rrArt2.payload.model === 'mock-fast'
       && /^\d{4}-\d{2}-\d{2}T/.test(rrArt2.payload.generatedAt || '')
-      && textOf(host.querySelector('.wd-aw-layer')).includes('重新生成回应稿'))
+      && textOf(host.querySelector('.wd-aw-side')).includes('重新生成回应稿'))
 
   // 研究缺口 / 理论框架比较：回答完成后保存为结构化成果（question / answer / points）
   client.assistantV2ResearchPrompt('gap'); await sleep(5)
@@ -15096,6 +15118,287 @@ function cardsBeforeProjects(home) {
   S.ui.leftOpen = prev.leftOpen; S.ui.rightOpen = prev.rightOpen
   S.ui.outlineWidth = prev.outlineWidth; S.ui.rightWidth = prev.rightWidth
   S.ui.selectedChapterId = prev.selected; S.ui.aiw = prev.aiw; S.ui.view = prev.view
+}
+
+
+/* ── 阶段 C：AI 助手右栏侧边对话（默认侧栏 / 全屏往返 / 懒建会话 / 选区附件 / 后台完成 / 窄窗） ── */
+{
+  const oldPrefC = client.appPref('assistantWorkspaceV2', false)
+  const oldWsC = server.aiWorkspace
+  const oldNotesC = JSON.parse(JSON.stringify(server.notes || []))
+  const oldOutlineC = JSON.parse(JSON.stringify(server.outline || []))
+  const oldModelC = S.ui.model
+  const oldWidthC = host.clientWidth
+  const oldModeC = S.ui.mode
+  const oldSelC = S.ui.selectedChapterId
+  const oldRightOpenC = S.ui.rightOpen
+  const oldLeftOpenC = S.ui.leftOpen
+  const oldViewC = S.ui.view
+  const oldGateC = server.assistantChatGate
+  const oldFailC = server.failAssistantWorkspaceOnce
+  try {
+    client.saveAppPrefs({ assistantWorkspaceV2: true, aiRetainChats: true })
+    client.assistantV2PrefChanged(true); await sleep(260)
+    await client.selectProject('p1'); await sleep(50)
+    const chapterIdC = (client.S.data.outline && client.S.data.outline[0] && client.S.data.outline[0].id) || 'c2'
+    let noteC = (server.notes || []).find(n => n && n.kind !== 'zotero-annotation' && n.kind !== 'zotero-annotations')
+    if (!noteC) {
+      noteC = { id: 'n_side_c', title: '侧栏测试笔记', content: '霍克思偏好归化，强调读者接受。', kind: 'note', tags: [], updatedAt: '2026-12-30T10:00:00.000Z' }
+      server.notes = [...(server.notes || []), JSON.parse(JSON.stringify(noteC))]
+      await client.selectProject('p1'); await sleep(40)
+    }
+    const noteIdC = noteC.id
+    const mkSideSession = (id, extra = {}) => ({
+      id, title: '侧栏测试对话', createdAt: '2026-12-30T10:00:00.000Z', updatedAt: '2026-12-30T10:05:00.000Z',
+      messages: [{ id: 'm_' + id, role: 'assistant', at: '2026-12-30T10:01:00.000Z', content: '旧回答', status: 'done' }],
+      ...extra,
+    })
+    const escBase = () => ({
+      key: 'Escape', code: 'Escape', target: doc.body, defaultPrevented: false,
+      preventDefault() { this.defaultPrevented = true }, stopPropagation() { this._stopped = true }, stopImmediatePropagation() { this._stopped = true },
+    })
+    const openSideViaTop = async () => {
+      const top = host.querySelector('[data-ai-global-btn]')
+      doc.activeElement = top
+      fire(top, 'click', {}); await sleep(80)
+      return top
+    }
+    const sideEl = () => host.querySelector('.wd-aw-side')
+    const closeSideViaBtn = async () => {
+      const btn = sideEl() && sideEl().querySelector('[data-aw-close]')
+      if (btn) fire(btn, 'click', { target: btn, currentTarget: btn })
+      await sleep(50)
+    }
+
+    // 1) 宽窗默认停靠右栏：输入聚焦 / 来源 pill 浮层 / Esc 分层归还焦点 / 全屏往返保留会话与草稿 / 直接全屏不回侧栏
+    server.aiWorkspace = { schema: 1, revision: 1, activeSessionId: 's_side', sessions: [mkSideSession('s_side')], artifacts: [] }
+    await client.selectProject('p1'); await sleep(50)
+    S.ui.view = 'project'; S.ui.mode = 'write'; S.ui.selectedChapterId = chapterIdC
+    S.ui.leftOpen = true; S.ui.rightOpen = true
+    host.clientWidth = 1400; client.resetPaneBudget(); client.render(); await sleep(20)
+    const topC = await openSideViaTop()
+    const sideA = sideEl()
+    check('C：宽窗顶栏「助手」默认打开停靠右栏侧栏（不进全屏、无覆盖层），头按钮齐全，输入框自动聚焦',
+      !!sideA && !!host.querySelector('.wd-aw-layer.is-docked.is-pane') && !host.querySelector('.wd-aw-backdrop') && !S.ui.assistantFull && client.assistantV2State.open
+        && sideA.getAttribute('aria-modal') === 'false' && !!sideA.querySelector('[data-aw-dock-ctx]')
+        && !!sideA.querySelector('[data-aw-new]') && !!sideA.querySelector('[data-aw-full]') && !!sideA.querySelector('[data-aw-close]')
+        && !!sideA.querySelector('[data-aw-session-select]') && !!sideA.querySelector('[data-aw-list]')
+        && doc.activeElement === sideA.querySelector('[data-aw-input]'),
+      { side: !!sideA, layer: !!host.querySelector('.wd-aw-layer'), focused: doc.activeElement && doc.activeElement.dataset && doc.activeElement.dataset.awInput })
+    const inputA = sideA.querySelector('[data-aw-input]')
+    inputA.value = '草稿保留'; fire(inputA, 'input', { target: inputA, currentTarget: inputA }); await sleep(5)
+    const pillA = sideA.querySelector('[data-aw-source-pill]')
+    fire(pillA, 'click', { target: pillA, currentTarget: pillA }); await sleep(25)
+    check('C：侧栏来源改为 pill 浮层，不常驻第三列',
+      !!doc.body.querySelector('.wd-aw-sources') && !sideA.querySelector('[data-aw-source-pane]'))
+    // 真实事件顺序：document capture 的 handleShortcut 先看到来源浮层并让行，随后来源浮层自己消费 Esc（stopPropagation），
+    // 不会冒泡到 focusEscHandler 或侧栏关闭逻辑。
+    await client.handleShortcut(escBase()); await sleep(10)
+    check('C Esc 分层：来源浮层打开时全局快捷键让行，不关闭侧栏', !!doc.body.querySelector('.wd-aw-sources') && !!sideEl() && client.assistantV2State.open)
+    const srcKeyHandlers = (doc._listeners.keydown || []).filter(fn => fn && fn.name === 'onKey')
+    if (srcKeyHandlers.length) srcKeyHandlers[srcKeyHandlers.length - 1](escBase())
+    await sleep(15)
+    check('C Esc 分层：来源浮层消费 Esc 后只关浮层，侧栏仍保留', !doc.body.querySelector('.wd-aw-sources') && !!sideEl() && client.assistantV2State.open)
+    doc.activeElement = sideEl().querySelector('[data-aw-input]')
+    await client.handleShortcut(escBase()); await sleep(70)
+    check('C Esc 分层：再按 Esc 收起侧栏、清理未发送附件并把焦点还给顶栏触发按钮，草稿保留',
+      !sideEl() && !client.assistantV2State.open && doc.activeElement === topC && client.assistantV2State.draft === '草稿保留',
+      { open: client.assistantV2State.open, focusedTop: doc.activeElement === topC, draft: client.assistantV2State.draft })
+    await openSideViaTop()
+    const inputA2 = sideEl() && sideEl().querySelector('[data-aw-input]')
+    check('C：重新打开侧栏仍是同一会话且输入草稿不丢', !!inputA2 && inputA2.value === '草稿保留' && client.assistantV2State.workspace.activeSessionId === 's_side')
+    const fullBtnA = sideEl().querySelector('[data-aw-full]')
+    fire(fullBtnA, 'click', { target: fullBtnA, currentTarget: fullBtnA }); await sleep(70)
+    const studioA = host.querySelector('[data-assistant-studio]')
+    check('C：侧栏「全屏」进入同一会话的全屏工作台，草稿与附件状态保留',
+      !!studioA && S.ui.assistantFull && !sideEl() && client.assistantV2State.workspace.activeSessionId === 's_side'
+        && studioA.querySelector('.wd-aw-st-composer textarea').value === '草稿保留')
+    const studioEscWrap = host.querySelector('[data-assistant-studio]')
+    if (studioEscWrap) fire(studioEscWrap, 'keydown', { key: 'Escape' })
+    await sleep(70)
+    check('C：从侧栏进入的全屏按 Esc 退出后恢复右侧对话侧栏，同一草稿仍在',
+      !S.ui.assistantFull && !host.querySelector('[data-assistant-studio]') && !!sideEl() && client.assistantV2State.open
+        && sideEl().querySelector('[data-aw-input]').value === '草稿保留')
+    await closeSideViaBtn()
+    await client.assistantStudioOpen(); await sleep(40)
+    client.assistantStudioClose(); await sleep(40)
+    check('C：直接打开的全屏工作台退出后不凭空恢复侧栏（returnToDock 为 false）',
+      !S.ui.assistantFull && !sideEl() && !client.assistantV2State.open)
+    doc.activeElement = topC
+    const altCmdA = () => ({ metaKey: true, altKey: true, code: 'KeyA', key: 'a', target: doc.body, defaultPrevented: false, preventDefault() { this.defaultPrevented = true } })
+    await client.handleShortcut(altCmdA()); await sleep(70)
+    const shortcutOpenedC = !!sideEl() && client.assistantV2State.open && !S.ui.assistantFull
+    await client.handleShortcut(altCmdA()); await sleep(50)
+    check('C：⌥⌘A 与顶栏同语义——默认开关右侧对话侧栏，不进全屏', shortcutOpenedC && !sideEl() && !client.assistantV2State.open)
+
+    // 2) 无活动会话首次发送：不预建空会话；发送时懒建并继承可用笔记来源 / 开关 / 当前对象；首次发送上下文真正使用继承值
+    server.aiWorkspace = {
+      schema: 1, revision: 1, activeSessionId: '',
+      sessions: [mkSideSession('s_prev_side', {
+        scope: { v: 1, bounded: true, items: [{ kind: 'note', id: noteIdC, role: 'search' }, { kind: 'chapter', id: chapterIdC, role: 'read' }] },
+        contextOptions: { writing: false, webSearch: true },
+      })],
+      artifacts: [],
+    }
+    await client.selectProject('p1'); await sleep(50)
+    S.ui.view = 'project'; S.ui.mode = 'write'; S.ui.selectedChapterId = chapterIdC; host.clientWidth = 1400
+    client.resetPaneBudget(); client.render(); await sleep(20)
+    await openSideViaTop()
+    const sideB = sideEl()
+    const objSelB = sideB.querySelector('[data-aw-object-select]')
+    if (objSelB) { objSelB.value = 'chapter:' + chapterIdC; fire(objSelB, 'change', { target: objSelB, currentTarget: objSelB }); await sleep(10) }
+    const beforeB = calls.length
+    const inputB = sideEl().querySelector('[data-aw-input]')
+    inputB.value = '第一问【trace】'; fire(inputB, 'input', { target: inputB, currentTarget: inputB }); await sleep(5)
+    const sendB = sideEl().querySelector('[data-aw-send]')
+    fire(sendB, 'click', { target: sendB, currentTarget: sendB }); await sleep(140)
+    const sessCallB = calls.slice(beforeB).find(c => c.method === 'POST' && c.path === '/projects/p1/assistant/sessions')
+    const chatCallB = calls.slice(beforeB).find(c => c.method === 'POST' && c.path === '/projects/p1/assistant/chat')
+    check('C：无活动会话首次发送才 POST 创建会话（一次），只继承可用笔记来源、上下文开关与当前写作对象，不继承旧章节条目',
+      !!sessCallB && !!chatCallB && calls.slice(beforeB).filter(c => c.method === 'POST' && c.path === '/projects/p1/assistant/sessions').length === 1
+        && Array.isArray(sessCallB.body.scope && sessCallB.body.scope.items)
+        && sessCallB.body.scope.items.length === 1 && sessCallB.body.scope.items[0].kind === 'note' && sessCallB.body.scope.items[0].id === noteIdC
+        && sessCallB.body.context && sessCallB.body.context.writing === false && sessCallB.body.context.webSearch === true
+        && sessCallB.body.object && sessCallB.body.object.kind === 'chapter' && sessCallB.body.object.targetId === chapterIdC,
+      sessCallB && sessCallB.body)
+    check('C：懒建会话后的第一次 /assistant/chat 使用继承后的来源与开关（sources=[笔记]、写作正文关、网页搜索开）',
+      !!chatCallB && chatCallB.body && chatCallB.body.context
+        && Array.isArray(chatCallB.body.context.sources) && chatCallB.body.context.sources.length === 1 && chatCallB.body.context.sources[0] === noteIdC
+        && chatCallB.body.context.writing === false && chatCallB.body.context.webSearch === true,
+      chatCallB && chatCallB.body && chatCallB.body.context)
+    check('C：懒建会话成为活动会话并保留原会话', client.assistantV2State.workspace.sessions.length === 2
+      && !!client.assistantV2ActiveSession() && client.assistantV2ActiveSession().id !== 's_prev_side')
+    await closeSideViaBtn()
+
+    // 3) 选区「问助手」：工作区加载失败保留附件；重试恢复；不建空会话；首次发送带选区附件并清空
+    server.aiWorkspace = { schema: 1, revision: 1, activeSessionId: '', sessions: [], artifacts: [] }
+    await client.selectProject('p1'); await sleep(50)
+    S.ui.view = 'project'; S.ui.mode = 'write'; S.ui.selectedChapterId = chapterIdC; host.clientWidth = 1400
+    client.resetPaneBudget(); client.render(); await sleep(20)
+    // 模拟工作区尚未加载（打开侧栏时才首次拉取）且本次拉取失败
+    client.assistantV2State.workspace = null
+    client.assistantV2State.projectId = ''
+    client.assistantV2State.error = ''
+    client.assistantV2State.loading = false
+    server.failAssistantWorkspaceOnce = true
+    const beforeAskC = calls.length
+    doc.activeElement = topC
+    await client.askAssistantAboutSelection({ chapterId: chapterIdC, text: '选中的这一段', start: 2, end: 8 })
+    await sleep(80)
+    const sideCErr = sideEl()
+    check('C：选区问助手打开侧栏；工作区加载失败仍保留选区附件并显示重试，不创建空会话、不自动发送',
+      !!sideCErr && client.assistantV2State.open && client.assistantV2State.attachments.length === 1
+        && client.assistantV2State.attachments[0].excerpt === '选中的这一段'
+        && !!sideCErr.querySelector('[data-aw-dock-retry]')
+        && !calls.slice(beforeAskC).some(c => c.method === 'POST' && (c.path === '/projects/p1/assistant/sessions' || c.path === '/projects/p1/assistant/chat')),
+      { side: !!sideCErr, atts: client.assistantV2State.attachments, err: client.assistantV2State.error })
+    const retryBtnC = sideCErr.querySelector('[data-aw-dock-retry]')
+    fire(retryBtnC, 'click', { target: retryBtnC, currentTarget: retryBtnC }); await sleep(120)
+    const sideCRetried = sideEl()
+    check('C：侧栏重试拉回工作区后保留选区附件（chip + 空态引导），仍不自动建会话',
+      !!sideCRetried && !client.assistantV2State.error && !!client.assistantV2State.workspace
+        && !!sideCRetried.querySelector('[data-aw-chip]')
+        && textOf(sideCRetried).includes('已把选中的文字挂进本轮附件')
+        && client.assistantV2State.attachments.length === 1
+        && !calls.slice(beforeAskC).some(c => c.method === 'POST' && c.path === '/projects/p1/assistant/sessions'),
+      { open: client.assistantV2State.open, atts: client.assistantV2State.attachments.length })
+    await closeSideViaBtn()
+    check('C：关闭侧栏清掉未发送的选区附件，不产生空会话', client.assistantV2State.attachments.length === 0
+      && !calls.slice(beforeAskC).some(c => c.method === 'POST' && c.path === '/projects/p1/assistant/sessions'))
+    const beforeAskC2 = calls.length
+    doc.activeElement = topC
+    await client.askAssistantAboutSelection({ chapterId: chapterIdC, text: '再选一句', start: 0, end: 4 }); await sleep(60)
+    check('C：工作区已加载时选区问助手直接打开侧栏挂附件、聚焦输入框、不发送不建会话',
+      !!sideEl() && client.assistantV2State.open && client.assistantV2State.attachments.length === 1
+        && !!sideEl().querySelector('[data-aw-chip]')
+        && doc.activeElement === sideEl().querySelector('[data-aw-input]')
+        && !calls.slice(beforeAskC2).some(c => c.method === 'POST' && (c.path === '/projects/p1/assistant/sessions' || c.path === '/projects/p1/assistant/chat')))
+    const inputC2 = sideEl().querySelector('[data-aw-input]')
+    inputC2.value = '解释一下这段'; fire(inputC2, 'input', { target: inputC2, currentTarget: inputC2 }); await sleep(5)
+    const sendC2 = sideEl().querySelector('[data-aw-send]')
+    fire(sendC2, 'click', { target: sendC2, currentTarget: sendC2 }); await sleep(140)
+    const sessC2 = calls.slice(beforeAskC2).find(c => c.method === 'POST' && c.path === '/projects/p1/assistant/sessions')
+    const chatC2 = calls.slice(beforeAskC2).find(c => c.method === 'POST' && c.path === '/projects/p1/assistant/chat')
+    check('C：带选区附件的首次发送才创建会话，并把选区放进本轮 context.attachments，发送后附件清空',
+      !!sessC2 && !!chatC2 && chatC2.body && chatC2.body.context && Array.isArray(chatC2.body.context.attachments)
+        && chatC2.body.context.attachments.length === 1 && chatC2.body.context.attachments[0].excerpt === '再选一句'
+        && client.assistantV2State.attachments.length === 0,
+      chatC2 && chatC2.body && chatC2.body.context)
+    await closeSideViaBtn()
+    const beforeMatC = calls.length
+    doc.activeElement = topC
+    await client.assistantAskAboutMaterial('note', noteIdC); await sleep(70)
+    check('C：素材「就这条问助手」默认打开右侧对话侧栏并挂本轮附件、聚焦输入框，不自动发送不预建空会话',
+      !!sideEl() && client.assistantV2State.open && client.assistantV2State.attachments.length === 1
+        && !!sideEl().querySelector('[data-aw-chip]')
+        && doc.activeElement === sideEl().querySelector('[data-aw-input]')
+        && !calls.slice(beforeMatC).some(c => c.method === 'POST' && (c.path === '/projects/p1/assistant/sessions' || c.path === '/projects/p1/assistant/chat')),
+      { side: !!sideEl(), atts: client.assistantV2State.attachments.length })
+    await closeSideViaBtn()
+
+    // 4) 关闭侧栏不中断后台流：顶栏忙碌点、不整窗重绘、完成后 toast 并清除忙碌态
+    S.ui.model = { provider: 'mock', model: 'mock-fast' }
+    server.aiWorkspace = { schema: 1, revision: 1, activeSessionId: 's_stream', sessions: [mkSideSession('s_stream')], artifacts: [] }
+    await client.selectProject('p1'); await sleep(50)
+    S.ui.view = 'project'; S.ui.mode = 'write'; S.ui.selectedChapterId = chapterIdC; host.clientWidth = 1400
+    client.resetPaneBudget(); client.render(); await sleep(20)
+    await openSideViaTop()
+    let releaseC; server.assistantChatGate = new Promise(r => { releaseC = r })
+    const inputD = sideEl().querySelector('[data-aw-input]')
+    inputD.value = '后台回答测试'; fire(inputD, 'input', { target: inputD, currentTarget: inputD }); await sleep(5)
+    const sendD = sideEl().querySelector('[data-aw-send]')
+    fire(sendD, 'click', { target: sendD, currentTarget: sendD })
+    await sleep(80)
+    check('C：发送后流式进行中侧栏保持忙碌，顶栏助手按钮显示忙碌标记', !!client.assistantV2State.busy
+      && !!host.querySelector('.wd-ai-global-btn.is-busy') && host.querySelector('.wd-ai-global-btn').dataset.aiBusy === '1')
+    await closeSideViaBtn()
+    const topSentinel = host.querySelector('.wd-topbar')
+    const busyAfterClose = client.assistantV2State.busy === 'send' && !!host.querySelector('.wd-ai-global-btn.is-busy')
+      && host.querySelector('.wd-ai-global-btn').dataset.aiBusy === '1'
+    check('C：关闭侧栏不中止生成，顶栏保留忙碌标记', busyAfterClose, { busy: client.assistantV2State.busy })
+    releaseC(); await sleep(150)
+    server.assistantChatGate = null
+    const toastDone = [...doc.body.querySelectorAll('.wd-toast')].some(t => textOf(t).includes('助手回答已完成'))
+    check('C：后台流完成后只更新忙碌标记与轻提示，不整窗重绘打断正文，最终回答落在会话里',
+      !client.assistantV2State.busy && host.querySelector('.wd-topbar') === topSentinel
+        && !host.querySelector('.wd-ai-global-btn.is-busy') && host.querySelector('.wd-ai-global-btn').dataset.aiBusy === '0'
+        && toastDone && !sideEl()
+        && client.assistantV2State.workspace.sessions[0].messages.length >= 2
+        && client.assistantV2State.workspace.sessions[0].messages.some(m => m && m.role === 'assistant' && String(m.content || '').includes('我的建议')),
+      { busy: client.assistantV2State.busy, toast: toastDone, sameTop: host.querySelector('.wd-topbar') === topSentinel, side: !!sideEl(),
+        msgs: (client.assistantV2State.workspace.sessions || []).map(s => [s.id, (s.messages || []).map(m => String(m.content || '').slice(0, 40))]) })
+
+    // 5) 右栏互斥 + 快捷键开关 + 窄窗覆盖层 + 遮罩关闭
+    client.toggleHistory(true); await sleep(20)
+    const historyWasOpenC = !!S.ui.historyOpen
+    await openSideViaTop()
+    check('C：右侧对话与提交历史互斥（原历史被关闭）', historyWasOpenC && !!sideEl() && !S.ui.historyOpen)
+    await closeSideViaBtn()
+    host.clientWidth = 800; client.resetPaneBudget(); client.render(); await sleep(20)
+    await openSideViaTop()
+    const narrowLayer = host.querySelector('.wd-aw-layer')
+    check('C：窄窗（<940）助手以覆盖层呈现：遮罩 + aria-modal=true 侧栏，无停靠槽',
+      !!narrowLayer && !!narrowLayer.querySelector('.wd-aw-backdrop')
+        && narrowLayer.querySelector('.wd-aw-side').getAttribute('aria-modal') === 'true'
+        && !narrowLayer.querySelector('.wd-aw-side').classList.contains('is-docked'))
+    const backdropN = narrowLayer.querySelector('.wd-aw-backdrop')
+    fire(backdropN, 'click', { target: backdropN, currentTarget: backdropN }); await sleep(40)
+    check('C：窄窗覆盖层点遮罩可关闭侧栏', !sideEl() && !host.querySelector('.wd-aw-layer') && !client.assistantV2State.open)
+    host.clientWidth = 1400; client.resetPaneBudget(); client.render(); await sleep(10)
+  } finally {
+    server.assistantChatGate = oldGateC
+    server.failAssistantWorkspaceOnce = oldFailC
+    client.saveAppPrefs({ assistantWorkspaceV2: oldPrefC === true, aiRetainChats: client.appPref('aiRetainChats', true) })
+    client.assistantV2PrefChanged(oldPrefC === true); await sleep(260)
+    if (oldWsC === undefined) delete server.aiWorkspace
+    else server.aiWorkspace = oldWsC
+    server.notes = oldNotesC; server.outline = oldOutlineC
+    S.ui.model = oldModelC; S.ui.mode = oldModeC; S.ui.selectedChapterId = oldSelC
+    S.ui.rightOpen = oldRightOpenC; S.ui.leftOpen = oldLeftOpenC; S.ui.view = oldViewC
+    host.clientWidth = oldWidthC; client.resetPaneBudget()
+    try { if (sideEl()) await closeSideViaBtn() } catch { /* ignore */ }
+    client.render(); await sleep(10)
+  }
 }
 
 console.log(fails ? `\n${fails} 项失败 / 共 ${total} 项` : `\nclient flow ok（${total} 项）`)

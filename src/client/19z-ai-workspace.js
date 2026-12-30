@@ -64,7 +64,7 @@
     }
 
     function assistantV2IsOpen() {
-      return !!(assistantV2State.open && assistantV2Enabled() && S.data.project)
+      return !!(assistantV2State.open && assistantV2Enabled() && S.data.project && !S.ui.assistantFull)
     }
 
     /**
@@ -112,6 +112,7 @@
       assistantV2State.attachmentNotice = ''
       assistantV2State.scopePreview = null
       assistantV2State.pickerSessionId = ''
+      assistantV2State.openTriggerEl = null
     }
 
     function assistantV2ChapterHit(cid) {
@@ -285,10 +286,20 @@
       }
     }
 
-    async function assistantV2HydrateProject(pid) {
+    async function assistantV2HydrateProject(pid, opts = {}) {
       if (!assistantV2Enabled()) { assistantV2ClearState(); return }
+      const keepOpen = !!(opts && opts.keepOpen)
+      const keepAtts = opts && Array.isArray(opts.keepAttachments) ? opts.keepAttachments.slice() : null
+      const keepTrigger = opts && opts.keepTriggerEl ? opts.keepTriggerEl : null
+      const keepFull = !!(opts && opts.keepFull)
+      const keepDockReturn = !!(opts && opts.keepDockReturn)
       assistantV2ClearState()
+      if (keepFull) S.ui.assistantFull = true
+      if (keepDockReturn) S.ui.awStudio.returnToDock = true
       assistantV2State.projectId = pid
+      if (keepOpen) assistantV2State.open = true
+      if (keepAtts) assistantV2State.attachments = keepAtts
+      if (keepTrigger) assistantV2State.openTriggerEl = keepTrigger
       await assistantV2FetchWorkspace(pid)
       if (assistantV2Enabled() && assistantV2State.projectId === pid) await assistantV2FetchMemory(pid)
     }
@@ -334,36 +345,15 @@
     function closeAssistantV2() {
       if (!assistantV2State.open) return
       if (typeof assistantPickerClose === 'function') assistantPickerClose()
+      if (typeof assistantSourceClose === 'function') assistantSourceClose()
       assistantV2State.open = false
       assistantV2State.cardStack = []
       assistantV2State.cardOrigin = ''
       assistantV2State.cardTriggerEl = null
+      assistantV2State.openTriggerEl = null
       assistantV2State.attachments = []
       assistantV2State.attachmentNotice = ''
       render()
-    }
-    /** 助手右栏停靠 / 覆盖层开关：打开时与其它右栏任务互斥，忙时提示等待（用户入口见阶段 C）。 */
-    function toggleAssistantV2() {
-      if (!assistantV2Enabled() || !S.data.project) return
-      if (!assistantV2State.open) {
-        const blocked = typeof rightSlotBlockReason === 'function' ? rightSlotBlockReason('assistant') : ''
-        if (blocked) { toast(rightSlotBlockMessage(blocked), 'warn'); return }
-        try { if (S.ui.aiw && S.ui.aiw.open && typeof aiwClose === 'function') aiwClose({ silent: true }) } catch { /* ignore */ }
-        try { if (S.ui.historyOpen && typeof toggleHistory === 'function') toggleHistory(false) } catch { /* ignore */ }
-        try { if (typeof closeDetailDrawer === 'function') closeDetailDrawer() } catch { /* ignore */ }
-      }
-      assistantV2State.open = !assistantV2State.open
-      render()
-    }
-
-    function toggleAssistantV2OrDrawer() {
-      if (assistantV2Enabled()) return toggleAssistantStudioV2()
-      toggleAiDrawer()
-    }
-
-    function openAssistantV2OrDrawer() {
-      if (assistantV2Enabled()) { if (!S.ui.assistantFull) return assistantStudioOpen() }
-      else openAiDrawer()
     }
 
     function assistantV2Notice(text, kind) {
@@ -434,17 +424,6 @@
 
     function assistantV2SameProject(pid) {
       return !!(pid && S.data.project && S.data.project.id === pid && assistantV2State.projectId === pid)
-    }
-
-    async function assistantV2EnsureServerSession() {
-      const existing = assistantV2ActiveSession()
-      if (existing) return existing
-      if (!S.data.project || !assistantV2State.workspace) return null
-      const pid = S.data.project.id
-      const r = await createAssistantSessionRequest(pid, { title: ASSISTANT_DEFAULT_SESSION_TITLE, baseRevision: assistantV2State.workspace.revision })
-      if (!assistantV2SameProject(pid)) return null
-      assistantV2State.workspace = r.workspace
-      return r.session || assistantV2ActiveSession()
     }
 
     function assistantV2ApiHistory(session) {

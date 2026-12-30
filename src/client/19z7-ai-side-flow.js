@@ -1,0 +1,101 @@
+/* ───────────── 阶段 C：助手侧栏打开 / 关闭 / 懒建会话（19z7） ───────────── */
+
+    /** 打开侧栏（停靠右栏 / 窄窗覆盖层）：与其他右栏任务互斥；未加载工作区先补拉，再聚焦输入框。 */
+    async function assistantV2OpenSide(opts = {}) {
+      const st = assistantV2State
+      if (!assistantV2Enabled() || !S.data.project) return false
+      const pid = S.data.project.id
+      if (!st.open) {
+        const blocked = typeof rightSlotBlockReason === 'function' ? rightSlotBlockReason('assistant') : ''
+        if (blocked) { toast(rightSlotBlockMessage(blocked), 'warn'); return false }
+        try { if (S.ui.aiw && S.ui.aiw.open && typeof aiwClose === 'function') aiwClose({ silent: true }) } catch { /* ignore */ }
+        try { if (S.ui.historyOpen && typeof toggleHistory === 'function') toggleHistory(false) } catch { /* ignore */ }
+        try { if (typeof closeDetailDrawer === 'function') closeDetailDrawer() } catch { /* ignore */ }
+        try { if (typeof closeAiDrawer === 'function' && S.transient.aiDrawer && S.transient.aiDrawer.open) closeAiDrawer() } catch { /* ignore */ }
+        st.open = true
+        st.cardStack = []
+        st.cardOrigin = ''
+        st.cardTriggerEl = null
+        if (opts.captureTrigger !== false) {
+          try {
+            const ae = document.activeElement
+            st.openTriggerEl = ae && ae !== document.body ? ae : null
+          } catch { st.openTriggerEl = null }
+        }
+      }
+      if (!st.workspace && !st.loading) {
+        const keepAtts = Array.isArray(st.attachments) ? st.attachments.slice() : []
+        const keepTrigger = st.openTriggerEl
+        const pending = assistantV2HydrateProject(pid, { keepOpen: true, keepAttachments: keepAtts, keepTriggerEl: keepTrigger })
+        render()
+        await pending
+        if (!S.data.project || S.data.project.id !== pid || !st.open) return false
+      }
+      if (!st.workspace) { render(); return true }
+      assistantV2EnsureObject()
+      render()
+      if (typeof assistantDockFocusInput === 'function') assistantDockFocusInput()
+      return true
+    }
+
+    /** 助手右栏侧边对话开关：用户入口（顶栏 / ⌥⌘A / 选区问助手）默认打开侧栏，不再直接进全屏。 */
+    function toggleAssistantV2() {
+      if (!assistantV2Enabled() || !S.data.project) return
+      if (assistantV2State.open) {
+        if (typeof assistantDockCloseUser === 'function') assistantDockCloseUser()
+        else closeAssistantV2()
+        return
+      }
+      return assistantV2OpenSide()
+    }
+
+    function toggleAssistantV2OrDrawer() {
+      if (assistantV2Enabled()) {
+        if (S.ui.assistantFull) return assistantStudioClose()
+        return toggleAssistantV2()
+      }
+      toggleAiDrawer()
+    }
+
+    function openAssistantV2OrDrawer() {
+      if (assistantV2Enabled()) {
+        if (S.ui.assistantFull) return
+        return assistantV2OpenSide()
+      }
+      openAiDrawer()
+    }
+
+    async function assistantV2EnsureServerSession() {
+      const existing = assistantV2ActiveSession()
+      if (existing) return existing
+      if (!S.data.project || !assistantV2State.workspace) return null
+      const pid = S.data.project.id
+      const ws = assistantV2State.workspace
+      const sessions = Array.isArray(ws.sessions) ? ws.sessions.slice() : []
+      const prev = sessions.find(s => s && s.id === ws.activeSessionId) || sessions[sessions.length - 1] || null
+      const inherited = prev && typeof assistantInheritedSessionContext === 'function' ? assistantInheritedSessionContext(prev) : null
+      const object = assistantV2CurrentObject()
+      const body = {
+        title: ASSISTANT_DEFAULT_SESSION_TITLE,
+        baseRevision: ws.revision,
+        context: inherited ? inherited.context : { writing: true, webSearch: false },
+        ...(inherited && inherited.scope ? { scope: inherited.scope } : {}),
+        ...(object ? { object } : {}),
+      }
+      const r = await createAssistantSessionRequest(pid, body)
+      if (!assistantV2SameProject(pid)) return null
+      assistantV2State.workspace = r.workspace
+      return r.session || assistantV2ActiveSession()
+    }
+
+
+    function assistantV2ObjectChapterId(object) {
+      if (!object) return ''
+      if (object.kind === 'chapter' || object.kind === 'subtree' || object.kind === 'selection') return object.targetId || ''
+      return ''
+    }
+
+    function assistantV2PlanText(node) {
+      return planningPlainText(node)
+    }
+
