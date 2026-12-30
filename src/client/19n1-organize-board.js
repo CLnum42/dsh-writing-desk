@@ -140,10 +140,11 @@ function boardPoolCol() {
       const showLeft = S.ui.leftOpen && !S.ui.focusMode
       const showRight = S.ui.rightOpen && !S.ui.focusMode
       const awDock = assistantV2DockedRail()
-      const org = h('div', { class: 'wd-org' },
+      const aiwSlot = typeof aiwSlotInFlow === 'function' && aiwSlotInFlow()
+      const org = h('div', { class: 'wd-org' + (aiwSlot ? ' has-aiw-slot' : '') },
         showLeft ? [boardOutlineCol(), renderPaneSplitter('left')] : renderPaneEdge('left'),
         boardMiddleCol(),
-        awDock ? [renderPaneSplitter('ai'), renderAssistantV2DockPane()] : (showRight ? [renderPaneSplitter('right'), h('div', { class: 'wd-board-pool-region', 'data-region': 'board-pool', style: { display: 'contents' } }, boardPoolCol())] : renderPaneEdge('right')),
+        aiwSlot ? [renderPaneSplitter(awDock ? 'ai' : 'right'), renderAiWSlot()] : awDock ? [renderPaneSplitter('ai'), renderAssistantV2DockPane()] : (showRight ? [renderPaneSplitter('right'), h('div', { class: 'wd-board-pool-region', 'data-region': 'board-pool', style: { display: 'contents' } }, boardPoolCol())] : renderPaneEdge('right')),
       )
       // 右栏不做批量勾选：选中只来自中栏卡片，「全选当前」不出现
       S.transient.noteShownIds = []

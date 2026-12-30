@@ -1824,7 +1824,7 @@ const factorySrc = `
   ${body}
   return {
     S, h, ic, appendChildren, promptDialog,
-    setRoot(el) { rootEl = el }, refreshChapterView, selectProject, backHome,
+    setRoot(el) { rootEl = el }, resetPaneBudget, refreshChapterView, selectProject, backHome,
     render, currentSeg, setSeg, segCounts, inboxCounts, renderSegNav, refreshFlowNavBadges, noteInInbox,
     buildLibraryInner, refreshRegion, notePassesFilter, noteFilterCount, noteFilterChips, resetNoteFilters, usageOf, WORKFLOW_SEGS,
     commitHasChanges, chapterHash, commitChangeSummary,
@@ -1858,7 +1858,7 @@ const factorySrc = `
     applyPreview, runSectionAudit, diffDisplayTokens, citationDeltaStats, previewSelectionStale, aiwTargetAvailability,
     activeRichBodyEntry, syncRichToolbarForChapter, paintUnifiedBodyRichToolbar,
     previewContextInfo, aiChapterContextInfo, previewCountLabel, citationKeyCounts, closeMenus, buildRichSelBar, syncRichSelectionBar,
-    mountAiPopover, closeAiPopover, openAiWritingPanel, aiwClose, citePickerKey,
+    mountAiPopover, closeAiPopover, openAiWritingPanel, aiwClose, citePickerKey, lockAiWritingRichHandle,
     runManuscriptAudit, executeManuscriptAudit, filterManuscriptIssues,
     buildManuscriptTriggerButton, runNoteLinkSuggest, executeNoteLinkSuggest, applyNoteLinkSuggestions,
     runNoteClassifySuggest, executeNoteClassifySuggest, applyClassifySuggestions,
@@ -14875,6 +14875,101 @@ function cardsBeforeProjects(home) {
   S.data.project = prevProjectQ
   client.setLocale(prevLocaleQ)
   client.render(); await sleep(10)
+}
+
+/* ── AI 写作临时右栏：同槽位同宽、正文让位锁编辑、关闭恢复原右栏状态 ── */
+{
+  const prev = {
+    project: S.data.project, outline: S.data.outline, mode: S.ui.mode, leftOpen: S.ui.leftOpen, rightOpen: S.ui.rightOpen,
+    outlineWidth: S.ui.outlineWidth, rightWidth: S.ui.rightWidth, selected: S.ui.selectedChapterId, aiw: JSON.parse(JSON.stringify(S.ui.aiw)), view: S.ui.view,
+  }
+  try { client.aiwClose({ silent: true }) } catch { /* ignore */ }
+  const aiwRoot = new El('div')
+  aiwRoot.clientWidth = 1400
+  doc.body.appendChild(aiwRoot)
+  client.setRoot(aiwRoot)
+  S.data.project = { id: 'p-aiw-slot', name: 'AI 临时右栏' }
+  S.data.outline = JSON.parse(JSON.stringify(outline))
+  S.ui.view = 'project'; S.transient.loadingProject = false
+  S.ui.mode = 'write'; S.ui.leftOpen = true; S.ui.rightOpen = true
+  S.ui.outlineWidth = 260; S.ui.rightWidth = 320
+  S.ui.selectedChapterId = S.data.outline[0].id
+  client.resetPaneBudget()
+  client.render(); await sleep(5)
+  const chapterId = S.data.outline[0].id
+  client.openAiWritingPanel({ kind: 'chapter', targetId: chapterId }, null)
+  await sleep(5)
+  const slot1 = aiwRoot.querySelector('.wd-aiw-slot')
+  const aiwPanel1 = slot1 && slot1.querySelector('.wd-aiw-panel')
+  const center1 = aiwRoot.querySelector('.wd-center')
+  const lockedEls1 = center1 ? center1.querySelectorAll('[data-aiw-locked-ce], [data-aiw-locked-ro]') : []
+  const lockedOk1 = lockedEls1.length > 0 && lockedEls1.every(el => (el.getAttribute('contenteditable') === 'false') || el.readOnly === true)
+  check('AI 临时右栏：宽窗口打开后进入右栏槽位，不再出现覆盖式抽屉遮罩',
+    !!slot1 && !!aiwPanel1 && aiwPanel1.getAttribute('aria-modal') === 'false'
+      && !!slot1.querySelector('.wd-aiw-backdrop.is-slot') && !aiwRoot.querySelector('.wd-materials')
+      && !!S.transient.aiwEl && S.transient.aiwEl.classList.contains('is-slot'),
+    { slot: !!slot1, modal: aiwPanel1 && aiwPanel1.getAttribute('aria-modal'), w: slot1 && slot1.style.width })
+  check('AI 临时右栏：与当前右栏同宽（320px），正文区仍在且锁定编辑',
+    !!slot1 && slot1.style.width === '320px' && slot1.style.flexBasis === '320px' && !!center1 && lockedOk1,
+    { w: slot1 && slot1.style.width, center: !!center1, locked: lockedOk1, n: lockedEls1.length })
+  // 真机 ③ 正文 ProseMirror 在 setTimeout 之后才挂载：后挂载句柄也要切只读，关闭 AI 后恢复
+  const lateDom = new El('div'); lateDom.setAttribute('contenteditable', 'true')
+  center1.appendChild(lateDom)
+  const lateHandle = { view: { dom: lateDom }, _ro: false, isReadOnly() { return this._ro }, setReadOnly(v) { this._ro = v === true; lateDom.setAttribute('contenteditable', v ? 'false' : 'true'); return this._ro } }
+  S.transient.richEditorHandles.add(lateHandle)
+  client.lockAiWritingRichHandle(lateHandle, center1)
+  check('AI 临时右栏：后挂载的正文编辑器句柄切只读并标记 contenteditable=false',
+    lateHandle.isReadOnly() === true && lateDom.getAttribute('contenteditable') === 'false',
+    { ro: lateHandle.isReadOnly(), ce: lateDom.getAttribute('contenteditable') })
+  const rightOpenBeforeClose = S.ui.rightOpen
+  client.togglePane('right')
+  await sleep(5)
+  const unlockedEls = center1 ? center1.querySelectorAll('[data-aiw-locked-ce], [data-aiw-locked-ro]') : []
+  const newCenter = aiwRoot.querySelector('.wd-center')
+  const unlockedOk = !aiwRoot.querySelector('.wd-aiw-slot')
+  check('AI 临时右栏：点右栏开关只关闭 AI 面板，保留用户原右栏展开偏好并解除编辑锁',
+    rightOpenBeforeClose === true && S.ui.rightOpen === true && unlockedOk && !!aiwRoot.querySelector('.wd-materials')
+      && !aiwRoot.querySelector('[data-aiw-locked-ce], [data-aiw-locked-ro]'),
+    { rightOpen: S.ui.rightOpen, slot: !!aiwRoot.querySelector('.wd-aiw-slot'), unlocked: newCenter ? newCenter.querySelectorAll('[data-aiw-locked-ce], [data-aiw-locked-ro]').length : -1, stale: unlockedEls.length })
+  check('AI 临时右栏：关闭后后挂载编辑器恢复可编辑', lateHandle.isReadOnly() === false && lateDom.getAttribute('contenteditable') === 'true',
+    { ro: lateHandle.isReadOnly(), ce: lateDom.getAttribute('contenteditable') })
+  S.transient.richEditorHandles.delete(lateHandle)
+
+  // 用户原本收起右栏：打开 AI 临时展开右栏，关闭后恢复「右栏收起」，不把临时展开写进偏好
+  S.ui.rightOpen = false; S.ui.leftOpen = true
+  client.resetPaneBudget(); client.render(); await sleep(5)
+  client.openAiWritingPanel({ kind: 'chapter', targetId: chapterId }, null)
+  await sleep(5)
+  const slotCollapsed = aiwRoot.querySelector('.wd-aiw-slot')
+  check('AI 临时右栏：右栏原先折叠时临时展开占右槽，用户 rightOpen 保持 false',
+    !!slotCollapsed && S.ui.rightOpen === false && !!aiwRoot.querySelector('.wd-split-right'),
+    { slot: !!slotCollapsed, rightOpen: S.ui.rightOpen, split: !!aiwRoot.querySelector('.wd-split-right') })
+  client.aiwClose()
+  await sleep(5)
+  check('AI 临时右栏：关闭后恢复右栏折叠状态且不残留槽位 / 遮罩',
+    !aiwRoot.querySelector('.wd-aiw-slot') && !aiwRoot.querySelector('.wd-aiw-backdrop')
+      && S.ui.rightOpen === false && !aiwRoot.querySelector('.wd-materials') && !!aiwRoot.querySelector('.wd-pane-edge.is-right.is-closed'),
+    { slot: !!aiwRoot.querySelector('.wd-aiw-slot'), rightOpen: S.ui.rightOpen, edge: !!aiwRoot.querySelector('.wd-pane-edge.is-right') })
+
+  // ② 大纲视图同样使用临时右栏，不遮罩
+  S.ui.mode = 'library'; S.ui.noteView = 'board'; S.ui.rightOpen = true
+  client.resetPaneBudget(); client.render(); await sleep(5)
+  client.openAiWritingPanel({ kind: 'plan', targetId: chapterId }, null)
+  await sleep(5)
+  const boardSlot = aiwRoot.querySelector('.wd-org .wd-aiw-slot')
+  check('AI 临时右栏：② 大纲视图同样挂进右栏槽位（.wd-org > .wd-aiw-slot）',
+    !!boardSlot && !!boardSlot.querySelector('.wd-aiw-panel') && !aiwRoot.querySelector('.wd-org-pool'),
+    { slot: !!boardSlot, pool: !!aiwRoot.querySelector('.wd-org-pool') })
+  client.aiwClose()
+  await sleep(5)
+
+  aiwRoot.remove()
+  client.setRoot(host)
+  client.resetPaneBudget(); client.render()
+  S.data.project = prev.project; S.data.outline = prev.outline; S.ui.mode = prev.mode
+  S.ui.leftOpen = prev.leftOpen; S.ui.rightOpen = prev.rightOpen
+  S.ui.outlineWidth = prev.outlineWidth; S.ui.rightWidth = prev.rightWidth
+  S.ui.selectedChapterId = prev.selected; S.ui.aiw = prev.aiw; S.ui.view = prev.view
 }
 
 console.log(fails ? `\n${fails} 项失败 / 共 ${total} 项` : `\nclient flow ok（${total} 项）`)

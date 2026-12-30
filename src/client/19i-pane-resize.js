@@ -60,6 +60,7 @@
     function applyAiDomWidth(w) {
       const pane = rootEl && rootEl.querySelector('.wd-aw-layer.is-pane')
       if (pane) pane.style.width = w + 'px'
+      if (typeof syncAiWSlotWidthDom === 'function') syncAiWSlotWidthDom(w)
     }
     /** 键盘 / 双击 / 输入改宽度后：重算预算；布局没变就只改 DOM，变了就整体重绘。 */
     function applyAiWidthChange() {
@@ -131,6 +132,7 @@
       S.transient.paneFit[side] = 0
     }
     function paneSelector(side) {
+      if (aiwRightSlotOn() && (side === 'ai' || side === 'right')) return '.wd-aiw-slot'
       if (side === 'ai') return '.wd-aw-layer.is-pane'
       if (side === 'left') {
         if (S.ui.mode === 'library') return S.ui.noteView === 'board' ? '.wd-org-outline' : '.wd-note-nav'
@@ -154,13 +156,14 @@
     /** 拖动某侧时另一侧是谁、是否开着（助手停靠时右栏由助手接管）。 */
     function paneShiftOther(side) {
       const aiOn = assistantV2DockedRail()
-      return side === 'left' ? { side: aiOn ? 'ai' : 'right', open: aiOn || !!S.ui.rightOpen } : { side: 'left', open: !!S.ui.leftOpen }
+      const aiwOn = aiwRightSlotOn()
+      return side === 'left' ? { side: aiOn ? 'ai' : 'right', open: aiOn || aiwOn || !!S.ui.rightOpen } : { side: 'left', open: !!S.ui.leftOpen }
     }
     function panePrefWidthFor(side) { return side === 'ai' ? Math.min(assistantDockLimit().max, aiWidthPref()) : paneWidth(side) }
     function paneFitFloorFor(side) { return side === 'ai' ? ASSISTANT_PANE_LIMITS.fit : PANE_LIMITS[side].fit }
     function setPaneFitValue(side, w) { const v = w > 0 ? Math.round(w) : 0; if (side === 'ai') S.transient.aiFit = v; else S.transient.paneFit[side] = v }
     function clearPaneManual() { S.transient.paneManual = { side: '', other: '', W: 0 } }
-    function paneDragChrome(side, W) { return shellChromeX(W, side === 'left' || !!S.ui.leftOpen, side === 'right' || side === 'ai' || !!assistantV2DockedRail() || !!S.ui.rightOpen) }
+    function paneDragChrome(side, W) { return shellChromeX(W, side === 'left' || !!S.ui.leftOpen, side === 'right' || side === 'ai' || aiwRightSlotOn() || !!assistantV2DockedRail() || !!S.ui.rightOpen) }
     /** 手动拖动上限：统一到扣掉外壳后的半窗；先把另一侧压到最小，中栏最多临时降到可写底线。 */
     function paneDragMax(side, W) {
       const lim = side === 'ai' ? assistantDockLimit() : paneLimit(side), other = paneShiftOther(side), chrome = paneDragChrome(side, W)
@@ -180,7 +183,7 @@
       const el = rootEl && rootEl.querySelector(paneSelector(side)), w = paneWidthPx(side)
       if (el) { el.style.width = w + 'px'; el.style.flexBasis = w + 'px' }
     }
-    function paneBudgetKey(W) { const aiOn = assistantV2DockedRail(); return [W, S.ui.outlineWidth, S.ui.rightWidth, aiOn ? 'ai' + Math.min(assistantDockLimit().max, aiWidthPref()) : '', paperFloor(W), S.ui.focusMode ? 1 : 0, S.ui.selectedChapterId || ''].join('|') }
+    function paneBudgetKey(W) { const aiOn = assistantV2DockedRail(), aiwOn = aiwRightSlotOn(); return [W, S.ui.outlineWidth, S.ui.rightWidth, aiOn ? 'ai' + Math.min(assistantDockLimit().max, aiWidthPref()) : '', aiwOn ? 'aiw' : '', paperFloor(W), S.ui.focusMode ? 1 : 0, S.ui.selectedChapterId || ''].join('|') }
     /** 手动拖动后按「被拖栏偏好 + 另一侧让位 + 中栏放宽底线」重排当前宽度；不写偏好，仅在手动放宽生效期间使用。 */
     function applyManualPaneLayout(side, W) {
       const pm = S.transient.paneManual, lim = side === 'ai' ? assistantDockLimit() : paneLimit(side)
@@ -350,29 +353,24 @@
         S.transient.budgetKey = paneBudgetKey(W)
         return before !== [S.transient.paneFit.left, S.transient.paneFit.right, S.transient.aiFit].join('|')
       }
-      // 素材页保留窄窗抽屉规则，不走纸面预算；只按 fitLibraryPanes 防止拖宽后把中栏挤出窗口
-      if (S.ui.mode !== 'write' && S.ui.mode !== 'body') { S.transient.budgetKey = ''; return fitLibraryPanes(W) }
-      const aiOn = assistantV2DockedRail()
+      const aiOn = assistantV2DockedRail(), aiwOn = aiwRightSlotOn()
+      if (S.ui.mode !== 'write' && S.ui.mode !== 'body' && !aiwOn) { S.transient.budgetKey = ''; return fitLibraryPanes(W) }
       const key = paneBudgetKey(W)
       if (key === S.transient.budgetKey) return false
       S.transient.budgetKey = key
-      // 之前因预算自动收起的栏：这次按「用户偏好」去求解（放得下就自动恢复）
       const wantLeft = S.transient.budgetAuto.left ? S.transient.panePrefs.left : S.ui.leftOpen
-      const wantRight = aiOn ? true : (S.transient.budgetAuto.right ? S.transient.panePrefs.right : S.ui.rightOpen)
-      const aiRightDesc = aiOn ? { pref: Math.min(assistantDockLimit().max, aiWidthPref()), fit: ASSISTANT_PANE_LIMITS.fit, def: ASSISTANT_PANE_LIMITS.def, lim: assistantDockLimit(), removable: false } : null
+      const wantRight = aiOn || aiwOn ? true : (S.transient.budgetAuto.right ? S.transient.panePrefs.right : S.ui.rightOpen)
+      const aiwUsesRight = aiwOn && !aiOn
+      const aiRightDesc = aiOn ? { pref: Math.min(assistantDockLimit().max, aiWidthPref()), fit: ASSISTANT_PANE_LIMITS.fit, def: ASSISTANT_PANE_LIMITS.def, lim: assistantDockLimit(), removable: false }
+        : aiwUsesRight ? { pref: paneWidth('right'), fit: PANE_LIMITS.right.fit, def: paneDefaultWidth('right'), lim: paneLimit('right'), removable: false } : null
       const solved = solveWidthBudget(W, wantLeft, wantRight, aiRightDesc)
       let changed = false
       if (solved.left !== S.ui.leftOpen) { S.ui.leftOpen = solved.left; changed = true }
-      if (aiOn) {
-        if (S.transient.aiFit !== solved.fitR) { S.transient.aiFit = solved.fitR; changed = true }
-      } else {
-        if (solved.right !== S.ui.rightOpen) { S.ui.rightOpen = solved.right; changed = true }
-        if (S.transient.aiFit !== 0) { S.transient.aiFit = 0; changed = true }
-      }
-      const fitR = aiOn ? 0 : solved.fitR
-      if (S.transient.paneFit.left !== solved.fitL || S.transient.paneFit.right !== fitR) { S.transient.paneFit = { left: solved.fitL, right: fitR }; changed = true }
-      S.transient.budgetAuto.left = wantLeft && !solved.left
-      S.transient.budgetAuto.right = aiOn ? false : (wantRight && !solved.right)
+      if (aiOn) { if (S.transient.aiFit !== solved.fitR) { S.transient.aiFit = solved.fitR; changed = true } }
+      else { if (!aiwUsesRight && solved.right !== S.ui.rightOpen) { S.ui.rightOpen = solved.right; changed = true }; if (S.transient.aiFit !== 0) { S.transient.aiFit = 0; changed = true } }
+      const fitRightSlot = aiOn ? 0 : solved.fitR
+      if (S.transient.paneFit.left !== solved.fitL || S.transient.paneFit.right !== fitRightSlot) { S.transient.paneFit = { left: solved.fitL, right: fitRightSlot }; changed = true }
+      S.transient.budgetAuto.left = wantLeft && !solved.left; S.transient.budgetAuto.right = (aiOn || aiwOn) ? false : (wantRight && !solved.right)
       return changed
     }
     /** 可拖拽分隔条：拖动调整某一栏宽度，双击恢复默认。side 可为 'left' | 'right' | 'ai'（助手接管右栏）。
@@ -525,7 +523,7 @@
     /** 某一侧此刻是否展开：专注模式看覆盖侧栏有没有被调出，其余看栏的开合。 */
     function paneEdgeOpen(side) {
       if (S.ui.focusMode) return S.ui.focusPane === side
-      if (side === 'left') return S.ui.leftOpen !== false
+      if (side === 'left') return S.ui.leftOpen !== false; if (aiwRightSlotOn()) return true
       return S.ui.rightOpen !== false && (S.ui.mode !== 'body' || S.ui.bodyPane !== false)
     }
     /** 点击与拖拽的分界：位移超过它就算拖宽度，否则算点击开合。 */
@@ -540,9 +538,10 @@
     function renderPaneEdge(side, opts = {}) {
       const isLeft = side === 'left'
       const key = isLeft ? '[' : ']'
-      const awDock = !isLeft && opts.assist !== false && assistantV2DockedRail()
+      const aiwSlot = !isLeft && aiwRightSlotOn()
+      const awDock = !isLeft && !aiwSlot && opts.assist !== false && assistantV2DockedRail()
       const name = opts.name || (awDock ? tr('shell.assistantLabel') : (isLeft ? tr('common.leftPane') : tr('shell.paneRight')))
-      const open = awDock ? true : (opts.open != null ? !!opts.open : paneEdgeOpen(side))
+      const open = aiwSlot || awDock ? true : (opts.open != null ? !!opts.open : paneEdgeOpen(side))
       const tip = `${open ? '收起' : '展开'}${name}（⌥⌘${key}）`
       // chevron 指向「点了之后栏往哪边走」：左把手开着朝左、收起朝右；右把手镜像
       const icon = isLeft === open ? 'left' : 'right'
@@ -559,6 +558,7 @@
           // 刚才是拖宽度（不是点击）：吃掉这次 click
           if (btn && btn.dataset && btn.dataset.edgeDragged === '1') { btn.dataset.edgeDragged = ''; return }
           if (typeof opts.onClick === 'function') opts.onClick(e)
+          else if (aiwSlot) { if (typeof aiwClose === 'function') aiwClose() }
           else if (awDock) closeAssistantV2()
           else togglePane(side)
         },

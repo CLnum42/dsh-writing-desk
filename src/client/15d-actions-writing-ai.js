@@ -216,7 +216,16 @@
       a.applyMode = opts.applyMode !== undefined ? String(opts.applyMode) : String(saved.applyMode || '')
       S.transient.aiwTask = null
       aiwSaveDraft()
-      renderAiWritingPanel()
+      // 宽窗口 ②③④：AI 写作直接作为临时右栏进入布局（同槽位同宽度，正文让位）；窄窗 / 未挂载测试根节点仍走覆盖式抽屉
+      let inFlow = false
+      try { inFlow = typeof aiwSlotInFlow === 'function' && aiwSlotInFlow() } catch { inFlow = false }
+      if (inFlow) {
+        S.transient.budgetKey = ''
+        try { applyWidthBudget() } catch { /* ignore */ }
+        try { render() } catch { /* ignore */ }
+      } else {
+        renderAiWritingPanel()
+      }
       if (opts.autoRun) setTimeout(() => { try { void aiwGenerate() } catch { /* ignore */ } }, 0)
       else {
         setTimeout(() => {
@@ -229,6 +238,7 @@
     }
 
     function aiwClose(opts = {}) {
+      const wasInFlow = typeof aiwSlotInFlow === 'function' && aiwSlotInFlow()
       const task = S.transient.aiwTask
       if (task && task.abortController && task.status === 'streaming') { try { task.abortController.abort() } catch { /* ignore */ } }
       // 正在写入（applying）时不能把 task 丢掉：请求已经在服务端执行，丢了之后成功没有撤销入口、失败也没有任何提示
@@ -239,11 +249,16 @@
       if (!applying) S.transient.aiwTask = null
       const focusBack = S.transient.aiwFocusBack
       S.transient.aiwFocusBack = null
-      if (!opts.silent) { try { renderAiWritingPanel() } catch { /* ignore */ } }
+      if (wasInFlow) {
+        // 临时右栏：卸掉面板、解除正文编辑锁，按原右栏开合偏好重算预算并整体重绘，完整恢复打开前的右栏 / 正文宽度
+        try { cleanupAiWritingPanel() } catch { /* ignore */ }
+        S.transient.budgetKey = ''
+        try { applyWidthBudget() } catch { /* ignore */ }
+        try { render() } catch { /* ignore */ }
+      } else if (!opts.silent) { try { renderAiWritingPanel() } catch { /* ignore */ } }
       else {
         // silent 关闭不重绘，但仍要卸掉右栏 DOM 与监听，避免留下孤儿浮层 / 重复 Esc 监听
-        if (S.transient.aiwOff) { try { S.transient.aiwOff() } catch { /* ignore */ } S.transient.aiwOff = null }
-        if (S.transient.aiwEl) { try { S.transient.aiwEl.remove() } catch { /* ignore */ } S.transient.aiwEl = null }
+        try { cleanupAiWritingPanel() } catch { /* ignore */ }
       }
       if (!opts.silent && focusBack && focusBack.isConnected !== false && typeof focusBack.focus === 'function') {
         setTimeout(() => { try { focusBack.focus({ preventScroll: true }) } catch { /* ignore */ } }, 0)

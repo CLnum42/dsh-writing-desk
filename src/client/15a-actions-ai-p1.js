@@ -68,7 +68,8 @@
       const footText = busy ? tr('ai.assistantIsHandlingAnotherTask2')
         : !S.ui.model ? tr('ai.selectModelFirstThenStart')
           : tr('ai.readOnlyCheckBodyUnchanged4')
-      const pop = h('div', { class: 'wd-aipop wd-auditcard', role: 'dialog', 'aria-label': tr('ai.aiReview'), dataset: { aiPop: 'manuscript-audit' } },
+      const auditW = typeof rightSlotWidthPx === 'function' ? rightSlotWidthPx() : 0
+      const pop = h('div', { class: 'wd-aipop wd-auditcard', role: 'dialog', 'aria-label': tr('ai.aiReview'), dataset: { aiPop: 'manuscript-audit' }, style: auditW ? { width: auditW + 'px' } : null },
         h('div', { class: 'wd-drawer-head wd-audit-drawer-head' },
           h('span', { class: 'wd-mat-title' }, tr('ai.aiReview')),
           h('span', { class: 'grow' }),

@@ -2,11 +2,12 @@
       const showLeft = S.ui.leftOpen && !S.ui.focusMode
       const showRight = S.ui.bodyPane !== false && S.ui.rightOpen && !S.ui.focusMode
       const awDock = assistantV2DockedRail()
-      return h('div', { class: 'wd-ws body' + (S.ui.focusMode ? ' focus' : '') },
+      const aiwSlot = typeof aiwSlotInFlow === 'function' && aiwSlotInFlow()
+      return h('div', { class: 'wd-ws body' + (S.ui.focusMode ? ' focus' : '') + (aiwSlot ? ' has-aiw-slot' : '') },
         // 栏开着：把手骑在分隔条上；栏收起（含专注模式）：把手贴工作区边缘——位置恒定
         showLeft ? [renderBodyOutlineNav(), renderPaneSplitter('left')] : renderPaneEdge('left'),
         h('div', { class: 'wd-center wd-body-center', 'data-region': 'center' }, renderBodyCenter()),
-        awDock ? [renderPaneSplitter('ai'), renderAssistantV2DockPane()] : (showRight ? [renderPaneSplitter('right'), renderBodyChecks()] : renderPaneEdge('right')),
+        aiwSlot ? [renderPaneSplitter(awDock ? 'ai' : 'right'), renderAiWSlot()] : awDock ? [renderPaneSplitter('ai'), renderAssistantV2DockPane()] : (showRight ? [renderPaneSplitter('right'), renderBodyChecks()] : renderPaneEdge('right')),
         S.ui.focusMode ? renderFocusOverlay('left', renderBodyOutlineNav()) : null,
         S.ui.focusMode ? renderFocusOverlay('right', renderBodyChecks()) : null,
         S.ui.focusMode ? renderFocusDock() : null,

@@ -96,9 +96,11 @@ function openDetailDrawer(kind, id, opts = {}) {
     dataset: { ddrawerClose: '1' },
     onClick: () => closeDetailDrawer(),
   }, ic('close', 14))
+  const drawerW = typeof rightSlotWidthPx === 'function' ? rightSlotWidthPx() : 0
   const aside = h('aside', {
     class: 'wd-drawer wd-ddrawer', role: 'dialog', 'aria-modal': 'false', 'aria-label': tr('peek.details'),
     dataset: { ddrawerKind: k },
+    style: drawerW ? { width: drawerW + 'px' } : null,
   },
     h('div', { class: 'wd-drawer-head' },
       kindEl,

@@ -13,6 +13,53 @@
       return document.body
     }
 
+    /** AI 写作在 ②③④ 作为「临时右栏」时的宿主：写作工作区 .wd-ws（② 纲要是其中的 .wd-org）。未挂到文档（测试根节点）或所在视图不支持时返回 null。 */
+    function aiwSlotHost() {
+      try {
+        if (!S.ui.aiw || !S.ui.aiw.open || !S.ui.aiw.target || !S.data.project) return null
+        const mode = S.ui.mode
+        const board = mode === 'library' && S.ui.noteView === 'board'
+        if (!(mode === 'write' || mode === 'body' || board)) return null
+        if (!rootEl || !document.body || typeof document.body.contains !== 'function' || !document.body.contains(rootEl)) return null
+        const ws = rootEl.querySelector ? rootEl.querySelector('.wd-ws') : null
+        if (!ws) return null
+        if (board) return (rootEl.querySelector && rootEl.querySelector('.wd-org')) || ws
+        if (ws.classList && (ws.classList.contains('write') || ws.classList.contains('body'))) return ws
+        return null
+      } catch { return null }
+    }
+    /** 是否采用「临时右栏」布局（宽窗口 ②③④ + 根节点已挂载）；窗口过窄时退回覆盖式抽屉。render 重建 DOM 期间也成立，不依赖旧 .wd-ws 节点。 */
+    function aiwSlotInFlow() {
+      try {
+        if (!S.ui.aiw || !S.ui.aiw.open || !S.ui.aiw.target || !S.data.project) return false
+        const mode = S.ui.mode
+        const board = mode === 'library' && S.ui.noteView === 'board'
+        if (!(mode === 'write' || mode === 'body' || board)) return false
+        if (!rootEl || !document.body || typeof document.body.contains !== 'function' || !document.body.contains(rootEl)) return false
+        const w = rootEl.clientWidth || (typeof window !== 'undefined' ? window.innerWidth : 0) || 0
+        return !w || w >= 940
+      } catch { return false }
+    }
+    function aiwSlotActive() { return aiwSlotInFlow() }
+    function aiwRightSlotOn() { return typeof aiwSlotActive === 'function' && aiwSlotActive() }
+    /** 右栏当前视觉宽度（跟随视图 rightWidth / 自动压窄；助手停靠时跟随助手实际宽度），右栏任务同源使用。 */
+    function rightSlotWidthPx() {
+      try {
+        if (typeof assistantV2DockedRail === 'function' && assistantV2DockedRail() && typeof aiPaneWidthPx === 'function') return aiPaneWidthPx()
+        if (typeof paneWidthPx === 'function') return paneWidthPx('right')
+      } catch { /* ignore */ }
+      return 320
+    }
+    function aiwSlotWidthPx() { return rightSlotWidthPx() }
+    /** 同步 AI 写作临时右栏的宽度（助手停靠拖动、分栏拖动等直接改 DOM 宽度时调用）。 */
+    function syncAiWSlotWidthDom(w) {
+      try {
+        const host = aiwSlotHost()
+        const slot = host && host.querySelector ? host.querySelector('.wd-aiw-slot') : null
+        if (slot && slot.style) { slot.style.width = Math.round(w) + 'px'; slot.style.flexBasis = Math.round(w) + 'px' }
+      } catch { /* ignore */ }
+    }
+
     function renderFocusOverlay(side, content) {
       if (!S.ui.focusMode || S.ui.focusPane !== side) return null
       const label = side === 'left' ? tr('shell.paneOutline') : tr('shell.paneRight')
@@ -20,6 +67,13 @@
         h('button', { class: 'wd-focus-overlay-backdrop', type: 'button', title: tr('shell.collapseOverlayTitle', { pane: label }), 'aria-label': tr('shell.collapseOverlayTitle', { pane: label }), onClick: () => { S.ui.focusPane = ''; render() } }),
         h('div', { class: 'wd-focus-pane wd-pane-' + side, role: 'complementary', 'aria-label': tr('shell.focusOverlayAria', { pane: label }) }, content),
       )
+    }
+
+    /** AI 写作临时右栏的占位槽：面板 DOM 由 renderAiWritingPanel 挂进这里；与视图右栏同宽、同圆角、无遮罩。 */
+    function renderAiWSlot() {
+      const aiDock = assistantV2DockedRail()
+      const w = aiDock ? aiPaneWidthPx() : paneWidthPx('right')
+      return h('aside', { class: 'wd-aiw-slot wd-pane-right', dataset: { aiwSlot: '1' }, 'aria-label': tr('lib.detail.aiWriting'), style: { width: w + 'px', flexBasis: w + 'px' } })
     }
 
     function renderWorkspace() {
@@ -36,11 +90,12 @@
       const focusRight = S.ui.focusMode && S.ui.focusPane === 'right'
       // 宽屏：助手接管右栏的同一个位置（不再在右栏右边再开一栏）
       const awDock = assistantV2DockedRail()
-      return h('div', { class: 'wd-ws write' + (S.ui.focusMode ? ' focus' : '') },
+      const aiwSlot = aiwSlotInFlow()
+      return h('div', { class: 'wd-ws write' + (S.ui.focusMode ? ' focus' : '') + (aiwSlot ? ' has-aiw-slot' : '') },
         // 栏开着：把手骑在分隔条上；栏收起（含专注模式）：把手贴工作区边缘——位置恒定，不再进中栏工具栏
         showLeft ? [renderOutlinePane(), renderPaneSplitter('left')] : renderPaneEdge('left'),
         h('div', { class: 'wd-center', 'data-region': 'center' }, renderEditorPane()),
-        awDock ? [renderPaneSplitter('ai'), renderAssistantV2DockPane()] : (showRight ? [renderPaneSplitter('right'), renderMaterialsPane()] : renderPaneEdge('right')),
+        aiwSlot ? [renderPaneSplitter(awDock ? 'ai' : 'right'), renderAiWSlot()] : awDock ? [renderPaneSplitter('ai'), renderAssistantV2DockPane()] : (showRight ? [renderPaneSplitter('right'), renderMaterialsPane()] : renderPaneEdge('right')),
         S.ui.focusMode ? renderFocusOverlay('left', renderOutlinePane()) : null,
         S.ui.focusMode ? renderFocusOverlay('right', renderMaterialsPane()) : null,
         S.ui.focusMode ? renderFocusDock() : null,

@@ -161,6 +161,11 @@
 
 
     function togglePane(which) {
+      // AI 写作临时占用右栏时：右栏开关 / 边界把手只收起 AI 面板，不改用户原来的右栏开合偏好
+      if (which === 'right' && typeof aiwSlotActive === 'function' && aiwSlotActive()) {
+        try { if (typeof aiwClose === 'function') aiwClose() } catch { /* ignore */ }
+        return
+      }
       // 全屏助手：左右栏开合复用同一对边界把手与 ⌥⌘[ / ⌥⌘]（窄窗由顶条分段切换，不响应栏快捷键）
       if ((which === 'left' || which === 'right') && typeof assistantStudioActive === 'function' && assistantStudioActive()) {
         if (!narrowStudioCols() && typeof assistantStudioToggleCol === 'function') assistantStudioToggleCol(which)

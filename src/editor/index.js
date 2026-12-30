@@ -43,7 +43,6 @@ function docFromJSON(input) {
     return node
   } catch { return richSchema.node('doc', null, [richSchema.node('paragraph')]) }
 }
-
 /* ── Zotero 笔记内联层（P9）：截图原位显示 + 引文回链 ──
  * 不改持久化文档：占位符 `[图片批注 · p.5]` 的文字被隐藏，段前插一个块级 widget 显示原图（点开看大图）；
  * 正文里与 Zotero 引文原文一致的区间加 .wd-zcite，点击按 zotero:// 链接跳到 Zotero 对应页 / 批注位置。 */
@@ -268,7 +267,7 @@ export function createRichEditor({ mount, doc, readOnly = false, ariaLabel = '',
         return true
       }
       if (!node || (node.type.name !== 'math_inline' && node.type.name !== 'math_block')) return false
-      if (event && event.detail >= 2 && onMathEdit) { onMathEdit(node, nodePos); return true }
+      if (!readOnly && event && event.detail >= 2 && onMathEdit) { onMathEdit(node, nodePos); return true }
       return false
     },
     handleDOMEvents: {
@@ -397,6 +396,12 @@ export function createRichEditor({ mount, doc, readOnly = false, ariaLabel = '',
       syncEmpty()
     },
     focusEnd: focusEditorEnd,
+    isReadOnly() { return !!readOnly },
+    setReadOnly(next) {
+      readOnly = next === true
+      try { view.setProps({ editable: () => !readOnly }) } catch { /* ignore */ }
+      return readOnly
+    },
     /** Zotero 媒体数据（截图 + 引文回链）到位后调用：在正文里原位画出截图、把引文变成可点的回链。 */
     setNoteZotero(data) {
       if (!noteZHolder) return
@@ -464,7 +469,6 @@ export function createRichEditor({ mount, doc, readOnly = false, ariaLabel = '',
     syncEmpty,
   }
 }
-
 /* ── #4 表格编辑辅助命令：移动当前行 / 列，设置单元格对齐 ── */
 function moveCurrentTableCell(dir, axis) {
   return (state, dispatch, view) => {
@@ -581,7 +585,6 @@ export function execRichCommand(view, name, arg) {
     default: return false
   }
 }
-
 /** 在当前选区末尾插入注释锚点 / 文献引用（不替换选中的文字），然后继续编辑。 */
 export function insertRichMarker(view, type, attrs, rawPos) {
   if (!view) return false
@@ -605,7 +608,6 @@ export function insertRichMarker(view, type, attrs, rawPos) {
     return true
   } catch { return false }
 }
-
 /** 删除文档里指定 id 的笔记链接节点（只解除规划稿里的链接，不动笔记本身）。 */
 export function removeRichNoteRefs(view, ids) {
   if (!view || !view.state) return false
@@ -627,7 +629,6 @@ export function removeRichNoteRefs(view, ids) {
     return true
   } catch { return false }
 }
-
 /** 在当前顶层块之后插入一个块级学术对象（目前用于图题 figure），光标移到新块之后。 */
 export function insertRichBlock(view, type, attrs) {
   if (!view) return false
@@ -648,7 +649,6 @@ export function insertRichBlock(view, type, attrs) {
   view.dispatch(tr.scrollIntoView())
   return true
 }
-
 /** 在指定位置（或当前光标）插入纯文本段落，不解析 Markdown 格式记号；用于右栏笔记拖入正文。 */
 export function insertRichPlainText(view, text, rawPos) {
   if (!view || !view.state) return false

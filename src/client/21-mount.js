@@ -284,7 +284,16 @@
         // 助手全屏工作台：窄窗 / 宽窗切换需要重画三栏（不跑写作区面板的窄窗与纸面预算）
         if (typeof assistantStudioActive === 'function' && assistantStudioActive()) { clearAssistantStudioFit(); render(); return }
         applyNarrowLayout()
-        if (applyWidthBudget()) render()
+        const budgetChanged = applyWidthBudget()
+        let aiwModeFlip = false
+        try {
+          if (S.ui.aiw && S.ui.aiw.open && rootEl) {
+            const wantFlow = typeof aiwSlotInFlow === 'function' && aiwSlotInFlow()
+            const hasSlot = !!rootEl.querySelector('.wd-aiw-slot')
+            if (wantFlow !== hasSlot) aiwModeFlip = true
+          }
+        } catch { /* ignore */ }
+        if (budgetChanged || aiwModeFlip) render()
         else if (typeof assistantV2State !== 'undefined' && assistantV2State.open) render()
         // 宽度变化会改变正文折行：镜像层（引用胶囊 / 段落槽标记）需要重新对齐
         else if (S.ui.mode === 'body') refreshBodyMirrors()

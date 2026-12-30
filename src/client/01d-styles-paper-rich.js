@@ -2742,9 +2742,31 @@ html[lang="en"] .wd-modal textarea { font-family: -apple-system, BlinkMacSystemF
 .wd-aiw-backdrop { position: absolute; inset: 0; z-index: var(--wd-z-panel); display: flex; justify-content: flex-end; background: var(--wd-scrim-drawer); -webkit-app-region: no-drag; }
 .wd-aiw-panel { position: relative; display: flex; flex-direction: column; width: 420px; max-width: 92vw; height: 100%; min-height: 0; max-height: none; overflow: hidden; border: 0; border-left: 1px solid var(--wd-border); border-radius: 0; background: var(--wd-panel); color: var(--wd-text); box-shadow: var(--wd-shadow-drawer); font-family: var(--wd-font-ui); }
 .wd-aiw-panel:focus { outline: none; }
+/* ②③④ 宽屏：AI 写作作为临时右栏放在视图右栏槽位，和右栏同宽同圆角；无遮罩，正文让位并保持可读 */
+/* AI 写作占用临时右栏期间：正文仍可滚动，但编辑面不接受点击 / 输入（ProseMirror 会把 contenteditable 重置回 true，因此同时靠属性 + pointer-events + 事件守卫） */
+.wd-ws.write > .wd-aiw-slot, .wd-ws.body > .wd-aiw-slot, .wd-org > .wd-aiw-slot { flex: 0 0 auto; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--wd-bg1); border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-md); overflow: hidden; container-type: inline-size; container-name: wd-aiw-slot; }
+.wd-aiw-slot .wd-aiw-backdrop.is-slot { position: relative; inset: auto; z-index: auto; flex: 1 1 auto; width: 100%; height: 100%; min-height: 0; display: flex; justify-content: stretch; background: transparent; }
+.wd-aiw-slot .wd-aiw-panel { flex: 1 1 auto; width: 100%; max-width: none; height: 100%; min-height: 0; border-left: 0; box-shadow: none; background: transparent; }
+.wd-aiw-slot .wd-aiw-head { padding: var(--wd-s-3); }
+.wd-aiw-slot .wd-aiw-config, .wd-aiw-slot .wd-aiw-preview { padding: var(--wd-s-3); }
+@container wd-aiw-slot (max-width: 360px) {
+  .wd-aiw-slot .wd-aiw-head { flex-wrap: wrap; gap: var(--wd-s-2); padding: var(--wd-s-2) var(--wd-s-3); }
+  .wd-aiw-slot .wd-aiw-titlewrap { flex: 1 1 100%; min-width: 0; }
+  .wd-aiw-slot .wd-aiw-title { flex: none; }
+  .wd-aiw-slot .wd-aiw-target { flex: 1 1 auto; }
+  .wd-aiw-slot .wd-aiw-head-right { margin-left: auto; }
+  .wd-aiw-slot .wd-aiw-model { max-width: 112px; }
+  .wd-aiw-slot .wd-aiw-statusbar { padding: var(--wd-s-u5) var(--wd-s-3); }
+  .wd-aiw-slot .wd-aiw-config, .wd-aiw-slot .wd-aiw-preview { padding: var(--wd-s-3); gap: var(--wd-s-2); }
+  .wd-aiw-slot .wd-aiw-foot { align-items: stretch; gap: var(--wd-s-2); }
+  .wd-aiw-slot .wd-aiw-foot-left, .wd-aiw-slot .wd-aiw-foot-right { width: 100%; justify-content: space-between; }
+  .wd-aiw-slot .wd-aiw-foot-right { margin-left: 0; }
+  .wd-aiw-slot .wd-aiw-mode { max-width: 124px; }
+}
 /* ④ 全稿 AI 审读确认卡：同样放进右侧抽屉层（与提交历史 / 文献详情 / AI 写作同层），不再贴按钮浮层 */
 .wd-aipop-drawer { position: absolute; inset: 0; z-index: var(--wd-z-panel); display: flex; justify-content: flex-end; background: var(--wd-scrim-drawer); -webkit-app-region: no-drag; }
-.wd-aipop-drawer .wd-aipop.wd-auditcard { position: relative; width: 420px; max-width: 92vw; height: 100%; max-height: none; display: flex; flex-direction: column; gap: 0; padding: 0; overflow: hidden; border: 0; border-left: 1px solid var(--wd-border); border-radius: 0; background: var(--wd-panel); box-shadow: var(--wd-shadow-drawer); }
+.wd-aipop-drawer .wd-aipop.wd-auditcard { position: relative; width: 420px; max-width: 92vw; height: 100%; max-height: none; display: flex; flex-direction: column; gap: 0; padding: 0; overflow: hidden; border: 0; border-left: 1px solid var(--wd-border); border-radius: 0; background: var(--wd-panel); box-shadow: var(--wd-shadow-drawer); container-type: inline-size; container-name: wd-auditcard; }
+@container wd-auditcard (max-width: 360px) { .wd-aipop-drawer .wd-ac-checks { grid-template-columns: 1fr; } .wd-aipop-drawer .wd-dc-head { flex-wrap: wrap; } .wd-aipop-drawer .wd-dc-model { max-width: 140px; } .wd-aipop-drawer .wd-audit-drawer-body { padding: var(--wd-s-3); } }
 .wd-audit-drawer-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: var(--wd-s-3); padding: var(--wd-s-4); }
 .wd-aiw-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--wd-s-3); padding: var(--wd-s-3) var(--wd-s-4); border-bottom: 1px solid var(--wd-border-soft); background: var(--wd-panel); }
 .wd-aiw-titlewrap { min-width: 0; display: flex; align-items: center; gap: var(--wd-s-u5); }

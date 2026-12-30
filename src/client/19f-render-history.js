@@ -60,8 +60,9 @@
 
     function renderHistoryDrawer() {
       if (!S.ui.historyOpen || !S.data.project) return null
+      const drawerW = typeof rightSlotWidthPx === 'function' ? rightSlotWidthPx() : 0
       return h('div', { class: 'wd-drawer-wrap', onMousedown: e => { if (e.target === e.currentTarget) toggleHistory(false) } },
-        h('aside', { class: 'wd-drawer', role: 'dialog', 'aria-modal': 'true', 'aria-label': tr('shell.historyAria') },
+        h('aside', { class: 'wd-drawer', role: 'dialog', 'aria-modal': 'true', 'aria-label': tr('shell.historyAria'), style: drawerW ? { width: drawerW + 'px' } : null },
           h('div', { class: 'wd-drawer-head' },
             h('span', { class: 'wd-mat-title' }, tr('shell.historyAria')),
             h('span', { class: 'grow' }),
