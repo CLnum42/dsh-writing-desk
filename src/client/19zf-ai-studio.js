@@ -93,6 +93,8 @@
       }
       if (restoreDock) {
         if (!assistantV2State.workspace && !assistantV2State.loading) { void assistantV2OpenSide({ captureTrigger: false }); return }
+        // 全屏消息列比侧栏高：在底部跟随状态下回到较矮的侧栏时重新贴底，避免最新一段被输入框挡住一截。
+        if (assistantV2State.liveStick !== false) assistantV2State.scrollTop = 1e9
         render()
         if (typeof assistantDockFocusInput === 'function') assistantDockFocusInput()
         return
@@ -188,7 +190,17 @@
         const r = await deleteAssistantSessionRequest(pid, s.id, { baseRevision: st.workspace.revision })
         if (!assistantV2SameProject(pid) || !r || !r.workspace) return
         st.workspace = r.workspace
+        // 删除当前会话后工作区自动切到另一段对话：沿用切换会话的本地状态重置，避免旧对象的「在写」、
+        // 草稿、滚动位置、展开卡与成果卡栈残留到新选中的会话上。
+        st.draft = ''
+        st.object = null
+        st.scrollTop = 1e9
+        st.liveStick = true
+        st.expandedArtifactId = ''
         st.lastReceipt = null
+        S.ui.awStudio.cardStack = []
+        S.ui.awStudio.cardRestore = null
+        S.ui.awStudio.receiptMsgId = ''
         assistantV2EnsureObject()
         render()
         toast(tr('awsp.chatDeleted'))

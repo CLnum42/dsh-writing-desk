@@ -15178,12 +15178,13 @@ function cardsBeforeProjects(home) {
     host.clientWidth = 1400; client.resetPaneBudget(); client.render(); await sleep(20)
     const topC = await openSideViaTop()
     const sideA = sideEl()
-    check('C：宽窗顶栏「助手」默认打开停靠右栏侧栏（不进全屏、无覆盖层），头按钮齐全，输入框自动聚焦',
+    check('C：宽窗顶栏「助手」默认打开停靠右栏侧栏（不进全屏、无覆盖层），头按钮齐全，输入框自动聚焦，从最新消息看起',
       !!sideA && !!host.querySelector('.wd-aw-layer.is-docked.is-pane') && !host.querySelector('.wd-aw-backdrop') && !S.ui.assistantFull && client.assistantV2State.open
         && sideA.getAttribute('aria-modal') === 'false' && !!sideA.querySelector('[data-aw-dock-ctx]')
         && !!sideA.querySelector('[data-aw-new]') && !!sideA.querySelector('[data-aw-full]') && !!sideA.querySelector('[data-aw-close]')
         && !!sideA.querySelector('[data-aw-session-select]') && !!sideA.querySelector('[data-aw-list]')
-        && doc.activeElement === sideA.querySelector('[data-aw-input]'),
+        && doc.activeElement === sideA.querySelector('[data-aw-input]')
+        && client.assistantV2State.scrollTop === 1e9 && client.assistantV2State.liveStick === true,
       { side: !!sideA, layer: !!host.querySelector('.wd-aw-layer'), focused: doc.activeElement && doc.activeElement.dataset && doc.activeElement.dataset.awInput })
     const inputA = sideA.querySelector('[data-aw-input]')
     inputA.value = '草稿保留'; fire(inputA, 'input', { target: inputA, currentTarget: inputA }); await sleep(5)
@@ -15216,7 +15217,20 @@ function cardsBeforeProjects(home) {
     const studioEscWrap = host.querySelector('[data-assistant-studio]')
     if (studioEscWrap) fire(studioEscWrap, 'keydown', { key: 'Escape' })
     await sleep(70)
-    check('C：从侧栏进入的全屏按 Esc 退出后恢复右侧对话侧栏，同一草稿仍在',
+    check('C：从侧栏进入的全屏按 Esc 退出后恢复右侧对话侧栏，同一草稿仍在且重新贴底',
+      !S.ui.assistantFull && !host.querySelector('[data-assistant-studio]') && !!sideEl() && client.assistantV2State.open
+        && sideEl().querySelector('[data-aw-input]').value === '草稿保留'
+        && client.assistantV2State.scrollTop === 1e9 && client.assistantV2State.liveStick === true)
+    // 真机问题：弹窗关闭 / 点击正文空白后焦点落到 body，Esc 不经过工作区容器的 onKeyDown，全屏退不出去。
+    const fullBtnB = sideEl() && sideEl().querySelector('[data-aw-full]')
+    fire(fullBtnB, 'click', { target: fullBtnB, currentTarget: fullBtnB }); await sleep(70)
+    // 模拟弹窗关闭 / 点击正文空白后焦点落到 body 后按 Esc：事件不经过 .wd-aw-st 的 onKeyDown，由全局 handleShortcut 兜底。
+    // 测试 DOM 的 rootEl 未实现 getClientRects，activeElement 放在顶栏按钮上让 shortcutInScope 成立（真实环境由可见 rootEl 兜底）。
+    doc.activeElement = host.querySelector('[data-ai-global-btn]')
+    const bodyEscC = escBase()
+    bodyEscC.target = doc.body
+    await client.handleShortcut(bodyEscC); await sleep(70)
+    check('C：全屏助手焦点落到 body 时，全局 Esc 仍按 returnToDock 回到侧栏',
       !S.ui.assistantFull && !host.querySelector('[data-assistant-studio]') && !!sideEl() && client.assistantV2State.open
         && sideEl().querySelector('[data-aw-input]').value === '草稿保留')
     await closeSideViaBtn()
@@ -15334,6 +15348,48 @@ function cardsBeforeProjects(home) {
         && doc.activeElement === sideEl().querySelector('[data-aw-input]')
         && !calls.slice(beforeMatC).some(c => c.method === 'POST' && (c.path === '/projects/p1/assistant/sessions' || c.path === '/projects/p1/assistant/chat')),
       { side: !!sideEl(), atts: client.assistantV2State.attachments.length })
+    await closeSideViaBtn()
+
+    // 3b) 删除当前会话：工作区自动切到相邻对话后，旧会话的「在写」对象 / 草稿 / 滚动位置 / 成果卡栈不残留
+    server.aiWorkspace = {
+      schema: 1, revision: 1, activeSessionId: 's_del', artifacts: [],
+      sessions: [
+        mkSideSession('s_keep', { updatedAt: '2026-12-30T10:00:00.000Z', object: { kind: 'chapter', targetId: chapterIdC, label: '章节 · 引言' } }),
+        mkSideSession('s_del', { updatedAt: '2026-12-30T10:05:00.000Z', title: '新对话', messages: [], object: { kind: 'project', targetId: '', label: '整个项目' } }),
+      ],
+    }
+    await client.selectProject('p1'); await sleep(50)
+    S.ui.view = 'project'; S.ui.mode = 'write'; S.ui.selectedChapterId = chapterIdC; host.clientWidth = 1400
+    client.resetPaneBudget(); client.render(); await sleep(20)
+    await openSideViaTop()
+    const fullDelC = sideEl() && sideEl().querySelector('[data-aw-full]')
+    if (fullDelC) fire(fullDelC, 'click', { target: fullDelC, currentTarget: fullDelC })
+    await sleep(70)
+    const moreDel = host.querySelector('[data-aw-sess-more="s_del"]')
+    client.assistantV2State.draft = '待删草稿'
+    client.assistantV2State.object = { kind: 'project', targetId: '', label: '整个项目' }
+    client.assistantV2State.scrollTop = 0
+    client.assistantV2State.liveStick = false
+    client.assistantV2State.expandedArtifactId = 'art_old'
+    S.ui.awStudio.cardStack = [{ id: 'ghost' }]
+    fire(moreDel, 'click', { target: moreDel, currentTarget: moreDel }); await sleep(10)
+    const delMenuC = doc.body.querySelector('.wd-menu')
+    const delItemC = delMenuC && [...delMenuC.querySelectorAll('.wd-menu-item')].find(b => textOf(b).includes('删除这段对话'))
+    if (delItemC) fire(delItemC, 'click', { target: delItemC, currentTarget: delItemC })
+    await sleep(10)
+    const delModalC = doc.body.querySelector('.wd-modal')
+    const delOkC = delModalC && [...delModalC.querySelectorAll('.wd-btn')].find(b => textOf(b) === '删除')
+    if (delOkC) fire(delOkC, 'click', { target: delOkC, currentTarget: delOkC })
+    await sleep(60)
+    check('C：删除当前会话后自动切到相邻对话，同步恢复其对象并清掉旧会话草稿 / 滚动 / 成果卡栈',
+      client.assistantV2State.workspace.activeSessionId === 's_keep'
+        && client.assistantV2State.object && client.assistantV2State.object.kind === 'chapter' && client.assistantV2State.object.targetId === chapterIdC
+        && client.assistantV2State.draft === '' && client.assistantV2State.scrollTop === 1e9 && client.assistantV2State.liveStick === true
+        && client.assistantV2State.expandedArtifactId === '' && S.ui.awStudio.cardStack.length === 0
+        && client.assistantV2State.workspace.sessions.length === 1,
+      { active: client.assistantV2State.workspace && client.assistantV2State.workspace.activeSessionId, obj: client.assistantV2State.object,
+        draft: client.assistantV2State.draft, scrollTop: client.assistantV2State.scrollTop, stack: S.ui.awStudio.cardStack })
+    client.assistantStudioClose(); await sleep(20)
     await closeSideViaBtn()
 
     // 4) 关闭侧栏不中断后台流：顶栏忙碌点、不整窗重绘、完成后 toast 并清除忙碌态
