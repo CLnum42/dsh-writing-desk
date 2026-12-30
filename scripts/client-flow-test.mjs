@@ -2243,65 +2243,136 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
       await sleep(5)
     }
 
-    // 选区浮条：一键润色 + ✦ AI 写作 ▾ 菜单（固定动作 + 更多动作），不再打开旧修订输入框
+    // 选区浮条（阶段 B）：不再有「润色」与下拉菜单，单个「AI 写作」直接打开右栏配置态
     const reviseBefore = calls.filter(c => c.method === 'POST' && c.path === '/projects/p1/revise').length
-    client.buildRichSelBar({ chapterId: 'c2', sourceKind: 'chapter', targetId: 'c2', start: 0, end: 5, text: '已经写了', draft: oldDraft2, handle: {}, rect: { top: 100, bottom: 120, left: 20, right: 100 } })
+    const previewBeforeSel = (server.writingPreviewCalls || []).length
+    let selFocusCalled = false
+    const selFocusDom = { focus: () => { selFocusCalled = true } }
+    client.buildRichSelBar({ chapterId: 'c2', sourceKind: 'chapter', targetId: 'c2', start: 0, end: 5, text: '已经写了', draft: oldDraft2, handle: {}, view: { dom: selFocusDom }, rect: { top: 100, bottom: 120, left: 20, right: 100 } })
     await sleep(5)
-    const sbar = doc.body.querySelector('.wd-rich-selbar')
-    const rewriteBtn = sbar ? btnByText(sbar, 'AI 写作') : null
-    check('选区浮条：保留润色，原「AI 改写」改为「AI 写作」菜单', !!sbar && !!btnByText(sbar, '润色') && !!rewriteBtn && !textOf(sbar).includes('AI 改写'), sbar && textOf(sbar))
-    if (rewriteBtn) { fire(rewriteBtn, 'click', { target: rewriteBtn, currentTarget: rewriteBtn }); await sleep(5) }
-    const rewriteMenu = doc.body.querySelector('.wd-menu')
-    check('选区 AI 写作菜单：含固定动作、按要求修订与更多动作',
-      !!rewriteMenu && ['更学术', '压缩', '扩写', '加强论证', '改善衔接', '整理成段落', '整理成提纲', '按要求修订', '更多动作'].every(t => textOf(rewriteMenu).includes(t)), rewriteMenu && textOf(rewriteMenu))
-    const itemCustom = rewriteMenu && [...rewriteMenu.querySelectorAll('.wd-menu-item')].find(x => textOf(x).includes('按要求修订'))
-    if (itemCustom) { fire(itemCustom, 'click', { target: itemCustom, currentTarget: itemCustom }); await sleep(20) }
+    let sbar = doc.body.querySelector('.wd-rich-selbar')
+    let sbarAiBtn = sbar ? btnByText(sbar, 'AI 写作') : null
+    check('选区浮条：去掉独立「润色」按钮与下拉菜单，只保留单个「AI 写作」入口',
+      !!sbar && !!sbarAiBtn && !btnByText(sbar, '润色') && !sbar.querySelector('[aria-haspopup="menu"]')
+        && textOf(sbar).includes('注释') && textOf(sbar).includes('引用') && textOf(sbar).includes('问助手'),
+      sbar && textOf(sbar))
+    if (sbarAiBtn) { fire(sbarAiBtn, 'click', { target: sbarAiBtn, currentTarget: sbarAiBtn }); await sleep(20) }
     aiwPanel = doc.body.querySelector('.wd-aiw-panel')
-    check('选区「按要求修订…」：打开统一面板并定位选区动作，不弹旧输入框、不直接发旧 /revise',
-      !!aiwPanel && aiwPanel.dataset.aiwTargetKind === 'selection' && aiwPanel.dataset.aiwSourceKind === 'chapter'
-        && S.ui.aiw.actionId === 'selection.custom' && !doc.body.querySelector('.wd-rich-selbar.prompt')
+    check('选区「AI 写作」：直接打开右栏配置态，不再弹菜单、不自动生成、不走旧 /revise',
+      !!aiwPanel && !doc.body.querySelector('.wd-menu') && aiwPanel.dataset.aiwState === 'config'
+        && aiwPanel.dataset.aiwTargetKind === 'selection' && aiwPanel.dataset.aiwSourceKind === 'chapter'
+        && S.ui.aiw.actionId === 'selection.polish' && S.ui.aiw.target.selection.quote === '已经写了'
+        && (server.writingPreviewCalls || []).length === previewBeforeSel
         && calls.filter(c => c.method === 'POST' && c.path === '/projects/p1/revise').length === reviseBefore,
-      aiwPanel && { kind: aiwPanel.dataset.aiwTargetKind, action: S.ui.aiw.actionId })
-    const selBackdrop = doc.body.querySelector('.wd-aiw-backdrop')
-    check('选区菜单打开 AI 写作面板：不再依赖锚点矩形定位（挂在右栏抽屉层）',
-      !!selBackdrop && !('aiwAnchor' in S.transient),
-      selBackdrop && selBackdrop.parentElement && selBackdrop.parentElement.className)
-    const selReq = aiwPanel && aiwPanel.querySelector('[data-aiw-req]')
-    if (selReq) { selReq.value = '保留术语，语气更克制'; fire(selReq, 'input', { target: selReq }) }
+      aiwPanel && { state: aiwPanel.dataset.aiwState, action: S.ui.aiw.actionId, prev: (server.writingPreviewCalls || []).length })
+    const selCard0 = aiwPanel && aiwPanel.querySelector('[data-aiw-selcard]')
+    const selActs0 = aiwPanel ? Array.from(aiwPanel.querySelectorAll('[data-aiw-action]')) : []
+    check('选区面板：顶部显示选中原文快照与字数，动作扁平一组（润色默认选中）',
+      !!aiwPanel && !!selCard0 && textOf(selCard0).includes('选中的原文') && textOf(selCard0).includes('已经写了')
+        && selActs0.length === 9 && selActs0.map(b => b.dataset.aiwAction).join(',') === 'selection.polish,selection.academic,selection.concise,selection.expand,selection.argue,selection.flow,selection.organize_paragraphs,selection.organize_outline,selection.custom'
+        && selActs0[0].classList.contains('is-on')
+        && textOf(aiwPanel.querySelector('.wd-aiw-target')).includes('第二章 · 选区')
+        && !!aiwPanel.querySelector('[data-aiw-sel-count]'),
+      { acts: selActs0.map(b => b.dataset.aiwAction), target: aiwPanel && textOf(aiwPanel.querySelector('.wd-aiw-target')), card: !!selCard0 })
+    // 统一要求框：custom ↔ 预置切换保留已输入文字，提交时按动作落到 customInstruction / requirement
+    let reqSel = aiwPanel && aiwPanel.querySelector('[data-aiw-req]')
+    if (reqSel) { reqSel.value = '保留术语，语气更克制'; fire(reqSel, 'input', { target: reqSel }) }
+    const customAct = aiwPanel && aiwPanel.querySelector('[data-aiw-action="selection.custom"]')
+    if (customAct) { fire(customAct, 'click', { target: customAct, currentTarget: customAct }); await sleep(10) }
+    aiwPanel = doc.body.querySelector('.wd-aiw-panel')
+    const reqCustom = aiwPanel && aiwPanel.querySelector('[data-aiw-req]')
+    const customLabel = aiwPanel && textOf(aiwPanel)
+    const keepOnCustom = !!reqCustom && reqCustom.value === '保留术语，语气更克制' && customLabel.includes('写作要求（必填）')
+    const polishAct = aiwPanel && aiwPanel.querySelector('[data-aiw-action="selection.polish"]')
+    if (polishAct) { fire(polishAct, 'click', { target: polishAct, currentTarget: polishAct }); await sleep(10) }
+    aiwPanel = doc.body.querySelector('.wd-aiw-panel')
+    const reqPolish = aiwPanel && aiwPanel.querySelector('[data-aiw-req]')
+    check('选区面板：统一要求框在预置动作与按我的要求改写间切换时保留已输入文字',
+      keepOnCustom && !!reqPolish && reqPolish.value === '保留术语，语气更克制' && textOf(aiwPanel).includes('补充要求（可选）') && S.ui.aiw.actionId === 'selection.polish',
+      { keepOnCustom, val: reqPolish && reqPolish.value })
+    server.writingPreviewCalls = []
     const selGen = aiwPanel && aiwPanel.querySelector('[data-aiw-generate]')
     if (selGen) { fire(selGen, 'click', { target: selGen, currentTarget: selGen }); await sleep(80) }
     const selPrev = (server.writingPreviewCalls || []).slice(-1)[0]
-    check('选区预览请求：目标为 selection，带 quote 与前后文定位，动作 selection.custom',
+    check('选区预览请求：目标为 selection，带 quote 与前后文定位，预置动作把补充要求放到 requirement',
       !!selPrev && selPrev.target.kind === 'selection' && selPrev.target.sourceKind === 'chapter'
-        && selPrev.target.selection.quote === '已经写了' && selPrev.actionId === 'selection.custom'
-        && selPrev.customInstruction === '保留术语，语气更克制',
-      selPrev && selPrev.target)
+        && selPrev.target.selection.quote === '已经写了' && selPrev.actionId === 'selection.polish'
+        && selPrev.requirement === '保留术语，语气更克制' && !selPrev.customInstruction,
+      selPrev && { target: selPrev.target, req: selPrev.requirement, cust: selPrev.customInstruction })
     aiwPanel = doc.body.querySelector('.wd-aiw-panel')
     const selMode = aiwPanel && aiwPanel.querySelector('[data-aiw-mode]')
-    check('选区写回方式：默认替换选段，另有插到选段后', !!selMode && selMode.value === 'replace_selection'
-      && Array.from(selMode.querySelectorAll('option')).map(o => o.value).join(',') === 'replace_selection,insert_after_selection')
-    check('选区预览：使用「删除 / 新增」差异对比展示原文与结果',
-      !!aiwPanel && !!aiwPanel.querySelector('[data-aiw-diff="1"]')
-        && !!aiwPanel.querySelector('del.wd-aiw-diff-del') && !!aiwPanel.querySelector('ins.wd-aiw-diff-add')
-        && textOf(aiwPanel.querySelector('[data-aiw-diff="1"]')).includes('已经写了'),
-      aiwPanel && aiwPanel.querySelector('[data-aiw-diff]') && textOf(aiwPanel.querySelector('[data-aiw-diff]')).slice(0, 120))
-    const selClose = doc.body.querySelector('.wd-aiw-close')
-    if (selClose) { fire(selClose, 'click', { target: selClose, currentTarget: selClose }); await sleep(5) }
-
-    // 一键润色：直接打开面板并自动生成预览（先预览，仍可改要求 / 返回修改）
-    server.writingPreviewCalls = []
-    client.buildRichSelBar({ chapterId: 'c2', sourceKind: 'chapter', targetId: 'c2', start: 0, end: 5, text: '已经写了', draft: oldDraft2, handle: {}, rect: { top: 100, bottom: 120, left: 20, right: 100 } })
+    check('选区预览：顶部仍显示原文卡片，默认替换选段，另有插到选段后，使用删除 / 新增差异',
+      !!aiwPanel && !!aiwPanel.querySelector('[data-aiw-selcard]') && textOf(aiwPanel.querySelector('[data-aiw-selcard]')).includes('已经写了')
+        && !!selMode && selMode.value === 'replace_selection'
+        && Array.from(selMode.querySelectorAll('option')).map(o => o.value).join(',') === 'replace_selection,insert_after_selection'
+        && !!aiwPanel.querySelector('[data-aiw-diff="1"]') && !!aiwPanel.querySelector('del.wd-aiw-diff-del') && !!aiwPanel.querySelector('ins.wd-aiw-diff-add'),
+      aiwPanel && { mode: selMode && selMode.value, diff: !!aiwPanel.querySelector('[data-aiw-diff="1"]') })
+    // 选区上下文变化 → 过期禁用应用；恢复原文 → 自动可用
+    const nodeSelC2 = S.data.outline[1]
+    const draftSelSaved = nodeSelC2.draft
+    nodeSelC2.draft = draftSelSaved.replace('已经写了', '已经改了')
+    client.aiwRefreshTaskStaleDom()
+    const selApplyStale = aiwPanel && aiwPanel.querySelector('[data-aiw-apply]')
+    const selStaleBanner = aiwPanel && aiwPanel.querySelector('[data-aiw-stale-local]')
+    const staleDisabled = !!selApplyStale && selApplyStale.disabled === true && !!selStaleBanner && textOf(selStaleBanner).includes('选区内容已变化')
+    nodeSelC2.draft = draftSelSaved
+    client.aiwRefreshTaskStaleDom()
+    const selApplyBack = aiwPanel && aiwPanel.querySelector('[data-aiw-apply]')
+    check('选区过期：原文变化即禁用应用并提示重新选择，撤销回原内容后恢复可用', staleDisabled && !!selApplyBack && selApplyBack.disabled === false)
+    // 面板已有待应用结果：选另一段点 AI 写作 → 先确认；取消保留旧目标，确认后清空旧任务并切到新选区
+    const altSelText = draftSelSaved.slice(0, 4) === '已经写了' ? draftSelSaved.slice(1, 5) : draftSelSaved.slice(0, 4)
+    const altStart = draftSelSaved.indexOf(altSelText)
+    client.buildRichSelBar({ chapterId: 'c2', sourceKind: 'chapter', targetId: 'c2', start: Math.max(0, altStart), end: Math.max(0, altStart) + altSelText.length, text: altSelText, draft: draftSelSaved, handle: {}, view: { dom: selFocusDom }, rect: { top: 100, bottom: 120, left: 20, right: 100 } })
     await sleep(5)
-    const sbarPolish = doc.body.querySelector('.wd-rich-selbar')
-    const polishBtn = sbarPolish && btnByText(sbarPolish, '润色')
-    if (polishBtn) { fire(polishBtn, 'click', { target: polishBtn, currentTarget: polishBtn }); await sleep(80) }
-    const polishPrev = (server.writingPreviewCalls || [])[0]
-    check('选区一键「润色」：打开面板并自动走统一预览接口 selection.polish',
-      !!polishPrev && polishPrev.actionId === 'selection.polish' && polishPrev.target.kind === 'selection'
-        && doc.body.querySelector('.wd-aiw-panel') && doc.body.querySelector('.wd-aiw-panel').dataset.aiwState === 'done',
-      polishPrev && polishPrev.actionId)
-    const polishClose = doc.body.querySelector('.wd-aiw-close')
-    if (polishClose) { fire(polishClose, 'click', { target: polishClose, currentTarget: polishClose }); await sleep(5) }
+    sbar = doc.body.querySelector('.wd-rich-selbar')
+    sbarAiBtn = sbar ? btnByText(sbar, 'AI 写作') : null
+    if (sbarAiBtn) { fire(sbarAiBtn, 'click', { target: sbarAiBtn, currentTarget: sbarAiBtn }); await sleep(10) }
+    const swModal = doc.body.querySelector('.wd-modal')
+    check('切换选区确认：已有待应用结果时弹确认「切换选区将放弃当前 AI 结果，继续？」',
+      !!swModal && textOf(swModal).includes('切换选区将放弃当前 AI 结果，继续？') && S.ui.aiw.target.selection.quote === '已经写了',
+      swModal && textOf(swModal).slice(0, 120))
+    const swCancel = swModal && [...swModal.querySelectorAll('.wd-modal-foot .wd-btn')].find(b => textOf(b).includes('取消'))
+    if (swCancel) { fire(swCancel, 'click', { target: swCancel, currentTarget: swCancel }); await sleep(20) }
+    check('切换选区确认：取消后保留原目标与待应用结果',
+      S.ui.aiw.target.selection.quote === '已经写了' && !!S.transient.aiwTask && S.transient.aiwTask.status === 'done'
+        && !!doc.body.querySelector('.wd-aiw-panel') && !doc.body.querySelector('.wd-modal'),
+      { quote: S.ui.aiw.target && S.ui.aiw.target.selection.quote, status: S.transient.aiwTask && S.transient.aiwTask.status })
+    // 再次点新选区并确认
+    client.buildRichSelBar({ chapterId: 'c2', sourceKind: 'chapter', targetId: 'c2', start: Math.max(0, altStart), end: Math.max(0, altStart) + altSelText.length, text: altSelText, draft: draftSelSaved, handle: {}, view: { dom: selFocusDom }, rect: { top: 100, bottom: 120, left: 20, right: 100 } })
+    await sleep(5)
+    sbar = doc.body.querySelector('.wd-rich-selbar')
+    sbarAiBtn = sbar ? btnByText(sbar, 'AI 写作') : null
+    if (sbarAiBtn) { fire(sbarAiBtn, 'click', { target: sbarAiBtn, currentTarget: sbarAiBtn }); await sleep(10) }
+    const swModal2 = doc.body.querySelector('.wd-modal')
+    const swOk = swModal2 && [...swModal2.querySelectorAll('.wd-modal-foot .wd-btn')].find(b => textOf(b) === '继续')
+    if (swOk) { fire(swOk, 'click', { target: swOk, currentTarget: swOk }); await sleep(20) }
+    aiwPanel = doc.body.querySelector('.wd-aiw-panel')
+    check('切换选区确认：确认后清空旧结果并切到新选区配置态',
+      !!aiwPanel && aiwPanel.dataset.aiwState === 'config' && S.ui.aiw.target.selection.quote === altSelText
+        && !S.transient.aiwTask && textOf(aiwPanel.querySelector('[data-aiw-selcard]')).includes(altSelText),
+      { quote: S.ui.aiw.target && S.ui.aiw.target.selection.quote, status: S.transient.aiwTask && S.transient.aiwTask.status })
+    // 关闭后焦点回到原编辑器
+    selFocusCalled = false
+    const selClose2 = aiwPanel && aiwPanel.querySelector('.wd-aiw-close')
+    if (selClose2) { fire(selClose2, 'click', { target: selClose2, currentTarget: selClose2 }); await sleep(20) }
+    check('关闭选区 AI 写作面板：焦点回到打开前的正文编辑器', !doc.body.querySelector('.wd-aiw-panel') && selFocusCalled)
+    // 文本面（textarea 回退）浮条同样有「AI 写作」直接入口
+    S.transient.caret = { chapterId: 'c2', start: 0, end: 5 }
+    S.transient.sel = { chapterId: 'c2', start: 0, end: 5, text: '已经写了', draft: draftSelSaved }
+    if (typeof client.updateReviseBtn === 'function') client.updateReviseBtn()
+    await sleep(5)
+    const selTextBar = Array.from(doc.body.querySelectorAll('.wd-selbar')).find(el => !el.classList.contains('wd-rich-selbar'))
+    const selTextAiw = selTextBar && selTextBar.querySelector('[data-selbar-aiw]')
+    check('文本面选区浮条：同样提供「AI 写作」直接入口', !!selTextBar && !!selTextAiw && textOf(selTextAiw).includes('AI 写作'), selTextBar && textOf(selTextBar))
+    if (selTextAiw) { fire(selTextAiw, 'click', { target: selTextAiw, currentTarget: selTextAiw }); await sleep(20) }
+    aiwPanel = doc.body.querySelector('.wd-aiw-panel')
+    check('文本面「AI 写作」：直接打开配置态，默认选中润色，不自动生成',
+      !!aiwPanel && aiwPanel.dataset.aiwState === 'config' && S.ui.aiw.target.kind === 'selection'
+        && S.ui.aiw.target.sourceKind === 'chapter' && S.ui.aiw.actionId === 'selection.polish'
+        && (server.writingPreviewCalls || []).length === previewBeforeSel,
+      aiwPanel && { state: aiwPanel.dataset.aiwState, calls: (server.writingPreviewCalls || []).length })
+    const selTextClose = aiwPanel && aiwPanel.querySelector('.wd-aiw-close')
+    if (selTextClose) { fire(selTextClose, 'click', { target: selTextClose, currentTarget: selTextClose }); await sleep(10) }
     client.closeSelToolbar()
     S.transient.aiInstruction = ''
     S.transient.aiInstructionChapterId = ''

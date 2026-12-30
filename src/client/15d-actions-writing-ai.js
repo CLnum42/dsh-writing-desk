@@ -42,97 +42,6 @@
       'new_chapter': 'aiw.applyNewChapter',
     }
 
-    function aiwActionDisplayLabel(actionId, fallbackLabel) {
-      const key = WRITING_AI_ACTION_LABEL_KEYS[actionId]
-      return key ? tr(key) : (fallbackLabel || '')
-    }
-
-
-    function aiwTargetKey(target) {
-      if (!target) return ''
-      const pid = (S.data.project && S.data.project.id) || 'p'
-      if (target.kind === 'selection') {
-        const r = target.selection || {}
-        return `${pid}:sel:${target.sourceKind || ''}:${target.targetId || ''}:${Number(r.offsetHint) || 0}:${(r.quote || '').length}`
-      }
-      return `${pid}:${target.kind || ''}:${target.targetId || ''}`
-    }
-
-    function aiwSelectionTarget(sel, sourceKind, targetId) {
-      if (!sel) return null
-      const text = String(sel.text || sel.quote || '')
-      const draft = String(sel.draft || '')
-      const start = Number.isFinite(Number(sel.start)) ? Math.max(0, Number(sel.start)) : 0
-      return {
-        kind: 'selection', sourceKind, targetId,
-        selection: {
-          quote: text, offsetHint: start,
-          before: draft.slice(Math.max(0, start - 80), start),
-          after: draft.slice(start + text.length, start + text.length + 80),
-        },
-      }
-    }
-
-    function aiwTargetFromSelection(sel) {
-      if (!sel) return null
-      if (sel.sourceKind === 'note') return aiwSelectionTarget(sel, 'note', sel.targetId || sel.noteId)
-      if (sel.sourceKind === 'plan') return aiwSelectionTarget(sel, 'plan', sel.targetId || sel.chapterId)
-      return aiwSelectionTarget(sel, 'chapter', sel.chapterId || sel.targetId)
-    }
-
-    function aiwLimitLabel(n) {
-      return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',')
-    }
-
-    function aiwNoteLooksFragmentary(text) {
-      const s = String(text || '').trim()
-      if (!s || s.length > 600) return false
-      if (/^(?:[-*•]\s+|\d+[.、)]\s*)/m.test(s)) return true
-      const lines = s.split(/\n+/).map(x => x.trim()).filter(Boolean)
-      return lines.length >= 2 && lines.filter(l => l.length <= 40).length >= 2
-    }
-
-    /** 按目标当前内容决定可用动作、推荐动作和是否超长；隐藏会对空内容 / 超长内容必然失败的动作。 */
-    function aiwTargetAvailability(target) {
-      if (!target || !target.kind) return { actions: [], recommended: '', empty: false, overLimit: false, limit: 0, message: '' }
-      const kind = target.kind
-      const base = writingAiActionsForTarget(kind)
-      if (kind === 'selection') {
-        const quote = String((target.selection && target.selection.quote) || '').trim()
-        const limit = WRITING_AI_SELECTION_MAX_CHARS
-        const overLimit = quote.length > limit
-        return {
-          actions: overLimit || !quote ? [] : base,
-          recommended: overLimit || !quote ? '' : (base[0] || ''),
-          empty: !quote, overLimit, limit,
-          message: (overLimit ? tr('aiw.selectionOverLimitMsg', { limit: aiwLimitLabel(limit) }) : (quote ? '' : tr('aiw.selectTextHandleFirst'))),
-        }
-      }
-      const text = aiwTargetPlainText(target).trim()
-      const limit = kind === 'plan' ? WRITING_AI_PLAN_MAX_CHARS : WRITING_AI_MAX_CHARS
-      const empty = !text
-      const overLimit = text.length > limit
-      if (overLimit) {
-        return { actions: [], recommended: '', empty, overLimit, limit, message: tr('aiw.contentOverLimitMsg', { limit: aiwLimitLabel(limit) }) }
-      }
-      let ids = base.slice()
-      let recommended = ids[0] || ''
-      if (kind === 'note') {
-        if (empty) { ids = ['note.custom']; recommended = 'note.custom' }
-        else recommended = aiwNoteLooksFragmentary(text) ? 'note.organize_paragraphs' : 'note.polish'
-      } else if (kind === 'plan') {
-        if (empty) { ids = ['plan.compose_from_notes', 'plan.custom']; recommended = 'plan.compose_from_notes' }
-      } else if (kind === 'chapter') {
-        if (empty) { ids = ['chapter.draft_from_plan', 'chapter.custom']; recommended = 'chapter.draft_from_plan' }
-        else { ids = ['chapter.continue', 'chapter.rewrite', 'chapter.polish', 'chapter.custom']; recommended = 'chapter.continue' }
-      }
-      ids = ids.filter(id => base.includes(id))
-      return { actions: ids, recommended, empty, overLimit, limit, message: '' }
-    }
-
-    function aiwActionListForTarget(target) {
-      return aiwTargetAvailability(target).actions
-    }
 
     function aiwCurrentDraft(targetKey) {
       const drafts = S.ui.aiw && S.ui.aiw.drafts ? S.ui.aiw.drafts : {}
@@ -155,17 +64,8 @@
       return aiwActionListForTarget(target).includes(actionId) ? actionId : ''
     }
 
-    /** 打开统一「AI 写作」面板：只记录目标与配置，不在打开时发起任何写操作。 */
-    function openAiWritingPanel(target, anchor, opts = {}) {
-      if (!S.data.project) return
-      if (projectIsArchived()) { toast(tr('lib.detail.projectIsArchivedReadOnly5'), 'warn'); return }
-      if (!target || !target.kind) { toast(tr('aiw.noWritableTarget'), 'warn'); return }
-      try {
-        const blocked = typeof rightSlotBlockReason === 'function' ? rightSlotBlockReason('aiw') : ''
-        if (blocked) { toast(rightSlotBlockMessage(blocked), 'warn'); return }
-        if (typeof assistantV2State !== 'undefined' && assistantV2State.open && typeof closeAssistantV2 === 'function') closeAssistantV2()
-      } catch { /* ignore */ }
-      if (target.kind === 'selection' && !(target.selection && String(target.selection.quote || '').trim())) { toast(tr('aiw.selectTextHandleFirst'), 'warn'); return }
+
+    function aiwOpenPanelNow(target, anchor, opts) {
       const activeEl = document.activeElement
       S.transient.aiwFocusBack = (anchor && typeof anchor.focus === 'function')
         ? anchor
@@ -190,8 +90,16 @@
       a.actionId = fallbackAction
       a.requirement = opts.requirement !== undefined ? String(opts.requirement) : String(saved.requirement || '')
       a.customInstruction = opts.customInstruction !== undefined ? String(opts.customInstruction) : String(saved.customInstruction || '')
+      aiwClearBodyHighlight()
+      if (target.kind === 'selection') {
+        // 选区：预置动作与「按我的要求改写」共用同一个要求文本框，切换动作不丢已输入内容
+        const unified = a.requirement || a.customInstruction || ''
+        a.requirement = unified
+        a.customInstruction = unified
+      }
       a.applyMode = opts.applyMode !== undefined ? String(opts.applyMode) : String(saved.applyMode || '')
       S.transient.aiwTask = null
+      S.transient.aiwSelExpanded = false
       aiwSaveDraft()
       // 宽窗口 ②③④：AI 写作直接作为临时右栏进入布局（同槽位同宽度，正文让位）；窄窗 / 未挂载测试根节点仍走覆盖式抽屉
       let inFlow = false
@@ -203,6 +111,7 @@
       } else {
         renderAiWritingPanel()
       }
+      if (opts.highlight) aiwPaintBodyHighlight(opts.highlight)
       if (opts.autoRun) setTimeout(() => { try { void aiwGenerate() } catch { /* ignore */ } }, 0)
       else {
         setTimeout(() => {
@@ -214,7 +123,57 @@
       }
     }
 
+    /** 打开统一「AI 写作」面板：只记录目标与配置，不在打开时发起任何写操作。 */
+    function openAiWritingPanel(target, anchor, opts = {}) {
+      if (!S.data.project) return
+      if (projectIsArchived()) { toast(tr('lib.detail.projectIsArchivedReadOnly5'), 'warn'); return }
+      if (!target || !target.kind) { toast(tr('aiw.noWritableTarget'), 'warn'); return }
+      if (target.kind === 'selection' && !(target.selection && String(target.selection.quote || '').trim())) { toast(tr('aiw.selectTextHandleFirst'), 'warn'); return }
+      const existingTask = S.transient.aiwTask
+      // 写回已在服务端执行：绝不能中途清掉任务（否则成功后没有撤销入口、失败也没有提示）
+      if (existingTask && existingTask.status === 'applying') { toast(tr('aiw.busyWaitStopFirst'), 'warn'); return }
+      try {
+        const blocked = typeof rightSlotBlockReason === 'function' ? rightSlotBlockReason('aiw') : ''
+        if (blocked) { toast(rightSlotBlockMessage(blocked), 'warn'); return }
+        if (typeof assistantV2State !== 'undefined' && assistantV2State.open && typeof closeAssistantV2 === 'function') closeAssistantV2()
+      } catch { /* ignore */ }
+      const panelOpen = !!(S.ui.aiw && S.ui.aiw.open && S.ui.aiw.target)
+      const sameTarget = panelOpen && aiwSameTarget(S.ui.aiw.target, target)
+      // 面板已有生成中 / 待应用结果：同目标只把面板聚焦回来；换选区（或从选区换目标）先确认是否放弃旧结果
+      if (existingTask && (existingTask.status === 'streaming' || existingTask.status === 'done')) {
+        if (sameTarget) {
+          try { hideRichSelectionBar() } catch { /* ignore */ }
+          try { closeMenus() } catch { /* ignore */ }
+          setTimeout(() => {
+            const p = S.transient.aiwEl && S.transient.aiwEl.querySelector('.wd-aiw-panel')
+            if (p && p.focus) { try { p.focus({ preventScroll: true }) } catch { /* ignore */ } }
+          }, 0)
+          return
+        }
+        const involvesSelection = target.kind === 'selection' || !!(existingTask.target && existingTask.target.kind === 'selection')
+        if (involvesSelection) {
+          if (existingTask._switchConfirm) return
+          existingTask._switchConfirm = true
+          confirmDialog({
+            title: tr('aiw.switchSelectionTitle'),
+            message: tr('aiw.switchSelectionDiscardResult'),
+            confirmText: tr('aiw.switchSelectionContinue'),
+            danger: true,
+          }).then(ok => {
+            existingTask._switchConfirm = false
+            if (!ok || S.transient.aiwTask !== existingTask) return
+            try { if (existingTask.abortController) existingTask.abortController.abort() } catch { /* ignore */ }
+            if (S.transient.aiwTask === existingTask) S.transient.aiwTask = null
+            aiwOpenPanelNow(target, anchor, opts)
+          })
+          return
+        }
+      }
+      aiwOpenPanelNow(target, anchor, opts)
+    }
+
     function aiwClose(opts = {}) {
+      aiwClearBodyHighlight()
       const wasInFlow = typeof aiwSlotInFlow === 'function' && aiwSlotInFlow()
       const task = S.transient.aiwTask
       if (task && task.abortController && task.status === 'streaming') { try { task.abortController.abort() } catch { /* ignore */ } }
@@ -253,9 +212,16 @@
 
     function aiwSetRequirement(value) {
       if (!S.ui.aiw) return
-      const action = writingAiAction(S.ui.aiw.actionId)
-      if (action && action.custom) S.ui.aiw.customInstruction = String(value == null ? '' : value)
-      else S.ui.aiw.requirement = String(value == null ? '' : value)
+      const text = String(value == null ? '' : value)
+      const target = S.ui.aiw.target
+      if (target && target.kind === 'selection') {
+        S.ui.aiw.requirement = text
+        S.ui.aiw.customInstruction = text
+      } else {
+        const action = writingAiAction(S.ui.aiw.actionId)
+        if (action && action.custom) S.ui.aiw.customInstruction = text
+        else S.ui.aiw.requirement = text
+      }
       aiwSaveDraft()
     }
 
@@ -300,7 +266,9 @@
         toast(availability.message || tr('aiw.selectAvailableActionCurrentObject'), 'warn')
         return
       }
-      const custom = action.custom ? String(a.customInstruction || '').trim() : ''
+      const selTarget = !!(a.target && a.target.kind === 'selection')
+      const unifiedSelReq = selTarget ? String(a.requirement || a.customInstruction || '') : ''
+      const custom = action.custom ? String(selTarget ? unifiedSelReq : (a.customInstruction || '')).trim() : ''
       if (action.custom && !custom) {
         const input = S.transient.aiwEl && S.transient.aiwEl.querySelector('[data-aiw-req]')
         const errEl = S.transient.aiwEl && S.transient.aiwEl.querySelector('[data-aiw-req-err]')
@@ -314,10 +282,12 @@
       aiwSaveDraft()
       const ctrl = new AbortController()
       const prevTask = S.transient.aiwTask
+      const reqText = selTarget ? (action.custom ? '' : unifiedSelReq) : (a.requirement || '')
+      const customText = selTarget ? (action.custom ? unifiedSelReq : '') : (a.customInstruction || '')
       const task = {
         status: 'streaming', actionId: a.actionId,
         target: a.target, targetKey: a.targetKey,
-        requirement: a.requirement || '', customInstruction: a.customInstruction || '',
+        requirement: reqText, customInstruction: customText,
         text: '', error: '', modelLabel: aiModelLabel(), abortController: ctrl,
         applyOptions: [], defaultApplyMode: '', applyMode: a.applyMode || '',
         targetFingerprint: '', context: null, preview: null, warnings: [],
@@ -484,6 +454,7 @@
         task.result = r.result || null
         task.targetFingerprint = ''
         const kept = await aiwReloadProjectData(task.target, r)
+        aiwScrollAfterApplied(task.target, r && r.result)
         toast(kept ? tr('aiw.aiWritingInsertedEditsMade') : tr('aiw.aiWritingInsertedUndoIt'), kept ? 'warn' : 'ok', { duration: 9000, action: { label: tr('common.undo'), onClick: () => { try { void aiwUndo() } catch { /* ignore */ } } } })
         if (S.transient.aiwTask === task) renderAiWritingPanel()
       } catch (err) {
@@ -537,6 +508,7 @@
       }
       return kept
     }
+
 
     async function aiwUndo() {
       const task = S.transient.aiwTask

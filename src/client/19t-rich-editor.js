@@ -552,6 +552,15 @@ function replaceRichEditorRangeWithCitation(handle, from, to, keys) {
   return callRichEditor(handle, 'insertRichCitationAtRange', [from, to, keys], '', value => String(value || ''))
 }
 
+function setRichEditorAiwHighlight(handle, from, to) {
+  return callRichEditor(handle, 'setRichAiwHighlight', [from, to], false, value => !!value)
+}
+function clearRichEditorAiwHighlight(handle) {
+  return callRichEditor(handle, 'clearRichAiwHighlight', [], false, value => !!value)
+}
+function scrollRichEditorVisibleOffset(handle, visibleOffset) {
+  return callRichEditor(handle, 'scrollRichVisibleOffsetIntoView', [visibleOffset], false, value => !!value)
+}
 function findRichEditorMatches(handle, query) {
   return callRichEditor(handle, 'findRichMatches', [query], [], value => value || [])
 }

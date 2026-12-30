@@ -171,7 +171,7 @@ const tick = () => new Promise(r => setTimeout(r, 0))
 {
   const fileSrc = read('15d-actions-writing-ai.js')
   const stateSrc = read('15d1-aiw-target-state.js')
-  const src = `const rootEl = null\nconst findChapter = () => null\n${stateSrc}\n${fileSrc}\nreturn { aiwClose, aiwApply, aiwUndo }`
+  const src = `const rootEl = null\nconst findChapter = () => null\nconst clearRichEditorAiwHighlight = () => false\nconst setRichEditorAiwHighlight = () => false\nconst scrollRichEditorVisibleOffset = () => false\n${stateSrc}\n${read('15d2-aiw-body-anchor.js')}\n${fileSrc}\nreturn { aiwClose, aiwApply, aiwUndo }`
   const S = {
     data: { project: { id: 'p1' }, notes: [], outline: [] },
     ui: { aiw: { open: true, target: { kind: 'chapter', targetId: 'c1' } } },
@@ -371,7 +371,7 @@ const tick = () => new Promise(r => setTimeout(r, 0))
 
 /* ── SYNC-1 / SYNC-2：AI 写回前落盘、在途继续编辑不整棵覆盖、撤销带写后基线 ── */
 {
-  const src = `const rootEl = null\nconst findChapter = () => null\n${read('15d1-aiw-target-state.js')}\n${read('15d-actions-writing-ai.js')}\nreturn { aiwApply, aiwUndo }`
+  const src = `const rootEl = null\nconst findChapter = () => null\nconst clearRichEditorAiwHighlight = () => false\nconst setRichEditorAiwHighlight = () => false\nconst scrollRichEditorVisibleOffset = () => false\nconst richDocToPlainText = () => ''\nconst markdownToRichDoc = () => ({})\n${read('15d1-aiw-target-state.js')}\n${read('15d2-aiw-body-anchor.js')}\n${read('15d-actions-writing-ai.js')}\nreturn { aiwApply, aiwUndo }`
   const S = {
     data: { project: { id: 'p1' }, notes: [], outline: [], outlineRevision: 3 },
     ui: { aiw: { open: true, target: { kind: 'chapter', targetId: 'c1' } } },

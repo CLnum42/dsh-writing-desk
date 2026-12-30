@@ -2789,6 +2789,18 @@ html[lang="en"] .wd-modal textarea { font-family: -apple-system, BlinkMacSystemF
 .wd-aiw-act:hover { border-color: var(--wd-accent-ring); color: var(--wd-text); background: var(--wd-hover); }
 .wd-aiw-act.is-on { border-color: var(--wd-accent-ring); background: var(--wd-sel-bg); color: var(--wd-accent); font-weight: 500; }
 .wd-aiw-act:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--wd-accent-ring); }
+.wd-aiw-act:disabled { opacity: .45; cursor: not-allowed; }
+.wd-aiw-selcount { flex: none; font-size: var(--wd-fs-tiny); color: var(--wd-text3); white-space: nowrap; }
+.wd-rich-pm .wd-aiw-body-hl { background: var(--wd-accent-soft); border-radius: var(--wd-r-xs); }
+.wd-aiw-selcard { flex: none; display: flex; flex-direction: column; gap: var(--wd-s-u5); padding: var(--wd-s-u6) var(--wd-s-2); border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-sm); background: var(--wd-bg1); }
+.wd-aiw-selcard-head { display: flex; align-items: center; justify-content: space-between; gap: var(--wd-s-2); }
+.wd-aiw-selcard-label { font-size: var(--wd-fs-tiny); color: var(--wd-text3); letter-spacing: .02em; }
+.wd-aiw-selcard-count { font-size: var(--wd-fs-tiny); color: var(--wd-text3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.wd-aiw-selcard-body { position: relative; }
+.wd-aiw-selcard-text { margin: 0; max-height: calc(1.55em * 10); overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--wd-font-body); font-size: var(--wd-fs-caption); line-height: 1.55; color: var(--wd-text); }
+.wd-aiw-selcard.is-expanded .wd-aiw-selcard-text { max-height: 38vh; overflow-y: auto; }
+.wd-aiw-selcard-fade { position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--wd-s-3) * 2); background: linear-gradient(to bottom, transparent, var(--wd-bg1)); pointer-events: none; }
+.wd-aiw-selcard-toggle { flex: none; align-self: flex-start; }
 .wd-aiw-field { display: flex; flex-direction: column; gap: var(--wd-s-u5); }
 .wd-aiw-field-head { display: flex; align-items: center; justify-content: space-between; gap: var(--wd-s-2); }
 .wd-aiw-field-t { font-size: var(--wd-fs-caption); color: var(--wd-text2); }

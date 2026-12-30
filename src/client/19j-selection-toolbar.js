@@ -148,6 +148,16 @@
         onMousedown: keepSel, dataset: { awSelAsk: '1' },
         onClick: () => { closeSelToolbar(); try { askAssistantAboutSelection(sel) } catch (err) { toast(tr('rich.failedAddAssistant') + (err && err.message ? err.message : tr('settings.unknownError')), 'err') } },
       }, ic('spark', 13), tr('lib.detail.askAssistant')))
+      bar.appendChild(h('button', {
+        class: 'wd-btn wd-btn-sm wd-btn-primary wd-selbar-aiw', type: 'button', title: tr('rich.aiWritingReviseThisText'),
+        onMousedown: keepSel, dataset: { selbarAiw: '1' },
+        onClick: () => {
+          const target = aiwSelectionTarget(sel, 'chapter', sel.chapterId)
+          closeSelToolbar()
+          if (!target) { toast(tr('rich.selectionLocationCannotBeDetermined'), 'warn'); return }
+          openAiWritingPanel(target, null, { actionId: 'selection.polish', returnFocus: ta })
+        },
+      }, ic('spark', 13), tr('lib.detail.aiWriting')))
       bar.appendChild(h('span', { class: 'wd-selbar-count' }, (tr('rich.words', { v: (sel.text.length) }))))
       document.body.appendChild(bar)
       S.transient.selBarEl = bar
@@ -387,15 +397,17 @@
       const bar = h('div', { class: 'wd-selbar wd-rich-selbar', role: 'toolbar', 'aria-label': tr('rich.selectionActionsNoteCiteAI'), dataset: { sel: key } })
       // 点浮条不丢正文选区
       bar.addEventListener('mousedown', e => { if (e.target && e.target.tagName !== 'INPUT') e.preventDefault() })
-      const selRect = () => { try { const r = bar.getBoundingClientRect(); return { left: r.left, top: r.top, right: r.right, bottom: r.bottom, width: r.width, height: r.height } } catch { return null } }
-      const openAiw = (actionId, autoRun, rectOverride) => {
+      const openAiw = () => {
         const target = aiwTargetFromSelection(sel)
         if (!target) { toast(tr('rich.selectionLocationCannotBeDetermined'), 'warn'); return }
         const returnFocus = sel.view && sel.view.dom && typeof sel.view.dom.focus === 'function' ? sel.view.dom : null
-        openAiWritingPanel(target, null, { ...(actionId ? { actionId } : {}), returnFocus, autoRun: !!autoRun })
+        const highlight = sel.sourceKind === 'chapter' && Number.isFinite(Number(sel.from)) && Number.isFinite(Number(sel.to)) && Number(sel.to) > Number(sel.from)
+          ? { chapterId: sel.chapterId, from: Number(sel.from), to: Number(sel.to) } : null
+        openAiWritingPanel(target, null, { actionId: 'selection.polish', returnFocus, highlight })
       }
       const selNodeHit = isChapter ? findChapter(S.data.outline || [], sel.chapterId) : null
       const selNode = selNodeHit ? selNodeHit.node : (isChapter && currentDraftRoot() ? currentDraftRoot().node : null)
+      const supportsAiw = sel.sourceKind === 'plan' || isChapter
       const nodes = [
         h('span', { class: 'wd-selbar-count', title: tr('editor.selectedPreviewTitle', { text: sel.text.replace(/\s+/g, ' ').trim().slice(0, 24) }) }, writingCountText('selectedCount', { n: countWords(sel.text) })),
       ]
@@ -406,32 +418,15 @@
           h('button', { class: 'wd-btn wd-btn-sm wd-aw-selask', type: 'button', title: tr('rich.sendSelectedTextAssistantAs2'), dataset: { awSelAsk: '1' }, onClick: () => { try { askAssistantAboutSelection(sel) } catch (e) { toast(tr('rich.failedAddAssistant') + (e && e.message ? e.message : tr('settings.unknownError')), 'err') } } }, ic('spark', 13), tr('lib.detail.askAssistant'))
         )
       }
-      nodes.push(
-        h('span', { class: 'wd-selbar-sep', 'aria-hidden': 'true' }),
-        h('button', { class: 'wd-btn wd-btn-sm wd-selbar-polish', type: 'button', title: tr('rich.aiPolishSelectionImproveWording'), onClick: () => openAiw('selection.polish', true) }, ic('spark', 13), tr('rich.polish')),
-        h('button', {
-          class: 'wd-btn wd-btn-sm wd-btn-primary wd-selbar-aiw', type: 'button', title: tr('rich.aiWritingReviseThisText'),
-          'aria-haspopup': 'menu', 'aria-label': tr('lib.detail.aiWriting'),
-          onClick: e => {
-            const menu = []
-            // 菜单项点击时 openMenu 会先把焦点还给浮条按钮并触发编辑器失焦，浮条可能已被移除；
-            // 因此必须在打开菜单前捕获稳定锚点，否则面板会退到视口左上角。
-            const selAnchor = richSelBarAnchorRect(sel) || selRect()
-            const preset = [
-              ['selection.academic', tr('rich.moreAcademic')], ['selection.concise', tr('rich.compress')], ['selection.expand', tr('rich.extend')],
-              ['selection.argue', tr('rich.strengthenArgument')], ['selection.flow', tr('rich.improveTransitions')],
-            ]
-            for (const [id, label] of preset) menu.push({ label, hint: tr('rich.previewAfterGenerationThenApply'), onClick: () => openAiw(id, false, selAnchor) })
-            menu.push({ divider: true })
-            menu.push({ label: tr('rich.organizeIntoParagraphs'), hint: tr('rich.organizeDictationFragmentsIntoParagraphs'), onClick: () => openAiw('selection.organize_paragraphs', false, selAnchor) })
-            menu.push({ label: tr('rich.organizeIntoOutline'), hint: tr('rich.organizeIntoHierarchicalOutline'), onClick: () => openAiw('selection.organize_outline', false, selAnchor) })
-            menu.push({ label: tr('rich.revisePerInstructions'), hint: tr('rich.writeYourOwnInstructionPanel'), onClick: () => openAiw('selection.custom', false, selAnchor) })
-            menu.push({ divider: true })
-            menu.push({ label: tr('rich.moreActions'), hint: tr('rich.openFullAIWritingPanel'), onClick: () => openAiw('', false, selAnchor) })
-            openMenu(e.currentTarget, menu)
-          },
-        }, ic('spark', 13), tr('lib.detail.aiWriting'), ic('down', 11)),
-      )
+      if (supportsAiw) {
+        nodes.push(
+          h('span', { class: 'wd-selbar-sep', 'aria-hidden': 'true' }),
+          h('button', {
+            class: 'wd-btn wd-btn-sm wd-btn-primary wd-selbar-aiw', type: 'button', title: tr('rich.aiWritingReviseThisText'),
+            onClick: openAiw,
+          }, ic('spark', 13), tr('lib.detail.aiWriting')),
+        )
+      }
       appendChildren(bar, nodes)
       document.body.appendChild(bar)
       S.transient.richSelBarEl = bar

@@ -24,13 +24,14 @@ import { caretAfterBlock, insertRichTable, richTableInfo, richInTable, insertRic
 import { createCommentEditor } from './comment-editor.js'
 import { lintMarksPlugin, setLintMarks as applyEditorLintMarks, getLintIssueAt, focusLintIssue as focusEditorLintIssue } from './lint-marks.js'
 import { focusScopePlugin, setFocusScope as applyEditorFocusScope, WD_FOCUS_SCOPE_KEY } from './focus-scope.js'
+import { aiwHighlightPlugin } from './aiw-highlight.js'
+export { aiwHighlightPlugin, setRichAiwHighlight, clearRichAiwHighlight, scrollRichVisibleOffsetIntoView } from './aiw-highlight.js'
 export { findRichMatches, highlightRichSearch, selectRichRange, replaceRichRange, replaceAllRichText } from './find.js'
 export { caretAfterBlock, insertRichTable, richTableInfo, richInTable, insertRichTableCaption, insertRichTableNote, openRichCaptionEditor } from './tables.js'
 export { createCommentEditor } from './comment-editor.js'
 function safeNormalize(doc) {
   try { return normalizeRichDoc(doc) } catch { return { type: 'doc', content: [{ type: 'paragraph' }] } }
 }
-
 function docFromJSON(input) {
   const normalized = safeNormalize(input)
   try {
@@ -77,7 +78,6 @@ function smartQuotesPlugin(enabled) {
     },
   })
 }
-
 function buildPlugins(opts) {
   const rules = [
     textblockTypeInputRule(/^(#{1,4})\s$/, richSchema.nodes.heading, match => ({ level: match[1].length })),
@@ -138,7 +138,7 @@ function buildPlugins(opts) {
   if (opts.onEscape) keys['Escape'] = () => { opts.onEscape(); return true }
   // tableBlockDeletePlugin 必须排在 keymap(baseKeymap) 之前：NodeSelection 选中整表 / 拖选覆盖整表时，
   // baseKeymap 的 deleteSelection 会先吃掉 Backspace/Delete 并只删表格节点，把自定义整表删除插件挡在后面。
-  const plugins = [history(), inputRules({ rules }), columnResizing({ handleWidth: 5, cellMinWidth: 48, defaultCellMinWidth: 90 }), tableBlockDeletePlugin(), keymap(keys), keymap(baseKeymap), searchPlugin()]
+  const plugins = [history(), inputRules({ rules }), columnResizing({ handleWidth: 5, cellMinWidth: 48, defaultCellMinWidth: 90 }), tableBlockDeletePlugin(), keymap(keys), keymap(baseKeymap), searchPlugin(), aiwHighlightPlugin()]
   const cp = clipboardPlugin(opts)
   if (cp) plugins.push(cp)
   plugins.push(createPastePlugin({
@@ -152,7 +152,6 @@ function buildPlugins(opts) {
   plugins.push(tableEditing())
   return plugins
 }
-
 function emptyDocPlugin() {
   return new Plugin({
     props: {
@@ -997,3 +996,4 @@ export function removeRichMarkerByAttrs(view, type, attrs) {
     return true
   } catch { return false }
 }
+

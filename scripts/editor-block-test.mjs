@@ -12,6 +12,7 @@ import { planZoteroNoteInline } from '../src/shared/zotero-note-inline.js'
 import { noteZoteroPlugin, WD_NOTE_ZOTERO_KEY } from '../src/editor/note-zotero.js'
 import { lintMarksPlugin, WD_LINT_MARKS_KEY, setLintMarks, getLintIssueAt, focusLintIssue } from '../src/editor/lint-marks.js'
 import { focusScopePlugin, WD_FOCUS_SCOPE_KEY, setFocusScope, focusSentenceRange } from '../src/editor/focus-scope.js'
+import { aiwHighlightPlugin, setRichAiwHighlight, clearRichAiwHighlight } from '../src/editor/index.js'
 
 let fails = 0
 let total = 0
@@ -269,6 +270,24 @@ const baseDoc = () => richSchema.nodeFromJSON({ type: 'doc', content: [{ type: '
 {
   const p3 = planZoteroNoteInline(normalizeRichDoc(markdownToRichDoc('[图片批注 · p.5]\n\n[图片批注 · p.8]')), { images: [{ page: '5', exists: true }], citations: [] })
   check('plan：多出来的占位符（没有对应截图）不生成片段，已有的仍正常配对', p3.shots.length === 1 && p3.shots[0].imageIndex === 0 && p3.leftoverImages.length === 0, p3)
+}
+
+// 选区 AI 写作淡高亮：只读 decoration，设置 / 清除不改文档与用户选区
+{
+  const doc = richSchema.nodeFromJSON({ type: 'doc', content: [
+    { type: 'paragraph', content: [{ type: 'text', text: '选中的原文在这里。' }] },
+  ] })
+  const view = fakeView(EditorState.create({ doc, schema: richSchema, plugins: [aiwHighlightPlugin()] }))
+  const from = 1, to = 1 + '选中的原文'.length
+  const okSet = setRichAiwHighlight(view, from, to)
+  const decos = view.state.doc && view.state.plugins[0].getState(view.state)
+  let hlCount = 0
+  try { decos.find().forEach(x => { if (x.type && x.type.attrs && x.type.attrs.class === 'wd-aiw-body-hl') hlCount++ }) } catch { hlCount = -1 }
+  check('AI 写作选区高亮：设置后产生只读 decoration，不改文档文字与选区', okSet && hlCount === 1 && view.state.doc.textContent === '选中的原文在这里。' && view.state.selection.from === 1, { hlCount })
+  const okClear = clearRichAiwHighlight(view)
+  let after = 0
+  try { view.state.plugins[0].getState(view.state).find().forEach(() => { after++ }) } catch { after = -1 }
+  check('AI 写作选区高亮：清除后 decoration 为空', okClear && after === 0, after)
 }
 
 // 查找定位：即使查找框仍持有焦点，也要把匹配范围滚进最近的可滚动容器

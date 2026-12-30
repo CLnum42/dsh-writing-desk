@@ -37,6 +37,12 @@ function allowedModesFor(state, action) {
   return modes
 }
 
+function selectionReplacementFor(state, text, applyMode) {
+  if (state.kind !== 'selection' || !state.range) return null
+  const start = applyMode === 'insert_after_selection' ? state.range.end + 1 : state.range.start
+  return { start, length: String(text || '').length }
+}
+
 function isDestructive(applyMode) {
   return applyMode === 'replace' || applyMode === 'replace_selection'
 }
@@ -130,7 +136,7 @@ function noteStandardApply({ store, history, id, state, owner, target, action, t
   store.touchProject(id)
   return {
     updated: { id: fresh.id, title: fresh.title, updatedAt: fresh.updatedAt },
-    result: { wordCount: countWords(nextText), replacement: { start: state.kind === 'selection' ? state.range.start : 0, length: text.length }, citationDelta: citationDelta(beforeCompare, afterCompare, store.getEffectiveRefs(id)), structureDelta: sDelta },
+    result: { wordCount: countWords(nextText), ...(selectionReplacementFor(state, text, applyMode) ? { replacement: selectionReplacementFor(state, text, applyMode) } : {}), citationDelta: citationDelta(beforeCompare, afterCompare, store.getEffectiveRefs(id)), structureDelta: sDelta },
     undo: { kind: 'history', noteId, entryId: entry.entryId, afterUpdatedAt: fresh.updatedAt || '' },
   }
 }
@@ -156,7 +162,7 @@ function planApply({ store, id, state, owner, text, applyMode, beforeCompare, af
   store.saveProject(project)
   return {
     updated: { chapterId: cid, revision: project.outlineRevision },
-    result: { wordCount: countWords(nextText), citationDelta: citationDelta(beforeCompare, afterCompare, store.getEffectiveRefs(id)), structureDelta: sDelta },
+    result: { wordCount: countWords(nextText), ...(selectionReplacementFor(state, text, applyMode) ? { replacement: selectionReplacementFor(state, text, applyMode) } : {}), citationDelta: citationDelta(beforeCompare, afterCompare, store.getEffectiveRefs(id)), structureDelta: sDelta },
     undo: { kind: 'version', versionId: snap.id, chapterId: cid, scope: 'plan', afterHash: chapterRestoreFingerprint(store, id, cid, 'plan') },
   }
 }
@@ -196,7 +202,7 @@ function chapterApply({ store, id, state, owner, text, applyMode, beforeCompare,
   store.saveProject(project)
   return {
     updated: { chapterId: cid, revision: project.outlineRevision },
-    result: { wordCount: countWords(nextText), citationDelta: citationDelta(beforeCompare, afterCompare, store.getEffectiveRefs(id)), structureDelta: sDelta },
+    result: { wordCount: countWords(nextText), ...(selectionReplacementFor(state, text, applyMode) ? { replacement: selectionReplacementFor(state, text, applyMode) } : {}), citationDelta: citationDelta(beforeCompare, afterCompare, store.getEffectiveRefs(id)), structureDelta: sDelta },
     undo: { kind: 'version', versionId: snap.id, chapterId: cid, scope: 'chapter', afterHash: chapterRestoreFingerprint(store, id, cid, 'chapter') },
   }
 }

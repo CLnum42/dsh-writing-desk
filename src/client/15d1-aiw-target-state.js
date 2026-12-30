@@ -211,3 +211,116 @@ function aiwSetApplyingReadOnly(task, on) {
     try { for (const el of rootEl.querySelectorAll('.wd-note-editorwrap [contenteditable], .wd-note-editorwrap textarea')) addEl(el) } catch { /* ignore */ }
   }
 }
+/** 选区目标构造：保留原始 quote（含首尾空白）与前后 80 字上下文。 */
+function aiwSelectionTarget(sel, sourceKind, targetId) {
+  if (!sel) return null
+  const text = String(sel.text || sel.quote || '')
+  const draft = String(sel.draft || '')
+  const start = Number.isFinite(Number(sel.start)) ? Math.max(0, Number(sel.start)) : 0
+  return {
+    kind: 'selection', sourceKind, targetId,
+    selection: {
+      quote: text, offsetHint: start,
+      before: draft.slice(Math.max(0, start - 80), start),
+      after: draft.slice(start + text.length, start + text.length + 80),
+    },
+  }
+}
+
+function aiwTargetFromSelection(sel) {
+  if (!sel) return null
+  if (sel.sourceKind === 'note') return aiwSelectionTarget(sel, 'note', sel.targetId || sel.noteId)
+  if (sel.sourceKind === 'plan') return aiwSelectionTarget(sel, 'plan', sel.targetId || sel.chapterId)
+  return aiwSelectionTarget(sel, 'chapter', sel.chapterId || sel.targetId)
+}
+
+function aiwTextHash(text) {
+  let hsh = 2166136261
+  const str = String(text || '')
+  for (let i = 0; i < str.length; i++) { hsh ^= str.charCodeAt(i); hsh = Math.imul(hsh, 16777619) >>> 0 }
+  return hsh.toString(36)
+}
+
+function aiwTargetKey(target) {
+  if (!target) return ''
+  const pid = (S.data.project && S.data.project.id) || 'p'
+  if (target.kind === 'selection') {
+    const r = target.selection || {}
+    const sign = aiwTextHash(`${r.quote || ''}\u0001${r.before || ''}\u0001${r.after || ''}`)
+    return `${pid}:sel:${target.sourceKind || ''}:${target.targetId || ''}:${Number(r.offsetHint) || 0}:${sign}`
+  }
+  return `${pid}:${target.kind || ''}:${target.targetId || ''}`
+}
+
+/** 两个写作目标是否指向同一对象 / 同一选区快照（用于切换确认与当前任务复用判定）。 */
+function aiwSameTarget(a, b) {
+  if (!a || !b) return false
+  if (a.kind !== b.kind) return false
+  if (a.kind !== 'selection') return (a.targetId || '') === (b.targetId || '')
+  const sa = a.selection || {}, sb = b.selection || {}
+  return (a.sourceKind || '') === (b.sourceKind || '')
+    && (a.targetId || '') === (b.targetId || '')
+    && String(sa.quote || '') === String(sb.quote || '')
+    && String(sa.before || '') === String(sb.before || '')
+    && String(sa.after || '') === String(sb.after || '')
+}
+
+/** 动作标签映射：共享 ACTIONS.label 固定中文，这里映射为当前界面语言的语义 key。 */
+function aiwActionDisplayLabel(actionId, fallbackLabel) {
+  const key = WRITING_AI_ACTION_LABEL_KEYS[actionId]
+  return key ? tr(key) : (fallbackLabel || '')
+}
+
+function aiwLimitLabel(n) {
+  return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',')
+}
+
+function aiwNoteLooksFragmentary(text) {
+  const s = String(text || '').trim()
+  if (!s || s.length > 600) return false
+  if (/^(?:[-*•]\s+|\d+[.、)]\s*)/m.test(s)) return true
+  const lines = s.split(/\n+/).map(x => x.trim()).filter(Boolean)
+  return lines.length >= 2 && lines.filter(l => l.length <= 40).length >= 2
+}
+
+/** 按目标当前内容决定可用动作、推荐动作和是否超长；隐藏会对空内容 / 超长内容必然失败的动作。 */
+function aiwTargetAvailability(target) {
+  if (!target || !target.kind) return { actions: [], recommended: '', empty: false, overLimit: false, limit: 0, message: '' }
+  const kind = target.kind
+  const base = writingAiActionsForTarget(kind)
+  if (kind === 'selection') {
+    const quote = String((target.selection && target.selection.quote) || '').trim()
+    const limit = WRITING_AI_SELECTION_MAX_CHARS
+    const overLimit = quote.length > limit
+    return {
+      actions: overLimit || !quote ? [] : base,
+      recommended: overLimit || !quote ? '' : (base[0] || ''),
+      empty: !quote, overLimit, limit,
+      message: (overLimit ? tr('aiw.selectionOverLimitMsg', { limit: aiwLimitLabel(limit) }) : (quote ? '' : tr('aiw.selectTextHandleFirst'))),
+    }
+  }
+  const text = aiwTargetPlainText(target).trim()
+  const limit = kind === 'plan' ? WRITING_AI_PLAN_MAX_CHARS : WRITING_AI_MAX_CHARS
+  const empty = !text
+  const overLimit = text.length > limit
+  if (overLimit) {
+    return { actions: [], recommended: '', empty, overLimit, limit, message: tr('aiw.contentOverLimitMsg', { limit: aiwLimitLabel(limit) }) }
+  }
+  let ids = base.slice()
+  let recommended = ids[0] || ''
+  if (kind === 'note') {
+    if (empty) { ids = ['note.custom']; recommended = 'note.custom' }
+    else recommended = aiwNoteLooksFragmentary(text) ? 'note.organize_paragraphs' : 'note.polish'
+  } else if (kind === 'plan') {
+    if (empty) { ids = ['plan.compose_from_notes', 'plan.custom']; recommended = 'plan.compose_from_notes' }
+  } else if (kind === 'chapter') {
+    if (empty) { ids = ['chapter.draft_from_plan', 'chapter.custom']; recommended = 'chapter.draft_from_plan' }
+    else { ids = ['chapter.continue', 'chapter.rewrite', 'chapter.polish', 'chapter.custom']; recommended = 'chapter.continue' }
+  }
+  ids = ids.filter(id => base.includes(id))
+  return { actions: ids, recommended, empty, overLimit, limit, message: '' }
+}
+
+function aiwActionListForTarget(target) {
+  return aiwTargetAvailability(target).actions
+}

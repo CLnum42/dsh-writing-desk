@@ -17,7 +17,7 @@
           return `${tr('aiw.kindNoteSelection')} · ${(n && n.title) || tr('outline.untitledNote')}`
         }
         const hit = findChapter(S.data.outline || [], target.targetId)
-        return `${ownerKind === 'plan' ? tr('aiw.kindPlanSelection') : tr('aiw.kindTextSelection')} · ${(hit && hit.node && hit.node.title) || tr('lib.material.untitledSection')}`
+        return `${(hit && hit.node && hit.node.title) || tr('lib.material.untitledSection')} · ${tr('aiw.selectionTag')}`
       }
       return tr('lib.detail.aiWriting')
     }
@@ -215,6 +215,7 @@
         ? aiwBuildDiff(diffBefore, String(task.text || ''))
         : h('pre', { class: 'wd-aiw-text', 'data-aiw-stream': '1', tabindex: '0', 'aria-label': tr('aiw.aiWritingResultPreview') }, String(task.text || ''))
       const stats = aiwBuildStats(task)
+      const selCard = task.target && task.target.kind === 'selection' ? aiwSelectionExcerptCard(task.target) : null
       const actions = []
       if (streaming) {
         actions.push(h('button', { type: 'button', class: 'wd-btn wd-btn-sm wd-btn-danger', 'data-aiw-stop': '1', onClick: () => aiwStop() }, tr('aiw.stopGenerating')))
@@ -247,7 +248,7 @@
         : (st === 'applying' ? h('button', { type: 'button', class: 'wd-btn wd-btn-sm wd-btn-primary', disabled: true, 'data-aiw-apply': '1' }, tr('aiw.inserting')) : null)
       const appliedMsg = applied ? h('div', { class: 'wd-aiw-msg is-ok', role: 'status' }, ic('check', 13), st === 'undone' ? tr('aiw.writeUndoneOriginalTextIs') : (st === 'undoing' ? tr('aiw.undoing2') : tr('aiw.insertedTargetContentPreWrite'))) : null
       return h('div', { class: 'wd-aiw-preview' },
-        staleLocal, stale, mainErr, appliedMsg, warnList, stats,
+        selCard, staleLocal, stale, mainErr, appliedMsg, warnList, stats,
         streamEl,
         h('div', { class: 'wd-aiw-foot' },
           h('div', { class: 'wd-aiw-foot-left' }, ...actions),
@@ -271,7 +272,8 @@
       el.textContent = String(task.text || '')
       try { el.scrollTop = el.scrollHeight } catch { /* ignore */ }
       const stats = S.transient.aiwEl.querySelector('.wd-aiw-stats')
-      if (stats && stats.firstElementChild) stats.firstElementChild.textContent = tr('aiw.wordsGenerated', { n: countWords(task.text) })
+      const writeLang = (task.context && task.context.writingLanguage) || (S.data.project && S.data.project.language)
+      if (stats && stats.firstElementChild) stats.firstElementChild.textContent = tr(writeLang === 'en' ? 'aiw.wordsGeneratedWords' : 'aiw.wordsGenerated', { n: countWords(task.text) })
     }
 
     function cleanupAiWritingPanel() {
@@ -304,10 +306,14 @@
       const task = S.transient.aiwTask
       const inPreview = !!(task && task.status)
       const action = writingAiAction(inPreview ? task.actionId : a.actionId)
+      const titleLabel = aiwTargetLabel(target)
       const title = h('div', { class: 'wd-aiw-titlewrap' },
         h('span', { class: 'wd-aiw-mark', 'aria-hidden': 'true' }, ic('spark', 14)),
         h('span', { class: 'wd-aiw-title' }, tr('lib.detail.aiWriting')),
-        h('span', { class: 'wd-aiw-target', title: aiwTargetLabel(target) }, aiwTargetLabel(target)),
+        h('span', { class: 'wd-aiw-target', title: titleLabel }, titleLabel),
+        target.kind === 'selection'
+          ? h('span', { class: 'wd-aiw-selcount', dataset: { aiwSelCount: '1' } }, writingCountText('selectedCount', { n: countWords(aiwTargetPlainText(target)) }))
+          : null,
       )
       const modelSel = buildAiModelSelect('wd-aiw-model', { aiwModel: '1' }, () => { /* 模型跟随全局选择 */ })
       if (inPreview && task.status === 'streaming') { modelSel.disabled = true; modelSel.title = tr('aiw.generatingCannotSwitchModelRight') }
@@ -325,7 +331,7 @@
         inPreview && task.status === 'applied' ? h('span', { class: 'wd-aiw-live is-ok' }, tr('aiw.written')) : null,
         inPreview && task.status === 'undone' ? h('span', { class: 'wd-aiw-live' }, tr('aiw.undone')) : null,
       )
-      const body = inPreview ? aiwBuildPreview(a, task) : aiwBuildConfig(a, target)
+      const body = inPreview ? aiwBuildPreview(a, task) : (target.kind === 'selection' ? aiwBuildSelectionConfig(a, target) : aiwBuildConfig(a, target))
       const inFlow = typeof aiwSlotInFlow === 'function' && aiwSlotInFlow()
       const slot = inFlow ? (typeof aiwSlotHost === 'function' && aiwSlotHost() && aiwSlotHost().querySelector ? aiwSlotHost().querySelector('.wd-aiw-slot') : null) : null
       const panel = h('div', {
