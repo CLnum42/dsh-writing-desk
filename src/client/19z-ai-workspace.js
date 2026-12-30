@@ -55,13 +55,12 @@
       return appPref('assistantWorkspaceV2', true) !== false && appPref('aiRetainChats', true) !== false
     }
 
-    /** 宽屏（内容宽度 ≥1100）：助手工作区常驻右轨，挤占而不是盖住写作内容；窄屏仍是侧滑层。 */
+    /** 宽屏（内容宽度 ≥940，与 AI 写作 / 默认右栏同一阈值）：助手工作区常驻右轨；窄屏仍是侧滑层。 */
     function assistantV2DockedRail() {
       if (!assistantV2Enabled() || !assistantV2State.open || !S.data.project) return false
       if (S.ui.assistantFull) return false
       if (S.ui.focusMode) return false
-      const w = (typeof rootEl !== 'undefined' && rootEl && rootEl.clientWidth) || (typeof window !== 'undefined' ? window.innerWidth : 0) || 0
-      return w >= 1100
+      return typeof rightSlotWidthOk === 'function' ? rightSlotWidthOk() : (((rootEl && rootEl.clientWidth) || (typeof window !== 'undefined' ? window.innerWidth : 0) || 0) >= RIGHT_SLOT_MIN_WIDTH)
     }
 
     function assistantV2IsOpen() {
@@ -343,10 +342,16 @@
       assistantV2State.attachmentNotice = ''
       render()
     }
-
-    /** 旧停靠 / 覆盖层开关：测试与内部回退用；用户入口（顶栏「助手」、⌥⌘A）走 toggleAssistantV2OrDrawer → 全屏工作台。 */
+    /** 助手右栏停靠 / 覆盖层开关：打开时与其它右栏任务互斥，忙时提示等待（用户入口见阶段 C）。 */
     function toggleAssistantV2() {
       if (!assistantV2Enabled() || !S.data.project) return
+      if (!assistantV2State.open) {
+        const blocked = typeof rightSlotBlockReason === 'function' ? rightSlotBlockReason('assistant') : ''
+        if (blocked) { toast(rightSlotBlockMessage(blocked), 'warn'); return }
+        try { if (S.ui.aiw && S.ui.aiw.open && typeof aiwClose === 'function') aiwClose({ silent: true }) } catch { /* ignore */ }
+        try { if (S.ui.historyOpen && typeof toggleHistory === 'function') toggleHistory(false) } catch { /* ignore */ }
+        try { if (typeof closeDetailDrawer === 'function') closeDetailDrawer() } catch { /* ignore */ }
+      }
       assistantV2State.open = !assistantV2State.open
       render()
     }

@@ -176,6 +176,50 @@ const fpOf = (target) => {
   const rNewChapter = applyWritingAi({ store, history, id: pid, body: { actionId: 'chapter.rewrite', target: targetChapter, targetFingerprint: fpChapter, text: newChapterText, applyMode: 'new_chapter' } })
   check('apply 新建章节：以空基线统计引用差量，不把原章节引用算作丢失', rNewChapter.applied && JSON.stringify(rNewChapter.result.citationDelta) === JSON.stringify(previewNewChapter.citationDelta) && rNewChapter.result.citationDelta.beforeTotal === 0 && rNewChapter.result.citationDelta.lost.length === 0, rNewChapter.result.citationDelta)
 }
+/* 阶段 A：目标指纹收敛到目标自身内容 / 选区上下文，编辑别处不再让预览过期 */
+{
+  const t0 = new Date().toISOString()
+  store.createProject({ id: 'p_fp', name: '指纹收敛测试', createdAt: t0, updatedAt: t0, outlineRevision: 0 })
+  const ca = makeChapter({ id: 'cf_a', title: 'A 章', draft: 'Before context. TARGET sentence. After context.', children: [] })
+  const cb = makeChapter({ id: 'cf_b', title: 'B 章', draft: 'Other chapter original.', children: [] })
+  store.saveOutline('p_fp', [ca, cb])
+  store.saveChapterContent('p_fp', 'cf_a', { draft: ca.draft })
+  store.saveNotes('p_fp', [{ id: 'nf_1', title: '笔记标题', content: 'Original note', tags: [], createdAt: t0, updatedAt: t0 }])
+
+  const chTarget = { kind: 'chapter', targetId: 'cf_a' }
+  const chFp1 = resolveWritingTarget(store, 'p_fp', chTarget).state.fingerprint
+  const list1 = store.getOutline('p_fp')
+  list1.find(n => n.id === 'cf_b').draft = 'Other chapter edited.'
+  store.saveOutline('p_fp', list1)
+  const proj = store.getProject('p_fp'); proj.outlineRevision = (Number(proj.outlineRevision) || 0) + 7; store.saveProject(proj)
+  const chFp2 = resolveWritingTarget(store, 'p_fp', chTarget).state.fingerprint
+  check('指纹 A-1：编辑其他章节 / 推进 outlineRevision 不影响当前章节指纹', chFp1 === chFp2, { chFp1, chFp2 })
+  const okOther = applyWritingAi({ store, history, id: 'p_fp', body: { actionId: 'chapter.polish', target: chTarget, targetFingerprint: chFp1, text: ' Added tail.', applyMode: 'append' } })
+  check('指纹 A-1：其他章节变化后旧预览仍可安全应用', okOther.applied)
+
+  const noteTarget = { kind: 'note', targetId: 'nf_1' }
+  const noteFp1 = resolveWritingTarget(store, 'p_fp', noteTarget).state.fingerprint
+  const ns = store.getNotes('p_fp'); ns.find(n => n.id === 'nf_1').title = '改了标题'; ns.find(n => n.id === 'nf_1').updatedAt = new Date(Date.now() + 1000).toISOString(); store.saveNotes('p_fp', ns)
+  const noteFp2 = resolveWritingTarget(store, 'p_fp', noteTarget).state.fingerprint
+  check('指纹 A-1：笔记改标题 / updatedAt 不影响内容指纹', noteFp1 === noteFp2, { noteFp1, noteFp2 })
+  const ns2 = store.getNotes('p_fp'); ns2.find(n => n.id === 'nf_1').content = 'Content changed.'; store.saveNotes('p_fp', ns2)
+  const noteFp3 = resolveWritingTarget(store, 'p_fp', noteTarget).state.fingerprint
+  check('指纹 A-1：笔记正文变化会让旧指纹过期', noteFp1 !== noteFp3)
+
+  const selTarget = (before, after) => ({ kind: 'selection', sourceKind: 'chapter', targetId: 'cf_a', selection: { quote: 'TARGET sentence.', before, after } })
+  const ol = store.getOutline('p_fp'); ol.find(n => n.id === 'cf_a').draft = 'Before context. TARGET sentence. After context.'; store.saveOutline('p_fp', ol)
+  const fpSel1 = resolveWritingTarget(store, 'p_fp', selTarget('Before context. ', ' After context.')).state.fingerprint
+  const olPre = store.getOutline('p_fp'); olPre.find(n => n.id === 'cf_a').draft = 'PREFIX Before context. TARGET sentence. After context.'; store.saveOutline('p_fp', olPre)
+  const selAfterFar = selTarget('Before context. ', ' After context.')
+  const fpSel2 = resolveWritingTarget(store, 'p_fp', selAfterFar).state.fingerprint
+  check('指纹 A-1：选区前远处插入文字不改变选区指纹（仍可唯一定位）', fpSel1 === fpSel2, { fpSel1, fpSel2 })
+  const rSel = applyWritingAi({ store, history, id: 'p_fp', body: { actionId: 'selection.polish', target: selAfterFar, targetFingerprint: fpSel1, text: 'CHANGED.', applyMode: 'replace_selection' } })
+  check('指纹 A-1：选区前远处插入后应用按当前新偏移落到正确位置', rSel.applied && findChapter(store.getOutline('p_fp'), 'cf_a').node.draft === 'PREFIX Before context. CHANGED. After context.', findChapter(store.getOutline('p_fp'), 'cf_a').node.draft)
+
+  const ol2 = store.getOutline('p_fp'); ol2.find(n => n.id === 'cf_a').draft = 'PREFIX Before context! TARGET sentence. After context.'; store.saveOutline('p_fp', ol2)
+  const e = expectErr(() => resolveWritingTarget(store, 'p_fp', selTarget('Before context. ', ' After context.')), 'TARGET_STALE')
+  check('指纹 A-1：选区前后上下文被改 → TARGET_STALE', !!e)
+}
 /* 项目写作语言：提示词分支、篇幅单位、UI 语言隔离、runAiText 后置注入幂等 */
 {
   const t0 = new Date().toISOString()

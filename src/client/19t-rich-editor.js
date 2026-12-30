@@ -85,11 +85,6 @@ function mountRichEditor(mount, opts) {
     if (handle) {
       if (typeof onRelease === 'function') handle._wdOnRelease = onRelease
       S.transient.richEditorHandles.add(handle)
-      // ③ 正文编辑器在 setTimeout 之后才挂载：若挂载点位于 AI 写作锁定范围内，立即切只读并登记原状态
-      try {
-        const scope = mount && mount.closest ? mount.closest('.is-aiw-locked') : null
-        if (scope && typeof lockAiWritingRichHandle === 'function') lockAiWritingRichHandle(handle, scope)
-      } catch { /* ignore */ }
       ensureKatexCssIfMath(handle.view && handle.view.dom)
       hydrateRichMedia(handle.view && handle.view.dom)
       // 外部 setDoc（AI 应用、结构同步等）会整篇重建 DOM，引用节点会退回原始 [key]；统一在这里补一次渲染

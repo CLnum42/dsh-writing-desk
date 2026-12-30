@@ -67,6 +67,10 @@ function openDetailDrawer(kind, id, opts = {}) {
   if (!S.data.project) return null
   const o = opts || {}
   const k = kind === 'annotation' || kind === 'chat' || kind === 'ref' ? kind : 'note'
+  try {
+    const blocked = typeof rightSlotBlockReason === 'function' ? rightSlotBlockReason('detail') : ''
+    if (blocked) { toast(rightSlotBlockMessage(blocked), 'warn'); return null }
+  } catch { /* ignore */ }
   try { if (typeof closeRefPeek === 'function') closeRefPeek() } catch { /* ignore */ }
   try { if (typeof closeAiPopover === 'function') closeAiPopover() } catch { /* ignore */ }
   try {
@@ -74,6 +78,7 @@ function openDetailDrawer(kind, id, opts = {}) {
     if (typeof renderAiWritingPanel === 'function') renderAiWritingPanel()
   } catch { /* ignore */ }
   try { if (S.ui.historyOpen && typeof toggleHistory === 'function') toggleHistory(false) } catch { /* ignore */ }
+  try { if (typeof assistantV2State !== 'undefined' && assistantV2State.open && typeof closeAssistantV2 === 'function') closeAssistantV2() } catch { /* ignore */ }
   closeDetailDrawer()
 
   let entity = null

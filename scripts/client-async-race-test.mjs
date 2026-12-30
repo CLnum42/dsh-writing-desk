@@ -170,7 +170,8 @@ const tick = () => new Promise(r => setTimeout(r, 0))
 /* ── BE-10：aiwClose 在 applying 期间保留任务并提示；aiwApply 成功 toast 带撤销、失败不静默吞错 ── */
 {
   const fileSrc = read('15d-actions-writing-ai.js')
-  const src = `${fileSrc}\nreturn { aiwClose, aiwApply, aiwUndo }`
+  const stateSrc = read('15d1-aiw-target-state.js')
+  const src = `const rootEl = null\nconst findChapter = () => null\n${stateSrc}\n${fileSrc}\nreturn { aiwClose, aiwApply, aiwUndo }`
   const S = {
     data: { project: { id: 'p1' }, notes: [], outline: [] },
     ui: { aiw: { open: true, target: { kind: 'chapter', targetId: 'c1' } } },
@@ -370,7 +371,7 @@ const tick = () => new Promise(r => setTimeout(r, 0))
 
 /* ── SYNC-1 / SYNC-2：AI 写回前落盘、在途继续编辑不整棵覆盖、撤销带写后基线 ── */
 {
-  const src = `${read('15d-actions-writing-ai.js')}\nreturn { aiwApply, aiwUndo }`
+  const src = `const rootEl = null\nconst findChapter = () => null\n${read('15d1-aiw-target-state.js')}\n${read('15d-actions-writing-ai.js')}\nreturn { aiwApply, aiwUndo }`
   const S = {
     data: { project: { id: 'p1' }, notes: [], outline: [], outlineRevision: 3 },
     ui: { aiw: { open: true, target: { kind: 'chapter', targetId: 'c1' } } },

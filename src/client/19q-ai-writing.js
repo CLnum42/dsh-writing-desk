@@ -206,6 +206,8 @@
       const applied = st === 'applied' || st === 'undoing' || st === 'undone'
       const warnings = (task.preview && task.preview.warnings) || task.warnings || []
       const mainErr = task.error ? h('div', { class: 'wd-aiw-msg is-err', role: 'alert' }, ic('warn', 13), task.error) : null
+      const localStale = (streaming || st === 'done') ? aiwTaskLocalStaleReason(task) : ''
+      const staleLocal = localStale ? h('div', { class: 'wd-aiw-msg is-warn', role: 'alert', dataset: { aiwStaleLocal: '1' } }, ic('warn', 13), h('span', null, aiwStaleLocalMessage(localStale))) : null
       const stale = st === 'stale' ? h('div', { class: 'wd-aiw-msg is-warn', role: 'alert' }, ic('warn', 13), tr('aiw.sourceChangedAfterPreviewSo')) : null
       const warnList = warnings.length ? h('div', { class: 'wd-aiw-warns', 'data-aiw-warnings': '1' }, warnings.map(w => h('div', { class: 'wd-aiw-warnline' + (w.level === 'error' ? ' is-err' : ''), dataset: { aiwWarn: w.code || '' } }, ic('warn', 12), w.message))) : null
       const diffBefore = !streaming && st === 'done' ? aiwSelectionDiffBefore(task) : ''
@@ -218,7 +220,7 @@
         actions.push(h('button', { type: 'button', class: 'wd-btn wd-btn-sm wd-btn-danger', 'data-aiw-stop': '1', onClick: () => aiwStop() }, tr('aiw.stopGenerating')))
       } else if (st === 'done') {
         actions.push(h('button', { type: 'button', class: 'wd-btn wd-btn-sm', onClick: () => aiwResetPreview() }, tr('aiw.backEditing')))
-        actions.push(h('button', { type: 'button', class: 'wd-btn wd-btn-sm', 'data-aiw-regen': '1', onClick: () => { void aiwGenerate() } }, ic('refresh', 12), tr('editor.regenerate')))
+        actions.push(h('button', { type: 'button', class: 'wd-btn wd-btn-sm' + (localStale ? ' wd-btn-primary' : ''), 'data-aiw-regen': '1', onClick: () => { void aiwGenerate() } }, ic('refresh', 12), tr('editor.regenerate')))
       } else if (st === 'stale' || st === 'error') {
         actions.push(h('button', { type: 'button', class: 'wd-btn wd-btn-sm', onClick: () => aiwResetPreview() }, tr('aiw.backEditing')))
         actions.push(h('button', { type: 'button', class: 'wd-btn wd-btn-sm wd-btn-primary', 'data-aiw-regen': '1', onClick: () => { void aiwGenerate() } }, ic('refresh', 12), tr('editor.regenerate')))
@@ -230,7 +232,7 @@
       }
       let modeRow = null
       if (!streaming && !applied && st !== 'stale' && Array.isArray(task.applyOptions) && task.applyOptions.length) {
-        const sel = h('select', { class: 'wd-select wd-aiw-mode', 'data-aiw-mode': '1', 'aria-label': tr('aiw.writeBackMode'), disabled: st === 'applying' },
+        const sel = h('select', { class: 'wd-select wd-aiw-mode', 'data-aiw-mode': '1', 'aria-label': tr('aiw.writeBackMode'), disabled: st === 'applying' || !!localStale },
           task.applyOptions.map(m => {
             const label = WRITING_AI_APPLY_LABEL_KEYS[m] ? tr(WRITING_AI_APPLY_LABEL_KEYS[m]) : m
             const finalLabel = (task.target && task.target.kind === 'note' && m === 'replace' && task.context && task.context.targetKind === 'note' && isZoteroWritingTarget(task.target)) ? tr('aiw.replaceBodyConfirmRequired') : label
@@ -241,11 +243,11 @@
         modeRow = h('label', { class: 'wd-aiw-mode-row' }, h('span', null, tr('aiw.applyMode')), sel)
       }
       const applyBtn = st === 'done' && task.targetFingerprint
-        ? h('button', { type: 'button', class: 'wd-btn wd-btn-sm wd-btn-primary', 'data-aiw-apply': '1', onClick: () => { void aiwApply() } }, tr('aiw.applyChanges'))
+        ? h('button', { type: 'button', class: 'wd-btn wd-btn-sm wd-btn-primary', 'data-aiw-apply': '1', disabled: !!localStale, ...(localStale ? { 'aria-disabled': 'true' } : {}), onClick: () => { void aiwApply() } }, tr('aiw.applyChanges'))
         : (st === 'applying' ? h('button', { type: 'button', class: 'wd-btn wd-btn-sm wd-btn-primary', disabled: true, 'data-aiw-apply': '1' }, tr('aiw.inserting')) : null)
       const appliedMsg = applied ? h('div', { class: 'wd-aiw-msg is-ok', role: 'status' }, ic('check', 13), st === 'undone' ? tr('aiw.writeUndoneOriginalTextIs') : (st === 'undoing' ? tr('aiw.undoing2') : tr('aiw.insertedTargetContentPreWrite'))) : null
       return h('div', { class: 'wd-aiw-preview' },
-        stale, mainErr, appliedMsg, warnList, stats,
+        staleLocal, stale, mainErr, appliedMsg, warnList, stats,
         streamEl,
         h('div', { class: 'wd-aiw-foot' },
           h('div', { class: 'wd-aiw-foot-left' }, ...actions),
@@ -272,140 +274,9 @@
       if (stats && stats.firstElementChild) stats.firstElementChild.textContent = tr('aiw.wordsGenerated', { n: countWords(task.text) })
     }
 
-    /** AI 写作以临时右栏打开时：正文区允许滚动阅读但锁定编辑（富文本编辑器切只读，文本框只读），关闭或重绘时恢复。 */
-    function aiwCenterScope() {
-      const host = typeof aiwSlotHost === 'function' ? aiwSlotHost() : null
-      if (!host || !host.querySelector) return null
-      return host.querySelector('.wd-center') || host.querySelector('.wd-org-board') || null
-    }
-    function aiwLockedTarget(target) {
-      if (!target || typeof target.closest !== 'function') return null
-      try { return target.closest('[contenteditable], textarea, input, [data-aiw-locked-ce], [data-aiw-locked-ro]') } catch { return null }
-    }
-    /** 把一个富文本编辑器句柄纳入编辑锁：保留它原本的只读状态，解锁时原样恢复（归档项目原本只读）。 */
-    function lockAiWritingRichHandle(handle, scope) {
-      if (!handle || !scope) return
-      try {
-        if (!scope._wdAiwLockedHandles) scope._wdAiwLockedHandles = new Map()
-        if (!scope._wdAiwLockedHandles.has(handle)) {
-          let prev = false
-          try { prev = typeof handle.isReadOnly === 'function' ? handle.isReadOnly() === true : false } catch { /* ignore */ }
-          scope._wdAiwLockedHandles.set(handle, prev)
-        }
-        if (typeof handle.setReadOnly === 'function') handle.setReadOnly(true)
-      } catch { /* ignore */ }
-      try {
-        const dom = handle.view && handle.view.dom
-        if (dom && dom.getAttribute) {
-          const prev = dom.getAttribute('contenteditable')
-          if (prev !== 'false' && dom.dataset && dom.dataset.aiwLockedCe === undefined) dom.dataset.aiwLockedCe = prev == null ? 'true' : prev
-          if (dom.setAttribute) dom.setAttribute('contenteditable', 'false')
-        }
-      } catch { /* ignore */ }
-    }
-    function lockAiWritingCenter() {
-      const scope = aiwCenterScope()
-      if (!scope || !scope.querySelectorAll) return false
-      try { scope.classList.add('is-aiw-locked') } catch { /* ignore */ }
-      try {
-        for (const el of scope.querySelectorAll('[contenteditable]')) {
-          if (!el || !el.hasAttribute) continue
-          const prev = el.getAttribute('contenteditable')
-          if (prev === 'false' || el.dataset.aiwLockedCe !== undefined) continue
-          el.dataset.aiwLockedCe = prev == null ? 'true' : prev
-          el.setAttribute('contenteditable', 'false')
-        }
-      } catch { /* ignore */ }
-      for (const [sel, prop] of [['textarea', 'readOnly'], ['input', 'readOnly']]) {
-        try {
-          for (const el of scope.querySelectorAll(sel)) {
-            if (!el || el.dataset.aiwLockedRo !== undefined || el[prop]) continue
-            el.dataset.aiwLockedRo = '1'
-            el[prop] = true
-          }
-        } catch { /* ignore */ }
-      }
-      // ③ 正文编辑器在 setTimeout 之后才挂载：扫描当前句柄，稍后挂载的由 mountRichEditor 调 lockAiWritingRichHandle 补齐
-      try {
-        const handles = (typeof S !== 'undefined' && S.transient && S.transient.richEditorHandles) || null
-        if (handles && typeof handles[Symbol.iterator] === 'function') {
-          for (const h of handles) {
-            const dom = h && h.view && h.view.dom
-            if (dom && typeof scope.contains === 'function' && scope.contains(dom)) lockAiWritingRichHandle(h, scope)
-          }
-        }
-      } catch { /* ignore */ }
-      // 锁定期间正文工具条一并禁用：清掉最近激活正文并重画工具条，避免格式 / 插入按钮仍可改文档
-      try {
-        if (typeof S !== 'undefined' && S.transient) {
-          if (S.transient.activeRichBodyId) scope._wdAiwPrevActiveBodyId = S.transient.activeRichBodyId
-          S.transient.activeRichBodyId = null
-          const eds = S.transient.richChapterEditors
-          if (eds && typeof eds.values === 'function') {
-            for (const e of eds.values()) { if (e && typeof e.paint === 'function') { try { e.paint() } catch { /* ignore */ } } }
-          }
-          if (typeof paintUnifiedBodyRichToolbar === 'function') paintUnifiedBodyRichToolbar()
-        }
-      } catch { /* ignore */ }
-      // 兜底守卫：不依赖锁定标记是否及时写到后挂载节点，只要在锁定范围内就拦截编辑事件与聚焦
-      if (!scope._wdAiwLockGuard && scope.addEventListener) {
-        scope._wdAiwLockGuard = e => {
-          if (!scope.classList || !scope.classList.contains('is-aiw-locked')) return
-          const editable = aiwLockedTarget(e.target)
-          if (!editable) return
-          if (e.type === 'mousedown') {
-            try { e.preventDefault(); e.stopPropagation() } catch { /* ignore */ }
-            return
-          }
-          if (e.type === 'focusin' || e.type === 'focus') {
-            try { e.stopPropagation() } catch { /* ignore */ }
-            try { if (typeof editable.blur === 'function') editable.blur() } catch { /* ignore */ }
-            return
-          }
-          try { e.preventDefault(); e.stopPropagation() } catch { /* ignore */ }
-        }
-        for (const ev of ['beforeinput', 'input', 'paste', 'drop', 'focusin', 'focus', 'mousedown']) scope.addEventListener(ev, scope._wdAiwLockGuard, true)
-      }
-      return true
-    }
-    function unlockAiWritingCenter() {
-      if (!rootEl || !rootEl.querySelectorAll) return
-      try {
-        for (const scope of rootEl.querySelectorAll('.is-aiw-locked')) {
-          const guard = scope._wdAiwLockGuard
-          if (guard && scope.removeEventListener) {
-            for (const ev of ['beforeinput', 'input', 'paste', 'drop', 'focusin', 'focus', 'mousedown']) scope.removeEventListener(ev, guard, true)
-          }
-          scope._wdAiwLockGuard = null
-          try {
-            if (scope._wdAiwLockedHandles) {
-              for (const [handle, prev] of scope._wdAiwLockedHandles) {
-                try { if (handle && typeof handle.setReadOnly === 'function') handle.setReadOnly(prev === true) } catch { /* ignore */ }
-              }
-              scope._wdAiwLockedHandles = null
-            }
-          } catch { /* ignore */ }
-          try { scope.classList.remove('is-aiw-locked') } catch { /* ignore */ }
-        }
-      } catch { /* ignore */ }
-      try {
-        for (const el of rootEl.querySelectorAll('[data-aiw-locked-ce]')) {
-          const prev = el.dataset.aiwLockedCe
-          delete el.dataset.aiwLockedCe
-          try { el.setAttribute('contenteditable', prev == null || prev === '' ? 'true' : prev) } catch { /* ignore */ }
-        }
-      } catch { /* ignore */ }
-      try {
-        for (const el of rootEl.querySelectorAll('[data-aiw-locked-ro]')) {
-          delete el.dataset.aiwLockedRo
-          try { el.readOnly = false } catch { /* ignore */ }
-        }
-      } catch { /* ignore */ }
-    }
     function cleanupAiWritingPanel() {
       if (S.transient.aiwOff) { try { S.transient.aiwOff() } catch { /* ignore */ } S.transient.aiwOff = null }
       if (S.transient.aiwEl) { try { S.transient.aiwEl.remove() } catch { /* ignore */ } S.transient.aiwEl = null }
-      unlockAiWritingCenter()
     }
 
     /** 渲染统一 AI 写作面板到右侧抽屉（与提交历史 / 文献详情同层、同一工作区槽位）；只读状态，不直接写项目数据。 */
@@ -466,7 +337,6 @@
       if (slot) {
         slot.appendChild(back)
         try { slot.setAttribute('aria-label', tr('lib.detail.aiWriting')) } catch { /* ignore */ }
-        lockAiWritingCenter()
       } else {
         back.addEventListener('mousedown', e => { if (e.target === back) aiwClose() })
         workspaceDrawerHost().appendChild(back)
@@ -525,12 +395,22 @@
         if (document.querySelector('.wd-menu')) { try { closeMenus() } catch { /* ignore */ } return }
         e.preventDefault(); e.stopPropagation(); aiwClose()
       }
+      const onDocEdit = e => {
+        if (host && e && e.target && host.contains && host.contains(e.target)) return
+        try { aiwRefreshTaskStaleDom() } catch { /* ignore */ }
+      }
       document.addEventListener('keydown', onKey, true)
+      document.addEventListener('input', onDocEdit, true)
+      document.addEventListener('change', onDocEdit, true)
       S.transient.aiwOff = () => {
         document.removeEventListener('keydown', onKey, true)
+        document.removeEventListener('input', onDocEdit, true)
+        document.removeEventListener('change', onDocEdit, true)
       }
       if (inPreview) {
         const s = panel.querySelector('[data-aiw-stream]')
         if (s && task.status === 'streaming') { try { s.scrollTop = s.scrollHeight } catch { /* ignore */ } }
+        if (task.status === 'applying') aiwSetApplyingReadOnly(task, true)
+        try { aiwRefreshTaskStaleDom() } catch { /* ignore */ }
       }
     }

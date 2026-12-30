@@ -36,18 +36,14 @@
         const board = mode === 'library' && S.ui.noteView === 'board'
         if (!(mode === 'write' || mode === 'body' || board)) return false
         if (!rootEl || !document.body || typeof document.body.contains !== 'function' || !document.body.contains(rootEl)) return false
-        const w = rootEl.clientWidth || (typeof window !== 'undefined' ? window.innerWidth : 0) || 0
-        return !w || w >= 940
+        return typeof rightSlotWidthOk === 'function' ? rightSlotWidthOk() : true
       } catch { return false }
     }
     function aiwSlotActive() { return aiwSlotInFlow() }
     function aiwRightSlotOn() { return typeof aiwSlotActive === 'function' && aiwSlotActive() }
-    /** 右栏当前视觉宽度（跟随视图 rightWidth / 自动压窄；助手停靠时跟随助手实际宽度），右栏任务同源使用。 */
+    /** 右栏当前视觉宽度：默认右栏 / AI 写作 / 助手停靠 / 详情 / 历史全部同源（rightWidth 与同一自动压窄值）。 */
     function rightSlotWidthPx() {
-      try {
-        if (typeof assistantV2DockedRail === 'function' && assistantV2DockedRail() && typeof aiPaneWidthPx === 'function') return aiPaneWidthPx()
-        if (typeof paneWidthPx === 'function') return paneWidthPx('right')
-      } catch { /* ignore */ }
+      try { if (typeof paneWidthPx === 'function') return paneWidthPx('right') } catch { /* ignore */ }
       return 320
     }
     function aiwSlotWidthPx() { return rightSlotWidthPx() }
@@ -71,8 +67,7 @@
 
     /** AI 写作临时右栏的占位槽：面板 DOM 由 renderAiWritingPanel 挂进这里；与视图右栏同宽、同圆角、无遮罩。 */
     function renderAiWSlot() {
-      const aiDock = assistantV2DockedRail()
-      const w = aiDock ? aiPaneWidthPx() : paneWidthPx('right')
+      const w = rightSlotWidthPx()
       return h('aside', { class: 'wd-aiw-slot wd-pane-right', dataset: { aiwSlot: '1' }, 'aria-label': tr('lib.detail.aiWriting'), style: { width: w + 'px', flexBasis: w + 'px' } })
     }
 

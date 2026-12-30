@@ -195,7 +195,7 @@ function check(name, cond, extra) {
   check('P1：用户入口（顶栏「助手」/ ⌥⌘A）走全屏工作台；旧 toggleAssistantV2 保留为停靠层开关',
     /onClick:[\s\S]{0,160}toggleAssistantV2OrDrawer\(\)/.test(shell)
       && /function toggleAssistantV2OrDrawer\(\)[\s\S]{0,120}toggleAssistantStudioV2\(\)/.test(zSrc)
-      && /function toggleAssistantV2\(\)[\s\S]{0,160}assistantV2State\.open = !assistantV2State\.open/.test(zSrc)
+      && /function toggleAssistantV2\(\)[\s\S]{0,1000}assistantV2State\.open = !assistantV2State\.open/.test(zSrc)
       && /function openAssistantV2OrDrawer\(\)[\s\S]{0,160}assistantStudioOpen\(\)/.test(zSrc)
       && /if \(S\.ui\.assistantFull\) return false/.test(zSrc))
   check('P1：渲染层短路——助手工作区复用共享顶栏 + 三栏，不渲染工作区/首页与旧停靠层；resize 跟着重绘',

@@ -53,7 +53,7 @@ function noteState(store, id, targetId) {
     title: note.title || '未命名笔记',
     text: String(note.content || ''),
     doc: note.doc && typeof note.doc === 'object' ? note.doc : null,
-    fingerprint: sha(JSON.stringify([note.id, note.updatedAt || '', note.title || '', note.content || '', richDocFingerprint(note.doc || null)])),
+    fingerprint: sha(JSON.stringify(['note', note.id, note.content || '', richDocFingerprint(note.doc || null)])),
   }
 }
 
@@ -75,34 +75,27 @@ function plainPlanText(node) {
   return String(node.plan || '')
 }
 
-function projectRevision(store, id) {
-  const p = store.getProject(id)
-  return Number(p && p.outlineRevision) || 0
-}
-
 function planState(store, id, targetId) {
   const { node, chapters } = chapterNode(store, id, targetId)
-  const revision = projectRevision(store, id)
   const text = plainPlanText(node)
   const doc = node.planDoc && typeof node.planDoc === 'object' ? node.planDoc : null
   return {
     ownerKind: 'plan', targetId, chapterId: targetId, node, chapters,
     title: `规划 · ${node.title || '未命名章节'}`,
     text, doc,
-    fingerprint: sha(JSON.stringify(['plan', revision, targetId, text, richDocFingerprint(doc)])),
+    fingerprint: sha(JSON.stringify(['plan', targetId, text, richDocFingerprint(doc)])),
   }
 }
 
 function chapterState(store, id, targetId) {
   const { node, chapters } = chapterNode(store, id, targetId)
-  const revision = projectRevision(store, id)
   const text = String(node.draft || '')
   const doc = store.readChapterDoc(id, targetId)
   return {
     ownerKind: 'chapter', targetId, chapterId: targetId, node, chapters,
     title: node.title || '未命名章节',
     text, doc,
-    fingerprint: sha(JSON.stringify(['chapter', revision, targetId, text, richDocFingerprint(doc || null)])),
+    fingerprint: sha(JSON.stringify(['chapter', targetId, text, richDocFingerprint(doc || null)])),
   }
 }
 
@@ -158,7 +151,7 @@ export function resolveWritingTarget(store, id, rawTarget) {
         kind: 'selection', sourceKind: owner.ownerKind,
         text: owner.text, selectionText: currentQuote, range,
         title: `${owner.title}（选区）`,
-        fingerprint: sha(JSON.stringify([owner.ownerKind, owner.targetId, owner.fingerprint, range.start, range.end, currentQuote])),
+        fingerprint: sha(JSON.stringify(['selection', owner.ownerKind, owner.targetId, currentQuote, str(target.selection.before), str(target.selection.after)])),
       },
     }
   }

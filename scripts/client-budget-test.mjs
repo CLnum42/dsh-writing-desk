@@ -444,7 +444,7 @@ function at(W, { chapterId = 'c1' } = {}) {
     grown === true && client.paneWidthPx('left') === 500 && client.paneWidthPx('right') === 420 && client.paneFit.right === 0,
     { grown, l: client.paneWidthPx('left'), r: client.paneWidthPx('right'), fit: client.paneFit })
   S.ui.outlineWidth = 240; S.ui.rightWidth = 420
-  client.clearPaneManual(); S.transient.paneFit = { left: 0, right: 0 }; S.transient.aiFit = 0; S.transient.budgetKey = ''
+  client.clearPaneManual(); S.transient.paneFit = { left: 0, right: 0 }; S.transient.budgetKey = ''
   const reset = client.applyWidthBudget()
   check('素材页双击复位默认宽度后不会残留另一侧的临时压窄',
     reset === false && client.paneWidthPx('left') === 240 && client.paneWidthPx('right') === 420)

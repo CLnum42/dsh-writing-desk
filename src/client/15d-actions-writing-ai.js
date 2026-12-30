@@ -80,34 +80,6 @@
       return aiwSelectionTarget(sel, 'chapter', sel.chapterId || sel.targetId)
     }
 
-    /** 读取目标当前正文的纯文本（优先用编辑器里的即时草稿，避免刚输入完还停在旧保存值）。 */
-    function aiwTargetPlainText(target) {
-      if (!target) return ''
-      if (target.kind === 'selection') return String((target.selection && target.selection.quote) || '')
-      if (target.kind === 'note') {
-        const st = S.transient.libDetailState
-        if (st && st.kind === 'note' && st.id === target.targetId && typeof st.content === 'string') return st.content
-        const n = (S.data.notes || []).find(x => x && x.id === target.targetId)
-        return String((n && n.content) || '')
-      }
-      if (target.kind === 'plan') {
-        const hit = findChapter(S.data.outline || [], target.targetId)
-        const node = hit && hit.node
-        if (!node) return ''
-        let text = ''
-        if (node.planDoc && typeof richDocToPlainText === 'function') {
-          try { text = String(richDocToPlainText(node.planDoc) || '') } catch { text = '' }
-        }
-        if (!text.trim()) text = String(node.plan || node.gist || '')
-        return text
-      }
-      if (target.kind === 'chapter') {
-        const hit = findChapter(S.data.outline || [], target.targetId)
-        return String((hit && hit.node && hit.node.draft) || '')
-      }
-      return ''
-    }
-
     function aiwLimitLabel(n) {
       return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',')
     }
@@ -188,6 +160,11 @@
       if (!S.data.project) return
       if (projectIsArchived()) { toast(tr('lib.detail.projectIsArchivedReadOnly5'), 'warn'); return }
       if (!target || !target.kind) { toast(tr('aiw.noWritableTarget'), 'warn'); return }
+      try {
+        const blocked = typeof rightSlotBlockReason === 'function' ? rightSlotBlockReason('aiw') : ''
+        if (blocked) { toast(rightSlotBlockMessage(blocked), 'warn'); return }
+        if (typeof assistantV2State !== 'undefined' && assistantV2State.open && typeof closeAssistantV2 === 'function') closeAssistantV2()
+      } catch { /* ignore */ }
       if (target.kind === 'selection' && !(target.selection && String(target.selection.quote || '').trim())) { toast(tr('aiw.selectTextHandleFirst'), 'warn'); return }
       const activeEl = document.activeElement
       S.transient.aiwFocusBack = (anchor && typeof anchor.focus === 'function')
@@ -246,7 +223,7 @@
       if (applying && !opts.silent) { try { toast(tr('aiw.writingYouWillBeNotified')) } catch { /* ignore */ } }
       if (S.ui.aiw) S.ui.aiw.open = false
       if (S.ui.aiw) S.ui.aiw.target = null
-      if (!applying) S.transient.aiwTask = null
+      if (!applying) { aiwSetApplyingReadOnly(task, false); S.transient.aiwTask = null }
       const focusBack = S.transient.aiwFocusBack
       S.transient.aiwFocusBack = null
       if (wasInFlow) {
@@ -345,6 +322,7 @@
         applyOptions: [], defaultApplyMode: '', applyMode: a.applyMode || '',
         targetFingerprint: '', context: null, preview: null, warnings: [],
         applied: false, undo: null, result: null,
+        targetSnapshot: aiwCaptureTargetSnapshot(a.target), localStaleReason: '',
         clientTaskId: `aiw-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
         applyRequestId: `aiw-apply-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
       }
@@ -450,9 +428,17 @@
       if (!String(task.text || '').trim()) { toast(tr('aiw.noTextApply'), 'warn'); return }
       const mode = task.applyMode || task.defaultApplyMode
       if (!mode) { toast(tr('aiw.selectWriteBackMode'), 'warn'); return }
+      const localStale = aiwTaskLocalStaleReason(task)
+      if (localStale) {
+        task.localStaleReason = localStale
+        aiwRefreshTaskStaleDom()
+        toast(aiwStaleLocalMessage(localStale), 'warn')
+        return
+      }
       const pid = S.data.project.id
       task.status = 'applying'
       task.error = ''
+      aiwSetApplyingReadOnly(task, true)
       renderAiWritingPanel()
       try {
         // 写前先把本地未保存的正文 / 笔记落盘：否则服务端快照不含这些修改，写回成功后再刷新会静默覆盖；
@@ -460,12 +446,14 @@
         if (!(await flushSave()) || !(await flushLibDetailNote())) {
           task.status = 'done'
           task.error = tr('aiw.currentChangesNotSavedYet')
+          aiwSetApplyingReadOnly(task, false)
           if (S.transient.aiwTask === task) { renderAiWritingPanel(); toast(task.error, 'err') }
           return
         }
       } catch (err) {
         task.status = 'done'
         task.error = (err && err.message) || String(err)
+        aiwSetApplyingReadOnly(task, false)
         if (S.transient.aiwTask === task) { renderAiWritingPanel(); toast(task.error, 'err') }
         return
       }
@@ -482,11 +470,14 @@
           r = await api(`/projects/${pid}/writing-ai/apply`, { method: 'POST', body: payload() })
         } catch (err) {
           if (err && err.code === 'APPLY_NEEDS_CONFIRM') {
+            aiwSetApplyingReadOnly(task, false)
             const ok = await confirmDialog({ title: tr('aiw.confirmWrite'), message: aiwApplyConfirmMessage(err, task), confirmText: tr('aiw.confirmWrite') })
             if (!ok) { task.status = 'done'; renderAiWritingPanel(); return }
+            aiwSetApplyingReadOnly(task, true)
             r = await api(`/projects/${pid}/writing-ai/apply`, { method: 'POST', body: { ...payload(), confirmLoss: true } })
           } else { throw err }
         }
+        aiwSetApplyingReadOnly(task, false)
         task.status = 'applied'
         task.applied = true
         task.undo = r.undo || null
@@ -496,6 +487,7 @@
         toast(kept ? tr('aiw.aiWritingInsertedEditsMade') : tr('aiw.aiWritingInsertedUndoIt'), kept ? 'warn' : 'ok', { duration: 9000, action: { label: tr('common.undo'), onClick: () => { try { void aiwUndo() } catch { /* ignore */ } } } })
         if (S.transient.aiwTask === task) renderAiWritingPanel()
       } catch (err) {
+        aiwSetApplyingReadOnly(task, false)
         const current = S.transient.aiwTask === task
         if (err && err.code === 'TARGET_STALE') {
           task.status = 'stale'

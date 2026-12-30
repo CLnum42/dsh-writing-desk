@@ -1858,7 +1858,7 @@ const factorySrc = `
     applyPreview, runSectionAudit, diffDisplayTokens, citationDeltaStats, previewSelectionStale, aiwTargetAvailability,
     activeRichBodyEntry, syncRichToolbarForChapter, paintUnifiedBodyRichToolbar,
     previewContextInfo, aiChapterContextInfo, previewCountLabel, citationKeyCounts, closeMenus, buildRichSelBar, syncRichSelectionBar,
-    mountAiPopover, closeAiPopover, openAiWritingPanel, aiwClose, citePickerKey, lockAiWritingRichHandle,
+    mountAiPopover, closeAiPopover, openAiWritingPanel, aiwClose, citePickerKey, toggleHistory, aiwCaptureTargetSnapshot, aiwTaskLocalStaleReason, aiwSetApplyingReadOnly, aiwRefreshTaskStaleDom, renderAiWritingPanel, rightSlotOwner, rightSlotBlockReason, rightSlotWidthOk,
     runManuscriptAudit, executeManuscriptAudit, filterManuscriptIssues,
     buildManuscriptTriggerButton, runNoteLinkSuggest, executeNoteLinkSuggest, applyNoteLinkSuggestions,
     runNoteClassifySuggest, executeNoteClassifySuggest, applyClassifySuggestions,
@@ -1881,7 +1881,7 @@ const factorySrc = `
     assistantV2EnsureServerSession, createCommentFromSelection, deleteComment, aiTasksNormalizeFilter, aiTasksModalAlive,
     setShellOverlay, appPref, saveAppPrefs, focusEscHandler, migrateR6AssistantDefaultOn,
     ASSISTANT_PANE_LIMITS, ASSISTANT_OVERLAY_LIMITS, aiWidthPref, setAiWidth, aiPaneWidthPx, aiOverlayWidthPx, aiOverlayEditable,
-    nudgeAiWidth, applyAiWidthChange, renderPaneSplitter, startAiOverlayResize, applyAiOverlayWidth, onAiOverlayHandleKey,
+    nudgeAiWidth, renderPaneSplitter, startAiOverlayResize, applyAiOverlayWidth, onAiOverlayHandleKey,
     assistantV2FillMarkdown, assistantV2MessageTextNode, assistantV2PaintLive, assistantV2ListStuck, aiMarkdownNodes, renderChatMarkdown, splitMdTopBlocks, assistantV2AtKeyOpensPicker,
     assistantV2FillMarkdownStreaming, assistantV2RenderMessage, assistantV2TraceNode, assistantV2PaintTraceLiveNow, assistantV2SetScrollTop, assistantV2OnListScroll, assistantV2NoteScrollGesture, assistantV2JumpToLatest, assistantV2PositionList, assistantV2StickNow, assistantV2SyncJumpPill,
     assistantPickerOpen, assistantPickerClose, assistantSourceOpen, assistantSourceClose, assistantSourceRepaint, assistantSourcePillNode, assistantSourceCount, assistantSourceBuildGroups, assistantSourceToggleItems, assistantScopePayload, assistantScopeSourceItems, assistantWritingContextItems, assistantWritingContextLabel, assistantAttachmentAdd, assistantAttachmentAddRef, assistantAttachmentAddExcerpt, assistantAttachmentRemoveAt, assistantAttachmentClear, assistantAttachmentChipsNode, assistantAttachmentFromRef, assistantAttachmentKey,
@@ -10889,71 +10889,78 @@ function cardsBeforeProjects(home) {
   check('新一轮：助手回答带「复制 / 存为笔记」操作', !!host.querySelector('[data-aw-copy]') && !!host.querySelector('[data-aw-save-note]'))
 
   client.setSeg('draft'); await sleep(20)
-  /* ── B1-1：助手栏独立宽度 aiWidth（320–720，默认 420）；停靠用 ai 分隔条；拖动 / 键盘 / 预算 ── */
+  /* ── B1-1：助手停靠统一使用当前视图 rightWidth 与右栏槽位；覆盖层仍用设备级 aiWidth ── */
   {
     const AI = client.ASSISTANT_PANE_LIMITS
+    S.ui.mode = 'write'; S.ui.leftOpen = true; S.ui.rightOpen = true
+    S.ui.outlineWidth = 260; S.ui.rightWidth = 320
+    host.clientWidth = 1200
+    client.resetPaneBudget(); client.render(); await sleep(10)
     const dock0 = host.querySelector('.wd-ws .wd-aw-layer.is-pane')
-    check('B1-1：助手栏独立宽度区间 320–720、默认 420（与右栏 280–480 分开）',
+    check('B1-1：覆盖层助手宽度区间 320–720、默认 420（设备级偏好独立于停靠宽度）',
       !!AI && AI.min === 320 && AI.max === 720 && AI.def === 420 && AI.fit === 300 && client.aiWidthPref() === 420, AI)
-    // 预算按正文行宽求解：1200 宽下外壳留白 64 先计入，助手栏压到 fit 下限 300、大纲栏压到 216（左栏 216 + 助手 300 + 外壳 64 + 纸面列 592 + 滚轨 28 = 1200），偏好仍是 420
-    check('B1-1：停靠形态用 .wd-split-ai（不再用 .wd-split-right），1200 宽下自动压窄到 300px（偏好 420）',
-      !!dock0 && dock0.style.width === '300px' && client.aiWidthPref() === 420 && !!host.querySelector('.wd-ws .wd-split-ai') && !host.querySelector('.wd-ws .wd-split-right'),
-      { w: dock0 && dock0.style.width, ai: !!host.querySelector('.wd-ws .wd-split-ai'), right: !!host.querySelector('.wd-ws .wd-split-right') })
+    // 1200 宽：外壳 64 + 正文底线 620 + 左栏 260 + 右栏 320 = 1264 → 右栏自动压到 fit 但保留 256，偏好 rightWidth 仍 320
+    check('B1-1：停靠形态沿用 right 槽位分隔条，1200 宽下按预算自动压窄右栏（偏好 320 不变）',
+      !!dock0 && dock0.style.width === '256px' && client.S.ui.rightWidth === 320 && client.aiWidthPref() === 420
+        && !!host.querySelector('.wd-ws .wd-split-ai') && !host.querySelector('.wd-ws .wd-split-right'),
+      { w: dock0 && dock0.style.width, rw: client.S.ui.rightWidth, ai: !!host.querySelector('.wd-ws .wd-split-ai'), right: !!host.querySelector('.wd-ws .wd-split-right') })
     const origAdd = win.addEventListener, origRemove = win.removeEventListener
     const wls = {}
     win.addEventListener = (t, fn) => { (wls[t] = wls[t] || []).push(fn) }
     win.removeEventListener = (t, fn) => { const a = wls[t] || []; const i = a.indexOf(fn); if (i >= 0) a.splice(i, 1) }
     const wfire = (t, ev) => { for (const fn of (wls[t] || []).slice()) fn(Object.assign({ type: t, preventDefault() {} }, ev)) }
     const rw0 = client.S.ui.rightWidth
+    const aiLsBefore = localStorage.getItem('writing-desk:ai-width')
     try {
       S.ui.leftOpen = true; S.ui.outlineWidth = 260; S.ui.rightWidth = 320
       host.clientWidth = 1400
-      client.render(); await sleep(10)
+      client.resetPaneBudget(); client.render(); await sleep(10)
       const wsEl = host.querySelector('.wd-ws')
       wsEl.getBoundingClientRect = () => ({ top: 0, left: 0, bottom: 800, right: 1400, width: 1400, height: 800 })
-      // 1400 宽手动拖动上限 = min(半窗 668, 1400 − 外壳 64 − 纸面可写底线 440 − 左栏最小 200) = 668；拖到 650 不再被旧 480 舒适线压回 456
-      // 拖动按「按下时的实际栏宽 + 指针位移」计算：初始宽 420，从栏缝 980 拖到 750 → 宽 650
-      fire(host.querySelector('.wd-ws .wd-split-ai'), 'pointerdown', { button: 0, pointerId: 1, clientX: 1400 - 420 })
+      // 1400 宽拖动上限 = min(半窗 668, 扣外壳 / 纸面底线 / 左栏最小 200 后 696, 上限 700) = 668；初始 320 拖到 650
+      fire(host.querySelector('.wd-ws .wd-split-ai'), 'pointerdown', { button: 0, pointerId: 1, clientX: 1400 - 320 })
       wfire('pointermove', { clientX: 1400 - 650 })
       wfire('pointerup', { clientX: 1400 - 650 })
       await sleep(10)
-      check('B1-1：拖动 ai 分隔条可到 650（上限 668，左栏临时让位到 200）、偏好写入 localStorage（aiWidth）',
-        client.aiWidthPref() === 650 && localStorage.getItem('writing-desk:ai-width') === '650'
+      check('B1-1：拖动助手分隔条可到 650（上限 668，左栏临时让位到 200），写入 rightWidth 而不动 aiWidth',
+        client.S.ui.rightWidth === 650 && client.aiWidthPref() === 420
           && host.querySelector('.wd-ws .wd-aw-layer.is-pane').style.width === '650px'
           && host.querySelector('.wd-ws .wd-outline').style.width === '200px'
-          && !!host.querySelector('.wd-ws .wd-split-ai'),
-        { pref: client.aiWidthPref(), w: host.querySelector('.wd-ws .wd-aw-layer.is-pane').style.width, l: host.querySelector('.wd-ws .wd-outline').style.width, ls: localStorage.getItem('writing-desk:ai-width') })
+          && !!host.querySelector('.wd-ws .wd-split-ai') && localStorage.getItem('writing-desk:ai-width') === aiLsBefore,
+        { rw: client.S.ui.rightWidth, pref: client.aiWidthPref(), w: host.querySelector('.wd-ws .wd-aw-layer.is-pane').style.width, l: host.querySelector('.wd-ws .wd-outline').style.width, aiLs: localStorage.getItem('writing-desk:ai-width') })
       fire(host.querySelector('.wd-ws .wd-split-ai'), 'keydown', { key: 'ArrowRight', shiftKey: false })
       await sleep(10)
       check('B1-1：分隔条键盘 → 窄 16px（650 → 634，保留手动放宽不弹回）',
-        client.aiWidthPref() === 634 && host.querySelector('.wd-ws .wd-aw-layer.is-pane').style.width === '634px',
-        { pref: client.aiWidthPref(), w: host.querySelector('.wd-ws .wd-aw-layer.is-pane').style.width })
+        client.S.ui.rightWidth === 634 && host.querySelector('.wd-ws .wd-aw-layer.is-pane').style.width === '634px',
+        { rw: client.S.ui.rightWidth, w: host.querySelector('.wd-ws .wd-aw-layer.is-pane').style.width })
       fire(host.querySelector('.wd-ws .wd-split-ai'), 'keydown', { key: 'ArrowLeft', shiftKey: true })
       await sleep(10)
       check('B1-1：分隔条键盘 Shift+← 加 64px（634 → 698，显示受手动上限 668 夹住）',
-        client.aiWidthPref() === 698 && host.querySelector('.wd-ws .wd-aw-layer.is-pane').style.width === '668px',
-        { pref: client.aiWidthPref(), w: host.querySelector('.wd-ws .wd-aw-layer.is-pane').style.width })
+        client.S.ui.rightWidth === 698 && host.querySelector('.wd-ws .wd-aw-layer.is-pane').style.width === '668px',
+        { rw: client.S.ui.rightWidth, w: host.querySelector('.wd-ws .wd-aw-layer.is-pane').style.width })
       fire(host.querySelector('.wd-ws .wd-split-ai'), 'keydown', { key: 'Home' })
       await sleep(10)
-      check('B1-1：分隔条 Home 复原默认 420px',
-        client.aiWidthPref() === 420 && host.querySelector('.wd-ws .wd-aw-layer.is-pane').style.width === '420px',
-        { pref: client.aiWidthPref(), w: host.querySelector('.wd-ws .wd-aw-layer.is-pane').style.width })
+      check('B1-1：分隔条 Home 复原当前视图默认宽 320px',
+        client.S.ui.rightWidth === 320 && host.querySelector('.wd-ws .wd-aw-layer.is-pane').style.width === '320px',
+        { rw: client.S.ui.rightWidth, w: host.querySelector('.wd-ws .wd-aw-layer.is-pane').style.width })
       client.setAiWidth(900)
-      check('B1-1：偏好可存到覆盖层上限 920，但停靠形态渲染宽夹在 720', client.aiWidthPref() === 900 && client.aiPaneWidthPx() === 720, { pref: client.aiWidthPref(), px: client.aiPaneWidthPx() })
+      check('B1-1：覆盖层偏好可存 900，停靠形态不受影响（仍跟随 rightWidth 320）',
+        client.aiWidthPref() === 900 && client.aiPaneWidthPx() === 320, { pref: client.aiWidthPref(), px: client.aiPaneWidthPx() })
       client.setAiWidth(420)
-      // 窗口变窄：外壳 64 + 助手栏 fit 300 + 大纲栏 fit 200 + 纸面列 592 + 滚轨 28 = 1184 > 1150 → 助手栏不可收，自动收起大纲栏、助手栏保持偏好 420，不写偏好
+      // 窗口 1150：1264 > 1150，先压右栏到 fit 230（减 90），再压左栏到 236（减 24），两侧仍开
       host.clientWidth = 1150
       client.render(); await sleep(10)
       const fitLayer = host.querySelector('.wd-ws .wd-aw-layer.is-pane')
-      check('B1-1：窗口变窄到 1150 时优先自动收起大纲栏，助手栏保持偏好 420px、不写偏好',
-        !!fitLayer && fitLayer.style.width === '420px' && client.aiWidthPref() === 420 && S.ui.leftOpen === false && S.transient.budgetAuto.left === true,
-        { w: fitLayer && fitLayer.style.width, pref: client.aiWidthPref(), leftOpen: S.ui.leftOpen, leftAuto: S.transient.budgetAuto.left })
+      check('B1-1：窗口 1150 下按统一右栏预算压窄（右 230、左 236），偏好宽度不变',
+        !!fitLayer && fitLayer.style.width === '230px' && S.ui.leftOpen === true
+          && client.S.ui.outlineWidth === 260 && client.S.ui.rightWidth === 320 && host.querySelector('.wd-ws .wd-outline').style.width === '236px',
+        { w: fitLayer && fitLayer.style.width, lw: host.querySelector('.wd-ws .wd-outline') && host.querySelector('.wd-ws .wd-outline').style.width, leftOpen: S.ui.leftOpen })
       host.clientWidth = 1400
       client.render(); await sleep(10)
-      check('B1-1：窗口恢复后助手栏回到偏好 420px',
-        host.querySelector('.wd-ws .wd-aw-layer.is-pane').style.width === '420px',
+      check('B1-1：窗口恢复后助手停靠回到偏好 320px',
+        host.querySelector('.wd-ws .wd-aw-layer.is-pane').style.width === '320px',
         host.querySelector('.wd-ws .wd-aw-layer.is-pane').style.width)
-      // 关闭助手：右栏回到 rightWidth（320），不被 aiWidth 改写
+      // 关闭助手：右栏回到 .wd-split-right 与 rightWidth（320），不被 aiWidth 改写
       client.toggleAssistantV2(); await sleep(10)
       check('B1-1：关闭助手后右栏走回 .wd-split-right 与 rightWidth（不被 aiWidth 改写）',
         !!host.querySelector('.wd-ws .wd-split-right') && !host.querySelector('.wd-ws .wd-split-ai')
@@ -10962,11 +10969,11 @@ function cardsBeforeProjects(home) {
       client.S.ui.rightWidth = rw0
       client.toggleAssistantV2(); await sleep(10)
       host.clientWidth = 1200
-      client.render(); await sleep(10)
-      check('B1-1：重开助手仍用停靠 + ai 分隔条，1200 宽下自动压窄到 300px（偏好 420）',
-        !!host.querySelector('.wd-ws .wd-aw-layer.is-pane') && host.querySelector('.wd-ws .wd-aw-layer.is-pane').style.width === '300px'
-          && client.aiWidthPref() === 420 && !!host.querySelector('.wd-ws .wd-split-ai'),
-        { w: host.querySelector('.wd-ws .wd-aw-layer.is-pane') && host.querySelector('.wd-ws .wd-aw-layer.is-pane').style.width })
+      client.resetPaneBudget(); client.render(); await sleep(10)
+      check('B1-1：重开助手仍用停靠 + ai 分隔条，1200 宽下自动压窄到 256px（偏好 320）',
+        !!host.querySelector('.wd-ws .wd-aw-layer.is-pane') && host.querySelector('.wd-ws .wd-aw-layer.is-pane').style.width === '256px'
+          && client.S.ui.rightWidth === 320 && !!host.querySelector('.wd-ws .wd-split-ai'),
+        { w: host.querySelector('.wd-ws .wd-aw-layer.is-pane') && host.querySelector('.wd-ws .wd-aw-layer.is-pane').style.width, rw: client.S.ui.rightWidth })
     } finally { win.addEventListener = origAdd; win.removeEventListener = origRemove }
   }
   const draftToggle0 = host.querySelector('[data-aw-task-toggle]')
@@ -14902,39 +14909,87 @@ function cardsBeforeProjects(home) {
   const slot1 = aiwRoot.querySelector('.wd-aiw-slot')
   const aiwPanel1 = slot1 && slot1.querySelector('.wd-aiw-panel')
   const center1 = aiwRoot.querySelector('.wd-center')
-  const lockedEls1 = center1 ? center1.querySelectorAll('[data-aiw-locked-ce], [data-aiw-locked-ro]') : []
-  const lockedOk1 = lockedEls1.length > 0 && lockedEls1.every(el => (el.getAttribute('contenteditable') === 'false') || el.readOnly === true)
   check('AI 临时右栏：宽窗口打开后进入右栏槽位，不再出现覆盖式抽屉遮罩',
     !!slot1 && !!aiwPanel1 && aiwPanel1.getAttribute('aria-modal') === 'false'
       && !!slot1.querySelector('.wd-aiw-backdrop.is-slot') && !aiwRoot.querySelector('.wd-materials')
       && !!S.transient.aiwEl && S.transient.aiwEl.classList.contains('is-slot'),
     { slot: !!slot1, modal: aiwPanel1 && aiwPanel1.getAttribute('aria-modal'), w: slot1 && slot1.style.width })
-  check('AI 临时右栏：与当前右栏同宽（320px），正文区仍在且锁定编辑',
-    !!slot1 && slot1.style.width === '320px' && slot1.style.flexBasis === '320px' && !!center1 && lockedOk1,
-    { w: slot1 && slot1.style.width, center: !!center1, locked: lockedOk1, n: lockedEls1.length })
-  // 真机 ③ 正文 ProseMirror 在 setTimeout 之后才挂载：后挂载句柄也要切只读，关闭 AI 后恢复
+  check('AI 临时右栏：与当前右栏同宽（320px），正文区仍在且不再硬锁正文',
+    !!slot1 && slot1.style.width === '320px' && slot1.style.flexBasis === '320px' && !!center1
+      && !aiwRoot.querySelector('.is-aiw-locked') && center1.querySelectorAll('[data-aiw-locked-ce], [data-aiw-locked-ro]').length === 0
+      && client.rightSlotOwner() === 'aiw',
+    { w: slot1 && slot1.style.width, center: !!center1, owner: client.rightSlotOwner() })
+  // 编辑当前章节 → 完成态预览立刻标记过期、禁用应用 / 写回方式、重新生成变主按钮；改回原内容后自动恢复
+  const tgt = { kind: 'chapter', targetId: chapterId }
+  const node0 = S.data.outline[0]
+  const originalDraft = node0.draft
+  const taskDone = {
+    status: 'done', actionId: 'chapter.continue', target: tgt, targetKey: 'k', targetSnapshot: client.aiwCaptureTargetSnapshot(tgt),
+    targetFingerprint: 'fp1', applyOptions: ['append'], defaultApplyMode: 'append', applyMode: 'append', text: 'AI added.',
+    preview: {}, warnings: [], context: null, error: '', modelLabel: 'mock',
+  }
+  S.transient.aiwTask = taskDone
+  client.renderAiWritingPanel(); await sleep(5)
+  const applyBtn0 = aiwRoot.querySelector('[data-aiw-apply]')
+  const modeSel0 = aiwRoot.querySelector('[data-aiw-mode]')
+  check('AI 临时右栏：目标未变时应用 / 写回方式可用', !!applyBtn0 && applyBtn0.disabled === false && !!modeSel0 && modeSel0.disabled === false)
+  node0.draft = originalDraft + ' 本地新改。'
+  client.aiwRefreshTaskStaleDom()
+  const staleBanner = aiwRoot.querySelector('[data-aiw-stale-local]')
+  const applyBtn1 = aiwRoot.querySelector('[data-aiw-apply]')
+  const modeSel1 = aiwRoot.querySelector('[data-aiw-mode]')
+  const regen1 = aiwRoot.querySelector('[data-aiw-regen]')
+  check('AI 临时右栏：正文修改后实时显示过期提示、禁用应用与写回方式、重新生成升为主按钮（不重绘正文）',
+    !!staleBanner && !!applyBtn1 && applyBtn1.disabled === true && !!modeSel1 && modeSel1.disabled === true
+      && !!regen1 && regen1.classList.contains('wd-btn-primary') && client.aiwTaskLocalStaleReason(taskDone) === 'target-changed',
+    { banner: !!staleBanner, applyDisabled: applyBtn1 && applyBtn1.disabled, modeDisabled: modeSel1 && modeSel1.disabled })
+  node0.draft = originalDraft
+  client.aiwRefreshTaskStaleDom()
+  const applyBtn2 = aiwRoot.querySelector('[data-aiw-apply]')
+  const modeSel2 = aiwRoot.querySelector('[data-aiw-mode]')
+  const regen2 = aiwRoot.querySelector('[data-aiw-regen]')
+  check('AI 临时右栏：撤销回原内容后过期状态自动消失，应用恢复可用',
+    !aiwRoot.querySelector('[data-aiw-stale-local]') && !!applyBtn2 && applyBtn2.disabled === false
+      && !!modeSel2 && modeSel2.disabled === false && !!regen2 && !regen2.classList.contains('wd-btn-primary'))
+  // 选区：远处修改不算过期，选区上下文变化才算过期
+  node0.draft = 'Prefix Alpha Beta'
+  const selT = { kind: 'selection', sourceKind: 'chapter', targetId: chapterId, selection: { quote: 'Alpha', offsetHint: 7, before: '', after: ' Beta' } }
+  const selTask = { targetSnapshot: client.aiwCaptureTargetSnapshot(selT) }
+  const selOkFar = client.aiwTaskLocalStaleReason(selTask) === ''
+  node0.draft = 'Prefix Alpha Brava'
+  const selBad = client.aiwTaskLocalStaleReason(selTask) === 'selection-changed'
+  node0.draft = originalDraft
+  check('AI 临时右栏：选区快照只认选区上下文，远处编辑不失效、上下文变化判过期', selOkFar && selBad)
+  // 写回在途：仅目标编辑区短暂只读，可选中复制；结束立即恢复
+  const center2 = aiwRoot.querySelector('.wd-center')
+  const ta = new El('textarea'); ta.className = 'wd-draft'; ta.setAttribute('data-chapter-id', chapterId); ta.readOnly = false
+  center2.appendChild(ta)
   const lateDom = new El('div'); lateDom.setAttribute('contenteditable', 'true')
-  center1.appendChild(lateDom)
   const lateHandle = { view: { dom: lateDom }, _ro: false, isReadOnly() { return this._ro }, setReadOnly(v) { this._ro = v === true; lateDom.setAttribute('contenteditable', v ? 'false' : 'true'); return this._ro } }
-  S.transient.richEditorHandles.add(lateHandle)
-  client.lockAiWritingRichHandle(lateHandle, center1)
-  check('AI 临时右栏：后挂载的正文编辑器句柄切只读并标记 contenteditable=false',
-    lateHandle.isReadOnly() === true && lateDom.getAttribute('contenteditable') === 'false',
-    { ro: lateHandle.isReadOnly(), ce: lateDom.getAttribute('contenteditable') })
+  S.transient.richChapterEditors.set(chapterId, { handle: lateHandle })
+  client.aiwSetApplyingReadOnly(taskDone, true)
+  const lockedDuring = ta.readOnly === true && lateHandle.isReadOnly() === true && lateDom.getAttribute('contenteditable') === 'false'
+  client.aiwSetApplyingReadOnly(taskDone, false)
+  const restoredAfter = ta.readOnly === false && lateHandle.isReadOnly() === false && lateDom.getAttribute('contenteditable') === 'true'
+  S.transient.richChapterEditors.delete(chapterId)
+  check('AI 临时右栏：写回在途只把目标编辑区短暂只读，结束后恢复可编辑', lockedDuring && restoredAfter)
+  // 互斥判定：AI 写作流式中阻止切去提交历史
+  taskDone.status = 'streaming'
+  const busyReason = client.rightSlotBlockReason('history')
+  const histBefore = !!S.ui.historyOpen
+  client.toggleHistory(true)
+  const histBlocked = busyReason === 'aiw-busy' && !!S.ui.historyOpen === histBefore
+  taskDone.status = 'done'
+  check('AI 临时右栏：生成中阻止切到提交历史（忙时提示等待）', histBlocked, { busyReason, histBefore, histAfter: S.ui.historyOpen })
+  S.transient.aiwTask = null
   const rightOpenBeforeClose = S.ui.rightOpen
   client.togglePane('right')
   await sleep(5)
-  const unlockedEls = center1 ? center1.querySelectorAll('[data-aiw-locked-ce], [data-aiw-locked-ro]') : []
   const newCenter = aiwRoot.querySelector('.wd-center')
-  const unlockedOk = !aiwRoot.querySelector('.wd-aiw-slot')
-  check('AI 临时右栏：点右栏开关只关闭 AI 面板，保留用户原右栏展开偏好并解除编辑锁',
-    rightOpenBeforeClose === true && S.ui.rightOpen === true && unlockedOk && !!aiwRoot.querySelector('.wd-materials')
-      && !aiwRoot.querySelector('[data-aiw-locked-ce], [data-aiw-locked-ro]'),
-    { rightOpen: S.ui.rightOpen, slot: !!aiwRoot.querySelector('.wd-aiw-slot'), unlocked: newCenter ? newCenter.querySelectorAll('[data-aiw-locked-ce], [data-aiw-locked-ro]').length : -1, stale: unlockedEls.length })
-  check('AI 临时右栏：关闭后后挂载编辑器恢复可编辑', lateHandle.isReadOnly() === false && lateDom.getAttribute('contenteditable') === 'true',
-    { ro: lateHandle.isReadOnly(), ce: lateDom.getAttribute('contenteditable') })
-  S.transient.richEditorHandles.delete(lateHandle)
-
+  check('AI 临时右栏：点右栏开关只关闭 AI 面板，保留用户原右栏展开偏好',
+    rightOpenBeforeClose === true && S.ui.rightOpen === true && !aiwRoot.querySelector('.wd-aiw-slot') && !!aiwRoot.querySelector('.wd-materials')
+      && !aiwRoot.querySelector('.is-aiw-locked'),
+    { rightOpen: S.ui.rightOpen, slot: !!aiwRoot.querySelector('.wd-aiw-slot'), center: !!newCenter })
   // 用户原本收起右栏：打开 AI 临时展开右栏，关闭后恢复「右栏收起」，不把临时展开写进偏好
   S.ui.rightOpen = false; S.ui.leftOpen = true
   client.resetPaneBudget(); client.render(); await sleep(5)

@@ -5,10 +5,16 @@
       const next = open === undefined ? !S.ui.historyOpen : !!open
       if (next === !!S.ui.historyOpen) return
       if (next) {
-        // 右侧抽屉共用同一槽位：打开提交历史先收起文献详情 / AI 写作 / AI 审读
+        // 右侧抽屉共用同一槽位：忙时（AI 写作生成 / 写回、助手回答中）先提示等待，不切走
+        try {
+          const blocked = typeof rightSlotBlockReason === 'function' ? rightSlotBlockReason('history') : ''
+          if (blocked) { toast(rightSlotBlockMessage(blocked), 'warn'); return }
+        } catch { /* ignore */ }
+        // 打开提交历史先收起文献详情 / AI 写作 / 助手停靠
         try { if (typeof closeDetailDrawer === 'function') closeDetailDrawer() } catch { /* ignore */ }
         try { if (typeof closeAiPopover === 'function') closeAiPopover() } catch { /* ignore */ }
         try { if (S.ui.aiw && S.ui.aiw.open && typeof aiwClose === 'function') aiwClose({ silent: true }) } catch { /* ignore */ }
+        try { if (typeof assistantV2State !== 'undefined' && assistantV2State.open && typeof closeAssistantV2 === 'function') closeAssistantV2() } catch { /* ignore */ }
         try { if (typeof renderAiWritingPanel === 'function') renderAiWritingPanel() } catch { /* ignore */ }
       }
       S.ui.historyOpen = next
