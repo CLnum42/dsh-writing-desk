@@ -82,7 +82,6 @@ export const ZH_AWSP_MESSAGES = {
   'awsp.current': '当前',
   'awsp.currentChangesNotSavedYet': '当前修改尚未保存成功，已取消操作',
   'awsp.currentChat': '当前对话',
-  'awsp.currentModelSwitchSettingsAI': '当前使用的模型（在设置 → AI 里切换）',
   'awsp.deleteChatConfirmMessage': '「{title}」及其 {n} 条消息、相关成果会被删除，不能恢复。',
   'awsp.deleteThisChat': '删除这段对话？',
   'awsp.deleteThisChat2': '删除这段对话…',

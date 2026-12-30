@@ -27,14 +27,13 @@
       const co = assistantSessionContextOptions(session)
       objectSel.disabled = !co.writing
       if (!co.writing) objectSel.title = tr('awsp.writingBodyIsolatedAssistantCannot')
-      const modelLabel = (S.ui.model && (S.ui.model.model || S.ui.model.provider)) || tr('ai.noModelSelected')
       // 下拉永远占同一个位置（关闭时只是禁用 + 后缀「已隔离」），开关本身只在输入框下方说一次，避免同一件事说两遍、也不让下拉左右跳
       return h('div', { class: 'wd-aw-st-midhead' },
         h('div', { class: 'wd-aw-st-midtitle', title: String(session && session.title || tr('lib.material.newChat')) }, String(session && session.title || tr('lib.material.newChat'))),
         h('div', { class: 'wd-aw-st-midtools' },
           objectSel,
           co.writing ? followBtn : h('span', { class: 'wd-aw-ctx-off', dataset: { awCtxOff: '1' }, title: tr('awsp.writingBodySwitchIsOff') }, tr('awsp.isolated')),
-          h('span', { class: 'wd-aw-st-model', title: tr('awsp.currentModelSwitchSettingsAI'), dataset: { awStudioModel: '1' } }, modelLabel),
+          buildAiModelSelect('wd-select-sm wd-aw-st-model-select', { awStudioModel: '1' }, () => {}),
           h('button', {
             class: 'wd-iconbtn wd-aw-st-collapse', type: 'button', title: tr('awsp.collapseToSidePanel'), 'aria-label': tr('awsp.collapseToSidePanel'),
             dataset: { awCollapseDock: '1' }, onClick: () => assistantStudioCollapseToDock(),

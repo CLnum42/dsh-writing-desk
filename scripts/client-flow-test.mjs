@@ -9131,6 +9131,31 @@ function cardsBeforeProjects(home) {
       && !!host.querySelector('.wd-aw-st-midhead [data-aw-studio-model]')
       && !host.querySelector('.wd-ws') && !host.querySelector('.wd-aw-layer'),
     { studio: !!studio, ws: !!host.querySelector('.wd-ws'), active: !!host.querySelector('.wd-ai-global-btn.is-on') })
+  const modelSelP1 = host.querySelector('.wd-aw-st-midhead [data-aw-studio-model]')
+  const modelOptsP1 = modelSelP1 ? Array.from(modelSelP1.querySelectorAll('option')).filter(o => o.value) : []
+  const curModelValP1 = S.ui.model ? `${S.ui.model.provider}\u0000${S.ui.model.model}` : ''
+  const altModelOptP1 = modelOptsP1.find(o => o.value !== curModelValP1)
+  check('P1：全屏顶栏的模型文字改为可切换模型下拉（与顶栏 / 项目模型同步）',
+    !!modelSelP1 && modelSelP1.tagName === 'SELECT' && modelSelP1.value === curModelValP1
+      && modelOptsP1.length >= 2 && !!altModelOptP1
+      && String(modelSelP1.title || '').includes('切换生成用的模型'),
+    { tag: modelSelP1 && modelSelP1.tagName, val: modelSelP1 && modelSelP1.value, opts: modelOptsP1.length, cur: curModelValP1 })
+  if (altModelOptP1) {
+    const beforeModelCalls = calls.length
+    modelSelP1.value = altModelOptP1.value
+    fire(modelSelP1, 'change', { target: modelSelP1, currentTarget: modelSelP1 }); await sleep(50)
+    const mp = altModelOptP1.value.split('\u0000')
+    const modelPatch = calls.slice(beforeModelCalls).find(c => c.method === 'PATCH' && c.path === '/projects/p1' && c.body && c.body.model)
+    check('P1：切换顶栏模型下拉即 PATCH 项目模型并更新 S.ui.model（后续助手对话用新模型）',
+      !!modelPatch && modelPatch.body.model.provider === mp[0] && modelPatch.body.model.model === mp[1]
+        && S.ui.model && S.ui.model.provider === mp[0] && S.ui.model.model === mp[1]
+        && S.data.project.model && S.data.project.model.provider === mp[0] && S.data.project.model.model === mp[1],
+      modelPatch && modelPatch.body)
+    if (curModelValP1) {
+      const selBack = host.querySelector('.wd-aw-st-midhead [data-aw-studio-model]')
+      if (selBack) { selBack.value = curModelValP1; fire(selBack, 'change', { target: selBack, currentTarget: selBack }); await sleep(50) }
+    }
+  }
   const p1Right = host.querySelector('.wd-aw-st-right')
   check('P1：右栏是极简「来源」列表（只收研究笔记、按文献/文件分组、复选框、搜索/全选/只看已选/清空；没有预算 / 读法 / 回执 / 项目约定），写作上下文不计入来源',
     !!p1Right && p1Right.getAttribute('data-aw-source-pane') === '1' && !!p1Right.querySelector('[data-aw-source-search]')
@@ -9722,6 +9747,15 @@ function cardsBeforeProjects(home) {
         && !sp.querySelector('[data-aw-source-group-sec="writing"]')
         && !textOf(sp).includes('按问题查找') && !textOf(sp).includes('每轮都读'),
       textOf(sp || doc.body).slice(0, 180))
+    const gheadMulti = sp.querySelector('[data-aw-source-group-sec="zotero:ITEM1"] .wd-aw-src-ghead')
+    const anySrcRow = sp.querySelector('.wd-aw-src-row')
+    check('来源：多笔记文献组的全选框在左侧，与单条素材复选框同侧对齐（不再单独跑右侧）',
+      !!gheadMulti && gheadMulti.children[0].getAttribute('data-aw-source-group-check') === 'zotero:ITEM1'
+        && gheadMulti.children[1].getAttribute('data-aw-source-group-toggle') === 'zotero:ITEM1'
+        && !!anySrcRow && anySrcRow.children[0].classList.contains('wd-aw-src-box')
+        && !sp.classList.contains('is-in-side')
+        && readClientFile('01d-styles-paper-rich.js').includes('.wd-aw-src-ghead .wd-aw-src-gcheck'),
+      { ghead: gheadMulti && gheadMulti.children.map(x => x.className) })
     const before = patchCount()
     fire(sp.querySelector('[data-aw-source-row="note|n3"]'), 'click', {})
     await sleep(220)
@@ -9961,8 +9995,9 @@ function cardsBeforeProjects(home) {
       && !!collapseBtn0 && collapseBtn0.classList.contains('wd-iconbtn') && collapseBtn0.title === '缩小到侧栏'
       && collapseBtn0.getAttribute('aria-label') === '缩小到侧栏'
       && mid().querySelector('.wd-aw-st-midtools').lastElementChild === collapseBtn0
-      && !!collapseBtn0.querySelector('.wd-ic') && collapseBtn0.querySelector('.wd-ic').innerHTML.includes('<rect')
-      && !collapseBtn0.querySelector('.wd-ic').innerHTML.includes('M15 4h5v5'),
+      && !!collapseBtn0.querySelector('.wd-ic') && collapseBtn0.querySelector('.wd-ic').innerHTML.includes('M4 14h6v6')
+      && collapseBtn0.querySelector('.wd-ic').innerHTML.includes('M20 10h-6V4')
+      && !collapseBtn0.querySelector('.wd-ic').innerHTML.includes('<rect') && !collapseBtn0.querySelector('.wd-ic').innerHTML.includes('M15 4h5v5'),
     { aria: objSelNow && objSelNow.getAttribute('aria-label'), title: objSelNow && objSelNow.title, hasCollapse: !!collapseBtn0 })
 
   // 关闭写作正文：PATCH context 持久化；顶栏参照位置显示「已隔离」、对象选择不可用
@@ -15240,8 +15275,19 @@ function cardsBeforeProjects(home) {
     inputA.value = '草稿保留'; fire(inputA, 'input', { target: inputA, currentTarget: inputA }); await sleep(5)
     const pillA = sideA.querySelector('[data-aw-source-pill]')
     fire(pillA, 'click', { target: pillA, currentTarget: pillA }); await sleep(25)
-    check('C：侧栏来源改为 pill 浮层，不常驻第三列',
-      !!doc.body.querySelector('.wd-aw-sources') && !sideA.querySelector('[data-aw-source-pane]'))
+    const sideSrcPop = doc.body.querySelector('.wd-aw-sources')
+    const sideSheetA = sideEl()
+    const sideRectA = sideSheetA && sideSheetA.getBoundingClientRect ? sideSheetA.getBoundingClientRect() : null
+    check('C：侧栏来源选择框覆盖在 AI 助手右栏上（is-in-side：尺寸对齐侧栏、无独立弹窗阴影 / 圆角，不常驻第三列）',
+      !!sideSrcPop && sideSrcPop.classList.contains('is-in-side')
+        && sideSrcPop.getAttribute('data-aw-source-in-side') === '1'
+        && (sideSrcPop.classList.contains('is-pane-cover') || sideSrcPop.classList.contains('is-sheet-cover'))
+        && sideSrcPop.style.position === 'fixed'
+        && !!sideRectA && sideSrcPop.style.width === Math.round(sideRectA.width) + 'px'
+        && sideSrcPop.style.height === Math.round(sideRectA.height) + 'px'
+        && !sideA.querySelector('[data-aw-source-pane]')
+        && readClientFile('01d-styles-paper-rich.js').includes('.wd-aw-sources.is-in-side { max-width: none; max-height: none; border: 0; border-radius: 0; box-shadow: none; background: var(--wd-bg); }'),
+      { cls: sideSrcPop && sideSrcPop.className, w: sideSrcPop && sideSrcPop.style.width, h: sideSrcPop && sideSrcPop.style.height, rect: sideRectA })
     // 真实事件顺序：document capture 的 handleShortcut 先看到来源浮层并让行，随后来源浮层自己消费 Esc（stopPropagation），
     // 不会冒泡到 focusEscHandler 或侧栏关闭逻辑。
     await client.handleShortcut(escBase()); await sleep(10)

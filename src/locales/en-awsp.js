@@ -82,7 +82,6 @@ export const EN_AWSP_MESSAGES = {
   'awsp.current': 'Current',
   'awsp.currentChangesNotSavedYet': 'Current changes not saved yet; action cancelled',
   'awsp.currentChat': 'Current chat',
-  'awsp.currentModelSwitchSettingsAI': 'Current model (switch in Settings → AI)',
   'awsp.deleteChatConfirmMessage': '{title} and its {n} messages plus related artifacts will be deleted. This cannot be undone.',
   'awsp.deleteThisChat': 'Delete this chat?',
   'awsp.deleteThisChat2': 'Delete this chat…',
