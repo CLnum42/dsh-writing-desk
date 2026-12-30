@@ -31,6 +31,13 @@ async function assistantContextToggle(session, key) {
   const cur = assistantSessionContextOptions(session)
   const next = { writing: cur.writing, webSearch: cur.webSearch }
   next[key] = !cur[key]
+  if (session.__draft) {
+    // 新对话草稿：先改本地开关，首次发送建会话时随 body 写入
+    if (!st.freshDraft) return
+    st.freshContext = next
+    render()
+    return
+  }
   st.busy = 'context'
   st.error = ''
   try {

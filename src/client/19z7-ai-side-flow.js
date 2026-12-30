@@ -76,18 +76,23 @@
       const ws = assistantV2State.workspace
       const prev = assistantV2InheritPrevSession()
       const inherited = prev && typeof assistantInheritedSessionContext === 'function' ? assistantInheritedSessionContext(prev) : null
-      const object = assistantV2CurrentObject()
+      const draft = typeof assistantV2DraftSession === 'function' ? assistantV2DraftSession() : null
+      const object = !S.ui.assistantFull ? assistantV2DefaultObject() : assistantV2CurrentObject()
+      // 新对话草稿里已手动改过来源 / 开关则以草稿为准；没改过就用上一会话的继承值。
+      const context = draft ? assistantSessionContextOptions(draft) : (inherited ? inherited.context : { writing: true, webSearch: false })
+      const scope = draft && draft.scope ? draft.scope : (inherited ? inherited.scope : null)
       const body = {
         title: ASSISTANT_DEFAULT_SESSION_TITLE,
         baseRevision: ws.revision,
-        context: inherited ? inherited.context : { writing: true, webSearch: false },
-        ...(inherited && inherited.scope ? { scope: inherited.scope } : {}),
+        context,
+        ...(scope ? { scope } : {}),
         ...(object ? { object } : {}),
       }
       const r = await createAssistantSessionRequest(pid, body)
       if (!assistantV2SameProject(pid)) return null
       assistantV2State.workspace = r.workspace
       assistantV2State.freshDraft = false
+      if (typeof assistantV2ResetFreshEdits === 'function') assistantV2ResetFreshEdits()
       return r.session || assistantV2ActiveSession()
     }
 

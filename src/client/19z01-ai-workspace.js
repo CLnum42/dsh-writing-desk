@@ -13,6 +13,49 @@
       return ws.sessions.find(s => s && s.id === ws.activeSessionId) || ws.sessions[ws.sessions.length - 1] || null
     }
 
+    /** 清空新对话草稿里手动改过的来源 / 开关（回到「继承上一会话」的默认）。 */
+    function assistantV2ResetFreshEdits() {
+      const st = assistantV2State
+      st.freshScope = null
+      st.freshScopeSet = false
+      st.freshContext = null
+    }
+
+    /**
+     * 新对话草稿的虚拟会话（只用于渲染 / 来源与开关选择，不落盘）：
+     * 默认继承上一会话可用笔记来源与两项开关；草稿里改过来源 / 开关则以草稿选择为准。
+     */
+    function assistantV2DraftSession() {
+      const st = assistantV2State
+      if (!st || !st.freshDraft) return null
+      const prev = assistantV2InheritPrevSession()
+      const inherited = prev && typeof assistantInheritedSessionContext === 'function' ? assistantInheritedSessionContext(prev) : null
+      const scope = st.freshScopeSet ? st.freshScope : (inherited ? inherited.scope : null)
+      const contextOptions = st.freshContext && typeof st.freshContext === 'object'
+        ? { writing: st.freshContext.writing !== false, webSearch: st.freshContext.webSearch === true }
+        : (inherited ? inherited.context : { writing: true, webSearch: false })
+      return {
+        id: '__draft__', __draft: true, title: '', messages: [],
+        ...(scope && typeof scope === 'object' ? { scope } : {}),
+        contextOptions,
+        object: assistantV2CurrentObject(),
+      }
+    }
+
+    /** 草稿里改来源：只改本地草稿状态，不 PATCH、不提前建会话；首次发送建会话时随 body 写入。 */
+    function assistantV2DraftScopeCommit(scope) {
+      const st = assistantV2State
+      if (!st.freshDraft) return false
+      st.freshScopeSet = true
+      st.freshScope = scope && Array.isArray(scope.items) && scope.items.length
+        ? { v: 1, bounded: scope.bounded !== false, items: scope.items.slice(0, typeof ASSISTANT_SCOPE_LIMIT !== 'undefined' ? ASSISTANT_SCOPE_LIMIT : 60) }
+        : null
+      st.scopePreview = null
+      render()
+      if (typeof assistantSourceRepaint === 'function') assistantSourceRepaint()
+      return true
+    }
+
     /**
      * 「问助手」从全新对话出发（不预建空会话）：
      * - 当前若只是还没提问的空对话会直接复用它（保留已输入草稿与本轮附件）；
@@ -44,6 +87,7 @@
           st.attachmentNotice = ''
           st.object = null
           st.freshDraft = true
+          assistantV2ResetFreshEdits()
         }
         return
       }
@@ -57,6 +101,7 @@
       const activeIsEmpty = !!rawActive && !msgs.some(m => m && String(m.content || '').trim())
       if (activeIsEmpty) {
         // 已经是空对话：不复用旧状态，但保留它的草稿与本轮附件
+        if (st.freshDraft) assistantV2ResetFreshEdits()
         st.object = null
         assistantV2EnsureObject()
         return
@@ -66,6 +111,7 @@
       st.attachmentNotice = ''
       st.object = null
       st.freshDraft = true
+      assistantV2ResetFreshEdits()
       assistantV2EnsureObject()
     }
 

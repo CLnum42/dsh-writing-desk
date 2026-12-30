@@ -281,7 +281,7 @@
         qiSeq: 0,
         assistantV2State: {
           open: false,
-          freshDraft: false,     // 点「新对话 / 问助手」后的新对话草稿：不预建空会话，发送时才懒建
+          freshDraft: false, freshScope: null, freshScopeSet: false, freshContext: null, // 新对话草稿：不预建空会话，发送时才懒建；草稿里手动改过的来源 / 开关（未改时继承上一会话）
           projectId: '',
           workspace: null,
           loading: false,

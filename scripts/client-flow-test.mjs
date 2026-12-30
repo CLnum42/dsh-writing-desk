@@ -1888,7 +1888,7 @@ const factorySrc = `
     togglePane, openWritingStatsModal, closeModal, focusPlusGet, toggleFocusPlus, focusHandleEscape, focusPlusOnModeChange,
     writingPlanRhythm, writingSessionLabel, beginResumeWriting, rememberWritingCaret,
     buildAiChatBody, aiChatThreads, openAiDrawer, closeAiDrawer, aiDrawerScopeInfo, aiDrawerThreads, aiNotesScope,
-    assistantV2State, assistantV2Enabled, assistantV2HydrateProject, assistantV2RunReport, assistantV2Send,
+    assistantV2State, assistantV2Enabled, assistantV2HydrateProject, assistantV2RunReport, assistantV2Send, assistantV2DefaultObject, assistantV2DraftSession,
     toggleAssistantV2, toggleAssistantV2OrDrawer, closeAssistantV2, renderAssistantWorkspaceLayer, assistantV2ActiveSession, assistantV2CurrentObject,
     assistantStudioOpen, assistantStudioClose, assistantStudioActive, assistantStudioNewSession, assistantContextBadgeNodes, assistantAskAboutMaterial, assistantChapterLinkedItems, assistantScopeOfSession, assistantScopeSummary, assistantScopeSetBounded, assistantScopeSetRole,
     writingOpenChatRef, planFindRun, planFindBlock, planFindResetResults, planFindGoOutline,
@@ -8628,7 +8628,7 @@ function cardsBeforeProjects(home) {
   check('R3：点击顶栏打开项目级助手侧层（单一工作区，含会话标题、消息、对象条、参考托盘与成果卡）',
     !!layer && !!layer.querySelector('.wd-aw-sheet') && textOf(layer).includes('助手')
       && textOf(layer).includes('章节讨论') && textOf(layer).includes('这一节最薄弱处在哪？')
-      && !!layer.querySelector('[data-aw-object-select]') && layer.querySelector('[data-aw-object-select]').value === 'chapter:c2'
+      && !layer.querySelector('[data-aw-object-select]') && !layer.querySelector('[data-aw-dock-ctx]')
       && !layer.querySelector('[data-aw-refs]') && !!layer.querySelector('[data-aw-artifact]')
       && !layer.querySelector('.wd-aw-who') && !layer.querySelector('.wd-aw-ctx-hint')
       && textOf(layer).includes('往期审阅'))
@@ -8721,12 +8721,12 @@ function cardsBeforeProjects(home) {
       && client.assistantV2CurrentObject().targetId === 'c2')
   client.toggleAssistantV2(); await sleep(10)
 
-  // 对象条显式切换只影响之后的轮次；旧消息的对象快照仍为 c2。
-  const objectSel = host.querySelector('[data-aw-object-select]')
-  if (objectSel) { objectSel.value = 'chapter:c1'; fire(objectSel, 'change', { target: objectSel }) }
-  check('R3：对象条可显式切换本次对象，旧消息仍保有自己的对象快照',
-    client.assistantV2CurrentObject().targetId === 'c1'
+  // 侧栏不再有「在写 / 本次对象」下拉；切到另一章节写作后发送，自动按当前写作位置取对象，旧消息仍保有自己的对象快照。
+  check('R3：侧栏不再有对象条 / 本次对象下拉，旧消息仍保有自己的对象快照',
+    !host.querySelector('.wd-aw-side [data-aw-object-select]') && !host.querySelector('.wd-aw-side [data-aw-dock-ctx]')
       && client.assistantV2State.workspace.sessions[0].messages[0].turn.object.targetId === 'c2')
+  S.ui.mode = 'write'; S.ui.selectedChapterId = 'c1'
+  client.render(); await sleep(10)
 
   // R4：先检索回执，再只把 included 送入 /assistant/chat mode=workspace；一问一答各一条。
   client.assistantV2State.draft = '这段如何更有说服力？'
@@ -9107,7 +9107,7 @@ function cardsBeforeProjects(home) {
   check('P1-C：顶栏「助手」默认打开右侧对话侧栏（不再直接进全屏）；标题 / 对话历史入口 / 新对话 / 全屏展开 / 关闭齐全，带上下文行与输入区',
     !!p1Side && !host.querySelector('[data-assistant-studio]') && client.assistantV2State.open === true && !client.S.ui.assistantFull
       && !!p1Side.querySelector('[data-aw-history-toggle]') && !!p1Side.querySelector('[data-aw-new]') && !!p1Side.querySelector('[data-aw-full]') && !!p1Side.querySelector('[data-aw-close]')
-      && !!p1Side.querySelector('[data-aw-dock-ctx] [data-aw-object-select]') && !p1Side.querySelector('[data-aw-dock-ctx] [data-aw-memory-open]')
+      && !p1Side.querySelector('[data-aw-dock-ctx]') && !p1Side.querySelector('[data-aw-object-select]') && !p1Side.querySelector('[data-aw-memory-open]')
       && !p1Side.querySelector('.wd-aw-memory-chip') && !p1Side.querySelector('[data-aw-task-toggle]')
       && !!p1Side.querySelector('[data-aw-list]') && !!p1Side.querySelector('[data-aw-input]')
       && textOf(p1Side.querySelector('[data-aw-list]')).includes('按范围总结这一章')
@@ -10979,9 +10979,9 @@ function cardsBeforeProjects(home) {
     !!awLayerN && awLayerN.classList.contains('is-docked') && !host.querySelector('.wd-aw-backdrop')
       && !host.querySelector('.wd-app').classList.contains('has-aw-rail')
       && host.querySelectorAll('.wd-aw-layer').length === 1)
-  check('新一轮：助手头部精简（会话选择并入头部；无项目名、无基线指纹）；对象条只剩「在写」',
+  check('新一轮：助手头部精简（会话选择并入头部；无项目名、无基线指纹）；侧栏不再有「在写」上下文条 / 对象下拉',
     !!host.querySelector('.wd-aw-head .wd-aw-history-toggle, .wd-aw-head [data-aw-history-toggle]') && !host.querySelector('.wd-aw-project')
-      && !host.querySelector('.wd-aw-object-fp') && !!host.querySelector('[data-aw-object-select]'))
+      && !host.querySelector('.wd-aw-object-fp') && !host.querySelector('[data-aw-dock-ctx]') && !host.querySelector('.wd-aw-side [data-aw-object-select]'))
   check('B1-4：常驻提示与 who 行已移除（无 ctx-hint / 无 wd-aw-who）',
     !host.querySelector('.wd-aw-ctx-hint') && !host.querySelector('.wd-aw-who'))
   check('新一轮：助手回答带「复制 / 存为笔记」操作', !!host.querySelector('[data-aw-copy]') && !!host.querySelector('[data-aw-save-note]'))
@@ -11078,14 +11078,11 @@ function cardsBeforeProjects(home) {
     !host.querySelector('[data-aw-task-toggle]') && !host.querySelector('[data-aw-taskmenu]') && !host.querySelector('[data-aw-task]'))
   client.assistantV2State.object = { kind: 'full', targetId: '', targetIds: [], title: '全文', pathAtTime: '全文', baseFingerprint: 'fp_ux_full' }
   client.render(); await sleep(10)
-  const followN = host.querySelector('[data-aw-object-follow]')
-  check('新一轮：对象与当前步骤不一致时给「用当前」一键跟随', !!followN)
-  if (followN) followN.click()
-  await sleep(10)
-  check('新一轮：点「用当前」把本次对象设回当前步骤的章节',
-    client.assistantV2CurrentObject().kind === 'chapter' && client.assistantV2CurrentObject().targetId === (S.ui.selectedChapterId || '')
+  check('新一轮：侧栏不再有「用当前 / 对象下拉」（写作上下文条已删除），发送时按当前写作步骤取对象',
+    !host.querySelector('[data-aw-dock-ctx]') && !host.querySelector('[data-aw-object-select]') && !host.querySelector('[data-aw-object-follow]')
+      && client.assistantV2DefaultObject().kind === 'chapter' && client.assistantV2DefaultObject().targetId === (S.ui.selectedChapterId || '')
       && !host.querySelector('[data-aw-task-toggle]'),
-    { obj: client.assistantV2CurrentObject(), sel: S.ui.selectedChapterId })
+    { obj: client.assistantV2DefaultObject(), sel: S.ui.selectedChapterId })
 
   client.setSeg('body'); await sleep(20)
   check('新一轮：切到④全文步骤同样不出现任务菜单', !host.querySelector('[data-aw-task-toggle]') && !host.querySelector('[data-aw-taskmenu]'))
@@ -15177,7 +15174,7 @@ function cardsBeforeProjects(home) {
     const sideA = sideEl()
     check('C：宽窗顶栏「助手」默认打开停靠右栏侧栏（不进全屏、无覆盖层），头按钮齐全，输入框自动聚焦，从最新消息看起',
       !!sideA && !!host.querySelector('.wd-aw-layer.is-docked.is-pane') && !host.querySelector('.wd-aw-backdrop') && !S.ui.assistantFull && client.assistantV2State.open
-        && sideA.getAttribute('aria-modal') === 'false' && !!sideA.querySelector('[data-aw-dock-ctx]')
+        && sideA.getAttribute('aria-modal') === 'false' && !sideA.querySelector('[data-aw-dock-ctx]') && !sideA.querySelector('[data-aw-object-select]')
         && !!sideA.querySelector('[data-aw-new]') && !!sideA.querySelector('[data-aw-full]') && !!sideA.querySelector('[data-aw-close]')
         && !!sideA.querySelector('[data-aw-history-toggle]') && !sideA.querySelector('select.wd-aw-session-select') && !!sideA.querySelector('[data-aw-list]')
         && doc.activeElement === sideA.querySelector('[data-aw-input]')
@@ -15189,6 +15186,8 @@ function cardsBeforeProjects(home) {
     const histToggleA = sideA.querySelector('[data-aw-history-toggle]')
     check('C：侧栏头部用当前会话标题 + 下拉作为对话历史入口（不再是原生下拉）',
       !!histToggleA && textOf(histToggleA).includes('侧栏测试对话') && histToggleA.getAttribute('aria-expanded') === 'false')
+    check('C：历史浮层挂 body 时也在设计令牌作用域内（.wd-aw-history 已登记，不会透明 / 无层级）',
+      readClientFile('01a-styles.js').includes('.wd-aw-sources, .wd-aw-history'))
     fire(histToggleA, 'click', { target: histToggleA, currentTarget: histToggleA }); await sleep(15)
     const histPopA = doc.body.querySelector('.wd-aw-history')
     check('C：点开会话标题弹出对话历史浮层（搜索 / 新对话 / 分组 / 会话行 / 行操作）且侧栏保持打开',
@@ -15327,21 +15326,60 @@ function cardsBeforeProjects(home) {
         && doc.activeElement === freshSide.querySelector('[data-aw-input]')
         && !calls.slice(beforeFreshCalls).some(c => c.method === 'PATCH' || (c.method === 'POST' && c.path === '/projects/p1/assistant/sessions')),
       { fresh: client.assistantV2State.freshDraft, atts: client.assistantV2State.attachments, active: client.assistantV2State.workspace && client.assistantV2State.workspace.activeSessionId })
-    const inputFresh = freshSide.querySelector('[data-aw-input]')
+    // 新对话草稿一开始就能选来源 / 开关：只改本地草稿，不 PATCH、不提前建会话
+    const freshPill = freshSide.querySelector('[data-aw-source-pill]')
+    check('C2：新对话草稿一开始即可用来源 pill（默认继承上一会话来源，不再提示先发问题）',
+      !!freshPill && textOf(freshPill).includes('1') && !freshSide.querySelector('[data-aw-dock-ctx]'))
+    fire(freshPill, 'click', { target: freshPill, currentTarget: freshPill }); await sleep(20)
+    let srcPopFresh = doc.body.querySelector('.wd-aw-sources')
+    const draftRow = srcPopFresh && srcPopFresh.querySelector('[data-aw-source-row="note|' + noteIdC + '"]')
+    check('C2：草稿点来源 pill 直接打开来源面板（按继承来源预勾选），不弹「先发问题」', !!srcPopFresh && !!draftRow && draftRow.getAttribute('aria-checked') === 'true')
+    fire(draftRow, 'click', { target: draftRow, currentTarget: draftRow }); await sleep(30)
+    srcPopFresh = doc.body.querySelector('.wd-aw-sources')
+    const draftRowOff = srcPopFresh && srcPopFresh.querySelector('[data-aw-source-row="note|' + noteIdC + '"]')
+    check('C2：草稿里取消来源只改本地草稿（清空成 0 个来源，不 PATCH 服务端会话）',
+      !!draftRowOff && draftRowOff.getAttribute('aria-checked') === 'false'
+        && client.assistantV2State.freshScopeSet === true && client.assistantV2State.freshScope === null
+        && textOf(sideEl().querySelector('[data-aw-source-pill]')).includes('选择来源')
+        && !calls.slice(beforeFreshCalls).some(c => c.method === 'PATCH'))
+    fire(draftRowOff, 'click', { target: draftRowOff, currentTarget: draftRowOff }); await sleep(30)
+    srcPopFresh = doc.body.querySelector('.wd-aw-sources')
+    const draftRowOn = srcPopFresh && srcPopFresh.querySelector('[data-aw-source-row="note|' + noteIdC + '"]')
+    check('C2：草稿里重新勾选来源写回本地草稿（1 个来源），仍未 PATCH / 未建会话',
+      !!draftRowOn && draftRowOn.getAttribute('aria-checked') === 'true'
+        && textOf(sideEl().querySelector('[data-aw-source-pill]')).includes('1')
+        && !calls.slice(beforeFreshCalls).some(c => c.method === 'PATCH' || (c.method === 'POST' && c.path === '/projects/p1/assistant/sessions')))
+    client.assistantSourceClose()
+    // 草稿里可切换写作正文 / 网页搜索开关（只改本地草稿，不被继承值覆盖）
+    const wToggleFresh = sideEl().querySelector('[data-aw-ctx-toggle="writing"]')
+    const webToggleFresh = sideEl().querySelector('[data-aw-ctx-toggle="webSearch"]')
+    check('C2：草稿上下文开关可用且初始继承上一会话（写作正文关 / 网页搜索开）',
+      !!wToggleFresh && !!webToggleFresh && wToggleFresh.getAttribute('aria-checked') === 'false' && webToggleFresh.getAttribute('aria-checked') === 'true')
+    fire(wToggleFresh, 'click', { target: wToggleFresh, currentTarget: wToggleFresh }); await sleep(15)
+    const webToggleFresh2 = sideEl().querySelector('[data-aw-ctx-toggle="webSearch"]')
+    fire(webToggleFresh2, 'click', { target: webToggleFresh2, currentTarget: webToggleFresh2 }); await sleep(15)
+    check('C2：草稿里切换开关只改本地草稿（写作正文开 / 网页搜索关），不 PATCH',
+      client.assistantV2State.freshContext && client.assistantV2State.freshContext.writing === true && client.assistantV2State.freshContext.webSearch === false
+        && sideEl().querySelector('[data-aw-ctx-toggle="writing"]').getAttribute('aria-checked') === 'true'
+        && sideEl().querySelector('[data-aw-ctx-toggle="webSearch"]').getAttribute('aria-checked') === 'false'
+        && !calls.slice(beforeFreshCalls).some(c => c.method === 'PATCH'))
+    const inputFresh = sideEl().querySelector('[data-aw-input]')
     inputFresh.value = '全新的问题'; fire(inputFresh, 'input', { target: inputFresh, currentTarget: inputFresh }); await sleep(5)
-    const sendFresh = freshSide.querySelector('[data-aw-send]')
+    const sendFresh = sideEl().querySelector('[data-aw-send]')
     fire(sendFresh, 'click', { target: sendFresh, currentTarget: sendFresh }); await sleep(150)
     const sessFresh = calls.slice(beforeFreshCalls).find(c => c.method === 'POST' && c.path === '/projects/p1/assistant/sessions')
     const chatFresh = calls.slice(beforeFreshCalls).find(c => c.method === 'POST' && c.path === '/projects/p1/assistant/chat')
-    check('C2：新对话草稿首次发送才创建会话（继承旧会话来源 / 开关 / 当前对象），/assistant/chat 历史只有本轮提问，不夹带旧对话',
+    check('C2：新对话草稿首次发送才创建会话，按草稿里选好的来源 / 开关 / 当前对象落库；/assistant/chat 历史只有本轮提问，不夹带旧对话',
       !!sessFresh && !!chatFresh && chatFresh.body && Array.isArray(chatFresh.body.messages)
+        && sessFresh.body.scope && Array.isArray(sessFresh.body.scope.items) && sessFresh.body.scope.items.length === 1 && sessFresh.body.scope.items[0].id === noteIdC
+        && sessFresh.body.context && sessFresh.body.context.writing === true && sessFresh.body.context.webSearch === false
         && chatFresh.body.messages.length === 1 && chatFresh.body.messages[0].content === '全新的问题'
         && chatFresh.body.context && Array.isArray(chatFresh.body.context.sources) && chatFresh.body.context.sources[0] === noteIdC
-        && chatFresh.body.context.writing === false && chatFresh.body.context.webSearch === true
+        && chatFresh.body.context.writing === true && chatFresh.body.context.webSearch === false
         && chatFresh.body.context.attachments && chatFresh.body.context.attachments.length === 1 && chatFresh.body.context.attachments[0].excerpt === '换一段新问题'
         && sessFresh.body.object && sessFresh.body.object.kind === 'chapter' && sessFresh.body.object.targetId === chapterIdC
         && client.assistantV2State.freshDraft === false && !!client.assistantV2ActiveSession() && client.assistantV2ActiveSession().id !== 's_old_side',
-      { body: chatFresh && chatFresh.body && { n: chatFresh.body.messages && chatFresh.body.messages.length, ctx: chatFresh.body.context } })
+      { body: chatFresh && chatFresh.body && { n: chatFresh.body.messages && chatFresh.body.messages.length, ctx: chatFresh.body.context }, sess: sessFresh && sessFresh.body })
     await closeSideViaBtn()
 
     // 未发送就关闭侧栏：放弃新对话草稿（不建空会话、不留下「新对话」空壳），重开仍是原活动会话

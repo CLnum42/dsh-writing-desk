@@ -49,45 +49,6 @@ async function assistantDockRetryWorkspace() {
   assistantDockFocusInput()
 }
 
-/** 侧栏上下文行：写作上下文下拉 + 一键「用当前」（无活动会话时只改本地选择，不提前建空会话）。 */
-function assistantDockContextBar(session, object) {
-  const objectOptions = assistantV2ObjectOptions()
-  const objectSel = h('select', {
-    class: 'wd-aw-select wd-aw-object-select', 'aria-label': tr('awsp.thisTurnSObject2'), title: tr('awsp.thisTurnSObjectWriting'),
-    dataset: { awObjectSelect: '1' },
-    disabled: !!assistantV2State.busy,
-    onChange: e => {
-      const picked = objectOptions.find(o => o.value === e.currentTarget.value)
-      if (!picked) return
-      assistantV2State.object = picked.object
-      assistantV2State.notice = ''
-      render()
-      if (session && typeof assistantV2PatchSessionObject === 'function') assistantV2PatchSessionObject(picked.object)
-    },
-  })
-  for (const o of objectOptions) objectSel.appendChild(h('option', { value: o.value }, o.label))
-  objectSel.value = assistantV2ObjectValue(object)
-  const defObj = assistantV2DefaultObject()
-  const followBtn = defObj && assistantV2ObjectValue(defObj) !== assistantV2ObjectValue(object)
-    ? h('button', {
-        class: 'wd-iconbtn wd-aw-object-follow', type: 'button', dataset: { awObjectFollow: '1' },
-        title: tr('awsp.useCurrentObjectDefaultTitle', { label: assistantV2ObjectLabel(defObj) }),
-        'aria-label': tr('awsp.useCurrentSetThisTurn'),
-        onClick: () => {
-          assistantV2State.object = defObj
-          assistantV2State.notice = ''
-          render()
-          if (session && typeof assistantV2PatchSessionObject === 'function') assistantV2PatchSessionObject(defObj)
-        },
-      }, ic('check', 13))
-    : null
-  return h('div', { class: 'wd-aw-object-bar wd-aw-side-ctx', dataset: { awDockCtx: '1' } },
-    h('span', { class: 'wd-aw-kicker' }, tr('awsp.writing')),
-    objectSel,
-    followBtn,
-  )
-}
-
 /** 侧栏消息区：空态 / 消息 / 成果卡 / 流式占位（点引用卡片仍在侧栏就地打开卡片栈）。 */
 function assistantDockMessageArea(session, ws) {
   const st = assistantV2State
@@ -136,7 +97,7 @@ function assistantDockMessageArea(session, ws) {
   return list
 }
 
-/** 侧栏主体（停靠 / 覆盖层共用）：头（标题 / 对话历史入口 / 新对话 / 全屏展开 / 关闭）+ 上下文 + 消息 + 输入。 */
+/** 侧栏主体（停靠 / 覆盖层共用）：头（标题 / 对话历史入口 / 新对话 / 全屏展开 / 关闭）+ 消息 + 输入。 */
 function assistantDockSideSheetNode() {
   const st = assistantV2State
   const ws = st.workspace
@@ -186,14 +147,15 @@ function assistantDockSideSheetNode() {
       h('div', { class: 'wd-aw-empty-s' }, tr('awsp.resultCardWillAppearHere')),
     ))
   } else {
-    body.push(assistantDockContextBar(session, object))
     if (st.busy && st.busy !== 'send' && st.busy !== 'session') {
       body.push(h('div', { class: 'wd-aw-busy', role: 'status' }, ic('refresh', 12), assistantV2BusyText()))
     }
     body.push(assistantDockMessageArea(session, ws))
     if (st.notice) body.push(h('div', { class: 'wd-aw-notice' }, st.notice))
     if (st.error) body.push(h('div', { class: 'wd-aw-error' }, st.error))
-    const composer = assistantStudioComposer(session, object)
+    // 新对话草稿用虚拟会话渲染输入区：一开始就能点来源与两个开关，改动先留在草稿里，首次发送才随建会话写入
+    const uiSession = session || (typeof assistantV2DraftSession === 'function' ? assistantV2DraftSession() : null)
+    const composer = assistantStudioComposer(uiSession, object)
     composer.classList.add('wd-aw-side-composer')
     body.push(composer)
   }

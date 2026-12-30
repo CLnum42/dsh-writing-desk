@@ -324,13 +324,14 @@ const tick = () => new Promise(r => setTimeout(r, 0))
   let collectDeferred = null
   const sendSrc = `${read('19z1-ai-workspace.js')}\nreturn { assistantV2Send }`
   const q = new Function(
-    'S', 'assistantV2State', 'toast', 'render', 'requireModel', 'assistantV2CurrentObject', 'assistantV2ActiveSession',
+    'S', 'assistantV2State', 'toast', 'render', 'requireModel', 'assistantV2DefaultObject', 'assistantV2CurrentObject', 'assistantV2ActiveSession',
     'assistantSessionContextOptions', 'assistantScopeSourceItems', 'assistantWritingContextItems', 'postAssistantMessageRequest',
     'fetchAssistantWorkspaceRequest', 'assistantV2EnsureServerSession', 'assistantV2ChatPayload', 'assistantV2CollectChatStream',
     'assistantV2ResearchPoints', 'createAssistantArtifactRequest', 'tr',
     sendSrc,
   )(
     S, assistantV2State, () => {}, () => {}, () => true,
+    () => ({ kind: 'chapter', targetId: 'c1' }),
     () => ({ kind: 'chapter', targetId: 'c1' }),
     () => assistantV2State.workspace.sessions[0],
     () => ({ writing: false, webSearch: false }),

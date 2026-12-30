@@ -84,7 +84,7 @@
       assistantV2State.controller = null
       assistantV2State.runToken = null
       assistantV2State.open = false
-      assistantV2State.freshDraft = false
+      assistantV2State.freshDraft = false; if (typeof assistantV2ResetFreshEdits === 'function') assistantV2ResetFreshEdits()
       S.ui.assistantFull = false
       assistantV2State.projectId = ''
       assistantV2State.workspace = null
@@ -351,6 +351,7 @@
       if (assistantV2State.freshDraft) {
         // 关闭侧栏即放弃未发送的新对话草稿，回到原来的活动会话（不留下「新对话」空壳）
         assistantV2State.freshDraft = false
+        if (typeof assistantV2ResetFreshEdits === 'function') assistantV2ResetFreshEdits()
         assistantV2State.draft = ''
         assistantV2State.object = null
         assistantV2State.error = ''
@@ -389,6 +390,7 @@
         if (!S.data.project || S.data.project.id !== pid) return
         assistantV2State.workspace = r.workspace
         assistantV2State.freshDraft = false
+        if (typeof assistantV2ResetFreshEdits === 'function') assistantV2ResetFreshEdits()
         assistantV2State.draft = ''
         assistantV2State.object = null
         // 切 / 新建会话后落到最新一条（1e9 = 「到底」，由 assistantV2SetScrollTop 夹到真实高度）
@@ -425,6 +427,7 @@
         if (!assistantV2State.freshDraft) return
         // 从新对话草稿回到服务端当前会话：active 未变，不需要 PATCH，只恢复本地视图状态
         assistantV2State.freshDraft = false
+        if (typeof assistantV2ResetFreshEdits === 'function') assistantV2ResetFreshEdits()
         assistantV2State.draft = ''
         assistantV2State.object = null
         assistantV2State.error = ''

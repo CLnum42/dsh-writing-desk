@@ -171,14 +171,15 @@
         ))
         return col
       }
-      col.appendChild(assistantStudioCenterHead(session, object))
+      const uiSession = session || (typeof assistantV2DraftSession === 'function' ? assistantV2DraftSession() : null)
+      col.appendChild(assistantStudioCenterHead(uiSession, object))
       if (st.busy && st.busy !== 'send' && st.busy !== 'session') {
         col.appendChild(h('div', { class: 'wd-aw-busy', role: 'status' }, ic('refresh', 12), assistantV2BusyText()))
       }
       col.appendChild(assistantStudioMessageList(session, ws))
       if (st.notice) col.appendChild(h('div', { class: 'wd-aw-notice' }, st.notice))
       if (st.error) col.appendChild(h('div', { class: 'wd-aw-error' }, st.error))
-      col.appendChild(assistantStudioComposer(session, object))
+      col.appendChild(assistantStudioComposer(uiSession, object))
       return col
     }
 

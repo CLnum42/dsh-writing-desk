@@ -10,7 +10,7 @@ const ASSISTANT_MEMORY_KIND_KEYS = {
       if (st.busy) return
       const text = String(st.draft || '').trim()
       if (!text) { toast(tr('awsp.typeYourQuestionFirst'), 'warn'); return }
-      const object = assistantV2CurrentObject()
+      const object = !S.ui.assistantFull ? assistantV2DefaultObject() : assistantV2CurrentObject()
       if (!object) { toast(tr('awsp.noObjectSelectedYetChoose'), 'warn'); return }
       const pid = S.data.project.id
       const usedModel = S.ui.model ? { provider: S.ui.model.provider, model: S.ui.model.model } : null
@@ -31,7 +31,8 @@ const ASSISTANT_MEMORY_KIND_KEYS = {
       const historySession = session
       // 没有活动会话时首次发送会懒建会话并继承上一会话的来源 / 开关；先按将被继承的上下文做材料预检，避免无模型时白建会话。
       const hasAnySessions = st.workspace && Array.isArray(st.workspace.sessions) && st.workspace.sessions.length > 0
-      const prevPreview = session || (hasAnySessions
+      const draftPreview = st.freshDraft && typeof assistantV2DraftSession === 'function' ? assistantV2DraftSession() : null
+      const prevPreview = session || draftPreview || (hasAnySessions
         ? (st.workspace.sessions.find(s => s && s.id === st.workspace.activeSessionId) || st.workspace.sessions[st.workspace.sessions.length - 1] || null)
         : null)
       const previewCo = assistantSessionContextOptions(prevPreview)

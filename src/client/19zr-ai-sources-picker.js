@@ -67,6 +67,7 @@
     }
 
     function assistantSourceLiveSession(session) {
+      if (session && session.__draft) return typeof assistantV2DraftSession === 'function' ? assistantV2DraftSession() : null
       const ws = assistantV2State && assistantV2State.workspace
       const list = ws && Array.isArray(ws.sessions) ? ws.sessions : []
       const id = session && session.id != null ? String(session.id) : ''
@@ -90,6 +91,9 @@
         return next
       })
       const keys = new Set(picks.map(c => 'note|' + String(c.id || c.sourceId)))
+      const applyNext = (next, undoLabel) => (s.__draft
+        ? Promise.resolve(typeof assistantV2DraftScopeCommit === 'function' ? assistantV2DraftScopeCommit(next) : false)
+        : assistantScopePatch(s, next, { undoLabel }))
       let added = 0
       let skipped = 0
       if (wantOn) {
@@ -107,14 +111,14 @@
           if (skipped) toast(tr('aiSrc.atMostSourcesExtraItems', { ASSISTANT_SCOPE_LIMIT: (ASSISTANT_SCOPE_LIMIT) }), 'warn')
           return false
         }
-        const ok = await assistantScopePatch(s, { v: 1, bounded: true, items: arr }, { undoLabel: tr('aiSrc.addSources', { added: (added) }) })
+        const ok = await applyNext({ v: 1, bounded: true, items: arr }, tr('aiSrc.addSources', { added: (added) }))
         if (ok && skipped) toast(tr('aiSrc.atMostSourcesMoreWere', { ASSISTANT_SCOPE_LIMIT: (ASSISTANT_SCOPE_LIMIT), skipped: (skipped) }), 'warn')
         return ok
       }
       const before = arr.length
       arr = arr.filter(it => !keys.has('note|' + it.id))
       if (arr.length === before) return false
-      return assistantScopePatch(s, arr.length ? { v: 1, bounded: true, items: arr } : null, { undoLabel: tr('aiSrc.removeSources', { n: (before - arr.length) }) })
+      return applyNext(arr.length ? { v: 1, bounded: true, items: arr } : null, tr('aiSrc.removeSources', { n: (before - arr.length) }))
     }
 
     /** 来源勾选串行队列：右栏和浮层共用，快速连续点选不会因为 busy 丢点击。 */
@@ -184,7 +188,9 @@
       let foot = null
       let el = null
 
+      const isDraft = !!session.__draft
       const liveSession = () => {
+        if (isDraft) return assistantV2State.freshDraft && typeof assistantV2DraftSession === 'function' ? assistantV2DraftSession() : null
         const ws = assistantV2State && assistantV2State.workspace
         const list = ws && Array.isArray(ws.sessions) ? ws.sessions : []
         return list.find(s => s && String(s.id) === sid) || null
