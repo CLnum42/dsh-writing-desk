@@ -43,7 +43,7 @@
     function assistantStudioMessageList(session, ws) {
       const st = assistantV2State
       const list = h('div', { class: 'wd-aw-list wd-aw-st-list', dataset: { awList: '1' } })
-      const msgs = Array.isArray(session.messages) ? session.messages : []
+      const msgs = session && Array.isArray(session.messages) ? session.messages : []
       if (!msgs.length) {
         list.appendChild(h('div', { class: 'wd-aw-empty wd-aw-st-empty' },
           h('div', { class: 'wd-aw-empty-t' }, tr('awsp.startThisStepSMaterials')),
@@ -57,7 +57,7 @@
         const ownRefs = m && m.role === 'assistant' && Array.isArray(m.refs) && m.refs.length ? m.refs : turnRefs
         list.appendChild(assistantV2RenderMessage(m, ownRefs))
       }
-      const arts = (ws.artifacts || []).filter(a => a.sessionId === session.id).sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')))
+      const arts = (session && ws.artifacts || []).filter(a => a.sessionId === session.id).sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')))
       if (arts.length) {
         list.appendChild(h('div', { class: 'wd-aw-section-title' }, tr('awsp.artifactFallback'), h('span', null, (tr('awsp.message', { v: (arts.length) })))))
         for (const a of arts) list.appendChild(assistantV2ArtifactCard(a))
@@ -154,7 +154,7 @@
             : h('div', { class: 'wd-aw-state' }, tr('awsp.assistantWorkspaceIsNotLoaded'))))
         return col
       }
-      if (!session) {
+      if (!session && !st.freshDraft) {
         if (st.busy) {
           col.appendChild(h('div', { class: 'wd-aw-state wd-aw-state-empty', dataset: { awBusyFirst: '1' } },
             h('div', { class: 'wd-aw-empty-t', role: 'status' }, assistantV2BusyText() || tr('awsp.assistantIsWorking')),

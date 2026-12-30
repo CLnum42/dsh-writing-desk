@@ -278,6 +278,9 @@
       const latest = assistantV2RefMessage(session)
       if (!latest) return null
       const refs = Array.isArray(latest.refs) ? latest.refs : []
+      const pins = assistantV2PinList(session)
+      // 本轮没有读取参考、也没有钉住参考时不显示贴顶行（新对话默认不读来源，不再弹出「未命中 · 0 条」的旧检索文案）
+      if (!refs.length && !pins.length) return null
       const included = refs.filter(r => r && r.included === true)
       const omitted = refs.length - included.length
       const chars = included.reduce((n, r) => n + (Number(r.chars) || 0), 0)
@@ -287,7 +290,7 @@
         ? tr('awsp.readRefsSummaryBase', { n: included.length, chars })
           + (pinCount ? tr('awsp.readRefsPinnedSuffix', { n: pinCount }) : '')
           + (omitted ? tr('awsp.readRefsOmittedSuffix', { n: omitted }) : '')
-        : tr('awsp.noHitsThisTimeItems')
+        : tr('awsp.pinnedRefsSummary', { n: pins.length })
       const row = h('div', { class: 'wd-aw-refrow' + (expanded ? ' is-open' : ''), dataset: { awRefs: '1' } },
         h('button', {
           class: 'wd-aw-refrow-toggle', type: 'button', dataset: { awRefsToggle: '1' }, 'aria-expanded': expanded ? 'true' : 'false',
@@ -312,7 +315,7 @@
           }, tr('awsp.saveTable')) : null,
         ))
       } else {
-        panel.appendChild(h('div', { class: 'wd-aw-ref-hint' }, tr('awsp.noLocalMatchesModelNot')))
+        panel.appendChild(h('div', { class: 'wd-aw-ref-hint' }, tr('awsp.noRefsReadThisTurn')))
       }
       row.appendChild(panel)
       return row

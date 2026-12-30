@@ -265,12 +265,6 @@
       return ''
     }
 
-    const ASSISTANT_V2_STEP_TASKS = {
-      inbox: ['gap', 'framework', 'reviewer-response', 'web-search'],
-      organize: ['outline', 'plan', 'gap', 'framework'],
-      draft: ['section', 'plan', 'reviewer-response'],
-      body: ['manuscript', 'reviewer-response', 'web-search'],
-    }
     const ASSISTANT_V2_STEP_SUGGESTION_KEYS = {
       inbox: ['awsp.sugInbox1', 'awsp.sugInbox2'],
       organize: ['awsp.sugOrganize1', 'awsp.sugOrganize2'],
@@ -285,52 +279,6 @@
         refFulltext: tr('awsp.readKindRefFulltext'), fileChunk: tr('awsp.readKindFileChunk'),
       }
       return map[t] || t || tr('awsp.readKindMaterial')
-    }
-
-    /** 全部任务清单（按当前步骤排序，主任务 = 步骤顺序里可用的前两项）。 */
-    function assistantV2TaskList(object) {
-      const busy = !!assistantV2State.busy
-      const cid = assistantV2ObjectChapterId(object)
-      const all = []
-      if (cid) all.push({ id: 'section', label: tr('awsp.checkThisSection'), onClick: () => assistantV2RunReport('section'), disabled: busy })
-      if (flattenOutline(S.data.outline || []).length) all.push({ id: 'outline', label: tr('awsp.checkOutline'), onClick: () => assistantV2RunReport('outline'), disabled: busy })
-      if (flattenOutline(S.data.outline || []).some(x => String(x.node.draft || '').trim())) all.push({ id: 'manuscript', label: tr('ai.aiReview'), onClick: () => assistantV2RunReport('manuscript'), disabled: busy })
-      if (cid) all.push({ id: 'plan', label: tr('awsp.aiPlan'), onClick: () => assistantV2RunPlan(), disabled: busy })
-      all.push({ id: 'reviewer-response', label: tr('awsp.artTypeResponse'), onClick: () => assistantV2OpenReviewerResponseDialog(), disabled: busy })
-      all.push({ id: 'gap', label: tr('awsp.artTypeGap'), onClick: () => assistantV2ResearchPrompt('gap'), disabled: busy })
-      all.push({ id: 'framework', label: tr('awsp.theoryComparison'), onClick: () => assistantV2ResearchPrompt('framework'), disabled: busy })
-      all.push({ id: 'web-search', label: tr('awsp.externalWebSearch'), onClick: () => assistantV2OpenWebSearchDialog(), disabled: busy })
-      const step = currentSeg()
-      const order = ASSISTANT_V2_STEP_TASKS[step] || []
-      const stepOrdered = all.filter(t => order.includes(t.id)).sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id))
-      const primaryIds = new Set(stepOrdered.slice(0, 2).map(t => t.id))
-      const ordered = [...stepOrdered, ...all.filter(t => !order.includes(t.id))]
-      return ordered.map(t => ({ ...t, primary: primaryIds.has(t.id) }))
-    }
-
-    /** 任务收进输入框左下的「✦ 任务 ▾」按钮：点开是浮层菜单，主任务在前（不再常驻占一整行）。 */
-    function assistantV2TaskMenuButton(session, object) {
-      if (!session) return null
-      const tasks = assistantV2TaskList(object)
-      if (!tasks.length) return null
-      const open = !!assistantV2State.taskMenuOpen
-      const wrap = h('div', { class: 'wd-aw-taskmenu-wrap' },
-        h('button', {
-          class: 'wd-aw-tasktoggle' + (open ? ' is-open' : ''), type: 'button', dataset: { awTaskToggle: '1' },
-          'aria-haspopup': 'menu', 'aria-expanded': open ? 'true' : 'false', title: tr('awsp.assistantTasksThisStep'),
-          onClick: () => { assistantV2State.taskMenuOpen = !assistantV2State.taskMenuOpen; render() },
-        }, ic('spark', 12), h('span', null, tr('awsp.task')), h('span', { class: 'wd-aw-caret', 'aria-hidden': 'true' }, '▾')),
-      )
-      if (open) {
-        wrap.appendChild(h('div', { class: 'wd-aw-taskmenu', role: 'menu', 'aria-label': tr('awsp.assistantTasksThisStep'), dataset: { awTasks: '1' } },
-          ...tasks.map(t => h('button', {
-            class: 'wd-aw-task' + (t.primary ? ' is-primary' : ''), type: 'button', role: 'menuitem',
-            dataset: { awTask: t.id }, disabled: t.disabled,
-            onClick: () => { assistantV2State.taskMenuOpen = false; t.onClick() },
-          }, t.label)),
-        ))
-      }
-      return wrap
     }
 
     /** 空会话时的步骤化提问示例：点一下填入输入框，可再编辑。 */

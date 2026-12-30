@@ -84,6 +84,7 @@
       assistantV2State.controller = null
       assistantV2State.runToken = null
       assistantV2State.open = false
+      assistantV2State.freshDraft = false
       S.ui.assistantFull = false
       assistantV2State.projectId = ''
       assistantV2State.workspace = null
@@ -99,7 +100,6 @@
       assistantV2State.paintFrame = 0
       assistantV2State.traceFrame = 0
       assistantV2State.refsOpen = false
-      assistantV2State.taskMenuOpen = false
       assistantV2State.expandedArtifactId = ''
       assistantV2State.notice = ''
       assistantV2State.lastReceipt = null
@@ -245,6 +245,7 @@
     }
 
     function assistantV2ActiveSession() {
+      if (assistantV2State.freshDraft) return null
       const ws = assistantV2State.workspace
       if (!ws || !Array.isArray(ws.sessions)) return null
       return ws.sessions.find(s => s.id === ws.activeSessionId) || null
@@ -347,6 +348,21 @@
       if (typeof assistantPickerClose === 'function') assistantPickerClose()
       if (typeof assistantSourceClose === 'function') assistantSourceClose()
       assistantV2State.open = false
+      if (assistantV2State.freshDraft) {
+        // 关闭侧栏即放弃未发送的新对话草稿，回到原来的活动会话（不留下「新对话」空壳）
+        assistantV2State.freshDraft = false
+        assistantV2State.draft = ''
+        assistantV2State.object = null
+        assistantV2State.error = ''
+        assistantV2State.notice = ''
+        assistantV2State.expandedArtifactId = ''
+        assistantV2State.lastReceipt = null
+        assistantV2State.scopePreview = null
+        assistantV2State.refsOpen = false
+        S.ui.awStudio.cardStack = []
+        S.ui.awStudio.cardRestore = null
+        S.ui.awStudio.receiptMsgId = ''
+      }
       assistantV2State.cardStack = []
       assistantV2State.cardOrigin = ''
       assistantV2State.cardTriggerEl = null
@@ -372,6 +388,7 @@
         const r = await requestFn(pid)
         if (!S.data.project || S.data.project.id !== pid) return
         assistantV2State.workspace = r.workspace
+        assistantV2State.freshDraft = false
         assistantV2State.draft = ''
         assistantV2State.object = null
         // 切 / 新建会话后落到最新一条（1e9 = 「到底」，由 assistantV2SetScrollTop 夹到真实高度）
@@ -390,7 +407,7 @@
     }
 
     async function assistantV2NewSession() {
-      const prev = assistantV2ActiveSession()
+      const prev = assistantV2InheritPrevSession()
       const inherited = typeof assistantInheritedSessionContext === 'function' ? assistantInheritedSessionContext(prev) : null
       return assistantV2SessionTransition(
         pid => createAssistantSessionRequest(pid, {
@@ -403,7 +420,28 @@
 
     async function assistantV2SetActiveSession(sid) {
       if (!sid) return
-      if (assistantV2State.workspace && assistantV2State.workspace.activeSessionId === sid) return
+      const ws = assistantV2State.workspace
+      if (ws && ws.activeSessionId === sid) {
+        if (!assistantV2State.freshDraft) return
+        // 从新对话草稿回到服务端当前会话：active 未变，不需要 PATCH，只恢复本地视图状态
+        assistantV2State.freshDraft = false
+        assistantV2State.draft = ''
+        assistantV2State.object = null
+        assistantV2State.error = ''
+        assistantV2State.notice = ''
+        assistantV2State.expandedArtifactId = ''
+        assistantV2State.lastReceipt = null
+        assistantV2State.scopePreview = null
+        assistantV2State.refsOpen = false
+        assistantV2State.scrollTop = 1e9
+        assistantV2State.liveStick = true
+        S.ui.awStudio.cardStack = []
+        S.ui.awStudio.cardRestore = null
+        S.ui.awStudio.receiptMsgId = ''
+        assistantV2EnsureObject()
+        render()
+        return
+      }
       return assistantV2SessionTransition(
         pid => updateAssistantSessionRequest(pid, sid, { active: true, baseRevision: assistantV2State.workspace.revision }),
         tr('awsp.failedSwitchAssistantChat'),
@@ -425,26 +463,6 @@
     function assistantV2SameProject(pid) {
       return !!(pid && S.data.project && S.data.project.id === pid && assistantV2State.projectId === pid)
     }
-
-    function assistantV2ApiHistory(session) {
-      return (session && Array.isArray(session.messages) ? session.messages : [])
-        .filter(m => m && (m.role === 'user' || m.role === 'assistant') && String(m.content || '').trim())
-        .slice(-8)
-        .map(m => ({ role: m.role, content: String(m.content).slice(0, 6000) }))
-    }
-
-    /** 工作区请求：新流程只带 context（已选来源 id + 写作正文 / 网页搜索开关）；旧调用传 refs 数组时仍按 references 兼容。 */
-    function assistantV2ChatPayload(object, session, text, opts) {
-      const model = S.ui.model || {}
-      const extra = Array.isArray(opts) ? { references: opts } : (opts && typeof opts === 'object' ? opts : {})
-      return {
-        mode: 'workspace', provider: model.provider, model: model.model, object,
-        references: Array.isArray(extra.references) ? extra.references : [],
-        ...(extra.context ? { context: extra.context } : {}),
-        messages: [...assistantV2ApiHistory(session), { role: 'user', content: text }],
-      }
-    }
-
 
     function assistantV2PaintLiveNow() {
       if (!rootEl) return

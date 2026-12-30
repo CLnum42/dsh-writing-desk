@@ -34,6 +34,7 @@
       if (!String(excerpt || '').trim()) { toast(tr('aiSrc.itemHasNoTextContent'), 'warn'); return }
       const pid = S.data.project.id
       if (S.ui.assistantFull) {
+        assistantV2StartFreshDraft()
         const okFull = assistantAttachmentAdd({ sourceType: kind, sourceId: id, title, locator: ASSISTANT_ENTRY_LOCATOR_MATERIAL, excerpt }, { quiet: true })
         if (okFull) toast(tr('aiSrc.addedTurnOnlyJustType', { title: (title) }))
         render()
@@ -42,6 +43,8 @@
       }
       const opened = await assistantV2OpenSide()
       if (!opened || !S.data.project || S.data.project.id !== pid || S.ui.assistantFull) return
+      // 从素材详情「就这条问助手」开启一段新对话草稿，不接进旧对话的上下文
+      assistantV2StartFreshDraft()
       const locator = kind === 'ref' ? ASSISTANT_ENTRY_LOCATOR_REF : ASSISTANT_ENTRY_LOCATOR_MATERIAL
       const ok = assistantAttachmentAdd({ sourceType: kind, sourceId: id, title, locator, excerpt }, { quiet: true })
       if (ok) toast(tr('aiSrc.addedTurnOnlyJustType', { title: (title) }))

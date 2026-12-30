@@ -121,7 +121,8 @@
       const st = assistantV2State
       if (!S.data.project || !st.workspace || st.busy) return
       const pid = S.data.project.id
-      const hadPrev = !!assistantV2ActiveSession()
+      const rawPrev = typeof assistantV2RawActiveSession === 'function' ? assistantV2RawActiveSession() : null
+      const hadPrev = !!assistantV2ActiveSession() || !!rawPrev
       await assistantV2NewSession()
       if (!assistantV2SameProject(pid)) return
       const s = assistantV2ActiveSession()
@@ -148,15 +149,23 @@
     function assistantStudioPickSession(sid) {
       const st = assistantV2State
       if (!sid || !st.workspace) return
-      if (st.workspace.activeSessionId === sid) { assistantStudioFocusInput(); return }
+      if (st.workspace.activeSessionId === sid && !st.freshDraft) {
+        if (S.ui.assistantFull) assistantStudioFocusInput()
+        else if (st.open && typeof assistantDockFocusInput === 'function') assistantDockFocusInput()
+        return
+      }
       if (st.busy) { toast(tr('awsp.assistantIsBusyWaitIt'), 'warn'); return }
       if (typeof assistantPickerClose === 'function') assistantPickerClose()
       S.ui.awStudio.cardStack = []
       S.ui.awStudio.cardRestore = null
       S.ui.awStudio.receiptMsgId = ''
       assistantV2State.attachments = []
+      assistantV2State.attachmentNotice = ''
       assistantV2State.scopePreview = null
-      assistantV2SetActiveSession(sid).then(() => { if (S.ui.assistantFull) { S.ui.awStudio.focusComposer = true; assistantStudioFocusInput() } })
+      assistantV2SetActiveSession(sid).then(() => {
+        if (S.ui.assistantFull) { S.ui.awStudio.focusComposer = true; assistantStudioFocusInput() }
+        else if (st.open && typeof assistantDockFocusInput === 'function') assistantDockFocusInput()
+      })
     }
 
     async function assistantStudioRenameSession(s) {
@@ -545,7 +554,7 @@
       const leftOn = ui.left !== false
       const rightOn = ui.right !== false
       const col = narrow ? (['left', 'center', 'right'].includes(ui.narrow) ? ui.narrow : 'center') : 'center'
-      const leftCol = assistantStudioLeft(ws, ws && ws.activeSessionId)
+      const leftCol = assistantStudioLeft(ws, st.freshDraft ? '' : (ws && ws.activeSessionId))
       const rightCol = assistantCardStudioStack().length ? assistantStudioCardColumn() : assistantStudioLedger(session)
       if (!narrow) {
         if (!leftOn) { leftCol.setAttribute('inert', ''); leftCol.setAttribute('aria-hidden', 'true') }

@@ -74,8 +74,7 @@
       if (!S.data.project || !assistantV2State.workspace) return null
       const pid = S.data.project.id
       const ws = assistantV2State.workspace
-      const sessions = Array.isArray(ws.sessions) ? ws.sessions.slice() : []
-      const prev = sessions.find(s => s && s.id === ws.activeSessionId) || sessions[sessions.length - 1] || null
+      const prev = assistantV2InheritPrevSession()
       const inherited = prev && typeof assistantInheritedSessionContext === 'function' ? assistantInheritedSessionContext(prev) : null
       const object = assistantV2CurrentObject()
       const body = {
@@ -88,6 +87,7 @@
       const r = await createAssistantSessionRequest(pid, body)
       if (!assistantV2SameProject(pid)) return null
       assistantV2State.workspace = r.workspace
+      assistantV2State.freshDraft = false
       return r.session || assistantV2ActiveSession()
     }
 

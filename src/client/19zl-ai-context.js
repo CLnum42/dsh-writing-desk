@@ -448,6 +448,7 @@
       try { if (typeof closeSelToolbar === 'function') closeSelToolbar() } catch { /* ignore */ }
       try { if (typeof hideRichSelectionBar === 'function') hideRichSelectionBar() } catch { /* ignore */ }
       if (S.ui.assistantFull) {
+        assistantV2StartFreshDraft()
         const okFull = assistantAttachmentAdd(att, { quiet: true })
         if (!okFull) toast(tr('aiSrc.selectionIsAlreadyTurnOnly'), 'warn')
         render(); assistantStudioFocusInput()
@@ -457,8 +458,10 @@
       const opened = await assistantV2OpenSide({ captureTrigger: false })
       if (!opened) return
       const st = assistantV2State
-      if (S.ui.assistantFull) { render(); assistantStudioFocusInput(); return }
+      if (S.ui.assistantFull) { assistantV2StartFreshDraft(); render(); assistantStudioFocusInput(); return }
       if (triggerEl) st.openTriggerEl = triggerEl
+      // 从写作区「问助手」开启一段新对话草稿：不把选区问题接进旧对话的上下文
+      assistantV2StartFreshDraft()
       const added = assistantAttachmentAdd(att, { quiet: true })
       if (!added) toast(tr('aiSrc.selectionIsAlreadyTurnOnly'), 'warn')
       render()

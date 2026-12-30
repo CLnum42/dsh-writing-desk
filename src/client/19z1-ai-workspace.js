@@ -419,18 +419,6 @@ const ASSISTANT_MEMORY_KIND_KEYS = {
       })
     }
 
-    /** 项目约定：折叠成对象条右侧的一枚芯片（有约定显示「约定 N」，没有显示「约定 +」）；点击开管理弹窗。 */
-    function assistantV2MemoryChip() {
-      const items = assistantV2State.memories || []
-      return h('button', {
-        class: 'wd-aw-memory-chip' + (items.length ? '' : ' is-empty'), type: 'button',
-        dataset: { awMemoryStrip: '1', awMemoryOpen: '1' },
-        title: (items.length ? tr('awsp.projectConventionsChipTitle', { n: items.length }) : tr('awsp.addProjectConvention')),
-        'aria-label': (items.length ? tr('awsp.projectConventionsChipAria', { n: items.length }) : tr('awsp.addProjectConvention')),
-        onClick: () => assistantV2OpenMemoryDialog(),
-      }, (items.length ? tr('awsp.conventionCountChip', { n: items.length }) : tr('awsp.convention')))
-    }
-
     function assistantV2OpenReviewerResponseDialog() {
       if (!S.data.project) return
       const pid = S.data.project.id

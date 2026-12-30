@@ -254,6 +254,7 @@
       closeSelToolbar()
       closeAiPopover()
       if (typeof assistantCitePopClose === 'function') assistantCitePopClose()
+      if (typeof assistantDockHistoryClose === 'function') assistantDockHistoryClose()
       const focus = captureFocus()
       const scroll = captureScroll()
       els.previewText = null

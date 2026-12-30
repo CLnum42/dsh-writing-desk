@@ -281,6 +281,7 @@
         qiSeq: 0,
         assistantV2State: {
           open: false,
+          freshDraft: false,     // 点「新对话 / 问助手」后的新对话草稿：不预建空会话，发送时才懒建
           projectId: '',
           workspace: null,
           loading: false,
@@ -299,7 +300,6 @@
           liveStick: true,
           scrollGestureAt: 0,    // 最近一次用户滚动意图（滚轮 / 触摸 / 按住滚动条 / 键盘）的时间戳；0 = 没有
           refsOpen: false,
-          taskMenuOpen: false,
           expandedArtifactId: '',
           notice: '',
           lastReceipt: null,
