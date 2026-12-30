@@ -168,9 +168,14 @@
       }
     }
 
-    /** 打开「来源」选择面板：body 挂载轻量浮层，勾选即时保存到当前会话 scope。 */
+    /** 打开「来源」选择面板：全屏助手为 body 轻量浮层；侧栏助手改为右栏内部「来源」页（与全屏右栏同源）。 */
     function assistantSourceOpen(session, opts = {}) {
       if (!session || !session.id || !S.data.project) { toast(tr('aiSrc.askQuestionStartNewChat'), 'warn'); return }
+      if (!S.ui.assistantFull && typeof assistantDockSidePageOpen === 'function') {
+        assistantSourceClose()
+        assistantDockSidePageOpen('sources')
+        return null
+      }
       if (typeof assistantPickerClose === 'function') assistantPickerClose()
       if (document.querySelector && document.querySelector('.wd-aw-sources')) {
         assistantSourceClose()
@@ -179,9 +184,6 @@
       const pid = S.data.project.id
       const sid = String(session.id)
       const anchor = opts.anchor || null
-      const sideSheet = (anchor && typeof anchor.closest === 'function' && anchor.closest('.wd-aw-side'))
-        || (!S.ui.assistantFull && document.querySelector ? document.querySelector('.wd-aw-side') : null)
-      const inSide = !!sideSheet
       let qv = ''
       let onlySel = false
       let openSet = new Set()
@@ -295,11 +297,10 @@
       bar = h('div', { class: 'wd-aw-src-bar', dataset: { awSourceBar: '1' } })
       body = h('div', { class: 'wd-aw-src-body', dataset: { awSourceBody: '1' } })
       foot = h('div', { class: 'wd-aw-src-foot', dataset: { awSourceFoot: '1' } })
-      const overlayForm = typeof assistantDockSideOverlay === 'function' ? assistantDockSideOverlay() : false
       el = h('div', {
-        class: 'wd-aw-sources' + (inSide ? ' is-in-side' + (overlayForm ? ' is-sheet-cover' : ' is-pane-cover') : ''),
+        class: 'wd-aw-sources',
         role: 'dialog', 'aria-modal': 'false', 'aria-label': tr('awsp.sourceFallback'),
-        dataset: { awSources: '1', awSourceSession: sid, ...(inSide ? { awSourceInSide: '1' } : {}) },
+        dataset: { awSources: '1', awSourceSession: sid },
       },
       h('div', { class: 'wd-aw-src-head' },
         h('div', { class: 'wd-aw-src-top' },
@@ -311,8 +312,6 @@
           }, ic('close', 12))),
         searchIn),
       bar, body, foot)
-      if (inSide) el.__wdSourceSheet = sideSheet
-
       function onKey(e) {
         if (closed) return
         if (e && e.key === 'Escape') {
@@ -351,10 +350,9 @@
     /** 外部改了会话范围后，同步重画已打开的来源面板。 */
     function assistantSourceRepaint() {
       if (typeof document === 'undefined' || !document.querySelectorAll) return
-      const nodes = document.querySelectorAll('.wd-aw-sources')
+      const nodes = document.querySelectorAll('.wd-aw-sources, .wd-aw-side-sources')
       for (const el of nodes) {
         try {
-          if (String(el.className || '').indexOf('is-in-side') >= 0) assistantSourcePosition(el)
           if (typeof el.__wdSourcePaint === 'function') el.__wdSourcePaint()
         } catch { /* ignore */ }
       }
@@ -362,21 +360,6 @@
 
     function assistantSourcePosition(el, anchor) {
       if (!el || !el.style) return
-      if (String(el.className || '').indexOf('is-in-side') >= 0) {
-        const sheet = (document.querySelector && document.querySelector('.wd-aw-side')) || el.__wdSourceSheet || null
-        const r = sheet && typeof sheet.getBoundingClientRect === 'function' ? sheet.getBoundingClientRect() : null
-        if (r && r.width > 0 && r.height > 0) {
-          el.style.position = 'fixed'
-          el.style.left = Math.round(r.left) + 'px'
-          el.style.top = Math.round(r.top) + 'px'
-          el.style.width = Math.round(r.width) + 'px'
-          el.style.height = Math.round(r.height) + 'px'
-          el.style.maxWidth = 'none'
-          el.style.maxHeight = 'none'
-          el.style.zIndex = String(WD_Z.aiInner)
-          return
-        }
-      }
       if (typeof assistantPickerPosition === 'function') { assistantPickerPosition(el, anchor); return }
       el.style.position = 'fixed'
       el.style.left = '24px'

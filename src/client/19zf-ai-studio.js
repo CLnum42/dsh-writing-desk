@@ -50,7 +50,7 @@
       // 进入全屏是新的阅读现场：清掉上一轮的卡片栈与按轮回执选择（会话本身不变）
       S.ui.awStudio.cardStack = []
       S.ui.awStudio.cardRestore = null
-      S.ui.awStudio.receiptMsgId = ''
+      S.ui.awStudio.receiptMsgId = ''; S.ui.awStudio.sidePage = ''
       assistantV2State.cardStack = []
       assistantV2State.cardOrigin = ''
       // 每次进入助手工作区都从最新一条看起（1e9 = 「到底」，由 assistantV2SetScrollTop 夹到真实高度）
@@ -90,7 +90,7 @@
       S.ui.awStudio.focusComposer = false
       S.ui.awStudio.cardStack = []
       S.ui.awStudio.cardRestore = null
-      S.ui.awStudio.receiptMsgId = ''
+      S.ui.awStudio.receiptMsgId = ''; S.ui.awStudio.sidePage = ''
       const restoreDock = toDock && assistantV2Enabled() && !!S.data.project
       if (restoreDock) assistantV2State.open = true
       if (opts && opts.skipRender) {
@@ -268,7 +268,8 @@
     }
 
     /** 左侧对话列表的一行：标题（可带星标图标）+ 最近内容预览与条数 + 悬停「⋯」菜单（重命名 / 删除）。 */
-    function assistantStudioSessionRow(s, active) {
+    function assistantStudioSessionRow(s, active, opts = {}) {
+      const onPick = typeof opts.onPick === 'function' ? opts.onPick : assistantStudioPickSession
       const count = Array.isArray(s.messages) ? s.messages.length : 0
       const timeLabel = assistantStudioDateLabel(s.updatedAt)
       const titleText = String(s.title || tr('lib.material.newChat'))
@@ -290,7 +291,7 @@
         h('button', {
           class: 'wd-aw-st-sess-main', type: 'button', dataset: { awSess: s.id },
           'aria-current': active ? 'true' : 'false', title: fullTitle,
-          onClick: () => assistantStudioPickSession(s.id),
+          onClick: () => onPick(s.id),
         },
           h('div', { class: 'wd-aw-st-sess-headline' },
             s.pinned ? h('span', { class: 'wd-aw-st-pin', title: tr('board.starred'), 'aria-hidden': 'true' }, ic('pin', 11)) : null,

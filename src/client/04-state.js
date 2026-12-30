@@ -89,9 +89,9 @@
           leftW: 256,             // 三栏工作台：左栏（对话列表）宽度（可拖到窗口一半，做双栏对照）
           rightW: 332,            // 三栏工作台：右栏（来源列表）宽度（同上）
           narrow: 'center',       // 窄窗（<980）只显示一栏：'left' | 'center' | 'right'
-          sourceQuery: '',        // 右栏来源列表：本地搜索词（含笔记全文）
-          sourceExpanded: {},     // 右栏来源列表：已展开的笔记分组（按所属文献 / 原文件；默认折叠）
-          sourceOnlySelected: false, // 右栏来源列表：只看已选笔记
+          sidePage: '', sideHistoryQuery: '', sideSourceQuery: '', // 侧栏右栏内部页面（'' 对话 | history 对话历史 | sources 来源选择）与历史 / 来源页搜索词
+          sideSourceExpanded: {}, sideSourceOnlySelected: false, // 侧栏来源页：已展开分组 / 只看已选（与全屏右栏分开记忆）
+          sourceQuery: '', sourceExpanded: {}, sourceOnlySelected: false, // 全屏右栏来源列表：搜索词（含笔记全文）/ 已展开分组 / 只看已选
           sourceQueue: null,      // 来源勾选串行保存队列（Promise，内部）
           focusComposer: false,   // 下一次渲染后把焦点交给中栏输入框（打开 / 新建 / 切换会话时）
           digestType: 'keypoints', // P2 素材整理类型（keypoints / group / argument / duplicate / outline）

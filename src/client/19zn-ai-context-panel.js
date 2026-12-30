@@ -17,18 +17,32 @@
       return nodes
     }
 
-    /** 全屏工作台右栏：极简「来源」列表（只列研究笔记；勾选 = 助手可读，未勾选 = 不读）。 */
-    function assistantStudioLedger(session) {
+    /** 来源「极简列表」主体：全屏右栏与侧栏右栏来源页共用同一套分组 / 搜索 / 折叠 / 勾选组件。
+     *  opts.side=true 时渲染为侧栏右栏内部页面（带返回按钮与底部「完成」），状态与全屏右栏分开记忆。 */
+    function assistantStudioLedger(session, opts = {}) {
+      const side = !!opts.side
+      const onBack = typeof opts.onBack === 'function' ? opts.onBack : null
       const ui = S.ui.awStudio
-      if (!ui.sourceExpanded || typeof ui.sourceExpanded !== 'object') ui.sourceExpanded = {}
-      if (typeof ui.sourceOnlySelected !== 'boolean') ui.sourceOnlySelected = false
-      if (typeof ui.sourceQuery !== 'string') ui.sourceQuery = ''
-      const expanded = ui.sourceExpanded
-      let query = ui.sourceQuery
+      if (side) {
+        if (!ui.sideSourceExpanded || typeof ui.sideSourceExpanded !== 'object') ui.sideSourceExpanded = {}
+        if (typeof ui.sideSourceOnlySelected !== 'boolean') ui.sideSourceOnlySelected = false
+        if (typeof ui.sideSourceQuery !== 'string') ui.sideSourceQuery = ''
+      } else {
+        if (!ui.sourceExpanded || typeof ui.sourceExpanded !== 'object') ui.sourceExpanded = {}
+        if (typeof ui.sourceOnlySelected !== 'boolean') ui.sourceOnlySelected = false
+        if (typeof ui.sourceQuery !== 'string') ui.sourceQuery = ''
+      }
+      const expanded = side ? ui.sideSourceExpanded : ui.sourceExpanded
+      const readQuery = () => side ? ui.sideSourceQuery : ui.sourceQuery
+      const writeQuery = v => { if (side) ui.sideSourceQuery = v; else ui.sourceQuery = v }
+      const readOnlySelected = () => side ? !!ui.sideSourceOnlySelected : !!ui.sourceOnlySelected
+      const writeOnlySelected = v => { if (side) ui.sideSourceOnlySelected = !!v; else ui.sourceOnlySelected = !!v }
+      let query = readQuery()
       let bar = null
       let body = null
       let searchIn = null
       let countEl = null
+      let footSumEl = null
 
       function toggle(items, wantOn) {
         if (!items || !items.length) return
@@ -62,7 +76,7 @@
       function paint() {
         const s = session || null
         const qv = query.trim().toLowerCase()
-        const onlySel = !!ui.sourceOnlySelected
+        const onlySel = readOnlySelected()
         const info = s ? assistantSourceCount(s) : { count: 0, loc: 0, atts: 0, writing: '' }
         const selected = new Set(s ? assistantScopeSourceItems(s).map(it => 'note|' + it.id) : [])
         const curObj = s ? assistantV2CurrentObject() : null
@@ -89,10 +103,11 @@
           countEl.title = sumText
           countEl.classList.toggle('is-empty', !info.count)
         }
+        if (footSumEl) footSumEl.textContent = sumText
         const acts = [
           h('button', {
             class: 'wd-aw-src-act' + (onlySel ? ' is-on' : ''), type: 'button', dataset: { awSourceOnlySelected: '1' },
-            title: onlySel ? tr('aiSrc.showAllSources') : tr('aiSrc.showOnlyCheckedSources'), onClick: () => { ui.sourceOnlySelected = !onlySel; paint() },
+            title: onlySel ? tr('aiSrc.showAllSources') : tr('aiSrc.showOnlyCheckedSources'), onClick: () => { writeOnlySelected(!onlySel); paint() },
           }, tr('aiSrc.selectedOnly')),
         ]
         if (s && linkedNew.length) {
@@ -141,24 +156,42 @@
       }
 
       const srcSearchBar = paneSearchBar({
-        value: query, focusKey: 'filter-aw-sources', inputClass: 'wd-aw-src-search',
+        value: query, focusKey: side ? 'aw-side-source-search' : 'filter-aw-sources', inputClass: 'wd-aw-src-search',
         extraRowClass: 'wd-aw-src-searchrow',
         placeholder: tr('aiSrc.searchSourceTitlesBody'), ariaLabel: tr('aiSrc.searchSources'),
         dataset: { awSourceSearch: '1' },
-        setValue: v => { query = String(v || ''); ui.sourceQuery = query },
+        setValue: v => { query = String(v || ''); writeQuery(query) },
         onChange: () => paint(),
       })
       searchIn = srcSearchBar.input
       bar = h('div', { class: 'wd-aw-src-bar', dataset: { awSourceBar: '1' } })
       body = h('div', { class: 'wd-aw-src-body', dataset: { awSourceBody: '1' } })
       countEl = h('span', { class: 'wd-aw-st-right-count', dataset: { awSourceSum: '1' } })
+      if (side) footSumEl = h('span', { class: 'wd-aw-src-footsum', dataset: { awSourceFootSum: '1' } })
       paint()
       assistantSourceHydrateBodies((done, total) => { if (done === total || done % 4 === 0) paint() })
-      return h('aside', { class: 'wd-aw-st-right', dataset: { awCol: 'right', awSourcePane: '1' }, 'aria-label': tr('awsp.sourceFallback') },
-        h('div', { class: 'wd-aw-src-head', dataset: { awSourcePaneHead: '1' } },
-          h('div', { class: 'wd-aw-src-top', title: tr('aiSrc.sourcesOnlyIncludeMyNotes') },
-            h('span', { class: 'wd-aw-src-topt' }, tr('awsp.sourceFallback')),
-            countEl),
-          srcSearchBar.root),
-        bar, body)
+      const topTitle = tr('awsp.sourceFallback')
+      const headNode = h('div', { class: 'wd-aw-src-head', dataset: { awSourcePaneHead: '1' } },
+        h('div', { class: 'wd-aw-src-top', title: tr('aiSrc.sourcesOnlyIncludeMyNotes') },
+          side ? h('button', {
+            class: 'wd-iconbtn wd-aw-side-back', type: 'button', title: tr('awsp.sidePageBack'), 'aria-label': tr('awsp.sidePageBack'),
+            dataset: { awSidePageBack: '1' }, onClick: () => { if (onBack) onBack() },
+          }, ic('left', 14)) : null,
+          h('span', { class: 'wd-aw-src-topt' }, topTitle),
+          countEl),
+        srcSearchBar.root)
+      if (!side) {
+        return h('aside', { class: 'wd-aw-st-right', dataset: { awCol: 'right', awSourcePane: '1' }, 'aria-label': topTitle },
+          headNode, bar, body)
+      }
+      const page = h('section', { class: 'wd-aw-side-page wd-aw-side-sources', dataset: { awSidePage: 'sources', awSourcePane: '1' }, 'aria-label': topTitle },
+        h('div', { class: 'wd-aw-st-right wd-aw-side-sourcecol' }, headNode, bar, body),
+        h('div', { class: 'wd-aw-side-pagefoot' },
+          footSumEl,
+          h('button', {
+            class: 'wd-btn wd-btn-sm wd-btn-primary', type: 'button', dataset: { awSourceDone: '1' }, title: tr('aiSrc.done'),
+            onClick: () => { if (onBack) onBack() },
+          }, tr('aiSrc.done'))))
+      page.__wdSourcePaint = paint
+      return page
     }

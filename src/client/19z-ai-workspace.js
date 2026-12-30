@@ -85,7 +85,7 @@
       assistantV2State.runToken = null
       assistantV2State.open = false
       assistantV2State.freshDraft = false; if (typeof assistantV2ResetFreshEdits === 'function') assistantV2ResetFreshEdits()
-      S.ui.assistantFull = false
+      S.ui.assistantFull = false; if (S.ui.awStudio) S.ui.awStudio.sidePage = ''
       assistantV2State.projectId = ''
       assistantV2State.workspace = null
       assistantV2State.loading = false
@@ -347,7 +347,7 @@
       if (!assistantV2State.open) return
       if (typeof assistantPickerClose === 'function') assistantPickerClose()
       if (typeof assistantSourceClose === 'function') assistantSourceClose()
-      assistantV2State.open = false
+      assistantV2State.open = false; if (S.ui.awStudio) S.ui.awStudio.sidePage = ''
       if (assistantV2State.freshDraft) {
         // 关闭侧栏即放弃未发送的新对话草稿，回到原来的活动会话（不留下「新对话」空壳）
         assistantV2State.freshDraft = false
@@ -382,8 +382,8 @@
     async function assistantV2SessionTransition(requestFn, failPrefix) {
       if (assistantV2State.busy || !assistantV2State.workspace || !S.data.project) return
       const pid = S.data.project.id
-      assistantV2State.busy = 'session'
-      assistantV2State.error = ''
+      assistantV2State.busy = 'session'; assistantV2State.error = ''
+      if (S.ui.awStudio) S.ui.awStudio.sidePage = ''
       render()
       try {
         const r = await requestFn(pid)

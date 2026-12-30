@@ -64,6 +64,8 @@
      */
     function assistantV2StartFreshDraft() {
       const st = assistantV2State
+      // 从选区 / 素材「问助手」都回到对话页，不把草稿留在历史 / 来源页面后面
+      if (S.ui.awStudio) S.ui.awStudio.sidePage = ''
       const resetTransient = () => {
         st.draft = ''
         st.error = ''
@@ -77,6 +79,7 @@
         S.ui.awStudio.cardStack = []
         S.ui.awStudio.cardRestore = null
         S.ui.awStudio.receiptMsgId = ''
+        S.ui.awStudio.sidePage = ''
       }
       if (!st.workspace) {
         if (!st.freshDraft) {

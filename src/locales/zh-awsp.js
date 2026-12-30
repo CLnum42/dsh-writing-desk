@@ -429,7 +429,7 @@ export const ZH_AWSP_MESSAGES = {
   'awsp.writingCreatingVersionSnapshot': '正在写入并创建版本快照…',
   'awsp.yesterday': '昨天',
   'awsp.historyTitle': '对话历史',
-  'awsp.historySearchPlaceholder': '搜索对话标题或内容…',
+  'awsp.sidePageBack': '返回对话',
   'awsp.pinnedRefsSummary': '已钉住 {n} 条参考',
   'awsp.noRefsReadThisTurn': '本轮没有读取参考材料。',
 }

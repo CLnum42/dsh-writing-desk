@@ -429,7 +429,7 @@ export const EN_AWSP_MESSAGES = {
   'awsp.writingCreatingVersionSnapshot': 'Writing and creating version snapshot…',
   'awsp.yesterday': 'Yesterday',
   'awsp.historyTitle': 'Chat history',
-  'awsp.historySearchPlaceholder': 'Search titles or messages…',
+  'awsp.sidePageBack': 'Back to chat',
   'awsp.pinnedRefsSummary': 'Pinned references: {n}',
   'awsp.noRefsReadThisTurn': 'No reference material was read in this turn.',
 }

@@ -13,6 +13,7 @@
         try { if (typeof closeDetailDrawer === 'function') closeDetailDrawer() } catch { /* ignore */ }
         try { if (typeof closeAiDrawer === 'function' && S.transient.aiDrawer && S.transient.aiDrawer.open) closeAiDrawer() } catch { /* ignore */ }
         st.open = true
+        if (S.ui.awStudio) S.ui.awStudio.sidePage = ''
         // 与全屏一致：每次打开侧栏都从最新消息看起，不因旧滚动位置停在开头 / 隐藏最新回答
         st.scrollTop = 1e9
         st.liveStick = true

@@ -15254,48 +15254,47 @@ function cardsBeforeProjects(home) {
     check('C：侧栏「全屏展开」用对角展开图标（expand），不再复用分享 / 外链图标（与章节 / 全稿专注模式的四角取景框区分）',
       !!fullIcA && String(fullIcA.innerHTML || '').includes('M20 4l-7 7') && !String(fullIcA.innerHTML || '').includes('M14 4h6v6'))
     const histToggleA = sideA.querySelector('[data-aw-history-toggle]')
-    check('C：侧栏头部用当前会话标题 + 下拉作为对话历史入口（不再是原生下拉）',
-      !!histToggleA && textOf(histToggleA).includes('侧栏测试对话') && histToggleA.getAttribute('aria-expanded') === 'false')
-    check('C：历史浮层挂 body 时也在设计令牌作用域内（.wd-aw-history 已登记，不会透明 / 无层级）',
-      readClientFile('01a-styles.js').includes('.wd-aw-sources, .wd-aw-history'))
+    check('C：侧栏头部用当前会话标题 + 下拉作为对话历史入口（不再是原生下拉，也不是 aria 弹层入口）',
+      !!histToggleA && textOf(histToggleA).includes('侧栏测试对话') && !histToggleA.hasAttribute('aria-haspopup'))
+    const sideLayerA = host.querySelector('.wd-aw-layer.is-docked.is-pane')
+    const sideRectBeforeHist = sideEl().getBoundingClientRect()
     fire(histToggleA, 'click', { target: histToggleA, currentTarget: histToggleA }); await sleep(15)
-    const histPopA = doc.body.querySelector('.wd-aw-history')
-    check('C：点开会话标题弹出对话历史浮层（搜索 / 新对话 / 分组 / 会话行 / 行操作）且侧栏保持打开',
-      !!histPopA && histToggleA.getAttribute('aria-expanded') === 'true'
-        && !!histPopA.querySelector('[data-aw-history-search]') && !!histPopA.querySelector('[data-aw-history-new]')
-        && !!histPopA.querySelector('[data-aw-history-pick="s_side"]') && !!histPopA.querySelector('[data-aw-history-more="s_side"]')
-        && !!histPopA.querySelector('[data-aw-history-row="s_side"].is-on')
-        && !!sideEl() && client.assistantV2State.open)
-    const histToggleA2 = sideEl().querySelector('[data-aw-history-toggle]')
-    fire(histToggleA2, 'click', { target: histToggleA2, currentTarget: histToggleA2 }); await sleep(10)
-    check('C：再点头部会话入口或按 Esc 收起历史浮层，不切换会话',
-      !doc.body.querySelector('.wd-aw-history') && !!sideEl() && client.assistantV2State.workspace.activeSessionId === 's_side')
+    const histPageA = sideEl() && sideEl().querySelector('[data-aw-side-page="history"]')
+    check('C：点会话标题在右栏内部切换为对话历史页（不是 body 浮层）：搜索 / 新对话 / 分组 / 会话行 / 行操作齐全，侧栏外层容器与宽度不变',
+      !!histPageA && histPageA.classList.contains('wd-aw-side-history')
+        && !!histPageA.querySelector('[data-aw-history-search]') && !!histPageA.querySelector('[data-aw-history-new]')
+        && !!histPageA.querySelector('[data-aw-sess="s_side"]') && !!histPageA.querySelector('[data-aw-sess-more="s_side"]')
+        && !!histPageA.querySelector('[data-aw-sess-row="s_side"].is-on')
+        && !doc.body.querySelector('.wd-aw-history') && !sideEl().querySelector('[data-aw-input]')
+        && !!host.querySelector('.wd-aw-layer.is-docked.is-pane')
+        && sideEl().getBoundingClientRect().width === sideRectBeforeHist.width
+        && client.assistantV2State.open && client.assistantV2State.workspace.activeSessionId === 's_side')
+    const histBackA = histPageA && histPageA.querySelector('[data-aw-side-page-back]')
+    fire(histBackA, 'click', { target: histBackA, currentTarget: histBackA }); await sleep(10)
+    check('C：历史页点返回按钮回到侧栏对话页，不切换会话、不关闭侧栏',
+      !!sideEl() && !!sideEl().querySelector('[data-aw-input]') && !sideEl().querySelector('[data-aw-side-page]')
+        && client.assistantV2State.open && client.assistantV2State.workspace.activeSessionId === 's_side')
     doc.activeElement = sideA.querySelector('[data-aw-input]')
     const inputA = sideA.querySelector('[data-aw-input]')
     inputA.value = '草稿保留'; fire(inputA, 'input', { target: inputA, currentTarget: inputA }); await sleep(5)
-    const pillA = sideA.querySelector('[data-aw-source-pill]')
+    const pillA = sideEl().querySelector('[data-aw-source-pill]')
     fire(pillA, 'click', { target: pillA, currentTarget: pillA }); await sleep(25)
-    const sideSrcPop = doc.body.querySelector('.wd-aw-sources')
-    const sideSheetA = sideEl()
-    const sideRectA = sideSheetA && sideSheetA.getBoundingClientRect ? sideSheetA.getBoundingClientRect() : null
-    check('C：侧栏来源选择框覆盖在 AI 助手右栏上（is-in-side：尺寸对齐侧栏、无独立弹窗阴影 / 圆角，不常驻第三列）',
-      !!sideSrcPop && sideSrcPop.classList.contains('is-in-side')
-        && sideSrcPop.getAttribute('data-aw-source-in-side') === '1'
-        && (sideSrcPop.classList.contains('is-pane-cover') || sideSrcPop.classList.contains('is-sheet-cover'))
-        && sideSrcPop.style.position === 'fixed'
-        && !!sideRectA && sideSrcPop.style.width === Math.round(sideRectA.width) + 'px'
-        && sideSrcPop.style.height === Math.round(sideRectA.height) + 'px'
-        && !sideA.querySelector('[data-aw-source-pane]')
-        && readClientFile('01d-styles-paper-rich.js').includes('.wd-aw-sources.is-in-side { max-width: none; max-height: none; border: 0; border-radius: 0; box-shadow: none; background: var(--wd-bg); }'),
-      { cls: sideSrcPop && sideSrcPop.className, w: sideSrcPop && sideSrcPop.style.width, h: sideSrcPop && sideSrcPop.style.height, rect: sideRectA })
-    // 真实事件顺序：document capture 的 handleShortcut 先看到来源浮层并让行，随后来源浮层自己消费 Esc（stopPropagation），
-    // 不会冒泡到 focusEscHandler 或侧栏关闭逻辑。
+    const srcPageA = sideEl() && sideEl().querySelector('[data-aw-side-page="sources"]')
+    const sideSrcPopA = doc.body.querySelector('.wd-aw-sources')
+    const sideRectA = sideEl() && sideEl().getBoundingClientRect ? sideEl().getBoundingClientRect() : null
+    check('C：侧栏来源选择改为右栏内部页面（不是 body 浮层）：与全屏右栏同一套来源列表，含返回 / 搜索 / 分组 / 完成，外层容器与宽度不变',
+      !!srcPageA && srcPageA.classList.contains('wd-aw-side-sources')
+        && !!srcPageA.querySelector('.wd-aw-st-right.wd-aw-side-sourcecol')
+        && !!srcPageA.querySelector('[data-aw-source-search]') && !!srcPageA.querySelector('[data-aw-source-all]')
+        && !!srcPageA.querySelector('[data-aw-side-page-back]') && !!srcPageA.querySelector('[data-aw-source-done]')
+        && !sideSrcPopA && !srcPageA.classList.contains('is-in-side')
+        && !srcPageA.style.position && !!sideRectA && sideEl().getBoundingClientRect().width === sideRectA.width
+        && !!host.querySelector('.wd-aw-layer.is-docked.is-pane')
+        && !readClientFile('01d-styles-paper-rich.js').includes('.wd-aw-sources.is-in-side')
+        && readClientFile('01d-styles-paper-rich.js').includes('.wd-aw-side .wd-aw-side-sourcecol'),
+      { inSide: !!srcPageA, popup: !!sideSrcPopA, cls: srcPageA && srcPageA.className })
     await client.handleShortcut(escBase()); await sleep(10)
-    check('C Esc 分层：来源浮层打开时全局快捷键让行，不关闭侧栏', !!doc.body.querySelector('.wd-aw-sources') && !!sideEl() && client.assistantV2State.open)
-    const srcKeyHandlers = (doc._listeners.keydown || []).filter(fn => fn && fn.name === 'onKey')
-    if (srcKeyHandlers.length) srcKeyHandlers[srcKeyHandlers.length - 1](escBase())
-    await sleep(15)
-    check('C Esc 分层：来源浮层消费 Esc 后只关浮层，侧栏仍保留', !doc.body.querySelector('.wd-aw-sources') && !!sideEl() && client.assistantV2State.open)
+    check('C Esc 分层：来源页打开时全局 Esc 只关来源页回到对话，不关闭侧栏', !sideEl().querySelector('[data-aw-side-page]') && !!sideEl().querySelector('[data-aw-input]') && !!sideEl() && client.assistantV2State.open)
     doc.activeElement = sideEl().querySelector('[data-aw-input]')
     await client.handleShortcut(escBase()); await sleep(70)
     check('C Esc 分层：再按 Esc 收起侧栏、清理未发送附件并把焦点还给顶栏触发按钮，草稿保留',
@@ -15304,6 +15303,16 @@ function cardsBeforeProjects(home) {
     await openSideViaTop()
     const inputA2 = sideEl() && sideEl().querySelector('[data-aw-input]')
     check('C：重新打开侧栏仍是同一会话且输入草稿不丢', !!inputA2 && inputA2.value === '草稿保留' && client.assistantV2State.workspace.activeSessionId === 's_side')
+    // 历史页按 Esc 也先回到对话，再按 Esc 才关闭侧栏
+    const histToggleEsc = sideEl().querySelector('[data-aw-history-toggle]')
+    fire(histToggleEsc, 'click', { target: histToggleEsc, currentTarget: histToggleEsc }); await sleep(10)
+    const histPageEsc = sideEl().querySelector('[data-aw-side-page="history"]')
+    const histNewEsc = histPageEsc && histPageEsc.querySelector('[data-aw-history-new]')
+    check('C：历史页包含通栏「新对话」按钮且保持侧栏输入草稿不丢', !!histPageEsc && !!histNewEsc && client.assistantV2State.draft === '草稿保留')
+    await client.handleShortcut(escBase()); await sleep(10)
+    check('C Esc 分层：历史页打开时全局 Esc 只关历史页回到对话，不关闭侧栏、不丢草稿',
+      !!sideEl() && !!sideEl().querySelector('[data-aw-input]') && !sideEl().querySelector('[data-aw-side-page]')
+        && client.assistantV2State.open && client.assistantV2State.draft === '草稿保留')
     const fullBtnA = sideEl().querySelector('[data-aw-full]')
     fire(fullBtnA, 'click', { target: fullBtnA, currentTarget: fullBtnA }); await sleep(70)
     const studioA = host.querySelector('[data-assistant-studio]')
@@ -15412,25 +15421,29 @@ function cardsBeforeProjects(home) {
     check('C2：新对话草稿一开始即可用来源 pill（默认继承上一会话来源，不再提示先发问题）',
       !!freshPill && textOf(freshPill).includes('1') && !freshSide.querySelector('[data-aw-dock-ctx]'))
     fire(freshPill, 'click', { target: freshPill, currentTarget: freshPill }); await sleep(20)
-    let srcPopFresh = doc.body.querySelector('.wd-aw-sources')
-    const draftRow = srcPopFresh && srcPopFresh.querySelector('[data-aw-source-row="note|' + noteIdC + '"]')
-    check('C2：草稿点来源 pill 直接打开来源面板（按继承来源预勾选），不弹「先发问题」', !!srcPopFresh && !!draftRow && draftRow.getAttribute('aria-checked') === 'true')
+    let srcPageFresh = sideEl() && sideEl().querySelector('[data-aw-side-page="sources"]')
+    const draftRow = srcPageFresh && srcPageFresh.querySelector('[data-aw-source-row="note|' + noteIdC + '"]')
+    check('C2：草稿点来源 pill 在右栏内部打开来源页（按继承来源预勾选，不弹 body 浮层、不提示「先发问题」）',
+      !!srcPageFresh && !doc.body.querySelector('.wd-aw-sources') && !!draftRow && draftRow.getAttribute('aria-checked') === 'true')
     fire(draftRow, 'click', { target: draftRow, currentTarget: draftRow }); await sleep(30)
-    srcPopFresh = doc.body.querySelector('.wd-aw-sources')
-    const draftRowOff = srcPopFresh && srcPopFresh.querySelector('[data-aw-source-row="note|' + noteIdC + '"]')
-    check('C2：草稿里取消来源只改本地草稿（清空成 0 个来源，不 PATCH 服务端会话）',
+    srcPageFresh = sideEl() && sideEl().querySelector('[data-aw-side-page="sources"]')
+    const draftRowOff = srcPageFresh && srcPageFresh.querySelector('[data-aw-source-row="note|' + noteIdC + '"]')
+    check('C2：草稿里取消来源只改本地草稿（清空成 0 个来源，来源页保持打开，不 PATCH 服务端会话）',
       !!draftRowOff && draftRowOff.getAttribute('aria-checked') === 'false'
         && client.assistantV2State.freshScopeSet === true && client.assistantV2State.freshScope === null
-        && textOf(sideEl().querySelector('[data-aw-source-pill]')).includes('选择来源')
+        && !!srcPageFresh && textOf(srcPageFresh.querySelector('[data-aw-source-foot-sum]')).includes('未选来源')
         && !calls.slice(beforeFreshCalls).some(c => c.method === 'PATCH'))
     fire(draftRowOff, 'click', { target: draftRowOff, currentTarget: draftRowOff }); await sleep(30)
-    srcPopFresh = doc.body.querySelector('.wd-aw-sources')
-    const draftRowOn = srcPopFresh && srcPopFresh.querySelector('[data-aw-source-row="note|' + noteIdC + '"]')
-    check('C2：草稿里重新勾选来源写回本地草稿（1 个来源），仍未 PATCH / 未建会话',
+    srcPageFresh = sideEl() && sideEl().querySelector('[data-aw-side-page="sources"]')
+    const draftRowOn = srcPageFresh && srcPageFresh.querySelector('[data-aw-source-row="note|' + noteIdC + '"]')
+    check('C2：草稿里重新勾选来源写回本地草稿（1 个来源，来源页仍保持打开），仍未 PATCH / 未建会话',
       !!draftRowOn && draftRowOn.getAttribute('aria-checked') === 'true'
-        && textOf(sideEl().querySelector('[data-aw-source-pill]')).includes('1')
+        && textOf(srcPageFresh.querySelector('[data-aw-source-foot-sum]')).includes('已选 1 个来源')
         && !calls.slice(beforeFreshCalls).some(c => c.method === 'PATCH' || (c.method === 'POST' && c.path === '/projects/p1/assistant/sessions')))
-    client.assistantSourceClose()
+    const doneFresh = srcPageFresh.querySelector('[data-aw-source-done]')
+    fire(doneFresh, 'click', { target: doneFresh, currentTarget: doneFresh }); await sleep(20)
+    check('C2：来源页点「完成」回到草稿对话页，来源 pill 同步显示 1 个来源',
+      !!sideEl() && !sideEl().querySelector('[data-aw-side-page]') && textOf(sideEl().querySelector('[data-aw-source-pill]')).includes('1'))
     // 草稿里可切换写作正文 / 网页搜索开关（只改本地草稿，不被继承值覆盖）
     const wToggleFresh = sideEl().querySelector('[data-aw-ctx-toggle="writing"]')
     const webToggleFresh = sideEl().querySelector('[data-aw-ctx-toggle="webSearch"]')
@@ -15652,36 +15665,36 @@ function cardsBeforeProjects(home) {
       !!refsRowC && textOf(refsRowC).includes('已读 1 段') && textOf(refsRowC).includes('120'))
     const htC = sideEl().querySelector('[data-aw-history-toggle]')
     fire(htC, 'click', { target: htC, currentTarget: htC }); await sleep(15)
-    let hpC = doc.body.querySelector('.wd-aw-history')
-    check('C3：历史浮层按时间分组，当前会话高亮，行内显示标题 / 预览 / 条数 / 操作按钮',
-      !!hpC && !!hpC.querySelector('.wd-aw-history-group')
-        && !!hpC.querySelector('[data-aw-history-pick="s_h1"]') && !!hpC.querySelector('[data-aw-history-row="s_h2"].is-on')
-        && textOf(hpC.querySelector('[data-aw-history-pick="s_h1"]')).includes('较早讨论')
-        && textOf(hpC.querySelector('[data-aw-history-pick="s_h2"]')).includes('本轮回答')
-        && !!hpC.querySelector('[data-aw-history-more="s_h1"]') && textOf(hpC.querySelector('[data-aw-history-count]')) === '2')
+    let hpC = sideEl() && sideEl().querySelector('[data-aw-side-page="history"]')
+    check('C3：历史页（右栏内部）按时间分组，当前会话高亮，复用全屏左栏会话行显示标题 / 预览 / 条数 / 操作按钮',
+      !!hpC && !doc.body.querySelector('.wd-aw-history') && !!hpC.querySelector('.wd-aw-st-grouphead')
+        && !!hpC.querySelector('[data-aw-sess="s_h1"]') && !!hpC.querySelector('[data-aw-sess-row="s_h2"].is-on')
+        && textOf(hpC.querySelector('[data-aw-sess="s_h1"]')).includes('较早讨论')
+        && textOf(hpC.querySelector('[data-aw-sess="s_h2"]')).includes('本轮回答')
+        && !!hpC.querySelector('[data-aw-sess-more="s_h1"]') && textOf(hpC.querySelector('[data-aw-history-count]')) === '2')
     const hsC = hpC.querySelector('[data-aw-history-search]')
     hsC.value = '较早'; fire(hsC, 'input', { target: hsC, currentTarget: hsC }); await sleep(10)
-    check('C3：历史浮层搜索按标题过滤并收起分组头',
-      !!doc.body.querySelector('.wd-aw-history [data-aw-history-pick="s_h1"]')
-        && !doc.body.querySelector('.wd-aw-history [data-aw-history-pick="s_h2"]')
-        && !doc.body.querySelector('.wd-aw-history .wd-aw-history-group'))
+    check('C3：历史页搜索按标题过滤并收起分组头（结果仍留在右栏历史页内）',
+      !!hpC.querySelector('[data-aw-sess="s_h1"]')
+        && !hpC.querySelector('[data-aw-sess="s_h2"]')
+        && !hpC.querySelector('.wd-aw-st-grouphead'))
     hsC.value = '本轮回答'; fire(hsC, 'input', { target: hsC, currentTarget: hsC }); await sleep(10)
-    check('C3：历史浮层搜索同时匹配最近消息预览',
-      !!doc.body.querySelector('.wd-aw-history [data-aw-history-pick="s_h2"]')
-        && !doc.body.querySelector('.wd-aw-history [data-aw-history-pick="s_h1"]'))
+    check('C3：历史页搜索同时匹配最近消息预览',
+      !!hpC.querySelector('[data-aw-sess="s_h2"]')
+        && !hpC.querySelector('[data-aw-sess="s_h1"]'))
     hsC.value = ''; fire(hsC, 'input', { target: hsC, currentTarget: hsC }); await sleep(10)
-    const moreH = hpC.querySelector('[data-aw-history-more="s_h1"]')
+    const moreH = hpC.querySelector('[data-aw-sess-more="s_h1"]')
     fire(moreH, 'click', { target: moreH, currentTarget: moreH }); await sleep(10)
     const hmC = doc.body.querySelector('.wd-menu')
     check('C3：历史行「⋯」菜单提供重命名 / 删除这段对话',
       !!hmC && textOf(hmC).includes('重命名') && textOf(hmC).includes('删除这段对话'))
     client.render(); await sleep(10)
-    const htC2 = sideEl().querySelector('[data-aw-history-toggle]')
-    fire(htC2, 'click', { target: htC2, currentTarget: htC2 }); await sleep(15)
-    const pickH = doc.body.querySelector('.wd-aw-history [data-aw-history-pick="s_h1"]')
+    const hpC2 = sideEl() && sideEl().querySelector('[data-aw-side-page="history"]')
+    const pickH = hpC2 && hpC2.querySelector('[data-aw-sess="s_h1"]')
+    check('C3：重绘后历史页仍留在右栏内部（不弹浮层、不自动跳回对话）', !!hpC2 && !doc.body.querySelector('.wd-aw-history'))
     fire(pickH, 'click', { target: pickH, currentTarget: pickH }); await sleep(120)
-    check('C3：点历史行切到该会话：浮层关闭、active 切到 s_h1、头部标题更新并聚焦输入框',
-      !doc.body.querySelector('.wd-aw-history') && client.assistantV2State.workspace.activeSessionId === 's_h1'
+    check('C3：点历史行切到该会话：历史页关闭回到对话页、active 切到 s_h1、头部标题更新并聚焦输入框',
+      !sideEl().querySelector('[data-aw-side-page]') && !doc.body.querySelector('.wd-aw-history') && client.assistantV2State.workspace.activeSessionId === 's_h1'
         && textOf(sideEl().querySelector('[data-aw-history-toggle]')).includes('较早讨论')
         && doc.activeElement === sideEl().querySelector('[data-aw-input]'),
       { active: client.assistantV2State.workspace && client.assistantV2State.workspace.activeSessionId,
