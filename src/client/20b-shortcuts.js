@@ -50,9 +50,10 @@
         if (typeof assistantStudioTopbarEscape === 'function') assistantStudioTopbarEscape(e)
         return
       }
-      // 助手侧栏 Esc 分层退出：先关掉右栏内按需打开的对话历史 / 来源页（回到对话），再退回卡片栈上一层，最后收起侧栏
+      // 助手侧栏 Esc 分层退出：先收起会话下拉浮层（焦点还回标题按钮），再关掉右栏内按需打开的对话历史 / 来源页（回到对话），再退回卡片栈上一层，最后收起侧栏
       if (e.key === 'Escape' && !e.isComposing && typeof assistantV2Enabled === 'function' && assistantV2Enabled() && assistantV2State.open && !S.ui.assistantFull) {
         e.preventDefault()
+        if (typeof assistantDockSessionPopClose === 'function' && assistantDockSessionPopClose({ refocus: true })) return
         if (typeof assistantDockSidePage === 'function' && assistantDockSidePage() && typeof assistantDockSidePageOpen === 'function') { assistantDockSidePageOpen(''); return }
         if (Array.isArray(assistantV2State.cardStack) && assistantV2State.cardStack.length && typeof assistantCardClose === 'function') { assistantCardClose(); return }
         if (typeof assistantDockCloseUser === 'function') assistantDockCloseUser()

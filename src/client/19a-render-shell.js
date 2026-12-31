@@ -229,6 +229,7 @@
 
     function closeMenus() {
       if (S.transient.menuCloser) { const c = S.transient.menuCloser; S.transient.menuCloser = null; c() }
+      if (typeof assistantDockSessionPopClose === 'function') assistantDockSessionPopClose()
       closeLibFilterPop()
     }
 

@@ -211,8 +211,7 @@
         richSelBarSel: null,
         richSelBarPrompt: false,
         aiwTask: null, aiwEl: null, aiwOff: null, aiwFocusBack: null, aiwSelExpanded: false, aiwBodyHighlight: null, // AI 写作生成 / 预览任务与右栏挂载句柄（仅本次会话）
-        aiPopEl: null,
-        aiPopOff: null,
+        aiPopEl: null, aiPopOff: null, awSessionPop: null, // 小浮层句柄；awSessionPop：{ el, anchor, off }（助手侧栏「会话下拉」浮层）
         mirrorTimers: new Map(),
         pickerPaint: null,
         boardDrag: null,

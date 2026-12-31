@@ -3315,12 +3315,37 @@ body.wd-col-resizing .wd-aw-st-left, body.wd-col-resizing .wd-aw-st-right, body.
 .wd-aw-side { container-type: inline-size; container-name: aw-side; }
 .wd-aw-side-head { flex-wrap: nowrap; align-items: center; gap: var(--wd-s-u5); padding: var(--wd-s-2) var(--wd-s-3); border-bottom: 1px solid var(--wd-border-soft); }
 .wd-aw-side-head .wd-aw-title { flex: none; gap: var(--wd-s-u4); font-size: var(--wd-fs-ui); }
-/* 当前会话标题为只读文本（省略号 + 悬停看全名）；对话历史用右侧独立的时钟箭头图标钮进入，不再伪装成下拉。 */
-.wd-aw-side-title { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--wd-fs-pane); color: var(--wd-text2); }
-.wd-aw-side-title.is-draft { color: var(--wd-text3); }
+/* 当前会话标题即「会话下拉」开关：标题 + 紧贴的 ▾，点开锚定浮层就地切换最近对话；草稿态弱化。不再另设与顶栏「提交历史」撞车的时钟图标钮。 */
+.wd-aw-side-title-btn { flex: 0 1 auto; min-width: 0; max-width: 100%; display: inline-flex; align-items: center; gap: var(--wd-s-u4); height: var(--wd-ctl-h-sm); padding: 0 var(--wd-s-u6); border: 1px solid transparent; border-radius: var(--wd-r-sm); background: transparent; color: var(--wd-text2); font: inherit; font-size: var(--wd-fs-pane); line-height: 1; cursor: pointer; transition: var(--wd-t); }
+.wd-aw-side-title-btn:hover:not(:disabled), .wd-aw-side-title-btn[aria-expanded="true"] { background: var(--wd-hover); color: var(--wd-text); }
+.wd-aw-side-title-btn:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--wd-accent-ring); }
+.wd-aw-side-title-btn:disabled { opacity: .5; cursor: default; }
+.wd-aw-side-title-btn.is-draft { color: var(--wd-text3); }
+.wd-aw-side-title-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wd-aw-side-title-btn > .wd-ic { flex: none; color: var(--wd-text3); transition: transform var(--wd-dur) var(--wd-ease), color var(--wd-dur) var(--wd-ease); }
+.wd-aw-side-title-btn[aria-expanded="true"] > .wd-ic { transform: rotate(180deg); color: var(--wd-text2); }
 .wd-aw-side-head .wd-aw-head-actions { gap: var(--wd-s-u3); }
 .wd-aw-side-head .wd-aw-head-actions .wd-iconbtn:disabled { opacity: .45; cursor: default; }
 .wd-aw-side-head .wd-aw-head-actions .wd-iconbtn:disabled:hover { background: transparent; color: var(--wd-text3); }
+/* 会话下拉浮层（挂 document.body）：标题下方最近 8 条对话（当前高亮打勾）+ 底部「全部对话（N）→」入口；搜索 / 分组 / 重命名 / 删除仍在全部对话页 */
+.wd-aw-sesspop { position: fixed; z-index: var(--wd-z-menu); display: flex; flex-direction: column; min-width: 240px; max-width: 320px; padding: var(--wd-s-1); background: var(--wd-panel); border: 1px solid var(--wd-border); border-radius: var(--wd-r-md); box-shadow: var(--wd-shadow-menu); color: var(--wd-text); font-size: var(--wd-fs-pane); }
+.wd-aw-sesspop-list { display: flex; flex-direction: column; max-height: 300px; overflow-y: auto; overscroll-behavior: contain; }
+.wd-aw-sesspop-empty { padding: var(--wd-s-2) var(--wd-s-u10); color: var(--wd-text3); font-size: var(--wd-fs-pane); }
+.wd-aw-sesspop-item, .wd-aw-sesspop-all { display: flex; align-items: center; gap: var(--wd-s-2); width: 100%; min-width: 0; padding: var(--wd-s-u7) var(--wd-s-u10); border: 0; border-radius: var(--wd-r-sm); background: transparent; color: var(--wd-text); font: inherit; font-size: var(--wd-fs-pane); text-align: left; cursor: pointer; transition: var(--wd-t); }
+.wd-aw-sesspop-item:hover, .wd-aw-sesspop-all:hover { background: var(--wd-hover); }
+.wd-aw-sesspop-item.is-on { background: var(--wd-accent-soft); }
+.wd-aw-sesspop-item:focus-visible, .wd-aw-sesspop-all:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--wd-accent-ring); }
+.wd-aw-sesspop-t { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wd-aw-sesspop-item.is-on .wd-aw-sesspop-t { color: var(--wd-accent); font-weight: 500; }
+.wd-aw-sesspop-time { flex: none; color: var(--wd-text3); font-size: var(--wd-fs-tiny); font-variant-numeric: tabular-nums; }
+.wd-aw-sesspop-ck { flex: none; width: var(--wd-s-3); height: var(--wd-s-3); display: inline-flex; align-items: center; justify-content: center; color: var(--wd-accent); }
+.wd-aw-sesspop-sep { height: 1px; margin: var(--wd-s-1) var(--wd-s-u2); background: var(--wd-border-soft); }
+.wd-aw-sesspop-all { color: var(--wd-text2); }
+.wd-aw-sesspop-all:hover { color: var(--wd-text); }
+.wd-aw-sesspop-all-t { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wd-aw-sesspop-count { flex: none; min-width: var(--wd-s-4); height: var(--wd-s-4); padding: 0 var(--wd-s-u5); display: inline-flex; align-items: center; justify-content: center; border-radius: 99px; background: var(--wd-fill-subtle); color: var(--wd-text3); font-size: var(--wd-fs-tiny); line-height: 1; }
+.wd-aw-sesspop-all > .wd-ic { flex: none; color: var(--wd-text3); }
+@media (prefers-reduced-motion: reduce) { .wd-aw-side-title-btn, .wd-aw-side-title-btn > .wd-ic, .wd-aw-sesspop-item, .wd-aw-sesspop-all { transition: none; } }
 .wd-aw-side-list { padding: var(--wd-s-3); gap: var(--wd-s-u6); }
 .wd-aw-side-list .wd-aw-refrow { margin: calc(-1 * var(--wd-s-3)) calc(-1 * var(--wd-s-3)) 0; }
 .wd-aw-side-empty { padding: var(--wd-s-4) var(--wd-s-2); }

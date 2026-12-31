@@ -9282,9 +9282,9 @@ function cardsBeforeProjects(home) {
   fire(p1Top, 'click', {})
   await sleep(60)
   const p1Side = host.querySelector('.wd-aw-side')
-  check('P1-C：顶栏「助手」默认打开右侧对话侧栏（不再直接进全屏）；标题 / 对话历史入口 / 新对话 / 全屏展开 / 关闭齐全，带上下文行与输入区',
+  check('P1-C：顶栏「助手」默认打开右侧对话侧栏（不再直接进全屏）；会话标题下拉 / 新对话 / 全屏展开 / 关闭齐全，带上下文行与输入区',
     !!p1Side && !host.querySelector('[data-assistant-studio]') && client.assistantV2State.open === true && !client.S.ui.assistantFull
-      && !!p1Side.querySelector('[data-aw-history-toggle]') && !!p1Side.querySelector('[data-aw-new]') && !!p1Side.querySelector('[data-aw-full]') && !!p1Side.querySelector('[data-aw-close]')
+      && !!p1Side.querySelector('[data-aw-side-title]') && !!p1Side.querySelector('[data-aw-new]') && !!p1Side.querySelector('[data-aw-full]') && !!p1Side.querySelector('[data-aw-close]')
       && !p1Side.querySelector('[data-aw-dock-ctx]') && !p1Side.querySelector('[data-aw-object-select]') && !p1Side.querySelector('[data-aw-memory-open]')
       && !p1Side.querySelector('.wd-aw-memory-chip') && !p1Side.querySelector('[data-aw-task-toggle]')
       && !!p1Side.querySelector('[data-aw-list]') && !!p1Side.querySelector('[data-aw-input]')
@@ -11242,7 +11242,7 @@ function cardsBeforeProjects(home) {
       && !host.querySelector('.wd-app').classList.contains('has-aw-rail')
       && host.querySelectorAll('.wd-aw-layer').length === 1)
   check('新一轮：助手头部精简（会话选择并入头部；无项目名、无基线指纹）；侧栏不再有「在写」上下文条 / 对象下拉',
-    !!host.querySelector('.wd-aw-head .wd-aw-history-toggle, .wd-aw-head [data-aw-history-toggle]') && !host.querySelector('.wd-aw-project')
+    !!host.querySelector('.wd-aw-head [data-aw-side-title]') && !host.querySelector('.wd-aw-history-toggle') && !host.querySelector('.wd-aw-project')
       && !host.querySelector('.wd-aw-object-fp') && !host.querySelector('[data-aw-dock-ctx]') && !host.querySelector('.wd-aw-side [data-aw-object-select]'))
   check('B1-4：常驻提示与 who 行已移除（无 ctx-hint / 无 wd-aw-who）',
     !host.querySelector('.wd-aw-ctx-hint') && !host.querySelector('.wd-aw-who'))
@@ -15459,7 +15459,7 @@ function cardsBeforeProjects(home) {
     }
 
     // 1) 宽窗默认停靠右栏：输入聚焦 / 来源 pill 浮层 / Esc 分层归还焦点 / 全屏往返保留会话与草稿 / 直接全屏不回侧栏
-    server.aiWorkspace = { schema: 1, revision: 1, activeSessionId: 's_side', sessions: [mkSideSession('s_side')], artifacts: [] }
+    server.aiWorkspace = { schema: 1, revision: 1, activeSessionId: 's_side', sessions: [mkSideSession('s_side'), mkSideSession('s_side_prev', { title: '更早的一段对话', createdAt: '2026-12-29T08:00:00.000Z', updatedAt: '2026-12-29T09:00:00.000Z' })], artifacts: [] }
     await client.selectProject('p1'); await sleep(50)
     S.ui.view = 'project'; S.ui.mode = 'write'; S.ui.selectedChapterId = chapterIdC
     S.ui.leftOpen = true; S.ui.rightOpen = true
@@ -15470,37 +15470,134 @@ function cardsBeforeProjects(home) {
       !!sideA && !!host.querySelector('.wd-aw-layer.is-docked.is-pane') && !host.querySelector('.wd-aw-backdrop') && !S.ui.assistantFull && client.assistantV2State.open
         && sideA.getAttribute('aria-modal') === 'false' && !sideA.querySelector('[data-aw-dock-ctx]') && !sideA.querySelector('[data-aw-object-select]')
         && !!sideA.querySelector('[data-aw-new]') && !!sideA.querySelector('[data-aw-full]') && !!sideA.querySelector('[data-aw-close]')
-        && !!sideA.querySelector('[data-aw-history-toggle]') && !sideA.querySelector('select.wd-aw-session-select') && !!sideA.querySelector('[data-aw-list]')
+        && !!sideA.querySelector('[data-aw-side-title]') && !sideA.querySelector('select.wd-aw-session-select') && !!sideA.querySelector('[data-aw-list]')
         && doc.activeElement === sideA.querySelector('[data-aw-input]')
         && client.assistantV2State.scrollTop === 1e9 && client.assistantV2State.liveStick === true,
       { side: !!sideA, layer: !!host.querySelector('.wd-aw-layer'), focused: doc.activeElement && doc.activeElement.dataset && doc.activeElement.dataset.awInput })
     const fullIcA = sideA.querySelector('[data-aw-full] .wd-ic')
     check('C：侧栏「全屏展开」用对角展开图标（expand），不再复用分享 / 外链图标（与章节 / 全稿专注模式的四角取景框区分）',
       !!fullIcA && String(fullIcA.innerHTML || '').includes('M20 4l-7 7') && !String(fullIcA.innerHTML || '').includes('M14 4h6v6'))
-    const histToggleA = sideA.querySelector('[data-aw-history-toggle]')
-    const histToggleIcA = histToggleA && histToggleA.querySelector('.wd-ic')
     const sideTitleA = sideA.querySelector('[data-aw-side-title]')
+    const sideTitleIcA = sideTitleA && sideTitleA.querySelector('.wd-ic')
     const sideHeadActionsA = sideA.querySelector('.wd-aw-side-head .wd-aw-head-actions')
-    check('C：侧栏头部把当前会话标题作为只读文本，对话历史改由操作区里的独立时钟箭头图标钮进入（不再伪装成带下拉箭头的选择框）',
-      !!histToggleA && histToggleA.tagName === 'BUTTON' && histToggleA.getAttribute('aria-label') === '对话历史'
-        && !!histToggleIcA && String(histToggleIcA.innerHTML || '').includes('M4 12a8 8 0 1 0') && !String(histToggleIcA.innerHTML || '').includes('M6 9l6 6 6-6')
-        && !histToggleA.hasAttribute('aria-haspopup') && !!sideHeadActionsA && histToggleA === sideHeadActionsA.firstElementChild
-        && !!sideTitleA && sideTitleA.tagName === 'DIV' && textOf(sideTitleA) === '侧栏测试对话' && !sideTitleA.querySelector('.wd-ic')
-        && !sideA.querySelector('.wd-aw-history-btn'),
-      { toggle: !!histToggleA, title: sideTitleA && textOf(sideTitleA), inActions: !!(sideHeadActionsA && sideHeadActionsA.contains(histToggleA)) })
-    const sideLayerA = host.querySelector('.wd-aw-layer.is-docked.is-pane')
+    check('C：侧栏头部把当前会话标题做成真正的会话下拉开关（标题 + 紧贴 ▾），操作区回到新对话 / 全屏 / 关闭 3 钮（去掉与顶栏「提交历史」撞车的时钟图标钮）',
+      !!sideTitleA && sideTitleA.tagName === 'BUTTON' && sideTitleA.getAttribute('aria-haspopup') === 'menu' && sideTitleA.getAttribute('aria-expanded') === 'false'
+        && textOf(sideTitleA.querySelector('.wd-aw-side-title-t')) === '侧栏测试对话'
+        && !!sideTitleIcA && String(sideTitleIcA.innerHTML || '').includes('M6 9l6 6 6-6')
+        && !!sideHeadActionsA && sideHeadActionsA.children.length === 3
+        && sideHeadActionsA.children[0] === sideA.querySelector('[data-aw-new]')
+        && sideHeadActionsA.children[1] === sideA.querySelector('[data-aw-full]')
+        && sideHeadActionsA.children[2] === sideA.querySelector('[data-aw-close]')
+        && !sideA.querySelector('[data-aw-history-toggle]') && !sideA.querySelector('.wd-aw-side-hist')
+        && !sideA.querySelector('.wd-aw-history-btn') && !doc.body.querySelector('.wd-aw-sesspop'),
+      { tag: sideTitleA && sideTitleA.tagName, title: sideTitleA && textOf(sideTitleA), actions: sideHeadActionsA && sideHeadActionsA.children.length })
+
+    // 1a) 点标题就地弹出「会话下拉」浮层：最近对话 + 当前高亮打勾 + 底部全部对话入口，不整页跳转
+    doc.activeElement = sideTitleA
+    fire(sideTitleA, 'click', { target: sideTitleA, currentTarget: sideTitleA }); await sleep(15)
+    const spA = doc.body.querySelector('.wd-aw-sesspop')
+    const spItemsA = spA ? [...spA.querySelectorAll('.wd-aw-sesspop-item')] : []
+    const spOnA = spItemsA[0] || null
+    const spAllA = spA && spA.querySelector('[data-aw-sess-pop-all]')
+    check('C：点会话标题就地弹出锚定浮层（挂 body、位于标题下方）：最近对话按更新时间倒序、当前会话高亮打勾 + 轻时间，不整页跳转',
+      !!spA && spA.getAttribute('role') === 'menu' && spA.style.left === '8px' && spA.style.top === '46px' && spA.style.width === '248px'
+        && spItemsA.length === 2
+        && spItemsA[0].dataset.awSessPopItem === 's_side' && spItemsA[0].classList.contains('is-on') && spItemsA[0].getAttribute('aria-checked') === 'true'
+        && !!spItemsA[0].querySelector('.wd-aw-sesspop-ck .wd-ic')
+        && spItemsA[1].dataset.awSessPopItem === 's_side_prev' && !spItemsA[1].classList.contains('is-on') && spItemsA[1].getAttribute('aria-checked') === 'false'
+        && !spItemsA[1].querySelector('.wd-aw-sesspop-ck .wd-ic')
+        && textOf(spItemsA[0]).includes('侧栏测试对话') && textOf(spItemsA[1]).includes('更早的一段对话')
+        && !!spItemsA[0].querySelector('.wd-aw-sesspop-time') && !!textOf(spItemsA[0].querySelector('.wd-aw-sesspop-time')).trim()
+        && !!spAllA && textOf(spAllA).includes('全部对话') && textOf(spAllA.querySelector('.wd-aw-sesspop-count')) === '2' && !!spAllA.querySelector('.wd-ic')
+        && sideTitleA.getAttribute('aria-expanded') === 'true'
+        && !!sideEl().querySelector('[data-aw-input]') && !sideEl().querySelector('[data-aw-side-page]')
+        && !!client.S.transient.awSessionPop && client.S.transient.awSessionPop.el === spA
+        && doc.activeElement === spOnA,
+      { pop: !!spA, items: spItemsA.map(it => it.dataset.awSessPopItem), top: spA && spA.style.top, left: spA && spA.style.left,
+        active: doc.activeElement && doc.activeElement.className })
+
+    // 1b) 键盘：↑↓ 在会话行与「全部对话」之间循环，Esc 先收起浮层并把焦点还给标题按钮
+    fire(doc, 'keydown', { key: 'ArrowDown', code: 'ArrowDown', target: doc, preventDefault() {}, stopPropagation() {} })
+    const downToA = doc.activeElement
+    fire(doc, 'keydown', { key: 'ArrowDown', code: 'ArrowDown', target: doc, preventDefault() {}, stopPropagation() {} })
+    const downToAllA = doc.activeElement
+    fire(doc, 'keydown', { key: 'ArrowUp', code: 'ArrowUp', target: doc, preventDefault() {}, stopPropagation() {} })
+    check('C：会话下拉浮层支持 ↑↓ 在会话行与「全部对话」入口之间移动焦点',
+      downToA === spItemsA[1] && downToAllA === spAllA && doc.activeElement === spItemsA[1], { down: downToA && downToA.className, all: downToAllA && downToAllA.className })
+    // 真实浏览器里 document 捕获阶段的浮层处理器先 preventDefault，冒泡阶段 focusEscHandler 才会跳过；假 DOM 不区分捕获/冒泡，这里直接带上 defaultPrevented 模拟该顺序
+    fire(doc, 'keydown', { key: 'Escape', code: 'Escape', target: doc, defaultPrevented: true, preventDefault() {}, stopPropagation() {} }); await sleep(5)
+    check('C：焦点在浮层内按 Esc 只收起浮层并把焦点还给会话标题按钮（侧栏保持打开）',
+      !doc.body.querySelector('.wd-aw-sesspop') && !client.S.transient.awSessionPop
+        && sideTitleA.getAttribute('aria-expanded') === 'false' && doc.activeElement === sideTitleA
+        && client.assistantV2State.open && !!sideEl().querySelector('[data-aw-input]'),
+      { pop: !!doc.body.querySelector('.wd-aw-sesspop'), focusedTitle: doc.activeElement === sideTitleA })
+
+    // 1c) 点外部 / 重绘都会收起浮层；同一按钮再点一次收起并还焦点
+    fire(sideTitleA, 'click', { target: sideTitleA, currentTarget: sideTitleA }); await sleep(15)
+    const spOutside = doc.body.querySelector('.wd-aw-sesspop')
+    fire(doc, 'mousedown', { target: doc.body }); await sleep(5)
+    check('C：点浮层外部收起会话下拉（不切换会话、不关闭侧栏）',
+      !!spOutside && !doc.body.querySelector('.wd-aw-sesspop') && !client.S.transient.awSessionPop
+        && client.assistantV2State.open && sideTitleA.getAttribute('aria-expanded') === 'false')
+    fire(sideTitleA, 'click', { target: sideTitleA, currentTarget: sideTitleA }); await sleep(15)
+    client.render(); await sleep(10)
+    check('C：整窗重绘自动收起会话下拉浮层（不残留到新渲染的头部上）',
+      !doc.body.querySelector('.wd-aw-sesspop') && !client.S.transient.awSessionPop && !!sideEl().querySelector('[data-aw-input]'))
+    const sideTitleToggle = sideEl().querySelector('[data-aw-side-title]')
+    fire(sideTitleToggle, 'click', { target: sideTitleToggle, currentTarget: sideTitleToggle }); await sleep(15)
+    fire(sideTitleToggle, 'click', { target: sideTitleToggle, currentTarget: sideTitleToggle }); await sleep(5)
+    check('C：再点一次会话标题收起下拉浮层', !doc.body.querySelector('.wd-aw-sesspop') && !client.S.transient.awSessionPop
+      && sideTitleToggle.getAttribute('aria-expanded') === 'false' && doc.activeElement === sideTitleToggle)
+
+    // 1d) 会话多于一屏：浮层最多列最近 8 条，底部计数显示全部已开始会话总数
+    const wsOrigC = client.assistantV2State.workspace
+    client.assistantV2State.workspace = {
+      schema: 1, revision: 1, activeSessionId: 's_many_9', artifacts: [],
+      sessions: Array.from({ length: 10 }, (_, i) => mkSideSession('s_many_' + i, {
+        title: '批量会话 ' + i, createdAt: '2026-12-30T10:00:00.000Z', updatedAt: '2026-12-30T10:0' + i + ':00.000Z',
+      })),
+    }
+    client.render(); await sleep(10)
+    const titleMany = sideEl().querySelector('[data-aw-side-title]')
+    fire(titleMany, 'click', { target: titleMany, currentTarget: titleMany }); await sleep(15)
+    const spMany = doc.body.querySelector('.wd-aw-sesspop')
+    const itemsMany = spMany ? [...spMany.querySelectorAll('.wd-aw-sesspop-item')] : []
+    check('C：会话下拉最多列最近 8 条（更早的只进「全部对话」页），底部「全部对话」计数显示已开始会话总数',
+      itemsMany.length === 8
+        && itemsMany[0].dataset.awSessPopItem === 's_many_9' && itemsMany[0].classList.contains('is-on')
+        && itemsMany[7].dataset.awSessPopItem === 's_many_2'
+        && !itemsMany.some(it => it.dataset.awSessPopItem === 's_many_1' || it.dataset.awSessPopItem === 's_many_0')
+        && !!spMany && textOf(spMany.querySelector('.wd-aw-sesspop-count')) === '10',
+      { ids: itemsMany.map(it => it.dataset.awSessPopItem), count: spMany && textOf(spMany.querySelector('.wd-aw-sesspop-count')) })
+    fire(titleMany, 'click', { target: titleMany, currentTarget: titleMany }); await sleep(5)
+    client.assistantV2State.workspace = wsOrigC
+    client.render(); await sleep(10)
+
+    // 1e) 浮层底部「全部对话」进入现有全部对话页（右栏内部页面，保留搜索 / 分组 / 改名 / 删除）
     const sideRectBeforeHist = sideEl().getBoundingClientRect()
-    fire(histToggleA, 'click', { target: histToggleA, currentTarget: histToggleA }); await sleep(15)
+    const titleForHist = sideEl().querySelector('[data-aw-side-title]')
+    fire(titleForHist, 'click', { target: titleForHist, currentTarget: titleForHist }); await sleep(15)
+    const spForHist = doc.body.querySelector('.wd-aw-sesspop')
+    const allForHist = spForHist && spForHist.querySelector('[data-aw-sess-pop-all]')
+    check('C：下拉浮层底部固定一行「全部对话（N）→」入口（带总数与右箭头）',
+      !!allForHist && textOf(allForHist).includes('全部对话') && textOf(allForHist.querySelector('.wd-aw-sesspop-count')) === '2'
+        && !!allForHist.querySelector('.wd-ic') && !textOf(spForHist).includes('重命名') && !textOf(spForHist).includes('删除'),
+      { all: !!allForHist })
+    fire(allForHist, 'click', { target: allForHist, currentTarget: allForHist }); await sleep(15)
     const histPageA = sideEl() && sideEl().querySelector('[data-aw-side-page="history"]')
-    check('C：点对话历史图标在右栏内部切换为对话历史页（不是 body 浮层）：搜索 / 新对话 / 分组 / 会话行 / 行操作齐全，侧栏外层容器与宽度不变',
+    check('C：点「全部对话」在右栏内部切换为全部对话页（不是 body 浮层），下拉浮层随即收起：标题「全部对话」/ 搜索 / 新对话 / 分组 / 会话行 / 行操作齐全，侧栏外层容器与宽度不变',
       !!histPageA && histPageA.classList.contains('wd-aw-side-history')
+        && histPageA.getAttribute('aria-label') === '全部对话'
+        && textOf(histPageA.querySelector('.wd-aw-side-pagehead .wd-aw-st-lefttitle')).includes('全部对话')
         && !!histPageA.querySelector('[data-aw-history-search]') && !!histPageA.querySelector('[data-aw-history-new]')
         && !!histPageA.querySelector('[data-aw-sess="s_side"]') && !!histPageA.querySelector('[data-aw-sess-more="s_side"]')
         && !!histPageA.querySelector('[data-aw-sess-row="s_side"].is-on')
-        && !doc.body.querySelector('.wd-aw-history') && !sideEl().querySelector('[data-aw-input]')
+        && !doc.body.querySelector('.wd-aw-history') && !doc.body.querySelector('.wd-aw-sesspop') && !client.S.transient.awSessionPop
+        && !sideEl().querySelector('[data-aw-input]')
         && !!host.querySelector('.wd-aw-layer.is-docked.is-pane')
         && sideEl().getBoundingClientRect().width === sideRectBeforeHist.width
-        && client.assistantV2State.open && client.assistantV2State.workspace.activeSessionId === 's_side')
+        && client.assistantV2State.open && client.assistantV2State.workspace.activeSessionId === 's_side',
+      { page: !!histPageA, pop: !!doc.body.querySelector('.wd-aw-sesspop'), aria: histPageA && histPageA.getAttribute('aria-label') })
     await sleep(45)
     const histHeadA = histPageA && histPageA.querySelector('.wd-aw-side-pagehead')
     const histNewA = histPageA && histPageA.querySelector('[data-aw-history-new]')
@@ -15523,6 +15620,38 @@ function cardsBeforeProjects(home) {
         && client.assistantV2State.open && client.assistantV2State.workspace.activeSessionId === 's_side')
     await sleep(45)
     check('C：历史页返回对话后焦点自动回到输入框', doc.activeElement === sideEl().querySelector('[data-aw-input]'))
+    // 1f) 浮层里点另一段会话就地切换（不跳页）；切回原会话继续后续断言
+    const titleSw = sideEl().querySelector('[data-aw-side-title]')
+    fire(titleSw, 'click', { target: titleSw, currentTarget: titleSw }); await sleep(15)
+    const itemPrev = doc.body.querySelector('.wd-aw-sesspop [data-aw-sess-pop-item="s_side_prev"]')
+    fire(itemPrev, 'click', { target: itemPrev, currentTarget: itemPrev }); await sleep(120)
+    const afterPrevTitle = sideEl() && sideEl().querySelector('[data-aw-side-title]')
+    check('C：点下拉里的会话行就地切换会话：浮层收起、活动会话与标题更新、留在对话页并聚焦输入框',
+      !doc.body.querySelector('.wd-aw-sesspop') && !client.S.transient.awSessionPop
+        && client.assistantV2State.workspace.activeSessionId === 's_side_prev'
+        && !!afterPrevTitle && textOf(afterPrevTitle.querySelector('.wd-aw-side-title-t')) === '更早的一段对话'
+        && !!sideEl().querySelector('[data-aw-input]') && !sideEl().querySelector('[data-aw-side-page]')
+        && doc.activeElement === sideEl().querySelector('[data-aw-input]'),
+      { active: client.assistantV2State.workspace && client.assistantV2State.workspace.activeSessionId, focused: doc.activeElement && doc.activeElement.className })
+    doc.activeElement = afterPrevTitle
+    fire(afterPrevTitle, 'click', { target: afterPrevTitle, currentTarget: afterPrevTitle }); await sleep(15)
+    const itemBack = doc.body.querySelector('.wd-aw-sesspop [data-aw-sess-pop-item="s_side"]')
+    fire(itemBack, 'click', { target: itemBack, currentTarget: itemBack }); await sleep(120)
+    check('C：从下拉再切回原会话成功，活动会话与标题恢复',
+      client.assistantV2State.workspace.activeSessionId === 's_side'
+        && textOf(sideEl().querySelector('[data-aw-side-title] .wd-aw-side-title-t')) === '侧栏测试对话')
+    // 1g) 全局快捷键 Esc 分层：浮层开着时先收浮层（焦点还给标题），侧栏不关
+    const titleEsc = sideEl().querySelector('[data-aw-side-title]')
+    fire(titleEsc, 'click', { target: titleEsc, currentTarget: titleEsc }); await sleep(15)
+    const popEscOpen = !!doc.body.querySelector('.wd-aw-sesspop') && !!client.S.transient.awSessionPop
+    doc.activeElement = titleEsc
+    const escPop = escBase(); escPop.target = titleEsc
+    await client.handleShortcut(escPop); await sleep(10)
+    check('C Esc 分层：会话下拉浮层打开时全局 Esc 只收起浮层并把焦点还给标题按钮，不关闭侧栏',
+      popEscOpen && !doc.body.querySelector('.wd-aw-sesspop') && !client.S.transient.awSessionPop
+        && client.assistantV2State.open && !sideEl().querySelector('[data-aw-side-page]')
+        && doc.activeElement === sideEl().querySelector('[data-aw-side-title]'),
+      { open: client.assistantV2State.open, pop: !!doc.body.querySelector('.wd-aw-sesspop'), focused: doc.activeElement && doc.activeElement.className })
     doc.activeElement = sideA.querySelector('[data-aw-input]')
     const inputA = sideA.querySelector('[data-aw-input]')
     inputA.value = '草稿保留'; fire(inputA, 'input', { target: inputA, currentTarget: inputA }); await sleep(5)
@@ -15556,13 +15685,16 @@ function cardsBeforeProjects(home) {
     const inputA2 = sideEl() && sideEl().querySelector('[data-aw-input]')
     check('C：重新打开侧栏仍是同一会话且输入草稿不丢', !!inputA2 && inputA2.value === '草稿保留' && client.assistantV2State.workspace.activeSessionId === 's_side')
     // 历史页按 Esc 也先回到对话，再按 Esc 才关闭侧栏
-    const histToggleEsc = sideEl().querySelector('[data-aw-history-toggle]')
-    fire(histToggleEsc, 'click', { target: histToggleEsc, currentTarget: histToggleEsc }); await sleep(10)
+    const titleEscHist = sideEl().querySelector('[data-aw-side-title]')
+    fire(titleEscHist, 'click', { target: titleEscHist, currentTarget: titleEscHist }); await sleep(15)
+    const allEscHist = doc.body.querySelector('[data-aw-sess-pop-all]')
+    fire(allEscHist, 'click', { target: allEscHist, currentTarget: allEscHist }); await sleep(10)
     const histPageEsc = sideEl().querySelector('[data-aw-side-page="history"]')
     const histNewEsc = histPageEsc && histPageEsc.querySelector('[data-aw-history-new]')
     check('C：历史页头含紧凑「新对话」按钮（非通栏蓝底大按钮）且保持侧栏输入草稿不丢',
       !!histPageEsc && !!histNewEsc && histNewEsc.classList.contains('wd-aw-side-page-new') && !histNewEsc.classList.contains('wd-btn-primary')
         && client.assistantV2State.draft === '草稿保留')
+    doc.activeElement = histPageEsc
     await client.handleShortcut(escBase()); await sleep(10)
     check('C Esc 分层：历史页打开时全局 Esc 只关历史页回到对话，不关闭侧栏、不丢草稿',
       !!sideEl() && !!sideEl().querySelector('[data-aw-input]') && !sideEl().querySelector('[data-aw-side-page]')
@@ -15945,11 +16077,19 @@ function cardsBeforeProjects(home) {
     const refsRowC = sideEl().querySelector('.wd-aw-refrow')
     check('C3：有参考时显示「已读 1 段 · 120 字」回执行（贴顶细行保留）',
       !!refsRowC && textOf(refsRowC).includes('已读 1 段') && textOf(refsRowC).includes('120'))
-    const htC = sideEl().querySelector('[data-aw-history-toggle]')
+    const htC = sideEl().querySelector('[data-aw-side-title]')
     fire(htC, 'click', { target: htC, currentTarget: htC }); await sleep(15)
+    const spC = doc.body.querySelector('.wd-aw-sesspop')
+    check('C3：点会话标题先弹会话下拉浮层（最近两条、当前高亮、带全部对话入口）',
+      !!spC && !!spC.querySelector('[data-aw-sess-pop-item="s_h1"]') && !!spC.querySelector('[data-aw-sess-pop-item="s_h2"].is-on')
+        && textOf(spC.querySelector('[data-aw-sess-pop-all]')).includes('全部对话')
+        && textOf(spC.querySelector('.wd-aw-sesspop-count')) === '2',
+      { pop: !!spC })
+    const spAllC = spC && spC.querySelector('[data-aw-sess-pop-all]')
+    fire(spAllC, 'click', { target: spAllC, currentTarget: spAllC }); await sleep(15)
     let hpC = sideEl() && sideEl().querySelector('[data-aw-side-page="history"]')
     check('C3：历史页（右栏内部）按时间分组，当前会话高亮，复用全屏左栏会话行显示标题 / 预览 / 条数 / 操作按钮',
-      !!hpC && !doc.body.querySelector('.wd-aw-history') && !!hpC.querySelector('.wd-aw-st-grouphead')
+      !!hpC && !doc.body.querySelector('.wd-aw-history') && !doc.body.querySelector('.wd-aw-sesspop') && !!hpC.querySelector('.wd-aw-st-grouphead')
         && !!hpC.querySelector('[data-aw-sess="s_h1"]') && !!hpC.querySelector('[data-aw-sess-row="s_h2"].is-on')
         && textOf(hpC.querySelector('[data-aw-sess="s_h1"]')).includes('较早讨论')
         && textOf(hpC.querySelector('[data-aw-sess="s_h2"]')).includes('本轮回答')
@@ -16021,8 +16161,15 @@ function cardsBeforeProjects(home) {
         && textOf(leftC4.querySelector('.wd-aw-st-count')) === '1')
     client.assistantStudioClose(); await sleep(20)
     if (!sideEl()) await openSideViaTop()
-    const htC4 = sideEl().querySelector('[data-aw-history-toggle]')
+    const htC4 = sideEl().querySelector('[data-aw-side-title]')
     fire(htC4, 'click', { target: htC4, currentTarget: htC4 }); await sleep(15)
+    const spC4 = doc.body.querySelector('.wd-aw-sesspop')
+    check('C4：会话下拉也忽略未开始的空会话（只列已开始对话，底部计数 1）',
+      !!spC4 && !!spC4.querySelector('[data-aw-sess-pop-item="s_started"]')
+        && !spC4.querySelector('[data-aw-sess-pop-item="s_empty_1"]') && !spC4.querySelector('[data-aw-sess-pop-item="s_empty_2"]')
+        && textOf(spC4.querySelector('.wd-aw-sesspop-count')) === '1')
+    const spAllC4 = spC4 && spC4.querySelector('[data-aw-sess-pop-all]')
+    fire(spAllC4, 'click', { target: spAllC4, currentTarget: spAllC4 }); await sleep(15)
     const hpC4 = sideEl().querySelector('[data-aw-side-page="history"]')
     check('C4：侧栏历史页与计数忽略未开始的空会话（2 个旧空壳隐藏，只剩 1 条已开始对话）',
       !!hpC4 && textOf(hpC4.querySelector('[data-aw-history-count]')) === '1'
