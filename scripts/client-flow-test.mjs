@@ -15492,6 +15492,10 @@ function cardsBeforeProjects(home) {
         && !sideA.querySelector('[data-aw-history-toggle]') && !sideA.querySelector('.wd-aw-side-hist')
         && !sideA.querySelector('.wd-aw-history-btn') && !doc.body.querySelector('.wd-aw-sesspop'),
       { tag: sideTitleA && sideTitleA.tagName, title: sideTitleA && textOf(sideTitleA), actions: sideHeadActionsA && sideHeadActionsA.children.length })
+    const sideHeadCssA = readClientFile('01d-styles-paper-rich.js')
+    check('C：侧栏会话标题按钮占满剩余宽度（flex:1 1 auto），新对话 / 全屏 / 关闭三钮贴右（margin-left:auto）',
+      /\.wd-aw-side-title-btn \{[^}]*flex: 1 1 auto;/.test(sideHeadCssA)
+        && /\.wd-aw-side-head \.wd-aw-head-actions \{[^}]*margin-left: auto;/.test(sideHeadCssA))
 
     // 1a) 点标题就地弹出「会话下拉」浮层：最近对话 + 当前高亮打勾 + 底部全部对话入口，不整页跳转
     doc.activeElement = sideTitleA

@@ -3316,7 +3316,7 @@ body.wd-col-resizing .wd-aw-st-left, body.wd-col-resizing .wd-aw-st-right, body.
 .wd-aw-side-head { flex-wrap: nowrap; align-items: center; gap: var(--wd-s-u5); padding: var(--wd-s-2) var(--wd-s-3); border-bottom: 1px solid var(--wd-border-soft); }
 .wd-aw-side-head .wd-aw-title { flex: none; gap: var(--wd-s-u4); font-size: var(--wd-fs-ui); }
 /* 当前会话标题即「会话下拉」开关：标题 + 紧贴的 ▾，点开锚定浮层就地切换最近对话；草稿态弱化。不再另设与顶栏「提交历史」撞车的时钟图标钮。 */
-.wd-aw-side-title-btn { flex: 0 1 auto; min-width: 0; max-width: 100%; display: inline-flex; align-items: center; gap: var(--wd-s-u4); height: var(--wd-ctl-h-sm); padding: 0 var(--wd-s-u6); border: 1px solid transparent; border-radius: var(--wd-r-sm); background: transparent; color: var(--wd-text2); font: inherit; font-size: var(--wd-fs-pane); line-height: 1; cursor: pointer; transition: var(--wd-t); }
+.wd-aw-side-title-btn { flex: 1 1 auto; min-width: 0; max-width: 100%; display: inline-flex; align-items: center; gap: var(--wd-s-u4); height: var(--wd-ctl-h-sm); padding: 0 var(--wd-s-u6); border: 1px solid transparent; border-radius: var(--wd-r-sm); background: transparent; color: var(--wd-text2); font: inherit; font-size: var(--wd-fs-pane); line-height: 1; cursor: pointer; transition: var(--wd-t); }
 .wd-aw-side-title-btn:hover:not(:disabled), .wd-aw-side-title-btn[aria-expanded="true"] { background: var(--wd-hover); color: var(--wd-text); }
 .wd-aw-side-title-btn:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--wd-accent-ring); }
 .wd-aw-side-title-btn:disabled { opacity: .5; cursor: default; }
@@ -3324,7 +3324,7 @@ body.wd-col-resizing .wd-aw-st-left, body.wd-col-resizing .wd-aw-st-right, body.
 .wd-aw-side-title-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wd-aw-side-title-btn > .wd-ic { flex: none; color: var(--wd-text3); transition: transform var(--wd-dur) var(--wd-ease), color var(--wd-dur) var(--wd-ease); }
 .wd-aw-side-title-btn[aria-expanded="true"] > .wd-ic { transform: rotate(180deg); color: var(--wd-text2); }
-.wd-aw-side-head .wd-aw-head-actions { gap: var(--wd-s-u3); }
+.wd-aw-side-head .wd-aw-head-actions { gap: var(--wd-s-u3); margin-left: auto; }
 .wd-aw-side-head .wd-aw-head-actions .wd-iconbtn:disabled { opacity: .45; cursor: default; }
 .wd-aw-side-head .wd-aw-head-actions .wd-iconbtn:disabled:hover { background: transparent; color: var(--wd-text3); }
 /* 会话下拉浮层（挂 document.body）：标题下方最近 8 条对话（当前高亮打勾）+ 底部「全部对话（N）→」入口；搜索 / 分组 / 重命名 / 删除仍在全部对话页 */
