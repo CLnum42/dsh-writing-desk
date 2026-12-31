@@ -76,6 +76,7 @@ const ASSISTANT_MEMORY_KIND_KEYS = {
         sentUser = sent.message || null
         st.workspace = sent.workspace
         st.draft = ''
+        st.pendingScrollAnchor = null
         st.scrollTop = 1e9
         if (sentAttachCount) { st.attachments = []; st.scopePreview = null }
         turnId = sent.message && (sent.message.turnId || (sent.message.turn && sent.message.turn.id) || '')
@@ -98,7 +99,7 @@ const ASSISTANT_MEMORY_KIND_KEYS = {
         st.streamingText = ''
         if (!aborted) sendCompleted = true
         // 用户若在生成中上滚看历史（liveStick=false），回答收尾不再把人拽回底部；仍贴底时才落下到最新
-        if (st.liveStick !== false) st.scrollTop = 1e9
+        if (st.liveStick !== false) { st.pendingScrollAnchor = null; st.scrollTop = 1e9 }
         if (aborted) { st.notice = tr('awsp.generationStoppedPartialOutputKept'); return }
         {
           const notices = []

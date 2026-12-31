@@ -1904,7 +1904,7 @@ const factorySrc = `
     ASSISTANT_PANE_LIMITS, ASSISTANT_OVERLAY_LIMITS, aiWidthPref, setAiWidth, aiPaneWidthPx, aiOverlayWidthPx, aiOverlayEditable,
     nudgeAiWidth, renderPaneSplitter, startAiOverlayResize, applyAiOverlayWidth, onAiOverlayHandleKey,
     assistantV2FillMarkdown, assistantV2MessageTextNode, assistantV2PaintLive, assistantV2ListStuck, aiMarkdownNodes, renderChatMarkdown, splitMdTopBlocks, assistantV2AtKeyOpensPicker,
-    assistantV2FillMarkdownStreaming, assistantV2RenderMessage, assistantV2TraceNode, assistantV2PaintTraceLiveNow, assistantV2SetScrollTop, assistantV2OnListScroll, assistantV2NoteScrollGesture, assistantV2JumpToLatest, assistantV2PositionList, assistantV2StickNow, assistantV2SyncJumpPill,
+    assistantV2FillMarkdownStreaming, assistantV2RenderMessage, assistantV2TraceNode, assistantV2PaintTraceLiveNow, assistantV2SetScrollTop, assistantV2OnListScroll, assistantV2NoteScrollGesture, assistantV2JumpToLatest, assistantV2PositionList, assistantV2StickNow, assistantV2SyncJumpPill, assistantV2CaptureScrollAnchor, assistantV2ApplyScrollAnchor,
     assistantPickerOpen, assistantPickerClose, assistantSourceOpen, assistantSourceRepaint, assistantSourcePillNode, assistantSourceCount, assistantSourceBuildGroups, assistantSourceToggleItems, assistantScopePayload, assistantScopeSourceItems, assistantWritingContextItems, assistantWritingContextLabel, assistantAttachmentAdd, assistantAttachmentAddRef, assistantAttachmentAddExcerpt, assistantAttachmentRemoveAt, assistantAttachmentClear, assistantAttachmentChipsNode, assistantAttachmentFromRef, assistantAttachmentKey,
     assistantScopePreviewNode, assistantScopePreviewRetry, assistantScopeSchedulePreview, assistantScopeViewKey, assistantScopeAddPicked, assistantScopeRemove, assistantSourceNoteEligible, assistantSessionContextOptions, assistantInheritedSessionContext,
     assistantContextPresets, assistantPresetApply, assistantPresetSaveDialog, assistantPresetManageDialog, assistantPresetDelete,
@@ -8913,7 +8913,7 @@ function cardsBeforeProjects(home) {
   const src19z1 = fs.readFileSync(path.join(root, 'src/client/19z1-ai-workspace.js'), 'utf8')
   const src19zf = fs.readFileSync(path.join(root, 'src/client/19zf-ai-studio.js'), 'utf8')
   check('读感 A6：回答收尾与进入工作区都按「贴底才落到底部」处理（用户上滚不再被拽回底部）',
-    /if \(st\.liveStick !== false\) st\.scrollTop = 1e9/.test(src19z1)
+    /if \(st\.liveStick !== false\)[\s\S]{0,60}st\.scrollTop = 1e9/.test(src19z1)
       && /assistantV2State\.scrollTop = 1e9[\s\S]{0,80}assistantV2State\.liveStick = true/.test(src19zf))
   // 实机验收（12-27）：收起 / 展开右栏、隐藏「跳到最新」本身让列表变短时，浏览器夹紧 scrollTop 也会发 scroll 事件；
   // 之前一律当成「用户上滚」→ 刚收右栏 / 刚点完「跳到最新」，胶囊立刻又亮。现在只有真实手势才算上滚。
@@ -8942,6 +8942,70 @@ function cardsBeforeProjects(home) {
   check('读感 A8：点完「跳到最新」后胶囊隐藏让列表短 8px 的夹紧，不再被当成上滚把胶囊又点亮',
     upLit && client.assistantV2State.liveStick === true && jumpList.scrollTop === 692 && !jumpPill.classList.contains('is-on'),
     { upLit, stick: client.assistantV2State.liveStick, top: jumpList.scrollTop })
+  // 全屏 ↔ 侧栏切换：抓「可见消息 + 视口内偏移」阅读锚点，换宽窄栏后还原到同一段内容（不重置到底部）
+  {
+    const mkList = (heights, viewH, top) => {
+      const list = doc.createElement('div')
+      list.className = 'wd-aw-list'
+      list.clientHeight = viewH
+      list.scrollHeight = heights.reduce((a, b) => a + b, 0)
+      list.scrollTop = top
+      list.getBoundingClientRect = () => ({ top: 100, bottom: 100 + viewH, height: viewH })
+      let y = 0
+      heights.forEach((h, i) => {
+        const m = doc.createElement('div')
+        m.className = 'wd-aw-msg is-assistant'
+        m.dataset.awMsg = 'm' + (i + 1)
+        m._off = y
+        m._h = h
+        m.getBoundingClientRect = () => ({ top: 100 + m._off - list.scrollTop, bottom: 100 + m._off - list.scrollTop + m._h, height: m._h })
+        list.appendChild(m)
+        y += h
+      })
+      return list
+    }
+    const sideList = mkList([300, 600, 400], 300, 380)   // 视口顶落在第 2 条内 80px（第 1 条已完全滚过）
+    client.assistantV2State.liveStick = false
+    const anchor = client.assistantV2CaptureScrollAnchor(sideList)
+    check('读感 A10：非贴底时抓到视口里第一条可见消息及其相对视口偏移（跳过已滚过的消息）',
+      anchor && anchor.kind === 'item' && anchor.key === 'msg:m2' && Math.abs(anchor.offset - (-80)) <= 1,
+      anchor)
+    const fullList = mkList([200, 800, 500], 600, 0)     // 宽栏换行变矮：第 2 条起点提前到 200
+    client.assistantV2State.pendingScrollAnchor = anchor
+    client.assistantV2PositionList(fullList)
+    check('读感 A11：切换到宽栏后按锚点还原，第 2 条消息仍在视口同一相对位置（不跳到别的段落），并保持非贴底',
+      Math.abs(fullList.scrollTop - 280) <= 1 && client.assistantV2State.liveStick === false
+        && client.assistantV2State.pendingScrollAnchor === null && client.assistantV2State.scrollTop === fullList.scrollTop,
+      { top: fullList.scrollTop, stick: client.assistantV2State.liveStick })
+    const sideBack = mkList([260, 640, 420], 300, 0)
+    const fullAnchor = client.assistantV2CaptureScrollAnchor(fullList)
+    client.assistantV2State.pendingScrollAnchor = fullAnchor
+    client.assistantV2PositionList(sideBack)
+    check('读感 A12：从宽栏退回窄侧栏同样按锚点还原（第 2 条仍在视口同一位置）',
+      fullAnchor && fullAnchor.key === 'msg:m2' && Math.abs(sideBack.scrollTop - 340) <= 1
+        && client.assistantV2State.liveStick === false,
+      { anchor: fullAnchor, top: sideBack.scrollTop })
+    const bottomList = mkList([300, 500, 400], 400, 0)
+    client.assistantV2State.liveStick = true
+    const bottomAnchor = client.assistantV2CaptureScrollAnchor(bottomList)
+    const fullBottom = mkList([200, 600, 500], 500, 0)
+    client.assistantV2State.pendingScrollAnchor = bottomAnchor
+    client.assistantV2PositionList(fullBottom)
+    check('读感 A13：贴底状态切换视图仍保持贴底（按新列表高度贴到最新），不依赖旧像素值',
+      bottomAnchor && bottomAnchor.kind === 'bottom' && fullBottom.scrollTop === 800 && client.assistantV2State.liveStick === true,
+      { anchor: bottomAnchor, top: fullBottom.scrollTop })
+    // 换会话 / 目标消息不存在时退回按滚动比例定位，不报错、不卡在 0 或底部
+    const ratioList = mkList([300, 300, 300], 300, 500)
+    client.assistantV2State.liveStick = false
+    const other = client.assistantV2CaptureScrollAnchor(ratioList)
+    other.key = 'msg:gone'
+    const freshList = mkList([400, 400, 400, 400], 400, 0)
+    client.assistantV2State.pendingScrollAnchor = other
+    client.assistantV2PositionList(freshList)
+    check('读感 A14：目标消息不在新列表时按捕获的滚动比例兜底定位',
+      Math.abs(freshList.scrollTop - 1200 * other.ratio) <= 1, { top: freshList.scrollTop, ratio: other.ratio })
+  }
+
   const src19z3 = fs.readFileSync(path.join(root, 'src/client/19z3-ai-workspace.js'), 'utf8')
   check('读感 A9：列表滚动接线同时挂手势接线（滚轮 / 触摸 / 按住 / 键盘只算用户手势）',
     /assistantV2WireListGesture\(list\)/.test(src19z3)
@@ -15323,19 +15387,37 @@ function cardsBeforeProjects(home) {
     check('C Esc 分层：历史页打开时全局 Esc 只关历史页回到对话，不关闭侧栏、不丢草稿',
       !!sideEl() && !!sideEl().querySelector('[data-aw-input]') && !sideEl().querySelector('[data-aw-side-page]')
         && client.assistantV2State.open && client.assistantV2State.draft === '草稿保留')
+    // 先在侧栏上滚离开底部：切到全屏应保留同一段阅读现场，而不是被拽回最新
+    const sideListA = sideEl().querySelector('.wd-aw-list')
+    if (sideListA) {
+      sideListA.scrollHeight = 1200; sideListA.clientHeight = 300
+      client.assistantV2NoteScrollGesture()
+      sideListA.scrollTop = 420
+      fire(sideListA, 'scroll', { target: sideListA })
+    }
     const fullBtnA = sideEl().querySelector('[data-aw-full]')
     fire(fullBtnA, 'click', { target: fullBtnA, currentTarget: fullBtnA }); await sleep(70)
     const studioA = host.querySelector('[data-assistant-studio]')
     check('C：侧栏「全屏」进入同一会话的全屏工作台，草稿与附件状态保留',
       !!studioA && S.ui.assistantFull && !sideEl() && client.assistantV2State.workspace.activeSessionId === 's_side'
         && studioA.querySelector('.wd-aw-st-composer textarea').value === '草稿保留')
+    check('C：侧栏上滚看历史时切到全屏，保留同一阅读锚点（非贴底、不重置回最新底部）',
+      client.assistantV2State.liveStick === false && client.assistantV2State.pendingScrollAnchor === null
+        && client.assistantV2State.scrollTop !== 1e9
+        && !!studioA.querySelector('.wd-aw-st-jump.is-on'),
+      { stick: client.assistantV2State.liveStick, top: client.assistantV2State.scrollTop })
     const studioEscWrap = host.querySelector('[data-assistant-studio]')
     if (studioEscWrap) fire(studioEscWrap, 'keydown', { key: 'Escape' })
     await sleep(70)
-    check('C：从侧栏进入的全屏按 Esc 退出后恢复右侧对话侧栏，同一草稿仍在且重新贴底',
+    check('C：从侧栏进入的全屏按 Esc 退出后恢复右侧对话侧栏，同一草稿仍在且保持非贴底阅读现场',
       !S.ui.assistantFull && !host.querySelector('[data-assistant-studio]') && !!sideEl() && client.assistantV2State.open
         && sideEl().querySelector('[data-aw-input]').value === '草稿保留'
-        && client.assistantV2State.scrollTop === 1e9 && client.assistantV2State.liveStick === true)
+        && client.assistantV2State.pendingScrollAnchor === null && client.assistantV2State.liveStick === false
+        && client.assistantV2State.scrollTop !== 1e9,
+      { stick: client.assistantV2State.liveStick, top: client.assistantV2State.scrollTop })
+    // 回到贴底再继续后续全屏往返校验
+    client.assistantV2State.liveStick = true
+    client.assistantV2State.scrollTop = 1e9
     // 真机问题：弹窗关闭 / 点击正文空白后焦点落到 body，Esc 不经过工作区容器的 onKeyDown，全屏退不出去。
     const fullBtnB = sideEl() && sideEl().querySelector('[data-aw-full]')
     fire(fullBtnB, 'click', { target: fullBtnB, currentTarget: fullBtnB }); await sleep(70)

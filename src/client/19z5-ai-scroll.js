@@ -44,10 +44,103 @@
       assistantV2SetScrollTop(el, Number(el.scrollHeight) || 0)
     }
 
-    /** 整树重绘后的定位：流式中且还贴着底就到底；否则回到用户/上一帧停的位置。 */
+    /** 列表里可作跨视图阅读锚点的条目（消息 / 成果卡 / 流式占位；跳过「跳到最新」按钮与回执细行）。
+     *  key 用消息 / 成果卡 id，无 id 的旧消息退化为同类顺序号，保证全屏与侧栏两个列表能对上同一条。 */
+    function assistantV2AnchorCandidates(list) {
+      const kids = list && list.children ? Array.from(list.children) : []
+      const out = []
+      let msgOrd = 0
+      for (const el of kids) {
+        if (!el || el.nodeType !== 1) continue
+        const cls = el.classList
+        if (cls && cls.contains('wd-aw-st-jump')) continue
+        const d = el.dataset || {}
+        if (d.awLiveMsg) { out.push({ el, key: 'live' }); msgOrd++; continue }
+        if (cls && cls.contains('wd-aw-msg')) {
+          const key = d.awMsg ? 'msg:' + d.awMsg : 'msg#' + msgOrd
+          out.push({ el, key })
+          msgOrd++
+          continue
+        }
+        if (d.awArtifact) { out.push({ el, key: 'art:' + d.awArtifact }); continue }
+      }
+      return out
+    }
+
+    /** 视图切换前抓阅读现场：贴着底就记「贴底」，否则记当前视口里第一条可见消息 / 成果卡及其相对列表顶部的偏移。
+     *  同时带上滚动比例作为目标条目找不到时的兜底。只读不写，返回纯数据。 */
+    function assistantV2CaptureScrollAnchor(list) {
+      const st = assistantV2State
+      if (!list) return null
+      const sh = Number(list.scrollHeight) || 0
+      const ch = Number(list.clientHeight) || 0
+      const top = Number(list.scrollTop) || 0
+      const max = Math.max(0, sh - ch)
+      const ratio = max > 0 ? Math.max(0, Math.min(1, top / max)) : 1
+      if (st.liveStick !== false) return { kind: 'bottom', ratio }
+      const candidates = assistantV2AnchorCandidates(list)
+      const listRect = typeof list.getBoundingClientRect === 'function' ? list.getBoundingClientRect() : null
+      const baseTop = listRect ? (Number(listRect.top) || 0) : 0
+      if (candidates.length && ch > 0) {
+        for (const { el, key } of candidates) {
+          if (typeof el.getBoundingClientRect !== 'function') continue
+          const r = el.getBoundingClientRect()
+          if ((Number(r.bottom) || 0) > baseTop + 1) {
+            return { kind: 'item', key, offset: (Number(r.top) || 0) - baseTop, ratio }
+          }
+        }
+        const last = candidates[candidates.length - 1]
+        if (last && typeof last.el.getBoundingClientRect === 'function') {
+          const r = last.el.getBoundingClientRect()
+          return { kind: 'item', key: last.key, offset: (Number(r.top) || 0) - baseTop, ratio }
+        }
+      }
+      return { kind: 'ratio', ratio }
+    }
+
+    /** 视图切换前把当前列表的阅读现场暂存到状态里（没有列表 / 无状态时不写）。 */
+    function assistantV2StashScrollAnchor(list) {
+      const anchor = assistantV2CaptureScrollAnchor(list || assistantV2ListEl())
+      if (anchor) assistantV2State.pendingScrollAnchor = anchor
+      return !!anchor
+    }
+
+    /** 新视图挂载后按锚点还原：贴底仍贴底；否则把同一条消息 / 成果卡放回视口里的同一相对位置，
+     *  窄侧栏 ↔ 宽中栏换行高度变了也不会跳到别的段落。目标不在（换了会话 / 条目被删）时退回滚动比例。 */
+    function assistantV2ApplyScrollAnchor(list, anchor) {
+      const st = assistantV2State
+      if (!anchor || !list) return
+      if (anchor.kind === 'bottom') {
+        st.liveStick = true
+        assistantV2SetScrollTop(list, Number(list.scrollHeight) || 0)
+        return
+      }
+      st.liveStick = false
+      if (anchor.kind === 'item') {
+        const hit = assistantV2AnchorCandidates(list).find(x => x.key === anchor.key)
+        if (hit && typeof hit.el.getBoundingClientRect === 'function' && typeof list.getBoundingClientRect === 'function') {
+          const lr = list.getBoundingClientRect()
+          const r = hit.el.getBoundingClientRect()
+          const pos = (Number(r.top) || 0) - (Number(lr.top) || 0) + (Number(list.scrollTop) || 0)
+          assistantV2SetScrollTop(list, pos - (Number(anchor.offset) || 0))
+          return
+        }
+      }
+      const max = Math.max(0, (Number(list.scrollHeight) || 0) - (Number(list.clientHeight) || 0))
+      assistantV2SetScrollTop(list, max * (Number(anchor.ratio) || 0))
+    }
+
+    /** 整树重绘后的定位：有切换视图暂存的阅读锚点先按锚点还原；否则流式中且还贴着底就到底，再否则回到上一帧停的位置。 */
     function assistantV2PositionList(list) {
       const st = assistantV2State
       if (!list) return
+      const anchor = st.pendingScrollAnchor
+      if (anchor) {
+        st.pendingScrollAnchor = null
+        assistantV2ApplyScrollAnchor(list, anchor)
+        assistantV2SyncJumpPill(list)
+        return
+      }
       const follow = st.busy === 'send' && st.liveStick !== false
       assistantV2SetScrollTop(list, follow ? (Number(list.scrollHeight) || 0) : (st.scrollTop || 0))
       assistantV2SyncJumpPill(list)

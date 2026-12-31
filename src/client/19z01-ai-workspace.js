@@ -74,6 +74,7 @@
         st.lastReceipt = null
         st.scopePreview = null
         st.refsOpen = false
+        st.pendingScrollAnchor = null
         st.scrollTop = 1e9
         st.liveStick = true
         S.ui.awStudio.cardStack = []

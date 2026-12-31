@@ -1,8 +1,4 @@
-/* ───────────────────────── 19zf：AI 助手全屏工作台（外壳：顶条 / 左栏对话列表 / 三栏布局） ─────────────────────────
-     * 入口：顶栏「助手」单击或 ⌥⌘A → 进全屏；写作中轻问仍可走右栏停靠 / ③④ 右栏「对话」页签。
-     * 三栏：左 = 对话列表（新对话 / 搜索 / 切换 / 重命名 / 删除）；中 = 当前对话（19zh）；
-     *       右 = 上下文范围与账本（19zg）。三栏共用同一份 ai-workspace.json（三态一源）。
-     * 全屏时由 render() 把工作区整屏换成 renderAssistantStudio()（不盖固定层），退出后工作区照常挂载。 */
+/* 19zf：AI 助手全屏工作台外壳（左对话列表 / 中当前对话 19zh / 右来源列表 19zn，共用 ai-workspace.json；入口：顶栏「助手」或 ⌥⌘A）。 */
 
     /** 窄窗判定（<980 只显示一栏；测试 / 无布局环境按宽屏处理）。 */
     function narrowStudioCols() {
@@ -41,6 +37,9 @@
     async function assistantStudioOpen(sessionId, opts = {}) {
       if (!assistantV2Enabled() || !S.data.project) return
       const fromDock = !!(opts && opts.fromDock)
+      // 从已打开的侧栏进全屏保持同一段内容（抓阅读锚点）；直接从写作台进入才回到最新一条
+      const keepReading = fromDock || assistantV2State.open
+      const hasAnchor = keepReading && assistantV2StashScrollAnchor(assistantV2ListEl())
       try { if (typeof S.transient.aiDrawer !== 'undefined' && S.transient.aiDrawer.open) closeAiDrawer() } catch { /* ignore */ }
       // 全屏与右栏停靠 / 覆盖层互斥：进入全屏先把旧的停靠层收起；从侧栏「全屏」进入时记住退出要回侧栏
       assistantV2State.open = false
@@ -53,9 +52,8 @@
       S.ui.awStudio.receiptMsgId = ''; S.ui.awStudio.sidePage = ''
       assistantV2State.cardStack = []
       assistantV2State.cardOrigin = ''
-      // 每次进入助手工作区都从最新一条看起（1e9 = 「到底」，由 assistantV2SetScrollTop 夹到真实高度）
-      assistantV2State.scrollTop = 1e9
-      assistantV2State.liveStick = true
+      // 没有可继承的阅读锚点（直接进全屏）：从最新一条看起（1e9 = 「到底」，由 assistantV2SetScrollTop 夹到真实高度）
+      if (!hasAnchor) { assistantV2State.pendingScrollAnchor = null; assistantV2State.scrollTop = 1e9; assistantV2State.liveStick = true }
       const pid = S.data.project.id
       render()
       if (assistantV2State.projectId !== pid || !assistantV2State.workspace) {
@@ -85,13 +83,14 @@
       if (!S.ui.assistantFull) return
       if (typeof assistantPickerClose === 'function') assistantPickerClose()
       const toDock = !!S.ui.awStudio.returnToDock
+      const restoreDock = toDock && assistantV2Enabled() && !!S.data.project
+      if (restoreDock) assistantV2StashScrollAnchor(assistantV2ListEl()) // 回侧栏前抓全屏阅读锚点
       S.ui.awStudio.returnToDock = false
       S.ui.assistantFull = false
       S.ui.awStudio.focusComposer = false
       S.ui.awStudio.cardStack = []
       S.ui.awStudio.cardRestore = null
       S.ui.awStudio.receiptMsgId = ''; S.ui.awStudio.sidePage = ''
-      const restoreDock = toDock && assistantV2Enabled() && !!S.data.project
       if (restoreDock) assistantV2State.open = true
       if (opts && opts.skipRender) {
         if (restoreDock && !assistantV2State.workspace && !assistantV2State.loading) setTimeout(() => { if (assistantV2State.open && !S.ui.assistantFull) void assistantV2OpenSide({ captureTrigger: false }) }, 0)
@@ -100,8 +99,8 @@
       }
       if (restoreDock) {
         if (!assistantV2State.workspace && !assistantV2State.loading) { void assistantV2OpenSide({ captureTrigger: false }); return }
-        // 全屏消息列比侧栏高：在底部跟随状态下回到较矮的侧栏时重新贴底，避免最新一段被输入框挡住一截。
-        if (assistantV2State.liveStick !== false) assistantV2State.scrollTop = 1e9
+        // 有阅读锚点时由侧栏列表挂载后按锚点还原；没有锚点且仍贴底才重新落到底部。
+        if (!assistantV2State.pendingScrollAnchor && assistantV2State.liveStick !== false) assistantV2State.scrollTop = 1e9
         render()
         if (typeof assistantDockFocusInput === 'function') assistantDockFocusInput()
         return
@@ -210,6 +209,7 @@
         // 草稿、滚动位置、展开卡与成果卡栈残留到新选中的会话上。
         st.draft = ''
         st.object = null
+        st.pendingScrollAnchor = null
         st.scrollTop = 1e9
         st.liveStick = true
         st.expandedArtifactId = ''

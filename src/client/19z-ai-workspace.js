@@ -94,7 +94,7 @@
       assistantV2State.draft = ''
       assistantV2State.object = null
       assistantV2State.scrollTop = 0
-      assistantV2State.scrollWrote = -1
+      assistantV2State.scrollWrote = -1; assistantV2State.pendingScrollAnchor = null
       assistantV2State.streamingText = ''
       assistantV2State.liveStick = true
       assistantV2State.paintFrame = 0
@@ -393,8 +393,7 @@
         assistantV2State.draft = ''
         assistantV2State.object = null
         // 切 / 新建会话后落到最新一条（1e9 = 「到底」，由 assistantV2SetScrollTop 夹到真实高度）
-        assistantV2State.scrollTop = 1e9
-        assistantV2State.liveStick = true
+        assistantV2State.pendingScrollAnchor = null; assistantV2State.scrollTop = 1e9; assistantV2State.liveStick = true
         assistantV2State.expandedArtifactId = ''
         assistantV2State.lastReceipt = null
         assistantV2EnsureObject()
@@ -435,8 +434,7 @@
         assistantV2State.lastReceipt = null
         assistantV2State.scopePreview = null
         assistantV2State.refsOpen = false
-        assistantV2State.scrollTop = 1e9
-        assistantV2State.liveStick = true
+        assistantV2State.pendingScrollAnchor = null; assistantV2State.scrollTop = 1e9; assistantV2State.liveStick = true
         S.ui.awStudio.cardStack = []
         S.ui.awStudio.cardRestore = null
         S.ui.awStudio.receiptMsgId = ''
