@@ -8985,6 +8985,58 @@ function cardsBeforeProjects(home) {
       fullAnchor && fullAnchor.key === 'msg:m2' && Math.abs(sideBack.scrollTop - 340) <= 1
         && client.assistantV2State.liveStick === false,
       { anchor: fullAnchor, top: sideBack.scrollTop })
+    // 长回答：同一个大消息在宽窄栏里换行后高度差很大，必须锚在段 / 列表项上（只锚整条消息会落到同一回答的另一处）
+    const mkRichList = (firstH, blockHs, viewH, top) => {
+      const list = doc.createElement('div')
+      list.className = 'wd-aw-list'
+      list.clientHeight = viewH
+      list.scrollTop = top
+      const totalBlocks = blockHs.reduce((a, b) => a + b, 0)
+      list.scrollHeight = firstH + totalBlocks
+      list.getBoundingClientRect = () => ({ top: 100, bottom: 100 + viewH, height: viewH })
+      const m1 = doc.createElement('div')
+      m1.className = 'wd-aw-msg is-user'
+      m1.dataset.awMsg = 'first'
+      m1.getBoundingClientRect = () => ({ top: 100 - list.scrollTop, bottom: 100 + firstH - list.scrollTop, height: firstH })
+      list.appendChild(m1)
+      const big = doc.createElement('div')
+      big.className = 'wd-aw-msg is-assistant'
+      big.dataset.awMsg = 'mBig'
+      big._top = firstH
+      big._h = totalBlocks
+      big.getBoundingClientRect = () => ({ top: 100 + big._top - list.scrollTop, bottom: 100 + big._top + big._h - list.scrollTop, height: big._h })
+      const md = doc.createElement('div')
+      md.className = 'wd-aw-text wd-aw-md'
+      let y = firstH
+      blockHs.forEach((h, i) => {
+        const para = doc.createElement('p')
+        para.textContent = '第 ' + (i + 1) + ' 段内容：' + '长回答文字'.repeat(12 + i)
+        para._top = y; para._h = h
+        para.getBoundingClientRect = () => ({ top: 100 + para._top - list.scrollTop, bottom: 100 + para._top + para._h - list.scrollTop, height: para._h })
+        md.appendChild(para)
+        y += h
+      })
+      big.appendChild(md)
+      list.appendChild(big)
+      return list
+    }
+    const richSide = mkRichList(100, [300, 500, 300], 360, 500)
+    client.assistantV2State.liveStick = false
+    const richAnchor = client.assistantV2CaptureScrollAnchor(richSide)
+    check('读感 A12b：长回答按视口顶边所在的段落 / 列表项抓锚点（不是只抓整条大消息）',
+      richAnchor && richAnchor.kind === 'item' && richAnchor.key === 'msg:mBig'
+        && richAnchor.blockIdx === 1 && /^p\|/.test(richAnchor.blockSig || '') && Math.abs(richAnchor.offset - (-100)) <= 1
+        && Math.abs(richAnchor.blockFrac - 0.2) <= 0.01,
+      richAnchor)
+    const richFull = mkRichList(80, [150, 300, 200], 400, 0)
+    client.assistantV2State.pendingScrollAnchor = richAnchor
+    client.assistantV2PositionList(richFull)
+    const richFullPara = richFull.children[1].children[0].children[1]
+    check('读感 A12c：换宽栏后同一个段落仍停在视口同一相对位置（按块内进度还原，宽窄栏段落高度不同也不会换到回答的其他部分）',
+      Math.abs(richFull.scrollTop - 290) <= 1
+        && Math.abs((richFullPara.getBoundingClientRect().top - richFull.getBoundingClientRect().top) - (-60)) <= 1
+        && client.assistantV2State.liveStick === false,
+      { top: richFull.scrollTop, rel: richFullPara.getBoundingClientRect().top - richFull.getBoundingClientRect().top })
     const bottomList = mkList([300, 500, 400], 400, 0)
     client.assistantV2State.liveStick = true
     const bottomAnchor = client.assistantV2CaptureScrollAnchor(bottomList)

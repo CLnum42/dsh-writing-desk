@@ -67,7 +67,59 @@
       return out
     }
 
-    /** 视图切换前抓阅读现场：贴着底就记「贴底」，否则记当前视口里第一条可见消息 / 成果卡及其相对列表顶部的偏移。
+    /** 消息 / 成果卡内部的段落级块（p / li / 标题 / 代码块 / 引用 / 表格单元 / 折叠行；纯文本消息退到正文框）。
+     *  长回答在不同栏宽下每个块的高度差别很大，必须锚在段 / 列表项上，只锚整条消息会落到同一大段回答的另一处。 */
+    function assistantV2AnchorBlocks(scope) {
+      const tags = { P: 1, LI: 1, H1: 1, H2: 1, H3: 1, H4: 1, H5: 1, H6: 1, PRE: 1, BLOCKQUOTE: 1, TD: 1, TH: 1, SUMMARY: 1 }
+      const out = []
+      const walk = el => {
+        if (!el || !el.children) return
+        for (const c of Array.from(el.children)) {
+          if (!c || c.nodeType !== 1) continue
+          const tag = String(c.tagName || '').toUpperCase()
+          if (tags[tag]) out.push(c)
+          walk(c)
+        }
+      }
+      walk(scope)
+      if (!out.length) {
+        const textBox = scope && scope.querySelector ? scope.querySelector('.wd-aw-text') : null
+        if (textBox) out.push(textBox)
+      }
+      return out
+    }
+
+    function assistantV2BlockSig(el) {
+      const tag = String(el && el.tagName || '').toLowerCase()
+      const text = String(el && el.textContent || '').replace(/\s+/g, ' ').trim()
+      return tag + '|' + text.length + '|' + text.slice(0, 120)
+    }
+
+    /** 在条目内部找视口顶边所在的段 / 列表项（取包含顶边且最矮的那个，避免选中包住整条回答的父节点）；不在任何块内就取下一块。 */
+    function assistantV2PickAnchorBlock(scope, baseTop) {
+      const blocks = assistantV2AnchorBlocks(scope)
+      if (!blocks.length) return null
+      let cover = null
+      let coverH = Infinity
+      let next = null
+      for (let i = 0; i < blocks.length; i++) {
+        const el = blocks[i]
+        if (typeof el.getBoundingClientRect !== 'function') continue
+        const r = el.getBoundingClientRect()
+        const t = Number(r.top) || 0
+        const b = Number(r.bottom) || 0
+        const h = b - t
+        if (!(h > 0.5)) continue
+        if (t <= baseTop + 1 && b > baseTop + 1) {
+          if (h < coverH) { cover = { el, idx: i, top: t, height: h }; coverH = h }
+        } else if (!next && b > baseTop + 1) {
+          next = { el, idx: i, top: t }
+        }
+      }
+      return cover || next
+    }
+
+    /** 视图切换前抓阅读现场：贴着底就记「贴底」，否则记当前视口顶边所在的段落 / 列表项（连同所属消息 key）与相对列表顶部的偏移。
      *  同时带上滚动比例作为目标条目找不到时的兜底。只读不写，返回纯数据。 */
     function assistantV2CaptureScrollAnchor(list) {
       const st = assistantV2State
@@ -82,17 +134,27 @@
       const listRect = typeof list.getBoundingClientRect === 'function' ? list.getBoundingClientRect() : null
       const baseTop = listRect ? (Number(listRect.top) || 0) : 0
       if (candidates.length && ch > 0) {
-        for (const { el, key } of candidates) {
-          if (typeof el.getBoundingClientRect !== 'function') continue
-          const r = el.getBoundingClientRect()
-          if ((Number(r.bottom) || 0) > baseTop + 1) {
-            return { kind: 'item', key, offset: (Number(r.top) || 0) - baseTop, ratio }
-          }
+        let hit = null
+        for (const c of candidates) {
+          if (typeof c.el.getBoundingClientRect !== 'function') continue
+          const r = c.el.getBoundingClientRect()
+          if ((Number(r.bottom) || 0) > baseTop + 1) { hit = { c, r }; break }
         }
-        const last = candidates[candidates.length - 1]
-        if (last && typeof last.el.getBoundingClientRect === 'function') {
-          const r = last.el.getBoundingClientRect()
-          return { kind: 'item', key: last.key, offset: (Number(r.top) || 0) - baseTop, ratio }
+        if (!hit) {
+          const last = candidates[candidates.length - 1]
+          if (last && typeof last.el.getBoundingClientRect === 'function') hit = { c: last, r: last.el.getBoundingClientRect() }
+        }
+        if (hit) {
+          const anchor = { kind: 'item', key: hit.c.key, offset: (Number(hit.r.top) || 0) - baseTop, ratio }
+          const block = assistantV2PickAnchorBlock(hit.c.el, baseTop)
+          if (block) {
+            anchor.blockIdx = block.idx
+            anchor.blockSig = assistantV2BlockSig(block.el)
+            anchor.offset = block.top - baseTop
+            // 视口顶边落在块内时记「块内进度」：宽窄栏段落高度不同，按比例还原同一段文字比按固定像素更准
+            anchor.blockFrac = block.height > 0 ? Math.max(0, Math.min(1, (baseTop - block.top) / block.height)) : 0
+          }
+          return anchor
         }
       }
       return { kind: 'ratio', ratio }
@@ -119,10 +181,21 @@
       if (anchor.kind === 'item') {
         const hit = assistantV2AnchorCandidates(list).find(x => x.key === anchor.key)
         if (hit && typeof hit.el.getBoundingClientRect === 'function' && typeof list.getBoundingClientRect === 'function') {
+          let target = hit.el
+          if (anchor.blockIdx != null || anchor.blockSig) {
+            const blocks = assistantV2AnchorBlocks(hit.el)
+            let bEl = null
+            if (Number.isInteger(anchor.blockIdx) && blocks[anchor.blockIdx] && assistantV2BlockSig(blocks[anchor.blockIdx]) === anchor.blockSig) bEl = blocks[anchor.blockIdx]
+            if (!bEl && anchor.blockSig) bEl = blocks.find(b => assistantV2BlockSig(b) === anchor.blockSig) || null
+            if (!bEl && Number.isInteger(anchor.blockIdx) && blocks[anchor.blockIdx]) bEl = blocks[anchor.blockIdx]
+            if (bEl) target = bEl
+          }
           const lr = list.getBoundingClientRect()
-          const r = hit.el.getBoundingClientRect()
+          const r = target.getBoundingClientRect()
           const pos = (Number(r.top) || 0) - (Number(lr.top) || 0) + (Number(list.scrollTop) || 0)
-          assistantV2SetScrollTop(list, pos - (Number(anchor.offset) || 0))
+          const bh = (Number(r.bottom) || 0) - (Number(r.top) || 0)
+          const offset = anchor.blockFrac > 0 && bh > 0 ? -(anchor.blockFrac * bh) : (Number(anchor.offset) || 0)
+          assistantV2SetScrollTop(list, pos - offset)
           return
         }
       }
