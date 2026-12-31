@@ -82,7 +82,7 @@
         textLintFilter: 'all',
         aiChatMode: 'chapter',
         assistantFull: false,     // AI 助手全屏工作台：true 时工作区整屏换成三栏工作台（左对话 / 中对话 / 右范围账本）
-        aiw: { open: false, target: null, targetKey: '', actionId: '', requirement: '', customInstruction: '', applyMode: '', drafts: {} }, // 统一 AI 写作面板配置与按目标草稿
+        aiw: { open: false, target: null, targetKey: '', actionId: '', requirement: '', customInstruction: '', applyMode: '', viewKey: '', drafts: {} }, // 统一 AI 写作面板配置与按目标草稿（viewKey 绑定打开时所属视图）
         awStudio: {
           left: true,             // 三栏工作台：左栏（对话列表）是否展开
           right: true,            // 三栏工作台：右栏（范围账本）是否展开

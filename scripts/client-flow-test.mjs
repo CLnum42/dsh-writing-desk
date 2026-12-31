@@ -15366,6 +15366,38 @@ function cardsBeforeProjects(home) {
   client.aiwClose()
   await sleep(5)
 
+  // AI 写作面板只绑定打开它的视图：③ 章节打开后切到 ④ 全稿立即关闭，切回 ③ 也不迁移 / 不复活
+  S.ui.mode = 'write'; S.ui.noteView = 'list'; S.ui.libTab = 'notes'; S.ui.rightOpen = true
+  client.resetPaneBudget(); client.render(); await sleep(5)
+  client.openAiWritingPanel({ kind: 'chapter', targetId: chapterId }, null)
+  await sleep(5)
+  const boundOpen = !!(S.ui.aiw.open && S.ui.aiw.viewKey === 'write' && aiwRoot.querySelector('.wd-aiw-slot'))
+  client.setSeg('body'); await sleep(5)
+  const bodyClosed = S.ui.aiw.open === false && !aiwRoot.querySelector('.wd-aiw-slot, .wd-aiw-panel, .wd-aiw-backdrop') && client.rightSlotOwner() !== 'aiw'
+  client.setSeg('draft'); await sleep(5)
+  const backClosed = S.ui.aiw.open === false && !aiwRoot.querySelector('.wd-aiw-slot, .wd-aiw-panel, .wd-aiw-backdrop') && client.rightSlotOwner() !== 'aiw' && !!aiwRoot.querySelector('.wd-materials')
+  check('AI 写作视图绑定：③ 章节打开 → ④ 全稿立即关闭并恢复右栏，切回 ③ 不迁移也不复活', boundOpen && bodyClosed && backClosed,
+    { boundOpen, bodyClosed, backClosed, open: S.ui.aiw.open, viewKey: S.ui.aiw.viewKey })
+  // ② 大纲打开的面板切到 ① 素材（同一 library 模式下不同 noteView）同样关闭，不跨视图残留
+  client.setSeg('organize'); await sleep(5)
+  client.openAiWritingPanel({ kind: 'plan', targetId: chapterId }, null)
+  await sleep(5)
+  const boardOpen = !!(S.ui.aiw.open && S.ui.aiw.viewKey === 'library:board:notes' && aiwRoot.querySelector('.wd-org .wd-aiw-slot'))
+  client.setSeg('inbox'); await sleep(5)
+  const inboxClosed = S.ui.aiw.open === false && !aiwRoot.querySelector('.wd-aiw-slot, .wd-aiw-panel, .wd-aiw-backdrop') && client.rightSlotOwner() !== 'aiw'
+  client.setSeg('organize'); await sleep(5)
+  const organizeAgain = S.ui.aiw.open === false && !aiwRoot.querySelector('.wd-aiw-slot, .wd-aiw-panel, .wd-aiw-backdrop')
+  check('AI 写作视图绑定：② 大纲 ↔ ① 素材切换也按视图关闭，不因同属资料库而残留', boardOpen && inboxClosed && organizeAgain,
+    { boardOpen, inboxClosed, organizeAgain, open: S.ui.aiw.open, viewKey: S.ui.aiw.viewKey })
+  // 直接改状态后 render 同样对账关闭，防止绕过 setSeg 的入口把面板带到新视图
+  S.ui.mode = 'write'; S.ui.noteView = 'list'; client.resetPaneBudget(); client.render(); await sleep(5)
+  client.openAiWritingPanel({ kind: 'chapter', targetId: chapterId }, null); await sleep(5)
+  S.ui.mode = 'body'; client.render(); await sleep(5)
+  check('AI 写作视图绑定：直接切换状态并重绘时也对账关闭，不残留到新视图',
+    S.ui.aiw.open === false && !aiwRoot.querySelector('.wd-aiw-slot, .wd-aiw-panel, .wd-aiw-backdrop'))
+  S.ui.aiw.viewKey = ''
+  S.ui.mode = 'write'; S.ui.noteView = 'list'; client.resetPaneBudget(); client.render(); await sleep(5)
+
   aiwRoot.remove()
   client.setRoot(host)
   client.resetPaneBudget(); client.render()

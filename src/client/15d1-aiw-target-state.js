@@ -4,6 +4,31 @@
  * 真正写回（applying）期间只把目标编辑区短暂设为只读（仍可滚动、选中、复制），请求结束立即恢复。
  * 服务端 targetFingerprint 校验仍是最终兜底，这里不负责写回。 */
 
+
+/** 当前视图键：AI 写作面板只属于打开它的那一步（①素材 / ②提纲 / ③章节 / ④全稿），不跨视图迁移。 */
+function aiwViewKeyNow() {
+  const mode = S.ui && S.ui.mode
+  if (mode === 'library') return 'library:' + (S.ui.noteView === 'board' ? 'board' : 'list') + ':' + String(S.ui.libTab || '')
+  return String(mode || '')
+}
+
+/** AI 写作面板是否对当前视图有效：未记录 viewKey 的旧状态按当前视图认领，记录后必须与当前视图一致。 */
+function aiwIsOpenForCurrentView() {
+  const a = S.ui && S.ui.aiw
+  if (!a || !a.open || !a.target || !S.data.project) return false
+  return !a.viewKey || a.viewKey === aiwViewKeyNow()
+}
+
+/** 渲染前对账：视图切走后立即关闭原视图的 AI 写作面板（等同点关闭），避免面板 / 结果跨视图残留。 */
+function aiwReconcileViewBinding() {
+  const a = S.ui && S.ui.aiw
+  if (!a || !a.open) return
+  const key = aiwViewKeyNow()
+  if (!a.viewKey) { a.viewKey = key; return }
+  if (a.viewKey === key) return
+  try { if (typeof aiwClose === 'function') aiwClose({ silent: true, noRender: true }) } catch { /* ignore */ }
+}
+
 /** 读取目标所属对象的当前纯文本（优先编辑器即时草稿 / 详情脏内容）。 */
 function aiwOwnerTextFor(kind, targetId) {
   if (kind === 'note') {

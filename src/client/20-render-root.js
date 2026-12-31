@@ -254,6 +254,8 @@
       closeSelToolbar()
       closeAiPopover()
       if (typeof assistantCitePopClose === 'function') assistantCitePopClose()
+      // AI 写作面板绑定打开时的视图：切到其他视图立即关闭，不跨章节 / 全稿 / 提纲 / 素材迁移
+      try { if (typeof aiwReconcileViewBinding === 'function') aiwReconcileViewBinding() } catch { /* ignore */ }
       const focus = captureFocus()
       const scroll = captureScroll()
       els.previewText = null
@@ -364,7 +366,7 @@
           }
         } catch { /* ignore */ }
         try {
-          if (S.ui.aiw && S.ui.aiw.open && !document.querySelector('.wd-aiw-panel')) renderAiWritingPanel()
+          if ((typeof aiwIsOpenForCurrentView === 'function' ? aiwIsOpenForCurrentView() : (S.ui.aiw && S.ui.aiw.open)) && !document.querySelector('.wd-aiw-panel')) renderAiWritingPanel()
         } catch { /* ignore */ }
         { try { focusApplyDom() } catch { /* ignore */ } }
       } catch (e) {

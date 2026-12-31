@@ -16,7 +16,7 @@
     /** AI 写作在 ②③④ 作为「临时右栏」时的宿主：写作工作区 .wd-ws（② 纲要是其中的 .wd-org）。未挂到文档（测试根节点）或所在视图不支持时返回 null。 */
     function aiwSlotHost() {
       try {
-        if (!S.ui.aiw || !S.ui.aiw.open || !S.ui.aiw.target || !S.data.project) return null
+        if (!aiwIsOpenForCurrentView()) return null
         const mode = S.ui.mode
         const board = mode === 'library' && S.ui.noteView === 'board'
         if (!(mode === 'write' || mode === 'body' || board)) return null
@@ -31,7 +31,7 @@
     /** 是否采用「临时右栏」布局（宽窗口 ②③④ + 根节点已挂载）；窗口过窄时退回覆盖式抽屉。render 重建 DOM 期间也成立，不依赖旧 .wd-ws 节点。 */
     function aiwSlotInFlow() {
       try {
-        if (!S.ui.aiw || !S.ui.aiw.open || !S.ui.aiw.target || !S.data.project) return false
+        if (!aiwIsOpenForCurrentView()) return false
         const mode = S.ui.mode
         const board = mode === 'library' && S.ui.noteView === 'board'
         if (!(mode === 'write' || mode === 'body' || board)) return false

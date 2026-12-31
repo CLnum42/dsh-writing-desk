@@ -87,6 +87,7 @@
       a.open = true
       a.target = target
       a.targetKey = key
+      a.viewKey = aiwViewKeyNow()
       a.actionId = fallbackAction
       a.requirement = opts.requirement !== undefined ? String(opts.requirement) : String(saved.requirement || '')
       a.customInstruction = opts.customInstruction !== undefined ? String(opts.customInstruction) : String(saved.customInstruction || '')
@@ -183,6 +184,7 @@
       if (applying && !opts.silent) { try { toast(tr('aiw.writingYouWillBeNotified')) } catch { /* ignore */ } }
       if (S.ui.aiw) S.ui.aiw.open = false
       if (S.ui.aiw) S.ui.aiw.target = null
+      if (S.ui.aiw) S.ui.aiw.viewKey = ''
       if (!applying) { aiwSetApplyingReadOnly(task, false); S.transient.aiwTask = null }
       const focusBack = S.transient.aiwFocusBack
       S.transient.aiwFocusBack = null
@@ -190,8 +192,10 @@
         // 临时右栏：卸掉面板、解除正文编辑锁，按原右栏开合偏好重算预算并整体重绘，完整恢复打开前的右栏 / 正文宽度
         try { cleanupAiWritingPanel() } catch { /* ignore */ }
         S.transient.budgetKey = ''
-        try { applyWidthBudget() } catch { /* ignore */ }
-        try { render() } catch { /* ignore */ }
+        if (!opts.noRender) {
+          try { applyWidthBudget() } catch { /* ignore */ }
+          try { render() } catch { /* ignore */ }
+        }
       } else if (!opts.silent) { try { renderAiWritingPanel() } catch { /* ignore */ } }
       else {
         // silent 关闭不重绘，但仍要卸掉右栏 DOM 与监听，避免留下孤儿浮层 / 重复 Esc 监听

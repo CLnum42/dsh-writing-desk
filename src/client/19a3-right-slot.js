@@ -15,7 +15,7 @@ function rightSlotWidthOk() {
 /** 当前占用右栏槽位的任务：'aiw' | 'detail' | 'history' | 'assistant' | 'default'。 */
 function rightSlotOwner() {
   try {
-    if (S.ui && S.ui.aiw && S.ui.aiw.open && S.ui.aiw.target) return 'aiw'
+    if (typeof aiwIsOpenForCurrentView === 'function' ? aiwIsOpenForCurrentView() : (S.ui && S.ui.aiw && S.ui.aiw.open && S.ui.aiw.target)) return 'aiw'
     if (S.ui && S.ui.historyOpen) return 'history'
     if (S.transient && S.transient.activeDetailDrawerSpec) return 'detail'
     if (typeof document !== 'undefined' && document.querySelector && document.querySelector('.wd-ddrawer-wrap')) return 'detail'
@@ -28,7 +28,7 @@ function rightSlotOwner() {
 function rightSlotBusyOwner() {
   try {
     const task = S.transient && S.transient.aiwTask
-    if (S.ui && S.ui.aiw && S.ui.aiw.open && task && (task.status === 'streaming' || task.status === 'applying')) return 'aiw'
+    if ((typeof aiwIsOpenForCurrentView === 'function' ? aiwIsOpenForCurrentView() : (S.ui && S.ui.aiw && S.ui.aiw.open && S.ui.aiw.target)) && task && (task.status === 'streaming' || task.status === 'applying')) return 'aiw'
     if (typeof assistantV2State !== 'undefined' && assistantV2State && assistantV2State.open && assistantV2State.busy && rightSlotOwner() === 'assistant') return 'assistant'
   } catch { /* ignore */ }
   return ''

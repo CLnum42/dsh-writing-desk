@@ -305,6 +305,7 @@
       cleanupAiWritingPanel()
       const a = S.ui.aiw
       if (!a || !a.open || !a.target) return
+      if (typeof aiwIsOpenForCurrentView === 'function' && !aiwIsOpenForCurrentView()) return
       const target = a.target
       const task = S.transient.aiwTask
       const inPreview = !!(task && task.status)
