@@ -276,8 +276,27 @@
       }
       // P1：AI 助手工作区——沿用写作台共享顶栏，只把顶栏下的工作区换成三栏；不再另造一套顶条
       const studioOn = typeof assistantStudioActive === 'function' && assistantStudioActive()
+      // 全屏 ↔ 侧栏切换会整树重绘；期间把章节富文本编辑器实例连同 DOM 先保留（逻辑同 refreshRegion）：
+      // 进全屏时节点暂离 DOM 但不销毁，退回侧栏时挂回新宿主，避免每次切换都销毁并重新创建 ProseMirror（切视图卡顿的主因）。
+      const preserveRich = []
+      const keepRich = new Set()
+      const wasStudioDom = !!rootEl.querySelector('.wd-aw-st')
+      const togglingStudio = (studioOn && !wasStudioDom) || (!studioOn && wasStudioDom)
+      if ((togglingStudio || studioOn) && S.ui.mode !== 'body' && S.ui.mode !== 'library' && S.transient.richChapterEditors && typeof S.transient.richChapterEditors.forEach === 'function') {
+        try {
+          S.transient.richChapterEditors.forEach((entry, cid) => {
+            const wrap = entry && entry.handle && entry.handle.view && entry.handle.view.dom ? entry.handle.view.dom.closest('.wd-rich-chapter-editor') : null
+            if (!entry || entry.mode === 'body' || !wrap) return
+            if (!togglingStudio && !entry._wdStudioParked) return // 全屏内重绘只续命已暂存的编辑器；退回侧栏才挂回
+            if (!rootEl.contains(wrap) && wrap.isConnected) return
+            if (togglingStudio && studioOn) entry._wdStudioParked = true
+            preserveRich.push({ cid, entry, wrap })
+            keepRich.add(entry.handle)
+          })
+        } catch { preserveRich.length = 0; keepRich.clear() }
+      }
       try {
-        destroyRichEditors(rootEl)
+        destroyRichEditors(rootEl, keepRich)
         rootEl.innerHTML = ''
         const app = h('div', { class: 'wd-app' + (S.ui.focusMode && !studioOn && S.ui.mode !== 'library' && S.ui.view === 'project' ? ' is-focus' : '') + (studioOn ? ' is-aw-studio' : ''), tabindex: '-1' },
           // 3.1 写作台内第 1 站：首次 Tab 出现「跳到正文」，回车把焦点交给当前章节正文
@@ -302,6 +321,30 @@
         applyAppearance(app)
         rootEl.appendChild(app)
         applyShellOverlayDom()
+        if (!studioOn && preserveRich.length) {
+          for (const pr of preserveRich) {
+            const entry = pr.entry
+            const map = S.transient.richChapterEditors
+            const stillLive = !!(entry && entry.handle && map && map.get(pr.cid) === entry)
+            let host = null
+            if (stillLive) {
+              try { host = rootEl.querySelector(`.wd-rich-chapter-host[data-chapter-id="${pr.cid}"]`) || rootEl.querySelector(`.wd-rich-body-host[data-chapter-id="${pr.cid}"]`) } catch { host = null }
+            }
+            if (host) {
+              try {
+                const placeholder = host.querySelector('.wd-rich-chapter-editor')
+                if (placeholder && placeholder !== pr.wrap && placeholder.parentNode) placeholder.parentNode.removeChild(placeholder)
+                host.appendChild(pr.wrap)
+                entry.host = host
+                delete entry._wdStudioParked
+              } catch { try { releaseRichEditorHandle(entry.handle) } catch { /* ignore */ } }
+            } else if (stillLive) {
+              try { releaseRichEditorHandle(entry.handle) } catch { /* ignore */ }
+              try { if (map.get(pr.cid) === entry) map.delete(pr.cid) } catch { /* ignore */ }
+              delete entry._wdStudioParked
+            }
+          }
+        }
         try {
           if (S.transient.activeDetailDrawerSpec && !document.querySelector('.wd-ddrawer-wrap')) {
             const spec = S.transient.activeDetailDrawerSpec
@@ -313,7 +356,8 @@
         } catch { /* ignore */ }
         { try { focusApplyDom() } catch { /* ignore */ } }
       } catch (e) {
-        destroyRichEditors(rootEl)
+        destroyRichEditors(rootEl, keepRich)
+        for (const pr of preserveRich) { try { if (pr.entry && pr.entry.handle) releaseRichEditorHandle(pr.entry.handle); if (pr.entry) delete pr.entry._wdStudioParked } catch { /* ignore */ } }
         rootEl.innerHTML = ''
         rootEl.appendChild(h('div', { class: 'wd-loading' }, tr('shell.renderError', { msg: e && e.message ? e.message : String(e) })))
       }

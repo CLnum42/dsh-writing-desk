@@ -1846,7 +1846,7 @@ const factorySrc = `
   return {
     S, h, ic, appendChildren, promptDialog,
     setRoot(el) { rootEl = el }, resetPaneBudget, refreshChapterView, selectProject, backHome,
-    render, currentSeg, setSeg, segCounts, inboxCounts, renderSegNav, refreshFlowNavBadges, noteInInbox,
+    render, destroyRichEditors, currentSeg, setSeg, segCounts, inboxCounts, renderSegNav, refreshFlowNavBadges, noteInInbox,
     buildLibraryInner, refreshRegion, notePassesFilter, noteFilterCount, noteFilterChips, resetNoteFilters, usageOf, WORKFLOW_SEGS,
     commitHasChanges, chapterHash, commitChangeSummary,
     createCommentAtCurrentPosition, chapterCommentInfo, locateComment, updateReviseBtn, closeSelToolbar,
@@ -8915,6 +8915,35 @@ function cardsBeforeProjects(home) {
   check('读感 A6：回答收尾与进入工作区都按「贴底才落到底部」处理（用户上滚不再被拽回底部）',
     /if \(st\.liveStick !== false\)[\s\S]{0,60}st\.scrollTop = 1e9/.test(src19z1)
       && /assistantV2State\.scrollTop = 1e9[\s\S]{0,80}assistantV2State\.liveStick = true/.test(src19zf))
+
+  check('性能：从侧栏进全屏在工作区已加载时只整树渲染一次（不再先画一遍骨架再重绘）',
+    /const needHydrate = assistantV2State\.projectId !== pid \|\| !assistantV2State\.workspace/.test(src19zf)
+      && /if \(needHydrate\) \{ render\(\); await assistantV2HydrateProject/.test(src19zf))
+  const srcRenderRoot = fs.readFileSync(path.join(root, 'src/client/20-render-root.js'), 'utf8')
+  check('性能：全屏 ↔ 侧栏切换保留并挂回章节富文本编辑器，不每次销毁重建 ProseMirror',
+    /_wdStudioParked/.test(srcRenderRoot) && /destroyRichEditors\(rootEl, keepRich\)/.test(srcRenderRoot)
+      && /host\.appendChild\(pr\.wrap\)/.test(srcRenderRoot))
+  {
+    const savedHandles = S.transient.richEditorHandles
+    const handleSet = new Set()
+    S.transient.richEditorHandles = handleSet
+    const destroyed = []
+    const mkEditor = id => {
+      const wrap = new El('div'); wrap.className = 'wd-rich-chapter-editor'
+      const dom = new El('div'); wrap.appendChild(dom)
+      const handle = { view: { dom }, destroy() { destroyed.push(id) } }
+      handleSet.add(handle)
+      return handle
+    }
+    const keep = mkEditor('keep')
+    const drop = mkEditor('drop')
+    const box = new El('div'); box.appendChild(keep.view.dom); box.appendChild(drop.view.dom)
+    client.destroyRichEditors(box, new Set([keep]))
+    check('性能：destroyRichEditors 支持保留集合，保留的编辑器不销毁且仍在句柄表里',
+      destroyed.length === 1 && destroyed[0] === 'drop' && handleSet.has(keep) && !handleSet.has(drop),
+      { destroyed, keep: handleSet.has(keep), drop: handleSet.has(drop) })
+    S.transient.richEditorHandles = savedHandles
+  }
   // 实机验收（12-27）：收起 / 展开右栏、隐藏「跳到最新」本身让列表变短时，浏览器夹紧 scrollTop 也会发 scroll 事件；
   // 之前一律当成「用户上滚」→ 刚收右栏 / 刚点完「跳到最新」，胶囊立刻又亮。现在只有真实手势才算上滚。
   client.assistantV2State.busy = 'send'

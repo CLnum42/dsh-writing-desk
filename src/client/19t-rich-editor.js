@@ -118,9 +118,9 @@ function releaseRichEditorHandle(handle) {
   { try { if (typeof handle._wdOnRelease === 'function') handle._wdOnRelease(handle) } catch { /* ignore */ } }
 }
 
-function destroyRichEditors(container) {
+function destroyRichEditors(container, except) {
   for (const handle of Array.from(S.transient.richEditorHandles)) {
-    const dom = handle && handle.view && handle.view.dom
+    if (except && except.has && except.has(handle)) continue; const dom = handle && handle.view && handle.view.dom
     if (container && dom && !container.contains(dom)) continue
     releaseRichEditorHandle(handle)
   }

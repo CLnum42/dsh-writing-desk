@@ -55,10 +55,8 @@
       // 没有可继承的阅读锚点（直接进全屏）：从最新一条看起（1e9 = 「到底」，由 assistantV2SetScrollTop 夹到真实高度）
       if (!hasAnchor) { assistantV2State.pendingScrollAnchor = null; assistantV2State.scrollTop = 1e9; assistantV2State.liveStick = true }
       const pid = S.data.project.id
-      render()
-      if (assistantV2State.projectId !== pid || !assistantV2State.workspace) {
-        await assistantV2HydrateProject(pid, { keepFull: true, keepDockReturn: S.ui.awStudio.returnToDock })
-      }
+      const needHydrate = assistantV2State.projectId !== pid || !assistantV2State.workspace
+      if (needHydrate) { render(); await assistantV2HydrateProject(pid, { keepFull: true, keepDockReturn: S.ui.awStudio.returnToDock }) }
       if (!S.ui.assistantFull || !S.data.project || S.data.project.id !== pid) return
       if (sessionId && assistantV2State.workspace && assistantV2State.workspace.activeSessionId !== sessionId) {
         try {
