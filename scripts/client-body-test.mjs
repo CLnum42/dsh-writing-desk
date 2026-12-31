@@ -378,8 +378,8 @@ const checksEl = () => host.querySelector('[data-region="body-checks"]')
       && !!bodyFoot.querySelector('.wd-draft-issues')
       && !host.querySelector('.wd-body-totalbar .wd-body-total'),
     bodyFoot && textOf(bodyFoot))
-  check('5.3 右栏头：对象芯片「全稿」+ 当前页签名，页签为 注释 / 引用（不再有对话 / 检查 / 文献）',
-    textOf(checksEl().querySelector('.wd-mat-head .wd-pane-title')) === '引用'
+  check('5.3 右栏头：对象芯片「全稿」+ 稳定区域名「注释与引用」（不再随页签变化而与页签同名重复），页签为 注释 / 引用（不再有对话 / 检查 / 文献）',
+    textOf(checksEl().querySelector('.wd-mat-head .wd-pane-title')) === '注释与引用'
       && textOf(checksEl().querySelector('.wd-mat-head .wd-scope-chip')) === '全稿'
       && textOf(checksEl().querySelector('.wd-body-tabs')).includes('注释') && textOf(checksEl().querySelector('.wd-body-tabs')).includes('引用')
       && !textOf(checksEl().querySelector('.wd-body-tabs')).includes('对话') && !textOf(checksEl().querySelector('.wd-body-tabs')).includes('检查') && !textOf(checksEl().querySelector('.wd-body-tabs')).includes('文献'))

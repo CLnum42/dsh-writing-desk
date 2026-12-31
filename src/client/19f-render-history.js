@@ -124,7 +124,10 @@
                     onClick: e => e.stopPropagation(),
                     onChange: e => toggleVersionPick(v.id, e.target.checked),
                   }),
-                  h('span', { class: 'wd-vhist-name' }, versionLabelText),
+                  h('button', {
+                    type: 'button', class: 'wd-vhist-name', title: versionLabelText,
+                    onClick: e => { if (e && typeof e.stopPropagation === 'function') e.stopPropagation(); openVersionCompare(v.id) },
+                  }, versionLabelText),
                   h('button', {
                     type: 'button', class: 'wd-iconbtn wd-vhist-edit', title: tr('version.renameEditNotes'),
                     'aria-label': (tr('version.renameAddNote', { versionLabelText: (versionLabelText) })),

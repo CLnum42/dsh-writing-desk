@@ -121,7 +121,6 @@ export const EN_EDITOR_MESSAGES = {
   'editor.list2': '1. List',
   'editor.listsEachSectionSLength': 'Lists each section\'s length, citations and opening thesis by outline; click a section to jump to its text.',
   'editor.lostCitations': '⚠ Lost citations: {delta}',
-  'editor.manuscriptCitationsItemsResolveReference': 'Manuscript citations: items to resolve + reference list',
   'editor.manuscriptFormattingToolbar': 'Manuscript formatting toolbar',
   'editor.manuscriptNotesGroupedSection': 'Manuscript notes: grouped by section',
   'editor.manuscriptTitleClickEditMain': 'Manuscript title (click to edit: main title / subtitle)',

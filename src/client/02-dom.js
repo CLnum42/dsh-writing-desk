@@ -33,6 +33,26 @@
       return el
     }
 
+    /**
+     * 可点非按钮元素（列表行、文本入口、整块卡片主体）的键盘语义：
+     * role=button + tabindex=0 + data-pressable；Enter / Space 由 document 级的 onPressableKeydown 统一触发一次 click。
+     * 只用于内部不含其他交互控件的元素（含按钮 / 输入框的行请把语义挂到不含子控件的那个区域上）。
+     */
+    function pressableProps(props) {
+      return Object.assign({ role: 'button', tabindex: '0', 'data-pressable': '1' }, props || {})
+    }
+
+    /** 委托：聚焦在 data-pressable 元素上按 Enter / Space（含老式 Spacebar 键名）触发其 click；输入法组合中不响应。 */
+    function onPressableKeydown(e) {
+      if (!e || e.isComposing) return
+      if (e.key !== 'Enter' && e.key !== ' ' && e.key !== 'Spacebar') return
+      const t = e.target
+      if (!t || typeof t.hasAttribute !== 'function' || !t.hasAttribute('data-pressable')) return
+      if (t.disabled || (t.getAttribute && t.getAttribute('aria-disabled') === 'true')) return
+      if (typeof e.preventDefault === 'function') e.preventDefault()
+      if (typeof t.click === 'function') t.click()
+    }
+
     /** 点击目标之外（包括空白背景）时回调一次；返回解绑函数。用于就地编辑框外部点击提交。 */
     function bindOutsidePointer(target, cb) {
       if (!target || typeof document === 'undefined' || typeof document.addEventListener !== 'function') return () => {}

@@ -49,6 +49,8 @@
       'board-pool': () => boardPoolCol(),
       center: () => (S.ui.mode === 'body' ? renderBodyCenter() : renderEditorPane()),
       history: () => renderVersionsTab(),
+      // 助手停靠右栏（宽屏占右栏槽位）：切换会话历史 / 来源页、重试加载只重画这一栏，不再整页重绘
+      'assistant-dock': () => { const node = assistantV2SheetOrCardNode(); try { assistantV2WireListScroll() } catch { /* ignore */ } return node },
     }
 
     /** 正文视图里的动态分区：body:<节点 id>（单节）、body-checks（右栏）与 overview-checks（项目总览弹层里的规范检查）。 */
@@ -296,15 +298,22 @@
           } else stAw.chatListStash = null
         }
       } catch { /* ignore */ }
-      if ((togglingStudio || studioOn) && S.ui.mode !== 'body' && S.ui.mode !== 'library' && S.transient.richChapterEditors && typeof S.transient.richChapterEditors.forEach === 'function') {
+      // 普通整树重绘（③ 章节编辑中开关右栏 / 激活注释 / 提交版本等）同样保留正在写的 ProseMirror：
+      // 只要重绘后的新树里还有同一章的宿主，就把同一个编辑器 DOM 原样搬过去（撤销栈 / 选区 / 焦点不丢）；
+      // 切章、删章、进素材或全稿视图时找不到宿主，再按原路径释放。
+      const inWriteView = S.ui.mode !== 'body' && S.ui.mode !== 'library'
+      if ((togglingStudio || studioOn || inWriteView) && S.transient.richChapterEditors && typeof S.transient.richChapterEditors.forEach === 'function') {
         try {
           S.transient.richChapterEditors.forEach((entry, cid) => {
             const wrap = entry && entry.handle && entry.handle.view && entry.handle.view.dom ? entry.handle.view.dom.closest('.wd-rich-chapter-editor') : null
             if (!entry || entry.mode === 'body' || !wrap) return
-            if (!togglingStudio && !entry._wdStudioParked) return // 全屏内重绘只续命已暂存的编辑器；退回侧栏才挂回
-            if (!rootEl.contains(wrap) && wrap.isConnected) return
+            if (studioOn) {
+              if (!togglingStudio && !entry._wdStudioParked) return // 全屏内重绘只续命已暂存的编辑器；退回侧栏才挂回
+            } else if (!rootEl.contains(wrap)) return // 普通重绘只保留当前就在本视图 DOM 里的编辑器（已暂存 / 已脱离的不动）
             if (togglingStudio && studioOn) entry._wdStudioParked = true
-            preserveRich.push({ cid, entry, wrap })
+            let hadFocus = false
+            try { hadFocus = !!(document.activeElement && wrap.contains(document.activeElement)) } catch { /* ignore */ }
+            preserveRich.push({ cid, entry, wrap, hadFocus })
             keepRich.add(entry.handle)
           })
         } catch { preserveRich.length = 0; keepRich.clear() }
@@ -321,7 +330,7 @@
           renderTopbar(),
           (S.ui.view === 'project' && S.data.project) ? renderArchiveBanner() : null,
           !S.transient.ready
-            ? h('div', { class: 'wd-loading' }, tr('shell.loading'))
+            ? renderSkeleton('shell')
             : S.transient.initError
               ? h('div', { class: 'wd-loading' }, tr('shell.initFailed', { msg: S.transient.initError }))
               : studioOn
@@ -351,6 +360,16 @@
                 host.appendChild(pr.wrap)
                 entry.host = host
                 delete entry._wdStudioParked
+                // 重绘换掉了顶栏：把保留实例的工具条重新挂进新槽位并重排，否则工具条会随旧 DOM 一起消失
+                if (!studioOn) {
+                  const tb = entry.toolbar
+                  if (tb && tb.el && entry.mode !== 'body') {
+                    if (typeof mountDocToolbarInSlot !== 'function' || !mountDocToolbarInSlot(tb.el)) pr.wrap.appendChild(tb.el)
+                    if (typeof tb.relayout === 'function') tb.relayout()
+                  }
+                  if (entry.mode !== 'subtree' && typeof entry.paint === 'function') { try { entry.paint() } catch { /* ignore */ } }
+                  if (pr.hadFocus && entry.handle && typeof entry.handle.focus === 'function') { try { entry.handle.focus() } catch { /* ignore */ } }
+                }
               } catch { try { releaseRichEditorHandle(entry.handle) } catch { /* ignore */ } }
             } else if (stillLive) {
               try { releaseRichEditorHandle(entry.handle) } catch { /* ignore */ }

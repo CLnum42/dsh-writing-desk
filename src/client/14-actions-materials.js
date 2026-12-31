@@ -217,7 +217,7 @@
               : `${kindLabel(it.kind)} · ${fmtSize(it.size)}${it.relPath && it.relPath.includes('/') ? ' · ' + it.relPath : ''}`
             listEl.appendChild(h('div', { class: 'wd-pick-row' },
               cb,
-              h('div', { class: 'wd-pick-main', onClick: () => { cb.checked = !cb.checked; cb.dispatchEvent(new Event('change')) } },
+              h('div', pressableProps({ class: 'wd-pick-main', onClick: () => { cb.checked = !cb.checked; cb.dispatchEvent(new Event('change')) } }),
                 h('div', { class: 'wd-pick-title' }, titleOf(it),
                   isNote ? h('span', { class: 'wd-badge', style: { marginLeft: '6px' } }, noteKindLabel(it)) : null,
                   isNote && isNoteTruncated(it) ? h('span', { class: 'wd-badge wd-badge-err', style: { marginLeft: '4px' } }, tr('lib.material.contentWarning')) : null,
@@ -313,7 +313,7 @@
           const authors = (r.creators || []).map(c => c.lastName || c.name || c.firstName || '').filter(Boolean).slice(0, 3).join(', ')
           listEl.appendChild(h('div', { class: 'wd-pick-row' },
             cb,
-            h('div', { class: 'wd-pick-main', onClick: () => { cb.checked = !cb.checked; cb.dispatchEvent(new Event('change')) } },
+            h('div', pressableProps({ class: 'wd-pick-main', onClick: () => { cb.checked = !cb.checked; cb.dispatchEvent(new Event('change')) } }),
               h('div', { class: 'wd-pick-title' }, r.title || r.key,
                 cited.has(r.key) ? h('span', { class: 'wd-badge wd-badge-ok', style: { marginLeft: '6px' }, title: tr('lib.material.alreadyCitedHere') }, tr('lib.material.citedThisSection')) : null,
               ),
@@ -381,7 +381,7 @@
           cb.addEventListener('change', () => { if (cb.checked) selected.add(x.node.id); else selected.delete(x.node.id); updateCount() })
           listEl.appendChild(h('div', { class: 'wd-pick-row' },
             cb,
-            h('div', { class: 'wd-pick-main', onClick: () => { cb.checked = !cb.checked; cb.dispatchEvent(new Event('change')) } },
+            h('div', pressableProps({ class: 'wd-pick-main', onClick: () => { cb.checked = !cb.checked; cb.dispatchEvent(new Event('change')) } }),
               h('div', { class: 'wd-pick-title', style: { paddingLeft: (x.depth * 14) + 'px' } }, x.node.title || tr('lib.material.untitledSection')),
               h('div', { class: 'wd-pick-x' }, (already ? (tr('lib.material.alreadyIncludedCount', { n: already })) : (tr('lib.material.notLinkedYet')))),
             ),

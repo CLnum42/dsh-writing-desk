@@ -121,7 +121,6 @@ export const ZH_EDITOR_MESSAGES = {
   'editor.list2': '1. 列表',
   'editor.listsEachSectionSLength': '按提纲列出各节篇幅、引用与首句主题句；点击任意一节定位正文。',
   'editor.lostCitations': '⚠ 丢失引用：{delta}',
-  'editor.manuscriptCitationsItemsResolveReference': '全稿引用：需处理项 + 参考文献清单',
   'editor.manuscriptFormattingToolbar': '全稿格式工具',
   'editor.manuscriptNotesGroupedSection': '全稿注释：按章节分组',
   'editor.manuscriptTitleClickEditMain': '文章标题（点击编辑题名：主标题 / 副标题）',

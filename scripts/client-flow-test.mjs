@@ -1845,7 +1845,7 @@ const factorySrc = `
   const inject = ['slots', 'layout']
   ${body}
   return {
-    S, h, ic, appendChildren, promptDialog,
+    S, h, ic, appendChildren, pressableProps, onPressableKeydown, bindTooltip, unbindTooltip, renderSaveDot, promptDialog,
     setRoot(el) { rootEl = el }, resetPaneBudget, refreshChapterView, selectProject, backHome,
     render, destroyRichEditors, currentSeg, setSeg, segCounts, inboxCounts, renderSegNav, refreshFlowNavBadges, noteInInbox,
     buildLibraryInner, refreshRegion, notePassesFilter, noteFilterCount, noteFilterChips, resetNoteFilters, usageOf, WORKFLOW_SEGS,
@@ -3269,7 +3269,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   check('P5 已整理笔记行（n3）的整理按钮是 ↺「移回收件箱」',
     (() => { const r = host.querySelector('.wd-listitem[data-note-id="n3"]'); const b = r && [...r.querySelectorAll('.wd-iconbtn')].find(x => x.classList.contains('wd-li-done')); return !!b && b.getAttribute('aria-label') === '移回收件箱' && b.getAttribute('aria-pressed') === 'true' })())
   check('P5 fmtDayShort：今天返回空串、当年返回 MM-DD、跨年返回 YYYY-MM-DD',
-    (() => { const now = new Date(); const pad = v => String(v).padStart(2, '0'); const todayIso = now.toISOString(); const old = new Date(now.getFullYear(), now.getMonth() - 1, 17, 12, 0, 0); const oldIso = old.toISOString(); const prev = new Date(now.getFullYear() - 1, 11, 17, 12, 0, 0).toISOString(); const exp = `${pad(old.getMonth() + 1)}-${pad(old.getDate())}`; return client.fmtDayShort(todayIso) === '' && client.fmtDayShort(oldIso) === exp && client.fmtDayShort(prev) === `${now.getFullYear() - 1}-12-17` && client.fmtDayShort('') === '' })(), { today: client.fmtDayShort(new Date().toISOString()), old: client.fmtDayShort(new Date(2020, 4, 17, 12).toISOString()), prev: client.fmtDayShort('2025-12-17T10:00:00Z') })
+    (() => { const now = new Date(); const pad = v => String(v).padStart(2, '0'); const todayIso = now.toISOString(); const old = new Date(now.getFullYear(), (now.getMonth() === 5 && now.getDate() === 17) ? 6 : 5, 17, 12, 0, 0); const oldIso = old.toISOString(); const prev = new Date(now.getFullYear() - 1, 11, 17, 12, 0, 0).toISOString(); const exp = `${pad(old.getMonth() + 1)}-${pad(old.getDate())}`; return client.fmtDayShort(todayIso) === '' && client.fmtDayShort(oldIso) === exp && client.fmtDayShort(prev) === `${now.getFullYear() - 1}-12-17` && client.fmtDayShort('') === '' })(), { today: client.fmtDayShort(new Date().toISOString()), old: client.fmtDayShort(new Date(2020, 4, 17, 12).toISOString()), prev: client.fmtDayShort('2025-12-17T10:00:00Z') })
   check('P5 fmtDayShort / fmtTime 英文日期：当年 Mon D、跨年带年份', (() => {
     const old = client.getLocale(); client.setLocale('en')
     try {
@@ -3285,6 +3285,8 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     (() => {
       const n2live = S.data.notes.find(x => x.id === 'n2')
       const oldAt = n2live.updatedAt
+      const _d2 = new Date(); n2live.updatedAt = new Date(_d2.getFullYear(), (_d2.getMonth() === 5 && _d2.getDate() === 17) ? 6 : 5, 17, 12).toISOString()
+      client.refreshRegion('lib')
       const oldWhen = host.querySelector('.wd-listitem[data-note-id="n2"] .wd-note-when')
       const oldOk = !!oldWhen && /^\d{2}-\d{2}$/.test(oldWhen.textContent)
       n2live.updatedAt = new Date().toISOString()
@@ -3326,6 +3328,10 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     !!selBtn1 && selBtn1.getAttribute('aria-pressed') === 'true' && host.querySelector('.wd-note-list-col').classList.contains('is-selecting')
       && !!host.querySelector('.wd-lib-grouphead .wd-group-cb'), selBtn1 && selBtn1.getAttribute('aria-pressed'))
   const rowN2c = host.querySelector('.wd-listitem[data-note-id="n2"]')
+  const mainN2c = rowN2c && rowN2c.querySelector('.wd-li-main')
+  check('A11y ① 笔记行主体：非按钮可点行带 role=button / tabindex=0 / data-pressable（Enter / Space 可打开笔记）',
+    !!mainN2c && mainN2c.getAttribute('role') === 'button' && mainN2c.getAttribute('tabindex') === '0' && mainN2c.getAttribute('data-pressable') === '1',
+    mainN2c && { role: mainN2c.getAttribute('role'), tab: mainN2c.getAttribute('tabindex') })
   check('P6 选择模式下行前复选框仍在 DOM（显隐由 CSS 控制），初始未勾选、无批量条',
     !!rowN2c && !!rowN2c.querySelector('input') && !S.transient.noteSel.has('n2') && !host.querySelector('.wd-batchbar'))
   fire(rowN2c.querySelector('.wd-li-main'), 'click')
@@ -3554,7 +3560,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
       const body = (cssC.match(/\.wd-comment-card\.wd-rp-card \.wd-comment-text\.wd-comment-rendered \{[^}]+\}/) || [''])[0]
       const del = (cssC.match(/\.wd-comment-card\.wd-rp-card \.wd-rp-acts \.wd-iconbtn\.wd-comment-delbtn \{[^}]+\}/) || [''])[0]
       return badge.includes('background: var(--wd-bg2)') && badge.includes('border-radius: var(--wd-r-xs)')
-        && quote.includes('margin-top: var(--wd-s-u5)') && quote.includes('border-left: 2px solid var(--wd-border-soft)')
+        && quote.includes('margin-top: var(--wd-s-1)') && quote.includes('border-left: 2px solid var(--wd-border-soft)')
         && body.includes('font-size: var(--wd-fs-ui)') && body.includes('font-weight: 500') && body.includes('line-height: 1.55')
         && del.includes('width: var(--wd-ctl-h-sm)') && del.includes('border: 1px solid var(--wd-border-soft)')
     })(),
@@ -4555,8 +4561,8 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     }
     check('第七轮：UI 标尺彻底令牌化（字号与间距声明中不再出现 px 字面量，专项字号和微距令牌均有定义）',
       leftoverPx.length === 0
-        && /--wd-fs-caption:\s*11\.5px/.test(css1a) && /--wd-fs-lead:\s*15px/.test(css1a) && /--wd-fs-stat:\s*17px/.test(css1a)
-        && /--wd-s-u6:\s*6px/.test(css1a) && /--wd-s-u10:\s*10px/.test(css1a) && /--wd-s-u14:\s*14px/.test(css1a),
+        && /--wd-fs-caption:\s*12px/.test(css1a) && /--wd-fs-lead:\s*16px/.test(css1a) && /--wd-fs-stat:\s*19px/.test(css1a)
+        && /--wd-s-u6:\s*6px/.test(css1a) && /--wd-s-u14:\s*14px/.test(css1a) && /--wd-s-u28:\s*28px/.test(css1a) && !/--wd-s-u10:/.test(css1a),
       leftoverPx.slice(0, 6))
   }
   check('P4 空态统一：样式与源码里不再有旧空态类（wd-mat-empty / wd-mat-refempty / wd-note-nav-empty / wd-note-detail-empty）',
@@ -4575,7 +4581,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
       && !/\.wd-listitem\.wd-li-sel\.selected > input\[type=checkbox\]/.test(css1a)
       && !/\.wd-note-state-dot\.is-done/.test(css1a) && !/\.wd-li-done\.linked/.test(css1a))
   check('P5 批注行引文式：左侧批注色竖条 + 轻字重引文，旧 srcline 样式已删',
-    /\.wd-anno-row \.wd-li-main \{ border-left: 2px solid var\(--wd-border\); padding-left: var\(--wd-s-u9\); \}/.test(css1c)
+    /\.wd-anno-row \.wd-li-main \{ border-left: 2px solid var\(--wd-border\); padding-left: var\(--wd-s-2\); \}/.test(css1c)
       && /\.wd-anno-row \.wd-anno-quote-t \{ font-size: var\(--wd-fs-ui\); font-weight: 400;/.test(css1c)
       && !/\.wd-anno-row \.wd-anno-srcline/.test(css1c))
   check('P6 选择模式样式：默认隐藏分组全选框；is-selecting 时统一显示行前复选框与分组全选框，按钮按下态用强调色软底',
@@ -4594,7 +4600,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
       && /\.wd-note-body \{[^}]*padding: var\(--wd-s-2\) var\(--wd-s-3\) var\(--wd-s-2\); overflow-x: hidden; overflow-y: auto;/.test(css1c)
       && /\.wd-note-editorwrap \{[^}]*min-height: clamp\(200px, 46%, 560px\);/.test(css1c)
       && /\.wd-note-richbox \{[^}]*display: flex; flex-direction: column; flex: 1 1 0; min-height: 0;/.test(css1c)
-      && /\.wd-note-detail \.wd-note-richbox \.wd-rich-toolbar \{[^}]*padding: var\(--wd-s-u3\) var\(--wd-s-u5\); border: 1px solid var\(--wd-border\); border-bottom: 0; border-radius: var\(--wd-r-sm\) var\(--wd-r-sm\) 0 0;/.test(css1c)
+      && /\.wd-note-detail \.wd-note-richbox \.wd-rich-toolbar \{[^}]*padding: var\(--wd-s-1\) var\(--wd-s-1\); border: 1px solid var\(--wd-border\); border-bottom: 0; border-radius: var\(--wd-r-sm\) var\(--wd-r-sm\) 0 0;/.test(css1c)
       && /\.wd-note-detail \.wd-note-richbox \.wd-rich-tool\.wd-rich-tool-ico \{[^}]*width: 24px;/.test(css1c)
       && /\.wd-note-detail \.wd-note-richbox \.wd-rich-editor \{[^}]*border-top: 0; border-radius: 0 0 var\(--wd-r-sm\) var\(--wd-r-sm\);/.test(css1c)
       && /\.wd-note-detail \.wd-rich-editor \.wd-rich-pm blockquote \{[^}]*border-left: 3px solid var\(--wd-accent\);/.test(css1c)
@@ -5101,7 +5107,7 @@ function cardsBeforeProjects(home) {
   const styles01aP2 = readClientFile('01a-styles.js')
   check('批次 8 顶栏留白：padding-top 读 --dsh-frame-top-clearance 且收紧（常规 8px / 紧凑 6px / 窄窗 8px），底部 8px',
     stylesP2.includes('.wd-root .wd-topbar { padding-top: calc(var(--wd-s-2) + var(--dsh-frame-top-clearance, 0px)); }')
-      && stylesP2.includes('.wd-root[data-density="compact"] .wd-topbar { padding-top: calc(var(--wd-s-u6) + var(--dsh-frame-top-clearance, 0px)); }')
+      && stylesP2.includes('.wd-root[data-density="compact"] .wd-topbar { padding-top: calc(var(--wd-s-2) + var(--dsh-frame-top-clearance, 0px)); }')
       && stylesP2.includes('.wd-root[data-narrow="2"] .wd-topbar { padding-top: calc(var(--wd-s-2) + var(--dsh-frame-top-clearance, 0px)); }')
       && styles01aP2.includes('.wd-topbar { flex: none; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; column-gap: var(--wd-s-3); padding: var(--wd-s-2) var(--wd-s-5) var(--wd-s-2);'),
     'missing safe-area padding rule')
@@ -6257,7 +6263,7 @@ function cardsBeforeProjects(home) {
     check('三编辑器页边距统一（批次 8）：共用 --wd-paper-px/pt/pb 令牌，大纲/章节/全稿纸面同宽同边距',
       css01aB8.includes('--wd-paper-px: 56px;') && css01aB8.includes('--wd-paper-pt: 40px;') && css01aB8.includes('--wd-paper-pb: 60px;')
         && css01aB8.includes('--wd-paper-px: 56px;')
-        && readClientFile('01d-styles-paper-rich.js').includes('.wd-rich-chapter-editor { flex: none; min-height: 0; display: flex; flex-direction: column; gap: var(--wd-s-u6); padding: var(--wd-paper-pt) var(--wd-paper-px) var(--wd-paper-pb); }')
+        && readClientFile('01d-styles-paper-rich.js').includes('.wd-rich-chapter-editor { flex: none; min-height: 0; display: flex; flex-direction: column; gap: var(--wd-s-2); padding: var(--wd-paper-pt) var(--wd-paper-px) var(--wd-paper-pb); }')
         && /\.wd-body-paper \{[^}]*padding: var\(--wd-paper-pt\) var\(--wd-paper-px\) var\(--wd-paper-pb\);/.test(readClientFile('01d-styles-paper-rich.js'))
         && /\.wd-org-board-rich \.wd-plan-paper:not\(\.wd-mat-planpaper\) \{[^}]*max-width: var\(--wd-paper-max\);[^}]*padding: var\(--wd-paper-pt\) var\(--wd-paper-px\) var\(--wd-paper-pb\);/.test(readClientFile('01d-styles-paper-rich.js')))
   }
@@ -7796,7 +7802,12 @@ function cardsBeforeProjects(home) {
       && /wd-focus-dock/.test(css) && /wd-focus-paragraph/.test(css) && /is-focus-full/.test(css) && !/wd-focus-dim/.test(css))
   check('2026-12-22：停靠态「已读 N 段」贴顶细行保持不透明底色（sticky 不叠字）；③/④ 正文段落两端对齐',
     /\.wd-aw-layer\.is-pane \.wd-aw-refrow \{ background: var\(--wd-bg1\); \}/.test(css)
-      && /\.wd-rich-chapter-mount \.wd-rich-pm > p,\s*\.wd-rich-body-editor \.wd-rich-pm > p \{ text-align: justify; text-justify: inter-character; \}/.test(readSrc('01a-styles.js')))
+      && /\.wd-rich-chapter-mount \.wd-rich-pm > p,\s*\.wd-rich-body-editor \.wd-rich-pm > p \{ text-align: justify; text-justify: inter-character; text-wrap: pretty; \}/.test(readSrc('01a-styles.js')))
+  check('2026-12-31：助手停靠右栏卡片外壳（描边 / 12px 圆角 / 裁切）写在 .wd-aw-layer.is-pane 自身，不按父视图选择器分别打补丁（①②③④轮廓一致）；会话标题 ▾ 贴标题框右侧',
+    /\.wd-aw-layer\.is-pane \{[^}]*border: 1px solid var\(--wd-border-soft\);[^}]*border-radius: var\(--wd-r-md\);[^}]*overflow: hidden;/.test(css)
+      && /\.wd-aw-layer\.is-pane \.wd-aw-sheet \{[^}]*border-left: 0;/.test(css)
+      && !/> \.wd-aw-layer\.is-pane/.test(css)
+      && /\.wd-aw-side-title-btn > \.wd-ic \{[^}]*margin-left: auto;/.test(css))
   check('#3 AI 对话抽屉：右栏 AI 页签、问这一节 / 问我的笔记、本次参考勾选、流式渲染、建议改法送修订预览、来源可点',
     /matTabNow/.test(matSrc) && /'ai'/.test(matSrc) && /buildAiChatBody/.test(matSrc) && /tabBtn\('ai', 'AI'/.test(matSrc)
       && /aiChatModeNow/.test(matSrc) && /'ai'/.test(shellSrc)
@@ -8924,6 +8935,19 @@ function cardsBeforeProjects(home) {
   check('性能：全屏 ↔ 侧栏切换保留并挂回章节富文本编辑器，不每次销毁重建 ProseMirror',
     /_wdStudioParked/.test(srcRenderRoot) && /destroyRichEditors\(rootEl, keepRich\)/.test(srcRenderRoot)
       && /host\.appendChild\(pr\.wrap\)/.test(srcRenderRoot))
+  check('C2：普通整树重绘（③ 编辑态）也保留正在写的 ProseMirror 并重挂工具条（切章 / 删章找不到宿主仍按原路径释放）',
+    /const inWriteView = S\.ui\.mode !== 'body' && S\.ui\.mode !== 'library'/.test(srcRenderRoot)
+      && /togglingStudio \|\| studioOn \|\| inWriteView/.test(srcRenderRoot)
+      && /else if \(!rootEl\.contains\(wrap\)\) return/.test(srcRenderRoot)
+      && /if \(!studioOn\) \{\s*const tb = entry\.toolbar/.test(srcRenderRoot)
+      && /mountDocToolbarInSlot\(tb\.el\)/.test(srcRenderRoot)
+      && /pr\.hadFocus && entry\.handle && typeof entry\.handle\.focus === 'function'/.test(srcRenderRoot))
+  check('C2：助手停靠右栏独立分区（assistant-dock），切历史 / 来源页与重试加载只 refreshRegion 不整页重绘；窄屏覆盖层回退 render()',
+    /'assistant-dock': \(\) => \{ const node = assistantV2SheetOrCardNode\(\); try \{ assistantV2WireListScroll\(\) \} catch/.test(srcRenderRoot)
+      && /'data-region': 'assistant-dock'/.test(fs.readFileSync(path.join(root, 'src/client/19z4-ai-workspace.js'), 'utf8'))
+      && /function assistantDockRefresh\(\)[\s\S]{0,260}refreshRegion\('assistant-dock'\)[\s\S]{0,120}render\(\)/.test(fs.readFileSync(path.join(root, 'src/client/19z6-ai-dock-side.js'), 'utf8'))
+      && /if \(changed && st && st\.open && !S\.ui\.assistantFull\) assistantDockRefresh\(\)/.test(fs.readFileSync(path.join(root, 'src/client/19z6-ai-dock-side.js'), 'utf8'))
+      && /assistantDockRefresh\(\)[\s\S]{0,260}assistantDockRefresh\(\)[\s\S]{0,80}assistantDockFocusInput\(\)/.test(fs.readFileSync(path.join(root, 'src/client/19z6-ai-dock-side.js'), 'utf8')))
   {
     const savedHandles = S.transient.richEditorHandles
     const handleSet = new Set()
@@ -9170,11 +9194,11 @@ function cardsBeforeProjects(home) {
   check('读感 D1：只有流式绘制时挂 is-streaming（行尾光标），结束后撤掉', streamingClass && !mdBox.classList.contains('is-streaming'))
   const cssRich = fs.readFileSync(path.join(root, 'src/client/01d-styles-paper-rich.js'), 'utf8')
   const cssTokens = fs.readFileSync(path.join(root, 'src/client/01a-styles.js'), 'utf8')
-  check('读感 D2：回答里的 h3 / h4 比正文大（19px / 16.5px 走令牌），段落与条目留出呼吸',
-    /--wd-fs-h3: 19px/.test(cssTokens) && /--wd-fs-h4: 16\.5px/.test(cssTokens)
+  check('读感 D2：回答里的 h3 / h4 比正文大（19px / 16px 走令牌），段落与条目留出呼吸',
+    /--wd-fs-h3: 19px/.test(cssTokens) && /--wd-fs-h4: 16px/.test(cssTokens)
       && /\.wd-aw-md h3 \{ font-size: var\(--wd-fs-h3\); \}/.test(cssRich)
       && /\.wd-aw-md h4 \{ font-size: var\(--wd-fs-h4\); \}/.test(cssRich)
-      && /\.wd-aw-md p \{ margin: 0 0 var\(--wd-s-u10\); \}/.test(cssRich))
+      && /\.wd-aw-md p \{ margin: 0 0 var\(--wd-s-3\); \}/.test(cssRich))
   check('读感 D2b：三栏助手对话正文 / 气泡 / 输入框统一 13px（--wd-fs-ui）行高 1.7，不套用稿纸 16px 令牌',
     /\.wd-aw-st \.wd-aw-msg\.is-user \{[^}]*font-size: var\(--wd-fs-ui\); line-height: 1\.6;/.test(cssRich)
       && /\.wd-aw-st \.wd-aw-msg\.is-assistant \{[^}]*font-size: var\(--wd-fs-ui\); line-height: 1\.7;/.test(cssRich)
@@ -10072,10 +10096,13 @@ function cardsBeforeProjects(home) {
         && !readClientFile('19na2-board-plan-rich.js').includes('boardPlanMetaDetails')
         && !readClientFile('19q-ai-writing.js').includes('写作设定') && readClientFile('19q-ai-writing.js').includes('aiw.noTargetSetAboutWords') && fs.readFileSync(path.join(root, 'src/locales/zh-aiw.js'), 'utf8').includes('未设目标字数，默认约 600 字。'))
     const cssToolSrc = readClientFile('01d-styles-paper-rich.js')
-    check('③ 章节顶栏自适应静态：中栏变窄时收紧间距并把 AI 写作 / 版本提交收成图标，把宽度让给格式工具条',
-      /@container \(max-width: 900px\)[\s\S]*\.wd-chapter-actions \.wd-doc-toolbar-tools/.test(cssToolSrc)
-        && /@container \(max-width: 760px\)[\s\S]*\.wd-chapter-actions \.wd-ai-trigger-label/.test(cssToolSrc)
-        && /\.wd-chapter-actions \.wd-commit-btn-label \{ display: none; \}/.test(cssToolSrc))
+    check('③ 章节顶栏自适应静态：中栏变窄时收紧间距、仅次按钮「版本提交」收成图标，主按钮「AI 写作」始终保留文字标签', () => {
+      const cssToolSrc = readClientFile('01d-styles-paper-rich.js')
+      return /@container \(max-width: 900px\)[\s\S]*\.wd-chapter-actions \.wd-doc-toolbar-tools/.test(cssToolSrc)
+        && /@container \(max-width: 760px\)[\s\S]*\.wd-chapter-actions \.wd-commit-btn-label \{ display: none; \}/.test(cssToolSrc)
+        && !/\.wd-chapter-actions \.wd-ai-trigger-label[^{]*\{ display: none/.test(cssToolSrc)
+        && !/\.wd-plan-toolbar \.wd-plan-aiw-btn \.wd-doc-btn-label[^{]*\{ display: none/.test(cssToolSrc)
+    })
   }
 
   // UI 修复回归：body 浮层令牌作用域、摘要清洗、引用条目两行布局、质量徽标
@@ -10084,7 +10111,7 @@ function cardsBeforeProjects(home) {
     check('选择器 / 引用悬浮预览 / AI 写作 body 浮层纳入 WD_TOKEN_SCOPE 并补盒模型 / 字体继承（来源面板已统一进右栏，不再有 body 来源浮层）',
       /WD_TOKEN_SCOPE = '[^']*\.wd-aw-picker[^']*\.wd-aw-cite-pop[^']*\.wd-aw-sesspop[^']*\.wd-aiw-backdrop[^']*'/.test(cssScopeSrc)
         && !/WD_TOKEN_SCOPE = '[^']*\.wd-aw-sources/.test(cssScopeSrc)
-        && /\.wd-ddrawer-wrap, \.wd-anno-picker'$/.test(cssScopeSrc.trim().split('\n').find(l => l.includes('WD_TOKEN_SCOPE =')) || '')
+        && /\.wd-ddrawer-wrap, \.wd-anno-picker(?:, \.wd-tooltip)?'$/.test(cssScopeSrc.trim().split('\n').find(l => l.includes('WD_TOKEN_SCOPE =')) || '')
         && /\.wd-aw-sesspop, \.wd-aw-sesspop \* \{ box-sizing: border-box; \}/.test(cssScopeSrc)
         && /\.wd-aw-picker, \.wd-aw-picker \* \{ box-sizing: border-box; \}/.test(cssScopeSrc)
         && !/\.wd-aw-sources\b/.test(cssScopeSrc)
@@ -11396,7 +11423,7 @@ function cardsBeforeProjects(home) {
   const modalCss3 = readClientFile('01b-styles-panels.js')
   const motionCss3 = readClientFile('01c-styles-notes-board.js')
   check('第三轮：模态框轻量入场动画只动 opacity / transform，且 reduced-motion 会关闭',
-    /@keyframes wdModalIn \{ from \{ opacity: 0; transform: translateY\(4px\) scale\(\.992\); \}/.test(modalCss3)
+    /@keyframes wdModalIn \{ from \{ opacity: 0; transform: translateY\(6px\) scale\(\.985\); \}/.test(modalCss3)
       && /\.wd-overlay \{ animation: wdOverlayIn/.test(modalCss3)
       && /\.wd-overlay, \.wd-root \*/.test(motionCss3))
 
@@ -12382,7 +12409,7 @@ function cardsBeforeProjects(home) {
       && /\.wd-org-board-rich \.wd-plan-paper:not\(\.wd-mat-planpaper\):focus-within \{/.test(richCssB9)
       && /\.wd-plan-chrome \.wd-plan-toolbar \{[^}]*max-width: var\(--wd-paper-max\);[^}]*margin: 0 auto;/.test(richCssB9)
       && /\.wd-org-board-rich \.wd-plan-foot \{[^}]*max-width: var\(--wd-paper-max\);[^}]*border-top: 0;[^}]*background: transparent;/.test(richCssB9)
-      && /\.wd-org-board-rich \.wd-plan-scroll \{[^}]*overflow-y: auto; padding: var\(--wd-s-u2\) 0 var\(--wd-s-1\);/.test(richCssB9))
+      && /\.wd-org-board-rich \.wd-plan-scroll \{[^}]*overflow-y: auto; padding: var\(--wd-s-1\) 0 var\(--wd-s-1\);/.test(richCssB9))
 
   check('批次 9 大纲标题与正文版式对齐章节页：同款大标题输入（带底线、随纸宽）+ 正文字号行高段落间距与章节一致',
     /\.wd-org-board-rich \.wd-board-head \{ padding: 0;/.test(richCssB9)
@@ -15493,8 +15520,9 @@ function cardsBeforeProjects(home) {
         && !sideA.querySelector('.wd-aw-history-btn') && !doc.body.querySelector('.wd-aw-sesspop'),
       { tag: sideTitleA && sideTitleA.tagName, title: sideTitleA && textOf(sideTitleA), actions: sideHeadActionsA && sideHeadActionsA.children.length })
     const sideHeadCssA = readClientFile('01d-styles-paper-rich.js')
-    check('C：侧栏会话标题按钮占满剩余宽度（flex:1 1 auto），新对话 / 全屏 / 关闭三钮贴右（margin-left:auto）',
+    check('C：侧栏会话标题按钮占满剩余宽度（flex:1 1 auto），▾ 贴标题框右侧（margin-left:auto），新对话 / 全屏 / 关闭三钮贴右（margin-left:auto）',
       /\.wd-aw-side-title-btn \{[^}]*flex: 1 1 auto;/.test(sideHeadCssA)
+        && /\.wd-aw-side-title-btn > \.wd-ic \{[^}]*margin-left: auto;/.test(sideHeadCssA)
         && /\.wd-aw-side-head \.wd-aw-head-actions \{[^}]*margin-left: auto;/.test(sideHeadCssA))
 
     // 1a) 点标题就地弹出「会话下拉」浮层：最近对话 + 当前高亮打勾 + 底部全部对话入口，不整页跳转
@@ -16411,6 +16439,174 @@ function cardsBeforeProjects(home) {
   server.writingPreviewCalls = prev.previewCalls; server.writingApplyCalls = prev.applyCalls; server.writingValidateCalls = prev.validateCalls
   server.writingValidateGate = prev.validateGate; server.writingValidateFail = prev.validateFail
   client.render(); await sleep(10)
+}
+
+/* ── 体验优化批次 A：键盘可达 / 口径修正 / 主按钮标签 / 命中区 / 焦点环 ── */
+{
+  // A1：可点非按钮元素 —— 属性 + 委托键盘激活（Enter / Space 各触发一次 click；输入法组合中与普通 button 不重复触发）
+  let clicks = 0
+  let prevented = 0
+  const pressRow = client.h('div', client.pressableProps({ class: 'wd-test-press', onClick: () => { clicks++ } }))
+  check('A1：pressableProps 给非按钮可点元素补 role=button / tabindex=0 / data-pressable',
+    pressRow.getAttribute('role') === 'button' && pressRow.getAttribute('tabindex') === '0' && pressRow.getAttribute('data-pressable') === '1',
+    { role: pressRow.getAttribute('role'), tab: pressRow.getAttribute('tabindex') })
+  client.onPressableKeydown({ key: 'Enter', target: pressRow, isComposing: false, preventDefault() { prevented++ } })
+  client.onPressableKeydown({ key: ' ', target: pressRow, isComposing: false, preventDefault() { prevented++ } })
+  check('A1：Enter / Space 在 data-pressable 元素上触发 click 并阻止默认滚动', clicks === 2 && prevented === 2, { clicks, prevented })
+  client.onPressableKeydown({ key: 'Enter', target: pressRow, isComposing: true, preventDefault() { prevented++ } })
+  const nativeBtn = client.h('button', { onClick: () => { clicks++ } })
+  client.onPressableKeydown({ key: 'Enter', target: nativeBtn, isComposing: false, preventDefault() { prevented++ } })
+  check('A1：输入法组合中、以及普通 button 上不重复触发 click', clicks === 2 && prevented === 2, { clicks, prevented })
+
+  const libSrcA = readClientFile('19e1-render-library.js')
+  const matSrcA = readClientFile('14-actions-materials.js')
+  const histSrcA = readClientFile('19f-render-history.js')
+  check('A1：笔记行 / 分组标题 / 素材选择行 / 版本历史标题接入 pressable（键盘可达）',
+    /pressableProps\(\{ class: 'wd-li-main'/.test(libSrcA) && /pressableProps\(\{ class: 'wd-lib-grouptitle'/.test(libSrcA)
+      && (matSrcA.match(/pressableProps\(\{ class: 'wd-pick-main'/g) || []).length === 3
+      && /class: 'wd-vhist-name'/.test(histSrcA)
+      && /document\.addEventListener\('keydown', onPressableKeydown\)/.test(fs.readFileSync(path.join(root, 'src/client/21-mount.js'), 'utf8')))
+
+  // A2：全稿底栏不再显示按章节计时的「本节 N 分钟」；设置中心页脚主按钮改「关闭」；③④ 右栏栏头用稳定区域名，不与页签重名
+  const bodyFlowSrcA = readClientFile('19r-body-flow.js')
+  const settingsSrcA = readClientFile('18b-settings.js')
+  const mat19dA = readClientFile('19d-render-materials.js')
+  check('A2：④ 全稿底栏不传 sessionTimer（「本节 N 分钟」只在 ③ 章节出现）；设置中心页脚主按钮为「关闭」',
+    /buildEditorFoot\(\{ words: totalW, target: totalTarget, issues: clientIssues\(\), className: 'wd-body-foot' \}\)/.test(bodyFlowSrcA)
+      && !/className: 'wd-body-foot'[^)]*sessionTimer/.test(bodyFlowSrcA)
+      && /dataset: \{ settingsFooterCancel[\s\S]*?tr\('modal\.close'\)/.test(settingsSrcA))
+  check('A2：③ 右栏栏头固定为「章节参考」、④ 右栏栏头固定为「注释与引用」，不再随页签同名重复',
+    /return tr\('lib\.material\.chapterRefsPane'\)/.test(mat19dA)
+      && /renderPaneHeader\(\{[\s\S]{0,240}title: tr\('lib\.material\.paneNotesAndCitations'\)/.test(bodyFlowSrcA))
+
+  // A3–A5：主按钮标签不隐藏、紧凑命中区 ≥ 24px、触屏常显、焦点环实色
+  const cssA = readClientFile('01a-styles.js') + readClientFile('01b-styles-panels.js') + readClientFile('01c-styles-notes-board.js') + readClientFile('01d-styles-paper-rich.js')
+  check('A4：紧凑密度按钮高度 ≥ 24px；触屏 / 手写笔常显悬停隐藏的动作；焦点环用实色 accent 而非 24% ring',
+    /data-density="compact"\] \.wd-btn:not\(\.wd-doc-btn\) \{ height: 26px;/.test(cssA)
+      && /data-density="compact"\] \.wd-btn-sm:not\(\.wd-doc-btn\) \{ height: 24px;/.test(cssA)
+      && /@media \(hover: none\), \(pointer: coarse\) \{[\s\S]*\.wd-li-link, \.wd-li-done, \.wd-note-open/.test(cssA)
+      && /\.wd-root :focus-visible:not\(input\)[\s\S]*outline: 2px solid var\(--wd-accent\);/.test(cssA)
+      && !/outline: 2px solid var\(--wd-accent-ring\)/.test(cssA))
+  check('A4：主按钮「AI 写作」在 ②③ 顶栏容器查询下保留文字标签（只收次按钮为图标）',
+    !/\.wd-plan-toolbar \.wd-plan-aiw-btn \.wd-doc-btn-label \{ display: none; \}/.test(cssA)
+      && !/\.wd-chapter-actions \.wd-ai-trigger-label \{ display: none; \}/.test(cssA)
+      && /\.wd-chapter-actions \.wd-commit-btn-label \{ display: none; \}/.test(cssA))
+}
+
+/* ── 体验优化批次 B：动效分级与浮层入场 / 底栏右组构图 ── */
+{
+  const cssB = readClientFile('01a-styles.js') + readClientFile('01b-styles-panels.js') + readClientFile('01c-styles-notes-board.js') + readClientFile('01d-styles-paper-rich.js')
+  check('B1：动效分级令牌 --wd-dur-1/2/3 就位，菜单 / 选择器 / 选区工具条 / 参考浮层 / 体检卡共用 wdPopupIn 入场',
+    /--wd-dur-1: 120ms;/.test(cssB) && /--wd-dur-2: 180ms;/.test(cssB) && /--wd-dur-3: 240ms;/.test(cssB)
+      && /@keyframes wdPopupIn \{[^}]*opacity: 0;[^}]*translateY\(-4px\) scale\(\.985\)/.test(cssB)
+      && /\.wd-menu, \.wd-filter-pop, \.wd-citepicker, \.wd-anno-picker, \.wd-selbar, \.wd-ref-peek, \.wd-lint-pop, \.wd-aw-sesspop, \.wd-rich-tool-menu, \.wd-table-menu \{ animation: wdPopupIn var\(--wd-dur-2\) var\(--wd-ease\); \}/.test(cssB))
+  check('B1：交互过渡不再有硬编码时长（.15s / .16s / .18s / .2s / .25s / 180ms 已换令牌；循环动画不受影响）',
+    !/transition:[^;{}]*\.[0-9]+s/.test(cssB) && !/transition:[^;{}]*[0-9]+ms/.test(cssB)
+      && /\.wd-aw-src-gbody \{[^}]*grid-template-rows var\(--wd-dur-2\) var\(--wd-ease\)/.test(cssB))
+  check('B1：prefers-reduced-motion 下浮层入场与弹窗动画一律关闭（animation: none）',
+    /@media \(prefers-reduced-motion: reduce\) \{[\s\S]*\.wd-menu, \.wd-filter-pop,[\s\S]*\.wd-overlay, \.wd-modal, \.wd-tooltip \{ animation: none !important; \}/.test(cssB))
+  const chromeB = readClientFile('19q-editor-chrome.js')
+  const footSlice = chromeB.slice(chromeB.indexOf('function buildEditorFoot'), chromeB.indexOf('function refreshEditorFootWords'))
+  check('B4：③ 底栏右组按「引用检查 → 下节入口 → 会话计时」排列，下节胶囊默认无边框（不再居中压正文）',
+    footSlice.indexOf('wd-draft-issues') > -1 && footSlice.indexOf('wd-draft-issues') < footSlice.indexOf('wd-next-sec-mini') && footSlice.indexOf('wd-next-sec-mini') < footSlice.indexOf('wd-session-timer')
+      && /\.wd-next-sec-mini \{[^}]*border: 1px solid transparent;/.test(cssB))
+}
+
+/* ── 体验优化批次 C（精选）：样式懒注入 / 中文排版精修 / 行宽 / 骨架屏 / 列表窗口化 ── */
+{
+  const cssC = readClientFile('01a-styles.js') + readClientFile('01b-styles-panels.js') + readClientFile('01d-styles-paper-rich.js')
+  check('C1：样式表改为挂载时按需注入（apply 不再注入整份 CSS），卸载时释放',
+    !/STYLE_SHEET/.test(readClientFile('22-plugin-entry.js'))
+      && /ensureStyles\(\)/.test(readClientFile('21-mount.js')) && /releaseStyles\(\)/.test(readClientFile('21-mount.js'))
+      && /function ensureStyles\(\)[\s\S]*document\.getElementById\('wd-styles'\)/.test(readClientFile('21-mount.js'))
+      && /textContent = STYLE_SHEET/.test(readClientFile('21-mount.js')))
+  check('C3：长列表行启用 content-visibility 窗口化（.wd-listitem）', /\.wd-listitem \{[^}]*content-visibility: auto;[^}]*contain-intrinsic-size: auto 68px;/.test(cssC))
+  check('C4：中文排版精修（字偶距 / 标点挤压 / 标点悬挂 / 标题均衡换行 / 等宽界面数字 / 正文行宽 760）',
+    /--wd-paper-max: 760px;/.test(readClientFile('01a-styles.js'))
+      && /\.wd-rich-chapter-mount \.wd-rich-pm,[\s\S]*\{ font-kerning: normal; text-rendering: optimizeLegibility; text-spacing-trim: trim-start; hanging-punctuation: allow-end; \}/.test(cssC)
+      && /\.wd-rich-pm h1, \.wd-rich-pm h2, \.wd-rich-pm h3, \.wd-rich-pm h4 \{ text-wrap: balance; \}/.test(cssC)
+      && /\.wd-app \{ font-variant-numeric: tabular-nums; \}/.test(cssC)
+      && !/#9a9a9a/.test(cssC))
+  check('B5：骨架屏就位（shell / project 两档，扫光走 keyframes 且 reduced-motion 关闭），loading 槽位改挂骨架',
+    /function renderSkeleton\(kind\)/.test(readClientFile('19a1-render-shell.js'))
+      && /return renderSkeleton\('project'\)/.test(readClientFile('19a1-render-shell.js'))
+      && /renderSkeleton\('shell'\)/.test(readClientFile('21-mount.js')) && /renderSkeleton\('shell'\)/.test(readClientFile('20-render-root.js'))
+      && /@keyframes wdSkel \{/.test(cssC) && /@media \(prefers-reduced-motion: reduce\) \{ \.wd-skel-bar \{ animation: none !important; \} \}/.test(cssC))
+}
+
+/* ── 批次 B2：统一 tooltip 层（替代原生 title） ── */
+{
+  const cssT = readClientFile('01b-styles-panels.js') + readClientFile('01d-styles-paper-rich.js')
+  const tipSrc = readClientFile('20c-tooltip.js')
+  const scopeRoot = doc.createElement('div'); scopeRoot.className = 'wd-root'
+  doc.body.appendChild(scopeRoot)
+  const btn = doc.createElement('button'); btn.className = 'wd-iconbtn'; btn.setAttribute('title', '保存 ⌘S')
+  scopeRoot.appendChild(btn)
+  const callDoc = (type, target, extra) => { for (const fn of (doc._listeners[type] || []).slice()) fn(Object.assign({ type, target, preventDefault() {}, stopPropagation() {} }, extra || {})) }
+  client.bindTooltip()
+  callDoc('mouseover', btn)
+  check('B2：tooltip 悬停有 350ms 延迟（不立刻弹）', doc.getElementById('wd-tooltip') === null)
+  await new Promise(r => setTimeout(r, 420))
+  const tip = doc.getElementById('wd-tooltip')
+  check('B2：悬停延迟后出现统一 tooltip（文案取自 title；显示期摘掉原生 title 并由 aria-describedby 指向浮层）',
+    !!tip && tip.textContent === '保存 ⌘S' && tip.className === 'wd-tooltip' && btn.getAttribute('title') === null
+      && btn.getAttribute('aria-describedby') === 'wd-tooltip'
+      && /\.wd-tooltip \{ position: fixed; z-index: var\(--wd-z-peek\)/.test(cssT)
+      && /\.wd-tooltip, \.wd-overlay, \.wd-modal \{ animation: none !important; \}/.test(cssT) === false
+      && /\.wd-rich-tool-menu, \.wd-table-menu, \.wd-overlay, \.wd-modal, \.wd-tooltip \{ animation: none !important; \}/.test(cssT))
+  callDoc('mouseout', btn, { relatedTarget: null })
+  check('B2：移出后浮层收起并还原 title 与 aria-describedby',
+    doc.getElementById('wd-tooltip') === null && btn.getAttribute('title') === '保存 ⌘S' && !btn.hasAttribute('aria-describedby'))
+  callDoc('keydown', btn, { key: 'Tab' })
+  callDoc('focusin', btn)
+  const tip2 = doc.getElementById('wd-tooltip')
+  check('B2：键盘聚焦立即显示（不等延迟），Esc 收起并还原', !!tip2 && tip2.textContent === '保存 ⌘S' && btn.getAttribute('aria-describedby') === 'wd-tooltip'
+    && (callDoc('keydown', btn, { key: 'Escape' }), doc.getElementById('wd-tooltip') === null && btn.getAttribute('title') === '保存 ⌘S' && !btn.hasAttribute('aria-describedby')))
+  callDoc('keydown', btn, { key: 'Tab' })
+  callDoc('focusin', btn)
+  callDoc('mousedown', btn)
+  check('B2：鼠标按下立即收起（不残留浮层）', doc.getElementById('wd-tooltip') === null && btn.getAttribute('title') === '保存 ⌘S')
+  check('B2：实现细节齐全（长标题 > 72 字与富文本区 / data-no-tooltip 不接管；触屏点按按 firesTouchEvents 跳过；卸载摘监听）',
+    /TOOLTIP_MAX_LEN = 72/.test(tipSrc) && /contenteditable="true"\], \.wd-rich-pm, \[data-no-tooltip\]/.test(tipSrc)
+      && /firesTouchEvents/.test(tipSrc) && /function unbindTooltip\(\)/.test(tipSrc) && /removeEventListener\('mouseover'/.test(tipSrc)
+      && /bindTooltip\(\)/.test(readClientFile('21-mount.js')) && /unbindTooltip\(\)/.test(readClientFile('21-mount.js')))
+  client.unbindTooltip()
+  scopeRoot.remove()
+}
+
+/* ── 批次 B3：保存失败重试与瞬时反馈 ── */
+{
+  const cssB3 = readClientFile('01a-styles.js') + readClientFile('01d-styles-paper-rich.js')
+  const sq = readClientFile('06-save-queue.js')
+  const prevState = S.transient.saveState
+  S.transient.saveState = 'error'
+  const dot = client.renderSaveDot({ compact: true })
+  check('B3：保存失败状态点是可点击重试按钮（失败态提示「保存失败，点击重试」+ err 手型反馈）',
+    dot.tagName === 'BUTTON' && dot.type === 'button' && /wd-savedot/.test(dot.className) && /err/.test(dot.className)
+      && dot.title === client.tr('shell.saveErrorRetry')
+      && /\.wd-savedot \{[^}]*border: 0;[^}]*background: transparent;/.test(cssB3)
+      && /\.wd-savedot\.err \{ cursor: pointer; \}/.test(cssB3)
+      && /\.wd-savedot\.err:hover \.wd-savedot-txt \{ text-decoration: underline; \}/.test(cssB3))
+  S.transient.saveState = 'saved'
+  const dot2 = client.renderSaveDot({ compact: true })
+  check('B3：非失败态保存点不带 err 类与重试提示',
+    !/err/.test(dot2.className) && dot2.title !== client.tr('shell.saveErrorRetry') && !!dot2.title)
+  S.transient.saveState = prevState
+  check('B3：三处保存失败 toast 统一带「重试」动作（flushSave），失败态点击状态点走 retrySaveIfFailed；列表行有按压态',
+    (sq.match(/common\.saveFailed[\s\S]{0,160}action: \{ label: tr\('common\.retry'\)/g) || []).length === 3
+      && /function retrySaveIfFailed\(\)/.test(sq) && /onClick: \(\) => \{ retrySaveIfFailed\(\) \}/.test(sq)
+      && /\.wd-listitem:active \{ background: var\(--wd-hover-strong\); \}/.test(cssB3)
+      && !/var\(--wd-[a-z0-9-]*, #/.test(readClientFile('01d-styles-paper-rich.js')))
+}
+
+/* ── 批次 C5（响应式与触控档） ── */
+{
+  const cssC5 = readClientFile('01a-styles.js') + readClientFile('01b-styles-panels.js') + readClientFile('01c-styles-notes-board.js') + readClientFile('01d-styles-paper-rich.js')
+  check('C5：≥1600 宽屏工作区居中限宽 1680（专注模式与助手工作区不参与）；pointer: coarse 触控档行高 44px / 按钮 36px',
+    /@media \(min-width: 1600px\) \{\s*\.wd-app:not\(\.is-aw-studio\) \.wd-ws:not\(\.focus\) \{ width: 100%; max-width: 1680px; margin-left: auto; margin-right: auto; \}/.test(cssC5)
+      && /@media \(pointer: coarse\) \{\s*\.wd-listitem, \.wd-node-row, \.wd-org-row \{ min-height: 44px; \}/.test(cssC5)
+      && /\.wd-btn \{ min-height: 36px; \}/.test(cssC5) && /\.wd-iconbtn \{ width: 36px; height: 36px; \}/.test(cssC5)
+      && !/--wd-s-u44|--wd-s-u88|--wd-s-u96/.test(readClientFile('01a-styles.js')))
 }
 
 console.log(fails ? `\n${fails} 项失败 / 共 ${total} 项` : `\nclient flow ok（${total} 项）`)

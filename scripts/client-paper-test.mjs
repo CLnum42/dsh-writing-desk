@@ -224,14 +224,14 @@ check('CRLF 换行也能切出 2 块', crlf.length === 2 && crlf[0].text === 'a\
   const shellSrc = read('19a1-render-shell.js')
   const bodySrc = read('19r1-body-flow.js')
   check('①② 素材 / 大纲：画布留白 12px、卡片间距 10px；② 侧栏圆角收口到 12px，中栏规划稿保持 16px 纸面圆角',
-    /\.wd-lib-body\.notes3 \{[^}]*gap: var\(--wd-s-u10\);[^}]*padding: var\(--wd-s-3\);/.test(css1c)
-      && /\.wd-lib-body\.notes3 \{[^}]*gap: var\(--wd-s-u10\); padding: var\(--wd-s-3\);/.test(css1d)
+    /\.wd-lib-body\.notes3 \{[^}]*gap: var\(--wd-s-3\);[^}]*padding: var\(--wd-s-3\);/.test(css1c)
+      && /\.wd-lib-body\.notes3 \{[^}]*gap: var\(--wd-s-3\); padding: var\(--wd-s-3\); align-items: stretch; \}/.test(css1d)
       && /\.wd-lib-body\.board \{[^}]*padding: var\(--wd-s-3\);/.test(css1c)
       && /\.wd-org-outline \{[^}]*border-radius: var\(--wd-r-md\);/.test(css1c)
       && /\.wd-org-pool \{[^}]*border-radius: var\(--wd-r-md\);/.test(css1c)
       && /\.wd-org-board \{[^}]*border-radius: var\(--wd-r-lg\);/.test(css1c))
   check('③④ 章节 / 全稿：同一画布留白与间距；左栏大纲、右栏面板统一 12px 圆角卡片，中栏稿纸卡片 16px 圆角 + 纸张投影',
-    /\.wd-ws\.write, \.wd-ws\.body \{ gap: var\(--wd-s-u10\); padding: var\(--wd-s-3\); \}/.test(css1d)
+    /\.wd-ws\.write, \.wd-ws\.body \{ gap: var\(--wd-s-3\); padding: var\(--wd-s-3\); \}/.test(css1d)
       && /\.wd-ws\.write > \.wd-outline, \.wd-ws\.body > \.wd-outline \{[^}]*border-radius: var\(--wd-r-md\);[^}]*overflow: hidden; \}/.test(css1d)
       && /\.wd-ws\.write > \.wd-materials, \.wd-ws\.write > \.wd-body-checks, \.wd-ws\.body > \.wd-materials, \.wd-ws\.body > \.wd-body-checks \{[^}]*border-radius: var\(--wd-r-md\);[^}]*overflow: hidden; \}/.test(css1d)
       && /\.wd-ws\.write > \.wd-center, \.wd-ws\.body > \.wd-body-center \{[^}]*border-radius: var\(--wd-r-lg\);[^}]*box-shadow: var\(--wd-shadow-paper\);[^}]*overflow: hidden; \}/.test(css1d))
@@ -240,7 +240,7 @@ check('CRLF 换行也能切出 2 块', crlf.length === 2 && crlf[0].text === 'a\
       && /\.wd-app \.wd-ws\.write\.focus, \.wd-app \.wd-ws\.body\.focus \{ gap: 0; padding: 0; \}/.test(css1d)
       && /\.wd-app \.wd-ws\.write\.focus > \.wd-center, \.wd-app \.wd-ws\.body\.focus > \.wd-body-center \{ border: 0; border-radius: 0; box-shadow: none; \}/.test(css1d))
   check('窄窗收紧：data-narrow（≤940）下外壳留白与栏距降到 8px，与 ① 素材窄窗节奏一致',
-    /\.wd-root\[data-narrow="1"\] \.wd-ws\.write, \.wd-root\[data-narrow="1"\] \.wd-ws\.body,[\s\S]*?gap: var\(--wd-s-2\); padding: var\(--wd-s-2\) var\(--wd-s-2\) var\(--wd-s-u10\);/.test(css1d))
+    /\.wd-root\[data-narrow="1"\] \.wd-ws\.write, \.wd-root\[data-narrow="1"\] \.wd-ws\.body,[\s\S]*?gap: var\(--wd-s-2\); padding: var\(--wd-s-2\) var\(--wd-s-2\) var\(--wd-s-3\);/.test(css1d))
 }
 
 /* ── 5. 镜像层：引用胶囊 + 段落高亮锚点，文本与正文逐字一致 ── */
@@ -346,10 +346,10 @@ check('CRLF 换行也能切出 2 块', crlf.length === 2 && crlf[0].text === 'a\
   check('规划 / 正文 / 全文纸签已移除，样式表不再保留 .wd-paper-tag',
     !/\.wd-paper-tag\b/.test(allClient) && !/tag: '(正文|全文)'/.test(allClient) && !/wd-paper-tag/.test(readFamily('19na-board-plan-rich.js')))
   check('全文章节间距收紧为紧凑值（章约 44px / 小节约 26px）',
-    /\.wd-body-sec \{ padding: 0 0 var\(--wd-s-3\); \}/.test(style) && /\.wd-body-h \{[^}]*margin: var\(--wd-s-u28\) 0 var\(--wd-s-u10\);/.test(style)
+    /\.wd-body-sec \{ padding: 0 0 var\(--wd-s-3\); \}/.test(style) && /\.wd-body-h \{[^}]*margin: var\(--wd-s-8\) 0 var\(--wd-s-3\);/.test(style)
       && /\.wd-body-sec \.wd-rich-pm > :last-child, \.wd-subtree-sec \.wd-rich-pm > :last-child \{ margin-bottom: 0; \}/.test(style)
-      && /\.wd-rich-body-editor \.wd-rich-chapter-mount \.wd-rich-pm \{[^}]*padding: var\(--wd-s-u2\) var\(--wd-s-2\) var\(--wd-s-1\);/.test(style)
-      && /h2\.wd-body-h \{[^}]*margin-top: var\(--wd-s-u10\);/.test(style)
+      && /\.wd-rich-body-editor \.wd-rich-chapter-mount \.wd-rich-pm \{[^}]*padding: var\(--wd-s-1\) var\(--wd-s-2\) var\(--wd-s-1\);/.test(style)
+      && /h2\.wd-body-h \{[^}]*margin-top: var\(--wd-s-3\);/.test(style)
       && /\.wd-subtree-sec \{ padding: 0 0 var\(--wd-s-3\); \}/.test(style))
   check('批次 2：项目题名改为弹窗编辑（不再就地 textarea），大纲重命名仍支持点击外部提交',
     /function bindOutsidePointer/.test(read('02-dom.js'))
@@ -494,7 +494,7 @@ check('CRLF 换行也能切出 2 块', crlf.length === 2 && crlf[0].text === 'a\
       && /wd-node-edit-count/.test(read('19b-render-outline.js')) && /if \(paintCount\(\)\) return; close\(true\)/.test(read('19b-render-outline.js'))
       && /maxLength: CHAPTER_TITLE_MAX/.test(read('19n-organize-board.js')) && /maxlength: String\(CHAPTER_TITLE_MAX\)/.test(read('19q-paper-flow.js')))
   check('大纲行内层级：正文主层，笔记 / 批注共用细左线 + 极淡底并按色相区分（批注不再是亮蓝块），文献夹注更小更轻；样式只保留一套 A6 定义',
-    /\.wd-plan-rich-mount \.wd-rd-note,[\s\S]*?\.wd-plan-static \.wd-rd-anno,[\s\S]*?padding: 0 var\(--wd-s-u5\) 0 var\(--wd-s-u6\);/.test(read('01d-styles-paper-rich.js'))
+    /\.wd-plan-rich-mount \.wd-rd-note,[\s\S]*?\.wd-plan-static \.wd-rd-anno,[\s\S]*?padding: 0 var\(--wd-s-1\) 0 var\(--wd-s-2\);/.test(read('01d-styles-paper-rich.js'))
       && /\.wd-plan-rich-mount \.wd-rd-anno,[\s\S]*?box-shadow: inset 2px 0 0 color-mix\(in srgb, var\(--wd-accent\) 46%, transparent\);/.test(read('01d-styles-paper-rich.js'))
       && /\.wd-plan-rich-mount \.wd-rd-cite,[\s\S]*?font-size: \.84em;[\s\S]*?background: color-mix\(in srgb, var\(--wd-text\) 4%, transparent\);/.test(read('01d-styles-paper-rich.js'))
       && !/\.wd-plan-rich-mount \.wd-rd-note\s*\{[^}]*text-decoration-line: underline/.test(read('01d-styles-paper-rich.js')) && (read('01d-styles-paper-rich.js').match(/\.wd-plan-rich-mount \.wd-rd-anno,\n\.wd-plan-static \.wd-rd-anno \{/g) || []).length === 1
@@ -533,12 +533,12 @@ check('CRLF 换行也能切出 2 块', crlf.length === 2 && crlf[0].text === 'a\
   check('右栏页签三视图统一：② 大纲 / ③ 章节 / ④ 全稿共用同一套页签样式（同高、同字号、同选中浅蓝底 + 2px 墨蓝描边，不带图标），章节与全稿不再覆盖选中态',
     !/\.wd-materials \.wd-mat-tab/.test(read('01d-styles-paper-rich.js'))
       && !/\.wd-board-side \.wd-mat-tabs/.test(read('01d-styles-paper-rich.js'))
-      && /\.wd-mat-tabs \{[^}]*margin: 0 var\(--wd-s-3\) var\(--wd-s-u6\)/.test(read('01b-styles-panels.js'))
+      && /\.wd-mat-tabs \{[^}]*margin: 0 var\(--wd-s-3\) var\(--wd-s-2\)/.test(read('01b-styles-panels.js'))
       && /\.wd-mat-tab\.on \{[^}]*background: var\(--wd-sel-bg\);/.test(read('01b-styles-panels.js'))
       && !/icon \? ic\(icon, 12\)/.test(read('19d-render-materials.js'))
       && !/icon \? ic\(icon, 12\)/.test(read('19r-body-flow.js')))
-  check('5.3：④ 右栏面板头显示当前页签名「注释 / 引用」+ 对象芯片「全稿」，页签为 注释 / 引用（规范检查迁入总览）',
-    /scope: tr\('nav\.stepBody'\)/.test(read('19r-body-flow.js')) && /title: tab === 'cites' \? tr\('lib\.material\.citations'\) : tr\('editor\.notes'\)/.test(read('19r-body-flow.js'))
+  check('5.3：④ 右栏面板头显示稳定区域名「注释与引用」+ 对象芯片「全稿」（不再随页签变化而与页签同名），页签为 注释 / 引用（规范检查迁入总览）',
+    /scope: tr\('nav\.stepBody'\)/.test(read('19r-body-flow.js')) && /title: tr\('lib\.material\.paneNotesAndCitations'\)/.test(read('19r-body-flow.js'))
       && /btn\('cites', tr\('lib\.material\.citations'\), refsN, false/.test(read('19r-body-flow.js')) && /editor\.rightPaneNotesCitations/.test(read('19r-body-flow.js'))
       && !/对话'/.test(read('19r-body-flow.js'))
       && /tabBtn\('checks', tr\('review\.checks2'\)/.test(read('20d-project-overview.js')))

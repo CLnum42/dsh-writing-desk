@@ -1695,7 +1695,7 @@ function selectChapter(key) {
   check('清单菜单里明确选「第一章」才挂到第一章（仅此一章）', chapterNode('c1').noteIds.includes('n3') && !chapterNode('c2').noteIds.includes('n3'), { c1: chapterNode('c1').noteIds, c2: chapterNode('c2').noteIds })
 
   check('「导入文档」来源的笔记：清单行只留来源文件名（不再挂类型徽标），且非今天日期以 MM-DD 轻量显示', (() => {
-    S.data.notes.push({ id: 'n_doc1', title: '副词从句讲义', content: '# 一、引言', kind: 'markdown', tags: [], source: { kind: 'local-file', fileId: 'f_doc1', fileName: '副词从句讲义.docx', fileKind: 'docx' }, updatedAt: '2026-12-18T12:00:00Z' })
+    { const _d = new Date(); const _y = _d.getFullYear(); const _m = 5; const _day = (_d.getMonth() === _m && _d.getDate() === 15) ? 16 : 15; S.data.notes.push({ id: 'n_doc1', title: '副词从句讲义', content: '# 一、引言', kind: 'markdown', tags: [], source: { kind: 'local-file', fileId: 'f_doc1', fileName: '副词从句讲义.docx', fileKind: 'docx' }, updatedAt: new Date(_y, _m, _day, 12).toISOString() }) }
     rebuild()
     const row = libRegion().querySelector('.wd-listitem[data-note-id="n_doc1"]')
     const src = row && row.querySelector('.wd-note-source')

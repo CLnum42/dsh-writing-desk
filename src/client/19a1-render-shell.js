@@ -71,9 +71,27 @@
       return h('aside', { class: 'wd-aiw-slot wd-pane-right', dataset: { aiwSlot: '1' }, 'aria-label': tr('lib.detail.aiWriting'), style: { width: w + 'px', flexBasis: w + 'px' } })
     }
 
+    /** 骨架屏（首次求值 / 切项目占位）：shell = 首页三栏壳，project = 写作台三栏壳；文字只进 aria-label，不做视觉噪音。 */
+    function renderSkeleton(kind) {
+      const bar = (w, extra) => h('div', { class: 'wd-skel-bar wd-w' + w + (extra ? ' ' + extra : '') })
+      const col = (cls, items) => h('div', { class: 'wd-skel-col ' + cls }, items)
+      if (kind === 'project') {
+        return h('div', { class: 'wd-skel wd-skel-project', role: 'status', 'aria-busy': 'true', 'aria-label': tr('shell.loadingProject') },
+          col('wd-skel-side', [bar(60), bar(90), bar(75), bar(85), bar(55), bar(80)]),
+          col('wd-skel-main', [bar(40, 'wd-skel-h'), bar(95, 'wd-skel-gap'), bar(100), bar(88), bar(96), bar(70), bar(92), bar(85), bar(60)]),
+          col('wd-skel-aside', [bar(50), bar(90), bar(85), bar(70), bar(80)]),
+        )
+      }
+      return h('div', { class: 'wd-skel', role: 'status', 'aria-busy': 'true', 'aria-label': tr('shell.loading') },
+        col('wd-skel-side', [bar(55), bar(85), bar(75), bar(80), bar(60), bar(88)]),
+        col('wd-skel-main', [bar(35, 'wd-skel-h'), bar(92, 'wd-skel-gap'), bar(100), bar(85), bar(96), bar(70), bar(92)]),
+        col('wd-skel-aside', [bar(50), bar(90), bar(75), bar(85), bar(65)]),
+      )
+    }
+
     function renderWorkspace() {
       if (S.transient.loadingProject) {
-        return h('div', { class: 'wd-loading' }, tr('shell.loadingProject'))
+        return renderSkeleton('project')
       }
       if (S.ui.mode === 'library') {
         return h('div', { class: 'wd-ws lib' }, renderLibrary(), renderHistoryDrawer())

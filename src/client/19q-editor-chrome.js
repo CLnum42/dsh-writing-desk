@@ -114,6 +114,13 @@
         h('span', { class: 'wd-draft-words' }, editorFootWordLabel(words, target)),
         target ? h('span', { class: 'wd-draft-progress', title: tr('editor.wordTargetTitle', { target, pct }) }, h('i', { style: { width: `${pct}%` } })) : null,
         h('span', { class: 'grow' }),
+        // 右组：引用检查数 → 下节入口 → 会话计时（计时最安静，固定在最右角；「下节」不再居中压住正文末行）
+        h('span', pressableProps({
+          class: 'wd-draft-issues wd-issue-link',
+          title: tr('editor.clickViewCitationCheck'),
+          style: { display: total ? '' : 'none' },
+          onClick: () => { if (clientIssues().total) checkIssuesDialog() },
+        }), (total ? (tr('editor.citationIssuesCheck', { total: (total) })) : '')),
         // 批次 12：下一节极简入口（不遮挡正文；原纸面吸底预览条已移除）
         o.next ? h('button', {
           class: 'wd-next-sec-mini', type: 'button',
@@ -126,12 +133,6 @@
           ic('right', 11),
         ) : null,
         o.sessionTimer ? h('span', { class: 'wd-session-timer', 'aria-live': 'off', title: tr('editor.timeSpentThisSectionThis') }, writingSessionLabel()) : null,
-        h('span', {
-          class: 'wd-draft-issues wd-issue-link',
-          title: tr('editor.clickViewCitationCheck'),
-          style: { display: total ? '' : 'none' },
-          onClick: () => { if (clientIssues().total) checkIssuesDialog() },
-        }, (total ? (tr('editor.citationIssuesCheck', { total: (total) })) : '')),
       )
     }
 

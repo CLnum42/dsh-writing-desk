@@ -30,12 +30,22 @@
       return S.transient.saveState === 'saving' ? tr('shell.saveSaving') : S.transient.saveState === 'error' ? tr('shell.saveError') : tr('shell.savedLabel', { time: fmtTime(S.transient.lastSavedAt) })
     }
     function saveStateTip() {
-      return S.transient.saveState === 'saving' ? tr('shell.saveTipSaving') : S.transient.saveState === 'error' ? tr('shell.saveError') : tr('shell.saveTipSaved', { time: fmtTime(S.transient.lastSavedAt) })
+      return S.transient.saveState === 'saving' ? tr('shell.saveTipSaving') : S.transient.saveState === 'error' ? tr('shell.saveErrorRetry') : tr('shell.saveTipSaved', { time: fmtTime(S.transient.lastSavedAt) })
+    }
+    /** 保存失败时点击状态点（或失败提示条「重试」）立即重存一次；非失败态不做事。 */
+    function retrySaveIfFailed() {
+      if (S.transient.saveState !== 'error') return
+      try { void flushSave() } catch { /* ignore */ }
     }
     /** 保存状态点：四段流程统一放在顶栏，不再随视图挪到底栏。compact = 只留圆点（时间在悬停提示里）。 */
     function renderSaveDot(opts = {}) {
       const st = S.transient.saveState
-      return h('span', { class: 'wd-savedot' + (opts.compact ? ' compact' : '') + (st === 'saving' ? ' saving' : st === 'error' ? ' err' : ''), title: saveStateTip(), 'aria-label': saveStateTip() },
+      return h('button', {
+        type: 'button',
+        class: 'wd-savedot' + (opts.compact ? ' compact' : '') + (st === 'saving' ? ' saving' : st === 'error' ? ' err' : ''),
+        title: saveStateTip(), 'aria-label': saveStateTip(),
+        onClick: () => { retrySaveIfFailed() },
+      },
         h('i'),
         h('span', { class: 'wd-savedot-txt' }, saveStateLabel()))
     }
@@ -428,7 +438,7 @@
         saveDirty = true
         S.transient.lastSaveOk = false
         setSaveState('error')
-        toast(tr('common.saveFailed', { v1: ((e.message || String(e))) }), 'err')
+        toast(tr('common.saveFailed', { v1: ((e.message || String(e))) }), 'err', { action: { label: tr('common.retry'), onClick: () => { void flushSave() } } })
         return false
       }
     }
@@ -442,7 +452,7 @@
         saveDirty = true
         S.transient.lastSaveOk = false
         setSaveState('error')
-        toast(tr('common.saveFailed', { v1: ((err.message || e.message)) }), 'err')
+        toast(tr('common.saveFailed', { v1: ((err.message || e.message)) }), 'err', { action: { label: tr('common.retry'), onClick: () => { void flushSave() } } })
         return false
       }
       const keep = await confirmDialog({
@@ -465,7 +475,7 @@
           saveDirty = true
           S.transient.lastSaveOk = false
           setSaveState('error')
-          toast(tr('common.saveFailed', { v1: ((err.message || String(err))) }), 'err')
+          toast(tr('common.saveFailed', { v1: ((err.message || String(err))) }), 'err', { action: { label: tr('common.retry'), onClick: () => { void flushSave() } } })
           return false
         }
       }

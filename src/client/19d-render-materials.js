@@ -281,17 +281,15 @@
       return buildMaterialsPlanBody(chapter)
     }
 
+    /** ③ 章节右栏栏头：页签已写出当前页签名（提纲规划 / 文献批注 / 正文注释），栏头用稳定的区域名，
+        避免栏头标题与正下方页签同名重复；旧 AI 助手页签仍显示「助手」。 */
     function materialsHeadTitle(tab) {
       if (tab === 'ai') return tr('shell.assistantShort')
-      if (tab === 'lit') return tr('lib.material.referenceAnnotations')
-      if (tab === 'plan') return tr('lib.material.outlinePlan')
-      return tr('lib.material.bodyNotes')
+      return tr('lib.material.chapterRefsPane')
     }
     function materialsHeadTip(tab) {
       if (tab === 'ai') return tr('lib.material.aiChatsCurrentSectionNote')
-      if (tab === 'lit') return tr('lib.material.referenceAnnotationsDragReferenceInto')
-      if (tab === 'plan') return tr('lib.material.outlinePlanReadThisSection')
-      return tr('lib.material.bodyNotesCurrentRange')
+      return tr('lib.material.chapterRefsPaneTip')
     }
     function materialsScopeLabel(chapter, tab) {
       if (tab === 'lit') return tr('lib.material.allReferences')

@@ -2,6 +2,26 @@
 
     let accentObserver = null
 
+    /* 样式表按需注入：只有真正挂载写作台时才把 STYLE_SHEET 放进 document.head，
+       不再在插件 apply() 时就注入整份 CSS（不开写作台时不解析 600KB+ 样式）。 */
+    let injectedStyleEl = null
+    function ensureStyles() {
+      if (injectedStyleEl && injectedStyleEl.isConnected) return
+      let el = document.getElementById('wd-styles')
+      if (!el) {
+        el = document.createElement('style')
+        el.id = 'wd-styles'
+        el.textContent = STYLE_SHEET
+        document.head.appendChild(el)
+      }
+      injectedStyleEl = el
+    }
+    function releaseStyles() {
+      const el = injectedStyleEl || document.getElementById('wd-styles')
+      if (el && el.remove) el.remove()
+      injectedStyleEl = null
+    }
+
     /* ───────────────────────── 宿主明暗判定 ───────────────────────── */
     let themeObserver = null
 
@@ -330,9 +350,10 @@
       disposed = false
       autoCollapsedHostSidebar = false
       rootEl = el
+      ensureStyles()
       rootEl.innerHTML = ''
       try { setUiLanguage(appPref('uiLanguage', 'auto'), { persist: false }) } catch { /* ignore */ }
-      rootEl.appendChild(h('div', { class: 'wd-app' }, h('div', { class: 'wd-loading' }, tr('shell.loading'))))
+      rootEl.appendChild(h('div', { class: 'wd-app' }, renderSkeleton('shell')))
       applyHostTheme()
       watchHostTheme()
       syncAccentContrast()
@@ -349,6 +370,10 @@
       mountOverscroll()
       // 注释等非编辑器区域的文献引用点击（处理器在 19u-rich-chapter.js）
       document.addEventListener('click', onRichCiteClick)
+      // 非按钮可点元素（列表行 / 卡片主体 / 文本入口）的 Enter / Space 键盘激活（委托，覆盖挂在 body 上的弹层）
+      document.addEventListener('keydown', onPressableKeydown)
+      // 统一 tooltip 层：把界面里已有的原生 title 升级为可样式化的浮层（委托，卸载摘掉）
+      bindTooltip()
       // 面板从隐藏变为显示、或宿主改动了面板宽度时不会触发 window resize，这里一并监听。
       try {
         if (typeof ResizeObserver !== 'undefined') { resizeObserver = new ResizeObserver(onWindowResize); resizeObserver.observe(rootEl) }
@@ -407,6 +432,8 @@
           document.removeEventListener('scroll', onBodyScrollCapture, true)
           unmountOverscroll()
           document.removeEventListener('click', onRichCiteClick)
+          unbindTooltip()
+          document.removeEventListener('keydown', onPressableKeydown)
           if (resizeObserver) { try { resizeObserver.disconnect() } catch { /* ignore */ } resizeObserver = null }
           releaseHostSidebarIfNeeded()
           clearTimeout(bodyScrollCleanupTimer)
@@ -442,6 +469,7 @@
           closeAllModals()
           const host = document.getElementById('wd-toasts')
           if (host) host.remove()
+          releaseStyles()
           rootEl = null
         },
       }

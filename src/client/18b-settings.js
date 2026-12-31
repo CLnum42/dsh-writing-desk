@@ -261,7 +261,7 @@
       }
       const footerCancelBtn = h('button', { class: 'wd-btn', type: 'button', dataset: { settingsFooterCancel: '1' } }, tr('common.cancel'))
       const footerApplyBtn = h('button', { class: 'wd-btn wd-btn-primary', type: 'button', dataset: { settingsFooterApply: '1' } }, tr('settings.apply'))
-      const footerCloseBtn = h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, tr('modal.gotIt'))
+      const footerCloseBtn = h('button', { class: 'wd-btn', type: 'button', onClick: () => closeModal() }, tr('modal.close'))
       function paintFooter() {
         const dirty = !!footerState && footerDirty
         setBtnHidden(footerCancelBtn, !dirty)

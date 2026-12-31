@@ -6,9 +6,9 @@
  * 纯 Node 测试加载源码模块时没有该变量：richEditorRuntime() 返回 null，调用方退回纯文本编辑器。
  */
 
-
 function richEditorRuntime() {
   try {
+    if (typeof __wdRichEditorEnsure === 'function') __wdRichEditorEnsure() // 生产产物里 ProseMirror 运行时是延迟求值工厂；纯源码测试环境没有该函数
     if (typeof __WD_RICH_EDITOR__ !== 'undefined' && __WD_RICH_EDITOR__) {
       if (typeof __WD_RICH_EDITOR__.setEditorTranslator === 'function') __WD_RICH_EDITOR__.setEditorTranslator(tr)
       return __WD_RICH_EDITOR__

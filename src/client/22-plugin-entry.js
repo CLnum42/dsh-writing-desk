@@ -34,12 +34,9 @@
           }, 'writing-desk: host locale')
         }
       } catch { try { attachHostLocale(null) } catch { /* ignore */ } }
+      // 样式不再在 apply() 时整份注入：改由 mountApp() 调 ensureStyles() 按需注入，卸载时 releaseStyles() 移除
       ctx.effect(() => {
-        const style = document.createElement('style')
-        style.id = 'wd-styles'
-        style.textContent = STYLE_SHEET
-        document.head.appendChild(style)
-        return () => { style.remove() }
+        return () => { try { releaseStyles() } catch { /* ignore */ } }
       }, 'writing-desk: styles')
 
       slots.inject('sidebar.panellist', () =>

@@ -22,7 +22,7 @@
     /** 宽屏：助手接管右栏（和原来的规划 / 文献 / 注释右栏同一个位置、同一个宽度），不再在右边再长出一栏。 */
     function renderAssistantV2DockPane() {
       if (!assistantV2DockedRail()) return null
-      const wrap = h('div', { class: 'wd-aw-layer is-docked is-pane', dataset: { assistantV2: '1', awDocked: '1' }, style: { width: paneWidthPx('right') + 'px' } }, assistantV2SheetOrCardNode())
+      const wrap = h('div', { class: 'wd-aw-layer is-docked is-pane', 'data-region': 'assistant-dock', dataset: { assistantV2: '1', awDocked: '1' }, style: { width: paneWidthPx('right') + 'px' } }, assistantV2SheetOrCardNode())
       assistantV2WireListScroll()
       return wrap
     }

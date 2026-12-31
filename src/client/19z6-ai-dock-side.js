@@ -41,11 +41,11 @@ async function assistantDockRetryWorkspace() {
   if (!pid) return
   assistantV2State.error = ''
   assistantV2State.loading = true
-  render()
+  assistantDockRefresh()
   await assistantV2FetchWorkspace(pid)
   if (!S.data.project || S.data.project.id !== pid) return
   if (assistantV2State.workspace) assistantV2EnsureObject()
-  render()
+  assistantDockRefresh()
   assistantDockFocusInput()
 }
 
@@ -63,7 +63,7 @@ function assistantDockSideSheetNode() {
   const canSwitch = !!ws && !st.busy && !st.loading
   const sessionTitle = session ? (String(session.title || '').trim() || tr('awsp.newChatDefaultLabel')) : tr('awsp.newChatDefaultLabel')
   // 会话标题本身就是下拉开关：点开在标题下方列出最近对话（就地切换）+ 底部「全部对话」入口；
-  // 不再另设与顶栏「提交历史」撞车的时钟图标钮，标题过长省略时 ▾ 仍紧贴标题
+  // 不再另设与顶栏「提交历史」撞车的时钟图标钮；标题自适应省略，▾ 固定在标题按钮右缘（不紧随短标题停在中间）
   const titleNode = h('button', {
     class: 'wd-aw-side-title-btn' + (session ? '' : ' is-draft'), type: 'button',
     title: tr('awsp.switchChat'), 'aria-haspopup': 'menu', 'aria-expanded': 'false',
@@ -167,6 +167,17 @@ function assistantDockSidePage() {
   return page === 'history' || page === 'sources' ? page : ''
 }
 
+/** 助手停靠右栏局部重绘：宽屏停靠态只重画 [data-region="assistant-dock"] 这一栏；窄屏覆盖层没有该分区，回退整树 render()。 */
+function assistantDockRefresh() {
+  try {
+    if (typeof rootEl !== 'undefined' && rootEl && typeof rootEl.querySelector === 'function' && rootEl.querySelector('[data-region="assistant-dock"]')) {
+      refreshRegion('assistant-dock')
+      return
+    }
+  } catch { /* ignore */ }
+  if (typeof render === 'function') render()
+}
+
 /** 切换侧栏右栏内部页面：只在右栏容器内替换内容，不新建浮层 / 弹窗；关闭页面即回到对话。 */
 function assistantDockSidePageOpen(page) {
   const ui = S.ui && S.ui.awStudio
@@ -175,7 +186,7 @@ function assistantDockSidePageOpen(page) {
   const changed = ui.sidePage !== next
   ui.sidePage = next
   const st = assistantV2State
-  if (changed && st && st.open && !S.ui.assistantFull && typeof render === 'function') render()
+  if (changed && st && st.open && !S.ui.assistantFull) assistantDockRefresh()
   if (next) {
     try {
       setTimeout(() => {
@@ -202,7 +213,7 @@ function assistantDockSidePickSession(sid) {
   if (st.busy || st.loading) { toast(tr('awsp.assistantIsBusyWaitIt'), 'warn'); return }
   S.ui.awStudio.sidePage = ''
   assistantStudioPickSession(sid)
-  if (typeof render === 'function') render()
+  assistantDockRefresh()
 }
 
 const AW_SIDE_SESS_MAX = 8

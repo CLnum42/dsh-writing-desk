@@ -64,8 +64,12 @@ const MODULE_LET_WHITELIST = {
     names: ['hostWorkspaceCtx'],
   },
   '21-mount.js': {
-    reason: '挂载生命周期句柄：主题与布局观察器 / resize 与时段主题定时器 / 媒体查询监听 / 宿主侧栏状态',
-    names: ['accentObserver', 'themeObserver', 'timeThemeTimer', 'onTimeThemeVisibility', 'hostThemeMediaQuery', 'onHostThemeMediaChange', 'accentMediaQuery', 'onAccentMediaChange', 'hostLayout', 'autoCollapsedHostSidebar', 'hostSidebarObserver', 'resizeTimer', 'resizeObserver', 'bodyScrollActiveEl', 'bodyScrollCleanupTimer'],
+    reason: '挂载生命周期句柄：主题与布局观察器 / resize 与时段主题定时器 / 媒体查询监听 / 宿主侧栏状态 / 按需注入的样式节点',
+    names: ['injectedStyleEl', 'accentObserver', 'themeObserver', 'timeThemeTimer', 'onTimeThemeVisibility', 'hostThemeMediaQuery', 'onHostThemeMediaChange', 'accentMediaQuery', 'onAccentMediaChange', 'hostLayout', 'autoCollapsedHostSidebar', 'hostSidebarObserver', 'resizeTimer', 'resizeObserver', 'bodyScrollActiveEl', 'bodyScrollCleanupTimer'],
+  },
+  '20c-tooltip.js': {
+    reason: '统一 tooltip 单例句柄：同一时刻只显示一个浮层（锚点 / 文案 / 延迟定时器 / 绑定标记与 aria 还原记录），不承载业务状态',
+    names: ['tooltipEl', 'tooltipAnchor', 'tooltipTitle', 'tooltipTimer', 'tooltipBound', 'tooltipPrevAria', 'tooltipHadAria', 'tooltipLastInput'],
   },
   '19zz-overscroll.js': {
     reason: '滚动回弹的瞬时动画句柄：当前拉伸容器 / 显示位移与 raw 过界量 / 起始 scrollTop / 时间戳 / 定时器与 rAF 句柄 / 滚轮余波识别（不承载界面数据，归位即清空）',

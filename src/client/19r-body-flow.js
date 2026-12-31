@@ -262,8 +262,9 @@
         className: 'wd-body-totalbar', leftClass: 'wd-body-total-left',
         historyBar, aiTrigger, commitReady, tools: editToolbar,
       })
-      // 底栏与章节页共用 buildEditorFoot：字数 / 目标字数 + 进度条 + 引用检查数
-      const foot = buildEditorFoot({ words: totalW, target: totalTarget, issues: clientIssues(), className: 'wd-body-foot', sessionTimer: true })
+      // 底栏与章节页共用 buildEditorFoot：字数 / 目标字数 + 进度条 + 引用检查数；
+      // 全稿是阅读 / 审读场景，不显示按章节计时的「本节 N 分钟」（会话计时只在 ③ 章节底栏出现）
+      const foot = buildEditorFoot({ words: totalW, target: totalTarget, issues: clientIssues(), className: 'wd-body-foot' })
       return [totalBar, h('div', { class: 'wd-body-main' }, scroller, renderPreview()), foot]
     }
 
@@ -308,8 +309,9 @@
       const tab = bodyRightTabKey()
       const citeModel = buildBodyCitationsModel()
       const header = renderPaneHeader({
-        title: tab === 'cites' ? tr('lib.material.citations') : tr('editor.notes'),
-        titleTitle: tab === 'cites' ? tr('editor.manuscriptCitationsItemsResolveReference') : tr('editor.manuscriptNotesGroupedSection'),
+        // 页签已写出当前页签名（注释 / 引用），栏头用稳定的区域名，不随页签变化、不与页签同名重复
+        title: tr('lib.material.paneNotesAndCitations'),
+        titleTitle: tr('lib.material.paneNotesAndCitationsTip'),
         scope: tr('nav.stepBody'), scopeTitle: tr('editor.scopeFullManuscriptAllSections'),
         className: 'wd-side-head',
       })

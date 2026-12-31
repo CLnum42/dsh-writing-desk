@@ -407,10 +407,9 @@
       return h('div', {
         class: 'wd-pk-row' + (selected ? ' selected' : '') + (st.focusKey === c.key ? ' focus' : '') + (imported ? ' imported' : ''),
         dataset: { key: c.key },
-        onClick: () => { st.focusKey = c.key; paintPicker() },
       },
         cb,
-        h('div', { class: 'wd-pk-main' },
+        h('div', pressableProps({ class: 'wd-pk-main', onClick: () => { st.focusKey = c.key; paintPicker() } }),
           h('div', { class: 'x' }, notePlainText(c.content).slice(0, 180) || tr('zoteroPick.noText')),
           h('div', { class: 's' },
             isFile ? colorSwatch(c.color, 9) : null,

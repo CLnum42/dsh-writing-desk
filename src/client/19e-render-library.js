@@ -492,11 +492,11 @@
       const tpl = noteTemplateOf(st.templateKey)
       const title = String(st.title || '').trim() || (tpl && tpl.key !== 'blank' ? tr('lib.library.draft', { label: (tpl.label) }) : tr('lib.note.untitledNote'))
       const preview = String(st.content || '').replace(/\s+/g, ' ').trim().slice(0, 90)
-      return h('div', {
+      return h('div', pressableProps({
         class: 'wd-listitem wd-li-sel wd-note-draft-row active', dataset: { noteDraft: '1' },
         title: tr('lib.library.newNoteIsNotSaved'),
         onClick: () => { void openLibDetail('note', null); setTimeout(() => { try { focusLibDetailNote(true) } catch { /* ignore */ } }, 0) },
-      },
+      }),
         h('div', { class: 'wd-li-main' },
           h('div', { class: 'wd-li-head' }, h('div', { class: 't' }, title)),
           preview ? h('div', { class: 'x wd-note-preview' }, preview) : null,
