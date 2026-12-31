@@ -129,23 +129,14 @@
       const hadPrev = !!assistantV2ActiveSession() || !!rawPrev
       await assistantV2NewSession()
       if (!assistantV2SameProject(pid)) return
-      const s = assistantV2ActiveSession()
-      if (!hadPrev && s && (!Array.isArray(s.messages) || !s.messages.length)) {
-        S.ui.awStudio.cardStack = []
-        S.ui.awStudio.cardRestore = null
-        S.ui.awStudio.receiptMsgId = ''
+      // 新对话先留在本地草稿、不落盘；全屏旧逻辑只在「没有上一段对话」时按当前对象给初次来源，这里写进草稿等首次发送随建会话提交
+      if (!hadPrev && st.freshDraft) {
         const seed = assistantScopeFromObject(assistantV2CurrentObject())
-        if (seed) {
-          try {
-            const r = await updateAssistantSessionRequest(pid, s.id, { scope: seed, baseRevision: st.workspace.revision })
-            if (assistantV2SameProject(pid) && !st.busy && r && r.workspace) st.workspace = r.workspace
-          } catch { /* 初始范围失败不挡新建 */ }
-        }
-      } else {
-        S.ui.awStudio.cardStack = []
-        S.ui.awStudio.cardRestore = null
-        S.ui.awStudio.receiptMsgId = ''
+        if (seed) { st.freshScopeSet = true; st.freshScope = seed }
       }
+      S.ui.awStudio.cardStack = []
+      S.ui.awStudio.cardRestore = null
+      S.ui.awStudio.receiptMsgId = ''
       if (S.ui.assistantFull) { st.notice = ''; render(); assistantStudioFocusInput() }
     }
 
@@ -304,7 +295,7 @@
 
     function assistantStudioLeft(ws, activeId) {
       const st = assistantV2State
-      const sorted = [...((ws && ws.sessions) || [])].sort((a, b) => String(b && b.updatedAt || '').localeCompare(String(a && a.updatedAt || '')) || String(b && b.id || '').localeCompare(String(a && a.id || '')))
+      const sorted = [...assistantVisibleSessions(ws)].sort((a, b) => String(b && b.updatedAt || '').localeCompare(String(a && a.updatedAt || '')) || String(b && b.id || '').localeCompare(String(a && a.id || '')))
       const qIn = h('input', { class: 'wd-input wd-aw-st-search', type: 'search', placeholder: tr('awsp.searchChatTitle'), 'aria-label': tr('awsp.searchChatTitle2'), dataset: { awSessSearch: '1' } })
       const listBox = h('div', { class: 'wd-aw-st-sesslist', dataset: { awSessList: '1' }, 'data-scroll-key': 'aw-st-sess' })
       const paint = () => {

@@ -66,7 +66,7 @@
 
       const paintNav = () => {
         const ws = libChatsWorkspace()
-        const all = ws && Array.isArray(ws.sessions) ? ws.sessions : []
+        const all = assistantVisibleSessions(ws)
         // 左栏骨架（栏头 / 四类导航 / 底部导入）由 setLibNavContent 统一装配，secs 只放当前类别的筛选区
         const secs = []
         const navItem = (scope, label, count, tip) => h('button', {

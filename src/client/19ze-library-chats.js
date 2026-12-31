@@ -123,7 +123,7 @@
     }
 
     function libChatsSessions(ws) {
-      const list = ws && Array.isArray(ws.sessions) ? [...ws.sessions] : []
+      const list = assistantVisibleSessions(ws).slice()
       // 星标置顶；同组按更新时间倒序
       return list.sort((a, b) => (Number(!!b.pinned) - Number(!!a.pinned)) || String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')) || String(a.id).localeCompare(String(b.id)))
     }
@@ -534,7 +534,7 @@
     }
 
     function buildChatItems(list, ws) {
-      const all = ws && Array.isArray(ws.sessions) ? ws.sessions : []
+      const all = assistantVisibleSessions(ws)
       if (!list.length) {
         if (all.length && ((S.ui.chatScope && S.ui.chatScope !== 'all') || String(S.ui.chatFilter || '').trim())) {
           return emptyState({
@@ -549,14 +549,17 @@
       return list.map(s => libChatsBuildRow(s, ws))
     }
 
-    /** 新建一段对话并打开助手：栏头主按钮与空态按钮共用。 */
+    /** 新建一段对话并打开助手：栏头主按钮与空态按钮共用；只开本地草稿，不提前 POST 空会话。 */
     async function libChatsStartNew() {
-      const r = await libChatsCall('POST', '/assistant/sessions', { title: tr('lib.material.newChat') })
-      if (r) {
-        libChatsAfterChange()
-        if (r.session) await libChatsContinue(r.session.id)
-      }
-      return r
+      const pid = libChatsCurrentPid()
+      if (!pid || !S.data.project) return null
+      if (assistantV2State.projectId !== pid || !assistantV2State.workspace) await assistantV2HydrateProject(pid)
+      else if (libChatsWorkspace()) assistantV2State.workspace = libChatsWorkspace()
+      if (!S.data.project || S.data.project.id !== pid || !assistantV2State.workspace) return null
+      S.ui.libDetail = null
+      if (typeof assistantV2StartFreshDraft === 'function') assistantV2StartFreshDraft({ forceNew: true })
+      await assistantStudioOpen()
+      return { fresh: true }
     }
 
     /** 素材 → 对话页签：与资料 / 文献页签同构的三栏 [nav | backdrop | listCol]。 */

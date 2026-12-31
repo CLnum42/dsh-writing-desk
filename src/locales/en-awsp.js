@@ -115,7 +115,6 @@ export const EN_AWSP_MESSAGES = {
   'awsp.externalSearchKeywords': 'External search keywords',
   'awsp.externalWebSearch': 'External web search',
   'awsp.failedApplyRevisionProposal': 'Failed to apply revision proposal: ',
-  'awsp.failedCreateAssistantChat': 'Failed to create assistant chat',
   'awsp.failedCreateReviewTask': 'Failed to create review task: ',
   'awsp.failedDeleteProjectConvention': 'Failed to delete project convention: ',
   'awsp.failedGeneratePlanWriteProposal': 'Failed to generate plan write proposal: ',

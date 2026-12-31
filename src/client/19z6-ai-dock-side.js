@@ -200,7 +200,7 @@ function assistantDockHistoryPage(ws) {
   const st = assistantV2State
   const ui = S.ui.awStudio
   if (typeof ui.sideHistoryQuery !== 'string') ui.sideHistoryQuery = ''
-  const sorted = [...((ws && ws.sessions) || [])].sort((a, b) => String(b && b.updatedAt || '').localeCompare(String(a && a.updatedAt || '')) || String(b && b.id || '').localeCompare(String(a && a.id || '')))
+  const sorted = [...assistantVisibleSessions(ws)].sort((a, b) => String(b && b.updatedAt || '').localeCompare(String(a && a.updatedAt || '')) || String(b && b.id || '').localeCompare(String(a && a.id || '')))
   const activeId = st.freshDraft ? '' : (ws && ws.activeSessionId)
   const qIn = h('input', {
     class: 'wd-input wd-aw-st-search', type: 'search', value: ui.sideHistoryQuery,

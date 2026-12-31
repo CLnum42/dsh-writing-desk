@@ -114,8 +114,7 @@
 
     function assistantPickerChatCandidates() {
       if (appPref('aiRetainChats', true) === false) return []
-      const list = (assistantV2State.workspace && Array.isArray(assistantV2State.workspace.sessions)) ? assistantV2State.workspace.sessions : []
-      return list.filter(s => s && s.id).map(s => ({ kind: 'chat', id: String(s.id), title: String(s.title || tr('lib.material.newChat')), hint: tr('aiRef.pastChat') }))
+      return assistantVisibleSessions(assistantV2State.workspace).filter(s => s && s.id).map(s => ({ kind: 'chat', id: String(s.id), title: String(s.title || tr('lib.material.newChat')), hint: tr('aiRef.pastChat') }))
     }
 
     function assistantPickerAllLocal() {

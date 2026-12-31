@@ -82,7 +82,10 @@
       const object = !S.ui.assistantFull ? assistantV2DefaultObject() : assistantV2CurrentObject()
       // 新对话草稿里已手动改过来源 / 开关则以草稿为准；没改过就用上一会话的继承值。
       const context = draft ? assistantSessionContextOptions(draft) : (inherited ? inherited.context : { writing: true, webSearch: false })
-      const scope = draft && draft.scope ? draft.scope : (inherited ? inherited.scope : null)
+      // 草稿已显式清空来源时不再回落到继承来源；只有非草稿态才按上一会话继承
+      const scope = draft
+        ? (Object.prototype.hasOwnProperty.call(draft, 'scope') ? draft.scope : null)
+        : (inherited ? inherited.scope : null)
       const body = {
         title: ASSISTANT_DEFAULT_SESSION_TITLE,
         baseRevision: ws.revision,

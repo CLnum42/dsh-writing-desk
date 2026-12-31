@@ -406,16 +406,16 @@
       }
     }
 
+    /** 新对话：只进入本地草稿，不提前 POST 空会话；首次发送时再由 assistantV2EnsureServerSession 懒建并继承来源 / 开关。 */
     async function assistantV2NewSession() {
-      const prev = assistantV2InheritPrevSession()
-      const inherited = typeof assistantInheritedSessionContext === 'function' ? assistantInheritedSessionContext(prev) : null
-      return assistantV2SessionTransition(
-        pid => createAssistantSessionRequest(pid, {
-          title: ASSISTANT_DEFAULT_SESSION_TITLE, baseRevision: assistantV2State.workspace.revision,
-          ...(inherited ? { scope: inherited.scope, context: inherited.context } : {}),
-        }),
-        tr('awsp.failedCreateAssistantChat'),
-      )
+      const st = assistantV2State
+      if (!S.data.project || !st.workspace || st.busy) return false
+      if (typeof assistantV2StartFreshDraft === 'function') assistantV2StartFreshDraft({ forceNew: true })
+      st.error = ''
+      st.notice = ''
+      if (S.ui.assistantFull) { render(); if (typeof assistantStudioFocusInput === 'function') assistantStudioFocusInput() }
+      else render()
+      return true
     }
 
     async function assistantV2SetActiveSession(sid) {

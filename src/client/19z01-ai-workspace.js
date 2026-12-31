@@ -7,10 +7,24 @@
       return ws.sessions.find(s => s.id === ws.activeSessionId) || null
     }
 
+    /** 是否已经真正开始过对话：空壳会话（未发送任何内容）不算历史记录，也不能作为继承基准。 */
+    function assistantSessionStarted(session) {
+      if (!session || typeof session !== 'object') return false
+      const msgs = Array.isArray(session.messages) ? session.messages : []
+      return msgs.some(m => m && (String(m.content || '').trim() || m.status === 'error'))
+    }
+
+    /** 历史列表 / 计数统一只取已开始的会话：兼容清理前遗留的「新对话 · 尚未开始对话」空壳。 */
+    function assistantVisibleSessions(ws) {
+      const list = ws && Array.isArray(ws.sessions) ? ws.sessions : []
+      return list.filter(assistantSessionStarted)
+    }
+
     function assistantV2InheritPrevSession() {
       const ws = assistantV2State.workspace
       if (!ws || !Array.isArray(ws.sessions)) return null
-      return ws.sessions.find(s => s && s.id === ws.activeSessionId) || ws.sessions[ws.sessions.length - 1] || null
+      const started = assistantVisibleSessions(ws)
+      return started.find(s => s && s.id === ws.activeSessionId) || started[started.length - 1] || null
     }
 
     /** 清空新对话草稿里手动改过的来源 / 开关（回到「继承上一会话」的默认）。 */
@@ -62,8 +76,9 @@
      * - 已经在新对话草稿里再次问助手：保留草稿 / 附件，只把写作对象对齐当前写作位置；
      * - 旧会话已有内容：进入新对话草稿，发送时才懒建会话并继承上一会话可用来源 / 开关 / 当前写作对象。
      */
-    function assistantV2StartFreshDraft() {
+    function assistantV2StartFreshDraft(opts = {}) {
       const st = assistantV2State
+      const forceNew = !!(opts && opts.forceNew)
       // 从选区 / 素材「问助手」都回到对话页，不把草稿留在历史 / 来源页面后面
       if (S.ui.awStudio) S.ui.awStudio.sidePage = ''
       const resetTransient = () => {
@@ -95,7 +110,7 @@
         }
         return
       }
-      if (st.freshDraft) {
+      if (st.freshDraft && !forceNew) {
         st.object = null
         assistantV2EnsureObject()
         return
@@ -103,7 +118,7 @@
       const rawActive = assistantV2RawActiveSession()
       const msgs = rawActive && Array.isArray(rawActive.messages) ? rawActive.messages : []
       const activeIsEmpty = !!rawActive && !msgs.some(m => m && String(m.content || '').trim())
-      if (activeIsEmpty) {
+      if (activeIsEmpty && !forceNew) {
         // 已经是空对话：不复用旧状态，但保留它的草稿与本轮附件
         if (st.freshDraft) assistantV2ResetFreshEdits()
         st.object = null

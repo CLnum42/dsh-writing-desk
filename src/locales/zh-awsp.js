@@ -115,7 +115,6 @@ export const ZH_AWSP_MESSAGES = {
   'awsp.externalSearchKeywords': '外部检索关键词',
   'awsp.externalWebSearch': '外部网页检索',
   'awsp.failedApplyRevisionProposal': '应用修改提案失败：',
-  'awsp.failedCreateAssistantChat': '新建助手会话失败',
   'awsp.failedCreateReviewTask': '建立审稿任务失败：',
   'awsp.failedDeleteProjectConvention': '删除项目约定失败：',
   'awsp.failedGeneratePlanWriteProposal': '生成规划写入提案失败：',

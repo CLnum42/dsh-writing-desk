@@ -9220,11 +9220,13 @@ function cardsBeforeProjects(home) {
       && artsAfter.some(a => a.type === 'structure_proposal' && a.payload.kind === 'chapter_plan')
       && !!host.querySelector('.wd-aw-artifact'))
 
-  // 新会话：项目级第二会话成为 active，再切会话仍能取回原会话。
+  // 新会话：先进入本地草稿，不提前 POST 空会话；已有会话保留，再切回仍能取回原会话。
+  const beforeNewR3 = calls.length
   await client.assistantV2NewSession(); await sleep(15)
   const sessionCount = client.assistantV2State.workspace.sessions.length
-  const newSid = client.assistantV2State.workspace.activeSessionId
-  check('R3：新会话显式创建、成为 active，并保留已有会话', sessionCount === 2 && newSid !== 's_r3')
+  check('R3：点新对话只进入本地草稿、不提前 POST 空会话，已有会话保留',
+    sessionCount === 1 && client.assistantV2State.freshDraft === true && !client.assistantV2ActiveSession()
+      && !calls.slice(beforeNewR3).some(c => c.method === 'POST' && c.path === '/projects/p1/assistant/sessions'))
   await client.assistantV2SetActiveSession('s_r3'); await sleep(15)
   check('R3：切回旧会话能恢复历史与成果', client.assistantV2State.workspace.activeSessionId === 's_r3'
     && client.assistantV2State.workspace.sessions.find(s => s.id === 's_r3').messages.length === 4)
@@ -10027,6 +10029,7 @@ function cardsBeforeProjects(home) {
     check('C：本章挂接笔记数据源只收可进来源的我的笔记（c1 有 n1，c2 为空），批注 / 文献不进来源',
       linkedC1.length === 1 && linkedC1[0].kind === 'note' && linkedC1[0].id === 'n1' && linkedC1[0].role === 'search' && linkedC2.length === 0,
       { c1: linkedC1, c2: linkedC2 })
+    const sessionsBeforeBring = client.assistantV2State.workspace.sessions.length
     await client.assistantStudioNewSession(); await sleep(120)
     client.assistantV2State.object = { kind: 'chapter', targetId: 'c1', targetIds: [], title: '第一章', pathAtTime: '第一章', baseFingerprint: '' }
     client.render(); await sleep(40)
@@ -10037,11 +10040,12 @@ function cardsBeforeProjects(home) {
       { btn: bringBtn && textOf(bringBtn) })
     if (bringBtn) fire(bringBtn, 'click', { target: bringBtn })
     await sleep(160)
-    const bringSess = ctxSession()
+    const bringSess = client.assistantV2State.freshDraft ? client.assistantV2DraftSession() : ctxSession()
     const bringScope = bringSess ? client.assistantScopeOfSession(bringSess) : { items: [] }
     const bringPayload = bringSess ? client.assistantScopePayload(bringSess) : null
-    check('C：点「带入本节笔记」→ 只把挂接的我的笔记加进当前会话来源（role=search），不新建会话；章节正文仍由写作上下文自动带入',
-      !!bringSess && bringScope.items.length === 1 && bringScope.items[0].kind === 'note' && bringScope.items[0].id === 'n1' && bringScope.items[0].role === 'search'
+    check('C：点「带入本节笔记」→ 只把挂接的我的笔记加进当前新对话草稿来源（role=search），不新建会话；章节正文仍由写作上下文自动带入',
+      client.assistantV2State.freshDraft === true && client.assistantV2State.workspace.sessions.length === sessionsBeforeBring
+        && !!bringSess && bringScope.items.length === 1 && bringScope.items[0].kind === 'note' && bringScope.items[0].id === 'n1' && bringScope.items[0].role === 'search'
         && !!bringPayload && bringPayload.items.some(it => it.kind === 'note' && it.id === 'n1')
         && bringPayload.items.every(it => it.kind === 'chapter' || it.kind === 'plan' || it.kind === 'note'),
       { scope: bringScope.items, payload: bringPayload && bringPayload.items })
@@ -10145,7 +10149,7 @@ function cardsBeforeProjects(home) {
   server.notes = [...(server.notes || []), chatNote, annoNote]
   server.aiWorkspace = {
     schema: 1, revision: 1, activeSessionId: 's_new_ctx', updatedAt: '2026-12-25T10:00:00.000Z',
-    sessions: [{ id: 's_new_ctx', title: '新上下文测试', createdAt: '2026-12-25T10:00:00.000Z', updatedAt: '2026-12-25T10:00:00.000Z', scope: { v: 1, bounded: true, items: [{ kind: 'note', id: 'n1', role: 'search' }] }, messages: [] }],
+    sessions: [{ id: 's_new_ctx', title: '新上下文测试', createdAt: '2026-12-25T10:00:00.000Z', updatedAt: '2026-12-25T10:00:00.000Z', scope: { v: 1, bounded: true, items: [{ kind: 'note', id: 'n1', role: 'search' }] }, messages: [{ id: 'm_ctx_old', role: 'user', at: '2026-12-25T09:59:00.000Z', content: '上一轮讨论', status: 'done' }] }],
     artifacts: [],
   }
   await client.selectProject('p1'); await sleep(50)
@@ -10208,7 +10212,8 @@ function cardsBeforeProjects(home) {
   const sessRowsInit = leftCol.querySelectorAll('.wd-aw-st-sess')
   check('助手左栏：会话按时间分组（有分组标题），行内带纯文字预览 + 条数 + 完整 title，选中态保留 aria-current',
     sessRowsInit.length === 1 && leftCol.querySelectorAll('.wd-aw-st-grouphead').length >= 1
-      && !!leftCol.querySelector('.wd-aw-st-sess-preview') && textOf(leftCol.querySelector('.wd-aw-st-sess-count')) === '0 条'
+      && !!leftCol.querySelector('.wd-aw-st-sess-preview') && textOf(leftCol.querySelector('.wd-aw-st-sess-preview')).includes('上一轮讨论')
+      && textOf(leftCol.querySelector('.wd-aw-st-sess-count')) === '1 条'
       && !!leftCol.querySelector('.wd-aw-st-sess.is-on [data-aw-sess][aria-current="true"]'))
   const searchInput = leftCol.querySelector('[data-aw-sess-search]')
   searchInput.value = '新上下文'; fire(searchInput, 'input', { target: searchInput })
@@ -10256,7 +10261,7 @@ function cardsBeforeProjects(home) {
       && ctxChat.body.context.writing === false && ctxChat.body.context.webSearch === true
       && (!Array.isArray(ctxChat.body.references) || ctxChat.body.references.length === 0), ctxChat && ctxChat.body)
   check('新上下文保存：助手消息落盘实际读到的 refs 与系统操作 trace（含上下文开关 / 搜索来源 / 打开笔记）',
-    ctxMsgs.length === 2 && ctxMsgs[0].role === 'user' && (ctxMsgs[0].refs || []).length === 0
+    ctxMsgs.length === 3 && ctxMsgs[1].role === 'user' && (ctxMsgs[1].refs || []).length === 0
       && ctxAsst.role === 'assistant' && Array.isArray(ctxAsst.refs) && ctxAsst.refs.length === 1 && ctxAsst.refs[0].sourceId === 'n1'
       && Array.isArray(ctxAsst.trace) && ctxAsst.trace.length === 3
       && ctxAsst.trace[0].kind === 'context' && ctxAsst.trace[0].writing === false && ctxAsst.trace[0].webSearch === true
@@ -10369,21 +10374,19 @@ function cardsBeforeProjects(home) {
       && !textOf(composerNow).includes('任务')
       && !!composerNow.querySelector('[data-aw-ctx-toggle="writing"]') && !!composerNow.querySelector('[data-aw-ctx-toggle="webSearch"]')
       && !!composerNow.querySelector('[data-aw-send]') && !textOf(host.querySelector('.wd-aw-st-mid') || host).includes('用范围材料'))
-  // 点左栏「新对话」：POST /assistant/sessions 直接带 scope + context，新会话继承来源与开关
+  // 点左栏「新对话」：只进入本地草稿，不 POST 空会话；草稿继承来源与开关，首次发送才落库
   const beforeNew = calls.length
   fire(host.querySelector('.wd-aw-st-new'), 'click', {}); await sleep(80)
   const newCall = calls.slice(beforeNew).find(c => c.method === 'POST' && c.path === '/projects/p1/assistant/sessions')
-  const activeNew = client.assistantV2ActiveSession()
+  const draftNew = client.assistantV2DraftSession()
   const rightInh = host.querySelector('[data-aw-source-pane]')
-  check('新对话继承：点「新对话」→ POST /assistant/sessions 一次带上来源 notes [n1,n2] 与 context {writing:false, webSearch:true}，新会话直接生效',
-    !!newCall && newCall.body && newCall.body.scope && newCall.body.scope.bounded === true
-      && newCall.body.scope.items.length === 2 && newCall.body.scope.items.every(it => it.kind === 'note' && it.role === 'search')
-      && JSON.stringify(newCall.body.scope.items.map(it => it.id).sort()) === JSON.stringify(['n1', 'n2'])
-      && newCall.body.context && newCall.body.context.writing === false && newCall.body.context.webSearch === true
-      && !!activeNew && activeNew.id !== 's_inh_prev' && activeNew.title === '新对话'
-      && activeNew.scope && activeNew.scope.items.length === 2
-      && activeNew.contextOptions && activeNew.contextOptions.writing === false && activeNew.contextOptions.webSearch === true,
-    newCall && newCall.body)
+  check('新对话继承：点「新对话」→ 只进入草稿、不 POST 空会话；草稿继承来源 notes [n1,n2] 与 context {writing:false, webSearch:true}',
+    !newCall && client.assistantV2State.freshDraft === true && client.assistantV2State.workspace.sessions.length === 1 && !!draftNew
+      && draftNew.scope && draftNew.scope.bounded === true
+      && draftNew.scope.items.length === 2 && draftNew.scope.items.every(it => it.kind === 'note' && it.role === 'search')
+      && JSON.stringify(draftNew.scope.items.map(it => it.id).sort()) === JSON.stringify(['n1', 'n2'])
+      && draftNew.contextOptions && draftNew.contextOptions.writing === false && draftNew.contextOptions.webSearch === true,
+    draftNew)
   check('新对话继承：新会话界面同步继承结果——两枚开关保持关闭 / 开启，右栏来源仍勾选 n1、n2，发送仍按新来源数',
     !!rightInh && textOf(rightInh.querySelector('[data-aw-source-sum]')).includes('已选 2 个来源')
       && !!rightInh.querySelector('[data-aw-source-row="note|n1"].is-on') && !!rightInh.querySelector('[data-aw-source-row="note|n2"].is-on')
@@ -10391,14 +10394,15 @@ function cardsBeforeProjects(home) {
       && host.querySelector('[data-aw-ctx-toggle="webSearch"]').getAttribute('aria-checked') === 'true'
       && textOf(host.querySelector('[data-aw-ctx-off]') || host).includes('已隔离')
       && textOf(host.querySelector('[data-aw-scope-chip]')).includes('2 个来源'))
-  // 再开新对话：仍能继承上一新会话（同名两份来源与开关不丢）
+  // 再开新对话：仍能继承上一段已开始会话（同名两份来源与开关不丢），且依旧不提前建空会话
   const beforeNew2 = calls.length
   fire(host.querySelector('.wd-aw-st-new'), 'click', {}); await sleep(80)
   const newCall2 = calls.slice(beforeNew2).find(c => c.method === 'POST' && c.path === '/projects/p1/assistant/sessions')
-  check('新对话继承：连续新建仍继承同一份来源与开关（不是只在第一次生效）',
-    !!newCall2 && newCall2.body.scope && newCall2.body.scope.items.length === 2
-      && newCall2.body.context && newCall2.body.context.writing === false && newCall2.body.context.webSearch === true
-      && client.assistantV2State.workspace.sessions.filter(s => s.id !== 's_inh_prev').length === 2)
+  const draftNew2 = client.assistantV2DraftSession()
+  check('新对话继承：连续新建仍继承同一份来源与开关（不是只在第一次生效），仍不产生空会话记录',
+    !newCall2 && client.assistantV2State.freshDraft === true && client.assistantV2State.workspace.sessions.length === 1
+      && !!draftNew2 && draftNew2.scope && draftNew2.scope.items.length === 2
+      && draftNew2.contextOptions && draftNew2.contextOptions.writing === false && draftNew2.contextOptions.webSearch === true)
   client.closeAssistantV2(); await sleep(10)
   client.saveAppPrefs({ assistantWorkspaceV2: oldPref === true })
   client.assistantV2PrefChanged(oldPref === true); await sleep(260)
@@ -10456,6 +10460,11 @@ function cardsBeforeProjects(home) {
     chatRows.map(r => textOf(r)))
   const chatObjBtn = g => host.querySelector('.wd-chats-nav [data-chat-scope="' + g + '"]')
   const chatObjLabels = ['chapter', 'full', 'material', 'project'].map(g => chatObjBtn(g) ? textOf(chatObjBtn(g)) : '').join('|')
+  check('B3：未开始的空会话不进入素材对话列表与计数（与侧栏 / 全屏历史同一口径）',
+    client.libChatsSessions({ sessions: [
+      { id: 'l_started', title: '已开始', updatedAt: '2026-12-30T10:00:00.000Z', messages: [{ id: 'm1', role: 'user', content: '问题', status: 'done' }] },
+      { id: 'l_empty', title: '新对话', updatedAt: '2026-12-30T10:05:00.000Z', messages: [] },
+    ] }).map(s => s.id).join(',') === 'l_started')
   check('B3：左栏「范围」（全部对话 / 已星标）+「按对象」（章节 / 全稿 / 素材 / 项目），中栏不再有对象下拉；栏头右端有「新建对话」主按钮',
     !!host.querySelector('[data-chat-scope="all"]') && !!host.querySelector('[data-chat-scope="starred"]')
       && ['chapter', 'full', 'material', 'project'].every(g => !!chatObjBtn(g))
@@ -15783,7 +15792,7 @@ function cardsBeforeProjects(home) {
       schema: 1, revision: 1, activeSessionId: 's_del', artifacts: [],
       sessions: [
         mkSideSession('s_keep', { updatedAt: '2026-12-30T10:00:00.000Z', object: { kind: 'chapter', targetId: chapterIdC, label: '章节 · 引言' } }),
-        mkSideSession('s_del', { updatedAt: '2026-12-30T10:05:00.000Z', title: '新对话', messages: [], object: { kind: 'project', targetId: '', label: '整个项目' } }),
+        mkSideSession('s_del', { updatedAt: '2026-12-30T10:05:00.000Z', title: '待删对话', object: { kind: 'project', targetId: '', label: '整个项目' } }),
       ],
     }
     await client.selectProject('p1'); await sleep(50)
@@ -15915,6 +15924,61 @@ function cardsBeforeProjects(home) {
         focused: doc.activeElement && doc.activeElement.dataset && doc.activeElement.dataset.awInput })
     await closeSideViaBtn()
 
+    // 4c) 未开始的新对话不进入历史：旧遗留空壳不显示；新对话按钮只开本地草稿，未发送关闭助手不新增记录
+    server.aiWorkspace = {
+      schema: 1, revision: 1, activeSessionId: 's_started', artifacts: [],
+      sessions: [
+        mkSideSession('s_started', { title: '已开始对话', updatedAt: '2026-12-30T10:05:00.000Z' }),
+        mkSideSession('s_empty_1', { title: '新对话', messages: [], updatedAt: '2026-12-30T10:06:00.000Z' }),
+        mkSideSession('s_empty_2', { title: '新对话', messages: [], updatedAt: '2026-12-29T10:06:00.000Z' }),
+      ],
+    }
+    await client.selectProject('p1'); await sleep(50)
+    S.ui.view = 'project'; S.ui.mode = 'write'; S.ui.selectedChapterId = chapterIdC; host.clientWidth = 1400
+    client.resetPaneBudget(); client.render(); await sleep(20)
+    await openSideViaTop()
+    const beforeEmptyNew = calls.length
+    const headNewC4 = sideEl().querySelector('[data-aw-new]')
+    fire(headNewC4, 'click', { target: headNewC4, currentTarget: headNewC4 }); await sleep(30)
+    check('C4：侧栏头部「新对话」只进入本地草稿，不提前 POST 空会话',
+      client.assistantV2State.freshDraft === true && client.assistantV2State.workspace.sessions.length === 3
+        && !calls.slice(beforeEmptyNew).some(c => c.method === 'POST' && c.path === '/projects/p1/assistant/sessions'),
+      { fresh: client.assistantV2State.freshDraft, n: client.assistantV2State.workspace.sessions.length })
+    await closeSideViaBtn()
+    check('C4：未发送就关闭侧栏 → 不新增会话记录，活动会话仍是原对话',
+      client.assistantV2State.workspace.sessions.length === 3
+        && client.assistantV2State.workspace.activeSessionId === 's_started' && client.assistantV2State.freshDraft === false
+        && !calls.slice(beforeEmptyNew).some(c => c.method === 'POST' && c.path === '/projects/p1/assistant/sessions'))
+
+    await openSideViaTop()
+    const fullC4 = sideEl().querySelector('[data-aw-full]')
+    fire(fullC4, 'click', { target: fullC4, currentTarget: fullC4 }); await sleep(70)
+    const leftC4 = host.querySelector('.wd-aw-st-left')
+    check('C4：全屏左栏同样只列已开始的会话，旧遗留「新对话 0 条」空壳不显示、计数同步',
+      !!leftC4 && leftC4.querySelectorAll('.wd-aw-st-sess').length === 1
+        && !!leftC4.querySelector('[data-aw-sess="s_started"]')
+        && !leftC4.querySelector('[data-aw-sess="s_empty_1"]') && !leftC4.querySelector('[data-aw-sess="s_empty_2"]')
+        && textOf(leftC4.querySelector('.wd-aw-st-count')) === '1')
+    client.assistantStudioClose(); await sleep(20)
+    if (!sideEl()) await openSideViaTop()
+    const htC4 = sideEl().querySelector('[data-aw-history-toggle]')
+    fire(htC4, 'click', { target: htC4, currentTarget: htC4 }); await sleep(15)
+    const hpC4 = sideEl().querySelector('[data-aw-side-page="history"]')
+    check('C4：侧栏历史页与计数忽略未开始的空会话（2 个旧空壳隐藏，只剩 1 条已开始对话）',
+      !!hpC4 && textOf(hpC4.querySelector('[data-aw-history-count]')) === '1'
+        && !!hpC4.querySelector('[data-aw-sess="s_started"]')
+        && !hpC4.querySelector('[data-aw-sess="s_empty_1"]') && !hpC4.querySelector('[data-aw-sess="s_empty_2"]'))
+    const beforeHistNew = calls.length
+    const histNewC4 = hpC4.querySelector('[data-aw-history-new]')
+    fire(histNewC4, 'click', { target: histNewC4, currentTarget: histNewC4 }); await sleep(30)
+    check('C4：历史页「新对话」进入本地草稿并回到对话页，不 POST 空会话、不改历史记录数',
+      client.assistantV2State.freshDraft === true && !sideEl().querySelector('[data-aw-side-page]')
+        && client.assistantV2State.workspace.sessions.length === 3
+        && !calls.slice(beforeHistNew).some(c => c.method === 'POST' && c.path === '/projects/p1/assistant/sessions'))
+    await closeSideViaBtn()
+    check('C4：历史页新对话未发送就关闭 → 仍无新增记录', client.assistantV2State.workspace.sessions.length === 3
+      && client.assistantV2State.workspace.activeSessionId === 's_started')
+
     // 5) 右栏互斥 + 快捷键开关 + 窄窗覆盖层 + 遮罩关闭
     client.toggleHistory(true); await sleep(20)
     const historyWasOpenC = !!S.ui.historyOpen
@@ -15932,6 +15996,24 @@ function cardsBeforeProjects(home) {
     fire(backdropN, 'click', { target: backdropN, currentTarget: backdropN }); await sleep(40)
     check('C：窄窗覆盖层点遮罩可关闭侧栏', !sideEl() && !host.querySelector('.wd-aw-layer') && !client.assistantV2State.open)
     host.clientWidth = 1400; client.resetPaneBudget(); client.render(); await sleep(10)
+
+    // 4d) 新对话草稿里清空来源后，首次懒建会话不能回落继承上一会话来源
+    server.aiWorkspace = {
+      schema: 1, revision: 1, activeSessionId: 's_scope_prev', artifacts: [],
+      sessions: [mkSideSession('s_scope_prev', {
+        title: '有来源旧对话',
+        scope: { v: 1, bounded: true, items: [{ kind: 'note', id: noteIdC, role: 'search' }] },
+      })],
+    }
+    await client.assistantV2HydrateProject('p1'); await sleep(20)
+    await client.assistantV2NewSession(); await sleep(10)
+    client.assistantV2State.freshScopeSet = true; client.assistantV2State.freshScope = null
+    const beforeScopeCreate = calls.length
+    const createdScope = await client.assistantV2EnsureServerSession(); await sleep(20)
+    const scopeCreateCall = calls.slice(beforeScopeCreate).find(c => c.method === 'POST' && c.path === '/projects/p1/assistant/sessions')
+    check('C4：新对话草稿里清空来源后首次懒建会话，不回落继承上一会话来源',
+      !!createdScope && !!scopeCreateCall && scopeCreateCall.body && !Object.prototype.hasOwnProperty.call(scopeCreateCall.body, 'scope'),
+      scopeCreateCall && scopeCreateCall.body)
   } finally {
     server.assistantChatGate = oldGateC
     server.failAssistantWorkspaceOnce = oldFailC
