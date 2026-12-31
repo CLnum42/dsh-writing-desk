@@ -51,50 +51,7 @@ async function assistantDockRetryWorkspace() {
 
 /** 侧栏消息区：空态 / 消息 / 成果卡 / 流式占位（点引用卡片仍在侧栏就地打开卡片栈）。 */
 function assistantDockMessageArea(session, ws) {
-  const st = assistantV2State
-  const list = h('div', { class: 'wd-aw-list wd-aw-side-list', dataset: { awList: '1' } })
-  const refsRow = session ? assistantV2RefsRow(session) : null
-  if (refsRow) list.appendChild(refsRow)
-  const msgs = session && Array.isArray(session.messages) ? session.messages : []
-  if (!session || !msgs.length) {
-    const hasAtt = Array.isArray(st.attachments) && st.attachments.length > 0
-    list.appendChild(h('div', { class: 'wd-aw-empty wd-aw-side-empty', dataset: { awDockEmpty: '1' } },
-      h('div', { class: 'wd-aw-empty-t' }, ic('spark', 14), ' ', tr('shell.assistantLabel')),
-      h('div', { class: 'wd-aw-empty-s' }, hasAtt ? tr('awsp.dockEmptySelectionAttached') : tr('awsp.dockEmptyGuide')),
-      h('div', { class: 'wd-aw-suggests' }, ...assistantV2SuggestionButtons()),
-      h('div', { class: 'wd-aw-empty-hint' }, tr('awsp.dockEmptyContextHint')),
-    ))
-  } else {
-    let turnRefs = []
-    for (const m of msgs) {
-      if (m && m.role === 'user') turnRefs = Array.isArray(m.refs) ? m.refs : []
-      const ownRefs = m && m.role === 'assistant' && Array.isArray(m.refs) && m.refs.length ? m.refs : turnRefs
-      list.appendChild(assistantV2RenderMessage(m, ownRefs))
-    }
-  }
-  if (session) {
-    const arts = (ws.artifacts || []).filter(a => a.sessionId === session.id).sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')))
-    if (arts.length) {
-      list.appendChild(h('div', { class: 'wd-aw-section-title' }, tr('awsp.artifactFallback'), h('span', null, (tr('awsp.message', { v: (arts.length) })))))
-      for (const a of arts) list.appendChild(assistantV2ArtifactCard(a))
-    }
-  }
-  if (st.busy === 'send' || st.busy === 'read' || st.busy === 'digest' || st.busy === 'draft' || st.busy === 'relation') {
-    const liveTitle = st.busy === 'digest' ? tr('awsp.organizingMaterials') : st.busy === 'draft' ? tr('awsp.drafting') : st.busy === 'relation' ? tr('awsp.runningLinkingAnalysis') : tr('awsp.generatingAnswer')
-    const liveTraceNode = st.busy === 'send' && Array.isArray(st.liveTrace) && st.liveTrace.length
-      ? assistantV2TraceNode(st.liveTrace, { live: true, refs: st.liveRefs })
-      : null
-    list.appendChild(h('div', { class: 'wd-aw-msg is-assistant is-live', dataset: { awLiveMsg: '1' } },
-      liveTraceNode,
-      h('div', { class: 'wd-aw-text wd-aw-md wd-aw-live-text', title: liveTitle }, st.streamingText || (liveTraceNode ? tr('awsp.readingMaterials') : tr('awsp.organizingAnswer'))),
-    ))
-  }
-  list.appendChild(h('button', {
-    class: 'wd-aw-st-jump' + (st.liveStick === false ? ' is-on' : ''), type: 'button', dataset: { awJumpLatest: '1' },
-    title: st.busy === 'send' ? tr('awsp.backLatestContentBeingGenerated') : tr('awsp.backLatestAnswer'), 'aria-label': tr('awsp.jumpLatest'),
-    onClick: () => assistantV2JumpToLatest(),
-  }, tr('awsp.jumpLatest2')))
-  return list
+  return assistantV2ConversationListNode(session, ws, { side: true })
 }
 
 /** 侧栏主体（停靠 / 覆盖层共用）：头（标题 / 对话历史入口 / 新对话 / 全屏展开 / 关闭）+ 消息 + 输入。 */

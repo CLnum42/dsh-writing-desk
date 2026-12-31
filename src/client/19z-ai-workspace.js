@@ -94,7 +94,7 @@
       assistantV2State.draft = ''
       assistantV2State.object = null
       assistantV2State.scrollTop = 0
-      assistantV2State.scrollWrote = -1; assistantV2State.pendingScrollAnchor = null
+      assistantV2State.scrollWrote = -1; assistantV2State.pendingScrollAnchor = null; assistantV2State.chatListStash = null
       assistantV2State.streamingText = ''
       assistantV2State.liveStick = true
       assistantV2State.paintFrame = 0

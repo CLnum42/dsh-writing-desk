@@ -291,7 +291,7 @@
           object: null,
           scrollTop: 0,
           scrollWrote: -1,       // 最近一次「程序写入」的 scrollTop（用来区分用户滚动与程序滚动）
-          pendingScrollAnchor: null, // 全屏 ↔ 侧栏切换时暂存的阅读锚点（消息 key + 视口内偏移），由下一次列表挂载消费
+          pendingScrollAnchor: null, chatListStash: null, // 全屏 ↔ 侧栏切换暂存：阅读锚点（消息 key + 视口内偏移）与对话列表 DOM/签名，由下一次列表挂载消费
           paintFrame: 0,         // 流式重绘的 rAF 句柄（一帧最多画一次）
           traceFrame: 0,         // 过程块局部更新的 rAF 句柄
           streamingText: '',

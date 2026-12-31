@@ -268,10 +268,20 @@
     /** 「跳到最新」：只要离开了底部（liveStick=false）就亮——生成中、生成完了都算（用户上滚看历史时不能被拽走）。
      *  按钮常驻 DOM、只切 class 显隐，避免滚动中再触发整树重绘。 */
     function assistantV2SyncJumpPill(list) {
-      const pill = list && list.querySelector ? list.querySelector('.wd-aw-st-jump') : null
+      // 滚动事件里每帧都会调：按钮是列表最后一个子节点，优先 O(1) 取并缓存，避免在长对话里反复 querySelector 扫整棵 DOM。
+      let pill = list && list._wdJumpPill
+      if (!pill || pill.parentElement !== list) {
+        const last = list && list.lastElementChild
+        pill = last && last.classList && last.classList.contains('wd-aw-st-jump')
+          ? last
+          : (list && list.querySelector ? list.querySelector('.wd-aw-st-jump') : null)
+        if (list) list._wdJumpPill = pill || null
+      }
       if (!pill) return
       const on = assistantV2State.liveStick === false
-      if (pill.classList) pill.classList.toggle('is-on', on)
+      if (!pill.classList) return
+      // 状态没变就不写 class，避免滚动中每个事件都触发一次样式重算。
+      if (!!pill.classList.contains('is-on') !== on) pill.classList.toggle('is-on', on)
     }
 
     /** 点「跳到最新」：重新贴底并续跟。 */

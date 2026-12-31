@@ -1904,7 +1904,7 @@ const factorySrc = `
     ASSISTANT_PANE_LIMITS, ASSISTANT_OVERLAY_LIMITS, aiWidthPref, setAiWidth, aiPaneWidthPx, aiOverlayWidthPx, aiOverlayEditable,
     nudgeAiWidth, renderPaneSplitter, startAiOverlayResize, applyAiOverlayWidth, onAiOverlayHandleKey,
     assistantV2FillMarkdown, assistantV2MessageTextNode, assistantV2PaintLive, assistantV2ListStuck, aiMarkdownNodes, renderChatMarkdown, splitMdTopBlocks, assistantV2AtKeyOpensPicker,
-    assistantV2FillMarkdownStreaming, assistantV2RenderMessage, assistantV2TraceNode, assistantV2PaintTraceLiveNow, assistantV2SetScrollTop, assistantV2OnListScroll, assistantV2NoteScrollGesture, assistantV2JumpToLatest, assistantV2PositionList, assistantV2StickNow, assistantV2SyncJumpPill, assistantV2CaptureScrollAnchor, assistantV2ApplyScrollAnchor,
+    assistantV2FillMarkdownStreaming, assistantV2RenderMessage, assistantV2TraceNode, assistantV2PaintTraceLiveNow, assistantV2ConversationListNode, assistantV2ChatListSig, assistantV2SetScrollTop, assistantV2OnListScroll, assistantV2NoteScrollGesture, assistantV2JumpToLatest, assistantV2PositionList, assistantV2StickNow, assistantV2SyncJumpPill, assistantV2CaptureScrollAnchor, assistantV2ApplyScrollAnchor,
     assistantPickerOpen, assistantPickerClose, assistantSourceOpen, assistantSourceRepaint, assistantSourcePillNode, assistantSourceCount, assistantSourceBuildGroups, assistantSourceToggleItems, assistantScopePayload, assistantScopeSourceItems, assistantWritingContextItems, assistantWritingContextLabel, assistantAttachmentAdd, assistantAttachmentAddRef, assistantAttachmentAddExcerpt, assistantAttachmentRemoveAt, assistantAttachmentClear, assistantAttachmentChipsNode, assistantAttachmentFromRef, assistantAttachmentKey,
     assistantScopePreviewNode, assistantScopePreviewRetry, assistantScopeSchedulePreview, assistantScopeViewKey, assistantScopeAddPicked, assistantScopeRemove, assistantSourceNoteEligible, assistantSessionContextOptions, assistantInheritedSessionContext,
     assistantContextPresets, assistantPresetApply, assistantPresetSaveDialog, assistantPresetManageDialog, assistantPresetDelete,
@@ -8943,6 +8943,30 @@ function cardsBeforeProjects(home) {
       destroyed.length === 1 && destroyed[0] === 'drop' && handleSet.has(keep) && !handleSet.has(drop),
       { destroyed, keep: handleSet.has(keep), drop: handleSet.has(drop) })
     S.transient.richEditorHandles = savedHandles
+  }
+  {
+    const srcCenter = fs.readFileSync(path.join(root, 'src/client/19zh-ai-studio-center.js'), 'utf8')
+    const srcDock = fs.readFileSync(path.join(root, 'src/client/19z6-ai-dock-side.js'), 'utf8')
+    const srcScroll = fs.readFileSync(path.join(root, 'src/client/19z5-ai-scroll.js'), 'utf8')
+    check('性能：全屏与侧栏对话列表共用同一组件，切换时暂存复用列表 DOM（不重解析整段 Markdown）',
+      /function assistantStudioMessageList\([\s\S]{0,160}assistantV2ConversationListNode/.test(srcCenter)
+        && /function assistantDockMessageArea\([\s\S]{0,160}assistantV2ConversationListNode/.test(srcDock)
+        && /chatListStash/.test(srcRenderRoot) && /assistantV2TakeChatListStash/.test(srcCenter))
+    check('性能：滚轮事件同步「跳到最新」时 O(1) 取缓存按钮且状态没变不写 class',
+      /list\._wdJumpPill/.test(srcScroll) && /contains\('is-on'\) !== on/.test(srcScroll))
+    const fakeMsg = { id: 'm-cache', role: 'user', content: 'cache me', refs: [] }
+    const fakeSess = { id: 's-cache', messages: [fakeMsg] }
+    const fakeWs = { activeSessionId: 's-cache', sessions: [fakeSess], artifacts: [] }
+    client.assistantV2State.chatListStash = null
+    const originalList = client.assistantV2ConversationListNode(fakeSess, fakeWs, { side: false })
+    const sig = client.assistantV2ChatListSig(fakeSess, fakeWs)
+    client.assistantV2State.chatListStash = { node: originalList, sig }
+    const reused = client.assistantV2ConversationListNode(fakeSess, fakeWs, { side: true })
+    const reusedClass = /wd-aw-side-list/.test(String(reused.className || ''))
+    client.assistantV2State.chatListStash = { node: originalList, sig: sig + '-stale' }
+    const rebuilt = client.assistantV2ConversationListNode(fakeSess, fakeWs, { side: true })
+    check('性能：对话列表 DOM 在内容签名一致时原样复用并切换侧栏/全屏样式，签名不一致则重建',
+      reused === originalList && reusedClass && rebuilt !== originalList, { reused: reused === originalList, reusedClass, rebuilt: rebuilt !== originalList })
   }
   // 实机验收（12-27）：收起 / 展开右栏、隐藏「跳到最新」本身让列表变短时，浏览器夹紧 scrollTop 也会发 scroll 事件；
   // 之前一律当成「用户上滚」→ 刚收右栏 / 刚点完「跳到最新」，胶囊立刻又亮。现在只有真实手势才算上滚。

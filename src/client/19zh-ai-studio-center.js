@@ -42,28 +42,101 @@
       )
     }
 
-    /** 中栏消息列表：空态 / 消息 / 成果卡 / 流式占位（不重复放回执细行，回执在右栏账本）。 */
-    function assistantStudioMessageList(session, ws) {
+    /** 对话消息列表的内容签名：侧栏 ↔ 全屏切换时用来判断 DOM 能否原样复用（消息、引用、轨迹、成果卡、流式状态或语言变了就重建）。 */
+    function assistantV2ChatListSig(session, ws) {
       const st = assistantV2State
-      const list = h('div', { class: 'wd-aw-list wd-aw-st-list', dataset: { awList: '1' } })
+      let h = 2166136261
+      const mix = v => {
+        const s = String(v == null ? '' : v)
+        for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619) }
+        h ^= 31; h = Math.imul(h, 16777619)
+      }
+      const jmix = v => { try { mix(JSON.stringify(v == null ? null : v)) } catch { mix(String(v)) } }
+      try { mix(getLocale()) } catch { /* ignore */ }
+      mix(S.data.project && S.data.project.id)
+      mix(session && session.id)
       const msgs = session && Array.isArray(session.messages) ? session.messages : []
-      if (!msgs.length) {
-        list.appendChild(h('div', { class: 'wd-aw-empty wd-aw-st-empty' },
-          h('div', { class: 'wd-aw-empty-t' }, tr('awsp.startThisStepSMaterials')),
-          h('div', { class: 'wd-aw-suggests' }, ...assistantV2SuggestionButtons()),
-          h('div', { class: 'wd-aw-empty-hint' }, tr('awsp.assistantReadsOnlySourceNotes')),
-        ))
-      }
-      let turnRefs = []
+      mix(msgs.length)
       for (const m of msgs) {
-        if (m && m.role === 'user') turnRefs = Array.isArray(m.refs) ? m.refs : []
-        const ownRefs = m && m.role === 'assistant' && Array.isArray(m.refs) && m.refs.length ? m.refs : turnRefs
-        list.appendChild(assistantV2RenderMessage(m, ownRefs))
+        if (!m) { mix('null'); continue }
+        mix(m.id); mix(m.role); mix(m.content); mix(m.error); mix(m.origin); mix(m.editedAt); mix(m.at)
+        mix(m.model && m.model.model)
+        jmix(m.refs || []); jmix(m.trace || []); jmix(m.turn && m.turn.object ? m.turn.object : null)
       }
-      const arts = (session && ws.artifacts || []).filter(a => a.sessionId === session.id).sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')))
-      if (arts.length) {
-        list.appendChild(h('div', { class: 'wd-aw-section-title' }, tr('awsp.artifactFallback'), h('span', null, (tr('awsp.message', { v: (arts.length) })))))
-        for (const a of arts) list.appendChild(assistantV2ArtifactCard(a))
+      const arts = (session && ws && Array.isArray(ws.artifacts) ? ws.artifacts : []).filter(a => a && a.sessionId === (session && session.id))
+      jmix(arts)
+      mix(st.expandedArtifactId)
+      mix(st.busy)
+      mix(st.streamingText)
+      jmix(st.liveTrace || [])
+      jmix(st.liveRefs || [])
+      jmix(st.memories || [])
+      mix(st.freshDraft ? '1' : '0')
+      return String(h >>> 0)
+    }
+
+    /** 取出 render() 在换视图前暂存的对话列表 DOM；签名一致才复用，不匹配立刻丢掉。 */
+    function assistantV2TakeChatListStash(session, ws) {
+      const st = assistantV2State
+      const stash = st && st.chatListStash
+      if (!stash) return null
+      st.chatListStash = null
+      if (!stash.node || stash.sig !== assistantV2ChatListSig(session, ws)) return null
+      return stash.node
+    }
+
+    /** 侧栏与全屏共用的对话列表：空态 / 消息 / 成果卡 / 流式占位 / 跳到最新。
+     *  side=true 时多一条本轮参考摘要（refsRow）并套侧栏间距；消息节点与事件处理器完全同一套。 */
+    function assistantV2ConversationListNode(session, ws, opts = {}) {
+      const side = !!(opts && opts.side)
+      const st = assistantV2State
+      const msgs = session && Array.isArray(session.messages) ? session.messages : []
+      let list = msgs.length ? assistantV2TakeChatListStash(session, ws) : null
+      if (!list && st.chatListStash) st.chatListStash = null
+      const refsRow = side && session ? assistantV2RefsRow(session) : null
+      if (list) {
+        list.className = 'wd-aw-list ' + (side ? 'wd-aw-side-list' : 'wd-aw-st-list')
+        let first = list.firstElementChild
+        const hasRefs = !!(first && first.classList && first.classList.contains('wd-aw-refrow'))
+        if (side) {
+          if (refsRow && !hasRefs) list.insertBefore(refsRow, first || null)
+        } else if (hasRefs) {
+          list.removeChild(first)
+        }
+        return list
+      }
+      list = h('div', { class: 'wd-aw-list ' + (side ? 'wd-aw-side-list' : 'wd-aw-st-list'), dataset: { awList: '1' } })
+      if (refsRow) list.appendChild(refsRow)
+      if (!msgs.length) {
+        if (side) {
+          const hasAtt = Array.isArray(st.attachments) && st.attachments.length > 0
+          list.appendChild(h('div', { class: 'wd-aw-empty wd-aw-side-empty', dataset: { awDockEmpty: '1' } },
+            h('div', { class: 'wd-aw-empty-t' }, ic('spark', 14), ' ', tr('shell.assistantLabel')),
+            h('div', { class: 'wd-aw-empty-s' }, hasAtt ? tr('awsp.dockEmptySelectionAttached') : tr('awsp.dockEmptyGuide')),
+            h('div', { class: 'wd-aw-suggests' }, ...assistantV2SuggestionButtons()),
+            h('div', { class: 'wd-aw-empty-hint' }, tr('awsp.dockEmptyContextHint')),
+          ))
+        } else {
+          list.appendChild(h('div', { class: 'wd-aw-empty wd-aw-st-empty' },
+            h('div', { class: 'wd-aw-empty-t' }, tr('awsp.startThisStepSMaterials')),
+            h('div', { class: 'wd-aw-suggests' }, ...assistantV2SuggestionButtons()),
+            h('div', { class: 'wd-aw-empty-hint' }, tr('awsp.assistantReadsOnlySourceNotes')),
+          ))
+        }
+      } else {
+        let turnRefs = []
+        for (const m of msgs) {
+          if (m && m.role === 'user') turnRefs = Array.isArray(m.refs) ? m.refs : []
+          const ownRefs = m && m.role === 'assistant' && Array.isArray(m.refs) && m.refs.length ? m.refs : turnRefs
+          list.appendChild(assistantV2RenderMessage(m, ownRefs))
+        }
+      }
+      if (session) {
+        const arts = (ws && Array.isArray(ws.artifacts) ? ws.artifacts : []).filter(a => a.sessionId === session.id).sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')))
+        if (arts.length) {
+          list.appendChild(h('div', { class: 'wd-aw-section-title' }, tr('awsp.artifactFallback'), h('span', null, (tr('awsp.message', { v: (arts.length) })))))
+          for (const a of arts) list.appendChild(assistantV2ArtifactCard(a))
+        }
       }
       if (st.busy === 'send' || st.busy === 'read' || st.busy === 'digest' || st.busy === 'draft' || st.busy === 'relation') {
         const liveTitle = st.busy === 'digest' ? tr('awsp.organizingMaterials') : st.busy === 'draft' ? tr('awsp.drafting') : st.busy === 'relation' ? tr('awsp.runningLinkingAnalysis') : tr('awsp.generatingAnswer')
@@ -82,6 +155,11 @@
         onClick: () => assistantV2JumpToLatest(),
       }, tr('awsp.jumpLatest2')))
       return list
+    }
+
+    /** 全屏中栏消息列表。 */
+    function assistantStudioMessageList(session, ws) {
+      return assistantV2ConversationListNode(session, ws, { side: false })
     }
 
     /** 点范围摘要：打开右栏（窄窗切到右栏）并回到范围段顶部。 */

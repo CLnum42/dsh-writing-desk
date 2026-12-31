@@ -282,6 +282,18 @@
       const keepRich = new Set()
       const wasStudioDom = !!rootEl.querySelector('.wd-aw-st')
       const togglingStudio = (studioOn && !wasStudioDom) || (!studioOn && wasStudioDom)
+      // 侧栏 ↔ 全屏切换时把对话列表 DOM 连同事件一起暂存，签名一致则原样搬进新视图：
+      // 不再把整段 Markdown 重新解析成节点，切过去的滚动和阅读位置都连续。其他重绘不保留，避免陈旧 DOM。
+      try {
+        const stAw = S.transient.assistantV2State
+        if (stAw) {
+          const prevList = togglingStudio ? rootEl.querySelector('.wd-aw-list') : null
+          if (prevList && typeof assistantV2ChatListSig === 'function') {
+            const prevSession = typeof assistantV2ActiveSession === 'function' ? assistantV2ActiveSession() : null
+            stAw.chatListStash = { node: prevList, sig: assistantV2ChatListSig(prevSession, stAw.workspace) }
+          } else stAw.chatListStash = null
+        }
+      } catch { /* ignore */ }
       if ((togglingStudio || studioOn) && S.ui.mode !== 'body' && S.ui.mode !== 'library' && S.transient.richChapterEditors && typeof S.transient.richChapterEditors.forEach === 'function') {
         try {
           S.transient.richChapterEditors.forEach((entry, cid) => {
