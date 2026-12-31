@@ -3329,6 +3329,7 @@ body.wd-col-resizing .wd-aw-st-left, body.wd-col-resizing .wd-aw-st-right, body.
 .wd-aw-side-head .wd-aw-head-actions .wd-iconbtn:disabled:hover { background: transparent; color: var(--wd-text3); }
 /* 会话下拉浮层（挂 document.body）：标题下方最近 8 条对话（当前高亮打勾）+ 底部「全部对话（N）→」入口；搜索 / 分组 / 重命名 / 删除仍在全部对话页 */
 .wd-aw-sesspop { position: fixed; z-index: var(--wd-z-menu); display: flex; flex-direction: column; min-width: 240px; max-width: 320px; padding: var(--wd-s-1); background: var(--wd-panel); border: 1px solid var(--wd-border); border-radius: var(--wd-r-md); box-shadow: var(--wd-shadow-menu); color: var(--wd-text); font-size: var(--wd-fs-pane); }
+.wd-aw-sesspop, .wd-aw-sesspop * { box-sizing: border-box; }
 .wd-aw-sesspop-list { display: flex; flex-direction: column; max-height: 300px; overflow-y: auto; overscroll-behavior: contain; }
 .wd-aw-sesspop-empty { padding: var(--wd-s-2) var(--wd-s-u10); color: var(--wd-text3); font-size: var(--wd-fs-pane); }
 .wd-aw-sesspop-item, .wd-aw-sesspop-all { display: flex; align-items: center; gap: var(--wd-s-2); width: 100%; min-width: 0; padding: var(--wd-s-u7) var(--wd-s-u10); border: 0; border-radius: var(--wd-r-sm); background: transparent; color: var(--wd-text); font: inherit; font-size: var(--wd-fs-pane); text-align: left; cursor: pointer; transition: var(--wd-t); }

@@ -10082,9 +10082,10 @@ function cardsBeforeProjects(home) {
   {
     const cssScopeSrc = ['01a-styles.js', '01d-styles-paper-rich.js'].map(n => fs.readFileSync(path.join(dir, n), 'utf8')).join('\n')
     check('选择器 / 引用悬浮预览 / AI 写作 body 浮层纳入 WD_TOKEN_SCOPE 并补盒模型 / 字体继承（来源面板已统一进右栏，不再有 body 来源浮层）',
-      /WD_TOKEN_SCOPE = '[^']*\.wd-aw-picker[^']*\.wd-aw-cite-pop[^']*\.wd-aiw-backdrop[^']*'/.test(cssScopeSrc)
+      /WD_TOKEN_SCOPE = '[^']*\.wd-aw-picker[^']*\.wd-aw-cite-pop[^']*\.wd-aw-sesspop[^']*\.wd-aiw-backdrop[^']*'/.test(cssScopeSrc)
         && !/WD_TOKEN_SCOPE = '[^']*\.wd-aw-sources/.test(cssScopeSrc)
         && /\.wd-ddrawer-wrap, \.wd-anno-picker'$/.test(cssScopeSrc.trim().split('\n').find(l => l.includes('WD_TOKEN_SCOPE =')) || '')
+        && /\.wd-aw-sesspop, \.wd-aw-sesspop \* \{ box-sizing: border-box; \}/.test(cssScopeSrc)
         && /\.wd-aw-picker, \.wd-aw-picker \* \{ box-sizing: border-box; \}/.test(cssScopeSrc)
         && !/\.wd-aw-sources\b/.test(cssScopeSrc)
         && /\.wd-aw-cite-pop, \.wd-aw-cite-pop \* \{ box-sizing: border-box; \}/.test(cssScopeSrc)
