@@ -54,29 +54,31 @@ function assistantDockMessageArea(session, ws) {
   return assistantV2ConversationListNode(session, ws, { side: true })
 }
 
-/** 侧栏主体（停靠 / 覆盖层共用）：头（标题 / 对话历史入口 / 新对话 / 全屏展开 / 关闭）+ 消息 + 输入。 */
+/** 侧栏主体（停靠 / 覆盖层共用）：头（标题 / 当前会话名 / 对话历史 / 新对话 / 全屏展开 / 关闭）+ 消息 + 输入。 */
 function assistantDockSideSheetNode() {
   const st = assistantV2State
   const ws = st.workspace
   const session = assistantV2ActiveSession()
   const object = assistantV2CurrentObject()
   const canSwitch = !!ws && !st.busy && !st.loading
-  const sessions = ws && Array.isArray(ws.sessions) ? ws.sessions : []
   const sessionTitle = session ? (String(session.title || '').trim() || tr('awsp.newChatDefaultLabel')) : tr('awsp.newChatDefaultLabel')
+  // 当前会话标题只作只读上下文（悬停看全名）；对话历史由右侧时钟箭头图标钮进入，避免「标题 + 下拉箭头」被误读为下拉选择
+  const titleNode = h('div', {
+    class: 'wd-aw-side-title' + (session ? '' : ' is-draft'), title: sessionTitle,
+    dataset: { awSideTitle: '1' },
+  }, sessionTitle)
   const historyBtn = h('button', {
-    class: 'wd-aw-history-btn' + (session ? '' : ' is-draft'), type: 'button',
-    title: tr('awsp.switchAssistantChat'), 'aria-label': tr('awsp.switchAssistantChat'),
+    class: 'wd-iconbtn wd-aw-side-hist', type: 'button',
+    title: tr('awsp.historyTitle'), 'aria-label': tr('awsp.historyTitle'),
     dataset: { awHistoryToggle: '1' },
     disabled: !ws,
     onClick: () => assistantDockSidePageOpen('history'),
-  },
-    h('span', { class: 'wd-aw-history-btn-t' }, sessionTitle),
-    ic('down', 12),
-  )
+  }, ic('history', 15))
   const head = h('div', { class: 'wd-aw-head wd-aw-side-head', dataset: { awDockHead: '1' } },
     h('div', { class: 'wd-aw-title' }, ic('spark', 15), h('span', null, tr('shell.assistantLabel'))),
-    historyBtn,
+    titleNode,
     h('div', { class: 'wd-aw-head-actions' },
+      historyBtn,
       h('button', {
         class: 'wd-iconbtn wd-aw-side-new', type: 'button', title: tr('awsp.newChat'), 'aria-label': tr('awsp.newChat'),
         dataset: { awNew: '1' }, disabled: !canSwitch, onClick: () => assistantV2NewSession(),
@@ -175,9 +177,15 @@ function assistantDockSidePageOpen(page) {
   if (next) {
     try {
       setTimeout(() => {
-        const sel = next === 'history' ? '.wd-aw-side-history [data-aw-history-search]' : '.wd-aw-side-sources [data-aw-source-search]'
+        // 历史页把焦点落在页面容器（tabindex=-1）而不是搜索框：打开历史多为浏览挑选，不弹输入焦点与蓝色搜索描边
+        const sel = next === 'history' ? '.wd-aw-side-history' : '.wd-aw-side-sources [data-aw-source-search]'
         const el = rootEl && rootEl.querySelector ? rootEl.querySelector(sel) : null
-        if (el && typeof el.focus === 'function') el.focus()
+        if (el && typeof el.focus === 'function') { try { el.focus({ preventScroll: true }) } catch { el.focus() } }
+        // 长历史里当前会话可能排在下方：打开时把它滚进可视范围，方便确认自己正在哪一段对话
+        if (next === 'history' && el && typeof el.querySelector === 'function') {
+          const onRow = el.querySelector('.wd-aw-st-sess.is-on')
+          if (onRow && typeof onRow.scrollIntoView === 'function') { try { onRow.scrollIntoView({ block: 'nearest' }) } catch { /* ignore */ } }
+        }
       }, 30)
     } catch { /* ignore */ }
   } else if (st && st.open && !S.ui.assistantFull && typeof assistantDockFocusInput === 'function') {
@@ -233,24 +241,25 @@ function assistantDockHistoryPage(ws) {
   }
   qIn.addEventListener('input', paint)
   paint()
-  return h('section', { class: 'wd-aw-side-page wd-aw-side-history', dataset: { awSidePage: 'history' }, 'aria-label': tr('awsp.historyTitle') },
+  return h('section', { class: 'wd-aw-side-page wd-aw-side-history', tabindex: '-1', dataset: { awSidePage: 'history' }, 'aria-label': tr('awsp.historyTitle') },
     h('div', { class: 'wd-aw-st-left wd-aw-side-historycol' },
-      h('div', { class: 'wd-aw-st-lefthead' },
-        h('button', {
-          class: 'wd-iconbtn wd-aw-side-back', type: 'button', title: tr('awsp.sidePageBack'), 'aria-label': tr('awsp.sidePageBack'),
-          dataset: { awSidePageBack: '1' }, onClick: () => assistantDockSidePageOpen(''),
-        }, ic('left', 14)),
-        h('span', { class: 'wd-aw-st-lefttitle' }, tr('awsp.historyTitle'), countEl)),
-      h('button', {
-        class: 'wd-btn wd-btn-primary wd-aw-st-new', type: 'button', dataset: { awHistoryNew: '1' }, disabled: !ws || !!st.busy || st.loading,
-        title: tr('awsp.newChatInheritsCurrentSources'),
-        onClick: () => {
-          if (!ws || st.busy || st.loading) return
-          S.ui.awStudio.sidePage = ''
-          if (typeof assistantV2NewSession === 'function') void assistantV2NewSession()
-        },
-      }, ic('plus', 14), h('span', null, tr('lib.material.newChat'))),
-      h('div', { class: 'wd-aw-st-searchwrap' }, h('span', { class: 'wd-aw-st-search-ic', 'aria-hidden': 'true' }, ic('search', 12)), qIn),
+      h('div', { class: 'wd-aw-side-pagehead' },
+        h('div', { class: 'wd-aw-side-pagetop' },
+          h('button', {
+            class: 'wd-iconbtn wd-aw-side-back', type: 'button', title: tr('awsp.sidePageBack'), 'aria-label': tr('awsp.sidePageBack'),
+            dataset: { awSidePageBack: '1' }, onClick: () => assistantDockSidePageOpen(''),
+          }, ic('left', 14)),
+          h('span', { class: 'wd-aw-st-lefttitle' }, tr('awsp.historyTitle'), countEl),
+          h('button', {
+            class: 'wd-btn wd-btn-sm wd-aw-side-page-new', type: 'button', dataset: { awHistoryNew: '1' }, disabled: !ws || !!st.busy || st.loading,
+            title: tr('awsp.newChatInheritsCurrentSources'),
+            onClick: () => {
+              if (!ws || st.busy || st.loading) return
+              S.ui.awStudio.sidePage = ''
+              if (typeof assistantV2NewSession === 'function') void assistantV2NewSession()
+            },
+          }, ic('plus', 12), h('span', null, tr('lib.material.newChat')))),
+        h('div', { class: 'wd-aw-st-searchwrap' }, h('span', { class: 'wd-aw-st-search-ic', 'aria-hidden': 'true' }, ic('search', 12)), qIn)),
       listBox,
     ))
 }

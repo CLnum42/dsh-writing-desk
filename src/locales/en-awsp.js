@@ -376,7 +376,6 @@ export const EN_AWSP_MESSAGES = {
   'awsp.sugInbox2': 'What research gaps remain in this area?',
   'awsp.sugOrganize1': 'What is still missing from this section\'s plan?',
   'awsp.sugOrganize2': 'Do adjacent section plans overlap?',
-  'awsp.switchAssistantChat': 'Switch assistant chat',
   'awsp.syncingChat': 'Syncing chat…',
   'awsp.targetSection': 'Target section',
   'awsp.taskNumberLabel': 'Task {n}',

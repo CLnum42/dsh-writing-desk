@@ -3315,15 +3315,12 @@ body.wd-col-resizing .wd-aw-st-left, body.wd-col-resizing .wd-aw-st-right, body.
 .wd-aw-side { container-type: inline-size; container-name: aw-side; }
 .wd-aw-side-head { flex-wrap: nowrap; align-items: center; gap: var(--wd-s-u5); padding: var(--wd-s-2) var(--wd-s-3); border-bottom: 1px solid var(--wd-border-soft); }
 .wd-aw-side-head .wd-aw-title { flex: none; gap: var(--wd-s-u4); font-size: var(--wd-fs-ui); }
-.wd-aw-side-head .wd-aw-history-btn { flex: 1 1 auto; min-width: 0; display: inline-flex; align-items: center; gap: var(--wd-s-u4); height: var(--wd-ctl-h-sm); padding: 0 var(--wd-s-u5); border: 1px solid transparent; border-radius: var(--wd-r-sm); background: transparent; color: var(--wd-text2); font: inherit; font-size: var(--wd-fs-pane); cursor: pointer; transition: var(--wd-t); }
-.wd-aw-side-head .wd-aw-history-btn:hover:not(:disabled) { background: var(--wd-hover); color: var(--wd-text); }
-.wd-aw-side-head .wd-aw-history-btn:disabled { opacity: .5; cursor: default; }
-.wd-aw-side-head .wd-aw-history-btn:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--wd-accent-ring); }
-.wd-aw-history-btn-t { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
-.wd-aw-history-btn.is-draft .wd-aw-history-btn-t { color: var(--wd-text3); }
-.wd-aw-history-btn .wd-ic { flex: none; color: var(--wd-text3); }
-/* 侧栏对话历史浮层（body 挂载，宽度随侧栏） */
+/* 当前会话标题为只读文本（省略号 + 悬停看全名）；对话历史用右侧独立的时钟箭头图标钮进入，不再伪装成下拉。 */
+.wd-aw-side-title { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--wd-fs-pane); color: var(--wd-text2); }
+.wd-aw-side-title.is-draft { color: var(--wd-text3); }
 .wd-aw-side-head .wd-aw-head-actions { gap: var(--wd-s-u3); }
+.wd-aw-side-head .wd-aw-head-actions .wd-iconbtn:disabled { opacity: .45; cursor: default; }
+.wd-aw-side-head .wd-aw-head-actions .wd-iconbtn:disabled:hover { background: transparent; color: var(--wd-text3); }
 .wd-aw-side-list { padding: var(--wd-s-3); gap: var(--wd-s-u6); }
 .wd-aw-side-list .wd-aw-refrow { margin: calc(-1 * var(--wd-s-3)) calc(-1 * var(--wd-s-3)) 0; }
 .wd-aw-side-empty { padding: var(--wd-s-4) var(--wd-s-2); }
@@ -3344,12 +3341,18 @@ body.wd-col-resizing .wd-aw-st-left, body.wd-col-resizing .wd-aw-st-right, body.
 .wd-aw-side .wd-aw-state { padding: var(--wd-s-4) var(--wd-s-3); }
 /* 侧栏右栏内部页面（对话历史 / 来源选择）：替换右栏内容而非浮层，容器宽度仍随右栏拖动；关闭即回到对话 */
 .wd-aw-side-page { flex: 1 1 auto; min-height: 0; min-width: 0; display: flex; flex-direction: column; overflow: hidden; }
+.wd-aw-side-page:focus { outline: none; }
 .wd-aw-side .wd-aw-side-historycol, .wd-aw-side .wd-aw-side-sourcecol { flex: 1 1 auto; width: auto; flex-basis: auto; min-height: 0; margin: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; transition: none; }
-.wd-aw-side-historycol .wd-aw-st-lefthead { justify-content: flex-start; gap: var(--wd-s-u5); }
+/* 对话历史页头：返回 + 标题与总数 + 右侧紧凑「新对话」小钮，下方紧贴搜索行（与来源页同构，不再用通栏蓝底大按钮） */
+.wd-aw-side-pagehead { flex: none; display: flex; flex-direction: column; gap: var(--wd-s-2); padding: var(--wd-s-2) var(--wd-s-3); border-bottom: 1px solid var(--wd-border-soft); }
+.wd-aw-side-pagetop { display: flex; align-items: center; gap: var(--wd-s-u5); min-width: 0; }
+.wd-aw-side-pagetop .wd-aw-st-lefttitle { flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; }
+.wd-aw-side-pagehead .wd-aw-st-searchwrap { margin: 0; }
+.wd-aw-side-historycol .wd-aw-st-sesslist { padding-top: var(--wd-s-2); }
 .wd-aw-side-back { flex: none; }
-.wd-aw-side-historycol .wd-aw-st-new.wd-btn { display: inline-flex; align-items: center; justify-content: center; align-self: stretch; flex: 0 0 auto; height: var(--wd-ctl-h); min-height: var(--wd-ctl-h); margin: var(--wd-s-u2) var(--wd-s-3) var(--wd-s-2); padding: 0 var(--wd-s-3); gap: var(--wd-s-u5); border: 1px solid var(--wd-accent); border-radius: var(--wd-r-sm); background: var(--wd-accent); color: var(--wd-on-accent) !important; font-size: var(--wd-fs-ui); font-weight: 600; box-shadow: var(--wd-shadow-1); }
-.wd-aw-side-historycol .wd-aw-st-new.wd-btn:hover:not(:disabled) { filter: brightness(1.06); }
-.wd-aw-side-historycol .wd-aw-st-new.wd-btn:active:not(:disabled) { filter: brightness(.96); }
+.wd-aw-side-historycol .wd-aw-side-page-new.wd-btn { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: var(--wd-s-u4); height: var(--wd-ctl-h-sm); padding: 0 var(--wd-s-u7) 0 var(--wd-s-u6); border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-sm); background: var(--wd-bg); color: var(--wd-text2); font-size: var(--wd-fs-pane); font-weight: 500; white-space: nowrap; box-shadow: none; }
+.wd-aw-side-historycol .wd-aw-side-page-new.wd-btn:hover:not(:disabled) { border-color: var(--wd-accent-ring); background: var(--wd-accent-soft); color: var(--wd-accent); }
+.wd-aw-side-historycol .wd-aw-side-page-new.wd-btn:active:not(:disabled) { filter: brightness(.96); }
 .wd-aw-side-sources .wd-aw-st-right .wd-aw-src-top { justify-content: flex-start; }
 .wd-aw-side-sources .wd-aw-src-topt { flex: 1 1 auto; min-width: 0; }
 .wd-aw-side-pagefoot { flex: none; display: flex; align-items: center; justify-content: space-between; gap: var(--wd-s-2); padding: var(--wd-s-2) var(--wd-s-3); border-top: 1px solid var(--wd-border-soft); background: var(--wd-bg2); }
@@ -3358,8 +3361,9 @@ body.wd-col-resizing .wd-aw-st-left, body.wd-col-resizing .wd-aw-st-right, body.
 .wd-ai-global-btn.is-busy::after { content: ''; position: absolute; top: var(--wd-s-2); right: var(--wd-s-2); width: var(--wd-s-2); height: var(--wd-s-2); border-radius: 50%; background: var(--wd-accent); box-shadow: 0 0 0 2px var(--wd-bg); }
 @container aw-side (max-width: 340px) {
   .wd-aw-side-head { gap: var(--wd-s-u3); padding-left: var(--wd-s-2); padding-right: var(--wd-s-2); }
-  .wd-aw-side-head .wd-aw-title span { display: none; }
+  .wd-aw-side-head .wd-aw-title span:not(.wd-ic) { display: none; }
   .wd-aw-side-head .wd-aw-head-actions { gap: var(--wd-s-u1); }
+  .wd-aw-side-pagetop { gap: var(--wd-s-u3); }
 }
 
 `

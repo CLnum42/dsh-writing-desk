@@ -376,7 +376,6 @@ export const ZH_AWSP_MESSAGES = {
   'awsp.sugInbox2': '这一领域还有哪些研究缺口？',
   'awsp.sugOrganize1': '这一节规划还缺什么？',
   'awsp.sugOrganize2': '相邻章节的规划有没有重复？',
-  'awsp.switchAssistantChat': '切换助手会话',
   'awsp.syncingChat': '正在同步会话…',
   'awsp.targetSection': '目标章节',
   'awsp.taskNumberLabel': '任务 {n}',
