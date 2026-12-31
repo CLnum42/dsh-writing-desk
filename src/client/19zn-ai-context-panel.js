@@ -159,7 +159,23 @@
       countEl = h('span', { class: 'wd-aw-st-right-count', dataset: { awSourceSum: '1' } })
       if (side) footSumEl = h('span', { class: 'wd-aw-src-footsum', dataset: { awSourceFootSum: '1' } })
       paint()
-      assistantSourceHydrateBodies((done, total) => { if (done === total || done % 4 === 0) paint() })
+      // 首次打开来源面板时会在后台补拉笔记全文；不要每 4 条就重建整块右栏（否则首次从侧栏切全屏后滚轮正赶上多次重排而卡顿）。
+      // 全文全部回来后只安排一次重绘：放到空闲帧，且用户正在滚动时继续顺延，等停手后再更新标题 / 摘要。
+      let sourcePaintQueued = false
+      const scheduleSourcePaint = () => {
+        if (sourcePaintQueued) return
+        sourcePaintQueued = true
+        const run = () => {
+          sourcePaintQueued = false
+          if (typeof panel !== 'undefined' && panel && typeof panel.isConnected === 'boolean' && !panel.isConnected) return
+          const sg = typeof assistantV2State !== 'undefined' && assistantV2State ? Number(assistantV2State.scrollGestureAt) || 0 : 0
+          if (sg && Date.now() - sg < 260) { scheduleSourcePaint(); return }
+          paint()
+        }
+        if (typeof requestIdleCallback === 'function') requestIdleCallback(run, { timeout: 600 })
+        else setTimeout(run, 60)
+      }
+      assistantSourceHydrateBodies((done, total) => { if (done === total) scheduleSourcePaint() })
       const topTitle = tr('awsp.sourceFallback')
       const headNode = h('div', { class: 'wd-aw-src-head', dataset: { awSourcePaneHead: '1' } },
         h('div', { class: 'wd-aw-src-top', title: tr('aiSrc.sourcesOnlyIncludeMyNotes') },

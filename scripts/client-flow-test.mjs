@@ -8954,6 +8954,12 @@ function cardsBeforeProjects(home) {
         && /chatListStash/.test(srcRenderRoot) && /assistantV2TakeChatListStash/.test(srcCenter))
     check('性能：滚轮事件同步「跳到最新」时 O(1) 取缓存按钮且状态没变不写 class',
       /list\._wdJumpPill/.test(srcScroll) && /contains\('is-on'\) !== on/.test(srcScroll))
+    const srcLedger = fs.readFileSync(path.join(root, 'src/client/19zn-ai-context-panel.js'), 'utf8')
+    check('性能：来源全文首次补全后不再每 4 条整块重绘右栏，改为全部回来后在空闲帧只重绘一次，滚动中顺延',
+      !/done % 4 === 0\) paint\(\)/.test(srcLedger)
+        && /assistantSourceHydrateBodies\(\(done, total\) => \{ if \(done === total\) scheduleSourcePaint\(\) \}\)/.test(srcLedger)
+        && /requestIdleCallback\(run, \{ timeout: 600 \}\)/.test(srcLedger)
+        && /scrollGestureAt\)[\s\S]{0,220}Date\.now\(\) - sg < 260/.test(srcLedger))
     const fakeMsg = { id: 'm-cache', role: 'user', content: 'cache me', refs: [] }
     const fakeSess = { id: 's-cache', messages: [fakeMsg] }
     const fakeWs = { activeSessionId: 's-cache', sessions: [fakeSess], artifacts: [] }
