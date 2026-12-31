@@ -556,6 +556,7 @@
       const st = assistantV2State
       const ws = st.workspace
       const session = assistantV2ActiveSession()
+      const uiSession = session || (typeof assistantV2DraftSession === 'function' ? assistantV2DraftSession() : null)
       const object = assistantV2CurrentObject()
       const ui = S.ui.awStudio
       const narrow = narrowStudioCols()
@@ -563,7 +564,7 @@
       const rightOn = ui.right !== false
       const col = narrow ? (['left', 'center', 'right'].includes(ui.narrow) ? ui.narrow : 'center') : 'center'
       const leftCol = assistantStudioLeft(ws, st.freshDraft ? '' : (ws && ws.activeSessionId))
-      const rightCol = assistantCardStudioStack().length ? assistantStudioCardColumn() : assistantStudioLedger(session)
+      const rightCol = assistantCardStudioStack().length ? assistantStudioCardColumn() : assistantStudioLedger(uiSession)
       if (!narrow) {
         if (!leftOn) { leftCol.setAttribute('inert', ''); leftCol.setAttribute('aria-hidden', 'true') }
         if (!rightOn) { rightCol.setAttribute('inert', ''); rightCol.setAttribute('aria-hidden', 'true') }

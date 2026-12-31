@@ -7,7 +7,6 @@
 
     function assistantPickerOpen(session, opts = {}) {
       if (!session || !session.id || !S.data.project) { toast(tr('aiPick.askQuestionStartNewChat'), 'warn'); return }
-      if (typeof assistantSourceClose === 'function') assistantSourceClose()
       const pid = S.data.project.id
       const sid = String(session.id)
       if (assistantV2State.pickerSessionId === sid && document.querySelector && document.querySelector('.wd-aw-picker')) {

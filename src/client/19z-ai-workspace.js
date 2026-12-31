@@ -346,7 +346,6 @@
     function closeAssistantV2() {
       if (!assistantV2State.open) return
       if (typeof assistantPickerClose === 'function') assistantPickerClose()
-      if (typeof assistantSourceClose === 'function') assistantSourceClose()
       assistantV2State.open = false; if (S.ui.awStudio) S.ui.awStudio.sidePage = ''
       if (assistantV2State.freshDraft) {
         // 关闭侧栏即放弃未发送的新对话草稿，回到原来的活动会话（不留下「新对话」空壳）

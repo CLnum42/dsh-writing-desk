@@ -53,8 +53,6 @@ export const EN_AI_SCOPE_MESSAGES = {
   'aiScope.noBrokenItemsCleanUp': 'No broken items to clean up',
   'aiScope.noReadToolsCalled': 'No read tools called',
   'aiScope.noSelectableSectionsReturned': 'No selectable sections returned',
-  'aiScope.off': 'Off',
-  'aiScope.on': 'On',
   'aiScope.otherExcerpts': 'Other excerpts',
   'aiScope.paragraphsMissingMaterial': ' · {missingCount} paragraphs missing material',
   'aiScope.plan': 'Plan · {displayed}',

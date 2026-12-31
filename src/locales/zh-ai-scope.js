@@ -53,8 +53,6 @@ export const ZH_AI_SCOPE_MESSAGES = {
   'aiScope.noBrokenItemsCleanUp': '没有需要清理的异常条目',
   'aiScope.noReadToolsCalled': '未调用读取工具',
   'aiScope.noSelectableSectionsReturned': '没有返回可选段',
-  'aiScope.off': '关',
-  'aiScope.on': '开',
   'aiScope.otherExcerpts': '其他选段',
   'aiScope.paragraphsMissingMaterial': ' · {missingCount} 段缺材料',
   'aiScope.plan': '规划 · {displayed}',

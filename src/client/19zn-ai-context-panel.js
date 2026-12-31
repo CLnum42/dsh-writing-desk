@@ -1,10 +1,12 @@
-/* ───────────────────────── 19zn：全屏工作台右栏「来源」面板 ─────────────────────────
+/* ───────────────────────── 19zn：AI 助手右栏「来源」面板（全屏与侧栏共用） ─────────────────────────
  * 借鉴 NotebookLM：右栏只做一个简单、可折叠的来源列表。
  * 来源只收研究笔记（批注 / 文献 / 过往对话 / 写作都不在这里）：
  *   - 按所属文献或原文件折叠成组；组头复选框可在折叠时整组全选 / 取消；
  *   - 搜索支持笔记全文；「只看已选」「清空」帮助回看和快速调整；
  *   - 写作上下文由顶部控件自动带入，不计入来源。
- * 候选整理在 19zr1，行 / 分组组件与串行保存队列在 19zr，本文件只负责右栏布局与折叠 / 筛选状态。 */
+ * 同一份组件（assistantStudioLedger）同时承载全屏工作台右栏与侧栏右栏「来源选择」页：
+ * 数据、搜索词、已展开分组与「只看已选」都只有一份状态；侧栏只多返回按钮与底部「完成」。
+ * 候选整理在 19zr1，行 / 分组组件与串行保存队列在 19zr。 */
 
     function assistantContextBadgeNodes(meta) {
       const nodes = []
@@ -17,30 +19,19 @@
       return nodes
     }
 
-    /** 来源「极简列表」主体：全屏右栏与侧栏右栏来源页共用同一套分组 / 搜索 / 折叠 / 勾选组件。
-     *  opts.side=true 时渲染为侧栏右栏内部页面（带返回按钮与底部「完成」），状态与全屏右栏分开记忆。 */
+    /** 来源「极简列表」主体：全屏右栏与侧栏来源页共用同一份组件与状态。
+     *  opts.side=true（或传入 onBack）时包成侧栏右栏内部页面：顶部多返回按钮、底部多统计与「完成」。 */
     function assistantStudioLedger(session, opts = {}) {
-      const side = !!opts.side
       const onBack = typeof opts.onBack === 'function' ? opts.onBack : null
+      const side = !!opts.side || !!onBack
       const ui = S.ui.awStudio
-      if (side) {
-        if (!ui.sideSourceExpanded || typeof ui.sideSourceExpanded !== 'object') ui.sideSourceExpanded = {}
-        if (typeof ui.sideSourceOnlySelected !== 'boolean') ui.sideSourceOnlySelected = false
-        if (typeof ui.sideSourceQuery !== 'string') ui.sideSourceQuery = ''
-      } else {
-        if (!ui.sourceExpanded || typeof ui.sourceExpanded !== 'object') ui.sourceExpanded = {}
-        if (typeof ui.sourceOnlySelected !== 'boolean') ui.sourceOnlySelected = false
-        if (typeof ui.sourceQuery !== 'string') ui.sourceQuery = ''
-      }
-      const expanded = side ? ui.sideSourceExpanded : ui.sourceExpanded
-      const readQuery = () => side ? ui.sideSourceQuery : ui.sourceQuery
-      const writeQuery = v => { if (side) ui.sideSourceQuery = v; else ui.sourceQuery = v }
-      const readOnlySelected = () => side ? !!ui.sideSourceOnlySelected : !!ui.sourceOnlySelected
-      const writeOnlySelected = v => { if (side) ui.sideSourceOnlySelected = !!v; else ui.sourceOnlySelected = !!v }
-      let query = readQuery()
+      if (!ui.sourceExpanded || typeof ui.sourceExpanded !== 'object') ui.sourceExpanded = {}
+      if (typeof ui.sourceOnlySelected !== 'boolean') ui.sourceOnlySelected = false
+      if (typeof ui.sourceQuery !== 'string') ui.sourceQuery = ''
+      const expanded = ui.sourceExpanded
+      let query = ui.sourceQuery
       let bar = null
       let body = null
-      let searchIn = null
       let countEl = null
       let footSumEl = null
 
@@ -76,7 +67,7 @@
       function paint() {
         const s = session || null
         const qv = query.trim().toLowerCase()
-        const onlySel = readOnlySelected()
+        const onlySel = !!ui.sourceOnlySelected
         const info = s ? assistantSourceCount(s) : { count: 0, loc: 0, atts: 0, writing: '' }
         const selected = new Set(s ? assistantScopeSourceItems(s).map(it => 'note|' + it.id) : [])
         const curObj = s ? assistantV2CurrentObject() : null
@@ -107,7 +98,7 @@
         const acts = [
           h('button', {
             class: 'wd-aw-src-act' + (onlySel ? ' is-on' : ''), type: 'button', dataset: { awSourceOnlySelected: '1' },
-            title: onlySel ? tr('aiSrc.showAllSources') : tr('aiSrc.showOnlyCheckedSources'), onClick: () => { writeOnlySelected(!onlySel); paint() },
+            title: onlySel ? tr('aiSrc.showAllSources') : tr('aiSrc.showOnlyCheckedSources'), onClick: () => { ui.sourceOnlySelected = !onlySel; paint() },
           }, tr('aiSrc.selectedOnly')),
         ]
         if (s && linkedNew.length) {
@@ -137,11 +128,11 @@
         const pruned = s && typeof assistantScopePrunedAnnotationCount === 'function' ? assistantScopePrunedAnnotationCount(s) : 0
         if (pruned) bodyNodes.push(h('div', { class: 'wd-form-hint wd-aw-src-pruned', dataset: { awSourcePruned: '1' } }, String(tr('aiSrc.automaticallyRemovedReferenceAnnotationsAI', { n: pruned }))))
         for (const g of groups) {
-          const open = !!qv || onlySel || !!expanded[g.key]
-          const node = assistantSourceGroupSectionNode(g, g.visible, selected, open, () => {
-            if (expanded[g.key]) delete expanded[g.key]; else expanded[g.key] = true
-            paint()
-          }, (items, wantOn) => toggle(items, wantOn), { emptyText: tr('aiSrc.nothingMatchesCurrentSearch') })
+          const forcedOpen = !!qv || onlySel
+          const open = forcedOpen || !!expanded[g.key]
+          const node = assistantSourceGroupSectionNode(g, g.visible, selected, open, nextOpen => {
+            if (nextOpen) expanded[g.key] = true; else delete expanded[g.key]
+          }, (items, wantOn) => toggle(items, wantOn), { emptyText: tr('aiSrc.nothingMatchesCurrentSearch'), forcedOpen })
           if (node) bodyNodes.push(node)
         }
         const attsNode = attachmentGroupNode()
@@ -160,10 +151,9 @@
         extraRowClass: 'wd-aw-src-searchrow',
         placeholder: tr('aiSrc.searchSourceTitlesBody'), ariaLabel: tr('aiSrc.searchSources'),
         dataset: { awSourceSearch: '1' },
-        setValue: v => { query = String(v || ''); writeQuery(query) },
+        setValue: v => { query = String(v || ''); ui.sourceQuery = query },
         onChange: () => paint(),
       })
-      searchIn = srcSearchBar.input
       bar = h('div', { class: 'wd-aw-src-bar', dataset: { awSourceBar: '1' } })
       body = h('div', { class: 'wd-aw-src-body', dataset: { awSourceBody: '1' } })
       countEl = h('span', { class: 'wd-aw-st-right-count', dataset: { awSourceSum: '1' } })
@@ -180,12 +170,14 @@
           h('span', { class: 'wd-aw-src-topt' }, topTitle),
           countEl),
         srcSearchBar.root)
-      if (!side) {
-        return h('aside', { class: 'wd-aw-st-right', dataset: { awCol: 'right', awSourcePane: '1' }, 'aria-label': topTitle },
-          headNode, bar, body)
-      }
-      const page = h('section', { class: 'wd-aw-side-page wd-aw-side-sources', dataset: { awSidePage: 'sources', awSourcePane: '1' }, 'aria-label': topTitle },
-        h('div', { class: 'wd-aw-st-right wd-aw-side-sourcecol' }, headNode, bar, body),
+      const panel = h('aside', {
+        class: 'wd-aw-st-right wd-aw-src-panel' + (side ? ' wd-aw-side-sourcecol' : ''),
+        dataset: { awCol: 'right', awSourcePane: '1' }, 'aria-label': topTitle,
+      }, headNode, bar, body)
+      panel.__wdSourcePaint = paint
+      if (!side) return panel
+      const page = h('section', { class: 'wd-aw-side-page wd-aw-side-sources', dataset: { awSidePage: 'sources' }, 'aria-label': topTitle },
+        panel,
         h('div', { class: 'wd-aw-side-pagefoot' },
           footSumEl,
           h('button', {

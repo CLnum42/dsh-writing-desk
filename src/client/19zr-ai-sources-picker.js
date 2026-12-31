@@ -1,7 +1,7 @@
-/* ───────────────────────── 19zr：助手「来源」选择面板 ─────────────────────────
+/* ───────────────────────── 19zr：助手「来源」面板的共享零件 ─────────────────────────
  * 来源只收研究笔记（分组与计数在 19zr1）：按所属文献 / 原文件折叠，组头整组全选，行内复选框即时保存。
- * 交互只保留「选 / 不选」：搜索（含笔记全文）、全选、只看已选、清空、组折叠 / 组全选。
- * 右栏（19zn）与浮层共用这里的行 / 分组渲染、串行保存队列和来源提示按钮。 */
+ * 全屏右栏与侧栏来源页共用 19zn 的同一套面板（assistantStudioLedger），本文件只留行 / 分组渲染、
+ * 串行保存队列、来源提示按钮与打开入口：全屏展开并聚焦右栏来源列表，侧栏切到右栏内部「来源」页。 */
 
     function assistantSourceCheckBox(on, mixed) {
       return h('span', {
@@ -10,7 +10,7 @@
       }, on ? '✓' : (mixed ? '–' : ''))
     }
 
-    /** 来源行（右栏与浮层共用）：整行可点，左边勾选框，右边标题 + 精简副行。 */
+    /** 来源行（全屏右栏与侧栏来源页共用）：整行可点，左边勾选框，右边标题 + 精简副行。 */
     function assistantSourceRowNode(c, on, onToggle) {
       const tags = []
       if (c.ocrNoise) tags.push(h('span', { class: 'wd-aw-qbadge is-ocr', title: tr('aiSrc.fromOCRTextMayContain2') }, 'OCR'))
@@ -28,7 +28,16 @@
         c.sub ? h('span', { class: 'wd-aw-src-rows' }, c.sub) : null))
     }
 
-    /** 一个所属文献 / 原文件分组：多条笔记可折叠、组头整组全选；单条笔记直接显示为一行。 */
+    /** 组内笔记列表：独立成体，折叠时整体高度过渡（grid 0fr ↔ 1fr），收起后再移除节点。 */
+    function assistantSourceGroupBodyNode(g, visible, selected, onToggleItems, opts = {}) {
+      const wrap = h('div', { class: 'wd-aw-src-rows-wrap', role: 'group', 'aria-label': g.label })
+      if (!visible.length) wrap.appendChild(h('div', { class: 'wd-aw-src-empty' }, opts.emptyText || tr('aiSrc.nothingMatchesCurrentSearch')))
+      else for (const c of visible) wrap.appendChild(assistantSourceRowNode(c, selected.has(c.key), () => onToggleItems([c], !selected.has(c.key))))
+      return h('div', { class: 'wd-aw-src-gbody' }, wrap)
+    }
+
+    /** 一个所属文献 / 原文件分组：多条笔记可折叠、组头整组全选；单条笔记直接显示为一行。
+     *  折叠 / 展开只切本组 DOM 的类名（不重绘整个列表），让箭头旋转与内容高度平滑过渡；展开态由调用方记账。 */
     function assistantSourceGroupSectionNode(g, visible, selected, open, onToggleOpen, onToggleItems, opts = {}) {
       if (g.items.length <= 1) {
         const c = (visible && visible[0]) || g.items[0]
@@ -41,7 +50,61 @@
       const gOn = visible.length > 0 && gSel === visible.length
       const gMixed = gSel > 0 && gSel < visible.length
       const countText = gSel > 0 ? `${gSel}/${g.items.length}` : tr('aiSrc.items3', { n: (g.items.length) })
-      const section = h('section', { class: 'wd-aw-src-group' + (open ? '' : ' is-collapsed'), dataset: { awSourceGroupSec: g.key, awSourceWork: g.key } },
+      const forcedOpen = !!opts.forcedOpen
+      const toggleTitle = isOpen => isOpen ? String(tr('aiSrc.collapse', { name: g.label })) : String(tr('aiSrc.expand', { name: g.label }))
+      let isOpen = !!open
+      let bodyNode = isOpen ? assistantSourceGroupBodyNode(g, visible, selected, onToggleItems, opts) : null
+      let leavingBody = null
+      let leavingTimer = 0
+      const clearLeaving = () => {
+        if (leavingTimer) { try { clearTimeout(leavingTimer) } catch { /* ignore */ } leavingTimer = 0 }
+        if (leavingBody) { try { leavingBody.remove() } catch { /* ignore */ } leavingBody = null }
+      }
+      const toggleBtn = h('button', {
+        class: 'wd-aw-src-gtoggle', type: 'button', 'aria-expanded': isOpen ? 'true' : 'false',
+        'aria-disabled': forcedOpen ? 'true' : null,
+        title: toggleTitle(isOpen), dataset: { awSourceGroupToggle: g.key },
+        onClick: e => {
+          if (e && e.stopPropagation) e.stopPropagation()
+          if (forcedOpen) return
+          isOpen = !isOpen
+          section.classList.toggle('is-open', isOpen)
+          section.classList.toggle('is-collapsed', !isOpen)
+          toggleBtn.setAttribute('aria-expanded', isOpen ? 'true' : 'false')
+          toggleBtn.title = toggleTitle(isOpen)
+          if (isOpen) {
+            clearLeaving()
+            if (!bodyNode) {
+              bodyNode = assistantSourceGroupBodyNode(g, visible, selected, onToggleItems, opts)
+              bodyNode.classList.add('is-enter')
+              section.appendChild(bodyNode)
+              try { void bodyNode.offsetHeight } catch { /* ignore */ }
+              bodyNode.classList.remove('is-enter')
+            }
+          } else if (bodyNode) {
+            clearLeaving()
+            const b = bodyNode
+            bodyNode = null
+            leavingBody = b
+            b.classList.add('is-leave')
+            let done = false
+            const finish = () => {
+              if (done) return
+              done = true
+              if (leavingTimer) { try { clearTimeout(leavingTimer) } catch { /* ignore */ } leavingTimer = 0 }
+              if (leavingBody === b) leavingBody = null
+              try { b.remove() } catch { /* ignore */ }
+            }
+            try { b.addEventListener('transitionend', ev => { if (ev && (ev.propertyName === 'grid-template-rows' || !ev.propertyName)) finish() }) } catch { /* ignore */ }
+            try { leavingTimer = setTimeout(finish, 240) } catch { finish() }
+          }
+          if (typeof onToggleOpen === 'function') onToggleOpen(isOpen)
+        },
+      },
+      h('span', { class: 'wd-aw-src-chev', 'aria-hidden': 'true' }, ic('right', 12)),
+      h('span', { class: 'wd-aw-src-gname', title: g.label }, g.label),
+      h('span', { class: 'wd-aw-src-gn' + (gOn ? ' is-on' : (gSel > 0 ? ' is-partial' : '')) }, countText))
+      const section = h('section', { class: 'wd-aw-src-group' + (isOpen ? ' is-open' : ' is-collapsed'), dataset: { awSourceGroupSec: g.key, awSourceWork: g.key } },
         h('div', { class: 'wd-aw-src-ghead' },
           h('button', {
             class: 'wd-aw-src-gcheck', type: 'button', role: 'checkbox',
@@ -50,19 +113,8 @@
             title: gOn ? String(tr('aiSrc.deselectAllNotesGroup', { name: g.label })) : String(tr('aiSrc.selectAllNotesGroupVisible', { name: g.label, n: visible.length })),
             onClick: e => { if (e && e.stopPropagation) e.stopPropagation(); onToggleItems(visible, !gOn) },
           }, assistantSourceCheckBox(gOn, gMixed)),
-          h('button', {
-            class: 'wd-aw-src-gtoggle', type: 'button', 'aria-expanded': open ? 'true' : 'false',
-            title: open ? String(tr('aiSrc.collapse', { name: g.label })) : String(tr('aiSrc.expand', { name: g.label })), dataset: { awSourceGroupToggle: g.key },
-            onClick: onToggleOpen,
-          },
-          h('span', { class: 'wd-aw-src-chev' }, open ? '▾' : '▸'),
-          h('span', { class: 'wd-aw-src-gname', title: g.label }, g.label),
-          h('span', { class: 'wd-aw-src-gn' }, countText))))
-      if (open) {
-        if (!visible.length) section.appendChild(h('div', { class: 'wd-aw-src-empty' }, opts.emptyText || tr('aiSrc.nothingMatchesCurrentSearch')))
-        else section.appendChild(h('div', { class: 'wd-aw-src-rows-wrap', role: 'group', 'aria-label': g.label },
-          ...visible.map(c => assistantSourceRowNode(c, selected.has(c.key), () => onToggleItems([c], !selected.has(c.key))))))
-      }
+          toggleBtn))
+      if (isOpen) section.appendChild(bodyNode)
       return section
     }
 
@@ -121,7 +173,7 @@
       return applyNext(arr.length ? { v: 1, bounded: true, items: arr } : null, tr('aiSrc.removeSources', { n: (before - arr.length) }))
     }
 
-    /** 来源勾选串行队列：右栏和浮层共用，快速连续点选不会因为 busy 丢点击。 */
+    /** 来源勾选串行队列：全屏右栏与侧栏来源页共用，快速连续点选不会因为 busy 丢点击。 */
     function assistantSourceToggleItems(session, items, wantOn) {
       const ui = S.ui && S.ui.awStudio
       if (!ui) return assistantSourceApplyToggle(session, items, wantOn)
@@ -131,7 +183,7 @@
       return run
     }
 
-    /** 输入框里的来源提示按钮（全屏与覆盖层共用）：0 个显示「选择来源」，N 个显示「N 个来源」；只计研究笔记。 */
+    /** 输入框里的来源提示按钮（全屏与侧栏共用）：0 个显示「选择来源」，N 个显示「N 个来源」；只计研究笔记。 */
     function assistantSourcePillNode(session, opts = {}) {
       const info = assistantSourceCount(session)
       const label = info.count ? String(tr('aiSrc.sources', { n: info.count })) : String(tr('aiSrc.selectSources'))
@@ -149,7 +201,7 @@
       const title = String(tr('aiSrc.sourcesClickChooseAdjustSources', { bits: bits.join(' · ') }))
       return h('button', {
         class: 'wd-aw-scope-chip wd-aw-source-pill' + (info.count ? '' : ' is-empty') + (opts.className ? ' ' + opts.className : ''),
-        type: 'button', title, 'aria-label': String(tr('aiSrc.sourcesClickChooseSources', { label })), 'aria-haspopup': 'dialog',
+        type: 'button', title, 'aria-label': String(tr('aiSrc.sourcesClickChooseSources', { label })),
         dataset: { awScopeChip: '1', awSourcePill: '1' },
         onClick: e => assistantSourceOpen(session, { anchor: e && e.currentTarget }),
       },
@@ -159,210 +211,45 @@
       h('span', { class: 'wd-aw-source-pill-chev', 'aria-hidden': 'true' }, ic('down', 11)))
     }
 
-    function assistantSourceClose() {
-      if (typeof document === 'undefined' || !document.querySelectorAll) return
-      const nodes = document.querySelectorAll('.wd-aw-sources')
-      for (const el of nodes) {
-        try { if (typeof el.__wdSourceOff === 'function') el.__wdSourceOff() } catch { /* ignore */ }
-        try { el.remove() } catch { /* ignore */ }
+    /** 来源 pill / @：全屏工作台把右栏切回来源列表并聚焦搜索框。
+     *  宽屏若右栏被收起就先展开；若右栏正显示引用卡片栈就先退回来源列表；窄窗切到「来源」栏。 */
+    function assistantSourceRevealStudio() {
+      const ui = S.ui.awStudio
+      let changed = false
+      if (typeof assistantCardStudioStack === 'function' && assistantCardStudioStack().length) {
+        ui.cardStack = []
+        ui.cardRestore = null
+        changed = true
       }
+      if (ui.right === false) { ui.right = true; clearAssistantStudioFit(); changed = true }
+      if (narrowStudioCols() && ui.narrow !== 'right') { ui.narrow = 'right'; changed = true }
+      if (changed) render()
+      const focusSearch = () => {
+        try {
+          if (!S.ui.assistantFull || !rootEl || !rootEl.querySelector) return
+          const inp = rootEl.querySelector('[data-assistant-studio] [data-aw-source-pane] [data-aw-source-search]')
+          if (inp && typeof inp.focus === 'function') { inp.focus({ preventScroll: true }); S.ui.awStudio.focusComposer = false }
+        } catch { /* ignore */ }
+      }
+      if (changed) setTimeout(focusSearch, 40); else focusSearch()
     }
 
-    /** 打开「来源」选择面板：全屏助手为 body 轻量浮层；侧栏助手改为右栏内部「来源」页（与全屏右栏同源）。 */
+    /** 打开「来源」：全屏工作台展开并聚焦右栏来源面板；侧栏把右栏内部切换为「来源」页。
+     *  两处都是 19zn 的同一个 assistantStudioLedger，不再另建 body 浮层。 */
     function assistantSourceOpen(session, opts = {}) {
-      if (!session || !session.id || !S.data.project) { toast(tr('aiSrc.askQuestionStartNewChat'), 'warn'); return }
-      if (!S.ui.assistantFull && typeof assistantDockSidePageOpen === 'function') {
-        assistantSourceClose()
-        assistantDockSidePageOpen('sources')
-        return null
-      }
-      if (typeof assistantPickerClose === 'function') assistantPickerClose()
-      if (document.querySelector && document.querySelector('.wd-aw-sources')) {
-        assistantSourceClose()
-        if (opts.toggle !== false) return
-      }
-      const pid = S.data.project.id
-      const sid = String(session.id)
-      const anchor = opts.anchor || null
-      let qv = ''
-      let onlySel = false
-      let openSet = new Set()
-      let closed = false
-      let searchIn = null
-      let bar = null
-      let body = null
-      let foot = null
-      let el = null
-
-      const isDraft = !!session.__draft
-      const liveSession = () => {
-        if (isDraft) return assistantV2State.freshDraft && typeof assistantV2DraftSession === 'function' ? assistantV2DraftSession() : null
-        const ws = assistantV2State && assistantV2State.workspace
-        const list = ws && Array.isArray(ws.sessions) ? ws.sessions : []
-        return list.find(s => s && String(s.id) === sid) || null
-      }
-      function close() {
-        if (closed) return
-        closed = true
-        try { if (typeof el.__wdSourceOff === 'function') el.__wdSourceOff() } catch { /* ignore */ }
-        try { el.remove() } catch { /* ignore */ }
-      }
-      function computeState() {
-        const s = liveSession()
-        if (!s) { close(); return null }
-        const info = assistantSourceCount(s)
-        const sc = assistantScopeOfSession(s)
-        const selected = new Set(sc.items.filter(it => it.kind === 'note').map(it => 'note|' + it.id))
-        const allGroups = assistantSourceBuildGroups(s)
-        const groups = allGroups.map(g => {
-          let visible = assistantSourceGroupFiltered(g, qv)
-          if (onlySel) visible = visible.filter(c => selected.has(c.key))
-          return { ...g, visible }
-        }).filter(g => (!qv && !onlySel) || g.visible.length)
-        const visibleAll = groups.flatMap(g => g.visible)
-        return { s, info, selected, groups, visibleAll, allItems: allGroups.flatMap(g => g.items) }
-      }
-      function enqueueToggle(items, wantOn) {
-        const s = liveSession()
-        if (!s) { close(); return }
-        assistantSourceToggleItems(s, items, wantOn).catch(e => {
-          if (!closed) toast(String(tr('aiSrc.failedSaveSources')) + ((e && e.message) || String(e)), 'err')
-        })
-      }
-      function emptyTextFor(state) {
-        if (qv) return tr('aiSrc.noMatchingSources')
-        if (onlySel) return tr('aiSrc.noSourcesSelectedYetTurn')
-        return tr('aiSrc.noNotesYetImportNotes')
-      }
-      function paint() {
-        if (closed) return
-        const state = computeState()
-        if (!state) return
-        const { info, selected, groups, visibleAll, allItems } = state
-        const total = visibleAll.length
-        const nSel = visibleAll.filter(c => selected.has(c.key)).length
-        const allOn = !onlySel && total > 0 && nSel === total
-        const allMixed = !onlySel && nSel > 0 && nSel < total
-        const topLabel = qv ? String(tr('aiSrc.selectAllCurrentItems', { n: total })) : String(tr('aiSrc.selectAll'))
-        const barNodes = [
-          h('button', {
-            class: 'wd-aw-src-all' + (allOn ? ' is-on' : '') + (allMixed ? ' is-mixed' : ''), type: 'button',
-            role: 'checkbox', 'aria-checked': allMixed ? 'mixed' : (allOn ? 'true' : 'false'),
-            disabled: !total || onlySel, dataset: { awSourceAll: '1' }, title: onlySel ? tr('aiSrc.cannotSelectAllWhileViewing') : (allOn ? tr('aiSrc.deselectAllCurrentList') : tr('aiSrc.selectAllSourcesCurrentList')),
-            onClick: () => enqueueToggle(visibleAll, !allOn),
-          }, assistantSourceCheckBox(allOn, allMixed), h('span', null, topLabel)),
-          h('span', { class: 'wd-aw-src-sum', dataset: { awSourceSum: '1' } }, String(tr('aiSrc.sourcesSelected', { n: info.count }))),
-          h('button', {
-            class: 'wd-aw-src-act' + (onlySel ? ' is-on' : ''), type: 'button', dataset: { awSourceOnlySelected: '1' },
-            title: onlySel ? tr('aiSrc.showAllSources') : tr('aiSrc.showOnlyCheckedSources'), onClick: () => { onlySel = !onlySel; paint() },
-          }, tr('aiSrc.selectedOnly')),
-        ]
-        if (info.count) {
-          barNodes.push(h('button', {
-            class: 'wd-aw-src-act', type: 'button', dataset: { awSourceClear: '1' }, title: tr('aiSrc.clearSelectedSourcesRemoveFrom'),
-            onClick: () => enqueueToggle(allItems, false),
-          }, tr('lib.material.clear')))
-        }
-        bar.replaceChildren(...barNodes)
-
-        const bodyNodes = []
-        for (const g of groups) {
-          const open = !!qv || openSet.has(g.key)
-          const node = assistantSourceGroupSectionNode(g, g.visible, selected, open, () => {
-            if (openSet.has(g.key)) openSet.delete(g.key); else openSet.add(g.key)
-            paint()
-          }, (items, wantOn) => enqueueToggle(items, wantOn), { emptyText: tr('aiSrc.nothingMatchesCurrentSearch') })
-          if (node) bodyNodes.push(node)
-        }
-        if (!bodyNodes.length) bodyNodes.push(h('div', { class: 'wd-aw-src-empty is-all', dataset: { awSourceEmpty: 'all' } }, emptyTextFor(state)))
-        body.replaceChildren(...bodyNodes)
-
-        const footSum = info.count ? String(tr('aiSrc.sourcesSelected', { n: info.count })) : String(tr('aiSrc.noSourcesSelectedYet'))
-        const footHint = info.count ? String(tr('aiSrc.readsCheckedSourcesOnlyBody', { writing: String((info.writingOn ? tr('ai.stateIncluded') : tr('awsp.isolated'))), web: String((info.webSearch ? tr('aiScope.on') : tr('aiScope.off'))) }))
-          : (info.writing ? String(tr('aiSrc.noSourcesSelectedNotesNot', { writing: info.writing })) : String(tr('aiSrc.noSourcesSelectedNotesAre2')))
-        foot.replaceChildren(
-          h('span', { class: 'wd-aw-src-footsum', dataset: { awSourceFootSum: '1' } }, footSum),
-          h('span', { class: 'wd-aw-src-foothint' }, footHint),
-          h('button', {
-            class: 'wd-btn wd-btn-sm wd-btn-primary', type: 'button', dataset: { awSourceDone: '1' },
-            title: String(tr('aiSrc.closeSourcePanelSelectedSources')), onClick: close,
-          }, String(tr('aiSrc.done'))))
-      }
-
-      searchIn = h('input', {
-        class: 'wd-input wd-aw-src-search', type: 'search', placeholder: tr('aiSrc.searchSourcesTitleTagsFull'),
-        'aria-label': tr('aiSrc.searchSources'), dataset: { awSourceSearch: '1' },
-        onInput: () => { qv = String(searchIn.value || '').trim().toLowerCase(); paint() },
-      })
-      bar = h('div', { class: 'wd-aw-src-bar', dataset: { awSourceBar: '1' } })
-      body = h('div', { class: 'wd-aw-src-body', dataset: { awSourceBody: '1' } })
-      foot = h('div', { class: 'wd-aw-src-foot', dataset: { awSourceFoot: '1' } })
-      el = h('div', {
-        class: 'wd-aw-sources',
-        role: 'dialog', 'aria-modal': 'false', 'aria-label': tr('awsp.sourceFallback'),
-        dataset: { awSources: '1', awSourceSession: sid },
-      },
-      h('div', { class: 'wd-aw-src-head' },
-        h('div', { class: 'wd-aw-src-top' },
-          h('span', { class: 'wd-aw-src-topt' }, tr('awsp.sourceFallback')),
-          h('span', { class: 'wd-aw-src-tophint', title: tr('aiSrc.sourcesOnlyIncludeMyNotes') }, tr('aiSrc.onlyCheckedNotesAreRead')),
-          h('button', {
-            class: 'wd-aw-picker-x wd-aw-src-x', type: 'button', title: tr('modal.close'), 'aria-label': tr('modal.close'),
-            dataset: { awSourceClose: '1' }, onClick: close,
-          }, ic('close', 12))),
-        searchIn),
-      bar, body, foot)
-      function onKey(e) {
-        if (closed) return
-        if (e && e.key === 'Escape') {
-          try { e.preventDefault(); e.stopPropagation() } catch { /* ignore */ }
-          close()
-        }
-      }
-      function onDown(e) {
-        if (closed) return
-        const t = e && e.target
-        if (t && el && (t === el || (el.contains && el.contains(t)))) return
-        if (t && typeof t.closest === 'function' && t.closest('[data-aw-source-pill],[data-aw-scope-add]')) return
-        close()
-      }
-      function onResize() { if (!closed) assistantSourcePosition(el, opts.anchor) }
-
-      el.__wdSourcePaint = () => { if (!closed) paint() }
-      el.__wdSourceOff = () => {
-        closed = true
-        try { document.removeEventListener('keydown', onKey, true) } catch { /* ignore */ }
-        try { document.removeEventListener('mousedown', onDown, true) } catch { /* ignore */ }
-        try { window.removeEventListener('resize', onResize) } catch { /* ignore */ }
-      }
-
-      paint()
-      document.body.appendChild(el)
-      assistantSourceHydrateBodies((done, total) => { if (!closed && (done === total || done % 4 === 0)) paint() })
-      assistantSourcePosition(el, opts.anchor)
-      try { document.addEventListener('keydown', onKey, true) } catch { /* ignore */ }
-      try { document.addEventListener('mousedown', onDown, true) } catch { /* ignore */ }
-      try { window.addEventListener('resize', onResize) } catch { /* ignore */ }
-      try { if (searchIn && typeof searchIn.focus === 'function') searchIn.focus() } catch { /* ignore */ }
-      return el
+      if (!session || !session.id || !S.data.project) { toast(tr('aiSrc.askQuestionStartNewChat'), 'warn'); return null }
+      if (S.ui.assistantFull) { assistantSourceRevealStudio(); return null }
+      if (typeof assistantDockSidePageOpen === 'function') { assistantDockSidePageOpen('sources'); return null }
+      return null
     }
 
-    /** 外部改了会话范围后，同步重画已打开的来源面板。 */
+    /** 外部改了会话范围后，同步重画已打开的来源面板（全屏右栏 / 侧栏来源页）。 */
     function assistantSourceRepaint() {
       if (typeof document === 'undefined' || !document.querySelectorAll) return
-      const nodes = document.querySelectorAll('.wd-aw-sources, .wd-aw-side-sources')
+      const nodes = document.querySelectorAll('[data-aw-source-pane]')
       for (const el of nodes) {
         try {
           if (typeof el.__wdSourcePaint === 'function') el.__wdSourcePaint()
         } catch { /* ignore */ }
       }
-    }
-
-    function assistantSourcePosition(el, anchor) {
-      if (!el || !el.style) return
-      if (typeof assistantPickerPosition === 'function') { assistantPickerPosition(el, anchor); return }
-      el.style.position = 'fixed'
-      el.style.left = '24px'
-      el.style.top = '72px'
-      el.style.zIndex = String(WD_Z.aiInner)
     }

@@ -44,15 +44,14 @@
       if (e.defaultPrevented) return
       if (!shortcutInScope(e)) return
       // 助手全屏工作台 Esc 分层退出：焦点在弹窗关闭 / 点击正文空白后落到 body 时，事件不经过工作区容器，
-      // 由全局快捷键兜底；来源浮层 / 素材选择器自己优先处理，其余先退卡片栈、再退出工作区。
+      // 由全局快捷键兜底；素材选择器自己优先处理，其余先退卡片栈、再退出工作区。
       if (e.key === 'Escape' && !e.isComposing && typeof assistantV2Enabled === 'function' && assistantV2Enabled() && S.ui.assistantFull) {
-        if (document.querySelector && document.querySelector('.wd-aw-sources, .wd-aw-picker')) return
+        if (document.querySelector && document.querySelector('.wd-aw-picker')) return
         if (typeof assistantStudioTopbarEscape === 'function') assistantStudioTopbarEscape(e)
         return
       }
       // 助手侧栏 Esc 分层退出：先关掉右栏内按需打开的对话历史 / 来源页（回到对话），再退回卡片栈上一层，最后收起侧栏
       if (e.key === 'Escape' && !e.isComposing && typeof assistantV2Enabled === 'function' && assistantV2Enabled() && assistantV2State.open && !S.ui.assistantFull) {
-        if (document.querySelector && document.querySelector('.wd-aw-sources')) return
         e.preventDefault()
         if (typeof assistantDockSidePage === 'function' && assistantDockSidePage() && typeof assistantDockSidePageOpen === 'function') { assistantDockSidePageOpen(''); return }
         if (Array.isArray(assistantV2State.cardStack) && assistantV2State.cardStack.length && typeof assistantCardClose === 'function') { assistantCardClose(); return }

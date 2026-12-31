@@ -86,8 +86,8 @@
       const ev = e || {}
       const prevent = () => { if (typeof ev.preventDefault === 'function') { try { ev.preventDefault() } catch { /* ignore */ } } }
       if (assistantV2IsOpen()) {
-        // 侧栏来源 / 选择器浮层打开时由浮层优先消费 Esc（即便事件冒泡到 document，也不该顺手关闭整个侧栏）
-        if (document.querySelector && document.querySelector('.wd-aw-sources')) return false
+        // 侧栏来源页 / 选择器浮层打开时由各自优先消费 Esc（即便事件冒泡到 document，也不该顺手关闭整个侧栏）
+        if (document.querySelector && document.querySelector('.wd-aw-picker')) return false
         prevent()
         closeAssistantV2()
         return true
