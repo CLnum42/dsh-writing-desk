@@ -3329,8 +3329,17 @@ body.wd-col-resizing .wd-aw-st-left, body.wd-col-resizing .wd-aw-st-right, body.
 .wd-aw-side-empty { padding: var(--wd-s-4) var(--wd-s-2); }
 .wd-aw-side-empty .wd-aw-empty-t { display: inline-flex; align-items: center; gap: var(--wd-s-u5); }
 .wd-aw-side .wd-aw-composer { width: auto; margin: 0 var(--wd-s-3) var(--wd-s-3); padding: var(--wd-s-u6) var(--wd-s-2) var(--wd-s-u5); border-radius: var(--wd-r-md); box-shadow: none; }
-.wd-aw-side .wd-aw-st-composer-foot { gap: var(--wd-s-u4); }
-.wd-aw-side .wd-aw-st-composer-left { gap: var(--wd-s-u4); }
+.wd-app .wd-aw-side .wd-aw-st-composer-foot { flex-wrap: nowrap; gap: var(--wd-s-u3); align-items: center; }
+.wd-app .wd-aw-side .wd-aw-st-composer-left { flex: 1 1 auto; flex-wrap: nowrap; gap: var(--wd-s-u3); min-width: 0; }
+.wd-app .wd-aw-side .wd-aw-st-composer-right { flex: 0 0 auto; margin-left: 0; }
+.wd-app .wd-aw-side .wd-aw-st-composer .wd-aw-source-pill,
+.wd-app .wd-aw-side .wd-aw-st-composer .wd-aw-ctx-toggle { padding: 0 var(--wd-s-u6); gap: var(--wd-s-u3); font-size: var(--wd-fs-caption); }
+.wd-app .wd-aw-side .wd-aw-st-composer .wd-aw-ctx-toggle { padding-right: var(--wd-s-u5); }
+.wd-app .wd-aw-side .wd-aw-st-composer .wd-aw-source-pill-main,
+.wd-app .wd-aw-side .wd-aw-st-composer .wd-aw-ctx-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wd-app .wd-aw-side .wd-aw-st-composer .wd-aw-source-pill-chev { margin-left: 0; }
+.wd-app .wd-aw-side .wd-aw-st-composer .wd-aw-send.wd-btn { width: auto; padding: 0 var(--wd-s-2); gap: var(--wd-s-u3); font-size: var(--wd-fs-pane); }
+.wd-app .wd-aw-side .wd-aw-st-composer .wd-aw-send.wd-btn > span { max-width: 5em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wd-aw-side .wd-aw-notice, .wd-aw-side .wd-aw-error { margin: 0 var(--wd-s-3) var(--wd-s-u5); }
 .wd-aw-side .wd-aw-state { padding: var(--wd-s-4) var(--wd-s-3); }
 /* 侧栏右栏内部页面（对话历史 / 来源选择）：替换右栏内容而非浮层，容器宽度仍随右栏拖动；关闭即回到对话 */
@@ -3351,9 +3360,6 @@ body.wd-col-resizing .wd-aw-st-left, body.wd-col-resizing .wd-aw-st-right, body.
   .wd-aw-side-head { gap: var(--wd-s-u3); padding-left: var(--wd-s-2); padding-right: var(--wd-s-2); }
   .wd-aw-side-head .wd-aw-title span { display: none; }
   .wd-aw-side-head .wd-aw-head-actions { gap: var(--wd-s-u1); }
-  .wd-aw-side .wd-aw-st-composer-left { width: 100%; }
-  .wd-aw-side .wd-aw-st-composer-right { width: 100%; }
-  .wd-aw-side .wd-aw-send { width: 100%; justify-content: center; }
 }
 
 `

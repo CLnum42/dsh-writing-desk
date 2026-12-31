@@ -15621,8 +15621,16 @@ function cardsBeforeProjects(home) {
       { fresh: client.assistantV2State.freshDraft, atts: client.assistantV2State.attachments, active: client.assistantV2State.workspace && client.assistantV2State.workspace.activeSessionId })
     // 新对话草稿一开始就能选来源 / 开关：只改本地草稿，不 PATCH、不提前建会话
     const freshPill = freshSide.querySelector('[data-aw-source-pill]')
-    check('C2：新对话草稿一开始即可用来源 pill（默认继承上一会话来源，不再提示先发问题）',
-      !!freshPill && textOf(freshPill).includes('1') && !freshSide.querySelector('[data-aw-dock-ctx]'))
+    check('C2：新对话草稿一开始即可用来源 pill（侧栏紧凑 2 字标签「来源」，完整来源数留在 title；不再提示先发问题）',
+      !!freshPill && textOf(freshPill) === client.tr('awsp.compactSources')
+        && String(freshPill.title || '').includes('1') && !freshSide.querySelector('[data-aw-dock-ctx]'))
+    const sideFootFresh = freshSide.querySelector('.wd-aw-st-composer-foot')
+    check('C2：侧栏输入区底部按钮用 2 字短标签（来源 / 正文 / 搜索）并强制单行（不再折成两行）',
+      !!sideFootFresh && textOf(sideFootFresh.querySelector('[data-aw-source-pill]')) === client.tr('awsp.compactSources')
+        && textOf(sideFootFresh.querySelector('[data-aw-ctx-toggle="writing"]')) === client.tr('awsp.compactWritingBody')
+        && textOf(sideFootFresh.querySelector('[data-aw-ctx-toggle="webSearch"]')) === client.tr('awsp.compactWebSearch')
+        && readClientFile('01d-styles-paper-rich.js').includes('.wd-app .wd-aw-side .wd-aw-st-composer-foot { flex-wrap: nowrap;')
+        && !readClientFile('01d-styles-paper-rich.js').includes('.wd-aw-side .wd-aw-st-composer-left { width: 100%; }'))
     fire(freshPill, 'click', { target: freshPill, currentTarget: freshPill }); await sleep(20)
     let srcPageFresh = sideEl() && sideEl().querySelector('[data-aw-side-page="sources"]')
     const draftRow = srcPageFresh && srcPageFresh.querySelector('[data-aw-source-row="note|' + noteIdC + '"]')
@@ -15645,8 +15653,10 @@ function cardsBeforeProjects(home) {
         && !calls.slice(beforeFreshCalls).some(c => c.method === 'PATCH' || (c.method === 'POST' && c.path === '/projects/p1/assistant/sessions')))
     const doneFresh = srcPageFresh.querySelector('[data-aw-source-done]')
     fire(doneFresh, 'click', { target: doneFresh, currentTarget: doneFresh }); await sleep(20)
-    check('C2：来源页点「完成」回到草稿对话页，来源 pill 同步显示 1 个来源',
-      !!sideEl() && !sideEl().querySelector('[data-aw-side-page]') && textOf(sideEl().querySelector('[data-aw-source-pill]')).includes('1'))
+    check('C2：来源页点「完成」回到草稿对话页，来源 pill 保持紧凑 2 字标签且 title 同步为 1 个来源',
+      !!sideEl() && !sideEl().querySelector('[data-aw-side-page]')
+        && textOf(sideEl().querySelector('[data-aw-source-pill]')) === client.tr('awsp.compactSources')
+        && String((sideEl().querySelector('[data-aw-source-pill]') || {}).title || '').includes('1'))
     // 草稿里可切换写作正文 / 网页搜索开关（只改本地草稿，不被继承值覆盖）
     const wToggleFresh = sideEl().querySelector('[data-aw-ctx-toggle="writing"]')
     const webToggleFresh = sideEl().querySelector('[data-aw-ctx-toggle="webSearch"]')

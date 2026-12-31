@@ -121,7 +121,7 @@ function assistantDockSideSheetNode() {
       if (st.notice) body.push(h('div', { class: 'wd-aw-notice' }, st.notice))
       if (st.error) body.push(h('div', { class: 'wd-aw-error' }, st.error))
       // 新对话草稿用虚拟会话渲染输入区：一开始就能点来源与两个开关，改动先留在草稿里，首次发送才随建会话写入
-      const composer = assistantStudioComposer(uiSession, object)
+      const composer = assistantStudioComposer(uiSession, object, { compact: true })
       composer.classList.add('wd-aw-side-composer')
       body.push(composer)
     }

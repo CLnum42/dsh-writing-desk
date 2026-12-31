@@ -186,7 +186,8 @@
     /** 输入框里的来源提示按钮（全屏与侧栏共用）：0 个显示「选择来源」，N 个显示「N 个来源」；只计研究笔记。 */
     function assistantSourcePillNode(session, opts = {}) {
       const info = assistantSourceCount(session)
-      const label = info.count ? String(tr('aiSrc.sources', { n: info.count })) : String(tr('aiSrc.selectSources'))
+      const compact = !!(opts && opts.compact)
+      const label = compact ? String(tr('awsp.compactSources')) : info.count ? String(tr('aiSrc.sources', { n: info.count })) : String(tr('aiSrc.selectSources'))
       const writingText = info.writing ? String(info.writing) : ''
       const locText = info.loc ? String(info.loc) : ''
       const bits = []
@@ -207,7 +208,7 @@
       },
       ic('bookOpen', 12),
       h('span', { class: 'wd-aw-source-pill-main' }, label),
-      info.atts ? h('span', { class: 'wd-aw-source-pill-extra' }, tr('aiSrc.turnOnly3', { atts: (info.atts) })) : null,
+      !compact && info.atts ? h('span', { class: 'wd-aw-source-pill-extra' }, tr('aiSrc.turnOnly3', { atts: (info.atts) })) : null,
       h('span', { class: 'wd-aw-source-pill-chev', 'aria-hidden': 'true' }, ic('down', 11)))
     }
 

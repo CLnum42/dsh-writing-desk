@@ -177,11 +177,13 @@
       if (changed) setTimeout(scroll, 30); else scroll()
     }
 
-    /** 输入框下方一行：左侧来源与上下文开关，右侧发送 / 停止。 */
-    function assistantStudioComposerFoot(session, object) {
+    /** 输入框下方一行：左侧来源与上下文开关，右侧发送 / 停止。
+     *  opts.compact 供侧栏使用：按钮收成 2 字短标签、单行排布，完整信息留在 title / aria-label。 */
+    function assistantStudioComposerFoot(session, object, opts = {}) {
       const st = assistantV2State
+      const compact = !!(opts && opts.compact)
       const busySend = st.busy === 'send' && st.controller
-      const sourceBtn = assistantSourcePillNode(session, { className: 'wd-aw-st-source-pill' })
+      const sourceBtn = assistantSourcePillNode(session, { className: 'wd-aw-st-source-pill', compact })
       const action = busySend
         ? h('button', {
             class: 'wd-btn wd-aw-send wd-aw-stop', type: 'button', dataset: { awStop: '1' }, title: tr('awsp.stopGeneratingKeepWhatHas'),
@@ -192,10 +194,11 @@
             disabled: !!(st.busy || st.loading), onClick: () => assistantV2Send(),
           }, ic('send', 13), h('span', null, st.busy ? (st.busy === 'prepare' ? tr('awsp.preparing') : st.busy === 'send' ? tr('lib.detail.generating') : tr('awsp.working')) : tr('awsp.send')))
       // 写作正文开启时在开关上带当前参照对象的短提示（章节标题 / 全稿 / 多节），让用户不展开来源面板也知道助手会读哪段
-      const writingShort = assistantSessionContextOptions(session).writing && typeof assistantWritingContextLabel === 'function' ? String(assistantWritingContextLabel(object) || '') : ''
-      const writingLabel = writingShort ? `${tr('awsp.writingBody')} · ${writingShort}` : tr('awsp.writingBody')
+      const writingShort = !compact && assistantSessionContextOptions(session).writing && typeof assistantWritingContextLabel === 'function' ? String(assistantWritingContextLabel(object) || '') : ''
+      const writingBase = compact ? tr('awsp.compactWritingBody') : tr('awsp.writingBody')
+      const writingLabel = writingShort ? `${writingBase} · ${writingShort}` : writingBase
       const writingToggle = assistantStudioContextToggleNode(session, 'writing', writingLabel, tr('awsp.writingBodySwitchWhenAssistant'))
-      const webToggle = assistantStudioContextToggleNode(session, 'webSearch', tr('awsp.webSearch'), tr('awsp.webSearchSwitchWhenAssistant'))
+      const webToggle = assistantStudioContextToggleNode(session, 'webSearch', compact ? tr('awsp.compactWebSearch') : tr('awsp.webSearch'), tr('awsp.webSearchSwitchWhenAssistant'))
       return h('div', { class: 'wd-aw-st-composer-foot' },
         h('div', { class: 'wd-aw-st-composer-left' }, sourceBtn, writingToggle, webToggle),
         h('div', { class: 'wd-aw-st-composer-right' }, action),
@@ -209,7 +212,7 @@
       try { st.controller.abort() } catch { /* ignore */ }
     }
 
-    function assistantStudioComposer(session, object) {
+    function assistantStudioComposer(session, object, opts = {}) {
       const st = assistantV2State
       const input = h('textarea', {
         class: 'wd-aw-input', rows: '2', placeholder: tr('awsp.askAssistantTypePickSources2'),
@@ -221,7 +224,7 @@
           if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !e.defaultPrevented) { e.preventDefault(); assistantV2Send() }
         },
       })
-      return h('div', { class: 'wd-aw-composer wd-aw-st-composer' }, assistantAttachmentChipsNode(), input, assistantStudioComposerFoot(session, object))
+      return h('div', { class: 'wd-aw-composer wd-aw-st-composer' }, assistantAttachmentChipsNode(), input, assistantStudioComposerFoot(session, object, opts))
     }
 
     /** 中栏整体：标题 / 进行中状态 / 消息 / 提示 / 错误 / 输入框。 */
