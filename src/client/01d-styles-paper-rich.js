@@ -3333,10 +3333,10 @@ body.wd-col-resizing .wd-aw-st-left, body.wd-col-resizing .wd-aw-st-right, body.
 .wd-app .wd-aw-side .wd-aw-st-composer-left { flex: 1 1 auto; flex-wrap: nowrap; gap: var(--wd-s-u3); min-width: 0; }
 .wd-app .wd-aw-side .wd-aw-st-composer-right { flex: 0 0 auto; margin-left: 0; }
 .wd-app .wd-aw-side .wd-aw-st-composer .wd-aw-source-pill,
-.wd-app .wd-aw-side .wd-aw-st-composer .wd-aw-ctx-toggle { padding: 0 var(--wd-s-u6); gap: var(--wd-s-u3); font-size: var(--wd-fs-caption); }
+.wd-app .wd-aw-side .wd-aw-st-composer .wd-aw-ctx-toggle { flex: 0 1 auto; min-width: 0; padding: 0 var(--wd-s-u6); gap: var(--wd-s-u3); font-size: var(--wd-fs-caption); }
 .wd-app .wd-aw-side .wd-aw-st-composer .wd-aw-ctx-toggle { padding-right: var(--wd-s-u5); }
 .wd-app .wd-aw-side .wd-aw-st-composer .wd-aw-source-pill-main,
-.wd-app .wd-aw-side .wd-aw-st-composer .wd-aw-ctx-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wd-app .wd-aw-side .wd-aw-st-composer .wd-aw-ctx-label { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wd-app .wd-aw-side .wd-aw-st-composer .wd-aw-source-pill-chev { margin-left: 0; }
 .wd-app .wd-aw-side .wd-aw-st-composer .wd-aw-send.wd-btn { width: auto; padding: 0 var(--wd-s-2); gap: var(--wd-s-u3); font-size: var(--wd-fs-pane); }
 .wd-app .wd-aw-side .wd-aw-st-composer .wd-aw-send.wd-btn > span { max-width: 5em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
