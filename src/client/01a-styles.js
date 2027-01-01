@@ -489,7 +489,7 @@ button.wd-card:focus-visible { outline: none; border-color: var(--wd-accent); bo
 .wd-li-note .wd-note-when { transition: opacity var(--wd-dur) var(--wd-ease); }
 .wd-li-note:hover .wd-note-when, .wd-li-note:focus-within .wd-note-when { opacity: 0; }
 .wd-li-note .wd-note-sub { display: flex; align-items: center; gap: var(--wd-s-2); min-width: 0; margin-top: var(--wd-s-1); font-size: var(--wd-fs-pane); line-height: 1.45; color: var(--wd-text3); white-space: nowrap; overflow: hidden; }
-.wd-note-sub .wd-note-source { flex: 0 1 auto; min-width: 0; max-width: 45%; overflow: hidden; text-overflow: ellipsis; }
+.wd-note-sub .wd-note-source { flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; }
 .wd-note-sub .wd-note-preview { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--wd-text2); }
 .wd-note-sub .wd-note-flags { flex: none; display: inline-flex; align-items: center; gap: var(--wd-s-1); margin-left: auto; }
 .wd-note-sub > .wd-note-flags:only-child { margin-left: 0; }

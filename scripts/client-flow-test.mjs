@@ -3314,6 +3314,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
         && /\.wd-lib-groupn \{[^}]*font-size: var\(--wd-fs-micro\)/.test(cssA)
         && /\.wd-note-state-seg \.wd-seg-btn\.on[^{]*\{[^}]*box-shadow: inset 0 -2px 0 var\(--wd-accent\)/.test(cssC)
         && /\.wd-note-actions \.wd-btn:not\(\.wd-btn-primary\) \{ border-color: transparent; background: transparent;/.test(cssC)
+        && /\.wd-note-sub \.wd-note-source \{ flex: none; max-width: 45%;/.test(cssA)
         && /contain-intrinsic-size: auto 58px/.test(cssA)
     })())
   check('① 分组头计数改纯文字 .wd-lib-groupn（不再套 .wd-mat-count 胶囊），与行右缘同为 s-3 内边距',
