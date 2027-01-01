@@ -1,5 +1,6 @@
 /* 外部网页检索（P4 首版）：只有作者显式发起时才请求，只发送查询词本身（不含正文 / 笔记）。
  * 使用 Bing 的 RSS 结果（https://www.bing.com/search?format=rss&q=…）；结果只作线索，不自动当证据、不自动入库。 */
+import dns from 'node:dns/promises'
 
 export const WEB_SEARCH_PROVIDER = 'bing-rss'
 
@@ -103,35 +104,104 @@ function isPrivateIpv4(parts) {
   return false
 }
 
+/** 把 IPv6 字面量解析成 8 个 16 位分组；内嵌 IPv4 尾段（如 ::ffff:127.0.0.1）折算成两组十六进制。 */
+function ipv6Groups(input) {
+  let h = String(input || '').toLowerCase()
+  const zone = h.indexOf('%')
+  if (zone >= 0) h = h.slice(0, zone)
+  if (h.includes('.')) {
+    const idx = h.lastIndexOf(':')
+    if (idx < 0) return null
+    const v4 = ipv4Parts(h.slice(idx + 1))
+    if (!v4) return null
+    h = h.slice(0, idx + 1) + ((v4[0] << 8) | v4[1]).toString(16) + ':' + ((v4[2] << 8) | v4[3]).toString(16)
+  }
+  const parts = h.split('::')
+  if (parts.length > 2) return null
+  const parse = s => (s ? s.split(':') : [])
+  const head = parse(parts[0])
+  const rest = parts.length === 2 ? parse(parts[1]) : []
+  let groups
+  if (parts.length === 2) {
+    const zeros = 8 - head.length - rest.length
+    if (zeros < 1) return null
+    groups = [...head, ...Array(zeros).fill('0'), ...rest]
+  } else {
+    if (head.length !== 8) return null
+    groups = head
+  }
+  const nums = groups.map(g => (/^[0-9a-f]{1,4}$/.test(g) ? parseInt(g, 16) : NaN))
+  if (nums.some(n => !Number.isFinite(n))) return null
+  return nums
+}
+
+function isPrivateIpv6(g) {
+  const v4Of = (hi, lo) => [hi >> 8, hi & 255, lo >> 8, lo & 255]
+  // ::（未指定）与 ::1（回环）
+  if (g[0] === 0 && g[1] === 0 && g[2] === 0 && g[3] === 0 && g[4] === 0 && g[5] === 0) {
+    if (g[6] === 0 && (g[7] === 0 || g[7] === 1)) return true
+    // IPv4 兼容型 ::a.b.c.d（如 ::127.0.0.1 -> ::7f00:1）
+    return isPrivateIpv4(v4Of(g[6], g[7]))
+  }
+  // IPv4 映射型 ::ffff:a.b.c.d
+  if (g[0] === 0 && g[1] === 0 && g[2] === 0 && g[3] === 0 && g[4] === 0 && g[5] === 0xffff) return isPrivateIpv4(v4Of(g[6], g[7]))
+  // NAT64 64:ff9b::/96
+  if (g[0] === 0x0064 && g[1] === 0xff9b && g[2] === 0 && g[3] === 0 && g[4] === 0 && g[5] === 0) return isPrivateIpv4(v4Of(g[6], g[7]))
+  // 6to4 2002::/16 内嵌 IPv4 在第二、三组
+  if (g[0] === 0x2002) return isPrivateIpv4(v4Of(g[1], g[2]))
+  // Teredo 2001:0::/32 内嵌混淆地址，保守拦截
+  if (g[0] === 0x2001 && g[1] === 0x0000) return true
+  if ((g[0] & 0xffc0) === 0xfe80) return true // fe80::/10 link-local
+  if ((g[0] & 0xfe00) === 0xfc00) return true // fc00::/7 unique local
+  if ((g[0] & 0xff00) === 0xff00) return true // ff00::/8 multicast
+  if (g[0] === 0x2001 && g[1] === 0x0db8) return true // 2001:db8::/32 documentation
+  if (g[0] === 0x0100 && g[1] === 0 && g[2] === 0 && g[3] === 0) return true // 100::/64 discard-only
+  return false
+}
+
 /** 判断主机名是否属于本机 / 内网 / 保留地址；用于在每一次请求与重定向跳转前校验。 */
 export function isPrivateHost(hostname) {
   const h = String(hostname || '').toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, '')
   if (!h) return true
-  if (h === 'localhost' || h.endsWith('.localhost') || h.endsWith('.local') || h.endsWith('.internal')) return true
+  if (h === 'localhost' || h.endsWith('.localhost') || h.endsWith('.local') || h.endsWith('.internal') || h.endsWith('.home.arpa')) return true
   const v4 = ipv4Parts(h)
   if (v4) return isPrivateIpv4(v4)
   if (h.includes(':')) {
-    if (h === '::' || h === '::1') return true
-    const mappedDots = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/.exec(h)
-    if (mappedDots) return isPrivateIpv4(ipv4Parts(mappedDots[1]))
-    const mappedHex = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(h)
-    if (mappedHex) {
-      const hi = parseInt(mappedHex[1], 16) || 0
-      const lo = parseInt(mappedHex[2], 16) || 0
-      return isPrivateIpv4([hi >> 8, hi & 255, lo >> 8, lo & 255])
-    }
-    const first = parseInt(h.split(':')[0] || '0', 16)
-    if ((first & 0xffc0) === 0xfe80) return true // fe80::/10 link-local
-    if ((first & 0xfe00) === 0xfc00) return true // fc00::/7 unique local
-    if ((first & 0xff00) === 0xff00) return true // ff00::/8 multicast
-    return false
+    const groups = ipv6Groups(h)
+    // 无法解析的 IPv6 字面量按私有处理，避免构造异常地址绕过
+    if (!groups) return true
+    return isPrivateIpv6(groups)
   }
   return false
 }
 
-function assertPublicWebUrl(u) {
+function isIpLiteral(hostname) {
+  const h = String(hostname || '').replace(/^\[|\]$/g, '')
+  return !!ipv4Parts(h) || h.includes(':')
+}
+
+async function defaultResolveHost(hostname) {
+  return dns.lookup(hostname, { all: true, verbatim: true })
+}
+
+/** 校验 URL 为公网 http(s)：字面量地址直接判断，域名则解析所有地址后逐个校验（防 DNS 解析到内网的绕过）。 */
+async function assertPublicWebUrl(u, resolveHost) {
   if (!/^https?:$/.test(u.protocol)) throw new Error('只支持打开 http / https 网页')
   if (isPrivateHost(u.hostname)) throw new Error('不允许访问内网地址')
+  if (isIpLiteral(u.hostname)) return
+  const lookup = typeof resolveHost === 'function' ? resolveHost : defaultResolveHost
+  let resolved
+  try {
+    resolved = await lookup(u.hostname)
+  } catch {
+    throw new Error('无法解析网页域名')
+  }
+  const list = Array.isArray(resolved) ? resolved : (resolved ? [resolved] : [])
+  if (!list.length) throw new Error('无法解析网页域名')
+  for (const item of list) {
+    const addr = typeof item === 'string' ? item : (item && item.address)
+    if (!addr || isPrivateHost(addr)) throw new Error('不允许访问内网地址')
+  }
 }
 
 function redirectTarget(res, current) {
@@ -143,20 +213,20 @@ function redirectTarget(res, current) {
   try { return new URL(String(loc), current).toString() } catch { throw new Error('网页重定向地址无效') }
 }
 
-export async function fetchWebPage(url, { fetchImpl = globalThis.fetch, timeoutMs = 12000, maxChars = 6000, signal: external } = {}) {
+export async function fetchWebPage(url, { fetchImpl = globalThis.fetch, timeoutMs = 12000, maxChars = 6000, signal: external, resolveHost } = {}) {
   let u
   try { u = new URL(String(url || '').trim()) } catch { throw new Error('网页地址无效') }
-  assertPublicWebUrl(u)
+  await assertPublicWebUrl(u, resolveHost)
   if (typeof fetchImpl !== 'function') throw new Error('当前环境不支持打开网页')
   if (external && external.aborted) throw new Error('已停止')
   const signal = combinedSignal(timeoutMs, external)
   let current = u
   let res = null
   let finalUrl = u.toString()
-  // 手动跟随跳转：每一跳都在发请求前重新检查协议与主机，避免公网 302 到 127.0.0.1 / 局域网。
+  // 手动跟随跳转：每一跳都在发请求前重新检查协议、主机与 DNS 解析结果，避免公网 302 到 127.0.0.1 / 局域网。
   for (let hop = 0; hop <= 5; hop++) {
     if (external && external.aborted) throw new Error('已停止')
-    assertPublicWebUrl(current)
+    await assertPublicWebUrl(current, resolveHost)
     try {
       res = await fetchImpl(current.toString(), { method: 'GET', redirect: 'manual', headers: { 'User-Agent': 'Mozilla/5.0 (dsh-writing-desk page fetch)', Accept: 'text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.2' }, signal })
     } catch (e) {
@@ -171,9 +241,9 @@ export async function fetchWebPage(url, { fetchImpl = globalThis.fetch, timeoutM
   if (!res || !res.ok) throw new Error(`网页返回 ${(res && res.status) || '错误'}`)
   try {
     const resUrl = res.url ? new URL(String(res.url)) : current
-    assertPublicWebUrl(resUrl)
+    await assertPublicWebUrl(resUrl, resolveHost)
     finalUrl = resUrl.toString()
-  } catch (e) { if (/内网|只支持/.test(String(e && e.message))) throw e }
+  } catch (e) { if (/内网|只支持|无法解析/.test(String(e && e.message))) throw e }
   const ct = String((res.headers && typeof res.headers.get === 'function' && res.headers.get('content-type')) || '')
   if (ct && !/text\/html|text\/plain|application\/xhtml/i.test(ct)) throw new Error(`这个链接不是可读网页（${ct.split(';')[0]}）`)
   let body = ''

@@ -33,6 +33,8 @@ export const DEFAULT_SETTINGS = {
 const SCRYPT_PARAMS = { N: 16384, r: 8, p: 1, keylen: 32 }
 export const ENC_EXT = '.wdbackup.enc'
 export const ZIP_EXT = '.wdbackup.zip'
+/** 含资料原件的备份会整包读入内存并拼接 ZIP，设总量上限避免大项目备份触发宿主内存告警。 */
+export const BACKUP_FILES_MAX_BYTES = 256 * 1024 * 1024
 
 export function stampId(date = new Date()) {
   const p = n => String(n).padStart(2, '0')
@@ -258,8 +260,8 @@ export function decryptEnvelopeBuffer(buf, password) {
 }
 
 /** 递归收集项目文件（跳过 .trash / .history / exports 与临时文件；includeFiles=false 时跳过 files/ 原件目录）。 */
-export function collectProjectFiles(store, projectId, { includeFiles = true } = {}) {
-  const out = []
+export function collectProjectFiles(store, projectId, { includeFiles = true, maxTotalBytes = BACKUP_FILES_MAX_BYTES } = {}) {
+  const candidates = []
   for (const e of store.listProjectTree(projectId)) {
     if (!e.isFile) continue
     const rel = e.rel
@@ -268,10 +270,20 @@ export function collectProjectFiles(store, projectId, { includeFiles = true } = 
     if (rel === 'exports' || rel.startsWith('exports/')) continue
     if (rel === '.DS_Store') continue
     if (!includeFiles && (rel === 'files' || rel.startsWith('files/'))) continue
+    candidates.push(e)
+  }
+  if (includeFiles && maxTotalBytes > 0) {
+    const totalBytes = candidates.reduce((sum, e) => sum + Math.max(0, Number(e.size) || 0), 0)
+    if (totalBytes > maxTotalBytes) {
+      throw new HttpError(413, `含原件的备份体积约 ${Math.ceil(totalBytes / 1048576)} MB，超过上限 ${Math.floor(maxTotalBytes / 1048576)} MB；请取消「包含原件」或改用 Git / GitHub 云备份`, 'BACKUP_TOO_LARGE')
+    }
+  }
+  const out = []
+  for (const e of candidates) {
     try {
-      const data = store.readProjectFile(projectId, rel)
+      const data = store.readProjectFile(projectId, e.rel)
       if (!data) continue
-      out.push({ name: rel, data, mtime: e.mtime, size: e.size })
+      out.push({ name: e.rel, data, mtime: e.mtime, size: e.size })
     } catch { /* 单个文件读失败不阻塞整包 */ }
   }
   return out

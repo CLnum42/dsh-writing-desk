@@ -4,6 +4,7 @@ import path from 'node:path'
 import http from 'node:http'
 import { createStore } from '../src/store.js'
 import { withFileLock } from '../src/file-lock.js'
+import { dispatch } from '../src/router.js'
 import { createBackupService } from '../src/backup.js'
 import { createFileIngestService } from '../src/file-ingest.js'
 import { applyExportImport } from '../src/export-import.js'
@@ -104,6 +105,33 @@ function mustWritable(store) {
   await longHold
   const afterLongHold = await withFileLock(lockPath, () => 'ok', { timeoutMs: 500, staleMs: 1000 })
   check('BE-1 长任务释放后锁可正常获取', afterLongHold === 'ok' && !fs.existsSync(lockPath))
+
+  // 释放时 unlink 失败（本机删除保护拦截）：标记 released 并告警，后续请求可快速接管，不会永久超时
+  {
+    const origUnlinkSync = fs.unlinkSync
+    const origWarn = console.warn
+    const warns = []
+    let blocked = 0
+    fs.unlinkSync = function (p, ...args) {
+      if (String(p) === lockPath) { blocked++; const e = new Error('delete blocked'); e.code = 'SAFE_DELETE_BLOCKED'; throw e }
+      return origUnlinkSync.call(fs, p, ...args)
+    }
+    console.warn = (...args) => { warns.push(args.map(String).join(' ')) }
+    try {
+      const firstReleased = await withFileLock(lockPath, () => 'first', { timeoutMs: 500, pollMs: 10 })
+      const marked = (() => { try { return JSON.parse(fs.readFileSync(lockPath, 'utf8')) } catch { return null } })()
+      check('BE-1 释放时删除锁文件失败会标记 released 并告警而非静默吞掉',
+        firstReleased === 'first' && blocked > 0 && marked && marked.released === true && warns.some(w => w.includes('已标记为已释放')),
+        { blocked, marked, warns })
+      const start2 = Date.now()
+      const second = await withFileLock(lockPath, () => 'second', { timeoutMs: 500, pollMs: 10 })
+      check('BE-1 released 锁可被后续请求快速接管（不永久 WRITE_BUSY）', second === 'second' && Date.now() - start2 < 400, { second, ms: Date.now() - start2 })
+    } finally {
+      console.warn = origWarn
+      fs.unlinkSync = origUnlinkSync
+      fs.rmSync(lockPath, { force: true })
+    }
+  }
 
   // 命名锁不占用全局项目写队列
   let releaseNamed
@@ -490,6 +518,51 @@ function mustWritable(store) {
     okCount === 1 && staleCount === 1 && !!loadProjectIndex(dir, 'p1'),
     { r1: { ok: r1.ok, cancelled: r1.cancelled, reason: r1.reason }, r2: { ok: r2.ok, cancelled: r2.cancelled, reason: r2.reason } })
   await new Promise(r => server.close(r))
+}
+
+/* ── 章节草稿读取异常：非 ENOENT 向上抛出，不当作空草稿 ── */
+{
+  const dir = freshDir('outline-read')
+  const store = newStore(dir)
+  addProject(store, 'p1', '章节读取')
+  store.saveOutline('p1', [{ id: 'c1', title: '第一章', draft: '重要正文', children: [] }])
+  const folder = store.projectFolder('p1')
+  const chapterFile = path.join(dir, 'projects', folder, 'chapters', 'c1.md')
+  const origReadFileSync = fs.readFileSync
+  let reads = 0
+  fs.readFileSync = function (p, ...rest) {
+    if (String(p) === chapterFile) { reads++; const e = new Error('EIO: i/o error'); e.code = 'EIO'; throw e }
+    return origReadFileSync.call(fs, p, ...rest)
+  }
+  let outlineErr = null
+  let chapterErr = null
+  try {
+    try { store.getOutline('p1') } catch (e) { outlineErr = e }
+    try { store.getChapterState('p1', 'c1') } catch (e) { chapterErr = e }
+  } finally { fs.readFileSync = origReadFileSync }
+  check('章节草稿读取异常（EIO）向上抛出，不当作空草稿',
+    reads >= 2 && outlineErr && outlineErr.code === 'CHAPTER_READ_FAILED' && /无法读取/.test(outlineErr.message)
+      && chapterErr && chapterErr.code === 'CHAPTER_READ_FAILED',
+    { reads, outline: outlineErr && outlineErr.message, chapter: chapterErr && chapterErr.message })
+  fs.unlinkSync(chapterFile)
+  const missing = store.getOutline('p1')
+  check('章节草稿文件缺失（ENOENT）仍按空草稿处理', missing[0] && missing[0].draft === '', missing)
+}
+
+/* ── 路由错误状态映射：普通 Error 携带的 4xx / 503 不被降级成 500 ── */
+{
+  const fakeRes = () => ({ writableEnded: false, headersSent: false, statusCode: 0, body: '', writeHead(status) { this.statusCode = status }, end(body) { this.body = String(body == null ? '' : body); this.writableEnded = true } })
+  const call = async handler => {
+    const res = fakeRes()
+    await dispatch({ handlers: { projectWritingStats: handler }, runtime: {} }, { method: 'GET', url: '/api/writing-desk/projects/p1/stats', headers: {} }, res)
+    return { status: res.statusCode, body: JSON.parse(res.body) }
+  }
+  const lockBusy = await call(() => { const e = new Error('数据目录正被其他写入占用，请稍后重试'); e.code = 'WRITE_BUSY'; e.status = 503; throw e })
+  check('路由错误映射：普通 Error 的 503 与 code 原样返回', lockBusy.status === 503 && lockBusy.body.code === 'WRITE_BUSY' && lockBusy.body.error.includes('正被其他写入占用'), lockBusy)
+  const missing = await call(() => { const e = new Error('项目目录不存在或已被移出'); e.code = 'PROJECT_DIR_MISSING'; e.status = 404; throw e })
+  check('路由错误映射：普通 Error 的 404 保留状态与提示', missing.status === 404 && missing.body.code === 'PROJECT_DIR_MISSING' && missing.body.error.includes('目录不存在'), missing)
+  const weird = await call(() => { const e = new Error('内部路径 /Users/secret'); e.status = 200; throw e })
+  check('路由错误映射：非法 status 仍按 500 并掩码内部详情', weird.status === 500 && !weird.body.error.includes('/Users/secret'), weird)
 }
 
 console.log(`\ndata-reliability ok（${passed} 项）`)

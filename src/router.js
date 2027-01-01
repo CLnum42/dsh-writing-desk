@@ -180,6 +180,9 @@ const ROUTES = [
   ['DELETE', /^\/trash$/, 'emptyTrash'],
 ]
 
+/** 数据目录切换 / 迁移只读期间仍允许访问的接口（只读查询与位置恢复操作）。 */
+const BLOCK_ALLOW = new Set(['health', 'dataLocation', 'revertDataLocation', 'retryDataLocation', 'changeDataLocation', 'cleanupLocationTarget'])
+
 function matchRoute(method, sub) {
   for (const [m, re, key, call = 'json'] of ROUTES) {
     if (m !== method) continue
@@ -206,7 +209,6 @@ export async function dispatch(app, req, res, timingLog) {
     return
   }
   const block = typeof runtime.getBlock === 'function' ? runtime.getBlock() : null
-  const BLOCK_ALLOW = new Set(['health', 'dataLocation', 'revertDataLocation', 'retryDataLocation', 'changeDataLocation', 'cleanupLocationTarget'])
   if (block && !BLOCK_ALLOW.has(hit.key)) {
     const code = block.mode === 'migrating' ? 'DATA_DIR_MIGRATING' : 'DATA_DIR_RESTART_REQUIRED'
     sendJson(res, 503, { error: block.message || '数据目录正在切换，请稍候或重启 DSH', code })
@@ -243,7 +245,12 @@ export async function dispatch(app, req, res, timingLog) {
       sendJson(res, 200, result)
     }
   } catch (error) {
-    const status = error instanceof HttpError ? error.status : 500
+    // 有些领域错误（WRITE_BUSY / STORE_DISPOSED / PROJECT_DIR_MISSING 等）用普通 Error 携带 status；
+    // 统一按状态码取值，避免 503 / 404 被误降级成 500 丢失 code 与可读提示。
+    const rawStatus = error && Number(error.status)
+    const status = error instanceof HttpError
+      ? error.status
+      : (Number.isInteger(rawStatus) && rawStatus >= 400 && rawStatus < 600 ? rawStatus : 500)
     const rawMessage = error?.message || String(error)
     // 5xx 默认只回固定文案：内部异常 message 可能含绝对路径、远程地址等，完整细节只进宿主日志。
     // DATA_CORRUPT 的消息是面向用户的数据损坏提示（只含文件名），保留以便排查。

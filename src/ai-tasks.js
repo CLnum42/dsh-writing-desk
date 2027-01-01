@@ -151,15 +151,37 @@ function pruneByChars(tasks) {
   return out
 }
 
-/** 追加一条记录（最新在前）。store 需要提供 getAiTasks / saveAiTasks（见 store.js）。 */
+function writeAiTask(store, projectId, task) {
+  const doc = normalizeAiTasks(store.getAiTasks(projectId))
+  const tasks = [task, ...doc.tasks.filter(t => t.id !== task.id)].slice(0, AI_TASK_LIMIT)
+  store.saveAiTasks(projectId, { schema: AI_TASKS_SCHEMA, tasks: pruneByChars(tasks) })
+}
+
+/** 把规范化后的记录排入项目写队列（有 withProject 时串行加锁写入），返回在写入结束（成功或失败）后结算的 Promise。 */
+function scheduleAiTask(store, projectId, task) {
+  if (!store || !projectId || !task || typeof store.getAiTasks !== 'function' || typeof store.saveAiTasks !== 'function') return Promise.resolve(null)
+  if (typeof store.withProject === 'function') {
+    // 读-改-写必须进项目写队列 + 跨进程文件锁，避免并发模型调用或多窗口互相覆盖丢记录；
+    // 记录失败不能影响 AI 主流程，所以吞掉回调与队列错误。
+    try {
+      return Promise.resolve(store.withProject(projectId, () => {
+        try { writeAiTask(store, projectId, task) } catch { /* ignore */ }
+      })).catch(() => {}).then(() => task)
+    } catch {
+      return Promise.resolve(task)
+    }
+  }
+  try { writeAiTask(store, projectId, task) } catch { /* ignore */ }
+  return Promise.resolve(task)
+}
+
+/** 追加一条记录（最新在前）。store 需要提供 getAiTasks / saveAiTasks（见 store.js）；有 withProject 时排入项目写队列串行写入。 */
 export function pushAiTask(store, projectId, raw) {
   try {
     if (!store || !projectId || typeof store.getAiTasks !== 'function' || typeof store.saveAiTasks !== 'function') return null
     const task = normalizeAiTask(raw)
     if (!task) return null
-    const doc = normalizeAiTasks(store.getAiTasks(projectId))
-    const tasks = [task, ...doc.tasks.filter(t => t.id !== task.id)].slice(0, AI_TASK_LIMIT)
-    store.saveAiTasks(projectId, { schema: AI_TASKS_SCHEMA, tasks: pruneByChars(tasks) })
+    scheduleAiTask(store, projectId, task)
     return task
   } catch {
     return null
@@ -264,7 +286,7 @@ export function endAiCall(handle, { text, error, aborted } = {}) {
     const isAbort = aborted === true || !!error.name && /abort/i.test(String(error.name)) || /abort|中止|取消/i.test(errText)
     status = isAbort ? 'aborted' : 'error'
   }
-  return pushAiTask(ctx.store, ctx.projectId, {
+  const task = normalizeAiTask({
     id: genId('at'),
     at: handle.at,
     route: ctx.route,
@@ -283,4 +305,6 @@ export function endAiCall(handle, { text, error, aborted } = {}) {
     scope: retainContent ? (ctx.scope || {}) : {},
     ...(ctx.writing ? { writing: ctx.writing } : {}),
   })
+  if (!task) return Promise.resolve(null)
+  return scheduleAiTask(ctx.store, ctx.projectId, task)
 }

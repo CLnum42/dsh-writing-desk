@@ -152,10 +152,10 @@ export async function streamText(ctx, { provider, model, system, prompt, signal,
       }
     }
     if (failure) throw new Error(failure)
-    endAiCall(call, { text })
+    await endAiCall(call, { text })
     return text
   } catch (error) {
-    endAiCall(call, { text, error, aborted: !!signal?.aborted })
+    try { await endAiCall(call, { text, error, aborted: !!signal?.aborted }) } catch { /* 记录失败不影响主流程错误 */ }
     if (timedOut && !(error instanceof HttpError)) {
       throw new HttpError(504, `模型调用超时（超过 ${Math.round(limitMs / 1000)} 秒未完成）`)
     }

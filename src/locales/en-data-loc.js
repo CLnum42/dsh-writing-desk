@@ -39,7 +39,7 @@ export const EN_DATA_LOC_MESSAGES = {
   'dataLoc.failedSetDataLocation': 'Failed to set data location',
   'dataLoc.fixedCannotBeChangedUI': ' (fixed; cannot be changed in UI)',
   'dataLoc.folderIsStillUnavailableCheck': 'Folder is still unavailable; check that the drive is connected and the folder exists',
-  'dataLoc.folderOnlyContainsLeftoversFrom': 'Folder "{target}" only contains leftovers from an unfinished migration (marked with .migrating). Cleaning up deletes only those leftovers and leaves original-location data untouched.',
+  'dataLoc.folderOnlyContainsLeftoversFrom': 'Folder "{target}" has the leftover marker from an unfinished migration (.migrating). Cleaning up removes only files copied from the original location, keeps other files, and leaves original-location data untouched.',
   'dataLoc.foundDuplicateProjectCopiesSame': 'Found {n} duplicate project copies (same project ID): {v2}. The older copy was moved to projects/.conflicts/ and was not deleted; please review it manually.',
   'dataLoc.hostDoesNotSupportSystem': 'This host does not support the system folder picker; enter a path manually',
   'dataLoc.ifTargetFolderIsEmpty': 'If the target folder is empty (or does not exist yet), current data is copied over in full and switched only after verification passes, leaving the old location intact. If the target already has writing desk data, it only switches over and overwrites neither side. Project folders on disk use readable titles instead of opaque p_xxx names.',

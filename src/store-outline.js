@@ -75,6 +75,14 @@ export function createOutlineStore({ fileOf, readJson, writeJson, writeJsonText 
     }
   }
 
+  /** 非「文件不存在」的读取错误向上抛出，避免把瞬时 IO / 权限错误当成空草稿而在后续保存时覆盖正文。 */
+  function chapterReadError(cid, error) {
+    const err = new Error(`章节草稿文件无法读取（${chapterFile(cid)}）：${error && error.message ? error.message : error}`)
+    err.code = 'CHAPTER_READ_FAILED'
+    err.cause = error
+    return err
+  }
+
   /** 章节被删除或草稿被清空时，把旧草稿文件移进项目内的 .trash/chapters。 */
   function trashChapterFile(id, cid) { trashChapterSidecar(id, cid, '.md') }
 
@@ -92,7 +100,7 @@ export function createOutlineStore({ fileOf, readJson, writeJson, writeJsonText 
       const { draft, doc, children, ...rest } = n
       if (doc && typeof doc === 'object') { try { writeChapterDoc(id, n.id, doc) } catch { /* ignore */ } }
       let text = null
-      try { text = readChapterText(id, n.id) } catch { text = null }
+      try { text = readChapterText(id, n.id) } catch (error) { throw chapterReadError(n.id, error) }
       if (text === null) {
         text = inline
         if (text) writeChapterText(id, n.id, text)
@@ -108,7 +116,7 @@ export function createOutlineStore({ fileOf, readJson, writeJson, writeJsonText 
     return structure
   }
 
-  /** 把章节文件的内容填回 draft；文件缺失或读不了时告警并按空草稿处理。wordCount 是磁盘派生字段，不外泄。 */
+  /** 把章节文件的内容填回 draft；文件缺失时告警并按空草稿处理（读取异常则抛错，不当作空草稿）。wordCount 是磁盘派生字段，不外泄。 */
   function hydrateOutline(id, structure) {
     const hydrate = nodes => (Array.isArray(nodes) ? nodes : []).map(n => {
       if (!n || typeof n !== 'object') return n
@@ -117,7 +125,7 @@ export function createOutlineStore({ fileOf, readJson, writeJson, writeJsonText 
       try {
         text = readChapterText(id, n.id)
       } catch (error) {
-        console.warn(`[writing-desk] 章节草稿文件无法读取（${chapterFile(n.id)}），已按空草稿处理：${error && error.message ? error.message : error}`)
+        throw chapterReadError(n.id, error)
       }
       if (text === null && draftHash) console.warn(`[writing-desk] 章节草稿文件缺失（${chapterFile(n.id)}），已按空草稿处理`)
       const hasDoc = fs.existsSync(chapterDocPath(id, n.id))
@@ -189,8 +197,8 @@ export function createOutlineStore({ fileOf, readJson, writeJson, writeJsonText 
     try {
       const text = readChapterText(id, cid)
       draft = text !== null ? text : (typeof node.draft === 'string' ? node.draft : '')
-    } catch {
-      draft = typeof node.draft === 'string' ? node.draft : ''
+    } catch (error) {
+      throw chapterReadError(cid, error)
     }
     return { node, draft }
   }

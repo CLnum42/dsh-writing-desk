@@ -9,6 +9,7 @@ import { writeJsonAtomic } from './json-file.js'
 const DEFAULT_FOLDER_NAME = '未命名项目'
 const MAX_FOLDER_BYTES = 200
 export const MIGRATING_MARKER = '.migrating'
+export const MIGRATION_APP_ID = 'dsh-writing-desk'
 
 export function defaultDataDir() {
   return path.join(os.homedir(), '.dsh', 'writing-desk')
@@ -128,24 +129,55 @@ export function dirIsEmpty(dir) {
   try { return fs.readdirSync(dir).length === 0 } catch { return false }
 }
 
-export function hasMigratingMarker(dir) {
-  try { return fs.statSync(path.join(dir, MIGRATING_MARKER)).isFile() } catch { return false }
+export function readMigratingMarker(dir) {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(path.join(dir, MIGRATING_MARKER), 'utf8'))
+    if (!parsed || typeof parsed !== 'object' || parsed.app !== MIGRATION_APP_ID) return null
+    return parsed
+  } catch {
+    return null
+  }
 }
 
-/** 清除带 .migrating 标记的目标上的迁移残留：本次创建的目录整删，原本已存在的空目录只删本次写入内容。 */
-export function cleanupMarkerTarget(targetDir) {
-  const markerPath = path.join(targetDir, MIGRATING_MARKER)
-  let marker = null
-  try { marker = JSON.parse(fs.readFileSync(markerPath, 'utf8')) } catch { marker = null }
+/**
+ * 清除带 .migrating 标记的目标上的迁移残留：只删除能从来源目录核对的、本次复制出来的路径，
+ * 保留用户另行放入目标目录的文件，也不影响原位置数据。
+ * createdTargetRoot 且清理后为空时删除根目录；标记最后删除，删除失败时保留标记以便下次继续清理。
+ */
+export function cleanupMarkerTarget(targetDir, { sourceRoot } = {}) {
+  const marker = readMigratingMarker(targetDir)
   if (!marker) return false
-  if (marker.createdTargetRoot === true) {
-    fs.rmSync(targetDir, { recursive: true, force: true })
-  } else {
-    for (const name of fs.readdirSync(targetDir)) {
-      if (name === MIGRATING_MARKER) continue
-      fs.rmSync(path.join(targetDir, name), { recursive: true, force: true })
+  const dst = path.resolve(targetDir)
+  const src = path.resolve(String(sourceRoot || marker.source || ''))
+  if (!src || src === dst) return false
+  let srcStat = null
+  try { srcStat = fs.statSync(src) } catch { srcStat = null }
+  if (!srcStat || !srcStat.isDirectory()) return false
+  const removeCopied = (rel = '') => {
+    const abs = rel ? path.join(dst, rel) : dst
+    let entries = []
+    try { entries = fs.readdirSync(abs, { withFileTypes: true }) } catch { return }
+    for (const ent of entries) {
+      if (!rel && (ent.name === MIGRATING_MARKER || ent.name === 'derived')) continue
+      const childRel = rel ? `${rel}/${ent.name}` : ent.name
+      let srcLst = null
+      try { srcLst = fs.lstatSync(path.join(src, childRel)) } catch { srcLst = null }
+      // copyTree 跳过符号链接与来源不存在的条目：这些不是本次迁移复制的内容，保留
+      if (!srcLst || srcLst.isSymbolicLink()) continue
+      const childAbs = path.join(abs, ent.name)
+      if (ent.isDirectory()) {
+        if (!srcLst.isDirectory()) continue
+        removeCopied(childRel)
+        try { fs.rmdirSync(childAbs) } catch { /* 含保留文件或清理失败条目时保留目录 */ }
+      } else if (ent.isFile() && srcLst.isFile()) {
+        try { fs.rmSync(childAbs, { force: true }) } catch { /* 单个失败不阻断其余清理 */ }
+      }
     }
-    fs.rmSync(markerPath, { force: true })
+  }
+  removeCopied()
+  try { fs.rmSync(path.join(dst, MIGRATING_MARKER), { force: true }) } catch { return false }
+  if (marker.createdTargetRoot === true) {
+    try { fs.rmdirSync(dst) } catch { /* 目录非空（用户文件或清理失败残留）则保留 */ }
   }
   return true
 }

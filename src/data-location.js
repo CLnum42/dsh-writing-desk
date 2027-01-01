@@ -8,8 +8,8 @@ import path from 'node:path'
 import { HttpError } from './http.js'
 import { writeJsonAtomic } from './json-file.js'
 import {
-  MIGRATING_MARKER, defaultDataDir, locationPointerPath, readPointerFile, writePointerFile,
-  expandUserPath, isInside, inspectDataDir, dirLooksWritingDesk, dirIsEmpty, hasMigratingMarker,
+  MIGRATING_MARKER, MIGRATION_APP_ID, defaultDataDir, locationPointerPath, readPointerFile, writePointerFile,
+  expandUserPath, isInside, inspectDataDir, dirLooksWritingDesk, dirIsEmpty, readMigratingMarker,
   cleanupMarkerTarget, collectTreeStats, copyTree, freeBytesAt, verifyCopiedTree, syncRootRisk,
 } from './data-location-fs.js'
 
@@ -150,7 +150,7 @@ export function createDataLocationService({ pluginConfigDataDir = '', deps = {} 
     try { st = fs.statSync(target) } catch { st = null }
     if (st) {
       if (!st.isDirectory()) throw new HttpError(400, '所选路径不是文件夹')
-      if (hasMigratingMarker(target)) throw new HttpError(409, '所选文件夹是上次迁移中断的残留；请先在设置中清理或换一个位置', 'TARGET_INCOMPLETE')
+      if (readMigratingMarker(target)) throw new HttpError(409, '所选文件夹是上次迁移中断的残留；请先在设置中清理或换一个位置', 'TARGET_INCOMPLETE')
       if (dirLooksWritingDesk(target)) mode = 'switch'
       else if (dirIsEmpty(target)) mode = 'new'
       else {
@@ -188,7 +188,7 @@ export function createDataLocationService({ pluginConfigDataDir = '', deps = {} 
     try { st = fs.statSync(target) } catch { st = null }
     if (st) {
       if (!st.isDirectory()) throw new HttpError(400, '目标路径不是文件夹')
-      if (hasMigratingMarker(target)) throw new HttpError(409, '目标文件夹是上次迁移中断的残留；请先清理残留或换一个位置', 'TARGET_INCOMPLETE')
+      if (readMigratingMarker(target)) throw new HttpError(409, '目标文件夹是上次迁移中断的残留；请先清理残留或换一个位置', 'TARGET_INCOMPLETE')
       if (dirLooksWritingDesk(target)) return { abs: target, mode: 'switch', exists: true, empty: false }
       if (!dirIsEmpty(target)) {
         const suggested = path.join(target, 'DSH写作台数据')
@@ -236,7 +236,7 @@ export function createDataLocationService({ pluginConfigDataDir = '', deps = {} 
       deps.getGit?.()?.dispose?.()
       if (typeof deps.getGit?.()?.waitIdle === 'function') await deps.getGit().waitIdle()
     } catch { /* 定时器停止失败不阻断迁移 */ }
-    const marker = { app: 'dsh-writing-desk', source: cur, startedAt: new Date().toISOString(), pid: process.pid, createdTargetRoot: createdRoot }
+    const marker = { app: MIGRATION_APP_ID, source: cur, startedAt: new Date().toISOString(), pid: process.pid, createdTargetRoot: createdRoot }
     try {
       const result = await store.withExclusive(async () => {
         const targetExisted = fs.existsSync(plan.abs)
@@ -254,8 +254,8 @@ export function createDataLocationService({ pluginConfigDataDir = '', deps = {} 
           writePointerFile(r.pointerPath, plan.abs, cur)
           return verify.stats
         } catch (error) {
-          try { cleanupMarkerTarget(plan.abs) } catch { /* ignore cleanup failure */ }
-          if (!targetExisted) { try { fs.rmSync(plan.abs, { recursive: true, force: true }) } catch { /* ignore */ } }
+          try { cleanupMarkerTarget(plan.abs, { sourceRoot: cur }) } catch { /* ignore cleanup failure */ }
+          if (!targetExisted) { try { if (fs.readdirSync(plan.abs).length === 0) fs.rmdirSync(plan.abs) } catch { /* ignore */ } }
           throw error
         }
       })
@@ -275,8 +275,22 @@ export function createDataLocationService({ pluginConfigDataDir = '', deps = {} 
   function cleanupIncompleteTarget(body = {}) {
     const target = expandUserPath(body.dataDir)
     if (!fs.existsSync(target) || !fs.statSync(target).isDirectory()) throw new HttpError(404, '目标文件夹不存在')
-    if (!hasMigratingMarker(target)) throw new HttpError(400, '目标文件夹没有迁移残留标记，不会清理')
-    cleanupMarkerTarget(target)
+    const targetAbs = path.resolve(target)
+    const marker = readMigratingMarker(target)
+    if (!marker) throw new HttpError(400, '目标文件夹没有迁移残留标记，不会清理', 'NO_MIGRATION_MARKER')
+    const r = resolve()
+    const pointer = readPointerFile(r.pointerPath)
+    const store = currentStore()
+    const knownSources = [store ? store.dataDir : '', r.dataDir, pointer.dataDir, pointer.previousDataDir]
+      .filter(Boolean).map(p => path.resolve(p))
+    if (knownSources.includes(targetAbs)) throw new HttpError(400, '不能清理当前数据目录或位置记录中的数据目录', 'CLEANUP_TARGET_ACTIVE')
+    const source = path.resolve(String(marker.source || ''))
+    let sourceUsable = false
+    try { sourceUsable = fs.statSync(source).isDirectory() } catch { sourceUsable = false }
+    if (!source || !knownSources.includes(source) || !sourceUsable) {
+      throw new HttpError(400, '无法核对迁移残留的来源目录，请手动检查目标文件夹后再清理', 'MIGRATION_SOURCE_MISMATCH')
+    }
+    if (!cleanupMarkerTarget(target, { sourceRoot: source })) throw new HttpError(400, '目标文件夹没有迁移残留标记，不会清理', 'NO_MIGRATION_MARKER')
     return { ok: true, dataDir: target }
   }
 

@@ -6,7 +6,7 @@
  */
 import fs from 'node:fs'
 import path from 'node:path'
-import { buildZip, parseZip, safeEntryName, sha256, encryptZipBuffer, decryptEnvelopeBuffer, isEncryptedBackupBuffer } from '../src/backup-codec.js'
+import { buildZip, parseZip, safeEntryName, sha256, encryptZipBuffer, decryptEnvelopeBuffer, isEncryptedBackupBuffer, collectProjectFiles, BACKUP_FILES_MAX_BYTES } from '../src/backup-codec.js'
 import { createStore } from '../src/store.js'
 import { createBackupService } from '../src/backup.js'
 import { HttpError } from '../src/http.js'
@@ -147,5 +147,35 @@ const goodFile = pkgFile('good.wdbackup.zip', buildZip([
 // 7) 收尾：清理临时目录与旁置设置
 fs.rmSync(root, { recursive: true, force: true })
 fs.rmSync(`${dataDir}.backup-settings.json`, { force: true })
+
+// 含原件备份体积上限：超过上限在读取任何文件前拒绝，不含原件时不受限
+{
+  const fakeStore = {
+    listProjectTree: () => [
+      { rel: 'project.json', isFile: true, size: 12, mtime: new Date('2026-01-01T00:00:00Z') },
+      { rel: 'files/big.bin', isFile: true, size: BACKUP_FILES_MAX_BYTES + 1024, mtime: new Date('2026-01-01T00:00:00Z') },
+    ],
+    readProjectFile: (pid, rel) => {
+      if (rel === 'files/big.bin') throw new Error('should not read oversized file')
+      return Buffer.from('{"id":"p1"}')
+    },
+  }
+  let bigErr = null
+  try { collectProjectFiles(fakeStore, 'p1', { includeFiles: true }) } catch (e) { bigErr = e }
+  check('含原件备份超过总量上限时返回 413 与明确提示（未读取原件）',
+    bigErr && bigErr.status === 413 && bigErr.code === 'BACKUP_TOO_LARGE' && /超过上限/.test(bigErr.message) && bigErr.message.includes(String(Math.floor(BACKUP_FILES_MAX_BYTES / 1048576))),
+    bigErr && { status: bigErr.status, code: bigErr.code, msg: bigErr.message })
+  const textOnly = collectProjectFiles(fakeStore, 'p1', { includeFiles: false })
+  check('不含原件备份不受原件体积上限影响，且不收集 files/', textOnly.length === 1 && textOnly[0].name === 'project.json')
+  const smallStore = {
+    listProjectTree: () => [
+      { rel: 'project.json', isFile: true, size: 12, mtime: new Date('2026-01-01T00:00:00Z') },
+      { rel: 'files/a.bin', isFile: true, size: 10, mtime: new Date('2026-01-01T00:00:00Z') },
+    ],
+    readProjectFile: (pid, rel) => Buffer.from(rel),
+  }
+  const normal = collectProjectFiles(smallStore, 'p1', { includeFiles: true })
+  check('上限内的含原件备份正常收集全部文件', normal.length === 2 && normal.some(f => f.name === 'files/a.bin'))
+}
 
 console.log(`\nbackup-codec ok（${passed} 项）`)

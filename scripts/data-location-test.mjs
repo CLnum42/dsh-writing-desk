@@ -238,9 +238,22 @@ function newApp(pluginConfigDataDir = '') { return createApp({ effect() {} }, nu
   const other = path.join(env.base, '别人的写作台')
   createStore(other).createProject({ id: 'p_b', name: '乙项目', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), outlineRevision: 0 })
   const partial = path.join(env.base, '中断残留')
-  fs.mkdirSync(partial, { recursive: true })
-  fs.writeFileSync(path.join(partial, MIGRATING_MARKER), JSON.stringify({ createdTargetRoot: true }))
-  fs.writeFileSync(path.join(partial, 'junk.txt'), 'incomplete')
+  fs.mkdirSync(path.join(partial, 'projects', '甲项目'), { recursive: true })
+  fs.copyFileSync(path.join(oldDir, 'projects', '甲项目', 'project.json'), path.join(partial, 'projects', '甲项目', 'project.json'))
+  fs.writeFileSync(path.join(partial, MIGRATING_MARKER), JSON.stringify({ app: 'dsh-writing-desk', source: oldDir, createdTargetRoot: true, startedAt: new Date().toISOString() }))
+  const partialKeep = path.join(env.base, '中断残留含用户文件')
+  fs.mkdirSync(path.join(partialKeep, 'projects', '甲项目'), { recursive: true })
+  fs.copyFileSync(path.join(oldDir, 'projects', '甲项目', 'project.json'), path.join(partialKeep, 'projects', '甲项目', 'project.json'))
+  fs.writeFileSync(path.join(partialKeep, '我的笔记.txt'), '用户自己放的文件')
+  fs.writeFileSync(path.join(partialKeep, MIGRATING_MARKER), JSON.stringify({ app: 'dsh-writing-desk', source: oldDir, createdTargetRoot: true, startedAt: new Date().toISOString() }))
+  const forged = path.join(env.base, '伪造残留')
+  fs.mkdirSync(forged, { recursive: true })
+  fs.writeFileSync(path.join(forged, MIGRATING_MARKER), JSON.stringify({ app: 'other-app', source: oldDir, createdTargetRoot: true }))
+  fs.writeFileSync(path.join(forged, 'keep.txt'), 'keep')
+  const mismatch = path.join(env.base, '来源不明残留')
+  fs.mkdirSync(path.join(mismatch, 'sub'), { recursive: true })
+  fs.writeFileSync(path.join(mismatch, 'sub', 'x.txt'), 'x')
+  fs.writeFileSync(path.join(mismatch, MIGRATING_MARKER), JSON.stringify({ app: 'dsh-writing-desk', source: path.join(env.base, '不存在的来源'), createdTargetRoot: true }))
   const app = newApp()
   await withServer(app, async ({ J }) => {
     const sw = await J('POST', '/data/location/change', { dataDir: other })
@@ -254,8 +267,32 @@ function newApp(pluginConfigDataDir = '') { return createApp({ effect() {} }, nu
     let err = null
     try { await J('POST', '/data/location/change', { dataDir: partial }) } catch (e) { err = e }
     check('带 .migrating 的目录判为不完整残留，禁止切换/迁移', err && err.status === 409 && err.code === 'TARGET_INCOMPLETE', err && { status: err.status, code: err.code })
+    // 非本应用写入的 .migrating 不当作残留，清理接口拒绝且不动文件
+    let forgedErr = null
+    try { await J('POST', '/data/location/cleanup', { dataDir: forged }) } catch (e) { forgedErr = e }
+    check('不带本应用 app 标记的 .migrating 拒绝清理且保留文件', forgedErr && forgedErr.status === 400 && fs.existsSync(path.join(forged, 'keep.txt')) && fs.existsSync(path.join(forged, MIGRATING_MARKER)), forgedErr && forgedErr.message)
+    // 来源目录与位置记录不符：拒绝清理且不动文件
+    let mismatchErr = null
+    try { await J('POST', '/data/location/cleanup', { dataDir: mismatch }) } catch (e) { mismatchErr = e }
+    check('迁移残留来源目录与记录不符时拒绝清理且不动文件', mismatchErr && mismatchErr.status === 400 && mismatchErr.code === 'MIGRATION_SOURCE_MISMATCH' && fs.existsSync(path.join(mismatch, 'sub', 'x.txt')), mismatchErr && { code: mismatchErr.code, msg: mismatchErr.message })
+    // 当前数据目录带标记也拒绝清理（不能删正在使用的数据目录）
+    fs.writeFileSync(path.join(other, MIGRATING_MARKER), JSON.stringify({ app: 'dsh-writing-desk', source: oldDir, createdTargetRoot: true }))
+    let activeErr = null
+    try { await J('POST', '/data/location/cleanup', { dataDir: other }) } catch (e) { activeErr = e }
+    fs.rmSync(path.join(other, MIGRATING_MARKER), { force: true })
+    check('当前数据目录即使带标记也拒绝清理', activeErr && activeErr.status === 400 && activeErr.code === 'CLEANUP_TARGET_ACTIVE' && fs.existsSync(path.join(other, 'projects', '乙项目', 'project.json')), activeErr && activeErr.code)
+    // 清理只删除从来源复制出来的残留；用户另放的文件保留，标记删除
+    const clKeep = await J('POST', '/data/location/cleanup', { dataDir: partialKeep })
+    check('清理迁移残留保留用户另放的文件，只删复制残留与标记',
+      clKeep.ok === true && fs.existsSync(path.join(partialKeep, '我的笔记.txt'))
+        && !fs.existsSync(path.join(partialKeep, 'projects', '甲项目', 'project.json'))
+        && !fs.existsSync(path.join(partialKeep, MIGRATING_MARKER)), clKeep)
     const cl = await J('POST', '/data/location/cleanup', { dataDir: partial })
-    check('清理迁移残留只删该次残留内容', cl.ok === true && !fs.existsSync(partial), cl)
+    check('清理迁移残留只删该次残留内容（创建的根目录清空后删除）', cl.ok === true && !fs.existsSync(partial), cl)
+    // 清理后再清理一次：标记已删，返回 400
+    let clAgain = null
+    try { await J('POST', '/data/location/cleanup', { dataDir: partialKeep }) } catch (e) { clAgain = e }
+    check('残留清理完成后再次清理被拒绝', clAgain && clAgain.status === 400 && clAgain.code === 'NO_MIGRATION_MARKER', clAgain && clAgain.code)
   })
   app2.dispose()
 }

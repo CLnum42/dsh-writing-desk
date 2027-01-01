@@ -39,7 +39,7 @@ export const ZH_DATA_LOC_MESSAGES = {
   'dataLoc.failedSetDataLocation': '设置数据位置失败',
   'dataLoc.fixedCannotBeChangedUI': '（固定，不可在界面更改）',
   'dataLoc.folderIsStillUnavailableCheck': '目录仍不可用，请确认磁盘已连接或目录存在',
-  'dataLoc.folderOnlyContainsLeftoversFrom': '文件夹「{target}」里只有上次未完成的迁移残留（带 .migrating 标记）。清理会删除这份残留，不会动原位置数据。',
+  'dataLoc.folderOnlyContainsLeftoversFrom': '文件夹「{target}」带有上次未完成的迁移残留标记（.migrating）。清理只会删除从原位置复制过去的残留文件，保留其他文件，也不会动原位置数据。',
   'dataLoc.foundDuplicateProjectCopiesSame': '发现 {n} 份重复项目副本（项目 ID 相同）：{v2}。较旧的一份已移入 projects/.conflicts/，未删除，可人工核对。',
   'dataLoc.hostDoesNotSupportSystem': '当前宿主不支持系统文件夹选择，请手动填写路径',
   'dataLoc.ifTargetFolderIsEmpty': '若目标文件夹是空的（或还不存在）：会把当前数据完整复制过去，校验通过后再切换，旧位置原样保留。若目标已有写作台数据：只切换过去，不覆盖任何一方。磁盘上的项目文件夹会使用可读题名，不再像以前那样是一串 p_xxx。',

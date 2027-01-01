@@ -19,6 +19,7 @@ function fakeStore() {
   return {
     getAiTasks: () => raw,
     saveAiTasks: (id, doc) => { raw = JSON.parse(JSON.stringify(doc)); return doc },
+    withProject: (id, fn) => { fn(); return Promise.resolve() },
     peek: () => raw,
   }
 }
@@ -136,6 +137,45 @@ const baseTask = (patch = {}) => ({
   const failedRedacted = store.peek().tasks[0]
   check('runInAiTask(retainContent=false)：失败仍记状态，错误 / 半截回答不落盘',
     failedRedacted.status === 'error' && failedRedacted.error === '' && failedRedacted.response === '' && failedRedacted.contentRedacted === true)
+}
+
+{
+  // 写入必须排入项目写队列（withProject），不直接同步读-改-写；排队期间不落盘，执行后落盘且失败不影响主流程。
+  let raw = null
+  let writes = 0
+  const calls = []
+  const store = {
+    getAiTasks: () => raw,
+    saveAiTasks: (id, doc) => { writes++; raw = JSON.parse(JSON.stringify(doc)); return doc },
+    withProject: (id, fn) => { calls.push(id); return Promise.resolve().then(() => fn()) },
+    peek: () => raw,
+  }
+  const task = pushAiTask(store, 'p1', baseTask({ id: 'at_queue1' }))
+  check('pushAiTask：写入排入项目写队列而不是直接落盘', !!task && calls.length === 1 && calls[0] === 'p1' && writes === 0 && raw === null, { calls, writes })
+  await new Promise(r => setTimeout(r, 0))
+  check('pushAiTask：队列任务执行后落盘', writes === 1 && raw && raw.tasks.length === 1 && raw.tasks[0].id === 'at_queue1', raw)
+
+  // 队列 / 锁拒绝写入时不能抛出，也不影响 AI 主流程
+  const rejecting = {
+    getAiTasks: () => { throw new Error('should not read') },
+    saveAiTasks: () => { throw new Error('should not write') },
+    withProject: () => Promise.reject(new Error('WRITE_BUSY')),
+  }
+  let rejectedTask = null
+  let threw = false
+  try { rejectedTask = pushAiTask(rejecting, 'p1', baseTask({ id: 'at_reject' })) } catch { threw = true }
+  await new Promise(r => setTimeout(r, 0))
+  check('pushAiTask：写队列拒绝时不抛错（不影响 AI 主流程）', !threw && rejectedTask && rejectedTask.id === 'at_reject')
+
+  // 队列内读取失败同样静默吞掉
+  const readFails = {
+    getAiTasks: () => { throw new Error('DATA_CORRUPT') },
+    saveAiTasks: () => { throw new Error('should not save') },
+    withProject: (id, fn) => { try { fn() } catch { /* 与 store 队列一致：回调错误由外层处理 */ } return Promise.resolve() },
+  }
+  let threw2 = false
+  try { pushAiTask(readFails, 'p1', baseTask({ id: 'at_readfail' })) } catch { threw2 = true }
+  check('pushAiTask：队列内读取失败不向调用方抛错', !threw2)
 }
 
 console.log(`\nai-tasks ok（${passed} 项）`)

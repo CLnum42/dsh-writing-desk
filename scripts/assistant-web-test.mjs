@@ -53,6 +53,8 @@ const xml = `<?xml version="1.0"?><rss version="2.0"><channel><title>查询：�
   check('searchWeb：网络异常被包装为可读错误', threw4.includes('外部检索请求失败') && threw4.includes('ECONNREFUSED'))
 }
 
+const publicHost = async () => [{ address: '93.184.216.34', family: 4 }]
+
 {
   // 内网 / 保留地址判断：IPv4 私网、CGNAT、IPv4-mapped IPv6、link-local 均拦截；公网放行。
   check('内网判断：私网 / 回环 / CGNAT / IPv4-mapped IPv6 / .local 均拦截',
@@ -62,6 +64,10 @@ const xml = `<?xml version="1.0"?><rss version="2.0"><channel><title>查询：�
       && isPrivateHost('::ffff:c0a8:101') && isPrivateHost('fe80::1') && isPrivateHost('fd00::1')
       && isPrivateHost('printer.local') && isPrivateHost('localhost.')
       && !isPrivateHost('8.8.8.8') && !isPrivateHost('example.org'))
+  check('内网判断：IPv4 兼容型 / NAT64 / 6to4 等 IPv6 内嵌私网地址也拦截，公网 IPv6 放行',
+    isPrivateHost('::127.0.0.1') && isPrivateHost('::7f00:1') && isPrivateHost('::a00:1')
+      && isPrivateHost('64:ff9b::7f00:1') && isPrivateHost('2002:7f00:1::1') && isPrivateHost('[::127.0.0.1]')
+      && !isPrivateHost('2606:4700::1111') && !isPrivateHost('2001:4860:4860::8888'))
 }
 
 {
@@ -72,8 +78,39 @@ const xml = `<?xml version="1.0"?><rss version="2.0"><channel><title>查询：�
     return { ok: false, status: 302, headers: { get: key => String(key).toLowerCase() === 'location' ? 'http://127.0.0.1/admin' : '' } }
   }
   let err = ''
-  try { await fetchWebPage('https://example.org/start', { fetchImpl: fakeFetch }) } catch (e) { err = e.message }
+  try { await fetchWebPage('https://example.org/start', { fetchImpl: fakeFetch, resolveHost: publicHost }) } catch (e) { err = e.message }
   check('fetchWebPage：公网 302 到内网地址被拦截，且没有向内网发请求', err.includes('不允许访问内网地址') && calls.length === 1 && calls[0] === 'https://example.org/start', { err, calls })
+}
+
+{
+  // 域名解析绕过：解析结果含内网地址（或全部/任一）时必须在发请求前拒绝；解析失败也不放行。
+  const calls = []
+  const fakeFetch = async url => { calls.push(String(url)); return { ok: true, status: 200, headers: { get: () => '' }, text: async () => 'x' } }
+  let e1 = ''
+  try { await fetchWebPage('https://intranet.example/page', { fetchImpl: fakeFetch, resolveHost: async () => [{ address: '127.0.0.1', family: 4 }] }) } catch (e) { e1 = e.message }
+  check('fetchWebPage：域名解析到回环地址在发请求前被拦截', e1.includes('不允许访问内网地址') && calls.length === 0, { e1, calls })
+  let e2 = ''
+  try { await fetchWebPage('https://mixed.example/', { fetchImpl: fakeFetch, resolveHost: async () => [{ address: '93.184.216.34' }, { address: '10.0.0.8' }] }) } catch (e) { e2 = e.message }
+  check('fetchWebPage：域名解析结果含任一内网地址即拦截', e2.includes('不允许访问内网地址') && calls.length === 0, { e2, calls })
+  let e3 = ''
+  try { await fetchWebPage('https://nx.example/', { fetchImpl: fakeFetch, resolveHost: async () => { throw new Error('ENOTFOUND') } }) } catch (e) { e3 = e.message }
+  check('fetchWebPage：域名解析失败时中止请求', e3.includes('无法解析网页域名') && calls.length === 0, { e3, calls })
+  let e4 = ''
+  try { await fetchWebPage('http://[::127.0.0.1]/', { fetchImpl: fakeFetch }) } catch (e) { e4 = e.message }
+  check('fetchWebPage：IPv4 兼容型 IPv6 回环地址直接拦截', e4.includes('不允许访问内网地址') && calls.length === 0, { e4, calls })
+}
+
+{
+  // 公网 302 到「解析为内网」的域名：第一跳正常发起，第二跳前被 DNS 校验拦截。
+  const calls = []
+  const resolveHost = async host => host === 'evil.example' ? [{ address: '192.168.1.10', family: 4 }] : [{ address: '93.184.216.34', family: 4 }]
+  const fakeFetch = async url => {
+    calls.push(String(url))
+    return { ok: false, status: 302, headers: { get: key => String(key).toLowerCase() === 'location' ? 'https://evil.example/secret' : '' } }
+  }
+  let err = ''
+  try { await fetchWebPage('https://good.example/start', { fetchImpl: fakeFetch, resolveHost }) } catch (e) { err = e.message }
+  check('fetchWebPage：302 跳转到解析为内网的域名在第二跳前拦截', err.includes('不允许访问内网地址') && calls.length === 1, { err, calls })
 }
 
 {
@@ -84,7 +121,7 @@ const xml = `<?xml version="1.0"?><rss version="2.0"><channel><title>查询：�
     if (calls.length === 1) return { ok: false, status: 301, headers: { get: key => String(key).toLowerCase() === 'location' ? '/final' : '' } }
     return { ok: true, status: 200, url: 'https://example.org/final', headers: { get: key => String(key).toLowerCase() === 'content-type' ? 'text/html; charset=utf-8' : '' }, text: async () => '<title>最终页</title><p>正文 A</p>' }
   }
-  const page = await fetchWebPage('https://example.org/start', { fetchImpl: fakeFetch })
+  const page = await fetchWebPage('https://example.org/start', { fetchImpl: fakeFetch, resolveHost: publicHost })
   check('fetchWebPage：公网跳转逐跳手动跟随（redirect=manual），返回最终地址与提取正文',
     calls.length === 2 && calls.every(c => c.redirect === 'manual') && calls[1].url === 'https://example.org/final'
       && page.url === 'https://example.org/final' && page.title === '最终页' && page.text.includes('正文 A'), { calls, page })
@@ -96,7 +133,7 @@ const xml = `<?xml version="1.0"?><rss version="2.0"><channel><title>查询：�
   ac.abort()
   let fetched = 0
   let err = ''
-  try { await fetchWebPage('https://example.org/a', { fetchImpl: async () => { fetched++; return { ok: true } }, signal: ac.signal }) } catch (e) { err = e.message }
+  try { await fetchWebPage('https://example.org/a', { fetchImpl: async () => { fetched++; return { ok: true } }, resolveHost: publicHost, signal: ac.signal }) } catch (e) { err = e.message }
   let err2 = ''
   try { await searchWeb('翻译', { fetchImpl: async () => { fetched++; return { ok: true } }, signal: ac.signal }) } catch (e) { err2 = e.message }
   check('fetchWebPage / searchWeb：已中止的信号在发请求前直接返回「已停止」', err === '已停止' && err2 === '已停止' && fetched === 0, { err, err2, fetched })
