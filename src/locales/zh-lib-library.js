@@ -62,7 +62,6 @@ export const ZH_LIB_LIBRARY_MESSAGES = {
   'lib.library.importZoteroLocalFilesBecomes': '导入：从 Zotero 或本地文件导入（转为笔记）',
   'lib.library.inbox': '收件箱',
   'lib.library.inboxUnprocessed': '收件箱：还没整理',
-  'lib.library.inboxUnprocessed2': '收件箱（未整理）',
   'lib.library.inboxUnprocessedNotesNewImported': '收件箱：未整理的笔记（新建 / 导入默认在这里）',
   'lib.library.inclSubcollections': '（含子集合）',
   'lib.library.itemSReferenceCouldNot': '条所属文献抓取失败',

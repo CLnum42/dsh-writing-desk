@@ -3412,6 +3412,9 @@ body.wd-col-resizing .wd-aw-st-left, body.wd-col-resizing .wd-aw-st-right, body.
   .wd-node-grip, .wd-node-more, .wd-tree .wd-node-gist-btn, .wd-note-tag-rename { opacity: .55; pointer-events: auto; }
   .wd-mat-rowacts, .wd-chat-row-acts, .wd-aw-row-quick, .wd-aw-st-left .wd-aw-st-sess-more.wd-iconbtn { opacity: 1; pointer-events: auto; }
   .wd-shot-zoom { opacity: .85; pointer-events: auto; }
+  /* ① 笔记行：触屏没有悬停，行内整理 / 挂章节浮钮常显（日期让位） */
+  .wd-li-note .wd-note-rowacts { opacity: 1; pointer-events: auto; }
+  .wd-li-note .wd-note-when { opacity: 0; }
 }
 
 /* 焦点可见性（WCAG 2.4.11）：键盘聚焦统一用实色墨蓝描边，半透明 --wd-accent-ring 只作外晕 / 选中底，不再充当唯一焦点指示；

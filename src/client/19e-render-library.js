@@ -485,6 +485,31 @@
       }
     }
 
+    /** ① 笔记清单「筛选排序」弹窗：只放排序（范围 / 来源 / 标签 / 颜色在左栏筛选区与栏头分段页签），点选即时重排并刷新浮层。 */
+    function renderNoteListFilterPop(box, refresh, foot) {
+      const sortNow = S.ui.noteSort || 'updated'
+      const opts = [['updated', 'lib.library.recentlyUpdated'], ['title', 'lib.zotero.changeTitle'], ['page', 'lib.zotero.changePage']]
+      box.appendChild(paneFilterSec(tr('lib.material.sort'), opts.map(([val, key]) => paneFilterChip({
+        label: tr(key), on: sortNow === val, dataset: { noteListSort: val },
+        onClick: () => {
+          if ((S.ui.noteSort || 'updated') === val) return
+          S.ui.noteSort = val
+          if (S.transient.libListRefresh) S.transient.libListRefresh()
+          refresh()
+        },
+      }))))
+      const active = sortNow !== 'updated' ? 1 : 0
+      paneFilterFoot(foot, {
+        text: active ? tr('lib.material.selected', { n: active }) : '',
+        resetDisabled: !active, resetDataset: { noteListFilterClear: '1' },
+        onReset: () => {
+          S.ui.noteSort = 'updated'
+          if (S.transient.libListRefresh) S.transient.libListRefresh()
+          refresh()
+        },
+      })
+    }
+
     /** 中栏顶部的未保存草稿行：新建笔记（含刚选的模板）落库前也能看到它，避免以为没新建成功或静默丢弃。 */
     function noteDraftRow() {
       const st = S.transient.libDetailState

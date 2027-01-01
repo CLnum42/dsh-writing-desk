@@ -2953,7 +2953,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   check('左栏不再有「待分拣」「候选池」，组标题也不夹带「（可多选）」', !navText.includes('待分拣') && !navText.includes('候选池') && !navText.includes('可多选'), navText)
   const navBtnBy = label => nav.querySelectorAll('.wd-note-nav-item').find(b => textOf(b).startsWith(label))
   const segBtn = scope => bodyEl.querySelector('.wd-note-state-seg [data-note-scope="' + scope + '"]')
-  check('整理状态三段开关在清单栏头下方：全部 3 / 收件箱 1 / 已整理 2', !!segBtn('all') && textOf(segBtn('all')) === '全部3' && textOf(segBtn('inbox')) === '收件箱1' && textOf(segBtn('processed')) === '已整理2', ['all', 'inbox', 'processed'].map(s => segBtn(s) && textOf(segBtn(s))))
+  check('整理状态文字页签在清单栏头下方：全部（不重复计数）/ 收件箱 1 / 已整理 2（仅非全部且 >0 时显示数字）', !!segBtn('all') && textOf(segBtn('all')) === '全部' && textOf(segBtn('inbox')) === '收件箱1' && textOf(segBtn('processed')) === '已整理2', ['all', 'inbox', 'processed'].map(s => segBtn(s) && textOf(segBtn(s))))
   check('主题标签复用 note.tags：未标主题 1 / #方法 2 / #理论 1', navText.includes('未标主题') && textOf(navBtnBy('#方法')) === '#方法2' && textOf(navBtnBy('#理论')) === '#理论1', navText)
   check('章节归属折叠为选择器，不再把整棵大纲常驻左栏', navText.includes('未挂章节') && navText.includes('选择章节…') && !navText.includes('第一章'), navText)
   check('来源筛选只列有内容的来源（本夹具 3 条均为本地笔记，其余 0 条不占位），批注不进来源筛选', navText.includes('本地笔记') && !navText.includes('Zotero 笔记') && !navText.includes('图片笔记') && navText.includes('来源') && !navText.includes('Zotero 批注'), navText)
@@ -3249,21 +3249,25 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     await sleep(10)
   }
 
-  // ① 卡片：状态点区分收件箱 / 已整理；hover 的 ✓ 就近标为已整理（不打开详情）
+  // ① 卡片：行内不挂收件箱状态点（状态交给栏头文字页签）；hover 的 ✓ 就近标为已整理（不打开详情）
   S.ui.noteScope = 'all'
   client.refreshRegion('lib')
   await sleep(10)
   const rowN2 = host.querySelector('.wd-listitem[data-note-id="n2"]')
-  const dotN2 = rowN2 ? rowN2.querySelector('.wd-note-state-dot') : null
-  const dotN3 = host.querySelector('.wd-listitem[data-note-id="n3"] .wd-note-state-dot')
   const doneN2 = rowN2 ? [...rowN2.querySelectorAll('.wd-iconbtn')].find(b => String(b.getAttribute('aria-label') || '') === '标为已整理') : null
-  check('① 卡片整理状态点：收件箱 = 空心点，已整理 = 无点（P5 语义）', !!dotN2 && dotN2.classList.contains('is-inbox') && !dotN3, { n2: dotN2 && dotN2.className, n3: dotN3 && dotN3.className })
+  check('① 笔记行不再挂收件箱状态点；整理 ✓ 与挂章节 ＋ 包在悬浮动作层 .wd-note-rowacts 里，行内不再有常驻外部打开钮',
+    !!rowN2 && !rowN2.querySelector('.wd-note-state-dot') && !host.querySelector('.wd-note-state-dot')
+      && !!rowN2.querySelector('.wd-note-rowacts .wd-li-done') && !!rowN2.querySelector('.wd-note-rowacts .wd-li-link')
+      && !rowN2.querySelector('.wd-note-open'),
+    rowN2 && { dot: !!rowN2.querySelector('.wd-note-state-dot'), acts: !!rowN2.querySelector('.wd-note-rowacts') })
   check('① 卡片带 ✓ 整理按钮（wd-li-done，hover 显现）', !!doneN2 && doneN2.classList.contains('wd-li-done'), rowN2 && textOf(rowN2))
-  /* P5 索引卡：每行只留主行 + 一行轻元信息；类型徽标 / 本章 / 已用于 N 章 / 标签 / 时刻都交给右栏 */
-  check('P5 笔记行是索引卡：无类型徽标 / 本章 / 已用于 / 标签，只留色点 + 来源 + 状态细字 + 非今天日期',
+  /* P5 两层索引卡：主行（色点 + 单行标题 + 非今天日期）+ 副行（来源 / 单行预览 / 异常标记，没有就不出）；类型徽标 / 本章 / 已用于 N 章 / 标签 / 时刻都交给右栏 */
+  check('P5 笔记行两层信息：主行放标题与日期（不再有独立 .wd-note-meta 行），来源 / 预览收进单行 .wd-note-sub',
     !!rowN2 && !rowN2.querySelector('.wd-type-badge, .wd-note-badge, .wd-note-usage, .wd-tag, .wd-chip')
       && !/本章|已用于|高亮|图片段落|文件段落|自动摘要/.test(textOf(rowN2))
-      && !!rowN2.querySelector('.wd-li-head .t') && !!rowN2.querySelector('.wd-note-meta')
+      && !!rowN2.querySelector('.wd-li-head .t') && !rowN2.querySelector('.wd-note-meta')
+      && [...rowN2.querySelectorAll('.wd-note-when')].every(w => !!w.closest('.wd-li-head'))
+      && !!rowN2.querySelector('.wd-note-sub')
       && !!rowN2.querySelector('input') && rowN2.querySelector('input').getAttribute('aria-label') === '选择这条笔记',
     { text: rowN2 && textOf(rowN2) })
   check('P5 已整理笔记行（n3）的整理按钮是 ↺「移回收件箱」',
@@ -3287,7 +3291,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
       const oldAt = n2live.updatedAt
       const _d2 = new Date(); n2live.updatedAt = new Date(_d2.getFullYear(), (_d2.getMonth() === 5 && _d2.getDate() === 17) ? 6 : 5, 17, 12).toISOString()
       client.refreshRegion('lib')
-      const oldWhen = host.querySelector('.wd-listitem[data-note-id="n2"] .wd-note-when')
+      const oldWhen = host.querySelector('.wd-listitem[data-note-id="n2"] .wd-li-head .wd-note-when')
       const oldOk = !!oldWhen && /^\d{2}-\d{2}$/.test(oldWhen.textContent)
       n2live.updatedAt = new Date().toISOString()
       client.refreshRegion('lib')
@@ -3297,6 +3301,62 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
       client.refreshRegion('lib')
       return oldOk && todayOk
     })())
+  check('① 笔记清单视觉精简：标题单行省略、悬浮动作绝对定位不占宽且与日期原地互换、当前行浅蓝底 + 左 2px 强调条、分组计数去胶囊、文字页签与幽灵次按钮',
+    (() => {
+      const cssA = readClientFile('01a-styles.js')
+      const cssC = readClientFile('01c-styles-notes-board.js')
+      return /\.wd-li-note \.wd-li-head \.t \{[^}]*white-space: nowrap[^}]*text-overflow: ellipsis/.test(cssA)
+        && /\.wd-li-note \.wd-note-rowacts \{[^}]*position: absolute[^}]*opacity: 0[^}]*pointer-events: none/.test(cssA)
+        && /\.wd-li-note:hover \.wd-note-rowacts, \.wd-li-note:focus-within \.wd-note-rowacts \{[^}]*opacity: 1[^}]*pointer-events: auto/.test(cssA)
+        && /\.wd-li-note:hover \.wd-note-when, \.wd-li-note:focus-within \.wd-note-when \{ opacity: 0; \}/.test(cssA)
+        && /\.wd-note-list-col \.wd-listitem\.wd-li-note\.active[^{]*\{[^}]*background: var\(--wd-sel-bg\); box-shadow: none;/.test(cssA)
+        && /\.wd-note-list-col \.wd-listitem\.wd-li-note\.active::before \{[^}]*width: 2px;[^}]*background: var\(--wd-accent\);/.test(cssA)
+        && /\.wd-lib-groupn \{[^}]*font-size: var\(--wd-fs-micro\)/.test(cssA)
+        && /\.wd-note-state-seg \.wd-seg-btn\.on[^{]*\{[^}]*box-shadow: inset 0 -2px 0 var\(--wd-accent\)/.test(cssC)
+        && /\.wd-note-actions \.wd-btn:not\(\.wd-btn-primary\) \{ border-color: transparent; background: transparent;/.test(cssC)
+        && /contain-intrinsic-size: auto 58px/.test(cssA)
+    })())
+  check('① 分组头计数改纯文字 .wd-lib-groupn（不再套 .wd-mat-count 胶囊），与行右缘同为 s-3 内边距',
+    !!host.querySelector('.wd-lib-grouphead .wd-lib-groupn') && !host.querySelector('.wd-lib-grouphead .wd-mat-count'))
+  check('① 工具行改用统一搜索行 + 「筛选排序」按钮（不再放 inline 原生 select）',
+    !!host.querySelector('.wd-note-tools-row.wd-rp-searchrow input') && !!host.querySelector('.wd-note-tools-row [data-note-list-filter-btn]')
+      && !host.querySelector('.wd-note-tools-row select'))
+  {
+    const sortBtnEl = host.querySelector('[data-note-list-filter-btn]')
+    const oldSortUi = S.ui.noteSort
+    S.ui.noteSort = 'updated'
+    client.refreshRegion('lib')
+    await sleep(10)
+    const sortBtn0 = host.querySelector('[data-note-list-filter-btn]')
+    fire(sortBtn0, 'click', { target: sortBtn0, currentTarget: sortBtn0 })
+    await sleep(10)
+    const pop0 = doc.body.querySelector('.wd-filter-pop')
+    const titleChip = pop0 && pop0.querySelector('[data-note-list-sort="title"]')
+    check('① 「筛选排序」浮层只含排序一组选项（最近更新 / 标题 / 页码），当前项带 on 态',
+      !!pop0 && !!titleChip && !!pop0.querySelector('[data-note-list-sort="updated"]') && !!pop0.querySelector('[data-note-list-sort="page"]')
+        && pop0.querySelector('[data-note-list-sort="updated"]').classList.contains('on'))
+    if (titleChip) fire(titleChip, 'click', { target: titleChip, currentTarget: titleChip })
+    await sleep(20)
+    const sortBtn1 = host.querySelector('[data-note-list-filter-btn]')
+    const badge1 = sortBtn1 && sortBtn1.querySelector('.wd-rp-actbtn-n')
+    check('① 点「标题」即时生效：S.ui.noteSort=title、按钮亮起并带角标 1、浮层刷新为标题 on 态',
+      S.ui.noteSort === 'title' && !!badge1 && badge1.style.display !== 'none' && badge1.textContent === '1'
+        && sortBtn1.classList.contains('is-on')
+        && !!doc.body.querySelector('.wd-filter-pop [data-note-list-sort="title"].on'))
+    const resetBtn = doc.body.querySelector('.wd-filter-pop [data-note-list-filter-clear]')
+    if (resetBtn) fire(resetBtn, 'click', { target: resetBtn, currentTarget: resetBtn })
+    await sleep(20)
+    const sortBtn2 = host.querySelector('[data-note-list-filter-btn]')
+    const badge2 = sortBtn2 && sortBtn2.querySelector('.wd-rp-actbtn-n')
+    check('① 浮层「恢复默认」把排序复位为最近更新，按钮角标隐藏',
+      (S.ui.noteSort || 'updated') === 'updated' && !!badge2 && badge2.style.display === 'none' && !sortBtn2.classList.contains('is-on'))
+    fire(doc, 'keydown', { key: 'Escape' })
+    await sleep(10)
+    check('① Esc 关闭排序浮层', !doc.body.querySelector('.wd-filter-pop'))
+    S.ui.noteSort = oldSortUi
+    client.refreshRegion('lib')
+    await sleep(10)
+  }
   if (doneN2) {
     const detailBefore = JSON.stringify(S.ui.libDetail || null)
     const beforePut = calls.length
@@ -3304,8 +3364,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     await sleep(150)
     const put = calls.slice(beforePut).filter(c => c.method === 'PUT' && c.path === '/projects/p1/notes/n2')
     check('点 ✓ 直接标为已整理：写 processedAt、刷新清单、不打开详情', !!S.data.notes.find(x => x.id === 'n2').processedAt && put.length === 1 && put.every(c => Object.keys(c.body).join(',') === 'processedAt') && JSON.stringify(S.ui.libDetail || null) === detailBefore, { put: put.length, detail: S.ui.libDetail })
-    const dotAfter = host.querySelector('.wd-listitem[data-note-id="n2"] .wd-note-state-dot')
-    check('P5 标为已整理后状态点消失（无点 = 已整理），按钮变为「移回收件箱」', !dotAfter, dotAfter && dotAfter.className)
+    check('P5 标为已整理后行内仍不出现状态点（状态由栏头文字页签表达），按钮变为「移回收件箱」', !host.querySelector('.wd-listitem[data-note-id="n2"] .wd-note-state-dot'))
     const doneAfter = host.querySelector('.wd-listitem[data-note-id="n2"] .wd-li-done')
     check('P5 标为已整理后行尾按钮切换为 ↺「移回收件箱」', !!doneAfter && doneAfter.getAttribute('aria-label') === '移回收件箱' && doneAfter.getAttribute('aria-pressed') === 'true', doneAfter && doneAfter.getAttribute('aria-label'))
   }
@@ -12844,23 +12903,27 @@ function cardsBeforeProjects(home) {
   client.render(); await sleep(20)
   const cardR9 = host.querySelector('.wd-listitem[data-note-id="n1"]')
   const openBtnR9 = cardR9 && cardR9.querySelector('.wd-note-open')
-  check('R9：笔记卡片行尾有「用默认应用打开」小钮（.wd-note-open，外开图标，与批注行尾 Zotero 小钮同位置）',
-    !!openBtnR9 && openBtnR9.getAttribute('aria-label') === '用默认应用打开这条笔记'
-      && String(openBtnR9.title || '').includes('默认应用') && String(openBtnR9.title || '').includes('更大视窗'),
-    openBtnR9 && { title: openBtnR9.title, aria: openBtnR9.getAttribute('aria-label') })
+  check('R9：① 笔记清单行不再挂「用默认应用打开」小钮（收进右栏详情页脚），行内只留悬浮的整理 ✓ / 挂章节 ＋',
+    !!cardR9 && !openBtnR9 && !!cardR9.querySelector('.wd-note-rowacts .wd-li-done') && !!cardR9.querySelector('.wd-note-rowacts .wd-li-link'),
+    cardR9 && textOf(cardR9))
+  fire(cardR9.querySelector('.wd-li-main'), 'click')
+  await sleep(60)
+  const footExtR9 = host.querySelector('.wd-note-foot [data-note-foot-ext="default"]')
+  check('R9：笔记详情页脚保留「默认应用打开」文字按钮', !!footExtR9 && String(footExtR9.textContent).includes('默认应用'), footExtR9 && textOf(footExtR9))
   const callsR9a = calls.length
-  fire(openBtnR9, 'click', { target: openBtnR9, currentTarget: openBtnR9 })
-  await sleep(20)
+  if (footExtR9) fire(footExtR9, 'click', { target: footExtR9, currentTarget: footExtR9 })
+  await sleep(60)
   const openCallR9a = calls.slice(callsR9a).find(c => c.method === 'POST' && c.path === '/projects/p1/open')
-  check('R9：点卡片小钮直接调 /open { kind: note, id, app: default }，不切换右栏详情',
+  check('R9：点详情页脚「默认应用打开」直接调 /open { kind: note, id, app: default }，停留在右栏详情',
     !!openCallR9a && openCallR9a.body.kind === 'note' && openCallR9a.body.id === 'n1' && openCallR9a.body.app === 'default'
-      && !S.ui.libDetail,
+      && !!S.ui.libDetail,
     openCallR9a && openCallR9a.body)
   check('R9：请求头/源码接通服务端 localOnly 分支（prepareLocalNote 支持 localOnly）',
     readClientFile('10-actions-open.js').includes("payload.app = 'default'")
       && fs.readFileSync(path.join(root, 'src/open.js'), 'utf8').includes('if (!opts.localOnly)')
       && fs.readFileSync(path.join(root, 'src/api/notes.js'), 'utf8').includes("body && body.app === 'default'"))
   // ② 大纲右栏笔记池卡片同样有该按钮，点它也不会打开右栏详情
+  S.ui.libDetail = null
   S.ui.noteView = 'board'; client.render(); await sleep(20)
   const poolCardR9 = host.querySelector('.wd-org-row[data-note-id="n1"]')
   const poolOpenR9 = poolCardR9 && poolCardR9.querySelector('.wd-note-open')

@@ -62,7 +62,6 @@ export const EN_LIB_LIBRARY_MESSAGES = {
   'lib.library.importZoteroLocalFilesBecomes': 'Import: from Zotero or local files (becomes notes)',
   'lib.library.inbox': 'Inbox',
   'lib.library.inboxUnprocessed': 'Inbox: unprocessed',
-  'lib.library.inboxUnprocessed2': 'Inbox (unprocessed)',
   'lib.library.inboxUnprocessedNotesNewImported': 'Inbox: unprocessed notes (new / imported notes land here by default)',
   'lib.library.inclSubcollections': '(incl. subcollections)',
   'lib.library.itemSReferenceCouldNot': ' item\'s reference could not be fetched',

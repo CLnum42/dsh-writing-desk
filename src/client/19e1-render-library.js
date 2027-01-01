@@ -172,24 +172,33 @@
       if (S.ui.noteView === 'board') { S.transient.libNavRefresh = null; return buildNoteOrganize() }
       boardResetHosts()
       const navEl = h('aside', { class: 'wd-note-nav wd-scroll', 'aria-label': tr('lib.library.noteCategories') })
-      const search = h('input', { class: 'wd-input', placeholder: tr('lib.library.filterNotesTitleContentTags'), style: { flex: 1, minWidth: '110px' }, value: S.ui.noteFilter, 'data-focus-key': 'filter-notes' })
-      const sortSel = libSelect([['updated', tr('lib.library.recentlyUpdated')], ['title', tr('lib.zotero.changeTitle')], ['page', tr('lib.zotero.changePage')]], S.ui.noteSort, tr('lib.material.sort'), v => { S.ui.noteSort = v; renderList() })
+      const filterBtn = paneFilterButton({
+        dataset: { noteListFilterBtn: '1' },
+        onClick: () => openLibFilterPop(filterBtn.btn, (box, refresh, foot) => renderNoteListFilterPop(box, refresh, foot), { title: tr('lib.material.filterSort'), ariaLabel: tr('lib.material.filterSort') }),
+      })
+      const searchBar = paneSearchBar({
+        value: S.ui.noteFilter, focusKey: 'filter-notes',
+        placeholder: tr('lib.library.filterNotesTitleContentTags'), ariaLabel: tr('lib.library.filterNotesTitleContentTags'),
+        extraRowClass: 'wd-note-tools-row',
+        setValue: v => { S.ui.noteFilter = v },
+        onChange: () => { scheduleNoteSearch(S.ui.noteFilter); renderList() },
+        trailing: [filterBtn.btn],
+      })
       const barHost = h('div', { class: 'wd-batch-host' })
       const stateHost = h('div', { class: 'wd-note-state-host' })
       const chipsHost = h('div', { class: 'wd-note-chips' })
       const listEl = h('div', { class: 'wd-left-list wd-scroll', 'data-scroll-key': 'list-notes' })
       const scopeTitle = h('span', { class: 'wd-note-scope-title' })
       const scopeCount = h('span', { class: 'wd-note-scope-count' })
-      const clearBtn = h('button', { class: 'wd-linkbtn', title: tr('lib.library.clearAllFilters'), onClick: () => { resetNoteFilters(); S.ui.noteFilter = ''; search.value = ''; paintNav(); renderList(); closeNoteNavDrawer() } }, tr('lib.library.clearFilters'))
+      const clearBtn = h('button', { class: 'wd-linkbtn', title: tr('lib.library.clearAllFilters'), onClick: () => { resetNoteFilters(); searchBar.clear(false); paintNav(); renderList(); closeNoteNavDrawer() } }, tr('lib.library.clearFilters'))
       // 整理状态三段开关（全部 / 收件箱 / 已整理）：放在清单栏头，一眼可见、一键切换
       const paintStateSeg = () => {
         stateHost.innerHTML = ''
-        const pool = authorNotes()
         const c0 = inboxCounts()
         const sc = S.ui.noteScope
         stateHost.appendChild(h('div', { class: 'wd-seg wd-note-state-seg', role: 'group', 'aria-label': tr('lib.library.status') },
           ...[
-            ['all', tr('lib.material.all'), pool.length, tr('lib.material.allNotes')],
+            ['all', tr('lib.material.all'), 0, tr('lib.material.allNotes')],
             ['inbox', tr('lib.library.inbox'), c0.inbox, tr('lib.library.inboxUnprocessedNotesNewImported')],
             ['processed', tr('lib.library.processed'), c0.processed, tr('lib.library.notesMarkedAsProcessed')],
           ].map(([val, label, n, tip]) => h('button', {
@@ -200,7 +209,7 @@
               setNoteScope(val)
               paintNav(); renderList(); closeNoteNavDrawer()
             },
-          }, label, h('span', { class: 'wd-seg-n' }, String(n))))))
+          }, label, val !== 'all' && n > 0 ? h('span', { class: 'wd-seg-n' }, String(n)) : null))))
       }
       // 列表栏头右端的操作簇：列表模式动作（选择 / 条件出现的建议归类）+ 导入 + 唯一的类别主操作（新建笔记）；导入只在笔记清单常驻
       const archived = projectIsArchived()
@@ -246,6 +255,7 @@
         return sortedNotes((authorNotes()).filter(n => notePassesFilter(n, q)))
       }
       const paintChips = () => paintFilterChips(chipsHost, noteFilterChips(), () => { paintNav(); renderList(); closeNoteNavDrawer() }, { noteChip: true })
+      const paintTools = () => filterBtn.setActive(S.ui.noteSort && S.ui.noteSort !== 'updated' ? 1 : 0)
       const renderList = () => {
         const top = listEl.scrollTop
         const left = listEl.scrollLeft
@@ -264,6 +274,7 @@
         scopeCount.textContent = (facet ? (tr('lib.library.totalItemsCount', { n: visible.length })) : '')
         clearBtn.style.display = facet ? 'inline-flex' : 'none'
         paintChips()
+        paintTools()
         paintStateSeg()
         // 选择模式 UI 以状态为准（批量条「取消选择」也走 renderList 回来，需同步列类与按钮按下态）
         const col = listEl.closest ? listEl.closest('.wd-note-list-col') : null
@@ -299,7 +310,6 @@
       S.transient.libListRefresh = renderList
       S.transient.libNavRefresh = paintNav
       S.transient.libBarRefresh = updateBar
-      bindPaneSearchInput(search, { setValue: v => { S.ui.noteFilter = v }, onChange: () => { scheduleNoteSearch(S.ui.noteFilter); renderList() } })
       paintNav()
       renderList()
       const navBackdrop = h('div', {
@@ -317,7 +327,7 @@
             noteActions,
           ),
           stateHost,
-          h('div', { class: 'wd-left-tools wd-note-tools-row' }, search, sortSel),
+          searchBar.root,
           chipsHost,
           barHost,
           listEl,
@@ -387,7 +397,7 @@
           cb,
           mode === 'color' ? colorSwatch(key === 'none' ? '' : key, 10) : null,
           h('span', pressableProps({ class: 'wd-lib-grouptitle', title, onClick: toggle }), title),
-          h('span', { class: 'wd-mat-count' }, String(arr.length)),
+          h('span', { class: 'wd-lib-groupn' }, String(arr.length)),
         ),
         collapsed ? null : h('div', null, arr.map(n => noteRow(n, mode === 'source' ? { groupTitle: title } : null))),
       )
@@ -414,9 +424,9 @@
     }
 
     /**
-     * ① 笔记清单行（P5 索引卡式）：只回答三件事——这是什么（主行）、从哪来（来源）、要不要动（收件箱 / 已挂章节）。
-     * 行首：收件箱空心点（已整理则不显示任何点）；行尾：hover 显出 ✓（标为已整理）/ ↺（移回收件箱）与挂接图标（已挂显示链环，未挂不占视觉）。
-     * 类型徽标、本章 / 已用于 N 章、标签、具体时刻全部交给右栏详情；仅异常时以细字提醒（摘要待更新 / 内容异常 / 已修改）。
+     * ① 笔记清单行：每行最多两层文字——主行（标题单行 + 行尾非今天日期）+ 副行（来源 / 单行预览 / 异常标记，没有就不出）。
+     * 收件箱状态交给栏头分段页签表达，行内不再挂圆点；整理「✓」与挂章节「＋」只在悬停 / 聚焦时浮到右上角（盖住日期），不常驻占宽。
+     * 色点移到主行标题前；「用默认应用打开」收进右栏详情页脚。类型徽标、本章 / 已用于 / 标签 / 具体时刻仍交给右栏详情。
      */
     function noteRow(n, opts = {}) {
       const selected = S.transient.noteSel.has(n.id)
@@ -470,28 +480,25 @@
         : h('span', { class: 'wd-note-flag is-ai', title: tr('lib.library.headlineShowsAIGeneratedSummary') }, 'AI'))
       if (isNoteTruncated(n)) flags.push(h('span', { class: 'wd-note-flag is-err', title: tr('lib.library.onlyShortExcerptWasAvailable') }, tr('lib.material.contentWarning')))
       if (n.edited) flags.push(h('span', { class: 'wd-note-flag is-warn', title: tr('lib.library.youEditedThisManuallyYour') }, tr('lib.library.edited')))
-      const metaKids = [
-        color ? colorSwatch(color, 8) : null,
+      const subKids = [
         sourceLabel ? h('span', { class: 'wd-note-source', title: sourceLabel }, sourceLabel) : null,
-        ...flags,
-        when ? h('span', { class: 'wd-note-when', title: fmtTime(n.updatedAt) }, when) : null,
+        preview ? h('span', { class: 'wd-note-preview', title: preview }, preview) : null,
+        flags.length ? h('span', { class: 'wd-note-flags' }, ...flags) : null,
       ].filter(Boolean)
       const row = h('div', {
-        class: 'wd-listitem wd-li-sel' + (selected ? ' selected' : '') + (active ? ' active' : '') + (inInbox ? '' : ' is-processed'), dataset: { noteId: n.id },
+        class: 'wd-listitem wd-li-sel wd-li-note' + (selected ? ' selected' : '') + (active ? ' active' : '') + (inInbox ? '' : ' is-processed'), dataset: { noteId: n.id },
         onMouseenter: () => { { try { prefetchNoteZoteroMedia(n, { high: true }) } catch { /* ignore */ } } },
       },
         cb,
         h('div', pressableProps({ class: 'wd-li-main', onFocus: () => { { try { prefetchNoteZoteroMedia(n, { high: true }) } catch { /* ignore */ } } }, onClick: () => { if (S.transient.noteSelectMode) setPicked(!cb.checked); else openLibDetail('note', n.id) } }),
           h('div', { class: 'wd-li-head' },
-            inInbox ? h('span', { class: 'wd-note-state-dot is-inbox', title: tr('lib.library.inboxUnprocessed'), 'aria-label': tr('lib.library.inboxUnprocessed2') }) : null,
+            color ? colorSwatch(color, 8) : null,
             h('div', { class: 't' }, lead),
+            when ? h('span', { class: 'wd-note-when', title: fmtTime(n.updatedAt) }, when) : null,
           ),
-          preview ? h('div', { class: 'x wd-note-preview' }, preview) : null,
-          metaKids.length ? h('div', { class: 's wd-note-meta' }, ...metaKids) : null,
+          subKids.length ? h('div', { class: 'wd-note-sub' }, ...subKids) : null,
         ),
-        doneBtn,
-        linkBtn,
-        noteOpenDefaultBtn(n, 'wd-li-open'),
+        h('div', { class: 'wd-note-rowacts' }, doneBtn, linkBtn),
       )
       rowEl = row
       S.transient.noteRowEls.set(n.id, { cb, row })

@@ -96,21 +96,26 @@
 .wd-note-scope-title { min-width: 0; font-size: var(--wd-fs-ui); font-weight: 600; color: var(--wd-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wd-note-scope-count { flex: none; font-size: var(--wd-fs-pane); color: var(--wd-text3); white-space: nowrap; }
 .wd-note-list-head .wd-linkbtn { flex: none; font-size: var(--wd-fs-pane); }
-.wd-note-tools-row { padding: var(--wd-s-2) var(--wd-s-1) var(--wd-s-1); flex-wrap: nowrap; }
-.wd-note-tools-row .wd-input { min-width: 0; }
+.wd-note-list-col .wd-note-tools-row.wd-rp-searchrow { padding: var(--wd-s-1) var(--wd-s-2) var(--wd-s-2); gap: var(--wd-s-2); align-items: center; }
 /* 清单栏头右端操作簇（四类共用）：选择 / 建议归类 / 新建笔记 / 筛选 / 同步 / 新建对话 —— 统一靠右、同一尺寸 */
 .wd-note-actions { flex: none; display: inline-flex; align-items: center; gap: var(--wd-s-1); margin-left: auto; }
 .wd-note-actions .wd-btn { padding-left: var(--wd-s-2); padding-right: var(--wd-s-2); white-space: nowrap; }
+/* 次要动作（选择 / 导入）弱化为幽灵按钮：只保留文字与图标，只突出右端蓝底的「＋ 新建笔记」 */
+.wd-note-actions .wd-btn:not(.wd-btn-primary) { border-color: transparent; background: transparent; color: var(--wd-text2); }
+.wd-note-actions .wd-btn:not(.wd-btn-primary):hover:not(:disabled) { background: var(--wd-hover); color: var(--wd-text); }
+.wd-note-actions .wd-note-select-btn[aria-pressed="true"], .wd-note-actions .wd-note-select-btn[aria-pressed="true"]:hover:not(:disabled) { background: var(--wd-accent-soft); border-color: transparent; color: var(--wd-accent); }
 .wd-note-actions .wd-btn.is-busy { opacity: .6; pointer-events: none; }
 .wd-anno-select-btn[aria-pressed="true"] { background: var(--wd-accent-soft); border-color: transparent; color: var(--wd-accent); }
 .wd-anno-select-btn[aria-pressed="true"]:hover:not(:disabled) { background: var(--wd-accent-soft); }
 .wd-ref-filter-n { flex: none; display: inline-flex; align-items: center; justify-content: center; min-width: 14px; height: 14px; padding: 0 var(--wd-s-1); border-radius: 999px; background: var(--wd-accent); color: var(--wd-bg); font-size: var(--wd-fs-micro); line-height: 1; font-variant-numeric: tabular-nums; }
-/* 笔记：整理状态三段开关（全部 / 收件箱 / 已整理）常驻清单栏头下方 */
+/* 笔记：整理状态文字页签（全部 / 收件箱 / 已整理）常驻清单栏头下方——无外框、无底色块，选中只留强调色文字 + 2px 底线。 */
 .wd-note-state-host { flex: none; padding: var(--wd-s-2) var(--wd-s-2) 0; }
-.wd-note-state-seg { display: flex; width: 100%; }
-.wd-note-state-seg .wd-seg-btn { flex: 1 1 0; min-width: 0; height: 28px; padding: 0 var(--wd-s-2); font-size: var(--wd-fs-pane); }
-.wd-seg-n { flex: none; font-size: var(--wd-fs-micro); color: var(--wd-text3); font-variant-numeric: tabular-nums; opacity: .8; }
-.wd-seg-btn.on .wd-seg-n { color: var(--wd-accent); opacity: 1; }
+.wd-note-state-seg { display: flex; width: 100%; padding: 0; gap: var(--wd-s-4); background: transparent; border: 0; border-bottom: 1px solid var(--wd-border-soft); border-radius: 0; }
+.wd-note-state-seg .wd-seg-btn { flex: 1 1 0; min-width: 0; height: 30px; padding: 0 var(--wd-s-1); gap: var(--wd-s-1); font-size: var(--wd-fs-pane); font-weight: 500; color: var(--wd-text2); background: transparent; border-radius: 0; box-shadow: none; }
+.wd-note-state-seg .wd-seg-btn:hover { background: transparent; color: var(--wd-text); }
+.wd-note-state-seg .wd-seg-btn.on, .wd-note-state-seg .wd-seg-btn.on:hover { background: transparent; color: var(--wd-accent); font-weight: 600; box-shadow: inset 0 -2px 0 var(--wd-accent); }
+.wd-note-state-seg .wd-seg-n { flex: none; font-size: var(--wd-fs-micro); color: var(--wd-text3); font-variant-numeric: tabular-nums; }
+.wd-note-state-seg .wd-seg-btn.on .wd-seg-n { color: var(--wd-accent); }
 /* 批注：颜色色点行（● 黄 12 · ● 蓝 5 …）在搜索行下方 */
 .wd-anno-colorbar-host { padding: var(--wd-s-1) var(--wd-s-2) var(--wd-s-1); }
 /* 文献：上次同步时间降为标题旁的细字行 */

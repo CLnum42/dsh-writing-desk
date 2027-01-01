@@ -705,11 +705,11 @@ function selectChapter(key) {
   const doneRowBtn = libHead.querySelector('.wd-li-done')
   const linkRowBtn = libHead.querySelector('.wd-li-link')
   const openDefBtn = libHead.querySelector('.wd-note-open')
-  check('归档只读：素材页「导入」「选择」与行内整理/挂章节/默认应用按钮禁用',
+  check('归档只读：素材页「导入」「选择」与行内整理/挂章节按钮禁用（清单行不再挂默认应用打开钮）',
     !!selBtn && selBtn.disabled === true && !!impBtn && impBtn.disabled === true
       && !!doneRowBtn && doneRowBtn.disabled === true && !!linkRowBtn && linkRowBtn.disabled === true
-      && !!openDefBtn && openDefBtn.disabled === true,
-    { sel: selBtn && selBtn.disabled, imp: impBtn && impBtn.disabled, done: doneRowBtn && doneRowBtn.disabled, link: linkRowBtn && linkRowBtn.disabled, open: openDefBtn && openDefBtn.disabled })
+      && !openDefBtn,
+    { sel: selBtn && selBtn.disabled, imp: impBtn && impBtn.disabled, done: doneRowBtn && doneRowBtn.disabled, link: linkRowBtn && linkRowBtn.disabled, open: !!openDefBtn })
   S.ui.noteView = keepView
   S.ui.leftOpen = keepLeft
   rebuild(); await sleep(20)
