@@ -731,9 +731,15 @@ function selectChapter(key) {
 
 /* ── 2) 换章节：中栏换成该节点的规划稿（选中项与写作页共用） ── */
 {
+  // 回归：点击左栏大纲行必须当场重绘（左栏高亮 + 中栏规划稿 + 右栏），不能依赖测试手动 rebuild()
+  const oldRowC2 = outlineRow('c2')
   selectChapter('c2')
-  rebuild(); await sleep(20)
-  check('点左栏第二章：中栏换成第二章的规划稿与笔记链接', JSON.stringify(planNotesIn('c2')) === JSON.stringify(['n2', 'n4']) && planSections().length === 1 && planSections()[0].getAttribute('data-chapter-id') === 'c2', planNotesIn('c2'))
+  await sleep(30)
+  check('点左栏第二章：选中态 / 中栏规划稿 / 右栏立即重绘（不手动 rebuild）',
+    S.ui.selectedChapterId === 'c2' && S.ui.orgPicked === true &&
+    outlineRow('c2') !== oldRowC2 && outlineRow('c2').classList.contains('active') && !outlineRow('c1').classList.contains('active') &&
+    JSON.stringify(planNotesIn('c2')) === JSON.stringify(['n2', 'n4']) && planSections().length === 1 && planSections()[0].getAttribute('data-chapter-id') === 'c2',
+    { sel: S.ui.selectedChapterId, picked: S.ui.orgPicked, sameRow: outlineRow('c2') === oldRowC2, c2: planNotesIn('c2'), secs: planSections().map(x => x.getAttribute('data-chapter-id')) })
   check('左栏选中态跟着换', outlineRow('c2').classList.contains('active') && !outlineRow('c1').classList.contains('active'))
   check('整理页与写作页共用同一个选中项', S.ui.selectedChapterId === 'c2' && S.ui.orgPicked === true, { sel: S.ui.selectedChapterId, picked: S.ui.orgPicked })
   check('右栏不变（仍是全部笔记）', poolRows().length === 4)
@@ -1956,19 +1962,16 @@ function selectChapter(key) {
   })(), { head: textOf(libRegion().querySelector('.wd-org-outline .wd-org-head')), row: textOf(outlineRow('c11')) })
   check('每一行仍是投放目标（可拖入）', !!outlineRow('c11') && outlineRow('c11').getAttribute('data-chapter-id') === 'c11')
 
-  // 折叠 / 展开（与写作页大纲栏共用 S.ui.collapsed）
+  // 折叠 / 展开（与写作页大纲栏共用 S.ui.collapsed）——点击后立即重绘，不手动 rebuild
   const caret = outlineRow('c11').querySelector('.wd-node-caret')
   fire(caret, 'click', { target: caret })
-  rebuild()
-  check('折叠后子节点不再显示', !outlineRow('c111') && !!outlineRow('c11'), libRegion().querySelectorAll('.wd-org-ch').map(r => r.getAttribute('data-chapter-id')))
+  check('折叠后子节点立即不再显示', !outlineRow('c111') && !!outlineRow('c11'), libRegion().querySelectorAll('.wd-org-ch').map(r => r.getAttribute('data-chapter-id')))
   const caret2 = outlineRow('c11').querySelector('.wd-node-caret')
   fire(caret2, 'click', { target: caret2 })
-  rebuild()
-  check('再点一次展开', !!outlineRow('c111'))
+  check('再点一次立即展开', !!outlineRow('c111'))
 
   // 顶部「＋ 章节」菜单按当前选中节点给出新建同级 / 新建子级；第三级禁用子级
   selectChapter('c11')
-  rebuild()
   let headAdd = libRegion().querySelector('.wd-org-head .wd-btn')
   fire(headAdd, 'click', { target: headAdd, currentTarget: headAdd })
   let items = doc.body.querySelectorAll('.wd-menu-item').map(textOf)
@@ -1976,7 +1979,6 @@ function selectChapter(key) {
   check('顶部章节菜单有「新建同级章节」「新建子章节」', items.some(x => x.includes('新建同级章节')) && !!childItem && !childItem.disabled, items)
   doc.body.querySelectorAll('.wd-menu').forEach(m => m.remove())
   selectChapter('c111')
-  rebuild()
   headAdd = libRegion().querySelector('.wd-org-head .wd-btn')
   fire(headAdd, 'click', { target: headAdd, currentTarget: headAdd })
   childItem = doc.body.querySelectorAll('.wd-menu-item').find(x => textOf(x).includes('新建子章节'))

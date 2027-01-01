@@ -95,12 +95,13 @@
       if (S.transient.preview && !S.transient.preview.streaming) S.transient.preview = null
       expandAncestors(key)
       saveUiPrefs()
-      if (S.transient.libListRefresh) S.transient.libListRefresh()
+      // 换成整板重绘（左大纲高亮 + 中规划稿 + 右素材池），不能只刷右栏：否则点左栏章节界面看起来没反应
+      refreshBoardView()
     }
 
-    /** 资料板上的改动（挂接 / 调序）之后重绘：整理页重绘中右栏，写作页只重绘右栏资料板。 */
+    /** 资料板上的改动（挂接 / 调序）之后重绘：整理页重绘整个提纲（中栏规划稿里的笔记链接与挂接还要同步），写作页只重绘右栏资料板。 */
     function boardRefresh() {
-      if (S.ui.mode === 'library') { if (S.transient.libListRefresh) S.transient.libListRefresh(); return }
+      if (S.ui.mode === 'library') { refreshBoardView(); return }
       refreshRegion('materials')
     }
 

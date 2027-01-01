@@ -216,6 +216,17 @@
       if (opts && opts.citations) { try { refreshRichCitationsInDom() } catch { /* ignore */ } }
     }
 
+    /**
+     * ② 提纲：左栏选中章节 / 大纲结构变化（折叠展开、改名取消等）后的整板重绘。
+     * 不能走 refreshMaterialViews()：它只重绘右栏素材池，左栏选中高亮与中栏规划稿不会跟着换；
+     * 而 refreshRegion('lib') 会按当前选中重新构建三栏，并释放旧章节的规划编辑器。
+     */
+    function refreshBoardView() {
+      if (!rootEl || disposed) return
+      if (S.ui.mode === 'library' && S.ui.noteView === 'board') refreshRegion('lib')
+      else render()
+    }
+
     /** 3.1 skip link「跳到正文」：把焦点交给当前章节正文（富文本优先，旧 textarea 兜底）。 */
     function focusBodyForSkipLink() {
       if (!S.data.project || S.ui.view !== 'project') return
