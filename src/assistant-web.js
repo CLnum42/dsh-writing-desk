@@ -180,12 +180,71 @@ function isIpLiteral(hostname) {
   return !!ipv4Parts(h) || h.includes(':')
 }
 
+/** 代理软件的 fake-IP DNS 网段（198.18.0.0/15，RFC 2544 保留段，Clash / Surge 等常用）。 */
+function isFakeIpAddress(addr) {
+  const v4 = ipv4Parts(String(addr || '').trim())
+  return !!v4 && v4[0] === 198 && (v4[1] === 18 || v4[1] === 19)
+}
+
+/** 公共 DoH（DNS JSON）端点：fake-IP 环境下用于核实域名的真实公网解析，避免把代理占位地址当内网或直接放行。 */
+const DOH_ENDPOINTS = [
+  (host, type) => `https://dns.alidns.com/resolve?name=${encodeURIComponent(host)}&type=${type}`,
+  (host, type) => `https://doh.pub/dns-query?name=${encodeURIComponent(host)}&type=${type}`,
+]
+
+async function resolveHostViaDoh(hostname, fetchImpl, external) {
+  if (typeof fetchImpl !== 'function') throw new Error('当前环境不支持网页检索')
+  for (const endpoint of DOH_ENDPOINTS) {
+    try {
+      const addrs = []
+      for (const type of ['A', 'AAAA']) {
+        if (external && external.aborted) throw new Error('已停止')
+        const res = await fetchImpl(endpoint(hostname, type), {
+          method: 'GET', headers: { Accept: 'application/dns-json' },
+          signal: combinedSignal(6000, external),
+        })
+        if (!res || !res.ok) throw new Error('DoH status ' + ((res && res.status) || 'error'))
+        const data = await res.json()
+        if (!data || typeof data !== 'object') throw new Error('DoH invalid response')
+        const status = Number(data.Status)
+        if (status !== 0) {
+          if (status === 3) continue // NXDOMAIN：这一类型无记录
+          throw new Error(`DoH Status ${status}`)
+        }
+        for (const ans of Array.isArray(data.Answer) ? data.Answer : []) {
+          if (!ans) continue
+          const value = String(ans.data || '').trim()
+          if (!value) continue
+          if (ans.type === 1 && ipv4Parts(value)) addrs.push(value)
+          else if (ans.type === 28 && value.includes(':')) addrs.push(value)
+        }
+      }
+      const unique = [...new Set(addrs)]
+      if (unique.length) return unique
+    } catch {
+      if (external && external.aborted) throw new Error('已停止')
+      // 当前 DoH 不可用：尝试下一个；都失败则 fail closed（由调用方报无法解析）。
+    }
+  }
+  throw new Error('无法解析网页域名')
+}
+
 async function defaultResolveHost(hostname) {
   return dns.lookup(hostname, { all: true, verbatim: true })
 }
 
-/** 校验 URL 为公网 http(s)：字面量地址直接判断，域名则解析所有地址后逐个校验（防 DNS 解析到内网的绕过）。 */
-async function assertPublicWebUrl(u, resolveHost) {
+function normalizeResolvedList(resolved) {
+  const list = Array.isArray(resolved) ? resolved : (resolved ? [resolved] : [])
+  return list.map(item => String(typeof item === 'string' ? item : (item && item.address) || '').trim())
+}
+
+/**
+ * 校验 URL 为公网 http(s)：字面量地址直接判断，域名则解析所有地址后逐个校验（防 DNS 解析到内网的绕过）。
+ * fake-IP 代理 DNS 环境下公网域名会统一解析为 198.18.0.0/15：此时先确认系统 DNS 确实是 fake-IP 模式
+ * （对照公网探针域名同样落在该网段），再用公共 DoH 核实域名的真实解析全部为公网地址后才放行；
+ * 无法核实或真实解析含内网地址一律拒绝。字面量 198.18.x.x 仍按保留地址拦截。
+ */
+async function assertPublicWebUrl(u, { resolveHost, resolvePublicHost, dohFetch, signal: external } = {}) {
   if (!/^https?:$/.test(u.protocol)) throw new Error('只支持打开 http / https 网页')
   if (isPrivateHost(u.hostname)) throw new Error('不允许访问内网地址')
   if (isIpLiteral(u.hostname)) return
@@ -196,13 +255,34 @@ async function assertPublicWebUrl(u, resolveHost) {
   } catch {
     throw new Error('无法解析网页域名')
   }
-  const list = Array.isArray(resolved) ? resolved : (resolved ? [resolved] : [])
-  if (!list.length) throw new Error('无法解析网页域名')
-  for (const item of list) {
-    const addr = typeof item === 'string' ? item : (item && item.address)
-    if (!addr || isPrivateHost(addr)) throw new Error('不允许访问内网地址')
+  const addrs = normalizeResolvedList(resolved)
+  if (!addrs.length || addrs.some(addr => !addr)) throw new Error('无法解析网页域名')
+  if (!addrs.every(isFakeIpAddress)) {
+    for (const addr of addrs) {
+      if (isPrivateHost(addr)) throw new Error('不允许访问内网地址')
+    }
+    return
+  }
+  // 198.18/15 全部命中：只有系统 DNS 明确处于 fake-IP 模式（公网探针域名也返回 fake-IP）才继续核实。
+  let probe = []
+  try { probe = normalizeResolvedList(await lookup('example.com')) } catch { probe = [] }
+  if (!probe.length || !probe.every(isFakeIpAddress)) throw new Error('不允许访问内网地址')
+  let realAddrs
+  try {
+    realAddrs = typeof resolvePublicHost === 'function'
+      ? normalizeResolvedList(await resolvePublicHost(u.hostname))
+      : await resolveHostViaDoh(u.hostname, dohFetch, external)
+  } catch (e) {
+    if (external && external.aborted) throw new Error('已停止')
+    throw new Error('无法解析网页域名')
+  }
+  if (!realAddrs.length || realAddrs.some(addr => !addr)) throw new Error('无法解析网页域名')
+  for (const addr of realAddrs) {
+    if (isPrivateHost(addr)) throw new Error('不允许访问内网地址')
   }
 }
+
+export { isFakeIpAddress }
 
 function redirectTarget(res, current) {
   if (!res) return ''
@@ -213,10 +293,11 @@ function redirectTarget(res, current) {
   try { return new URL(String(loc), current).toString() } catch { throw new Error('网页重定向地址无效') }
 }
 
-export async function fetchWebPage(url, { fetchImpl = globalThis.fetch, timeoutMs = 12000, maxChars = 6000, signal: external, resolveHost } = {}) {
+export async function fetchWebPage(url, { fetchImpl = globalThis.fetch, timeoutMs = 12000, maxChars = 6000, signal: external, resolveHost, resolvePublicHost, dohFetch = globalThis.fetch } = {}) {
   let u
   try { u = new URL(String(url || '').trim()) } catch { throw new Error('网页地址无效') }
-  await assertPublicWebUrl(u, resolveHost)
+  const check = target => assertPublicWebUrl(target, { resolveHost, resolvePublicHost, dohFetch, signal: external })
+  await check(u)
   if (typeof fetchImpl !== 'function') throw new Error('当前环境不支持打开网页')
   if (external && external.aborted) throw new Error('已停止')
   const signal = combinedSignal(timeoutMs, external)
@@ -226,7 +307,7 @@ export async function fetchWebPage(url, { fetchImpl = globalThis.fetch, timeoutM
   // 手动跟随跳转：每一跳都在发请求前重新检查协议、主机与 DNS 解析结果，避免公网 302 到 127.0.0.1 / 局域网。
   for (let hop = 0; hop <= 5; hop++) {
     if (external && external.aborted) throw new Error('已停止')
-    await assertPublicWebUrl(current, resolveHost)
+    await check(current)
     try {
       res = await fetchImpl(current.toString(), { method: 'GET', redirect: 'manual', headers: { 'User-Agent': 'Mozilla/5.0 (dsh-writing-desk page fetch)', Accept: 'text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.2' }, signal })
     } catch (e) {
@@ -241,7 +322,7 @@ export async function fetchWebPage(url, { fetchImpl = globalThis.fetch, timeoutM
   if (!res || !res.ok) throw new Error(`网页返回 ${(res && res.status) || '错误'}`)
   try {
     const resUrl = res.url ? new URL(String(res.url)) : current
-    await assertPublicWebUrl(resUrl, resolveHost)
+    await check(resUrl)
     finalUrl = resUrl.toString()
   } catch (e) { if (/内网|只支持|无法解析/.test(String(e && e.message))) throw e }
   const ct = String((res.headers && typeof res.headers.get === 'function' && res.headers.get('content-type')) || '')

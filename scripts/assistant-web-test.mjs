@@ -98,6 +98,38 @@ const publicHost = async () => [{ address: '93.184.216.34', family: 4 }]
   let e4 = ''
   try { await fetchWebPage('http://[::127.0.0.1]/', { fetchImpl: fakeFetch }) } catch (e) { e4 = e.message }
   check('fetchWebPage：IPv4 兼容型 IPv6 回环地址直接拦截', e4.includes('不允许访问内网地址') && calls.length === 0, { e4, calls })
+  let e5 = ''
+  try { await fetchWebPage('http://198.18.0.5/', { fetchImpl: fakeFetch }) } catch (e) { e5 = e.message }
+  check('fetchWebPage：字面量 198.18.x.x 地址仍按保留地址直接拦截', e5.includes('不允许访问内网地址') && calls.length === 0, { e5, calls })
+}
+
+{
+  // fake-IP 代理 DNS（Clash / Surge 等）：公网域名全部解析到 198.18.0.0/15。
+  // 防回归：确认系统 DNS 处于 fake-IP 模式并用公共 DoH 核实真实公网地址后放行；真实内网/核实失败仍拦截。
+  const fakeIpResolver = async () => [{ address: '198.18.0.155', family: 4 }]
+  const html = async () => ({ ok: true, status: 200, url: 'https://flk.npc.gov.cn/', headers: { get: key => String(key).toLowerCase() === 'content-type' ? 'text/html; charset=utf-8' : '' }, text: async () => '<title>法律法规</title><p>第三条 民事权益受法律保护</p>' })
+  const dohPublic = async () => ({ ok: true, status: 200, json: async () => ({ Status: 0, Answer: [{ type: 1, data: '124.232.185.87' }] }) })
+  const callsFake = []
+  const okPage = await fetchWebPage('https://flk.npc.gov.cn/', { fetchImpl: async url => { callsFake.push(String(url)); return html() }, resolveHost: fakeIpResolver, dohFetch: dohPublic })
+  check('fetchWebPage：fake-IP 代理 DNS 下经 DoH 核实公网地址后正常打开网页',
+    okPage.title === '法律法规' && okPage.text.includes('第三条') && callsFake.length === 1 && callsFake[0] === 'https://flk.npc.gov.cn/', { okPage, callsFake })
+
+  const callsPriv = []
+  let errPriv = ''
+  const dohPrivate = async () => ({ ok: true, status: 200, json: async () => ({ Status: 0, Answer: [{ type: 1, data: '192.168.1.20' }] }) })
+  try { await fetchWebPage('https://intranet.example/', { fetchImpl: async url => { callsPriv.push(String(url)); return html() }, resolveHost: fakeIpResolver, dohFetch: dohPrivate }) } catch (e) { errPriv = e.message }
+  check('fetchWebPage：fake-IP 环境下 DoH 真实解析为内网地址仍拦截且不发请求', errPriv.includes('不允许访问内网地址') && callsPriv.length === 0, { errPriv, callsPriv })
+
+  const callsErr = []
+  let errDoh = ''
+  try { await fetchWebPage('https://flk.npc.gov.cn/', { fetchImpl: async url => { callsErr.push(String(url)); return html() }, resolveHost: fakeIpResolver, dohFetch: async () => { throw new Error('DoH offline') } }) } catch (e) { errDoh = e.message }
+  check('fetchWebPage：fake-IP 环境下 DoH 核实失败时 fail closed，不直接放行', errDoh.includes('无法解析网页域名') && callsErr.length === 0, { errDoh, callsErr })
+
+  const callsProbe = []
+  let errProbe = ''
+  const onlyTargetFake = async host => host === 'example.com' ? [{ address: '93.184.216.34', family: 4 }] : [{ address: '198.18.0.5', family: 4 }]
+  try { await fetchWebPage('https://hosts-poison.example/', { fetchImpl: async url => { callsProbe.push(String(url)); return html() }, resolveHost: onlyTargetFake, resolvePublicHost: async () => ['93.184.216.34'] }) } catch (e) { errProbe = e.message }
+  check('fetchWebPage：仅目标域名落在 198.18/15、探针域名正常解析（hosts 污染特征）仍按内网地址拦截', errProbe.includes('不允许访问内网地址') && callsProbe.length === 0, { errProbe, callsProbe })
 }
 
 {
