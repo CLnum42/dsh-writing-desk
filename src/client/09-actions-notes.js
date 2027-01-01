@@ -169,7 +169,73 @@
       return base || s
     }
 
-    /** 这条笔记的标题是不是用户自己起的（导入自动生成的「文献名 · 批注 / 文件名 · 段 N」不算）。 */
+    /** 这条笔记是不是 AI 对话另存（助手回答 / 对话摘录 / AI 对话导出）。 */
+    function noteIsAiChat(n) {
+      if (!n) return false
+      const src = n.source || {}
+      return n.kind === 'ai-chat' || src.kind === 'ai-chat'
+    }
+
+    /**
+     * AI 对话笔记正文固定格式「【问】…【答】…」（多轮之间空行或 --- 分隔）：取第一条提问与对应回答。
+     * 列表摘要只带 120 字时也能取到开头部分。
+     */
+    function noteAiChatParts(n) {
+      const raw = String(noteText(n) || '').trim()
+      const empty = { q: '', a: '' }
+      if (!raw) return empty
+      const qi = raw.indexOf('【问】')
+      const ai = raw.indexOf('【答】')
+      if (qi < 0 && ai < 0) return empty
+      let q = ''
+      let a = ''
+      if (qi >= 0) {
+        const afterQ = raw.slice(qi + 3)
+        const cut = afterQ.indexOf('【答】')
+        q = (cut >= 0 ? afterQ.slice(0, cut) : afterQ).trim()
+      }
+      if (ai >= 0) {
+        const afterA = raw.slice(ai + 3)
+        const next = afterA.search(/\n\s*(?:-{3,}\s*\n\s*)?【问】/)
+        a = (next >= 0 ? afterA.slice(0, next) : afterA).replace(/\n\s*-{3,}\s*$/, '').trim()
+      }
+      return { q, a }
+    }
+
+    /** AI 对话笔记自动标题里的对象范围（`助手回答 · 章节 · 引言 · 12-29 23:01` → `章节 · 引言`），降为副信息用。 */
+    function noteAiChatScopeLabel(n) {
+      if (!noteIsAiChat(n)) return ''
+      const title = String((n && n.title) || '').trim()
+      const m = title.match(/^(?:助手回答|AI 对话|对话摘录)\s*·\s*(.+?)(?:\s*·\s*\d{1,2}-\d{1,2}\s+\d{1,2}:\d{2})?$/)
+      const scope = m ? m[1].trim() : ''
+      return scope === '新对话' ? '' : scope
+    }
+
+    /**
+     * Zotero 自动标题笔记的开头常带机器包装：`AI 总结` / `AI 笔记`、反引号包裹导致的残留 `###`、
+     * 以及「用中文先以一句话概述论文…」这类提示词标题。展示前剥掉包装，让主行从摘要正文起头。
+     */
+    function cleanNoteAutoLead(plain) {
+      let s = String(plain || '').replace(/\s+/g, ' ').trim()
+      if (!s) return ''
+      const first = s.match(/^[^。！？]{6,160}[。！？]/)
+      const sentence = first ? first[0] : ''
+      if (sentence
+        && /^(?:请|请你|请先|请用|用中文|用英文|以中文|帮我)/.test(sentence)
+        && /(?:概述|总结|提炼|列出|生成|改写|翻译|概括|梳理|分析)/.test(sentence)
+        && /(?:每节|逐节|一句|要点|章节|分段|字以内|字左右|格式|标题)/.test(sentence)) {
+        s = s.slice(sentence.length).trim()
+      }
+      for (let i = 0; i < 4; i++) {
+        const before = s
+        s = s.replace(/^#{1,6}\s*/, '').replace(/^AI\s*(?:总结|摘要|笔记)\s*[:：\-—·]?\s*/, '')
+        if (s === before) break
+      }
+      s = s.replace(/^(?:一段话总结|一句话概述)\s*[:：]?\s*(?=\S)/, '')
+      return s.trim()
+    }
+
+    /** 这条笔记的标题是不是用户自己起的（导入自动生成的「文献名 · 批注 / 文件名 · 段 N / 助手回答 · …」不算）。 */
     function noteHasUserTitle(n) {
       const title = String((n && n.title) || '').trim()
       if (!title || title === '未命名笔记') return false
@@ -177,6 +243,7 @@
       const src = (n && n.source) || {}
       const kind = src.kind || (n && n.kind) || ''
       if (!src.kind && !src.itemKey && !src.fileName) return true   // 手写 / 本地自由笔记：标题就是用户起的
+      if (kind === 'ai-chat') return false   // 自动标题：`助手回答 · 范围 · 时间` / `AI 对话 · …` / `对话摘录 · …`
       if (kind === 'zotero-annotation' || kind === 'zotero-annotations' || kind === 'zotero-note') {
         // 自动标题：`书名 · p.3 · 批注` / `书名 · 笔记`
         return !/(?: · p\.[^ ]+)? · (?:合并批注（\d+ 条）|批注|笔记)$/.test(title)
@@ -287,11 +354,17 @@
      */
     function notePreviewPlain(n) {
       const text = noteText(n)
-      const plain = notePlainText(text).replace(/\s+/g, ' ').trim()
+      // AI 对话笔记只用回答部分做预览与首句兜底（提问已经升为标题），不再把「【问】/【答】」标记带进清单
+      let raw = text
+      if (noteIsAiChat(n)) {
+        const parts = noteAiChatParts(n)
+        if (parts.a) raw = parts.a
+      }
+      const plain = notePlainText(raw).replace(/\s+/g, ' ').trim()
       const src = (n && n.source) || {}
       const isZotero = !!(src.kind === 'zotero-note' || src.kind === 'zotero-annotation' || src.kind === 'zotero') || !!(src.itemKey && !src.fileId)
       if (!isZotero) return plain
-      return plain
+      const cleaned = plain
         .replace(/\[图片批注(?:\s*·\s*p\.[^\]]*)?\]/g, ' ')
         // 列表摘要按字符数截断时可能停在占位符 / 引文括号中间，尾部残片一并清掉，避免链接文案露出半截引用
         .replace(/\[图片批注[^\]]*$/g, ' ')
@@ -300,6 +373,7 @@
         .replace(/(?:^|\s)Referred in\s[\s\S]*?(?=\sReferred in\s|$)/g, ' ')
         .replace(/\s+/g, ' ')
         .trim()
+      return cleanNoteAutoLead(cleaned) || cleaned
     }
 
     /** 卡片上的「Zotero 截图 ×N」：纯截图笔记的摘要兜底（N = 正文里内嵌截图占位数量）。 */
@@ -308,10 +382,14 @@
       return m ? m.length : 0
     }
 
-    /** 卡片的「内容主行」：用户标题 > AI 摘要 > 正文首句；自动生成的来源标题不再占主位。 */
+    /** 卡片的「内容主行」：用户标题 > AI 对话提问首句 > AI 摘要 > 正文首句；自动生成的来源标题不再占主位。 */
     function noteCardLead(n, max = 90) {
       if (!n) return tr('lib.note.untitledNote')
       if (noteHasUserTitle(n)) return clipNoteText(n.title, max)
+      if (noteIsAiChat(n)) {
+        const q = notePlainText(noteAiChatParts(n).q).replace(/\s+/g, ' ').trim()
+        if (q) return noteFirstSentence(q, max)
+      }
       const ai = noteAiSummaryText(n)
       if (ai) return clipNoteText(ai, max)
       const plain = notePreviewPlain(n)
@@ -322,15 +400,25 @@
       return tr('lib.note.emptyNote')
     }
 
-    /** 卡片第二行正文预览：只有主行是用户标题 / AI 摘要时才需要，避免和主行重复。 */
+    /** 卡片第二行正文预览：用户标题 / AI 摘要 / AI 对话提问做标题时给出正文开头，避免和主行重复。 */
     function noteCardPreview(n, max = 110) {
-      if (!n || (!noteHasUserTitle(n) && !noteAiSummaryText(n))) return ''
+      if (!n) return ''
+      if (noteIsAiChat(n)) {
+        if (!noteHasUserTitle(n)) {
+          const q = notePlainText(noteAiChatParts(n).q).trim()
+          if (!q) return ''
+        }
+        const plain = notePreviewPlain(n)
+        return plain ? clipNoteText(plain, max) : ''
+      }
+      if (!noteHasUserTitle(n) && !noteAiSummaryText(n)) return ''
       const plain = notePreviewPlain(n)
       return plain ? clipNoteText(plain, max) : ''
     }
 
-    /** 卡片上的来源（次要信息）：文献短名 + 页码 / 文件名 + 段号或小标题。 */
+    /** 卡片上的来源（次要信息）：文献短名 + 页码 / 文件名 + 段号或小标题 / AI 对话的对象范围。 */
     function noteSourceLabel(n) {
+      if (noteIsAiChat(n)) return noteAiChatScopeLabel(n)
       const src = (n && n.source) || {}
       const kind = src.kind || ''
       if (src.itemKey) {

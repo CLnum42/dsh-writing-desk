@@ -512,7 +512,9 @@ button.wd-card:focus-visible { outline: none; border-color: var(--wd-accent); bo
 .wd-batchbar .wd-batch-ico { flex: none; width: 24px; height: 24px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
 .wd-batchbar .grow { flex: 1; }
 .wd-lib-group { margin-bottom: var(--wd-s-1); }
-.wd-lib-grouphead { display: flex; align-items: center; gap: var(--wd-s-1); padding: var(--wd-s-2) var(--wd-s-3); border-radius: var(--wd-r-sm); position: sticky; top: 0; background: var(--wd-bg1); z-index: 1; }
+.wd-lib-grouphead { display: flex; align-items: center; gap: 0; padding: var(--wd-s-2) var(--wd-s-3) var(--wd-s-2) 0; border-radius: var(--wd-r-sm); position: sticky; top: 0; background: var(--wd-bg1); z-index: 1; }
+/* 折叠箭头正好占笔记行左侧的 s-3 内边距，分组标题左缘与下面笔记标题对齐（不再向右缩进一个箭头宽）。 */
+.wd-lib-grouphead .wd-node-caret { width: var(--wd-s-3); }
 /* 悬停色是半透明的；分组头是 sticky 的，悬停时必须仍然不透明，否则滚到下面的行会透出来。 */
 .wd-lib-grouphead:hover { background: linear-gradient(var(--wd-hover), var(--wd-hover)), var(--wd-bg1); }
 .wd-lib-grouptitle { flex: 1; min-width: 0; font-size: var(--wd-fs-pane); font-weight: 500; color: var(--wd-text3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }

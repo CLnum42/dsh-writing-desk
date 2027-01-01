@@ -3318,6 +3318,9 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     })())
   check('① 分组头计数改纯文字 .wd-lib-groupn（不再套 .wd-mat-count 胶囊），与行右缘同为 s-3 内边距',
     !!host.querySelector('.wd-lib-grouphead .wd-lib-groupn') && !host.querySelector('.wd-lib-grouphead .wd-mat-count'))
+  check('① 分组标题左缘与笔记标题对齐：折叠箭头收进行左 s-3 内边距、不再把分组标题向右推一个箭头宽',
+    /\.wd-lib-grouphead \{[^}]*gap: 0; padding: var\(--wd-s-2\) var\(--wd-s-3\) var\(--wd-s-2\) 0;/.test(readClientFile('01a-styles.js'))
+      && /\.wd-lib-grouphead \.wd-node-caret \{ width: var\(--wd-s-3\); \}/.test(readClientFile('01a-styles.js')))
   check('① 工具行改用统一搜索行 + 「筛选排序」按钮（不再放 inline 原生 select）',
     !!host.querySelector('.wd-note-tools-row.wd-rp-searchrow input') && !!host.querySelector('.wd-note-tools-row [data-note-list-filter-btn]')
       && !host.querySelector('.wd-note-tools-row select'))
@@ -4483,6 +4486,72 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
       && client.libChatsObjectLabel({ messages: [{ role: 'user', turn: { object: { kind: 'project', title: '整个项目' } } }] }) === '项目'
       && client.libChatsObjectLabel({ messages: [{ role: 'user', turn: { object: { kind: 'chapter', title: '第一章 绪论' } } }] }) === '章节 · 第一章 绪论',
     { full: client.libChatsObjectLabel({ messages: [{ role: 'user', turn: { object: { kind: 'full', title: '全稿' } } }] }) })
+
+  /* ── 标题清洗：AI 回答取提问首句、范围降副信息；Zotero 自动笔记剥掉 AI 总结 / ### / 提示词包装 ── */
+  {
+    const aiChatNote = {
+      id: 'nac', title: '助手回答 · 章节 · 引言 · 12-29 23:01', kind: 'ai-chat',
+      content: '【问】\n那请你根据这个，来写一个引言段的提纲规划？先看这里\n\n【答】\n**依据素材**\n\n- 合译与"合一"：梁林歆、许明武（2019）从合译的普遍性切入。\n\n【问】\n第二轮\n\n【答】\n第二轮回答',
+      source: { kind: 'ai-chat', scope: { mode: 'workspace', range: 'chapter' } },
+      updatedAt: '2026-12-29T15:01:00Z',
+    }
+    check('AI 回答自动标题不占主行：标题取提问首句，预览取回答正文（去掉【问】/【答】与后续轮次）',
+      !client.noteHasUserTitle(aiChatNote)
+        && client.noteCardLead(aiChatNote, 90) === '那请你根据这个，来写一个引言段的提纲规划？'
+        && client.noteCardPreview(aiChatNote, 110).startsWith('依据素材 合译与"合一"')
+        && !client.noteCardPreview(aiChatNote, 110).includes('【问】') && !client.noteCardPreview(aiChatNote, 110).includes('【答】')
+        && !client.noteCardPreview(aiChatNote, 110).includes('第二轮'),
+      { lead: client.noteCardLead(aiChatNote, 90), preview: client.noteCardPreview(aiChatNote, 110) })
+    check('AI 回答的范围（章节 · 引言 / 整个项目）降为来源副信息',
+      client.noteSourceLabel(aiChatNote) === '章节 · 引言'
+        && client.noteSourceLabel({ ...aiChatNote, title: '助手回答 · 整个项目 · 12-29 20:28' }) === '整个项目'
+        && client.noteSourceLabel({ ...aiChatNote, title: '助手回答 · 整个项目 · 12-29 20:28', titleEdited: true }) === '整个项目',
+      { chapter: client.noteSourceLabel(aiChatNote) })
+    const aiChatSummaryOnly = {
+      ...aiChatNote, content: undefined,
+      preview: '【问】 那请你根据这个，来写一个引言段的提纲规划？先看这里 【答】 依据素材 合译与"合一"：梁林歆、许明武（2019）从合译的普遍性切入。 第二轮',
+    }
+    check('AI 回答列表摘要只有 120 字预览时也能取到提问标题与回答开头',
+      client.noteCardLead(aiChatSummaryOnly, 90) === '那请你根据这个，来写一个引言段的提纲规划？'
+        && client.noteCardPreview(aiChatSummaryOnly, 110).startsWith('依据素材 合译与"合一"'),
+      { lead: client.noteCardLead(aiChatSummaryOnly, 90), preview: client.noteCardPreview(aiChatSummaryOnly, 110) })
+    check('AI 回答英文提问保留问号；手动改过标题的 AI 对话仍以用户标题为主并保留回答预览',
+      client.noteCardLead({ ...aiChatNote, title: '助手回答 · 整个项目 · 12-29 20:28', content: '【问】\nWhat did these notes say about collaborative translation?\n\n【答】\n依据素材 关于合译风格的争论。' }) === 'What did these notes say about collaborative translation?'
+        && client.noteCardLead({ ...aiChatNote, title: '我改过的标题', titleEdited: true }) === '我改过的标题'
+        && client.noteCardPreview({ ...aiChatNote, title: '我改过的标题', titleEdited: true }, 110).startsWith('依据素材'),
+      { en: client.noteCardLead({ ...aiChatNote, content: '【问】\nWhat did these notes say about collaborative translation?\n\n【答】\n依据素材。' }) })
+    const zoteroAiNote = {
+      id: 'nzai', title: '《红楼梦》霍克思和闵福德师徒合译本风格研究 · 笔记', kind: 'zotero-note',
+      content: '# AI 总结\n\n`### 一段话总结 本研究以Leech和Short的小说文体分析理论及张德让“合译：合一”观点为基础。`\n\n### 思维导图\n研究背景',
+      source: { kind: 'zotero-note', itemKey: 'ITEM2' }, updatedAt: '2026-12-29T10:00:00Z',
+    }
+    check('AI 总结包装剥离：不再露出「AI 总结」「### 一段话总结」，主行从摘要正文起头',
+      client.noteCardLead(zoteroAiNote, 90).startsWith('本研究以Leech和Short的小说文体分析理论')
+        && !client.noteCardLead(zoteroAiNote, 90).includes('AI 总结')
+        && !client.noteCardLead(zoteroAiNote, 90).includes('#'),
+      { lead: client.noteCardLead(zoteroAiNote, 90) })
+    const zoteroAiPreviewOnly = {
+      ...zoteroAiNote, content: undefined,
+      preview: 'AI 总结 ### 一段话总结 本研究以Leech和Short的小说文体分析理论及张德让“合译：合一”观点为基础，采用定量+定性+语料库+比较的混合研究方法。',
+    }
+    check('AI 总结列表摘要（120 字截断、无完整正文）同样清洗',
+      client.noteCardLead(zoteroAiPreviewOnly, 90).startsWith('本研究以Leech和Short的小说文体分析理论')
+        && !client.noteCardLead(zoteroAiPreviewOnly, 90).includes('#'),
+      { lead: client.noteCardLead(zoteroAiPreviewOnly, 90) })
+    const zoteroPromptNote = {
+      id: 'nzp', title: '《红楼梦》四个英译本的译者风格初探 · 笔记', kind: 'zotero-note',
+      content: '# 用中文先以一句话概述论文，然后按论文自身的章节标题逐节总结，每节 1-3 句。\n\n**一句话概述：** 本文基于《红楼梦》中英文平行语料库，对四个英译本作统计分析。',
+      source: { kind: 'zotero-note', itemKey: 'ITEM3' }, updatedAt: '2026-12-29T10:00:00Z',
+    }
+    check('提示词小标题不当主行：跳过「用中文先以一句话概述论文…」与「一句话概述」标签，直接取摘要首句',
+      client.noteCardLead(zoteroPromptNote, 90) === '本文基于《红楼梦》中英文平行语料库，对四个英译本作统计分析。'
+        && client.noteCardLead({ ...zoteroPromptNote, content: '## 一句话概述\n\n该文用语料库工具比较两卷英译本。' }, 90) === '该文用语料库工具比较两卷英译本。',
+      { lead: client.noteCardLead(zoteroPromptNote, 90) })
+    check('AI 笔记包装同样剥离；正常 Zotero 正文不受影响',
+      client.noteCardLead({ ...zoteroAiNote, content: 'AI 笔记\n\n`《同质化文学合译》由 Hong Diao 撰写。该研究比较两卷英译本。`' }, 90) === '《同质化文学合译》由 Hong Diao 撰写。'
+        && client.noteCardLead({ ...zoteroPromptNote, content: '# 研究问题\n本文讨论合译风格的差异。' }, 90) === '研究问题 本文讨论合译风格的差异。',
+      { lead: client.noteCardLead({ ...zoteroAiNote, content: 'AI 笔记\n\n`《同质化文学合译》由 Hong Diao 撰写。该研究比较两卷英译本。`' }, 90) })
+  }
 
   const listSrc = readClientFile('19e-render-library.js')
   const boardSrc = readClientFile('19n-organize-board.js')

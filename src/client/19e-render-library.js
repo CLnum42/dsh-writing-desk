@@ -431,8 +431,12 @@
 
     function sortedNotes(list) {
       const arr = [...list]
-      if (S.ui.noteSort === 'title') arr.sort((a, b) => String(a.title || '').localeCompare(String(b.title || ''), 'zh'))
-      else if (S.ui.noteSort === 'page') arr.sort((a, b) => ((Number(a.source && a.source.page) || 0) - (Number(b.source && b.source.page) || 0)) || String(a.title || '').localeCompare(String(b.title || ''), 'zh'))
+      // 按「标题」排序用清单实际显示的主行（清洗后的标题 / 正文首句），别让 AI 回答、Zotero 自动标题按原始机器标题乱序
+      const leadOf = n => {
+        try { return noteCardLead(n, 90) } catch { return String((n && n.title) || '') }
+      }
+      if (S.ui.noteSort === 'title') arr.sort((a, b) => leadOf(a).localeCompare(leadOf(b), 'zh'))
+      else if (S.ui.noteSort === 'page') arr.sort((a, b) => ((Number(a.source && a.source.page) || 0) - (Number(b.source && b.source.page) || 0)) || leadOf(a).localeCompare(leadOf(b), 'zh'))
       else arr.sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')))
       return arr
     }
