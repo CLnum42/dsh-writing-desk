@@ -20,6 +20,7 @@ function boardPlanForgetHandle(handle) {
   if (!handle) return
   for (const [k, e] of Array.from(S.transient.boardPlanEditors.entries())) {
     if (e && e.handle === handle) {
+      try { if (e.nodeId) boardPlanSaveCaret(e.nodeId, handle) } catch { /* ignore */ }
       S.transient.boardPlanEditors.delete(k)
       if (S.transient.boardActivePlanKey === k) S.transient.boardActivePlanKey = null
     }

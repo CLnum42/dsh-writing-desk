@@ -138,7 +138,7 @@
         'aria-label': tr('outline.levelPlanAria', { level: lvl, title }),
       },
         chrome.top,
-        h('div', { class: 'wd-scroll wd-plan-scroll', 'data-scroll-key': 'org-plan' }, paper),
+        h('div', { class: 'wd-scroll wd-plan-scroll', 'data-scroll-key': 'org-plan:' + key }, paper),
         chrome.foot,
       )
       boardPlanPaintChrome()

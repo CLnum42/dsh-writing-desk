@@ -166,26 +166,57 @@ function boardPlanFindChat(id) {
   } catch { return null }
 }
 
-/** 落点光标旁的气泡文案。 */
+/** 每节规划稿的最后光标位置：键含项目 id + 节点 id，只存 S.transient，不动撤销栈。 */
+function boardPlanCaretMemoryKey(nodeId) {
+  return String(S.data.project && S.data.project.id || '') + '::' + String(nodeId || '')
+}
+function boardPlanSaveCaret(nodeId, handle) {
+  try {
+    const view = handle && handle.view
+    const sel = view && view.state && view.state.selection
+    if (!sel) return
+    const pos = Math.max(0, Math.min(view.state.doc.content.size, Number(sel.from) || 0))
+    const mem = S.transient.planCaretMem
+    mem[boardPlanCaretMemoryKey(nodeId)] = pos
+    const keys = Object.keys(mem)
+    if (keys.length > 120) for (const k of keys.slice(0, keys.length - 120)) delete mem[k]
+  } catch { /* ignore */ }
+}
+/** 切回旧章节时静默恢复该节光标（不抢焦点、不滚动；仅一次选区事务，不进撤销历史）。 */
+function boardPlanRestoreCaret(nodeId, handle) {
+  try {
+    const mem = S.transient.planCaretMem || {}
+    const k = boardPlanCaretMemoryKey(nodeId)
+    if (!(k in mem)) return
+    const view = handle && handle.view
+    if (!view || !view.state || typeof view.dispatch !== 'function') return
+    const doc = view.state.doc
+    const pos = Math.max(0, Math.min(doc.content.size, Math.round(Number(mem[k]) || 0)))
+    const Ctor = view.state.selection && view.state.selection.constructor
+    const sel = Ctor && typeof Ctor.near === 'function' ? Ctor.near(doc.resolve(pos)) : null
+    if (!sel) return
+    view.dispatch(view.state.tr.setSelection(sel))
+  } catch { /* ignore */ }
+}
+
+/** 落点光标旁的气泡文案：先说明「插入到此处」，再给材料类型与标题。 */
 function boardPlanDropHint(dm) {
   const id = dm && dm.id
   if (!dm) return ''
+  let detail = ''
   if (dm.kind === 'note') {
     const n = boardPlanFindNote(id)
     const label = n ? noteLinkLabel(n, 18) : ''
-    return tr('board.insertNoteLink') + (label ? ` · ${label}` : '')
-  }
-  if (dm.kind === 'annotation') {
+    detail = tr('board.insertNoteLink') + (label ? ` · ${label}` : '')
+  } else if (dm.kind === 'annotation') {
     const attrs = boardPlanAnnoAttrs(id)
-    return tr('board.insertAnnotationCitation') + (attrs.label ? ` · ${attrs.label}` : '')
-  }
-  if (dm.kind === 'chat') {
+    detail = tr('board.insertAnnotationCitation') + (attrs.label ? ` · ${attrs.label}` : '')
+  } else if (dm.kind === 'chat') {
     const s = boardPlanFindChat(id)
     const label = s ? clipNoteText(boardPlanChatAttrs(id).label, 18) : ''
-    return tr('board.insertChatLink') + (label ? ` · ${label}` : '')
-  }
-  if (dm.kind === 'ref') return tr('board.insertCitation')
-  return ''
+    detail = tr('board.insertChatLink') + (label ? ` · ${label}` : '')
+  } else if (dm.kind === 'ref') detail = tr('board.insertCitation')
+  return detail ? tr('board.dropInsertHere') + ' · ' + detail : tr('board.dropInsertHere')
 }
 
 /** 把拖拽材料解析成行内链接：note → 笔记链接 / annotation → 带出处的批注引用链接 / chat → 对话链接 / ref → 引用。 */
@@ -403,8 +434,11 @@ function boardPlanMountHost(host, context) {
       boardPlanPaintChrome()
     },
     onFocus() { if (!readOnly) boardPlanSetActive(entry) },
+    onBlur() { if (!readOnly) boardPlanSaveCaret(nodeId, handle) },
     onSelectionChange() {
-      if (!readOnly && S.transient.boardActivePlanKey === boardPlanKey(ctx, nodeId)) boardPlanPaintChrome()
+      if (readOnly) return
+      boardPlanSaveCaret(nodeId, handle)
+      if (S.transient.boardActivePlanKey === boardPlanKey(ctx, nodeId)) boardPlanPaintChrome()
     },
     onNoteRefClick(attrs, nodePos, ev) { boardPlanOpenNoteLink(attrs, ctx, ev) },
     onChatRefClick(attrs, nodePos, ev) { boardPlanOpenChatLink(attrs, ctx, ev) },
@@ -424,6 +458,7 @@ function boardPlanMountHost(host, context) {
     focus() { try { handle.focus() } catch { /* ignore */ } },
   }
   S.transient.boardPlanEditors.set(boardPlanKey(ctx, nodeId), entry)
+  if (!readOnly) boardPlanRestoreCaret(nodeId, handle)
   if (readOnly) {
     // 只读查看：行内链接仍可点击预览，但不提供拖拽起手（不渲染浏览器拖影，也不接编辑/投放）
     try { boardPlanDecorateReadonlyLinks(host) } catch { /* ignore */ }

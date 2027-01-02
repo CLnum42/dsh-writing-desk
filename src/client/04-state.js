@@ -5,7 +5,6 @@
     const WD_DARK_PAPER_THEMES = ['ink', 'nightblue'];
     const WD_PAPER_THEME_VALUES = ['auto', 'auto-time'].concat(WD_PAPER_THEMES);
     function isDarkPaperTheme(key) { return WD_DARK_PAPER_THEMES.includes(key) }
-
     /* 全部状态按归属分四组，新增字段必须放进其中一组（scripts/client-state-test.mjs 会检查）：
        data=服务端数据本地副本（API 返回后整体替换）；ui=视图与用户偏好；transient=一次交互期间的临时状态（离开项目清空）；cache=懒加载缓存（数据变更时失效）。 */
     const S = {
@@ -222,6 +221,8 @@
         boardPoolEls: null,
         boardPlanEditors: new Map(),
         boardActivePlanKey: null,
+    planScrollMem: {},
+    planCaretMem: {},
         boardPlanChrome: null,
         pendingNewCommentId: null,
         currentPaper: { chapterId: null, blocks: [] },
@@ -354,7 +355,6 @@
         planStatCache: new Map(),
       },
     }
-
     /** 当前项目是否已归档（只读）：编辑入口统一用它拦截写入。 */
     function projectIsArchived() { return !!(S.data.project && S.data.project.archivedAt) }
 

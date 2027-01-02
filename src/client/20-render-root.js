@@ -22,11 +22,31 @@
       } catch { /* ignore */ }
     }
 
+    /** ② 提纲中栏规划稿的滚动位置按「项目 id + 章节 id」跨重绘记忆：切新章回顶部，切回旧章恢复原位置。 */
+    function planScrollMemKey(key) {
+      return String(S.data.project && S.data.project.id || '') + '::' + String(key || '')
+    }
+    function rememberPlanScroll(key, top, left) {
+      if (!/^org-plan:/.test(String(key || ''))) return
+      const mem = S.transient.planScrollMem
+      const k = planScrollMemKey(key)
+      if (!top && !left) { delete mem[k]; return }
+      mem[k] = { top: Number(top) || 0, left: Number(left) || 0 }
+      const keys = Object.keys(mem)
+      if (keys.length > 120) for (const old of keys.slice(0, keys.length - 120)) delete mem[old]
+    }
+    function savedPlanScroll(key) {
+      if (!/^org-plan:/.test(String(key || ''))) return null
+      return S.transient.planScrollMem[planScrollMemKey(key)] || null
+    }
+
     function captureScroll() {
       const map = {}
       if (!rootEl) return map
       for (const el of rootEl.querySelectorAll('[data-scroll-key]')) {
-        map[el.dataset.scrollKey] = { top: el.scrollTop, left: el.scrollLeft }
+        const key = (el.dataset && el.dataset.scrollKey) || (el.getAttribute && el.getAttribute('data-scroll-key')) || ''
+        map[key] = { top: el.scrollTop, left: el.scrollLeft }
+        rememberPlanScroll(key, el.scrollTop, el.scrollLeft)
       }
       return map
     }
@@ -34,7 +54,8 @@
     function restoreScroll(map) {
       if (!rootEl || !map) return
       for (const el of rootEl.querySelectorAll('[data-scroll-key]')) {
-        const v = map[el.dataset.scrollKey]
+        const key = (el.dataset && el.dataset.scrollKey) || (el.getAttribute && el.getAttribute('data-scroll-key')) || ''
+        const v = map[key] || savedPlanScroll(key)
         if (!v) continue
         if (v.top) el.scrollTop = v.top
         if (v.left) el.scrollLeft = v.left
@@ -87,7 +108,9 @@
       const focus = ownFocus ? captureFocus() : focusState
       const scroll = {}
       for (const el of host.querySelectorAll('[data-scroll-key]')) {
-        scroll[el.dataset.scrollKey] = { top: el.scrollTop, left: el.scrollLeft }
+        const key = (el.dataset && el.dataset.scrollKey) || (el.getAttribute && el.getAttribute('data-scroll-key')) || ''
+        scroll[key] = { top: el.scrollTop, left: el.scrollLeft }
+        rememberPlanScroll(key, el.scrollTop, el.scrollLeft)
       }
       const reset = REGION_RESET[name]
       if (reset) reset()
@@ -159,7 +182,8 @@
       // 全稿章节局部重绘时，查找条浮层挂在滚动视口里、宿主在章节内部：旧正文一旦被换掉就关闭孤儿查找条
       try { closeStaleEditorFindBars() } catch { /* ignore */ }
       for (const el of host.querySelectorAll('[data-scroll-key]')) {
-        const v = scroll[el.dataset.scrollKey]
+        const key = (el.dataset && el.dataset.scrollKey) || (el.getAttribute && el.getAttribute('data-scroll-key')) || ''
+        const v = scroll[key] || savedPlanScroll(key)
         if (!v) continue
         if (v.top) el.scrollTop = v.top
         if (v.left) el.scrollLeft = v.left

@@ -298,6 +298,7 @@ const factorySrc = `
   return {
     S, h, ic, appendChildren,
     paneSearchMatches, paneSearchPreviewText, paneSearchMarkChildren, paneSearchFillPreview, bindPaneSearchInput,
+    boardPlanDropHint, boardPlanSaveCaret, boardPlanRestoreCaret,
     buildChapterCommentsBody, buildBookCommentsView, buildBodyCitationsBody, bodyCiteActionNodes, bodyCiteSummaryTitle, planFindBlock,
     buildLibraryInner, buildNoteOrganize, boardDrop, boardFullOrder, boardColumns, boardColumnAll, orgChapterId, noteGist,
     closeAllModals, refreshRegion, openLibDetail,
@@ -3492,6 +3493,104 @@ function selectChapter(key) {
     { sameLeft: libRegion().querySelector('.wd-org-outline') === orgLeftBefore })
   server.pickerCandidates = prevCands
   closeAllModalsSafe()
+}
+
+/* ── 阶段五：切章节滚动位置 / 光标记忆与拖拽落点自解释 ── */
+{
+  S.ui.mode = 'library'; S.ui.libTab = 'notes'; S.ui.noteView = 'board'; S.ui.boardPoolKind = 'notes'
+  S.ui.selectedChapterId = 'c1'; S.ui.orgPicked = true; S.ui.libDetail = null
+  S.ui.noteFilter = ''; S.ui.boardNoteScope = 'all'
+  S.transient.planScrollMem = {}; S.transient.planCaretMem = {}
+  try { hideMaterialDropCaret() } catch { /* ignore */ }
+  rebuild(); await sleep(20)
+  const sc1 = libRegion().querySelector('.wd-plan-scroll')
+  check('② 中栏规划稿滚动键按当前章节 id 区分（org-plan:<根节点 id>）',
+    !!sc1 && sc1.getAttribute('data-scroll-key') === 'org-plan:c1', sc1 && sc1.getAttribute('data-scroll-key'))
+  if (sc1) sc1.scrollTop = 180
+  const rowC2 = outlineRow('c2')
+  fire(rowC2, 'click', { target: rowC2 }); await sleep(20)
+  const sc2 = libRegion().querySelector('.wd-plan-scroll')
+  check('切到新章节：滚动键换成新章节并回到顶部，旧章节位置记入 S.transient.planScrollMem（键含项目 id）',
+    !!sc2 && sc2.getAttribute('data-scroll-key') === 'org-plan:c2' && sc2.scrollTop === 0
+      && S.transient.planScrollMem['p1::org-plan:c1'] && S.transient.planScrollMem['p1::org-plan:c1'].top === 180,
+    { key: sc2 && sc2.getAttribute('data-scroll-key'), top: sc2 && sc2.scrollTop, mem: S.transient.planScrollMem })
+  if (sc2) sc2.scrollTop = 65
+  const rowC1 = outlineRow('c1')
+  fire(rowC1, 'click', { target: rowC1 }); await sleep(20)
+  const sc1b = libRegion().querySelector('.wd-plan-scroll')
+  check('切回旧章节：恢复上次滚动位置（180），不残留新章节位置',
+    !!sc1b && sc1b.getAttribute('data-scroll-key') === 'org-plan:c1' && sc1b.scrollTop === 180,
+    { key: sc1b && sc1b.getAttribute('data-scroll-key'), top: sc1b && sc1b.scrollTop })
+  const rowC2b = outlineRow('c2')
+  fire(rowC2b, 'click', { target: rowC2b }); await sleep(20)
+  const sc2b = libRegion().querySelector('.wd-plan-scroll')
+  check('再切回第二章：恢复它自己的滚动位置（65）',
+    !!sc2b && sc2b.getAttribute('data-scroll-key') === 'org-plan:c2' && sc2b.scrollTop === 65,
+    { top: sc2b && sc2b.scrollTop })
+  // 光标记忆：键含项目 id + 节点 id；保存 / 恢复只做选区事务，不抢焦点、不滚动
+  S.transient.planCaretMem = {}
+  let dispatchedTr = null
+  const restoredSelections = []
+  const FakeSel = { near: r => ({ restoredPos: r.pos }) }
+  const fakeHandle = {
+    view: {
+      state: {
+        doc: { content: { size: 20 }, resolve: p => ({ pos: p }) },
+        selection: { from: 7, constructor: FakeSel },
+        tr: { setSelection(sel) { this._sel = sel; return this } },
+      },
+      dispatch(tr) { dispatchedTr = tr; restoredSelections.push(tr._sel) },
+    },
+  }
+  client.boardPlanSaveCaret('c1', fakeHandle)
+  client.boardPlanRestoreCaret('c1', fakeHandle)
+  const planRichSrc5 = fs.readFileSync(path.join(dir, '19na1-board-plan-rich.js'), 'utf8')
+  check('每节规划稿光标按「项目 id + 节点 id」记住并静默恢复：只派发一次 setSelection 事务，不调用 focusAtDocPos / scrollIntoView',
+    S.transient.planCaretMem['p1::c1'] === 7
+      && !!dispatchedTr && restoredSelections[0] && restoredSelections[0].restoredPos === 7
+      && !/focusAtDocPos|scrollIntoView/.test(planRichSrc5.slice(planRichSrc5.indexOf('function boardPlanRestoreCaret'), planRichSrc5.indexOf('function boardPlanDropHint'))),
+    { mem: S.transient.planCaretMem, sel: restoredSelections[0] })
+  // 越界位置恢复夹紧到文档末尾
+  S.transient.planCaretMem['p1::c1'] = 999
+  dispatchedTr = null
+  client.boardPlanRestoreCaret('c1', fakeHandle)
+  check('恢复光标时越界位置夹紧到文档末尾', !!dispatchedTr && restoredSelections[1] && restoredSelections[1].restoredPos === 20, restoredSelections[1])
+  // 落点提示：规划稿落点「插入到此处 · 材料类型」，章节行「挂到这一章（追加到规划末尾）」
+  const hintNote = client.boardPlanDropHint({ kind: 'note', id: 'n1' })
+  const hintRef = client.boardPlanDropHint({ kind: 'ref', id: 'ITEM1' })
+  check('规划稿落点提示先说明「插入到此处」再给材料类型（笔记 / 引用）',
+    hintNote.startsWith('插入到此处') && hintNote.includes('插入笔记链接')
+      && hintRef === '插入到此处 · 插入引用',
+    { hintNote, hintRef })
+  S.ui.selectedChapterId = 'c1'; rebuild(); await sleep(10)
+  S.transient.boardDrag = { noteId: 'n3', fromKey: null }
+  const rowTarget = outlineRow('c2')
+  fire(rowTarget, 'dragover', { target: rowTarget, clientX: 20, clientY: 20, dataTransfer: { dropEffect: '' } })
+  check('拖到左栏章节行：该行标记 drop-into 并显示「挂到这一章（追加到规划末尾）」气泡',
+    rowTarget.classList.contains('drop-into')
+      && !!S.transient.wdDropHintEl && textOf(S.transient.wdDropHintEl) === '挂到这一章（追加到规划末尾）'
+      && S.transient.wdDropHintEl.classList.contains('wd-drop-hint'),
+    { mark: rowTarget.className, hint: S.transient.wdDropHintEl && textOf(S.transient.wdDropHintEl) })
+  fire(rowTarget, 'dragleave', { target: rowTarget, relatedTarget: null })
+  check('离开章节行后清除投放高亮与提示气泡', !rowTarget.classList.contains('drop-into') && !S.transient.wdDropHintEl,
+    { cls: rowTarget.className, hint: !!S.transient.wdDropHintEl })
+  S.transient.boardDrag = null
+  const secTarget = planSection('c1')
+  if (secTarget) {
+    fire(secTarget, 'dragover', {
+      target: secTarget, clientX: 30, clientY: 30,
+      dataTransfer: { dropEffect: '', getData: t => (t === 'application/x-wd-material' ? JSON.stringify({ kind: 'note', id: 'n1' }) : '') },
+    })
+    check('拖到规划稿小节标题 / 空白处：标记 drop-into 并显示「插入到此处 · 插入笔记链接…」气泡',
+      secTarget.classList.contains('drop-into')
+        && !!S.transient.wdDropHintEl && textOf(S.transient.wdDropHintEl).startsWith('插入到此处')
+        && textOf(S.transient.wdDropHintEl).includes('插入笔记链接'),
+      { cls: secTarget.className, hint: S.transient.wdDropHintEl && textOf(S.transient.wdDropHintEl) })
+    fire(secTarget, 'dragleave', { target: secTarget, relatedTarget: null })
+  }
+  S.transient.boardDrag = null
+  try { hideMaterialDropCaret() } catch { /* ignore */ }
+  rebuild(); await sleep(10)
 }
 
 client.closeAllModals()

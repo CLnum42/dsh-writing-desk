@@ -62,6 +62,8 @@ export const ZH_BOARD_MESSAGES = {
   'board.insertChatLinkPlanCursor': '在规划稿光标处插入对话链接（也可以直接拖进规划稿）',
   'board.insertCitation': '插入引用',
   'board.insertNoteLink': '插入笔记链接',
+  'board.dropAttachThisSection': '挂到这一章（追加到规划末尾）',
+  'board.dropInsertHere': '插入到此处',
   'board.insertedAnnoCiteToast': '已插入批注引用（{label}）· 点击打开批注卡片 · ⌘Z 可撤销',
   'board.insertedNoteLinksToast': '已插入 {n} 条笔记链接',
   'board.jumpSectionsEditThisSection': '跳到 ③ 章节，进入这一节的正文编辑',

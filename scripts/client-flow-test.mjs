@@ -4773,9 +4773,9 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     check('打开旧规划稿时：旧的超长笔记链接刷新为 100 字规则、对话链接仍刷新为 36 字规则',
       refs[0].attrs.label === noteAttrs.label && refs[1].attrs.label === chatAttrs.label,
       { note: refs[0].attrs.label, chat: refs[1].attrs.label })
-    check('拖拽气泡也走同一套行内链接文案（统一截到 18 字以内）',
-      client.boardPlanDropHint({ kind: 'note', id: 'ln1' }) === '插入笔记链接 · ' + client.noteLinkLabel(S.data.notes[S.data.notes.length - 1], 18)
-        && client.boardPlanDropHint({ kind: 'chat', id: 'lc1' }) === '插入对话链接 · ' + chatAttrs.label.slice(0, 18) + '…')
+    check('拖拽气泡也走同一套行内链接文案（统一截到 18 字以内，前缀标明插入落点）',
+      client.boardPlanDropHint({ kind: 'note', id: 'ln1' }) === '插入到此处 · 插入笔记链接 · ' + client.noteLinkLabel(S.data.notes[S.data.notes.length - 1], 18)
+        && client.boardPlanDropHint({ kind: 'chat', id: 'lc1' }) === '插入到此处 · 插入对话链接 · ' + chatAttrs.label.slice(0, 18) + '…')
     S.data.notes = oldNotes
     S.transient.libChatsState = oldLibChats
   }
@@ -12724,7 +12724,7 @@ function cardsBeforeProjects(home) {
       && /\.wd-org-board-rich \.wd-board-title-wrap \{ flex: 0 1 auto; display: inline-grid;/.test(richCssB9))
   check('批次 9 纸卡内标题先于规划小节：DOM 纸卡里先 header.wd-board-head，再各节；标题去掉按字数写死宽度',
     /const paper = h\('div', \{ class: 'wd-plan-paper' \},\s*h\('header', \{ class: 'wd-board-head' \},/.test(boardSrcB9)
-      && /h\('div', \{ class: 'wd-scroll wd-plan-scroll', 'data-scroll-key': 'org-plan' \}, paper\)/.test(boardSrcB9)
+      && /h\('div', \{ class: 'wd-scroll wd-plan-scroll', 'data-scroll-key': 'org-plan:' \+ key \}, paper\)/.test(boardSrcB9)
       && !/fitTitleWidth/.test(boardSrcB9))
 
   check('批次 9 占位加固：编辑器空态同步插件在任何 state 更新后重算 is-empty；规划稿纯空白归一为单空段落',

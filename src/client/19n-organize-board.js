@@ -244,6 +244,32 @@
       if (el) el.classList.add(cls)
     }
 
+    /** 整行投放目标（左栏章节行 / 规划稿小节标题）旁的落点提示气泡，复用拖放提示元素并紧贴该行下方。 */
+    function showBoardDropHintNear(el, hint) {
+      if (typeof document === 'undefined' || !el) return
+      try {
+        const text = String(hint || '').trim()
+        if (!text) return
+        if (!S.transient.wdDropHintEl) {
+          S.transient.wdDropHintEl = document.createElement('div')
+          S.transient.wdDropHintEl.className = 'wd-drop-hint'
+          S.transient.wdDropHintEl.setAttribute('aria-hidden', 'true')
+          document.body.appendChild(S.transient.wdDropHintEl)
+        }
+        const hintEl = S.transient.wdDropHintEl
+        hintEl.textContent = text
+        hintEl.style.display = 'block'
+        let rect = { left: 0, top: 0, bottom: 24 }
+        try { if (typeof el.getBoundingClientRect === 'function') rect = el.getBoundingClientRect() } catch { /* ignore */ }
+        const vw = (typeof window !== 'undefined' && Number(window.innerWidth)) || 1200
+        const vh = (typeof window !== 'undefined' && Number(window.innerHeight)) || 800
+        hintEl.style.left = Math.max(8, Math.min(Math.round(Number(rect.left) || 0), Math.round(vw - 250))) + 'px'
+        let ty = Math.round((Number(rect.bottom) || 24) + 4)
+        if (ty + 28 > vh - 6) ty = Math.max(6, Math.round((Number(rect.top) || 0) - 30))
+        hintEl.style.top = ty + 'px'
+      } catch { /* ignore */ }
+    }
+
     function boardClearMark() {
       boardSetMark(null, '')
     }
@@ -367,9 +393,13 @@
         if (!S.transient.boardDrag) return
         e.preventDefault()
         boardSetMark(el, 'drop-into')
+        showBoardDropHintNear(el, tr('board.dropAttachThisSection'))
       })
       el.addEventListener('dragleave', e => {
-        if (S.transient.boardMarkEl === el && !(e.relatedTarget && el.contains(e.relatedTarget))) boardClearMark()
+        if (S.transient.boardMarkEl === el && !(e.relatedTarget && el.contains(e.relatedTarget))) {
+          boardClearMark()
+          try { hideMaterialDropCaret() } catch { /* ignore */ }
+        }
       })
       el.addEventListener('drop', e => {
         if (!S.transient.boardDrag) return
@@ -378,6 +408,7 @@
         const fromKey = S.transient.boardDrag.fromKey
         S.transient.boardDrag = null
         boardClearMark()
+        try { hideMaterialDropCaret() } catch { /* ignore */ }
         boardSetDragging(false)
         boardDrop(dragged, key, null, 'after', fromKey)
       })

@@ -62,6 +62,8 @@ export const EN_BOARD_MESSAGES = {
   'board.insertChatLinkPlanCursor': 'Insert a chat link at the plan cursor (or drag it into the plan)',
   'board.insertCitation': 'Insert citation',
   'board.insertNoteLink': 'Insert note link',
+  'board.dropAttachThisSection': 'Link to this section (append to end of plan)',
+  'board.dropInsertHere': 'Insert here',
   'board.insertedAnnoCiteToast': 'Inserted annotation reference ({label}) · Click to open the annotation card · ⌘Z to undo',
   'board.insertedNoteLinksToast': 'Inserted {n, plural, one {# note link} other {# note links}}',
   'board.jumpSectionsEditThisSection': 'Jump to ③ Sections to edit this section\'s body',

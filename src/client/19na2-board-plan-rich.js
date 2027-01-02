@@ -97,11 +97,13 @@ function boardPlanRichSection(sec, opts) {
       e.preventDefault()
       try { if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy' } catch { /* ignore */ }
       boardSetMark(secEl, 'drop-into')
+      showBoardDropHintNear(secEl, boardPlanDropHint(dm))
     })
     secEl.addEventListener('dragleave', e => {
       const to = e.relatedTarget
       if (to && secEl.contains(to)) return
       boardClearMark()
+      try { hideMaterialDropCaret() } catch { /* ignore */ }
     })
     secEl.addEventListener('drop', e => {
       const dm = boardPlanMaterialPayload(e)
