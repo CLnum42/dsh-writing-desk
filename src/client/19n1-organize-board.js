@@ -112,22 +112,31 @@ function boardPoolCol() {
         dataset: { boardNoteFilterBtn: '1' },
         onClick: () => openLibFilterPop(filterBtn.btn, (box, refresh, foot) => renderBoardNoteFilterPop(box, refresh, foot, key), { title: tr('lib.material.filterSort'), ariaLabel: tr('lib.material.filterSort') }),
       })
+      const scopeSeg = boardNoteScopeSeg(key)
       const searchBar = paneSearchBar({
         value: S.ui.noteFilter || '', focusKey: 'filter-notes',
         placeholder: tr('board.searchNoteTitleTextTags'), ariaLabel: tr('board.searchNotes'),
         setValue: v => { S.ui.noteFilter = v }, onChange: () => { scheduleNoteSearch(S.ui.noteFilter); boardPaintPool() },
-        trailing: [filterBtn.btn],
+        trailing: [scopeSeg, filterBtn.btn],
       })
-      S.transient.boardPoolEls = { kind: 'notes', list: listEl, count: countEl, key, canDrop, paintTools: () => paintBoardNoteTools(filterBtn, key) }
+      S.transient.boardPoolEls = {
+        kind: 'notes', list: listEl, count: countEl, key, canDrop, scopeSeg,
+        paintTools: () => { paintBoardNoteTools(filterBtn, key); paintBoardNoteScopeSeg(scopeSeg, key) },
+      }
+      // 栏头只留标题「素材」与 ⋯ 菜单：总数已在类型分段上，范围已常显在工具行
       const col = h('section', {
         class: 'wd-org-pool wd-board-side', 'aria-label': tr('board.materialsNotes'), dataset: { boardPoolKind: 'notes' },
         style: { width: paneWidthPx('right') + 'px', flexBasis: paneWidthPx('right') + 'px' },
       },
-        head(tr('board.scopeAllSectionsMaterialsAvailable'), tr('board.allSections')),
+        renderPaneHeader({
+          title: tr('nav.stepMaterials'), titleClass: 'wd-org-head-t', className: 'wd-org-head',
+          actions: [moreBtn],
+        }),
         typeSeg,
-        h('div', { class: 'wd-left-tools wd-pool-tools' }, searchBar.root),
+        h('div', { class: 'wd-left-tools wd-pool-tools wd-notes-tools' }, searchBar.root),
         listEl,
       )
+      S.transient.boardPoolEls.root = col
       boardPaintPool()
       return col
     }
@@ -202,11 +211,9 @@ function boardPoolCol() {
       return counts
     }
 
-    /** 生效中的筛选 / 排序项数（范围 + 文献 + 类型 + 颜色 + 排序；搜索词不算，留在搜索框里）。 */
+    /** 生效中的筛选 / 排序项数（文献 + 类型 + 颜色 + 排序；范围常显不计入徽标，搜索词留在搜索框里）。 */
     function boardNoteFilterCount(key) {
-      const scope = boardNoteScopeNow(key)
-      return (scope !== 'all' ? 1 : 0)
-        + (S.ui.noteLitFilter ? 1 : 0)
+      return (S.ui.noteLitFilter ? 1 : 0)
         + (S.ui.noteKindFilter && S.ui.noteKindFilter !== 'all' ? 1 : 0)
         + (S.ui.noteColorFilter ? 1 : 0)
         + (S.ui.noteSort && S.ui.noteSort !== 'updated' ? 1 : 0)
@@ -234,9 +241,10 @@ function boardPoolCol() {
       }
     }
 
-    /** 我的笔记「筛选排序」弹窗（复用 `.wd-filter-pop`）：范围 + 类型 + 颜色 + 排序，点选即时重绘本栏与浮层。 */
+    /** 我的笔记「筛选排序」弹窗（复用 `.wd-filter-pop`）：宽栏只有文献 / 类型 / 颜色 / 排序；窄栏（≤300px）范围分段收进这里。 */
     function renderBoardNoteFilterPop(box, refresh, foot, key) {
       const base = boardNoteSearchPool()
+      const hasScopeInPop = boardNoteScopeCollapsedInPop()
       const curScope = boardNoteScopeNow(key)
       const scopeCounts = boardNoteScopeCounts(key)
       const pickScope = v => {
@@ -245,11 +253,13 @@ function boardPoolCol() {
         boardPaintPool()
         refresh()
       }
-      box.appendChild(paneFilterSec(tr('lib.library.scope'), boardNoteScopeOptions(key).map(([val, label]) =>
-        paneFilterChip({
-          label: tr(label), count: scopeCounts[val] || 0, on: curScope === val, title: boardNoteScopeTipOf(val),
-          dataset: { boardNoteScope: val }, onClick: () => pickScope(val),
-        }))))
+      if (hasScopeInPop) {
+        box.appendChild(paneFilterSec(tr('lib.library.scope'), boardNoteScopeOptions(key).map(([val, label]) =>
+          paneFilterChip({
+            label: tr(label), count: scopeCounts[val] || 0, on: curScope === val, title: boardNoteScopeTipOf(val),
+            dataset: { boardNoteScope: val }, onClick: () => pickScope(val),
+          }))))
+      }
       // 文献筛选：与 ① 素材左栏同口径（按所属文献条目单选、再点取消；只列当前候选池里出现过的文献）
       const litItems = noteLitItems(base)
       if (litItems.length) {
@@ -314,13 +324,14 @@ function boardPoolCol() {
         label, on: sortNow === val, dataset: { boardNoteSort: val },
         onClick: () => { if (sortNow === val) return; S.ui.noteSort = val; boardPaintPool(); refresh() },
       }))))
-      const activeN = boardNoteFilterCount(key)
+      const activeN = boardNoteFilterCount(key) + (hasScopeInPop && curScope !== 'all' ? 1 : 0)
       paneFilterFoot(foot, {
-        text: activeN ? tr('lib.material.selected', { n: activeN }) : tr('board.filterScopeTypeSort'),
+        text: activeN ? tr('lib.material.selected', { n: activeN }) : tr('board.filterTypeSortHint'),
         resetDisabled: !activeN, resetDataset: { boardNoteFilterClear: '1' },
-        resetTitle: tr('board.resetScopeFiltersSortKeep'),
+        resetTitle: tr('board.resetFiltersSortKeep'),
         onReset: () => {
-          S.ui.boardNoteScope = 'all'; S.ui.noteLitFilter = ''; S.ui.noteKindFilter = 'all'; S.ui.noteColorFilter = ''; S.ui.noteSort = 'updated'
+          if (hasScopeInPop) S.ui.boardNoteScope = 'all'
+          S.ui.noteLitFilter = ''; S.ui.noteKindFilter = 'all'; S.ui.noteColorFilter = ''; S.ui.noteSort = 'updated'
           boardPaintPool()
           refresh()
         },

@@ -4692,7 +4692,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   }
 
   const listSrc = readClientFile('19e-render-library.js')
-  const boardSrc = readClientFile('19n-organize-board.js')
+  const boardSrc = readClientFile('19n-organize-board.js') + '\n' + readClientFile('19n02-organize-board-pool.js')
   const matSrc = readClientFile('19d-render-materials.js')
   const peekSrc = readClientFile('14b-note-insert.js')
   const detailSrc = readClientFile('19g-render-lib-detail.js')

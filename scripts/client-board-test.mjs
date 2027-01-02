@@ -549,7 +549,17 @@ function selectChapter(key) {
   check('右栏列出全部 4 条笔记', JSON.stringify(poolRows()) === JSON.stringify(['n4', 'n3', 'n2', 'n1']), poolRows())
   check('右栏不混入 Zotero 批注 n5', !poolRows().includes('n5') && !libRegion().querySelector('.wd-org-row[data-note-id="n5"]'), poolRows())
   check('右栏类型下拉不含「Zotero 批注」', !libRegion().querySelectorAll('.wd-org-pool select option').some(o => textOf(o).includes('Zotero 批注')), libRegion().querySelectorAll('.wd-org-pool select option').map(textOf))
-  check('右栏里已在本章的笔记带「在本章」标记', textOf(poolRow('n4')).includes('在本章') && textOf(poolRow('n2')).includes('已用于 1 节'), [textOf(poolRow('n4')), textOf(poolRow('n2'))])
+  check('右栏里已在本章的笔记带静态「已挂」徽标', textOf(poolRow('n4')).includes('已挂') && textOf(poolRow('n2')).includes('已用于 1 节'), [textOf(poolRow('n4')), textOf(poolRow('n2'))])
+  check('右栏卡片瘦身结构：来源行与徽标合并为一行、默认不渲染预览行、徽标最多 2 枚其余收进「+N」、页脚不再放标签',
+    (() => {
+      const sub = poolRow('n4').querySelector('.wd-rp-subline')
+      const badges = sub ? sub.querySelectorAll('.wd-rp-badges .wd-badge') : []
+      const foot = poolRow('n4').querySelector('.wd-rp-foot')
+      return !!sub && !!sub.querySelector('.wd-note-srcline')
+        && badges.length <= 3 && badges.some(b => textOf(b) === '已挂') && badges.some(b => /^\+\d+$/.test(textOf(b)))
+        && !poolRow('n4').querySelector('.wd-note-preview')
+        && !!foot && !foot.querySelector('.wd-badge') && !/[#]/.test(textOf(foot.querySelector('.wd-rp-meta') || foot))
+    })(), poolRow('n4') && textOf(poolRow('n4')).slice(0, 120))
   check('右栏行可拖动', poolRow('n3').getAttribute('draggable') === 'true')
   check('右栏不做批量勾选：行里和工具区都没有勾选框，范围/筛选/排序收进搜索框右侧一枚「筛选排序」按钮',
     libRegion().querySelectorAll('.wd-org-pool .wd-org-row input').length === 0 &&
@@ -849,12 +859,17 @@ function selectChapter(key) {
   await sleep(30)
   rebuild(); await sleep(20)
   check('点一下：n3 挂到本章（规划稿里已有链接，不重复追加）', chapterNode('c2').noteIds.includes('n3') && planNotesIn('c2').includes('n3'), { ids: chapterNode('c2').noteIds, notes: planNotesIn('c2') })
-  const btn2 = poolRow('n3').querySelector('.wd-rp-action')
-  check('已挂后行尾按钮为已挂态', btn2 && btn2.classList.contains('linked'))
-  fire(btn2, 'click', { target: btn2 })
+  const rowAttached = poolRow('n3')
+  const unlinkBtn2 = rowAttached.querySelector('.wd-rp-unlink')
+  check('已挂后改为静态「已挂」徽标 + 悬停/聚焦才出现的「移出」小钮，不再有可一键点击的「已挂本章」按钮',
+    !!rowAttached.querySelector('.wd-rp-badges .wd-badge') && textOf(rowAttached.querySelector('.wd-rp-badges .wd-badge')) === '已挂'
+      && !!unlinkBtn2 && textOf(unlinkBtn2).includes('移出') && unlinkBtn2.classList.contains('wd-rp-action') && !unlinkBtn2.classList.contains('linked')
+      && !rowAttached.querySelector('.wd-rp-acts .wd-rp-action.linked'),
+    { cls: unlinkBtn2 && unlinkBtn2.className, text: textOf(rowAttached).slice(0, 120) })
+  fire(unlinkBtn2, 'click', { target: unlinkBtn2 })
   await sleep(30)
   rebuild(); await sleep(20)
-  check('再点一下：n3 从本章移出，行内链接同步消失', !chapterNode('c2').noteIds.includes('n3') && !planNote('n3'), { ids: chapterNode('c2').noteIds, notes: planNotesIn('c2') })
+  check('点「移出」：n3 从本章移出，行内链接同步消失', !chapterNode('c2').noteIds.includes('n3') && !planNote('n3'), { ids: chapterNode('c2').noteIds, notes: planNotesIn('c2') })
   const btn3 = poolRow('n3').querySelector('.wd-rp-action')
   fire(btn3, 'click', { target: btn3 })
   await sleep(30)
@@ -900,11 +915,12 @@ function selectChapter(key) {
   check('新节点中栏显示空的富文本规划稿，笔记链接为空', !!planSection(newId) && !!planSection(newId).querySelector('.wd-plan-rich-host .wd-plan-static') && planNotesIn(newId).length === 0)
 }
 
-/* ── 8) 右栏范围「全部 / 未归类 / 本章」+ 筛选浮层不影响中栏；旧「只看未归类」开关与长提示已移除 ── */
+/* ── 8) 右栏范围「全部 / 未归类 / 本章」常显在工具行 + 筛选浮层（宽栏只留文献/类型/颜色/排序）不影响中栏 ── */
 {
   // 让 n3 回到未归类状态，便于验证筛选
   chapterNode('c2').noteIds = ['n2', 'n4']
   S.data.project.noteOrder = { ...(S.data.project.noteOrder || {}), c2: ['n2', 'n4'] }
+  S.ui.boardNoteScope = 'all'; S.ui.noteLitFilter = ''; S.ui.noteKindFilter = 'all'; S.ui.noteColorFilter = ''; S.ui.noteSort = 'updated'; S.ui.noteFilter = ''
   selectChapter('c1')
   rebuild(); await sleep(20)
   const before = planNotesIn('c1')
@@ -916,66 +932,72 @@ function selectChapter(key) {
     fire(b, 'click', { target: b }); await sleep(10)
     return popEl()
   }
-  const chip = (pop, sel) => pop && pop.querySelector(sel)
-  const pop0 = await openFilterPop()
-  const scopeChips0 = pop0 ? [...pop0.querySelectorAll('[data-board-note-scope]')] : []
-  check('我的笔记工具区：搜索框 + 右侧一枚「筛选排序」描边小按钮同一行，范围 / 类型 / 颜色 / 排序全部收进弹窗',
-    !!filterBtnEl() && !!pool().querySelector('.wd-left-tools .wd-rp-searchrow .wd-rp-search-input')
+  const closePop = async () => {
+    const x = popEl() && popEl().querySelector('.wd-filter-pop-head .wd-iconbtn')
+    if (x) { fire(x, 'click', { target: x }); await sleep(10) }
+  }
+  const scopeBtns = () => [...pool().querySelectorAll('[data-board-note-scope-inline]')]
+  const scopeBtn = val => scopeBtns().find(b => b.getAttribute('data-board-note-scope') === val)
+  const scopeText = () => scopeBtns().map(textOf).join('|')
+  const searchEl0 = pool().querySelector('.wd-left-tools .wd-rp-search-input')
+  check('我的笔记工具行：搜索框 + 常显范围分段（全部4 / 未归类1 / 本章2）+ 筛选排序按钮；栏头只留「素材」与 ⋯',
+    !!searchEl0 && !!filterBtnEl()
+      && !!pool().querySelector('.wd-org-head .wd-org-head-t')
+      && textOf(pool().querySelector('.wd-org-head .wd-org-head-t')) === '素材'
+      && !!pool().querySelector('.wd-org-head .wd-pool-more-btn')
+      && !pool().querySelector('.wd-org-head .wd-mat-count')
+      && !pool().querySelector('.wd-org-head .wd-scope-chip')
+      && scopeText() === '全部4|未归类1|本章2'
+      && !!scopeBtn('all') && scopeBtn('all').classList.contains('on')
       && !!filterBtnEl().classList.contains('wd-rp-actbtn') && textOf(filterBtnEl()).includes('筛选排序')
-      && !pool().querySelector('.wd-pool-filterrow') && !pool().querySelector('.wd-pool-tools select')
-      && !!pop0 && pop0.querySelector('.wd-filter-pop-title').textContent === '筛选排序'
-      && scopeChips0.map(textOf).join('|') === '全部4|未归类1|本章2'
-      && scopeChips0[0].classList.contains('on')
-      && !!pop0.querySelector('[data-board-note-kind="all"]') && !!pop0.querySelector('[data-board-note-sort="updated"]')
+      && !pool().querySelector('.wd-pool-filterrow') && !pool().querySelector('.wd-pool-tools select'),
+    { btn: filterBtnEl() && textOf(filterBtnEl()), scopes: scopeText() })
+  const pop0 = await openFilterPop()
+  check('宽栏筛选弹窗只剩文献 / 类型 / 颜色 / 排序，不再有范围小节',
+    !!pop0 && pop0.querySelector('.wd-filter-pop-title').textContent === '筛选排序'
+      && !pop0.querySelector('[data-board-note-scope]')
+      && !!pop0.querySelector('[data-board-note-lit="all"]')
+      && !!pop0.querySelector('[data-board-note-kind="all"]')
+      && !!pop0.querySelector('[data-board-note-sort="updated"]')
       && pop0.querySelector('[data-board-note-sort="updated"]').classList.contains('on'),
-    { btn: filterBtnEl() && textOf(filterBtnEl()), pop: pop0 && textOf(pop0).slice(0, 200), scopes: scopeChips0.map(textOf) })
+    { pop: pop0 && textOf(pop0).slice(0, 200) })
+  await closePop()
   check('旧「只看未归类」复选框、隐藏提示与「去整理」入口已移除',
     !pool().querySelector('.wd-picker-check') && !pool().querySelector('.wd-pool-hideused')
       && !pool().querySelector('[data-board-hide-used-hint]')
       && !textOf(pool()).includes('已隐藏') && !textOf(pool()).includes('去整理'),
     textOf(pool()).slice(0, 160))
-  if (scopeChips0[1]) { fire(scopeChips0[1], 'click', { target: scopeChips0[1] }); await sleep(20) }
-  check('弹窗选「未归类」：只列未挂章节的笔记，状态写入 S.ui.boardNoteScope，按钮徽标变 1 且悬停范围同步',
+  const unusedBtn = scopeBtn('unused')
+  fire(unusedBtn, 'click', { target: unusedBtn }); await sleep(20)
+  check('点常显分段「未归类」：只列未挂章节的笔记，选中态与计数同步，范围不计入筛选徽标，搜索框原地不动',
     S.ui.boardNoteScope === 'unused' && poolRows().length === 1 && poolRows()[0] === 'n3'
-      && !!filterBtnEl() && filterBtnEl().classList.contains('is-on')
-      && filterBtnEl().querySelector('.wd-rp-actbtn-n').textContent === '1'
-      && String(filterBtnEl().title || '').includes('未归类'),
+      && scopeBtn('unused').classList.contains('on') && !scopeBtn('all').classList.contains('on')
+      && !filterBtnEl().classList.contains('is-on') && filterBtnEl().querySelector('.wd-rp-actbtn-n').style.display === 'none'
+      && String(filterBtnEl().title || '').includes('未归类（1 条）')
+      && pool().querySelector('.wd-left-tools .wd-rp-search-input') === searchEl0,
     { scope: S.ui.boardNoteScope, ids: poolRows(), btn: filterBtnEl() && filterBtnEl().title })
-  const popAfterPick = popEl()
-  check('弹窗点选后原地刷新，选中态与页脚「已选 1 项」同步',
-    !!popAfterPick && popAfterPick.querySelector('[data-board-note-scope="unused"]').classList.contains('on')
-      && textOf(popAfterPick.querySelector('.wd-filter-pop-foot')).includes('已选 1 项'),
-    popAfterPick && textOf(popAfterPick.querySelector('.wd-filter-pop-foot')))
   check('中栏不受右栏范围影响', JSON.stringify(planNotesIn('c1')) === JSON.stringify(before), { before, after: planNotesIn('c1') })
-  // 关弹窗后搜索：范围计数随搜索联动，按钮悬停摘要同步
-  const popClose0 = popEl() && popEl().querySelector('.wd-filter-pop-head .wd-iconbtn')
-  if (popClose0) { fire(popClose0, 'click', { target: popClose0 }); await sleep(10) }
-  const searchEl = libRegion().querySelector('.wd-org-pool[data-board-pool-kind="notes"] .wd-left-tools input')
-  searchEl.value = '方法'; S.ui.noteFilter = '方法'; fire(searchEl, 'input', { target: searchEl }); await sleep(20)
-  const pop1 = await openFilterPop()
-  const searchScopeChips = pop1 ? [...pop1.querySelectorAll('[data-board-note-scope]')] : []
-  check('范围计数随搜索实时更新（搜索「方法」后全部 1、未归类 0，按钮悬停摘要同步）',
-    searchScopeChips.length === 3 && textOf(searchScopeChips[0]).startsWith('全部1')
-      && textOf(searchScopeChips[1]).startsWith('未归类0')
+  // 搜索只重绘列表与计数，不重建搜索框
+  searchEl0.focus()
+  searchEl0.value = '方法'; S.ui.noteFilter = '方法'; fire(searchEl0, 'input', { target: searchEl0 }); await sleep(20)
+  check('搜索时范围计数实时更新（全部1 / 未归类0 / 本章0），搜索框仍是同一节点且保持焦点',
+    scopeText() === '全部1|未归类0|本章0'
+      && pool().querySelector('.wd-left-tools .wd-rp-search-input') === searchEl0
+      && doc.activeElement === searchEl0
       && String(filterBtnEl().title || '').includes('未归类（0 条）'),
-    { btn: filterBtnEl() && filterBtnEl().title, items: searchScopeChips.map(textOf) })
-  const allChip = pop1 && pop1.querySelector('[data-board-note-scope="all"]')
-  if (allChip) { fire(allChip, 'click', { target: allChip }); await sleep(20) }
-  S.ui.noteFilter = ''
-  const closeBtn1 = popEl() && popEl().querySelector('.wd-filter-pop-head .wd-iconbtn')
-  if (closeBtn1) { fire(closeBtn1, 'click', { target: closeBtn1 }); await sleep(10) }
-  rebuild(); await sleep(20)
-  check('切回「全部」恢复全部笔记（搜索词清空后）', S.ui.boardNoteScope === 'all' && poolRows().length === 4, { scope: S.ui.boardNoteScope, ids: poolRows() })
-  // 本章范围
-  const pop2 = await openFilterPop()
-  const chapChip = pop2 && pop2.querySelector('[data-board-note-scope="chapter"]')
-  if (chapChip) { fire(chapChip, 'click', { target: chapChip }); await sleep(20) }
-  check('弹窗选「本章」只列本章及小节已挂接的笔记', S.ui.boardNoteScope === 'chapter' && poolRows().includes('n1') && poolRows().includes('n4') && !poolRows().includes('n3'), { scope: S.ui.boardNoteScope, ids: poolRows() })
-  const allChip2 = popEl() && popEl().querySelector('[data-board-note-scope="all"]')
-  if (allChip2) { fire(allChip2, 'click', { target: allChip2 }); await sleep(20) }
-  // 类型筛选 + 徽标累计 + 排序 + 恢复默认
-  const pop3 = popEl()
-  const localChip = chip(pop3, '[data-board-note-kind="local"]')
+    { scopes: scopeText(), focus: doc.activeElement === searchEl0, title: filterBtnEl() && filterBtnEl().title })
+  const allBtn0 = scopeBtn('all')
+  fire(allBtn0, 'click', { target: allBtn0 }); await sleep(10)
+  searchEl0.value = ''; S.ui.noteFilter = ''; fire(searchEl0, 'input', { target: searchEl0 }); await sleep(20)
+  check('切回「全部」并清空搜索：恢复 4 条', S.ui.boardNoteScope === 'all' && poolRows().length === 4, { scope: S.ui.boardNoteScope, ids: poolRows() })
+  const chBtn = scopeBtn('chapter')
+  fire(chBtn, 'click', { target: chBtn }); await sleep(20)
+  check('点常显分段「本章」：只列本章及小节已挂接的笔记', S.ui.boardNoteScope === 'chapter' && poolRows().includes('n1') && poolRows().includes('n4') && !poolRows().includes('n3'), { scope: S.ui.boardNoteScope, ids: poolRows() })
+  const allBtn1 = scopeBtn('all')
+  fire(allBtn1, 'click', { target: allBtn1 }); await sleep(20)
+  // 类型筛选 + 徽标累计 + 排序 + 恢复默认（宽栏恢复默认不动范围，也复位范围仅窄栏弹窗包含范围时）
+  const pop3 = await openFilterPop()
+  const localChip = pop3 && pop3.querySelector('[data-board-note-kind="local"]')
   check('筛选排序弹窗含按类型过滤的选项与排序段',
     !!pop3 && textOf(pop3).includes('本地笔记') && !!localChip && !!pop3.querySelector('[data-board-note-sort="title"]'), pop3 && textOf(pop3).slice(0, 200))
   if (localChip) { fire(localChip, 'click', { target: localChip }); await sleep(20) }
@@ -990,16 +1012,31 @@ function selectChapter(key) {
     S.ui.noteSort === 'title' && filterBtnEl().querySelector('.wd-rp-actbtn-n').textContent === '2',
     { sort: S.ui.noteSort, badge: filterBtnEl().querySelector('.wd-rp-actbtn-n').textContent })
   const clearBtn = popEl() && popEl().querySelector('[data-board-note-filter-clear]')
-  check('弹窗页脚有「恢复默认」且已可用', !!clearBtn && clearBtn.disabled === false, clearBtn && textOf(clearBtn))
   if (clearBtn) { fire(clearBtn, 'click', { target: clearBtn }); await sleep(20) }
-  check('恢复默认后范围 / 类型 / 颜色 / 排序全部复位、笔记恢复 4 条、徽标隐藏',
-    S.ui.boardNoteScope === 'all' && S.ui.noteKindFilter === 'all' && S.ui.noteSort === 'updated'
+  check('恢复默认后类型 / 颜色 / 文献 / 排序复位、笔记恢复 4 条、徽标隐藏',
+    S.ui.noteKindFilter === 'all' && S.ui.noteSort === 'updated' && S.ui.noteLitFilter === ''
       && poolRows().length === 4
       && filterBtnEl().querySelector('.wd-rp-actbtn-n').style.display === 'none',
-    { scope: S.ui.boardNoteScope, kind: S.ui.noteKindFilter, sort: S.ui.noteSort, ids: poolRows() })
-  const closeBtn2 = popEl() && popEl().querySelector('.wd-filter-pop-head .wd-iconbtn')
-  if (closeBtn2) { fire(closeBtn2, 'click', { target: closeBtn2 }); await sleep(10) }
-  S.ui.noteKindFilter = 'all'; S.ui.noteColorFilter = ''
+    { kind: S.ui.noteKindFilter, sort: S.ui.noteSort, ids: poolRows() })
+  await closePop()
+  // 窄栏 ≤300px：范围分段由 CSS 收起，选项回到筛选弹窗；恢复默认同时复位范围
+  const poolNarrow = pool()
+  poolNarrow.clientWidth = 280
+  S.ui.boardNoteScope = 'unused'
+  const searchElN = poolNarrow.querySelector('.wd-left-tools .wd-rp-search-input')
+  fire(searchElN, 'input', { target: searchElN }); await sleep(10)
+  const popN = await openFilterPop()
+  const narrowScopes = popN ? [...popN.querySelectorAll('[data-board-note-scope]')] : []
+  check('右栏 ≤300px：范围分段收进筛选弹窗（全部 / 未归类 / 本章带计数），当前范围高亮',
+    !!popN && narrowScopes.map(textOf).join('|') === '全部4|未归类1|本章2'
+      && popN.querySelector('[data-board-note-scope="unused"]').classList.contains('on'),
+    { pop: popN && textOf(popN).slice(0, 160), scopes: narrowScopes.map(textOf) })
+  const nClear = popN && popN.querySelector('[data-board-note-filter-clear]')
+  if (nClear) { fire(nClear, 'click', { target: nClear }); await sleep(20) }
+  check('窄栏弹窗恢复默认同时复位范围到「全部」', S.ui.boardNoteScope === 'all' && poolRows().length === 4, { scope: S.ui.boardNoteScope, ids: poolRows() })
+  await closePop()
+  delete poolNarrow.clientWidth
+  S.ui.noteKindFilter = 'all'; S.ui.noteColorFilter = ''; S.ui.noteLitFilter = ''; S.ui.noteSort = 'updated'; S.ui.boardNoteScope = 'all'
   rebuild(); await sleep(20)
 }
 
@@ -1090,9 +1127,9 @@ function selectChapter(key) {
     rowsChapter.includes('n1') && rowsChapter.includes('n3'), rowsChapter)
   const notesColCh = libRegion().querySelector('.wd-org-pool[data-board-pool-kind="notes"]')
   const seg8b = notesColCh && notesColCh.querySelector('.wd-seg-btn.on .wd-seg-n') ? textOf(notesColCh.querySelector('.wd-seg-btn.on .wd-seg-n')) : ''
-  const cnt8b = notesColCh && notesColCh.querySelector('.wd-mat-count') ? textOf(notesColCh.querySelector('.wd-mat-count')) : ''
-  check('右栏「我的笔记」类型徽标总数与 ① 素材同口径：作者笔记共 4 条',
-    seg8b === '4' && (cnt8b === '4' || cnt8b === `${rowsChapter.length} / 4`), { seg: seg8b, cnt: cnt8b, visible: rowsChapter.length })
+  const scopeTxt8b = notesColCh ? [...notesColCh.querySelectorAll('[data-board-note-scope-inline]')].map(textOf).join('|') : ''
+  check('右栏「我的笔记」类型徽标总数与 ① 素材同口径：作者笔记共 4 条；栏头不再重复总数，范围分段计数实时同步',
+    seg8b === '4' && !notesColCh.querySelector('.wd-mat-count') && /^全部4\|未归类\d+\|本章\d+$/.test(scopeTxt8b), { seg: seg8b, scopes: scopeTxt8b, visible: rowsChapter.length })
   const chKeepClean = chapterNode('c1'); if (chKeepClean) Object.assign(chKeepClean, JSON.parse(snapCh1))
   S.ui.boardNoteScope = 'all'; S.ui.selectedChapterId = 'c1'; S.ui.orgPicked = true
   S.ui.noteFilter = '绝对不存在的关键词'
@@ -1311,7 +1348,12 @@ function selectChapter(key) {
   check('整理页右栏点「导入笔记…」打开同一个统一导入中心', !!doc.body.querySelector('.wd-modal .wd-import-panel'))
   client.closeAllModals()
   // 整理页右栏标题统一为「材料」（单池，类型切换 我的笔记 / 批注 / 对话），范围写「全部章节」
-  check('整理页右栏标题是「素材」、范围是「全部章节」', textOf(libRegion().querySelector('.wd-org-pool .wd-org-head-t')) === '素材' && libRegion().querySelector('.wd-org-pool').getAttribute('aria-label') === '素材 · 我的笔记' && textOf(libRegion().querySelector('.wd-org-pool .wd-scope-chip')) === '全部章节')
+  check('整理页右栏栏头只留标题「素材」与 ⋯ 菜单（范围常显在下方工具行，不再有栏头范围胶囊与重复总数）',
+    textOf(libRegion().querySelector('.wd-org-pool .wd-org-head-t')) === '素材'
+      && libRegion().querySelector('.wd-org-pool').getAttribute('aria-label') === '素材 · 我的笔记'
+      && !libRegion().querySelector('.wd-org-pool .wd-org-head .wd-scope-chip')
+      && !libRegion().querySelector('.wd-org-pool .wd-org-head .wd-mat-count')
+      && !!libRegion().querySelector('.wd-org-pool .wd-org-head .wd-pool-more-btn'))
   S.ui.noteView = 'list'
   rebuild()
 
@@ -2679,17 +2721,18 @@ function selectChapter(key) {
   check('批次10 ② 右栏不再有「体检」「本章」页签与旧结构',
     !textOf(typeSeg || libRegion()).includes('体检') && !textOf(typeSeg || libRegion()).includes('本章') && !libRegion().querySelector('.wd-board-health') && !libRegion().querySelector('.wd-board-chapter'))
   check('批次10 右栏默认仍是笔记池（批注笔记不在笔记池里，旧逐条批注也不在）', !!libRegion().querySelector('.wd-org-row[data-note-id="n1"]') && !libRegion().querySelector('.wd-org-row[data-note-id="bb1"]') && !libRegion().querySelector('.wd-org-row[data-note-id="ba1"]') && !libRegion().querySelector('.wd-org-pool[data-board-pool-kind="annos"]'))
-  check('② 笔记池栏头：计数徽标在范围胶囊之后（不紧贴 scope chip），⋯ 新建/导入入口存在；范围分段与筛选收在下方工具区而非栏头',
+  check('② 笔记池栏头只留标题与 ⋯，没有重复计数与范围胶囊；工具行是搜索框 + 常显范围分段 + 筛选排序按钮',
     (() => {
       const pool = libRegion().querySelector('.wd-org-pool[data-board-pool-kind="notes"]')
       const hd = pool && pool.querySelector('.wd-org-head')
       return !!(hd && hd.querySelector('.wd-pool-more-btn')
         && !hd.querySelector('.wd-picker-check')
+        && !hd.querySelector('.wd-mat-count')
+        && !hd.querySelector('.wd-scope-chip')
         && !pool.querySelector('.wd-picker-check')
+        && !!pool.querySelector('.wd-left-tools .wd-rp-searchrow .wd-board-scope-seg')
         && !!pool.querySelector('.wd-left-tools .wd-rp-searchrow [data-board-note-filter-btn]')
-        && !pool.querySelector('.wd-pool-filterrow')
-        && hd.querySelector('.wd-mat-count')
-        && Array.from(hd.children).indexOf(hd.querySelector('.wd-mat-count')) > Array.from(hd.children).indexOf(hd.querySelector('.grow')))
+        && !pool.querySelector('.wd-pool-filterrow'))
     })())
 
   // 批注拖进 ② 大纲规划稿：点批注引用链接 / 打开文献批注时，右栏切到共享「文献批注」组件并钻取到该文献
@@ -3198,17 +3241,10 @@ function selectChapter(key) {
   chapterNode('c1').planDoc = null
   chapterNode('c1').children = [{ id: 'c1a', title: '第一节', requirement: '', targetWords: 0, gist: '', plan: '子节规划：先列文献。', draft: '', noteIds: ['n2'], fileIds: [], refKeys: [], storyboard: [], children: [] }]
   selectChapter('c1'); await sleep(10); rebuild(); await sleep(20)
-  const filterBtn22 = libRegion().querySelector('.wd-org-pool[data-board-pool-kind="notes"] [data-board-note-filter-btn]')
-  if (filterBtn22) { fire(filterBtn22, 'click', { target: filterBtn22 }) }
-  await sleep(10)
-  const pop22 = doc.body.querySelector('.wd-filter-pop')
-  const chItem22 = pop22 && pop22.querySelector('[data-board-note-scope="chapter"]')
+  const chItem22 = libRegion().querySelector('.wd-org-pool[data-board-pool-kind="notes"] [data-board-note-scope-inline][data-board-note-scope="chapter"]')
   if (chItem22) { fire(chItem22, 'click', { target: chItem22 }) }
   await sleep(20)
-  const pop22Close = doc.body.querySelector('.wd-filter-pop .wd-filter-pop-head .wd-iconbtn')
-  if (pop22Close) { fire(pop22Close, 'click', { target: pop22Close }) }
-  await sleep(10); rebuild(); await sleep(20)
-  check('弹窗选「本章」范围后列出本章及子节挂接的笔记，且不再出现旧隐藏提示',
+  check('点常显分段「本章」范围后列出本章及子节挂接的笔记，且不再出现旧隐藏提示',
     S.ui.boardNoteScope === 'chapter' && ['n1', 'n2', 'n4'].every(id => poolRows().includes(id)) && !poolRows().includes('n3')
       && !libRegion().querySelector('[data-board-hide-used-hint]'),
     { scope: S.ui.boardNoteScope, ids: poolRows() })

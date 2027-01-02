@@ -653,9 +653,18 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
 .wd-board-typeseg .wd-seg-btn { flex: 1 1 0; min-width: 0; height: 28px; padding: 0 var(--wd-s-2); font-size: var(--wd-fs-pane); }
 .wd-board-typeseg .wd-seg-long, .wd-board-typeseg .wd-seg-short { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wd-board-typeseg .wd-seg-short { display: none; }
+/* ② 我的笔记范围分段常显在工具行（全部 / 未归类 / 本章，带计数）；≤300px 收起，选项回到筛选弹窗 */
+.wd-org-pool .wd-board-scope-seg { flex: none; height: var(--wd-ctl-h-sm); padding: 0; gap: 0; border-radius: var(--wd-r-sm); }
+.wd-org-pool .wd-board-scope-seg .wd-seg-btn { height: var(--wd-ctl-h-sm); padding: 0 var(--wd-s-1); gap: var(--wd-s-1); font-size: var(--wd-fs-micro); font-weight: 500; }
+.wd-org-pool .wd-board-scope-seg .wd-seg-n { flex: none; font-size: var(--wd-fs-micro); color: var(--wd-text3); font-variant-numeric: tabular-nums; }
+.wd-org-pool .wd-board-scope-seg .wd-seg-btn.on .wd-seg-n { color: var(--wd-accent); }
 @container wd-org-pool (max-width: 300px) {
   .wd-board-typeseg .wd-seg-long { display: none; }
   .wd-board-typeseg .wd-seg-short { display: inline; }
+  .wd-board-scope-seg { display: none; }
+}
+@container wd-org-pool (max-width: 330px) {
+  .wd-notes-tools .wd-pane-filterbtn .wd-rp-actbtn-t { display: none; }
 }
 /* ④ 全稿「引用」页签：需处理警示徽标与分组标题 */
 .wd-mat-tab-warn { flex: none; padding: 0 var(--wd-s-2); height: 15px; line-height: 15px; border-radius: 999px; background: var(--wd-warn-soft); color: var(--wd-warn); font-size: var(--wd-fs-micro); font-weight: 600; font-variant-numeric: tabular-nums; }

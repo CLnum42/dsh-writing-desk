@@ -155,6 +155,30 @@ function makeHarness({ persistImpl } = {}) {
     { calls, c2, project: S.data.project })
 }
 
+/* ── 5）阶段四：右栏素材池卡片瘦身、范围常显微结构护栏 ── */
+{
+  const poolSrc = fs.readFileSync(path.join(root, 'src', 'client', '19n02-organize-board-pool.js'), 'utf8')
+  const css1b = fs.readFileSync(path.join(root, 'src', 'client', '01b-styles-panels.js'), 'utf8')
+  const css1d = fs.readFileSync(path.join(root, 'src', 'client', '01d-styles-paper-rich.js'), 'utf8')
+  check('素材卡片拆到 19n02 且主行 ≤2 行、来源与徽标合并一行、徽标最多 2 枚 +N、默认无预览行、页脚只留时间与动作',
+    poolSrc.includes('function boardPoolRow(')
+      && poolSrc.includes('wd-rp-subline') && poolSrc.includes('badgeDefs.slice(0, 2)')
+      && poolSrc.includes("tr('board.moreBadges'") && !poolSrc.includes('noteCardPreview(n')
+      && /\.wd-org-pool \.wd-org-row\.wd-rp-card \.t \{[^}]*line-clamp: 2/.test(css1d)
+      && /\.wd-org-pool \.wd-rp-subline \{[^}]*display: flex/.test(css1d)
+      && /\.wd-org-pool \.wd-org-row\.wd-rp-card \.wd-rp-foot \{/.test(css1d)
+      && !/\.wd-rp-card \.wd-rp-badges \{[^}]*margin-top: 0/.test(css1d.replace(/\.wd-org-pool \.wd-rp-subline \.wd-rp-badges/g, '')))
+  check('「移出」小钮默认隐藏、卡片悬停或聚焦才显示，且样式限定在 .wd-org-pool 作用域内',
+    /\.wd-org-pool \.wd-rp-unlink \{[^}]*opacity: 0; pointer-events: none;/.test(css1d)
+      && /\.wd-org-pool \.wd-org-row:hover \.wd-rp-unlink[\s\S]{0,120}opacity: 1; pointer-events: auto;/.test(css1d))
+  check('范围分段常显在右栏工具行（全部 / 未归类 / 本章带计数），≤300px 收起、≤330px 筛选按钮收起文字，均用容器查询',
+    poolSrc.includes('function boardNoteScopeSeg(') && poolSrc.includes('paintBoardNoteScopeSeg')
+      && poolSrc.includes('wd-board-scope-seg')
+      && /\.wd-org-pool \.wd-board-scope-seg \.wd-seg-n \{/.test(css1b)
+      && /@container wd-org-pool \(max-width: 300px\)[\s\S]{0,260}\.wd-board-scope-seg \{ display: none; \}/.test(css1b)
+      && /@container wd-org-pool \(max-width: 330px\)[\s\S]{0,160}\.wd-notes-tools \.wd-pane-filterbtn \.wd-rp-actbtn-t \{ display: none; \}/.test(css1b))
+}
+
 if (fails) {
   console.error(`\n${fails} / ${total} 项失败`)
   process.exit(1)

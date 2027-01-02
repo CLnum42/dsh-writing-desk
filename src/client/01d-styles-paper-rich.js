@@ -2922,6 +2922,20 @@ html[lang="en"] .wd-modal textarea { font-family: -apple-system, BlinkMacSystemF
 .wd-org-row.wd-rp-card { gap: var(--wd-s-2); }
 .wd-org-pool .wd-org-row.wd-rp-card { margin-bottom: var(--wd-s-2); }
 .wd-org-pool .wd-org-row.wd-rp-card:last-child { margin-bottom: 0; }
+/* ② 右栏素材池卡片瘦身（仅限 .wd-org-pool，不动 ①③ 共用的 .wd-rp-card 外壳）：主行 ≤2 行、来源与徽标合并一行、页脚只留时间与动作 */
+.wd-org-pool .wd-org-row.wd-rp-card { padding: var(--wd-s-2); gap: var(--wd-s-2); }
+.wd-org-pool .wd-org-row.wd-rp-card .t { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.wd-org-pool .wd-rp-subline { display: flex; align-items: center; gap: var(--wd-s-1); min-width: 0; margin-top: var(--wd-s-1); }
+.wd-org-pool .wd-rp-subline .wd-note-srcline { flex: 0 1 auto; min-width: 0; margin-top: 0; }
+.wd-org-pool .wd-rp-subline .wd-rp-badges { flex: 0 0 auto; margin-top: 0; flex-wrap: nowrap; }
+.wd-org-pool .wd-org-row.wd-rp-card .wd-note-preview { margin-top: var(--wd-s-1); display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+.wd-org-pool .wd-org-row.wd-rp-card .wd-rp-foot { margin-top: var(--wd-s-1); }
+.wd-org-pool .wd-org-row.wd-rp-card .wd-rp-meta { flex-wrap: nowrap; overflow: hidden; white-space: nowrap; }
+.wd-org-pool .wd-notes-tools .wd-left-tools,
+.wd-org-pool .wd-notes-tools .wd-rp-searchrow { gap: var(--wd-s-1); }
+.wd-org-pool .wd-org-row.wd-rp-unlink, .wd-org-pool .wd-rp-unlink { opacity: 0; pointer-events: none; }
+.wd-org-pool .wd-org-row:hover .wd-rp-unlink,
+.wd-org-pool .wd-org-row:focus-within .wd-rp-unlink { opacity: 1; pointer-events: auto; }
 .wd-org-row.in-chapter.wd-rp-card { border-left-color: var(--wd-accent); box-shadow: none; }
 .wd-org-row.active.wd-rp-card { background: var(--wd-sel-bg); box-shadow: inset 0 0 0 2px var(--wd-sel-ring); }
 .wd-rp-card .wd-li-link { opacity: 1; }
