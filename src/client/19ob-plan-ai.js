@@ -1,4 +1,4 @@
-/* ───────────────────────── ② AI 提纲面板：壳层 + 结构诊断 + 段落改写 + 空白起草 ─────────────────────────
+/* ───────────────────────── ② AI 提纲面板：壳层 + 结构诊断 + 段落改写 + 空白起草 + 节内整理 ─────────────────────────
  * 复用统一 AI 写作面板的右栏槽位与生命周期（target.kind === 'plan'），只生成建议、不直接改写：
  * 全部采用前先预览可编辑结果，用户确认后服务端校验一致性 → 自动留提纲版本 → 仅写入目标范围。 */
 
@@ -30,10 +30,11 @@ function planAiEnsureState(target, opts) {
   let st = S.transient.planAi
   if (!st || st.chapterId !== chapterId) {
     st = S.transient.planAi = {
-      chapterId, selectionText: '', selectionBlockIndex: -1, view: 'cards', stub: '', applied: null,
+      chapterId, selectionText: '', selectionBlockIndex: -1, view: 'cards', applied: null,
       diag: { loading: false, error: '', result: null, done: false },
       rewrite: { action: 'logic', requirement: '', loading: false, error: '', result: null, suggestion: '', applying: false, stale: false },
       draft: { loading: false, error: '', result: null, text: '', applying: false, stale: false },
+      organize: { requirement: '', loading: false, error: '', result: null, applying: false, stale: false, compare: 'candidate' },
     }
   }
   if (opts && Object.prototype.hasOwnProperty.call(opts, 'selectionText')) {
@@ -54,25 +55,22 @@ function planAiRepaint() {
 
 function planAiBackToCards(st) {
   st.view = 'cards'
-  st.stub = ''
   planAiRepaint()
 }
 
 function planAiCard(st, id, icon, title, desc, primary) {
-  const soon = st.stub === id
   const btnText = id === 'diag' ? tr('planai.runDiag') : (id === 'draft' ? tr('planai.cardDraftTitle') : (id === 'rewrite' ? tr('planai.cardRewriteTitle') : tr('planai.cardOrganizeTitle')))
   const onClick = () => {
     if (id === 'diag') { void planAiRunDiagnosis(); return }
     if (id === 'draft') { void planAiRunDraft(st); return }
     if (id === 'rewrite') { st.view = 'rewrite'; planAiRepaint(); return }
-    if (st.stub !== id) { st.stub = id; planAiRepaint() }
+    if (id === 'organize') { st.view = 'organize'; planAiRepaint() }
   }
   return h('div', { class: 'wd-pai-card' + (primary ? ' is-primary' : ''), dataset: { paiCard: id } },
     h('div', { class: 'wd-pai-card-head' }, ic(icon, 14), h('span', { class: 'wd-pai-card-t' }, title)),
     h('div', { class: 'wd-pai-card-d' }, desc),
-    soon ? h('div', { class: 'wd-pai-soon', role: 'status' }, tr('planai.soon')) : null,
     h('div', { class: 'wd-pai-card-acts' },
-      h('button', { type: 'button', class: 'wd-btn wd-btn-sm' + (primary ? ' wd-btn-primary' : ''), dataset: { paiAction: id }, disabled: soon, onClick }, btnText),
+      h('button', { type: 'button', class: 'wd-btn wd-btn-sm' + (primary ? ' wd-btn-primary' : ''), dataset: { paiAction: id }, onClick }, btnText),
     ),
   )
 }
@@ -261,6 +259,130 @@ function planAiDraftView(st) {
   return box
 }
 
+const PLANAI_INVALID_KEYS = {
+  badFormat: 'planai.invalidBadFormat', badBlock: 'planai.invalidBadBlock', empty: 'planai.invalidEmpty',
+  atomMissing: 'planai.invalidAtomMissing', atomDuplicated: 'planai.invalidAtomDuplicated',
+  atomUnknown: 'planai.invalidAtomUnknown', placeholderBroken: 'planai.invalidPlaceholderBroken',
+}
+const PLANAI_STATUS_KEYS = { unchanged: 'planai.statusUnchanged', rewritten: 'planai.statusRewritten', added: 'planai.statusAdded', moved: 'planai.statusMoved' }
+
+function planAiInvalidReasonText(r) {
+  if (!r) return ''
+  const key = PLANAI_INVALID_KEYS[r.code] || 'planai.invalidBadFormat'
+  const token = r.token ? '⟦' + r.token + '⟧' : ''
+  return tr(key, { label: r.label || token, token })
+}
+
+function planAiOrganizeBlock(b, isCandidate) {
+  const status = isCandidate ? String(b.status || 'unchanged') : ''
+  const cls = 'wd-pai-org-block wd-pai-org-' + String(b.type || 'paragraph') + (status ? ' is-' + status : '')
+  return h('div', { class: cls, dataset: { paiOrgStatus: status, paiOrgType: b.type || 'paragraph' } },
+    status ? h('span', { class: 'wd-pai-org-badge is-' + status }, tr(PLANAI_STATUS_KEYS[status] || 'planai.statusUnchanged')) : null,
+    h('div', { class: 'wd-pai-org-text' }, b.text || ''),
+  )
+}
+
+function planAiOrganizeView(st) {
+  const org = st.organize
+  const box = h('div', { class: 'wd-pai-work', dataset: { paiOrganize: '1' } })
+  box.appendChild(h('div', { class: 'wd-pai-notice' }, ic('info', 12), tr('planai.organizeScopeHint')))
+  if (org.stale || (org.result && org.result.planRevision !== S.data.planRevision)) org.stale = true
+  if (!org.result && !org.loading) {
+    box.appendChild(h('div', { class: 'wd-pai-field' },
+      h('div', { class: 'wd-pai-label' }, tr('planai.organizeRequirementLabel')),
+      h('textarea', {
+        class: 'wd-pai-textarea', rows: '3', maxlength: '1000', placeholder: tr('planai.organizeRequirementPlaceholder'), dataset: { paiOrgRequirement: '1' },
+        oninput: e => { org.requirement = String(e.target.value || '') },
+      }, org.requirement || ''),
+    ))
+  }
+  if (org.loading) {
+    box.appendChild(h('div', { class: 'wd-pai-loading', role: 'status' }, ic('spark', 13), tr('planai.organizing')))
+    return box
+  }
+  if (org.stale) {
+    box.appendChild(h('div', { class: 'wd-pai-stale', role: 'alert' }, tr('planai.stale')))
+    box.appendChild(h('div', { class: 'wd-pai-card-acts' },
+      h('button', { type: 'button', class: 'wd-btn wd-btn-sm wd-btn-primary', dataset: { paiGenerateOrganize: '1' }, onClick: () => { void planAiRunOrganize(st) } }, tr('planai.regenerate')),
+      h('button', { type: 'button', class: 'wd-btn wd-btn-sm', dataset: { paiDiscardOrganize: '1' }, onClick: () => planAiDiscardOrganize(st) }, tr('planai.discard')),
+      h('button', { type: 'button', class: 'wd-btn wd-btn-sm', dataset: { paiBack: '1' }, onClick: () => planAiBackToCards(st) }, tr('planai.back')),
+    ))
+    const applied = planAiAppliedBar(st)
+    if (applied) box.appendChild(applied)
+    return box
+  }
+  if (org.error) {
+    box.appendChild(h('div', { class: 'wd-audit-err', role: 'alert' }, org.error))
+    box.appendChild(h('div', { class: 'wd-pai-card-acts' },
+      h('button', { type: 'button', class: 'wd-btn wd-btn-sm wd-btn-primary', dataset: { paiGenerateOrganize: '1' }, onClick: () => { void planAiRunOrganize(st) } }, tr('planai.regenerate')),
+      h('button', { type: 'button', class: 'wd-btn wd-btn-sm', dataset: { paiDiscardOrganize: '1' }, onClick: () => planAiDiscardOrganize(st) }, tr('planai.discard')),
+      h('button', { type: 'button', class: 'wd-btn wd-btn-sm', dataset: { paiBack: '1' }, onClick: () => planAiBackToCards(st) }, tr('planai.back')),
+    ))
+    return box
+  }
+  const res = org.result
+  if (!res) {
+    box.appendChild(h('div', { class: 'wd-pai-card-acts' },
+      h('button', { type: 'button', class: 'wd-btn wd-btn-sm wd-btn-primary', dataset: { paiGenerateOrganize: '1' }, onClick: () => { void planAiRunOrganize(st) } }, tr('planai.generateOrganize')),
+      h('button', { type: 'button', class: 'wd-btn wd-btn-sm', dataset: { paiBack: '1' }, onClick: () => planAiBackToCards(st) }, tr('planai.back')),
+    ))
+    return box
+  }
+  if (!res.valid) {
+    box.appendChild(h('div', { class: 'wd-pai-invalid', role: 'alert', dataset: { paiOrgInvalid: '1' } },
+      h('div', { class: 'wd-pai-invalid-t' }, tr('planai.invalidTitle')),
+      h('div', { class: 'wd-pai-hint' }, tr('planai.invalidHint')),
+      h('ul', { class: 'wd-pai-invalid-list' },
+        ...(Array.isArray(res.invalidReasons) ? res.invalidReasons : []).map(r => h('li', null, planAiInvalidReasonText(r))),
+      ),
+    ))
+    box.appendChild(h('div', { class: 'wd-pai-card-acts' },
+      h('button', { type: 'button', class: 'wd-btn wd-btn-sm wd-btn-primary', dataset: { paiGenerateOrganize: '1' }, onClick: () => { void planAiRunOrganize(st) } }, tr('planai.regenerate')),
+      h('button', { type: 'button', class: 'wd-btn wd-btn-sm', dataset: { paiDiscardOrganize: '1' }, onClick: () => planAiDiscardOrganize(st) }, tr('planai.discard')),
+      h('button', { type: 'button', class: 'wd-btn wd-btn-sm', dataset: { paiBack: '1' }, onClick: () => planAiBackToCards(st) }, tr('planai.back')),
+    ))
+    return box
+  }
+  const stats = res.stats || {}
+  const movedLabels = (Array.isArray(stats.movedAtoms) ? stats.movedAtoms : []).map(a => a.label).filter(Boolean)
+  const movedMaterials = (Array.isArray(stats.movedAtoms) ? stats.movedAtoms : []).filter(a => a.material).length
+  box.appendChild(h('div', { class: 'wd-pai-org-summary', dataset: { paiOrgSummary: '1' } },
+    tr('planai.organizeSummary', { rewritten: Number(stats.rewritten) || 0, moved: movedMaterials, materials: Number(stats.materialsKept) || 0 })))
+  if ((Number(stats.removed) || 0) > 0) box.appendChild(h('div', { class: 'wd-pai-hint' }, tr('planai.removedHint', { n: stats.removed })))
+  if (movedLabels.length) {
+    box.appendChild(h('div', { class: 'wd-pai-field' },
+      h('div', { class: 'wd-pai-label' }, tr('planai.movedAtomsLabel')),
+      h('div', { class: 'wd-pai-org-atoms' }, ...movedLabels.map(t => h('span', { class: 'wd-pai-org-atom' }, t))),
+    ))
+  }
+  const compare = org.compare === 'current' ? 'current' : 'candidate'
+  box.appendChild(h('div', { class: 'wd-pai-org-tabs', role: 'tablist' },
+    h('button', { type: 'button', class: 'wd-pai-chip' + (compare === 'candidate' ? ' is-on' : ''), role: 'tab', 'aria-selected': compare === 'candidate' ? 'true' : 'false', dataset: { paiOrgTab: 'candidate' }, onClick: () => { org.compare = 'candidate'; planAiRepaint() } }, tr('planai.tabCandidate')),
+    h('button', { type: 'button', class: 'wd-pai-chip' + (compare === 'current' ? ' is-on' : ''), role: 'tab', 'aria-selected': compare === 'current' ? 'true' : 'false', dataset: { paiOrgTab: 'current' }, onClick: () => { org.compare = 'current'; planAiRepaint() } }, tr('planai.tabCurrent')),
+  ))
+  const blocks = compare === 'candidate' ? (Array.isArray(res.candidateBlocks) ? res.candidateBlocks : []) : (Array.isArray(res.currentBlocks) ? res.currentBlocks : [])
+  box.appendChild(h('div', { class: 'wd-pai-org-list', role: 'tabpanel', dataset: { paiOrgPane: compare } },
+    ...blocks.map(b => planAiOrganizeBlock(b, compare === 'candidate'))))
+  if (Array.isArray(res.crossSuggestions) && res.crossSuggestions.length) {
+    box.appendChild(h('div', { class: 'wd-pai-field', dataset: { paiOrgCross: '1' } },
+      h('div', { class: 'wd-pai-label' }, tr('planai.crossSuggestions')),
+      ...res.crossSuggestions.map(cs => h('div', { class: 'wd-pai-cross-card' },
+        h('div', { class: 'wd-pai-cross-line' }, tr('planai.crossSuggestLine', { label: cs.label || '', chapter: cs.targetChapterTitle || '' })),
+        cs.reason ? h('div', { class: 'wd-pai-hint' }, cs.reason) : null,
+      )),
+      h('div', { class: 'wd-pai-hint' }, tr('planai.crossSuggestHint')),
+    ))
+  }
+  box.appendChild(h('div', { class: 'wd-pai-card-acts' },
+    h('button', { type: 'button', class: 'wd-btn wd-btn-sm', dataset: { paiGenerateOrganize: '1' }, disabled: org.applying, onClick: () => { void planAiRunOrganize(st) } }, tr('planai.regenerate')),
+    h('button', { type: 'button', class: 'wd-btn wd-btn-sm', dataset: { paiDiscardOrganize: '1' }, disabled: org.applying, onClick: () => planAiDiscardOrganize(st) }, tr('planai.discard')),
+    h('button', { type: 'button', class: 'wd-btn wd-btn-sm wd-btn-primary', dataset: { paiApplyOrganize: '1' }, disabled: org.applying, onClick: () => { void planAiApplyOrganize(st) } }, org.applying ? tr('planai.applying') : tr('planai.applyOrganize')),
+  ))
+  const applied = planAiAppliedBar(st)
+  if (applied) box.appendChild(applied)
+  return box
+}
+
 /** 渲染 AI 提纲面板主体（复用 .wd-aiw-panel 外壳，只读生成建议、采用前确认）。 */
 function planAiBuildBody(target) {
   const st = planAiEnsureState(target)
@@ -278,6 +400,7 @@ function planAiBuildBody(target) {
   if (st.view === 'diag') return h('div', { class: 'wd-pai-body' }, head, planAiDiagPanel(st))
   if (st.view === 'rewrite') return h('div', { class: 'wd-pai-body' }, head, planAiRewriteView(st))
   if (st.view === 'draft') return h('div', { class: 'wd-pai-body' }, head, planAiDraftView(st))
+  if (st.view === 'organize') return h('div', { class: 'wd-pai-body' }, head, planAiOrganizeView(st))
   const body = h('div', { class: 'wd-pai-body' }, head)
   if (st.selectionText) {
     body.appendChild(h('div', { class: 'wd-pai-sel', dataset: { paiSel: '1' } },

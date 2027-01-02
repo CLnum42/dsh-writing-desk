@@ -88,6 +88,22 @@ const fakeCtx = {
         yield { type: 'finish', finish: { reason: { kind: 'stop' } } }
         return
       }
+      // ② AI 提纲：节内整理沙盘（保留 ⟦N⟧ 占位，返回完整 blocks 数组）
+      if (userText.includes('【输出】只输出 JSON，blocks 数组必须完整保留全部')) {
+        let blocks = [{ type: 'paragraph', text: '整理后的段落' }]
+        const m = userText.match(/【本节规划稿】\n([\s\S]*?)\n\n【受保护对象】/)
+        if (m) {
+          try {
+            const src = JSON.parse(m[1])
+            blocks = src.map(b => b.type === 'paragraph' ? { type: 'paragraph', text: '整理：' + b.text } : b)
+            blocks.push({ type: 'paragraph', text: '新增整理要点' })
+          } catch { /* keep default */ }
+        }
+        const text = JSON.stringify({ blocks, crossSectionSuggestions: [] })
+        for (const ch of text.match(/[\s\S]{1,12}/g) || []) { await new Promise(r => setTimeout(r, 1)); yield { type: 'text-delta', text: ch } }
+        yield { type: 'finish', finish: { reason: { kind: 'stop' } } }
+        return
+      }
       // AI 写作统一入口：笔记 / 规划 / 章节 / 选区的模拟回包
       if (userText.includes('【引号测试】')) {
         const text = '他说"你好"，又说"再见"。English: "hi".'
@@ -5416,6 +5432,15 @@ const richDocToPlainTextOf = d => { let s = ''; const walk = n => { if (!n || ty
   if (da.planRevision !== 3 || !da.version || da.version.label !== '按笔记起草·第二节' || !pc2.plan.includes('起草要点二') || !pc2.noteIds.includes(noteId)) throw new Error('按笔记起草采用应写入规划并保留挂载笔记：' + JSON.stringify({ pr: da.planRevision, label: da.version && da.version.label, noteIds: pc2.noteIds }))
   const againRes = await fetch(`${base}/projects/${paid}/chapters/paic2/plan-ai/draft`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ provider: 'mock', model: 'mock-fast' }) })
   if (againRes.status !== 400) throw new Error('已有规划的节再次起草应 400：' + againRes.status)
+  const og = await J('POST', `/projects/${paid}/chapters/paic1/plan-ai/organize`, { provider: 'mock', model: 'mock-fast', requirement: '按论证顺序重排' })
+  if (!og.valid || !og.candidate || og.candidateBlocks.length !== 2 || og.stats.rewritten !== 1 || og.stats.added !== 1 || og.planRevision !== 3 || !og.sourceHash) throw new Error('节内整理生成不符：' + JSON.stringify({ valid: og.valid, n: og.candidate && og.candidate.blocks && og.candidate.blocks.length, stats: og.stats, pr: og.planRevision }))
+  if (!lastLlmPrompt.includes('【受保护对象】') || !lastLlmPrompt.includes('按论证顺序重排') || !lastLlmSystem.includes('每个编号在整个 blocks 中必须恰好出现一次')) throw new Error('节内整理提示词应包含范围与占位守恒要求：' + lastLlmPrompt.slice(0, 200))
+  const oa = await J('POST', `/projects/${paid}/chapters/paic1/plan-ai/organize/apply`, { candidate: og.candidate, expectedPlanRevision: og.planRevision, sourceHash: og.sourceHash })
+  const oc1 = oa.chapters.find(x => x.id === 'paic1')
+  if (oa.planRevision !== 4 || !oa.beforeVersionId || !oa.version || oa.version.label !== '节内整理·第一节' || !richDocToPlainTextOf(oc1.planDoc).includes('整理：改写：原段落文字') || !richDocToPlainTextOf(oc1.planDoc).includes('新增整理要点') || oc1.draft !== '正文不动') throw new Error('节内整理采用应整份替换并留版本、不动正文：' + JSON.stringify({ pr: oa.planRevision, label: oa.version && oa.version.label, draft: oc1.draft, plan: oc1.plan }))
+  const orgStaleRes = await fetch(`${base}/projects/${paid}/chapters/paic1/plan-ai/organize/apply`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ candidate: og.candidate, expectedPlanRevision: og.planRevision, sourceHash: og.sourceHash }) })
+  const orgStaleBody = await orgStaleRes.json()
+  if (orgStaleRes.status !== 409 || orgStaleBody.code !== 'PLAN_AI_STALE') throw new Error('过期节内整理采用应 409 PLAN_AI_STALE：' + orgStaleRes.status + ' ' + JSON.stringify(orgStaleBody))
   console.log('plan ai api ok')
 }
 server.close()

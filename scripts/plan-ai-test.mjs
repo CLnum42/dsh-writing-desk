@@ -57,9 +57,25 @@ ck('服务端：改写采用先 before-ai-apply 快照再写、占位不符拒�
   assert.ok(src.includes("err.code = 'PLAN_AI_ATOM_MISMATCH'"))
   assert.ok(src.includes("reason: 'ai-apply', label: `段落改写·"))
 })
+ck('客户端：节内整理沙盘含对照切换、变化标记、无效方案与跨节建议', () => {
+  const src = rd('src/client/19ob-plan-ai.js')
+  for (const s of ['planAiOrganizeView', 'paiOrgRequirement', 'paiOrgTab', 'paiOrgPane', 'paiOrgStatus', 'paiOrgSummary', 'paiOrgInvalid', 'paiOrgCross', 'paiGenerateOrganize', 'paiApplyOrganize', 'paiDiscardOrganize', 'planai.invalidAtomMissing', 'planai.crossSuggestLine', 'planai.tabCandidate', 'planai.tabCurrent']) assert.ok(src.includes(s), s)
+  assert.ok(!src.includes('planai.soon') && !src.includes('st.stub'))
+})
+ck('客户端：节内整理动作层生成/采用/丢弃、过期与快照失败路径', () => {
+  const act = rd('src/client/15e-plan-ai-actions.js')
+  for (const s of ['planAiRunOrganize', 'planAiApplyOrganize', 'planAiDiscardOrganize', '/plan-ai/organize', '/plan-ai/organize/apply', 'candidate: r0.candidate', 'sourceHash: r0.sourceHash', 'planai.confirmOrganizeMsg', "e.code === 'PLAN_AI_STALE'"]) assert.ok(act.includes(s), s)
+})
+ck('服务端：节内整理只读生成、守恒校验与整份采用契约', () => {
+  const org = rd('src/plan-ai-organize.js')
+  const sb = rd('src/plan-ai-sandbox.js')
+  assert.ok(org.includes('节内整理沙盘') && org.includes("reason: 'before-ai-apply'") && org.includes("label: `节内整理·") && org.includes("err.code = 'PLAN_AI_SANDBOX_INVALID'") && org.includes("err.code = 'PLAN_AI_STALE'"))
+  assert.ok(org.indexOf("reason: 'before-ai-apply'") < org.indexOf('store.saveOutline(id, replaceNode'))
+  for (const s of ['atomMissing', 'atomDuplicated', 'atomUnknown', 'crossSectionSuggestions', '每个编号在整个 blocks 中必须恰好出现一次']) assert.ok((sb + org).includes(s), s)
+})
 ck('另存为新章退役：服务端允许模式不含 new_chapter，客户端提示先建章节', () => {
   assert.ok(!/new_chapter'\]\.includes/.test(rd('src/writing-ai-apply.js')))
   assert.ok(rd('src/writing-ai-apply.js').includes("if (applyMode === 'new_chapter') throw new HttpError(400, '请先在左栏新建章节"))
   assert.ok(rd('src/client/15-actions-ai.js').includes('createChapterBeforeAiDraft'))
 })
-console.log(`plan-ai ui checks ok（5 checks）`)
+console.log(`plan-ai ui checks ok（8 checks）`)

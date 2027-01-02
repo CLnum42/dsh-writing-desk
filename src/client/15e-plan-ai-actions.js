@@ -190,6 +190,90 @@ async function planAiApplyDraft(st) {
   }
 }
 
+async function planAiRunOrganize(st) {
+  if (!S.data.project || !st) return
+  if (typeof requireModel === 'function' && !requireModel()) return
+  if (st.organize.loading) return
+  st.view = 'organize'
+  st.organize.loading = true
+  st.organize.error = ''
+  st.organize.stale = false
+  st.organize.result = null
+  st.organize.compare = 'candidate'
+  try { if (typeof renderAiWritingPanel === 'function') renderAiWritingPanel() } catch { /* ignore */ }
+  try {
+    const r = await api(`/projects/${S.data.project.id}/chapters/${encodeURIComponent(st.chapterId)}/plan-ai/organize`, {
+      method: 'POST',
+      body: {
+        requirement: st.organize.requirement || '',
+        provider: S.ui.model.provider,
+        model: S.ui.model.model,
+      },
+    })
+    if (S.transient.planAi !== st) return
+    st.organize.result = r
+    st.organize.loading = false
+    st.organize.stale = false
+  } catch (e) {
+    if (S.transient.planAi !== st) return
+    st.organize.loading = false
+    st.organize.error = (e && e.message) || tr('settings.unknownError')
+  }
+  try { if (typeof renderAiWritingPanel === 'function') renderAiWritingPanel() } catch { /* ignore */ }
+}
+
+function planAiDiscardOrganize(st) {
+  if (!st) return
+  st.organize.result = null
+  st.organize.error = ''
+  st.organize.stale = false
+  st.organize.compare = 'candidate'
+  st.organize.requirement = ''
+  try { if (typeof renderAiWritingPanel === 'function') renderAiWritingPanel() } catch { /* ignore */ }
+}
+
+async function planAiApplyOrganize(st) {
+  const org = st && st.organize
+  const r0 = org && org.result
+  if (!S.data.project || !r0 || !r0.valid || org.applying) return
+  if (org.stale || r0.planRevision !== S.data.planRevision) { org.stale = true; try { renderAiWritingPanel() } catch { /* ignore */ } return }
+  const stats = r0.stats || {}
+  const ok = await confirmDialog({
+    title: tr('planai.confirmOrganizeTitle'),
+    message: tr('planai.confirmOrganizeMsg', { blocks: Number(stats.blockCount) || 0, materials: Number(stats.materialsKept) || 0 }),
+    confirmText: tr('planai.applyOrganize'),
+    cancelText: tr('common.cancel'),
+  })
+  if (!ok) return
+  if (!(await flushSave())) { toast(tr('planai.stale'), 'err'); return }
+  org.applying = true
+  org.error = ''
+  try { if (typeof renderAiWritingPanel === 'function') renderAiWritingPanel() } catch { /* ignore */ }
+  try {
+    const r = await api(`/projects/${S.data.project.id}/chapters/${encodeURIComponent(st.chapterId)}/plan-ai/organize/apply`, {
+      method: 'POST',
+      body: {
+        candidate: r0.candidate,
+        expectedPlanRevision: r0.planRevision,
+        sourceHash: r0.sourceHash,
+      },
+    })
+    if (S.transient.planAi !== st) return
+    org.applying = false
+    if (r && r.unchanged) { toast(tr('planai.unchanged')); return }
+    st.view = 'cards'
+    org.result = null
+    org.requirement = ''
+    planAiApplyLocalResult(r, st, 'planai.organizeOk')
+  } catch (e) {
+    if (S.transient.planAi !== st) return
+    org.applying = false
+    if (e && e.code === 'PLAN_AI_STALE') { org.stale = true; org.error = tr('planai.stale'); try { renderAiWritingPanel() } catch { /* ignore */ } return }
+    org.error = (e && e.message) || tr('settings.unknownError')
+    try { renderAiWritingPanel() } catch { /* ignore */ }
+  }
+}
+
 async function planAiUndoApplied(st) {
   const applied = st && st.applied
   if (!applied || !applied.beforeVersionId || !S.data.project) return

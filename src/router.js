@@ -93,6 +93,8 @@ const ROUTES = [
   ['POST', /^\/projects\/([\w-]+)\/chapters\/([\w-]+)\/plan-ai\/rewrite\/apply$/, 'planAiRewriteApply'],
   ['POST', /^\/projects\/([\w-]+)\/chapters\/([\w-]+)\/plan-ai\/draft$/, 'planAiDraft'],
   ['POST', /^\/projects\/([\w-]+)\/chapters\/([\w-]+)\/plan-ai\/draft\/apply$/, 'planAiDraftApply'],
+  ['POST', /^\/projects\/([\w-]+)\/chapters\/([\w-]+)\/plan-ai\/organize$/, 'planAiOrganize'],
+  ['POST', /^\/projects\/([\w-]+)\/chapters\/([\w-]+)\/plan-ai\/organize\/apply$/, 'planAiOrganizeApply'],
   ['POST', /^\/projects\/([\w-]+)\/audit$/, 'auditManuscript'],
   ['POST', /^\/projects\/([\w-]+)\/chapters\/([\w-]+)\/generate$/, 'generateChapter', 'stream'],
   ['PUT', /^\/projects\/([\w-]+)\/chapters\/([\w-]+)\/draft$/, 'putChapterDraft'],

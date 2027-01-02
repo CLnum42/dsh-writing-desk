@@ -125,5 +125,8 @@ export const SERVER_ERROR_MESSAGES_STORAGE = [
   ["err.planAiDraftTextTooLong", "提纲建议过长，不能写入", "The outline suggestion is too long to write"],
   ["err.planAiDraftParseFailed", "提纲建议无法解析为规划稿", "The outline suggestion cannot be parsed as an outline document"],
   ["err.planAiDraftContainsAtoms", "按笔记起草只能写入纯文字规划，不能包含素材引用节点", "Drafting from notes can only write plain text and cannot include material reference nodes"],
+  ["err.planAiOrganizeNoPlan", "当前节还没有规划内容，不能做节内整理", "This section has no outline content yet and cannot be organized"],
+  ["err.planAiOrganizeStale", "当前节提纲已发生变化，整理结果已过期，请重新生成", "The section outline changed and the organization result is stale; generate again"],
+  ["err.planAiOrganizeInvalid", "备选整理方案无效，不能采用", "The proposed organization plan is invalid and cannot be applied"],
   ["err.newChapterRequiresManualSection", "请先在左栏新建章节，再让 AI 在新章节里起草", "Create a new section in the left sidebar first, then let AI draft inside it"],
 ]

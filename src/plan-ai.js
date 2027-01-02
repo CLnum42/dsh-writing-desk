@@ -15,13 +15,13 @@ const REWRITE_ACTIONS = {
   custom: '按要求改写',
 }
 
-function planDocOf(node) {
+export function planDocOf(node) {
   if (node.planDoc && typeof node.planDoc === 'object' && Array.isArray(node.planDoc.content)) return node.planDoc
   const text = String(node.plan || node.gist || '')
   return text.trim() ? markdownToRichDoc(text) : { type: 'doc', content: [] }
 }
 
-function isAtomic(n) {
+export function isAtomic(n) {
   return !!(n && typeof n === 'object' && n.type !== 'text' && n.type !== 'paragraph' && n.type !== 'doc')
 }
 
@@ -216,11 +216,11 @@ export async function applyPlanRewrite({ store, id, cid, body }) {
   }
 }
 
-function projectIsArchivedProject(project) {
+export function projectIsArchivedProject(project) {
   return !!(project && project.archived)
 }
 
-function replaceNode(nodes, id, nextNode) {
+export function replaceNode(nodes, id, nextNode) {
   return (Array.isArray(nodes) ? nodes : []).map(n => {
     if (!n || typeof n !== 'object') return n
     if (n.id === id) return nextNode
