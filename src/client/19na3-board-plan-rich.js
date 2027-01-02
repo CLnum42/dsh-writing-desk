@@ -9,7 +9,7 @@ function buildPlanAiWritingButton(fallbackId) {
       if (projectIsArchived()) { toast(tr('lib.detail.projectIsArchivedReadOnly5'), 'warn'); return }
       const active = boardPlanActiveEntry('board')
       const key = active ? active.nodeId : fallbackId
-      if (key) openAiWritingPanel({ kind: 'plan', targetId: key }, e.currentTarget)
+      if (key) openAiWritingPanel({ kind: 'plan', targetId: key }, e.currentTarget, { selectionText: '' })
     },
   })
 }

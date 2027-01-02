@@ -400,7 +400,8 @@
       const openAiw = () => {
         if (sel.sourceKind === 'plan' && sel.chapterId) {
           const returnFocus = sel.view && sel.view.dom && typeof sel.view.dom.focus === 'function' ? sel.view.dom : null
-          openAiWritingPanel({ kind: 'plan', targetId: sel.chapterId }, null, { selectionText: String(sel.text || ''), returnFocus })
+          const meta = typeof planAiSelectionMetaFromView === 'function' ? planAiSelectionMetaFromView(sel.view, Number(sel.from), Number(sel.to)) : { blockIndex: -1 }
+          openAiWritingPanel({ kind: 'plan', targetId: sel.chapterId }, null, { selectionText: String(sel.text || ''), selectionBlockIndex: meta.blockIndex, returnFocus })
           return
         }
         const target = aiwTargetFromSelection(sel)

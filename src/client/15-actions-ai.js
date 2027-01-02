@@ -484,19 +484,7 @@
         const cur = String(node.draft || '')
         const undoToast = () => ({ duration: 9000, action: { label: tr('common.undo'), onClick: () => { undoAiApply(snapshotId, sourceChapterId, undoRevision) } } })
         if (how === 'newChapter') {
-          const suffix = isRevise ? tr('ai.revisedDraft') : p.mode === 'continue' ? tr('ai.continue') : tr('ai.aiDraft')
-          const created = newChapter(`${node.title}（${suffix}）`)
-          aiWriteChapterDraft(created, text)
-          hitNow.siblings.splice(hitNow.index + 1, 0, created)
-          S.ui.selectedChapterId = created.id
-          S.transient.preview = null
-          S.transient.sel = null
-          await saveOutlineNow()
-          if (typeof S.data.outlineRevision === 'number') undoRevision = S.data.outlineRevision
-          refreshChapterView()
-          refreshRichCitationsInDom()
-          try { syncRichToolbarForChapter(created.id) } catch { /* ignore */ }
-          toast(tr('ai.savedAsNewChapterToast', { title: created.title }), '', undoToast())
+          toast(tr('ai.createChapterBeforeAiDraft'), 'warn')
           return
         }
         if (how === 'append') {

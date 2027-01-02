@@ -1,7 +1,6 @@
 import { HttpError } from './http.js'
 import { str } from './util.js'
-import { genId } from './store.js'
-import { makeChapter, countWords } from './outline.js'
+import { countWords } from './outline.js'
 import { createNoteRecord } from './note-service.js'
 import { createSnapshot, chapterRestoreFingerprint } from './versions.js'
 import { RICH_DOC_VERSION, markdownToRichDoc, richDocToPlainText } from './shared/rich-text.js'
@@ -32,7 +31,7 @@ export function allowedModesFor(state, action) {
     return state.kind !== 'selection'
   })
   // 规划有子节时默认追加，但仍允许用户明确选择替换（走确认保护）
-  if (state.kind !== 'selection') modes = modes.filter(m => ['replace', 'append', 'new_note', 'new_chapter'].includes(m))
+  if (state.kind !== 'selection') modes = modes.filter(m => ['replace', 'append', 'new_note'].includes(m))
   if (state.kind === 'plan') modes = modes.filter(m => m !== 'new_note')
   return modes
 }
@@ -171,18 +170,7 @@ function chapterApply({ store, id, state, owner, text, applyMode, beforeCompare,
   const cid = owner.targetId
   const node = owner.node
   if (applyMode === 'new_chapter') {
-    const chapters = store.getOutline(id)
-    const created = makeChapter({ id: genId('c'), title: `${node.title || '未命名章节'}（AI 稿）`, draft: text })
-    chapters.push(created)
-    store.saveOutline(id, chapters)
-    const project = store.getProject(id)
-    project.outlineRevision = (Number(project.outlineRevision) || 0) + 1
-    store.saveProject(project)
-    return {
-      updated: { chapterId: created.id, title: created.title, revision: project.outlineRevision },
-      result: { wordCount: countWords(text), citationDelta: citationDelta(beforeCompare, afterCompare, store.getEffectiveRefs(id)), structureDelta: structureDelta(beforeCompare, null, afterCompare, null) },
-      undo: { kind: 'new_chapter', chapterId: created.id },
-    }
+    throw new HttpError(400, '请先在左栏新建章节，再让 AI 在新章节里起草')
   }
   const nextText = afterValueForState(state, text, applyMode)
   const beforeHasDoc = !!store.readChapterDoc(id, cid) || node.hasDoc === true
@@ -218,6 +206,7 @@ export function applyWritingAi({ store, history, id, body }) {
   const applyMode = str(body.applyMode)
   if (!WRITING_AI_APPLY_LABELS[applyMode]) throw new HttpError(400, '不支持的写回方式')
   const { target, owner, state } = resolveWritingTarget(store, id, body.target)
+  if (applyMode === 'new_chapter') throw new HttpError(400, '请先在左栏新建章节，再让 AI 在新章节里起草')
   const allowed = allowedModesFor(state, action)
   if (!allowed.includes(applyMode)) throw new HttpError(400, '当前目标不允许这种写回方式')
   if (state.kind === 'selection' && action.target !== 'selection') throw new HttpError(400, '选区目标只能使用选区动作')

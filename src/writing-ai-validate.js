@@ -52,6 +52,7 @@ export function validateWritingAi({ store, id, body }) {
   if (!WRITING_AI_APPLY_LABELS[applyMode]) throw new HttpError(400, '不支持的写回方式')
   const { state } = resolveWritingTarget(store, id, b.target)
   checkActionForState(b.actionId, state, b.requirement, b.customInstruction)
+  if (applyMode === 'new_chapter') throw new HttpError(400, '请先在左栏新建章节，再让 AI 在新章节里起草')
   const allowed = allowedModesFor(state, action)
   if (!allowed.includes(applyMode)) throw new HttpError(400, '当前目标不允许这种写回方式')
   if (state.kind === 'selection' && action.target !== 'selection') throw new HttpError(400, '选区目标只能使用选区动作')

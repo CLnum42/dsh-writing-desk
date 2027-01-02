@@ -3532,6 +3532,19 @@ body.wd-col-resizing .wd-aw-st-left, body.wd-col-resizing .wd-aw-st-right, body.
 .wd-pai-loading { display: flex; align-items: center; gap: var(--wd-s-2); padding: var(--wd-s-4) var(--wd-s-1); color: var(--wd-text2); }
 .wd-pai-hint { font-size: var(--wd-fs-pane); color: var(--wd-text3); }
 
+.wd-pai-work { display: flex; flex-direction: column; gap: var(--wd-s-3); }
+.wd-pai-field { display: flex; flex-direction: column; gap: var(--wd-s-2); }
+.wd-pai-label { font-size: var(--wd-fs-pane); font-weight: 600; color: var(--wd-text2); }
+.wd-pai-original { font-size: var(--wd-fs-ui); color: var(--wd-text); line-height: 1.6; background: var(--wd-panel2); border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-sm); padding: var(--wd-s-2) var(--wd-s-3); white-space: pre-wrap; max-height: 160px; overflow-y: auto; }
+.wd-pai-protected { font-size: var(--wd-fs-pane); color: var(--wd-accent); line-height: 1.5; }
+.wd-pai-textarea { width: 100%; box-sizing: border-box; font: inherit; font-size: var(--wd-fs-ui); color: var(--wd-text); background: var(--wd-panel); border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-sm); padding: var(--wd-s-2) var(--wd-s-3); line-height: 1.6; resize: vertical; }
+.wd-pai-textarea:focus { outline: none; border-color: var(--wd-accent); }
+.wd-pai-acts { display: flex; flex-wrap: wrap; gap: var(--wd-s-1); }
+.wd-pai-chip { font-size: var(--wd-fs-pane); color: var(--wd-text2); background: var(--wd-panel2); border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-sm); padding: var(--wd-s-1) var(--wd-s-2); cursor: pointer; }
+.wd-pai-chip.is-on { color: var(--wd-accent); border-color: var(--wd-accent); background: var(--wd-accent-soft, var(--wd-panel)); }
+.wd-pai-stale { font-size: var(--wd-fs-pane); color: var(--wd-warn, var(--wd-text2)); background: var(--wd-panel2); border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-sm); padding: var(--wd-s-2) var(--wd-s-3); line-height: 1.5; }
+.wd-pai-applied { display: flex; align-items: center; justify-content: space-between; gap: var(--wd-s-2); font-size: var(--wd-fs-pane); color: var(--wd-text2); background: var(--wd-panel2); border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-sm); padding: var(--wd-s-2) var(--wd-s-3); }
+
 `
 
     /* 样式表按区域拆成 4 个源文件（01a–01d），按上面的顺序直接拼接；顺序即 CSS 级联顺序。 */

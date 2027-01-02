@@ -30,3 +30,36 @@ ck('中文别名归一到结构诊断类别', () => {
   assert.equal(out[0].kind, 'length-balance')
 })
 console.log(`plan-ai ok（${n} checks）`)
+
+import fs from 'node:fs'
+const root = new URL('../', import.meta.url).pathname
+const rd = p => fs.readFileSync(root + p, 'utf8')
+ck('客户端：选区只允许单个文字段落，跨段/非段落返回 -1', () => {
+  const src = rd('src/client/15e-plan-ai-actions.js')
+  assert.ok(src.includes('function planAiSelectionMetaFromView'))
+  assert.ok(src.includes("block.type.name !== 'paragraph'"))
+  assert.ok(src.includes('from >= start && to <= end'))
+  const j = rd('src/client/19j-selection-toolbar.js')
+  assert.ok(j.includes("selectionBlockIndex: meta.blockIndex"))
+})
+ck('客户端：改写预览可选方式 + 补充要求 + 可编辑建议 + 确认采用', () => {
+  const src = rd('src/client/19ob-plan-ai.js')
+  for (const s of ['planAiRewriteView', 'paiRequirement', 'paiSuggestion', 'paiApplyRewrite', 'planAiDraftView', 'paiDraftText', 'paiApplyDraft']) assert.ok(src.includes(s), s)
+})
+ck('客户端：采用前确认、过期提示、写前快照失败路径与撤销入口', () => {
+  const act = rd('src/client/15e-plan-ai-actions.js')
+  for (const s of ['confirmDialog', 'planai.confirmRewriteMsg', 'planai.confirmDraftMsg', "e.code === 'PLAN_AI_STALE'", 'planAiUndoApplied', 'plan-versions/${encodeURIComponent(beforeVid)}/restore', 'expectedPlanRevision: st.rewrite.result.planRevision', 'expectedPlanRevision: st.draft.result.planRevision']) assert.ok(act.includes(s), s)
+})
+ck('服务端：改写采用先 before-ai-apply 快照再写、占位不符拒绝写', () => {
+  const src = rd('src/plan-ai.js')
+  const i = src.indexOf("reason: 'before-ai-apply'")
+  assert.ok(i > 0 && src.indexOf('store.saveOutline(id, nextChapters)', i) > i)
+  assert.ok(src.includes("err.code = 'PLAN_AI_ATOM_MISMATCH'"))
+  assert.ok(src.includes("reason: 'ai-apply', label: `段落改写·"))
+})
+ck('另存为新章退役：服务端允许模式不含 new_chapter，客户端提示先建章节', () => {
+  assert.ok(!/new_chapter'\]\.includes/.test(rd('src/writing-ai-apply.js')))
+  assert.ok(rd('src/writing-ai-apply.js').includes("if (applyMode === 'new_chapter') throw new HttpError(400, '请先在左栏新建章节"))
+  assert.ok(rd('src/client/15-actions-ai.js').includes('createChapterBeforeAiDraft'))
+})
+console.log(`plan-ai ui checks ok（5 checks）`)

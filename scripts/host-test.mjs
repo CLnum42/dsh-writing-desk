@@ -74,6 +74,20 @@ const fakeCtx = {
         ? String(options.messages[0].content[0].text || '') : ''
       lastLlmPrompt = userText
       lastLlmSystem = String((options && options.system) || '')
+      // ② AI 提纲：段落改写（保留 ⟦N⟧ 占位）与空白节按笔记起草
+      if (userText.includes('【输出】只输出 JSON，text 中必须保留全部')) {
+        const m = userText.match(/【原文】\n([\s\S]*?)\n\n【输出】/)
+        const text = JSON.stringify({ text: '改写：' + (m ? m[1] : '') })
+        for (const ch of text.match(/[\s\S]{1,8}/g) || []) { await new Promise(r => setTimeout(r, 1)); yield { type: 'text-delta', text: ch } }
+        yield { type: 'finish', finish: { reason: { kind: 'stop' } } }
+        return
+      }
+      if (userText.includes('【输出】直接输出本节提纲建议文字。')) {
+        const text = '一、起草要点一\n二、起草要点二'
+        for (const ch of text.match(/[\s\S]{1,6}/g) || []) { await new Promise(r => setTimeout(r, 1)); yield { type: 'text-delta', text: ch } }
+        yield { type: 'finish', finish: { reason: { kind: 'stop' } } }
+        return
+      }
       // AI 写作统一入口：笔记 / 规划 / 章节 / 选区的模拟回包
       if (userText.includes('【引号测试】')) {
         const text = '他说"你好"，又说"再见"。English: "hi".'
@@ -5372,6 +5386,37 @@ function enBodyBodyMismatch(j) { return j.error !== 'Enter the project name' || 
   const outAfter = await J('GET', `/projects/${ppid}/outline`)
   if (outAfter.planRevision !== 4) throw new Error('GET outline 应返回最新 planRevision：' + outAfter.planRevision)
   console.log('plan versions api ok')
+}
+const richDocToPlainTextOf = d => { let s = ''; const walk = n => { if (!n || typeof n !== 'object') return; if (n.type === 'text') { s += String(n.text || ''); return } if (Array.isArray(n.content)) n.content.forEach(walk) }; walk(d); return s }
+
+/* ── ② AI 提纲接口：段落改写生成/采用/过期，空白节按笔记起草生成/采用 ── */
+{
+  const pai = (await J('POST', '/projects', { name: 'AI 提纲接口测试', zotero: { mode: 'none' } })).project
+  const paid = pai.id
+  const noteId = (await J('POST', `/projects/${paid}/notes`, { title: '合译笔记', content: '这一段讲合译框架与语料库方法。' })).note.id
+  await J('PUT', `/projects/${paid}/outline`, { chapters: [
+    { id: 'paic1', title: '第一节', draft: '正文不动', planDoc: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: '原段落文字' }] }] }, plan: '原段落文字', children: [] },
+    { id: 'paic2', title: '第二节', draft: '', noteIds: [noteId], children: [] },
+  ] })
+  const gen = await J('POST', `/projects/${paid}/chapters/paic1/plan-ai/rewrite`, { provider: 'mock', model: 'mock-fast', blockIndex: 0, action: 'logic', requirement: '' })
+  if (gen.suggestionTemplate !== '改写：原段落文字' || gen.planRevision !== 1 || !gen.targetHash) throw new Error('改写生成结果不符：' + JSON.stringify(gen))
+  if (!lastLlmPrompt.includes('【原文】\n原段落文字') || !lastLlmSystem.includes('⟦1⟧')) throw new Error('改写提示词应包含原文与占位说明：' + lastLlmPrompt.slice(0, 200))
+  const applied = await J('POST', `/projects/${paid}/chapters/paic1/plan-ai/rewrite/apply`, { blockIndex: 0, targetHash: gen.targetHash, suggestion: gen.suggestionTemplate, expectedPlanRevision: 1 })
+  const pc1 = applied.chapters.find(x => x.id === 'paic1')
+  if (applied.planRevision !== 2 || !applied.beforeVersionId || !applied.version || applied.version.label !== '段落改写·第一节') throw new Error('改写采用应推进 planRevision 并留版本：' + JSON.stringify({ pr: applied.planRevision, v: applied.version && applied.version.label }))
+  if (pc1.draft !== '正文不动' || !richDocToPlainTextOf(pc1.planDoc).includes('改写：原段落文字')) throw new Error('改写采用应只改段落文字、不动正文：' + JSON.stringify({ draft: pc1.draft, plan: pc1.plan }))
+  const staleRes = await fetch(`${base}/projects/${paid}/chapters/paic1/plan-ai/rewrite/apply`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ blockIndex: 0, targetHash: gen.targetHash, suggestion: gen.suggestionTemplate, expectedPlanRevision: 1 }) })
+  const staleBody = await staleRes.json()
+  if (staleRes.status !== 409 || staleBody.code !== 'PLAN_AI_STALE') throw new Error('过期改写采用应 409 PLAN_AI_STALE：' + staleRes.status + ' ' + JSON.stringify(staleBody))
+  const dg = await J('POST', `/projects/${paid}/chapters/paic2/plan-ai/draft`, { provider: 'mock', model: 'mock-fast' })
+  if (!dg.text.includes('起草要点一') || dg.notesCount !== 1 || dg.planRevision !== 2) throw new Error('按笔记起草生成不符：' + JSON.stringify(dg))
+  if (!lastLlmPrompt.includes('合译笔记') || !lastLlmPrompt.includes('合译框架')) throw new Error('按笔记起草提示词应只带已挂笔记：' + lastLlmPrompt.slice(0, 200))
+  const da = await J('POST', `/projects/${paid}/chapters/paic2/plan-ai/draft/apply`, { text: dg.text, expectedPlanRevision: 2 })
+  const pc2 = da.chapters.find(x => x.id === 'paic2')
+  if (da.planRevision !== 3 || !da.version || da.version.label !== '按笔记起草·第二节' || !pc2.plan.includes('起草要点二') || !pc2.noteIds.includes(noteId)) throw new Error('按笔记起草采用应写入规划并保留挂载笔记：' + JSON.stringify({ pr: da.planRevision, label: da.version && da.version.label, noteIds: pc2.noteIds }))
+  const againRes = await fetch(`${base}/projects/${paid}/chapters/paic2/plan-ai/draft`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ provider: 'mock', model: 'mock-fast' }) })
+  if (againRes.status !== 400) throw new Error('已有规划的节再次起草应 400：' + againRes.status)
+  console.log('plan ai api ok')
 }
 server.close()
 console.log('ALL OK')

@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import { createStore } from '../src/store.js'
 import { createHistoryService } from '../src/history.js'
 import { makeChapter, findChapter, flattenOutline, countWords } from '../src/outline.js'
-import { applyWritingAi } from '../src/writing-ai-apply.js'
+import { applyWritingAi, allowedModesFor } from '../src/writing-ai-apply.js'
 import { restoreVersionPart } from '../src/versions.js'
 import { markdownToRichDoc, richDocToPlainText } from '../src/shared/rich-text.js'
 import { writingAiPreviewDeltas, resolveWritingTarget } from '../src/writing-ai-context.js'
@@ -136,8 +136,9 @@ const fpOf = (target) => {
   check('章节：续写追加到末尾', r.applied && findChapter(store.getOutline(pid), 'c1').node.draft.endsWith('续写尾句。'))
   const beforeCount = flattenOutline(store.getOutline(pid)).length
   const fp2 = await fpOf({ kind: 'chapter', targetId: 'c1' })
-  const r2 = applyWritingAi({ store, history, id: pid, body: { actionId: 'chapter.rewrite', target: { kind: 'chapter', targetId: 'c1' }, targetFingerprint: fp2, text: '新章正文', applyMode: 'new_chapter' } })
-  check('章节：另存新章', r2.applied && r2.undo.kind === 'new_chapter' && flattenOutline(store.getOutline(pid)).length === beforeCount + 1)
+  let legacyNewChapter = null
+  try { applyWritingAi({ store, history, id: pid, body: { actionId: 'chapter.rewrite', target: { kind: 'chapter', targetId: 'c1' }, targetFingerprint: fp2, text: '新章正文', applyMode: 'new_chapter' } }) } catch (e) { legacyNewChapter = e }
+  check('章节：另存新章已降级为建议（拒绝直接新增章节且不写入）', !!legacyNewChapter && legacyNewChapter.status === 400 && /左栏新建章节/.test(legacyNewChapter.message || '') && flattenOutline(store.getOutline(pid)).length === beforeCount, legacyNewChapter && legacyNewChapter.message)
 }
 
 // 批注笔记为 Zotero 同步维护的只读派生笔记：统一 AI 写作必须在前置解析阶段拒绝
@@ -172,10 +173,8 @@ const fpOf = (target) => {
   check('apply 新建笔记：以空基线统计引用差量，不把原笔记引用算作丢失', rNewNote.applied && JSON.stringify(rNewNote.result.citationDelta) === JSON.stringify(previewNew.citationDelta) && rNewNote.result.citationDelta.beforeTotal === 0 && rNewNote.result.citationDelta.lost.length === 0, rNewNote.result.citationDelta)
   const targetChapter = { kind: 'chapter', targetId: 'c1' }
   const fpChapter = await fpOf(targetChapter)
-  const newChapterText = '新章引用 [[cite:ITEM1]]。'
-  const previewNewChapter = writingAiPreviewDeltas(resolveWritingTarget(store, pid, targetChapter).state, newChapterText, 'new_chapter', store.getEffectiveRefs(pid))
-  const rNewChapter = applyWritingAi({ store, history, id: pid, body: { actionId: 'chapter.rewrite', target: targetChapter, targetFingerprint: fpChapter, text: newChapterText, applyMode: 'new_chapter' } })
-  check('apply 新建章节：以空基线统计引用差量，不把原章节引用算作丢失', rNewChapter.applied && JSON.stringify(rNewChapter.result.citationDelta) === JSON.stringify(previewNewChapter.citationDelta) && rNewChapter.result.citationDelta.beforeTotal === 0 && rNewChapter.result.citationDelta.lost.length === 0, rNewChapter.result.citationDelta)
+  const allowedNewChapter = allowedModesFor(resolveWritingTarget(store, pid, targetChapter).state, { applyModes: ['replace', 'append', 'new_chapter'] })
+  check('章节允许的写回方式不再包含另存为新章', !allowedNewChapter.includes('new_chapter') && allowedNewChapter.includes('replace'), allowedNewChapter)
 }
 /* 阶段 A：目标指纹收敛到目标自身内容 / 选区上下文，编辑别处不再让预览过期 */
 {

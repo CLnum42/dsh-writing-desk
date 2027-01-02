@@ -5,6 +5,7 @@ import { createMetaHandlers } from './meta.js'
 import { createNoteHandlers } from './notes.js'
 import { createFileHandlers } from './files.js'
 import { createOutlineHandlers } from './outline.js'
+import { createPlanAiHandlers } from './plan-ai.js'
 import { createVersionHandlers } from './versions.js'
 import { createPlanVersionHandlers } from './plan-versions.js'
 import { createTrashHandlers } from './trash.js'
@@ -40,6 +41,7 @@ export function createHandlers(ctx, store, zotero, opts = {}) {
     ...createNoteHandlers(shared),
     ...createFileHandlers(shared),
     ...createOutlineHandlers(shared),
+    ...createPlanAiHandlers(shared),
     ...createVersionHandlers(shared),
     ...createPlanVersionHandlers(shared),
     ...createTrashHandlers(shared),

@@ -410,7 +410,7 @@ check('CRLF 换行也能切出 2 块', crlf.length === 2 && crlf[0].text === 'a\
   check('第二批 2.1：中栏局部重绘把保留实例的工具条重新挂回新槽位并重绘，尺寸监听可重新接入',
     /mountDocToolbarInSlot\(tb\.el\)/.test(read('20-render-root.js')) && /paintUnifiedBodyRichToolbar\(\)/.test(read('20-render-root.js'))
       && /if \(!ro && bar\.isConnected\) armRO\(\)/.test(read('19ub1-rich-tools.js'))
-      && /syncRichToolbarForChapter\(node\.id\)/.test(read('15-actions-ai.js')) && /syncRichToolbarForChapter\(created\.id\)/.test(read('15-actions-ai.js')))
+      && /syncRichToolbarForChapter\(node\.id\)/.test(read('15-actions-ai.js')) && /createChapterBeforeAiDraft/.test(read('15-actions-ai.js')))
   check('第二批 2.3：覆盖层关闭按钮 28×28 + 6px 命中外扩，遮罩点击可关闭',
     /wd-aw-close/.test(read('19z6-ai-dock-side.js')) && /\.wd-aw-close \{ position: relative; width: 28px; height: 28px; \}/.test(read('01d-styles-paper-rich.js'))
       && /\.wd-aw-close::before \{ content: ''; position: absolute; inset: -6px;/.test(read('01d-styles-paper-rich.js'))
