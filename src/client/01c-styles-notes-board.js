@@ -128,11 +128,12 @@
 .wd-filter-pop-sec { display: flex; flex-direction: column; gap: var(--wd-s-2); }
 .wd-filter-pop-label { font-size: var(--wd-fs-micro); font-weight: 500; letter-spacing: .04em; color: var(--wd-text3); }
 .wd-filter-pop-chips { display: flex; flex-wrap: wrap; gap: var(--wd-s-1); }
-.wd-filter-pop-chips.wd-filter-lit { max-height: calc(var(--wd-s-8) * 4); overflow-y: auto; }
-.wd-filter-chip { display: inline-flex; align-items: center; gap: var(--wd-s-1); max-width: 100%; height: 26px; padding: 0 var(--wd-s-2); border: 1px solid var(--wd-border); border-radius: 999px; background: var(--wd-bg); color: var(--wd-text2); font-size: var(--wd-fs-pane); cursor: pointer; white-space: nowrap; }
+.wd-filter-pop-sec.wd-filter-lit .wd-filter-pop-chips { max-height: calc(var(--wd-s-8) * 4); overflow-y: auto; padding-right: var(--wd-s-1); }
+.wd-filter-chip { display: inline-flex; align-items: center; gap: var(--wd-s-1); max-width: 100%; min-width: 0; overflow: hidden; height: 26px; padding: 0 var(--wd-s-2); border: 1px solid var(--wd-border); border-radius: 999px; background: var(--wd-bg); color: var(--wd-text2); font-size: var(--wd-fs-pane); cursor: pointer; white-space: nowrap; }
+.wd-filter-chip-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wd-filter-chip:hover { border-color: var(--wd-accent); color: var(--wd-accent); }
 .wd-filter-chip.on { border-color: var(--wd-accent); background: var(--wd-accent-soft); color: var(--wd-accent); font-weight: 600; }
-.wd-filter-chip-n { font-size: var(--wd-fs-micro); color: var(--wd-text3); font-variant-numeric: tabular-nums; }
+.wd-filter-chip-n { flex: none; font-size: var(--wd-fs-micro); color: var(--wd-text3); font-variant-numeric: tabular-nums; }
 .wd-filter-chip.on .wd-filter-chip-n { color: var(--wd-accent); }
 .wd-filter-pop-foot { flex: none; padding: var(--wd-s-2) var(--wd-s-3); border-top: 1px solid var(--wd-border-soft); background: var(--wd-bg1); }
 .wd-filter-pop-foot-inner { display: flex; align-items: center; gap: var(--wd-s-2); }

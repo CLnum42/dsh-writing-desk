@@ -116,7 +116,7 @@
       const litRows = litRenderItems.map(it => ({
         it,
         el: navBtn({
-          label: it.label, n: it.count, on: litFilterKey === it.key, check: true, class: 'wd-note-nav-lit',
+          label: it.label, n: it.count, on: litFilterKey === it.key, class: 'wd-note-nav-lit',
           title: tr('lib.library.literatureFilterTip', { title: it.title, n: it.count }),
           onClick: () => onPick('lit', it.key),
         }),

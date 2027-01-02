@@ -3103,6 +3103,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     const litBtns = () => [...host.querySelectorAll('.wd-note-nav .wd-note-nav-lit')]
     check('我的笔记左栏「筛选」出现「文献」组：只列有笔记的文献与条数（文献多时默认前 5 篇 + 展开全部）',
       textOf(navEl2).includes('文献') && litBtns().length === 5 && textOf(litBtns()[0]) === '访谈闵福德2'
+        && litBtns().every(b => !b.querySelector('.wd-nav-check'))
         && !!host.querySelector('.wd-note-lit-more') && textOf(host.querySelector('.wd-note-lit-more')) === '展开全部（6）',
       { labels: litBtns().map(textOf), more: host.querySelector('.wd-note-lit-more') && textOf(host.querySelector('.wd-note-lit-more')) })
     check('扁平清单不再按文献分组（无 .wd-lib-group / 组头），每行副行自带来源：短名 + 页码，「红楼梦」悬停 title 给完整名',
@@ -4741,6 +4742,10 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   /* ── P4：动效令牌 / 中性色令牌 / 空态统一 ── */
   const cssAll = ['01a-styles.js', '01b-styles-panels.js', '01c-styles-notes-board.js', '01d-styles-paper-rich.js'].map(n => fs.readFileSync(path.join(dir, n), 'utf8'))
   const css1a = cssAll[0]
+  check('筛选弹窗文献分组：.wd-filter-pop-sec.wd-filter-lit 限高内滚，chip 标签省略不撑破弹窗',
+    /\.wd-filter-pop-sec\.wd-filter-lit \.wd-filter-pop-chips \{[^}]*max-height: calc\(var\(--wd-s-8\) \* 4\); overflow-y: auto;/.test(cssAll[2])
+      && /\.wd-filter-chip-label \{[^}]*overflow: hidden; text-overflow: ellipsis; white-space: nowrap;/.test(cssAll[2])
+      && /\.wd-filter-chip-n \{[^}]*flex: none;/.test(cssAll[2]))
   check('P4 动效令牌：统一 140ms 缓动，样式里不再有 .12s / .14s 旧时长',
     /--wd-dur:\s*140ms/.test(css1a) && /--wd-t:\s*background-color var\(--wd-dur\) var\(--wd-ease\)/.test(css1a)
       && cssAll.every(c => !/transition:[^;}]*\.(12|14)s/.test(c))

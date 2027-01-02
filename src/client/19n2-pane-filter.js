@@ -43,7 +43,7 @@ function paneFilterChip(opts = {}) {
     onClick: e => { if (typeof o.onClick === 'function') o.onClick(e) },
   },
     o.swatch !== undefined && o.swatch !== null ? colorSwatch(o.swatch, 10) : null,
-    o.label || '',
+    h('span', { class: 'wd-filter-chip-label' }, o.label || ''),
     o.count != null ? h('span', { class: 'wd-filter-chip-n' }, String(o.count)) : null)
 }
 

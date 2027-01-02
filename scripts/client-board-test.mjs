@@ -994,6 +994,14 @@ function selectChapter(key) {
     !!pop0 && textOf(pop0).includes('文献') && !!litAll && textOf(litAll) === '全部4' && litAll.classList.contains('on')
       && !!lit1 && textOf(lit1) === '访谈闵福德2' && !!lit2 && textOf(lit2) === '红楼梦译本比较1',
     { lits: pop0 ? [...pop0.querySelectorAll('[data-board-note-lit]')].map(textOf) : [] })
+  const boardCss1c = fs.readFileSync(path.join(dir, '01c-styles-notes-board.js'), 'utf8')
+  const litSec0 = pop0 && pop0.querySelector('.wd-filter-pop-sec.wd-filter-lit')
+  const litLabel0 = lit1 && lit1.querySelector('.wd-filter-chip-label')
+  check('文献筛选组样式命中：限高内滚选择器作用在 section 上，长文献名 chip 用 label 省略不撑破弹窗',
+    !!litSec0 && !!litLabel0 && textOf(litLabel0) === '访谈闵福德'
+      && /\.wd-filter-pop-sec\.wd-filter-lit \.wd-filter-pop-chips \{[^}]*max-height: calc\(var\(--wd-s-8\) \* 4\); overflow-y: auto;/.test(boardCss1c)
+      && /\.wd-filter-chip-label \{[^}]*overflow: hidden; text-overflow: ellipsis; white-space: nowrap;/.test(boardCss1c),
+    { sec: !!litSec0, label: !!litLabel0 })
   if (lit1) { fire(lit1, 'click', { target: lit1 }); await sleep(20) }
   const rowsLit = poolRows()
   const cards1 = pool() ? [...pool().querySelectorAll('.wd-rp-card')] : []
