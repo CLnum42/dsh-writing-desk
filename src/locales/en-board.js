@@ -130,7 +130,7 @@ export const EN_BOARD_MESSAGES = {
   'board.searchNoteTitleTextTags': 'Search note title / text / tags…',
   'board.searchNotes': 'Search notes',
   'board.sectionActions': 'Section actions',
-  'board.sectionBody': 'Section body',
+  'board.sectionBody': 'Write body',
   'board.selectNodeLeftFirst': 'Select a node on the left first',
   'board.shownAfterEnablingChatHistory': 'Shown after enabling chat history in Settings → Assistant.',
   'board.shownAfterStartingChatAssistant': 'Shown after starting a chat in the assistant panel; drag into the outline.',

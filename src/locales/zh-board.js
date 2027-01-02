@@ -130,7 +130,7 @@ export const ZH_BOARD_MESSAGES = {
   'board.searchNoteTitleTextTags': '搜索笔记标题 / 正文 / 标签…',
   'board.searchNotes': '搜索我的笔记',
   'board.sectionActions': '章节操作',
-  'board.sectionBody': '章节正文',
+  'board.sectionBody': '写正文',
   'board.selectNodeLeftFirst': '先在左侧选择一个节点',
   'board.shownAfterEnablingChatHistory': '在设置 → 助手里开启对话记录后显示。',
   'board.shownAfterStartingChatAssistant': '在助手面板发起对话后显示，可拖进提纲。',

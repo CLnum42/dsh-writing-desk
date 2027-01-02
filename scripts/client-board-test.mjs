@@ -443,7 +443,7 @@ function selectChapter(key) {
     !!mid.querySelector('.wd-plan-paper') && !mid.querySelector('.wd-org-tab') && !mid.querySelector('.wd-claim') &&
     !mid.querySelector('.wd-bcard') && !mid.querySelector('.wd-plan-card') && !textOf(mid).includes('核心观点'),
     mid.querySelector('.wd-plan-paper') && mid.querySelector('.wd-plan-paper').className)
-  check('中栏顶栏与 ③④ 同一主次槽位：AI 写作（主按钮）在右、章节正文（描边）在旁，写作设定入口已移除',
+  check('中栏顶栏与 ③④ 同一主次槽位：AI 写作（主按钮）在右、写正文（描边）在旁，写作设定入口已移除',
     !!mid.querySelector('.wd-plan-chrome .wd-doc-toolbar.wd-plan-toolbar') &&
     !!mid.querySelector('.wd-plan-toolbar-left, .wd-plan-toolbar .wd-chapter-actions-left') &&
     !!mid.querySelector('.wd-plan-toolbar .wd-doc-toolbar-tools') &&
@@ -451,14 +451,15 @@ function selectChapter(key) {
     mid.querySelector('.wd-plan-chrome').children.length === 1 &&
     !mid.querySelector('.wd-plan-setting-btn') && !textOf(mid).includes('写作设定') && !textOf(mid).includes('AI 辅助') &&
     !!mid.querySelector('.wd-plan-aiw-btn') && textOf(mid.querySelector('.wd-plan-aiw-btn')).includes('AI 写作') &&
-    !!mid.querySelector('.wd-plan-goto-btn') && textOf(mid.querySelector('.wd-plan-goto-btn')).includes('章节正文') &&
+    !!mid.querySelector('.wd-plan-goto-btn') && textOf(mid.querySelector('.wd-plan-goto-btn')).includes('写正文') &&
     (() => { const bar = mid.querySelector('.wd-plan-toolbar'); const aiw = bar.querySelector('.wd-plan-aiw-btn'); const goto = bar.querySelector('.wd-plan-goto-btn'); return !!bar && bar.children[bar.children.length - 2] === aiw && bar.children[bar.children.length - 1] === goto && aiw.classList.contains('wd-btn-primary') && !goto.classList.contains('wd-btn-primary') && bar.querySelector('.wd-chapter-actions-left').contains(aiw) === false })(),
     textOf(mid.querySelector('.wd-plan-chrome')))
-  check('中栏工具条与章节同款：笔记按钮右侧紧跟引用按钮（复用同一引用选择器）；查找 / 清除格式 / 修订历史收进 ⋯',
+  check('中栏工具条与章节同款：「素材」按钮右侧紧跟引用按钮（复用同一引用选择器）；查找 / 清除格式 / 修订历史收进 ⋯',
     !!mid.querySelector('.wd-plan-rich-toolbar.wd-rich-toolbar') &&
     !!mid.querySelector('.wd-plan-rich-toolbar [data-rich-cmd="bold"]') &&
     !!mid.querySelector('.wd-plan-rich-toolbar .wd-rich-note-btn[data-rich-action="note-link"]') &&
-    textOf(mid.querySelector('.wd-plan-rich-toolbar .wd-rich-note-btn')).includes('笔记') &&
+    textOf(mid.querySelector('.wd-plan-rich-toolbar .wd-rich-note-btn')).includes('素材') &&
+    String(mid.querySelector('.wd-plan-rich-toolbar .wd-rich-note-btn').title || '').includes('插入素材链接') &&
     !!mid.querySelector('.wd-plan-rich-toolbar .wd-rich-ref-btn[data-rich-action="cite"]') &&
     textOf(mid.querySelector('.wd-plan-rich-toolbar .wd-rich-ref-btn')).includes('引用') &&
     (() => { const g = mid.querySelector('.wd-plan-rich-toolbar .wd-rich-group-insert'); const btns = g ? Array.from(g.querySelectorAll('.wd-rich-tool')) : []; const iNote = btns.indexOf(mid.querySelector('.wd-plan-rich-toolbar .wd-rich-note-btn')); const iRef = btns.indexOf(mid.querySelector('.wd-plan-rich-toolbar .wd-rich-ref-btn')); return iNote >= 0 && iRef === iNote + 1 })(),
@@ -495,6 +496,16 @@ function selectChapter(key) {
   fire(titleInp, 'focus')
   titleInp.value = '二、新标题'
   fire(titleInp, 'input')
+  {
+    const hd = mid.querySelector('.wd-board-head')
+    const wrap = hd && hd.querySelector('.wd-board-title-wrap')
+    const sizer = wrap && wrap.querySelector('.wd-board-title-size')
+    const kids = hd ? hd.children : []
+    check('阶段二 标题随内容宽度：「镜像文字 + 输入框」同格撑宽，「⋯」紧跟标题 wrap，剩余留白由按钮后的 grow 吃掉；输入即时同步镜像宽度',
+      !!wrap && !!sizer && wrap.children.includes(titleInp) && sizer.textContent === '二、新标题'
+        && kids.length === 3 && kids[0] === wrap && kids[1].classList.contains('wd-iconbtn') && kids[2].classList.contains('grow'),
+      { sizer: sizer && sizer.textContent, order: kids.map(c => c.className) })
+  }
   check('中栏标题输入实时同步到左侧大纲并写回节点',
     chapterNode('c1').title === '二、新标题' && textOf(outlineRow('c1').querySelector('.wd-node-title')) === '二、新标题',
     [chapterNode('c1').title, textOf(outlineRow('c1').querySelector('.wd-node-title'))])

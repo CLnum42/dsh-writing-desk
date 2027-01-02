@@ -24,6 +24,12 @@
         maxlength: '200',
       })
       if (archived) titleInput.readOnly = true
+      // 标题随内容自适应宽度（网格镜像法）：输入框与隐藏镜像文字叠在同一格，镜像撑多宽标题就多宽，
+      // 纸面右侧的「⋯」紧随标题之后，不再漂到纸面最右端。
+      const titlePh = tr('outline.untitledLevel', { level: lvl })
+      const titleSizer = h('span', { class: 'wd-board-title-size', 'aria-hidden': 'true' }, String(rootNode.title || titlePh))
+      const syncTitleSize = text => { try { titleSizer.textContent = String(text || titlePh) } catch { /* ignore */ } }
+      const titleWrap = h('span', { class: 'wd-board-title-wrap' }, titleInput, titleSizer)
       const syncOutlineTitle = text => {
         try {
           if (!rootEl || typeof rootEl.querySelectorAll !== 'function') return
@@ -43,6 +49,7 @@
         if (archived) { titleInput.value = String(rootNode.title || ''); return }
         const h2 = findChapter(S.data.outline || [], key)
         if (!h2) return
+        syncTitleSize(titleInput.value)
         const clean = String(titleInput.value || '').replace(/\s+/g, ' ').trim()
         if (!clean) { syncOutlineTitle(''); return }
         if (h2.node.title !== clean) { h2.node.title = clean; scheduleSave() }
@@ -56,6 +63,7 @@
           const h2 = findChapter(S.data.outline || [], key)
           if (h2 && h2.node.title !== titleBeforeEdit) { h2.node.title = titleBeforeEdit; scheduleSave() }
           titleInput.value = titleBeforeEdit
+          syncTitleSize(titleBeforeEdit)
           syncOutlineTitle(titleBeforeEdit)
           titleInput.blur()
         }
@@ -68,6 +76,7 @@
         if (!clean) {
           if (h2.node.title !== titleBeforeEdit) { h2.node.title = titleBeforeEdit; scheduleSave() }
           titleInput.value = titleBeforeEdit
+          syncTitleSize(titleBeforeEdit)
           syncOutlineTitle(titleBeforeEdit)
         } else {
           if (titleInput.value !== clean) titleInput.value = clean
@@ -92,8 +101,7 @@
       // 与 ③ 章节 / ④ 全稿同一结构：顶栏在纸外 → 滚动区 → 纸卡（标题 + 父章规划对照 + 各小节规划）→ 底栏
       const paper = h('div', { class: 'wd-plan-paper' },
         h('header', { class: 'wd-board-head' },
-          titleInput,
-          h('span', { class: 'grow' }),
+          titleWrap,
           h('button', {
             class: 'wd-iconbtn',
             type: 'button',
@@ -118,6 +126,7 @@
               ], 'right')
             },
           }, ic('more', 13)),
+          h('span', { class: 'grow' }),
         ),
         parentPlanBlock,
         sections.map(sec => boardPlanSection(sec)),

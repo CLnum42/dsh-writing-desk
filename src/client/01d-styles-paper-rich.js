@@ -58,9 +58,10 @@
 /* 顶行文稿级操作：保存（纯图标）/ 撤销键入 / 重做键入；与 AI 辅助、版本提交同一行 */
 .wd-history-bar { display: inline-flex; align-items: center; gap: var(--wd-s-1); flex: none; }
 .wd-history-btn { width: 24px; height: 24px; color: var(--wd-text2); }
-.wd-history-btn[data-rich-action="save"] { color: var(--wd-text); }
+.wd-history-btn[data-rich-action="save"] { color: var(--wd-text2); }
+.wd-history-btn[data-rich-action="save"].is-dirty { color: var(--wd-accent); }
 .wd-history-btn:hover:not(:disabled) { background: var(--wd-hover); color: var(--wd-text); }
-.wd-history-btn:disabled { opacity: .32; cursor: default; }
+.wd-history-btn:disabled { opacity: .24; cursor: default; }
 .wd-history-btn:disabled:hover { background: transparent; color: var(--wd-text3); }
 .wd-history-btn.is-saved { color: var(--wd-ok); background: var(--wd-ok-soft); }
 .wd-history-btn.is-saved:hover:not(:disabled) { color: var(--wd-ok); background: var(--wd-ok-soft); }
@@ -399,9 +400,10 @@ h3.wd-body-h { font-size: 1.06em; margin-top: var(--wd-s-3); margin-bottom: var(
 .wd-body-write:focus-within { box-shadow: none; }
 
 
-/* ②③④ 统一：未聚焦（无激活编辑器，is-idle）时保留整套完整工具栏骨架，不收起、不换行；按钮统一禁用并退到 text3，点进任一正文后恢复 */
-.wd-doc-toolbar-tools .wd-rich-cmd-toolbar.is-idle .wd-rich-tool:disabled { opacity: 1; color: var(--wd-text3); cursor: default; }
-.wd-doc-toolbar-tools .wd-rich-cmd-toolbar.is-idle .wd-rich-tool:disabled:hover { background: transparent; color: var(--wd-text3); }
+/* ②③④ 统一：未聚焦（无激活编辑器，is-idle）时保留整套完整工具栏骨架，不收起、不换行；
+ * 按钮不再 disabled，只退到 .55 待命态（悬停提示「点击正文后生效」），点一下先聚焦当前编辑器再执行命令；归档只读仍 disabled。 */
+.wd-doc-toolbar-tools .wd-rich-cmd-toolbar.is-idle .wd-rich-tool:not(:disabled) { opacity: .55; color: var(--wd-text2); }
+.wd-doc-toolbar-tools .wd-rich-cmd-toolbar.is-idle .wd-rich-tool:not(:disabled):hover { opacity: .85; background: var(--wd-hover); color: var(--wd-text); }
 .wd-rich-body-editor { gap: 0; }
 .wd-rich-body-editor .wd-rich-chapter-mount .wd-rich-pm { min-height: 96px; padding-top: var(--wd-s-1); }
 
@@ -413,6 +415,8 @@ h3.wd-body-h { font-size: 1.06em; margin-top: var(--wd-s-3); margin-bottom: var(
 /* 「AI 辅助」保留 ✦ + 文字；只有中栏很窄时才退回纯图标 */
 /* 批次 12：顶栏与工具条不论中栏多窄都保持一行（不再换成两行）；放不下的工具按钮收进「⋯」下拉菜单 */
 .wd-editor, .wd-body-center, .wd-org-board-rich { container-type: inline-size; }
+/* ② 提纲中栏显式命名容器：窄宽判定只量中栏本身，不被外层 / 宿主宽度误伤 */
+.wd-org-board-rich { container-name: wd-board-col; }
 
 
 /* academic objects: cross references & figures */
@@ -651,11 +655,16 @@ button.wd-side-issue-btn:focus-visible { outline: 2px solid var(--wd-accent); ou
 .wd-plan-chrome .wd-plan-toolbar { width: 100%; max-width: var(--wd-paper-max); margin: 0 auto; padding: 0; }
 .wd-plan-rich-toolbar.wd-rich-toolbar { padding: 0; }
 .wd-rich-note-label { display: inline-flex; align-items: center; gap: var(--wd-s-1); }
-.wd-rich-note-label .wd-ic { display: inline-flex; color: var(--wd-accent); }
-.wd-rich-primary.wd-rich-note-btn { color: var(--wd-text); }
+.wd-rich-note-label .wd-ic { display: inline-flex; color: currentColor; }
+.wd-rich-cmd-toolbar .wd-rich-primary.wd-rich-note-btn { padding: 0 var(--wd-s-1); font-weight: 500; font-size: var(--wd-fs-micro); color: var(--wd-text2); }
+.wd-rich-cmd-toolbar .wd-rich-primary.wd-rich-note-btn:hover:not(:disabled) { color: var(--wd-text); background: var(--wd-hover); }
 .wd-org-board-rich .wd-plan-scroll { flex: 1 1 0; min-height: 0; overflow-y: auto; padding: var(--wd-s-1) 0 var(--wd-s-1); }
 .wd-org-board-rich .wd-board-head { padding: 0; margin: 0 0 var(--wd-s-1); gap: var(--wd-s-2); }
-.wd-org-board-rich .wd-board-title-input { flex: 1 1 auto; width: 100%; max-width: none; min-width: 0; height: auto; box-sizing: border-box; margin: 0; padding: var(--wd-s-2) 0 var(--wd-s-4); border: 0; border-bottom: 1px solid var(--wd-border-soft); border-radius: 0; background: transparent; color: var(--wd-text); font-family: var(--wd-font-body); font-size: var(--wd-fs-h2); font-weight: 650; line-height: 1.4; letter-spacing: .2px; outline: none; }
+/* 标题随内容宽度（镜像文字撑开同一网格格），右侧「⋯」紧贴标题，剩余空间由按钮后的 grow 吃掉 */
+.wd-org-board-rich .wd-board-title-wrap { flex: 0 1 auto; display: inline-grid; min-width: 64px; max-width: calc(100% - 40px); }
+.wd-org-board-rich .wd-board-title-wrap > * { grid-area: 1 / 1; }
+.wd-org-board-rich .wd-board-title-size { visibility: hidden; pointer-events: none; white-space: pre; overflow: hidden; box-sizing: border-box; margin: 0; padding: var(--wd-s-2) 0 var(--wd-s-4); border: 0; font-family: var(--wd-font-body); font-size: var(--wd-fs-h2); font-weight: 650; line-height: 1.4; letter-spacing: .2px; }
+.wd-org-board-rich .wd-board-title-input { width: 100%; max-width: none; min-width: 0; height: auto; box-sizing: border-box; margin: 0; padding: var(--wd-s-2) 0 var(--wd-s-4); border: 0; border-bottom: 1px solid var(--wd-border-soft); border-radius: 0; background: transparent; color: var(--wd-text); font-family: var(--wd-font-body); font-size: var(--wd-fs-h2); font-weight: 650; line-height: 1.4; letter-spacing: .2px; outline: none; }
 .wd-org-board-rich .wd-board-title-input:hover { background: var(--wd-hover); }
 .wd-org-board-rich .wd-board-title-input:focus { border-bottom-color: var(--wd-accent); background: var(--wd-bg); box-shadow: inset 0 -2px 0 var(--wd-accent-soft); }
 .wd-org-board-rich .wd-board-title-input::placeholder { color: var(--wd-text3); }
@@ -679,9 +688,7 @@ button.wd-side-issue-btn:focus-visible { outline: 2px solid var(--wd-accent); ou
 .wd-plan-goto-btn { white-space: nowrap; }
 /* 中栏变窄（约 530–650px）时，规划顶栏右侧的次按钮「章节正文」只留图标，把横向空间让给格式工具条；
    主按钮「AI 写作」始终保留文字标签（主操作不能只剩图标），空间不够时由 JS 把格式工具收进「⋯」。 */
-@container (max-width: 720px) {
-  .wd-plan-toolbar .wd-plan-goto-btn .wd-doc-btn-label { display: none; }
-  .wd-plan-toolbar .wd-plan-goto-btn { padding-left: var(--wd-s-2); padding-right: var(--wd-s-2); gap: 0; }
+@container wd-board-col (max-width: 720px) {
   .wd-plan-toolbar .wd-doc-toolbar-left { gap: var(--wd-s-1); }
   .wd-plan-toolbar .wd-doc-toolbar-tools { margin-left: var(--wd-s-1); padding-left: var(--wd-s-1); }
   .wd-plan-toolbar .wd-doc-toolbar-tools > .wd-rich-toolbar { gap: var(--wd-s-1); }
@@ -689,6 +696,11 @@ button.wd-side-issue-btn:focus-visible { outline: 2px solid var(--wd-accent); ou
   .wd-plan-toolbar .wd-rich-cmd-toolbar .wd-rich-primary { padding-left: var(--wd-s-1); padding-right: var(--wd-s-1); }
   .wd-plan-toolbar .wd-rich-cmd-toolbar .wd-rich-note-label { gap: var(--wd-s-1); }
   .wd-plan-toolbar .wd-rich-cmd-toolbar .wd-rich-sep { margin: 0 var(--wd-s-1); }
+}
+/* 极窄中栏（≤560px）才把次按钮「写正文」收成纯图标，把宽度让给格式工具条 */
+@container wd-board-col (max-width: 560px) {
+  .wd-plan-toolbar .wd-plan-goto-btn .wd-doc-btn-label { display: none; }
+  .wd-plan-toolbar .wd-plan-goto-btn { padding-left: var(--wd-s-2); padding-right: var(--wd-s-2); gap: 0; }
 }
 /* ③ 章节顶栏：宽屏尽量让格式按钮常显；中栏变窄时先收紧间距，仅把次按钮「版本提交」收成纯图标，
  * 主按钮「AI 写作」始终保留文字标签；放不下的格式工具仍由 JS 收进「⋯」。 */

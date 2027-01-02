@@ -65,6 +65,8 @@
           if (lbl) lbl.textContent = saveStateLabel()
           el.title = saveStateTip()
         }
+        // 顶行保存图标的高亮（有未保存修改才高亮）跟随保存状态刷新
+        if (typeof paintRichHistoryBars === 'function') paintRichHistoryBars()
       } catch { /* ignore */ }
     }
 

@@ -346,7 +346,7 @@ function boardPlanGoChapterBody(node) {
 function boardPlanBuildChrome(hit, sections) {
   const historyBar = buildRichHistoryBar(() => boardPlanToolbarEntry('board'))
   const toolbarPaint = { paint: () => {} }
-  const toolbar = buildRichPlanToolbar(() => boardPlanToolbarEntry('board'), toolbarPaint)
+  const toolbar = buildRichPlanToolbar(() => boardPlanToolbarEntry('board'), toolbarPaint, () => boardPlanEntryForNode('board', hit.node.id))
   const primaryBtn = buildDocActionBtn({
     tone: 'secondary', icon: 'pen', label: tr('board.sectionBody'), className: 'wd-plan-goto-btn',
     title: tr('board.jumpSectionsEditThisSection'),
@@ -414,9 +414,10 @@ function boardPlanPaintChrome() {
 }
 
 /** ② 大纲专用富文本工具条：复用与章节 / 全稿同一套 buildRichCommandToolbar，只把插入区换成「笔记」链接按钮。 */
-function buildRichPlanToolbar(target, paintRef) {
+function buildRichPlanToolbar(target, paintRef, idleTarget) {
   const tb = buildRichCommandToolbar(target, paintRef, 'wd-plan-rich-toolbar', tr('board.planFormattingToolbar'), {
     planMode: true,
+    idleTarget,
     findDesc: tr('board.findReplaceThisPlanF'),
     applyPlanPickerResult: (nodeId, res) => boardPlanApplyPickerResult(nodeId, res),
   })

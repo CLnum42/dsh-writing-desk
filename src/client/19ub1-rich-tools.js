@@ -1,6 +1,9 @@
 function buildRichCommandToolbar(target, paintRef, extraClass, ariaLabel, opts) {
   const o = opts || {}
   const planMode = !!o.planMode
+  // 待命态（未聚焦编辑器）时工具条不再整排禁用：点任一按钮先聚焦「当前编辑器」再执行命令，
+  // 各宿主（② 提纲当前节 / ③ 当前节 / ④ 全稿当前节）通过 idleTarget 提供这个兜底目标。
+  const idleTarget = typeof o.idleTarget === 'function' ? o.idleTarget : null
   let insertBtn = null
   let refBtn = null
   let commentBtn = null
@@ -13,14 +16,22 @@ function buildRichCommandToolbar(target, paintRef, extraClass, ariaLabel, opts) 
       const active = cur && cur.handle ? richEditorActiveState(cur.handle) : {}
       const inTable = !!(cur && cur.handle && richEditorInTable(cur.handle))
       const map = { bold: 'strong', italic: 'em', h2: 'h2', h3: 'h3', quote: 'quote', bullet: 'bullet', ordered: 'ordered' }
-      const disabled = !cur || projectIsArchived()
-      // ②③④ 同一口径：未激活编辑器时整条工具条退到空闲态（按钮禁用、颜色退到 text3），聚焦或点进正文后恢复；归档只读时始终禁用
-      if (barEl) barEl.classList.toggle('is-idle', disabled)
+      const archivedNow = projectIsArchived()
+      const idle = !cur
+      // ②③④ 同一口径：未激活编辑器时只退到待命态（.55 透明 + 悬停提示），按钮可点；归档只读时始终禁用。
+      if (barEl) barEl.classList.toggle('is-idle', idle)
+      // 每次重绘先把上一轮待命态改过的 title 还原成按钮自己的说明，再统一套用
       for (const btn of bar.querySelectorAll('.wd-rich-tool')) {
-        btn.disabled = disabled
+        const base = btn.getAttribute('data-idle-base')
+        if (base !== null && base !== undefined) {
+          btn.title = base
+          btn.setAttribute('aria-label', base)
+          btn.removeAttribute('data-idle-base')
+        }
+        btn.disabled = archivedNow
         const k = btn.getAttribute('data-rich-cmd')
         if (k) {
-          const on = !disabled && !!(active && map[k] && active[map[k]])
+          const on = !idle && !archivedNow && !!(active && map[k] && active[map[k]])
           btn.classList.toggle('on', on)
           btn.setAttribute('aria-pressed', on ? 'true' : 'false')
         }
@@ -33,6 +44,17 @@ function buildRichCommandToolbar(target, paintRef, extraClass, ariaLabel, opts) 
           : tr('rich.insertTableImageFormula')
         insertBtn.title = tip
         insertBtn.setAttribute('aria-label', tip)
+      }
+      // 待命态悬停提示：保留按钮自己的说明，并在后面补「点击正文后生效」
+      if (idle && !archivedNow) {
+        const hint = tr('rich.clickBodyToActivate')
+        for (const btn of bar.querySelectorAll('.wd-rich-tool')) {
+          const base = btn.title || btn.getAttribute('title') || ''
+          btn.setAttribute('data-idle-base', base)
+          const tip = base ? base + ' · ' + hint : hint
+          btn.title = tip
+          btn.setAttribute('aria-label', tip)
+        }
       }
       if (ctxBar) {
         const info = cur && cur.handle && !projectIsArchived()
@@ -50,25 +72,37 @@ function buildRichCommandToolbar(target, paintRef, extraClass, ariaLabel, opts) 
     } catch { /* ignore */ }
   }
   paintRef.paint = paint
-  const withTarget = (fn, opts = {}) => () => {
+  const resolveCur = () => {
     const cur = target()
+    if (cur && cur.handle) return cur
+    if (!idleTarget || projectIsArchived()) return null
+    try {
+      const it = idleTarget()
+      return it && it.handle && it.handle.view ? it : null
+    } catch { return null }
+  }
+  const withTarget = (fn, opts = {}) => () => {
+    const cur = resolveCur()
     if (!cur || !cur.handle || projectIsArchived()) return
+    // 从待命态点进来：先聚焦当前编辑器（恢复选区 / 光标），再执行格式命令
+    try { cur.handle.focus() } catch { /* ignore */ }
     fn(cur)
     if (opts.focus !== false) { try { cur.handle.focus() } catch { /* ignore */ } }
     paint()
   }
   const cmd = name => withTarget(cur => execRichEditorCommand(cur.handle, name))
-  const restoreFocus = () => { const cur = target(); if (cur && cur.handle) { try { cur.handle.focus() } catch { /* ignore */ } } }
+  const restoreFocus = () => { const cur = resolveCur(); if (cur && cur.handle) { try { cur.handle.focus() } catch { /* ignore */ } } }
 
   // 编辑工具：低频的查找 / 清除格式 / 链接 / 修订历史统一收进「⋯」，工具条不再排一串小图标
   const runFind = () => {
-    const cur = target()
+    const cur = resolveCur()
     if (!cur || !cur.handle) return
+    try { cur.handle.focus() } catch { /* ignore */ }
     openCurrentEditorFindBar(cur.handle, true)
     paint()
   }
   const runHistory = () => {
-    const cur = target()
+    const cur = resolveCur()
     const ch = cur && cur.chapter
     if (ch && ch.id) openChapterHistoryModal(ch.id)
     else toast(tr('rich.noSectionOpen'), 'warn')
@@ -92,7 +126,7 @@ function buildRichCommandToolbar(target, paintRef, extraClass, ariaLabel, opts) 
       { label: tr('rich.findReplace'), desc: o.findDesc || tr('rich.findReplaceThisSectionF'), action: runFind },
       { label: tr('editor.clearFormatting'), desc: tr('rich.clearFormattingSelection'), action: cmd('clear') },
       { label: tr('rich.link'), desc: tr('rich.addEditLinkSelection'), action: () => {
-        const cur = target()
+        const cur = resolveCur()
         if (cur && cur.handle) insertRichLinkAtTarget(cur.handle)
       } },
       { separator: true },
@@ -120,8 +154,9 @@ function buildRichCommandToolbar(target, paintRef, extraClass, ariaLabel, opts) 
     refBtn.setAttribute('aria-haspopup', 'listbox')
     refBtn.setAttribute('aria-expanded', 'false')
     insertBtn = richToolbarButton(ic('insert', 14), tr('rich.insertTableImageFormula'), () => {
-      const cur = target()
+      const cur = resolveCur()
       if (!cur || !cur.handle || projectIsArchived()) return
+      try { cur.handle.focus() } catch { /* ignore */ }
       const inTable = richEditorInTable(cur.handle)
       const items = [
         { label: tr('rich.table'), desc: tr('rich.insertEmptyTableCaptionBinding'), action: () => {
@@ -155,9 +190,10 @@ function buildRichCommandToolbar(target, paintRef, extraClass, ariaLabel, opts) 
     insertBtn.setAttribute('aria-expanded', 'false')
     insertBtn.setAttribute('data-rich-context', 'insert')
   } else {
-    noteBtn = richToolbarButton(h('span', { class: 'wd-rich-note-label' }, ic('note', 12), tr('lib.import.notes')), tr('rich.insertNoteLinkPickProject'), () => {
-      const cur = target()
+    noteBtn = richToolbarButton(h('span', { class: 'wd-rich-note-label' }, ic('note', 12), tr('rich.insertMaterialShort')), tr('rich.insertMaterialLinkTip'), () => {
+      const cur = resolveCur()
       if (!cur || !cur.handle) return
+      try { cur.handle.focus() } catch { /* ignore */ }
       openLinksModal('note', cur.nodeId, {
         planMode: true,
         onApplied: res => { if (typeof o.applyPlanPickerResult === 'function') o.applyPlanPickerResult(cur.nodeId, res) },
@@ -165,8 +201,9 @@ function buildRichCommandToolbar(target, paintRef, extraClass, ariaLabel, opts) 
     }, null, 'wd-rich-primary wd-rich-note-btn')
     noteBtn.setAttribute('data-rich-action', 'note-link')
     refBtn = richToolbarButton(tr('lib.material.citations'), tr('rich.insertCitationCrossReferenceExcerpt'), () => {
-      const cur = target()
+      const cur = resolveCur()
       if (!cur || !cur.handle || projectIsArchived()) return
+      try { cur.handle.focus() } catch { /* ignore */ }
       openRichReferencePicker(refBtn, cur.handle, cur.chapter)
       refBtn.blur()
     }, null, 'wd-rich-primary wd-rich-ref-btn')
@@ -342,14 +379,16 @@ function buildRichCommandToolbar(target, paintRef, extraClass, ariaLabel, opts) 
 }
 
 function buildRichChapterToolbar(handle, chapter, paintRef, extraClass, opts) {
-  // 与 ④ 全稿同口径：只有这个编辑器处于激活状态（聚焦 / 选区在内 / 最近登记）工具条才可用；未聚焦时按钮禁用、退到 text3
+  // 与 ④ 全稿同口径：这个编辑器聚焦 / 选区在内时是激活态；未聚焦时按钮不 disabled，只退到待命态，
+  // 点任一按钮先聚焦本节编辑器再执行（idleTarget）。
   const target = () => {
     if (!handle || !handle.view) return null
     const active = activeRichBodyEntry()
     if (!active || !active.handle || !active.handle.view || active.handle.view !== handle.view) return null
     return { handle, chapter }
   }
-  return buildRichCommandToolbar(target, paintRef, extraClass, tr('editor.sectionFormattingToolbar'), opts)
+  const idleTarget = () => (handle && handle.view ? { handle, chapter } : null)
+  return buildRichCommandToolbar(target, paintRef, extraClass, tr('editor.sectionFormattingToolbar'), { ...(opts || {}), idleTarget })
 }
 
 function activeRichBodyEntry() {
@@ -403,7 +442,22 @@ function paintUnifiedBodyRichToolbar() {
 /** 全文视图顶部唯一一条编辑器工具条：未聚焦时仍保留与 ②③ 同一套完整工具栏（按钮禁用退到 text3），不隐藏、不换行。 */
 function buildUnifiedBodyRichToolbar(ariaLabel, titleText, opts) {
   const paintRef = { paint: () => {} }
-  const bar = buildRichCommandToolbar(() => activeRichBodyEntry(), paintRef, 'wd-body-rich-toolbar', ariaLabel || tr('editor.manuscriptFormattingToolbar'), opts).el
+  // ④ 全稿待命态点击的兜底目标：优先最近激活的正文编辑器，其次当前选中章节，最后取第一个仍挂载的正文编辑器
+  const idleTarget = () => {
+    const active = activeRichBodyEntry()
+    if (active) return active
+    try {
+      const eds = S.transient.richChapterEditors
+      if (!eds || !eds.get) return null
+      const live = e => !!(e && (e.mode === 'body' || e.mode === 'subtree' || e.mode === 'chapter') && e.handle && e.handle.view
+        && !(e.handle.view.dom && typeof e.handle.view.dom.isConnected === 'boolean' && !e.handle.view.dom.isConnected))
+      const selected = S.ui && S.ui.selectedChapterId ? eds.get(S.ui.selectedChapterId) : null
+      if (live(selected)) return selected
+      for (const [, e] of eds.entries()) if (live(e)) return e
+    } catch { /* ignore */ }
+    return null
+  }
+  const bar = buildRichCommandToolbar(() => activeRichBodyEntry(), paintRef, 'wd-body-rich-toolbar', ariaLabel || tr('editor.manuscriptFormattingToolbar'), { ...(opts || {}), idleTarget }).el
   bar.title = titleText || tr('rich.manuscriptFormattingToolbarClickAny')
   // 未聚焦只切状态类（按钮由工具条自身的 disabled 逻辑统一禁用），骨架与位置保持不变，点进正文不跳变
   const basePaint = paintRef.paint

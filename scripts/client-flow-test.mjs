@@ -2675,8 +2675,12 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     S.transient.richChapterEditors.set('c1', chapterEntry)
     chapterTb.paint()
     const boldBtn = chapterTb.el.querySelector('[data-rich-cmd="bold"]')
-    check('2.1b ③ 单章工具条未聚焦：整条 is-idle、格式按钮禁用、点按钮无动作',
-      chapterTb.el.classList.contains('is-idle') && !!boldBtn && boldBtn.disabled && chapterTb.el.classList.contains('wd-rich-cmd-toolbar'))
+    check('2.1b ③ 单章工具条未聚焦：整条 is-idle、按钮不禁用（只退到待命态 .55 + 悬停提示「点击正文后生效」）',
+      chapterTb.el.classList.contains('is-idle') && !!boldBtn && !boldBtn.disabled && chapterTb.el.classList.contains('wd-rich-cmd-toolbar')
+        && String(boldBtn.title || '').includes('点击正文后生效'))
+    // 待命态点格式按钮：先聚焦本节编辑器再执行命令（不再像旧版那样点了没反应）
+    try { boldBtn.click() } catch { /* 命令桩可能无完整 view */ }
+    check('2.1b ③ 单章工具条待命态点按钮先聚焦本节编辑器', doc.activeElement === dom)
     doc.activeElement = dom
     chapterTb.paint()
     check('2.1b ③ 单章工具条聚焦正文（实时判定）：取消 is-idle、格式按钮可用',
@@ -12685,12 +12689,12 @@ function cardsBeforeProjects(home) {
       && /const runFind = \(\) => \{[\s\S]*?openCurrentEditorFindBar\(cur\.handle, true\)/.test(toolsSrcB9)
       && /installEditorFindBar\(wrapEl, mountEl, \(\) => liveHandle/.test(readClientFile('19u-rich-chapter.js')))
 
-  check('批次 9 大纲工具条复用 buildRichCommandToolbar（planMode）：只换插入区为「笔记」，其余结构 / 菜单 / 样式与章节全稿一致',
-    /function buildRichPlanToolbar\(target, paintRef\) \{\s*(?:const tb = )?buildRichCommandToolbar\(target, paintRef, 'wd-plan-rich-toolbar', tr\('board\.planFormattingToolbar'\), \{\s*planMode: true,\s*findDesc: tr\('board\.findReplaceThisPlanF'\),/.test(planSrcB9)
+  check('批次 9 大纲工具条复用 buildRichCommandToolbar（planMode）：只换插入区为「素材」，其余结构 / 菜单 / 样式与章节全稿一致',
+    /function buildRichPlanToolbar\(target, paintRef, idleTarget\) \{\s*(?:const tb = )?buildRichCommandToolbar\(target, paintRef, 'wd-plan-rich-toolbar', tr\('board\.planFormattingToolbar'\), \{\s*planMode: true,\s*idleTarget,\s*findDesc: tr\('board\.findReplaceThisPlanF'\),/.test(planSrcB9)
       && !/wd-rich-group-format/.test(planSrcB9)
       && /const planMode = !!o\.planMode/.test(toolsSrcB9)
       && /if \(!planMode\) \{[\s\S]*?commentBtn = richToolbarButton\(tr\('editor\.notes'\)/.test(toolsSrcB9)
-      && /else \{\s*noteBtn = richToolbarButton\(h\('span', \{ class: 'wd-rich-note-label' \}, ic\('note', 12\), tr\('lib\.import\.notes'\)\)/.test(toolsSrcB9)
+      && /else \{\s*noteBtn = richToolbarButton\(h\('span', \{ class: 'wd-rich-note-label' \}, ic\('note', 12\), tr\('rich\.insertMaterialShort'\)\), tr\('rich\.insertMaterialLinkTip'\)/.test(toolsSrcB9)
       && toolsSrcB9.includes("aria-label': tr('rich.outlineInsert')") && toolsSrcB9.includes("role: 'group', 'aria-label': tr('rich.academicInsert')")
       && /desc: o\.findDesc \|\| tr\('rich\.findReplaceThisSectionF'\)/.test(toolsSrcB9))
 
@@ -12711,6 +12715,13 @@ function cardsBeforeProjects(home) {
       && /\.wd-plan-rich-mount \.wd-rich-pm p, \.wd-plan-static p \{ margin: 0 0 0\.9em; \}/.test(richCssB9)
       && /\.wd-plan-rich-mount > \.wd-rich-placeholder \{ font-size: var\(--wd-fs-body\); line-height: var\(--wd-lh-body\); \}/.test(richCssB9)
       && /\.wd-mat-planpaper \.wd-plan-rich-mount \.wd-rich-pm,\s*\.wd-mat-planpaper \.wd-plan-static \{ font-size: var\(--wd-fs-ui\); line-height: 1\.75; \}/.test(richCssB9))
+  check('阶段二 提纲命名容器 + 写正文文字在 ≤560px 才收图标 + 待命态不禁用 + 保存图标未保存才高亮',
+    /\.wd-org-board-rich \{ container-name: wd-board-col; \}/.test(richCssB9)
+      && /@container wd-board-col \(max-width: 560px\) \{\s*\.wd-plan-toolbar \.wd-plan-goto-btn \.wd-doc-btn-label \{ display: none; \}/.test(richCssB9)
+      && /\.wd-doc-toolbar-tools \.wd-rich-cmd-toolbar\.is-idle \.wd-rich-tool:not\(:disabled\) \{ opacity: \.55;/.test(richCssB9)
+      && /\.wd-history-btn\[data-rich-action="save"\]\.is-dirty \{ color: var\(--wd-accent\); \}/.test(richCssB9)
+      && /\.wd-history-btn:disabled \{ opacity: \.24; cursor: default; \}/.test(richCssB9)
+      && /\.wd-org-board-rich \.wd-board-title-wrap \{ flex: 0 1 auto; display: inline-grid;/.test(richCssB9))
   check('批次 9 纸卡内标题先于规划小节：DOM 纸卡里先 header.wd-board-head，再各节；标题去掉按字数写死宽度',
     /const paper = h\('div', \{ class: 'wd-plan-paper' \},\s*h\('header', \{ class: 'wd-board-head' \},/.test(boardSrcB9)
       && /h\('div', \{ class: 'wd-scroll wd-plan-scroll', 'data-scroll-key': 'org-plan' \}, paper\)/.test(boardSrcB9)

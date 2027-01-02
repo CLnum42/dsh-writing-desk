@@ -427,14 +427,14 @@ check('CRLF 换行也能切出 2 块', crlf.length === 2 && crlf[0].text === 'a\
   check('第三批 3.3：快捷键速查分「本应用可用 / 被宿主占用」两栏，主键 ⌥⌘K / ⌥⌘/ / ⌥1–⌥4',
     /SHORTCUT_HOST_TAKEN/.test(read('20b-shortcuts.js')) && /'⌥⌘K'/.test(read('20b-shortcuts.js')) && /'⌥⌘\/'/.test(read('20b-shortcuts.js')) && /'⌥1 – ⌥4'/.test(read('20b-shortcuts.js'))
       && /shortcuts\.usableInApp/.test(read('20b-shortcuts.js')) && /shortcuts\.hostTakenCol/.test(read('20b-shortcuts.js')))
-  check('第三批 3.4 / 四视图一致：④ 未聚焦保留整套格式工具栏（禁用态，不隐藏、不换行）+ ②③ 同一套 is-idle 口径 + 命令面板补引用 / 文献池 / Zotero 同步',
+  check('第三批 3.4 / 四视图一致：④ 未聚焦保留整套格式工具栏（待命态 .55 可点，不隐藏、不换行）+ ②③ 同一套 is-idle 口径 + 命令面板补引用 / 文献池 / Zotero 同步',
     /classList\.toggle\('is-idle', !activeRichBodyEntry\(\)\)/.test(read('19ub1-rich-tools.js'))
-      && /classList\.toggle\('is-idle', disabled\)/.test(read('19ub1-rich-tools.js'))
+      && /classList\.toggle\('is-idle', idle\)/.test(read('19ub1-rich-tools.js'))
       && /function boardPlanToolbarEntry/.test(read('19na1-board-plan-rich.js'))
       && /buildRichHistoryBar\(\(\) => boardPlanToolbarEntry\('board'\)\)/.test(read('19na-board-plan-rich.js'))
       && /const active = activeRichBodyEntry\(\)/.test(read('19ub1-rich-tools.js'))
       && !/wd-body-idle-hint|wd-body-idle-actions/.test(read('19ub1-rich-tools.js'))
-      && /\.wd-doc-toolbar-tools \.wd-rich-cmd-toolbar\.is-idle \.wd-rich-tool:disabled \{ opacity: 1; color: var\(--wd-text3\)/.test(read('01d-styles-paper-rich.js'))
+      && /\.wd-doc-toolbar-tools \.wd-rich-cmd-toolbar\.is-idle \.wd-rich-tool:not\(:disabled\) \{ opacity: \.55;/.test(read('01d-styles-paper-rich.js'))
       && !/\.wd-rich-cmd-toolbar\.is-idle \.wd-rich-group/.test(read('01d-styles-paper-rich.js'))
       && read('20c-quick-jump.js').includes("add('cite-here', tr('quickJump.insertCitationCurrentSection')") && read('20c-quick-jump.js').includes("add('open-refs', tr('quickJump.openReferencePool')") && read('20c-quick-jump.js').includes("add('zotero-sync', tr('lib.library.syncZoteroCollections')"))
   check('左右栏开关：无竖轨、栏头无折叠箭头；开合统一由边界把手负责（位置恒定 / chevron 反向 / 无按下态 / aria-expanded / 快捷键）',

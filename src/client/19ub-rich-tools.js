@@ -411,6 +411,9 @@ function buildRichHistoryBar(target) {
       saveBtn.disabled = !hasProject || saving || archived
       undoBtn.disabled = !handle || !canUndo
       redoBtn.disabled = !handle || !canRedo
+      // 只读且干净时保存图标安静待命；有未保存修改（保存中 / 待保存）才高亮到强调色
+      const pending = saving || !!(typeof saveDirty !== 'undefined' && saveDirty) || (S.transient && S.transient.saveState === 'saving')
+      saveBtn.classList.toggle('is-dirty', !archived && !saveBtn.classList.contains('is-saved') && !!pending)
     } catch { /* ignore */ }
   }
   const runCmd = name => () => {
