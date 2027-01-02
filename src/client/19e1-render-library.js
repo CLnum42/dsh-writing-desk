@@ -487,12 +487,13 @@
         preview ? h('span', { class: 'wd-note-preview', title: preview }, preview) : null,
         flags.length ? h('span', { class: 'wd-note-flags' }, ...flags) : null,
       ].filter(Boolean)
+      const activate = () => { if (S.transient.noteSelectMode) setPicked(!cb.checked); else openLibDetail('note', n.id) }
       const row = h('div', {
         class: 'wd-listitem wd-li-sel wd-li-note' + (selected ? ' selected' : '') + (active ? ' active' : '') + (inInbox ? '' : ' is-processed'), dataset: { noteId: n.id },
         onMouseenter: () => { { try { prefetchNoteZoteroMedia(n, { high: true }) } catch { /* ignore */ } } },
       },
         cb,
-        h('div', pressableProps({ class: 'wd-li-main', onFocus: () => { { try { prefetchNoteZoteroMedia(n, { high: true }) } catch { /* ignore */ } } }, onClick: () => { if (S.transient.noteSelectMode) setPicked(!cb.checked); else openLibDetail('note', n.id) } }),
+        h('div', pressableProps({ class: 'wd-li-main', onFocus: () => { { try { prefetchNoteZoteroMedia(n, { high: true }) } catch { /* ignore */ } } } }),
           h('div', { class: 'wd-li-head' },
             color ? colorSwatch(color, 8) : null,
             h('div', { class: 't' }, lead),
@@ -502,6 +503,12 @@
         ),
         h('div', { class: 'wd-note-rowacts' }, doneBtn, linkBtn),
       )
+      // 整行可点（含上下内边距与左右留白）：点击行内空白同样打开详情 / 勾选；行内按钮与复选框各自拦截冒泡。
+      row.addEventListener('click', e => {
+        const t = e && e.target
+        if (t && t.closest && (t.closest('button') || t.closest('input'))) return
+        activate()
+      })
       rowEl = row
       S.transient.noteRowEls.set(n.id, { cb, row })
       cb.addEventListener('change', () => setPicked(cb.checked))

@@ -3474,6 +3474,27 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   client.refreshRegion('lib')
   await sleep(10)
 
+  // 整行可点：行内边距 / 留白区域（事件目标是行本身而非 .wd-li-main）也能打开详情；行内按钮不冒泡打开
+  {
+    const rowN3Pad = host.querySelector('.wd-listitem[data-note-id="n3"]')
+    const detailBeforePad = JSON.stringify(S.ui.libDetail || null)
+    if (rowN3Pad) fire(rowN3Pad, 'click', { target: rowN3Pad })
+    await sleep(150)
+    check('① 笔记行整行可点：点击行内边距（目标为行本身）同样打开右栏笔记详情',
+      !!rowN3Pad && !!S.ui.libDetail && S.ui.libDetail.kind === 'note' && S.ui.libDetail.id === 'n3',
+      S.ui.libDetail && { kind: S.ui.libDetail.kind, id: S.ui.libDetail.id })
+    S.ui.libDetail = JSON.parse(detailBeforePad)
+    client.refreshRegion('lib')
+    await sleep(10)
+    const rowN2Pad = host.querySelector('.wd-listitem[data-note-id="n2"]')
+    const doneN2Pad = rowN2Pad ? rowN2Pad.querySelector('.wd-note-rowacts .wd-li-done') : null
+    if (rowN2Pad && doneN2Pad) fire(rowN2Pad, 'click', { target: doneN2Pad })
+    await sleep(20)
+    check('① 笔记行整行可点后，行内按钮（整理 / 挂章节）仍只执行自身动作，不触发打开详情',
+      !!rowN2Pad && !!doneN2Pad && JSON.stringify(S.ui.libDetail || null) === detailBeforePad,
+      S.ui.libDetail && S.ui.libDetail.id)
+  }
+
   // P6 选择模式：默认清单行不露复选框；点顶栏「选择」才显示所有复选框并允许整行勾选
   const selBtn0 = host.querySelector('.wd-note-select-btn')
   const selCol0 = host.querySelector('.wd-note-list-col')
@@ -3494,7 +3515,7 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     mainN2c && { role: mainN2c.getAttribute('role'), tab: mainN2c.getAttribute('tabindex') })
   check('P6 选择模式下行前复选框仍在 DOM（显隐由 CSS 控制），初始未勾选、无批量条',
     !!rowN2c && !!rowN2c.querySelector('input') && !S.transient.noteSel.has('n2') && !host.querySelector('.wd-batchbar'))
-  fire(rowN2c.querySelector('.wd-li-main'), 'click')
+  fire(rowN2c, 'click', { target: rowN2c })
   await sleep(10)
   check('P6 选择模式下点整行 = 勾选（不打开详情），并出现批量条「已选 1 条」',
     S.transient.noteSel.has('n2') && !(S.ui.libDetail && S.ui.libDetail.id === 'n2')
@@ -13111,7 +13132,7 @@ function cardsBeforeProjects(home) {
   check('R9：① 笔记清单行不再挂「用默认应用打开」小钮（收进右栏详情页脚），行内只留悬浮的整理 ✓ / 挂章节 ＋',
     !!cardR9 && !openBtnR9 && !!cardR9.querySelector('.wd-note-rowacts .wd-li-done') && !!cardR9.querySelector('.wd-note-rowacts .wd-li-link'),
     cardR9 && textOf(cardR9))
-  fire(cardR9.querySelector('.wd-li-main'), 'click')
+  fire(cardR9, 'click', { target: cardR9.querySelector('.wd-li-main') })
   await sleep(60)
   const footExtR9 = host.querySelector('.wd-note-foot [data-note-foot-ext="default"]')
   check('R9：笔记详情页脚保留「默认应用打开」文字按钮', !!footExtR9 && String(footExtR9.textContent).includes('默认应用'), footExtR9 && textOf(footExtR9))
