@@ -248,16 +248,17 @@
         S.ui.noteScope = 'all'
         S.ui.noteTagFilters = []
         S.ui.noteSourceFilters = []
+        S.ui.noteLitFilter = ''
         S.ui.noteChapterFilter = ''
         S.ui.noteNavOpen = true
         S.ui.noteKindFilter = 'all'
         S.ui.noteSort = 'updated'
-        S.ui.noteGroupBy = 'source'
         S.ui.noteColorFilter = ''
         S.ui.boardNoteScope = 'all'
-        S.ui.noteCollapsed = {}
         S.transient.noteSel = new Set()
         S.transient.noteSelectMode = false
+        S.transient.noteLitExpanded = false
+        S.transient.noteLitQuery = ''
         S.transient.annoSelectMode = false
         if (S.transient.annoSel && S.transient.annoSel.clear) S.transient.annoSel.clear()
         S.ui.fileSort = 'name'

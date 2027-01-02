@@ -53,7 +53,7 @@ export const EN_BOARD_MESSAGES = {
   'board.failedInsertCitation': 'Failed to insert citation',
   'board.failedInsertNoteLink': 'Failed to insert the note link',
   'board.filterChatsScopeSort': 'Filter chats by scope and sort',
-  'board.filterScopeTypeSort': 'Filter by scope, type and sort',
+  'board.filterScopeTypeSort': 'Filter by scope, reference, type and sort',
   'board.filterSort': 'Filter and sort',
   'board.filterSortActive': ' · {n} filter/sort active',
   'board.findReplaceThisPlanF': 'Find or replace in this plan (⌘F)',

@@ -974,6 +974,56 @@ function selectChapter(key) {
   rebuild(); await sleep(20)
 }
 
+/* ── 8a2) ② 大纲右栏笔记池「文献」筛选：与 ① 素材同口径（单选、再点取消），卡片每行保留来源标注 ── */
+{
+  selectChapter('c1')
+  rebuild(); await sleep(20)
+  const pool = () => libRegion().querySelector('.wd-org-pool[data-board-pool-kind="notes"]')
+  const filterBtnEl = () => pool() && pool().querySelector('[data-board-note-filter-btn]')
+  const popEl = () => doc.body.querySelector('.wd-filter-pop')
+  const openFilterPop = async () => {
+    const b = filterBtnEl()
+    fire(b, 'click', { target: b }); await sleep(10)
+    return popEl()
+  }
+  const pop0 = await openFilterPop()
+  const litAll = pop0 && pop0.querySelector('[data-board-note-lit="all"]')
+  const lit1 = pop0 && pop0.querySelector('[data-board-note-lit="ITEM1"]')
+  const lit2 = pop0 && pop0.querySelector('[data-board-note-lit="ITEM2"]')
+  check('筛选排序弹窗含「文献」筛选组：全部 + 有笔记的文献与条数（访谈闵福德 2 / 红楼梦译本比较 1）',
+    !!pop0 && textOf(pop0).includes('文献') && !!litAll && textOf(litAll) === '全部4' && litAll.classList.contains('on')
+      && !!lit1 && textOf(lit1) === '访谈闵福德2' && !!lit2 && textOf(lit2) === '红楼梦译本比较1',
+    { lits: pop0 ? [...pop0.querySelectorAll('[data-board-note-lit]')].map(textOf) : [] })
+  if (lit1) { fire(lit1, 'click', { target: lit1 }); await sleep(20) }
+  const rowsLit = poolRows()
+  const cards1 = pool() ? [...pool().querySelectorAll('.wd-rp-card')] : []
+  const srclines = cards1.map(c => { const el = c.querySelector('.wd-note-srcline'); return el ? { text: el.textContent, title: el.title } : null })
+  check('选「访谈闵福德」只留该文献的 2 条笔记：按钮徽标变 1 并高亮，弹窗内该项高亮、卡片每行都带来源行',
+    S.ui.noteLitFilter === 'ITEM1' && rowsLit.length === 2 && rowsLit.includes('n1') && rowsLit.includes('n2')
+      && filterBtnEl().classList.contains('is-on') && filterBtnEl().querySelector('.wd-rp-actbtn-n').textContent === '1'
+      && !!popEl().querySelector('[data-board-note-lit="ITEM1"]').classList.contains('on')
+      && srclines.length === 2 && srclines.every(x => x && /访谈闵福德 · p\.\d+/.test(x.text) && x.title.includes('访谈闵福德')),
+    { lit: S.ui.noteLitFilter, rows: rowsLit, badge: filterBtnEl() && filterBtnEl().querySelector('.wd-rp-actbtn-n').textContent, srclines })
+  const lit1Again = popEl() && popEl().querySelector('[data-board-note-lit="ITEM1"]')
+  if (lit1Again) { fire(lit1Again, 'click', { target: lit1Again }); await sleep(20) }
+  check('再点同一文献取消筛选：恢复 4 条、徽标隐藏、卡片各自保留来源行（不再因相邻同来源而省略）',
+    S.ui.noteLitFilter === '' && poolRows().length === 4
+      && filterBtnEl().querySelector('.wd-rp-actbtn-n').style.display === 'none'
+      && (() => {
+        const cards = [...pool().querySelectorAll('.wd-rp-card')]
+        const byId = new Map(cards.map(c => [c.getAttribute('data-note-id'), c]))
+        const s1 = byId.get('n1') && byId.get('n1').querySelector('.wd-note-srcline')
+        const s2 = byId.get('n2') && byId.get('n2').querySelector('.wd-note-srcline')
+        const s4 = byId.get('n4') && byId.get('n4').querySelector('.wd-note-srcline')
+        return !!s1 && s1.textContent === '访谈闵福德 · p.12' && !!s2 && s2.textContent === '访谈闵福德 · p.3' && !!s4 && s4.textContent === '红楼梦译本比较'
+      })(),
+    { lit: S.ui.noteLitFilter, rows: poolRows() })
+  const closeBtn = popEl() && popEl().querySelector('.wd-filter-pop-head .wd-iconbtn')
+  if (closeBtn) { fire(closeBtn, 'click', { target: closeBtn }); await sleep(10) }
+  S.ui.noteLitFilter = ''
+  rebuild(); await sleep(20)
+}
+
 /* ── 8b) ② 提纲笔记池与 ① 素材同口径：收件箱笔记不再被开关隐藏，旧 writingHideInbox 偏好被忽略 ── */
 {
   const rawPrefs = localStorage.getItem('writing-desk:appPrefs')
@@ -1176,9 +1226,13 @@ function selectChapter(key) {
     listTools ? textOf(listTools) : '')
   check('「导入」的提示覆盖 Zotero 与本地文件，不再只提本机', !!importBtn && /Zotero/.test(importBtn.title || '') && /本地文件/.test(importBtn.title || ''), importBtn && importBtn.title)
   check('「新建笔记」按钮的提示是从零开始写', !!newBtn && /从零|空白/.test(newBtn.title || ''), newBtn && newBtn.title)
-  check('左栏来源筛选隐藏 0 计数来源（「图片笔记」0 条不占位），有内容的来源仍列出',
+  check('左栏来源筛选隐藏 0 计数来源（「图片笔记」0 条不占位），且不再列出笼统的「Zotero 笔记」：文献维度改到独立「文献」筛选组',
     !findByText(libRegion(), '.wd-note-nav .wd-note-nav-item', '图片笔记')
-      && !!findByText(libRegion(), '.wd-note-nav .wd-note-nav-item', 'Zotero 笔记'))
+      && !findByText(libRegion(), '.wd-note-nav .wd-note-nav-item', 'Zotero 笔记')
+      && !!findByText(libRegion(), '.wd-note-nav .wd-note-nav-item', '本地笔记')
+      && !!findByText(libRegion(), '.wd-note-nav .wd-note-nav-lit', '访谈闵福德')
+      && !!findByText(libRegion(), '.wd-note-nav .wd-note-nav-lit', '红楼梦译本比较'),
+    libRegion().querySelector('.wd-note-nav') && textOf(libRegion().querySelector('.wd-note-nav')))
 
   // 点「导入」打开统一导入面板：三个来源页签 + 从 Zotero 挑选 / 全部导入入口
   fire(importBtn, 'click', { target: importBtn })
@@ -1728,7 +1782,7 @@ function selectChapter(key) {
     return !!row && !textOf(row).includes('导入文档') && !!src && src.textContent === '副词从句讲义' && !!when && /^\d{2}-\d{2}$/.test(when.textContent)
   })())
   S.data.notes = S.data.notes.filter(n => n.id !== 'n_doc1')
-  // 冗余清理：按来源分组时，组头已写出文献标题，行内不再逐条重复，只留页码余量（无页码则不显示来源行）
+  // 扁平清单：不再按文献分组，每行副行自带来源短名 + 页码（仅展示不可点，悬停 title 给完整名）
   rebuild()
   {
     const n1Row = libRegion().querySelector('.wd-listitem[data-note-id="n1"]')
@@ -1737,10 +1791,14 @@ function selectChapter(key) {
     const src1 = n1Row && n1Row.querySelector('.wd-note-source')
     const src2 = n2Row && n2Row.querySelector('.wd-note-source')
     const src4 = n4Row && n4Row.querySelector('.wd-note-source')
-    check('按来源分组时行内不重复组头文献名：只留页码（p.12 / p.3），无页码的条目不显示来源行',
-      !!src1 && src1.textContent === 'p.12' && !!src2 && src2.textContent === 'p.3' && !src4
-        && !textOf(n1Row).includes('访谈闵福德') && !!libRegion().querySelector('.wd-lib-grouptitle'),
-      { s1: src1 && src1.textContent, s2: src2 && src2.textContent, s4: src4 && src4.textContent })
+    const rowOrder = [...libRegion().querySelectorAll('.wd-listitem')].map(r => r.getAttribute('data-note-id'))
+    check('我的笔记为扁平清单：无分组头；每行副行显示来源短名 + 页码，无页码只显示文献名（悬停 title 完整名）',
+      !!src1 && src1.textContent === '访谈闵福德 · p.12' && src1.title === '访谈闵福德 · p.12'
+        && !!src2 && src2.textContent === '访谈闵福德 · p.3' && src2.title === '访谈闵福德 · p.3'
+        && !!src4 && src4.textContent === '红楼梦译本比较' && src4.title === '红楼梦译本比较'
+        && !libRegion().querySelector('.wd-lib-grouphead') && !libRegion().querySelector('.wd-lib-group')
+        && rowOrder.length === 4,
+      { s1: src1 && src1.textContent, s2: src2 && src2.textContent, s4: src4 && src4.textContent, order: rowOrder })
   }
 }
 

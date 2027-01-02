@@ -279,9 +279,8 @@
       if (S.transient.annoSel && S.transient.annoSel.clear) S.transient.annoSel.clear()
       // 在 ② 大纲里点子页签 = 回到 ① 素材的对应页签（否则顶栏还停在「大纲」而内容已经变成文献 / 对话）
       if (onBoard) S.ui.noteView = 'list'
-      // 三个页签各有自己的筛选语义：切换时清掉共用的关键词 / 颜色，避免把笔记筛选带进批注或反过来
-      S.ui.noteFilter = ''
-      S.ui.noteColorFilter = ''
+      // 三个页签各有自己的筛选语义：切换时清掉共用的关键词 / 颜色 / 文献，避免把笔记筛选带进批注或反过来
+      S.ui.noteFilter = ''; S.ui.noteColorFilter = ''; S.ui.noteLitFilter = ''; S.transient.noteLitQuery = ''
       resetNoteSearch()
       saveUiPrefs()
       // 从 ② 大纲点回子页签时顶栏段位也要跟着回到 ①，必须整页重绘（只刷 lib region 顶栏会停留在大纲）

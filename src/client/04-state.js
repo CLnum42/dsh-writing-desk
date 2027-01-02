@@ -47,12 +47,12 @@
         refCollapsed: {},         // 引用左栏集合树折叠：collectionKey -> true
         noteScope: 'all',          // ① 笔记左栏「视图」：all（全部笔记）| inbox（收件箱，未标已整理）| processed（已整理）
         noteTagFilters: [],        // ① 笔记主题标签筛选（可多选，组内 AND；'__none__' = 未标主题）
-        noteSourceFilters: [],     // ① 笔记来源筛选（可多选，组内 OR）：zotero-note | file | image | local（批注不在此池）
+        noteSourceFilters: [],     // ① 笔记来源筛选（可多选，组内 OR）：file | image | ai-chat | local（Zotero 笔记改由「文献」单选筛选）
+        noteLitFilter: '',         // ① 笔记左栏 / ② 大纲右栏文献筛选：'' = 不限；其它 = 所属文献条目 key（source.itemKey，单选，再点取消）
         noteChapterFilter: '',     // ① 笔记章节归属筛选：'' = 不限；'__none__' = 未挂章节；其它 = 章节节点 id
         noteNavOpen: true,         // ① 笔记左栏分类目录是否展开（按项目记住；窄窗口自动改为抽屉）
         noteKindFilter: 'all',    // ① 笔记左栏「类型」/ ② 大纲右栏类型筛选：all | zotero-note | file | image | local
         noteSort: 'updated',      // ① 笔记排序：updated | title | page
-        noteGroupBy: 'source',     // ① 笔记「全部」时的分组：none | source（按来源文献）| color（按颜色）；选中任一主分类后自动平铺
         noteColorFilter: '',       // ① 笔记左栏「颜色」/ ② 大纲右栏：只看某个颜色（hex）或 'none'（无颜色）；'' = 全部
         noteView: 'list',         // ① 笔记 / ② 大纲呈现：list（① 笔记）| board（② 大纲：左大纲 / 中统一规划稿编辑器 / 右全部笔记）
         boardNoteScope: 'all',     // ② 大纲右栏我的笔记范围：all 全部 | unused 未归类 | chapter 已挂本章
@@ -61,7 +61,6 @@
         boardChatScope: 'all',    // ② 大纲右栏「材料 → 对话」：对象范围 all | chapter | full | material | project | starred
         boardChatSort: 'updated', // ② 大纲右栏「材料 → 对话」：排序 updated 最近更新 | title 标题 | messages 消息数
         orgPicked: false,         // ② 大纲是否已在左栏显式点选过章节（没点过就不预设投放目标；选中项与 ③ 章节页共用 selectedChapterId）
-        noteCollapsed: {},        // ① 笔记：分组折叠状态
         fileSort: 'name',         // 资料文件：name | size | updated
         refSort: 'year',          // 资料页签：year | yearAsc | title
         versionFilter: 'all',     // 历史版本筛选
@@ -180,7 +179,8 @@
         libNavRefresh: null,
         libBarRefresh: null,
         noteRowEls: new Map(),
-        noteGroupEls: new Map(),
+        noteLitExpanded: false,   // ① 笔记左栏「文献」筛选是否展开全部
+        noteLitQuery: '',         // ① 笔记左栏「文献」筛选内的搜索词（仅本次会话）
         noteShownIds: [],
         libFilterPopEl: null,
         libFilterPopAnchor: null,

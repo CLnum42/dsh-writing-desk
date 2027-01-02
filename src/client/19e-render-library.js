@@ -256,6 +256,36 @@
       return hit ? tr(hit[1]) : tr('lib.noteSource.localNote')
     }
 
+    /** 笔记所属文献 key：有 Zotero 条目 key 才计入「文献」筛选；本地笔记 / 对话摘录等返回 ''。 */
+    function noteLitKeyOf(n) {
+      const k = n && n.source && n.source.itemKey
+      return k ? String(k) : ''
+    }
+
+    /** 文献筛选显示名：与行内来源短名同口径（shortTitle 优先，缺省回落完整 title / 条目 key）。 */
+    function noteLitLabelOf(key) {
+      const ref = (S.data.refs || []).find(r => r && r.key === key)
+      return (ref && (ref.shortTitle || ref.title)) || tr('lib.material.itemKeyLabel', { key })
+    }
+
+    /** 文献筛选悬停完整名（短名与全名不同时用完整 title）。 */
+    function noteLitTitleOf(key) {
+      const ref = (S.data.refs || []).find(r => r && r.key === key)
+      return (ref && (ref.title || ref.shortTitle)) || tr('lib.material.itemKeyLabel', { key })
+    }
+
+    /** 把笔记按所属文献归并成筛选条目：{ key, label, title, count }，按笔记数降序、同名按标题序。 */
+    function noteLitItems(notes) {
+      const map = new Map()
+      for (const n of (notes || [])) {
+        const k = noteLitKeyOf(n)
+        if (!k) continue
+        map.set(k, (map.get(k) || 0) + 1)
+      }
+      return [...map].map(([key, count]) => ({ key, count, label: noteLitLabelOf(key), title: noteLitTitleOf(key) }))
+        .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, 'zh'))
+    }
+
     /* —— 整理状态：收件箱 / 已整理 —— */
 
     /** 是否在「收件箱」（尚未标为已整理）：processedAt 为空 / 缺省即收件箱。 */
@@ -291,6 +321,7 @@
     function noteFilterCount() {
       let n = (Array.isArray(S.ui.noteTagFilters) ? S.ui.noteTagFilters.length : 0) + (Array.isArray(S.ui.noteSourceFilters) ? S.ui.noteSourceFilters.length : 0)
       if (S.ui.noteKindFilter && S.ui.noteKindFilter !== 'all') n++
+      if (S.ui.noteLitFilter) n++
       if (S.ui.noteChapterFilter) n++
       if (S.ui.noteColorFilter) n++
       return n
@@ -305,8 +336,10 @@
       S.ui.noteKindFilter = 'all'
       S.ui.noteTagFilters = []
       S.ui.noteSourceFilters = []
+      S.ui.noteLitFilter = ''
       S.ui.noteChapterFilter = ''
       S.ui.noteColorFilter = ''
+      S.transient.noteLitQuery = ''
     }
 
     function setNoteScope(scope) {
@@ -324,6 +357,8 @@
       S.ui.noteSourceFilters = arr.includes(src) ? arr.filter(x => x !== src) : arr.concat(src)
     }
 
+    function toggleNoteLitFilter(key) { S.ui.noteLitFilter = S.ui.noteLitFilter === key ? '' : key }
+
     function setNoteChapterFilter(value) { S.ui.noteChapterFilter = value || '' }
 
     function toggleNoteColorFilter(key) { S.ui.noteColorFilter = S.ui.noteColorFilter === key ? '' : key }
@@ -335,8 +370,9 @@
       return `${n.title || ''} ${notePlainText(noteText(n))} ${(n.tags || []).join(' ')}`.toLowerCase().includes(q)
     }
 
-    /** ② 大纲右栏只沿用类型 / 颜色 / 搜索，不继承 ① 的视图 / 标签 / 章节 / 来源筛选。 */
+    /** ② 大纲右栏沿用类型 / 颜色 / 文献 / 搜索，不继承 ① 的视图 / 标签 / 章节 / 来源筛选。 */
     function notePassesBoardFilter(n, q) {
+      if (S.ui.noteLitFilter && noteLitKeyOf(n) !== S.ui.noteLitFilter) return false
       const k = S.ui.noteKindFilter
       if (k === 'zotero-note' && n.kind !== 'zotero-note') return false
       if (k === 'file' && n.kind !== 'file-block') return false
@@ -358,6 +394,7 @@
       if (kf && kf !== 'all' && noteTypeKeyOf(n) !== kf) return false
       const sources = Array.isArray(S.ui.noteSourceFilters) ? S.ui.noteSourceFilters : []
       if (sources.length && !sources.includes(noteTypeKeyOf(n))) return false
+      if (S.ui.noteLitFilter && noteLitKeyOf(n) !== S.ui.noteLitFilter) return false
       const tfs = Array.isArray(S.ui.noteTagFilters) ? S.ui.noteTagFilters : []
       const tags = Array.isArray(n.tags) ? n.tags : []
       for (const tf of tfs) {
@@ -368,15 +405,6 @@
       if (chf === '__none__') { if (usageOf('note', n.id).length) return false }
       else if (chf) { if (!usageOf('note', n.id).some(x => x.node.id === chf)) return false }
       return noteSearchPasses(n, q)
-    }
-
-    /** 没有生效的视图 / 筛选时按来源（或专门来看颜色时按颜色）分组；有任一筛选后自动平铺。 */
-    function noteAutoGroupMode() {
-      if (noteHasPrimaryFilter()) return 'none'
-      const m = S.ui.noteGroupBy
-      if (m === 'color') return 'color'
-      if (m === 'none') return 'none'
-      return 'source'
     }
 
     /** 关闭窄窗口下的左栏抽屉（选完分类或打开笔记后调用），不改变宽屏偏好。 */
@@ -437,17 +465,6 @@
       else if (S.ui.noteSort === 'page') arr.sort((a, b) => ((Number(a.source && a.source.page) || 0) - (Number(b.source && b.source.page) || 0)) || leadOf(a).localeCompare(leadOf(b), 'zh'))
       else arr.sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')))
       return arr
-    }
-
-    /** 分组键：按文献 = 文献标题；按颜色 = 色块。（旧偏好里的「按主题」不再支持，自动落回按文献。） */
-    function noteGroupKeyOf(n, mode = noteAutoGroupMode()) {
-      if (mode === 'color') return noteColorKeyOf(n)
-      return materialGroupLabel('note', n)
-    }
-
-    function noteGroupTitleOf(key, mode = noteAutoGroupMode()) {
-      if (mode === 'color') return colorLabel(key === 'none' ? '' : key)
-      return key
     }
 
     /** 颜色筛选条（① 笔记清单与 ② 大纲右栏共用）。onPick：选完颜色后重绘列表。 */

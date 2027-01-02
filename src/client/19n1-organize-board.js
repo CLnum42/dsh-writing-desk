@@ -202,10 +202,11 @@ function boardPoolCol() {
       return counts
     }
 
-    /** 生效中的筛选 / 排序项数（范围 + 类型 + 颜色 + 排序；搜索词不算，留在搜索框里）。 */
+    /** 生效中的筛选 / 排序项数（范围 + 文献 + 类型 + 颜色 + 排序；搜索词不算，留在搜索框里）。 */
     function boardNoteFilterCount(key) {
       const scope = boardNoteScopeNow(key)
       return (scope !== 'all' ? 1 : 0)
+        + (S.ui.noteLitFilter ? 1 : 0)
         + (S.ui.noteKindFilter && S.ui.noteKindFilter !== 'all' ? 1 : 0)
         + (S.ui.noteColorFilter ? 1 : 0)
         + (S.ui.noteSort && S.ui.noteSort !== 'updated' ? 1 : 0)
@@ -249,6 +250,27 @@ function boardPoolCol() {
           label: tr(label), count: scopeCounts[val] || 0, on: curScope === val, title: boardNoteScopeTipOf(val),
           dataset: { boardNoteScope: val }, onClick: () => pickScope(val),
         }))))
+      // 文献筛选：与 ① 素材左栏同口径（按所属文献条目单选、再点取消；只列当前候选池里出现过的文献）
+      const litItems = noteLitItems(base)
+      if (litItems.length) {
+        const curLit = S.ui.noteLitFilter || ''
+        const pickLit = v => {
+          if (!v) { if (!S.ui.noteLitFilter) return; S.ui.noteLitFilter = ''; boardPaintPool(); refresh(); return }
+          S.ui.noteLitFilter = S.ui.noteLitFilter === v ? '' : v
+          boardPaintPool(); refresh()
+        }
+        box.appendChild(paneFilterSec(tr('lib.library.literature'), [
+          paneFilterChip({
+            label: tr('lib.material.all'), count: base.length, on: !curLit,
+            dataset: { boardNoteLit: 'all' }, onClick: () => pickLit(''),
+          }),
+          ...litItems.map(it => paneFilterChip({
+            label: it.label, count: it.count, on: curLit === it.key,
+            title: tr('lib.library.literatureFilterTip', { title: it.title, n: it.count }),
+            dataset: { boardNoteLit: it.key }, onClick: () => pickLit(it.key),
+          })),
+        ], 'wd-filter-lit'))
+      }
       const pickKind = v => {
         S.ui.noteKindFilter = (v === 'all' || S.ui.noteKindFilter === v) ? 'all' : v
         boardPaintPool()
@@ -298,7 +320,7 @@ function boardPoolCol() {
         resetDisabled: !activeN, resetDataset: { boardNoteFilterClear: '1' },
         resetTitle: tr('board.resetScopeFiltersSortKeep'),
         onReset: () => {
-          S.ui.boardNoteScope = 'all'; S.ui.noteKindFilter = 'all'; S.ui.noteColorFilter = ''; S.ui.noteSort = 'updated'
+          S.ui.boardNoteScope = 'all'; S.ui.noteLitFilter = ''; S.ui.noteKindFilter = 'all'; S.ui.noteColorFilter = ''; S.ui.noteSort = 'updated'
           boardPaintPool()
           refresh()
         },

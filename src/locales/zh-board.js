@@ -53,7 +53,7 @@ export const ZH_BOARD_MESSAGES = {
   'board.failedInsertCitation': '插入引用失败',
   'board.failedInsertNoteLink': '插入笔记链接失败',
   'board.filterChatsScopeSort': '可按范围与排序筛选对话',
-  'board.filterScopeTypeSort': '可按范围、类型与排序筛选',
+  'board.filterScopeTypeSort': '可按范围、文献、类型与排序筛选',
   'board.filterSort': '筛选与排序',
   'board.filterSortActive': ' · 筛选排序已生效 {n} 项',
   'board.findReplaceThisPlanF': '在当前规划里查找、替换（⌘F）',

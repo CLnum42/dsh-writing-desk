@@ -101,13 +101,61 @@
         const k = noteTypeKeyOf(n)
         sourceCounts.set(k, (sourceCounts.get(k) || 0) + 1)
       }
+      // 文献筛选：只列有笔记的文献（按笔记数降序），单选、再点取消；多于 5 篇折叠，展开后可搜索。
+      const litItems = noteLitItems(notes)
+      const litFilterKey = S.ui.noteLitFilter || ''
+      const litExpanded = !!S.transient.noteLitExpanded
+      const previewKeys = new Set(litItems.slice(0, 5).map(x => x.key))
+      if (litFilterKey) previewKeys.add(litFilterKey)
+      const litRenderItems = litExpanded ? litItems : litItems.filter(it => previewKeys.has(it.key))
+      const litSearchEl = litExpanded && litItems.length > 5 ? h('input', {
+        class: 'wd-note-lit-search', type: 'search',
+        placeholder: tr('lib.library.searchLiterature'), 'aria-label': tr('lib.library.searchLiterature'),
+      }) : null
+      if (litSearchEl) litSearchEl.value = S.transient.noteLitQuery || ''
+      const litRows = litRenderItems.map(it => ({
+        it,
+        el: navBtn({
+          label: it.label, n: it.count, on: litFilterKey === it.key, check: true, class: 'wd-note-nav-lit',
+          title: tr('lib.library.literatureFilterTip', { title: it.title, n: it.count }),
+          onClick: () => onPick('lit', it.key),
+        }),
+      }))
+      const litEmptyEl = h('div', { class: 'wd-note-lit-empty' }, tr('lib.library.noMatchingLiterature'))
+      const syncLitFilter = () => {
+        const raw = String(litSearchEl ? litSearchEl.value : '').trim().toLowerCase()
+        if (litSearchEl) S.transient.noteLitQuery = litSearchEl.value
+        let vis = 0
+        for (const r of litRows) {
+          const hit = !raw || r.it.label.toLowerCase().includes(raw) || r.it.title.toLowerCase().includes(raw)
+          r.el.style.display = hit ? '' : 'none'
+          if (hit) vis++
+        }
+        litEmptyEl.style.display = vis ? 'none' : ''
+      }
+      if (litSearchEl) {
+        litSearchEl.addEventListener('input', syncLitFilter)
+        syncLitFilter()
+      } else {
+        litEmptyEl.style.display = 'none'
+      }
+      const litKids = litItems.length ? [
+        h('div', { class: 'wd-note-filter-label' }, tr('lib.library.literature')),
+        litSearchEl,
+        h('div', { class: 'wd-note-nav-group wd-note-nav-lit-group' }, ...litRows.map(r => r.el), litEmptyEl),
+        litItems.length > 5 ? h('button', {
+          class: 'wd-note-lit-more', type: 'button',
+          onClick: () => onPick('litMore'),
+        }, litExpanded ? tr('lib.library.literatureLess') : tr('lib.library.literatureMore', { n: litItems.length })) : null,
+      ].filter(Boolean) : []
       const filterKids = [
         tagDetails || h('div', { class: 'wd-note-filter-empty' }, emptyState({ compact: true, title: tr('lib.library.noTopicTagsYet') })),
         h('div', { class: 'wd-note-filter-label' }, tr('lib.library.section2')),
         h('div', { class: 'wd-note-nav-group' }, chapterItems),
+        ...litKids,
         h('div', { class: 'wd-note-filter-label', title: tr('lib.library.sourceMultiSelectCombinesOther') }, tr('lib.library.sources')),
-        // 计数为 0 的来源不占位（如还没有任何「对话摘录」）；已被选中的即使 0 条也保留，方便取消
-        h('div', { class: 'wd-note-nav-group wd-note-nav-group-wrap' }, NOTE_TYPE_DEFS.filter(([k]) => (sourceCounts.get(k) || 0) > 0 || srcFilters.includes(k)).map(([k, labelKey]) => navBtn({
+        // 计数为 0 的来源不占位（如还没有任何「对话摘录」）；已被选中的即使 0 条也保留，方便取消。Zotero 笔记改由「文献」单选筛选。
+        h('div', { class: 'wd-note-nav-group wd-note-nav-group-wrap' }, NOTE_TYPE_DEFS.filter(([k]) => k !== 'zotero-note' && ((sourceCounts.get(k) || 0) > 0 || srcFilters.includes(k))).map(([k, labelKey]) => navBtn({
           label: tr(labelKey),
           n: sourceCounts.get(k) || 0,
           on: srcFilters.includes(k),
@@ -163,6 +211,10 @@
       }
       for (const s of (Array.isArray(S.ui.noteSourceFilters) ? S.ui.noteSourceFilters : [])) {
         chips.push({ label: (tr('lib.ref.source') + (noteTypeLabelOf(s))), title: tr('lib.library.sources'), clear: () => { S.ui.noteSourceFilters = S.ui.noteSourceFilters.filter(x => x !== s) } })
+      }
+      if (S.ui.noteLitFilter) {
+        const lf = S.ui.noteLitFilter
+        chips.push({ label: tr('lib.library.literature') + noteLitLabelOf(lf), title: tr('lib.library.literatureFilterStackTip', { label: noteLitTitleOf(lf) }), clear: () => { S.ui.noteLitFilter = '' } })
       }
       if (S.ui.noteColorFilter) {
         chips.push({ label: (tr('lib.library.color') + (colorLabel(S.ui.noteColorFilter === 'none' ? '' : S.ui.noteColorFilter))), title: tr('lib.zotero.changeColor'), clear: () => { S.ui.noteColorFilter = '' } })
@@ -265,7 +317,6 @@
         const left = listEl.scrollLeft
         listEl.innerHTML = ''
         S.transient.noteRowEls = new Map()
-        S.transient.noteGroupEls = new Map()
         const visible = shown()
         S.transient.noteShownIds = visible.map(n => n.id)
         const active = noteHasPrimaryFilter()
@@ -296,9 +347,11 @@
       }
       const paintNav = () => {
         setLibNavContent(navEl, buildNoteNav((kind, value) => {
+          if (kind === 'litMore') { S.transient.noteLitExpanded = !S.transient.noteLitExpanded; paintNav(); return }
           if (kind === 'scope') setNoteScope(S.ui.noteScope === value && value !== 'all' ? 'all' : value)
           else if (kind === 'tag') toggleNoteTagFilter(value)
           else if (kind === 'source') toggleNoteSourceFilter(value)
+          else if (kind === 'lit') toggleNoteLitFilter(value)
           else if (kind === 'chapter') setNoteChapterFilter(S.ui.noteChapterFilter === value ? '' : value)
           else if (kind === 'color') toggleNoteColorFilter(value)
           paintNav()
@@ -354,57 +407,8 @@
             ],
           })
       }
-      const mode = noteAutoGroupMode()
-      if (mode === 'none') return h('div', null, [draftRow, ...list.map(n => noteRow(n))].filter(Boolean))
-      const groups = new Map()
-      for (const n of list) {
-        const g = noteGroupKeyOf(n, mode)
-        if (!groups.has(g)) groups.set(g, [])
-        groups.get(g).push(n)
-      }
-      let entries = [...groups]
-      if (mode === 'color') {
-        entries = entries.sort((a, b) => b[1].length - a[1].length || String(a[0]).localeCompare(String(b[0])))
-      }
-      return h('div', null, [draftRow, ...entries.map(([g, arr]) => noteGroup(g, arr, mode))].filter(Boolean))
-    }
-
-    /** 让分组头复选框跟随组内勾选情况（全选 / 部分 / 未选）。 */
-    function syncGroupCb(label) {
-      const g = S.transient.noteGroupEls.get(label)
-      if (!g) return
-      const sel = g.ids.filter(id => S.transient.noteSel.has(id)).length
-      g.cb.checked = sel === g.ids.length
-      g.cb.indeterminate = sel > 0 && sel < g.ids.length
-    }
-
-    function noteGroup(key, arr, mode = noteAutoGroupMode()) {
-      const collapsed = !!S.ui.noteCollapsed[key]
-      const title = noteGroupTitleOf(key, mode)
-      const ids = arr.map(n => n.id)
-      const cb = h('input', { class: 'wd-group-cb', type: 'checkbox', checked: ids.every(id => S.transient.noteSel.has(id)), title: tr('lib.library.selectGroup'), 'aria-label': tr('lib.library.selectGroup') })
-      S.transient.noteGroupEls.set(key, { cb, ids })
-      cb.indeterminate = ids.some(id => S.transient.noteSel.has(id)) && !cb.checked
-      cb.addEventListener('change', () => {
-        cb.indeterminate = false
-        for (const id of ids) {
-          if (cb.checked) S.transient.noteSel.add(id); else S.transient.noteSel.delete(id)
-          const el = S.transient.noteRowEls.get(id)
-          if (el) { el.cb.checked = cb.checked; el.row.classList.toggle('selected', cb.checked) }
-        }
-        if (S.transient.libBarRefresh) S.transient.libBarRefresh()
-      })
-      const toggle = () => { S.ui.noteCollapsed[key] = !collapsed; if (S.transient.libListRefresh) S.transient.libListRefresh() }
-      return h('div', { class: 'wd-lib-group' },
-        h('div', { class: 'wd-lib-grouphead' },
-          h('button', { class: 'wd-node-caret', title: collapsed ? tr('lib.library.expand') : tr('lib.library.collapse'), onClick: toggle }, ic(collapsed ? 'right' : 'down', 12)),
-          cb,
-          mode === 'color' ? colorSwatch(key === 'none' ? '' : key, 10) : null,
-          h('span', pressableProps({ class: 'wd-lib-grouptitle', title, onClick: toggle }), title),
-          h('span', { class: 'wd-lib-groupn' }, String(arr.length)),
-        ),
-        collapsed ? null : h('div', null, arr.map(n => noteRow(n, mode === 'source' ? { groupTitle: title } : null))),
-      )
+      // 我的笔记是扁平清单：不再按文献 / 颜色分组，每行副行自带来源标注（弱色小字，不可点）。
+      return h('div', null, [draftRow, ...list.map(n => noteRow(n))].filter(Boolean))
     }
 
     /** ① 卡片 / 详情的整理动作前移：单击 ✓ 就地切换「已整理 / 收件箱」，不打开详情、不清勾选。 */
@@ -432,7 +436,7 @@
      * 收件箱状态交给栏头分段页签表达，行内不再挂圆点；整理「✓」与挂章节「＋」只在悬停 / 聚焦时浮到右上角（盖住日期），不常驻占宽。
      * 色点移到主行标题前；「用默认应用打开」收进右栏详情页脚。类型徽标、本章 / 已用于 / 标签 / 具体时刻仍交给右栏详情。
      */
-    function noteRow(n, opts = {}) {
+    function noteRow(n) {
       const selected = S.transient.noteSel.has(n.id)
       const cb = h('input', { type: 'checkbox', checked: selected, title: tr('lib.library.select'), 'aria-label': tr('lib.library.selectThisNote') })
       cb.addEventListener('click', e => e.stopPropagation())
@@ -440,7 +444,6 @@
         cb.checked = !!on
         if (cb.checked) S.transient.noteSel.add(n.id); else S.transient.noteSel.delete(n.id)
         if (rowEl) { rowEl.classList.toggle('selected', cb.checked); rowEl.classList.add('wd-row-flash') }
-        syncGroupCb(noteGroupKeyOf(n, noteAutoGroupMode()))
         if (S.transient.libBarRefresh) S.transient.libBarRefresh()
       }
       let rowEl = null
@@ -461,14 +464,9 @@
       const inInbox = noteInInbox(n)
       const aiText = noteAiSummaryText(n)
       const aiStale = noteAiSummaryStale(n)
-      // 按来源分组时组头已写出来源名：行内只留组头之外的余量（页码 / 段号），避免每行重复同一段来源标题
-      let sourceLabel = noteSourceLabel(n)
-      const groupTitle = opts && opts.groupTitle ? String(opts.groupTitle) : ''
-      if (groupTitle && sourceLabel) {
-        if (sourceLabel === groupTitle) sourceLabel = ''
-        else if (sourceLabel.indexOf(groupTitle + ' · ') === 0) sourceLabel = sourceLabel.slice(groupTitle.length + 3)
-        else if (sourceLabel.indexOf(groupTitle) === 0) sourceLabel = sourceLabel.slice(groupTitle.length).replace(/^\s*·\s*/, '')
-      }
+      // 扁平清单每行自带来源标注：短名 + 页码 / 段号，仅展示不可点；悬停 title 给完整文献名与页码
+      const sourceLabel = noteSourceLabel(n)
+      const sourceTitle = noteSourceTitleOf(n) || sourceLabel
       const when = fmtDayShort(n.updatedAt)
       const doneBtn = h('button', {
         class: 'wd-iconbtn wd-li-done',
@@ -485,7 +483,7 @@
       if (isNoteTruncated(n)) flags.push(h('span', { class: 'wd-note-flag is-err', title: tr('lib.library.onlyShortExcerptWasAvailable') }, tr('lib.material.contentWarning')))
       if (n.edited) flags.push(h('span', { class: 'wd-note-flag is-warn', title: tr('lib.library.youEditedThisManuallyYour') }, tr('lib.library.edited')))
       const subKids = [
-        sourceLabel ? h('span', { class: 'wd-note-source', title: sourceLabel }, sourceLabel) : null,
+        sourceLabel ? h('span', { class: 'wd-note-source', title: sourceTitle }, sourceLabel) : null,
         preview ? h('span', { class: 'wd-note-preview', title: preview }, preview) : null,
         flags.length ? h('span', { class: 'wd-note-flags' }, ...flags) : null,
       ].filter(Boolean)

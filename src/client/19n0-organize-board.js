@@ -182,13 +182,9 @@
         const hint = scope === 'chapter' && emptyScoped ? tr('board.allDragNotesOntoSection') : undefined
         return emptyState({ icon, title, hint })
       }
-      // 同一来源连续出现时，后续卡片不再重复来源行（与 ① 素材清单同一套去重口径）
-      let prevSrc = null
+      // 每张卡片都保留自己的来源标注（与 ① 扁平静态清单同口径：短名 + 页码 / 段号，仅展示不可点）
       const rows = list.map(n => {
-        const src = boardSourceLabel(n) || ''
-        const hideSource = !!src && src === prevSrc
-        prevSrc = src || null
-        const rowNode = boardPoolRow(n, key, canDrop, { hideSource })
+        const rowNode = boardPoolRow(n, key, canDrop)
         const q = String(S.ui.noteFilter || '').trim()
         if (q && rowNode && typeof rowNode.querySelector === 'function') {
           paneSearchMarkEl(rowNode.querySelector('.t'), q)
@@ -218,8 +214,7 @@
     }
 
     /** 右栏的一行：统一右栏卡片（.wd-rp-card）；整卡可拖到中栏对应小节，页脚「挂到本章」是键盘可达的同一动作。 */
-    function boardPoolRow(n, key, canDrop, opts) {
-      const o = opts || {}
+    function boardPoolRow(n, key, canDrop) {
       const archived = projectIsArchived()
       const canDropNow = canDrop && !archived
       const color = noteColorOf(n)
@@ -257,7 +252,7 @@
         h('div', { class: 'wd-li-main wd-rp-main' },
           h('div', { class: 't' }, lead),
           preview ? h('div', { class: 'x wd-note-preview' }, preview) : null,
-          o.hideSource ? null : noteCardSourceLine(n),
+          noteCardSourceLine(n),
           // 状态徽标独占一行（徽标多时只在本行内自然换行），页脚只留「颜色 / 标签 / 时间」+ 右侧动作，避免和按钮挤在同一行
           h('div', { class: 'wd-rp-badges' },
             noteInInbox(n) ? h('span', { class: 'wd-badge', title: tr('lib.library.inboxUnprocessed') }, tr('lib.library.inbox')) : null,

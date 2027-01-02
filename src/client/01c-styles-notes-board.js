@@ -128,6 +128,7 @@
 .wd-filter-pop-sec { display: flex; flex-direction: column; gap: var(--wd-s-2); }
 .wd-filter-pop-label { font-size: var(--wd-fs-micro); font-weight: 500; letter-spacing: .04em; color: var(--wd-text3); }
 .wd-filter-pop-chips { display: flex; flex-wrap: wrap; gap: var(--wd-s-1); }
+.wd-filter-pop-chips.wd-filter-lit { max-height: calc(var(--wd-s-8) * 4); overflow-y: auto; }
 .wd-filter-chip { display: inline-flex; align-items: center; gap: var(--wd-s-1); max-width: 100%; height: 26px; padding: 0 var(--wd-s-2); border: 1px solid var(--wd-border); border-radius: 999px; background: var(--wd-bg); color: var(--wd-text2); font-size: var(--wd-fs-pane); cursor: pointer; white-space: nowrap; }
 .wd-filter-chip:hover { border-color: var(--wd-accent); color: var(--wd-accent); }
 .wd-filter-chip.on { border-color: var(--wd-accent); background: var(--wd-accent-soft); color: var(--wd-accent); font-weight: 600; }
@@ -373,6 +374,12 @@
 .wd-note-chip:hover { filter: brightness(.96); }
 .wd-note-chip-x { opacity: .7; font-weight: 700; }
 .wd-note-filter-label { padding: var(--wd-s-2) var(--wd-s-2) var(--wd-s-1); font-size: var(--wd-fs-micro); font-weight: 500; letter-spacing: .04em; color: var(--wd-text3); }
+/* ① 笔记左栏「文献」筛选：单选列表 + 超过 5 篇时展开后的页内搜索 */
+.wd-note-lit-search { width: 100%; box-sizing: border-box; margin: var(--wd-s-1) 0 var(--wd-s-2); padding: var(--wd-s-1) var(--wd-s-2); border: 1px solid var(--wd-border); border-radius: var(--wd-r-sm); background: var(--wd-bg); color: var(--wd-text); font-size: var(--wd-fs-pane); outline: none; }
+.wd-note-lit-search:focus { border-color: var(--wd-accent); box-shadow: inset 0 0 0 1px var(--wd-accent); }
+.wd-note-lit-more { display: block; width: 100%; border: none; background: transparent; padding: var(--wd-s-1) var(--wd-s-3); border-radius: var(--wd-r-sm); color: var(--wd-text3); font-size: var(--wd-fs-pane); text-align: left; cursor: pointer; }
+.wd-note-lit-more:hover { background: var(--wd-hover); color: var(--wd-text); }
+.wd-note-lit-empty { padding: var(--wd-s-1) var(--wd-s-3); font-size: var(--wd-fs-micro); color: var(--wd-text3); }
 .wd-note-nav-group { display: flex; flex-direction: column; gap: var(--wd-s-1); }
 .wd-note-nav-group-wrap { flex-direction: row; flex-wrap: wrap; gap: var(--wd-s-1); padding: var(--wd-s-1) var(--wd-s-2) var(--wd-s-1); }
 .wd-note-nav-src { width: auto; padding: var(--wd-s-1) var(--wd-s-2); border: 1px solid var(--wd-border-soft); border-radius: 999px; gap: var(--wd-s-1); }
@@ -617,8 +624,6 @@
 .wd-anno-row:hover .wd-anno-excerpt-btn, .wd-anno-row:focus-within .wd-anno-excerpt-btn { opacity: .9; pointer-events: auto; }
 .wd-anno-excerpt-btn:hover, .wd-anno-excerpt-btn:focus-visible { opacity: 1; color: var(--wd-accent); background: var(--wd-hover); }
 .wd-group-zopen { flex: none; margin-left: auto; color: var(--wd-text3); opacity: .7; }
-.wd-lib-grouphead:hover .wd-group-zopen, .wd-lib-grouphead:focus-within .wd-group-zopen { opacity: 1; }
-.wd-lib-grouphead .wd-mat-count { flex: none; }
 
 /* ═══ P9：Zotero 笔记内联层 —— 截图原位显示（替换 [图片批注 · p.N] 占位）/ 行内引文回链 ═══ */
 /* 占位符文字隐藏但保留在文档里：不破坏保存与再次导入时的结构 */

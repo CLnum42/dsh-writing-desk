@@ -463,12 +463,10 @@ button.wd-card:focus-visible { outline: none; border-color: var(--wd-accent); bo
 .wd-listitem.wd-li-sel { display: flex; align-items: flex-start; gap: 0; }
 /* P5/P6：笔记清单日常态完全不显示复选框（hover 也不露）；只有顶栏「选择」打开选择模式（.is-selecting）时所有行前才出现 */
 .wd-listitem.wd-li-sel > input[type=checkbox] { flex: none; width: 0; margin: var(--wd-s-1) 0 0; padding: 0; opacity: 0; pointer-events: none; cursor: pointer; accent-color: var(--wd-accent); transition: width var(--wd-dur) var(--wd-ease), opacity var(--wd-dur) var(--wd-ease), margin var(--wd-dur) var(--wd-ease); }
-/* 选择模式（顶栏「选择」开启）：所有笔记行前常显复选框，点整行即勾选 / 取消；分组头的「全选本组」也只在此时出现 */
+/* 选择模式（顶栏「选择」开启）：所有笔记行前常显复选框，点整行即勾选 / 取消 */
 .wd-note-list-col.is-selecting .wd-listitem.wd-li-sel { gap: var(--wd-s-2); }
 .wd-note-list-col.is-selecting .wd-listitem.wd-li-sel > input[type=checkbox] { width: 14px; margin-right: 0; opacity: 1; pointer-events: auto; }
 .wd-note-list-col.is-selecting .wd-listitem.wd-li-sel .wd-li-main { cursor: pointer; }
-.wd-note-list-col .wd-group-cb { display: none; }
-.wd-note-list-col.is-selecting .wd-group-cb { display: inline-block; cursor: pointer; accent-color: var(--wd-accent); }
 .wd-note-select-btn[aria-pressed="true"] { background: var(--wd-accent-soft); border-color: transparent; color: var(--wd-accent); }
 .wd-note-select-btn[aria-pressed="true"]:hover:not(:disabled) { background: var(--wd-accent-soft); }
 /* P5：笔记行 = 主行（含行首收件箱空心点）+ 一行轻元信息（颜色点 / 来源 / 异常细字 / 非今天日期） */
@@ -484,14 +482,14 @@ button.wd-card:focus-visible { outline: none; border-color: var(--wd-accent); bo
 .wd-note-when { flex: none; margin-left: auto; color: var(--wd-text3); font-variant-numeric: tabular-nums; }
 /* ① 笔记清单行：两层文字——主行（色点 + 单行标题 + 行尾非今天日期），副行（来源 / 单行预览 / 异常标记，没有就不出）。
    整理「✓」与挂章节「＋」只悬停 / 聚焦时浮在右上角、盖住日期位置，不常驻占宽（日期淡出，动作原地出现）。 */
-.wd-li-note { position: relative; padding: var(--wd-s-2) var(--wd-s-3); contain-intrinsic-size: auto 58px; }
+.wd-li-note { position: relative; padding: var(--wd-s-2) var(--wd-s-3); }
 .wd-li-note .wd-li-head { align-items: center; gap: var(--wd-s-2); min-height: 22px; }
 .wd-li-note .wd-li-head .t { flex: 1; min-width: 0; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.45; }
 .wd-li-note .wd-li-head .wd-swatch { flex: none; }
 .wd-li-note .wd-note-when { transition: opacity var(--wd-dur) var(--wd-ease); }
 .wd-li-note:hover .wd-note-when, .wd-li-note:focus-within .wd-note-when { opacity: 0; }
 .wd-li-note .wd-note-sub { display: flex; align-items: center; gap: var(--wd-s-2); min-width: 0; margin-top: var(--wd-s-1); font-size: var(--wd-fs-pane); line-height: 1.45; color: var(--wd-text3); white-space: nowrap; overflow: hidden; }
-.wd-note-sub .wd-note-source { flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; }
+.wd-note-sub .wd-note-source { flex: 0 1 auto; max-width: 60%; overflow: hidden; text-overflow: ellipsis; font-size: var(--wd-fs-micro); color: var(--wd-text3); }
 .wd-note-sub .wd-note-preview { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--wd-text2); }
 .wd-note-sub .wd-note-flags { flex: none; display: inline-flex; align-items: center; gap: var(--wd-s-1); margin-left: auto; }
 .wd-note-sub > .wd-note-flags:only-child { margin-left: 0; }
@@ -515,15 +513,6 @@ button.wd-card:focus-visible { outline: none; border-color: var(--wd-accent); bo
 .wd-batch-count { font-weight: 600; color: var(--wd-accent); white-space: nowrap; margin-right: var(--wd-s-1); font-variant-numeric: tabular-nums; }
 .wd-batchbar .wd-batch-ico { flex: none; width: 24px; height: 24px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
 .wd-batchbar .grow { flex: 1; }
-.wd-lib-group { margin-bottom: var(--wd-s-1); }
-.wd-lib-grouphead { display: flex; align-items: center; gap: 0; padding: var(--wd-s-2) var(--wd-s-3) var(--wd-s-2) 0; border-radius: var(--wd-r-sm); position: sticky; top: 0; background: var(--wd-bg1); z-index: 1; }
-/* 折叠箭头正好占笔记行左侧的 s-3 内边距，分组标题左缘与下面笔记标题对齐（不再向右缩进一个箭头宽）。 */
-.wd-lib-grouphead .wd-node-caret { width: var(--wd-s-3); }
-/* 悬停色是半透明的；分组头是 sticky 的，悬停时必须仍然不透明，否则滚到下面的行会透出来。 */
-.wd-lib-grouphead:hover { background: linear-gradient(var(--wd-hover), var(--wd-hover)), var(--wd-bg1); }
-.wd-lib-grouptitle { flex: 1; min-width: 0; font-size: var(--wd-fs-pane); font-weight: 500; color: var(--wd-text3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
-/* 分组计数：纯文字轻量跟随在标题行尾（不再用胶囊徽标与栏头分段计数抢戏） */
-.wd-lib-groupn { flex: none; font-size: var(--wd-fs-micro); color: var(--wd-text3); font-variant-numeric: tabular-nums; }
 .wd-dropzone.over { outline: 2px dashed var(--wd-accent); outline-offset: -4px; }
 .wd-dropzone .wd-drop-hint { display: none; position: absolute; inset: 0; align-items: center; justify-content: center; background: var(--wd-accent-soft); color: var(--wd-accent); font-size: var(--wd-fs-ui); font-weight: 600; pointer-events: none; }
 .wd-dropzone.over .wd-drop-hint { display: flex; }

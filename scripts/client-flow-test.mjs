@@ -3073,6 +3073,86 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   fire(clearBtn, 'click', { target: clearBtn })
   await sleep(10)
 
+  // 文献筛选：左栏「筛选」下新增「文献」单选组（只列有笔记的文献 + 条数，>5 篇折叠可搜索）；「来源」里不再有笼统的「Zotero 笔记」
+  {
+    const oldRefs = S.data.refs
+    const oldNotes = S.data.notes.slice()
+    S.data.refs = [
+      { key: 'ITEM1', title: '访谈闵福德' },
+      { key: 'ITEM2', title: '红楼梦译本比较', shortTitle: '红楼梦' },
+      { key: 'ITEM3', title: '文献三' },
+      { key: 'ITEM4', title: '文献四' },
+      { key: 'ITEM5', title: '文献五' },
+      { key: 'ITEM6', title: '文献六' },
+    ]
+    const mk = (id, itemKey, page, title, at) => ({ id, title, content: '正文 ' + title, kind: 'zotero-note', source: { kind: 'zotero-note', itemKey, ...(page ? { page } : {}) }, tags: ['方法'], updatedAt: at, processedAt: at })
+    S.data.notes.push(
+      mk('n_lit1', 'ITEM1', 12, '访谈页 12', '2026-12-05T10:00:00Z'),
+      mk('n_lit2', 'ITEM1', 3, '访谈页 3', '2026-12-06T10:00:00Z'),
+      mk('n_lit3', 'ITEM2', 0, '红楼梦笔记', '2026-12-07T10:00:00Z'),
+      mk('n_lit4', 'ITEM3', 0, '文献三笔记', '2026-12-08T10:00:00Z'),
+      mk('n_lit5', 'ITEM4', 0, '文献四笔记', '2026-12-09T10:00:00Z'),
+      mk('n_lit6', 'ITEM5', 0, '文献五笔记', '2026-12-10T10:00:00Z'),
+      mk('n_lit7', 'ITEM6', 0, '文献六笔记', '2026-12-11T10:00:00Z'),
+    )
+    S.transient.noteLitExpanded = false
+    S.transient.noteLitQuery = ''
+    client.refreshRegion('lib')
+    await sleep(10)
+    const navEl2 = host.querySelector('.wd-note-nav')
+    const litBtns = () => [...host.querySelectorAll('.wd-note-nav .wd-note-nav-lit')]
+    check('我的笔记左栏「筛选」出现「文献」组：只列有笔记的文献与条数（文献多时默认前 5 篇 + 展开全部）',
+      textOf(navEl2).includes('文献') && litBtns().length === 5 && textOf(litBtns()[0]) === '访谈闵福德2'
+        && !!host.querySelector('.wd-note-lit-more') && textOf(host.querySelector('.wd-note-lit-more')) === '展开全部（6）',
+      { labels: litBtns().map(textOf), more: host.querySelector('.wd-note-lit-more') && textOf(host.querySelector('.wd-note-lit-more')) })
+    check('扁平清单不再按文献分组（无 .wd-lib-group / 组头），每行副行自带来源：短名 + 页码，「红楼梦」悬停 title 给完整名',
+      !host.querySelector('.wd-lib-group') && !host.querySelector('.wd-lib-grouphead')
+        && textOf(host.querySelector('.wd-listitem[data-note-id="n_lit1"] .wd-note-source')) === '访谈闵福德 · p.12'
+        && textOf(host.querySelector('.wd-listitem[data-note-id="n_lit3"] .wd-note-source')) === '红楼梦'
+        && host.querySelector('.wd-listitem[data-note-id="n_lit3"] .wd-note-source').title === '红楼梦译本比较'
+        && host.querySelector('.wd-listitem[data-note-id="n_lit1"] .wd-note-source').tagName.toLowerCase() === 'span',
+      { r1: textOf(host.querySelector('.wd-listitem[data-note-id="n_lit1"] .wd-note-source')), r3: host.querySelector('.wd-listitem[data-note-id="n_lit3"] .wd-note-source') && host.querySelector('.wd-listitem[data-note-id="n_lit3"] .wd-note-source').title })
+    check('「来源」筛选在存在 Zotero 笔记时也不再出现笼统的「Zotero 笔记」（只留本地笔记 / 对话摘录等）',
+      !host.querySelector('.wd-note-nav-src') || ![...host.querySelectorAll('.wd-note-nav-src')].some(b => textOf(b).includes('Zotero 笔记')))
+    const moreBtn = host.querySelector('.wd-note-lit-more')
+    fire(moreBtn, 'click', { target: moreBtn })
+    await sleep(10)
+    check('点「展开全部」展开全部 6 篇文献并出现页内搜索框', litBtns().length === 6 && !!host.querySelector('.wd-note-lit-search') && textOf(host.querySelector('.wd-note-lit-more')) === '收起')
+    const litInput = host.querySelector('.wd-note-lit-search')
+    litInput.value = '红楼'; fire(litInput, 'input', { target: litInput })
+    await sleep(5)
+    check('文献筛选内搜索「红楼」只留下匹配项', litBtns().filter(b => b.style.display !== 'none').map(textOf).join(',') === '红楼梦1')
+    litInput.value = '不存在'; fire(litInput, 'input', { target: litInput })
+    await sleep(5)
+    const litEmpty = host.querySelector('.wd-note-lit-empty')
+    check('文献搜索无命中时给出空提示', litBtns().every(b => b.style.display === 'none') && !!litEmpty && litEmpty.style.display !== 'none' && textOf(litEmpty).includes('没有匹配的文献'))
+    litInput.value = ''; fire(litInput, 'input', { target: litInput })
+    await sleep(5)
+    fire(litBtns().find(b => textOf(b).startsWith('访谈闵福德')), 'click', { target: litBtns().find(b => textOf(b).startsWith('访谈闵福德')) })
+    await sleep(10)
+    check('点任一文献：清单只留该文献的笔记，左栏高亮、出现「文献访谈闵福德」筹码，再次点击可取消',
+      S.ui.noteLitFilter === 'ITEM1' && listRows().sort().join(',') === 'n_lit1,n_lit2'
+        && textOf(host.querySelector('.wd-note-chips')).includes('文献访谈闵福德')
+        && host.querySelector('.wd-note-nav .wd-note-nav-lit.active') !== null,
+      { lit: S.ui.noteLitFilter, rows: listRows(), chips: textOf(host.querySelector('.wd-note-chips')) })
+    fire(litBtns().find(b => textOf(b).startsWith('访谈闵福德')), 'click', { target: litBtns().find(b => textOf(b).startsWith('访谈闵福德')) })
+    await sleep(10)
+    check('再点同一文献取消该筛选（单选、不累加）', S.ui.noteLitFilter === '' && listRows().length === 10)
+    fire(litBtns().find(b => textOf(b).startsWith('文献三')), 'click', { target: litBtns().find(b => textOf(b).startsWith('文献三')) })
+    await sleep(10)
+    const chipEl = [...host.querySelectorAll('.wd-note-chips .wd-note-chip')].find(c => textOf(c).includes('文献'))
+    check('选「文献」后可用筹码清除该项', !!chipEl && S.ui.noteLitFilter === 'ITEM3' && listRows().join(',') === 'n_lit4', { chip: chipEl && textOf(chipEl), rows: listRows() })
+    if (chipEl) { fire(chipEl, 'click', { target: chipEl }); await sleep(10) }
+    check('点文献筹码移除后恢复全部笔记', S.ui.noteLitFilter === '' && listRows().length === 10)
+    S.data.notes = oldNotes
+    S.data.refs = oldRefs
+    S.transient.noteLitExpanded = false
+    S.transient.noteLitQuery = ''
+    S.ui.noteLitFilter = ''
+    client.refreshRegion('lib')
+    await sleep(10)
+  }
+
   // 左栏收起 / 展开：宽屏由骑在分隔条上的左边界把手负责
   const libEdge = side => host.querySelector('.wd-pane-edge[data-pane-edge="' + side + '"]')
   let toggle = libEdge('left')
@@ -3321,7 +3401,6 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
         && /\.wd-li-note:hover \.wd-note-when, \.wd-li-note:focus-within \.wd-note-when \{ opacity: 0; \}/.test(cssA)
         && /\.wd-note-list-col \.wd-listitem\.wd-li-note\.active[^{]*\{[^}]*background: var\(--wd-sel-bg\); box-shadow: none;/.test(cssA)
         && /\.wd-note-list-col \.wd-listitem\.wd-li-note\.active::before \{[^}]*width: 2px;[^}]*background: var\(--wd-accent\);/.test(cssA)
-        && /\.wd-lib-groupn \{[^}]*font-size: var\(--wd-fs-micro\)/.test(cssA)
         && /\.wd-note-state-seg \.wd-seg-btn \{[^}]*flex: 0 0 auto;/.test(cssC)
         && /\.wd-note-rowacts \.wd-iconbtn \{ width: var\(--wd-ctl-h-sm\); height: var\(--wd-ctl-h-sm\); \}/.test(cssA)
         && /\.wd-note-nav-item\.wd-nav-sub\.active \{[^}]*box-shadow: none;/.test(cssC)
@@ -3329,14 +3408,13 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
         && /\.wd-nav-check \{[^}]*border: 1px solid var\(--wd-border\)/.test(cssC)
         && /\.wd-note-state-seg \.wd-seg-btn\.on[^{]*\{[^}]*box-shadow: inset 0 -2px 0 var\(--wd-accent\)/.test(cssC)
         && /\.wd-note-actions \.wd-btn:not\(\.wd-btn-primary\) \{ border-color: transparent; background: transparent;/.test(cssC)
-        && /\.wd-note-sub \.wd-note-source \{ flex: none; max-width: 45%;/.test(cssA)
-        && /contain-intrinsic-size: auto 58px/.test(cssA)
+        && /\.wd-note-sub \.wd-note-source \{ flex: 0 1 auto; max-width: 60%; overflow: hidden; text-overflow: ellipsis; font-size: var\(--wd-fs-micro\); color: var\(--wd-text3\); \}/.test(cssA)
+        && !/\.wd-lib-group/.test(cssA) && !/\.wd-group-cb/.test(cssA)
     })())
-  check('① 分组头计数改纯文字 .wd-lib-groupn（不再套 .wd-mat-count 胶囊），与行右缘同为 s-3 内边距',
-    !!host.querySelector('.wd-lib-grouphead .wd-lib-groupn') && !host.querySelector('.wd-lib-grouphead .wd-mat-count'))
-  check('① 分组标题左缘与笔记标题对齐：折叠箭头收进行左 s-3 内边距、不再把分组标题向右推一个箭头宽',
-    /\.wd-lib-grouphead \{[^}]*gap: 0; padding: var\(--wd-s-2\) var\(--wd-s-3\) var\(--wd-s-2\) 0;/.test(readClientFile('01a-styles.js'))
-      && /\.wd-lib-grouphead \.wd-node-caret \{ width: var\(--wd-s-3\); \}/.test(readClientFile('01a-styles.js')))
+  check('① 我的笔记为扁平清单（不渲染分组头 / 分组复选框），左栏文献筛选含折叠展开、搜索框与单选样式',
+    !host.querySelector('.wd-lib-group') && !host.querySelector('.wd-lib-grouphead')
+      && /\.wd-note-lit-search \{/.test(readClientFile('01c-styles-notes-board.js'))
+      && /\.wd-note-lit-more \{/.test(readClientFile('01c-styles-notes-board.js')))
   check('① 工具行改用统一搜索行 + 「排序」按钮（浮层只有排序，不再叫「筛选排序」、不再放 inline 原生 select）',
     !!host.querySelector('.wd-note-tools-row.wd-rp-searchrow input') && !!host.querySelector('.wd-note-tools-row [data-note-list-filter-btn]')
       && !host.querySelector('.wd-note-tools-row select')
@@ -3405,9 +3483,9 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   fire(selBtn0, 'click', { target: selBtn0, currentTarget: selBtn0 })
   await sleep(10)
   const selBtn1 = host.querySelector('.wd-note-select-btn')
-  check('P6 点「选择」进入选择模式：列挂 is-selecting、按钮 aria-pressed=true，分组头带全选复选框类 .wd-group-cb',
+  check('P6 点「选择」进入选择模式：列挂 is-selecting、按钮 aria-pressed=true，扁平清单不再有分组头全选框',
     !!selBtn1 && selBtn1.getAttribute('aria-pressed') === 'true' && host.querySelector('.wd-note-list-col').classList.contains('is-selecting')
-      && !!host.querySelector('.wd-lib-grouphead .wd-group-cb'), selBtn1 && selBtn1.getAttribute('aria-pressed'))
+      && !host.querySelector('.wd-lib-grouphead') && !host.querySelector('.wd-group-cb'), selBtn1 && selBtn1.getAttribute('aria-pressed'))
   const rowN2c = host.querySelector('.wd-listitem[data-note-id="n2"]')
   const mainN2c = rowN2c && rowN2c.querySelector('.wd-li-main')
   check('A11y ① 笔记行主体：非按钮可点行带 role=button / tabindex=0 / data-pressable（Enter / Space 可打开笔记）',
@@ -4731,9 +4809,8 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     /\.wd-anno-row \.wd-li-main \{ border-left: 2px solid var\(--wd-border\); padding-left: var\(--wd-s-2\); \}/.test(css1c)
       && /\.wd-anno-row \.wd-anno-quote-t \{ font-size: var\(--wd-fs-ui\); font-weight: 400;/.test(css1c)
       && !/\.wd-anno-row \.wd-anno-srcline/.test(css1c))
-  check('P6 选择模式样式：默认隐藏分组全选框；is-selecting 时统一显示行前复选框与分组全选框，按钮按下态用强调色软底',
-    /\.wd-note-list-col \.wd-group-cb \{ display: none; \}/.test(css1a)
-      && /\.wd-note-list-col\.is-selecting \.wd-group-cb \{ display: inline-block;/.test(css1a)
+  check('P6 选择模式样式：不再保留分组全选框；is-selecting 时统一显示行前复选框，按钮按下态用强调色软底',
+    !/\.wd-group-cb/.test(css1a) && !/\.wd-lib-group/.test(css1a)
       && /\.wd-note-list-col\.is-selecting \.wd-listitem\.wd-li-sel > input\[type=checkbox\] \{ width: 14px; margin-right: 0; opacity: 1; pointer-events: auto; \}/.test(css1a)
       && /\.wd-note-select-btn\[aria-pressed="true"\] \{ background: var\(--wd-accent-soft\);/.test(css1a))
   check('P7/P10/P13 笔记右栏样式：标题四行整数封顶不切断行、标签行无底线且默认折叠、头部合并进外层面板头、工具条与编辑器合一且编辑区有最低高度保底、引用块强调色左边线、AI 摘要与要点合成单行信息条、回链收进头部弹窗',
@@ -16637,8 +16714,8 @@ function cardsBeforeProjects(home) {
   const libSrcA = readClientFile('19e1-render-library.js')
   const matSrcA = readClientFile('14-actions-materials.js')
   const histSrcA = readClientFile('19f-render-history.js')
-  check('A1：笔记行 / 分组标题 / 素材选择行 / 版本历史标题接入 pressable（键盘可达）',
-    /pressableProps\(\{ class: 'wd-li-main'/.test(libSrcA) && /pressableProps\(\{ class: 'wd-lib-grouptitle'/.test(libSrcA)
+  check('A1：笔记行 / 素材选择行 / 版本历史标题接入 pressable（键盘可达）',
+    /pressableProps\(\{ class: 'wd-li-main'/.test(libSrcA) && !/wd-lib-grouptitle/.test(libSrcA)
       && (matSrcA.match(/pressableProps\(\{ class: 'wd-pick-main'/g) || []).length === 3
       && /class: 'wd-vhist-name'/.test(histSrcA)
       && /document\.addEventListener\('keydown', onPressableKeydown\)/.test(fs.readFileSync(path.join(root, 'src/client/21-mount.js'), 'utf8')))

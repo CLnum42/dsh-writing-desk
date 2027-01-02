@@ -438,11 +438,24 @@
       return ''
     }
 
+    /** 来源行悬停完整名：文献名优先用完整 title（清单里为省宽度显示短名），其它来源同 noteSourceLabel。 */
+    function noteSourceTitleOf(n) {
+      if (noteIsAiChat(n)) return noteSourceLabel(n)
+      const src = (n && n.source) || {}
+      if (src.itemKey) {
+        const ref = (S.data.refs || []).find(r => r.key === src.itemKey)
+        const title = (ref && (ref.title || ref.shortTitle)) || tr('lib.material.itemKeyLabel', { key: src.itemKey })
+        const page = Number(src.page)
+        return Number.isFinite(page) && page > 0 ? `${title} · p.${page}` : title
+      }
+      return noteSourceLabel(n)
+    }
+
     function noteCardSourceLine(n) {
       const label = noteSourceLabel(n)
       if (!label) return null
       if (label === noteCardLead(n, 90)) return null
-      return h('div', { class: 'wd-note-srcline', title: label }, label)
+      return h('div', { class: 'wd-note-srcline', title: noteSourceTitleOf(n) || label }, label)
     }
 
 
