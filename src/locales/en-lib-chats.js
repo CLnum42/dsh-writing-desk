@@ -1,6 +1,5 @@
 /* 语义文案资源（lib-chats 域 · English）：纯 const 扁平字典，与同域另一语言文件键集一致。 */
 export const EN_LIB_CHATS_MESSAGES = {
-  'libChats.activeChat': 'Active chat',
   'libChats.afterAskingAssistantPanelChats': 'After asking in the assistant panel, chats are saved here.',
   'libChats.allAIChatsProjectAll': 'All AI chats in this project (all kept by default)',
   'libChats.backAllChatsClearSearch': 'Back to all chats and clear search',
@@ -56,7 +55,7 @@ export const EN_LIB_CHATS_MESSAGES = {
   'libChats.scopeGroupLabel': 'Object · {name}',
   'libChats.scopeStarred': 'Starred',
   'libChats.scopeStarredLong': 'Starred conversations',
-  'libChats.searchChats': 'Search chats…',
+  'libChats.searchChats': 'Search chats',
   'libChats.selectChatMiddlePane': 'Select a chat in the middle pane',
   'libChats.shownAfterEnablingChatRetention': 'Shown after enabling chat retention in Settings → Assistant.',
   'libChats.star': 'Star',

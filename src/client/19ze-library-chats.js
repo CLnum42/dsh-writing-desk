@@ -69,10 +69,10 @@
       }
     }
 
-    /** ① 素材左栏「AI 对话」类别的会话计数（异步载入 / 会话增删后原地刷新，不重建当前列表或详情）。 */
+    /** ① 素材左栏「AI 对话」类别的会话计数（只数已开始的会话，与列表 / 侧栏同一口径；异步载入 / 会话增删后原地刷新）。 */
     function libChatsRefreshCategoryCount() {
       if (!rootEl || typeof rootEl.querySelectorAll !== 'function') return
-      const n = (libChatsEnabled() && libChatsWorkspace()) ? ((libChatsWorkspace().sessions || []).length) : 0
+      const n = (libChatsEnabled() && libChatsWorkspace()) ? assistantVisibleSessions(libChatsWorkspace()).length : 0
       for (const el of rootEl.querySelectorAll('.wd-lib-cat-chats .wd-note-nav-n')) el.textContent = String(n)
     }
 
@@ -161,7 +161,7 @@
       const now = new Date()
       const sameDay = d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate()
       const pad = n => String(n).padStart(2, '0')
-      return sameDay ? `${pad(d.getHours())}:${pad(d.getMinutes())}` : `${d.getMonth() + 1}-${pad(d.getDate())}`
+      return sameDay ? `${pad(d.getHours())}:${pad(d.getMinutes())}` : `${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
     }
 
     /** 统一的会话写操作：带 baseRevision；409 时提示并重新载入。 */
@@ -477,13 +477,17 @@
       const isCurrent = ws && ws.activeSessionId === s.id
       const msgs = Array.isArray(s.messages) ? s.messages : []
       const last = msgs.length ? msgs[msgs.length - 1] : null
-      const preview = String((last && last.content) || '').replace(/\s+/g, ' ').trim().slice(0, 60)
-      return h('div', {
+      // 摘要是纯文本预览：剥掉 Markdown 强调 / 标题 / 列表记号与单独成行的分隔线，避免清单里露出 `**` / `---`
+      const preview = notePlainText(String((last && last.content) || ''))
+        .replace(/(?:^|\s)(?:-{3,}|\*{3,}|_{3,})(?=\s|$)/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, 60)
+      return h('div', pressableProps({
         class: 'wd-listitem wd-chat-row' + (active ? ' active' : '') + (s.pinned ? ' is-pinned' : ''),
         dataset: { chatRow: s.id, chatPinned: s.pinned ? '1' : '0', chatActive: isCurrent ? '1' : '0' },
-        title: isCurrent ? tr('libChats.activeChat') : undefined,
         onClick: () => libChatsOpen(s.id),
-      },
+      }),
         h('div', { class: 't wd-chat-row-title' }, (s.pinned ? '★ ' : '') + String(s.title || tr('lib.material.newChat'))),
         preview ? h('div', { class: 'wd-chat-row-preview' }, preview) : null,
         h('div', { class: 's wd-chat-row-sub' },

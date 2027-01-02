@@ -1,6 +1,5 @@
 /* 语义文案资源（lib-chats 域 · 简体中文）：纯 const 扁平字典，与同域另一语言文件键集一致。 */
 export const ZH_LIB_CHATS_MESSAGES = {
-  'libChats.activeChat': '当前激活的会话',
   'libChats.afterAskingAssistantPanelChats': '在助手面板提问后，对话会保存在这里。',
   'libChats.allAIChatsProjectAll': '项目里的全部 AI 对话（默认全部保留）',
   'libChats.backAllChatsClearSearch': '回到全部对话并清除搜索',
@@ -56,7 +55,7 @@ export const ZH_LIB_CHATS_MESSAGES = {
   'libChats.scopeGroupLabel': '对象 · {name}',
   'libChats.scopeStarred': '已星标',
   'libChats.scopeStarredLong': '已星标对话',
-  'libChats.searchChats': '搜索对话…',
+  'libChats.searchChats': '搜索对话',
   'libChats.selectChatMiddlePane': '从中间选一段对话',
   'libChats.shownAfterEnablingChatRetention': '在「设置 → 助手」开启对话保留后显示。',
   'libChats.star': '星标',

@@ -51,7 +51,6 @@ export const EN_LIB_MATERIAL_MESSAGES = {
   'lib.material.clearedInline': 'cleared',
   'lib.material.clickOpenThisNoteS': 'Click to open this note\'s details (switches to ② Outline); drag into the body to insert the full note text',
   'lib.material.clickReadAnnotationsAboveRead': 'Click "Read annotations" above to read this reference\'s annotations from Zotero (written after confirmation).',
-  'lib.material.clickViewThisReferenceS': 'Click to view this reference\'s annotations in the right pane',
   'lib.material.collapsePreview': 'Collapse preview',
   'lib.material.commaSep': ', ',
   'lib.material.confirmDeleteFilesMsg': 'Delete the selected {n, plural, one {# item} other {# items}}? Chapter links to them will be removed automatically.',

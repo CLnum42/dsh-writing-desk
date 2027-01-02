@@ -70,7 +70,7 @@
         // 左栏骨架（栏头 / 四类导航 / 底部导入）由 setLibNavContent 统一装配，secs 只放当前类别的筛选区
         const secs = []
         const navItem = (scope, label, count, tip) => h('button', {
-          class: 'wd-note-nav-item' + ((S.ui.chatScope || 'all') === scope ? ' active' : ''),
+          class: 'wd-note-nav-item wd-nav-sub' + ((S.ui.chatScope || 'all') === scope ? ' active' : ''),
           type: 'button', dataset: { chatScope: scope }, title: tip,
           onClick: () => onPick(scope),
         }, h('span', { class: 'wd-note-nav-label' }, label), h('span', { class: 'wd-note-nav-n' }, String(count)))

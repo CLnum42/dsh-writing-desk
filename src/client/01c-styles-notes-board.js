@@ -66,7 +66,7 @@
 .wd-note-nav-backdrop { display: none; }
 .wd-note-nav-sec { flex: none; margin-bottom: var(--wd-s-3); }
 .wd-note-nav-sec + .wd-note-nav-sec { padding-top: var(--wd-s-2); border-top: 1px solid var(--wd-border-soft); }
-.wd-note-nav-title { padding: var(--wd-s-2) var(--wd-s-3); font-size: var(--wd-fs-micro); font-weight: 500; letter-spacing: .04em; color: color-mix(in srgb, var(--wd-text3) 82%, transparent); }
+.wd-note-nav-title { padding: var(--wd-s-2) var(--wd-s-3); font-size: var(--wd-fs-micro); font-weight: 500; letter-spacing: .04em; color: var(--wd-text3); }
 .wd-note-nav-item { display: flex; align-items: center; gap: var(--wd-s-2); width: 100%; border: none; border-radius: var(--wd-r-sm); background: transparent; color: var(--wd-text2); padding: var(--wd-s-2) var(--wd-s-3); font-size: var(--wd-fs-ui); line-height: 1.35; text-align: left; cursor: pointer; }
 .wd-note-nav-item:hover { background: var(--wd-hover); color: var(--wd-text); }
 .wd-note-nav-item.active { background: var(--wd-sel-bg); color: var(--wd-accent); font-weight: 600; box-shadow: inset 0 0 0 2px var(--wd-sel-ring); }
@@ -111,7 +111,7 @@
 /* 笔记：整理状态文字页签（全部 / 收件箱 / 已整理）常驻清单栏头下方——无外框、无底色块，选中只留强调色文字 + 2px 底线。 */
 .wd-note-state-host { flex: none; padding: var(--wd-s-2) var(--wd-s-2) 0; }
 .wd-note-state-seg { display: flex; width: 100%; padding: 0; gap: var(--wd-s-4); background: transparent; border: 0; border-bottom: 1px solid var(--wd-border-soft); border-radius: 0; }
-.wd-note-state-seg .wd-seg-btn { flex: 1 1 0; min-width: 0; height: 30px; padding: 0 var(--wd-s-1); gap: var(--wd-s-1); font-size: var(--wd-fs-pane); font-weight: 500; color: var(--wd-text2); background: transparent; border-radius: 0; box-shadow: none; }
+.wd-note-state-seg .wd-seg-btn { flex: 0 0 auto; height: 30px; padding: 0 var(--wd-s-1); gap: var(--wd-s-1); font-size: var(--wd-fs-pane); font-weight: 500; color: var(--wd-text2); background: transparent; border-radius: 0; box-shadow: none; }
 .wd-note-state-seg .wd-seg-btn:hover { background: transparent; color: var(--wd-text); }
 .wd-note-state-seg .wd-seg-btn.on, .wd-note-state-seg .wd-seg-btn.on:hover { background: transparent; color: var(--wd-accent); font-weight: 600; box-shadow: inset 0 -2px 0 var(--wd-accent); }
 .wd-note-state-seg .wd-seg-n { flex: none; font-size: var(--wd-fs-micro); color: var(--wd-text3); font-variant-numeric: tabular-nums; }
@@ -372,14 +372,23 @@
 .wd-note-chip { display: inline-flex; align-items: center; gap: var(--wd-s-1); max-width: 100%; padding: var(--wd-s-1) var(--wd-s-2); border: 1px solid var(--wd-accent); border-radius: 999px; background: var(--wd-accent-soft); color: var(--wd-accent); font-size: var(--wd-fs-micro); line-height: 1.5; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wd-note-chip:hover { filter: brightness(.96); }
 .wd-note-chip-x { opacity: .7; font-weight: 700; }
-.wd-note-filter-label { padding: var(--wd-s-2) var(--wd-s-2) var(--wd-s-1); font-size: var(--wd-fs-micro); font-weight: 500; letter-spacing: .04em; color: color-mix(in srgb, var(--wd-text3) 78%, transparent); }
+.wd-note-filter-label { padding: var(--wd-s-2) var(--wd-s-2) var(--wd-s-1); font-size: var(--wd-fs-micro); font-weight: 500; letter-spacing: .04em; color: var(--wd-text3); }
 .wd-note-nav-group { display: flex; flex-direction: column; gap: var(--wd-s-1); }
 .wd-note-nav-group-wrap { flex-direction: row; flex-wrap: wrap; gap: var(--wd-s-1); padding: var(--wd-s-1) var(--wd-s-2) var(--wd-s-1); }
 .wd-note-nav-src { width: auto; padding: var(--wd-s-1) var(--wd-s-2); border: 1px solid var(--wd-border-soft); border-radius: 999px; gap: var(--wd-s-1); }
 .wd-note-nav-src .wd-note-nav-n { margin-left: 0; font-size: var(--wd-fs-micro); }
-.wd-note-nav-pick { color: var(--wd-text3); }
+/* 左栏二级筛选：选中态用浅底 + 强调色文字、不加整圈描边，与一级类目的描边胶囊区分层级；来源胶囊保留强调色细描边 */
+.wd-note-nav-item.wd-nav-sub.active { background: var(--wd-accent-soft); color: var(--wd-accent); font-weight: 600; box-shadow: none; }
+.wd-note-nav-item.wd-note-nav-src.wd-nav-sub.active { box-shadow: none; border-color: var(--wd-accent); border-radius: 999px; }
+.wd-note-nav-pick { color: var(--wd-text2); gap: var(--wd-s-1); }
+.wd-note-nav-caret { flex: none; display: inline-flex; align-items: center; color: var(--wd-text3); }
+/* 章节归属的过滤开关：可见的勾选框形态（关闭为空心方框，开启为强调色实底 + 勾） */
+.wd-nav-check { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 13px; height: 13px; border: 1px solid var(--wd-border); border-radius: var(--wd-r-xs); background: var(--wd-panel); color: var(--wd-bg); }
+.wd-nav-check.on { background: var(--wd-accent); border-color: var(--wd-accent); }
+.wd-note-filter-empty { padding: 0 var(--wd-s-2); }
 .wd-note-nav-more { margin-top: var(--wd-s-1); }
 .wd-note-nav-more > summary { cursor: pointer; list-style: none; }
+.wd-note-nav-more > summary:hover { color: var(--wd-text2); }
 .wd-note-nav-more > summary::-webkit-details-marker { display: none; }
 
 /* —— 统一导入面板 —— */

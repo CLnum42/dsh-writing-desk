@@ -446,7 +446,9 @@ button.wd-card:focus-visible { outline: none; border-color: var(--wd-accent); bo
 .wd-tab.active { color: var(--wd-accent); background: var(--wd-sel-bg); border-bottom-color: transparent; box-shadow: inset 0 0 0 2px var(--wd-sel-ring); font-weight: 600; }
 .wd-left-tools { flex: none; display: flex; flex-wrap: wrap; gap: var(--wd-s-1); padding: var(--wd-s-2) var(--wd-s-2) var(--wd-s-2); }
 .wd-left-list { flex: 1; min-height: 0; padding: 0 var(--wd-s-2) var(--wd-s-3); }
-.wd-listitem { border-radius: var(--wd-r-sm); padding: var(--wd-s-3) var(--wd-s-3); cursor: pointer; border: 1px solid transparent; margin-bottom: var(--wd-s-1); content-visibility: auto; contain-intrinsic-size: auto 68px; }
+/* 不在列表行上用 content-visibility 窗口化：离屏行按估算高度（68px）参与布局，局部重绘恢复滚动位置后
+   行高解析回真实值（22–44px），浏览器滚动锚定据此回调 scrollTop，表现为「点开详情列表跳动」。 */
+.wd-listitem { border-radius: var(--wd-r-sm); padding: var(--wd-s-3) var(--wd-s-3); cursor: pointer; border: 1px solid transparent; margin-bottom: var(--wd-s-1); }
 .wd-listitem:hover { background: var(--wd-hover); }
 .wd-listitem:active { background: var(--wd-hover-strong); }
 .wd-listitem .t { font-size: var(--wd-fs-title); font-weight: 500; line-height: 1.45; word-break: break-word; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
@@ -496,6 +498,8 @@ button.wd-card:focus-visible { outline: none; border-color: var(--wd-accent); bo
 .wd-li-note .wd-note-rowacts { position: absolute; top: var(--wd-s-2); right: var(--wd-s-3); display: flex; align-items: center; gap: 0; opacity: 0; pointer-events: none; transition: opacity var(--wd-dur) var(--wd-ease); }
 .wd-li-note:hover .wd-note-rowacts, .wd-li-note:focus-within .wd-note-rowacts { opacity: 1; pointer-events: auto; }
 .wd-note-rowacts .wd-li-done, .wd-note-rowacts .wd-li-link { margin-top: 0; }
+/* 行内 hover 动作（标为已整理 / 挂到章节）放大到 26px 命中区，不再用 22px 小靶 */
+.wd-note-rowacts .wd-iconbtn { width: var(--wd-ctl-h-sm); height: var(--wd-ctl-h-sm); }
 /* ① 当前打开的笔记：浅蓝底 + 左侧 2px 强调条（标题转强调色），不再整圈 2px 描边；与多选勾选态（浅蓝底）同一套血色。 */
 .wd-note-list-col .wd-listitem.wd-li-note.active, .wd-note-list-col .wd-listitem.wd-li-note.active.selected { background: var(--wd-sel-bg); box-shadow: none; }
 .wd-note-list-col .wd-listitem.wd-li-note.active::before { content: ''; position: absolute; left: 0; top: var(--wd-s-2); bottom: var(--wd-s-2); width: 2px; border-radius: 2px; background: var(--wd-accent); }

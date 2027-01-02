@@ -2990,13 +2990,12 @@ html[lang="en"] .wd-modal textarea { font-family: -apple-system, BlinkMacSystemF
 .wd-pane-detail-acts.wd-note-head .wd-btn-sm { padding: 0 var(--wd-s-2); }
 .wd-pane-detail-acts.wd-note-head .wd-iconbtn.wd-note-more-btn { flex: none; width: var(--wd-ctl-h-sm); height: var(--wd-ctl-h-sm); border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-sm); background: var(--wd-panel); color: var(--wd-text2); }
 
-/* 笔记详情页脚：左组（整理 / 挂章节）+ 右组（保存状态 / 外部打开 / ⋯）原子成组，换行不随机漂移 */
+/* 笔记详情页脚：左组（整理 / 挂章节）+ 右组（保存状态 / 外部打开）原子成组，换行不随机漂移；次要动作统一收进头部「更多」菜单 */
 .wd-note-detail .wd-note-foot { justify-content: space-between; flex-wrap: wrap; gap: var(--wd-s-2); padding: var(--wd-s-2) var(--wd-s-3); }
 .wd-note-foot-left, .wd-note-foot-right { display: flex; align-items: center; flex-wrap: nowrap; gap: var(--wd-s-2); min-width: 0; }
 .wd-note-foot-right { margin-left: auto; }
 .wd-note-foot-right .wd-note-savehint { flex: 0 1 auto; max-width: 10em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wd-note-foot .wd-btn { height: var(--wd-ctl-h-sm); padding: 0 var(--wd-s-2); font-size: var(--wd-fs-pane); border-radius: var(--wd-r-sm); white-space: nowrap; }
-.wd-note-foot .wd-iconbtn.wd-note-foot-more { flex: none; width: var(--wd-ctl-h-sm); height: var(--wd-ctl-h-sm); border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-sm); background: var(--wd-panel); color: var(--wd-text2); }
 .wd-lib-detail-body { padding: var(--wd-s-3); }
 
 /* 目录左栏（③ 章节目录 / ② 大纲目录 / ④ 全稿目录共用）：顶部进度卡留出呼吸空间；

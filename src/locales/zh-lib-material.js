@@ -51,7 +51,6 @@ export const ZH_LIB_MATERIAL_MESSAGES = {
   'lib.material.clearedInline': '已清空',
   'lib.material.clickOpenThisNoteS': '点击打开这条笔记的详情（切到 ② 提纲）；拖到正文里可插入整条笔记文字',
   'lib.material.clickReadAnnotationsAboveRead': '点上方「读取此篇批注」从 Zotero 读取这篇文献的批注（确认后写入）。',
-  'lib.material.clickViewThisReferenceS': '点击在右栏查看这篇文献的批注',
   'lib.material.collapsePreview': '收起预览',
   'lib.material.commaSep': '，',
   'lib.material.confirmDeleteFilesMsg': '确定删除选中的 {n} 条资料吗？关联它们的章节会自动解除关联。',

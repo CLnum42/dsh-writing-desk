@@ -2945,6 +2945,16 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     navText.includes('素材') && !!nav.querySelector('.wd-lib-cats') && !!nav.querySelector('.wd-note-nav-scroll') && !nav.querySelector('.wd-lib-import-foot')
       && nav.querySelectorAll('.wd-lib-cats .wd-note-nav-item').length === 3 && !navText.includes('视图') && !navText.includes('类型') && !host.querySelector('.wd-lib-nav')
       && ['主题标签', '筛选', '章节归属', '来源'].every(t => navText.includes(t)), navText)
+  check('三类导航按钮不再挂长说明 title（悬停不会盖住导航），筛选子项带二级样式 .wd-nav-sub',
+    [...nav.querySelectorAll('.wd-lib-cats .wd-note-nav-item')].every(b => !b.getAttribute('title'))
+      && [...nav.querySelectorAll('.wd-note-nav-scroll .wd-note-nav-item')].every(b => b.classList.contains('wd-nav-sub')))
+  check('筛选收进一个「筛选」分组：主题标签在组内可展开，未挂章节/来源是二级筛选，选择章节带下拉箭头（不再是裸文字）',
+    (() => {
+      const sec0 = nav.querySelector('.wd-note-nav-scroll .wd-note-nav-sec')
+      const pick = sec0 && sec0.querySelector('.wd-note-nav-pick')
+      return !!sec0 && textOf(sec0.querySelector('.wd-note-nav-title')) === '筛选'
+        && !!sec0.querySelector('.wd-note-nav-tags') && !!sec0.querySelector('.wd-nav-check') && !!pick && !!pick.querySelector('.wd-note-nav-caret')
+    })())
   check('三类导航：我的笔记 / 文献批注 / AI 对话，当前高亮「我的笔记」并带计数',
     (() => { const bn = nav.querySelector('.wd-lib-cats [data-lib-cat="notes"]'); return !!bn && bn.classList.contains('active') && textOf(bn) === '我的笔记3' })()
       && textOf(nav.querySelector('.wd-lib-cats [data-lib-cat="refs"]')) === '文献批注1'
@@ -3312,6 +3322,11 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
         && /\.wd-note-list-col \.wd-listitem\.wd-li-note\.active[^{]*\{[^}]*background: var\(--wd-sel-bg\); box-shadow: none;/.test(cssA)
         && /\.wd-note-list-col \.wd-listitem\.wd-li-note\.active::before \{[^}]*width: 2px;[^}]*background: var\(--wd-accent\);/.test(cssA)
         && /\.wd-lib-groupn \{[^}]*font-size: var\(--wd-fs-micro\)/.test(cssA)
+        && /\.wd-note-state-seg \.wd-seg-btn \{[^}]*flex: 0 0 auto;/.test(cssC)
+        && /\.wd-note-rowacts \.wd-iconbtn \{ width: var\(--wd-ctl-h-sm\); height: var\(--wd-ctl-h-sm\); \}/.test(cssA)
+        && /\.wd-note-nav-item\.wd-nav-sub\.active \{[^}]*box-shadow: none;/.test(cssC)
+        && /\.wd-note-nav-title \{[^}]*color: var\(--wd-text3\);/.test(cssC)
+        && /\.wd-nav-check \{[^}]*border: 1px solid var\(--wd-border\)/.test(cssC)
         && /\.wd-note-state-seg \.wd-seg-btn\.on[^{]*\{[^}]*box-shadow: inset 0 -2px 0 var\(--wd-accent\)/.test(cssC)
         && /\.wd-note-actions \.wd-btn:not\(\.wd-btn-primary\) \{ border-color: transparent; background: transparent;/.test(cssC)
         && /\.wd-note-sub \.wd-note-source \{ flex: none; max-width: 45%;/.test(cssA)
@@ -3322,9 +3337,12 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
   check('① 分组标题左缘与笔记标题对齐：折叠箭头收进行左 s-3 内边距、不再把分组标题向右推一个箭头宽',
     /\.wd-lib-grouphead \{[^}]*gap: 0; padding: var\(--wd-s-2\) var\(--wd-s-3\) var\(--wd-s-2\) 0;/.test(readClientFile('01a-styles.js'))
       && /\.wd-lib-grouphead \.wd-node-caret \{ width: var\(--wd-s-3\); \}/.test(readClientFile('01a-styles.js')))
-  check('① 工具行改用统一搜索行 + 「筛选排序」按钮（不再放 inline 原生 select）',
+  check('① 工具行改用统一搜索行 + 「排序」按钮（浮层只有排序，不再叫「筛选排序」、不再放 inline 原生 select）',
     !!host.querySelector('.wd-note-tools-row.wd-rp-searchrow input') && !!host.querySelector('.wd-note-tools-row [data-note-list-filter-btn]')
-      && !host.querySelector('.wd-note-tools-row select'))
+      && !host.querySelector('.wd-note-tools-row select')
+      && textOf(host.querySelector('[data-note-list-filter-btn]')).startsWith('排序')
+      && host.querySelector('[data-note-list-filter-btn]').title === '排序'
+      && /M4 7h16/.test(host.querySelector('[data-note-list-filter-btn] .wd-ic').innerHTML))
   {
     const sortBtnEl = host.querySelector('[data-note-list-filter-btn]')
     const oldSortUi = S.ui.noteSort
@@ -3336,8 +3354,8 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     await sleep(10)
     const pop0 = doc.body.querySelector('.wd-filter-pop')
     const titleChip = pop0 && pop0.querySelector('[data-note-list-sort="title"]')
-    check('① 「筛选排序」浮层只含排序一组选项（最近更新 / 标题 / 页码），当前项带 on 态',
-      !!pop0 && !!titleChip && !!pop0.querySelector('[data-note-list-sort="updated"]') && !!pop0.querySelector('[data-note-list-sort="page"]')
+    check('① 「排序」浮层标题与内容一致：只含排序一组选项（最近更新 / 标题 / 页码），当前项带 on 态',
+      !!pop0 && pop0.querySelector('.wd-filter-pop-title').textContent === '排序' && !!titleChip && !!pop0.querySelector('[data-note-list-sort="updated"]') && !!pop0.querySelector('[data-note-list-sort="page"]')
         && pop0.querySelector('[data-note-list-sort="updated"]').classList.contains('on'))
     if (titleChip) fire(titleChip, 'click', { target: titleChip, currentTarget: titleChip })
     await sleep(20)
@@ -10607,8 +10625,25 @@ function cardsBeforeProjects(home) {
 
   // 1) 页签 + 列表（星标置顶 / 当前激活 / 对象标签 / 条数）
   const chatTabBtn = host.querySelector('.wd-lib-cats [data-lib-cat="chats"]')
-  check('B3：左侧导航出现「AI 对话」类别，计数取 workspace.sessions 数量，当前高亮',
+  check('B3：左侧导航出现「AI 对话」类别，计数取已开始会话数，当前高亮',
     !!chatTabBtn && chatTabBtn.classList.contains('active') && textOf(chatTabBtn) === 'AI 对话2', chatTabBtn && textOf(chatTabBtn))
+  {
+    // 临时追加 0 消息空壳 + 单数字月日期，验证计数口径与日期补零后还原
+    const wsT = client.libChatsWorkspace()
+    const c2T = wsT.sessions.find(s => s.id === 's_c2')
+    const oldUp = c2T.updatedAt
+    wsT.sessions.push({ id: 's_empty_t', title: '新对话', messages: [], createdAt: '2026-01-05T09:00:00.000Z', updatedAt: '2026-01-05T09:00:00.000Z' })
+    c2T.updatedAt = '2026-01-05T09:00:00.000Z'
+    client.refreshRegion('lib'); await sleep(30)
+    const wsCount = textOf(host.querySelector('.wd-lib-cats [data-lib-cat="chats"]'))
+    const dateTxt = textOf(host.querySelector('[data-chat-row="s_c2"]'))
+    check('B3：左栏「AI 对话」计数不计 0 消息空壳（与列表 / 侧栏同一口径），空会话不出现在列表',
+      wsCount === 'AI 对话2' && host.querySelectorAll('[data-chat-row]').length === 2,
+      { wsCount, rows: host.querySelectorAll('[data-chat-row]').length })
+    check('B3：对话列表日期补零为 MM-DD（与笔记清单一致）', dateTxt.includes('01-05') && !/(?:^|\D)1-05(?:\D|$)/.test(dateTxt), dateTxt.slice(0, 80))
+    wsT.sessions.pop(); c2T.updatedAt = oldUp
+    client.refreshRegion('lib'); await sleep(30)
+  }
   let chatRows = host.querySelectorAll('[data-chat-row]')
   check('B3：对话列表：星标会话置顶（★），当前激活会话带标记，行内显示 对象标签 / 条数',
     chatRows.length === 2 && chatRows[0].dataset.chatRow === 's_c2' && chatRows[0].dataset.chatPinned === '1'
@@ -10637,6 +10672,14 @@ function cardsBeforeProjects(home) {
     textOf(chatRows[0].querySelector('.wd-chat-row-preview')).includes('问题意识') && !!chatRows[0].querySelector('[data-chat-star="s_c2"]')
       && !!chatRows[0].querySelector('[data-chat-rename="s_c2"]') && !!chatRows[0].querySelector('[data-chat-row-delete="s_c2"]')
       && !!chatRows[0].querySelector('.wd-chats-more-menu [data-chat-rename="s_c2"]') && !chatRows[0].querySelector('.wd-chat-row-acts .wd-btn'), textOf(chatRows[0]))
+  check('B3-4：对话摘要剥掉 Markdown 记号（不露出 **），整行可键盘聚焦（role=button / tabindex=0 / data-pressable），不再挂 title 提示',
+    (() => {
+      const p = chatRows[1] && chatRows[1].querySelector('.wd-chat-row-preview')
+      const r = chatRows[1]
+      return !!p && !textOf(p).includes('**') && textOf(p).includes('先补综述')
+        && !!r && r.getAttribute('role') === 'button' && r.getAttribute('tabindex') === '0' && r.getAttribute('data-pressable') === '1' && !r.title
+    })(),
+    chatRows[1] && { preview: textOf(chatRows[1].querySelector('.wd-chat-row-preview')), role: chatRows[1].getAttribute('role'), title: chatRows[1].title })
 
   // 2) 筛分类 / 搜索（标题 + 消息正文）
   fire(host.querySelector('[data-chat-scope="starred"]'), 'click', { target: host.querySelector('[data-chat-scope="starred"]') }); await sleep(10)
@@ -16653,7 +16696,10 @@ function cardsBeforeProjects(home) {
       && /ensureStyles\(\)/.test(readClientFile('21-mount.js')) && /releaseStyles\(\)/.test(readClientFile('21-mount.js'))
       && /function ensureStyles\(\)[\s\S]*document\.getElementById\('wd-styles'\)/.test(readClientFile('21-mount.js'))
       && /textContent = STYLE_SHEET/.test(readClientFile('21-mount.js')))
-  check('C3：长列表行启用 content-visibility 窗口化（.wd-listitem）', /\.wd-listitem \{[^}]*content-visibility: auto;[^}]*contain-intrinsic-size: auto 68px;/.test(cssC))
+  // 回归守卫：列表行曾用 content-visibility: auto 窗口化（估算高 68px），局部重绘恢复滚动位置后
+  // 行高解析回真实值触发浏览器滚动锚定回调 scrollTop → 点开详情列表跳动（2027-01-02 实测）。禁用回归。
+  check('C3：列表行不再用 content-visibility 窗口化（避免滚动锚定回跳，2027-01-02）',
+    !/content-visibility/.test((cssC.match(/\.wd-listitem \{[^}]*\}/) || [''])[0]))
   check('C4：中文排版精修（字偶距 / 标点挤压 / 标点悬挂 / 标题均衡换行 / 等宽界面数字 / 正文行宽 760）',
     /--wd-paper-max: 760px;/.test(readClientFile('01a-styles.js'))
       && /\.wd-rich-chapter-mount \.wd-rich-pm,[\s\S]*\{ font-kerning: normal; text-rendering: optimizeLegibility; text-spacing-trim: trim-start; hanging-punctuation: allow-end; \}/.test(cssC)

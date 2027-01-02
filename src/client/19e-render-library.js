@@ -87,22 +87,20 @@
       return renderPaneHeader({ title: tr('nav.stepMaterials'), className: 'wd-note-nav-head-u' })
     }
 
-    /** 左栏三类导航：我的笔记 / 文献批注 / AI 对话（图标 + 名称 + 计数）。 */
+    /** 左栏三类导航：我的笔记 / 文献批注 / AI 对话（图标 + 名称 + 计数）；长说明不做 title（避免悬停盖住导航），计数与列表同口径。 */
     function libCategoryNav() {
       const notePool = authorNotes()
-      const counts = inboxCounts()
-      const noteTip = tr('lib.library.notesInboxProcessedLinkedZotero', { n: notePool.length, inbox: counts.inbox, processed: counts.processed, linked: counts.linked })
+      const ws = (libChatsEnabled() && libChatsWorkspace()) ? libChatsWorkspace() : null
       const defs = [
-        ['notes', tr('lib.library.tabMyNotes'), notePool.length, 'note', noteTip],
-        ['refs', tr('lib.material.tabRefAnno'), (S.data.refs || []).length, 'book', tr('lib.library.referencePoolEachReferenceS')],
-        ['chats', tr('lib.library.tabAiChats'), (libChatsEnabled() && libChatsWorkspace()) ? (libChatsWorkspace().sessions || []).length : 0, 'spark', tr('lib.library.chatHistoryAIContinueChatting')],
+        ['notes', tr('lib.library.tabMyNotes'), notePool.length, 'note'],
+        ['refs', tr('lib.material.tabRefAnno'), (S.data.refs || []).length, 'book'],
+        ['chats', tr('lib.library.tabAiChats'), ws ? assistantVisibleSessions(ws).length : 0, 'spark'],
       ]
       return h('div', { class: 'wd-lib-cats', role: 'tablist', 'aria-label': tr('lib.library.materialCategoriesNotesAnnotationsChats'), 'aria-orientation': 'vertical' },
-        defs.map(([key, label, count, icon, tip]) => h('button', {
+        defs.map(([key, label, count, icon]) => h('button', {
           class: 'wd-note-nav-item wd-lib-cat wd-lib-cat-' + key + (S.ui.libTab === key ? ' active' : ''),
           type: 'button', role: 'tab', dataset: { libCat: key },
           'aria-selected': String(S.ui.libTab === key),
-          title: tip,
           onClick: () => switchLibTab(key),
         }, ic(icon, 14), h('span', { class: 'wd-note-nav-label' }, label), h('span', { class: 'wd-note-nav-n' }, String(count))))
       )
@@ -489,7 +487,7 @@
       }
     }
 
-    /** ① 笔记清单「筛选排序」弹窗：只放排序（范围 / 来源 / 标签 / 颜色在左栏筛选区与栏头分段页签），点选即时重排并刷新浮层。 */
+    /** ① 笔记清单「排序」弹窗：只放排序（范围 / 来源 / 标签 / 颜色在左栏筛选区与栏头分段页签），点选即时重排并刷新浮层。 */
     function renderNoteListFilterPop(box, refresh, foot) {
       const sortNow = S.ui.noteSort || 'updated'
       const opts = [['updated', 'lib.library.recentlyUpdated'], ['title', 'lib.zotero.changeTitle'], ['page', 'lib.zotero.changePage']]

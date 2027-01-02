@@ -77,6 +77,8 @@
         id: d.id,
         isNew: !d.id,
         title: n ? (n.title || '') : '',
+        // 自动标题（「助手回答 · 章节 · 引言 · 时间」等）在编辑框里显示与清单一致的清洗标题；用户一旦改名即清空
+        _autoTitle: n && !noteHasUserTitle(n) && !(n.kind === 'image-note' || (n.source && n.source.kind === 'image-file')) ? noteCardLead(n, 160) : '',
         tags: n ? (n.tags || []).join(', ') : '',
         // 列表摘要里的 note.preview 是截断过的，没有全文时宁可留空也不拿它冒充全文。
         content,
@@ -84,9 +86,7 @@
         mode: 'edit',   // 笔记详情即就地编辑（不再有阅读 / 编辑两态）；mode 字段保留仅为兼容旧引用
         baseUpdatedAt: n && n.updatedAt ? n.updatedAt : '',   // 乐观并发基线：保存时带回服务端比对
         clientRequestId: '',   // 新建笔记的幂等键：响应丢失后重试复用，避免重复创建
-        dirty: false,
-        error: '',
-        saving: false,
+        dirty: false, error: '', saving: false,
         templateKey: '',
         templateUntouched: false,
         _richEditor: null,
@@ -94,7 +94,7 @@
       // 上次卸载 / 关窗时 550ms 防抖窗口里没来得及落盘的草稿，打开时恢复成待保存状态（交由用户确认或继续编辑）
       const em = d.id && S.data.project && typeof takeLibDetailEmergency === 'function' ? takeLibDetailEmergency(S.data.project.id, d.id) : null
       if (em && (em.title || em.content || em.tags)) {
-        st.title = String(em.title || ''); st.tags = String(em.tags || ''); st.content = String(em.content || ''); st.dirty = true; st.error = ''
+        st.title = String(em.title || ''); st._autoTitle = ''; st.tags = String(em.tags || ''); st.content = String(em.content || ''); st.dirty = true; st.error = ''
         try { st.doc = em.doc ? normalizeRichDoc(em.doc) : legacyContentToRichDoc(st.content) } catch { st.doc = legacyContentToRichDoc(st.content) }
       }
       S.transient.libDetailState = st

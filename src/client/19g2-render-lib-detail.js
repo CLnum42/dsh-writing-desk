@@ -27,7 +27,8 @@
         'aria-label': tr('lib.detail.noteTitle'),
         'data-focus-key': 'lib-detail-title',
       })
-      titleInput.value = st.title; if (archived) titleInput.readOnly = true
+      let titleTouched = false
+      titleInput.value = st._autoTitle || st.title; if (archived) titleInput.readOnly = true
       const autosizeTitle = () => {
         try {
           titleInput.style.height = 'auto'
@@ -96,7 +97,7 @@
       const markDirty = () => {
         if (archived) return
         st.templateUntouched = false
-        st.title = titleInput.value
+        if (titleTouched) st.title = titleInput.value
         if (contentArea) { st.content = contentArea.value; st.doc = markdownToRichDoc(st.content) }
         if (!st.dirty) st.dirty = true
         if (!st.conflict && st.error) st.error = ''
@@ -205,7 +206,7 @@
           backFn()
         }
       }
-      titleInput.addEventListener('input', () => { autosizeTitle(); markDirty() })
+      titleInput.addEventListener('input', () => { titleTouched = true; st._autoTitle = ''; autosizeTitle(); markDirty() })
       titleInput.addEventListener('keydown', e => {
         if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); titleInput.blur(); return }
         onKey(e)
@@ -338,24 +339,9 @@
           } finally { if (linkSuggestBtn) linkSuggestBtn.disabled = false }
         },
       }, ic('spark', 13), tr('lib.detail.suggestLink')) : null
-      // A5：页脚只留「1 主（整理状态）+ 1 次（挂章节）+ ⋯」；其余动作收进更多菜单。
+      // A5：页脚只留「1 主（整理状态）+ 1 次（挂章节）+ 外部打开」；其余动作统一收进头部唯一的「更多」菜单。
       // 被收起的按钮仍留在 DOM 里（隐藏），状态更新、既有引用与测试都不受影响。
       const overflow = [insertBtn, linkSuggestBtn, publishBtn, pubLinkBtn].filter(Boolean)
-      const footMoreBtn = h('button', {
-        class: 'wd-iconbtn wd-note-foot-more', type: 'button',
-        title: tr('lib.detail.moreNoteActions'), 'aria-label': tr('lib.detail.moreActions'), 'aria-haspopup': 'menu',
-        onClick: e => {
-          const items = []
-          if (insertBtn) items.push({ label: insertBtn.textContent, icon: 'note', onClick: () => insertBtn.click() })
-          if (linkSuggestBtn) items.push({ label: linkSuggestBtn.textContent, icon: 'spark', disabled: !!linkSuggestBtn.disabled, onClick: () => linkSuggestBtn.click() })
-          if (publishBtn) items.push({ label: publishBtn.textContent, icon: 'note', disabled: !!publishBtn.disabled, onClick: () => publishBtn.click() })
-          if (pubLinkBtn) items.push({ label: tr('lib.detail.openPublishedSubNoteZotero'), icon: 'external', onClick: () => pubLinkBtn.click() })
-          if (!items.length) items.push({ label: tr('lib.detail.noMoreActions'), disabled: true })
-          openMenu(e.currentTarget, items, 'right')
-        },
-      }, ic('more', 15))
-      if (!overflow.length) footMoreBtn.style.display = 'none'
-      if (archived && overflow.length) { footMoreBtn.disabled = true; footMoreBtn.title = tr('lib.detail.projectIsArchivedReadOnly3') }
       const detailExtBtn = st.id && note ? h('button', {
         class: 'wd-btn wd-btn-sm wd-note-foot-ext', type: 'button',
         disabled: archived,
@@ -369,7 +355,7 @@
       }, ic('external', 12), zoteroSourced ? tr('lib.ref.openZotero') : tr('lib.detail.openDefaultApp')) : null
       const footer = [
         h('div', { class: 'wd-note-foot-left' }, inboxBtn, chapterBtn),
-        h('div', { class: 'wd-note-foot-right' }, conflictBtn, stateHint, detailExtBtn, footMoreBtn),
+        h('div', { class: 'wd-note-foot-right' }, conflictBtn, stateHint, detailExtBtn),
         h('span', { class: 'wd-note-foot-overflow', style: { display: 'none' } }, ...overflow),
       ]
       st._postCreateBtns = [inboxBtn, chapterBtn]
@@ -470,13 +456,19 @@
       const moreBtn = st.id ? h('button', {
         class: 'wd-iconbtn wd-note-more-btn',
         type: 'button',
-        title: (tr('lib.detail.moreRevisionHistoryDelete') + ((note && note.updatedAt ? tr('lib.detail.updated') + fmtTime(note.updatedAt) : ''))),
+        title: (tr('lib.detail.moreNoteActions') + ((note && note.updatedAt ? tr('lib.detail.updated') + fmtTime(note.updatedAt) : ''))),
         'aria-label': tr('lib.detail.moreNoteActions'),
         'aria-haspopup': 'menu',
         onClick: e => {
           if (!st.id) return
           const cur = curNote()
           const items = []
+          const ovItem = (btn, icon) => ({ label: btn.textContent, icon, disabled: archived || !!btn.disabled, onClick: () => btn.click() })
+          if (insertBtn) items.push(ovItem(insertBtn, 'note'))
+          if (linkSuggestBtn) items.push(ovItem(linkSuggestBtn, 'spark'))
+          if (publishBtn) items.push(ovItem(publishBtn, 'note'))
+          if (pubLinkBtn) items.push({ label: tr('lib.detail.openPublishedSubNoteZotero'), icon: 'external', disabled: archived, onClick: () => pubLinkBtn.click() })
+          if (items.length) items.push({ divider: true })
           // 打开来源 / 默认应用打开统一走页脚右侧的外部打开按钮（与批注、文献卡片同位置），菜单里不再重复一份
           if (cur && cur.source && cur.source.kind === 'file-block') items.push({ label: tr('lib.material.backSource'), icon: 'file', onClick: () => openSourceLocateModal(cur) })
           else if (cur && cur.source && cur.source.kind === 'image-file') items.push({ label: tr('lib.detail.openOriginalImage'), icon: 'external', onClick: () => openExternal('file', cur.source.fileId) })

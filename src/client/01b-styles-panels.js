@@ -551,10 +551,8 @@ body.wd-row-resizing, body.wd-row-resizing * { cursor: row-resize !important; us
 .wd-git-logline .k { flex: none; padding: 0 var(--wd-s-1); border-radius: var(--wd-r-xs); background: var(--wd-bg2); color: var(--wd-text2); font-size: var(--wd-fs-micro); }
 .wd-git-logline .k.is-err { background: var(--wd-error-soft); color: var(--wd-error); }
 .wd-git-logline .m { flex: 1; min-width: 0; color: var(--wd-text); overflow-wrap: anywhere; }
-/* —— A5 笔记详情页脚：1 主 + 1 次 + ⋯ —— */
+/* —— A5 笔记详情页脚：1 主 + 1 次 + 外部打开；其余动作收进头部唯一的「更多」菜单 —— */
 .wd-note-foot-overflow { display: none; }
-.wd-lib-detail-foot .wd-note-foot-more { flex: none; color: var(--wd-text2); }
-.wd-lib-detail-foot .wd-note-foot-more:hover { color: var(--wd-text); background: var(--wd-hover); }
 
 /* —— P4 外观设置页（批次 8）：纸色卡片（小纸片预览）+ 明暗模式 —— */
 .wd-look-themes { display: grid; grid-template-columns: repeat(auto-fit, minmax(146px, 1fr)); gap: var(--wd-s-2); margin: var(--wd-s-2) 0 var(--wd-s-1); }

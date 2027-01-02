@@ -5,13 +5,15 @@
  * 弹窗只负责收集选择并即时回调，具体重绘由各自面板完成；搜索词留在搜索框里，不计入筛选徽标。
  */
 
-/** 「筛选排序」按钮：返回 { btn, setActive(n) }；数字徽标与高亮随生效的筛选 / 排序项数量同步。 */
+/** 「筛选排序」按钮：返回 { btn, setActive(n) }；数字徽标与高亮随生效的筛选 / 排序项数量同步。
+ *  opts.label / opts.icon / opts.title 可覆盖默认的「筛选排序」文案与漏斗图标（如仅排序的清单传「排序」+ sort 图标）。 */
 function paneFilterButton(opts = {}) {
   const o = opts || {}
+  const label = o.label || tr('lib.material.filterSort')
   const badge = h('span', { class: 'wd-rp-actbtn-n', style: { display: 'none' } }, '0')
   const btn = paneActionBtn({
-    label: tr('lib.material.filterSort'), icon: 'select', className: 'wd-pane-filterbtn',
-    title: tr('board.filterSort'), ariaLabel: tr('lib.material.filterSort'),
+    label, icon: o.icon || 'filter', className: 'wd-pane-filterbtn',
+    title: o.title || tr('board.filterSort'), ariaLabel: o.ariaLabel || label,
     dataset: o.dataset, haspopup: 'dialog', onClick: o.onClick,
   })
   btn.appendChild(badge)

@@ -4,14 +4,14 @@
       const tagFilters = Array.isArray(S.ui.noteTagFilters) ? S.ui.noteTagFilters : []
       const srcFilters = Array.isArray(S.ui.noteSourceFilters) ? S.ui.noteSourceFilters : []
       const navBtn = (opts) => h('button', {
-        class: 'wd-note-nav-item' + (opts.on ? ' active' : '') + (opts.class ? ' ' + opts.class : ''),
+        class: 'wd-note-nav-item wd-nav-sub' + (opts.on ? ' active' : '') + (opts.class ? ' ' + opts.class : ''),
         type: 'button',
         title: opts.title || opts.label,
         style: opts.style || null,
         onClick: opts.onClick,
         'aria-pressed': String(!!opts.on),
       },
-        opts.swatch || null,
+        opts.check ? h('span', { class: 'wd-nav-check' + (opts.on ? ' on' : ''), 'aria-hidden': 'true' }, opts.on ? ic('check', 10) : null) : (opts.swatch || null),
         h('span', { class: 'wd-note-nav-label' }, opts.label),
         opts.n === null || opts.n === undefined ? null : h('span', { class: 'wd-note-nav-n' }, String(opts.n)),
       )
@@ -32,10 +32,12 @@
         for (const t of new Set(tags)) tagMap.set(t, (tagMap.get(t) || 0) + 1)
       }
       const tagItems = [...tagMap].sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0]), 'zh'))
+      // 主题标签 / 章节归属 / 来源统一收进一个「筛选」分组：分组标题只出现一次，三个子组各有可辨识的控件形态
+      let tagDetails = null
       if (tagItems.length || untagged) {
-        // A9：标签组默认折叠，左栏只展开「视图」「筛选」两组；有生效筛选或用户手动展开时才打开
+        // A9：标签组默认折叠，有生效筛选或用户手动展开时才打开
         const tagOpen = S.ui.noteNavTagOpen === true || (S.ui.noteNavTagOpen !== false && tagFilters.length > 0)
-        out.push(h('details', {
+        tagDetails = h('details', {
           class: 'wd-note-nav-more wd-note-nav-tags', open: tagOpen,
           onToggle: e => { S.ui.noteNavTagOpen = e.currentTarget.open },
         },
@@ -57,12 +59,10 @@
               }, tr('lib.library.rename')),
             )),
           ),
-        ))
-      } else if (notes.length) {
-        out.push(sec(tr('lib.library.topicTags'), emptyState({ compact: true, title: tr('lib.library.noTopicTagsYet') })))
+        )
       }
 
-      // 空项目（还没有任何笔记）时筛选区没有可筛内容，整组隐藏，左栏只留「类型」，减少空态噪音
+      // 空项目（还没有任何笔记）时筛选区没有可筛内容，整组隐藏，左栏只留三类导航，减少空态噪音
       if (!notes.length) return out
 
       // 筛选：章节归属（折叠为选择器） + 来源（可多选）
@@ -74,16 +74,17 @@
       const chf = S.ui.noteChapterFilter
       const activeChapter = chf && chf !== '__none__' ? findChapter(S.data.outline || [], chf) : null
       const chapterItems = [
-        navBtn({ label: tr('lib.library.noSection'), n: counts.unclassified, on: chf === '__none__', title: tr('lib.library.notesNotLinkedAnySection'), onClick: () => onPick('chapter', '__none__') }),
+        navBtn({ label: tr('lib.library.noSection'), n: counts.unclassified, on: chf === '__none__', check: true, title: tr('lib.library.notesNotLinkedAnySection'), onClick: () => onPick('chapter', '__none__') }),
         activeChapter ? navBtn({
           label: (tr('lib.library.section') + ((activeChapter.node.title || tr('lib.material.untitledSection')))),
           n: chapCounts.get(chf) || 0,
           on: true,
+          check: true,
           title: tr('lib.library.showOnlyNotesLinkedThis'),
           onClick: () => onPick('chapter', ''),
         }) : null,
         h('button', {
-          class: 'wd-note-nav-item wd-note-nav-pick' + (activeChapter ? ' on' : ''),
+          class: 'wd-note-nav-item wd-nav-sub wd-note-nav-pick' + (activeChapter ? ' on' : ''),
           type: 'button',
           title: tr('lib.library.chooseSectionShowOnlyIts'),
           'aria-haspopup': 'menu',
@@ -93,14 +94,15 @@
             ...(flat.length ? [{ divider: true }] : []),
             ...flat.map(x => ({ label: x.node.title || tr('lib.material.untitledSection'), hint: String(chapCounts.get(x.node.id) || 0), checked: chf === x.node.id, onClick: () => onPick('chapter', x.node.id) })),
           ], 'left'),
-        }, h('span', { class: 'wd-note-nav-label' }, tr('lib.library.chooseSection'))),
+        }, h('span', { class: 'wd-note-nav-label' }, tr('lib.library.chooseSection')), h('span', { class: 'wd-note-nav-caret', 'aria-hidden': 'true' }, ic('down', 11))),
       ].filter(Boolean)
       const sourceCounts = new Map()
       for (const n of notes) {
         const k = noteTypeKeyOf(n)
         sourceCounts.set(k, (sourceCounts.get(k) || 0) + 1)
       }
-      out.push(sec(tr('lib.library.filter'), [
+      const filterKids = [
+        tagDetails || h('div', { class: 'wd-note-filter-empty' }, emptyState({ compact: true, title: tr('lib.library.noTopicTagsYet') })),
         h('div', { class: 'wd-note-filter-label' }, tr('lib.library.section2')),
         h('div', { class: 'wd-note-nav-group' }, chapterItems),
         h('div', { class: 'wd-note-filter-label', title: tr('lib.library.sourceMultiSelectCombinesOther') }, tr('lib.library.sources')),
@@ -113,7 +115,8 @@
           title: (tr('lib.library.sourceFilterStackTip', { label: tr(labelKey) })),
           onClick: () => onPick('source', k),
         }))),
-      ]))
+      ]
+      out.push(sec(tr('lib.library.filter'), filterKids))
 
       // 颜色：Zotero 高亮色没有固定语义，收在「更多筛选」里；只有出现多种颜色时才显示
       const colorMap = new Map()
@@ -174,7 +177,8 @@
       const navEl = h('aside', { class: 'wd-note-nav wd-scroll', 'aria-label': tr('lib.library.noteCategories') })
       const filterBtn = paneFilterButton({
         dataset: { noteListFilterBtn: '1' },
-        onClick: () => openLibFilterPop(filterBtn.btn, (box, refresh, foot) => renderNoteListFilterPop(box, refresh, foot), { title: tr('lib.material.filterSort'), ariaLabel: tr('lib.material.filterSort') }),
+        label: tr('lib.material.sort'), icon: 'sort', title: tr('lib.material.sort'), ariaLabel: tr('lib.material.sort'),
+        onClick: () => openLibFilterPop(filterBtn.btn, (box, refresh, foot) => renderNoteListFilterPop(box, refresh, foot), { title: tr('lib.material.sort'), ariaLabel: tr('lib.material.sort') }),
       })
       const searchBar = paneSearchBar({
         value: S.ui.noteFilter, focusKey: 'filter-notes',

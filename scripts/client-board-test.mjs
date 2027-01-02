@@ -1280,7 +1280,17 @@ function selectChapter(key) {
   check('文献页文案：全部文献（未筛选时清单头不重复条数），不出现「全部资料」',
     refBodyText.includes('全部文献') && !refBodyText.includes('共 4 条') && !refBodyText.includes('全部资料'),
     refBodyText.slice(0, 160))
-  check('文献页搜索框占位与左栏分类标签为文献', libRegion().querySelector('input.wd-input').placeholder === '筛选文献（标题 / 作者 / 年份 / 类型 / 键）…' && refNav().getAttribute('aria-label') === '文献分类', { ph: libRegion().querySelector('input.wd-input').placeholder, aria: refNav().getAttribute('aria-label') })
+  check('文献页搜索框占位与左栏分类标签为文献', libRegion().querySelector('input.wd-input').placeholder === '搜索文献（标题、作者、年份、类型）' && refNav().getAttribute('aria-label') === '文献分类', { ph: libRegion().querySelector('input.wd-input').placeholder, aria: refNav().getAttribute('aria-label') })
+  check('文献页「筛选」与通用筛选按钮改用漏斗图标（不再复用「选择」的勾选方块）',
+    /ic\('filter', 13\)/.test(fs.readFileSync(path.join(dir, '19e3-render-library.js'), 'utf8'))
+      && /icon: o\.icon \|\| 'filter'/.test(fs.readFileSync(path.join(dir, '19n2-pane-filter.js'), 'utf8'))
+      && !/icon: 'select', className: 'wd-pane-filterbtn'/.test(fs.readFileSync(path.join(dir, '19n2-pane-filter.js'), 'utf8')))
+  check('文献行整行可键盘打开批注（role=button / tabindex=0 / data-pressable），且不再挂「点击查看」title 提示',
+    (() => {
+      const r = libRegion().querySelector('.wd-listitem.wd-lit-row')
+      return !!r && r.getAttribute('role') === 'button' && r.getAttribute('tabindex') === '0'
+        && r.getAttribute('data-pressable') === '1' && !r.title
+    })())
   check('文献页空态提示从中间选一篇文献', textOf(libRegion().querySelector('.wd-lib-detail-empty')).includes('从中间选一篇文献'))
   check('资料页左栏标注「所选章节」并显示章节名，不再用「本章」表述',
     textOf(refNav()).includes('所选章节') && textOf(refNav()).includes('第一章') && !textOf(refNav()).includes('本章'),
@@ -1492,8 +1502,8 @@ function selectChapter(key) {
   const p7Detail = libRegion().querySelector('.wd-lib-detail.wd-note-detail')
   const p7FootBtns = foot ? foot.querySelectorAll('.wd-btn') : []
   const p7VisibleBtns = p7FootBtns.filter(b => b.style.display !== 'none' && !b.closest('.wd-note-foot-overflow'))
-  check('P7 右栏根节点带 wd-note-detail；页脚留「整理状态 + 挂章节 + 默认应用打开 + ⋯」，其余动作收进更多菜单',
-    !!p7Detail && p7VisibleBtns.length === 3 && p7VisibleBtns.some(b => textOf(b) === '默认应用打开') && !!foot.querySelector('.wd-note-foot-more') && footText.includes('建议挂到…') && footText.includes('插入笔记全文') && !/删除/.test(footText),
+  check('P7 右栏根节点带 wd-note-detail；页脚只留「整理状态 + 挂章节 + 默认应用打开」，其余动作收进头部唯一更多菜单',
+    !!p7Detail && p7VisibleBtns.length === 3 && p7VisibleBtns.some(b => textOf(b) === '默认应用打开') && !foot.querySelector('.wd-note-foot-more') && footText.includes('建议挂到…') && footText.includes('插入笔记全文') && !/删除/.test(footText),
     { btns: p7FootBtns.map(b => [textOf(b), b.style.display]) })
   // 头部合并：AI 菜单 / ⋯ 等动作挂进外层面板头一行；来源胶囊放回卡内标题上方 .wd-note-srcrow，不再被动作按钮挤成碎片
   const p7Head = libRegion().querySelector('.wd-pane-detail-acts.wd-note-head')
@@ -1506,6 +1516,15 @@ function selectChapter(key) {
     !!p7Head && !p7Head.querySelector('.wd-note-aiw-btn') && !p7Head.querySelector('[data-aiw-entry="note"]')
       && !!p7Head.querySelector('.wd-note-ai-menu-btn') && !!p7Head.querySelector('.wd-note-more-btn'),
     p7Head && textOf(p7Head))
+  // 唯一「更多」菜单合并次要动作：插入全文 / 建议挂到 / 修订历史 / 删除（页脚不再有第二个 ⋯）
+  fire(p7More, 'click', { target: p7More })
+  const p7MoreMenu = doc.body.querySelector('.wd-menu')
+  const p7MoreLabels = p7MoreMenu ? [...p7MoreMenu.querySelectorAll('.wd-menu-item')].map(textOf) : []
+  check('P7 头部「更多」菜单合并：插入笔记全文 / 建议挂到… / 修订历史… / 删除这条笔记，全详情只有这一处更多入口',
+    ['插入笔记全文', '建议挂到…', '修订历史…', '删除这条笔记'].every(t => p7MoreLabels.some(l => l.includes(t)))
+      && libRegion().querySelectorAll('.wd-note-more-btn, .wd-note-foot-more').length === 1,
+    p7MoreLabels)
+  client.closeMenus()
   const p7Back = libRegion().querySelector('.wd-pane-title.wd-pane-back')
   check('P10 返回入口并入栏头标题：列表名「笔记」即返回按钮（左箭头 + 列表名 + title / aria「返回笔记列表」），不再有独立返回箭头',
     !!p7Back && textOf(p7Back).includes('笔记') && p7Back.querySelectorAll('.wd-ic').length === 1 && /返回.*笔记列表/.test(p7Back.getAttribute('aria-label') || '') && !libRegion().querySelector('.wd-lib-detail-back'), p7Back && { cls: p7Back.className, aria: p7Back.getAttribute('aria-label'), txt: textOf(p7Back) })
@@ -1913,14 +1932,22 @@ function selectChapter(key) {
     check('归档只读：已有笔记详情打开，标题只读、标签输入与添加按钮禁用', !!aDetail && aTitle && aTitle.readOnly === true && !!aTags && aTags.disabled === true && !!aTagToggle && aTagToggle.disabled === true, aDetail && { titleRO: aTitle && aTitle.readOnly, tagsDis: aTags && aTags.disabled, toggleDis: aTagToggle && aTagToggle.disabled })
     const inboxA = footBtn(/标为已整理|移回收件箱/)
     const chapterA = footBtn(/挂到章节|已挂/)
-    const moreA = aFoot ? aFoot.querySelector('.wd-note-foot-more') : null
+    const headMoreA = libRegion().querySelector('.wd-pane-detail-acts.wd-note-head .wd-note-more-btn')
     const extA = aFoot ? aFoot.querySelector('.wd-note-foot-ext') : null
-    check('归档只读：详情页脚「整理状态」「选章节」「更多」「默认应用」等写操作禁用',
+    let moreDelDisabled = false
+    if (headMoreA) {
+      fire(headMoreA, 'click', { target: headMoreA })
+      const am = doc.body.querySelector('.wd-menu')
+      const ad = am ? [...am.querySelectorAll('.wd-menu-item')].find(x => textOf(x).includes('删除')) : null
+      moreDelDisabled = !!(ad && ad.disabled === true)
+      client.closeMenus()
+    }
+    check('归档只读：详情页脚「整理状态」「选章节」「默认应用」写操作禁用，头部唯一「更多」菜单里的删除项禁用（页脚不再有第二个更多按钮）',
       !!inboxA && inboxA.disabled === true
         && !!chapterA && chapterA.disabled === true
-        && !!moreA && moreA.disabled === true
+        && !!headMoreA && !aFoot.querySelector('.wd-note-foot-more') && moreDelDisabled
         && !!extA && extA.disabled === true,
-      { inbox: inboxA && inboxA.disabled, chapter: chapterA && chapterA.disabled, more: moreA && moreA.disabled, ext: extA && extA.disabled, text: aFoot ? textOf(aFoot) : '' })
+      { inbox: inboxA && inboxA.disabled, chapter: chapterA && chapterA.disabled, moreDelDisabled, ext: extA && extA.disabled, text: aFoot ? textOf(aFoot) : '' })
     check('归档只读：富文本工具条按钮（若存在）全部禁用', toolBtns.every(b => b.disabled === true), toolBtns.map(b => ({ t: textOf(b), d: b.disabled })))
     if (aTitle) { aTitle.value = '只读项目里不该保存的标题'; fire(aTitle, 'input', { target: aTitle }) }
     await sleep(750)
@@ -1931,6 +1958,32 @@ function selectChapter(key) {
     rebuild()
   }
   S.ui.libDetail = null
+}
+
+/* ── 21c) 自动标题笔记：详情标题框显示清洗标题；只有改名才改写存储标题 ── */
+{
+  const autoNote = {
+    id: 'n_auto_title', title: '助手回答 · 章节 · 引言 · 12-29 23:01', kind: 'ai-chat',
+    content: '【问】\n那请你根据这个，来写一个引言段的提纲规划\n\n【答】\n依据素材 合译与"合一"。',
+    tags: [], processedAt: null,
+    source: { kind: 'ai-chat', scope: { mode: 'workspace', range: 'chapter' } },
+    createdAt: '2026-12-29T15:00:00.000Z', updatedAt: '2026-12-29T15:01:00.000Z',
+  }
+  S.data.notes.push(autoNote); server.notes.push(autoNote)
+  S.ui.libDetail = { kind: 'note', id: 'n_auto_title' }
+  S.ui.noteView = 'list'
+  rebuild(); await sleep(20)
+  const tIn = libRegion().querySelector('[data-focus-key="lib-detail-title"]')
+  check('自动标题笔记详情标题框显示与清单一致的提问标题（不直出「助手回答 · 章节 · 引言 · 时间」）',
+    !!tIn && tIn.value === '那请你根据这个，来写一个引言段的提纲规划' && !!S.transient.libDetailState && S.transient.libDetailState.title === autoNote.title,
+    { value: tIn && tIn.value, stored: S.transient.libDetailState && S.transient.libDetailState.title })
+  if (tIn) { tIn.value = '我改过的标题'; fire(tIn, 'input', { target: tIn }) }
+  await sleep(750)
+  check('在标题框改名后新标题写回服务端', (server.notes.find(n => n.id === 'n_auto_title') || {}).title === '我改过的标题', (server.notes.find(n => n.id === 'n_auto_title') || {}).title)
+  S.data.notes = S.data.notes.filter(n => n.id !== 'n_auto_title')
+  server.notes = server.notes.filter(n => n.id !== 'n_auto_title')
+  S.ui.libDetail = null
+  rebuild(); await sleep(20)
 }
 
 /* ── 22) 左栏是三级树：派生编号、折叠、层级计数、按层级新建（设计稿 §5 / §8.1） ── */

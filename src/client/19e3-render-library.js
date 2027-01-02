@@ -9,7 +9,7 @@
         class: 'wd-btn wd-btn-sm wd-ref-filter-btn', type: 'button', dataset: { refFilterBtn: '1' },
         title: tr('lib.library.filterItemTypeTagsMulti'), 'aria-haspopup': 'dialog', 'aria-expanded': 'false',
         onClick: () => openLibFilterPop(filterBtn, (box, refresh, foot) => renderFilterPop(box, refresh, foot)),
-      }, ic('select', 13), tr('lib.library.filter'), filterBadge, ic('down', 11))
+      }, ic('filter', 13), tr('lib.library.filter'), filterBadge, ic('down', 11))
       // 未绑定 Zotero 集合的本地项目没有可同步的对象：隐藏「同步」按钮，避免给出“已同步 0 条”的假成功反馈
       const zoteroBound = !!(S.data.project && S.data.project.zotero && S.data.project.zotero.collectionKey)
       const syncBtn = zoteroBound ? h('button', {
@@ -135,7 +135,7 @@
         secs.push(h('div', { class: 'wd-note-nav-sec' },
           h('div', { class: 'wd-note-nav-title' }, tr('lib.library.scope')),
           h('button', {
-            class: 'wd-note-nav-item' + (!S.ui.refCollectionKey ? ' active' : ''),
+            class: 'wd-note-nav-item wd-nav-sub' + (!S.ui.refCollectionKey ? ' active' : ''),
             type: 'button', dataset: { refScope: 'all' },
             title: tr('lib.library.anyCollectionShowAllReferences'),
             onClick: () => onPick('collection', ''),
@@ -174,7 +174,7 @@
                 }, ic(collapsed ? 'right' : 'down', 12))
                 : h('span', { class: 'wd-ref-tree-spacer', 'aria-hidden': 'true' }),
               h('button', {
-                class: 'wd-note-nav-item' + (S.ui.refCollectionKey === node.key ? ' active' : ''),
+                class: 'wd-note-nav-item wd-nav-sub' + (S.ui.refCollectionKey === node.key ? ' active' : ''),
                 type: 'button', dataset: { collectionKey: node.key },
                 title: tr('settings.message', { part: ((node.name || tr('lib.ref.untitledCollection')) + (children.length ? tr('lib.library.inclSubcollections') : '')) }),
                 onClick: () => onPick('collection', node.key),
@@ -193,14 +193,14 @@
         if (ctx.hit) chapterSec.appendChild(h('div', { class: 'wd-ref-chapter-name', title: chapterTitle }, chapterTitle))
         else chapterSec.appendChild(emptyState({ compact: true, title: tr('lib.library.selectSectionOutlineFirst') }))
         chapterSec.appendChild(h('button', {
-          class: 'wd-note-nav-item' + (S.ui.refOnlyChapter ? ' active' : ''),
+          class: 'wd-note-nav-item wd-nav-sub' + (S.ui.refOnlyChapter ? ' active' : ''),
           type: 'button', dataset: { refFlag: 'chapter' },
           disabled: !ctx.hit,
           title: (ctx.hit ? (tr('lib.library.onlyReferencesCitableScopeSelected', { chapterTitle: (chapterTitle) })) : (tr('lib.library.selectSectionFirst'))),
           onClick: () => onPick('chapter'),
         }, h('span', { class: 'wd-note-nav-label' }, tr('lib.library.citableScope')), h('span', { class: 'wd-note-nav-n' }, String(ctx.chapterKeys.size))))
         chapterSec.appendChild(h('button', {
-          class: 'wd-note-nav-item' + (S.ui.refOnlyCited ? ' active' : ''),
+          class: 'wd-note-nav-item wd-nav-sub' + (S.ui.refOnlyCited ? ' active' : ''),
           type: 'button', dataset: { refFlag: 'cited' },
           disabled: !ctx.hit,
           title: (ctx.hit ? (tr('lib.library.onlyReferencesAlreadyCitedBody', { chapterTitle: (chapterTitle) })) : (tr('lib.library.selectSectionFirst'))),

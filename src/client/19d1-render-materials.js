@@ -73,14 +73,15 @@
       const rowProps = {
         class: (inLib ? 'wd-listitem ' : 'wd-mat-row wd-rp-card ') + 'wd-lit-row' + (inLib ? ' is-static' : '') + (selected ? ' active' : ''),
         dataset: { litRef: key, refKey: key },
-        title: archived ? tr('home.archivedToast')
-          : inLib ? tr('lib.material.clickViewThisReferenceS')
-            : (board ? tr('lib.material.dragIntoPlanInsertCitation') : tr('lib.material.dragIntoBodyInsertCitation')),
         onClick: () => {
           if (inLib) { openLibraryAnnoRef(key); return }
           S.transient.matRefKey = key; resetLitAnnoFilters(); litRefresh()
         },
       }
+      // 拖拽态（②③）给拖入提示；素材页整行可点打开批注，用 button 语义供键盘 Tab / Enter 打开，不再挂 title 提示
+      if (inLib) Object.assign(rowProps, pressableProps({}))
+      else if (archived) rowProps.title = tr('home.archivedToast')
+      else rowProps.title = board ? tr('lib.material.dragIntoPlanInsertCitation') : tr('lib.material.dragIntoBodyInsertCitation')
       if (!inLib && !archived) rowProps.onDragstart = e => startMaterialDrag(e, 'ref', r)
       if (!inLib) rowProps.draggable = archived ? null : 'true'
       const row = h('div', rowProps,
