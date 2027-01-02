@@ -56,7 +56,7 @@ export const ZH_LIB_LIBRARY_MESSAGES = {
   'lib.library.filterReferences': '筛选文献',
   'lib.library.filterReferencesTitleAuthorYear': '搜索文献（标题、作者、年份、类型）',
   'lib.library.firstSelectNotesUpdate': '先勾选要更新的笔记',
-  'lib.library.headlineShowsAIGeneratedSummary': '主行显示的是 AI 生成的内容摘要',
+  'lib.library.hasAiSummary': '已生成 AI 摘要',
   'lib.library.import': '导入…',
   'lib.library.importZoteroLocalFilesBecomes': '导入：从 Zotero 或本地文件导入（转为笔记）',
   'lib.library.inbox': '收件箱',

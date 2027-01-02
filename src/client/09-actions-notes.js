@@ -395,9 +395,9 @@
     }
 
     /**
-     * 卡片的「内容主行」：用户标题 > AI 对话提问首句 > 正文开头小标题 > AI 摘要 > 正文首句；
-     * 自动生成的来源标题不再占主位。开头小标题一级与大纲 noteLinkLabel() 口径一致，
-     * 避免同一条笔记在大纲与素材清单里显示成两种标题。
+     * 卡片的「内容主行」：用户标题 > AI 对话提问首句 > 正文开头小标题 > 正文首句；
+     * 自动生成的来源标题不再占主位；AI 摘要只作为详情 AI 信息条 / 按钮的辅助内容，不进标题与清单主行。
+     * 开头小标题一级与大纲 noteLinkLabel() 口径一致，避免同一条笔记在大纲与素材清单里显示成两种标题。
      */
     function noteCardLead(n, max = 90) {
       if (!n) return tr('lib.note.untitledNote')
@@ -408,8 +408,6 @@
       }
       const heading = noteLeadHeadingForCard(n)
       if (heading) return clipNoteText(heading, max)
-      const ai = noteAiSummaryText(n)
-      if (ai) return clipNoteText(ai, max)
       const plain = notePreviewPlain(n)
       if (plain) return noteFirstSentence(plain, max)
       const shots = noteEmbeddedShotCount(n)
@@ -418,7 +416,7 @@
       return tr('lib.note.emptyNote')
     }
 
-    /** 卡片第二行正文预览：用户标题 / 开头小标题 / AI 摘要 / AI 对话提问做标题时给出正文开头，避免和主行重复。 */
+    /** 卡片第二行正文预览：用户标题 / 开头小标题 / AI 对话提问做标题时给出正文开头，避免和主行重复。 */
     function noteCardPreview(n, max = 110) {
       if (!n) return ''
       if (noteIsAiChat(n)) {
@@ -430,9 +428,9 @@
         return plain ? clipNoteText(plain, max) : ''
       }
       const heading = noteLeadHeadingForCard(n)
-      if (!noteHasUserTitle(n) && !heading && !noteAiSummaryText(n)) return ''
+      if (!noteHasUserTitle(n) && !heading) return ''
       let plain = notePreviewPlain(n)
-      // 只有小标题本身做了主行时才剥掉它；用户标题 / AI 摘要做主行时，小标题留在预览里是有用的上下文
+      // 只有小标题本身做了主行时才剥掉它；用户标题做主行时，小标题留在预览里是有用的上下文
       if (heading && !noteHasUserTitle(n) && plain.startsWith(heading)) plain = plain.slice(heading.length).replace(/^[\s:：·,，.。;；\-—]+/, '')
       return plain ? clipNoteText(plain, max) : ''
     }

@@ -479,7 +479,7 @@
       const flags = []
       if (aiText) flags.push(aiStale
         ? h('span', { class: 'wd-note-flag is-warn', title: tr('lib.library.noteEditedSummaryCanBe') }, tr('lib.material.summaryStale'))
-        : h('span', { class: 'wd-note-flag is-ai', title: tr('lib.library.headlineShowsAIGeneratedSummary') }, 'AI'))
+        : h('span', { class: 'wd-note-flag is-ai', title: tr('lib.library.hasAiSummary') }, 'AI'))
       if (isNoteTruncated(n)) flags.push(h('span', { class: 'wd-note-flag is-err', title: tr('lib.library.onlyShortExcerptWasAvailable') }, tr('lib.material.contentWarning')))
       if (n.edited) flags.push(h('span', { class: 'wd-note-flag is-warn', title: tr('lib.library.youEditedThisManuallyYour') }, tr('lib.library.edited')))
       const subKids = [

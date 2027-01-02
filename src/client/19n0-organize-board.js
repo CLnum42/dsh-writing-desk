@@ -256,7 +256,7 @@
           // 状态徽标独占一行（徽标多时只在本行内自然换行），页脚只留「颜色 / 标签 / 时间」+ 右侧动作，避免和按钮挤在同一行
           h('div', { class: 'wd-rp-badges' },
             noteInInbox(n) ? h('span', { class: 'wd-badge', title: tr('lib.library.inboxUnprocessed') }, tr('lib.library.inbox')) : null,
-            noteAiSummaryText(n) ? h('span', { class: 'wd-badge wd-badge-accent', title: tr('lib.material.headlineIsAIGeneratedSummary') }, tr('lib.material.aiSummary')) : null,
+            noteAiSummaryText(n) ? h('span', { class: 'wd-badge wd-badge-accent', title: tr('lib.material.hasAiSummary') }, tr('lib.material.aiSummary')) : null,
             noteAiSummaryStale(n) ? h('span', { class: 'wd-badge wd-badge-warn', title: tr('lib.material.noteChangedAfterSummaryRegenerate') }, tr('lib.material.summaryStale')) : null,
             n.kind === 'zotero-annotation' ? h('span', { class: 'wd-badge wd-badge-accent' }, tr('lib.material.zoteroAnnotation'))
               : n.kind === 'zotero-note' ? h('span', { class: 'wd-badge wd-badge-accent' }, tr('lib.noteSource.zoteroNote'))

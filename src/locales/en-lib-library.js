@@ -56,7 +56,7 @@ export const EN_LIB_LIBRARY_MESSAGES = {
   'lib.library.filterReferences': 'Filter references',
   'lib.library.filterReferencesTitleAuthorYear': 'Search references (title, author, year, type)',
   'lib.library.firstSelectNotesUpdate': 'First select the notes to update',
-  'lib.library.headlineShowsAIGeneratedSummary': 'Headline shows an AI-generated summary',
+  'lib.library.hasAiSummary': 'AI summary generated',
   'lib.library.import': 'Import…',
   'lib.library.importZoteroLocalFilesBecomes': 'Import: from Zotero or local files (becomes notes)',
   'lib.library.inbox': 'Inbox',

@@ -20,7 +20,7 @@ export const ZH_LIB_DETAIL_MESSAGES = {
   'lib.detail.bodyTitleChangedAfterKey': '生成要点后正文或标题又改过，可展开后刷新',
   'lib.detail.bodyTitleChangedAfterSummary': '生成摘要后正文或标题又改过，可展开后刷新',
   'lib.detail.captionMarkdownOptional': '说明（Markdown，可留空）',
-  'lib.detail.cardTitleShowsAIGenerated': '卡片主行显示的是 AI 生成的内容摘要',
+  'lib.detail.hasAiSummary': '已生成 AI 摘要',
   'lib.detail.chats': '对话',
   'lib.detail.checklistCardSMainLine': '清单卡片主行显示的就是这段 AI 内容摘要（只写摘要，不改正文）',
   'lib.detail.chooseSectionsLinkBodyUnchanged': '选择要挂的章节（不改正文）',

@@ -416,7 +416,7 @@
       const srcLabel = noteSourceLabel(note)
       if (srcLabel) bits.push(h('span', { class: 'wd-note-srcbadge', title: srcLabel }, srcLabel))
       if (note && note.fromAnnotationId) bits.push(h('span', { class: 'wd-badge wd-badge-accent', title: tr('lib.detail.extractedZoteroAnnotationOriginalText') }, tr('lib.detail.extractedAnnotation')))
-      if (noteAiSummaryText(note)) bits.push(h('span', { class: 'wd-badge wd-badge-accent', title: tr('lib.detail.cardTitleShowsAIGenerated') }, tr('lib.material.aiSummary')))
+      if (noteAiSummaryText(note)) bits.push(h('span', { class: 'wd-badge wd-badge-accent', title: tr('lib.detail.hasAiSummary') }, tr('lib.material.aiSummary')))
       if (noteAiSummaryStale(note)) bits.push(h('span', { class: 'wd-badge wd-badge-warn', title: tr('lib.material.noteChangedAfterSummaryRegenerate') }, tr('lib.material.summaryStale')))
       if (noteAiKeypoints(note).length) bits.push(h('span', { class: 'wd-badge wd-badge-accent', title: tr('lib.detail.aiKeyPointsGeneratedSeparate') }, tr('lib.detail.aiKeyPoints')))
       if (noteAiKeypointsStale(note)) bits.push(h('span', { class: 'wd-badge wd-badge-warn', title: tr('lib.detail.noteChangedAfterKeyPoints') }, tr('lib.detail.keyPointsStale')))

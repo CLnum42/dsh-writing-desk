@@ -20,7 +20,7 @@ export const EN_LIB_DETAIL_MESSAGES = {
   'lib.detail.bodyTitleChangedAfterKey': 'Body or title changed after key points were generated; expand and refresh',
   'lib.detail.bodyTitleChangedAfterSummary': 'Body or title changed after the summary was generated; expand and refresh',
   'lib.detail.captionMarkdownOptional': 'Caption (Markdown, optional)',
-  'lib.detail.cardTitleShowsAIGenerated': 'Card title shows the AI-generated content summary',
+  'lib.detail.hasAiSummary': 'AI summary generated',
   'lib.detail.chats': 'Chats',
   'lib.detail.checklistCardSMainLine': 'The checklist card\'s main line shows this AI content summary (summary only; body unchanged)',
   'lib.detail.chooseSectionsLinkBodyUnchanged': 'Choose sections to link (body unchanged)',

@@ -102,7 +102,7 @@ export const EN_LIB_MATERIAL_MESSAGES = {
   'lib.material.goAnnotations': 'Go to Annotations',
   'lib.material.goReferences': 'Go to references',
   'lib.material.handwrittenAnnotation': 'Handwritten annotation',
-  'lib.material.headlineIsAIGeneratedSummary': 'Headline is an AI-generated summary',
+  'lib.material.hasAiSummary': 'AI summary generated',
   'lib.material.imageAnnotation': 'Image annotation',
   'lib.material.inheritedParent': 'Inherited from parent',
   'lib.material.inheritedParentSectionUnlinkIt': 'Inherited from a parent section; unlink it at the original section',

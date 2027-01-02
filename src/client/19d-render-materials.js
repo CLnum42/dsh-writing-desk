@@ -238,7 +238,7 @@
           h('div', { class: 't' }, title),
           h('div', { class: 's' },
             h('span', { class: isNote ? 'wd-mat-src' : '', title: isNote ? title : undefined }, sub),
-            isNote && noteAiSummaryText(it) ? h('span', { class: 'wd-mat-tag', title: tr('lib.material.headlineIsAIGeneratedSummary') }, tr('lib.material.aiSummary')) : null,
+            isNote && noteAiSummaryText(it) ? h('span', { class: 'wd-mat-tag', title: tr('lib.material.hasAiSummary') }, tr('lib.material.aiSummary')) : null,
             isNote && noteAiSummaryStale(it) ? h('span', { class: 'wd-mat-tag', title: tr('lib.material.noteChangedAfterSummaryRegenerate') }, tr('lib.material.summaryStale')) : null,
             opts.from ? h('span', { class: 'wd-mat-tag', title: tr('lib.material.inheritedParentSectionUnlinkIt') }, (tr('lib.material.fromParentTag', { from: opts.from }))) : null,
             citedHere ? h('span', { class: 'wd-mat-tag', title: tr('lib.material.thisExcerptCitationIsAlready') }, tr('lib.material.cited')) : null),

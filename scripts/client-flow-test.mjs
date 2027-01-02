@@ -4589,12 +4589,16 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     ...zoteroNote,
     aiSummary: { text: '霍克思是闵福德风格师承的关键人物', generatedAt: '2026-12-18T10:05:00Z', baseUpdatedAt: '2026-12-18T10:00:00Z' },
   }
-  check('有 AI 摘要的长笔记：摘要做主行、原文做预览，并标注摘要状态',
-    client.noteCardLead(aiNote, 90) === '霍克思是闵福德风格师承的关键人物'
-      && client.noteCardPreview(aiNote, 110) === '霍克思是闵福德唯一的老师。这句是第二句。'
+  check('有 AI 摘要的笔记：主行仍显示正文首句（AI 摘要不进标题 / 清单主行、不抢预览），摘要文本与状态照常可读',
+    client.noteCardLead(aiNote, 90) === '霍克思是闵福德唯一的老师。'
+      && client.noteCardPreview(aiNote, 110) === ''
       && client.noteAiSummaryText(aiNote) === '霍克思是闵福德风格师承的关键人物'
       && client.noteAiSummaryStale(aiNote) === false,
     { lead: client.noteCardLead(aiNote, 90), preview: client.noteCardPreview(aiNote, 110) })
+  check('有 AI 摘要的笔记手动起标题后：主行显示用户标题、正文做预览，摘要仍只在信息条',
+    client.noteCardLead({ ...aiNote, title: '我的标题', titleEdited: true }, 90) === '我的标题'
+      && client.noteCardPreview({ ...aiNote, title: '我的标题', titleEdited: true }, 110).startsWith('霍克思是闵福德唯一的老师。')
+      && client.noteCardLead({ ...aiNote, titleEdited: true }, 90) !== '霍克思是闵福德风格师承的关键人物')
   const staleAiNote = { ...aiNote, updatedAt: '2026-12-19T10:00:00Z' }
   check('笔记内容改过之后旧摘要标记为待更新', client.noteAiSummaryStale(staleAiNote) === true)
   check('AI 摘要含 Markdown 标题 / 加粗 / 多行记号时压成纯文本（不露出 ### 与 **）',

@@ -102,7 +102,7 @@ export const ZH_LIB_MATERIAL_MESSAGES = {
   'lib.material.goAnnotations': '去 ① 文献批注',
   'lib.material.goReferences': '去文献池',
   'lib.material.handwrittenAnnotation': '手写批注',
-  'lib.material.headlineIsAIGeneratedSummary': '主行是 AI 生成的内容摘要',
+  'lib.material.hasAiSummary': '已生成 AI 摘要',
   'lib.material.imageAnnotation': '图片批注',
   'lib.material.inheritedParent': '继承自上级',
   'lib.material.inheritedParentSectionUnlinkIt': '继承自上级节点；解除关联要去原节点',
