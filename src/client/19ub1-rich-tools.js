@@ -132,6 +132,13 @@ function buildRichCommandToolbar(target, paintRef, extraClass, ariaLabel, opts) 
       { separator: true },
       { label: tr('rich.sectionRevisionHistory2'), desc: tr('rich.recoverContentBeforeAccidentalEdits'), action: runHistory },
     )
+    if (planMode) {
+      items.push(
+        { separator: true },
+        { label: tr('planver.menuSave'), desc: tr('planver.menuSaveDesc'), disabled: projectIsArchived(), action: () => openPlanVersionSaveDialog() },
+        { label: tr('planver.menuHistory'), desc: tr('planver.menuHistoryDesc'), action: () => openPlanVersionsModal() },
+      )
+    }
     return items
   }
   const moreBtn = richToolbarButton(ic('more', 14), moreTitleBase, () => {

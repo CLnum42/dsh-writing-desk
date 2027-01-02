@@ -6,6 +6,7 @@ import { createNoteHandlers } from './notes.js'
 import { createFileHandlers } from './files.js'
 import { createOutlineHandlers } from './outline.js'
 import { createVersionHandlers } from './versions.js'
+import { createPlanVersionHandlers } from './plan-versions.js'
 import { createTrashHandlers } from './trash.js'
 import { createDataHandlers } from './data.js'
 import { createHistoryHandlers } from './history.js'
@@ -40,6 +41,7 @@ export function createHandlers(ctx, store, zotero, opts = {}) {
     ...createFileHandlers(shared),
     ...createOutlineHandlers(shared),
     ...createVersionHandlers(shared),
+    ...createPlanVersionHandlers(shared),
     ...createTrashHandlers(shared),
     ...createDataHandlers(shared),
     ...createEmbeddingHandlers(shared),

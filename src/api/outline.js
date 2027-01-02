@@ -2,6 +2,7 @@ import { runManuscriptAudit } from '../manuscript-audit.js'
 import { prepareChapterGeneration } from '../chapter-generation.js'
 import { runChapterAudit, runChapterPlan } from '../chapter-ai.js'
 import { runOutlineAudit } from '../outline-audit.js'
+import { planContentChangedBetween, planRevisionOf } from '../plan-versions.js'
 import { normalizeOutline, mergeOutlinePayload, normalizeComments, findChapter, countWords, totalWords, totalTarget, parseMarkdownHeadings, flattenOutline, draftFingerprint, commentFingerprint, scopeNoteIds } from '../outline.js'
 import { HttpError } from '../http.js'
 import { openSse } from '../sse.js'
@@ -47,6 +48,7 @@ export function createOutlineHandlers(shared) {
         wordCount: totalWords(chapters),
         targetWords: totalTarget(chapters),
         revision: typeof project.outlineRevision === 'number' ? project.outlineRevision : 0,
+        planRevision: planRevisionOf(project),
       }
     },
 
@@ -63,14 +65,17 @@ export function createOutlineHandlers(shared) {
         // 结构-only 提交（现行客户端不带正文）沿用磁盘上的草稿与注释；带正文的兼容提交仍以提交为准
         const existing = store.getOutline(id)
         const chapters = normalizeOutline(mergeOutlinePayload(body.chapters, existing))
+        const planChanged = planContentChangedBetween(existing, chapters)
         store.saveOutline(id, chapters)
         project.outlineRevision = currentRevision + 1
+        if (planChanged) project.planRevision = planRevisionOf(project) + 1
         store.saveProject(project)
         return {
           chapters,
           wordCount: totalWords(chapters),
           targetWords: totalTarget(chapters),
           revision: project.outlineRevision,
+          planRevision: planRevisionOf(project),
         }
       })
     },

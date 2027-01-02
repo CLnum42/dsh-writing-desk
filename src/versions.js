@@ -6,6 +6,7 @@ import { frozenRefsOf } from './ref-freeze.js'
 import { HttpError } from './http.js'
 import { markdownToRichDoc } from './shared/rich-text.js'
 import { vdiffRestoreParagraph } from './shared/version-diff.js'
+import { planEntryFromNode, planEntryEqual } from './shared/plan-version.js'
 
 /** 自动快照（AI 生成 / 修订 / 全文生成 / 恢复前的备份）每个项目最多保留的个数；手动快照不裁剪。 */
 export const AUTO_SNAPSHOT_KEEP = 20
@@ -315,6 +316,7 @@ export function restoreVersionPart(store, id, vid, opts = {}) {
     const before = createSnapshot(store, id, { reason: 'before-restore' })
     store.saveOutline(id, replaceChapterNode(chapters, chapterId, nextNode))
     project.outlineRevision = (Number(project.outlineRevision) || 0) + 1
+    if (!planEntryEqual(planEntryFromNode(curNode), planEntryFromNode(nextNode))) project.planRevision = (Number(project.planRevision) || 0) + 1
     store.saveProject(project)
     const nextChapters = store.getOutline(id)
     return {
@@ -376,6 +378,7 @@ export function restoreVersionPart(store, id, vid, opts = {}) {
   const before = createSnapshot(store, id, { reason: 'before-restore' })
   store.saveOutline(id, replaceChapterNode(chapters, chapterId, nextNode))
   project.outlineRevision = (Number(project.outlineRevision) || 0) + 1
+  if (!planEntryEqual(planEntryFromNode(curNode), planEntryFromNode(nextNode))) project.planRevision = (Number(project.planRevision) || 0) + 1
   store.saveProject(project)
   const nextChapters = store.getOutline(id)
   return {

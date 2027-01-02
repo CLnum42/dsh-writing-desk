@@ -3499,6 +3499,19 @@ body.wd-col-resizing .wd-aw-st-left, body.wd-col-resizing .wd-aw-st-right, body.
   .wd-rich-tool-menu, .wd-table-menu, .wd-overlay, .wd-modal, .wd-tooltip { animation: none !important; }
 }
 
+/* 提纲版本（独立版本线）弹窗与列表 */
+.wd-pver-body { display: flex; flex-direction: column; gap: var(--wd-s-2); }
+.wd-pver-list { display: flex; flex-direction: column; gap: var(--wd-s-2); }
+.wd-pver-item { border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-sm); padding: var(--wd-s-2) var(--wd-s-3); background: var(--wd-panel); }
+.wd-pver-head { display: flex; align-items: center; gap: var(--wd-s-2); min-width: 0; }
+.wd-pver-name { flex: 1; min-width: 0; font-size: var(--wd-fs-ui); font-weight: 600; color: var(--wd-text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wd-pver-meta { display: flex; align-items: center; flex-wrap: wrap; gap: var(--wd-s-2); margin-top: var(--wd-s-1); font-size: var(--wd-fs-caption); color: var(--wd-text3); }
+.wd-pver-acts { display: flex; align-items: center; justify-content: flex-end; gap: var(--wd-s-1); margin-top: var(--wd-s-2); }
+.wd-pver-pickbar { border-radius: var(--wd-r-sm); }
+.wd-pver-form .wd-form-hint { font-size: var(--wd-fs-caption); line-height: 1.5; color: var(--wd-text3); }
+.wd-pver-compare { display: flex; flex-direction: column; gap: var(--wd-s-1); }
+.wd-pver-compare .wd-vcmp-ch { padding: var(--wd-s-2) 0; }
+
 `
 
     /* 样式表按区域拆成 4 个源文件（01a–01d），按上面的顺序直接拼接；顺序即 CSS 级联顺序。 */

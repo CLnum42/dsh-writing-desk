@@ -5324,5 +5324,54 @@ function enBodyBodyMismatch(j) { return j.error !== 'Enter the project name' || 
   if (!zhRev.text || !lastLlmSystem.includes('项目写作语言：中文') || lastLlmSystem.includes('Project writing language: English')) throw new Error('中文项目英文指示下 system 仍须锁定中文交付')
   console.log('project writing language create/immutable/migrate/AI language split ok')
 }
+
+/* ── 提纲版本接口（独立版本线）：planRevision 语义 / 保存 / 列表 / 快照 / 改名 / 冲突 / 恢复 ── */
+{
+  const pvProj = (await J('POST', '/projects', { name: '提纲版本接口测试', zotero: { mode: 'none' } })).project
+  const ppid = pvProj.id
+  const doc = t => ({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: t }] }] })
+  const out1 = await J('PUT', `/projects/${ppid}/outline`, { chapters: [
+    { id: 'pvc1', title: '第一节', draft: '正文不动一', plan: '提纲 v1', planDoc: doc('提纲 v1'), noteIds: ['n1'], children: [] },
+    { id: 'pvc2', title: '第二节', draft: '正文不动二', children: [] },
+  ] })
+  if (out1.planRevision !== 1) throw new Error('首次写入提纲内容应让 planRevision 从 0 → 1：' + out1.planRevision)
+  const out2 = await J('PUT', `/projects/${ppid}/outline`, { chapters: [
+    { id: 'pvc1', title: '第一节改名', draft: '正文不动一', plan: '提纲 v1', planDoc: doc('提纲 v1'), noteIds: ['n1'], children: [] },
+    { id: 'pvc2', title: '第二节', draft: '正文不动二', children: [] },
+    { id: 'pvc3', title: '新增节', draft: '', children: [] },
+  ] })
+  if (out2.planRevision !== 1) throw new Error('只改目录 / 标题不应推进 planRevision：' + out2.planRevision)
+  const out3 = await J('PUT', `/projects/${ppid}/outline`, { chapters: [
+    { id: 'pvc1', title: '第一节改名', draft: '正文改过了', plan: '提纲 v2', planDoc: doc('提纲 v2'), noteIds: ['n1'], children: [] },
+    { id: 'pvc2', title: '第二节', draft: '正文不动二', children: [] },
+    { id: 'pvc3', title: '新增节', draft: '', children: [] },
+  ] })
+  if (out3.planRevision !== 2) throw new Error('同一节提纲内容变化应推进 planRevision → 2：' + out3.planRevision)
+  const createdV = await J('POST', `/projects/${ppid}/plan-versions`, { label: '接口版一', note: '留档' })
+  const vid = createdV.version.id
+  if (!vid || createdV.version.label !== '接口版一' || createdV.version.sectionCount !== 1 || createdV.planRevision !== 2) throw new Error('创建提纲版本响应不符：' + JSON.stringify(createdV))
+  const listedV = await J('GET', `/projects/${ppid}/plan-versions`)
+  if (listedV.planRevision !== 2 || !listedV.versions.some(v => v.id === vid && v.legacy === false && v.hasPlanData === true)) throw new Error('提纲版本列表缺少刚保存的版本：' + JSON.stringify(listedV))
+  const snapV = await J('GET', `/projects/${ppid}/plan-versions/${vid}`)
+  if (!snapV.version.entries.pvc1 || snapV.version.entries.pvc1.plan !== '提纲 v2' || snapV.version.entries.pvc1.draft !== undefined) throw new Error('提纲版本快照应只含提纲（planDoc/plan 等），不含正文：' + JSON.stringify(snapV.version.entries))
+  const metaV = await J('PATCH', `/projects/${ppid}/plan-versions/${vid}`, { label: '接口版一（改名）', note: '备注更新' })
+  if (metaV.version.label !== '接口版一（改名）' || metaV.version.note !== '备注更新') throw new Error('提纲版本改名失败：' + JSON.stringify(metaV.version))
+  // 再改一次当前提纲，然后尝试用过期 planRevision 恢复 → 409
+  await J('PUT', `/projects/${ppid}/outline`, { chapters: [
+    { id: 'pvc1', title: '第一节改名', draft: '正文改过了', plan: '提纲 v3', planDoc: doc('提纲 v3'), noteIds: ['n1'], children: [] },
+    { id: 'pvc2', title: '第二节', draft: '正文不动二', children: [] },
+    { id: 'pvc3', title: '新增节', draft: '', children: [] },
+  ] })
+  const conflictRes = await fetch(`${base}/projects/${ppid}/plan-versions/${vid}/restore`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ expectedPlanRevision: 2 }) })
+  const conflictBody = await conflictRes.json()
+  if (conflictRes.status !== 409 || conflictBody.code !== 'PLAN_RESTORE_CONFLICT') throw new Error('过期 planRevision 恢复应 409 PLAN_RESTORE_CONFLICT：' + conflictRes.status + ' ' + JSON.stringify(conflictBody))
+  const restoredP = await J('POST', `/projects/${ppid}/plan-versions/${vid}/restore`, { expectedPlanRevision: 3 })
+  const rc1 = restoredP.chapters.find(x => x.id === 'pvc1')
+  if (restoredP.restoredCount !== 1 || rc1.plan !== '提纲 v2' || rc1.draft !== '正文改过了' || rc1.title !== '第一节改名') throw new Error('提纲恢复应只改提纲、不动正文与标题：' + JSON.stringify({ n: restoredP.restoredCount, plan: rc1.plan, draft: rc1.draft, title: rc1.title }))
+  if (restoredP.planRevision !== 4 || !restoredP.planVersions.some(v => v.reason === 'before-restore')) throw new Error('恢复后应推进 planRevision 并留下恢复前自动版本：' + JSON.stringify({ pr: restoredP.planRevision, hasAuto: restoredP.planVersions.some(v => v.reason === 'before-restore') }))
+  const outAfter = await J('GET', `/projects/${ppid}/outline`)
+  if (outAfter.planRevision !== 4) throw new Error('GET outline 应返回最新 planRevision：' + outAfter.planRevision)
+  console.log('plan versions api ok')
+}
 server.close()
 console.log('ALL OK')

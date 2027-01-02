@@ -12,8 +12,8 @@
         health: null, models: [], zoteroCollections: null,
         backupHealth: null,        // GET /data/health：首页备份健康提醒（只读、可忽略）
         dataDir: '', dataLocation: null, projects: [], project: null, stats: null,
-        refs: [], notes: [], files: [], versions: [], outline: [],
-        outlineRevision: 0,
+        refs: [], notes: [], files: [], versions: [], planVersions: [], outline: [],
+        outlineRevision: 0, planRevision: 0,
         reviewList: { schema: 1, items: {} },  // P0-3 修订清单：项目级 review-list.json 的本地副本（只含已忽略 / 已解决）
       },
       ui: {

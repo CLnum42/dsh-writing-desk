@@ -100,6 +100,8 @@ export const SERVER_ERROR_MESSAGES_STORAGE = [
   ["err.emptyFormula", "空公式", "Empty formula"],
 
   // ── 数据位置指针（data-location-fs.js / data-location.js）──
+  ["err.legacyVersionOutlineReadOnly", "旧整书版本只读，不能修改提纲版本名称", "Legacy whole-book versions are read-only; outline version names cannot be changed"],
+  ["err.planVersionSnapshotUnreadable", "提纲版本快照写入后无法读回", "Outline version snapshot cannot be read back after writing"],
   ["err.pointerFileUnreadable", "位置指针文件无法读取（{p1}）", "Location pointer file cannot be read ({p1})"],
   ["err.pointerFileInvalidFormat", "位置指针文件格式无效（{p1}）", "Location pointer file has an invalid format ({p1})"],
   ["err.pointerFileCorrupted", "位置指针文件已损坏（{p1}）", "Location pointer file is corrupted ({p1})"],

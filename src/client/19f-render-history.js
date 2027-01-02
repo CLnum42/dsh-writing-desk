@@ -101,6 +101,7 @@
             h('button', { class: 'wd-btn wd-btn-sm wd-btn-primary wd-commit-btn', disabled: !commitReady, title: commitButtonTitle(commitReady), onClick: () => openCommitDialog() }, ic('check', 13), h('span', { class: 'wd-commit-btn-label' }, commitButtonLabel(commitReady))),
           ),
           h('span', { class: 'grow', style: { flex: 1 } }),
+          h('button', { class: 'wd-btn wd-btn-sm', type: 'button', title: tr('planver.menuHistoryDesc'), onClick: () => openPlanVersionsModal() }, tr('planver.openFromHistory')),
           h('div', { class: 'wd-seg', role: 'group', 'aria-label': tr('version.versionFilter') }, chip('all', tr('lib.material.all'), all.length), chip('commit', tr('settings.commit'), commits.length), chip('auto', tr('modal.auto'), auto.length), chip('ai', 'AI', ai.length)),
         ),
         picks.length

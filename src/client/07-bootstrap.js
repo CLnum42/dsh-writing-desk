@@ -189,6 +189,8 @@
         aiHydrateThreads(id, pr.assistantThreads)
         clearWordCountCache()
         S.data.outlineRevision = typeof outline.revision === 'number' ? outline.revision : (typeof S.data.project.outlineRevision === 'number' ? S.data.project.outlineRevision : 0)
+        S.data.planRevision = typeof outline.planRevision === 'number' ? outline.planRevision : (typeof S.data.project.planRevision === 'number' ? S.data.project.planRevision : 0)
+        S.data.planVersions = []
         S.data.reviewList = normalizeReviewList(pr.reviewList)
         { try { clearRemovedCommentCache() } catch { /* ignore */ } }
         markOutlineSynced()

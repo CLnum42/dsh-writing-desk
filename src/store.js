@@ -7,6 +7,7 @@ import { HttpError } from './http.js'
 import { runtimeDirFor, allocateFolderName } from './data-location-fs.js'
 import { createOutlineStore } from './store-outline.js'
 import { createVersionStore } from './store-versions.js'
+import { createPlanVersionStore } from './store-plan-versions.js'
 import { createStorePersistence } from './store-persistence.js'
 import { createNotesStore } from './store-notes.js'
 import { createFilesStore, writeJsonText } from './store-files.js'
@@ -250,6 +251,11 @@ export function createStore(dataDir) {
   const {
     getVersionIndex, saveVersionIndex, saveVersionSnapshot, getVersionSnapshot, updateVersionSnapshotMeta, deleteVersionSnapshot, gcVersionBlobs,
   } = versionStore
+  const planVersionStore = createPlanVersionStore({ fileOf, readJson, writeJson })
+  const {
+    getPlanVersionIndex, savePlanVersionIndex, savePlanVersionSnapshot, getPlanVersionSnapshot,
+    updatePlanVersionSnapshotMeta, deletePlanVersionSnapshot, versionSnapshotPlanMeta,
+  } = planVersionStore
   const persistence = createStorePersistence(storage, notifyAfterWrite, folderForId)
   const reviewStore = createReviewStore({ fileOf, readJson, writeJson })
   const { getReviewList, saveReviewList } = reviewStore
@@ -320,6 +326,10 @@ export function createStore(dataDir) {
       project.outlineRevision = 0
       changed = true
     }
+    if (typeof project.planRevision !== 'number' || !Number.isFinite(project.planRevision)) {
+      project.planRevision = 0
+      changed = true
+    }
     if (typeof project.important !== 'boolean') {
       project.important = false
       changed = true
@@ -385,6 +395,7 @@ export function createStore(dataDir) {
     project.schemaVersion = CURRENT_SCHEMA_VERSION
     project.language = normalizeWritingLanguage(project.language)
     if (typeof project.outlineRevision !== 'number') project.outlineRevision = 0
+    if (typeof project.planRevision !== 'number') project.planRevision = 0
     if (typeof project.important !== 'boolean') project.important = false
     if (project.archivedAt === undefined) project.archivedAt = null
     const folder = allocateFolderName(projectsRoot, project.name || '未命名项目')
@@ -483,6 +494,13 @@ export function createStore(dataDir) {
     updateVersionSnapshotMeta,
     deleteVersionSnapshot,
     gcVersionBlobs,
+    getPlanVersionIndex,
+    savePlanVersionIndex,
+    savePlanVersionSnapshot,
+    getPlanVersionSnapshot,
+    updatePlanVersionSnapshotMeta,
+    deletePlanVersionSnapshot,
+    versionSnapshotPlanMeta,
     getAuditCache,
     saveAuditCache,
     getAiThreads,

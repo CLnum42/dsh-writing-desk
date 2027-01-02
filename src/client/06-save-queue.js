@@ -343,6 +343,7 @@
           body: { chapters: outlineStructureNodes(S.data.outline), baseRevision: latest ? latest.revision : S.data.outlineRevision },
         })
         if (r && typeof r.revision === 'number') S.data.outlineRevision = r.revision
+        if (r && typeof r.planRevision === 'number') S.data.planRevision = r.planRevision
         if (S.transient.synced) S.transient.synced.structure = structure
       }
       const touched = new Set()
@@ -483,6 +484,7 @@
       }
       setOutlineData(latest.chapters || [])
       S.data.outlineRevision = typeof latest.revision === 'number' ? latest.revision : S.data.outlineRevision
+      if (typeof latest.planRevision === 'number') S.data.planRevision = latest.planRevision
       markOutlineSynced()
       if (!findChapter(S.data.outline, S.ui.selectedChapterId)) {
         const flat = flatten(S.data.outline)
