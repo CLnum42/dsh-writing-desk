@@ -2933,9 +2933,9 @@ html[lang="en"] .wd-modal textarea { font-family: -apple-system, BlinkMacSystemF
 .wd-org-pool .wd-org-row.wd-rp-card .wd-rp-meta { flex-wrap: nowrap; overflow: hidden; white-space: nowrap; }
 .wd-org-pool .wd-notes-tools .wd-left-tools,
 .wd-org-pool .wd-notes-tools .wd-rp-searchrow { gap: var(--wd-s-1); }
-.wd-org-pool .wd-org-row.wd-rp-unlink, .wd-org-pool .wd-rp-unlink { opacity: 0; pointer-events: none; }
-.wd-org-pool .wd-org-row:hover .wd-rp-unlink,
-.wd-org-pool .wd-org-row:focus-within .wd-rp-unlink { opacity: 1; pointer-events: auto; }
+.wd-org-pool .wd-org-row.wd-rp-card .wd-rp-acts .wd-btn.wd-rp-unlink { opacity: 0; pointer-events: none; }
+.wd-org-pool .wd-org-row.wd-rp-card:hover .wd-rp-acts .wd-btn.wd-rp-unlink,
+.wd-org-pool .wd-org-row.wd-rp-card:focus-within .wd-rp-acts .wd-btn.wd-rp-unlink { opacity: 1; pointer-events: auto; }
 .wd-org-row.in-chapter.wd-rp-card { border-left-color: var(--wd-accent); box-shadow: none; }
 .wd-org-row.active.wd-rp-card { background: var(--wd-sel-bg); box-shadow: inset 0 0 0 2px var(--wd-sel-ring); }
 .wd-rp-card .wd-li-link { opacity: 1; }

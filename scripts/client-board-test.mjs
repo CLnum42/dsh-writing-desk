@@ -507,6 +507,7 @@ function selectChapter(key) {
     const kids = hd ? hd.children : []
     check('阶段二 标题随内容宽度：「镜像文字 + 输入框」同格撑宽，「⋯」紧跟标题 wrap，剩余留白由按钮后的 grow 吃掉；输入即时同步镜像宽度',
       !!wrap && !!sizer && wrap.children.includes(titleInp) && sizer.textContent === '二、新标题'
+        && titleInp.getAttribute('size') === '1'
         && kids.length === 3 && kids[0] === wrap && kids[1].classList.contains('wd-iconbtn') && kids[2].classList.contains('grow'),
       { sizer: sizer && sizer.textContent, order: kids.map(c => c.className) })
   }

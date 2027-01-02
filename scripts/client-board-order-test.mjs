@@ -169,8 +169,8 @@ function makeHarness({ persistImpl } = {}) {
       && /\.wd-org-pool \.wd-org-row\.wd-rp-card \.wd-rp-foot \{/.test(css1d)
       && !/\.wd-rp-card \.wd-rp-badges \{[^}]*margin-top: 0/.test(css1d.replace(/\.wd-org-pool \.wd-rp-subline \.wd-rp-badges/g, '')))
   check('「移出」小钮默认隐藏、卡片悬停或聚焦才显示，且样式限定在 .wd-org-pool 作用域内',
-    /\.wd-org-pool \.wd-rp-unlink \{[^}]*opacity: 0; pointer-events: none;/.test(css1d)
-      && /\.wd-org-pool \.wd-org-row:hover \.wd-rp-unlink[\s\S]{0,120}opacity: 1; pointer-events: auto;/.test(css1d))
+    /\.wd-org-pool \.wd-org-row\.wd-rp-card \.wd-rp-acts \.wd-btn\.wd-rp-unlink \{[^}]*opacity: 0; pointer-events: none;/.test(css1d)
+      && /\.wd-org-pool \.wd-org-row\.wd-rp-card:hover \.wd-rp-acts \.wd-btn\.wd-rp-unlink[\s\S]{0,120}opacity: 1; pointer-events: auto;/.test(css1d))
   check('范围分段常显在右栏工具行（全部 / 未归类 / 本章带计数），≤300px 收起、≤330px 筛选按钮收起文字，均用容器查询',
     poolSrc.includes('function boardNoteScopeSeg(') && poolSrc.includes('paintBoardNoteScopeSeg')
       && poolSrc.includes('wd-board-scope-seg')

@@ -22,6 +22,7 @@
         title: archived ? tr('outline.projectIsArchivedReadOnly2') : tr('board.editTitleDirectlySyncedContents'),
         spellcheck: 'false',
         maxlength: '200',
+        size: '1',
       })
       if (archived) titleInput.readOnly = true
       // 标题随内容自适应宽度（网格镜像法）：输入框与隐藏镜像文字叠在同一格，镜像撑多宽标题就多宽，
