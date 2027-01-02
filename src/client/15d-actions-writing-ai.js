@@ -138,6 +138,7 @@
         if (blocked) { toast(rightSlotBlockMessage(blocked), 'warn'); return }
         if (typeof assistantV2State !== 'undefined' && assistantV2State.open && typeof closeAssistantV2 === 'function') closeAssistantV2()
       } catch { /* ignore */ }
+      if (target.kind === 'plan' && typeof planAiEnsureState === 'function') planAiEnsureState(target, opts)
       const panelOpen = !!(S.ui.aiw && S.ui.aiw.open && S.ui.aiw.target)
       const sameTarget = panelOpen && aiwSameTarget(S.ui.aiw.target, target)
       // 面板已有生成中 / 待应用结果：同目标只把面板聚焦回来；换选区（或从选区换目标）先确认是否放弃旧结果
@@ -175,6 +176,7 @@
 
     function aiwClose(opts = {}) {
       aiwClearBodyHighlight()
+      try { if (typeof planAiClose === 'function') planAiClose() } catch { /* ignore */ }
       const wasInFlow = typeof aiwSlotInFlow === 'function' && aiwSlotInFlow()
       const task = S.transient.aiwTask
       if (task) aiwCancelDraftValidation(task)

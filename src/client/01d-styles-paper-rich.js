@@ -3512,6 +3512,26 @@ body.wd-col-resizing .wd-aw-st-left, body.wd-col-resizing .wd-aw-st-right, body.
 .wd-pver-compare { display: flex; flex-direction: column; gap: var(--wd-s-1); }
 .wd-pver-compare .wd-vcmp-ch { padding: var(--wd-s-2) 0; }
 
+/* ── ② AI 提纲面板（壳层 + 结构诊断） ── */
+.wd-pai-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: var(--wd-s-3); padding: var(--wd-s-4); }
+.wd-pai-head { display: flex; flex-direction: column; gap: var(--wd-s-2); }
+.wd-pai-notice { display: flex; align-items: center; gap: var(--wd-s-1); font-size: var(--wd-fs-pane); color: var(--wd-text3); line-height: 1.5; }
+.wd-pai-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--wd-s-2); font-size: var(--wd-fs-pane); color: var(--wd-text2); }
+.wd-pai-target { font-weight: 600; color: var(--wd-text); }
+.wd-pai-mounts { color: var(--wd-text3); }
+.wd-pai-sel { font-size: var(--wd-fs-pane); color: var(--wd-text2); background: var(--wd-panel2); border: 1px dashed var(--wd-border-soft); border-radius: var(--wd-r-sm); padding: var(--wd-s-2) var(--wd-s-3); line-height: 1.5; }
+.wd-pai-cards { display: flex; flex-direction: column; gap: var(--wd-s-2); }
+.wd-pai-card { display: flex; flex-direction: column; gap: var(--wd-s-2); border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-sm); padding: var(--wd-s-3); background: var(--wd-panel); }
+.wd-pai-card.is-primary { border-color: var(--wd-accent); }
+.wd-pai-card-head { display: flex; align-items: center; gap: var(--wd-s-2); color: var(--wd-text); }
+.wd-pai-card-t { font-weight: 600; font-size: var(--wd-fs-ui); }
+.wd-pai-card-d { font-size: var(--wd-fs-pane); color: var(--wd-text2); line-height: 1.6; }
+.wd-pai-card-acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--wd-s-2); }
+.wd-pai-soon { font-size: var(--wd-fs-pane); color: var(--wd-text3); }
+.wd-pai-diag { display: flex; flex-direction: column; gap: var(--wd-s-2); }
+.wd-pai-loading { display: flex; align-items: center; gap: var(--wd-s-2); padding: var(--wd-s-4) var(--wd-s-1); color: var(--wd-text2); }
+.wd-pai-hint { font-size: var(--wd-fs-pane); color: var(--wd-text3); }
+
 `
 
     /* 样式表按区域拆成 4 个源文件（01a–01d），按上面的顺序直接拼接；顺序即 CSS 级联顺序。 */

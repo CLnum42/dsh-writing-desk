@@ -349,7 +349,7 @@ function boardPlanBuildChrome(hit, sections) {
   const toolbarPaint = { paint: () => {} }
   const toolbar = buildRichPlanToolbar(() => boardPlanToolbarEntry('board'), toolbarPaint, () => boardPlanEntryForNode('board', hit.node.id))
   const primaryBtn = buildDocActionBtn({
-    tone: 'secondary', icon: 'pen', label: tr('board.sectionBody'), className: 'wd-plan-goto-btn',
+    tone: 'secondary', icon: 'pen', label: tr('planai.writeBody'), className: 'wd-plan-goto-btn',
     title: tr('board.jumpSectionsEditThisSection'),
     onClick: () => boardPlanGoChapterBody(hit.node),
   })

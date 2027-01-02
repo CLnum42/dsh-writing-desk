@@ -447,14 +447,14 @@ function selectChapter(key) {
     !!mid.querySelector('.wd-plan-paper') && !mid.querySelector('.wd-org-tab') && !mid.querySelector('.wd-claim') &&
     !mid.querySelector('.wd-bcard') && !mid.querySelector('.wd-plan-card') && !textOf(mid).includes('核心观点'),
     mid.querySelector('.wd-plan-paper') && mid.querySelector('.wd-plan-paper').className)
-  check('中栏顶栏与 ③④ 同一主次槽位：AI 写作（主按钮）在右、写正文（描边）在旁，写作设定入口已移除',
+  check('中栏顶栏与 ③④ 同一主次槽位：AI 提纲（主按钮）在右、写正文（描边）在旁，写作设定入口已移除',
     !!mid.querySelector('.wd-plan-chrome .wd-doc-toolbar.wd-plan-toolbar') &&
     !!mid.querySelector('.wd-plan-toolbar-left, .wd-plan-toolbar .wd-chapter-actions-left') &&
     !!mid.querySelector('.wd-plan-toolbar .wd-doc-toolbar-tools') &&
     !!(mid.querySelector('.wd-plan-rich-toolbar') && mid.querySelector('.wd-plan-rich-toolbar').parentElement && mid.querySelector('.wd-plan-rich-toolbar').parentElement.classList.contains('wd-doc-toolbar-tools')) &&
     mid.querySelector('.wd-plan-chrome').children.length === 1 &&
     !mid.querySelector('.wd-plan-setting-btn') && !textOf(mid).includes('写作设定') && !textOf(mid).includes('AI 辅助') &&
-    !!mid.querySelector('.wd-plan-aiw-btn') && textOf(mid.querySelector('.wd-plan-aiw-btn')).includes('AI 写作') &&
+    !!mid.querySelector('.wd-plan-aiw-btn') && textOf(mid.querySelector('.wd-plan-aiw-btn')).includes('AI 提纲') &&
     !!mid.querySelector('.wd-plan-goto-btn') && textOf(mid.querySelector('.wd-plan-goto-btn')).includes('写正文') &&
     (() => { const bar = mid.querySelector('.wd-plan-toolbar'); const aiw = bar.querySelector('.wd-plan-aiw-btn'); const goto = bar.querySelector('.wd-plan-goto-btn'); return !!bar && bar.children[bar.children.length - 2] === aiw && bar.children[bar.children.length - 1] === goto && aiw.classList.contains('wd-btn-primary') && !goto.classList.contains('wd-btn-primary') && bar.querySelector('.wd-chapter-actions-left').contains(aiw) === false })(),
     textOf(mid.querySelector('.wd-plan-chrome')))

@@ -97,17 +97,26 @@ export const OUTLINE_AUDIT_KIND_LABELS = {
   'misplaced-note': '笔记可能挂错',
   'duplicate-topic': '相邻主题重复',
   'plan-requirement': '规划偏离要求',
+  'structure-logic': '结构与逻辑',
+  'material-coverage': '材料覆盖',
+  'length-balance': '篇幅与平衡',
+  'actionable-suggestion': '可执行建议',
 }
 
-const OUTLINE_AUDIT_SYSTEM = `你是一位严谨的学术写作大纲审查助手。请检查项目大纲中的主题重复、材料与章节是否匹配、章节规划是否偏离写作要求。
+const OUTLINE_AUDIT_SYSTEM = `你是一位严谨的学术写作大纲审查助手。请检查项目大纲的结构逻辑、材料覆盖、篇幅平衡，以及主题重复、材料与章节是否匹配、章节规划是否偏离写作要求。
 必须遵守以下规范：
-1. 只输出 JSON，不要解释、不要代码块标记。格式：{"issues":[{"kind":"misplaced-note|duplicate-topic|plan-requirement","chapterId":"…","noteId":"…","relatedChapterId":"…","problem":"…","suggestion":"…"}]}
-2. kind 只能取三种：
+1. 只输出 JSON，不要解释、不要代码块标记。格式：{"issues":[{"kind":"…","chapterId":"…","noteId":"…","relatedChapterId":"…","problem":"…","suggestion":"…"}]}
+2. kind 只能取以下七种（全部只读建议，不自动改字、不改结构）：
+   - structure-logic：论点是否清楚、章节顺序、层次是否平坦、上下节衔接有问题；给出 chapterId。
+   - material-coverage：要点缺材料支撑，或挂载笔记未被任何要点引用；给出 chapterId（可带 noteId）。
+   - length-balance：某些节规划过少或过多、篇幅明显失衡；给出 chapterId。
+   - actionable-suggestion：给出具体改动方向与定位入口（指向 chapterId），不得要求删除、合并或移动章节。
    - misplaced-note：某条已挂笔记与所在章节主题 / 规划不符，或显然更适合另一章；必须给出 chapterId 与 noteId（笔记只能取输入里真实出现且带 [noteId] 的）。
    - duplicate-topic：相邻或不同章节主题、规划高度重复；必须给出 chapterId 与 relatedChapterId。
    - plan-requirement：本章规划偏离写作要求、目标字数或与全书主题不符；给出 chapterId。
 3. chapterId / relatedChapterId 必须逐字取自输入里的章节 id，不得编造；noteId 必须逐字取自输入。
-4. 只报有把握的问题，宁缺毋滥；problem 不超过 80 个汉字，suggestion 不超过 100 个汉字。最多 10 条，按重要程度排序。`
+4. 章节结构问题只给建议，提示作者在左栏调整；不得直接给出改写后的整节文本。
+5. 只报有把握的问题，宁缺毋滥；problem 不超过 80 个汉字，suggestion 不超过 100 个汉字。最多 14 条，按重要程度排序。`
 
 /** 大纲与材料检查提示词：附全文大纲（含规划、要求、已挂笔记摘录）供语义检查；确定性空材料项由服务端另算。 */
 export function buildOutlineAuditPrompt({ project, chapters, notes }) {
@@ -139,7 +148,7 @@ export function buildOutlineAuditPrompt({ project, chapters, notes }) {
   }
   const prompt = [
     `【项目名称】${project?.name || ''}`,
-    '【审查任务】找出：1）哪些已挂笔记可能挂错了章节；2）哪些章节主题 / 规划重复；3）哪些章节规划偏离写作要求。没有挂材料的章节服务端会另行检查，这里不必重复。',
+    '【审查任务】从四个维度给出只读建议：1）结构与逻辑（论点、顺序、层次、衔接）；2）材料覆盖（缺材料支撑、挂载笔记未被引用）；3）篇幅与平衡（规划过少 / 过多）；4）主题重复、笔记挂错与规划偏离要求。章节结构问题只建议，提醒作者在左栏调整，不要给出整节改写稿。没有挂材料的章节服务端会另行检查，这里不必重复。',
     `【大纲与已挂材料】\n${blocks.join('\n\n')}`,
     '【输出】只输出 JSON。',
   ].join('\n\n')
@@ -150,6 +159,10 @@ const OUTLINE_AUDIT_KIND_ALIASES = {
   'misplaced-note': 'misplaced-note', misplaced: 'misplaced-note', wrongmaterial: 'misplaced-note', 'wrong-material': 'misplaced-note', '材料不符': 'misplaced-note', '挂错材料': 'misplaced-note',
   'duplicate-topic': 'duplicate-topic', duplicate: 'duplicate-topic', overlap: 'duplicate-topic', '主题重复': 'duplicate-topic', '相邻重复': 'duplicate-topic',
   'plan-requirement': 'plan-requirement', deviation: 'plan-requirement', 'requirement-deviation': 'plan-requirement', '规划偏离': 'plan-requirement', '偏离要求': 'plan-requirement',
+  'structure-logic': 'structure-logic', structure: 'structure-logic', logic: 'structure-logic', '结构逻辑': 'structure-logic', '结构与逻辑': 'structure-logic',
+  'material-coverage': 'material-coverage', coverage: 'material-coverage', '材料覆盖': 'material-coverage',
+  'length-balance': 'length-balance', balance: 'length-balance', '篇幅平衡': 'length-balance', '篇幅与平衡': 'length-balance',
+  'actionable-suggestion': 'actionable-suggestion', action: 'actionable-suggestion', '可执行建议': 'actionable-suggestion',
 }
 
 /** 解析大纲检查结果并校验 ID：章节 / 笔记必须真实存在，挂错笔记必须真的挂在该章。 */

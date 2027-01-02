@@ -398,6 +398,11 @@
       // 点浮条不丢正文选区
       bar.addEventListener('mousedown', e => { if (e.target && e.target.tagName !== 'INPUT') e.preventDefault() })
       const openAiw = () => {
+        if (sel.sourceKind === 'plan' && sel.chapterId) {
+          const returnFocus = sel.view && sel.view.dom && typeof sel.view.dom.focus === 'function' ? sel.view.dom : null
+          openAiWritingPanel({ kind: 'plan', targetId: sel.chapterId }, null, { selectionText: String(sel.text || ''), returnFocus })
+          return
+        }
         const target = aiwTargetFromSelection(sel)
         if (!target) { toast(tr('rich.selectionLocationCannotBeDetermined'), 'warn'); return }
         const returnFocus = sel.view && sel.view.dom && typeof sel.view.dom.focus === 'function' ? sel.view.dom : null
@@ -422,9 +427,9 @@
         nodes.push(
           h('span', { class: 'wd-selbar-sep', 'aria-hidden': 'true' }),
           h('button', {
-            class: 'wd-btn wd-btn-sm wd-btn-primary wd-selbar-aiw', type: 'button', title: tr('rich.aiWritingReviseThisText'),
+            class: 'wd-btn wd-btn-sm wd-btn-primary wd-selbar-aiw', type: 'button', title: tr(sel.sourceKind === 'plan' ? 'planai.selectionTitle' : 'rich.aiWritingReviseThisText'),
             onClick: openAiw,
-          }, ic('spark', 13), tr('lib.detail.aiWriting')),
+          }, ic('spark', 13), tr(sel.sourceKind === 'plan' ? 'planai.entry' : 'lib.detail.aiWriting')),
         )
       }
       appendChildren(bar, nodes)

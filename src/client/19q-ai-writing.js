@@ -313,7 +313,7 @@
       const titleLabel = aiwTargetLabel(target)
       const title = h('div', { class: 'wd-aiw-titlewrap' },
         h('span', { class: 'wd-aiw-mark', 'aria-hidden': 'true' }, ic('spark', 14)),
-        h('span', { class: 'wd-aiw-title' }, tr('lib.detail.aiWriting')),
+        h('span', { class: 'wd-aiw-title' }, tr(target.kind === 'plan' ? 'planai.title' : 'lib.detail.aiWriting')),
         h('span', { class: 'wd-aiw-target', title: titleLabel }, titleLabel),
         target.kind === 'selection'
           ? h('span', { class: 'wd-aiw-selcount', dataset: { aiwSelCount: '1' } }, writingCountText('selectedCount', { n: countWords(aiwTargetPlainText(target)) }))
@@ -335,18 +335,18 @@
         inPreview && task.status === 'applied' ? h('span', { class: 'wd-aiw-live is-ok' }, tr('aiw.written')) : null,
         inPreview && task.status === 'undone' ? h('span', { class: 'wd-aiw-live' }, tr('aiw.undone')) : null,
       )
-      const body = inPreview ? aiwBuildPreview(a, task) : (target.kind === 'selection' ? aiwBuildSelectionConfig(a, target) : aiwBuildConfig(a, target))
+      const body = target.kind === 'plan' ? planAiBuildBody(target) : (inPreview ? aiwBuildPreview(a, task) : (target.kind === 'selection' ? aiwBuildSelectionConfig(a, target) : aiwBuildConfig(a, target)))
       const inFlow = typeof aiwSlotInFlow === 'function' && aiwSlotInFlow()
       const slot = inFlow ? (typeof aiwSlotHost === 'function' && aiwSlotHost() && aiwSlotHost().querySelector ? aiwSlotHost().querySelector('.wd-aiw-slot') : null) : null
       const panel = h('div', {
-        class: 'wd-aiw-panel', role: 'dialog', 'aria-modal': slot ? 'false' : 'true', 'aria-label': tr('lib.detail.aiWriting'), tabindex: '-1',
+        class: 'wd-aiw-panel', role: 'dialog', 'aria-modal': slot ? 'false' : 'true', 'aria-label': tr(target.kind === 'plan' ? 'planai.title' : 'lib.detail.aiWriting'), tabindex: '-1',
         'aria-busy': inPreview && task.status === 'streaming' ? 'true' : 'false',
         dataset: { aiwPanel: '1', aiwTargetKind: target.kind, aiwState: inPreview ? task.status : 'config', aiwSourceKind: target.sourceKind || '' },
       }, head, bar, body)
       const back = h('div', { class: 'wd-aiw-backdrop' + (slot ? ' is-slot' : ''), dataset: { aiwBackdrop: '1' } }, panel)
       if (slot) {
         slot.appendChild(back)
-        try { slot.setAttribute('aria-label', tr('lib.detail.aiWriting')) } catch { /* ignore */ }
+        try { slot.setAttribute('aria-label', tr(target.kind === 'plan' ? 'planai.title' : 'lib.detail.aiWriting')) } catch { /* ignore */ }
       } else {
         back.addEventListener('mousedown', e => { if (e.target === back) aiwClose() })
         workspaceDrawerHost().appendChild(back)

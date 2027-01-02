@@ -2,7 +2,6 @@
 export const ZH_BOARD_MESSAGES = {
   'board.addNoteLink': '给这一节插入笔记链接',
   'board.aiChatsChatHistoryAssistant': 'AI 对话：与助手的对话记录，拖到中栏规划稿的落点插入对话链接',
-  'board.aiWritingDraftExtendOrganize': 'AI 写作：根据笔记起草规划、补写、整理或润色本节规划（先预览再写入）',
   'board.allChats': '全部对话',
   'board.allDragNotesOntoSection': '在「全部」里把笔记拖到左侧章节，或点卡片上的「挂到本章」。',
   'board.allNotesEligibleWriting': '全部写作候选笔记',
@@ -134,7 +133,6 @@ export const ZH_BOARD_MESSAGES = {
   'board.searchNoteTitleTextTags': '搜索笔记标题 / 正文 / 标签…',
   'board.searchNotes': '搜索我的笔记',
   'board.sectionActions': '章节操作',
-  'board.sectionBody': '写正文',
   'board.selectNodeLeftFirst': '先在左侧选择一个节点',
   'board.shownAfterEnablingChatHistory': '在设置 → 助手里开启对话记录后显示。',
   'board.shownAfterStartingChatAssistant': '在助手面板发起对话后显示，可拖进提纲。',

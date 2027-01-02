@@ -2,7 +2,6 @@
 export const EN_BOARD_MESSAGES = {
   'board.addNoteLink': 'Add note link',
   'board.aiChatsChatHistoryAssistant': 'AI Chats: chat history with the assistant; drag to a drop point in the center plan to insert a chat link',
-  'board.aiWritingDraftExtendOrganize': 'AI Writing: draft, extend, organize or polish this section\'s plan from notes (preview before writing)',
   'board.allChats': 'All chats',
   'board.allDragNotesOntoSection': 'In "All", drag notes onto a section on the left, or click "Link to this section" on the card.',
   'board.allNotesEligibleWriting': 'All notes eligible for writing',
@@ -134,7 +133,6 @@ export const EN_BOARD_MESSAGES = {
   'board.searchNoteTitleTextTags': 'Search note title / text / tags…',
   'board.searchNotes': 'Search notes',
   'board.sectionActions': 'Section actions',
-  'board.sectionBody': 'Write body',
   'board.selectNodeLeftFirst': 'Select a node on the left first',
   'board.shownAfterEnablingChatHistory': 'Shown after enabling chat history in Settings → Assistant.',
   'board.shownAfterStartingChatAssistant': 'Shown after starting a chat in the assistant panel; drag into the outline.',

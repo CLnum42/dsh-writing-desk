@@ -2,8 +2,8 @@
 
 function buildPlanAiWritingButton(fallbackId) {
   return buildDocActionBtn({
-    tone: 'primary', icon: 'spark', label: tr('lib.detail.aiWriting'), className: 'wd-plan-aiw-btn wd-ai-trigger', dataset: { aiwEntry: 'plan' },
-    title: tr('board.aiWritingDraftExtendOrganize'),
+    tone: 'primary', icon: 'spark', label: tr('planai.entry'), className: 'wd-plan-aiw-btn wd-ai-trigger', dataset: { aiwEntry: 'plan' },
+    title: tr('planai.entryTitle'),
     haspopup: 'dialog',
     onClick: e => {
       if (projectIsArchived()) { toast(tr('lib.detail.projectIsArchivedReadOnly5'), 'warn'); return }
