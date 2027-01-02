@@ -749,18 +749,53 @@ button.wd-side-issue-btn:focus-visible { outline: 2px solid var(--wd-accent); ou
   .wd-org-board-rich { padding-left: var(--wd-s-4); padding-right: var(--wd-s-4); }
   .wd-org-board-rich .wd-plan-paper:not(.wd-mat-planpaper) { padding-left: var(--wd-s-4); padding-right: var(--wd-s-4); }
 }
-/* —— A6 ② 大纲行内层级：正文（墨色主层）> 笔记 / 批注链接（同款细左线 + 极淡底，色相区分）> 文献夹注（更小的中性轻标记） ——
- * 三种材料标记共用「细线 + 淡底 + 次墨色」的语法，不再用高饱和蓝块压过作者自己的正文；hover 才提亮到各自强调色。 */
+/* —— A6 ② 大纲行内素材引用块：正文（墨色主层）> 素材引用块（类型图标 + 单行标题 + 弱色来源）> 文献夹注（更小的中性轻标记） ——
+ * 引用块整块一个单元、不折行、不逐行描线：标题与右栏卡片同名，正文细节进只读预览浮层，不再和作者写的规划抢戏；
+ * 三种材料沿用「细左线 + 极淡底 + 次墨色」的语法，以图标形状 + 色相区分，hover 才提亮到各自强调色。 */
 .wd-plan-rich-mount .wd-rd-note,
 .wd-plan-static .wd-rd-note,
 .wd-plan-rich-mount .wd-rd-anno,
 .wd-plan-static .wd-rd-anno,
 .wd-plan-rich-mount .wd-rd-chat,
 .wd-plan-static .wd-rd-chat {
-  display: inline; padding: 0 var(--wd-s-1) 0 var(--wd-s-2); border-radius: 0 var(--wd-r-xs) var(--wd-r-xs) 0;
-  color: var(--wd-text2); font-weight: 400; font-size: .92em; line-height: 1.55; text-decoration: none;
-  box-decoration-break: clone; -webkit-box-decoration-break: clone; cursor: pointer; transition: var(--wd-t);
+  display: inline-flex; align-items: center; gap: var(--wd-s-1); max-width: 100%;
+  margin: var(--wd-s-1) 0; padding: 0 var(--wd-s-2) 0 var(--wd-s-2); border-radius: 0 var(--wd-r-xs) var(--wd-r-xs) 0;
+  color: var(--wd-text2); font-weight: 400; font-size: .92em; line-height: 1.6; text-decoration: none;
+  vertical-align: baseline; cursor: pointer; transition: var(--wd-t);
 }
+.wd-plan-rich-mount .wd-rd-note .wd-rd-label,
+.wd-plan-static .wd-rd-note .wd-rd-label,
+.wd-plan-rich-mount .wd-rd-anno .wd-rd-label,
+.wd-plan-static .wd-rd-anno .wd-rd-label,
+.wd-plan-rich-mount .wd-rd-chat .wd-rd-label,
+.wd-plan-static .wd-rd-chat .wd-rd-label { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wd-plan-rich-mount .wd-rd-note .wd-rd-src,
+.wd-plan-static .wd-rd-note .wd-rd-src,
+.wd-plan-rich-mount .wd-rd-anno .wd-rd-src,
+.wd-plan-static .wd-rd-anno .wd-rd-src {
+  flex: 0 1 auto; min-width: 0; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  color: var(--wd-text3); font-size: .86em; opacity: .92;
+}
+/* 类型图标：note / anno = 小文档框（note 内一条短线、anno 内一条粗线），chat = 圆气泡；纯 CSS 绘制，颜色继承当前文字色 */
+.wd-plan-rich-mount .wd-rd-ic,
+.wd-plan-static .wd-rd-ic {
+  flex: none; position: relative; display: inline-block; box-sizing: border-box; width: 10px; height: 10px;
+  border: 1.5px solid currentColor; border-radius: 2px; opacity: .62;
+}
+.wd-plan-rich-mount .wd-rd-chat .wd-rd-ic,
+.wd-plan-static .wd-rd-chat .wd-rd-ic { border-radius: 50%; }
+.wd-plan-rich-mount .wd-rd-ic::after,
+.wd-plan-static .wd-rd-ic::after {
+  content: ''; position: absolute; left: 1.5px; right: 1.5px; top: 2.5px; height: 1px; background: currentColor;
+}
+.wd-plan-rich-mount .wd-rd-chat .wd-rd-ic::after,
+.wd-plan-static .wd-rd-chat .wd-rd-ic::after { left: 2px; right: 2px; top: 3px; }
+.wd-plan-rich-mount .wd-rd-note:hover .wd-rd-ic,
+.wd-plan-static .wd-rd-note:hover .wd-rd-ic,
+.wd-plan-rich-mount .wd-rd-anno:hover .wd-rd-ic,
+.wd-plan-static .wd-rd-anno:hover .wd-rd-ic,
+.wd-plan-rich-mount .wd-rd-chat:hover .wd-rd-ic,
+.wd-plan-static .wd-rd-chat:hover .wd-rd-ic { opacity: 1; }
 .wd-plan-rich-mount .wd-rd-note,
 .wd-plan-static .wd-rd-note {
   background: color-mix(in srgb, var(--wd-comment) 4%, transparent);
@@ -788,13 +823,6 @@ button.wd-side-issue-btn:focus-visible { outline: 2px solid var(--wd-accent); ou
 .wd-plan-static .wd-rd-chat:hover {
   color: var(--wd-text); background: var(--wd-hover); box-shadow: inset 2px 0 0 var(--wd-text3);
 }
-/* 行内链接不再加装饰圆点（::before 已移除）：左边线本身已足够标识材料标记 */
-.wd-plan-rich-mount .wd-rd-note::before,
-.wd-plan-static .wd-rd-note::before,
-.wd-plan-rich-mount .wd-rd-anno::before,
-.wd-plan-static .wd-rd-anno::before,
-.wd-plan-rich-mount .wd-rd-chat::before,
-.wd-plan-static .wd-rd-chat::before { content: none; }
 /* 文献夹注：比笔记 / 批注再轻一级——更小字号、中性淡底、无左线，像学术正文里的引文角标 */
 .wd-plan-rich-mount .wd-rd-cite,
 .wd-plan-static .wd-rd-cite {

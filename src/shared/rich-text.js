@@ -101,10 +101,13 @@ function richPushInline(out, node) {
     const key = String(node.attrs && node.attrs.key != null ? node.attrs.key : '').replace(/[|[\]\n]/g, '').trim().slice(0, 200)
     const locator = String(node.attrs && node.attrs.locator != null ? node.attrs.locator : '').replace(/[|[\]\n]/g, '').trim().slice(0, 60)
     const annotationId = String(node.attrs && node.attrs.annotationId != null ? node.attrs.annotationId : '').replace(/[|[\]\n]/g, '').trim().slice(0, 120)
+    // 来源短名（文献短名 · 页码）：与 note_ref 同一字段，引用块里与摘录首句分列显示
+    const source = String(node.attrs && node.attrs.source != null ? node.attrs.source : '').replace(/[|[\]\n]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160)
     const attrs = { noteId, label }
     if (key) attrs.key = key
     if (locator) attrs.locator = locator
     if (annotationId) attrs.annotationId = annotationId
+    if (source) attrs.source = source
     out.push({ type: 'anno_ref', attrs })
     return
   }

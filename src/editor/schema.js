@@ -192,9 +192,10 @@ export const richSchema = new Schema({
       parseDOM: [{
         tag: 'span[data-note-ref]',
         getAttrs(dom) {
+          // 只读 data-* 属性：DOM 里现在是「图标 + 标题 + 来源」三段，回退 textContent 会把来源拼进标题
           return {
             noteId: dom.getAttribute('data-note-id') || '',
-            label: dom.getAttribute('data-note-label') || dom.textContent || '',
+            label: dom.getAttribute('data-note-label') || '',
             source: dom.getAttribute('data-note-source') || '',
           }
         },
@@ -209,11 +210,15 @@ export const richSchema = new Schema({
           'data-note-id': noteId,
           'data-note-label': label,
           'data-note-source': source,
-          title: etr('rich.ed.noteLinkTip', { label, source: source ? ` · ${source}` : '' }, `笔记链接：${label}${source ? ` · ${source}` : ''}（点击在右栏打开）`),
+          title: etr('rich.ed.noteLinkTip', { label, source: source ? ` · ${source}` : '' }, `笔记链接：${label}${source ? ` · ${source}` : ''}（点击预览）`),
           contenteditable: 'false',
           draggable: 'true',
         }
-        return ['span', domAttrs, label]
+        // 三段结构：类型图标 + 单行标题 + 弱色来源（与静态回退 boardPlanRefChildren 同一结构）
+        return ['span', domAttrs,
+          ['span', { class: 'wd-rd-ic', 'aria-hidden': 'true' }],
+          ['span', { class: 'wd-rd-label' }, label],
+          ...(source ? [['span', { class: 'wd-rd-src' }, source]] : [])]
       },
     },
     // 批次 12：大纲里拖入对话 / 批注时生成的行内链接（与 note_ref 同样可点击、可退格解除，不进入正文字数）
@@ -229,7 +234,7 @@ export const richSchema = new Schema({
         getAttrs(dom) {
           return {
             chatId: dom.getAttribute('data-chat-id') || '',
-            label: dom.getAttribute('data-chat-label') || dom.textContent || '',
+            label: dom.getAttribute('data-chat-label') || '',
           }
         },
       }],
@@ -241,10 +246,12 @@ export const richSchema = new Schema({
           'data-chat-ref': '1',
           'data-chat-id': chatId,
           'data-chat-label': label,
-          title: etr('rich.ed.chatLinkTip', { label }, `对话链接：${label}（点击在右栏打开）`),
+          title: etr('rich.ed.chatLinkTip', { label }, `对话链接：${label}（点击预览）`),
           contenteditable: 'false',
           draggable: 'true',
-        }, label]
+        },
+        ['span', { class: 'wd-rd-ic', 'aria-hidden': 'true' }],
+        ['span', { class: 'wd-rd-label' }, label]]
       },
     },
     anno_ref: {
@@ -253,16 +260,17 @@ export const richSchema = new Schema({
       atom: true,
       selectable: true,
       draggable: true,
-      attrs: { noteId: { default: '' }, label: { default: '' }, key: { default: '' }, locator: { default: '' }, annotationId: { default: '' } },
+      attrs: { noteId: { default: '' }, label: { default: '' }, key: { default: '' }, locator: { default: '' }, annotationId: { default: '' }, source: { default: '' } },
       parseDOM: [{
         tag: 'span[data-anno-ref]',
         getAttrs(dom) {
           return {
             noteId: dom.getAttribute('data-anno-id') || '',
-            label: dom.getAttribute('data-anno-label') || dom.textContent || '',
+            label: dom.getAttribute('data-anno-label') || '',
             key: dom.getAttribute('data-anno-key') || '',
             locator: dom.getAttribute('data-anno-locator') || '',
             annotationId: dom.getAttribute('data-anno-annotation-id') || '',
+            source: dom.getAttribute('data-anno-source') || '',
           }
         },
       }],
@@ -272,6 +280,7 @@ export const richSchema = new Schema({
         const key = String(node.attrs.key || '')
         const locator = String(node.attrs.locator || '')
         const annotationId = String(node.attrs.annotationId || '')
+        const source = String(node.attrs.source || '')
         return ['span', {
           class: 'wd-rd-anno',
           'data-anno-ref': '1',
@@ -280,10 +289,14 @@ export const richSchema = new Schema({
           ...(key ? { 'data-anno-key': key } : {}),
           ...(locator ? { 'data-anno-locator': locator } : {}),
           ...(annotationId ? { 'data-anno-annotation-id': annotationId } : {}),
-          title: etr('rich.ed.annoRefTip', { label }, `批注引用：${label}（点击在右栏打开批注卡片）`),
+          ...(source ? { 'data-anno-source': source } : {}),
+          title: etr('rich.ed.annoRefTip', { label }, `批注引用：${label}（点击预览）`),
           contenteditable: 'false',
           draggable: 'true',
-        }, label]
+        },
+        ['span', { class: 'wd-rd-ic', 'aria-hidden': 'true' }],
+        ['span', { class: 'wd-rd-label' }, label],
+        ...(source ? [['span', { class: 'wd-rd-src' }, source]] : [])]
       },
     },
     xref: {

@@ -4186,8 +4186,8 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
       && /setWDDragGhost\(e, \{ kind: 'note'/.test(planRichSrc) && /clearWDDragGhost\(\)/.test(planRichSrc)
       && /setWDDragGhost\(e, \{ kind: 'chapter'/.test(readClientFile('19b-render-outline.js'))
       && /clearWDDragGhost\(\)/.test(readClientFile('19b-render-outline.js'))
-      && /boardPlanInstallNoteRefDrag/.test(readClientFile('19na1-board-plan-rich.js'))
-      && /clearWDDragGhost\(\)/.test(readClientFile('19na1-board-plan-rich.js'))
+      && /boardPlanInstallNoteRefDrag/.test(readClientFile('19na4-board-plan-rich.js'))
+      && /clearWDDragGhost\(\)/.test(readClientFile('19na4-board-plan-rich.js'))
       && /\.wd-drag-ghost\s*\{[^}]*max-width:\s*188px[^}]*height:\s*28px/.test(css))
   // 运行时：右栏批注 / 对话 / 笔记拖拽都生成小号纸签，并避开光标
   {
@@ -4755,8 +4755,9 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
     S.data.notes = [...oldNotes, { ...baseZ, id: 'ln1', title: autoTitle, content: longSentence }]
     const noteAttrs = client.boardPlanNoteAttrs('ln1')
     const chatAttrs = client.boardPlanChatAttrs('lc1')
-    check('笔记链接属性用 100 字新文案，对话链接仍保持 36 字上限（两者不再共用同一常量）',
-      noteAttrs.label === client.noteLinkLabel(S.data.notes[S.data.notes.length - 1]) && noteAttrs.label.length === 101
+    const lastNoteForLink = S.data.notes[S.data.notes.length - 1]
+    check('规划稿笔记链接改用右栏卡片同源主行（noteCardLead 40 字），对话链接仍保持 36 字上限',
+      noteAttrs.label === client.noteCardLead(lastNoteForLink, 40) && noteAttrs.label.length <= 41 && noteAttrs.label.endsWith('…')
         && chatAttrs.label === longChatTitle.slice(0, 36) + '…' && chatAttrs.label.length === 37,
       { note: noteAttrs.label, chat: chatAttrs.label })
     const oldPlanDoc = { type: 'doc', content: [{ type: 'paragraph', content: [
@@ -12655,8 +12656,8 @@ function cardsBeforeProjects(home) {
     S.data.notes = [...(S.data.notes || []), { id: 'aflow10', content: '流动批注摘录：翻译要保留声音。', kind: 'zotero-annotation', source: { kind: 'zotero-annotation', itemKey: 'ITEM1', page: 4 } }]
     const okDrop = client.boardPlanApplyMaterialDrop(null, 'c1', 'board', { kind: 'annotation', id: 'aflow10' }, null)
     const docJson = JSON.stringify((c1NodeB10.planDoc || c1NodeB10) || {})
-    const escapedLabel = /“流动批注摘录：翻译要保留声音。”（闵福德/.test(docJson)
-    check('批次 12 批注拖入大纲（数据层）：写入 anno_ref 引用链接节点（noteId=aflow10，key=ITEM1，locator=4），链接文案为「“批注内容”（文献引用）」，不再复制为正文段落',
+    const escapedLabel = /"type":"anno_ref","attrs":\{[^}]*"label":"“流动批注摘录：翻译要保留声音。”"[^}]*"source":"[^"]*闵福德/.test(docJson)
+    check('批次 12 批注拖入大纲（数据层）：写入 anno_ref 引用链接节点（noteId=aflow10，key=ITEM1，locator=4），标题为摘录首句带中文引号、来源单独存 source，不再复制为正文段落',
       okDrop === true && /"type":"anno_ref"/.test(docJson) && /"noteId":"aflow10"/.test(docJson) && /"key":"ITEM1"/.test(docJson) && /"locator":"4"/.test(docJson) && escapedLabel
         && !/"type":"text","text":"流动批注摘录：翻译要保留声音。"/.test(docJson) && !/"type":"text","text":"流动批注摘录/.test(docJson),
       { okDrop, planDoc: docJson.slice(0, 300) })

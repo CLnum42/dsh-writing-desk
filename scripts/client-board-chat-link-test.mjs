@@ -8,7 +8,8 @@ import { fileURLToPath } from 'node:url'
 import { trZh } from './i18n-zh-test-util.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-const fileSrc = fs.readFileSync(path.join(root, 'src', 'client', '19na1-board-plan-rich.js'), 'utf8')
+const fileSrc = fs.readFileSync(path.join(root, 'src', 'client', '19na4-board-plan-rich.js'), 'utf8')
+  + '\n' + fs.readFileSync(path.join(root, 'src', 'client', '19na1-board-plan-rich.js'), 'utf8')
 const factory = new Function(
   'S', 'libChatsWorkspace', 'openDetailDrawer', 'openLibDetail', 'saveUiPrefs', 'refreshRegion', 'toast', 'openReferencePeek', 'tr',
   `${fileSrc}\nreturn { boardPlanOpenChatLink }`,
@@ -52,17 +53,23 @@ function makeHarness() {
   return { S, api, calls }
 }
 
-/* ── 1）② 大纲里点对话链接：必须走 openLibDetail（内部先落盘当前笔记），并把材料池类型切到对话 ── */
+/* ── 1）② 大纲里点对话链接：先弹只读预览浮层，「打开详情」才走 openLibDetail（内部先落盘当前笔记），并把材料池类型切到对话 ── */
 {
   const { S, api, calls } = makeHarness()
   api.boardPlanOpenChatLink({ chatId: 's1' }, 'board')
+  const peek = calls.refPeek[0]
+  check('大纲点对话链接：先弹只读预览浮层，不直接切详情也不动右栏素材池',
+    calls.refPeek.length === 1 && !!peek && peek.kind === 'chat' && peek.session && peek.session.id === 's1'
+      && calls.openLib.length === 0 && S.ui.libDetail.kind === 'note' && S.ui.boardPoolKind === 'notes',
+    { calls, ui: S.ui })
+  if (peek && typeof peek.onOpenDetail === 'function') peek.onOpenDetail()
   const c = calls.openLib[0]
-  check('大纲点对话链接：走 openLibDetail(chat, s1, keepBoard)，调用前旧笔记详情仍在（未被直接覆盖）',
+  check('浮层「打开详情」：走 openLibDetail(chat, s1, keepBoard)，调用前旧笔记详情仍在（未被直接覆盖）',
     calls.openLib.length === 1 && !!c && c.kind === 'chat' && c.id === 's1'
       && c.opts && c.opts.keepBoard === true && c.prev === 'note:n1'
       && S.ui.libDetail.kind === 'chat' && S.ui.libDetail.id === 's1' && S.ui.boardPoolKind === 'chats',
     { calls, ui: S.ui })
-  check('大纲点对话链接：不绕过去走旧的直接赋值分支（不额外刷新整页）',
+  check('浮层「打开详情」：不绕过去走旧的直接赋值分支（不额外刷新整页）',
     calls.refresh === 0 && calls.savePrefs === 0, calls)
 }
 

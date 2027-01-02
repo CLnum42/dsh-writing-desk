@@ -288,7 +288,7 @@ function check(name, cond, extra) {
       ['peek.bodyCitation', 'peek.referenceInfo', 'peek.refsCitedTogether', 'peek.openDetails', 'lib.ref.openZotero'].every(k => peek.includes(k))
         && /\.wd-ref-peek\.is-citation \.wd-ref-peek-kind/.test(css4) && /\.wd-ref-peek-citerow \{/.test(css4) && /\.wd-ref-peek-refrow \{/.test(css4))
     check('参考浮层锚点：点文献夹注时浮层贴在夹注本身上（.wd-rd-cite 纳入锚点选择）',
-      /\.wd-rd-note, \.wd-rd-anno, \.wd-rd-chat, \.wd-rd-cite/.test(read('19na1-board-plan-rich.js')))
+      /\.wd-rd-note, \.wd-rd-anno, \.wd-rd-chat, \.wd-rd-cite/.test(read('19na4-board-plan-rich.js')))
   }
   /* 正文 / 注释区的文献夹注：与右栏规划稿、批注引用同一层级——点开先只读预览，要改再进编辑选择器 */
   {

@@ -130,7 +130,7 @@ const doc = {
   createTextNode: s => ({ nodeType: 3, _text: String(s), parentElement: null, get textContent() { return this._text }, set textContent(v) { this._text = String(v) } }),
   getElementById(id) {
     let found = null
-    const walk = n => { for (const c of n.children) { if (c.id === id) { found = c; return } walk(c); if (found) return } }
+    const walk = n => { for (const c of (Array.isArray(n.children) ? n.children : [])) { if (c.id === id) { found = c; return } walk(c); if (found) return } }
     walk(doc.body); if (!found) walk(doc.head)
     return found
   },
@@ -467,7 +467,7 @@ function selectChapter(key) {
     !!mid.querySelector('.wd-plan-rich-toolbar [data-rich-action="more"]') &&
     mid.querySelectorAll('.wd-plan-rich-toolbar .wd-rich-group-tools .wd-rich-icon').length === 1,
     mid.querySelector('.wd-plan-rich-toolbar') && mid.querySelector('.wd-plan-rich-toolbar').className)
-  check('中栏底栏只显示字数与笔记数（说明句已去掉，纸面身份由界面承担）',
+  check('中栏底栏只显示字数与素材数（说明句已去掉，纸面身份由界面承担）',
     !!mid.querySelector('.wd-plan-foot.wd-editor-foot') &&
     !!mid.querySelector('.wd-plan-foot .wd-draft-words') && !!mid.querySelector('.wd-plan-foot .wd-plan-foot-note') &&
     !mid.querySelector('.wd-plan-foot .wd-plan-foot-hint') && !textOf(mid.querySelector('.wd-plan-foot')).includes('只作规划'),
@@ -487,10 +487,10 @@ function selectChapter(key) {
     [planScroll && planScroll.children.map(c => c.className), planHead && planHead.parentElement && planHead.parentElement.className])
 
   const titleInp = mid.querySelector('.wd-board-title-input')
-  check('中栏标题是可直接编辑的文本框，只显示作者写的标题、不带自动编号；标题旁不再重复计数（笔记数只留在底栏）',
+  check('中栏标题是可直接编辑的文本框，只显示作者写的标题、不带自动编号；标题旁不再重复计数（素材数只留在底栏）',
     !!titleInp && titleInp.value === '第一章' && titleInp.getAttribute('aria-label') === '章标题' &&
     !mid.querySelector('.wd-board-title') && !mid.querySelector('.wd-mat-count') &&
-    textOf(mid.querySelector('.wd-plan-foot')).includes('2 条笔记'),
+    textOf(mid.querySelector('.wd-plan-foot')).includes('2 条素材'),
     [titleInp && titleInp.value, textOf(mid.querySelector('.wd-board-head')), textOf(mid.querySelector('.wd-plan-foot'))])
   fire(titleInp, 'focus')
   titleInp.value = '二、新标题'
@@ -520,11 +520,14 @@ function selectChapter(key) {
 
   check('本章挂着的笔记显示为行内笔记链接（按章节材料顺序）', JSON.stringify(planNotesIn('c1')) === JSON.stringify(['n1', 'n4']), planNotesIn('c1'))
   const row1 = planNote('n1')
-  check('笔记链接是行内文本节点而不是卡片：正文同色、带下划线样式类、可点击并带来源提示',
+  check('素材链接是单行引用块：图标 + 短标题（与右栏卡片同名）+ 弱色来源，正文不再塞进链接',
     !!row1 && row1.classList.contains('wd-rd-note') && !row1.classList.contains('wd-bcard') &&
     row1.getAttribute('data-note-ref') === '1' && row1.getAttribute('draggable') === 'true' &&
-    /点击/.test(row1.title || '') && /访谈闵福德/.test(row1.title || ''), row1 && { cls: row1.className, title: row1.title })
-  check('笔记链接显示笔记的核心要点文本（非空）', !!textOf(row1), row1 && textOf(row1))
+    !!row1.querySelector('.wd-rd-ic') && textOf(row1.querySelector('.wd-rd-label')) === '访谈笔记' &&
+    !!row1.querySelector('.wd-rd-src') && textOf(row1.querySelector('.wd-rd-src')).includes('访谈闵福德') &&
+    !textOf(row1).includes('霍克思是闵福德唯一的老师') &&
+    /点击预览/.test(row1.title || '') && /访谈闵福德/.test(row1.title || ''), row1 && { cls: row1.className, title: row1.title, label: textOf(row1.querySelector('.wd-rd-label')), src: textOf(row1.querySelector('.wd-rd-src')) })
+  check('素材链接仍显示非空内容（标题 + 来源两段）', !!textOf(row1) && textOf(row1).includes('访谈笔记') && textOf(row1).includes('访谈闵福德'), row1 && textOf(row1))
   check('中栏没有批量勾选、旧卡片操作按钮和旧 AI 工具条',
     mid.querySelectorAll('input[type=checkbox]').length === 0 && !mid.querySelector('.wd-batchbar') &&
     !mid.querySelector('.wd-bcard-acts') && !mid.querySelector('.wd-board-ai') && !mid.querySelector('.wd-board-insight'))
@@ -613,12 +616,22 @@ function selectChapter(key) {
   rebuild(); await sleep(20)
 }
 
-/* ── 1b) 行内笔记链接：点击在右栏打开；从右栏移出只删链接不删笔记 ── */
+/* ── 1b) 行内素材链接：点击就地弹只读预览浮层（右栏列表不动），「打开详情」才进右栏详情；从右栏移出只删链接不删笔记 ── */
 {
   const row = planNote('n1')
+  const notesBefore = JSON.stringify(S.data.notes)
   fire(row, 'click', { target: row })
+  await sleep(60)
+  const pop = doc.body.querySelector('.wd-ref-peek')
+  check('单击规划稿素材链接：就地弹只读预览浮层，右栏素材列表与详情都不变',
+    !!pop && pop.dataset.refPeekKind === 'note' && !S.ui.libDetail && !libRegion().querySelector('.wd-org-pool.detail') &&
+    textOf(pop).includes('霍克思是闵福德唯一的老师') && JSON.stringify(S.data.notes) === notesBefore,
+    { pop: !!pop, detail: S.ui.libDetail })
+  const openBtn = pop && pop.querySelector('[data-ref-peek-detail]')
+  if (openBtn) fire(openBtn, 'click', { target: openBtn })
   await sleep(80); rebuild(); await sleep(20)
-  check('单击笔记链接在右栏打开这条笔记详情', !!S.ui.libDetail && S.ui.libDetail.kind === 'note' && S.ui.libDetail.id === 'n1' && !!libRegion().querySelector('.wd-org-pool.detail .wd-lib-detail'), S.ui.libDetail)
+  check('浮层「打开详情」在右栏打开这条笔记详情',
+    !doc.body.querySelector('.wd-ref-peek') && !!S.ui.libDetail && S.ui.libDetail.kind === 'note' && S.ui.libDetail.id === 'n1' && !!libRegion().querySelector('.wd-org-pool.detail .wd-lib-detail'), S.ui.libDetail)
   S.ui.libDetail = null
   rebuild(); await sleep(20)
 
@@ -657,7 +670,7 @@ function selectChapter(key) {
   check('旧 plan 文本迁移进规划稿显示', textOf(planSection('c1').querySelector('.wd-plan-rich-host')).includes('总述：先说明研究背景。') &&
     textOf(planSection('c1a').querySelector('.wd-plan-rich-host')).includes('子节规划：先列文献。'))
   check('笔记链接挂在各自小节下', JSON.stringify(planNotesIn('c1')) === JSON.stringify(['n1', 'n4']) && JSON.stringify(planNotesIn('c1a')) === JSON.stringify(['n2']), { c1: planNotesIn('c1'), c1a: planNotesIn('c1a') })
-  check('中栏笔记总数含下级（只显示在底栏，标题旁不再重复）', textOf(middleEl().querySelector('.wd-plan-foot .wd-plan-foot-note')) === '3 条笔记' && !middleEl().querySelector('.wd-mat-count'), textOf(middleEl().querySelector('.wd-plan-foot')))
+  check('中栏素材总数含下级（只显示在底栏，标题旁不再重复）', textOf(middleEl().querySelector('.wd-plan-foot .wd-plan-foot-note')) === '3 条素材' && !middleEl().querySelector('.wd-mat-count'), textOf(middleEl().querySelector('.wd-plan-foot')))
   check('写作设定入口移除：顶栏无设置按钮、每节下无折叠设定，旧数据里的写作要求 / 目标字数只读保留',
     !middleEl().querySelector('.wd-plan-setting-btn') && !middleEl().querySelector('.wd-plan-meta') &&
     !textOf(middleEl()).includes('写作设定') && chapterNode('c1').requirement === '重点说明合译研究空白' && chapterNode('c1').targetWords === 3000)
@@ -2671,14 +2684,16 @@ function selectChapter(key) {
   const c1AfterAnno = chapterNode('c1')
   const annoRefNode = planSection('c1').querySelector('.wd-plan-rich-host .wd-rd-anno')
   const annoDocJson = JSON.stringify(c1AfterAnno.planDoc || {})
-  check('批次 12 批注拖入大纲 = 插入带文献出处的批注引用链接（anno_ref，记 noteId=批注笔记 + annotationId + 显示「“摘要内容”（文献引用）」）',
+  check('批次 12 批注拖入大纲 = 插入批注引用块（anno_ref，记 noteId=批注笔记 + annotationId + 摘录首句 + 文献短名 · 页码）',
     !!annoRefNode && annoRefNode.getAttribute('data-anno-key') === 'ITEM1' && annoRefNode.getAttribute('data-anno-locator') === '12'
       && /"type":"anno_ref"/.test(annoDocJson) && /"noteId":"bb1"/.test(annoDocJson) && /"annotationId":"ANN_B2"/.test(annoDocJson)
       && !String(c1AfterAnno.plan || '').includes('同一页的第二条高亮')
-      && textOf(annoRefNode).includes('“同一页的第二条高亮：闵福德在序言里回忆。”') && textOf(annoRefNode).includes('（') && textOf(annoRefNode).includes('闵福德'),
+      && !!annoRefNode.querySelector('.wd-rd-ic')
+      && textOf(annoRefNode.querySelector('.wd-rd-label')) === '“同一页的第二条高亮：闵福德在序言里回忆。”'
+      && !!annoRefNode.querySelector('.wd-rd-src') && textOf(annoRefNode.querySelector('.wd-rd-src')).includes('访谈闵福德'),
     { node: annoRefNode && textOf(annoRefNode), attrs: annoRefNode && { key: annoRefNode.getAttribute('data-anno-key'), loc: annoRefNode.getAttribute('data-anno-locator'), aid: annoRefNode.getAttribute('data-anno-annotation-id') } })
 
-  // 旧版 anno_ref 只存了引用出处：重绘时自动刷新为「“内容”（引用）」
+  // 旧版 anno_ref 只存了引用出处：重绘时自动刷新为「摘录首句 + 来源」引用块
   {
     const oldDoc = JSON.parse(JSON.stringify(c1AfterAnno.planDoc))
     const strip = nodes => { for (const n of Array.isArray(nodes) ? nodes : []) { if (n && n.type === 'anno_ref') n.attrs.label = '(闵福德, 2017, p. 12)'; if (n && Array.isArray(n.content)) strip(n.content) } }
@@ -2686,18 +2701,29 @@ function selectChapter(key) {
     c1AfterAnno.planDoc = oldDoc
     rebuild(); await sleep(20)
     const refreshedAnno = planSection('c1').querySelector('.wd-plan-rich-host .wd-rd-anno')
-    check('旧版 anno_ref 标签自动刷新为「“批注内容”（文献引用）」',
-      !!refreshedAnno && textOf(refreshedAnno).startsWith('“同一页的第二条高亮：闵福德在序言里回忆。”') && textOf(refreshedAnno).includes('（闵福德') && !textOf(refreshedAnno).startsWith('('),
+    check('旧版 anno_ref 标签自动刷新为「摘录首句 + 文献短名 · 页码」引用块',
+      !!refreshedAnno && !!refreshedAnno.querySelector('.wd-rd-ic')
+        && textOf(refreshedAnno.querySelector('.wd-rd-label')) === '“同一页的第二条高亮：闵福德在序言里回忆。”'
+        && !!refreshedAnno.querySelector('.wd-rd-src') && textOf(refreshedAnno.querySelector('.wd-rd-src')).includes('访谈闵福德')
+        && !textOf(refreshedAnno).startsWith('('),
       refreshedAnno && textOf(refreshedAnno))
   }
 
-  // 批次 12 修正：② 大纲中点击批注引用链接 → 停留在 ② 大纲，右栏打开所属批注笔记并定位到这条批注
+  // 批次 12 修正：② 大纲中点击批注引用块 → 先就地只读预览；「打开详情」才切右栏「文献批注」并定位到这条批注
   {
     const annoLink = planSection('c1').querySelector('.wd-plan-rich-host .wd-rd-anno')
     fire(annoLink, 'click', { target: annoLink })
+    await sleep(60)
+    const annoPop = doc.body.querySelector('.wd-ref-peek')
+    check('② 大纲中点击批注引用块：先就地弹只读预览浮层（右上仍停在列表、不离开大纲，也不写详情态）',
+      !!annoPop && annoPop.dataset.refPeekKind === 'annotation' && textOf(annoPop).includes('同一页的第二条高亮')
+        && textOf(annoPop).includes('打开详情') && !S.ui.libDetail && S.ui.mode === 'library' && S.ui.noteView === 'board',
+      { pop: !!annoPop, detail: S.ui.libDetail, text: annoPop && textOf(annoPop).slice(0, 120) })
+    const annoOpen = annoPop && annoPop.querySelector('[data-ref-peek-detail]')
+    if (annoOpen) fire(annoOpen, 'click', { target: annoOpen })
     await sleep(120); rebuild(); await sleep(20)
     const boardDetail = libRegion().querySelector('.wd-org-pool[data-board-pool-kind="annos"]')
-    check('② 大纲中点击批注引用链接：停留在大纲视图、右栏切到文献批注并锚定 ANN_B2（不跳 ① 素材）',
+    check('浮层「打开详情」：停留在大纲视图、右栏切到文献批注并锚定 ANN_B2（不跳 ① 素材）',
       S.ui.mode === 'library' && S.ui.noteView === 'board' && S.ui.libTab === 'notes'
         && !S.ui.libDetail && S.ui.boardPoolKind === 'annos' && S.transient.matRefKey === 'ITEM1'
         && !!boardDetail && textOf(boardDetail).includes('同一页的第二条高亮') && S.transient.annoAnchor === 'ANN_B2'
@@ -2717,6 +2743,10 @@ function selectChapter(key) {
         && /"annotationId":"ANN_B2"/.test(JSON.stringify(c1AfterAnno.planDoc || {})),
       { attrs: legacyAnno && { id: legacyAnno.getAttribute('data-anno-id'), aid: legacyAnno.getAttribute('data-anno-annotation-id') }, doc: JSON.stringify(c1AfterAnno.planDoc || {}).slice(0, 220) })
     if (legacyAnno) fire(legacyAnno, 'click', { target: legacyAnno })
+    await sleep(60)
+    const legacyPop = doc.body.querySelector('.wd-ref-peek')
+    const legacyOpen = legacyPop && legacyPop.querySelector('[data-ref-peek-detail]')
+    if (legacyOpen) fire(legacyOpen, 'click', { target: legacyOpen })
     await sleep(120); rebuild(); await sleep(20)
     const legacyDetail = libRegion().querySelector('.wd-org-pool[data-board-pool-kind="annos"]')
     check('旧版 anno_ref 点击后切到文献批注并锚定原条目',

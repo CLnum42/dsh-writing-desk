@@ -42,14 +42,18 @@ function boardPlanNoteAttrs(noteId, prevAttrs) {
   if (!n) {
     return {
       noteId,
-      label: clipNoteText((prevAttrs && prevAttrs.label) || tr('board.noteDeleted'), NOTE_LINK_LABEL_MAX),
+      label: clipNoteText((prevAttrs && prevAttrs.label) || tr('board.noteDeleted'), NOTE_LINK_TITLE_MAX),
       source: String((prevAttrs && prevAttrs.source) || '').slice(0, 160),
     }
   }
+  // 标题与右栏卡片主行同一口径（用户标题 > 对话提问首句 > 开头小标题 > 正文首句），只留短标题；
+  // 来源（文献短名 · 页码 / 文件名 · 段号）单独存 source，两者在引用块里分列显示。
+  const title = String(noteCardLead(n, NOTE_LINK_TITLE_MAX) || '').trim() || tr('outline.untitledNote')
+  const src = String(boardSourceLabel(n) || '').trim()
   return {
     noteId,
-    label: noteLinkLabel(n) || tr('outline.untitledNote'),
-    source: (boardSourceLabel(n)) || '',
+    label: title,
+    source: src && src !== title ? src.slice(0, 160) : '',
   }
 }
 
@@ -62,18 +66,14 @@ function boardPlanChatAttrs(chatId, prevAttrs) {
 }
 
 /** 批次 12：批注引用节点属性——显示文献引文/出处（不是摘录正文），点击打开右栏批注卡片。 */
-/** 批注引用链接的显示文案：`“批注内容”（文献引用）`（批次 12 修正：正文摘录在前，文献出处放括号里）。 */
+/** 批注引用链接的显示文案：只留摘录首句（≤40 字，套引号）；文献短名 · 页码另存 source，不在标题里堆 APA 引用。 */
 function boardPlanAnnoLabel(n, cite, fallback) {
   let quote = ''
-  try { quote = annotationQuoteText(n)} catch { quote = '' }
+  try { quote = annotationQuoteText(n) } catch { quote = '' }
   quote = String(quote || '').replace(/\s+/g, ' ').trim()
-  if (quote.length > 80) quote = quote.slice(0, 80) + '…'
-  const rawCite = String((cite && cite.preview) || fallback || '').trim()
-  // 引用预览 APA 自带括号（(作者, 年, p. N)）；去掉外层括号后统一套一层中文括号，避免双层括号
-  const bareCite = rawCite.replace(/^[（(]\s*([\s\S]*?)\s*[）)]$/, '$1').trim()
-  let label = quote ? `“${quote}”` : ''
-  if (bareCite) label += tr('board.citeParenSuffix', { cite: bareCite })
-  return (label || tr('lib.material.annotations')).slice(0, 300)
+  if (!quote) return tr('lib.material.annotations')
+  const lead = noteFirstSentence(quote, NOTE_LINK_TITLE_MAX) || clipNoteText(quote, NOTE_LINK_TITLE_MAX)
+  return `“${lead}”`
 }
 
 function boardPlanAnnoAttrs(annoId, prevAttrs) {
@@ -87,16 +87,17 @@ function boardPlanAnnoAttrs(annoId, prevAttrs) {
   if (!n || (n.kind !== 'zotero-annotation')) {
     const noteId = String(p.noteId || (n && n.id) || lookupId)
     const annotationId = String(p.annotationId || (isCard ? n.id : '') || '')
-    const out = { noteId, label: String(p.label || tr('board.annotationDeleted')).slice(0, 300), key: String(p.key || ''), locator: String(p.locator || '') }
+    const out = { noteId, label: String(p.label || tr('board.annotationDeleted')).slice(0, 300), key: String(p.key || ''), locator: String(p.locator || ''), source: String(p.source || '').slice(0, 160) }
     if (annotationId) out.annotationId = annotationId
     return out
   }
   const cite = annotationCitationFor(n)
   const fallback = annoSourceHeading(n)
   const label = boardPlanAnnoLabel(n, cite, fallback)
+  const src = String(boardSourceLabel(n) || fallback || '').trim()
   const noteId = isCard ? String(n.bookId || p.noteId || '') : String(n.id)
   const annotationId = isCard ? String(n.id) : (legacyOnly ? '' : '')
-  const out = { noteId, label, key: String((cite && cite.key) || ''), locator: String((cite && cite.locator) || '') }
+  const out = { noteId, label, key: String((cite && cite.key) || ''), locator: String((cite && cite.locator) || ''), source: src && src !== label ? src.slice(0, 160) : '' }
   if (annotationId) out.annotationId = annotationId
   return out
 }
@@ -366,16 +367,19 @@ function boardPlanBuildChrome(hit, sections) {
     primaryBtn,
   )
   const wordEl = h('span', { class: 'wd-draft-words' }, writingCountText('boardWords', { n: 0 }))
-  const noteEl = h('span', { class: 'wd-plan-foot-note' }, tr('board.notes', { n: 0 }))
+  const noteEl = h('span', { class: 'wd-plan-foot-note' }, tr('board.planMaterials', { n: 0 }))
+  const sepEl = h('span', { class: 'wd-plan-foot-sep', 'aria-hidden': 'true' }, '·')
+  wordEl.title = tr('board.planWordsHint')
+  noteEl.title = tr('board.planMaterialsHint')
   const foot = h('div', { class: 'wd-editor-foot wd-plan-foot' },
     wordEl,
-    h('span', { class: 'wd-plan-foot-sep', 'aria-hidden': 'true' }, '·'),
+    sepEl,
     noteEl,
     h('span', { class: 'grow' }),
   )
   const chrome = {
     el: null, rootId: hit.node.id, sections: sections || [],
-    wordEl, noteEl, historyBar, toolbarPaint,
+    wordEl, noteEl, sepEl, historyBar, toolbarPaint,
   }
   const top = h('div', { class: 'wd-plan-chrome' }, topbar)
   chrome.el = top
@@ -399,8 +403,13 @@ function boardPlanPaintChrome() {
       words += (richDocWordCount(docObj))
       for (const id of boardPlanRefIdsFromDoc(docObj)) { if (!seenNotes.has(id)) { seenNotes.add(id); notes++ } }
     }
-    if (chrome.wordEl) chrome.wordEl.textContent = writingCountText('boardWords', { n: words })
-    if (chrome.noteEl) chrome.noteEl.textContent = tr('board.notes', { n: notes })
+    if (chrome.wordEl) chrome.wordEl.textContent = words > 0 ? writingCountText('boardWords', { n: words }) : tr('board.planEmptyShort')
+    if (chrome.noteEl) {
+      chrome.noteEl.textContent = tr('board.planMaterials', { n: notes })
+      // 没有引用素材时连分隔点一起隐藏，底栏只留字数或「尚无规划」
+      if (chrome.noteEl.style) chrome.noteEl.style.display = notes > 0 ? '' : 'none'
+    }
+    if (chrome.sepEl && chrome.sepEl.style) chrome.sepEl.style.display = notes > 0 ? '' : 'none'
   } catch { /* ignore */ }
 }
 
