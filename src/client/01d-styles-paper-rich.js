@@ -153,6 +153,15 @@ h3.wd-body-h { font-size: 1.06em; margin-top: var(--wd-s-3); margin-bottom: var(
 .wd-tree .wd-node-words { flex: none; margin: 0; font-size: var(--wd-fs-micro); color: var(--wd-text3); white-space: nowrap; }
 .wd-tree .wd-node-more { width: 20px; height: 20px; border-radius: var(--wd-r-xs); }
 .wd-tree .wd-node-more:hover { background: var(--wd-hover-strong); }
+/* 目录行内摘要（②③④ 同一套）：素材数 + 规划字数 + 正文状态点，弱色小字常驻行右侧；行保持单行，就地改名时让位给输入框 */
+.wd-tree .wd-node-summary { flex: none; display: inline-flex; align-items: center; gap: var(--wd-s-1); margin-left: var(--wd-s-1); font-size: var(--wd-fs-micro); line-height: 1; color: var(--wd-text3); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.wd-tree .wd-node-row.active .wd-node-summary { color: var(--wd-text2); }
+.wd-tree .wd-node-summary .wd-node-meta-item { flex: none; white-space: nowrap; }
+.wd-tree .wd-node-body-dot { flex: none; display: inline-block; width: 6px; height: 6px; border-radius: 50%; box-sizing: border-box; }
+.wd-tree .wd-node-body-dot.has-body { background: var(--wd-accent); }
+.wd-tree .wd-node-body-dot.no-body { box-shadow: inset 0 0 0 1px var(--wd-state-empty); }
+.wd-tree .wd-node-row:not([data-editing="1"]) { flex-wrap: nowrap; }
+.wd-tree .wd-node-row[data-editing="1"] .wd-node-summary { display: none; }
 .wd-tree .wd-node-meta { width: calc(100% - 52px); margin: calc(-1 * var(--wd-s-1)) 0 var(--wd-s-1) var(--wd-s-12); font-size: var(--wd-fs-micro); color: var(--wd-text3); }
 .wd-tree .wd-node-row.active .wd-node-meta { color: var(--wd-text2); }
 .wd-node-edit {
@@ -3041,9 +3050,15 @@ html[lang="en"] .wd-modal textarea { font-family: -apple-system, BlinkMacSystemF
 /* 目录左栏（③ 章节目录 / ② 大纲目录 / ④ 全稿目录共用）：顶部进度卡留出呼吸空间；
  * 目录树给一条常显、看得见也点得着的滚动条——11px 槽 + 7px 拇指，默认 55% 文字灰，
  * 鼠标进左栏加深到 68%，直接悬停拇指 85%；scrollbar-gutter 稳定保留槽宽，出现 / 消失不抖字。 */
-.wd-outline-progress { margin: 0 var(--wd-s-3) var(--wd-s-3); padding: var(--wd-s-2) var(--wd-s-3); border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-sm); background: var(--wd-panel); gap: var(--wd-s-2); }
+.wd-outline-progress { flex-direction: column; align-items: stretch; margin: 0 var(--wd-s-3) var(--wd-s-3); padding: var(--wd-s-2) var(--wd-s-3); border: 1px solid var(--wd-border-soft); border-radius: var(--wd-r-sm); background: var(--wd-panel); gap: var(--wd-s-2); }
+.wd-outline-progress-line { display: flex; align-items: baseline; justify-content: space-between; gap: var(--wd-s-2); min-width: 0; }
 .wd-outline-progress-text { flex: 0 0 auto; font-size: var(--wd-fs-pane); color: var(--wd-text2); }
-.wd-outline-progress b { font-size: var(--wd-fs-micro); color: var(--wd-text2); }
+.wd-outline-progress b { flex: none; font-size: var(--wd-fs-micro); color: var(--wd-text2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* 进度条两段叠加：规划浅色底段 + 正文深色段（左起对齐，深色盖在浅色上） */
+.wd-outline-progress-bar { position: relative; }
+.wd-outline-progress-bar i { position: absolute; left: 0; top: 0; }
+.wd-outline-progress-bar i.is-plan { background: var(--wd-accent); opacity: .26; }
+.wd-outline-progress-bar i.is-body { background: var(--wd-accent); opacity: .82; }
 .wd-outline .wd-tree, .wd-org-outline .wd-tree { padding: var(--wd-s-1) var(--wd-s-2) var(--wd-s-4); overflow-y: auto; scrollbar-gutter: stable; scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--wd-text3) 55%, transparent) transparent; }
 .wd-outline .wd-tree::-webkit-scrollbar, .wd-org-outline .wd-tree::-webkit-scrollbar { width: 11px; }
 .wd-outline .wd-tree::-webkit-scrollbar-track, .wd-org-outline .wd-tree::-webkit-scrollbar-track { background: transparent; }

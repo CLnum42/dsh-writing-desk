@@ -435,7 +435,10 @@ function selectChapter(key) {
 
   const rows = libRegion().querySelectorAll('.wd-org-ch')
   check('左栏：只有两章，不再有「未归类」行', rows.length === 2 && rows.map(r => r.getAttribute('data-chapter-id')).join(',') === 'c1,c2', rows.map(r => r.getAttribute('data-chapter-id')))
-  check('左栏章节行只显示标题，不再显示笔记数', rows.every(r => !/笔记|\d+\s*$/.test(textOf(r)) && !r.querySelector('.wd-mat-count') && !r.querySelector('.wd-node-meta')), rows.map(textOf))
+  check('阶段三 左栏章节行带行内摘要：素材数（>0 才显示）+ 规划字数 + 正文状态点，替代旧的笔记数徽标',
+    rows.every(r => !!r.querySelector('.wd-node-summary') && !!r.querySelector('.wd-node-body-dot') && !r.querySelector('.wd-mat-count') && !r.querySelector('.wd-node-meta'))
+      && rows.every(r => /素材 \d+/.test(textOf(r.querySelector('.wd-node-summary')))),
+    rows.map(r => textOf(r.querySelector('.wd-node-summary') || { textContent: '' })))
   check('左栏当前章高亮', rows[0].classList.contains('active') && !rows[1].classList.contains('active'))
 
   const mid = middleEl()
@@ -882,7 +885,9 @@ function selectChapter(key) {
 /* ── 7) 顶部「＋ 章节」菜单新建章节；新章节的规划稿初始为空 ── */
 {
   const headAdd = libRegion().querySelector('.wd-org-head .wd-btn')
-  check('新建入口收在左栏顶部「＋ 章节」，底部不再有新建按钮', !!headAdd && textOf(headAdd).includes('章节') && !libRegion().querySelector('.wd-org-newrow') && !libRegion().querySelector('.wd-board-addcol'))
+  check('阶段三 新建入口双通道：左栏顶部「＋ 章节」菜单保留作快捷入口，底部新增显性「＋ 添加章节」按钮（无旧 wd-org-newrow 行）',
+    !!headAdd && textOf(headAdd).includes('章节') && !!libRegion().querySelector('.wd-org-foot .wd-board-addcol')
+      && textOf(libRegion().querySelector('.wd-org-foot .wd-board-addcol')).includes('添加章节') && !libRegion().querySelector('.wd-org-newrow'))
   fire(headAdd, 'click', { target: headAdd, currentTarget: headAdd })
   const item = doc.body.querySelectorAll('.wd-menu-item').find(x => textOf(x).includes('在末尾新建一级章'))
   check('顶部章节菜单有「在末尾新建一级章」', !!item, doc.body.querySelectorAll('.wd-menu-item').map(textOf))
@@ -1203,7 +1208,8 @@ function selectChapter(key) {
   S.data.outline = []
   rebuild()
   check('没有大纲时中栏显示提示与「去编辑大纲」', !!libRegion().querySelector('.wd-org-board.gate') && !!findByText(libRegion(), '.wd-org-gate .wd-btn', '去编辑提纲') && textOf(libRegion().querySelector('.wd-org-gate')).includes('先在提纲里搭出章节'))
-  check('没有大纲时左栏没有章节行，也没有「新建章节」（只引导去大纲里搭）', libRegion().querySelectorAll('.wd-org-ch').length === 0 && !libRegion().querySelector('.wd-org-foot'))
+  check('没有大纲时左栏没有章节行，但保留底部显性「＋ 添加章节」入口可新建', libRegion().querySelectorAll('.wd-org-ch').length === 0
+    && !!libRegion().querySelector('.wd-org-foot .wd-board-addcol') && !libRegion().querySelector('.wd-org-foot .wd-board-addcol').disabled)
   check('没有大纲时右栏仍列出全部笔记', poolRows().length === 4, poolRows())
   check('没有大纲时右栏行不可拖动（没有投放目标）', poolRow('n3').getAttribute('draggable') === null && !poolRow('n3').querySelector('.wd-rp-action'))
   // 复现：用户此前收起过左栏时，旧开关 noteNavOpen / refNavOpen 为 false；「去编辑大纲」必须真正把左栏展开
@@ -2133,7 +2139,15 @@ function selectChapter(key) {
   check('菜单「新建同级章节」在选中节点后新建同级（标题按层级）', kids.length === 2 && kids[1].title === '新小节' && S.ui.selectedChapterId === kids[1].id, { kids: kids.map(c => c.title), sel: S.ui.selectedChapterId })
   rebuild()
   check('新建的节点出现在左栏并带编号', !!outlineRow(kids[1].id) && textOf(outlineRow(kids[1].id)).includes('1.1.2'), textOf(outlineRow(kids[1].id) || { textContent: '' }))
-  check('底部没有新建 / 排序按钮，也不再有键盘图例（图例已收进快捷键一览）', !libRegion().querySelector('.wd-org-newrow') && !libRegion().querySelector('.wd-board-addcol') && !libRegion().querySelector('.wd-org-outline .wd-outline-legend') && !libRegion().querySelector('.wd-org-outline .wd-outline-foot'))
+  check('阶段三 底部只有显性「＋ 添加章节」按钮：无旧并排新建行 / 排序按钮 / 键盘图例；点开菜单含同级 / 子级 / 导入大纲',
+    !libRegion().querySelector('.wd-org-newrow') && !libRegion().querySelector('.wd-org-outline .wd-outline-legend')
+      && !!libRegion().querySelector('.wd-org-outline .wd-outline-foot .wd-board-addcol') && (() => {
+        const footBtn = libRegion().querySelector('.wd-org-outline .wd-outline-foot .wd-board-addcol')
+        fire(footBtn, 'click', { target: footBtn, currentTarget: footBtn })
+        const texts = doc.body.querySelectorAll('.wd-menu-item').map(textOf)
+        doc.body.querySelectorAll('.wd-menu').forEach(m => m.remove())
+        return texts.some(x => x.includes('新建同级章节')) && texts.some(x => x.includes('新建子章节')) && texts.some(x => x.includes('导入提纲'))
+      })())
 
   // 还原，避免影响后续（这里是最后一节，仍保持干净）
   S.data.outline = JSON.parse(JSON.stringify(outline))
@@ -3217,11 +3231,21 @@ function selectChapter(key) {
   rebuild(); await sleep(20)
   const progText = libRegion().querySelector('.wd-outline-progress-text')
   const progEl = libRegion().querySelector('.wd-outline-progress')
-  check('取消目标字数后，大纲顶部字数提示显示「已写 N 字」与有正文节数，不再出现目标字数或百分比',
+  check('阶段三 进度卡两段化：保留「已写 N 字」，节数读作「规划 x/total 节 · 正文 y/total 节」，进度条有规划 / 正文两段，不出现目标字数或百分比',
     !!progText && /^已写 \d+ 字$/.test(textOf(progText)) && !!libRegion().querySelector('.wd-outline-progress-bar')
-      && !!progEl && /^\d+\/\d+ 节$/.test(textOf(progEl.querySelector('b')))
+      && !!progEl && /^规划 \d+\/\d+ 节 · 正文 \d+\/\d+ 节$/.test(textOf(progEl.querySelector('b')))
+      && !!progEl.querySelector('.wd-outline-progress-bar i.is-plan') && !!progEl.querySelector('.wd-outline-progress-bar i.is-body')
       && !textOf(progEl).includes('3000') && !textOf(progEl).includes('%'),
     progEl && textOf(progEl))
+  {
+    const rows22 = libRegion().querySelectorAll('.wd-org-ch')
+    const findN22 = (arr, id) => { for (const n of arr || []) { if (n.id === id) return n; const hit = findN22(n.children, id); if (hit) return hit } return null }
+    const planRows22 = rows22.filter(r => /规划 \d+ 字/.test(textOf(r.querySelector('.wd-node-summary') || { textContent: '' })))
+    check('阶段三 目录行的规划字数与正文状态点跟章节数据一致（两章有规划、每行状态点按有无正文着色）',
+      rows22.length === 3 && planRows22.length === 2
+        && rows22.every(r => { const n = findN22(S.data.outline, r.getAttribute('data-chapter-id')); const dot = r.querySelector('.wd-node-body-dot'); return !!n && !!dot && dot.classList.contains(String(n.draft || '').trim() ? 'has-body' : 'no-body') }),
+      rows22.map(r => textOf(r.querySelector('.wd-node-summary') || { textContent: '' })))
+  }
   chapterNode('c1').targetWords = 0
   rebuild(); await sleep(20)
   check('取消目标字数后目录字数提示仍保留（不依赖 targetWords）',

@@ -164,7 +164,28 @@
     function chapterWords(node) {
       return cachedChapterDraft(S.cache.wordCountCache, node, 'words', countWords, 0)
     }
-    function clearWordCountCache() { S.cache.wordCountCache.clear(); S.cache.draftHashCache.clear() }
+    function clearWordCountCache() { S.cache.wordCountCache.clear(); S.cache.draftHashCache.clear(); if (S.cache.planStatCache) S.cache.planStatCache.clear() }
+
+    /* 章节规划摘要（目录行 / 进度卡共用）：字数与是否有规划。
+     * 缓存带作用域键（项目 id + 章节 id + outlineRevision），内容签名（planDoc 引用 / 旧 plan 文本）变了当场重算；
+     * 结构变更 / 保存后走 clearWordCountCache() 统一失效；容量上限 600，避免大项目常驻膨胀。 */
+    function chapterPlanStat(node) {
+      const cache = S.cache.planStatCache
+      if (!node || typeof node !== 'object') return { words: 0, hasPlan: false }
+      const key = ((S.data.project && S.data.project.id) || '') + '::' + (node.id || '') + '::' + (S.data.outlineRevision || 0)
+      const doc = node.planDoc && typeof node.planDoc === 'object' && node.planDoc.type === 'doc' ? node.planDoc : null
+      const legacy = typeof node.plan === 'string' ? node.plan : ''
+      const hit = cache && cache.get(key)
+      if (hit && hit.doc === doc && hit.legacy === legacy) return hit.stat
+      let words = doc ? richDocWordCount(doc) : 0
+      if (!words && legacy) words = countWords(legacy)
+      const stat = { words, hasPlan: words > 0 }
+      if (cache) {
+        cache.set(key, { doc, legacy, stat })
+        if (cache.size > 600) { const first = cache.keys().next().value; cache.delete(first) }
+      }
+      return stat
+    }
 
     /* 正文指纹缓存：和字数缓存同策略；提交状态比较时不必对 50 万字每次都重算哈希。 */
     const EMPTY_DRAFT_HASH = draftFingerprint('')

@@ -394,10 +394,20 @@
           ? renderOutlineTree(S.data.outline, 0, null, { variant: 'organize' })
           : h('div', { class: 'wd-org-empty' }, tr('board.noSectionsYetClickSection')),
       )
+      const archived = projectIsArchived()
       return h('aside', { class: 'wd-org-outline', 'aria-label': tr('outline.contents'), style: { width: paneWidthPx('left') + 'px', flexBasis: paneWidthPx('left') + 'px' } },
         renderOutlineHead('organize'),
         renderOutlineProgress(),
         treeHost,
+        // 显性添加入口：② 左栏底部「＋ 添加章节」（同级 / 子级 / 导入大纲收在菜单里）；头部「＋ 章节」菜单仍保留作快捷入口
+        h('div', { class: 'wd-outline-foot wd-org-foot' },
+          h('button', {
+            class: 'wd-btn wd-board-addcol',
+            type: 'button',
+            disabled: archived,
+            title: archived ? tr('outline.projectIsArchivedReadOnly6') : tr('outline.newImportSections'),
+            onClick: e => openMenu(e.currentTarget, outlineAddMenuItems('organize'), 'left'),
+          }, ic('plus', 13), tr('outline.addSection'), ic('down', 11))),
       )
     }
 

@@ -351,6 +351,7 @@
         qjPlainCache: new WeakMap(),
         wordCountCache: new Map(),
         draftHashCache: new Map(),
+        planStatCache: new Map(),
       },
     }
 

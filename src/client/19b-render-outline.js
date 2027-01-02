@@ -295,6 +295,22 @@
           caret,
           num ? h('span', { class: 'wd-node-num', title: tr('outline.levelNumTip', { n: num.number, level: levelLabel(depth) }) }, num.number) : null,
           titleEl,
+          (() => {
+            // 行内摘要（②③④ 同一套）：素材数（>0 才出）、规划字数（有规划才出）、正文状态点（无 / 有正文）
+            const matN = Array.isArray(node.noteIds) ? node.noteIds.length : 0
+            const planStat = chapterPlanStat(node)
+            const hasBody = !!String(node.draft || '').trim()
+            const metaKids = []
+            if (matN > 0) metaKids.push(h('span', { class: 'wd-node-meta-item wd-node-meta-mat', title: tr('outline.rowMaterialsTip', { n: matN }) }, tr('outline.rowMaterials', { n: matN })))
+            if (planStat.words > 0) metaKids.push(h('span', { class: 'wd-node-meta-item wd-node-meta-plan', title: tr('outline.rowPlanWordsTip', { n: planStat.words }) }, tr('outline.rowPlanWords', { n: planStat.words })))
+            metaKids.push(h('span', {
+              class: 'wd-node-body-dot ' + (hasBody ? 'has-body' : 'no-body'),
+              title: hasBody ? tr('outline.rowBodyDone') : tr('outline.rowBodyNone'),
+              'aria-label': hasBody ? tr('outline.rowBodyDone') : tr('outline.rowBodyNone'),
+              role: 'img',
+            }))
+            return h('span', { class: 'wd-node-summary' }, ...metaKids)
+          })(),
           h('button', {
             class: 'wd-iconbtn wd-node-more',
             type: 'button',
@@ -319,10 +335,8 @@
         : emptyState({ icon: 'file', title: tr('outline.noSectionsYet'), hint: tr('outline.clickSectionTopRightAdd') })
     }
 
-    /** 大纲头部（三种视图同一套：标题 + 「＋ 章节」菜单（新建 / 导入都收在这里）+ 更多；收起走中栏两端的栏开关）。 */
-    function renderOutlineHead(variant = 'write') {
-      const isOrg = variant === 'organize'
-      const archived = projectIsArchived()
+    /** 新建 / 导入章节菜单项（头部「＋ 章节」与 ② 左栏底部「＋ 添加章节」共用）：同级 / 子级跟着当前选中章节。 */
+    function outlineAddMenuItems(variant = 'write') {
       const selId = S.ui.mode === 'library'
         ? (orgChapterId())
         : S.ui.selectedChapterId
@@ -337,6 +351,13 @@
       items.push({ icon: 'plus', label: hit ? tr('outline.newTopLevelSectionEnd') : tr('outline.newTopLevelSection'), onClick: () => addChapter(null) })
       items.push({ icon: 'upload', label: tr('outline.importOutlineMarkdown'), onClick: openImportOutlineModal })
       items.push({ icon: 'upload', label: tr('outline.importFullManuscriptWordMarkdown'), onClick: openImportManuscriptModal })
+      return items
+    }
+
+    /** 大纲头部（三种视图同一套：标题 + 「＋ 章节」菜单（新建 / 导入都收在这里）+ 更多；收起走中栏两端的栏开关）。 */
+    function renderOutlineHead(variant = 'write') {
+      const archived = projectIsArchived()
+      const items = outlineAddMenuItems(variant)
       const issues = clientIssues()
       return h('div', { class: 'wd-pane-head wd-org-head' },
         h('span', { class: 'wd-pane-title wd-outline-title wd-org-head-t' }, tr('outline.contents')),
@@ -370,18 +391,24 @@
       if (host && host.parentNode) host.parentNode.insertBefore(next, host.nextSibling)
     }
 
-    /** 目录顶部字数提示：只展示全稿实际写下的字数与有正文的节数（已取消逐章 / 全书目标字数设定）。 */
+    /** 目录顶部进度卡：两段进度（规划浅色 / 正文深色）+ 已写字数保留；节数读作「规划 x/total 节 · 正文 y/total 节」。 */
     function renderOutlineProgress() {
       const flat = flatten(S.data.outline || [])
       if (!flat.length) return null
       const totalW = flat.reduce((s, x) => s + chapterWords(x.node), 0)
+      const withPlan = flat.filter(x => chapterPlanStat(x.node).hasPlan).length
       const withBody = flat.filter(x => String(x.node && x.node.draft || '').trim()).length
-      const pct = Math.round(withBody / flat.length * 100)
-      const progTitle = writingCountText('manuscript', { n: totalW, total: flat.length, done: withBody })
+      const planPct = Math.round(withPlan / flat.length * 100)
+      const bodyPct = Math.round(withBody / flat.length * 100)
+      const counts = tr('outline.progressPlanBody', { plan: withPlan, body: withBody, total: flat.length })
+      const progTitle = writingCountText('manuscript', { n: totalW, total: flat.length, done: withBody }) + ' · ' + counts
       return h('div', { class: 'wd-outline-progress', title: progTitle, 'aria-label': progTitle },
-        h('span', { class: 'wd-outline-progress-text' }, writingCountText('written', { n: totalW })),
-        h('span', { class: 'wd-outline-progress-bar', 'aria-hidden': 'true' }, h('i', { style: { width: pct + '%' } })),
-        h('b', null, tr('outline.sections', { done: withBody, total: flat.length })))
+        h('div', { class: 'wd-outline-progress-line' },
+          h('span', { class: 'wd-outline-progress-text' }, writingCountText('written', { n: totalW })),
+          h('b', null, counts)),
+        h('span', { class: 'wd-outline-progress-bar', 'aria-hidden': 'true' },
+          h('i', { class: 'is-plan', style: { width: planPct + '%' } }),
+          h('i', { class: 'is-body', style: { width: bodyPct + '%' } })))
     }
 
     /** 选中的节点（写作页 = 当前章节；整理页 = 已显式点选的章节）。 */
