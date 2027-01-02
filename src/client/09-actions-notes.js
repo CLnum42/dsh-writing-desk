@@ -4,6 +4,8 @@
     const NOTE_LINK_LABEL_MAX = 100
     /** 对话链接文案上限：保持短标题（36 字），不随笔记链接一起变长。 */
     const CHAT_LINK_LABEL_MAX = 36
+    /** 无信息量的开头小标题：整条只是一个泛标签，正文内容在下一段，拿它当主行等于每行都叫「AI 笔记」。 */
+    const NOTE_LEAD_HEADING_NOISE_RE = /^(?:AI\s*)?(?:笔记|总结|摘要|要点|对话|摘录|概述|小结|一段话总结|一句话概述|note|notes|summary|summaries)$/i
 
     /** Mirrors the server-side check so legacy notes imported before the flag existed still get a warning. */
     function noteLooksTruncated(content) {
@@ -228,7 +230,7 @@
       }
       for (let i = 0; i < 4; i++) {
         const before = s
-        s = s.replace(/^#{1,6}\s*/, '').replace(/^AI\s*(?:总结|摘要|笔记)\s*[:：\-—·]?\s*/, '')
+        s = s.replace(/^#{1,6}\s*/, '').replace(/^AI\s*(?:总结|摘要|笔记|summary|note)\s*[:：\-—·]?\s*/i, '')
         if (s === before) break
       }
       s = s.replace(/^(?:一段话总结|一句话概述)\s*[:：]?\s*(?=\S)/, '')
@@ -382,7 +384,21 @@
       return m ? m.length : 0
     }
 
-    /** 卡片的「内容主行」：用户标题 > AI 对话提问首句 > AI 摘要 > 正文首句；自动生成的来源标题不再占主位。 */
+    /**
+     * 清单主行用的开头小标题：占位标签（`# AI 笔记`）与提示词标题（`# 用中文先以一句话概述…`）都不是内容，
+     * 复用 cleanNoteAutoLead 的提示词判据把它们挡掉；两者口径一致，避免清单与大纲各判一套。
+     */
+    function noteLeadHeadingForCard(n) {
+      const heading = noteLeadHeading(n)
+      if (!heading || NOTE_LEAD_HEADING_NOISE_RE.test(heading)) return ''
+      return cleanNoteAutoLead(heading)
+    }
+
+    /**
+     * 卡片的「内容主行」：用户标题 > AI 对话提问首句 > 正文开头小标题 > AI 摘要 > 正文首句；
+     * 自动生成的来源标题不再占主位。开头小标题一级与大纲 noteLinkLabel() 口径一致，
+     * 避免同一条笔记在大纲与素材清单里显示成两种标题。
+     */
     function noteCardLead(n, max = 90) {
       if (!n) return tr('lib.note.untitledNote')
       if (noteHasUserTitle(n)) return clipNoteText(n.title, max)
@@ -390,6 +406,8 @@
         const q = notePlainText(noteAiChatParts(n).q).replace(/\s+/g, ' ').trim()
         if (q) return noteFirstSentence(q, max)
       }
+      const heading = noteLeadHeadingForCard(n)
+      if (heading) return clipNoteText(heading, max)
       const ai = noteAiSummaryText(n)
       if (ai) return clipNoteText(ai, max)
       const plain = notePreviewPlain(n)
@@ -400,7 +418,7 @@
       return tr('lib.note.emptyNote')
     }
 
-    /** 卡片第二行正文预览：用户标题 / AI 摘要 / AI 对话提问做标题时给出正文开头，避免和主行重复。 */
+    /** 卡片第二行正文预览：用户标题 / 开头小标题 / AI 摘要 / AI 对话提问做标题时给出正文开头，避免和主行重复。 */
     function noteCardPreview(n, max = 110) {
       if (!n) return ''
       if (noteIsAiChat(n)) {
@@ -411,8 +429,11 @@
         const plain = notePreviewPlain(n)
         return plain ? clipNoteText(plain, max) : ''
       }
-      if (!noteHasUserTitle(n) && !noteAiSummaryText(n)) return ''
-      const plain = notePreviewPlain(n)
+      const heading = noteLeadHeadingForCard(n)
+      if (!noteHasUserTitle(n) && !heading && !noteAiSummaryText(n)) return ''
+      let plain = notePreviewPlain(n)
+      // 只有小标题本身做了主行时才剥掉它；用户标题 / AI 摘要做主行时，小标题留在预览里是有用的上下文
+      if (heading && !noteHasUserTitle(n) && plain.startsWith(heading)) plain = plain.slice(heading.length).replace(/^[\s:：·,，.。;；\-—]+/, '')
       return plain ? clipNoteText(plain, max) : ''
     }
 
@@ -456,99 +477,6 @@
       if (!label) return null
       if (label === noteCardLead(n, 90)) return null
       return h('div', { class: 'wd-note-srcline', title: noteSourceTitleOf(n) || label }, label)
-    }
-
-
-    /**
-     * 笔记清单搜索：本地先按标题 / 预览 / 标签即时筛选；防抖后向服务端按「全文」检索并回填命中 id。
-     * 列表摘要只带 120 字预览，长笔记里靠后的词本地搜不到，服务端结果命中后以它为准（其它类型 / 颜色筛选仍本地叠加）。
-     */
-    function scheduleNoteSearch(raw) {
-      const q = String(raw || '').trim().toLowerCase()
-      if (S.transient.noteSearchTimer) { clearTimeout(S.transient.noteSearchTimer); S.transient.noteSearchTimer = null }
-      if (!q || !S.data.project) { S.transient.noteSearchHits = null; return }
-      if (S.transient.noteSearchHits && S.transient.noteSearchHits.q !== q) S.transient.noteSearchHits = null
-      S.transient.noteSearchTimer = setTimeout(async () => {
-        S.transient.noteSearchTimer = null
-        const pid = S.data.project && S.data.project.id
-        if (!pid) return
-        const seq = ++S.transient.noteSearchSeq
-        try {
-          const r = await api(`/projects/${pid}/notes?summary=1&q=${encodeURIComponent(q)}`)
-          if (seq !== S.transient.noteSearchSeq || disposed) return
-          if (!S.data.project || S.data.project.id !== pid) return
-          if (S.ui.noteFilter.trim().toLowerCase() !== q) return
-          S.transient.noteSearchHits = { q, ids: (r && Array.isArray(r.notes) ? r.notes : []).map(n => n.id) }
-          // 只重画结果列表：② 不重建搜索框 / 详情，① 只重画中栏清单
-          if (S.ui.mode === 'library' && S.ui.noteView === 'board') boardPaintPool()
-          else if (S.transient.libListRefresh) S.transient.libListRefresh()
-        } catch { /* 网络失败时退回本地预览筛选 */ }
-      }, 220)
-    }
-
-    /** 离开项目 / 卸载时取消在途全文搜索。 */
-    function resetNoteSearch() {
-      if (S.transient.noteSearchTimer) { clearTimeout(S.transient.noteSearchTimer); S.transient.noteSearchTimer = null }
-      S.transient.noteSearchSeq++
-      if (S && S.transient) S.transient.noteSearchHits = null
-    }
-
-    /**
-     * 作废笔记全文缓存并让在途全文响应失效：
-     *   · 传 ids 数组时只作废这些条目（如批量改标签后整条替换）；否则清空全部（Zotero 同步 / 批注同步 / 导入 / 清缓存）。
-     *   · noteFullEpoch 递增后，作废前发出的请求即使晚回来也不会写回缓存或覆盖新摘要。
-     */
-    function invalidateNoteFullCache(ids) {
-      if (!S.cache.noteFull || typeof S.cache.noteFull !== 'object') S.cache.noteFull = {}
-      if (!S.cache.noteFullPending || typeof S.cache.noteFullPending.delete !== 'function') S.cache.noteFullPending = new Map()
-      if (!S.cache.noteFullFailed || typeof S.cache.noteFullFailed.delete !== 'function') S.cache.noteFullFailed = new Set()
-      if (Array.isArray(ids)) {
-        for (const id of ids) {
-          if (!id) continue
-          delete S.cache.noteFull[id]
-          try { S.cache.noteFullPending.delete(id) } catch { /* ignore */ }
-          try { S.cache.noteFullFailed.delete(id) } catch { /* ignore */ }
-        }
-      } else {
-        S.cache.noteFull = {}
-        try { S.cache.noteFullPending.clear() } catch { S.cache.noteFullPending = new Map() }
-        try { S.cache.noteFullFailed.clear() } catch { S.cache.noteFullFailed = new Set() }
-      }
-      S.cache.noteFullEpoch = (S.cache.noteFullEpoch || 0) + 1
-    }
-
-    /** Lazily fetch one note's full body (the project list only carries previews). */
-    async function ensureNoteFull(noteId) {
-      if (!S.data.project || !noteId) return null
-      const pid = S.data.project.id
-      const epoch = S.cache.noteFullEpoch || 0
-      const sameSnapshot = () => !disposed && !!(S.data.project && S.data.project.id === pid) && (S.cache.noteFullEpoch || 0) === epoch
-      const idx = S.data.notes.findIndex(n => n.id === noteId)
-      const cur = idx >= 0 ? S.data.notes[idx] : null
-      if (cur && cur.content !== undefined) return cur
-      if (S.cache.noteFull[noteId]) {
-        updateNoteSummary(noteId, S.cache.noteFull[noteId])
-        return idx >= 0 ? S.data.notes[idx] : S.cache.noteFull[noteId]
-      }
-      if (!S.cache.noteFullPending || typeof S.cache.noteFullPending.get !== 'function') S.cache.noteFullPending = new Map()
-      const pending = S.cache.noteFullPending.get(noteId)
-      if (pending) return pending
-      const req = api(`/projects/${pid}/notes/${noteId}`).then(r => {
-        if (!sameSnapshot()) return null
-        if (r && r.note) {
-          S.cache.noteFull[noteId] = r.note
-          updateNoteSummary(noteId, r.note)
-          return r.note
-        }
-        return null
-      }).catch(e => {
-        if (sameSnapshot()) toast(tr('lib.note.failedReadNoteFullText') + e.message, 'err')
-        return null
-      }).finally(() => {
-        try { if (S.cache.noteFullPending.get(noteId) === req) S.cache.noteFullPending.delete(noteId) } catch { /* ignore */ }
-      })
-      S.cache.noteFullPending.set(noteId, req)
-      return req
     }
 
     /**

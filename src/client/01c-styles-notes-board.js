@@ -529,6 +529,10 @@
 .wd-note-detail .wd-note-richbox .wd-rich-sep { flex: none; width: 1px; height: 13px; margin: 0 var(--wd-s-1); background: var(--wd-border); }
 .wd-note-detail .wd-note-richbox .wd-rich-editor { border: 1px solid var(--wd-border); border-top: 0; border-radius: 0 0 var(--wd-r-sm) var(--wd-r-sm); background: var(--wd-panel); padding: var(--wd-s-3) var(--wd-s-3) var(--wd-s-4); }
 .wd-note-detail .wd-note-richbox:focus-within .wd-rich-toolbar, .wd-note-detail .wd-note-richbox .wd-rich-editor:focus-within { border-color: var(--wd-accent); box-shadow: none; }
+/* 静态阅读时收起格式工具条：正文直接从标题接下去，不再被「来源 / 标题 / 标签 / 工具条」四层顶到折叠线以下。
+   点进正文（:focus-within）才展开，此时用户已明确进入编辑意图；收起时补回编辑器上边框与圆角，保持卡片完整。 */
+.wd-note-detail .wd-note-richbox:not(:focus-within) .wd-rich-toolbar { display: none; }
+.wd-note-detail .wd-note-richbox:not(:focus-within) .wd-rich-editor { border-top: 1px solid var(--wd-border); border-radius: var(--wd-r-sm); }
 .wd-note-detail .wd-rich-editor .wd-rich-pm { font-size: var(--wd-fs-title); line-height: 1.8; }
 .wd-note-detail .wd-rich-editor .wd-rich-pm h1 { font-size: 1.18em; }
 .wd-note-detail .wd-rich-editor .wd-rich-pm h2 { font-size: 1.1em; }

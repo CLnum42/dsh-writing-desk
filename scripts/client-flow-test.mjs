@@ -4645,10 +4645,20 @@ const listRows = () => host.querySelectorAll('.wd-listitem').map(r => r.getAttri
       client.noteCardLead(zoteroPromptNote, 90) === '本文基于《红楼梦》中英文平行语料库，对四个英译本作统计分析。'
         && client.noteCardLead({ ...zoteroPromptNote, content: '## 一句话概述\n\n该文用语料库工具比较两卷英译本。' }, 90) === '该文用语料库工具比较两卷英译本。',
       { lead: client.noteCardLead(zoteroPromptNote, 90) })
-    check('AI 笔记包装同样剥离；正常 Zotero 正文不受影响',
+    check('AI 笔记包装同样剥离；正文开头小标题升为清单主行（与大纲 noteLinkLabel 口径一致）',
       client.noteCardLead({ ...zoteroAiNote, content: 'AI 笔记\n\n`《同质化文学合译》由 Hong Diao 撰写。该研究比较两卷英译本。`' }, 90) === '《同质化文学合译》由 Hong Diao 撰写。'
-        && client.noteCardLead({ ...zoteroPromptNote, content: '# 研究问题\n本文讨论合译风格的差异。' }, 90) === '研究问题 本文讨论合译风格的差异。',
-      { lead: client.noteCardLead({ ...zoteroAiNote, content: 'AI 笔记\n\n`《同质化文学合译》由 Hong Diao 撰写。该研究比较两卷英译本。`' }, 90) })
+        && client.noteCardLead({ ...zoteroPromptNote, content: '# 研究问题\n本文讨论合译风格的差异。' }, 90) === '研究问题'
+        && client.noteCardPreview({ ...zoteroPromptNote, content: '# 研究问题\n本文讨论合译风格的差异。' }, 110) === '本文讨论合译风格的差异。',
+      { lead: client.noteCardLead({ ...zoteroPromptNote, content: '# 研究问题\n本文讨论合译风格的差异。' }, 90) })
+    check('占位式小标题（# AI 笔记 / # AI 总结 / # 一句话概述）不当主行：回落到正文首句，不让每行都叫「AI 笔记」',
+      client.noteCardLead({ ...zoteroPromptNote, content: '# AI 笔记\n\n`《同质化文学合译》由 Hong Diao 撰写。该研究比较两卷英译本。`' }, 90) === '《同质化文学合译》由 Hong Diao 撰写。'
+        && client.noteCardLead({ ...zoteroPromptNote, content: '# AI 总结\n\n本研究以语料库方法比较两个译本。' }, 90) === '本研究以语料库方法比较两个译本。'
+        && client.noteCardLead({ ...zoteroPromptNote, content: '# AI Summary\n\nThis study compares two translations.' }, 90) === 'This study compares two translations.',
+      { lead: client.noteCardLead({ ...zoteroPromptNote, content: '# AI 笔记\n\n`《同质化文学合译》由 Hong Diao 撰写。该研究比较两卷英译本。`' }, 90) })
+    check('用户标题仍优先于开头小标题；小标题做主行时预览剥掉重复的小标题原文',
+      client.noteCardLead({ ...zoteroPromptNote, title: '我自己起的标题', titleEdited: true, content: '# 研究问题\n本文讨论合译风格的差异。' }, 90) === '我自己起的标题'
+        && client.noteCardPreview({ ...zoteroPromptNote, title: '我自己起的标题', titleEdited: true, content: '# 研究问题\n本文讨论合译风格的差异。' }, 110) === '研究问题 本文讨论合译风格的差异。',
+      { lead: client.noteCardLead({ ...zoteroPromptNote, title: '我自己起的标题', titleEdited: true, content: '# 研究问题\n本文讨论合译风格的差异。' }, 90) })
   }
 
   const listSrc = readClientFile('19e-render-library.js')

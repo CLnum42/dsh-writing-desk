@@ -481,8 +481,9 @@ button.wd-card:focus-visible { outline: none; border-color: var(--wd-accent); bo
 .wd-note-flag.is-ai { padding: 0 var(--wd-s-1); border: 1px solid var(--wd-border); border-radius: var(--wd-r-xs); font-size: var(--wd-fs-micro); font-weight: 600; line-height: 15px; letter-spacing: .04em; color: var(--wd-text3); }
 .wd-note-when { flex: none; margin-left: auto; color: var(--wd-text3); font-variant-numeric: tabular-nums; }
 /* ① 笔记清单行：两层文字——主行（色点 + 单行标题 + 行尾非今天日期），副行（来源 / 单行预览 / 异常标记，没有就不出）。
-   整理「✓」与挂章节「＋」只悬停 / 聚焦时浮在右上角、盖住日期位置，不常驻占宽（日期淡出，动作原地出现）。 */
-.wd-li-note { position: relative; padding: var(--wd-s-2) var(--wd-s-3); }
+   整理「✓」与挂章节「＋」只悬停 / 聚焦时浮在右上角、盖住日期位置，不常驻占宽（日期淡出，动作原地出现）。
+   行内边距用 --wd-s-3：接上正文开头小标题后主行普遍只剩十几字，行距给足才不显得挤。 */
+.wd-li-note { position: relative; padding: var(--wd-s-3) var(--wd-s-3); }
 .wd-li-note .wd-li-head { align-items: center; gap: var(--wd-s-2); min-height: 22px; }
 .wd-li-note .wd-li-head .t { flex: 1; min-width: 0; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.45; }
 .wd-li-note .wd-li-head .wd-swatch { flex: none; }
@@ -498,10 +499,10 @@ button.wd-card:focus-visible { outline: none; border-color: var(--wd-accent); bo
 .wd-note-rowacts .wd-li-done, .wd-note-rowacts .wd-li-link { margin-top: 0; }
 /* 行内 hover 动作（标为已整理 / 挂到章节）放大到 26px 命中区，不再用 22px 小靶 */
 .wd-note-rowacts .wd-iconbtn { width: var(--wd-ctl-h-sm); height: var(--wd-ctl-h-sm); }
-/* ① 当前打开的笔记：浅蓝底 + 左侧 2px 强调条（标题转强调色），不再整圈 2px 描边；与多选勾选态（浅蓝底）同一套血色。 */
+/* ① 当前打开的笔记：浅蓝底 + 左侧 2px 强调条，不再整圈 2px 描边；与多选勾选态（浅蓝底）同一套血色。
+   标题保持正文色：强调只留给左侧色条，避免选中行同时出现「蓝底 + 蓝字 + 蓝条」三重强调。 */
 .wd-note-list-col .wd-listitem.wd-li-note.active, .wd-note-list-col .wd-listitem.wd-li-note.active.selected { background: var(--wd-sel-bg); box-shadow: none; }
 .wd-note-list-col .wd-listitem.wd-li-note.active::before { content: ''; position: absolute; left: 0; top: var(--wd-s-2); bottom: var(--wd-s-2); width: 2px; border-radius: 2px; background: var(--wd-accent); }
-.wd-note-list-col .wd-listitem.wd-li-note.active .wd-li-head .t { color: var(--wd-accent); }
 .wd-anno-promoted { margin-left: auto; display: inline-flex; align-items: center; gap: var(--wd-s-1); color: var(--wd-ok); }
 .wd-li-main { flex: 1; min-width: 0; cursor: pointer; }
 .wd-listitem.selected { background: var(--wd-accent-soft); border-color: var(--wd-accent-soft); }
