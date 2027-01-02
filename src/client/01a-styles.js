@@ -488,7 +488,9 @@ button.wd-card:focus-visible { outline: none; border-color: var(--wd-accent); bo
 .wd-li-note .wd-li-head .t { flex: 1; min-width: 0; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.45; }
 .wd-li-note .wd-li-head .wd-swatch { flex: none; }
 .wd-li-note .wd-note-when { transition: opacity var(--wd-dur) var(--wd-ease); }
-.wd-li-note:hover .wd-note-when, .wd-li-note:focus-within .wd-note-when { opacity: 0; }
+.wd-li-note:hover .wd-note-when, .wd-li-note:focus-within .wd-note-when { display: none; }
+/* 浮出的 ✓/＋ 占行右约 52px：悬停 / 聚焦时标题让出同宽，避免今天无日期或短日期行被按钮压住标题文字。 */
+.wd-li-note:hover .wd-li-head, .wd-li-note:focus-within .wd-li-head { padding-right: calc(var(--wd-ctl-h-sm) * 2 + var(--wd-s-1)); }
 .wd-li-note .wd-note-sub { display: flex; align-items: center; gap: var(--wd-s-2); min-width: 0; margin-top: var(--wd-s-1); font-size: var(--wd-fs-pane); line-height: 1.45; color: var(--wd-text3); white-space: nowrap; overflow: hidden; }
 .wd-note-sub .wd-note-source { flex: 0 1 auto; max-width: 60%; overflow: hidden; text-overflow: ellipsis; font-size: var(--wd-fs-micro); color: var(--wd-text3); }
 .wd-note-sub .wd-note-preview { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--wd-text2); }
