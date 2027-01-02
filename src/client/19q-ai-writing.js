@@ -310,7 +310,9 @@
       const task = S.transient.aiwTask
       const inPreview = !!(task && task.status)
       const action = writingAiAction(inPreview ? task.actionId : a.actionId)
-      const titleLabel = aiwTargetLabel(target)
+      const titleLabel = target.kind === 'plan'
+        ? ((findChapter(S.data.outline || [], target.targetId) || {}).node || {}).title || tr('lib.material.untitledSection')
+        : aiwTargetLabel(target)
       const title = h('div', { class: 'wd-aiw-titlewrap' },
         h('span', { class: 'wd-aiw-mark', 'aria-hidden': 'true' }, ic('spark', 14)),
         h('span', { class: 'wd-aiw-title' }, tr(target.kind === 'plan' ? 'planai.title' : 'lib.detail.aiWriting')),
@@ -325,11 +327,11 @@
         title,
         h('div', { class: 'wd-aiw-head-right' },
           modelSel,
-          h('button', { type: 'button', class: 'wd-iconbtn wd-aiw-close', 'aria-label': tr('aiw.closeAIWriting'), title: tr('lib.detail.closeEsc'), onClick: () => aiwClose() }, ic('close', 14)),
+          h('button', { type: 'button', class: 'wd-iconbtn wd-aiw-close', 'aria-label': tr(target.kind === 'plan' ? 'planai.closePanel' : 'aiw.closeAIWriting'), title: tr('lib.detail.closeEsc'), onClick: () => aiwClose() }, ic('close', 14)),
         ),
       )
       const bar = h('div', { class: 'wd-aiw-statusbar' },
-        h('span', { class: 'wd-aiw-action-tag' }, action ? aiwActionDisplayLabel(inPreview ? task.actionId : a.actionId, action.label) : tr('lib.detail.aiWriting')),
+        h('span', { class: 'wd-aiw-action-tag' }, target.kind === 'plan' ? tr('planai.badge') : (action ? aiwActionDisplayLabel(inPreview ? task.actionId : a.actionId, action.label) : tr('lib.detail.aiWriting'))),
         h('span', { class: 'wd-aiw-modelinfo' }, aiwModelInfo(task)),
         inPreview && task.status === 'streaming' ? h('span', { class: 'wd-aiw-live' }, tr('lib.detail.generating')) : null,
         inPreview && task.status === 'applied' ? h('span', { class: 'wd-aiw-live is-ok' }, tr('aiw.written')) : null,

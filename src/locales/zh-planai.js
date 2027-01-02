@@ -3,6 +3,8 @@ export const ZH_PLANAI_MESSAGES = {
   'planai.entryTitle': '用 AI 检查提纲、改写段落或整理当前节（只生成建议）',
   'planai.selectionTitle': '用 AI 提纲改写所选段落（只生成建议）',
   'planai.writeBody': '写正文',
+  'planai.badge': '只生成建议',
+  'planai.closePanel': '关闭 AI 提纲',
   'planai.title': 'AI 提纲',
   'planai.notice': 'AI 只生成建议，不会直接修改当前提纲',
   'planai.materialsMounted': '本节已挂 {n} 条素材',

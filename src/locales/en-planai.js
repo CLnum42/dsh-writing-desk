@@ -3,6 +3,8 @@ export const EN_PLANAI_MESSAGES = {
   'planai.entryTitle': 'Use AI to check the outline, rewrite paragraphs, or organize the current section (suggestions only)',
   'planai.selectionTitle': 'Rewrite the selected paragraph with AI Outline (suggestions only)',
   'planai.writeBody': 'Write body',
+  'planai.badge': 'Suggestions only',
+  'planai.closePanel': 'Close AI Outline',
   'planai.title': 'AI Outline',
   'planai.notice': 'AI only generates suggestions and never edits the current outline directly',
   'planai.materialsMounted': '{n, plural, one {# material mounted to this section} other {# materials mounted to this section}}',
